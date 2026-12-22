@@ -1,0 +1,29 @@
+== Dom\XMLDocument
+cloneNode: Dom\XMLDocument
+clone: Dom\XMLDocument
+adopt: DOMException: Not Supported Error
+import: DOMException: Not Supported Error
+== Dom\DocumentType
+cloneNode: Dom\DocumentType
+clone: Dom\DocumentType
+adopt: DOMException: Not Supported Error
+import: Dom\DocumentType
+== Dom\Entity
+cloneNode: DOMException: Invalid State Error
+clone: Dom\Entity
+adopt: DOMException: Not Supported Error
+import: DOMException: Invalid State Error
+== Dom\Notation
+cloneNode: DOMException: Invalid State Error
+clone: Dom\Notation
+adopt: DOMException: Not Supported Error
+import: DOMException: Invalid State Error
+== DOMDocumentType
+cloneNode: DOMDocumentType
+adopt: DOMException: Not Supported Error
+== DOMEntity
+cloneNode: false
+adopt: DOMException: Not Supported Error
+== DOMNotation
+cloneNode: false
+adopt: DOMException: Not Supported Error

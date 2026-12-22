@@ -398,7 +398,7 @@ string the C returns becomes a Rust `Vec<u8>` in place
 without copying them: a call holds its data once, as in php.
 
 **timelib's tz database.** rhp always uses php's embedded database
-(`timezone_version_get()` is its version, 2026.5 for php 8.5.14), as php.net
+(`timezone_version_get()` is its version, 2026.6 for php 8.5.14), as php.net
 and Homebrew builds do. CI's php is Debian/Ubuntu's build, patched to read the
 system zoneinfo: it reports `"Olson" Timezone Database Version => 0.system`
 (and `Timezone Database => internal`; setup-php's library report, run

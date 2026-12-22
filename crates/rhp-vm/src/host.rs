@@ -2960,6 +2960,9 @@ impl Vm {
             self.raise_error(builtins::E_NOTICE, &msg);
             return None;
         }
+        if !self.spill_temp_stream(id, data.len()) {
+            return Some(0);
+        }
         enum Act {
             Out,
             Err,

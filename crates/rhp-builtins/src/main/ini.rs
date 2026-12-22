@@ -98,8 +98,7 @@ pub(crate) fn cfg_get(name: &[u8]) -> Option<rhp_values::Value> {
 /// entries also set the directives they name. False on a syntax error.
 pub fn config_load_file(host: &dyn Host, src: &[u8]) -> bool {
     use rhp_values::Value;
-    let mode = crate::zend::ini_scanner::MODE_NORMAL;
-    let Some(entries) = crate::ext::standard::basic_functions::parse_ini(host, src, false, mode)
+    let Some((entries, sections)) = crate::ext::standard::basic_functions::parse_config(host, src)
     else {
         return false;
     };
@@ -118,7 +117,46 @@ pub fn config_load_file(host: &dyn Host, src: &[u8]) -> bool {
             }
         }
     }
+    CONFIG.with(|c| {
+        let mut c = c.borrow_mut();
+        for (k, section) in sections.iter() {
+            // (A section of an earlier file is added to.)
+            match (c.get_mut(&k), section) {
+                (Some(Value::Array(old)), Value::Array(new)) => {
+                    for (k, v) in new.iter() {
+                        old.insert(k, v.clone());
+                    }
+                }
+                _ => {
+                    c.insert(k, section.clone());
+                }
+            }
+        }
+    });
     true
+}
+
+/// php_ini_activate_per_host_config and php_ini_activate_per_dir_config:
+/// the settings of php.ini's `[HOST=…]` section for `host`, then those of
+/// the `[PATH=…]` sections for each directory above the script `path`,
+/// from the root down.
+pub fn activate_config_sections(host: Option<&[u8]>, path: &[u8]) {
+    let mut keys = Vec::new();
+    keys.extend(host.map(<[u8]>::to_ascii_lowercase));
+    let slashes = path
+        .iter()
+        .enumerate()
+        .filter(|(i, &b)| *i > 0 && b == b'/');
+    keys.extend(slashes.map(|(i, _)| path[..i].to_vec()));
+    for key in keys {
+        let Some(rhp_values::Value::Array(section)) = cfg_get(&key) else {
+            continue;
+        };
+        for (k, v) in section.iter() {
+            let name = rhp_values::conv::to_string_bytes(&k.to_value());
+            ini_startup(&name, &rhp_values::conv::to_string_bytes(v));
+        }
+    }
 }
 
 /// The php.ini php_init_config opened (`cfg_file_path` too).

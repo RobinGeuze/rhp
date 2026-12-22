@@ -1004,6 +1004,41 @@ impl Vm {
         self.display_error_trace(ty, label, message, file, line, b"");
     }
 
+    /// php_log_err_with_severity: `m` (with its newline) goes to
+    /// `error_log`: a file, syslog, or unset the SAPI's log.
+    pub(crate) fn log_error(&mut self, ty: i64, m: &[u8]) {
+        let target = self.ini_get(b"error_log").unwrap_or_default();
+        if target == b"syslog" {
+            let line = m.strip_suffix(b"\n").unwrap_or(m);
+            builtins::php_syslog(builtins::syslog_error_priority(ty), line);
+        } else if target.is_empty() {
+            // error_log unset: the SAPI's log_message (the CLI's writes
+            // to stderr).
+            let line = m.strip_suffix(b"\n").unwrap_or(m).to_vec();
+            builtins::Host::log_message(self, &line);
+        } else {
+            // Append "[d-M-Y H:i:s e] message" to the file, in UTC while
+            // the request is not active.
+            let date = if self.sapi.startup || self.sapi.inactive {
+                "gmdate"
+            } else {
+                "date"
+            };
+            let stamp = self
+                .invoke_builtin(date, vec![Value::str("d-M-Y H:i:s e")], false)
+                .map(|v| conv::to_string_bytes(&v))
+                .unwrap_or_default();
+            let mut line = b"[".to_vec();
+            line.extend_from_slice(&stamp);
+            line.extend_from_slice(b"] ");
+            line.extend_from_slice(m);
+            let mode = builtins::main::ini::error_log_mode();
+            if builtins::zend::virtual_cwd::append_file(&target, &line, mode).is_err() {
+                self.write_stderr(m);
+            }
+        }
+    }
+
     /// [`Vm::display_error`] with php 8.5's `fatal_error_backtraces` block
     /// (`Stack trace:\n#0 …`) after the location.
     pub(crate) fn display_error_trace(
@@ -1056,30 +1091,7 @@ impl Vm {
             let mut m = format!("PHP {label}:  ").into_bytes();
             m.extend_from_slice(message);
             m.extend_from_slice(&tail);
-            let target = ini(self, b"error_log");
-            if target == b"syslog" {
-                let line = m.strip_suffix(b"\n").unwrap_or(&m);
-                builtins::php_syslog(builtins::syslog_error_priority(ty), line);
-            } else if target.is_empty() {
-                // error_log unset: the SAPI's log_message (the CLI's writes
-                // to stderr).
-                let line = m.strip_suffix(b"\n").unwrap_or(&m).to_vec();
-                builtins::Host::log_message(self, &line);
-            } else {
-                // php_log_err: append "[d-M-Y H:i:s e] message" to the file.
-                let stamp = self
-                    .invoke_builtin("date", vec![Value::str("d-M-Y H:i:s e")], false)
-                    .map(|v| conv::to_string_bytes(&v))
-                    .unwrap_or_default();
-                let mut line = b"[".to_vec();
-                line.extend_from_slice(&stamp);
-                line.extend_from_slice(b"] ");
-                line.extend_from_slice(&m);
-                let mode = builtins::main::ini::error_log_mode();
-                if builtins::zend::virtual_cwd::append_file(&target, &line, mode).is_err() {
-                    self.write_stderr(&m);
-                }
-            }
+            self.log_error(ty, &m);
         }
         let html = ini_bool(&ini(self, b"html_errors"));
         if html && !matches!(mode, DisplayErrors::Off) {

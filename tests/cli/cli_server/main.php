@@ -36,6 +36,16 @@ req($addr, "GET /sub/f.php HTTP/1.1\r\n{$h}\r\n");
 req($addr, "GET /sub/w.php HTTP/1.1\r\n{$h}\r\n");
 // A NUL ends the path stat() sees: 400, not the file or a fallback.
 req($addr, "GET /sub/s.php%00.txt HTTP/1.1\r\n{$h}\r\n");
+// A request target that arrives in pieces; two requests at once, which are
+// refused.
+$fp = stream_socket_client("tcp://$addr");
+foreach (['GET /su', 'b/../su', 'b/s.p', "hp/mo", "re?a=", "b HTTP/1.1\r\n{$h}\r\n"] as $piece) {
+    fwrite($fp, $piece);
+    usleep(20000);
+}
+echo mask(stream_get_contents($fp)), "\n-----\n";
+fclose($fp);
+req($addr, "GET /a.css HTTP/1.1\r\n{$h}\r\nGET /sub/s.php HTTP/1.1\r\n{$h}\r\n");
 req($addr, "SMURF / HTTP/1.1\r\n{$h}\r\n");
 req($addr, "GET / XTTP/1.1\r\n\r\n");
 usleep(200000);

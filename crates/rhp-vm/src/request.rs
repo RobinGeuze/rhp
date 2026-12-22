@@ -22,6 +22,10 @@ pub(crate) struct SapiState {
     /// Request startup is running (php's `during_request_startup`):
     /// diagnostics are reported in "Unknown" on line 0.
     pub(crate) startup: bool,
+    /// The modules are not up yet, or down again
+    /// (`PG(modules_activated) && EG(active)` is false): the error log's
+    /// timestamps are in UTC. [`SapiState::startup`] implies it.
+    pub(crate) inactive: bool,
     /// The body exceeded `post_max_size`: `$_POST` stays empty.
     pub(crate) post_too_big: bool,
     /// php-cgi: module-startup diagnostics (level, message) shown after the
@@ -63,6 +67,7 @@ impl SapiState {
             response,
             request: None,
             startup: false,
+            inactive: false,
             post_too_big: false,
             deferred_startup_diags: Vec::new(),
             diag_part: 0,
@@ -100,6 +105,9 @@ impl Vm {
     /// php_request_startup's header step: `X-Powered-By` when expose_php.
     /// Call after ini settings are applied, before running the script.
     pub fn start_request(&mut self) {
+        if self.sapi.sapi.startup_reported() {
+            drop(builtins::take_startup_diagnostics());
+        }
         builtins::zend::call_stack::init();
         builtins::zend::timeout::request_startup();
         // opcache's own log (its ini handlers' warnings at module startup).
@@ -163,6 +171,19 @@ impl Vm {
         }
     }
 
+    /// Module startup without a request, for a server that runs many: its
+    /// diagnostics go to the log (there is no client to display them to).
+    /// False: it failed, php does not start.
+    pub fn module_startup(&mut self) -> bool {
+        let diags = builtins::take_startup_diagnostics();
+        self.sapi.diag_part = 1;
+        for (level, msg) in &diags {
+            self.module_startup_diag(*level, msg);
+        }
+        self.sapi.diag_part = 0;
+        !diags.iter().any(|d| d.0 == rhp_builtins::E_CORE_ERROR)
+    }
+
     /// A line of opcache's log, to stderr or the `opcache.error_log` file.
     pub(crate) fn write_accel_log(&mut self, line: &str, dest: &[u8]) {
         if dest.is_empty() {
@@ -200,10 +221,16 @@ impl Vm {
     /// before the module finished starting up: never recorded for
     /// `error_get_last()` nor passed to a handler; displayed when
     /// display_errors and display_startup_errors allow, otherwise always
-    /// logged. An E_ERROR obeys error_reporting, carries the
-    /// `fatal_error_backtraces` trace, and its docref message is escaped
-    /// under html_errors (and escaped again when displayed, as in php).
+    /// logged. An E_ERROR obeys error_reporting, has no backtrace (the
+    /// executor is not active), and its docref message is escaped under
+    /// html_errors (and escaped again when displayed, as in php).
     fn module_startup_diag(&mut self, level: i64, msg: &str) {
+        self.sapi.inactive = true;
+        self.module_startup_error(level, msg);
+        self.sapi.inactive = false;
+    }
+
+    fn module_startup_error(&mut self, level: i64, msg: &str) {
         let ini = |vm: &Self, n: &[u8]| vm.ini_get(n).unwrap_or_default();
         let shown = self.startup_diags_shown();
         if level != rhp_builtins::E_ERROR && level != rhp_builtins::E_CORE_ERROR {
@@ -216,7 +243,7 @@ impl Vm {
                 self.display_error(level, label, msg.as_bytes(), b"Unknown", 0);
             } else {
                 let line = format!("PHP {label}:  {msg} in Unknown on line 0\n");
-                self.write_stderr(line.as_bytes());
+                self.log_error(level, line.as_bytes());
             }
             return;
         }
@@ -227,23 +254,13 @@ impl Vm {
         if crate::ini_bool(&ini(self, b"html_errors")) {
             msg = builtins::main::sapi::escape_html(self, &msg);
         }
-        let trace: &[u8] = if crate::ini_bool(&ini(self, b"fatal_error_backtraces")) {
-            b"#0 {main}"
-        } else {
-            b""
-        };
         if shown {
-            self.display_error_trace(1, "Fatal error", &msg, b"Unknown", 0, trace);
+            self.display_error(1, "Fatal error", &msg, b"Unknown", 0);
         } else {
             let mut line = b"PHP Fatal error:  ".to_vec();
             line.extend_from_slice(&msg);
             line.extend_from_slice(b" in Unknown on line 0\n");
-            if !trace.is_empty() {
-                line.extend_from_slice(b"Stack trace:\n");
-                line.extend_from_slice(trace);
-                line.push(b'\n');
-            }
-            self.write_stderr(&line);
+            self.log_error(level, &line);
         }
     }
 
@@ -318,6 +335,7 @@ impl Vm {
         }
         self.sapi.diag_part = 0;
         // The module is up by now: the usual display / log rules apply.
+        self.sapi.inactive = true;
         for (level, d) in builtins::take_shutdown_diagnostics() {
             let label = if level == rhp_builtins::E_DEPRECATED {
                 "Deprecated"
@@ -326,12 +344,14 @@ impl Vm {
             };
             self.display_error(level, label, d.as_bytes(), b"Unknown", 0);
         }
+        self.sapi.inactive = false;
         self.sapi_send_headers();
         // sapi_deactivate: the SAPI's last flush (a failure only marks the
         // connection aborted now).
         if !self.sapi.response_ended && !self.sapi.sapi.flush() {
             builtins::main::set_connection_aborted();
         }
+        self.sapi.body.drain();
         // sapi_deactivate_destroy: uploads not moved away are deleted.
         self.sapi.body.cleanup();
         rhp_values::mem::end_request();

@@ -498,6 +498,14 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
         vm.set_ini(k.as_bytes(), v.as_bytes());
     }
     if let Some(info) = req.info {
+        if rhp_builtins::main::sapi::is_cgi() {
+            // sapi_cgi_activate.
+            let host = info.env.iter().find(|(k, _)| k == b"SERVER_NAME");
+            let host = host.map(|(_, v)| v.as_slice());
+            if let Script::File(path) = &req.script {
+                rhp_builtins::main::ini::activate_config_sections(host, path.as_bytes());
+            }
+        }
         vm.set_request(info);
     }
     if let Script::File(_) = req.script {
@@ -608,10 +616,25 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
     Outcome::Exit(code)
 }
 
+/// Module startup for a server SAPI, before its first request
+/// ([`Vm::module_startup`]).
+pub(crate) fn module_startup(
+    sapi: Box<dyn Sapi>,
+    ini: &[(String, String)],
+    files: &IniFiles,
+) -> bool {
+    let mut vm = Vm::new(sapi);
+    load_ini_files(&mut vm, files);
+    for (k, v) in ini {
+        vm.set_ini(k.as_bytes(), v.as_bytes());
+    }
+    vm.module_startup()
+}
+
 /// php_init_config: the php.ini, then the scanned `.ini` files, into the
 /// configuration hash (the `-d` settings come after).
 fn load_ini_files(vm: &mut Vm, files: &IniFiles) {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     let sapi_name = rhp_builtins::main::sapi::sapi_name();
     let (file_name, search) = match &files.path_override {
         Some(p) => (Some(p.clone()), Some(p.clone())),
@@ -621,11 +644,16 @@ fn load_ini_files(vm: &mut Vm, files: &IniFiles) {
         },
         None => (None, None),
     };
-    let mut opened: Option<(PathBuf, Vec<u8>)> = None;
-    if let Some(f) = file_name.filter(|f| Path::new(f).is_file()) {
+    let mut opened: Option<(Vec<u8>, Vec<u8>)> = None;
+    use rhp_builtins::zend::virtual_cwd;
+    use std::os::unix::ffi::OsStrExt;
+    if let Some(f) = file_name.filter(|f| Path::new(f).metadata().is_ok_and(|m| !m.is_dir())) {
         if let Ok(src) = std::fs::read(&f) {
-            let abs = std::path::absolute(&f).unwrap_or_else(|_| PathBuf::from(&f));
-            opened = Some((abs, src));
+            // expand_filepath fails (the path is too long): the file is
+            // rejected.
+            opened = virtual_cwd::expand_filepath_checked(f.as_bytes())
+                .ok()
+                .map(|abs| (abs, src));
         }
     }
     if opened.is_none() {
@@ -635,19 +663,23 @@ fn load_ini_files(vm: &mut Vm, files: &IniFiles) {
         'search: for name in [format!("php-{sapi_name}.ini"), "php.ini".to_string()] {
             for d in dirs.iter().filter(|d| !d.is_empty()) {
                 let p = Path::new(d).join(&name);
-                if p.is_file() {
-                    if let Ok(src) = std::fs::read(&p) {
-                        opened = Some((p, src));
-                        break 'search;
-                    }
+                if !p.is_file() {
+                    continue;
+                }
+                let Ok(src) = std::fs::read(&p) else {
+                    continue;
+                };
+                // php_fopen_and_set_opened_path rejects it likewise.
+                if let Ok(abs) = virtual_cwd::expand_path_checked(p.as_os_str().as_bytes()) {
+                    opened = Some((abs, src));
+                    break 'search;
                 }
             }
         }
     }
     if let Some((path, src)) = opened {
         vm.load_ini_file(&src);
-        use std::os::unix::ffi::OsStrExt;
-        rhp_builtins::config_set_opened_path(path.as_os_str().as_bytes());
+        rhp_builtins::config_set_opened_path(&path);
     }
     if files.ignore {
         return;
@@ -663,7 +695,6 @@ fn load_ini_files(vm: &mut Vm, files: &IniFiles) {
         let mut names: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.file_name()).collect();
         names.sort();
         for name in names {
-            use std::os::unix::ffi::OsStrExt;
             if !name.as_bytes().ends_with(b".ini") {
                 continue;
             }

@@ -301,6 +301,7 @@ extern "C" fn handler(_sig: libc::c_int) {
         // SAFETY: write(2) and _exit are async-signal-safe.
         unsafe {
             libc::write(2, buf.as_ptr().cast(), len);
+            crate::main::php_open_temporary_file::unlink_tracked();
             libc::_exit(124);
         }
     }

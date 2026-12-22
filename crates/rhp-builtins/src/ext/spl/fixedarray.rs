@@ -88,7 +88,9 @@ impl FixedArray {
 }
 
 impl Drop for FixedArray {
-    /// `spl_fixedarray_dtor`: from the last element to the first.
+    /// `spl_fixedarray_dtor`: from the last element to the first. (The
+    /// engine calls `__destruct` for released objects afterwards, in the
+    /// order they were created; it has no hook to call it from here.)
     fn drop(&mut self) {
         let elements = self.elements.get_mut();
         while let Some(v) = elements.pop() {
@@ -394,8 +396,26 @@ fn unset_dimension(host: &mut dyn Host, h: &ObjectHandle, offset: &Value) -> Res
 
 // --- size --------------------------------------------------------------------
 
-/// Destroy `dropped`, which the array no longer holds, in order. Their
-/// destructors run as each one goes.
+/// Whether dropping `v` frees it and that can release an object with a
+/// destructor: `v` itself, or something it holds.
+fn releases(v: &Value) -> bool {
+    let holds = |v: &Value| {
+        matches!(
+            v,
+            Value::Object(_) | Value::Array(_) | Value::Closure(_) | Value::Ref(_)
+        )
+    };
+    match v {
+        Value::Object(o) => Rc::strong_count(o) == 1 + gc::extra_refs(o.borrow().id),
+        Value::Array(a) => a.ref_count() == 1 && a.values().any(holds),
+        Value::Closure(c) => Rc::strong_count(c) == 1,
+        Value::Ref(r) => Rc::strong_count(r) == 1 && holds(&r.borrow()),
+        _ => false,
+    }
+}
+
+/// Destroy `dropped`, which the array no longer holds, in order. What each
+/// one releases is destructed before the next one goes.
 fn destroy(host: &mut dyn Host, dropped: impl Iterator<Item = Value>) -> Result<(), Thrown> {
     let mut pending: Option<Thrown> = None;
     let mut run = |host: &mut dyn Host| -> Result<(), Thrown> {
@@ -411,25 +431,13 @@ fn destroy(host: &mut dyn Host, dropped: impl Iterator<Item = Value>) -> Result<
         }
         Ok(())
     };
-    // What a freed container releases is looked for once, at the end.
-    let mut nested = false;
     for v in dropped {
         gc::possible_root(&v);
-        let destructed = match &v {
-            Value::Object(o) => gc::flags(o.borrow().id) & gc::TRACKED != 0,
-            _ => false,
-        };
-        nested |= matches!(
-            v,
-            Value::Object(_) | Value::Array(_) | Value::Closure(_) | Value::Ref(_)
-        );
+        let releases = releases(&v);
         drop(v);
-        if destructed {
+        if releases {
             run(host)?;
         }
-    }
-    if nested {
-        run(host)?;
     }
     pending.map_or(Ok(()), Err)
 }

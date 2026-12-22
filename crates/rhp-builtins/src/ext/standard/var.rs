@@ -1714,13 +1714,17 @@ fn release_entry(host: &mut dyn Host, v: Value, thrown: &mut Option<Thrown>) {
 /// `refs`: the handles to `o` the release itself accounts for. The VM's list
 /// of objects to destruct holds one more.
 fn release_object(host: &mut dyn Host, o: &ObjectHandle, refs: usize, thrown: &mut Option<Thrown>) {
-    let class = o.borrow().class;
-    let destructible = host.class_has_method(class, b"__destruct");
-    // (one marked as destructed has left the list)
+    let (class, id) = {
+        let o = o.borrow();
+        (o.class, o.id)
+    };
+    // One marked as destructed has left the list.
+    let destructible = host.class_has_method(class, b"__destruct")
+        && rhp_values::gc::flags(id) & rhp_values::gc::CALLED == 0;
     if Rc::strong_count(o) > refs + destructible as usize {
         return;
     }
-    if destructible && Rc::strong_count(o) == refs + 1 {
+    if destructible {
         if let Err(t) = host.destruct_now(o) {
             match thrown.take() {
                 None => *thrown = Some(t),

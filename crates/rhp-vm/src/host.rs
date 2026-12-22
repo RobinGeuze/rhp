@@ -2807,6 +2807,7 @@ impl Host for Vm {
     fn mark_destructor_called(&mut self, obj: &ObjectHandle) {
         let ptr = Rc::as_ptr(obj) as usize;
         self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
+        rhp_values::gc::set_flag(obj.borrow().id, rhp_values::gc::CALLED, true);
     }
 
     fn object_prop(&self, obj: &Value, name: &[u8]) -> Option<Value> {

@@ -444,6 +444,28 @@ impl Cache {
             self.log.push((LOG_INFO, format!("Added key '{shown}'")));
         }
     }
+
+    /// cache_script_in_shared_memory's "link key" for a script just stored
+    /// at `path`: `key` names it from now on, whatever it named before (a
+    /// script of its own that became a link, another script), and so do the
+    /// names of `key` (zend_accel_hash_update).
+    fn link_key(&mut self, key: Option<&[u8]>, path: &[u8]) {
+        if self.scripts.contains_key(path) {
+            // A name that was another script's is a script now.
+            self.keys.remove(path);
+        }
+        let Some(k) = key.filter(|k| *k != path && self.scripts.contains_key(path)) else {
+            return;
+        };
+        if self.scripts.shift_remove(k).is_some() {
+            for to in self.keys.values_mut().filter(|to| to.as_slice() == k) {
+                *to = path.to_vec();
+            }
+        } else {
+            self.keys.remove(k);
+        }
+        self.add_key(key, path);
+    }
 }
 
 impl Vm {
@@ -725,7 +747,7 @@ impl Vm {
                     s.revalidate = request_time + freq;
                     s.last_used = request_time;
                 }
-                add_key(c);
+                c.link_key(key.as_deref(), path);
             });
         }
         Ok(program)

@@ -204,8 +204,8 @@ impl Vm {
     /// before the module finished starting up: never recorded for
     /// `error_get_last()` nor passed to a handler; displayed when
     /// display_errors and display_startup_errors allow, otherwise always
-    /// logged. An E_ERROR obeys error_reporting, carries the
-    /// `fatal_error_backtraces` trace, and its docref message is escaped
+    /// logged. An E_ERROR obeys error_reporting, has no backtrace (the
+    /// executor is not active yet), and its docref message is escaped
     /// under html_errors (and escaped again when displayed, as in php).
     /// `error_log`: that directive is in effect by then.
     fn module_startup_diag(&mut self, level: i64, msg: &str, error_log: bool) {
@@ -238,22 +238,12 @@ impl Vm {
         if crate::ini_bool(&ini(self, b"html_errors")) {
             msg = builtins::main::sapi::escape_html(self, &msg);
         }
-        let trace: &[u8] = if crate::ini_bool(&ini(self, b"fatal_error_backtraces")) {
-            b"#0 {main}"
-        } else {
-            b""
-        };
         if shown {
-            self.display_error_trace(1, "Fatal error", &msg, b"Unknown", 0, trace);
+            self.display_error(1, "Fatal error", &msg, b"Unknown", 0);
         } else {
             let mut line = b"PHP Fatal error:  ".to_vec();
             line.extend_from_slice(&msg);
             line.extend_from_slice(b" in Unknown on line 0\n");
-            if !trace.is_empty() {
-                line.extend_from_slice(b"Stack trace:\n");
-                line.extend_from_slice(trace);
-                line.push(b'\n');
-            }
             self.log_error(level, &line);
         }
     }

@@ -135,6 +135,16 @@ runs:
             echo "::error::$php links libgd $gd_want, but the distro's libgd-dev is $gd_have; rhp links the distro's"
             exit 1
           fi
+          # Which formats ext/gd offers is fixed when it is compiled, by
+          # probing the libgd of its build machine. setup-php's was built
+          # against a libgd with AVIF; Ubuntu's has it disabled, so build.rs's
+          # own probe would say no where php says yes (gd_info(), and then
+          # WordPress's upload settings). Give rhp the formats of this php:
+          # the bits of gd_formats() in crates/rhp-builtins/build.rs.
+          # shellcheck disable=SC2016
+          gd_formats="$("$php" -n -r 'if (function_exists("gd_info")) { $f = 0; foreach (["PNG", "AVIF", "WebP", "JPEG", "XPM"] as $i => $n) { $f |= gd_info()["$n Support"] << $i; } echo $f; }')"
+          echo "gd formats (1 PNG, 2 AVIF, 4 WebP, 8 JPEG, 16 XPM): ${gd_formats:-no gd, probed}"
+          if [ -n "$gd_formats" ]; then echo "RHP_GD_FORMATS=$gd_formats" >> "$GITHUB_ENV"; fi
           # libsqlite3 has no source build here either: pdo_sqlite must load
           # the distro's.
           # shellcheck disable=SC2016

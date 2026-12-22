@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import composer_diff  # noqa: E402
 import console  # noqa: E402
 import tools  # noqa: E402
+from version_gap import VersionGap  # noqa: E402
 
 CS_A = """Loaded config default.
    1) src/B.php
@@ -195,6 +196,42 @@ class ConsoleTimeMasks(unittest.TestCase):
 
     def test_without_a_window_nothing_is_masked(self):
         self.assertEqual(self.mask("1800000002", None), "1800000002")
+
+
+class Versions(unittest.TestCase):
+    GAP = VersionGap("8.5.14", "8.5.12")
+
+    def test_only_the_version(self):
+        self.assertTrue(self.GAP.only("PHP 8.5.14 (cli)\n", "PHP 8.5.12 (cli)\n"))
+        self.assertTrue(self.GAP.only({"code": 0, "files": {"a": [b"v=\xff8.5.14."]}}, {"code": 0, "files": {"a": [b"v=\xff8.5.12."]}}))
+        # Both texts name 8.5.12 for another reason: it stays compared.
+        self.assertTrue(self.GAP.only("since 8.5.12, on 8.5.14", "since 8.5.12, on 8.5.12"))
+
+    def test_anything_else_differs(self):
+        for a, b in [
+            ("PHP 8.5.14 x", "PHP 8.5.12 y"),
+            ("8.5.14", "8.5.13"),
+            ("8.5.12", "8.5.14"),  # each with the other's version
+            ("8.5.14 8.5.14", "8.5.12"),
+            ("lib 8.5.140", "lib 8.5.120"),
+            ("lib 1.8.5.14", "lib 1.8.5.12"),
+            ("lib 8.5.14.1", "lib 8.5.12.1"),
+            ("80514", "80512"),
+            ({"code": 0, "stdout": "8.5.14"}, {"code": 1, "stdout": "8.5.12"}),
+        ]:
+            self.assertFalse(self.GAP.only(a, b), (a, b))
+
+    def test_closed_gap_masks_nothing(self):
+        for php, rhp in [("8.5.14", "8.5.14"), ("8.6.1", "8.5.14"), (None, "8.5.14")]:
+            gap = VersionGap(php, rhp)
+            self.assertFalse(gap.only("PHP 8.6.1", "PHP 8.5.14"), (php, rhp))
+            self.assertEqual(gap.report(), "")
+
+    def test_report(self):
+        gap = VersionGap("8.5.14", "8.5.12")
+        self.assertEqual(gap.report(), "")
+        self.assertIn("8.5.14 / 8.5.12", gap.note())
+        self.assertIn("1 result(s) differ only in PHP_VERSION", gap.report())
 
 
 if __name__ == "__main__":

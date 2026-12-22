@@ -192,8 +192,9 @@ fn icu_checks(include: &std::path::Path) {
 /// run `gdImageCreateFrom<Fmt>(NULL)` against the library with an error
 /// method that exits 1. libgd built without a format still defines its
 /// functions, as stubs that raise an error. Bits: 1 PNG, 2 AVIF, 4 WebP,
-/// 8 JPEG, 16 XPM (HAVE_GD_*). A cross build cannot run them and takes
-/// `RHP_GD_FORMATS` instead.
+/// 8 JPEG, 16 XPM (HAVE_GD_*). `RHP_GD_FORMATS` replaces the probe: a cross
+/// build cannot run it, and CI's php was compiled against another build of
+/// libgd than the one it loads (.github/actions/native-deps).
 fn gd_formats(include: &std::path::Path, libdir: &std::path::Path) -> u32 {
     println!("cargo:rerun-if-env-changed=RHP_GD_FORMATS");
     if let Ok(v) = std::env::var("RHP_GD_FORMATS") {

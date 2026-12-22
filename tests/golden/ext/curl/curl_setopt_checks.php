@@ -1,8 +1,9 @@
 <?php
 // curl_setopt argument checks: writable stream handles, string conversion of
 // option values, CURLOPT_SSL_VERIFYHOST 1, and libcurl's own range checks.
-// What depends on how libcurl was built (HTTP/3, NTLM, SRP, RTMP, SMB, the
-// width of CURLAUTH_ANY) is in tools/rhp-difftest/tests/curl.rs.
+// What depends on how libcurl was built (HTTP/3, NTLM, SRP, RTMP, SMB,
+// OpenSSL engines, the width of CURLAUTH_ANY) is in
+// tools/rhp-difftest/tests/curl.rs.
 $dir = sys_get_temp_dir() . '/rhp_curl_setopt_' . getmypid();
 @mkdir($dir);
 $p = "$dir/f.txt";
@@ -105,7 +106,7 @@ foreach (['PROTOCOLS_STR', 'REDIR_PROTOCOLS_STR'] as $name) {
     }
     echo $name, ": ", implode(' ', $r), "\n";
 }
-foreach (['INTERFACE' => ['', 'lo0'], 'SSLENGINE' => ['', 'x'], 'DNS_SERVERS' => ['', '1.1.1.1'], 'TLSAUTH_TYPE' => ['x', ''], 'PROXY_TLSAUTH_TYPE' => ['tls']] as $name => $values) {
+foreach (['INTERFACE' => ['', 'lo0'], 'DNS_SERVERS' => ['', '1.1.1.1'], 'TLSAUTH_TYPE' => ['x', ''], 'PROXY_TLSAUTH_TYPE' => ['tls']] as $name => $values) {
     $o = constant("CURLOPT_$name");
     foreach ($values as $v) {
         echo $name, " '$v' => ", var_export(curl_setopt(curl_init(), $o, $v), true), "\n";

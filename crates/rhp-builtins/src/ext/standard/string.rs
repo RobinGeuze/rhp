@@ -2481,6 +2481,12 @@ fn fn_stdext_warning(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
 static LOCALE_CHANGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static LOCALE_STARTUP: std::sync::Once = std::sync::Once::new();
 
+/// Whether the script called setlocale() (the C library's locale may no
+/// longer be the one a request starts in).
+pub(crate) fn locale_changed() -> bool {
+    LOCALE_CHANGED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// zend_reset_lc_ctype_locale: LC_CTYPE is C.UTF-8 where it exists.
 fn reset_lc_ctype() {
     // SAFETY: setlocale with valid C strings.
@@ -2505,7 +2511,7 @@ pub(crate) fn reset_locale() {
 /// LC_NUMERIC's decimal point (`*localeconv()->decimal_point`), for
 /// printf's `%f` / `%g`.
 pub(crate) fn locale_decimal_point() -> u8 {
-    if !LOCALE_CHANGED.load(std::sync::atomic::Ordering::Relaxed) {
+    if !locale_changed() {
         return b'.';
     }
     // SAFETY: localeconv returns a valid struct with C strings.

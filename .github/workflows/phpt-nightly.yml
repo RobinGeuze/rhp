@@ -116,8 +116,10 @@ jobs:
 
   php-bugs:
     name: php bugs (ASan + UBSan php)
-    # Pinned: the cached php links against this image's shared libraries.
-    runs-on: ubuntu-24.04
+    # Pinned: the cached php links against this image's shared libraries, so
+    # the cache key names the image; change both together. The release
+    # ubuntu-latest is now: native-deps installs its packages.
+    runs-on: ubuntu-26.04
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
@@ -137,7 +139,7 @@ jobs:
         id: php-cache
         with:
           path: php-san
-          key: php-san-ubuntu-24.04-${{ steps.ref.outputs.sha }}-${{ hashFiles('.github/scripts/build-php-sanitizers.sh', '.github/workflows/phpt-nightly.yml') }}
+          key: php-san-ubuntu-26.04-${{ steps.ref.outputs.sha }}-${{ hashFiles('.github/scripts/build-php-sanitizers.sh', '.github/workflows/phpt-nightly.yml') }}
       # Every run, also on a cache hit: llvm provides llvm-symbolizer, without
       # which ASan frames have no function names and every finding clusters as
       # "in ?".

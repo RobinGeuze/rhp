@@ -70,7 +70,10 @@ rather than linking dynamically quietly.
   opened (or lacks a function rhp calls) is a fatal error of the gd
   function that needed it. build.rs runs php's
   configure probe for the formats (`PHP_GD_CHECK_FORMAT`) against it, so
-  registering ext/gd's functions needs no library.
+  registering ext/gd's functions needs no library. `RHP_GD_FORMATS`
+  replaces the probe where php was configured against another build of
+  libgd than the one it loads: CI's php says it has AVIF, Ubuntu's libgd
+  has it disabled, and the native-deps action passes php's answer on.
 - libedit (ext/readline) on Linux: php's readline extension loads the
   distro's libedit.so; libedit-dev's archive would also need libtinfo's.
   On macOS it is the SDK's /usr/lib/libedit, as listed above.

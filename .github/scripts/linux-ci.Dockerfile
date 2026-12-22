@@ -44,6 +44,9 @@ RUN set -e; ldconfig; \
       echo "/opt/.cache/rhp-native/libxml2-$want/lib/pkgconfig" >> /opt/pkgconfig-path; fi; \
     touch /opt/pkgconfig-path
 
+# What the harnesses in tests/apps and tests/suites need besides php.
+RUN apt-get install -y --no-install-recommends python3 sqlite3 unzip
+
 # A non-root user, as on the runner (root changes file-permission tests).
 RUN useradd -m -s /bin/bash runner && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner
 USER runner

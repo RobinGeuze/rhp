@@ -10,9 +10,11 @@
 //! in "Unknown error (%d)").
 //!
 //! Conversions run under [`Locale`]: php sets LC_CTYPE to C.UTF-8 at startup
-//! (zend_reset_lc_ctype_locale) and glibc's //TRANSLIT reads it. rhp never
-//! calls setlocale; the guard installs a per-thread C.UTF-8 locale with
-//! uselocale while it lives.
+//! (zend_reset_lc_ctype_locale) and glibc's //TRANSLIT reads it. The guard
+//! installs a per-thread C.UTF-8 locale with uselocale while it lives, so
+//! that a host that never set the process's locale gets php's answer. Once
+//! the script called setlocale, the conversion runs under what it set: in
+//! the C locale glibc has no transliteration of an emoji.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -148,12 +150,15 @@ fn c_utf8_locale() -> libc::locale_t {
     std::ptr::null_mut()
 }
 
-/// While alive, this thread runs under the C.UTF-8 locale php's iconv calls
-/// see.
+/// While alive, this thread runs under the locale php's iconv calls see:
+/// C.UTF-8, or the process's once the script changed it.
 pub struct Locale(libc::locale_t);
 
 impl Locale {
     pub fn enter() -> Locale {
+        if crate::ext::standard::string::locale_changed() {
+            return Locale(std::ptr::null_mut());
+        }
         let loc = THREAD_LOCALE.with(|l| l.0);
         if loc.is_null() {
             return Locale(std::ptr::null_mut());

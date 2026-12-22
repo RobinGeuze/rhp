@@ -818,6 +818,18 @@ impl Host for Vm {
         } else if path == b"php://memory" || path.starts_with(b"php://temp") {
             let temp = path.starts_with(b"php://temp").then(|| path.to_vec());
             let is_temp = temp.is_some();
+            if is_temp && crate::streams::temp_max_memory(path) < 0 {
+                // zend_argument_value_error(2)
+                let func = self.native_calls.last().map_or("fopen", |n| n.name);
+                let param = rhp_bytecode::signatures::function(func.as_bytes())
+                    .and_then(|s| s.params.get(1))
+                    .map_or(String::new(), |p| format!(" (${})", p.name));
+                self.set_pending_throw(Thrown::error(
+                    "ValueError",
+                    format!("{func}(): Argument #2{param} must be greater than or equal to 0"),
+                ));
+                return None;
+            }
             // php_stream_mode_from_str: any "a" appends, else any "w" / "+"
             // is read/write, else read-only.
             let mem_mode = if mode.contains(&b'a') {
@@ -2974,11 +2986,10 @@ impl Vm {
         if let Some(StreamState::Mem {
             pos,
             temp: Some(uri),
-            mode: MemMode::ReadWrite,
             ..
         }) = self.streams.get(&id)
         {
-            if pos + data.len() >= crate::streams::temp_max_memory(uri)
+            if (pos + data.len()) as i64 >= crate::streams::temp_max_memory(uri)
                 && !self.temp_stream_to_file(id)
             {
                 let func = self.native_calls.last().map_or("fwrite", |n| n.name);

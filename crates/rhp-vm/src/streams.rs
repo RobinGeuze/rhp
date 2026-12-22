@@ -172,16 +172,12 @@ pub(crate) enum StreamState {
 }
 
 /// php://temp's memory limit: `/maxmemory:N`, else PHP_STREAM_MAX_MEM.
-pub(crate) fn temp_max_memory(uri: &[u8]) -> usize {
+/// A negative one is refused when the stream is opened.
+pub(crate) fn temp_max_memory(uri: &[u8]) -> i64 {
     const OPT: &[u8] = b"/maxmemory:";
     let rest = uri.get(b"php://temp".len()..).unwrap_or_default();
-    match rest.get(..OPT.len()) {
-        Some(o) if o.eq_ignore_ascii_case(OPT) => rest[OPT.len()..]
-            .iter()
-            .take_while(|c| c.is_ascii_digit())
-            .fold(0usize, |n, c| {
-                n.saturating_mul(10).saturating_add((c - b'0') as usize)
-            }),
+    match rest.split_at_checked(OPT.len()) {
+        Some((o, n)) if o.eq_ignore_ascii_case(OPT) => builtins::strtol(n),
         _ => 2 * 1024 * 1024,
     }
 }

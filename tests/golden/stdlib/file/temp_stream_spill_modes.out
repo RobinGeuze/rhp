@@ -1,0 +1,31 @@
+r: bool(false)
+bool(false)
+int(0)
+bool(false)
+string(0) ""
+a: int(5)
+int(7)
+int(12)
+int(2)
+string(12) "heXYo world!"
+a+: int(5)
+int(7)
+int(12)
+int(2)
+string(12) "heXYo world!"
+w: int(5)
+int(7)
+int(12)
+int(2)
+string(12) "heXYo world!"
+string(2) " 7"
+string(6) "100666"
+string(3) "+7x"
+string(6) "100666"
+string(2) "-0"
+string(6) "100600"
+string(1) "x"
+string(6) "100600"
+string(20) "99999999999999999999"
+string(6) "100666"
+fopen(): Argument #2 ($mode) must be greater than or equal to 0

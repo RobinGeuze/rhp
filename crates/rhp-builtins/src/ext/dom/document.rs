@@ -1342,7 +1342,8 @@ pub fn save_html(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thr
     Ok(s.map(Value::str).unwrap_or(Value::Bool(false)))
 }
 
-/// A class name argument (zend_parse_arg_class): the class's real name.
+/// A class name argument (zpp `C` with a `base`, else `C!`): the class's real
+/// name.
 fn class_arg(
     cx: &mut Cx,
     v: &Value,
@@ -1384,7 +1385,7 @@ fn class_arg(
     match found {
         Some(f) => Ok(Some(f)),
         None => Err(Thrown::type_error(format!(
-            "{}(): Argument #{n} (${pname}) must be a valid class name, {given} given",
+            "{}(): Argument #{n} (${pname}) must be a valid class name or null, {given} given",
             cx.fname
         ))),
     }

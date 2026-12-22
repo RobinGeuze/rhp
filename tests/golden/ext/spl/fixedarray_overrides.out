@@ -1,0 +1,942 @@
+=== SplFixedArray
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  = array (
+  0 => 6,
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  [8] Indirect modification of overloaded element of SplFixedArray has no effect
+  = '6z'
+nested write:
+  [8] Indirect modification of overloaded element of SplFixedArray has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  [8] Indirect modification of overloaded element of SplFixedArray has no effect
+  = NULL
+nested isset:
+  = false
+count:
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 3,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== G
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  get(0)
+  get(1)
+  get(2)
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  get(3)
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  get(0)
+  = array (
+  0 => 6,
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  get(0)
+  [8] Indirect modification of overloaded element of G has no effect
+  get(0)
+  get(0)
+  = '6z'
+nested write:
+  get(0)
+  [8] Indirect modification of overloaded element of G has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  get(0)
+  [8] Indirect modification of overloaded element of G has no effect
+  = NULL
+nested isset:
+  = false
+count:
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 3,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  get(0)
+  get(0)
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== S
+write:
+  set(0, 5)
+  set('1', 0)
+  set(0, 6)
+  = 6
+append:
+  set(NULL, 1)
+  = NULL
+read:
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  = array (
+  0 => 6,
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  [8] Indirect modification of overloaded element of S has no effect
+  set(0, '6z')
+  = '6z'
+nested write:
+  [8] Indirect modification of overloaded element of S has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  [8] Indirect modification of overloaded element of S has no effect
+  = NULL
+nested isset:
+  = false
+count:
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 3,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== E
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  exists(0)
+  exists(2)
+  exists(7)
+  OutOfBoundsException: Index invalid or out of range
+isset:
+  exists(0)
+  exists(2)
+  exists(7)
+  exists(-1)
+  = array (
+  0 => true,
+  1 => true,
+  2 => true,
+  3 => true,
+)
+empty:
+  exists(0)
+  exists(1)
+  exists(7)
+  = array (
+  0 => false,
+  1 => false,
+  2 => false,
+)
+increment:
+  [8] Indirect modification of overloaded element of E has no effect
+  = '6z'
+nested write:
+  [8] Indirect modification of overloaded element of E has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  [8] Indirect modification of overloaded element of E has no effect
+  = NULL
+nested isset:
+  exists(0)
+  = false
+count:
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 3,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== U
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  = array (
+  0 => 6,
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  [8] Indirect modification of overloaded element of U has no effect
+  = '6z'
+nested write:
+  [8] Indirect modification of overloaded element of U has no effect
+  Error: [] operator not supported for strings
+unset:
+  unset(0)
+  unset(9)
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  [8] Indirect modification of overloaded element of U has no effect
+  = NULL
+nested isset:
+  = false
+count:
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 3,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== C
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  = array (
+  0 => 6,
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  [8] Indirect modification of overloaded element of C has no effect
+  = '6z'
+nested write:
+  [8] Indirect modification of overloaded element of C has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  [8] Indirect modification of overloaded element of C has no effect
+  = NULL
+nested isset:
+  = false
+count:
+  count()
+  count()
+  = array (
+  0 => 42,
+  1 => 42,
+  2 => 3,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== I
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  = array (
+  0 => 6,
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  [8] Indirect modification of overloaded element of I has no effect
+  = '6z'
+nested write:
+  [8] Indirect modification of overloaded element of I has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  [8] Indirect modification of overloaded element of I has no effect
+  = NULL
+nested isset:
+  = false
+count:
+  iterator()
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 3,
+  3 => 1,
+)
+foreach:
+  iterator()
+  = array (
+  0 => 'x',
+)
+toArray:
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== T
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  = array (
+  0 => 6,
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  [8] Indirect modification of overloaded element of T has no effect
+  = '6z'
+nested write:
+  [8] Indirect modification of overloaded element of T has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  [8] Indirect modification of overloaded element of T has no effect
+  = NULL
+nested isset:
+  = false
+count:
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 3,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  toArray()
+  = array (
+  0 => 
+  array (
+    0 => 't',
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== Z
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  = array (
+  0 => 6,
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  [8] Indirect modification of overloaded element of Z has no effect
+  = '6z'
+nested write:
+  [8] Indirect modification of overloaded element of Z has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  [8] Indirect modification of overloaded element of Z has no effect
+  = NULL
+nested isset:
+  = false
+count:
+  getSize()
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 9,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  setSize(1)
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== GG
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  get(0)
+  get(1)
+  get(2)
+  = array (
+  0 => 6,
+  1 => 0,
+  2 => NULL,
+)
+read out of range:
+  get(3)
+  OutOfBoundsException: Index invalid or out of range
+coalesce:
+  get(0)
+  = array (
+  0 => 6,
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  get(0)
+  [8] Indirect modification of overloaded element of GG has no effect
+  get(0)
+  get(0)
+  = '6z'
+nested write:
+  get(0)
+  [8] Indirect modification of overloaded element of GG has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  get(0)
+  [8] Indirect modification of overloaded element of GG has no effect
+  = NULL
+nested isset:
+  = false
+count:
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 3,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  get(0)
+  get(0)
+  = array (
+  0 => NULL,
+  1 => NULL,
+)
+=== TG
+write:
+  = 6
+append:
+  Error: [] operator not supported for SplFixedArray
+read:
+  = array (
+  0 => 'trait 0',
+  1 => 'trait 1',
+  2 => 'trait 2',
+)
+read out of range:
+  = 'trait 3'
+coalesce:
+  = array (
+  0 => 'trait 0',
+  1 => 'd',
+  2 => 'd',
+)
+isset:
+  = array (
+  0 => true,
+  1 => false,
+  2 => false,
+  3 => false,
+)
+empty:
+  = array (
+  0 => false,
+  1 => true,
+  2 => true,
+)
+increment:
+  [8] Indirect modification of overloaded element of TG has no effect
+  [8192] Increment on non-numeric string is deprecated, use str_increment() instead
+  = 'trait 0'
+nested write:
+  [8] Indirect modification of overloaded element of TG has no effect
+  Error: [] operator not supported for strings
+unset:
+  OutOfBoundsException: Index invalid or out of range
+nested unset:
+  [8] Indirect modification of overloaded element of TG has no effect
+  Error: Cannot unset string offsets
+nested isset:
+  = false
+count:
+  = array (
+  0 => 3,
+  1 => 3,
+  2 => 3,
+  3 => 3,
+)
+foreach:
+  = array (
+  0 => NULL,
+  1 => 0,
+  2 => NULL,
+)
+toArray:
+  = array (
+  0 => 
+  array (
+    0 => NULL,
+    1 => 0,
+    2 => NULL,
+  ),
+  1 => '[null,0,null]',
+  2 => true,
+  3 => 
+  array (
+    0 => NULL,
+  ),
+)
+destructure:
+  = array (
+  0 => 'trait 0',
+  1 => 'trait 0',
+)
+=== by-reference offsetGet
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+}
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+}
+=== trace
+get
+#0 fixedarray_overrides.php(58): Th->offsetGet(0)
+#1 fixedarray_overrides.php:58}()
+#2 {main}
+set
+#0 fixedarray_overrides.php(58): Th->offsetSet(0, 1)
+#1 fixedarray_overrides.php:58}()
+#2 {main}
+exists
+#0 fixedarray_overrides.php(58): Th->offsetExists(0)
+#1 fixedarray_overrides.php:58}()
+#2 {main}
+unset
+#0 fixedarray_overrides.php(59): Th->offsetUnset(0)
+#1 fixedarray_overrides.php:59}()
+#2 {main}
+count
+#0 fixedarray_overrides.php(59): Th->count()
+#1 fixedarray_overrides.php:59}()
+#2 {main}
+exists
+#0 fixedarray_overrides.php(59): Th->offsetExists(0)
+#1 fixedarray_overrides.php:59}()
+#2 {main}

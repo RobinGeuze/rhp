@@ -3,6 +3,7 @@
 //! (the VM), which invokes them when a class reference fails to resolve.
 
 mod dllist;
+mod fixedarray;
 
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
@@ -51,12 +52,6 @@ fn spl_array_clone(
     Ok(())
 }
 
-/// `SplFixedArray`'s spl_fixedarray_object_get_properties_for.
-static SPL_FIXEDARRAY_HANDLERS: ObjectHandlers = ObjectHandlers {
-    get_properties_for: Some(spl_fixedarray_get_properties_for),
-    ..ObjectHandlers::STD
-};
-
 /// `SplObjectStorage`'s spl_object_storage_compare_objects.
 static SPL_OBJECT_STORAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
     compare: Some(spl_object_storage_compare_objects),
@@ -76,7 +71,7 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "SplFixedArray",
-        handlers: &SPL_FIXEDARRAY_HANDLERS,
+        handlers: &fixedarray::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
@@ -194,39 +189,6 @@ fn spl_object_storage_compare_objects(
         }
     }
     Ok(Some(0))
-}
-
-/// spl_fixedarray_object_get_properties_for: the elements (not for
-/// get_object_vars()), then the properties.
-fn spl_fixedarray_get_properties_for(
-    host: &mut dyn Host,
-    h: &ObjectHandle,
-    purpose: PropPurpose,
-) -> Result<Option<PhpArray>, Thrown> {
-    if purpose == PropPurpose::Serialize {
-        return Ok(None);
-    }
-    let elements = {
-        let key = PhpStr::from("\0SplFixedArray\0__d");
-        match h.borrow().props().get(&key).map(deref) {
-            Some(Value::Array(a)) => a,
-            _ => PhpArray::new(),
-        }
-    };
-    let props = host.object_props_mangled(h);
-    if elements.is_empty() && props.is_empty() {
-        return Ok(None);
-    }
-    let mut a = PhpArray::new();
-    if purpose != PropPurpose::GetObjectVars {
-        for (_, v) in elements.iter() {
-            a.push(v.clone());
-        }
-    }
-    for (k, v) in props.iter() {
-        a.insert(k.clone(), v.clone());
-    }
-    Ok(Some(a))
 }
 
 /// `__spl_array_debug_info($object)`: spl_array_get_debug_info, the body
@@ -405,6 +367,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__spl_array_bind", fn_spl_array_bind, 2, Some(2)),
         ],
     );
+    fixedarray::register(m);
 }
 
 /// `__spl_fcc($callable)`: a callable checked by a `ZPP_CALLABLE` parameter,

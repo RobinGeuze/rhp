@@ -1,0 +1,1049 @@
+=== SplFixedArray
+-- int
+read: 'one'
+offsetGet: 'one'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'one'
+write: array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- negative
+read: OutOfBoundsException: Index invalid or out of range
+offsetGet: OutOfBoundsException: Index invalid or out of range
+isset: false
+empty: true
+offsetExists: false
+coalesce: 'default'
+write: OutOfBoundsException: Index invalid or out of range
+offsetSet: OutOfBoundsException: Index invalid or out of range
+unset: OutOfBoundsException: Index invalid or out of range
+offsetUnset: OutOfBoundsException: Index invalid or out of range
+-- large
+read: OutOfBoundsException: Index invalid or out of range
+offsetGet: OutOfBoundsException: Index invalid or out of range
+isset: false
+empty: true
+offsetExists: false
+coalesce: 'default'
+write: OutOfBoundsException: Index invalid or out of range
+offsetSet: OutOfBoundsException: Index invalid or out of range
+unset: OutOfBoundsException: Index invalid or out of range
+offsetUnset: OutOfBoundsException: Index invalid or out of range
+-- max
+read: OutOfBoundsException: Index invalid or out of range
+offsetGet: OutOfBoundsException: Index invalid or out of range
+isset: false
+empty: true
+offsetExists: false
+coalesce: 'default'
+write: OutOfBoundsException: Index invalid or out of range
+offsetSet: OutOfBoundsException: Index invalid or out of range
+unset: OutOfBoundsException: Index invalid or out of range
+offsetUnset: OutOfBoundsException: Index invalid or out of range
+-- min
+read: OutOfBoundsException: Index invalid or out of range
+offsetGet: OutOfBoundsException: Index invalid or out of range
+isset: false
+empty: true
+offsetExists: false
+coalesce: 'default'
+write: OutOfBoundsException: Index invalid or out of range
+offsetSet: OutOfBoundsException: Index invalid or out of range
+unset: OutOfBoundsException: Index invalid or out of range
+offsetUnset: OutOfBoundsException: Index invalid or out of range
+-- numeric
+read: 'one'
+offsetGet: 'one'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'one'
+write: array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- plus
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- zeros
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- space
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- neg0
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- word
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- empty
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- float
+read: 'one'
+offsetGet: 'one'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'one'
+write: array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- fraction
+read:   [8192] Implicit conversion from float 1.7 to int loses precision
+'one'
+offsetGet:   [8192] Implicit conversion from float 1.7 to int loses precision
+'one'
+isset:   [8192] Implicit conversion from float 1.7 to int loses precision
+true
+empty:   [8192] Implicit conversion from float 1.7 to int loses precision
+false
+offsetExists:   [8192] Implicit conversion from float 1.7 to int loses precision
+true
+coalesce:   [8192] Implicit conversion from float 1.7 to int loses precision
+  [8192] Implicit conversion from float 1.7 to int loses precision
+'one'
+write:   [8192] Implicit conversion from float 1.7 to int loses precision
+array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet:   [8192] Implicit conversion from float 1.7 to int loses precision
+array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset:   [8192] Implicit conversion from float 1.7 to int loses precision
+array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset:   [8192] Implicit conversion from float 1.7 to int loses precision
+array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- negfrac
+read:   [8192] Implicit conversion from float -0.5 to int loses precision
+'zero'
+offsetGet:   [8192] Implicit conversion from float -0.5 to int loses precision
+'zero'
+isset:   [8192] Implicit conversion from float -0.5 to int loses precision
+true
+empty:   [8192] Implicit conversion from float -0.5 to int loses precision
+false
+offsetExists:   [8192] Implicit conversion from float -0.5 to int loses precision
+true
+coalesce:   [8192] Implicit conversion from float -0.5 to int loses precision
+  [8192] Implicit conversion from float -0.5 to int loses precision
+'zero'
+write:   [8192] Implicit conversion from float -0.5 to int loses precision
+array (
+  0 => 'w',
+  1 => 'one',
+  2 => NULL,
+)
+offsetSet:   [8192] Implicit conversion from float -0.5 to int loses precision
+array (
+  0 => 'o',
+  1 => 'one',
+  2 => NULL,
+)
+unset:   [8192] Implicit conversion from float -0.5 to int loses precision
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+offsetUnset:   [8192] Implicit conversion from float -0.5 to int loses precision
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+-- huge
+read:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+offsetGet:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+isset:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+false
+empty:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+true
+offsetExists:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+false
+coalesce:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+'default'
+write:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+offsetSet:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+unset:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+offsetUnset:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+-- nan
+read:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+'zero'
+offsetGet:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+'zero'
+isset:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+true
+empty:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+false
+offsetExists:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+true
+coalesce:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+  [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+'zero'
+write:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+array (
+  0 => 'w',
+  1 => 'one',
+  2 => NULL,
+)
+offsetSet:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+array (
+  0 => 'o',
+  1 => 'one',
+  2 => NULL,
+)
+unset:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+offsetUnset:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+-- inf
+read:   [2] The float INF is not representable as an int, cast occurred
+'zero'
+offsetGet:   [2] The float INF is not representable as an int, cast occurred
+'zero'
+isset:   [2] The float INF is not representable as an int, cast occurred
+true
+empty:   [2] The float INF is not representable as an int, cast occurred
+false
+offsetExists:   [2] The float INF is not representable as an int, cast occurred
+true
+coalesce:   [2] The float INF is not representable as an int, cast occurred
+  [2] The float INF is not representable as an int, cast occurred
+'zero'
+write:   [2] The float INF is not representable as an int, cast occurred
+array (
+  0 => 'w',
+  1 => 'one',
+  2 => NULL,
+)
+offsetSet:   [2] The float INF is not representable as an int, cast occurred
+array (
+  0 => 'o',
+  1 => 'one',
+  2 => NULL,
+)
+unset:   [2] The float INF is not representable as an int, cast occurred
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+offsetUnset:   [2] The float INF is not representable as an int, cast occurred
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+-- true
+read: 'one'
+offsetGet: 'one'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'one'
+write: array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- false
+read: 'zero'
+offsetGet: 'zero'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'zero'
+write: array (
+  0 => 'w',
+  1 => 'one',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'o',
+  1 => 'one',
+  2 => NULL,
+)
+unset: array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+-- null
+read: TypeError: Cannot access offset of type null on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type null on SplFixedArray
+isset: TypeError: Cannot access offset of type null on SplFixedArray
+empty: TypeError: Cannot access offset of type null on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type null on SplFixedArray
+coalesce: TypeError: Cannot access offset of type null on SplFixedArray
+write: TypeError: Cannot access offset of type null on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type null on SplFixedArray
+unset: TypeError: Cannot access offset of type null on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type null on SplFixedArray
+-- array
+read: TypeError: Cannot access offset of type array on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type array on SplFixedArray
+isset: TypeError: Cannot access offset of type array on SplFixedArray
+empty: TypeError: Cannot access offset of type array on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type array on SplFixedArray
+coalesce: TypeError: Cannot access offset of type array on SplFixedArray
+write: TypeError: Cannot access offset of type array on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type array on SplFixedArray
+unset: TypeError: Cannot access offset of type array on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type array on SplFixedArray
+-- object
+read: TypeError: Cannot access offset of type stdClass on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type stdClass on SplFixedArray
+isset: TypeError: Cannot access offset of type stdClass on SplFixedArray
+empty: TypeError: Cannot access offset of type stdClass on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type stdClass on SplFixedArray
+coalesce: TypeError: Cannot access offset of type stdClass on SplFixedArray
+write: TypeError: Cannot access offset of type stdClass on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type stdClass on SplFixedArray
+unset: TypeError: Cannot access offset of type stdClass on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type stdClass on SplFixedArray
+-- closure
+read: TypeError: Cannot access offset of type Closure on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type Closure on SplFixedArray
+isset: TypeError: Cannot access offset of type Closure on SplFixedArray
+empty: TypeError: Cannot access offset of type Closure on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type Closure on SplFixedArray
+coalesce: TypeError: Cannot access offset of type Closure on SplFixedArray
+write: TypeError: Cannot access offset of type Closure on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type Closure on SplFixedArray
+unset: TypeError: Cannot access offset of type Closure on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type Closure on SplFixedArray
+=== Sub
+-- int
+read: 'one'
+offsetGet: 'one'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'one'
+write: array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- negative
+read: OutOfBoundsException: Index invalid or out of range
+offsetGet: OutOfBoundsException: Index invalid or out of range
+isset: false
+empty: true
+offsetExists: false
+coalesce: 'default'
+write: OutOfBoundsException: Index invalid or out of range
+offsetSet: OutOfBoundsException: Index invalid or out of range
+unset: OutOfBoundsException: Index invalid or out of range
+offsetUnset: OutOfBoundsException: Index invalid or out of range
+-- large
+read: OutOfBoundsException: Index invalid or out of range
+offsetGet: OutOfBoundsException: Index invalid or out of range
+isset: false
+empty: true
+offsetExists: false
+coalesce: 'default'
+write: OutOfBoundsException: Index invalid or out of range
+offsetSet: OutOfBoundsException: Index invalid or out of range
+unset: OutOfBoundsException: Index invalid or out of range
+offsetUnset: OutOfBoundsException: Index invalid or out of range
+-- max
+read: OutOfBoundsException: Index invalid or out of range
+offsetGet: OutOfBoundsException: Index invalid or out of range
+isset: false
+empty: true
+offsetExists: false
+coalesce: 'default'
+write: OutOfBoundsException: Index invalid or out of range
+offsetSet: OutOfBoundsException: Index invalid or out of range
+unset: OutOfBoundsException: Index invalid or out of range
+offsetUnset: OutOfBoundsException: Index invalid or out of range
+-- min
+read: OutOfBoundsException: Index invalid or out of range
+offsetGet: OutOfBoundsException: Index invalid or out of range
+isset: false
+empty: true
+offsetExists: false
+coalesce: 'default'
+write: OutOfBoundsException: Index invalid or out of range
+offsetSet: OutOfBoundsException: Index invalid or out of range
+unset: OutOfBoundsException: Index invalid or out of range
+offsetUnset: OutOfBoundsException: Index invalid or out of range
+-- numeric
+read: 'one'
+offsetGet: 'one'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'one'
+write: array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- plus
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- zeros
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- space
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- neg0
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- word
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- empty
+read: TypeError: Cannot access offset of type string on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type string on SplFixedArray
+isset: TypeError: Cannot access offset of type string on SplFixedArray
+empty: TypeError: Cannot access offset of type string on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type string on SplFixedArray
+coalesce: TypeError: Cannot access offset of type string on SplFixedArray
+write: TypeError: Cannot access offset of type string on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type string on SplFixedArray
+unset: TypeError: Cannot access offset of type string on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type string on SplFixedArray
+-- float
+read: 'one'
+offsetGet: 'one'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'one'
+write: array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- fraction
+read:   [8192] Implicit conversion from float 1.7 to int loses precision
+'one'
+offsetGet:   [8192] Implicit conversion from float 1.7 to int loses precision
+'one'
+isset:   [8192] Implicit conversion from float 1.7 to int loses precision
+true
+empty:   [8192] Implicit conversion from float 1.7 to int loses precision
+false
+offsetExists:   [8192] Implicit conversion from float 1.7 to int loses precision
+true
+coalesce:   [8192] Implicit conversion from float 1.7 to int loses precision
+  [8192] Implicit conversion from float 1.7 to int loses precision
+'one'
+write:   [8192] Implicit conversion from float 1.7 to int loses precision
+array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet:   [8192] Implicit conversion from float 1.7 to int loses precision
+array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset:   [8192] Implicit conversion from float 1.7 to int loses precision
+array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset:   [8192] Implicit conversion from float 1.7 to int loses precision
+array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- negfrac
+read:   [8192] Implicit conversion from float -0.5 to int loses precision
+'zero'
+offsetGet:   [8192] Implicit conversion from float -0.5 to int loses precision
+'zero'
+isset:   [8192] Implicit conversion from float -0.5 to int loses precision
+true
+empty:   [8192] Implicit conversion from float -0.5 to int loses precision
+false
+offsetExists:   [8192] Implicit conversion from float -0.5 to int loses precision
+true
+coalesce:   [8192] Implicit conversion from float -0.5 to int loses precision
+  [8192] Implicit conversion from float -0.5 to int loses precision
+'zero'
+write:   [8192] Implicit conversion from float -0.5 to int loses precision
+array (
+  0 => 'w',
+  1 => 'one',
+  2 => NULL,
+)
+offsetSet:   [8192] Implicit conversion from float -0.5 to int loses precision
+array (
+  0 => 'o',
+  1 => 'one',
+  2 => NULL,
+)
+unset:   [8192] Implicit conversion from float -0.5 to int loses precision
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+offsetUnset:   [8192] Implicit conversion from float -0.5 to int loses precision
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+-- huge
+read:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+offsetGet:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+isset:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+false
+empty:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+true
+offsetExists:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+false
+coalesce:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+'default'
+write:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+offsetSet:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+unset:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+offsetUnset:   [2] The float 1.0E+30 is not representable as an int, cast occurred
+OutOfBoundsException: Index invalid or out of range
+-- nan
+read:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+'zero'
+offsetGet:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+'zero'
+isset:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+true
+empty:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+false
+offsetExists:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+true
+coalesce:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+  [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+'zero'
+write:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+array (
+  0 => 'w',
+  1 => 'one',
+  2 => NULL,
+)
+offsetSet:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+array (
+  0 => 'o',
+  1 => 'one',
+  2 => NULL,
+)
+unset:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+offsetUnset:   [2] The float NAN is not representable as an int, cast occurred
+  [8192] Implicit conversion from float NAN to int loses precision
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+-- inf
+read:   [2] The float INF is not representable as an int, cast occurred
+'zero'
+offsetGet:   [2] The float INF is not representable as an int, cast occurred
+'zero'
+isset:   [2] The float INF is not representable as an int, cast occurred
+true
+empty:   [2] The float INF is not representable as an int, cast occurred
+false
+offsetExists:   [2] The float INF is not representable as an int, cast occurred
+true
+coalesce:   [2] The float INF is not representable as an int, cast occurred
+  [2] The float INF is not representable as an int, cast occurred
+'zero'
+write:   [2] The float INF is not representable as an int, cast occurred
+array (
+  0 => 'w',
+  1 => 'one',
+  2 => NULL,
+)
+offsetSet:   [2] The float INF is not representable as an int, cast occurred
+array (
+  0 => 'o',
+  1 => 'one',
+  2 => NULL,
+)
+unset:   [2] The float INF is not representable as an int, cast occurred
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+offsetUnset:   [2] The float INF is not representable as an int, cast occurred
+array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+-- true
+read: 'one'
+offsetGet: 'one'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'one'
+write: array (
+  0 => 'zero',
+  1 => 'w',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'zero',
+  1 => 'o',
+  2 => NULL,
+)
+unset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => 'zero',
+  1 => NULL,
+  2 => NULL,
+)
+-- false
+read: 'zero'
+offsetGet: 'zero'
+isset: true
+empty: false
+offsetExists: true
+coalesce: 'zero'
+write: array (
+  0 => 'w',
+  1 => 'one',
+  2 => NULL,
+)
+offsetSet: array (
+  0 => 'o',
+  1 => 'one',
+  2 => NULL,
+)
+unset: array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+offsetUnset: array (
+  0 => NULL,
+  1 => 'one',
+  2 => NULL,
+)
+-- null
+read: TypeError: Cannot access offset of type null on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type null on SplFixedArray
+isset: TypeError: Cannot access offset of type null on SplFixedArray
+empty: TypeError: Cannot access offset of type null on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type null on SplFixedArray
+coalesce: TypeError: Cannot access offset of type null on SplFixedArray
+write: TypeError: Cannot access offset of type null on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type null on SplFixedArray
+unset: TypeError: Cannot access offset of type null on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type null on SplFixedArray
+-- array
+read: TypeError: Cannot access offset of type array on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type array on SplFixedArray
+isset: TypeError: Cannot access offset of type array on SplFixedArray
+empty: TypeError: Cannot access offset of type array on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type array on SplFixedArray
+coalesce: TypeError: Cannot access offset of type array on SplFixedArray
+write: TypeError: Cannot access offset of type array on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type array on SplFixedArray
+unset: TypeError: Cannot access offset of type array on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type array on SplFixedArray
+-- object
+read: TypeError: Cannot access offset of type stdClass on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type stdClass on SplFixedArray
+isset: TypeError: Cannot access offset of type stdClass on SplFixedArray
+empty: TypeError: Cannot access offset of type stdClass on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type stdClass on SplFixedArray
+coalesce: TypeError: Cannot access offset of type stdClass on SplFixedArray
+write: TypeError: Cannot access offset of type stdClass on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type stdClass on SplFixedArray
+unset: TypeError: Cannot access offset of type stdClass on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type stdClass on SplFixedArray
+-- closure
+read: TypeError: Cannot access offset of type Closure on SplFixedArray
+offsetGet: TypeError: Cannot access offset of type Closure on SplFixedArray
+isset: TypeError: Cannot access offset of type Closure on SplFixedArray
+empty: TypeError: Cannot access offset of type Closure on SplFixedArray
+offsetExists: TypeError: Cannot access offset of type Closure on SplFixedArray
+coalesce: TypeError: Cannot access offset of type Closure on SplFixedArray
+write: TypeError: Cannot access offset of type Closure on SplFixedArray
+offsetSet: TypeError: Cannot access offset of type Closure on SplFixedArray
+unset: TypeError: Cannot access offset of type Closure on SplFixedArray
+offsetUnset: TypeError: Cannot access offset of type Closure on SplFixedArray
+resource:   [2] Resource ID#5 used as offset, casting to integer (5)
+  [2] Resource ID#5 used as offset, casting to integer (5)
+'r'
+append: Error: [] operator not supported for SplFixedArray
+nested append: Error: [] operator not supported for SplFixedArray
+nested write:   [8] Indirect modification of overloaded element of Sub has no effect
+array (
+  0 => NULL,
+  1 => NULL,
+  2 => NULL,
+)
+nested array write:   [8] Indirect modification of overloaded element of Sub has no effect
+  [8] Indirect modification of overloaded element of Sub has no effect
+array (
+  0 => 
+  array (
+    0 => 1,
+  ),
+  1 => NULL,
+  2 => NULL,
+)
+nested object: (object) array(
+   'p' => 1,
+   'q' => 
+  array (
+    0 => 2,
+  ),
+)
+nested array access: 2
+nested unset:   [8] Indirect modification of overloaded element of Sub has no effect
+array (
+  0 => 1,
+)
+reference to element:   [8] Indirect modification of overloaded element of Sub has no effect
+array (
+  0 => 1,
+)
+reference to object: (object) array(
+   'p' => 1,
+   'q' => 
+  array (
+    0 => 2,
+  ),
+)
+reference out of range: OutOfBoundsException: Index invalid or out of range
+assign reference:   [8] Indirect modification of overloaded element of Sub has no effect
+Error: Cannot assign by reference to an array dimension of an object
+assign reference over object: Error: Cannot assign by reference to an array dimension of an object
+assign reference out of range: OutOfBoundsException: Index invalid or out of range
+append reference: Error: [] operator not supported for SplFixedArray
+foreach by reference: Error: An iterator cannot be used with foreach by reference
+increment:   [8] Indirect modification of overloaded element of Sub has no effect
+  [8] Indirect modification of overloaded element of Sub has no effect
+array (
+  0 => '6x',
+  1 => 'set',
+)
+increment out of range: OutOfBoundsException: Index invalid or out of range
+coalesce out of range: OutOfBoundsException: Index invalid or out of range
+chain: array (
+  0 => 2,
+  1 => 'none',
+  2 => true,
+  3 => true,
+)
+swap: array (
+  0 => 2,
+  1 => 1,
+)
+constructor: ValueError: SplFixedArray::__construct(): Argument #1 ($size) must be greater than or equal to 0
+constructor string: TypeError: SplFixedArray::__construct(): Argument #1 ($size) must be of type int, string given
+setSize: ValueError: SplFixedArray::setSize(): Argument #1 ($size) must be greater than or equal to 0
+constructed twice: array (
+  0 => 2,
+  1 => 3,
+)
+fromArray negative: InvalidArgumentException: array must contain only positive integer keys
+fromArray string: InvalidArgumentException: array must contain only positive integer keys
+fromArray overflow: InvalidArgumentException: integer overflow detected
+fromArray holes: array (
+  0 => NULL,
+  1 => 'a',
+  2 => NULL,
+  3 => 'c',
+)
+fromArray values: array (
+  0 => 'c',
+  1 => 'a',
+)
+fromArray class: 'SplFixedArray'
+fromArray references: 1
+getIterator: array (
+  0 => 'InternalIterator',
+  1 => 0,
+  2 => NULL,
+  3 => true,
+  4 => false,
+  5 => 1,
+  6 => 'Index invalid or out of range',
+  7 => true,
+)

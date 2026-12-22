@@ -156,7 +156,7 @@ array(4) {
 }
 bool(true)
 string(5) "UTF-8"
-string(31) "Not well-formed (invalid token)"
+string(14) "Empty document"
 string(14) "Mismatched tag"
 int(2)
 string(6) "libxml"

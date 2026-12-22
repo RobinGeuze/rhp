@@ -233,6 +233,17 @@ impl<'a> Cx<'a> {
         self.pending.is_some()
     }
 
+    /// `zend_throw_error(NULL, message)`: the pending exception, with the one
+    /// pending before as its previous.
+    pub(crate) fn throw_error(&mut self, message: &str) {
+        let t = Thrown::error("Error", message.to_string());
+        self.pending = Some(match self.pending.take() {
+            None => t,
+            Some(p) if p.is_catchable() => self.host.chain_thrown(t, p),
+            Some(p) => p,
+        });
+    }
+
     /// The method's result with the pending exception, as php returns it.
     pub(crate) fn finish(self, r: Result<Value, Thrown>) -> Result<Value, Thrown> {
         match (r, self.pending) {

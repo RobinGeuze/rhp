@@ -65,6 +65,7 @@ pub(crate) const CASE_NATURAL: i64 = 0;
 pub(crate) const CASE_UPPER: i64 = 1;
 pub(crate) const CASE_LOWER: i64 = 2;
 
+pub(crate) const NULL_NATURAL: i64 = 0;
 pub(crate) const NULL_EMPTY_STRING: i64 = 1;
 pub(crate) const NULL_TO_STRING: i64 = 2;
 
@@ -153,5 +154,5 @@ pub(crate) trait StmtDriver {
     /// `get_column_meta`: `None` is FAILURE.
     fn column_meta(&self, cx: &mut Cx, stmt: &Stmt, col: i64) -> Option<PhpArray>;
     /// `cursor_closer`
-    fn close_cursor(&self, stmt: &Stmt) -> bool;
+    fn close_cursor(&self, cx: &mut Cx, stmt: &Stmt) -> bool;
 }

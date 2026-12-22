@@ -343,7 +343,7 @@ fn construct_driver(
         if let Some(o) = &options {
             for (k, v) in o.iter() {
                 if let ArrayKey::Int(attr) = k {
-                    attribute_set(cx, &dbh, attr, &deref(v), 3)?;
+                    attribute_set(cx, &dbh, attr, &deref(v), 4)?;
                 }
             }
         }
@@ -393,14 +393,14 @@ pub(crate) fn get_bool_param(cx: &mut Cx, v: &Value) -> Result<bool, Thrown> {
 }
 
 /// zend_argument_value_error for the attribute's value argument. From the
-/// constructor's options php passes 3, which names `$password`.
+/// constructor's options it is argument 4, `$options`.
 fn value_arg_error(cx: &Cx, n: usize, msg: &str) -> Thrown {
-    let pname = if n == 3 { "password" } else { "value" };
+    let pname = if n == 4 { "options" } else { "value" };
     cx.value_error(n, pname, msg)
 }
 
 fn value_arg_type_error(cx: &Cx, n: usize, msg: &str) -> Thrown {
-    let pname = if n == 3 { "password" } else { "value" };
+    let pname = if n == 4 { "options" } else { "value" };
     cx.type_error_arg(n, pname, msg)
 }
 
@@ -439,6 +439,13 @@ pub(crate) fn attribute_set(
         }
         ATTR_ORACLE_NULLS => {
             let l = get_long_param(cx, v)?;
+            if !matches!(l, NULL_NATURAL | NULL_EMPTY_STRING | NULL_TO_STRING) {
+                return Err(value_arg_error(
+                    cx,
+                    argn,
+                    "PDO::ATTR_ORACLE_NULLS must be one of the PDO::NULL_* constants",
+                ));
+            }
             dbh.oracle_nulls.set(l);
             return Ok(true);
         }
@@ -484,7 +491,6 @@ pub(crate) fn attribute_set(
                     "HY000",
                     Some("PDO::ATTR_STATEMENT_CLASS cannot be used with persistent PDO instances"),
                 )?;
-                handle_dbh_err(cx, dbh)?;
                 return Ok(false);
             }
             let Value::Array(arr) = v else {

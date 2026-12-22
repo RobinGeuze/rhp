@@ -197,11 +197,9 @@ extern "C" {
     pub fn sqlite3_user_data(ctx: *mut sqlite3_context) -> *mut c_void;
     pub fn sqlite3_aggregate_context(ctx: *mut sqlite3_context, n: c_int) -> *mut c_void;
     pub fn sqlite3_value_type(v: *mut sqlite3_value) -> c_int;
-    pub fn sqlite3_value_int(v: *mut sqlite3_value) -> c_int;
     pub fn sqlite3_value_double(v: *mut sqlite3_value) -> c_double;
     pub fn sqlite3_value_text(v: *mut sqlite3_value) -> *const u8;
     pub fn sqlite3_value_bytes(v: *mut sqlite3_value) -> c_int;
-    pub fn sqlite3_result_int(ctx: *mut sqlite3_context, v: c_int);
     pub fn sqlite3_result_null(ctx: *mut sqlite3_context);
     pub fn sqlite3_result_double(ctx: *mut sqlite3_context, v: c_double);
     pub fn sqlite3_result_text(

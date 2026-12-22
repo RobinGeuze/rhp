@@ -236,7 +236,10 @@ in between can drive it directly:
 destructors, output-buffer flush, headers if still unsent), and finally
 `finish_request` (headers, `Sapi::flush`, upload cleanup). Dropping the
 `Vm` also deletes this request's uploaded temp files and resets the
-thread's request state (see *Threading model*). Compile the main
+thread's request state (see *Threading model*). A hard exit (the
+hard memory limit, the hard timeout) skips all of that: the uploads and
+the files of temporary streams are tracked in
+`main::open_temporary_file` and removed right before `_exit`. Compile the main
 script with `Vm::compile_main` to go through the compiled-script cache
 (below); run `opcache.preload` first with `Vm::preload_pending` and
 `Vm::run_preload` on an engine of its own, as `run_request` does.

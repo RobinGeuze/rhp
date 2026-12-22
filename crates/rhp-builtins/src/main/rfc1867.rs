@@ -74,11 +74,8 @@ pub struct BodyState {
     /// (`php://input` reads it).
     buffered: RefCell<Option<Vec<u8>>>,
     /// This request's uploaded files (`is_uploaded_file`), once a multipart
-    /// body was parsed.
+    /// body was parsed; a later parse adds to them.
     uploaded: Option<Vec<Vec<u8>>>,
-    /// Uploads of an earlier parse that a later one replaced (php leaks
-    /// them; rhp still deletes them at request end).
-    orphans: Vec<Vec<u8>>,
     /// The temporary files `request_body` spilled into (a body of 16 KiB
     /// or more), deleted at request end.
     spills: RefCell<Vec<Vec<u8>>>,
@@ -231,20 +228,18 @@ impl BodyState {
     pub fn apply(&mut self, out: &mut Outcome) {
         self.consumed.set(self.consumed.get() + out.consumed);
         if let Some(list) = out.uploaded.take() {
-            if let Some(old) = self.uploaded.replace(list) {
-                self.orphans.extend(old);
-            }
+            // request_parse_body() may parse again: earlier uploads stay.
+            self.uploaded.get_or_insert_default().extend(list);
         }
     }
 
     /// `destroy_uploaded_files_hash`: delete the uploads still in place.
     pub fn cleanup(&mut self) {
         for f in self.spills.take() {
-            let _ = std::fs::remove_file(os_path(&f));
+            remove(&f);
         }
-        let files = self.uploaded.take().into_iter().flatten();
-        for f in files.chain(std::mem::take(&mut self.orphans)) {
-            let _ = std::fs::remove_file(os_path(&f));
+        for f in self.uploaded.take().into_iter().flatten() {
+            remove(&f);
         }
     }
 
@@ -257,6 +252,7 @@ impl BodyState {
     pub(crate) fn forget(&mut self, path: &[u8]) {
         if let Some(l) = self.uploaded.as_mut() {
             l.retain(|p| p != path);
+            crate::main::open_temporary_file::untrack(path);
         }
     }
 }
@@ -267,6 +263,7 @@ impl Drop for BodyState {
     }
 }
 
+use crate::main::open_temporary_file::remove;
 use crate::zend::virtual_cwd::os_path;
 
 /// `request_parse_body()`'s `$options` (`REQUEST_PARSE_BODY_OPTION_GET`):
@@ -810,16 +807,20 @@ fn strtoll(s: &[u8]) -> i64 {
 
 /// `php_open_temporary_fd_ex(upload_tmp_dir, "php", …)`: the new file's
 /// path (`None`: it could not be created).
+/// It is tracked: a hard exit removes it.
 fn open_upload_temp(dir: &[u8], diags: &mut Vec<Diag>) -> Option<Vec<u8>> {
     if !dir.is_empty() {
         if let Some(p) = crate::ext::standard::file::open_temp(dir, b"php") {
+            crate::main::open_temporary_file::track(&p);
             return Some(p);
         }
         diags.push(Diag::Notice(
             "file created in the system's temporary directory".into(),
         ));
     }
-    crate::ext::standard::file::open_temp(&crate::ext::standard::file::temp_dir(), b"php")
+    let p = crate::ext::standard::file::open_temp(&crate::ext::standard::file::temp_dir(), b"php")?;
+    crate::main::open_temporary_file::track(&p);
+    Some(p)
 }
 
 /// `rfc1867_post_handler`: parse a multipart body (`src` reads what is
@@ -1085,7 +1086,7 @@ pub fn parse(
         if cancel != 0 {
             if let Some(t) = temp.take() {
                 if cancel != 6 {
-                    let _ = std::fs::remove_file(os_path(&t));
+                    remove(&t);
                 }
             }
         } else if let Some(t) = &temp {

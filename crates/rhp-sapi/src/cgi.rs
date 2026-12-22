@@ -122,6 +122,10 @@ impl Sapi for CgiSapi {
         self.put(data)
     }
 
+    fn exits_on_hard_limit(&self) -> bool {
+        true
+    }
+
     /// `sapi_cgi_flush`: fflush(stdout), which holds nothing of the body.
     fn flush(&mut self) -> bool {
         let _ = std::io::stdout().flush();

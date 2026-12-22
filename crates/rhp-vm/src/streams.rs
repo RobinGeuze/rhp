@@ -171,6 +171,21 @@ pub(crate) enum StreamState {
     User(Option<Box<builtins::main::streams::userspace::UserStream>>),
 }
 
+/// php://temp's memory limit: `/maxmemory:N`, else PHP_STREAM_MAX_MEM.
+pub(crate) fn temp_max_memory(uri: &[u8]) -> usize {
+    const OPT: &[u8] = b"/maxmemory:";
+    let rest = uri.get(b"php://temp".len()..).unwrap_or_default();
+    match rest.get(..OPT.len()) {
+        Some(o) if o.eq_ignore_ascii_case(OPT) => rest[OPT.len()..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .fold(0usize, |n, c| {
+                n.saturating_mul(10).saturating_add((c - b'0') as usize)
+            }),
+        _ => 2 * 1024 * 1024,
+    }
+}
+
 impl Vm {
     /// `fgets` over any readable stream, optionally capped at `max` bytes.
     pub(crate) fn stream_gets_impl(&mut self, res: &Value, max: Option<usize>) -> Option<Vec<u8>> {
@@ -259,8 +274,7 @@ impl Vm {
         let r = self.free_stream_state(state);
         // php_stdiop_close: a temporary file goes with its stream.
         if let Some(n) = temp_name {
-            use std::os::unix::ffi::OsStrExt;
-            let _ = std::fs::remove_file(std::ffi::OsStr::from_bytes(&n));
+            builtins::main::open_temporary_file::remove(&n);
         }
         self.free_filters(layer);
         if !had_throw && r.is_ok() {

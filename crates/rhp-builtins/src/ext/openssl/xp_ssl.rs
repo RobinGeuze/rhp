@@ -50,7 +50,8 @@ fn have(no: &str) -> bool {
 }
 
 pub fn have_ssl3() -> bool {
-    have("OPENSSL_NO_SSL3")
+    // OpenSSL 4 dropped SSLv3 without defining OPENSSL_NO_SSL3.
+    super::version_number() < 0x4000_0000 && have("OPENSSL_NO_SSL3")
 }
 pub fn have_tls11() -> bool {
     have("OPENSSL_NO_TLS1_1_METHOD")
@@ -643,36 +644,30 @@ fn matches_san_list(peer: *mut sys::X509, subject: &[u8]) -> (bool, bool) {
 
 /// `php_openssl_matches_common_name`.
 fn matches_common_name(peer: *mut sys::X509, subject: &[u8]) -> bool {
-    let mut buf = [0 as c_char; 1024];
-    let name = unsafe { sys::X509_get_subject_name(peer) };
-    let len = unsafe {
-        sys::X509_NAME_get_text_by_NID(
-            name,
-            sys::NID_commonName,
-            buf.as_mut_ptr(),
-            buf.len() as c_int,
-        )
+    // The first CN, however long it is.
+    let cn = unsafe {
+        let name = sys::X509_get_subject_name(peer);
+        let i = sys::X509_NAME_get_index_by_NID(name, sys::NID_commonName, -1);
+        let entry = if i == -1 {
+            ptr::null_mut()
+        } else {
+            sys::X509_NAME_get_entry(name, i)
+        };
+        if entry.is_null() {
+            warn("Unable to locate peer certificate CN");
+            return false;
+        }
+        super::backend::asn1_string_bytes(sys::X509_NAME_ENTRY_get_data(entry))
     };
-    let text = cstr_bytes(buf.as_ptr());
-    if len == -1 {
-        warn("Unable to locate peer certificate CN");
+    if cn.contains(&0) {
+        warn(format!("Peer certificate CN=`{}' is malformed", shown(&cn)));
         false
-    } else if len as usize != text.len() {
-        let raw: Vec<u8> = buf[..len.max(0) as usize]
-            .iter()
-            .map(|&c| c.to_ne_bytes()[0])
-            .collect();
-        warn(format!(
-            "Peer certificate CN=`{}' is malformed",
-            String::from_utf8_lossy(&raw)
-        ));
-        false
-    } else if matches_wildcard_name(subject, &text) {
+    } else if matches_wildcard_name(subject, &cn) {
         true
     } else {
         warn(format!(
             "Peer certificate CN=`{}' did not match expected CN=`{}'",
-            String::from_utf8_lossy(&text),
+            shown(&cn),
             shown(subject)
         ));
         false

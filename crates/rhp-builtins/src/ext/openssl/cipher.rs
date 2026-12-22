@@ -10,8 +10,8 @@ use std::ptr;
 use rhp_values::{PhpArray, Value};
 
 use super::backend::{
-    cipher_by_name, hex, md_by_name, md_from_algo, pkey_free, pkey_from_zval, release_cipher,
-    release_md,
+    asn1_string_bytes, cipher_by_name, hex, md_by_name, md_from_algo, pkey_free, pkey_from_zval,
+    release_cipher, release_md,
 };
 use super::{
     bio_bytes, bool_arg, cstr_bytes, cstring, int_arg, key_arg, libctx, mem_bio, openssl_free,
@@ -943,6 +943,7 @@ fn fn_spki_export_challenge(host: &mut dyn Host, args: &[Value]) -> Result<Value
     let Some(spki) = spki_decode(host, f, &s, "Unable to decode SPKAC")? else {
         return Ok(Value::Bool(false));
     };
-    let ch = unsafe { sys::ASN1_STRING_get0_data(spki_challenge(spki.p)) };
-    Ok(Value::str(cstr_bytes(ch.cast())))
+    Ok(Value::str(asn1_string_bytes(unsafe {
+        spki_challenge(spki.p)
+    })))
 }

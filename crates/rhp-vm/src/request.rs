@@ -105,9 +105,6 @@ impl Vm {
     /// php_request_startup's header step: `X-Powered-By` when expose_php.
     /// Call after ini settings are applied, before running the script.
     pub fn start_request(&mut self) {
-        if self.sapi.sapi.startup_reported() {
-            drop(builtins::take_startup_diagnostics());
-        }
         builtins::zend::call_stack::init();
         builtins::zend::timeout::request_startup();
         // opcache's own log (its ini handlers' warnings at module startup).
@@ -118,7 +115,10 @@ impl Vm {
         // Warnings from applying the -d values (module startup): php-cli
         // shows them before anything else; php-cgi logs them at once
         // (stderr) but displays them only after the response body.
-        let diags = builtins::take_startup_diagnostics();
+        let mut diags = builtins::take_startup_diagnostics();
+        if self.sapi.sapi.startup_reported() {
+            diags.clear();
+        }
         // php_error_cb: an E_ERROR before the module is up sets the exit
         // status but does not bail out; the script still runs.
         if diags.iter().any(|d| d.0 == 1) {

@@ -3,7 +3,8 @@
 // sockets, then the server's log with times and ports masked.
 $doc = __DIR__ . '/doc';
 $log = sys_get_temp_dir() . '/rhp-cli-server-' . getmypid() . '.log';
-$proc = proc_open([PHP_BINARY, '-n', '-t', $doc, '-S', '127.0.0.1:0', 'router.php'],
+// A bad setting is reported in the log, once, and not to a client.
+$proc = proc_open([PHP_BINARY, '-n', '-d', 'log_errors=1', '-d', 'session.gc_divisor=0', '-t', $doc, '-S', '127.0.0.1:0', 'router.php'],
     [0 => ['pipe', 'r'], 1 => ['file', $log, 'w'], 2 => ['redirect', 1]], $pipes, $doc);
 $addr = null;
 for ($i = 0; $i < 100 && $addr === null; $i++) {

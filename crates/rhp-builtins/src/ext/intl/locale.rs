@@ -832,7 +832,7 @@ fn lookup(host: &mut dyn Host, f: &str, args: &[Value]) -> Result<Value, Thrown>
         return Ok(Value::Null);
     }
     if arr.is_empty() {
-        return Ok(Value::str(""));
+        return Ok(Value::str(fallback.unwrap_or_default()));
     }
     let r = lookup_loc_range(host, f, &loc_range, &arr, canonical)?;
     if sys::failure(error::error_code()) {

@@ -60,6 +60,9 @@ struct Ctx {
 pub(super) struct ConvObj {
     src: Cell<usize>,
     dest: Cell<usize>,
+    /// How many `convert()` calls are on the stack; a callback must not
+    /// replace the converters under them.
+    convert_depth: Cell<u32>,
     ctx: Box<Ctx>,
 }
 
@@ -556,6 +559,16 @@ fn set_encoding(
     enc: Option<&[u8]>,
     fname: &str,
 ) -> Result<bool, Thrown> {
+    if co.convert_depth.get() > 0 {
+        throw_failure(
+            host,
+            Some(&co.ctx),
+            fname,
+            sys::U_INVALID_STATE_ERROR,
+            "Cannot change encoding while conversion is in progress",
+        )?;
+        return Ok(false);
+    }
     let Some(cnv) = open_converter(host, Some((co, this)), enc, fname)? else {
         return Ok(false);
     };
@@ -708,6 +721,7 @@ fn free_obj(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
     let Some(co) = object_handlers::payload_of::<ConvObj>(h) else {
         return Ok(());
     };
+    co.convert_depth.set(co.convert_depth.get() + 1);
     let fname = host.active_function_name();
     let (s, d) = (
         co.src.replace(0) as *mut c_void,
@@ -855,6 +869,16 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
                 }
             };
             let (dest, src) = (enc(0), enc(1));
+            if co.convert_depth.get() > 0 {
+                throw_failure(
+                    host,
+                    Some(&co.ctx),
+                    &f,
+                    sys::U_INVALID_STATE_ERROR,
+                    "Cannot reinitialize converter while conversion is in progress",
+                )?;
+                return Ok(Value::Null);
+            }
             error::in_ctor(|| -> Result<(), Thrown> {
                 if set_encoding(host, &co, &this, &co.src, src.as_deref(), &f)? {
                     set_encoding(host, &co, &this, &co.dest, dest.as_deref(), &f)?;
@@ -963,7 +987,10 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             } else {
                 (co.dest(), co.src())
             };
-            match do_convert(host, Some(&co), dest, src, &s, &f)? {
+            co.convert_depth.set(co.convert_depth.get() + 1);
+            let r = do_convert(host, Some(&co), dest, src, &s, &f);
+            co.convert_depth.set(co.convert_depth.get() - 1);
+            match r? {
                 Some(r) => Value::str(r),
                 None => Value::Bool(false),
             }

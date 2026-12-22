@@ -39,9 +39,16 @@ pub(super) fn datetime_millis(
         errors_set_opt(host, err, fname, sys::U_INTERNAL_PROGRAM_ERROR, &msg)?;
         return Ok(f64::NAN);
     };
-    let us = object_handlers::object_of(v)
-        .and_then(|h| crate::ext::date::objects::time_of(&h))
-        .map_or(0, |t| t.us);
+    let time = object_handlers::object_of(v).and_then(|h| crate::ext::date::objects::time_of(&h));
+    let Some(us) = time.map(|t| t.us) else {
+        let class = host.object_class_name(v).unwrap_or_default();
+        let msg = format!(
+            "the {} object is not properly initialized",
+            String::from_utf8_lossy(&class)
+        );
+        errors_set_opt(host, err, fname, sys::U_ILLEGAL_ARGUMENT_ERROR, &msg)?;
+        return Ok(f64::NAN);
+    };
     Ok(1000.0 * ts as f64 + (us / 1000) as f64)
 }
 

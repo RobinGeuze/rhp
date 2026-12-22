@@ -295,8 +295,9 @@ fn fn_intl_is_failure(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 
 fn fn_intl_error_name(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let code = crate::zend::zpp::int_arg(host, args, 0, "intl_error_name", "errorCode")?;
-    // php passes the zend_long to u_errorName's UErrorCode (an int).
-    Ok(Value::str(u_error_name(code as i32)))
+    Ok(Value::str(u_error_name(
+        i32::try_from(code).unwrap_or(i32::MAX),
+    )))
 }
 
 // ---------------------------------------------------------------------------

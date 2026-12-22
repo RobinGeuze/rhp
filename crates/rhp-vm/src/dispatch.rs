@@ -16,8 +16,8 @@ use crate::calls::{dyn_method_name, param_is_ref, undefined_function, Args, Call
 use crate::errors::{FinallyCont, UnwindResult};
 use crate::lvalue::StaticOp;
 use crate::lvalue::{
-    aa_key, foreach_next_ref, foreach_promote, CursorRoot, CursorStep, DimFetch, DimMode,
-    MagicSplit,
+    aa_key, foreach_next_ref, foreach_promote, CursorRoot, CursorStep, DimFetch, DimMode, HeldSrc,
+    MagicSplit, UndefSrc,
 };
 use crate::{classes, deref, StaticKey, UnitBase, Vm};
 
@@ -1624,25 +1624,50 @@ impl Vm {
                     if self.cursor_null_key && self.rw_null_keys == 0 {
                         self.w_null_key_diags(top)?;
                     }
-                    let steps = std::mem::take(&mut self.cursor_steps);
+                    let mut steps = std::mem::take(&mut self.cursor_steps);
                     let undef_src =
                         self.stack[top].regs[src as usize].is_undef() && src < proto.num_cvs;
-                    let late_undef = undef_src && self.dim_before_undef_src(top, &steps);
-                    let v = if late_undef {
-                        Value::Null
-                    } else if undef_src
-                        && matches!(self.cursor_magic_split(top, &steps), MagicSplit::Nested(..))
-                    {
-                        self.deferred_undef_src = Some(src);
-                        Value::Null
+                    let undef_at = if undef_src {
+                        self.undef_src_order(top, &steps)
                     } else {
-                        match self.reg_r(top, src) {
+                        UndefSrc::Read
+                    };
+                    let late_undef = matches!(undef_at, UndefSrc::Late);
+                    // The error of a warning php raises between the fetch
+                    // of the element and the write.
+                    let mut held_err = None;
+                    let v = match undef_at {
+                        UndefSrc::Late => Value::Null,
+                        UndefSrc::Fetched => {
+                            self.deferred_undef_src = Some(src);
+                            Value::Null
+                        }
+                        UndefSrc::Held => {
+                            match self.undef_src_held(top, &mut steps, src) {
+                                Ok(HeldSrc::Write(e)) => held_err = e,
+                                Ok(HeldSrc::Gone) => {
+                                    self.cursor_release();
+                                    if let Some((a, b)) = operands {
+                                        self.free_tmp(top, proto.num_cvs, a);
+                                        self.free_tmp(top, proto.num_cvs, b);
+                                    }
+                                    self.reg_set(top, dst, Value::Null);
+                                    continue;
+                                }
+                                Err(e) => {
+                                    self.cursor_release();
+                                    return Err(e);
+                                }
+                            }
+                            Value::Null
+                        }
+                        UndefSrc::Read => match self.reg_r(top, src) {
                             Ok(v) => v,
                             Err(e) => {
                                 self.cursor_steps = steps;
                                 return Err(e);
                             }
-                        }
+                        },
                     };
                     let v = if self.cursor_static.is_some() {
                         match self.cursor_static_check(top, &steps, StaticOp::Assign, v) {
@@ -1679,6 +1704,13 @@ impl Vm {
                     if let Some((a, b)) = operands {
                         self.free_tmp(top, proto.num_cvs, a);
                         self.free_tmp(top, proto.num_cvs, b);
+                    }
+                    if let Some(first) = held_err {
+                        use rhp_builtins::Host;
+                        return Err(match r {
+                            Err(e) => self.chain_thrown(e, first),
+                            Ok(()) => first,
+                        });
                     }
                     r?;
                     if late_undef {
@@ -3220,6 +3252,7 @@ impl Vm {
         let id = it.borrow().id;
         let is_gen = self.generators.contains_key(&id);
         let mut out = Vec::new();
+        let mut have_named = false;
         if is_gen {
             self.gen_check_open(id)?;
             self.gen_rewind(id)?;
@@ -3254,6 +3287,18 @@ impl Vm {
                     ))
                 }
             };
+            if args {
+                match key {
+                    ArrayKey::Str(_) => have_named = true,
+                    ArrayKey::Int(_) if have_named => {
+                        return Err(Thrown::error(
+                            "Error",
+                            "Cannot use positional argument after named argument during unpacking",
+                        ))
+                    }
+                    ArrayKey::Int(_) => {}
+                }
+            }
             fetched(self, &key)?;
             out.push((key, deref(&v)));
             if is_gen {

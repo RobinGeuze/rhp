@@ -26,6 +26,27 @@ pub(crate) enum CursorStep {
     Prop(rhp_values::PhpStr),
 }
 
+/// When `$a[k] = $undef` reports its value ([`Vm::undef_src_order`]).
+pub(crate) enum UndefSrc {
+    /// Before the write (a property, an offsetSet argument).
+    Read,
+    /// Once the containers were fetched from an object.
+    Fetched,
+    /// After the element was found, which still holds its old value; before
+    /// an element is appended; after a string offset's checks.
+    Held,
+    /// After the element was made; not when its container is refused.
+    Late,
+}
+
+/// What [`Vm::undef_src_held`] leaves to do.
+pub(crate) enum HeldSrc {
+    /// Write null, then throw what the warning's handler threw.
+    Write(Option<Thrown>),
+    /// The error handler released the string: nothing to write.
+    Gone,
+}
+
 /// Where a cursor path first meets a property php routes through `__get`
 /// (missing or inaccessible on its object, with an unguarded `__get`).
 pub(crate) enum MagicSplit {
@@ -600,42 +621,108 @@ impl Vm {
             // "Cannot use a scalar value as an array" comes first; the key
             // is not read.
             Value::Int(_) | Value::Float(_) | Value::Bool(true) | Value::Resource(_) => {}
-            _ => {
+            c => {
+                let cv = matches!(self.cursor_root, CursorRoot::Cv(_));
                 self.lval_undef_key(top, key)?;
+                // The handler replaced the variable: php's array is gone.
+                if cv
+                    && matches!(self.cursor_root, CursorRoot::Cell(_))
+                    && matches!(c, Value::Array(_) | Value::Null)
+                {
+                    return Ok(true);
+                }
             }
         }
         self.cursor_null_key = true;
         Ok(false)
     }
 
-    /// Whether ZEND_ASSIGN_DIM prepares the element before it reads its
-    /// (undefined) value: the container is an array, becomes one (null,
-    /// false), or is refused before the value is read (a scalar, `$str[]`).
-    /// The caller then writes null first and warns after it.
+    /// When ZEND_ASSIGN_DIM reads its undefined value.
     #[cold]
     #[inline(never)]
-    pub(crate) fn dim_before_undef_src(&self, top: usize, steps: &[CursorStep]) -> bool {
+    pub(crate) fn undef_src_order(&self, top: usize, steps: &[CursorStep]) -> UndefSrc {
+        match self.cursor_magic_split(top, steps) {
+            MagicSplit::Plain => {}
+            MagicSplit::Nested(..) => return UndefSrc::Fetched,
+            MagicSplit::Offset(i, _) if i + 1 < steps.len() => return UndefSrc::Fetched,
+            _ => return UndefSrc::Read,
+        }
         let Some((last @ (CursorStep::Key(_) | CursorStep::Append), path)) = steps.split_last()
         else {
-            return false;
+            return UndefSrc::Read;
         };
-        if !matches!(self.cursor_magic_split(top, steps), MagicSplit::Plain) {
-            return false;
-        }
-        match deref(&self.cursor_read_steps(top, path)) {
-            Value::Str(_) => matches!(last, CursorStep::Append),
-            Value::Object(_) | Value::Closure(_) => false,
-            // The null may be refused by a typed reference, after the
-            // warning.
-            Value::Array(a) => {
-                let CursorStep::Key(k) = last else {
-                    return true;
-                };
-                let slot = ArrayKey::from_value(k).and_then(|k| a.get(&k).cloned());
-                !matches!(slot, Some(Value::Ref(rc)) if !self.ref_sources(&rc).is_empty())
+        match (deref(&self.cursor_read_steps(top, path)), last) {
+            (Value::Object(_) | Value::Closure(_), _) => UndefSrc::Read,
+            (Value::Str(_), CursorStep::Key(_)) | (Value::Array(_), CursorStep::Append) => {
+                UndefSrc::Held
             }
-            _ => true,
+            (Value::Array(a), CursorStep::Key(k)) => {
+                match ArrayKey::from_value(&deref(k)).is_some_and(|k| a.get(&k).is_some()) {
+                    true => UndefSrc::Held,
+                    false => UndefSrc::Late,
+                }
+            }
+            _ => UndefSrc::Late,
         }
+    }
+
+    /// [`UndefSrc::Held`]: the diagnostics of the path's keys, then the
+    /// undefined value's, while the element still holds its old value. The
+    /// keys are left converted, so that the write is quiet about them.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn undef_src_held(
+        &mut self,
+        top: usize,
+        steps: &mut [CursorStep],
+        src: Reg,
+    ) -> Result<HeldSrc, Thrown> {
+        self.cursor_readonly_check(top, steps, false)?;
+        let last = steps.len() - 1;
+        let mut held = None;
+        for i in 0..steps.len() {
+            let container = deref(&self.cursor_read_steps(top, &steps[..i]));
+            let CursorStep::Key(k) = &steps[i] else {
+                continue;
+            };
+            let cx = PropCtx {
+                classes: &self.classes,
+                typed: &self.typed_refs,
+                scope: self.stack[top].defining_class,
+                called: self.stack[top].called_class,
+                incdec: self.incdec_write,
+            };
+            let key = match &container {
+                Value::Str(s) if i == last => {
+                    held = Some(s.clone());
+                    string_offset(k, false, &cx).map(Value::Int)
+                }
+                Value::Array(_) => write_key_of(k, &cx).map(|k| match k {
+                    ArrayKey::Int(n) => Value::Int(n),
+                    ArrayKey::Str(s) => Value::Str(s),
+                }),
+                _ => continue,
+            };
+            self.flush_path_diags()?;
+            steps[i] = CursorStep::Key(key?);
+        }
+        let Some(s) = held else {
+            return Ok(HeldSrc::Write(self.undef_cv(top, src).err()));
+        };
+        // zend_assign_to_string_offset holds the string meanwhile: when
+        // the error handler released it, nothing is written.
+        let gone = |vm: &Self, steps: &[CursorStep]| !matches!(deref(&vm.cursor_read_steps(top, &steps[..last])), Value::Str(t) if t.ptr_eq(&s));
+        if gone(self, steps) {
+            return Ok(HeldSrc::Gone);
+        }
+        if matches!(&steps[last], CursorStep::Key(Value::Int(n)) if *n < -(s.len() as i64)) {
+            return Ok(HeldSrc::Write(None));
+        }
+        self.undef_cv(top, src)?;
+        if gone(self, steps) {
+            return Ok(HeldSrc::Gone);
+        }
+        Ok(HeldSrc::Write(None))
     }
 
     /// The null keys of an assignment's path: php's write fetches convert
@@ -1221,6 +1308,7 @@ impl Vm {
             MagicSplit::Offset(i, h) => {
                 let mut key = aa_key(&steps[i]).unwrap_or(Value::Null);
                 if i + 1 == steps.len() {
+                    self.flush_deferred_undef(top)?;
                     if let Some(d) = self.handlers_of(&h).and_then(|t| t.dimension) {
                         (d.write)(self, &h, aa_key_opt(&steps[i]).as_ref(), v)?;
                         if !self.destructibles.is_empty() {

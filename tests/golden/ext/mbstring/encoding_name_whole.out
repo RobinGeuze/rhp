@@ -1,0 +1,25 @@
+detect 'aut': mb_detect_encoding(): Argument #2 ($encodings) contains invalid encoding "aut"
+convert 'aut': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding "aut"
+convert array 'aut': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding "aut"
+detect 'auto': string(5) "ASCII"
+convert 'auto': string(3) "abc"
+convert array 'auto': string(3) "abc"
+detect 'a': mb_detect_encoding(): Argument #2 ($encodings) contains invalid encoding "a"
+convert 'a': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding "a"
+convert array 'a': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding "a"
+detect '': mb_detect_encoding(): Argument #2 ($encodings) must specify at least one encoding
+convert '': mb_convert_encoding(): Argument #3 ($from_encoding) must specify at least one encoding
+convert array '': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding ""
+detect 'UTF-': mb_detect_encoding(): Argument #2 ($encodings) contains invalid encoding "UTF-"
+convert 'UTF-': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding "UTF-"
+convert array 'UTF-': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding "UTF-"
+detect 'UTF-8,': mb_detect_encoding(): Argument #2 ($encodings) contains invalid encoding ""
+convert 'UTF-8,': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding ""
+convert array 'UTF-8,': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding "UTF-8,"
+detect 'AUTO, UTF-8': string(5) "ASCII"
+convert 'AUTO, UTF-8': string(3) "abc"
+convert array 'AUTO, UTF-8': mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding "AUTO, UTF-8"
+mb_http_output(): Argument #1 ($encoding) must be a valid encoding, "pas" given
+mb_http_output(): Argument #1 ($encoding) must be a valid encoding, "p" given
+bool(true)
+string(4) "pass"

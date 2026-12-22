@@ -535,8 +535,7 @@ fn enc_arg(host: &mut dyn Host, args: &[Value], i: usize, fname: &str) -> Result
 }
 
 /// `php_mb_parse_encoding_list`: a comma-separated list (one pair of
-/// enclosing double quotes allowed); "auto" (or any prefix of it, as php's
-/// strncasecmp compares) adds the default detect order once.
+/// enclosing double quotes allowed); "auto" adds the default detect order once.
 fn parse_encoding_list(list: &[u8], fname: &str, i: usize) -> Result<Vec<Enc>, Thrown> {
     parse_encoding_list_raw(list).map_err(|item| {
         value_error(
@@ -576,7 +575,7 @@ fn parse_encoding_list_raw(list: &[u8]) -> Result<Vec<Enc>, Vec<u8>> {
         while item.len() > 1 && matches!(item[item.len() - 1], b' ' | b'\t') {
             item = &item[..item.len() - 1];
         }
-        if strncasecmp_eq(item, b"auto") {
+        if item.eq_ignore_ascii_case(b"auto") {
             if !included_auto {
                 included_auto = true;
                 out.extend_from_slice(&defaults);
@@ -593,21 +592,6 @@ fn parse_encoding_list_raw(list: &[u8]) -> Result<Vec<Enc>, Vec<u8>> {
         }
     }
     Ok(out)
-}
-
-/// `strncasecmp(s, lit, s.len()) == 0`, as C compares: up to `s.len()`
-/// bytes, stopping at a NUL in either string.
-fn strncasecmp_eq(s: &[u8], lit: &[u8]) -> bool {
-    for (k, &a) in s.iter().enumerate() {
-        let b = lit.get(k).copied().unwrap_or(0);
-        if !a.eq_ignore_ascii_case(&b) {
-            return false;
-        }
-        if a == 0 {
-            return true;
-        }
-    }
-    true
 }
 
 /// `php_mb_parse_encoding_array`: names from an array; "auto" adds the
@@ -1955,6 +1939,7 @@ fn convert_recursive(
     from: &[Enc],
     path: &mut Vec<usize>,
 ) -> Result<Option<PhpArray>, Thrown> {
+    crate::zend::call_stack::check()?;
     let f = "mb_convert_encoding";
     let id = a.data_ptr();
     if path.contains(&id) {
@@ -2085,6 +2070,7 @@ fn check_encoding_recursive(
     enc: Enc,
     path: &mut Vec<usize>,
 ) -> Result<bool, Thrown> {
+    crate::zend::call_stack::check()?;
     let id = a.data_ptr();
     if path.contains(&id) {
         warn(

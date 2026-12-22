@@ -465,6 +465,7 @@ fn zval_filter_recursive(
     let Value::Array(a) = value else {
         return zval_filter(host, fname, value, filter, flags, options);
     };
+    crate::zend::call_stack::check()?;
     let keys: Vec<ArrayKey> = a.keys().collect();
     for k in keys {
         let Some(slot) = a.get_mut(&k) else {

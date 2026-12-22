@@ -154,21 +154,13 @@ fn hash_options(
     const SEED_ZERO: &str =
         "Passing a seed of a type other than int is deprecated because it is the same as setting the seed to 0";
     Ok(match algo {
-        b"murmur3a" | b"murmur3c" | b"murmur3f" | b"xxh32" => match seed {
+        b"murmur3a" | b"murmur3c" | b"murmur3f" | b"xxh32" | b"xxh64" => match seed {
             Some(Value::Int(n)) => Some(Init::Seed(n)),
             Some(_) => {
                 crate::deprecated(host, fname, SEED_ZERO)?;
                 None
             }
             None => None,
-        },
-        // php's xxh64 also warns when the options have no seed at all.
-        b"xxh64" => match seed {
-            Some(Value::Int(n)) => Some(Init::Seed(n)),
-            _ => {
-                crate::deprecated(host, fname, SEED_ZERO)?;
-                None
-            }
         },
         b"xxh3" | b"xxh128" => {
             let name = String::from_utf8_lossy(algo);

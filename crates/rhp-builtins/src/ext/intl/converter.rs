@@ -85,6 +85,16 @@ impl ConvObj {
         fname: &str,
         f: impl FnOnce() -> R,
     ) -> Result<R, Thrown> {
+        let r = self.with_host_pending(host, fname, f);
+        match self.ctx.thrown.borrow_mut().take() {
+            Some(t) => Err(t),
+            None => Ok(r),
+        }
+    }
+
+    /// [`Self::with_host`] that leaves the exception pending in
+    /// `ctx.thrown`, which keeps later callbacks from running.
+    fn with_host_pending<R>(&self, host: &mut dyn Host, fname: &str, f: impl FnOnce() -> R) -> R {
         // SAFETY: the pointer is only used while `f` runs, during which
         // the caller does not touch `host`.
         let p: HostPtr = unsafe { std::mem::transmute::<*mut (dyn Host + '_), HostPtr>(host) };
@@ -93,10 +103,7 @@ impl ConvObj {
         let r = f();
         self.ctx.host.set(old_host);
         *self.ctx.fname.borrow_mut() = old_name;
-        match self.ctx.thrown.borrow_mut().take() {
-            Some(t) => Err(t),
-            None => Ok(r),
-        }
+        r
     }
 }
 
@@ -161,7 +168,8 @@ pub(super) struct FromUArgs {
 /// A callback's view of its context: the object, the host and the name.
 fn callback_env(ctx: &Ctx) -> Option<(Value, HostPtr, String)> {
     let hp = ctx.host.get()?;
-    if ctx.thrown.borrow().is_some() {
+    // SAFETY: set by `with_host` for the duration of the ICU call.
+    if ctx.thrown.borrow().is_some() || unsafe { &*hp }.has_pending_throw() {
         // php's zend_call_function skips the call while an exception is out
         return None;
     }
@@ -580,8 +588,30 @@ fn set_encoding(
     Ok(true)
 }
 
-/// `php_converter_do_convert`.
+/// `php_converter_do_convert`. An exception a callback threw stays pending
+/// until the end: php goes on, and an error of ICU's becomes the exception
+/// that has it as its previous.
 fn do_convert(
+    host: &mut dyn Host,
+    co: Option<&ConvObj>,
+    dest: *mut c_void,
+    src: *mut c_void,
+    s: &[u8],
+    fname: &str,
+) -> Result<Option<Vec<u8>>, Thrown> {
+    let r = convert_steps(host, co, dest, src, s, fname);
+    let Some(t) = co.and_then(|c| c.ctx.thrown.borrow_mut().take()) else {
+        return r;
+    };
+    match r.err().or_else(|| host.take_pending_throw()) {
+        Some(e) => Err(host.chain_thrown(e, t)),
+        None => Err(t),
+    }
+}
+
+/// The conversion itself, which leaves a callback's exception in the
+/// object's `ctx.thrown`.
+fn convert_steps(
     host: &mut dyn Host,
     co: Option<&ConvObj>,
     dest: *mut c_void,
@@ -600,10 +630,10 @@ fn do_convert(
         )?;
         return Ok(None);
     }
-    let run = |host: &mut dyn Host, f: &mut dyn FnMut() -> i32| -> Result<i32, Thrown> {
+    let run = |host: &mut dyn Host, f: &mut dyn FnMut() -> i32| -> i32 {
         match co {
-            Some(c) => c.with_host(host, fname, f),
-            None => Ok(f()),
+            Some(c) => c.with_host_pending(host, fname, f),
+            None => f(),
         }
     };
     let mut error = sys::U_ZERO_ERROR;
@@ -617,7 +647,7 @@ fn do_convert(
             s.len() as i32,
             &mut error,
         )
-    })?;
+    });
     if sys::failure(error) && error != sys::U_BUFFER_OVERFLOW_ERROR {
         throw_failure(host, ctx, fname, error, &ufailure_msg(error))?;
         return Ok(None);
@@ -633,7 +663,7 @@ fn do_convert(
             s.len() as i32,
             &mut error,
         )
-    })?;
+    });
     if sys::failure(error) {
         throw_failure(host, ctx, fname, error, &ufailure_msg(error))?;
         return Ok(None);
@@ -648,7 +678,7 @@ fn do_convert(
             temp_len,
             &mut error,
         )
-    })?;
+    });
     if sys::failure(error) && error != sys::U_BUFFER_OVERFLOW_ERROR {
         throw_failure(host, ctx, fname, error, &ufailure_msg(error))?;
         return Ok(None);
@@ -664,7 +694,7 @@ fn do_convert(
             temp_len,
             &mut error,
         )
-    })?;
+    });
     if sys::failure(error) {
         throw_failure(host, ctx, fname, error, &ufailure_msg(error))?;
         return Ok(None);

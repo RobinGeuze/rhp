@@ -360,7 +360,9 @@ fn format_helper(
                         continue;
                     }
                 }
-                cpp::K_DOUBLE => a.d = rhp_values::conv::to_float(&elem),
+                cpp::K_DOUBLE => {
+                    a.d = crate::ext::standard::formatted_print::zval_get_double(host, &elem)?
+                }
                 cpp::K_LONG => {
                     let mut v = 0i32;
                     match &elem {

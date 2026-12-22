@@ -145,9 +145,22 @@ def _class_of(hint):
     return hint[i + 3 :].split("::", 1)[0]
 
 
-def parse_teamcity(text):
+def phpt_name(name, root):
+    """The path of a .phpt test relative to the suite's work dir, or None for
+    any other test. PHPUnit names a .phpt by its absolute path."""
+    if root is None or not name.endswith(".phpt"):
+        return None
+    for base in (root, os.path.realpath(root)):
+        if name.startswith(f"{base}/"):
+            return name[len(f"{base}/") :]
+    return None
+
+
+def parse_teamcity(text, root=None):
     """Map `Class::name` -> (status, message) from PHPUnit's TeamCity log.
 
+    A .phpt test has no class: it is `phpt::<path below root>`, the same
+    wherever the suite's work dir is.
     A test that started but never finished (the process died) is a crash.
     When a test is reported more than once, the worst outcome wins.
     """
@@ -161,6 +174,9 @@ def parse_teamcity(text):
             tests[key] = (status, msg)
 
     def key_of(attrs):
+        phpt = phpt_name(attrs.get("name", ""), root)
+        if phpt:
+            return f"phpt::{phpt}"
         cls = _class_of(attrs.get("locationHint", "")) or (suite_class[-1] if suite_class and suite_class[-1] else "?")
         return f"{cls}::{attrs.get('name', '')}"
 
@@ -252,7 +268,7 @@ def run_part(s, d, eng, part, out):
             os.killpg(p.pid, signal.SIGKILL)
             code = p.wait()
     secs = round(time.monotonic() - start, 1)
-    tests = parse_teamcity(tc.read_text(errors="replace")) if tc.exists() else {}
+    tests = parse_teamcity(tc.read_text(errors="replace"), str(d)) if tc.exists() else {}
     tail = log.read_bytes()[-2000:].decode(errors="replace").strip().splitlines()
     return {"exit": code, "seconds": secs, "timeout": timed_out, "tail": tail[-5:],
             "tests": {k: list(v) for k, v in tests.items()}}

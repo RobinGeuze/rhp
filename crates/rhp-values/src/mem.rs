@@ -27,6 +27,17 @@
 //! it, or freed in a request after being allocated before it, is subtracted
 //! from the freeing thread's counters; they saturate at zero instead of
 //! wrapping, so such frees can only make the counts read low.
+//!
+//! Small blocks come from the thread's free lists ([`Bin`]), as zend_mm's
+//! bins serve them: one list per 16-byte size class, filled by frees and
+//! empty until the thread's first request. A block on a list is not in use:
+//! the counters move at each `alloc` and `dealloc` as if it had gone back to
+//! the system. Every block is one block of the system allocator, so any
+//! thread may free it (it joins that thread's list) and a list can give its
+//! blocks back at any time: above [`KEEP`] bytes when a request ends, and
+//! all of them when the thread exits. A build with
+//! `RUSTFLAGS="--cfg rhp_system_alloc"` has no lists, for tools that watch
+//! the system allocator (AddressSanitizer, `MallocStackLogging`).
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -113,9 +124,67 @@ pub struct MemState {
     /// `paged` above this takes the slow path: a new peak or another chunk.
     /// Never above either threshold ([`MemState::update_mark`]).
     mark: Cell<usize>,
+    /// The free lists of small blocks, by [`class`].
+    bins: [Bin; CLASSES],
+}
+
+/// Free lists serve blocks up to this size.
+const MAX_LISTED: usize = 1024;
+/// One list per 16-byte size class.
+const CLASSES: usize = MAX_LISTED / 16;
+/// The alignment every block of the system allocator has.
+const MIN_ALIGN: usize = 16;
+/// Bytes one list may hold.
+const BIN_BYTES: usize = 256 * 1024;
+/// Bytes a thread's lists keep together from one request to the next.
+const KEEP: usize = 4 * 1024 * 1024;
+/// Tools that watch the system allocator must see every block.
+#[allow(unexpected_cfgs)]
+const SYSTEM_ONLY: bool = cfg!(rhp_system_alloc);
+
+/// A free list of blocks of one size class. A free block's first word is
+/// the next block of the list.
+struct Bin {
+    head: Cell<*mut u8>,
+    /// Blocks the list still takes. Zero, with an empty list, until
+    /// [`MemState::open_bins`] and after [`MemState::close_bins`].
+    room: Cell<usize>,
+}
+
+/// The size class of a block that the free lists serve.
+#[inline(always)]
+fn class(layout: Layout) -> Option<usize> {
+    // Size 0 (which no caller may pass) wraps, to no class.
+    let c = layout.size().wrapping_sub(1) / 16;
+    (c < CLASSES && layout.align() <= MIN_ALIGN && !SYSTEM_ONLY).then_some(c)
+}
+
+/// The layout every block of a class has at the system allocator: any
+/// request of the class may get the block later.
+#[inline(always)]
+fn class_layout(c: usize) -> Layout {
+    // SAFETY: a power of two, and a size far below `isize::MAX`.
+    unsafe { Layout::from_size_align_unchecked((c + 1) * 16, MIN_ALIGN) }
+}
+
+/// Blocks the list of class `c` may hold.
+fn bin_room(c: usize) -> usize {
+    BIN_BYTES / ((c + 1) * 16)
+}
+
+/// Gives the thread's free lists back when the thread exits. [`STATE`] has
+/// no destructor, so that allocating never fails while other thread-locals
+/// are destroyed; what they free after this goes to the system.
+struct CloseBins;
+
+impl Drop for CloseBins {
+    fn drop(&mut self) {
+        state().close_bins();
+    }
 }
 
 thread_local! {
+    static CLOSE_BINS: CloseBins = const { CloseBins };
     static STATE: MemState = const {
         MemState {
             active: Cell::new(false),
@@ -133,6 +202,12 @@ thread_local! {
             latched: Cell::new(false),
             compiling: Cell::new(false),
             mark: Cell::new(0),
+            bins: [const {
+                Bin {
+                    head: Cell::new(std::ptr::null_mut()),
+                    room: Cell::new(0),
+                }
+            }; CLASSES],
         }
     };
 }
@@ -409,6 +484,107 @@ impl MemState {
         self.update_mark();
     }
 
+    /// A block of class `c` from its free list.
+    #[inline(always)]
+    fn pop(&self, c: usize) -> Option<*mut u8> {
+        let bin = &self.bins[c];
+        let p = bin.head.get();
+        if p.is_null() {
+            return None;
+        }
+        // SAFETY: a block on the list is free, 16-byte aligned, at least 16
+        // bytes long, and `push` wrote its first word.
+        bin.head.set(unsafe { *p.cast::<*mut u8>() });
+        bin.room.set(bin.room.get() + 1);
+        Some(p)
+    }
+
+    /// Put a freed block of class `c` on its list: `false` when the list
+    /// takes no more.
+    ///
+    /// # Safety
+    /// `p` is a block of [`class_layout`]`(c)` that nothing uses any more.
+    #[inline(always)]
+    unsafe fn push(&self, c: usize, p: *mut u8) -> bool {
+        let bin = &self.bins[c];
+        let room = bin.room.get();
+        if room == 0 {
+            return false;
+        }
+        *p.cast::<*mut u8>() = bin.head.get();
+        bin.head.set(p);
+        bin.room.set(room - 1);
+        true
+    }
+
+    /// Let the free lists take blocks, until the thread exits.
+    fn open_bins(&self) {
+        // The lists are open: the last class has room or holds blocks.
+        let last = &self.bins[CLASSES - 1];
+        if SYSTEM_ONLY || last.room.get() != 0 || !last.head.get().is_null() {
+            return;
+        }
+        // Registers the destructor; not while the thread is exiting.
+        if CLOSE_BINS.try_with(|_| ()).is_ok() {
+            for (c, bin) in self.bins.iter().enumerate() {
+                bin.room.set(bin_room(c));
+            }
+        }
+    }
+
+    /// Give every block of the lists back and take no more.
+    fn close_bins(&self) {
+        for (c, bin) in self.bins.iter().enumerate() {
+            self.free_listed(c, usize::MAX);
+            bin.room.set(0);
+        }
+    }
+
+    /// Bytes on the free lists.
+    fn listed(&self) -> usize {
+        let mut sum = 0;
+        for (c, bin) in self.bins.iter().enumerate() {
+            if !bin.head.get().is_null() {
+                sum += (bin_room(c) - bin.room.get()) * (c + 1) * 16;
+            }
+        }
+        sum
+    }
+
+    /// Give blocks back until the lists hold about [`KEEP`] bytes, each
+    /// list the same share of what it has.
+    fn trim_bins(&self) {
+        let listed = self.listed();
+        if listed <= KEEP {
+            return;
+        }
+        for (c, bin) in self.bins.iter().enumerate() {
+            if !bin.head.get().is_null() {
+                let n = bin_room(c) - bin.room.get();
+                self.free_listed(c, n - n * KEEP / listed);
+            }
+        }
+    }
+
+    /// Give up to `n` blocks of class `c` back to the system.
+    fn free_listed(&self, c: usize, n: usize) {
+        for _ in 0..n {
+            let Some(p) = self.pop(c) else { break };
+            // SAFETY: a free block of this class, off the list now.
+            unsafe { System.dealloc(p, class_layout(c)) };
+        }
+    }
+
+    /// A listed block for `layout`, counted, if there is one.
+    #[inline(always)]
+    fn alloc_listed(&self, c: usize, layout: Layout) -> Option<*mut u8> {
+        let p = self.pop(c)?;
+        if self.active.get() {
+            self.on_alloc(layout.size());
+        }
+        Some(p)
+    }
+
     fn set_attention(&self, on: bool) {
         self.attention.set(on);
         self.tick.set(on || self.gc_due.get());
@@ -516,12 +692,16 @@ pub fn begin_request() {
     s.real_peak.set(CHUNK_SIZE);
     s.update_mark();
     s.reset_oom();
+    s.open_bins();
     s.active.set(true);
 }
 
-/// Stop counting (the request is over).
+/// Stop counting (the request is over), and give free blocks above [`KEEP`]
+/// back to the system.
 pub fn end_request() {
-    state().active.set(false);
+    let s = state();
+    s.active.set(false);
+    s.trim_bins();
 }
 
 /// Run `f` (parsing and compiling a script) with the allocator checking
@@ -782,11 +962,61 @@ impl CountingAlloc {
     }
 }
 
-// SAFETY: every method forwards to `System` with the same arguments; the
-// bookkeeping only touches this thread's `Cell`s and never allocates.
+/// `alloc` when the free list is empty.
+#[inline(never)]
+unsafe fn alloc_class(c: usize, size: usize) -> *mut u8 {
+    let p = System.alloc(class_layout(c));
+    if !p.is_null() {
+        CountingAlloc::count(|s| s.on_alloc(size));
+    }
+    p
+}
+
+/// `realloc` of a listed size class, or to one, that needs another block.
+#[inline(never)]
+unsafe fn realloc_class(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+    let new_layout = Layout::from_size_align_unchecked(new_size, layout.align());
+    let (old, new) = (class(layout), class(new_layout));
+    if let (Some(o), Some(n)) = (old, new) {
+        let moved = STATE.try_with(|s| {
+            let p = s.pop(n)?;
+            std::ptr::copy_nonoverlapping(ptr, p, layout.size().min(new_size));
+            if s.active.get() {
+                s.on_realloc(layout.size(), new_size);
+            }
+            if !s.push(o, ptr) {
+                System.dealloc(ptr, class_layout(o));
+            }
+            Some(p)
+        });
+        if let Ok(Some(p)) = moved {
+            return p;
+        }
+    }
+    // The system knows a listed class's blocks by the class's size.
+    let from = old.map_or(layout, class_layout);
+    let to = new.map_or(new_size, |n| class_layout(n).size());
+    let p = System.realloc(ptr, from, to);
+    if !p.is_null() {
+        CountingAlloc::count(|s| s.on_realloc(layout.size(), new_size));
+    }
+    p
+}
+
+// SAFETY: a block of a listed size class is a `System` block of
+// `class_layout`, every other block a `System` block of the caller's layout,
+// wherever it is allocated, resized or freed. A block is on a free list only
+// between its `dealloc` and the `alloc` that returns it. The bookkeeping
+// only touches this thread's `Cell`s and never allocates.
 unsafe impl GlobalAlloc for CountingAlloc {
     #[inline]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if let Some(c) = class(layout) {
+            return match STATE.try_with(|s| s.alloc_listed(c, layout)) {
+                Ok(Some(p)) => p,
+                _ => alloc_class(c, layout.size()),
+            };
+        }
         let p = System.alloc(layout);
         if !p.is_null() {
             Self::count(|s| s.on_alloc(layout.size()));
@@ -796,7 +1026,15 @@ unsafe impl GlobalAlloc for CountingAlloc {
 
     #[inline]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        let p = System.alloc_zeroed(layout);
+        let mut whole = layout;
+        if let Some(c) = class(layout) {
+            if let Ok(Some(p)) = STATE.try_with(|s| s.alloc_listed(c, layout)) {
+                std::ptr::write_bytes(p, 0, layout.size());
+                return p;
+            }
+            whole = class_layout(c);
+        }
+        let p = System.alloc_zeroed(whole);
         if !p.is_null() {
             Self::count(|s| s.on_alloc(layout.size()));
         }
@@ -805,6 +1043,18 @@ unsafe impl GlobalAlloc for CountingAlloc {
 
     #[inline]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        if let Some(c) = class(layout) {
+            let listed = STATE.try_with(|s| {
+                if s.active.get() {
+                    s.on_free(layout.size());
+                }
+                s.push(c, ptr)
+            });
+            if !matches!(listed, Ok(true)) {
+                System.dealloc(ptr, class_layout(c));
+            }
+            return;
+        }
         // Counted first, so that the free is a tail call.
         Self::count(|s| s.on_free(layout.size()));
         System.dealloc(ptr, layout);
@@ -812,6 +1062,15 @@ unsafe impl GlobalAlloc for CountingAlloc {
 
     #[inline]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        let new_layout = Layout::from_size_align_unchecked(new_size, layout.align());
+        let (old, new) = (class(layout), class(new_layout));
+        if old.is_some() && old == new {
+            Self::count(|s| s.on_realloc(layout.size(), new_size));
+            return ptr;
+        }
+        if old.is_some() || new.is_some() {
+            return realloc_class(ptr, layout, new_size);
+        }
         let p = System.realloc(ptr, layout, new_size);
         if !p.is_null() {
             Self::count(|s| s.on_realloc(layout.size(), new_size));

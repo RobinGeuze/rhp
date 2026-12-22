@@ -246,3 +246,321 @@ fn compiling_checks_the_hard_limit() {
     .join()
     .unwrap();
 }
+
+const ALLOC: CountingAlloc = CountingAlloc;
+
+fn layout(size: usize) -> Layout {
+    Layout::from_size_align(size, 8).unwrap()
+}
+
+/// Run `f` as a request on a thread of its own.
+fn request<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    std::thread::spawn(|| {
+        begin_request();
+        force_limit(LIMIT_MAX);
+        let r = f();
+        end_request();
+        r
+    })
+    .join()
+    .unwrap()
+}
+
+unsafe fn fill(p: *mut u8, size: usize, tag: u8) {
+    std::ptr::write_bytes(p, tag, size);
+}
+
+unsafe fn holds(p: *mut u8, size: usize, tag: u8) -> bool {
+    std::slice::from_raw_parts(p, size)
+        .iter()
+        .all(|&b| b == tag)
+}
+
+#[test]
+fn classes_cover_the_listed_sizes() {
+    assert_eq!(class(layout(1)), Some(0));
+    assert_eq!(class(layout(16)), Some(0));
+    assert_eq!(class(layout(17)), Some(1));
+    assert_eq!(class(layout(MAX_LISTED)), Some(CLASSES - 1));
+    assert_eq!(class(layout(MAX_LISTED + 1)), None);
+    assert_eq!(class(Layout::from_size_align(0, 1).unwrap()), None);
+    let aligned = |a| Layout::from_size_align(64, a).unwrap();
+    assert_eq!(class(aligned(16)), Some(3));
+    assert_eq!(class(aligned(32)), None);
+    for size in 1..=MAX_LISTED {
+        let whole = class_layout(class(layout(size)).unwrap());
+        assert_eq!(whole.size(), rounded(size));
+    }
+}
+
+/// A freed block serves the next request of its class and no other, and is
+/// not in use while it waits.
+#[test]
+fn freed_blocks_are_reused_within_their_class() {
+    request(|| unsafe {
+        let p = ALLOC.alloc(layout(40));
+        assert_eq!(usage(false), 48);
+        ALLOC.dealloc(p, layout(40));
+        assert_eq!(usage(false), 0);
+        let smaller = ALLOC.alloc(layout(32));
+        let larger = ALLOC.alloc(layout(49));
+        assert_ne!(smaller, p);
+        assert_ne!(larger, p);
+        // The whole class fits the block, whatever size it had first.
+        let q = ALLOC.alloc(layout(48));
+        assert_eq!(q, p);
+        fill(q, 48, 7);
+        assert_eq!(usage(false), 32 + 64 + 48);
+        assert_eq!(peak_usage(false), 32 + 64 + 48);
+        ALLOC.dealloc(q, layout(48));
+        ALLOC.dealloc(smaller, layout(32));
+        ALLOC.dealloc(larger, layout(49));
+        assert_eq!(usage(false), 0);
+    });
+}
+
+#[test]
+fn zeroed_blocks_are_zero_after_reuse() {
+    request(|| unsafe {
+        for size in [1, 8, 16, 100, 1000, 1024, 1025, 5000] {
+            let p = ALLOC.alloc(layout(size));
+            fill(p, size, 0xff);
+            ALLOC.dealloc(p, layout(size));
+            let q = ALLOC.alloc_zeroed(layout(size));
+            assert!(holds(q, size, 0), "{size}");
+            assert_eq!(usage(false), rounded(size));
+            ALLOC.dealloc(q, layout(size));
+        }
+    });
+}
+
+#[test]
+fn realloc_keeps_the_bytes_in_and_across_classes() {
+    request(|| unsafe {
+        let sizes = [1, 16, 17, 30, 32, 48, 500, 1024, 1025, 4000, 1 << 20];
+        // With the lists empty, then with a block waiting in each class.
+        for warm in [false, true] {
+            for old in sizes {
+                for new in sizes {
+                    if warm {
+                        for size in sizes {
+                            let p = ALLOC.alloc(layout(size));
+                            fill(p, size, 0xee);
+                            ALLOC.dealloc(p, layout(size));
+                        }
+                    }
+                    let p = ALLOC.alloc(layout(old));
+                    fill(p, old, 0x5a);
+                    let q = ALLOC.realloc(p, layout(old), new);
+                    assert!(holds(q, old.min(new), 0x5a), "{old} to {new}");
+                    fill(q, new, 0xa5);
+                    if old <= MAX_LISTED && new <= MAX_LISTED && rounded(old) == rounded(new) {
+                        assert_eq!(p, q);
+                    }
+                    assert_eq!(usage(false), rounded(new), "{old} to {new}");
+                    ALLOC.dealloc(q, layout(new));
+                    assert_eq!(usage(false), 0);
+                }
+            }
+        }
+    });
+}
+
+/// Random blocks of all sizes and alignments never overlap, and the
+/// counters are the ones the calls alone give.
+#[test]
+fn random_blocks_keep_their_bytes_and_counts() {
+    request(|| unsafe {
+        let mut seed: u64 = 0x2545f4914f6cdd1d;
+        let mut rnd = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize % n
+        };
+        let mut live: Vec<(*mut u8, Layout, u8)> = Vec::new();
+        let (mut used, mut peak) = (0, 0);
+        for i in 0..200_000 {
+            let size = 1 + rnd(if i % 10 == 0 { 3000 } else { 1100 });
+            let tag = i as u8;
+            match rnd(if live.len() > 2000 { 16 } else { 10 }) {
+                0..=4 => {
+                    let l = Layout::from_size_align(size, 1 << rnd(7)).unwrap();
+                    let p = if i % 3 == 0 {
+                        let p = ALLOC.alloc_zeroed(l);
+                        assert!(holds(p, size, 0));
+                        p
+                    } else {
+                        ALLOC.alloc(l)
+                    };
+                    assert_eq!(p as usize % l.align(), 0);
+                    fill(p, size, tag);
+                    used += rounded(size);
+                    live.push((p, l, tag));
+                }
+                5 if !live.is_empty() => {
+                    let i = rnd(live.len());
+                    let (p, l, old) = live[i];
+                    let q = ALLOC.realloc(p, l, size);
+                    assert!(holds(q, size.min(l.size()), old));
+                    fill(q, size, tag);
+                    used = used - rounded(l.size()) + rounded(size);
+                    live[i] = (q, Layout::from_size_align(size, l.align()).unwrap(), tag);
+                }
+                _ if !live.is_empty() => {
+                    let (p, l, tag) = live.swap_remove(rnd(live.len()));
+                    assert!(holds(p, l.size(), tag));
+                    ALLOC.dealloc(p, l);
+                    used -= rounded(l.size());
+                }
+                _ => {}
+            }
+            peak = peak.max(used);
+            assert_eq!((usage(false), peak_usage(false)), (used, peak));
+        }
+        for (p, l, tag) in live {
+            assert!(holds(p, l.size(), tag));
+            ALLOC.dealloc(p, l);
+        }
+        assert_eq!(usage(false), 0);
+    });
+}
+
+/// A block joins the lists of the thread that frees it, or goes back to the
+/// system from a thread without lists.
+#[test]
+fn blocks_are_freed_on_another_thread() {
+    struct Sent(*mut u8);
+    // SAFETY: the block has one owner at a time.
+    unsafe impl Send for Sent {}
+    let blocks = |tag: u8| {
+        request(move || unsafe {
+            (1..=1100)
+                .map(|size| {
+                    let p = ALLOC.alloc(layout(size));
+                    fill(p, size, tag);
+                    Sent(p)
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    let sent = blocks(1);
+    request(move || unsafe {
+        for (i, p) in sent.into_iter().enumerate() {
+            assert!(holds(p.0, i + 1, 1));
+            ALLOC.dealloc(p.0, layout(i + 1));
+            assert_eq!(usage(false), 0);
+            if i < MAX_LISTED {
+                let q = ALLOC.alloc(layout(i + 1));
+                assert_eq!(q, p.0);
+                ALLOC.dealloc(q, layout(i + 1));
+            }
+        }
+    });
+    let sent = blocks(2);
+    std::thread::spawn(move || unsafe {
+        for (i, p) in sent.into_iter().enumerate() {
+            assert!(holds(p.0, i + 1, 2));
+            ALLOC.dealloc(p.0, layout(i + 1));
+        }
+        assert_eq!(state().listed(), 0);
+    })
+    .join()
+    .unwrap();
+}
+
+/// Allocate `n` blocks of `size` bytes, then free them all.
+unsafe fn churn(n: usize, size: usize) {
+    let blocks: Vec<_> = (0..n)
+        .map(|_| {
+            let p = ALLOC.alloc(layout(size));
+            fill(p, size, 1);
+            p
+        })
+        .collect();
+    for p in blocks {
+        ALLOC.dealloc(p, layout(size));
+    }
+}
+
+#[test]
+fn lists_are_bounded_and_trimmed_after_a_request() {
+    request(|| unsafe {
+        for c in 0..CLASSES {
+            churn(bin_room(c) + 100, (c + 1) * 16);
+            assert_eq!(state().bins[c].room.get(), 0);
+        }
+        let full = state().listed();
+        assert!(full > KEEP && full <= CLASSES * BIN_BYTES);
+        assert_eq!(usage(false), 0);
+        end_request();
+        let kept = state().listed();
+        assert!(kept > KEEP / 2 && kept <= KEEP + CLASSES * MAX_LISTED);
+        // The lists stay open for the next request.
+        begin_request();
+        assert_eq!(state().listed(), kept);
+        churn(10, 64);
+        assert_eq!(state().listed(), kept);
+    });
+}
+
+fn max_rss() -> usize {
+    // SAFETY: getrusage fills the zeroed struct.
+    let max = unsafe {
+        let mut r: libc::rusage = std::mem::zeroed();
+        assert_eq!(libc::getrusage(libc::RUSAGE_SELF, &mut r), 0);
+        r.ru_maxrss as usize
+    };
+    if cfg!(target_os = "macos") {
+        max
+    } else {
+        max * 1024
+    }
+}
+
+/// Threads that end give their lists back, also what other thread-locals
+/// free after the lists are closed.
+#[test]
+fn short_threads_do_not_leak() {
+    struct Late(Cell<*mut u8>);
+    impl Drop for Late {
+        fn drop(&mut self) {
+            unsafe {
+                let s = state();
+                ALLOC.dealloc(self.0.get(), layout(64));
+                let p = ALLOC.alloc(layout(64));
+                fill(p, 64, 3);
+                let p = ALLOC.realloc(p, layout(64), 200);
+                ALLOC.dealloc(p, layout(200));
+                // Destructors run in no fixed order: either the lists are
+                // still open, or nothing may enter them.
+                assert!(s.bins[3].room.get() > 0 || s.listed() == 0);
+            }
+        }
+    }
+    thread_local! {
+        static BEFORE: Late = const { Late(Cell::new(std::ptr::null_mut())) };
+        static AFTER: Late = const { Late(Cell::new(std::ptr::null_mut())) };
+    }
+    let run = |threads: usize| {
+        for _ in 0..threads {
+            std::thread::spawn(|| unsafe {
+                BEFORE.with(|b| b.0.set(ALLOC.alloc(layout(64))));
+                begin_request();
+                AFTER.with(|b| b.0.set(ALLOC.alloc(layout(64))));
+                churn(200_000 / 64, 64);
+                churn(200_000 / 512, 512);
+                assert!(state().listed() > 300_000);
+                end_request();
+            })
+            .join()
+            .unwrap();
+        }
+    };
+    run(20);
+    let before = max_rss();
+    run(1000);
+    // Kept lists would add 400 MB.
+    let grown = max_rss() - before;
+    assert!(grown < 200 << 20, "{grown}");
+}

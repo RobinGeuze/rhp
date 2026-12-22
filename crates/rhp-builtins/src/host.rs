@@ -399,6 +399,12 @@ pub trait Host {
     /// Run the destructors of objects nothing references any more, now: php
     /// destructs when the refcount reaches zero, rhp before the next statement.
     fn run_released_destructors(&mut self) -> Result<(), Thrown>;
+    /// Run `obj`'s destructor now if it still owes one: its last reference
+    /// (but the list of objects to destruct) is about to go.
+    /// `run_released_destructors` then frees it without a second call.
+    fn destruct_now(&mut self, _obj: &ObjectHandle) -> Result<(), Thrown> {
+        Ok(())
+    }
 
     /// Invoke a PHP callable (for `array_map`/`array_filter`/…).
     fn call_callable(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown>;

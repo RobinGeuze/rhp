@@ -1585,6 +1585,18 @@ struct UnserData {
     sources: HashMap<usize, (ObjectHandle, PhpStr)>,
 }
 
+impl UnserData {
+    /// The slots and what hangs off them. In php they are plain pointers;
+    /// here they keep the values alive.
+    fn forget_slots(&mut self) {
+        self.slots.clear();
+        self.created.clear();
+        self.referenced.clear();
+        self.ref_props.clear();
+        self.sources.clear();
+    }
+}
+
 fn ptr(c: &Cell) -> usize {
     Rc::as_ptr(c) as usize
 }
@@ -1653,10 +1665,16 @@ fn unser_destroy(
     let entries = std::mem::take(&mut d.borrow_mut().dtor);
     // Past memory_limit nothing more runs (the VM reports it).
     let mut failed = failed || rhp_values::mem::state().attention();
-    let mut thrown = None;
+    let mut thrown: Option<Thrown> = None;
     for e in entries {
         let (obj, data) = match e {
-            Dtor::Hold(_) => continue,
+            Dtor::Hold(c) => {
+                if let Ok(c) = Rc::try_unwrap(c) {
+                    release_entry(host, c.into_inner(), &mut thrown);
+                    failed |= thrown.is_some();
+                }
+                continue;
+            }
             Dtor::Wakeup(o) => (o, None),
             Dtor::Unserialize(o, c) => (o, Some(deref(&c.borrow()))),
         };
@@ -1664,24 +1682,72 @@ fn unser_destroy(
             host.mark_destructor_called(&obj);
             continue;
         }
-        let o = Value::Object(obj.clone());
+        let o = Value::Object(obj);
         let r = match data {
             Some(data) => locked(|| call_method(host, &o, "__unserialize", vec![data])),
             None => locked(|| call_method(host, &o, "__wakeup", Vec::new())),
         };
         if let Err(t) = r {
             failed = true;
-            host.mark_destructor_called(&obj);
+            if let Value::Object(obj) = &o {
+                host.mark_destructor_called(obj);
+            }
             thrown.get_or_insert(t);
         }
+        release_entry(host, o, &mut thrown);
+        failed |= thrown.is_some();
     }
-    let mut d = d.borrow_mut();
-    d.slots.clear();
-    d.created.clear();
-    d.referenced.clear();
-    d.ref_props.clear();
-    d.sources.clear();
+    d.borrow_mut().forget_slots();
     thrown.map_or(Ok(()), Err)
+}
+
+/// i_zval_ptr_dtor of one var_dtor_entries value: a destructor it owes runs
+/// before the next entry's turn, and one that throws stops the later calls.
+/// (One object at a time: a sweep over every object per entry would be
+/// quadratic.)
+fn release_entry(host: &mut dyn Host, v: Value, thrown: &mut Option<Thrown>) {
+    if let Value::Object(o) = &v {
+        release_object(host, o, 1, thrown);
+    }
+}
+
+/// `refs`: the handles to `o` the release itself accounts for. The VM's list
+/// of objects to destruct holds one more.
+fn release_object(host: &mut dyn Host, o: &ObjectHandle, refs: usize, thrown: &mut Option<Thrown>) {
+    let class = o.borrow().class;
+    let destructible = host.class_has_method(class, b"__destruct");
+    // (one marked as destructed has left the list)
+    if Rc::strong_count(o) > refs + destructible as usize {
+        return;
+    }
+    if destructible && Rc::strong_count(o) == refs + 1 {
+        if let Err(t) = host.destruct_now(o) {
+            match thrown.take() {
+                None => *thrown = Some(t),
+                Some(prev) => {
+                    host.set_pending_throw(prev);
+                    host.set_pending_throw(t);
+                    *thrown = host.take_pending_throw();
+                }
+            }
+        }
+        // It may have stored itself somewhere.
+        if Rc::strong_count(o) > refs + 1 {
+            return;
+        }
+    }
+    let children: Vec<ObjectHandle> = o
+        .borrow()
+        .props()
+        .iter()
+        .filter_map(|(_, v)| match v {
+            Value::Object(c) => Some(c.clone()),
+            _ => None,
+        })
+        .collect();
+    for c in &children {
+        release_object(host, c, 2, thrown);
+    }
 }
 
 /// Whether `n` elements cannot fit in `len` bytes (each takes at least 2).
@@ -2155,6 +2221,16 @@ impl Parser<'_, '_> {
         r
     }
 
+    /// var_push_dtor_value: a value a duplicate key replaces lives until
+    /// var_destroy.
+    fn hold_old(&mut self, c: &Cell) {
+        let old = std::mem::replace(&mut *c.borrow_mut(), Value::Null);
+        if matches!(old, Value::Object(_) | Value::Array(_)) {
+            let held = Dtor::Hold(Rc::new(RefCell::new(old)));
+            self.d.borrow_mut().dtor.push(held);
+        }
+    }
+
     fn nested_array_inner(&mut self, arr: &mut PhpArray, mut elements: i64) -> PResult<bool> {
         while elements > 0 {
             elements -= 1;
@@ -2167,8 +2243,9 @@ impl Parser<'_, '_> {
             let slot = arr.get_or_insert_mut(key);
             let cell = match slot {
                 Value::Ref(c) if !self.d.borrow().referenced.contains_key(&ptr(c)) => {
-                    *c.borrow_mut() = Value::Null;
-                    c.clone()
+                    let c = c.clone();
+                    self.hold_old(&c);
+                    c
                 }
                 _ => {
                     let c = self.new_cell();
@@ -2216,7 +2293,7 @@ impl Parser<'_, '_> {
                         let mut d = self.d.borrow_mut();
                         d.ref_props.remove(&ptr(&c));
                     }
-                    *c.borrow_mut() = Value::Null;
+                    self.hold_old(&c);
                     c
                 }
                 None => self.new_cell(),
@@ -3038,14 +3115,22 @@ fn fn_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         unser_destroy(host, &d, true)?;
         return Err(t);
     }
-    unser_destroy(host, &d, false)?;
     if !ok {
-        // What was parsed goes now, still inside unserialize().
-        drop(root);
-        drop(d);
+        // `zval_ptr_dtor(return_value)`: what was parsed goes before the
+        // delayed calls run.
+        if !nested {
+            d.borrow_mut().forget_slots();
+            drop(root);
+            if let Err(t) = host.run_released_destructors() {
+                unser_destroy(host, &d, true)?;
+                return Err(t);
+            }
+        }
+        unser_destroy(host, &d, false)?;
         host.run_released_destructors()?;
         return Ok(Value::Bool(false));
     }
+    unser_destroy(host, &d, false)?;
     // Per calling convention the result is never a reference.
     let v = deref(&root.borrow());
     // php roots the result for the cycle collector.

@@ -1978,6 +1978,13 @@ impl Host for Vm {
         if self.streams.record(id).is_some_and(|s| s.nonblocking) {
             m.blocked = false;
         }
+        // Behind filters, the layer's read buffer and eof are the stream's.
+        if let Some(eof) = self.layer_eof(res) {
+            m.eof = eof;
+        }
+        if let Some(n) = self.layer_unread(id) {
+            m.unread_bytes = n;
+        }
         Some(m)
     }
 
@@ -2371,6 +2378,16 @@ impl Host for Vm {
 
     fn run_released_destructors(&mut self) -> Result<(), Thrown> {
         self.collect_released_now()
+    }
+
+    fn destruct_now(&mut self, obj: &ObjectHandle) -> Result<(), Thrown> {
+        let id = obj.borrow().id;
+        if rhp_values::gc::flags(id) & rhp_values::gc::CALLED != 0 {
+            return Ok(());
+        }
+        let r = self.call_destructor(obj.clone());
+        rhp_values::gc::set_flag(id, rhp_values::gc::CALLED, true);
+        r
     }
 
     fn call_callable(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown> {

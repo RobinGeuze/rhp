@@ -72,6 +72,9 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
             if ($r === false) {
                 throw new UnexpectedValueException('internal corruption of phar "' . $this->__file . '" (__HALT_COMPILER(); not found)');
             }
+            if (is_string($r)) {
+                throw new UnexpectedValueException('phar error: tar-based phar "' . $this->__file . '" has invalid metadata in magic file "' . $r . '"');
+            }
             $this->__comp = $r['comp'];
             foreach ($r['entries'] as $e) { $this->__ents[$e['name']] = $e; }
         } else {

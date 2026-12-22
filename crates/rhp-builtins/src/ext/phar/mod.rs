@@ -448,14 +448,24 @@ fn verify_signature(src: &Source, path: &[u8]) -> Result<(), String> {
         .ok_or("truncated signature type")?;
     // Each arm hashes `data[0 .. n-(hashlen+8)]` (everything before the stored
     // hash, the 4-byte type, and the `GBMB` magic) and compares to the stored hash.
-    let hashlen = match sig_type {
-        0x0004 => 64,
-        0x0003 => 32,
-        0x0002 => 20,
-        0x0001 => 16,
+    let (hashlen, algo) = match sig_type {
+        0x0004 => (64, "SHA512"),
+        0x0003 => (32, "SHA256"),
+        0x0002 => (20, "SHA1"),
+        0x0001 => (16, "MD5"),
         0x0010..=0x0012 => return verify_openssl_signature(src, sig_type, path),
         other => return Err(format!("unknown phar signature type {other}")),
     };
+    // A key says the archive is signed with openssl: a keyless hash instead is
+    // a downgrade.
+    let mut pk_path = path.to_vec();
+    pk_path.extend_from_slice(b".pubkey");
+    if std::fs::metadata(crate::zend::virtual_cwd::os_path(&pk_path)).is_ok() {
+        return Err(format!(
+            "phar \"{}\" {algo} signature could not be verified: openssl public key found, but the signature does not use openssl",
+            String::from_utf8_lossy(path)
+        ));
+    }
     let body_len = n
         .checked_sub(hashlen + 8)
         .ok_or("truncated signature hash")?;
@@ -470,7 +480,10 @@ fn verify_signature(src: &Source, path: &[u8]) -> Result<(), String> {
         .read_at(body_len, hashlen)
         .ok_or("truncated signature hash")?;
     if *stored != *computed {
-        return Err("phar signature verification failed".into());
+        return Err(format!(
+            "phar \"{}\" {algo} signature could not be verified: broken signature",
+            String::from_utf8_lossy(path)
+        ));
     }
     Ok(())
 }

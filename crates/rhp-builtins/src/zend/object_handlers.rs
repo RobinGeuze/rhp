@@ -159,6 +159,10 @@ pub enum CloneObj {
 #[derive(Clone, Copy)]
 pub struct ObjectHandlers {
     pub get_properties_for: Option<GetPropertiesFor>,
+    /// php has only `get_properties` / `get_debug_info` here: a subclass
+    /// with hooked properties shows zend_std_get_properties_for's hooked
+    /// table to `get_object_vars`, `json_encode` and `var_export`.
+    pub hooks_replace_properties: bool,
     pub clone_obj: CloneObj,
     pub compare: Option<CompareFn>,
     pub do_operation: Option<DoOperationFn>,
@@ -195,6 +199,7 @@ impl ObjectHandlers {
     /// php's `std_object_handlers`.
     pub const STD: ObjectHandlers = ObjectHandlers {
         get_properties_for: None,
+        hooks_replace_properties: false,
         clone_obj: CloneObj::Std,
         compare: None,
         do_operation: None,
@@ -485,10 +490,17 @@ pub fn properties_for(
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
     let class = h.borrow().class;
-    match host
-        .object_handlers(class)
-        .and_then(|t| t.get_properties_for)
+    let table = host.object_handlers(class);
+    if table.is_some_and(|t| t.hooks_replace_properties)
+        && matches!(
+            purpose,
+            PropPurpose::GetObjectVars | PropPurpose::Json | PropPurpose::VarExport
+        )
+        && host.has_user_hooks(class)
     {
+        return host.hooked_properties_for(h, purpose);
+    }
+    match table.and_then(|t| t.get_properties_for) {
         Some(f) => f(host, h, purpose),
         None => host.hooked_properties_for(h, purpose),
     }

@@ -63,6 +63,7 @@ impl Drop for Reader {
 
 static XMLREADER_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     clone_obj: CloneObj::None,
     ..ObjectHandlers::STD
 };

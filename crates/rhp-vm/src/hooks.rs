@@ -435,6 +435,17 @@ impl Vm {
         Ok(())
     }
 
+    /// Whether a class of the script's own among `cls` and its parents
+    /// declares a hooked property (a prelude class's hooks stand for an
+    /// internal class's property handlers).
+    pub(crate) fn user_hooks(&self, cls: ClassId) -> bool {
+        let e = &self.classes[cls as usize];
+        e.hooked
+            && e.props
+                .values()
+                .any(|pe| pe.hooks.is_some() && !self.is_internal_class(pe.declaring_class))
+    }
+
     /// The table a hooked class shows for `purpose` (see
     /// `Host::hooked_properties_for`).
     pub(crate) fn hooked_view(
@@ -475,9 +486,14 @@ impl Vm {
             .filter_map(|i| props.get_index(i))
             .map(|(k, pe)| (k.clone(), pe.clone()))
             .collect();
+        let user_hooks = self.user_hooks(cls);
         let mut out = PhpArray::new();
         for (key, pe) in entries {
             if self.internal_slot(cls, &key) {
+                continue;
+            }
+            // An internal class's virtual property has no hooks in php.
+            if user_hooks && pe.virt && self.is_internal_class(pe.declaring_class) {
                 continue;
             }
             let shown = match scope {

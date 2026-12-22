@@ -36,6 +36,7 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[ClassHandlers {
 
 static HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     clone_obj: CloneObj::None,
     free_obj_host: Some(object_free),
     ..ObjectHandlers::STD

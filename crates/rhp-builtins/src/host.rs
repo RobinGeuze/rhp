@@ -324,6 +324,13 @@ pub trait Host {
     /// ([`object_handlers::registered`]) or an ancestor's.
     fn object_handlers(&self, class_id: u32) -> Option<&'static object_handlers::ObjectHandlers>;
 
+    /// php's `ce->num_hooked_props`: the class has hooked properties that
+    /// the script (not an internal class's stub) declares.
+    fn has_user_hooks(&self, class_id: u32) -> bool {
+        let _ = class_id;
+        false
+    }
+
     /// php's zend_hooked_object_build_properties: the table a class with
     /// property hooks shows for `purpose` (`get_object_vars`, `json_encode`,
     /// `var_export`), its hooked properties read through their get hooks;

@@ -218,6 +218,7 @@ static TIMEZONE_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static INTERVAL_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(date_object_get_properties_interval),
+    hooks_replace_properties: true,
     clone_obj: CloneObj::Custom(date_object_clone_interval),
     compare: Some(date_interval_compare_objects),
     ..ObjectHandlers::STD

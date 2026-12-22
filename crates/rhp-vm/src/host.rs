@@ -304,6 +304,10 @@ impl Host for Vm {
         self.classes.get(class_id as usize)?.handlers
     }
 
+    fn has_user_hooks(&self, class_id: u32) -> bool {
+        self.user_hooks(class_id)
+    }
+
     fn hooked_properties_for(
         &mut self,
         obj: &ObjectHandle,
@@ -2959,6 +2963,23 @@ impl Vm {
             let msg = format!("{func}(): Stream is not writable");
             self.raise_error(builtins::E_NOTICE, &msg);
             return None;
+        }
+        // php_stream_temp_write: past maxmemory the data moves to a file.
+        if let Some(StreamState::Mem {
+            pos,
+            temp: Some(uri),
+            mode: MemMode::ReadWrite,
+            ..
+        }) = self.streams.get(&id)
+        {
+            if pos + data.len() >= crate::streams::temp_max_memory(uri)
+                && !self.temp_stream_to_file(id)
+            {
+                let func = self.native_calls.last().map_or("fwrite", |n| n.name);
+                let msg = format!("{func}(): Unable to create temporary file, Check permissions in temporary files directory.");
+                self.raise_error(builtins::E_WARNING, &msg);
+                return Some(0);
+            }
         }
         enum Act {
             Out,

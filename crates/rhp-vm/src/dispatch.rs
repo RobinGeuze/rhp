@@ -1285,7 +1285,7 @@ impl Vm {
                         let msg = builtins::zend::builtin_functions::const_redefined_message(cname);
                         self.diag(builtins::E_WARNING, &msg)?;
                     } else {
-                        self.constants.insert(key.into_owned(), v);
+                        self.const_insert(key.into_owned(), v);
                         self.user_const_order.push(cname.to_vec());
                     }
                 }
@@ -1305,7 +1305,7 @@ impl Vm {
                                 unit,
                             },
                         );
-                        self.constants.insert(key.into_owned(), v);
+                        self.const_insert(key.into_owned(), v);
                         self.user_const_order.push(cname.to_vec());
                     }
                 }
@@ -3455,7 +3455,7 @@ impl Vm {
     /// zend_register_constant's refusal: the name is a defined constant,
     /// `true` / `false` / `null` (any case) or `__COMPILER_HALT_OFFSET__`.
     pub(crate) fn const_taken(&self, name: &[u8]) -> bool {
-        self.constants.contains_key(name)
+        self.const_exists(name)
             || name == b"__COMPILER_HALT_OFFSET__"
             || [&b"true"[..], b"false", b"null"]
                 .iter()
@@ -4574,8 +4574,7 @@ impl Vm {
             b"MT_RAND_PHP" => "Constant MT_RAND_PHP is deprecated since 8.3, as it uses a biased non-standard variant of Mt19937".to_string(),
             _ => builtins::constant_deprecation(bare)?,
         };
-        (self.constants.contains_key(bare) && !self.user_const_order.iter().any(|n| n == bare))
-            .then_some(msg)
+        (self.const_exists(bare) && !self.user_const_order.iter().any(|n| n == bare)).then_some(msg)
     }
 
     /// `FetchConst`: the global constant `name` (or `fallback`) into `dst`.
@@ -4590,11 +4589,11 @@ impl Vm {
         let cname = proto.names[name as usize].as_bytes();
         let key = builtins::zend::builtin_functions::const_key(cname);
         // The constant found: `name`, else the global `fallback`.
-        let (v, hit): (Option<Value>, &[u8]) = match self.constants.get(&*key) {
+        let (v, hit): (Option<Value>, &[u8]) = match self.const_lookup(&key) {
             Some(v) => (Some(v.clone()), &key),
             None if fallback != rhp_bytecode::NO_NAME => {
                 let f = proto.names[fallback as usize].as_bytes();
-                (self.constants.get(f).cloned(), f)
+                (self.const_lookup(f).cloned(), f)
             }
             None => (None, &key),
         };

@@ -1007,13 +1007,9 @@ fn prop_dim_exists(
             return Ok(false);
         }
         let c = (*found).children;
-        if check_empty == 1
-            && (c.is_null()
-                || ((*c).type_ == sys::XML_TEXT_NODE && (*c).next.is_null() && empty_text(c)))
-        {
-            return Ok(false);
-        }
-        Ok(true)
+        let is_empty = c.is_null()
+            || ((*c).type_ == sys::XML_TEXT_NODE && (*c).next.is_null() && empty_text(c));
+        Ok(check_empty != 1 || !is_empty)
     }
 }
 

@@ -165,10 +165,8 @@ fn ctor(
         error::errors_set_custom_msg(host, &mfo.err, f, &msg)?;
         return Ok(false);
     }
-    if error::check_status(host, &mfo.err, f, "message formatter creation failed")? {
-        return Ok(false);
-    }
-    Ok(true)
+    let failed = error::check_status(host, &mfo.err, f, "message formatter creation failed")?;
+    Ok(!failed)
 }
 
 /// `umsg_get_types`.

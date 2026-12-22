@@ -300,10 +300,8 @@ fn ctor(host: &mut dyn Host, fname: &str, this: &Value, args: &[Value]) -> Resul
     };
     nf.unum.set(f as usize);
     nf.set_code(status);
-    if error::check_status(host, &nf.err, fname, "number formatter creation failed")? {
-        return Ok(false);
-    }
-    Ok(true)
+    let failed = error::check_status(host, &nf.err, fname, "number formatter creation failed")?;
+    Ok(!failed)
 }
 
 fn create(host: &mut dyn Host, fname: &str, args: &[Value]) -> Result<Value, Thrown> {

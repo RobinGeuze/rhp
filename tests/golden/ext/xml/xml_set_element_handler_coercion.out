@@ -1,0 +1,11 @@
+xml_set_element_handler(): Argument #3 ($end_handler) must be of type callable|string|null
+xml_set_element_handler(): Argument #3 ($end_handler) must be of type callable|string|null
+xml_set_element_handler(): Argument #3 ($end_handler) must be of type callable|string|null
+xml_set_element_handler(): Argument #3 ($end_handler) must be of type callable|string|null
+[toString]xml_set_element_handler(): Argument #3 ($end_handler) must be of type callable|string|null
+xml_set_element_handler(): Argument #3 ($end_handler) must be of type callable|string|null
+xml_set_element_handler(): Argument #3 ($end_handler) must be of type callable|string|null
+xml_set_element_handler(): Argument #2 ($start_handler) must be of type callable|string|null
+xml_set_element_handler(): Argument #2 ($start_handler) must be of type callable|string|null
+[toString][toString][8192] xml_set_element_handler(): Passing non-callable strings is deprecated since 8.4
+ValueError: xml_set_element_handler(): Argument #2 ($start_handler) an object must be set via xml_set_object() to be able to lookup method

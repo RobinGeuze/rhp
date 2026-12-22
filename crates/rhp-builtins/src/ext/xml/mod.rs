@@ -806,30 +806,36 @@ fn fn_set_element_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
             s,
             check_string_method_arg(host, F, 3, END, object.as_ref(), &e)?,
         )
-    } else if let Some((s, e)) = match parse_string_or_null(host, F, 2, START, &start)? {
-        Some(s) => parse_callable(host, &end)?.map(|e| (s, e)),
-        None => None,
-    } {
-        crate::deprecated(host, F, NON_CALLABLE_DEPRECATION)?;
-        (start_method(host, object.as_ref(), s.as_deref())?, e)
-    } else if let Some((s, e)) = match parse_string_or_null(host, F, 2, START, &start)? {
-        Some(s) => parse_string(host, F, 3, END, &end)?.map(|e| (s, e)),
-        None => None,
-    } {
-        crate::deprecated(host, F, NON_CALLABLE_DEPRECATION)?;
-        let s = start_method(host, object.as_ref(), s.as_deref())?;
-        (
-            s,
-            check_string_method_arg(host, F, 3, END, object.as_ref(), &e)?,
-        )
-    } else if !matches!(start, Value::Null | Value::Str(_)) && start_callable.is_none() {
-        return Err(Thrown::type_error(format!(
-            "{F}(): Argument #2 ($start_handler) must be of type callable|string|null"
-        )));
     } else {
-        return Err(Thrown::type_error(format!(
-            "{F}(): Argument #3 ($end_handler) must be of type callable|string|null"
-        )));
+        // zpp converts the argument in place: once, for both forms and the
+        // error below.
+        let method = parse_string_or_null(host, F, 2, START, &start)?;
+        if let Some((s, e)) = match &method {
+            Some(s) => parse_callable(host, &end)?.map(|e| (s, e)),
+            None => None,
+        } {
+            crate::deprecated(host, F, NON_CALLABLE_DEPRECATION)?;
+            (start_method(host, object.as_ref(), s.as_deref())?, e)
+        } else if let Some((s, e)) = match &method {
+            Some(s) => parse_string(host, F, 3, END, &end)?.map(|e| (s, e)),
+            None => None,
+        } {
+            crate::deprecated(host, F, NON_CALLABLE_DEPRECATION)?;
+            let s = start_method(host, object.as_ref(), s.as_deref())?;
+            (
+                s,
+                check_string_method_arg(host, F, 3, END, object.as_ref(), &e)?,
+            )
+        } else {
+            let (n, pname) = if method.is_none() && start_callable.is_none() {
+                (2, START)
+            } else {
+                (3, END)
+            };
+            return Err(Thrown::type_error(format!(
+                "{F}(): Argument #{n} (${pname}) must be of type callable|string|null"
+            )));
+        }
     };
     let mut s = p.borrow_mut();
     if s.isparsing {

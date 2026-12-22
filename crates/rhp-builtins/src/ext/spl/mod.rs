@@ -353,7 +353,18 @@ fn fn_spl_realpath(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_spl_user_props(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     match deref(&args[0]) {
-        Value::Object(h) => Ok(Value::Array(host.object_props_mangled(&h))),
+        Value::Object(h) => {
+            // A property table's keys are all strings ("7" too).
+            let mut a = rhp_values::PhpArray::new();
+            for (k, v) in host.object_props_mangled(&h).iter() {
+                let k = match k {
+                    ArrayKey::Int(n) => PhpStr::from(n.to_string().as_str()),
+                    ArrayKey::Str(s) => s.clone(),
+                };
+                a.insert(ArrayKey::Str(k), v.clone());
+            }
+            Ok(Value::Array(a))
+        }
         _ => Ok(Value::Array(rhp_values::PhpArray::new())),
     }
 }

@@ -1,0 +1,30 @@
+
+Deprecated: Creation of dynamic property S::$7 is deprecated in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/ext/spl/unserialize_int_property_keys.php on line 5
+
+Deprecated: Creation of dynamic property S::$x is deprecated in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/ext/spl/unserialize_int_property_keys.php on line 5
+object(S)#1 (3) {
+  ["7"]=>
+  string(5) "seven"
+  ["x"]=>
+  int(1)
+  ["storage":"SplObjectStorage":private]=>
+  array(0) {
+  }
+}
+string(5) "seven"
+bool(true)
+
+Deprecated: Creation of dynamic property SplDoublyLinkedList::$3 is deprecated in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/ext/spl/unserialize_int_property_keys.php on line 8
+object(SplDoublyLinkedList)#2 (3) {
+  ["3"]=>
+  string(5) "three"
+  ["flags":"SplDoublyLinkedList":private]=>
+  int(0)
+  ["dllist":"SplDoublyLinkedList":private]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+string(5) "three"
+bool(true)

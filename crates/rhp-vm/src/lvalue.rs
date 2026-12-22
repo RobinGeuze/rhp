@@ -608,6 +608,27 @@ impl Vm {
         Ok(false)
     }
 
+    /// Whether ZEND_ASSIGN_DIM prepares the element before it reads its
+    /// (undefined) value: the container is an array, becomes one (null,
+    /// false), or is refused before the value is read (a scalar, `$str[]`).
+    /// The caller then writes null first and warns after it.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn dim_before_undef_src(&self, top: usize, steps: &[CursorStep]) -> bool {
+        let Some((last @ (CursorStep::Key(_) | CursorStep::Append), path)) = steps.split_last()
+        else {
+            return false;
+        };
+        if !matches!(self.cursor_magic_split(top, steps), MagicSplit::Plain) {
+            return false;
+        }
+        match deref(&self.cursor_read_steps(top, path)) {
+            Value::Str(_) => matches!(last, CursorStep::Append),
+            Value::Object(_) | Value::Closure(_) => false,
+            _ => true,
+        }
+    }
+
     /// The null keys of an assignment's path: php's write fetches convert
     /// them (with the deprecation) before the assigned value is read; the
     /// write then converts them quietly.
@@ -2676,6 +2697,14 @@ impl Vm {
                 "Cannot use object of type Closure as array",
             )),
             Value::Str(s) if mode != DimMode::List => {
+                // The error handler released the string while a warning for
+                // its offset was raised (first the undefined offset's own):
+                // `container` is its last holder. (php's one-byte strings
+                // are interned.)
+                let released = || s.ref_count() == 1 && s.len() > 1;
+                if matches!(key, Value::Null) && released() {
+                    return Ok(Value::Null);
+                }
                 let bytes = s.as_bytes();
                 let offset = match key {
                     Value::Int(n) => *n,
@@ -2691,6 +2720,9 @@ impl Vm {
                                         &[b"Illegal string offset \"".as_slice(), kb, b"\""]
                                             .concat(),
                                     )?;
+                                    if released() {
+                                        return Ok(Value::Null);
+                                    }
                                 }
                                 n
                             }
@@ -2707,6 +2739,9 @@ impl Vm {
                     Value::Float(_) | Value::Null | Value::Bool(_) => {
                         if !quiet {
                             self.diag(builtins::E_WARNING, "String offset cast occurred")?;
+                            if released() {
+                                return Ok(Value::Null);
+                            }
                         }
                         conv::to_int(key)
                     }

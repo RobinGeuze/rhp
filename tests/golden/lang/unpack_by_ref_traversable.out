@@ -1,0 +1,28 @@
+
+Warning: Cannot pass by-reference argument 1 of v() by unpacking a Traversable, passing by-value instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/unpack_by_ref_traversable.php on line 8
+between
+
+Warning: Cannot pass by-reference argument 2 of v() by unpacking a Traversable, passing by-value instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/unpack_by_ref_traversable.php on line 8
+array(2) {
+  [0]=>
+  &int(1)
+  [1]=>
+  &int(2)
+}
+
+Warning: Cannot pass by-reference argument 1 of r() by unpacking a Traversable, passing by-value instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/unpack_by_ref_traversable.php on line 9
+between
+
+Warning: Cannot pass by-reference argument 2 of r() by unpacking a Traversable, passing by-value instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/unpack_by_ref_traversable.php on line 9
+int(1)
+int(2)
+
+Warning: Cannot pass by-reference argument 2 of r() by unpacking a Traversable, passing by-value instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/unpack_by_ref_traversable.php on line 10
+int(5)
+int(6)
+
+Warning: Cannot pass by-reference argument 1 of r() by unpacking a Traversable, passing by-value instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/unpack_by_ref_traversable.php on line 11
+between
+
+Warning: Cannot pass by-reference argument 2 of r() by unpacking a Traversable, passing by-value instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/unpack_by_ref_traversable.php on line 11
+g

@@ -1,0 +1,12 @@
+<?php
+// The undefined value of `$a[k] = $u` is reported after the container's
+// own diagnostics.
+function a() { $a = false; $a[1] = $u; var_dump($a); }
+function b() { $a = []; $a[1.5] = $u; var_dump($a); }
+function c() { $a = []; $a[null] = $u; var_dump($a); }
+function d() { $a = []; $a[$k] = $u; var_dump($a); }
+function e() { $a = []; $a[] = $u; var_dump($a); }
+function f() { $a = [[1]]; $a[0][$k] = $u; var_dump($a); }
+function g() { $a = 1; try { $a[0] = $u; } catch (Error $e) { echo $e->getMessage(), "\n"; } var_dump($a); }
+function h() { $a = "abc"; try { $a[0] = $u; } catch (Error $e) { echo $e->getMessage(), "\n"; } var_dump($a); }
+foreach (['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as $f) { echo "-- $f\n"; $f(); }

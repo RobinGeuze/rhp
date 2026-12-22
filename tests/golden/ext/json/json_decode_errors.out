@@ -62,7 +62,7 @@ string(1) "0"
 int(7)
 json_decode(): Argument #3 ($depth) must be greater than 0
 json_decode(): Argument #3 ($depth) must be greater than 0
-json_decode(): Argument #3 ($depth) must be less than 2147483647
+json_decode(): Argument #3 ($depth) must be less than or equal to 2147483647
 22616263: NULL
 int(3)
 NULL

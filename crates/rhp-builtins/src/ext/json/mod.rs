@@ -105,8 +105,17 @@ fn error_msg(code: i64) -> &'static str {
 
 fn fn_json_encode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let flags = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
-    // php keeps `(int)$depth`.
-    let max_depth = args.get(2).map_or(512, |v| conv::to_int(&deref(v)) as i32);
+    let max_depth = args.get(2).map_or(512, |v| conv::to_int(&deref(v)));
+    let Ok(max_depth) = i32::try_from(max_depth) else {
+        return Err(Thrown::error(
+            "ValueError",
+            format!(
+                "json_encode(): Argument #3 ($depth) must be between {} and {}",
+                i32::MIN,
+                i32::MAX
+            ),
+        ));
+    };
     let mut out = Vec::new();
     let mut enc = Encoder {
         flags,
@@ -178,16 +187,18 @@ impl Encoder {
         self.flags & JSON_PARTIAL_OUTPUT_ON_ERROR != 0
     }
 
-    /// A key: a bad one is `""` under JSON_PARTIAL_OUTPUT_ON_ERROR, else php
-    /// goes on encoding and fails the call at the end.
-    fn key(&mut self, s: &[u8], out: &mut Vec<u8>) {
+    /// A key: a bad one is `""` under JSON_PARTIAL_OUTPUT_ON_ERROR, else it
+    /// fails the call.
+    fn key(&mut self, s: &[u8], out: &mut Vec<u8>) -> bool {
         if !encode_string(s, out, self.flags) {
             self.error_code = JSON_ERROR_UTF8;
-            if self.flags & JSON_PARTIAL_OUTPUT_ON_ERROR != 0 {
-                out.truncate(out.len() - 4);
-                out.extend_from_slice(b"\"\"");
+            if self.flags & JSON_PARTIAL_OUTPUT_ON_ERROR == 0 {
+                return false;
             }
+            out.truncate(out.len() - 4);
+            out.extend_from_slice(b"\"\"");
         }
+        true
     }
 
     /// A failure `code`: with JSON_PARTIAL_OUTPUT_ON_ERROR, `subst` is written
@@ -404,7 +415,9 @@ impl Encoder {
                 out.push(b'\n');
                 indent(out, level + 1);
             }
-            self.key(k.as_bytes(), out);
+            if !self.key(k.as_bytes(), out) {
+                return Ok(false);
+            }
             out.extend_from_slice(if pretty { b": " } else { b":" });
             if !self.value(host, val, out, level + 1)? {
                 return Ok(false);
@@ -454,9 +467,12 @@ impl Encoder {
                 indent(out, level + 1);
             }
             if !is_list {
-                match k {
+                let ok = match k {
                     ArrayKey::Int(n) => self.key(n.to_string().as_bytes(), out),
                     ArrayKey::Str(s) => self.key(s.as_bytes(), out),
+                };
+                if !ok {
+                    return Ok(false);
                 }
                 out.extend_from_slice(if pretty { b": " } else { b":" });
             }
@@ -635,7 +651,7 @@ fn fn_json_decode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         return Err(Thrown::error(
             "ValueError",
             format!(
-                "json_decode(): Argument #3 ($depth) must be less than {}",
+                "json_decode(): Argument #3 ($depth) must be less than or equal to {}",
                 i32::MAX
             ),
         ));
@@ -692,7 +708,7 @@ fn fn_json_validate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         return Err(Thrown::error(
             "ValueError",
             format!(
-                "json_validate(): Argument #2 ($depth) must be less than {}",
+                "json_validate(): Argument #2 ($depth) must be less than or equal to {}",
                 i32::MAX
             ),
         ));

@@ -698,7 +698,6 @@ pub(crate) fn loaded_ext(name: &[u8]) -> Option<&'static str> {
 pub(crate) fn ext_version(ext: &str) -> &'static str {
     match ext {
         "dom" => crate::version::EXT_DOM,
-        "zip" => crate::version::EXT_ZIP,
         _ => crate::version::PHP_VERSION,
     }
 }

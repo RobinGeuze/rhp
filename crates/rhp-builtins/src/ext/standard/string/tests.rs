@@ -612,14 +612,14 @@ fn substr_compare_cases() {
     );
     assert_eq!(
         call_int(fn_substr_compare, &[s("abcde"), s("fg"), Value::Int(-2)]),
-        -2
+        libc_memcmp(b"de", b"fg")
     );
     assert_eq!(
         call_int(
             fn_substr_compare,
             &[s("abcde"), s("abcXY"), Value::Int(0), Value::Int(5)]
         ),
-        12
+        libc_memcmp(b"abcde", b"abcXY")
     );
     assert_eq!(
         call_int(fn_substr_compare, &[s("abc"), s("abcde"), Value::Int(0)]),

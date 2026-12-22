@@ -2433,6 +2433,20 @@ impl Vm {
         let Value::Object(obj) = self.reg_get(top, dst) else {
             return Ok(());
         };
+        let r = self.new_construct_v(top, &obj, args);
+        if r.is_err() {
+            self.ctor_failed(&obj);
+        }
+        r
+    }
+
+    /// zend_object_store_ctor_failed: `obj` will not be destructed.
+    #[cold]
+    fn ctor_failed(&mut self, obj: &ObjectHandle) {
+        self.destructibles.retain(|d| !Rc::ptr_eq(d, obj));
+    }
+
+    fn new_construct_v(&mut self, top: usize, obj: &ObjectHandle, args: Reg) -> Result<(), Thrown> {
         let cls = obj.borrow().class;
         if let Some(m) = self.lookup_method(cls, b"__construct") {
             let arr = self.reg_get(top, args);
@@ -2440,9 +2454,9 @@ impl Vm {
             let argv = self.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
             // As new_construct: a constructor that throws skips __destruct.
             let tracked = !self.destructibles.is_empty()
-                && self.destructibles.iter().rev().any(|d| Rc::ptr_eq(d, &obj));
-            let ptr = Rc::as_ptr(&obj) as usize;
-            self.push_method_frame(&m, Some(obj), cls, Args::Slice(&argv), Reg::MAX)?;
+                && self.destructibles.iter().rev().any(|d| Rc::ptr_eq(d, obj));
+            let ptr = Rc::as_ptr(obj) as usize;
+            self.push_method_frame(&m, Some(obj.clone()), cls, Args::Slice(&argv), Reg::MAX)?;
             if tracked {
                 self.ctor_frames.push((self.stack.len() - 1, ptr));
             }
@@ -3061,7 +3075,11 @@ impl Vm {
         let cls = obj.borrow().class;
         if let Some(m) = self.lookup_method(cls, b"__construct") {
             let ptr = Rc::as_ptr(&obj) as usize;
-            self.enter_method(top, &m, Some(obj), cls, Reg::MAX, base, argc)?;
+            if let Err(e) = self.enter_method(top, &m, Some(obj), cls, Reg::MAX, base, argc) {
+                // The object's constructor never ran: no destructor either.
+                self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
+                return Err(e);
+            }
             if tracked {
                 self.ctor_frames.push((self.stack.len() - 1, ptr));
             }

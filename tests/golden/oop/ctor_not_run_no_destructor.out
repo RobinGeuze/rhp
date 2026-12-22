@@ -1,0 +1,9 @@
+ArgumentCountError: Too few arguments to function C::__construct(), 0 passed and exactly 1 expected
+ArgumentCountError: Too few arguments to function C::__construct(), 0 passed and exactly 1 expected
+ArgumentCountError: Too few arguments to function C::__construct(), 0 passed and exactly 1 expected
+Error: Unknown named parameter $b
+Error: Unknown named parameter $z
+ArgumentCountError: Too few arguments to function C::__construct(), 0 passed and exactly 1 expected
+Error: Unknown named parameter $z
+~C
+ok

@@ -171,3 +171,20 @@ fn assert_constants_are_deprecated() {
         assert_eq!(assert::constant_deprecation(n.as_bytes()), None, "{n}");
     }
 }
+
+/// The ini directives' lookup takes this instead of asking
+/// `loaded_ext` on every read: no SAPI may disagree with it.
+#[test]
+fn always_loaded_modules_are_loaded_under_every_sapi() {
+    for sapi in ["cli", "cgi-fcgi", "cli-server", "embed"] {
+        crate::main::sapi::set_sapi(sapi, &[]);
+        for e in crate::main::ini_table::INI_TABLE {
+            if module_always_loaded(e.0) {
+                assert!(crate::main::ini::module_loaded(e.0), "{} {sapi}", e.0);
+            }
+        }
+    }
+    crate::main::sapi::reset_state();
+    assert!(module_always_loaded("core") && module_always_loaded("zend opcache"));
+    assert!(!module_always_loaded("pcntl") && !module_always_loaded("cgi-fcgi"));
+}

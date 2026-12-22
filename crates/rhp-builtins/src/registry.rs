@@ -74,6 +74,14 @@ pub(crate) fn module_loaded(name: &str) -> bool {
     modules().iter().any(|md| md.name == name && loaded(md))
 }
 
+/// Whether the module php calls `name` (any case) is loaded, and reported
+/// as loaded, under every SAPI.
+pub(crate) fn module_always_loaded(name: &str) -> bool {
+    let named = |n: &str| n.eq_ignore_ascii_case(name);
+    modules().iter().any(|md| named(md.name) && !md.cli_only)
+        && zend::builtin_functions::LOADED_EXTS.iter().any(|e| named(e))
+}
+
 /// The E_DEPRECATED message for reading a `#[\Deprecated]` extension
 /// constant, if `name` is one.
 pub fn constant_deprecation(name: &[u8]) -> Option<String> {

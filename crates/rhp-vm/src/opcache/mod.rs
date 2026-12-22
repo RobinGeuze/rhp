@@ -152,7 +152,7 @@ pub(crate) struct Request {
     settings: std::cell::Cell<Option<Settings>>,
 }
 
-/// The run-time directives every compile reads.
+/// The run-time directives every compile and include reads.
 #[derive(Clone, Copy)]
 struct Settings {
     /// [`builtins::ini_generation`] when read.
@@ -804,7 +804,7 @@ impl Vm {
         if black {
             return None;
         }
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
+        let validate = self.opcache_settings().validate_timestamps;
         let protect = self.ini_long(b"opcache.file_update_protection");
         let max_size = self.ini_long(b"opcache.max_file_size");
         if !(validate || protect != 0 || max_size > 0) {
@@ -941,11 +941,14 @@ impl Vm {
             let s = c.scripts.get(&real)?;
             (!s.corrupted && s.include.is_some()).then_some(real)
         })?;
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
-        if !validate {
+        let Settings {
+            validate_timestamps,
+            revalidate_freq: freq,
+            ..
+        } = self.opcache_settings();
+        if !validate_timestamps {
             return Some(real);
         }
-        let freq = self.ini_long(b"opcache.revalidate_freq");
         let request_time = self.opcache_request().request_time;
         let (timestamp, revalidate) = read_cache(|c| {
             let s = &c.scripts[&real];
@@ -999,8 +1002,11 @@ impl Vm {
         if given.is_empty() || !self.opcache_on() {
             return None;
         }
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
-        let freq = self.ini_long(b"opcache.revalidate_freq");
+        let Settings {
+            validate_timestamps: validate,
+            revalidate_freq: freq,
+            ..
+        } = self.opcache_settings();
         let request_time = self.opcache_request().request_time;
         let key = self.persistent_key(given, b"").unwrap_or_default();
         read_cache(|c| {
@@ -1032,8 +1038,11 @@ impl Vm {
         }) else {
             return false;
         };
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
-        let freq = self.ini_long(b"opcache.revalidate_freq");
+        let Settings {
+            validate_timestamps: validate,
+            revalidate_freq: freq,
+            ..
+        } = self.opcache_settings();
         let request_time = self.opcache_request().request_time;
         with_cache(|c| {
             let Some(s) = c.scripts.get_mut(&real).filter(|s| !s.corrupted) else {
@@ -1065,7 +1074,7 @@ impl Vm {
             Some(r) => (r, true),
             None => (path.to_vec(), false),
         };
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
+        let validate = self.opcache_settings().validate_timestamps;
         with_cache(|c| {
             if let Some(s) = c.scripts.get_mut(&real).filter(|s| !s.corrupted) {
                 let stale = || {
@@ -1128,7 +1137,7 @@ impl Vm {
     /// `opcache_get_status()`.
     fn opcache_status(&mut self, scripts: bool) -> Value {
         let enabled = self.opcache_on();
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
+        let validate = self.opcache_settings().validate_timestamps;
         let jit = self.jit_status();
         let s = |b: &[u8]| ArrayKey::from_bytes(b);
         read_cache(|c| {

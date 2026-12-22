@@ -52,7 +52,7 @@
 #define UNEXPECTED(x) __builtin_expect(!!(x), 0)
 #define zend_always_inline inline __attribute__((always_inline))
 #define ZEND_STRL(s) (s), (sizeof(s) - 1)
-#define EMPTY_SWITCH_DEFAULT_CASE() default: __builtin_unreachable();
+#define ZEND_UNREACHABLE() __builtin_unreachable()
 #define zend_mempcpy(d, s, n) ((void *) ((char *) memcpy((d), (s), (n)) + (n)))
 
 #define DOM_XHTML_NS_URI "http://www.w3.org/1999/xhtml"

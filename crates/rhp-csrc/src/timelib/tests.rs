@@ -116,7 +116,7 @@ fn layout_matches_timelib_h() {
 fn strtotime_dst_overlap_and_errors() {
     let db = Tzdb::builtin();
     assert_eq!(db.version(), b"2026.6");
-    assert_eq!(version(), "2022.17");
+    assert_eq!(version(), "2026.03");
     let tz = Tz::parse(b"europe/amsterdam", db).unwrap();
     assert_eq!(tz.name(), b"europe/amsterdam");
     let mut now = Time::new();

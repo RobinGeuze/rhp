@@ -12,7 +12,8 @@ pub mod method {
     pub const POST: u8 = 3;
     pub const PUT: u8 = 4;
     pub const PATCH: u8 = 5;
-    pub const NOT_IMPLEMENTED: u8 = 26;
+    pub const QUERY: u8 = 6;
+    pub const NOT_IMPLEMENTED: u8 = 27;
 }
 
 /// One parser callback (`php_http_parser_settings`), with its data.

@@ -52,7 +52,7 @@
 #define UNEXPECTED(x) __builtin_expect(!!(x), 0)
 #define zend_always_inline inline __attribute__((always_inline))
 #define ZEND_STRL(s) (s), (sizeof(s) - 1)
-#define EMPTY_SWITCH_DEFAULT_CASE() default: __builtin_unreachable();
+#define ZEND_UNREACHABLE() __builtin_unreachable()
 #define zend_mempcpy(d, s, n) ((void *) ((char *) memcpy((d), (s), (n)) + (n)))
 
 #define DOM_XHTML_NS_URI "http://www.w3.org/1999/xhtml"
@@ -657,7 +657,7 @@ static php_libxml_quirks_mode dom_translate_quirks_mode(lxb_dom_document_cmode_t
 		case LXB_DOM_DOCUMENT_CMODE_NO_QUIRKS: return PHP_LIBXML_NO_QUIRKS;
 		case LXB_DOM_DOCUMENT_CMODE_LIMITED_QUIRKS: return PHP_LIBXML_LIMITED_QUIRKS;
 		case LXB_DOM_DOCUMENT_CMODE_QUIRKS: return PHP_LIBXML_QUIRKS;
-		EMPTY_SWITCH_DEFAULT_CASE();
+		default: ZEND_UNREACHABLE();
 	}
 }
 
@@ -715,7 +715,6 @@ typedef struct dom_decoding_encoding_ctx {
 	lxb_codepoint_t codepoints[4096];
 } dom_decoding_encoding_ctx;
 
-/* https://dom.spec.whatwg.org/#dom-document-implementation */
 static void dom_decoding_encoding_ctx_init(dom_decoding_encoding_ctx *ctx)
 {
 	ctx->decode_data = ctx->encode_data = lxb_encoding_data(LXB_ENCODING_UTF_8);
@@ -3185,7 +3184,7 @@ lxb_selectors_match(lxb_selectors_t *selectors, lxb_selectors_entry_t *entry,
 		case LXB_CSS_SELECTOR_TYPE_PSEUDO_ELEMENT_FUNCTION:
 			return false;
 
-		EMPTY_SWITCH_DEFAULT_CASE();
+		default: ZEND_UNREACHABLE();
 	}
 
 	return false;
@@ -3367,7 +3366,7 @@ lxb_selectors_match_attribute_value(const lxb_css_selector_attribute_t *attr, bo
 
 			return lexbor_str_data_ncmp_contain(trg->data, trg->length,
 												src->data, src->length);
-		EMPTY_SWITCH_DEFAULT_CASE();
+		default: ZEND_UNREACHABLE();
 	}
 
 	return false;

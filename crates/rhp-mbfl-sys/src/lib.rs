@@ -525,7 +525,10 @@ pub fn convert_case(
 }
 
 /// `mbfl_strcut`: the bytes from byte `from` for `len` bytes, moved to
-/// character boundaries. None when its buffer could not grow (memory_limit).
+/// character boundaries, for the encodings mb_strcut leaves to libmbfl's
+/// filters (no [`Encoding::cut`], fixed width or [`Encoding::mblen_table`]:
+/// those have none any more). None without filters, or when its buffer could
+/// not grow (memory_limit).
 pub fn strcut(input: &[u8], enc: &Encoding, from: usize, len: usize) -> Option<Vec<u8>> {
     let mut string = MbflString {
         encoding: enc,

@@ -69,6 +69,7 @@ fn main() {
             "unixtime2tm.c",
             "parse_iso_intervals.c",
             "interval.c",
+            "duration.c",
         ] {
             b.file(lib.join(f));
         }
@@ -124,6 +125,7 @@ fn main() {
             "print.c",
             "readcdf.c",
             "softmagic.c",
+            "swap.c",
         ] {
             b.file(dir.join("libmagic").join(f));
         }

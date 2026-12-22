@@ -46,11 +46,14 @@ ext/fileinfo/libmagic/magic.h
 ext/fileinfo/libmagic/print.c
 ext/fileinfo/libmagic/readcdf.c
 ext/fileinfo/libmagic/softmagic.c
+ext/fileinfo/libmagic/swap.c
+ext/fileinfo/libmagic/swap.h
 ext/fileinfo/libmagic/tar.h
 ext/date/lib/LICENSE.rst
 ext/date/lib/astro.c
 ext/date/lib/astro.h
 ext/date/lib/dow.c
+ext/date/lib/duration.c
 ext/date/lib/fallbackmap.h
 ext/date/lib/interval.c
 ext/date/lib/parse_date.c

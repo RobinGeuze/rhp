@@ -583,11 +583,18 @@ impl Vm {
                 {
                     return Ok(Value::Bool(true));
                 }
-                let b = h.borrow();
-                Ok(Value::Bool(match key {
-                    Some(k) => b.props().contains_key(&k),
-                    None => b.props().contains_key(&name),
-                }))
+                // zend_std_has_property(ZEND_PROPERTY_EXISTS): an absent slot
+                // initializes a lazy object.
+                let slot = key.as_ref().unwrap_or(&name);
+                if h.borrow().props().contains_key(slot) {
+                    return Ok(Value::Bool(true));
+                }
+                if !self.lazy_slot(&h, key.as_ref()) {
+                    return Ok(Value::Bool(false));
+                }
+                let inst = self.lazy_props_object(&h)?;
+                let found = inst.borrow().props().contains_key(slot);
+                Ok(Value::Bool(found))
             }
             b"obj_props" => {
                 // Dynamic property names of an object (for ReflectionObject).
@@ -1124,7 +1131,7 @@ impl Vm {
             Some((
                 cid,
                 Visibility::Public,
-                None,
+                Some(Visibility::Protected),
                 Some(Rc::new(ty)),
                 true,
                 false,
@@ -1173,10 +1180,6 @@ impl Vm {
             Some(Visibility::Private) => mods |= 4096,
             Some(Visibility::Protected) => mods |= 2048,
             _ => {}
-        }
-        // php: a readonly property is implicitly protected(set) when public.
-        if readonly && setvis.is_none() && vis == Visibility::Public {
-            mods |= 2048;
         }
         let mut hooks = PhpArray::new();
         if let Some(pe) = self

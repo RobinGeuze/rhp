@@ -153,3 +153,21 @@ fn ct_constant_matches_constants() {
     }
     assert!(ct_constant(b"NO_SUCH_CONSTANT").is_none());
 }
+
+/// `assert::constant_deprecation` matches on names instead of asking
+/// `assert::constants`: the two lists agree.
+#[test]
+fn assert_constants_are_deprecated() {
+    use crate::ext::standard::assert;
+    for (n, _) in assert::constants() {
+        assert_eq!(
+            assert::constant_deprecation(n.as_bytes()),
+            Some(format!(
+                "Constant {n} is deprecated since 8.3, as assert_options() is deprecated"
+            ))
+        );
+    }
+    for n in ["ASSERT_", "ASSERT_BAILS", "assert_bail", "BAIL", ""] {
+        assert_eq!(assert::constant_deprecation(n.as_bytes()), None, "{n}");
+    }
+}

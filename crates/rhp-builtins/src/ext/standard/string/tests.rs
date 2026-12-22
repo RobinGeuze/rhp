@@ -485,8 +485,11 @@ fn throws(f: crate::NativeFn, args: &[Value]) -> bool {
 
 /// What the C library's memcmp returns for a differing pair: php returns it
 /// as is, and its magnitude depends on the libc (and, in glibc, on the CPU:
-/// one implementation returns the byte difference, another -1/1).
+/// one implementation returns the byte difference, another -1/1). The
+/// operands are opaque to the optimizer, which would otherwise fold a call on
+/// literals to -1/1 instead of asking the library.
 fn libc_memcmp(a: &[u8], b: &[u8]) -> i64 {
+    let (a, b) = std::hint::black_box((a, b));
     let n = a.len().min(b.len());
     // SAFETY: both slices hold at least `n` bytes.
     (unsafe { libc::memcmp(a.as_ptr().cast(), b.as_ptr().cast(), n) }) as i64

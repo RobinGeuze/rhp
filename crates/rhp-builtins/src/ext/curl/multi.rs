@@ -389,7 +389,7 @@ pub(super) fn fn_curl_multi_setopt(host: &mut dyn Host, args: &[Value]) -> Resul
         m.borrow_mut().push = None;
         if let Some(why) = host.check_callable(&zvalue)? {
             return Err(Thrown::type_error(format!(
-                "{f}(): Argument #2 ($option) must be a valid callback for option \
+                "{f}(): Argument #3 ($value) must be a valid callback for option \
                  CURLMOPT_PUSHFUNCTION, {why}"
             )));
         }

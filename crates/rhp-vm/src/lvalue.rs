@@ -625,6 +625,15 @@ impl Vm {
         match deref(&self.cursor_read_steps(top, path)) {
             Value::Str(_) => matches!(last, CursorStep::Append),
             Value::Object(_) | Value::Closure(_) => false,
+            // The null may be refused by a typed reference, after the
+            // warning.
+            Value::Array(a) => {
+                let CursorStep::Key(k) = last else {
+                    return true;
+                };
+                let slot = ArrayKey::from_value(k).and_then(|k| a.get(&k).cloned());
+                !matches!(slot, Some(Value::Ref(rc)) if !self.ref_sources(&rc).is_empty())
+            }
             _ => true,
         }
     }

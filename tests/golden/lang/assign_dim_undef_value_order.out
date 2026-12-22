@@ -53,3 +53,10 @@ int(1)
 Undefined variable $u
 Cannot assign an empty string to a string offset
 string(3) "abc"
+-- typed reference
+Undefined variable $u
+Cannot assign null to reference held by property T::$x of type string
+Undefined variable $u
+Cannot assign null to reference held by property T::$x of type string
+Undefined variable $u
+Cannot assign null to reference held by property T::$x of type string

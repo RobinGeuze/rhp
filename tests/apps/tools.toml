@@ -137,9 +137,8 @@ commands = [
 big = [
     "-c big-psalm-console.xml --no-progress --threads=1",
     # php's own output changes from run to run with 4 threads: the issue
-    # order, and an issue reported in some runs only. In three nightlies the
-    # order differed in every pair, and php with itself on console's
-    # UndefinedDocblockClass (Question.php:327) and the parser's
+    # order, and an issue reported in some runs only. Over three nightlies
+    # php disagreed with itself on console's UndefinedDocblockClass (Question.php:327) and the parser's
     # DeprecatedClass (ParserAbstract.php:1014).
     { args = "-c big-psalm-console.xml --no-progress --threads=4", known = "nondeterministic under php too" },
     "-c big-psalm-parser.xml --no-progress --threads=1",

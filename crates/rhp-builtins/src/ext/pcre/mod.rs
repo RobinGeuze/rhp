@@ -319,6 +319,18 @@ impl Regex {
         unsafe { pcre2_set_compile_extra_options_8(cctx, extra_options) };
         let mut re = Self::compile_with(body, options, cctx)?;
         re.php_ctx = true;
+        // In-pattern verbs such as (*UTF) can enable PCRE2_UTF, in which \C
+        // is unsafe.
+        if options & PCRE2_NEVER_BACKSLASH_C == 0
+            && pattern_info_u32(re.code, PCRE2_INFO_HASBACKSLASHC) != 0
+            && pattern_info_u32(re.code, PCRE2_INFO_ALLOPTIONS) & PCRE2_UTF != 0
+        {
+            return Err(CompileError {
+                code: PCRE2_ERROR_INTERNAL,
+                offset: 0,
+                message: "using \\C is incompatible with UTF-8 mode".to_string(),
+            });
+        }
         if jit {
             let rc = unsafe { pcre2_jit_compile_8(re.code, PCRE2_JIT_COMPLETE) };
             if rc >= 0 {

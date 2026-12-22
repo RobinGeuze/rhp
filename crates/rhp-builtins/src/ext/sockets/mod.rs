@@ -62,8 +62,7 @@ thread_local! {
     static LAST_ERROR: Cell<i32> = const { Cell::new(0) };
 }
 
-/// A new request: php keeps the last error per worker (GINIT); a request
-/// here starts as a fresh process does.
+/// RSHUTDOWN: a request starts without the last one's error.
 pub(crate) fn reset_state() {
     LAST_ERROR.with(|e| e.set(0));
 }
@@ -305,20 +304,19 @@ fn fn_socket_get_option(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     Ok(Value::Int(v as i64))
 }
 
-/// The option table of an array-valued option: the array, or an object's
-/// property table (php's `Z_OBJPROP_P`); `None` for anything else.
-fn option_table(v: &Value) -> Option<PhpArray> {
-    match v {
+/// The option table of an array-valued option: the array, or an object cast
+/// to one (zend_get_properties_for(ARRAY_CAST)); `None` for anything else.
+fn option_table(host: &mut dyn Host, v: &Value) -> Result<Option<PhpArray>, Thrown> {
+    use crate::zend::object_handlers::{properties_for, PropPurpose};
+    Ok(match v {
         Value::Array(a) => Some(a.clone()),
-        Value::Object(h) => {
-            let mut a = PhpArray::new();
-            for (k, val) in h.borrow().props().iter() {
-                a.insert(ArrayKey::from_php_str(k), val.clone());
-            }
-            Some(a)
-        }
+        Value::Object(h) => Some(match properties_for(host, h, PropPurpose::ArrayCast)? {
+            Some(a) => a,
+            None => host.object_props_mangled(h),
+        }),
+        Value::Closure(_) => Some(PhpArray::new()),
         _ => None,
-    }
+    })
 }
 
 /// The value of key `k` of an option table (`l_onoff`, `sec`, …), or php's
@@ -351,7 +349,7 @@ fn fn_socket_set_option(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     // which hand everything they do not know to the plain int case.
     let by_name = level != libc::IPPROTO_IP as i64 && level != libc::IPPROTO_IPV6 as i64;
     let r = if by_name && opt == libc::SO_LINGER as i64 {
-        let Some(a) = option_table(&value) else {
+        let Some(a) = option_table(host, &value)? else {
             return Err(Thrown::type_error(format!(
                 "{fname}(): Argument #4 ($value) must be of type array when argument #3 ($option) is SO_LINGER, {} given",
                 zval_value_name(host, &value)
@@ -381,7 +379,7 @@ fn fn_socket_set_option(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             std::mem::size_of::<libc::linger>(),
         )
     } else if by_name && (opt == libc::SO_RCVTIMEO as i64 || opt == libc::SO_SNDTIMEO as i64) {
-        let Some(a) = option_table(&value) else {
+        let Some(a) = option_table(host, &value)? else {
             return Err(Thrown::type_error(format!(
                 "{fname}(): Argument #4 ($value) must be of type array when argument #3 ($option) is {}, {} given",
                 if opt == libc::SO_RCVTIMEO as i64 { "SO_RCVTIMEO" } else { "SO_SNDTIMEO" },

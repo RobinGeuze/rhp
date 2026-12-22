@@ -59,6 +59,14 @@ fn arg_value_error(f: &str, n: usize, msg: &str) -> Thrown {
     value_error(f, n, pname(f, n), msg)
 }
 
+/// A host name with a NUL byte: a ValueError.
+fn no_nul(f: &str, n: usize, s: &[u8]) -> Result<(), Thrown> {
+    if s.contains(&0) {
+        return Err(arg_value_error(f, n, "must not contain any null bytes"));
+    }
+    Ok(())
+}
+
 fn pname(f: &str, n: usize) -> &'static str {
     rhp_bytecode::signatures::function(f.as_bytes())
         .and_then(|s| s.params.get(n - 1))
@@ -689,6 +697,7 @@ pub(super) fn fn_socket_connect(host: &mut dyn Host, args: &[Value]) -> Result<V
                 ));
             };
             let mut sin6 = sin6_zero(port);
+            no_nul(f, 2, &addr)?;
             if !set_inet6_addr(host, &s, f, &addr, &mut sin6)? {
                 return Ok(Value::Bool(false));
             }
@@ -703,6 +712,7 @@ pub(super) fn fn_socket_connect(host: &mut dyn Host, args: &[Value]) -> Result<V
                     "cannot be null when the socket type is AF_INET",
                 ));
             };
+            no_nul(f, 2, &addr)?;
             let Some(a) = set_inet_addr(host, &s, f, &addr)? else {
                 return Ok(Value::Bool(false));
             };
@@ -750,6 +760,7 @@ pub(super) fn fn_socket_bind(host: &mut dyn Host, args: &[Value]) -> Result<Valu
             unsafe { libc::bind(fd, &su as *const _ as *const libc::sockaddr, len) }
         }
         libc::AF_INET => {
+            no_nul(f, 2, &addr)?;
             let Some(a) = set_inet_addr(host, &s, f, &addr)? else {
                 return Ok(Value::Bool(false));
             };
@@ -759,6 +770,7 @@ pub(super) fn fn_socket_bind(host: &mut dyn Host, args: &[Value]) -> Result<Valu
         }
         libc::AF_INET6 => {
             let mut sin6 = sin6_zero(port);
+            no_nul(f, 2, &addr)?;
             if !set_inet6_addr(host, &s, f, &addr, &mut sin6)? {
                 return Ok(Value::Bool(false));
             }
@@ -982,6 +994,7 @@ pub(super) fn fn_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Va
                     "cannot be null when the socket type is AF_INET",
                 ));
             };
+            no_nul(f, 5, &addr)?;
             let Some(a) = set_inet_addr(host, &s, f, &addr)? else {
                 return Ok(Value::Bool(false));
             };
@@ -998,6 +1011,7 @@ pub(super) fn fn_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Va
                 ));
             };
             let mut sin6 = sin6_zero(port);
+            no_nul(f, 5, &addr)?;
             if !set_inet6_addr(host, &s, f, &addr, &mut sin6)? {
                 return Ok(Value::Bool(false));
             }
@@ -1328,6 +1342,10 @@ pub(super) fn fn_socket_addrinfo_lookup(
         None | Some(Value::Null) => None,
         Some(v) => Some(rhp_values::conv::to_string_bytes(&v)),
     };
+    no_nul(f, 1, &hostname)?;
+    if let Some(s) = &service {
+        no_nul(f, 2, s)?;
+    }
     let mut hints: libc::addrinfo = unsafe { std::mem::zeroed() };
     if let Some(Value::Array(h)) = args.get(2).map(deref) {
         if h.is_packed() && !h.is_empty() {
@@ -1377,16 +1395,8 @@ pub(super) fn fn_socket_addrinfo_lookup(
             }
         }
     }
-    let hc = CString::new(
-        &hostname[..hostname
-            .iter()
-            .position(|&b| b == 0)
-            .unwrap_or(hostname.len())],
-    )
-    .unwrap_or_default();
-    let sc = service.map(|s| {
-        CString::new(&s[..s.iter().position(|&b| b == 0).unwrap_or(s.len())]).unwrap_or_default()
-    });
+    let hc = CString::new(hostname).unwrap_or_default();
+    let sc = service.map(|s| CString::new(s).unwrap_or_default());
     let mut res: *mut libc::addrinfo = std::ptr::null_mut();
     let r = unsafe {
         libc::getaddrinfo(

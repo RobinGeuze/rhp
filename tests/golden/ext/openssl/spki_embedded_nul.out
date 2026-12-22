@@ -1,0 +1,30 @@
+[openssl_spki_verify(): Invalid SPKAC]
+[openssl_spki_export(): Invalid SPKAC]
+[openssl_spki_export_challenge(): Invalid SPKAC]
+bool(false)
+bool(false)
+bool(false)
+[openssl_spki_verify(): Invalid SPKAC]
+[openssl_spki_export(): Invalid SPKAC]
+[openssl_spki_export_challenge(): Invalid SPKAC]
+bool(false)
+bool(false)
+bool(false)
+[openssl_spki_verify(): Unable to decode supplied SPKAC]
+[openssl_spki_export(): Unable to decode supplied SPKAC]
+[openssl_spki_export_challenge(): Unable to decode SPKAC]
+bool(false)
+bool(false)
+bool(false)
+[openssl_spki_verify(): Unable to decode supplied SPKAC]
+[openssl_spki_export(): Unable to decode supplied SPKAC]
+[openssl_spki_export_challenge(): Unable to decode SPKAC]
+bool(false)
+bool(false)
+bool(false)
+[openssl_spki_verify(): Unable to decode supplied SPKAC]
+[openssl_spki_export(): Unable to decode supplied SPKAC]
+[openssl_spki_export_challenge(): Unable to decode SPKAC]
+bool(false)
+bool(false)
+bool(false)

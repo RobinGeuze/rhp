@@ -501,7 +501,11 @@ pub(crate) fn proc_dtor(host: &mut dyn Host, data: Box<dyn std::any::Any>) {
         return;
     };
     for p in std::mem::take(&mut h.pipes) {
-        host.stream_close(&p);
+        // A pipe that must not be closed (its filter is running) only loses
+        // this reference.
+        if !host.stream_must_not_close(&p) {
+            host.stream_close(&p);
+        }
     }
     h.waitpid_cached(libc::WNOHANG);
 }
@@ -572,7 +576,16 @@ fn fn_proc_get_status(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 }
 
 fn fn_proc_close(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let pipes = std::mem::take(&mut proc_arg(host, args, "proc_close")?.pipes);
+    let pipes = proc_arg(host, args, "proc_close")?.pipes.clone();
+    if pipes.iter().any(|p| host.stream_must_not_close(p)) {
+        crate::warn(
+            host,
+            "proc_close",
+            "Cannot close the process, as one of its pipes must not be manually closed",
+        )?;
+        return Ok(Value::Int(-1));
+    }
+    proc_arg(host, args, "proc_close")?.pipes.clear();
     // Close all pipe handles first to avoid a deadlock.
     for p in &pipes {
         host.stream_close(p);
@@ -641,6 +654,38 @@ enum DescKind {
     Pipe,
     /// A pipe whose parent end is a PTY master (mode "r+").
     Pty,
+}
+
+/// `_php_stream_cast(PHP_STREAM_AS_FD)` of a user wrapper's stream: flushed
+/// and synchronized, then the stream its `stream_cast` returns; `None` after
+/// php's warnings. Another stream is returned as it is.
+fn cast_user_stream(host: &mut dyn Host, v: &Value) -> Result<Option<Value>, Thrown> {
+    use crate::main::streams::userspace as us;
+    let Value::Resource(r) = v else {
+        return Ok(None);
+    };
+    let me = r.id;
+    if us::with(host, v, |_, _| ()).is_none() {
+        return Ok(Some(v.clone()));
+    }
+    host.stream_flush(v);
+    let was = host.stream_no_fclose(v, true);
+    let inner = us::with(host, v, |s, h| {
+        s.sync(h);
+        s.cast(h, us::CAST_AS_STDIO, true, me)
+    });
+    host.stream_no_fclose(v, was);
+    if let Some(Some(inner)) = inner {
+        if let Some(v) = cast_user_stream(host, &inner)? {
+            return Ok(Some(v));
+        }
+    }
+    crate::warn(
+        host,
+        "proc_open",
+        "Cannot represent a stream of type user-space as a File Descriptor",
+    )?;
+    Ok(None)
 }
 
 fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -743,6 +788,10 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                         "proc_open(): supplied resource is not a valid stream resource",
                     ));
                 }
+                let item = match cast_user_stream(host, &item)? {
+                    Some(v) => v,
+                    None => return Ok(Value::Bool(false)),
+                };
                 // _php_stream_cast: a seekable stream seeks back to its
                 // position; an unseekable one's read-ahead is lost
                 let lost = host

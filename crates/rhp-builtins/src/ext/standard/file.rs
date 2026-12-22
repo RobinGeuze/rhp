@@ -2324,20 +2324,21 @@ fn fn_popen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// `pclose($handle)`: close the pipe and wait; the exit status.
 fn fn_pclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let h = deref(&args[0]);
+    let (h, _) = stream_param(host, args, 0, "pclose", "handle")?;
     let id = match &h {
         Value::Resource(r) => r.id,
-        other => {
-            return Err(Thrown::type_error(format!(
-                "pclose(): Argument #1 ($handle) must be of type resource, {} given",
-                crate::zend::zpp::zval_value_name(host, other)
-            )))
-        }
+        _ => 0,
     };
+    if host.stream_must_not_close(&h) {
+        // stream_close warns
+        host.stream_close(&h);
+        return Ok(Value::Int(-1));
+    }
     host.stream_close(&h);
     let child = popen_state(host).and_then(|st| st.0.remove(&id));
     let Some(mut child) = child else {
-        return Ok(Value::Int(-1));
+        // Any other stream: what its close op returns.
+        return Ok(Value::Int(0));
     };
     Ok(Value::Int(match child.wait() {
         Ok(st) => {

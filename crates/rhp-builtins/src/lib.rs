@@ -38,6 +38,7 @@ pub use ext::readline::cli::{
     shell_output as readline_shell_output, shell_run as readline_shell_run,
 };
 pub use ext::standard::http_fopen_wrapper;
+pub use ext::standard::streamsfuncs::chunk_size as stream_chunk_size;
 /// `error_log = syslog` (main/php_syslog.c).
 pub use ext::standard::syslog::{error_priority as syslog_error_priority, php_syslog};
 pub use host::{
@@ -149,5 +150,7 @@ pub fn request_activate(host: &mut dyn Host) -> Result<(), Thrown> {
 /// (ext/session writes and closes its session). The VM calls it after the
 /// output buffers were flushed.
 pub fn request_deactivate(host: &mut dyn Host) -> Result<(), Thrown> {
-    ext::session::rshutdown(host)
+    let r = ext::session::rshutdown(host);
+    ext::standard::rshutdown(host);
+    r
 }

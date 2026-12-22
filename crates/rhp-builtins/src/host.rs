@@ -767,6 +767,11 @@ pub trait Host {
         false
     }
 
+    /// Whether PHP_STREAM_FLAG_NO_FCLOSE is set on a stream.
+    fn stream_must_not_close(&self, _res: &Value) -> bool {
+        false
+    }
+
     /// Give back a user stream [`Host::user_stream_take`] took.
     #[allow(clippy::boxed_local)]
     fn user_stream_put(&mut self, _res: &Value, _s: Box<userspace::UserStream>) {}

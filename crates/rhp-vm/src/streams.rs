@@ -196,6 +196,9 @@ impl Vm {
         max: Option<usize>,
     ) -> Option<Vec<u8>> {
         let id = res_id(res)?;
+        if let Some(r) = self.with_user(res, |s, vm| s.get_line(vm, max.map(|m| m + 1))) {
+            return r;
+        }
         match self.streams.get_mut(&id)? {
             StreamState::Mem {
                 buf,

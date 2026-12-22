@@ -77,8 +77,8 @@ fn fn_quoted_printable_encode(_: &mut dyn Host, args: &[Value]) -> Result<Value,
         } else if c.is_ascii_control() || c & 0x80 != 0 || c == b'=' || (c == b' ' && next == b'\r')
         {
             lp += 3;
-            if (lp > PHP_QPRINT_MAXL && c <= 0x7f)
-                || ((0x80..=0xdf).contains(&c) && lp + 3 > PHP_QPRINT_MAXL)
+            if (lp > PHP_QPRINT_MAXL && !(0xc0..=0xf4).contains(&c))
+                || ((0xc0..=0xdf).contains(&c) && lp + 3 > PHP_QPRINT_MAXL)
                 || ((0xe0..=0xef).contains(&c) && lp + 6 > PHP_QPRINT_MAXL)
                 || ((0xf0..=0xf4).contains(&c) && lp + 9 > PHP_QPRINT_MAXL)
             {

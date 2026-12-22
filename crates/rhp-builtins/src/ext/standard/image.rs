@@ -645,8 +645,9 @@ fn get_wbmp(s: &mut Stream) -> Option<(u32, u32)> {
     (width != 0 && height != 0).then_some((width as u32, height as u32))
 }
 
-/// `sscanf(line, "#define %s %d", name, &value) == 2`.
-fn scan_define(line: &[u8]) -> Option<(&[u8], i32)> {
+/// `sscanf(line, "#define %s %n", name, &offset)` and `strtol` from there:
+/// the name and a value from 1 to INT_MAX.
+fn scan_define(line: &[u8]) -> Option<(&[u8], u32)> {
     let ws = |c: u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c);
     let rest = line.strip_prefix(b"#define")?;
     let skip = |r: &[u8]| -> usize { r.iter().position(|&c| !ws(c)).unwrap_or(r.len()) };
@@ -670,10 +671,10 @@ fn scan_define(line: &[u8]) -> Option<(&[u8], i32)> {
     for &c in &digits[..nd] {
         v = v.saturating_mul(10).saturating_add((c - b'0') as i64);
     }
-    if neg {
-        v = -v;
+    if neg || v == 0 || v > i64::from(i32::MAX) {
+        return None;
     }
-    Some((name, v as i32))
+    Some((name, v as u32))
 }
 
 /// php_get_xbm.
@@ -691,13 +692,13 @@ fn get_xbm(s: &mut Stream) -> Option<(u32, u32)> {
             None => name,
         };
         if ty == b"width" {
-            width = value as u32;
+            width = value;
             if height != 0 {
                 break;
             }
         }
         if ty == b"height" {
-            height = value as u32;
+            height = value;
             if width != 0 {
                 break;
             }

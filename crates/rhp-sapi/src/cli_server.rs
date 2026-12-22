@@ -407,13 +407,15 @@ impl Client {
     /// One parser callback; false is an error.
     fn on_event(&mut self, ev: Event<'_>, document_root: &[u8]) -> bool {
         match ev {
-            Event::MessageBegin | Event::Fragment(_) => {}
-            Event::Path(at) => {
-                if self.request.vpath.is_some() {
-                    return false;
-                }
-                self.request.vpath = Some(normalize_vpath(at));
-            }
+            // A pipelined request is not read into the one before it.
+            Event::MessageBegin => return !self.request_read,
+            Event::Fragment(_) => {}
+            // In pieces when it spans several reads; normalised at the end.
+            Event::Path(at) => self
+                .request
+                .vpath
+                .get_or_insert_with(Vec::new)
+                .extend_from_slice(at),
             Event::QueryString(at) => self
                 .request
                 .query_string
@@ -465,6 +467,9 @@ impl Client {
                 .extend_from_slice(at),
             Event::MessageComplete(version) => {
                 self.request.protocol_version = version;
+                if let Some(vpath) = &mut self.request.vpath {
+                    *vpath = normalize_vpath(vpath);
+                }
                 self.request.translate_vpath(document_root);
                 if let Some(vpath) = &self.request.vpath {
                     self.request.ext = match vpath.iter().rposition(|&b| b == b'.') {
@@ -662,6 +667,10 @@ impl Sapi for ServerSapi {
         let sent = self.send_through(&out);
         self.st.borrow_mut().headers_written = true;
         sent
+    }
+
+    fn startup_reported(&self) -> bool {
+        true
     }
 
     fn log_message(&mut self, msg: &[u8]) {
@@ -1534,6 +1543,16 @@ pub(crate) fn main(
     ini_files: IniFiles,
     php_binary: Option<Vec<u8>>,
 ) -> i32 {
+    let sapi = ServerSapi {
+        sock: -1,
+        protocol_version: 0,
+        host: None,
+        st: Rc::default(),
+        closed: true,
+    };
+    if !crate::module_startup(Box::new(sapi), &ini, &ini_files) {
+        return 1;
+    }
     let mut addr = String::new();
     let mut document_root: Option<String> = None;
     let mut g = PhpGetopt::new(args, crate::cli::OPTIONS);

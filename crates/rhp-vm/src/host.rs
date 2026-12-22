@@ -1712,11 +1712,14 @@ impl Host for Vm {
             StreamState::Stdin => builtins::main::streams::sys_fstat(0),
             StreamState::Stdout => builtins::main::streams::sys_fstat(1),
             StreamState::Stderr => builtins::main::streams::sys_fstat(2),
-            StreamState::Mem { buf, .. } => Some(builtins::StatInfo {
+            StreamState::Mem { buf, mode, .. } => Some(builtins::StatInfo {
                 // php's memory-stream stat.
                 is_regular: true,
                 size: buf.len() as u64,
-                mode: 0o100666,
+                mode: match mode {
+                    MemMode::ReadOnly => 0o100444,
+                    _ => 0o100666,
+                },
                 nlink: 1,
                 rdev: -1,
                 dev: 0xc,
@@ -1819,7 +1822,8 @@ impl Host for Vm {
                             MemMode::ReadWrite => b"w+b".to_vec(),
                         },
                         uri,
-                        unread_bytes: f.unread() as i64,
+                        // (unbuffered itself: the file under it reads ahead)
+                        unread_bytes: 0,
                         seekable: true,
                         eof: f.eof(),
                         blocked: true,
@@ -3017,21 +3021,8 @@ impl Vm {
             self.raise_error(builtins::E_NOTICE, &msg);
             return None;
         }
-        // php_stream_temp_write: past maxmemory the data moves to a file.
-        if let Some(StreamState::Mem {
-            pos,
-            temp: Some(uri),
-            ..
-        }) = self.streams.get(&id)
-        {
-            if (pos + data.len()) as i64 >= crate::streams::temp_max_memory(uri)
-                && !self.temp_stream_to_file(id)
-            {
-                let func = self.native_calls.last().map_or("fwrite", |n| n.name);
-                let msg = format!("{func}(): Unable to create temporary file, Check permissions in temporary files directory.");
-                self.raise_error(builtins::E_WARNING, &msg);
-                return Some(0);
-            }
+        if !self.spill_temp_stream(id, data.len()) {
+            return Some(0);
         }
         enum Act {
             Out,

@@ -401,6 +401,12 @@ fn fn_access(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(_) => zpp_long(host, args, 1, "posix_access", "flags")?,
         None => 0,
     };
+    if path.is_empty() {
+        return Err(Thrown::error(
+            "ValueError",
+            "posix_access(): Argument #1 ($filename) must not be empty",
+        ));
+    }
     let Some(c) = crate::zend::virtual_cwd::c_path(&path) else {
         return Ok(Value::Bool(false));
     };

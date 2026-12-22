@@ -1,0 +1,258 @@
+php://temp/maxmemory:4 w+
+int(3)
+bool(false)
+int(3)
+bool(false)
+int(4)
+bool(true)
+int(7)
+bool(false)
+bool(true)
+string(3) "abc"
+int(2)
+string(2) "fg"
+bool(true)
+int(7)
+int(0)
+string(2) "fg"
+bool(true)
+int(5)
+string(3) "w+b"
+string(5) "abcXY"
+php://temp/MaxMemory:0 w+
+int(3)
+bool(true)
+int(3)
+bool(false)
+int(4)
+bool(true)
+int(7)
+bool(false)
+bool(true)
+string(3) "abc"
+int(2)
+string(2) "fg"
+bool(true)
+int(7)
+int(0)
+string(2) "fg"
+bool(true)
+int(5)
+string(3) "w+b"
+string(5) "abcXY"
+php://temp w+
+int(3)
+bool(false)
+int(3)
+bool(false)
+int(4)
+bool(false)
+int(7)
+bool(false)
+bool(true)
+string(3) "abc"
+int(2)
+string(2) "fg"
+bool(true)
+int(7)
+int(0)
+string(2) "fg"
+bool(true)
+int(5)
+string(3) "w+b"
+string(5) "abcXY"
+php://memory w+
+int(3)
+bool(false)
+int(3)
+bool(false)
+int(4)
+bool(false)
+int(7)
+bool(false)
+bool(true)
+string(3) "abc"
+int(2)
+string(2) "fg"
+bool(true)
+int(7)
+int(0)
+string(2) "fg"
+bool(true)
+int(5)
+string(3) "w+b"
+string(5) "abcXY"
+php://temp/maxmemory:4 r
+bool(false)
+bool(false)
+int(0)
+bool(false)
+int(4)
+bool(true)
+int(4)
+bool(false)
+bool(true)
+string(3) "def"
+int(2)
+string(0) ""
+bool(true)
+int(5)
+int(0)
+string(2) "XY"
+bool(true)
+int(5)
+string(2) "rb"
+string(5) "defXY"
+php://temp/MaxMemory:0 r
+int(3)
+bool(true)
+int(3)
+bool(false)
+int(4)
+bool(true)
+int(7)
+bool(false)
+bool(true)
+string(3) "abc"
+int(2)
+string(2) "fg"
+bool(true)
+int(7)
+int(0)
+string(2) "fg"
+bool(true)
+int(5)
+string(2) "rb"
+string(5) "abcXY"
+php://temp r
+bool(false)
+bool(false)
+int(0)
+bool(false)
+bool(false)
+bool(false)
+int(0)
+bool(false)
+bool(true)
+string(0) ""
+bool(false)
+string(0) ""
+bool(true)
+int(0)
+int(-1)
+bool(false)
+bool(false)
+int(0)
+string(2) "rb"
+string(0) ""
+php://memory r
+bool(false)
+bool(false)
+int(0)
+bool(false)
+bool(false)
+bool(false)
+int(0)
+bool(false)
+bool(true)
+string(0) ""
+bool(false)
+string(0) ""
+bool(true)
+int(0)
+int(-1)
+bool(false)
+bool(false)
+int(0)
+string(2) "rb"
+string(0) ""
+php://temp/maxmemory:4 a+
+int(3)
+bool(false)
+int(3)
+bool(false)
+int(4)
+bool(true)
+int(7)
+bool(false)
+bool(true)
+string(3) "abc"
+int(2)
+string(2) "fg"
+bool(true)
+int(7)
+int(0)
+string(2) "fg"
+bool(true)
+int(5)
+string(3) "a+b"
+string(5) "abcXY"
+php://temp/MaxMemory:0 a+
+int(3)
+bool(true)
+int(3)
+bool(false)
+int(4)
+bool(true)
+int(7)
+bool(false)
+bool(true)
+string(3) "abc"
+int(2)
+string(2) "fg"
+bool(true)
+int(7)
+int(0)
+string(2) "fg"
+bool(true)
+int(5)
+string(3) "a+b"
+string(5) "abcXY"
+php://temp a+
+int(3)
+bool(false)
+int(3)
+bool(false)
+int(4)
+bool(false)
+int(7)
+bool(false)
+bool(true)
+string(3) "abc"
+int(2)
+string(0) ""
+bool(true)
+int(5)
+int(0)
+string(2) "XY"
+bool(true)
+int(5)
+string(3) "a+b"
+string(5) "abcde"
+php://memory a+
+int(3)
+bool(false)
+int(3)
+bool(false)
+int(4)
+bool(false)
+int(7)
+bool(false)
+bool(true)
+string(3) "abc"
+int(2)
+string(0) ""
+bool(true)
+int(5)
+int(0)
+string(2) "XY"
+bool(true)
+int(5)
+string(3) "a+b"
+string(5) "abcde"
+int(2097151)
+bool(false)
+int(1)
+bool(true)
+int(2097152)
+resource(32) of type (stream)

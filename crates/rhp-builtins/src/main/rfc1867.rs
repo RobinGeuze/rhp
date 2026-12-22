@@ -73,9 +73,9 @@ pub struct BodyState {
     /// `SG(request_info).request_body`: what a reader buffered of the body
     /// (`php://input` reads it).
     buffered: RefCell<Option<Vec<u8>>>,
-    /// This request's uploaded files (`is_uploaded_file`), once a multipart
-    /// body was parsed; a later parse adds to them.
-    uploaded: Option<Vec<Vec<u8>>>,
+    /// This request's uploaded files (`is_uploaded_file`), of every
+    /// multipart body parsed (request_parse_body() may parse more).
+    uploaded: Vec<Vec<u8>>,
     /// The temporary files `request_body` spilled into (a body of 16 KiB
     /// or more), deleted at request end.
     spills: RefCell<Vec<Vec<u8>>>,
@@ -85,6 +85,9 @@ pub struct BodyState {
     ///
     /// [`RequestInfo::body_reader`]: crate::main::sapi::RequestInfo::body_reader
     stream: RefCell<Option<Box<dyn std::io::Read>>>,
+    /// `SG(post_read)`: the stream gave less than asked for, it is at its
+    /// end.
+    post_read: Cell<bool>,
 }
 
 impl BodyState {
@@ -110,7 +113,13 @@ impl BodyState {
         let mut pos = self.consumed.get();
         move |buf: &mut [u8]| {
             let n = match self.stream.borrow_mut().as_mut() {
-                Some(r) => read_full(r.as_mut(), buf),
+                Some(r) => {
+                    let n = read_full(r.as_mut(), buf);
+                    if n < buf.len() {
+                        self.post_read.set(true);
+                    }
+                    n
+                }
                 None => {
                     let rest = body.get(pos..).unwrap_or_default();
                     let n = buf.len().min(rest.len());
@@ -148,6 +157,18 @@ impl BodyState {
     pub fn buffer_rest(&self, body: &[u8]) {
         let rest = self.read_rest(body);
         *self.buffered.borrow_mut() = Some(rest);
+    }
+
+    /// sapi_deactivate_module: read what the script left of a streamed
+    /// body, so that the server's connection is at the next request.
+    pub fn drain(&self) {
+        if self.stream.borrow().is_none() {
+            return;
+        }
+        let mut block = vec![0; SAPI_POST_BLOCK_SIZE];
+        while !self.post_read.get() {
+            self.read_block(b"", &mut block);
+        }
     }
 
     /// `SG(read_post_bytes)`: body bytes read from the SAPI so far.
@@ -227,33 +248,24 @@ impl BodyState {
     /// Record a multipart parse's outcome.
     pub fn apply(&mut self, out: &mut Outcome) {
         self.consumed.set(self.consumed.get() + out.consumed);
-        if let Some(list) = out.uploaded.take() {
-            // request_parse_body() may parse again: earlier uploads stay.
-            self.uploaded.get_or_insert_default().extend(list);
-        }
+        self.uploaded.append(&mut out.uploaded);
     }
 
     /// `destroy_uploaded_files_hash`: delete the uploads still in place.
     pub fn cleanup(&mut self) {
-        for f in self.spills.take() {
-            remove(&f);
-        }
-        for f in self.uploaded.take().into_iter().flatten() {
+        let files = std::mem::take(&mut self.uploaded);
+        for f in self.spills.take().into_iter().chain(files) {
             remove(&f);
         }
     }
 
     pub(crate) fn is_uploaded(&self, path: &[u8]) -> bool {
-        self.uploaded
-            .as_ref()
-            .is_some_and(|l| l.iter().any(|p| p == path))
+        self.uploaded.iter().any(|p| p == path)
     }
 
     pub(crate) fn forget(&mut self, path: &[u8]) {
-        if let Some(l) = self.uploaded.as_mut() {
-            l.retain(|p| p != path);
-            crate::main::open_temporary_file::untrack(path);
-        }
+        self.uploaded.retain(|p| p != path);
+        untrack(path);
     }
 }
 
@@ -263,7 +275,7 @@ impl Drop for BodyState {
     }
 }
 
-use crate::main::open_temporary_file::remove;
+use crate::main::php_open_temporary_file::{remove, track, untrack};
 use crate::zend::virtual_cwd::os_path;
 
 /// `request_parse_body()`'s `$options` (`REQUEST_PARSE_BODY_OPTION_GET`):
@@ -332,9 +344,8 @@ pub enum Diag {
 pub struct Outcome {
     /// Body bytes read from the SAPI.
     pub consumed: usize,
-    /// The uploads (`SG(rfc1867_uploaded_files)`), when the parse got far
-    /// enough to install the list.
-    pub uploaded: Option<Vec<Vec<u8>>>,
+    /// The uploads (`SG(rfc1867_uploaded_files)`).
+    pub uploaded: Vec<Vec<u8>>,
     pub diags: Vec<Diag>,
 }
 
@@ -806,12 +817,11 @@ fn strtoll(s: &[u8]) -> i64 {
 }
 
 /// `php_open_temporary_fd_ex(upload_tmp_dir, "php", …)`: the new file's
-/// path (`None`: it could not be created).
-/// It is tracked: a hard exit removes it.
+/// path, tracked (`None`: it could not be created).
 fn open_upload_temp(dir: &[u8], diags: &mut Vec<Diag>) -> Option<Vec<u8>> {
     if !dir.is_empty() {
         if let Some(p) = crate::ext::standard::file::open_temp(dir, b"php") {
-            crate::main::open_temporary_file::track(&p);
+            track(&p);
             return Some(p);
         }
         diags.push(Diag::Notice(
@@ -819,7 +829,7 @@ fn open_upload_temp(dir: &[u8], diags: &mut Vec<Diag>) -> Option<Vec<u8>> {
         ));
     }
     let p = crate::ext::standard::file::open_temp(&crate::ext::standard::file::temp_dir(), b"php")?;
-    crate::main::open_temporary_file::track(&p);
+    track(&p);
     Some(p)
 }
 
@@ -1200,7 +1210,7 @@ pub fn parse(
             .push(Diag::Sapi(actual_length_exceeds(lim.post_max_size)));
     }
     out.consumed = mb.src_pos;
-    out.uploaded = Some(uploaded);
+    out.uploaded = uploaded;
     out
 }
 

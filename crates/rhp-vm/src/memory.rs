@@ -286,9 +286,9 @@ impl Vm {
 
     /// zend_mm_hard_limit_error: php prints the message to stderr and exits
     /// with status 137 on the spot (no shutdown functions, no output flush).
-    /// Only a SAPI that says so does that here (php-cli); under any other the
-    /// request ends as a fatal error, so one script can't take the whole
-    /// process down.
+    /// Only a SAPI that says so does that here (php-cli, php-cgi); under any
+    /// other the request ends as a fatal error, so one script can't take the
+    /// whole process down.
     fn hard_limit_exit(&mut self, oom: Oom) -> Thrown {
         let (file, line) = self.throw_site();
         self.hard_limit_exit_at(oom, file, line)
@@ -323,7 +323,7 @@ impl Vm {
             let _ = self.sapi.sapi.flush();
             use std::io::Write;
             let _ = std::io::stderr().write_all(&m);
-            rhp_builtins::main::open_temporary_file::unlink_tracked();
+            rhp_builtins::main::php_open_temporary_file::unlink_tracked();
             std::process::exit(137);
         }
         self.mem.oom_raised();

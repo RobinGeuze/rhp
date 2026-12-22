@@ -118,7 +118,8 @@ uncaught errors and shutdown order, `pcntl_fork`. Each
 `tests/cli/CASE/` directory holds a script and one or more runs: `RUN.cmd`
 (the command line, stdin and environment, in the CGI fixtures' directive
 format), `RUN.stdout`, `RUN.stderr` and `RUN.status` (php's, with the
-case's path replaced by `{DIR}`); a single run is named `expected`.
+case's path replaced by `{DIR}` and the engine's `PHP_VERSION` by
+`{PHP_VERSION}`); a single run is named `expected`.
 `crates/rhp-cli/tests/cli.rs` documents the format, runs every run under
 target's `rhp` and compares all three. It needs no php; `-- --check`
 also runs php and compares it with the committed files.

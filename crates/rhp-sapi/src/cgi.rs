@@ -122,14 +122,14 @@ impl Sapi for CgiSapi {
         self.put(data)
     }
 
-    fn exits_on_hard_limit(&self) -> bool {
-        true
-    }
-
     /// `sapi_cgi_flush`: fflush(stdout), which holds nothing of the body.
     fn flush(&mut self) -> bool {
         let _ = std::io::stdout().flush();
         !self.failed
+    }
+
+    fn exits_on_hard_limit(&self) -> bool {
+        true
     }
 
     /// `sapi_cgi_send_headers`.
@@ -336,11 +336,10 @@ pub fn init_request_info(env: &mut CgiEnv, fix_pathinfo: bool, discard_path: boo
                 if is_regular_file(&pt) {
                     found = true;
                     let slen = len - pt.len();
-                    // php compares the PATH_INFO suffix pointer with the
-                    // original: they differ unless the stripped part is all
-                    // of PATH_INFO.
-                    if let Some(opi) = orig_path_info.as_ref().filter(|p| p.len() != slen) {
-                        let cut = opi.len().saturating_sub(slen);
+                    // A stripped part as long as PATH_INFO or longer leaves
+                    // it alone.
+                    if let Some(opi) = orig_path_info.as_ref().filter(|p| p.len() > slen) {
+                        let cut = opi.len() - slen;
                         let head = opi[..cut].to_vec();
                         let tail = opi[cut..].to_vec();
                         env.put("ORIG_PATH_INFO", Some(opi));

@@ -181,6 +181,13 @@ pub trait Sapi {
         false
     }
 
+    /// The SAPI runs many requests and reported the diagnostics of module
+    /// startup (a bad setting, an extension that does not load) when it
+    /// started: a request leaves them out.
+    fn startup_reported(&self) -> bool {
+        false
+    }
+
     /// The primary script finished: php_execute_script returned, before
     /// the shutdown functions. [`ScriptDone`] has its return value, the
     /// response so far and the request's last error. The SAPI may name a

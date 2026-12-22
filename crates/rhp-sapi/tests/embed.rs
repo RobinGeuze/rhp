@@ -600,6 +600,49 @@ fn post(content_type: &str, body: &[u8]) -> RequestInfo {
     }
 }
 
+/// A streamed body the script did not read is read to its end when the
+/// request ends (SAPI.c's sapi_deactivate_module), so that a keep-alive
+/// connection is at its next request.
+#[test]
+fn an_unread_streamed_body_is_drained() {
+    let body = vec![b'x'; 40_000];
+    for (info, code) in [
+        (post("application/octet-stream", &body), "echo 'hi';"),
+        (
+            RequestInfo {
+                method: Some(b"PUT".to_vec()),
+                ..post("text/plain", &body)
+            },
+            "echo strlen(fread(fopen('php://input', 'r'), 10));",
+        ),
+    ] {
+        let read = Rc::new(std::cell::Cell::new(0));
+        let mut info = info;
+        info.body = Vec::new();
+        info.body_reader = Some(Box::new(Counted {
+            inner: std::io::Cursor::new(body.clone()),
+            read: read.clone(),
+        }));
+        let (_, o) = run_with(Recorder::default(), code, &[], info);
+        assert_eq!(o, Outcome::Exit(0));
+        assert_eq!(read.get(), body.len());
+    }
+}
+
+/// A reader that counts what was read from it.
+struct Counted {
+    inner: std::io::Cursor<Vec<u8>>,
+    read: Rc<std::cell::Cell<usize>>,
+}
+
+impl std::io::Read for Counted {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.read.set(self.read.get() + n);
+        Ok(n)
+    }
+}
+
 /// A streamed body reads as the in-memory one: urlencoded, multipart
 /// with an upload, and php://input.
 #[test]

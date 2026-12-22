@@ -137,12 +137,13 @@ let outcome = run_request(
 | `end_response` | `fastcgi_finish_request()` ran: the output buffers were flushed and the headers sent, so the response is complete and can go to the client; the script (kernel.terminate, terminable middleware, shutdown functions) runs on with its output discarded, and `flush` is not called again | no-op |
 | `worker` | FrankenPHP's worker mode (below) | `false` |
 | `next_request` | a worker's next request: block until it arrives; `None` stops the worker | `None` |
+| `startup_reported` | the SAPI reported the diagnostics of module startup itself, once (the cli-server's log), so requests leave them out | `false` |
 | `script_done` | the primary script returned (php_execute_script), before the shutdown functions: its return value, the response and `error_get_last()`. The SAPI may name a file to run next as another primary script in the same request (the cli-server's router declining a `.php` request) | `None` |
 | `log_message` | one `error_log` / `log_errors` line, no newline | stderr |
 | `write_stderr` | `display_errors=stderr` output | stderr |
 | `write_raw_stdout` | a write to php-cli's `STDOUT` stream, past the output layer; returns the bytes written | `flush`, then write(2) on fd 1 (a non-blocking pipe may take part) |
 | `write_stderr_stream` | a write to the `STDERR` stream; returns the bytes written | `write_stderr`, all of it (the CLI: write(2) on fd 2) |
-| `exits_on_hard_limit` | whether the hard memory limit ends the process (php-cli: exit 137) rather than just the request | `false` |
+| `exits_on_hard_limit` | whether the hard memory limit ends the process (php-cli and php-cgi: exit 137) rather than just the request | `false` |
 
 The SAPI decides the wire format. `CgiSapi` writes `Status:` (when not
 200) + header lines + a blank line + the body to stdout, each write as it
@@ -239,7 +240,7 @@ destructors, output-buffer flush, headers if still unsent), and finally
 thread's request state (see *Threading model*). A hard exit (the
 hard memory limit, the hard timeout) skips all of that: the uploads and
 the files of temporary streams are tracked in
-`main::open_temporary_file` and removed right before `_exit`. Compile the main
+`main::php_open_temporary_file` and removed right before `_exit`. Compile the main
 script with `Vm::compile_main` to go through the compiled-script cache
 (below); run `opcache.preload` first with `Vm::preload_pending` and
 `Vm::run_preload` on an engine of its own, as `run_request` does.

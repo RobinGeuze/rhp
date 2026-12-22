@@ -273,7 +273,7 @@ impl Vm {
         let r = self.free_stream_state(state);
         // php_stdiop_close: a temporary file goes with its stream.
         if let Some(n) = temp_name {
-            builtins::main::open_temporary_file::remove(&n);
+            builtins::main::php_open_temporary_file::remove(&n);
         }
         self.free_filters(layer);
         if !had_throw && r.is_ok() {
@@ -395,6 +395,7 @@ impl Vm {
         let Some(StreamState::Mem {
             buf,
             pos,
+            skew,
             temp: Some(uri),
             mode,
             ..
@@ -402,14 +403,15 @@ impl Vm {
         else {
             return false;
         };
-        let (data, pos, uri, mode) = (buf.clone(), *pos, uri.clone(), *mode);
+        let pos = *pos as i64 + *skew;
+        let (data, uri, mode) = (buf.clone(), uri.clone(), *mode);
         let Some(mut f) = builtins::main::streams::plain_wrapper::fopen_tmpfile() else {
             return false;
         };
         // the file stream php allocates takes a resource id
         self.next_resource_id += 1;
         f.write(&data);
-        f.seek(pos as i64, 0);
+        f.seek(pos, 0);
         let name = f.uri.clone();
         if let Some(s) = self.streams.record_mut(id) {
             s.state = StreamState::File(Box::new(f));
@@ -417,6 +419,33 @@ impl Vm {
             s.temp_file = Some((uri, mode));
         }
         true
+    }
+
+    /// php_stream_temp_write's check before a write of `count` bytes: a
+    /// php://temp stream in memory that would reach its `maxmemory` moves to
+    /// a temp file (a read-only one too, which can be written from then on).
+    /// False (with the warning): no file could be created.
+    pub(crate) fn spill_temp_stream(&mut self, id: u32, count: usize) -> bool {
+        let Some(StreamState::Mem {
+            pos,
+            skew,
+            temp: Some(uri),
+            ..
+        }) = self.streams.get(&id)
+        else {
+            return true;
+        };
+        let max = temp_max_memory(uri);
+        let end = *pos as i64 + *skew + count as i64;
+        if end < max || self.temp_stream_to_file(id) {
+            return true;
+        }
+        let func = self.native_calls.last().map_or("fwrite", |n| n.name);
+        let msg = format!(
+            "{func}(): Unable to create temporary file, Check permissions in temporary files directory."
+        );
+        self.raise_error(builtins::E_WARNING, &msg);
+        false
     }
 
     /// Allocate a stream resource backed by `state`, returning its resource Value.

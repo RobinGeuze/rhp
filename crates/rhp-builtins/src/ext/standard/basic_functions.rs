@@ -1509,6 +1509,63 @@ fn report_syntax_error(
     Ok(true)
 }
 
+/// php_ini_parser_cb over a php.ini: the entries of the configuration, and
+/// those of each `[PATH=…]` / `[HOST=…]` section under its path or host.
+/// Any other section header does nothing. `None` = syntax error.
+pub(crate) fn parse_config(host: &dyn Host, src: &[u8]) -> Option<(PhpArray, PhpArray)> {
+    let mut lx = lexer(src, MODE_NORMAL);
+    let first = lx.next();
+    let mut p = Parser {
+        lx,
+        tok: first,
+        host,
+    };
+    let mut events = Vec::new();
+    p.statement_list(&mut events).ok()?;
+    let (mut out, mut sections) = (PhpArray::new(), PhpArray::new());
+    let mut active: Option<ArrayKey> = None;
+    for ev in events {
+        match (ev, &active) {
+            (Event::Section(name), _) => {
+                if let Some(key) = config_section(name.into_bytes()) {
+                    let key = ArrayKey::Str(rhp_values::PhpStr::from_bytes(key));
+                    if sections.get(&key).is_none() {
+                        sections.insert(key.clone(), Value::Array(PhpArray::new()));
+                    }
+                    active = Some(key);
+                }
+            }
+            (Event::Entry(_, None), Some(_)) => {}
+            (ev, Some(key)) => {
+                if let Some(Value::Array(section)) = sections.get_mut(key) {
+                    apply(section, ev);
+                }
+            }
+            (ev, None) => apply(&mut out, ev),
+        }
+    }
+    Some((out, sections))
+}
+
+/// The path of a `PATH=…` section header, or the host of a `HOST=…` one.
+fn config_section(mut name: Vec<u8>) -> Option<Vec<u8>> {
+    let kind = name.get(..4)?.to_ascii_uppercase();
+    let mut key = name.split_off(4);
+    match &kind[..] {
+        b"PATH" => {}
+        b"HOST" => key.make_ascii_lowercase(),
+        _ => return None,
+    }
+    if key.is_empty() {
+        return None;
+    }
+    while matches!(key.last(), Some(b'/' | b'\\')) {
+        key.pop();
+    }
+    let lead = key.iter().take_while(|b| b"= \t".contains(b)).count();
+    Some(key.split_off(lead))
+}
+
 /// Parse ini text; `None` = syntax error (php returns false).
 pub(crate) fn parse_ini(
     host: &dyn Host,

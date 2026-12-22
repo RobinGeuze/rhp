@@ -90,20 +90,4 @@ pub fn unlink_tracked() {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn untracked_files_stay() {
-        let dir = std::env::temp_dir();
-        let name = |s: &str| dir.join(format!("rhp-track-{}-{s}", std::process::id()));
-        let paths = [name("a"), name("b")];
-        for p in &paths {
-            std::fs::write(p, b"x").unwrap();
-            super::track(p.to_str().unwrap().as_bytes());
-        }
-        super::untrack(paths[0].to_str().unwrap().as_bytes());
-        super::unlink_tracked_in_handler();
-        assert!(paths[0].exists() && !paths[1].exists());
-        super::untrack(paths[1].to_str().unwrap().as_bytes());
-        std::fs::remove_file(&paths[0]).unwrap();
-    }
-}
+mod tests;

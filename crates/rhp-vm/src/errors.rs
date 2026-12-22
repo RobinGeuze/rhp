@@ -1005,8 +1005,7 @@ impl Vm {
     }
 
     /// php_log_err_with_severity: the line `m` (with its newline) goes to
-    /// `error_log`, or to the SAPI's log without one. Outside a request
-    /// (`sapi.startup_log`) a file's timestamp is UTC, not `date.timezone`.
+    /// `error_log` (a file or syslog), or to the SAPI's log without one.
     pub(crate) fn log_error(&mut self, ty: i64, m: &[u8]) {
         let target = match self.sapi.startup_log {
             Some(false) => Vec::new(),
@@ -1021,8 +1020,9 @@ impl Vm {
             let line = m.strip_suffix(b"\n").unwrap_or(m).to_vec();
             builtins::Host::log_message(self, &line);
         } else {
-            // php_log_err: append "[d-M-Y H:i:s e] message" to the file.
-            let date = if self.sapi.startup_log.is_some() {
+            // Append "[d-M-Y H:i:s e] message" to the file, in UTC while
+            // the request is not active.
+            let date = if self.sapi.startup || self.sapi.inactive {
                 "gmdate"
             } else {
                 "date"

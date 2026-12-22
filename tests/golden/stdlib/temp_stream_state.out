@@ -1,0 +1,9 @@
+php://memory r 100444
+php://memory r+ 100666
+php://memory a 100666
+php://temp r 100444
+php://temp r+ 100666
+php://temp a 100666
+string(5) "hello"
+int(0)
+int(5)

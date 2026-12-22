@@ -1,0 +1,18 @@
+string(5) "HY000"
+string(5) "HY000"
+int(7)
+int(7)
+NULL
+NULL
+
+Warning: Undefined property: E1::$code in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/oop/exception_wakeup_string_code.php on line 6
+
+Warning: Undefined property: E2::$code in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/oop/exception_wakeup_string_code.php on line 6
+NULL
+NULL
+
+Warning: Undefined property: E1::$code in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/oop/exception_wakeup_string_code.php on line 6
+
+Warning: Undefined property: E2::$code in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/oop/exception_wakeup_string_code.php on line 6
+NULL
+NULL

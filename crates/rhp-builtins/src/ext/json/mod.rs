@@ -334,8 +334,14 @@ impl Encoder {
         level: usize,
         pretty: bool,
     ) -> Result<bool, Thrown> {
-        let id = h.borrow().id;
-        if self.objects.contains(&id) {
+        let (class_id, id) = {
+            let b = h.borrow();
+            (b.class, b.id)
+        };
+        let guard = !host
+            .object_handlers(class_id)
+            .is_some_and(|t| t.properties_copied);
+        if guard && self.objects.contains(&id) {
             return Ok(self.fail(JSON_ERROR_RECURSION, out, b"null"));
         }
         // get_properties_for(JSON): an internal class's view (an

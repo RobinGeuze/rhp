@@ -159,6 +159,10 @@ pub enum CloneObj {
 #[derive(Clone, Copy)]
 pub struct ObjectHandlers {
     pub get_properties_for: Option<GetPropertiesFor>,
+    /// Whether that table is a copy each time: json_encode() guards the
+    /// table against recursion, so a cycle through such an object only ends
+    /// at the depth limit.
+    pub properties_copied: bool,
     pub clone_obj: CloneObj,
     pub compare: Option<CompareFn>,
     pub do_operation: Option<DoOperationFn>,
@@ -195,6 +199,7 @@ impl ObjectHandlers {
     /// php's `std_object_handlers`.
     pub const STD: ObjectHandlers = ObjectHandlers {
         get_properties_for: None,
+        properties_copied: false,
         clone_obj: CloneObj::Std,
         compare: None,
         do_operation: None,

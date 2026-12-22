@@ -31,7 +31,8 @@ Both engines run in the same directories with the same, initially empty
 COMPOSER_HOME and cache, and through a link to their binary at the same path
 (WORK/bin/php), so PHP_BINARY is the same and the text Symfony Console wraps
 is the same length. `show --platform` is compared on the extensions both
-engines load.
+engines load. When php is another patch release than rhp reports, a step that
+differs only in PHP_VERSION is SAME too, and says so (version_gap.py).
 
 Composer is $COMPOSER or `composer` from PATH (a phar or its launcher), php is
 $RHP_PHP or `php`, rhp is $RHP or target/release/rhp. Needs network access
@@ -54,6 +55,7 @@ REPO = HERE.parent.parent
 sys.dont_write_bytecode = True  # no __pycache__ in the tree
 sys.path.insert(0, str(HERE))
 from tools import engine_binary, spawn  # noqa: E402
+from version_gap import VersionGap  # noqa: E402
 
 TIMEOUT = 900
 
@@ -363,6 +365,7 @@ def main(argv):
     binaries = sorted({b for b in (rhp, engine_binary(php), shutil.which(php), str(work / "bin" / "php"))
                        if b and os.path.isabs(b)}, key=len, reverse=True)
     common = loaded_extensions(php) & loaded_extensions(rhp)
+    gap = VersionGap.between(php, rhp)
     counts = {"same": 0, "known": 0, "diff": 0}
     for sname in suites:
         suite = SUITES[sname]
@@ -375,9 +378,10 @@ def main(argv):
         for i, ((name, pc, po, pcpu, prss), (_, rc, ro, rcpu, rrss)) in enumerate(zip(ref, cand)):
             (out / f"{i:02}.php.txt").write_text(po)
             (out / f"{i:02}.rhp.txt").write_text(ro)
-            v = verdict(sname, name, pc == rc and po == ro, counts)
+            only_version = pc == rc and gap.only(po, ro)
+            v = verdict(sname, name, pc == rc and (po == ro or only_version), counts)
             usage = f"cpu {pcpu:.1f}s/{rcpu:.1f}s rss {prss:.0f}/{rrss:.0f}MB"
-            print(f"{v:<5}  php={pc} rhp={rc}  {usage:<34} {i:02} {name}", flush=True)
+            print(f"{v:<5}  php={pc} rhp={rc}  {usage:<34} {i:02} {name}{gap.note() if only_version else ''}", flush=True)
             if v == "DIFF" and po != ro:
                 # The first lines that differ, so a CI log shows the cause.
                 diff = difflib.unified_diff(po.splitlines(), ro.splitlines(), "php", "rhp", lineterm="", n=1)
@@ -391,6 +395,8 @@ def main(argv):
     for (s, name), why in KNOWN.items():
         if s in suites:
             print(f"known: {s} {name or '(whole suite)'}: {why}")
+    if gap.report():
+        print(gap.report())
     print(f"{counts['same']} same, {counts['known']} known, {counts['diff']} different; outputs in {work / 'out'}")
     return 1 if counts["diff"] else 0
 

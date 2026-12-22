@@ -1428,6 +1428,65 @@ fn first_difference(a: &Result<Response, String>, b: &Result<Response, String>) 
     }
 }
 
+/// `(php's PHP_VERSION, rhp's)` when they are different patch releases of one
+/// minor version: php was released and rhp not bumped yet. Then
+/// [`only_version`] forgives the version itself, and nothing else
+/// (tests/apps/version_gap.py does the same for the other harnesses).
+fn version_gap(pair: Option<&(String, String)>) -> Option<(&str, &str)> {
+    let (r, c) = pair?;
+    let minor = |v: &str| {
+        v.splitn(3, '.')
+            .take(2)
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    (r != c && minor(r) == minor(c)).then_some((r, c))
+}
+
+/// Whether `a` (php's) and `b` (rhp's) are equal but for php's version in
+/// `a` where `b` has rhp's.
+fn only_version(a: &[u8], b: &[u8], (ours, theirs): (&str, &str)) -> bool {
+    // A whole version, not part of a longer number.
+    let at = |s: &[u8], i: usize, v: &str| {
+        let digit = |k: usize| s.get(k).is_some_and(u8::is_ascii_digit);
+        let end = i + v.len();
+        s[i..].starts_with(v.as_bytes())
+            && !(i > 0 && digit(i - 1))
+            && !(i > 1 && s[i - 1] == b'.' && digit(i - 2))
+            && !digit(end)
+            && !(s.get(end) == Some(&b'.') && digit(end + 1))
+    };
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        if at(a, i, ours) && at(b, j, theirs) {
+            i += ours.len();
+            j += theirs.len();
+        } else if a[i] == b[j] {
+            i += 1;
+            j += 1;
+        } else {
+            return false;
+        }
+    }
+    i == a.len() && j == b.len()
+}
+
+/// [`only_version`] for two normalized responses.
+fn response_only_version(a: &Response, b: &Response, gap: (&str, &str)) -> bool {
+    a.status == b.status
+        && a.error == b.error
+        && a.headers.len() == b.headers.len()
+        && a.headers
+            .iter()
+            .zip(&b.headers)
+            .all(|(x, y)| x.0 == y.0 && only_version(x.1.as_bytes(), y.1.as_bytes(), gap))
+        && only_version(&a.body, &b.body, gap)
+        && only_version(&a.stderr, &b.stderr, gap)
+}
+
+/// The rule name of a result [`only_version`] forgave.
+const VERSION_RULE: &str = "PHP_VERSION-differs";
+
 /// Requests the reference php-cgi did not answer the way the corpus says it
 /// does: not sent, no CGI response (spawn failure, timeout, startup noise),
 /// or the wrong status (any 5xx when the request names none). Such a run
@@ -1668,6 +1727,8 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
         _ => None,
     };
 
+    let gap = version_gap(version_pair.as_ref());
+
     // The app as found, put back at the end whatever happens in between.
     let original = take_snapshot(&app.root, &corpus.state);
     let ctx = PassCtx {
@@ -1677,7 +1738,7 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
         reference: &reference,
         cand: &cand,
         timeout,
-        version_pair,
+        version_pair: version_pair.clone(),
         original: &original,
     };
     let mut results = Vec::new();
@@ -1704,6 +1765,17 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
     let verdicts: Vec<&Verdict> = results.iter().flat_map(|r| &r.verdicts).collect();
     let same = verdicts.iter().filter(|v| v.same).count();
     println!("{}: {same} same, {} diff", app.name, verdicts.len() - same);
+    let forgiven = verdicts
+        .iter()
+        .filter(|v| v.same && v.rules.contains(VERSION_RULE))
+        .count();
+    if let (Some((r, c)), 1..) = (gap, forgiven) {
+        println!(
+            "{}: php is {r}, rhp reports {c}: {forgiven} result(s) differ only in PHP_VERSION \
+             and count as SAME",
+            app.name
+        );
+    }
 
     let broken: Vec<&String> = results.iter().flat_map(|r| &r.broken).collect();
     if !broken.is_empty() {
@@ -1852,6 +1924,7 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
     // Normalize each run with its own token numbering.
     let mut norm_ref = Normalizer::new(corpus, &pass.name, c.version_pair.clone());
     let mut norm_cand = Normalizer::new(corpus, &pass.name, None);
+    let gap = version_gap(c.version_pair.as_ref());
     let mut verdicts = Vec::new();
     let mut rendered: [Vec<(String, String)>; 2] = [Vec::new(), Vec::new()];
     for (i, req) in requests.iter().enumerate() {
@@ -1865,7 +1938,14 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
             .as_ref()
             .map(|r| norm_cand.response(r))
             .map_err(Clone::clone);
-        let same = a == b && matches!(&a, Ok(r) if r.error.is_none());
+        let mut rules: BTreeSet<String> = norm_ref.fired.union(&norm_cand.fired).cloned().collect();
+        let mut same = a == b && matches!(&a, Ok(r) if r.error.is_none());
+        if let (false, Some(gap), Ok(x), Ok(y)) = (same, gap, &a, &b) {
+            if x.error.is_none() && response_only_version(x, y, gap) {
+                same = true;
+                rules.insert(VERSION_RULE.into());
+            }
+        }
         let detail = if same {
             match &a {
                 Ok(r) => format!("{} {} -> {}", req.method, req.uri, r.status),
@@ -1880,7 +1960,7 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
             id: pass.key(&req.id),
             same,
             detail,
-            rules: norm_ref.fired.union(&norm_cand.fired).cloned().collect(),
+            rules,
         });
     }
     // Written files, normalized with the same token maps.
@@ -1888,11 +1968,20 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
     norm_cand.fired.clear();
     let files_a = norm_ref.files(&runs[0].written);
     let files_b = norm_cand.files(&runs[1].written);
+    let mut files_rules: BTreeSet<String> =
+        norm_ref.fired.union(&norm_cand.fired).cloned().collect();
     let files_detail = {
         let names: BTreeSet<&String> = files_a.keys().chain(files_b.keys()).collect();
         let differing: Vec<String> = names
             .iter()
-            .filter(|n| files_a.get(**n) != files_b.get(**n))
+            .filter(|n| match (files_a.get(**n), files_b.get(**n), gap) {
+                (a, b, _) if a == b => false,
+                (Some(Some(a)), Some(Some(b)), Some(gap)) if only_version(a, b, gap) => {
+                    files_rules.insert(VERSION_RULE.into());
+                    false
+                }
+                _ => true,
+            })
             .map(|n| {
                 let state = |m: &BTreeMap<String, Option<Vec<u8>>>| match m.get(*n) {
                     None => "absent",
@@ -1928,7 +2017,7 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
         id: pass.key("@files"),
         same: files_detail.0,
         detail: files_detail.1,
-        rules: norm_ref.fired.union(&norm_cand.fired).cloned().collect(),
+        rules: files_rules,
     });
 
     if let Some(dir) = &c.o.out {

@@ -200,6 +200,7 @@ can use `{cookie:NAME}`, which is the jar's URL-decoded value, and
    | `date-header` | Rewrites every `Date` value (xmlrpc.php writes its own, `+0000`), and `Last-Modified` and `Expires` values that are HTTP dates, to `<HTTPDATE>` |
    | `cookie-expires` | Rewrites the `expires=` attribute of a `Set-Cookie` to `<DATE>` and a positive `Max-Age=` to `<SECS>` (both count from the second the response was made). `Max-Age=0`, a deletion, is kept |
    | `php-version` | Rewrites php's version in `X-Powered-By` to the candidate's |
+   | `PHP_VERSION-differs` | Only when php is another patch release than rhp reports (CI's php right after a release): the result differs, but only in that each engine printed its own `PHP_VERSION` at the same places. It counts as `SAME`, and the summary says how many did |
    | `laravel-cookie` | Decrypts encrypted cookies with the `APP_KEY` from `.env` (AES-256-CBC, with the MAC checked) and shows them as `decrypted(<prefix>\|<value>)` |
    | `token-rename` | Renames each capture of the corpus `tokens` patterns, and each decrypted cookie value, to `<TOKn>`. Numbering follows the order of first appearance in the run, so equal tokens stay equal across headers, bodies, steps and written files |
    | `log-timestamp` | Masks ISO 8601 and `Y-m-d H:i:s` timestamps in stderr and in written files |
@@ -305,6 +306,12 @@ How a run works:
    created, changed or deleted are identical after the masks, with their
    permission bits. SQLite databases are compared by their SQL dump, other
    binary files by size and md5.
+
+When php is another patch release than rhp reports, a command that differs
+only in `PHP_VERSION` is `SAME` too, with `(but for PHP_VERSION: ...)` on its
+line and a count in the summary (`version_gap.py`, which `tools.py` and
+`composer_diff.py` use as well). Any other difference stays a `DIFF`, and
+nothing is masked when the versions are equal.
 
 Masks only hide what php itself varies from run to run (the self-check
 against php reports every command `SAME`, three runs in a row), plus the

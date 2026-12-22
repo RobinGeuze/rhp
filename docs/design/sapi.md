@@ -502,8 +502,8 @@ It is the system allocator plus per-thread counters and per-thread free
 lists for blocks up to 1 KiB (`rhp_values::mem`). The lists change where a
 block comes from, never what is counted: a block on a list is not in use.
 They open with a thread's first request, hold at most 256 KiB per 16-byte
-size class, keep about 4 MiB between requests, and go back to the system
-when the thread exits. A block may be freed on any thread. Build with
+size class, hold at most 4 MiB in all between requests, also after the
+engine is dropped, and go back to the system when the thread exits. A block may be freed on any thread. Build with
 `RUSTFLAGS="--cfg rhp_system_alloc"` to have no lists when a tool watches
 the system allocator (AddressSanitizer, `MallocStackLogging`).
 

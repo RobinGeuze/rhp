@@ -504,6 +504,42 @@ fn lists_are_bounded_and_trimmed_after_a_request() {
     });
 }
 
+/// The engine is dropped after `end_request`: what it frees then must not
+/// fill the lists again, and paused counting does not look like that.
+#[test]
+fn lists_stay_trimmed_between_requests() {
+    request(|| unsafe {
+        let blocks = |c: usize| -> Vec<_> {
+            (0..bin_room(c))
+                .map(|_| (ALLOC.alloc(layout((c + 1) * 16)), layout((c + 1) * 16)))
+                .collect()
+        };
+        for _ in 0..2 {
+            let live: Vec<_> = (0..CLASSES).flat_map(blocks).collect();
+            end_request();
+            for (p, l) in live {
+                ALLOC.dealloc(p, l);
+            }
+            let kept = state().listed();
+            assert!(kept > KEEP / 2 && kept <= KEEP, "{kept}");
+            assert_eq!(state().idle_room.get(), KEEP - kept);
+            // Compiling before the next request reuses what is there.
+            churn(1000, 64);
+            let p = ALLOC.alloc(layout(64));
+            let p = ALLOC.realloc(p, layout(64), 128);
+            ALLOC.dealloc(p, layout(128));
+            assert_eq!(state().idle_room.get(), KEEP - state().listed());
+            begin_request();
+            force_limit(LIMIT_MAX);
+        }
+        for c in 0..CLASSES {
+            let live = blocks(c);
+            uncounted(|| live.into_iter().for_each(|(p, l)| ALLOC.dealloc(p, l)));
+            assert_eq!(state().bins[c].room.get(), 0);
+        }
+    });
+}
+
 fn max_rss() -> usize {
     // SAFETY: getrusage fills the zeroed struct.
     let max = unsafe {

@@ -34,8 +34,9 @@
 //! the counters move at each `alloc` and `dealloc` as if it had gone back to
 //! the system. Every block is one block of the system allocator, so any
 //! thread may free it (it joins that thread's list) and a list can give its
-//! blocks back at any time: above [`KEEP`] bytes when a request ends, and
-//! all of them when the thread exits. A build with
+//! blocks back at any time: above [`KEEP`] bytes when a request ends (what
+//! the engine frees after that can't take the lists above it again), and all
+//! of them when the thread exits. A build with
 //! `RUSTFLAGS="--cfg rhp_system_alloc"` has no lists, for tools that watch
 //! the system allocator (AddressSanitizer, `MallocStackLogging`).
 
@@ -126,6 +127,10 @@ pub struct MemState {
     mark: Cell<usize>,
     /// The free lists of small blocks, by [`class`].
     bins: [Bin; CLASSES],
+    /// Bytes the lists may still take while nothing is counted. After a
+    /// request it holds them to [`KEEP`]; during one ([`uncounted`]) it is
+    /// [`NO_KEEP`].
+    idle_room: Cell<usize>,
 }
 
 /// Free lists serve blocks up to this size.
@@ -138,6 +143,8 @@ const MIN_ALIGN: usize = 16;
 const BIN_BYTES: usize = 256 * 1024;
 /// Bytes a thread's lists keep together from one request to the next.
 const KEEP: usize = 4 * 1024 * 1024;
+/// [`MemState::idle_room`] without a bound, far from both ends.
+const NO_KEEP: usize = usize::MAX / 2;
 /// Tools that watch the system allocator must see every block.
 #[allow(unexpected_cfgs)]
 const SYSTEM_ONLY: bool = cfg!(rhp_system_alloc);
@@ -208,6 +215,7 @@ thread_local! {
                     room: Cell::new(0),
                 }
             }; CLASSES],
+            idle_room: Cell::new(KEEP),
         }
     };
 }
@@ -517,6 +525,29 @@ impl MemState {
         true
     }
 
+    /// [`MemState::push`] while nothing is counted: also `false` when the
+    /// lists hold all they may between requests.
+    ///
+    /// # Safety
+    /// As [`MemState::push`].
+    #[inline(never)]
+    unsafe fn push_idle(&self, c: usize, p: *mut u8) -> bool {
+        let size = class_layout(c).size();
+        let room = self.idle_room.get();
+        if room < size || !self.push(c, p) {
+            return false;
+        }
+        self.idle_room.set(room - size);
+        true
+    }
+
+    /// A block of class `c` left its list while nothing is counted.
+    #[inline(always)]
+    fn popped_idle(&self, c: usize) {
+        self.idle_room
+            .set(self.idle_room.get() + class_layout(c).size());
+    }
+
     /// Let the free lists take blocks, until the thread exits.
     fn open_bins(&self) {
         // The lists are open: the last class has room or holds blocks.
@@ -551,19 +582,20 @@ impl MemState {
         sum
     }
 
-    /// Give blocks back until the lists hold about [`KEEP`] bytes, each
-    /// list the same share of what it has.
+    /// Give blocks back until the lists hold at most [`KEEP`] bytes, each
+    /// list the same share of what it has, and let them take no more than
+    /// that until the next request.
     fn trim_bins(&self) {
         let listed = self.listed();
-        if listed <= KEEP {
-            return;
-        }
-        for (c, bin) in self.bins.iter().enumerate() {
-            if !bin.head.get().is_null() {
-                let n = bin_room(c) - bin.room.get();
-                self.free_listed(c, n - n * KEEP / listed);
+        if listed > KEEP {
+            for (c, bin) in self.bins.iter().enumerate() {
+                if !bin.head.get().is_null() {
+                    let n = bin_room(c) - bin.room.get();
+                    self.free_listed(c, n - n * KEEP / listed);
+                }
             }
         }
+        self.idle_room.set(KEEP.saturating_sub(self.listed()));
     }
 
     /// Give up to `n` blocks of class `c` back to the system.
@@ -581,6 +613,8 @@ impl MemState {
         let p = self.pop(c)?;
         if self.active.get() {
             self.on_alloc(layout.size());
+        } else {
+            self.popped_idle(c);
         }
         Some(p)
     }
@@ -693,6 +727,7 @@ pub fn begin_request() {
     s.update_mark();
     s.reset_oom();
     s.open_bins();
+    s.idle_room.set(NO_KEEP);
     s.active.set(true);
 }
 
@@ -981,10 +1016,14 @@ unsafe fn realloc_class(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u
         let moved = STATE.try_with(|s| {
             let p = s.pop(n)?;
             std::ptr::copy_nonoverlapping(ptr, p, layout.size().min(new_size));
-            if s.active.get() {
+            let listed = if s.active.get() {
                 s.on_realloc(layout.size(), new_size);
-            }
-            if !s.push(o, ptr) {
+                s.push(o, ptr)
+            } else {
+                s.popped_idle(n);
+                s.push_idle(o, ptr)
+            };
+            if !listed {
                 System.dealloc(ptr, class_layout(o));
             }
             Some(p)
@@ -1047,8 +1086,10 @@ unsafe impl GlobalAlloc for CountingAlloc {
             let listed = STATE.try_with(|s| {
                 if s.active.get() {
                     s.on_free(layout.size());
+                    s.push(c, ptr)
+                } else {
+                    s.push_idle(c, ptr)
                 }
-                s.push(c, ptr)
             });
             if !matches!(listed, Ok(true)) {
                 System.dealloc(ptr, class_layout(c));

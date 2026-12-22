@@ -644,8 +644,7 @@ impl Vm {
         }
         // Garbage references go with what holds them (php frees them as
         // the arrays and objects holding them are destroyed).
-        for i in 0..g.nodes.len() {
-            let n = &g.nodes[i];
+        for n in &g.nodes {
             if n.black || n.kept || !n.collected {
                 continue;
             }

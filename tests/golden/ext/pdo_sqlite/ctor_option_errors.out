@@ -1,0 +1,26 @@
+TypeError: Attribute value must be of type int for selected attribute, string given
+TypeError: Attribute value must be of type int for selected attribute, string given
+--
+TypeError: Attribute value must be of type int for selected attribute, string given
+TypeError: Attribute value must be of type int for selected attribute, string given
+--
+TypeError: Attribute value must be of type int for selected attribute, string given
+--
+TypeError: Attribute value must be of type int for selected attribute, string given
+--
+ValueError: PDO::__construct(): Argument #4 ($options) Case folding mode must be one of the PDO::CASE_* constants
+--
+ValueError: PDO::connect(): Argument #4 ($options) Case folding mode must be one of the PDO::CASE_* constants
+--
+TypeError: Attribute value must be of type int for selected attribute, array given
+ValueError: PDO::__construct(): Argument #4 ($options) Error mode must be one of the PDO::ERRMODE_* constants
+--
+TypeError: Attribute value must be of type int for selected attribute, array given
+ValueError: PDO::connect(): Argument #4 ($options) Error mode must be one of the PDO::ERRMODE_* constants
+--
+TypeError: Attribute value must be of type bool for selected attribute, string given
+TypeError: PDO::__construct(): Argument #4 ($options) PDO::ATTR_STATEMENT_CLASS class must be a valid class
+--
+TypeError: Attribute value must be of type bool for selected attribute, string given
+TypeError: PDO::connect(): Argument #4 ($options) PDO::ATTR_STATEMENT_CLASS class must be a valid class
+--

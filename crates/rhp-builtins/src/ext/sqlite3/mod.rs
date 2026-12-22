@@ -1112,7 +1112,7 @@ fn backup(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
     let mut rc = unsafe {
         let b = sys::sqlite3_backup_init(dst.db.get(), dn.as_ptr(), src.db.get(), sn.as_ptr());
         if b.is_null() {
-            sys::sqlite3_errcode(src.db.get())
+            sys::sqlite3_errcode(dst.db.get())
         } else {
             while sys::sqlite3_backup_step(b, -1) == sys::SQLITE_OK {}
             sys::sqlite3_backup_finish(b)
@@ -1122,7 +1122,7 @@ fn backup(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
         let m = match rc {
             sys::SQLITE_BUSY => "Backup failed: source database is busy".to_string(),
             sys::SQLITE_LOCKED => "Backup failed: source database is locked".to_string(),
-            _ => format!("Backup failed: {}", src.errmsg()),
+            _ => format!("Backup failed: {}", dst.errmsg()),
         };
         error(cx, Some(&src), rc, &m)?;
         rc = sys::SQLITE_ERROR;

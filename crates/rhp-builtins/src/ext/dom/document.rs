@@ -505,22 +505,28 @@ pub fn adopt_node_impl(
     true
 }
 
+/// dom_document_adopt_node's check: documents and the nodes of a DTD stay
+/// where they are.
+pub fn not_adoptable(nodep: *const XmlNode) -> bool {
+    matches!(
+        unsafe { (*nodep).type_ },
+        sys::XML_DOCUMENT_NODE
+            | sys::XML_HTML_DOCUMENT_NODE
+            | sys::XML_DOCUMENT_TYPE_NODE
+            | sys::XML_DTD_NODE
+            | sys::XML_ENTITY_NODE
+            | sys::XML_ELEMENT_DECL
+            | sys::XML_ATTRIBUTE_DECL
+            | sys::XML_ENTITY_DECL
+            | sys::XML_NOTATION_NODE
+    )
+}
+
 pub fn adopt_node(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let nodev = arg(args, 0);
     let (nobj, nodep) = get_obj(cx, &nodev)?;
-    unsafe {
-        let t = (*nodep).type_;
-        if matches!(
-            t,
-            sys::XML_DOCUMENT_NODE
-                | sys::XML_HTML_DOCUMENT_NODE
-                | sys::XML_DOCUMENT_TYPE_NODE
-                | sys::XML_DTD_NODE
-                | sys::XML_ENTITY_NODE
-                | sys::XML_NOTATION_NODE
-        ) {
-            return throw(cx, NOT_SUPPORTED_ERR, nobj.strict());
-        }
+    if not_adoptable(nodep) {
+        return throw(cx, NOT_SUPPORTED_ERR, nobj.strict());
     }
     let (dobj, new_document) = this_doc(cx, this)?;
     if !adopt_node_impl(nodep, &dobj, new_document) {
@@ -1336,7 +1342,8 @@ pub fn save_html(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thr
     Ok(s.map(Value::str).unwrap_or(Value::Bool(false)))
 }
 
-/// A class name argument (zend_parse_arg_class): the class's real name.
+/// A class name argument (zpp `C` with a `base`, else `C!`): the class's real
+/// name.
 fn class_arg(
     cx: &mut Cx,
     v: &Value,
@@ -1378,7 +1385,7 @@ fn class_arg(
     match found {
         Some(f) => Ok(Some(f)),
         None => Err(Thrown::type_error(format!(
-            "{}(): Argument #{n} (${pname}) must be a valid class name, {given} given",
+            "{}(): Argument #{n} (${pname}) must be a valid class name or null, {given} given",
             cx.fname
         ))),
     }
@@ -1412,6 +1419,9 @@ pub fn register_node_class(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<
                 "extendedClass",
                 "must not be an abstract class",
             ));
+        }
+        if let Some((c, _)) = &ce {
+            cx.host.update_class_constants(c)?;
         }
         let intern = get_intern(cx, this)?;
         set_doc_classmap(intern.document(), &basece, ce.map(|(c, _)| c));

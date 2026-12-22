@@ -12,12 +12,12 @@
 
 mod sys;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{c_int, c_long, c_void, CStr, CString};
 use std::ptr;
 use std::rc::Rc;
 
-use rhp_values::{ArrayKey, PhpArray, Value};
+use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 
 use crate::ext::libxml::ffi;
 use crate::zend::object_handlers::{self, ClassHandlers, CloneObj, ObjectHandlers};
@@ -53,12 +53,18 @@ const GD_ANTI_ALIASED: c_int = -7;
 // objects
 // ---------------------------------------------------------------------------
 
-/// A `GdImage`'s image (`php_gd_image_object.image`).
-pub(crate) struct Img(Cell<Im>);
+/// A `GdImage`'s state (`php_gd_image_object`).
+pub(crate) struct Img {
+    image: Cell<Im>,
+    /// libgd only keeps a pointer to the brush and tile images: hold their
+    /// objects alive.
+    brush: RefCell<Value>,
+    tile: RefCell<Value>,
+}
 
 impl Drop for Img {
     fn drop(&mut self) {
-        let im = self.0.replace(ptr::null_mut());
+        let im = self.image.replace(ptr::null_mut());
         if !im.is_null() {
             unsafe { sys::gdImageDestroy(im) };
         }
@@ -75,8 +81,17 @@ struct Font {
 static IMAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
     clone_obj: CloneObj::None,
     compare: Some(object_handlers::not_comparable),
+    get_gc: Some(image_get_gc),
     ..ObjectHandlers::STD
 };
+
+/// php_gd_image_object_get_gc
+fn image_get_gc(h: &ObjectHandle, out: &mut Vec<Value>) {
+    if let Some(im) = object_handlers::payload_of::<Img>(h) {
+        out.push(im.brush.borrow().clone());
+        out.push(im.tile.borrow().clone());
+    }
+}
 
 static FONT_HANDLERS: ObjectHandlers = ObjectHandlers {
     clone_obj: CloneObj::None,
@@ -101,7 +116,11 @@ pub const PRELUDE_PHP: &str = include_str!("prelude.php");
 
 /// php_gd_assign_libgdimageptr_as_extgdimage: a new `GdImage` owning `im`.
 fn new_image(host: &mut dyn Host, im: Im) -> Result<Value, Thrown> {
-    let img = Rc::new(Img(Cell::new(im)));
+    let img = Rc::new(Img {
+        image: Cell::new(im),
+        brush: RefCell::new(Value::Null),
+        tile: RefCell::new(Value::Null),
+    });
     let v = host
         .instantiate(b"GdImage", Vec::new())
         .ok_or_else(|| Thrown::unsupported("gd", "cannot instantiate GdImage"))?;
@@ -211,7 +230,7 @@ fn img(host: &dyn Host, args: &[Value], i: usize, f: &str, p: &str) -> Result<Im
     let v = arg(args, i);
     if object_handlers::has_handlers(host, &v, &IMAGE_HANDLERS) {
         if let Some(im) = object_handlers::payload::<Img>(&v) {
-            let im = im.0.get();
+            let im = im.image.get();
             if !im.is_null() {
                 return Ok(im);
             }
@@ -1287,6 +1306,9 @@ fn fn_imagecreatefromstring(host: &mut dyn Host, args: &[Value]) -> Result<Value
     let f = "imagecreatefromstring";
     let data = zpp::zstr_param(host, args, 0, f, "data")?;
     let data = data.as_bytes();
+    if data.len() as i64 > INT_MAX {
+        return Err(verr(f, 1, "data", "is too long"));
+    }
     let Some(kind) = image_type(data) else {
         crate::warn(host, f, "Data is not in a recognized format")?;
         return Ok(Value::Bool(false));
@@ -1632,7 +1654,7 @@ fn fn_imagetruecolortopalette(host: &mut dyn Host, args: &[Value]) -> Result<Val
             f,
             3,
             "num_colors",
-            &format!("must be greater than 0 and less than {INT_MAX}"),
+            &format!("must be between 1 and {INT_MAX}"),
         ));
     }
     let ok = gd(host, f, || unsafe {
@@ -2082,10 +2104,20 @@ fn image_pair(host: &mut dyn Host, args: &[Value], f: &str, p2: &str) -> Result<
     Ok((a, b))
 }
 
+/// Hold argument 2, the image libgd now points to, in argument 1's object.
+fn keep_alive(args: &[Value], slot: impl Fn(&Img) -> &RefCell<Value>) {
+    if let Some(dst) = object_handlers::payload::<Img>(&arg(args, 0)) {
+        // The old image may go with its last reference: not under the borrow.
+        let old = slot(&dst).replace(arg(args, 1));
+        drop(old);
+    }
+}
+
 fn fn_imagesettile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "imagesettile";
     let (im, t) = image_pair(host, args, f, "tile")?;
     gd(host, f, || unsafe { sys::gdImageSetTile(im, t) })?;
+    keep_alive(args, |dst| &dst.tile);
     Ok(Value::Bool(true))
 }
 
@@ -2093,6 +2125,7 @@ fn fn_imagesetbrush(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     let f = "imagesetbrush";
     let (im, t) = image_pair(host, args, f, "brush")?;
     gd(host, f, || unsafe { sys::gdImageSetBrush(im, t) })?;
+    keep_alive(args, |dst| &dst.brush);
     Ok(Value::Bool(true))
 }
 
@@ -2332,7 +2365,8 @@ fn polygon(host: &mut dyn Host, args: &[Value], f: &str, filled: i8) -> Result<V
     let im = img(host, args, 0, f, "image")?;
     let points = arr(host, args, 1, f)?;
     let mut npoints = lng(host, args, 2, f, "num_points_or_color")?;
-    let col = match lng_or_null(host, args, 3, f, "color")? {
+    let color = lng_or_null(host, args, 3, f, "color")?;
+    let col = match color {
         None => {
             let c = npoints;
             let n = points.len() as i64;
@@ -2351,6 +2385,10 @@ fn polygon(host: &mut dyn Host, args: &[Value], f: &str, filled: i8) -> Result<V
     let mut col = col as c_int;
     let nelem = points.len() as c_int;
     if npoints < 3 {
+        if color.is_none() {
+            // The count comes from the array, argument #3 is the color.
+            return Err(verr(f, 2, "points", "must have at least 3 points"));
+        }
         return Err(verr(
             f,
             3,
@@ -3059,7 +3097,7 @@ fn fn_imageaffine(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             }
             None => {
                 return Err(Thrown::type_error(format!(
-                    "{f}(): Argument #3 ($clip) contains invalid type for element {i}"
+                    "{f}(): Argument #2 ($affine) contains invalid type for element {i}"
                 )))
             }
         }

@@ -51,6 +51,7 @@ extern "C" {
         input: *const c_char,
         len: usize,
         quirks: c_int,
+        is_template: c_int,
         out: *mut *mut XmlNode,
     ) -> c_int;
     fn rhp_dom_xml_parse_fragment(
@@ -138,6 +139,16 @@ unsafe extern "C" fn rhp_dom_template_add(
     let p = unsafe { &mut *(private_data as *mut DomPrivate) };
     nscompat::add_element_ns_hook(p, template);
     nscompat::add_templated_content(p, template, fragment);
+}
+
+/// php_dom_remove_templated_content_in_subtree, for a conversion that failed.
+#[no_mangle]
+unsafe extern "C" fn rhp_dom_template_remove_in_subtree(
+    private_data: *mut c_void,
+    base: *mut XmlNode,
+) {
+    let p = unsafe { &mut *(private_data as *mut DomPrivate) };
+    nscompat::remove_templated_content_in_subtree(p, base);
 }
 
 /// A parse error, reported after the parse.
@@ -325,6 +336,7 @@ pub fn parse_html_fragment(
     context: *mut XmlNode,
     input: &[u8],
     quirks: crate::ext::libxml::node::QuirksMode,
+    is_template: bool,
 ) -> Result<*mut XmlNode, c_int> {
     rhp_csrc::lexbor::setup();
     use crate::ext::libxml::node::QuirksMode;
@@ -341,6 +353,7 @@ pub fn parse_html_fragment(
             input.as_ptr().cast(),
             input.len(),
             q,
+            is_template as c_int,
             &mut out,
         )
     };

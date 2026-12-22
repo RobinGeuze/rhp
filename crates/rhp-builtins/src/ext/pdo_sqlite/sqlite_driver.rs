@@ -491,7 +491,7 @@ struct AggContext {
 unsafe fn value_of(v: *mut sqlite3_value) -> Value {
     unsafe {
         match sys::sqlite3_value_type(v) {
-            sys::SQLITE_INTEGER => Value::Int(sys::sqlite3_value_int(v) as i64),
+            sys::SQLITE_INTEGER => Value::Int(sys::sqlite3_value_int64(v)),
             sys::SQLITE_FLOAT => Value::Float(sys::sqlite3_value_double(v)),
             sys::SQLITE_NULL => Value::Null,
             _ => {
@@ -553,7 +553,7 @@ unsafe fn do_callback(
             Some(v) => {
                 let v = rhp_values::ops::deref(&v);
                 match &v {
-                    Value::Int(n) => unsafe { sys::sqlite3_result_int(ctx, *n as c_int) },
+                    Value::Int(n) => unsafe { sys::sqlite3_result_int64(ctx, *n) },
                     Value::Null => unsafe { sys::sqlite3_result_null(ctx) },
                     Value::Float(f) => unsafe { sys::sqlite3_result_double(ctx, *f) },
                     other => {

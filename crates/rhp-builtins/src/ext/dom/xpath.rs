@@ -313,7 +313,9 @@ fn eval(cx: &mut Cx, this: &Value, args: &[Value], query: bool) -> Result<Value,
                                     true,
                                 )?;
                             }
-                            namespace_result(cx, node, &intern)?
+                            let nsparent = (*(node as *mut sys::XmlNs)).next as *mut XmlNode;
+                            let parent = intern_for_doc(&intern, (*nsparent).doc);
+                            namespace_result(cx, node, &parent)?
                         } else {
                             let parent = intern_for_doc(&intern, (*node).doc);
                             create_object(cx, node, Some(&parent))?
@@ -619,7 +621,9 @@ fn fetch_args(
                             let child = if (*node).type_ == sys::XML_NAMESPACE_DECL {
                                 namespace_result(cx, node, intern)
                             } else {
-                                create_object(cx, node, Some(intern))
+                                // dom_xpath_proxy_factory
+                                let parent = intern_for_doc(intern, (*node).doc);
+                                create_object(cx, node, Some(&parent))
                             };
                             match child {
                                 Ok(ch) => arr.push(ch),

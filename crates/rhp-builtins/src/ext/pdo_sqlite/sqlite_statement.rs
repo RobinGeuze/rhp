@@ -21,6 +21,8 @@ pub(crate) struct SqliteStmt {
     stmt: Cell<*mut sys::sqlite3_stmt>,
     pre_fetched: Cell<bool>,
     done: Cell<bool>,
+    /// sqlite3_step is running: a callback may not use the statement.
+    stepping: Cell<bool>,
 }
 
 impl SqliteStmt {
@@ -30,6 +32,7 @@ impl SqliteStmt {
             stmt: Cell::new(stmt),
             pre_fetched: Cell::new(false),
             done: Cell::new(false),
+            stepping: Cell::new(false),
         }
     }
 
@@ -42,9 +45,13 @@ impl SqliteStmt {
         self.h.error(&dbh, Some(stmt));
     }
 
+    /// pdo_sqlite_stmt_step
     fn step(&self, cx: &mut Cx) -> c_int {
         let s = self.s();
-        self.h.run(cx, || unsafe { sys::sqlite3_step(s) })
+        self.stepping.set(true);
+        let rc = self.h.run(cx, || unsafe { sys::sqlite3_step(s) });
+        self.stepping.set(false);
+        rc
     }
 
     /// Bind `v` as text, after try_convert_to_string.
@@ -97,6 +104,10 @@ impl StmtDriver for SqliteStmt {
     /// pdo_sqlite_stmt_execute
     fn execute(&self, cx: &mut Cx, stmt: &Stmt) -> bool {
         let s = self.s();
+        if self.stepping.get() {
+            cx.throw_error("Cannot execute a PDOStatement while it is executing");
+            return false;
+        }
         if stmt.executed.get() && !self.done.get() {
             unsafe { sys::sqlite3_reset(s) };
         }
@@ -115,10 +126,8 @@ impl StmtDriver for SqliteStmt {
                 self.done.set(true);
                 true
             }
-            rc => {
-                if rc == sys::SQLITE_ERROR {
-                    unsafe { sys::sqlite3_reset(s) };
-                }
+            _ => {
+                unsafe { sys::sqlite3_reset(s) };
                 self.error(stmt);
                 false
             }
@@ -129,6 +138,10 @@ impl StmtDriver for SqliteStmt {
     fn fetch(&self, cx: &mut Cx, stmt: &Stmt) -> bool {
         let s = self.s();
         if s.is_null() {
+            return false;
+        }
+        if self.stepping.get() {
+            cx.throw_error("Cannot fetch from a PDOStatement while it is executing");
             return false;
         }
         if self.pre_fetched.get() {
@@ -214,6 +227,10 @@ impl StmtDriver for SqliteStmt {
             return Ok(true);
         }
         let s = self.s();
+        if self.stepping.get() {
+            cx.throw_error("Cannot execute a PDOStatement while it is executing");
+            return Ok(false);
+        }
         if stmt.executed.get() && !self.done.get() {
             unsafe { sys::sqlite3_reset(s) };
             self.done.set(true);
@@ -298,7 +315,7 @@ impl StmtDriver for SqliteStmt {
                         x
                     }
                 };
-                Ok(unsafe {
+                if unsafe {
                     sys::sqlite3_bind_blob(
                         s,
                         idx,
@@ -306,7 +323,12 @@ impl StmtDriver for SqliteStmt {
                         data.len() as c_int,
                         sys::SQLITE_TRANSIENT,
                     )
-                } == sys::SQLITE_OK)
+                } == sys::SQLITE_OK
+                {
+                    return Ok(true);
+                }
+                self.error(stmt);
+                Ok(false)
             }
             _ => self.bind_text(cx, stmt, param),
         }
@@ -412,7 +434,11 @@ impl StmtDriver for SqliteStmt {
     }
 
     /// pdo_sqlite_stmt_cursor_closer
-    fn close_cursor(&self, _stmt: &Stmt) -> bool {
+    fn close_cursor(&self, cx: &mut Cx, _stmt: &Stmt) -> bool {
+        if self.stepping.get() {
+            cx.throw_error("Cannot close the cursor of a PDOStatement while it is executing");
+            return false;
+        }
         unsafe { sys::sqlite3_reset(self.s()) };
         true
     }

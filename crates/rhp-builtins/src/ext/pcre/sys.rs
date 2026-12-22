@@ -152,11 +152,13 @@ pub const PCRE2_ERROR_NOMEMORY: c_int = -48;
 pub const PCRE2_ERROR_DEPTHLIMIT: c_int = -53;
 
 // pcre2_pattern_info requests.
+pub const PCRE2_INFO_ALLOPTIONS: u32 = 0;
 pub const PCRE2_INFO_CAPTURECOUNT: u32 = 4;
 pub const PCRE2_INFO_JITSIZE: u32 = 10;
 pub const PCRE2_INFO_NAMECOUNT: u32 = 17;
 pub const PCRE2_INFO_NAMEENTRYSIZE: u32 = 18;
 pub const PCRE2_INFO_NAMETABLE: u32 = 19;
+pub const PCRE2_INFO_HASBACKSLASHC: u32 = 23;
 
 // pcre2_config requests.
 pub const PCRE2_CONFIG_JIT: u32 = 1;

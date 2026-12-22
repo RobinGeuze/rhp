@@ -316,7 +316,7 @@ static lxb_dom_node_t *rhp_html_fragment_lexbor_parse(lxb_html_document_t *docum
 
 /* dom_html_fragment_parsing_algorithm: the fragment in *out; 0, -1 when
  * lexbor failed, or a bridge status. */
-int rhp_html5_parse_fragment(void *private_data, xmlNodePtr context_node, const char *input, size_t input_len, int quirks_mode, xmlNodePtr *out)
+int rhp_html5_parse_fragment(void *private_data, xmlNodePtr context_node, const char *input, size_t input_len, int quirks_mode, int is_template, xmlNodePtr *out)
 {
 	lxb_html_document_t *document = lxb_html_document_create();
 	document->dom_document.compat_mode = dom_translate_quirks_mode_back(quirks_mode);
@@ -341,7 +341,7 @@ int rhp_html5_parse_fragment(void *private_data, xmlNodePtr context_node, const 
 	lxb_dom_node_t *node = rhp_html_fragment_lexbor_parse(document, element, input, input_len);
 	*out = NULL;
 	if (node != NULL) {
-		ret = lexbor_libxml2_bridge_convert_fragment(node->last_child, context_node->doc, out, true, true, private_data);
+		ret = lexbor_libxml2_bridge_convert_fragment(node->last_child, context_node->doc, out, true, true, is_template, private_data);
 	} else {
 		ret = -1;
 	}
@@ -467,7 +467,7 @@ int rhp_dom_css(const xmlNode *root, const char *sel, size_t sel_len, int mode, 
 	(void) lxb_css_parser_init(&parser, NULL);
 	memset(&selectors, 0, sizeof(lxb_selectors_t));
 	(void) lxb_selectors_init(&selectors);
-	lxb_selectors_opt_t options = mode == 1 ? LXB_SELECTORS_OPT_DEFAULT : LXB_SELECTORS_OPT_MATCH_FIRST;
+	lxb_selectors_opt_t options = LXB_SELECTORS_OPT_MATCH_FIRST;
 	if (quirks) {
 		options |= LXB_SELECTORS_OPT_QUIRKS_MODE;
 	}

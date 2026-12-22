@@ -253,6 +253,28 @@ pub fn node_list_unlink(mut node: *mut XmlNode) {
     }
 }
 
+/// dom_set_attribute_value: xmlSetNsProp, which frees the old value's
+/// nodes, once the wrapped ones are out of it.
+pub fn set_attribute_value(
+    element: *mut XmlNode,
+    ns: *mut sys::XmlNs,
+    name: *const u8,
+    value: *const u8,
+) -> *mut sys::XmlAttr {
+    unsafe {
+        let href = if ns.is_null() {
+            ptr::null()
+        } else {
+            (*ns).href
+        };
+        let existing = sys::xmlHasNsProp(element, name, href);
+        if !existing.is_null() && (*existing).type_ != sys::XML_ATTRIBUTE_DECL {
+            node_list_unlink((*existing).children);
+        }
+        sys::xmlSetNsProp(element, ns, name, value)
+    }
+}
+
 /// dom_remove_all_children
 pub fn remove_all_children(nodep: *mut XmlNode) {
     unsafe {

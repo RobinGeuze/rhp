@@ -1008,7 +1008,8 @@ fn timezone_transitions(tz: &Tz, begin_ts: i64, end_ts: i64) -> PhpArray {
             unsafe { sys::timelib_unixtime2date(ts, &mut y, &mut m, &mut d) };
             y
         };
-        let (start_y, end_y) = (year(last), year(end_ts));
+        // Only the years from the starting timestamp on matter.
+        let (start_y, end_y) = (year(last).max(year(begin_ts)), year(end_ts));
         for y in start_y..=end_y {
             let mut tr = sys::timelib_posix_transitions::default();
             // SAFETY: the zone is alive; `tr` is a valid out-pointer.
@@ -1022,6 +1023,9 @@ fn timezone_transitions(tz: &Tz, begin_ts: i64, end_ts: i64) -> PhpArray {
                     return out;
                 }
                 out.push(by_index(tr.types[j] as usize, ts));
+                if rhp_values::mem::state().attention() {
+                    return out;
+                }
             }
         }
     }

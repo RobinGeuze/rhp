@@ -1130,16 +1130,10 @@ pub fn doc_import_legacy_node(cx: &mut Cx, this: &Value, args: &[Value]) -> Resu
 pub fn doc_adopt_node(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let nodev = arg(args, 0);
     let (_, nodep) = get_obj(cx, &nodev)?;
-    let (intern, docn) = get_obj(cx, this)?;
-    unsafe {
-        let t = (*nodep).type_;
-        if t == sys::XML_DOCUMENT_NODE || t == sys::XML_HTML_DOCUMENT_NODE {
-            return Err(dom_err(cx, NOT_SUPPORTED_ERR));
-        }
-        if t == sys::XML_ENTITY_REF_NODE && !(*nodep).parent.is_null() {
-            // php reports an error for adopting an entity reference's child too
-        }
+    if super::document::not_adoptable(nodep) {
+        return Err(dom_err(cx, NOT_SUPPORTED_ERR));
     }
+    let (intern, docn) = get_obj(cx, this)?;
     if !adopt(&intern, nodep, docn.cast()) {
         return Err(dom_err(cx, INVALID_STATE_ERR));
     }
@@ -1447,7 +1441,7 @@ pub fn clone_node(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Th
         let node = clone_node_modern(Some(m), n, unsafe { (*n).doc }, recursive);
         if node.is_null() {
             nscompat::destroy(h);
-            return Ok(Value::Bool(false));
+            return Err(dom_err(cx, INVALID_STATE_ERR));
         }
         let class: &[u8] = if t == sys::XML_DOCUMENT_NODE {
             b"Dom\\XMLDocument"
@@ -1465,13 +1459,14 @@ pub fn clone_node(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Th
         Ok(v)
     } else {
         let node = clone_node_modern(
-            Some(unsafe { mapper(&intern) }),
+            // (A Dom\Notation has no document.)
+            unsafe { nscompat::mapper(intern.document()) },
             n,
             unsafe { (*n).doc },
             recursive,
         );
         if node.is_null() {
-            return Ok(Value::Bool(false));
+            return Err(dom_err(cx, INVALID_STATE_ERR));
         }
         unsafe {
             if (*node).type_ == sys::XML_ATTRIBUTE_NODE
@@ -1948,24 +1943,13 @@ pub fn el_set_attribute_ns(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<
                 prefix.as_deref().unwrap_or(b""),
                 uri.as_deref().unwrap_or(b""),
             );
-            let href = if ns.is_null() {
-                None
-            } else {
-                Some(unsafe { b((*ns).href) }.to_vec())
-            };
-            let existing = ns_prop(elemp, &local, href.as_deref());
-            unsafe {
-                if !existing.is_null() && (*existing).type_ != sys::XML_ATTRIBUTE_DECL {
-                    node_list_unlink((*existing).children);
-                }
-                let cl = c(&local);
-                let cv = c(&value);
-                let attr = sys::xmlSetNsProp(elemp, ns, cl.as_ptr(), cv.as_ptr());
-                if attr.is_null() {
-                    return Err(dom_err(cx, INVALID_STATE_ERR));
-                }
-                check_register_attribute_id(attr, intern.document());
+            let cl = c(&local);
+            let cv = c(&value);
+            let attr = super::util::set_attribute_value(elemp, ns, cl.as_ptr(), cv.as_ptr());
+            if attr.is_null() {
+                return Err(dom_err(cx, INVALID_STATE_ERR));
             }
+            check_register_attribute_id(attr, intern.document());
             Ok(Value::Null)
         }
         Err(code) => Err(dom_err(cx, code)),
@@ -2292,13 +2276,15 @@ fn enum_value(cx: &mut Cx, v: &Value) -> Vec<u8> {
 
 // ---- fragment parsing (inner_outer_html_mixin.c) ----
 
-/// dom_parse_fragment: the parsed children of `context` as a fragment, or
-/// null with an exception thrown.
+/// dom_parse_fragment_ex: the parsed children of `context` as a fragment, or
+/// null with an exception thrown. `is_template` when they become the contents
+/// of the template element `context`.
 pub fn parse_fragment(
     cx: &mut Cx,
     d: &DomObject,
     context: *mut XmlNode,
     input: &[u8],
+    is_template: bool,
 ) -> Result<*mut XmlNode, Thrown> {
     unsafe {
         if (*(*context).doc).type_ == sys::XML_DOCUMENT_NODE {
@@ -2306,7 +2292,7 @@ pub fn parse_fragment(
         }
         let quirks = (*d.document()).quirks_mode;
         let p = (*d.document()).private_data as *mut DomPrivate;
-        match super::html5::parse_html_fragment(p, context, input, quirks) {
+        match super::html5::parse_html_fragment(p, context, input, quirks, is_template) {
             Ok(f) => Ok(f),
             Err(_) => Err(dom_err(cx, INVALID_STATE_ERR)),
         }
@@ -2382,12 +2368,14 @@ pub fn inner_html_write(cx: &mut Cx, d: &Rc<DomObject>, input: &[u8]) -> Result<
     if context.is_null() {
         return Err(dom_err(cx, INVALID_STATE_ERR));
     }
-    let fragment = parse_fragment(cx, d, context, input)?;
+    let is_template = nscompat::ns_is_fast(context, &nscompat::HTML)
+        && unsafe { b((*context).name) } == b"template";
+    let fragment = parse_fragment(cx, d, context, input, is_template)?;
     if fragment.is_null() {
         return Ok(());
     }
     unsafe {
-        if nscompat::ns_is_fast(context, &nscompat::HTML) && b((*context).name) == b"template" {
+        if is_template {
             let p = private(d).expect("modern private data");
             context = nscompat::ensure_templated_content(p, context);
             if context.is_null() {
@@ -2429,7 +2417,7 @@ pub fn outer_html_write(cx: &mut Cx, d: &Rc<DomObject>, input: &[u8]) -> Result<
                 return Err(dom_err(cx, INVALID_STATE_ERR));
             }
         }
-        let fragment = match parse_fragment(cx, d, parent, input) {
+        let fragment = match parse_fragment(cx, d, parent, input, false) {
             Ok(f) if !f.is_null() => f,
             other => {
                 if created_parent {
@@ -2493,7 +2481,7 @@ pub fn insert_adjacent_html(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
             }
         }
         let r = (|| -> Result<(), Thrown> {
-            let fragment = parse_fragment(cx, &intern, context, &string)?;
+            let fragment = parse_fragment(cx, &intern, context, &string, false)?;
             if fragment.is_null() {
                 return Ok(());
             }

@@ -940,7 +940,11 @@ fn canonicalization(
         if !buf.is_null() {
             let bytes = sys::xmlOutputBufferClose(buf);
             if mode == 1 && ret >= 0 {
-                out = Value::Int(bytes as i64);
+                out = if bytes < 0 {
+                    Value::Bool(false)
+                } else {
+                    Value::Int(bytes as i64)
+                };
             }
         }
         out

@@ -2186,6 +2186,11 @@ impl Host for Vm {
         self.class_const_value(cid, name, class, false)
     }
 
+    fn update_class_constants(&mut self, class: &[u8]) -> Result<(), Thrown> {
+        let cid = self.resolve_class_by_name(class)?;
+        self.update_class_constants(cid)
+    }
+
     fn reflect_is_a(&self, name: &[u8], other: &[u8]) -> bool {
         match (
             self.resolve_class_by_name(name),
@@ -2647,9 +2652,8 @@ impl Host for Vm {
     fn instantiate(&mut self, class_name: &[u8], props: Vec<(Vec<u8>, Value)>) -> Option<Value> {
         let cls = self.resolve_class_by_name(class_name).ok()?;
         // php's internal classes always have their defaults evaluated. A
-        // user class only gets here as a SimpleXMLElement subclass, which
-        // php_sxe_object_new creates without zend_update_class_constants:
-        // a failing constant expression throws only where it is used.
+        // user class only gets here as a SimpleXMLElement subclass, whose
+        // constants simplexml_load_*() and simplexml_import_dom() evaluated.
         let internal = self.is_internal_class(cls);
         if internal {
             if let Err(t) = self.update_class_constants(cls) {

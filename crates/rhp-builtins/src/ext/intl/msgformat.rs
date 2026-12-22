@@ -54,13 +54,25 @@ pub(super) struct MsgObj {
     err: RefCell<IntlError>,
     umsgf: Cell<usize>,
     orig_format: RefCell<Option<Vec<u8>>>,
-    arg_types: RefCell<Option<HashMap<Key, i32>>>,
+    arg_types: RefCell<Option<Rc<HashMap<Key, i32>>>>,
     tz_set: Cell<bool>,
 }
 
 impl MsgObj {
     fn fmt(&self) -> *mut c_void {
         self.umsgf.get() as *mut c_void
+    }
+
+    /// Takes over `fmt` in place of the formatter this object owned; what
+    /// was worked out for the old one goes with it.
+    fn replace(&self, fmt: *mut c_void) {
+        let old = self.umsgf.replace(fmt as usize) as *mut c_void;
+        if !old.is_null() {
+            // SAFETY: the formatter this object owned.
+            unsafe { sys::umsg_close(old) };
+        }
+        *self.arg_types.borrow_mut() = None;
+        self.tz_set.set(false);
     }
 }
 
@@ -147,14 +159,14 @@ fn ctor(
     } else {
         locale.to_vec()
     };
-    *mfo.arg_types.borrow_mut() = None;
-    *mfo.orig_format.borrow_mut() = Some(pattern.to_vec());
     let (fmt, status, pe) = open(&locale, &spattern);
-    if !mfo.fmt().is_null() {
-        // SAFETY: the formatter this object owned.
-        unsafe { sys::umsg_close(mfo.fmt()) };
+    if !sys::failure(status) {
+        *mfo.orig_format.borrow_mut() = Some(pattern.to_vec());
+        mfo.replace(fmt);
+    } else if !fmt.is_null() {
+        // SAFETY: the formatter just opened, not kept.
+        unsafe { sys::umsg_close(fmt) };
     }
-    mfo.umsgf.set(fmt as usize);
     mfo.err.borrow_mut().code = status;
     if status == sys::U_PATTERN_SYNTAX_ERROR {
         let msg = format!(
@@ -169,13 +181,29 @@ fn ctor(
     Ok(!failed)
 }
 
+/// The error for a formatter without its ICU half.
+fn not_initialized(host: &mut dyn Host, mfo: &MsgObj, f: &str) -> Result<(), Thrown> {
+    error::errors_set(
+        host,
+        &mfo.err,
+        f,
+        sys::U_INVALID_STATE_ERROR,
+        "MessageFormatter is not initialized",
+    )
+}
+
 /// `umsg_get_types`.
-fn types(host: &mut dyn Host, mfo: &MsgObj, f: &str) -> Result<Option<HashMap<Key, i32>>, Thrown> {
-    if sys::failure(mfo.err.borrow().code) {
-        return Ok(None);
-    }
+fn types(
+    host: &mut dyn Host,
+    mfo: &MsgObj,
+    f: &str,
+) -> Result<Option<Rc<HashMap<Key, i32>>>, Thrown> {
     if let Some(t) = mfo.arg_types.borrow().as_ref() {
         return Ok(Some(t.clone()));
+    }
+    if mfo.fmt().is_null() {
+        not_initialized(host, mfo, f)?;
+        return Ok(None);
     }
     let mut out: *mut cpp::MsgType = std::ptr::null_mut();
     let mut code = 0;
@@ -203,6 +231,7 @@ fn types(host: &mut dyn Host, mfo: &MsgObj, f: &str) -> Result<Option<HashMap<Ke
         error::errors_set(host, &mfo.err, f, code, &m)?;
         return Ok(None);
     }
+    let map = Rc::new(map);
     *mfo.arg_types.borrow_mut() = Some(map.clone());
     Ok(Some(map))
 }
@@ -259,14 +288,19 @@ fn format_helper(
     if sys::failure(mfo.err.borrow().code) {
         return Ok(None);
     }
-    let types = types(host, mfo, f)?;
-    set_timezone(host, mfo, f)?;
+    if types(host, mfo, f)?.is_none() {
+        return Ok(None);
+    }
     let mut fargs: Vec<Arg> = Vec::new();
     let failed = |mfo: &MsgObj| sys::failure(mfo.err.borrow().code);
     for (k, elem) in args.iter() {
         if failed(mfo) {
             break;
         }
+        // Converting an argument can run code that changes the formatter.
+        let Some(types) = types(host, mfo, f)? else {
+            break;
+        };
         let elem = deref(elem);
         let (key, stored) = match k {
             ArrayKey::Int(n) => {
@@ -281,16 +315,12 @@ fn format_helper(
                     continue;
                 }
                 let key: Vec<UChar> = n.to_string().encode_utf16().collect();
-                let st = types
-                    .as_ref()
-                    .and_then(|t| t.get(&Key::Num(n as u64)).copied());
+                let st = types.get(&Key::Num(n as u64)).copied();
                 (key, st)
             }
             ArrayKey::Str(s) => match super::utf8_to_utf16(s.as_bytes()) {
                 Ok(u) => {
-                    let st = types
-                        .as_ref()
-                        .and_then(|t| t.get(&Key::Name(u.clone())).copied());
+                    let st = types.get(&Key::Name(u.clone())).copied();
                     (u, st)
                 }
                 Err(st) => {
@@ -330,7 +360,9 @@ fn format_helper(
                         continue;
                     }
                 }
-                cpp::K_DOUBLE => a.d = rhp_values::conv::to_float(&elem),
+                cpp::K_DOUBLE => {
+                    a.d = crate::ext::standard::formatted_print::zval_get_double(host, &elem)?
+                }
                 cpp::K_LONG => {
                     let mut v = 0i32;
                     match &elem {
@@ -436,6 +468,14 @@ fn format_helper(
         fargs.push(a);
     }
     if failed(mfo) {
+        return Ok(None);
+    }
+    set_timezone(host, mfo, f)?;
+    if failed(mfo) {
+        return Ok(None);
+    }
+    if mfo.fmt().is_null() {
+        not_initialized(host, mfo, f)?;
         return Ok(None);
     }
     let raw: Vec<cpp::MsgArg> = fargs
@@ -700,11 +740,22 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             };
             let mut pe = sys::UParseError::default();
             let mut status = sys::U_ZERO_ERROR;
+            // The pattern goes to a copy, so that a failure keeps the old one.
             // SAFETY: a live formatter, the pattern's units.
-            unsafe {
-                sys::umsg_applyPattern(mfo.fmt(), u.as_ptr(), u.len() as i32, &mut pe, &mut status)
-            };
+            let new = unsafe { sys::umsg_clone(mfo.fmt(), &mut status) };
+            if new.is_null() {
+                status = sys::U_MEMORY_ALLOCATION_ERROR;
+            } else {
+                // SAFETY: the copy just made.
+                unsafe {
+                    sys::umsg_applyPattern(new, u.as_ptr(), u.len() as i32, &mut pe, &mut status)
+                };
+            }
             if sys::failure(status) {
+                if !new.is_null() {
+                    // SAFETY: the copy, not kept.
+                    unsafe { sys::umsg_close(new) };
+                }
                 mfo.err.borrow_mut().code = status;
                 let msg = format!(
                     "Error setting symbol value at line {}, offset {}",
@@ -713,8 +764,8 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
                 error::errors_set_custom_msg(host, &mfo.err, &f, &msg)?;
                 return Ok(Value::Bool(false));
             }
+            mfo.replace(new);
             *mfo.orig_format.borrow_mut() = Some(value);
-            *mfo.arg_types.borrow_mut() = None;
             Ok(Value::Bool(true))
         }
         other => unreachable!("MessageFormatter::{other}"),

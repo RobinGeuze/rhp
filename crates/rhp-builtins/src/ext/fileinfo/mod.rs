@@ -77,15 +77,6 @@ struct Call {
     method: bool,
 }
 
-impl Call {
-    /// The name of argument `n` (1-based) of this call, as php's
-    /// `get_active_function_arg_name` gives it.
-    fn arg_name(&self, n: usize, names: &[&'static str]) -> &'static str {
-        let i = if self.method { n } else { n.wrapping_sub(1) };
-        names.get(i).copied().unwrap_or("")
-    }
-}
-
 /// `Z_PARAM_OBJECT_OF_CLASS(zv, finfo_class_entry)` at `i`.
 fn finfo_arg(host: &dyn Host, args: &[Value], i: usize, f: &str) -> Result<Rc<Finfo>, Thrown> {
     let v = args.get(i).map(deref).unwrap_or(Value::Null);
@@ -340,11 +331,10 @@ fn file(
         return Err(invalid());
     }
     if path.is_empty() {
-        let names = ["finfo", "filename", "flags", "context"];
         return Err(zpp::value_error(
             f,
-            2,
-            call.arg_name(2, &names),
+            off + 1,
+            "filename",
             "must not be empty",
         ));
     }

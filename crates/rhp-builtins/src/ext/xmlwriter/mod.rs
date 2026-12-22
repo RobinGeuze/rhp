@@ -181,12 +181,14 @@ fn valid_file_path(source: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// XMLW_NAME_CHK: xmlValidateName, else php's ValueError naming argument
-/// `arg_no` the way zend_argument_value_error does.
+/// `arg_no` the way zend_argument_value_error does. The method aliases do
+/// not take the writer, so their argument numbers are one less.
 fn name_chk(call: &Call, arg_no: usize, subject: &str, name: &[u8]) -> Result<(), Thrown> {
     let c = cbytes(name);
     if unsafe { sys::xmlValidateName(c.as_ptr(), 0) } == 0 {
         return Ok(());
     }
+    let arg_no = arg_no - usize::from(call.method);
     let shown = String::from_utf8_lossy(&c[..c.len() - 1]).into_owned();
     Err(Thrown::error(
         "ValueError",
@@ -202,6 +204,8 @@ fn name_chk(call: &Call, arg_no: usize, subject: &str, name: &[u8]) -> Result<()
 /// function that shares its C implementation.
 struct Call {
     fname: String,
+    /// `hasThis()`
+    method: bool,
     /// The parameter names as zend_argument_error counts them: the method's,
     /// or the function's (with `$writer` first).
     params: Vec<&'static str>,
@@ -834,6 +838,7 @@ fn fn_method(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     let call = Call {
         fname: format!("XMLWriter::{m}"),
+        method: true,
         params: params.to_vec(),
     };
     run(host, &call, m, &this, a)
@@ -855,6 +860,7 @@ fn fn_procedural(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     names.extend_from_slice(params);
     let call = Call {
         fname: f.to_string(),
+        method: false,
         params: names,
     };
     match m {

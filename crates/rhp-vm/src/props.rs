@@ -1213,9 +1213,14 @@ impl Vm {
         let cname = String::from_utf8_lossy(crate::errors::c_name(e.name.as_bytes())).into_owned();
         let p = String::from_utf8_lossy(pname.as_bytes()).into_owned();
         // Engine-internal (prelude) code manages its own objects, except
-        // that a stand-in `__set` writes on behalf of the user's code.
+        // that a stand-in `__set` writes on behalf of the user's code, and
+        // PDO's methods fill the user's fetch objects.
         let f = &self.stack[top];
+        let pdo = f
+            .defining_class
+            .is_some_and(|c| matches!(self.class(c).name.as_bytes(), b"PDOStatement" | b"PDO"));
         let prelude = f.proto.is_internal()
+            && !pdo
             && !(f.proto.name.as_bytes().eq_ignore_ascii_case(b"__set")
                 && f.defining_class
                     .is_some_and(|c| is_handler_accessor(self.class(c).name.as_bytes(), b"__set")));

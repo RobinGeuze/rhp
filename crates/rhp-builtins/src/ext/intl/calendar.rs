@@ -782,6 +782,11 @@ fn dispatch(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
             Ok(Value::Float(t))
         }
         "setTime" => {
+            if !call.double(0, 0.0).is_finite() {
+                let status = sys::U_ILLEGAL_ARGUMENT_ERROR;
+                check(host, status, "Timestamp must be finite")?;
+                return Ok(Value::Bool(false));
+            }
             let mut status = sys::U_ZERO_ERROR;
             unsafe { cpp::rhp_cal_set_time(c, call.double(0, 0.0), &mut status) };
             if check(host, status, "Call to underlying method failed")? {

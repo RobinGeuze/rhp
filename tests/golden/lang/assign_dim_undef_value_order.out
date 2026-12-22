@@ -1,55 +1,42 @@
 -- a
-
-Deprecated: Automatic conversion of false to array is deprecated in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 4
-
-Warning: Undefined variable $u in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 4
+Automatic conversion of false to array is deprecated
+Undefined variable $u
 array(1) {
   [1]=>
   NULL
 }
 -- b
-
-Deprecated: Implicit conversion from float 1.5 to int loses precision in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 5
-
-Warning: Undefined variable $u in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 5
+Implicit conversion from float 1.5 to int loses precision
+Undefined variable $u
 array(1) {
   [1]=>
   NULL
 }
 -- c
-
-Deprecated: Using null as an array offset is deprecated, use an empty string instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 6
-
-Warning: Undefined variable $u in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 6
+Using null as an array offset is deprecated, use an empty string instead
+Undefined variable $u
 array(1) {
   [""]=>
   NULL
 }
 -- d
-
-Warning: Undefined variable $k in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 7
-
-Deprecated: Using null as an array offset is deprecated, use an empty string instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 7
-
-Warning: Undefined variable $u in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 7
+Undefined variable $k
+Using null as an array offset is deprecated, use an empty string instead
+Undefined variable $u
 array(1) {
   [""]=>
   NULL
 }
 -- e
-
-Warning: Undefined variable $u in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 8
+Undefined variable $u
 array(1) {
   [0]=>
   NULL
 }
 -- f
-
-Warning: Undefined variable $k in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 9
-
-Deprecated: Using null as an array offset is deprecated, use an empty string instead in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 9
-
-Warning: Undefined variable $u in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 9
+Undefined variable $k
+Using null as an array offset is deprecated, use an empty string instead
+Undefined variable $u
 array(1) {
   [0]=>
   array(2) {
@@ -63,7 +50,6 @@ array(1) {
 Cannot use a scalar value as an array
 int(1)
 -- h
-
-Warning: Undefined variable $u in /Users/robing/gits/rhp/.claude/worktrees/rest/b-core/tests/golden/lang/assign_dim_undef_value_order.php on line 11
+Undefined variable $u
 Cannot assign an empty string to a string offset
 string(3) "abc"

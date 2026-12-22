@@ -1,5 +1,6 @@
 <?php
 // Members of an unserialized SPL object are named by strings.
+set_error_handler(function ($n, $m) { echo $m, "\n"; return true; });
 class S extends SplObjectStorage {}
 $o = new S;
 $o->__unserialize([[], [7 => 'seven', 'x' => 1]]);

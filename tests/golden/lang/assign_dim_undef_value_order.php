@@ -1,6 +1,7 @@
 <?php
 // The undefined value of `$a[k] = $u` is reported after the container's
 // own diagnostics.
+set_error_handler(function ($n, $m) { echo $m, "\n"; return true; });
 function a() { $a = false; $a[1] = $u; var_dump($a); }
 function b() { $a = []; $a[1.5] = $u; var_dump($a); }
 function c() { $a = []; $a[null] = $u; var_dump($a); }

@@ -1682,11 +1682,14 @@ impl Host for Vm {
             StreamState::Stdin => builtins::main::streams::sys_fstat(0),
             StreamState::Stdout => builtins::main::streams::sys_fstat(1),
             StreamState::Stderr => builtins::main::streams::sys_fstat(2),
-            StreamState::Mem { buf, .. } => Some(builtins::StatInfo {
+            StreamState::Mem { buf, mode, .. } => Some(builtins::StatInfo {
                 // php's memory-stream stat.
                 is_regular: true,
                 size: buf.len() as u64,
-                mode: 0o100666,
+                mode: match mode {
+                    MemMode::ReadOnly => 0o100444,
+                    _ => 0o100666,
+                },
                 nlink: 1,
                 rdev: -1,
                 dev: 0xc,
@@ -1789,7 +1792,8 @@ impl Host for Vm {
                             MemMode::ReadWrite => b"w+b".to_vec(),
                         },
                         uri,
-                        unread_bytes: f.unread() as i64,
+                        // (unbuffered itself: the file under it reads ahead)
+                        unread_bytes: 0,
                         seekable: true,
                         eof: f.eof(),
                         blocked: true,

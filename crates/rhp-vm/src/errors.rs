@@ -1004,6 +1004,44 @@ impl Vm {
         self.display_error_trace(ty, label, message, file, line, b"");
     }
 
+    /// php_log_err_with_severity: the line `m` (with its newline) goes to
+    /// `error_log`, or to the SAPI's log without one. Outside a request
+    /// (`sapi.startup_log`) a file's timestamp is UTC, not `date.timezone`.
+    pub(crate) fn log_error(&mut self, ty: i64, m: &[u8]) {
+        let target = match self.sapi.startup_log {
+            Some(false) => Vec::new(),
+            _ => self.ini_get(b"error_log").unwrap_or_default(),
+        };
+        if target == b"syslog" {
+            let line = m.strip_suffix(b"\n").unwrap_or(m);
+            builtins::php_syslog(builtins::syslog_error_priority(ty), line);
+        } else if target.is_empty() {
+            // error_log unset: the SAPI's log_message (the CLI's writes
+            // to stderr).
+            let line = m.strip_suffix(b"\n").unwrap_or(m).to_vec();
+            builtins::Host::log_message(self, &line);
+        } else {
+            // php_log_err: append "[d-M-Y H:i:s e] message" to the file.
+            let date = if self.sapi.startup_log.is_some() {
+                "gmdate"
+            } else {
+                "date"
+            };
+            let stamp = self
+                .invoke_builtin(date, vec![Value::str("d-M-Y H:i:s e")], false)
+                .map(|v| conv::to_string_bytes(&v))
+                .unwrap_or_default();
+            let mut line = b"[".to_vec();
+            line.extend_from_slice(&stamp);
+            line.extend_from_slice(b"] ");
+            line.extend_from_slice(m);
+            let mode = builtins::main::ini::error_log_mode();
+            if builtins::zend::virtual_cwd::append_file(&target, &line, mode).is_err() {
+                self.write_stderr(m);
+            }
+        }
+    }
+
     /// [`Vm::display_error`] with php 8.5's `fatal_error_backtraces` block
     /// (`Stack trace:\n#0 …`) after the location.
     pub(crate) fn display_error_trace(
@@ -1056,30 +1094,7 @@ impl Vm {
             let mut m = format!("PHP {label}:  ").into_bytes();
             m.extend_from_slice(message);
             m.extend_from_slice(&tail);
-            let target = ini(self, b"error_log");
-            if target == b"syslog" {
-                let line = m.strip_suffix(b"\n").unwrap_or(&m);
-                builtins::php_syslog(builtins::syslog_error_priority(ty), line);
-            } else if target.is_empty() {
-                // error_log unset: the SAPI's log_message (the CLI's writes
-                // to stderr).
-                let line = m.strip_suffix(b"\n").unwrap_or(&m).to_vec();
-                builtins::Host::log_message(self, &line);
-            } else {
-                // php_log_err: append "[d-M-Y H:i:s e] message" to the file.
-                let stamp = self
-                    .invoke_builtin("date", vec![Value::str("d-M-Y H:i:s e")], false)
-                    .map(|v| conv::to_string_bytes(&v))
-                    .unwrap_or_default();
-                let mut line = b"[".to_vec();
-                line.extend_from_slice(&stamp);
-                line.extend_from_slice(b"] ");
-                line.extend_from_slice(&m);
-                let mode = builtins::main::ini::error_log_mode();
-                if builtins::zend::virtual_cwd::append_file(&target, &line, mode).is_err() {
-                    self.write_stderr(&m);
-                }
-            }
+            self.log_error(ty, &m);
         }
         let html = ini_bool(&ini(self, b"html_errors"));
         if html && !matches!(mode, DisplayErrors::Off) {
@@ -1435,10 +1450,18 @@ impl Vm {
             // caller handles the exception, so its locals are destructed
             // ahead of the caller's catch / finally.
             drop(popped);
-            let mut r = self.collect_released();
             // A collection the frame's release made due runs there too
-            // (php collects inside the release that fills the buffer).
-            if r.is_ok() && self.mem.gc_is_due() {
+            // (php collects inside the release that fills the buffer), not
+            // in the destructor of a variable freed before it.
+            let due = self.mem.gc_is_due();
+            if due {
+                self.mem.gc_due(false);
+            }
+            let mut r = self.collect_released();
+            if due {
+                self.mem.gc_due(true);
+            }
+            if r.is_ok() && due {
                 r = self.gc_auto();
             }
             if let Err(e) = r {

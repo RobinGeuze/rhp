@@ -356,8 +356,8 @@ fn memory_hard_limit_percent_check(v: &[u8]) -> (Vec<String>, bool) {
 }
 
 /// The diagnostics raised while applying the startup (`-d`) ini values,
-/// once: (level, message).
-pub fn take_startup_diagnostics() -> Vec<(i64, String)> {
+/// once: (level, message, whether `error_log` was registered by then).
+pub fn take_startup_diagnostics() -> Vec<(i64, String, bool)> {
     let mut diags = STARTUP_DIAGS.with(|d| std::mem::take(&mut d.borrow_mut().startup));
     // mbstring's MINIT, once its directives are in.
     #[cfg(feature = "mbstring-libmbfl")]
@@ -393,8 +393,20 @@ pub fn take_startup_diagnostics() -> Vec<(i64, String)> {
         }
     }
     diags.sort_by_key(|d| d.0);
-    diags.into_iter().map(|d| (d.2, d.3)).collect()
+    diags
+        .into_iter()
+        .map(|d| (d.2, d.3, !BEFORE_ERROR_LOG.contains(&d.1.as_str())))
+        .collect()
 }
+
+/// main.c's directives with a handler that may complain and that are
+/// registered ahead of `error_log`: their diagnostics go to the SAPI's log.
+const BEFORE_ERROR_LOG: &[&str] = &[
+    "report_memleaks",
+    "max_input_time",
+    "output_buffering",
+    "serialize_precision",
+];
 
 /// php_module_startup's directives that are deprecated or gone.
 const REMOVED_DIRECTIVES: &[(i64, &str, &[&str])] = &[

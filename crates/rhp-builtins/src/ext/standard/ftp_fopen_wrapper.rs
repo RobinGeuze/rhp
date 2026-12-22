@@ -151,7 +151,7 @@ fn get_result(s: &mut FdStream, line: &mut Vec<u8>) -> i64 {
 }
 
 /// `strtol(s, NULL, 10)`, saturated to the int range used here.
-fn strtol(s: &[u8]) -> i64 {
+pub fn strtol(s: &[u8]) -> i64 {
     let mut i = s
         .iter()
         .take_while(|&&b| matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))

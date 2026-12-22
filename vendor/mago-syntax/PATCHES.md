@@ -17,6 +17,9 @@ source. Drop a change once upstream mago lexes the case like php.
   mago_syntax_core's `parse_literal_string_in`: `\X` is a hex escape, and
   `\"` / `` \` `` decode only inside their own quotes (a heredoc keeps both).
   Symfony Yaml's heredoc fixtures, WordPress kses' `\X1C` data.
+- `src/parser/internal/class_like/property.rs`, `parse_property_hook`: the
+  modifiers come before `&` (`final &get {}`), as in php's grammar.
+  Zend/tests/property_hooks/ast_printing_by_ref.phpt.
 - Memory (rhp parses a 1.1 MB file into 37 MB of arena instead of 177 MB):
   - `src/cst/cst/expression.rs`, `src/cst/cst/statement.rs`: every
     `Expression` and `Statement` variant holds `&'arena Node` (the spans of

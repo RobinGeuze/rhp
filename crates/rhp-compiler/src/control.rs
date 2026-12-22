@@ -471,7 +471,21 @@ impl ProtoBuilder<'_> {
             return Ok(());
         }
 
+        let from = self.next_temp;
+        let saved_hw = std::mem::replace(&mut self.high_water, from);
         let src = self.compile_expr(fe.expression)?;
+        // What the expression's other temporaries hold (a nested literal's
+        // elements) does not outlive it.
+        let to = self.high_water;
+        self.high_water = saved_hw.max(to);
+        for (from, to) in [
+            (from, to.min(src.max(from))),
+            (from.max(src.saturating_add(1)), to),
+        ] {
+            if from < to {
+                self.emit(Instr::ClearTemps { from, to });
+            }
+        }
         // FE_RESET_R moves a temporary into the loop variable: the loop
         // holds the only copy, freed by FE_FREE.
         let arr_reg = if src >= self.num_cvs {
@@ -509,6 +523,8 @@ impl ProtoBuilder<'_> {
         let fetch_pos = self.code.len();
         self.emit(Instr::Nop); // FeFetch (needs end)
 
+        let prologue = self.next_temp;
+        let saved_hw = std::mem::replace(&mut self.high_water, prologue);
         // Destructure the fetched element into the pattern, if any.
         if let Some(pattern) = val_pattern {
             match pattern {
@@ -527,6 +543,17 @@ impl ProtoBuilder<'_> {
         if let Some(k) = key_target {
             self.store_to_target(k, fetch_key)?;
         }
+        if val_pattern.is_some() {
+            // The fetched element and what the pattern read are freed once
+            // stored.
+            let to = self.high_water;
+            for (from, to) in [(val_cv, val_cv + 1), (prologue, to)] {
+                if from < to {
+                    self.emit(Instr::ClearTemps { from, to });
+                }
+            }
+        }
+        self.high_water = self.high_water.max(saved_hw);
 
         let free = Instr::FeFree {
             arr: arr_reg,

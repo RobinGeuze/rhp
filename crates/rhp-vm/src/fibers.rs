@@ -792,11 +792,21 @@ pub(crate) fn fiber_gc_values(h: &ObjectHandle, out: &mut Vec<Value>) -> bool {
     let Ok(d) = cell.try_borrow() else {
         return true;
     };
-    out.push(d.callable.clone());
+    match &d.callable {
+        // fiber_bind_callable's holder is no php object: what it holds is
+        // the fiber's (fci.function_name and fci.object).
+        Value::Closure(c) if c.id == 0 => {
+            out.extend(c.wrapped.as_deref().cloned());
+            out.extend(c.bound_this.clone().map(Value::Object));
+        }
+        c => out.push(c.clone()),
+    }
     out.push(d.result.clone());
     out.extend(d.args.iter().cloned());
     if d.executing {
-        out.push(d.callable.clone());
+        if !matches!(&d.callable, Value::Closure(c) if c.id == 0) {
+            out.push(d.callable.clone());
+        }
         out.extend(d.args.iter().cloned());
     }
     out.extend(d.named.iter().map(|(_, v)| v.clone()));

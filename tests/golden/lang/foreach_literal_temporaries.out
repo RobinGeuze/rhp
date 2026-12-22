@@ -1,0 +1,6 @@
+body
+destruct a
+after 1
+k
+destruct b
+after 2

@@ -1051,6 +1051,7 @@ fn clone_ns_obj(host: &mut dyn Host, src: &ObjectHandle, dst: &ObjectHandle) -> 
 
 static NODE_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     unset_property: Some(unset_property),
     clone_obj: CloneObj::Custom(clone_node_obj),
     ..ObjectHandlers::STD
@@ -1058,6 +1059,7 @@ static NODE_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static NS_NODE_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     unset_property: Some(unset_property),
     clone_obj: CloneObj::Custom(clone_ns_obj),
     ..ObjectHandlers::STD
@@ -1065,6 +1067,7 @@ static NS_NODE_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static MAP_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     unset_property: Some(unset_property),
     clone_obj: CloneObj::None,
     ..ObjectHandlers::STD
@@ -1072,6 +1075,7 @@ static MAP_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static LIST_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     unset_property: Some(unset_property),
     get_iterator: Some(lists::get_iterator),
     clone_obj: CloneObj::None,
@@ -1080,6 +1084,7 @@ static LIST_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static PLAIN_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     unset_property: Some(unset_property),
     ..ObjectHandlers::STD
 };
@@ -1103,6 +1108,7 @@ fn unset_property(host: &mut dyn Host, h: &ObjectHandle, name: &[u8]) -> Result<
 
 static MODERN_NODE_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     clone_obj: CloneObj::Custom(clone_node_obj),
     unset_property: Some(unset_property),
     ..ObjectHandlers::STD
@@ -1110,6 +1116,7 @@ static MODERN_NODE_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static MODERN_PLAIN_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     clone_obj: CloneObj::None,
     unset_property: Some(unset_property),
     ..ObjectHandlers::STD
@@ -1117,6 +1124,7 @@ static MODERN_PLAIN_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static MODERN_LIST_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     get_iterator: Some(lists::get_iterator),
     clone_obj: CloneObj::None,
     unset_property: Some(unset_property),
@@ -1126,6 +1134,7 @@ static MODERN_LIST_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static MODERN_MAP_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     get_iterator: Some(lists::get_iterator),
     clone_obj: CloneObj::None,
     unset_property: Some(unset_property),
@@ -1135,6 +1144,7 @@ static MODERN_MAP_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static TOKEN_LIST_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
+    hooks_replace_properties: true,
     get_iterator: Some(collections::tl_get_iterator),
     clone_obj: CloneObj::None,
     unset_property: Some(unset_property),

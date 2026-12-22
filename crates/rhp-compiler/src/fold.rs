@@ -1,7 +1,8 @@
 //! Compile-time constants: folding constant expressions and php's operand kinds.
 
 use crate::parse::cst::{
-    ArrayElement, Construct, Expression, Literal, MagicConstant, UnaryPrefixOperator, Variable,
+    Access, ArrayElement, ClassLikeConstantSelector as Sel, Construct, Expression, Literal,
+    MagicConstant, UnaryPrefixOperator, Variable,
 };
 use rhp_values::{ArrayKey, PhpArray, Thrown, Value};
 
@@ -118,6 +119,10 @@ pub(crate) fn fold_const_with(
                 _ => return Err(non_const_err()),
             }
         }
+        Expression::Access(a) => match class_name_const(cx, a) {
+            Some(v) => v,
+            None => return Err(non_const_err()),
+        },
         _ => return Err(non_const_err()),
     };
     Ok(v)
@@ -160,22 +165,45 @@ fn fold_const_array<'a>(
     Ok(Value::Array(a))
 }
 
+/// `Name::class` of a named class: a string at compile time
+/// (zend_try_compile_const_expr_resolve_class_name).
+fn class_name_const(cx: &FileCtx, a: &Access) -> Option<Value> {
+    let Access::ClassConstant(c) = a else {
+        return None;
+    };
+    if !matches!(&c.constant, Sel::Identifier(id) if id.value.eq_ignore_ascii_case(b"class")) {
+        return None;
+    }
+    let Expression::Identifier(id) = crate::util::unparen(c.class) else {
+        return None;
+    };
+    let raw = crate::names::identifier_raw(id);
+    let special = [&b"self"[..], b"parent", b"static"]
+        .iter()
+        .any(|n| raw.eq_ignore_ascii_case(n));
+    (!special).then(|| Value::str(cx.resolve_class_name(id)))
+}
+
 /// An array literal built only from int/string-keyed scalar literals,
-/// `true`/`false`/`null` and nested such arrays, as its value (`None` when
+/// `true`/`false`/`null`, `Name::class` and nested such arrays, as its value (`None` when
 /// building it could raise a diagnostic or needs runtime evaluation).
-pub(crate) fn literal_array<'a>(els: impl Iterator<Item = &'a ArrayElement<'a>>) -> Option<Value> {
-    fn scalar(e: &Expression) -> Option<Value> {
+pub(crate) fn literal_array<'a>(
+    cx: &FileCtx,
+    els: impl Iterator<Item = &'a ArrayElement<'a>>,
+) -> Option<Value> {
+    fn scalar(cx: &FileCtx, e: &Expression) -> Option<Value> {
         match e {
             Expression::Literal(l) => Some(literal_value(l)),
-            Expression::Array(arr) => literal_array(arr.elements.iter()),
-            Expression::LegacyArray(arr) => literal_array(arr.elements.iter()),
+            Expression::Array(arr) => literal_array(cx, arr.elements.iter()),
+            Expression::LegacyArray(arr) => literal_array(cx, arr.elements.iter()),
+            Expression::Access(a) => class_name_const(cx, a),
             Expression::ConstantAccess(ca) => match identifier_name(&ca.name) {
                 b"true" | b"TRUE" | b"True" => Some(Value::Bool(true)),
                 b"false" | b"FALSE" | b"False" => Some(Value::Bool(false)),
                 b"null" | b"NULL" | b"Null" => Some(Value::Null),
                 _ => None,
             },
-            Expression::UnaryPrefix(u) => match (&u.operator, scalar(u.operand)?) {
+            Expression::UnaryPrefix(u) => match (&u.operator, scalar(cx, u.operand)?) {
                 (UnaryPrefixOperator::Negation(_), Value::Int(n)) => {
                     n.checked_neg().map(Value::Int)
                 }
@@ -191,7 +219,7 @@ pub(crate) fn literal_array<'a>(els: impl Iterator<Item = &'a ArrayElement<'a>>)
             ArrayElement::KeyValue(kv) => {
                 // Only int / string keys: float, bool and null keys convert
                 // with diagnostics or php-specific rules at run time.
-                let key = match scalar(kv.key)? {
+                let key = match scalar(cx, kv.key)? {
                     Value::Int(n) => ArrayKey::Int(n),
                     k @ Value::Str(_) => ArrayKey::from_value(&k)?,
                     _ => return None,
@@ -200,9 +228,9 @@ pub(crate) fn literal_array<'a>(els: impl Iterator<Item = &'a ArrayElement<'a>>)
                 if matches!(key, ArrayKey::Int(i64::MAX)) {
                     return None;
                 }
-                a.insert(key, scalar(kv.value)?);
+                a.insert(key, scalar(cx, kv.value)?);
             }
-            ArrayElement::Value(v) => a.push(scalar(v.value)?),
+            ArrayElement::Value(v) => a.push(scalar(cx, v.value)?),
             _ => return None,
         }
     }

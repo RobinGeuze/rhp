@@ -218,6 +218,7 @@ static TIMEZONE_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static INTERVAL_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(date_object_get_properties_interval),
+    hooks_replace_properties: true,
     clone_obj: CloneObj::Custom(date_object_clone_interval),
     compare: Some(date_interval_compare_objects),
     ..ObjectHandlers::STD
@@ -563,7 +564,11 @@ fn date_object_get_properties_for(
     h: &ObjectHandle,
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
-    if purpose == PropPurpose::GetObjectVars || debug_info_wins(host, h, purpose) {
+    if purpose == PropPurpose::GetObjectVars {
+        // zend_std_get_properties_for
+        return host.hooked_properties_for(h, purpose);
+    }
+    if debug_info_wins(host, h, purpose) {
         return Ok(None);
     }
     let mut props = std_props(host, h);
@@ -578,7 +583,11 @@ fn date_object_get_properties_for_timezone(
     h: &ObjectHandle,
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
-    if purpose == PropPurpose::GetObjectVars || debug_info_wins(host, h, purpose) {
+    if purpose == PropPurpose::GetObjectVars {
+        // zend_std_get_properties_for
+        return host.hooked_properties_for(h, purpose);
+    }
+    if debug_info_wins(host, h, purpose) {
         return Ok(None);
     }
     let mut props = std_props(host, h);

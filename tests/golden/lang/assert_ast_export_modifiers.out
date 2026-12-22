@@ -1,0 +1,53 @@
+assert(false && new readonly class(1) extends P implements I, \N\J {
+    public function __construct(public readonly int $a, private(set) string $b = 'x', protected final ?int $c = null) {
+    }
+
+})
+
+assert(false && new class {
+    public final const A = 1;
+    protected final const int B = 2;
+    public final $p = 1;
+    public private(set) int $q = 3;
+    public static ?int $s;
+    public $r {
+        &get => $this->r;
+    }
+    public $v {
+        final &get {
+            return $this->v;
+        }
+        set => $x;
+    }
+})
+
+assert(false && function () {
+    interface A1 extends B1, \C1 {
+        public const X = 1;
+    }
+
+    interface A2 {
+    }
+
+    abstract class D1 extends E1 implements A1 {
+        public abstract int $h {
+            get;
+            set;
+        }
+        public abstract function f();
+
+    }
+
+})
+
+assert(false && C::ab && C::{$x} && C::D && $o::k)
+
+assert(false && function () {
+    try {
+    } catch (\A|namespace\B|C $e) {
+    }
+    new class {
+        use \T, namespace\U;
+    };
+})
+

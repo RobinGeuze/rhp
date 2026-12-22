@@ -59,7 +59,7 @@ assert(false && function () {
         throw new E();
     }
 
-    interface I implements J, K {
+    interface I extends J, K {
         public const C = 1;
         public function m();
 

@@ -2657,7 +2657,7 @@ impl Parser<'_, '_> {
             return Ok(false);
         }
         let shown = |b: &[u8]| String::from_utf8_lossy(c_str(b.to_vec()).as_slice()).into_owned();
-        let Some(cid) = self.host.resolve_class_autoload(class)? else {
+        let Some(cid) = locked(|| self.host.resolve_class_autoload(class))? else {
             self.warn(&format!("Class '{}' not found", shown(class)))?;
             return Ok(false);
         };
@@ -2682,6 +2682,8 @@ impl Parser<'_, '_> {
                         .get(&PhpStr::from("name"))
                         .is_some_and(|n| conv::to_string_bytes(n) == case) =>
             {
+                // zval_update_constant_ex: a backed case's value may autoload.
+                locked(|| self.host.enum_case_eval(cid, case))?;
                 *rval.borrow_mut() = Value::Object(h);
                 Ok(true)
             }

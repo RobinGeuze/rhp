@@ -1,0 +1,62 @@
+-- a
+Automatic conversion of false to array is deprecated
+Undefined variable $u
+array(1) {
+  [1]=>
+  NULL
+}
+-- b
+Implicit conversion from float 1.5 to int loses precision
+Undefined variable $u
+array(1) {
+  [1]=>
+  NULL
+}
+-- c
+Using null as an array offset is deprecated, use an empty string instead
+Undefined variable $u
+array(1) {
+  [""]=>
+  NULL
+}
+-- d
+Undefined variable $k
+Using null as an array offset is deprecated, use an empty string instead
+Undefined variable $u
+array(1) {
+  [""]=>
+  NULL
+}
+-- e
+Undefined variable $u
+array(1) {
+  [0]=>
+  NULL
+}
+-- f
+Undefined variable $k
+Using null as an array offset is deprecated, use an empty string instead
+Undefined variable $u
+array(1) {
+  [0]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [""]=>
+    NULL
+  }
+}
+-- g
+Cannot use a scalar value as an array
+int(1)
+-- h
+Undefined variable $u
+Cannot assign an empty string to a string offset
+string(3) "abc"
+-- typed reference
+Undefined variable $u
+Cannot assign null to reference held by property T::$x of type string
+Undefined variable $u
+Cannot assign null to reference held by property T::$x of type string
+Undefined variable $u
+Cannot assign null to reference held by property T::$x of type string

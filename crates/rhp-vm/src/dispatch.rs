@@ -16,8 +16,8 @@ use crate::calls::{dyn_method_name, param_is_ref, undefined_function, Args, Call
 use crate::errors::{FinallyCont, UnwindResult};
 use crate::lvalue::StaticOp;
 use crate::lvalue::{
-    aa_key, foreach_next_ref, foreach_promote, CursorRoot, CursorStep, DimFetch, DimMode,
-    MagicSplit,
+    aa_key, foreach_next_ref, foreach_promote, CursorRoot, CursorStep, DimFetch, DimMode, HeldSrc,
+    MagicSplit, UndefSrc,
 };
 use crate::{classes, deref, StaticKey, UnitBase, Vm};
 
@@ -1143,7 +1143,7 @@ impl Vm {
                     }
                 }
                 Instr::ArrSpread { arr, src } => {
-                    let entries = self.unpack_entries(top, src, false)?;
+                    let entries = self.unpack_entries(top, src, false, &mut |_, _| Ok(()))?;
                     if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                         for (k, iv) in entries {
                             match k {
@@ -1164,7 +1164,7 @@ impl Vm {
                     self.arg_spread_ref_dyn(top, arr, src, callee)?
                 }
                 Instr::ArgSpread { arr, src } => {
-                    let entries = self.unpack_entries(top, src, true)?;
+                    let entries = self.unpack_entries(top, src, true, &mut |_, _| Ok(()))?;
                     let Value::Array(mut a) =
                         std::mem::replace(&mut self.stack[top].regs[arr as usize], Value::Null)
                     else {
@@ -1624,21 +1624,50 @@ impl Vm {
                     if self.cursor_null_key && self.rw_null_keys == 0 {
                         self.w_null_key_diags(top)?;
                     }
-                    let steps = std::mem::take(&mut self.cursor_steps);
-                    let v = if self.stack[top].regs[src as usize].is_undef()
-                        && src < proto.num_cvs
-                        && matches!(self.cursor_magic_split(top, &steps), MagicSplit::Nested(..))
-                    {
-                        self.deferred_undef_src = Some(src);
-                        Value::Null
+                    let mut steps = std::mem::take(&mut self.cursor_steps);
+                    let undef_src =
+                        self.stack[top].regs[src as usize].is_undef() && src < proto.num_cvs;
+                    let undef_at = if undef_src {
+                        self.undef_src_order(top, &steps)
                     } else {
-                        match self.reg_r(top, src) {
+                        UndefSrc::Read
+                    };
+                    let late_undef = matches!(undef_at, UndefSrc::Late);
+                    // The error of a warning php raises between the fetch
+                    // of the element and the write.
+                    let mut held_err = None;
+                    let v = match undef_at {
+                        UndefSrc::Late => Value::Null,
+                        UndefSrc::Fetched => {
+                            self.deferred_undef_src = Some(src);
+                            Value::Null
+                        }
+                        UndefSrc::Held => {
+                            match self.undef_src_held(top, &mut steps, src) {
+                                Ok(HeldSrc::Write(e)) => held_err = e,
+                                Ok(HeldSrc::Gone) => {
+                                    self.cursor_release();
+                                    if let Some((a, b)) = operands {
+                                        self.free_tmp(top, proto.num_cvs, a);
+                                        self.free_tmp(top, proto.num_cvs, b);
+                                    }
+                                    self.reg_set(top, dst, Value::Null);
+                                    continue;
+                                }
+                                Err(e) => {
+                                    self.cursor_release();
+                                    return Err(e);
+                                }
+                            }
+                            Value::Null
+                        }
+                        UndefSrc::Read => match self.reg_r(top, src) {
                             Ok(v) => v,
                             Err(e) => {
                                 self.cursor_steps = steps;
                                 return Err(e);
                             }
-                        }
+                        },
                     };
                     let v = if self.cursor_static.is_some() {
                         match self.cursor_static_check(top, &steps, StaticOp::Assign, v) {
@@ -1676,7 +1705,17 @@ impl Vm {
                         self.free_tmp(top, proto.num_cvs, a);
                         self.free_tmp(top, proto.num_cvs, b);
                     }
+                    if let Some(first) = held_err {
+                        use rhp_builtins::Host;
+                        return Err(match r {
+                            Err(e) => self.chain_thrown(e, first),
+                            Ok(()) => first,
+                        });
+                    }
                     r?;
+                    if late_undef {
+                        self.undef_cv(top, src)?;
+                    }
                 }
                 Instr::AssignLvalRef { src } => {
                     // Raw (non-deref) value: `src` holds a `Ref`, so the cursor
@@ -3083,8 +3122,36 @@ impl Vm {
             Value::Ref(rc) if matches!(*rc.borrow(), Value::Array(_)) => Some(rc.clone()),
             _ => None,
         };
-        let traversable = matches!(self.reg_get(top, src), Value::Object(_));
-        let entries = self.unpack_entries(top, src, true)?;
+        // A traversable's elements warn as they are fetched.
+        let mut at = match &self.stack[top].regs[arr as usize] {
+            Value::Array(a) => a
+                .iter()
+                .filter(|(k, _)| matches!(k, ArrayKey::Int(_)))
+                .count(),
+            _ => 0,
+        };
+        let entries = self.unpack_entries(top, src, true, &mut |vm, k| {
+            let p = match k {
+                ArrayKey::Int(_) => {
+                    at += 1;
+                    at - 1
+                }
+                ArrayKey::Str(s) => match named_pos(s.as_bytes()) {
+                    Some(p) => p,
+                    None if variadic => flags.len().saturating_sub(1),
+                    None => return Ok(()),
+                },
+            };
+            if !by_ref(p) {
+                return Ok(());
+            }
+            let msg = format!(
+                "Cannot pass by-reference argument {} of {}() by unpacking a Traversable, passing by-value instead",
+                p + 1,
+                String::from_utf8_lossy(fname)
+            );
+            vm.diag(builtins::E_WARNING, &msg)
+        })?;
         let Value::Array(mut a) =
             std::mem::replace(&mut self.stack[top].regs[arr as usize], Value::Null)
         else {
@@ -3113,7 +3180,7 @@ impl Vm {
                 }
             };
             let mut v = iv;
-            if let Some(at) = at.filter(|&p| by_ref(p)) {
+            if at.is_some_and(&by_ref) {
                 if let Some(rc) = &source {
                     // separated from other holders of the array
                     if let Value::Array(sa) = &mut *rc.borrow_mut() {
@@ -3132,13 +3199,6 @@ impl Vm {
                             v = Value::Ref(cell);
                         }
                     }
-                } else if traversable {
-                    let msg = format!(
-                        "Cannot pass by-reference argument {} of {}() by unpacking a Traversable, passing by-value instead",
-                        at + 1,
-                        String::from_utf8_lossy(fname)
-                    );
-                    self.diag(builtins::E_WARNING, &msg)?;
                 }
             }
             if let ArrayKey::Int(_) = k {
@@ -3152,11 +3212,15 @@ impl Vm {
         Ok(())
     }
 
+    /// The elements ZEND_SEND_UNPACK (`args`) / ZEND_ADD_ARRAY_UNPACK take
+    /// from `src`. `fetched` sees each key of a traversable before it moves
+    /// on.
     fn unpack_entries(
         &mut self,
         top: usize,
         src: Reg,
         args: bool,
+        fetched: &mut dyn FnMut(&mut Vm, &ArrayKey) -> Result<(), Thrown>,
     ) -> Result<Vec<(ArrayKey, Value)>, Thrown> {
         let v = self.reg_r(top, src)?;
         let h = match v {
@@ -3188,6 +3252,7 @@ impl Vm {
         let id = it.borrow().id;
         let is_gen = self.generators.contains_key(&id);
         let mut out = Vec::new();
+        let mut have_named = false;
         if is_gen {
             self.gen_check_open(id)?;
             self.gen_rewind(id)?;
@@ -3222,6 +3287,19 @@ impl Vm {
                     ))
                 }
             };
+            if args {
+                match key {
+                    ArrayKey::Str(_) => have_named = true,
+                    ArrayKey::Int(_) if have_named => {
+                        return Err(Thrown::error(
+                            "Error",
+                            "Cannot use positional argument after named argument during unpacking",
+                        ))
+                    }
+                    ArrayKey::Int(_) => {}
+                }
+            }
+            fetched(self, &key)?;
             out.push((key, deref(&v)));
             if is_gen {
                 self.advance_gen(id)?;

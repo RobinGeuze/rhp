@@ -1,0 +1,14 @@
+array(2) {
+  ["k"]=>
+  int(5)
+  ["z"]=>
+  int(1)
+}
+{"z":1,"date":"2020-01-01 00:00:00.000000","timezone_type":3,"timezone":"UTC"}
+array(2) {
+  ["k"]=>
+  int(5)
+  ["z"]=>
+  int(1)
+}
+{"z":1,"timezone_type":3,"timezone":"UTC"}

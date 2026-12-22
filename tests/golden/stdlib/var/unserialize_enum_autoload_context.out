@@ -1,0 +1,6 @@
+Pure bool(true)
+bool(true)
+enum(Pure::Foo)
+Value bool(true)
+bool(true)
+enum(Backed::Foo)

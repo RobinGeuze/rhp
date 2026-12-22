@@ -882,7 +882,7 @@ impl ProtoBuilder<'_> {
         }
         // An array of plain literals (CallMap-style data files) is one
         // constant: no per-element temporaries, no runtime building.
-        if let Some(v) = literal_array(els.clone()) {
+        if let Some(v) = literal_array(self.cx, els.clone()) {
             let k = self.intern_const(v);
             let dst = self.alloc_temp();
             self.emit(Instr::LoadConst { dst, k });

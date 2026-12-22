@@ -1,0 +1,72 @@
+Undefined variable $u
+~1
+x
+Undefined variable $u
+~2
+y
+Implicit conversion from float 1.5 to int loses precision
+Implicit conversion from float 2.5 to int loses precision
+Undefined variable $u
+Implicit conversion from float 1.5 to int loses precision
+Undefined variable $u
+Using null as an array offset is deprecated, use an empty string instead
+Undefined variable $u
+array(2) {
+  [1]=>
+  array(2) {
+    [2]=>
+    NULL
+    [3]=>
+    NULL
+  }
+  [""]=>
+  NULL
+}
+Undefined variable $u
+Undefined variable $u
+TypeError: Cannot access offset of type string on string
+string(3) "abc"
+Illegal string offset "1x"
+Undefined variable $u
+Error: Cannot assign an empty string to a string offset
+string(3) "abc"
+String offset cast occurred
+Undefined variable $u
+Error: Cannot assign an empty string to a string offset
+string(3) "abc"
+String offset cast occurred
+Undefined variable $u
+Error: Cannot assign an empty string to a string offset
+string(3) "abc"
+Illegal string offset -9
+string(3) "abc"
+TypeError: Cannot access offset of type array on string
+string(3) "abc"
+TypeError: Cannot access offset of type string on string
+string(0) ""
+Illegal string offset "1x"
+Undefined variable $u
+Error: Cannot assign an empty string to a string offset
+string(0) ""
+String offset cast occurred
+Undefined variable $u
+Error: Cannot assign an empty string to a string offset
+string(0) ""
+String offset cast occurred
+Undefined variable $u
+Error: Cannot assign an empty string to a string offset
+string(0) ""
+Illegal string offset -9
+string(0) ""
+TypeError: Cannot access offset of type array on string
+string(0) ""
+Cannot indirectly modify readonly property class@anonymous::$ro
+-- the handler sees the old element, its exception comes after the write
+Undefined variable $u {"k":1}
+thrown
+{"k":null}
+Undefined variable $u {"k":1}
+thrown
+{"k":1,"0":null}
+Undefined variable $u
+NULL

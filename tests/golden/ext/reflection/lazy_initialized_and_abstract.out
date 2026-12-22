@@ -1,0 +1,18 @@
+init
+bool(true)
+bool(true)
+bool(false)
+init
+bool(true)
+bool(true)
+bool(false)
+a 1 public
+b 2177 public protected(set) readonly
+c 129 public readonly
+d 2 protected
+ReflectionException: Trying to create a closure from abstract method Ab::m()
+dtor
+ReflectionException: Trying to create a closure from abstract method Ab::s()
+Error: Cannot instantiate abstract class Ab
+Error: Cannot instantiate abstract class Ab
+Error: Call to private Ab::__construct() from scope Co

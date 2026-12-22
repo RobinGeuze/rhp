@@ -1167,10 +1167,9 @@ pub fn fopen_tmpfile() -> Option<crate::main::streams::LocalFile> {
     use crate::ext::standard::file::{open_temp, temp_dir};
     let path = open_temp(&temp_dir(), b"php")?;
     let f = crate::main::streams::LocalFile::open(&path, b"r+b");
+    crate::main::open_temporary_file::track(&path);
     if f.is_none() {
-        if let Ok(c) = std::ffi::CString::new(path) {
-            unsafe { libc::unlink(c.as_ptr()) };
-        }
+        crate::main::open_temporary_file::remove(&path);
     }
     f
 }

@@ -324,6 +324,13 @@ pub trait Host {
     /// ([`object_handlers::registered`]) or an ancestor's.
     fn object_handlers(&self, class_id: u32) -> Option<&'static object_handlers::ObjectHandlers>;
 
+    /// php's `ce->num_hooked_props`: the class has hooked properties that
+    /// the script (not an internal class's stub) declares.
+    fn has_user_hooks(&self, class_id: u32) -> bool {
+        let _ = class_id;
+        false
+    }
+
     /// php's zend_hooked_object_build_properties: the table a class with
     /// property hooks shows for `purpose` (`get_object_vars`, `json_encode`,
     /// `var_export`), its hooked properties read through their get hooks;
@@ -382,6 +389,11 @@ pub trait Host {
     /// A class constant's value (`defined`/`constant` with `Class::CONST`, incl.
     /// enum cases), or None if the class or constant does not exist.
     fn class_constant(&self, class: &[u8], name: &[u8]) -> Option<Value>;
+
+    /// Evaluate the constant of case `name` of enum `class_id`, and no
+    /// other (zval_update_constant_ex): a backed case's value may be an
+    /// expression.
+    fn enum_case_eval(&mut self, class_id: u32, name: &[u8]) -> Result<(), Thrown>;
 
     /// zend_get_class_constant_ex for `constant()` / `defined()`: `class`
     /// may be `self`/`parent`/`static` (the caller's), is autoloaded, and

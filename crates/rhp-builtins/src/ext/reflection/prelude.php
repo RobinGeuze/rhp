@@ -438,6 +438,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isConstructor(): bool { return strtolower($this->name) === '__construct'; }
     public function isDestructor(): bool { return strtolower($this->name) === '__destruct'; }
     public function getClosure(?object $object = null): Closure {
+        if ($this->__i['abstract']) { throw new ReflectionException('Trying to create a closure from abstract method ' . $this->class . '::' . $this->name . '()'); }
         if (!$this->__i['static'] && $object === null) {
             throw new ValueError('ReflectionMethod::getClosure(): Argument #1 ($object) cannot be null for non-static methods');
         }
@@ -822,13 +823,26 @@ class ReflectionClass implements Reflector {
     public function getModifiers(): int { return $this->__c['modifiers']; }
     public function isInstance(object $object): bool { return $object instanceof $this->name; }
     public function newInstance(mixed ...$args): object {
+        // object_init_ex refuses the class before its constructor is looked at.
+        if ($this->__c['abstract'] || $this->__c['kind'] !== 'class') { $cls = $this->name; return new $cls(); }
         $ctor = __reflect('fn', [$this->name, '__construct']);
-        if ($ctor === null) {
-            if (count($args) > 0) { throw new ReflectionException('Class ' . $this->name . ' does not have a constructor, so you cannot pass any constructor arguments'); }
+        $prev = null;
+        // zend_std_get_constructor, from the class's own scope.
+        if ($ctor !== null && $ctor['vis'] === 4 && $ctor['class'] !== $this->name) {
+            $prev = new Error('Call to private ' . $ctor['class'] . '::' . $ctor['name'] . '() from scope ' . $this->name);
+        } elseif ($ctor === null || $this->name === 'Closure') {
             // An internal class's get_constructor handler may refuse it
             // (PDORow, CurlHandle): `new` runs that hidden stand-in.
-            if ($this->__c['internal']) { $cls = $this->name; return new $cls(); }
-            return __reflect_new_instance_noctor($this->name);
+            if ($this->__c['internal']) { $cls = $this->name; try { $o = new $cls(); } catch (Error|Exception $prev) {} }
+            else { $o = __reflect_new_instance_noctor($this->name); }
+        }
+        if ($prev !== null || isset($o)) {
+            // ZEND_NUM_ARGS(): named arguments are not counted.
+            $argc = 0;
+            foreach ($args as $k => $_) { if (is_int($k)) { $argc++; } }
+            if ($argc > 0) { throw new ReflectionException('Class ' . $this->name . ' does not have a constructor, so you cannot pass any constructor arguments', 0, $prev); }
+            if ($prev !== null) { throw $prev; }
+            return $o;
         }
         if ($ctor['vis'] !== 1) { throw new ReflectionException('Access to non-public constructor of class ' . $this->name); }
         $cls = $this->name;
@@ -841,13 +855,24 @@ class ReflectionClass implements Reflector {
         return __reflect_new_instance_noctor($this->name);
     }
     public function newInstanceArgs(array $args = []): ?object {
+        // object_init_ex refuses the class before its constructor is looked at.
+        if ($this->__c['abstract'] || $this->__c['kind'] !== 'class') { $cls = $this->name; return new $cls(); }
         $ctor = __reflect('fn', [$this->name, '__construct']);
-        if ($ctor === null) {
-            if (count($args) > 0) { throw new ReflectionException('Class ' . $this->name . ' does not have a constructor, so you cannot pass any constructor arguments'); }
+        $prev = null;
+        // zend_std_get_constructor, from the class's own scope.
+        if ($ctor !== null && $ctor['vis'] === 4 && $ctor['class'] !== $this->name) {
+            $prev = new Error('Call to private ' . $ctor['class'] . '::' . $ctor['name'] . '() from scope ' . $this->name);
+        } elseif ($ctor === null || $this->name === 'Closure') {
             // An internal class's get_constructor handler may refuse it
             // (PDORow, CurlHandle): `new` runs that hidden stand-in.
-            if ($this->__c['internal']) { $cls = $this->name; return new $cls(); }
-            return __reflect_new_instance_noctor($this->name);
+            if ($this->__c['internal']) { $cls = $this->name; try { $o = new $cls(); } catch (Error|Exception $prev) {} }
+            else { $o = __reflect_new_instance_noctor($this->name); }
+        }
+        if ($prev !== null || isset($o)) {
+            $argc = count($args);
+            if ($argc > 0) { throw new ReflectionException('Class ' . $this->name . ' does not have a constructor, so you cannot pass any constructor arguments', 0, $prev); }
+            if ($prev !== null) { throw $prev; }
+            return $o;
         }
         if ($ctor['vis'] !== 1) { throw new ReflectionException('Access to non-public constructor of class ' . $this->name); }
         $cls = $this->name;

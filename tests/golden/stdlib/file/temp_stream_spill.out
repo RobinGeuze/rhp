@@ -1,0 +1,56 @@
+int(3)
+int(4)
+int(1)
+int(2)
+string(6) "cdefgh"
+bool(true)
+string(3) "aXc"
+int(8)
+bool(true)
+string(2) "aX"
+string(4) "TEMP"
+string(3) "w+b"
+string(22) "php://temp/maxmemory:4"
+bool(true)
+int(3)
+int(4)
+int(1)
+int(2)
+string(6) "cdefgh"
+bool(true)
+string(3) "aXc"
+int(8)
+bool(true)
+string(2) "aX"
+string(4) "TEMP"
+string(3) "w+b"
+string(22) "php://temp/maxmemory:0"
+bool(true)
+int(3)
+int(4)
+int(1)
+int(2)
+string(6) "cdefgh"
+bool(true)
+string(3) "aXc"
+int(8)
+bool(true)
+string(2) "aX"
+string(4) "TEMP"
+string(3) "w+b"
+string(10) "php://temp"
+bool(true)
+int(3)
+int(4)
+int(1)
+int(2)
+string(6) "cdefgh"
+bool(true)
+string(3) "aXc"
+int(8)
+bool(true)
+string(2) "aX"
+string(6) "MEMORY"
+string(3) "w+b"
+string(12) "php://memory"
+bool(true)

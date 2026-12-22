@@ -26,11 +26,14 @@ pub(crate) struct SapiState {
     pub(crate) post_too_big: bool,
     /// php-cgi: module-startup diagnostics (level, message) shown after the
     /// response body.
-    pub(crate) deferred_startup_diags: Vec<(i64, String)>,
+    pub(crate) deferred_startup_diags: Vec<(i64, String, bool)>,
     /// Which half of an error report runs: 0 both, 1 only the log (php-cgi
     /// logs a startup diagnostic at once), 2 only the display (the
     /// deferred display of one already logged).
     pub(crate) diag_part: u8,
+    /// A module-startup diagnostic is being reported (no request yet):
+    /// whether `error_log` applies to it.
+    pub(crate) startup_log: Option<bool>,
     /// The exit status when the script ends without `exit`
     /// (`EG(exit_status)`): 255 after an E_ERROR at module startup, or
     /// after php-cli failed to write the output.
@@ -66,6 +69,7 @@ impl SapiState {
             post_too_big: false,
             deferred_startup_diags: Vec::new(),
             diag_part: 0,
+            startup_log: None,
             exit_status: 0,
             startup_failed: false,
             body: BodyState::default(),
@@ -124,14 +128,14 @@ impl Vm {
             if self.startup_diags_shown() {
                 // Logged now, displayed after the body.
                 self.sapi.diag_part = 1;
-                for (level, msg) in &diags {
-                    self.module_startup_diag(*level, msg);
+                for (level, msg, log) in &diags {
+                    self.module_startup_diag(*level, msg, *log);
                 }
                 self.sapi.diag_part = 0;
                 self.sapi.deferred_startup_diags = diags;
             } else {
-                for (level, msg) in diags {
-                    self.module_startup_diag(level, &msg);
+                for (level, msg, log) in diags {
+                    self.module_startup_diag(level, &msg, log);
                 }
             }
         } else {
@@ -141,8 +145,8 @@ impl Vm {
                 self.sapi.response.sent,
                 self.sapi.response.output_start.clone(),
             );
-            for (level, msg) in diags {
-                self.module_startup_diag(level, &msg);
+            for (level, msg, log) in diags {
+                self.module_startup_diag(level, &msg, log);
             }
             self.sapi.response.sent = sent;
             self.sapi.response.output_start = start;
@@ -200,10 +204,17 @@ impl Vm {
     /// before the module finished starting up: never recorded for
     /// `error_get_last()` nor passed to a handler; displayed when
     /// display_errors and display_startup_errors allow, otherwise always
-    /// logged. An E_ERROR obeys error_reporting, carries the
-    /// `fatal_error_backtraces` trace, and its docref message is escaped
+    /// logged. An E_ERROR obeys error_reporting, has no backtrace (the
+    /// executor is not active yet), and its docref message is escaped
     /// under html_errors (and escaped again when displayed, as in php).
-    fn module_startup_diag(&mut self, level: i64, msg: &str) {
+    /// `error_log`: that directive is in effect by then.
+    fn module_startup_diag(&mut self, level: i64, msg: &str, error_log: bool) {
+        self.sapi.startup_log = Some(error_log);
+        self.module_startup_error(level, msg);
+        self.sapi.startup_log = None;
+    }
+
+    fn module_startup_error(&mut self, level: i64, msg: &str) {
         let ini = |vm: &Self, n: &[u8]| vm.ini_get(n).unwrap_or_default();
         let shown = self.startup_diags_shown();
         if level != rhp_builtins::E_ERROR && level != rhp_builtins::E_CORE_ERROR {
@@ -216,7 +227,7 @@ impl Vm {
                 self.display_error(level, label, msg.as_bytes(), b"Unknown", 0);
             } else {
                 let line = format!("PHP {label}:  {msg} in Unknown on line 0\n");
-                self.write_stderr(line.as_bytes());
+                self.log_error(level, line.as_bytes());
             }
             return;
         }
@@ -227,23 +238,13 @@ impl Vm {
         if crate::ini_bool(&ini(self, b"html_errors")) {
             msg = builtins::main::sapi::escape_html(self, &msg);
         }
-        let trace: &[u8] = if crate::ini_bool(&ini(self, b"fatal_error_backtraces")) {
-            b"#0 {main}"
-        } else {
-            b""
-        };
         if shown {
-            self.display_error_trace(1, "Fatal error", &msg, b"Unknown", 0, trace);
+            self.display_error(1, "Fatal error", &msg, b"Unknown", 0);
         } else {
             let mut line = b"PHP Fatal error:  ".to_vec();
             line.extend_from_slice(&msg);
             line.extend_from_slice(b" in Unknown on line 0\n");
-            if !trace.is_empty() {
-                line.extend_from_slice(b"Stack trace:\n");
-                line.extend_from_slice(trace);
-                line.push(b'\n');
-            }
-            self.write_stderr(&line);
+            self.log_error(level, &line);
         }
     }
 
@@ -313,8 +314,8 @@ impl Vm {
         // (re-running their handlers); php-cgi's deferred startup warnings
         // come out with them.
         self.sapi.diag_part = 2;
-        for (level, msg) in std::mem::take(&mut self.sapi.deferred_startup_diags) {
-            self.module_startup_diag(level, &msg);
+        for (level, msg, log) in std::mem::take(&mut self.sapi.deferred_startup_diags) {
+            self.module_startup_diag(level, &msg, log);
         }
         self.sapi.diag_part = 0;
         // The module is up by now: the usual display / log rules apply.

@@ -284,6 +284,9 @@ impl Host for TestHost<'_> {
     fn class_constant(&self, _class: &[u8], _name: &[u8]) -> Option<Value> {
         None
     }
+    fn enum_case_eval(&mut self, _class_id: u32, _name: &[u8]) -> Result<(), Thrown> {
+        Ok(())
+    }
     fn class_constant_eval(
         &mut self,
         class: &[u8],

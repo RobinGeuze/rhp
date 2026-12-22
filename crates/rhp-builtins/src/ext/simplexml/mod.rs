@@ -1566,6 +1566,7 @@ fn sxe_clone(host: &mut dyn Host, src: &ObjectHandle, dst: &ObjectHandle) -> Res
 
 static SXE_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(sxe_get_properties_for),
+    hooks_replace_properties: true,
     clone_obj: CloneObj::Custom(sxe_clone),
     compare: Some(sxe_objects_compare),
     cast_object: Some(sxe_object_cast),

@@ -304,6 +304,10 @@ impl Host for Vm {
         self.classes.get(class_id as usize)?.handlers
     }
 
+    fn has_user_hooks(&self, class_id: u32) -> bool {
+        self.user_hooks(class_id)
+    }
+
     fn hooked_properties_for(
         &mut self,
         obj: &ObjectHandle,
@@ -814,6 +818,18 @@ impl Host for Vm {
         } else if path == b"php://memory" || path.starts_with(b"php://temp") {
             let temp = path.starts_with(b"php://temp").then(|| path.to_vec());
             let is_temp = temp.is_some();
+            if is_temp && crate::streams::temp_max_memory(path) < 0 {
+                // zend_argument_value_error(2)
+                let func = self.native_calls.last().map_or("fopen", |n| n.name);
+                let param = rhp_bytecode::signatures::function(func.as_bytes())
+                    .and_then(|s| s.params.get(1))
+                    .map_or(String::new(), |p| format!(" (${})", p.name));
+                self.set_pending_throw(Thrown::error(
+                    "ValueError",
+                    format!("{func}(): Argument #2{param} must be greater than or equal to 0"),
+                ));
+                return None;
+            }
             // php_stream_mode_from_str: any "a" appends, else any "w" / "+"
             // is read/write, else read-only.
             let mem_mode = if mode.contains(&b'a') {
@@ -2050,6 +2066,12 @@ impl Host for Vm {
             .map(|c| c.value.clone())
     }
 
+    fn enum_case_eval(&mut self, class_id: u32, name: &[u8]) -> Result<(), Thrown> {
+        let display = self.classes[class_id as usize].name.clone();
+        self.class_const_value(class_id, name, display.as_bytes(), false)
+            .map(|_| ())
+    }
+
     fn class_constant_eval(
         &mut self,
         class: &[u8],
@@ -2959,6 +2981,22 @@ impl Vm {
             let msg = format!("{func}(): Stream is not writable");
             self.raise_error(builtins::E_NOTICE, &msg);
             return None;
+        }
+        // php_stream_temp_write: past maxmemory the data moves to a file.
+        if let Some(StreamState::Mem {
+            pos,
+            temp: Some(uri),
+            ..
+        }) = self.streams.get(&id)
+        {
+            if (pos + data.len()) as i64 >= crate::streams::temp_max_memory(uri)
+                && !self.temp_stream_to_file(id)
+            {
+                let func = self.native_calls.last().map_or("fwrite", |n| n.name);
+                let msg = format!("{func}(): Unable to create temporary file, Check permissions in temporary files directory.");
+                self.raise_error(builtins::E_WARNING, &msg);
+                return Some(0);
+            }
         }
         enum Act {
             Out,

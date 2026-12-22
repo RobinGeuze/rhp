@@ -11,7 +11,7 @@
 use rhp_builtins::Host;
 use rhp_bytecode::{Instr, Reg};
 use rhp_values::mem::{self, Oom};
-use rhp_values::{PhpArray, PhpStr, StrMut, Thrown, Value};
+use rhp_values::{ArrayKey, PhpArray, PhpStr, StrMut, Thrown, Value};
 
 use crate::{ini_bool, Vm};
 
@@ -156,7 +156,11 @@ impl Vm {
         let trace = if ini_bool(&backtraces) {
             let mut first = PhpArray::new();
             if let Some((_, frame)) = self.build_trace_ex(false, false).iter().next() {
-                first.push(frame.clone());
+                let mut frame = frame.clone();
+                if let Value::Array(f) = &mut frame {
+                    self.oom_trampoline_frame(f);
+                }
+                first.push(frame);
             }
             rhp_builtins::zend::exceptions::trace_to_string(self, &Value::Array(first))
         } else {
@@ -167,6 +171,45 @@ impl Vm {
         self.display_error_trace(1, "Fatal error", &msg, &d.file, d.line, &trace);
         self.mark_objects_destructed();
         Thrown::Exit(255)
+    }
+
+    /// ZEND_DO_FCALL raises a pending error before it runs a `__call` /
+    /// `__callStatic` trampoline: the trace names the method called, with
+    /// the arguments as they were passed.
+    fn oom_trampoline_frame(&self, frame: &mut PhpArray) {
+        let [.., caller, f] = &self.stack[..] else {
+            return;
+        };
+        let magic =
+            |n: &[u8]| n.eq_ignore_ascii_case(b"__call") || n.eq_ignore_ascii_case(b"__callstatic");
+        if f.pc != 0 || !magic(f.proto.name.as_bytes()) {
+            return;
+        }
+        let call = caller
+            .pc
+            .checked_sub(1)
+            .and_then(|p| caller.proto.code.get(p));
+        if let Some(
+            Instr::CallMethod { name, .. }
+            | Instr::CallMethodV { name, .. }
+            | Instr::CallStatic { name, .. }
+            | Instr::CallStaticV { name, .. },
+        ) = call
+        {
+            if magic(caller.proto.names[*name as usize].as_bytes()) {
+                return;
+            }
+        }
+        let args_key = ArrayKey::Str("args".into());
+        let Some(Value::Array(args)) = frame.get(&args_key) else {
+            return;
+        };
+        let mut args = args.values().map(crate::deref);
+        if let (Some(name @ Value::Str(_)), Some(Value::Array(passed))) = (args.next(), args.next())
+        {
+            frame.insert(ArrayKey::Str("function".into()), name);
+            frame.insert(args_key, Value::Array(passed));
+        }
     }
 
     /// php's CONCAT / ASSIGN_OP on a string it holds the only reference
@@ -280,6 +323,7 @@ impl Vm {
             let _ = self.sapi.sapi.flush();
             use std::io::Write;
             let _ = std::io::stderr().write_all(&m);
+            rhp_builtins::main::open_temporary_file::unlink_tracked();
             std::process::exit(137);
         }
         self.mem.oom_raised();

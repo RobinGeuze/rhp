@@ -1,0 +1,10 @@
+array(2) {
+  [0]=>
+  enum(E::A)
+  [1]=>
+  enum(E::B)
+}
+Class "Nope" not found
+object(stdClass)#5 (0) {
+}
+enum(F::A)

@@ -1,0 +1,41 @@
+No (): ~No
+No
+No (1): ~No
+ReflectionException: Class No does not have a constructor, so you cannot pass any constructor arguments
+No (a: 1): ~No
+No
+No []: ~No
+No
+No [a => 1]: ~No
+ReflectionException: Class No does not have a constructor, so you cannot pass any constructor arguments
+Pri (): ReflectionException: Access to non-public constructor of class Pri
+Pri (1): ReflectionException: Access to non-public constructor of class Pri
+Pri (a: 1): ReflectionException: Access to non-public constructor of class Pri
+Pri []: ReflectionException: Access to non-public constructor of class Pri
+Pri [a => 1]: ReflectionException: Access to non-public constructor of class Pri
+PriC (): Error: Call to private Pri::__construct() from scope PriC
+PriC (1): ReflectionException: Class PriC does not have a constructor, so you cannot pass any constructor arguments
+Error: Call to private Pri::__construct() from scope PriC
+PriC (a: 1): Error: Call to private Pri::__construct() from scope PriC
+PriC []: Error: Call to private Pri::__construct() from scope PriC
+PriC [a => 1]: ReflectionException: Class PriC does not have a constructor, so you cannot pass any constructor arguments
+Error: Call to private Pri::__construct() from scope PriC
+Closure (): Error: Instantiation of class Closure is not allowed
+Closure (1): ReflectionException: Class Closure does not have a constructor, so you cannot pass any constructor arguments
+Error: Instantiation of class Closure is not allowed
+Closure (a: 1): Error: Instantiation of class Closure is not allowed
+Closure []: Error: Instantiation of class Closure is not allowed
+Closure [a => 1]: ReflectionException: Class Closure does not have a constructor, so you cannot pass any constructor arguments
+Error: Instantiation of class Closure is not allowed
+Generator (): Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+Generator (1): ReflectionException: Class Generator does not have a constructor, so you cannot pass any constructor arguments
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+Generator (a: 1): Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+Generator []: Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+Generator [a => 1]: ReflectionException: Class Generator does not have a constructor, so you cannot pass any constructor arguments
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+stdClass (): stdClass
+stdClass (1): ReflectionException: Class stdClass does not have a constructor, so you cannot pass any constructor arguments
+stdClass (a: 1): stdClass
+stdClass []: stdClass
+stdClass [a => 1]: ReflectionException: Class stdClass does not have a constructor, so you cannot pass any constructor arguments

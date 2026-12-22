@@ -380,6 +380,25 @@ impl<'s> Ex<'s> {
         }
     }
 
+    /// zend_ast_export_class_const_name for `C::{expr}`: a bare "class"
+    /// would turn the dynamic fetch into a class name fetch.
+    fn class_const_name(&mut self, e: &Expression, indent: usize) {
+        let folded = self.ce.and_then(|ce| ce.fold(e));
+        let name = match folded {
+            Some(Value::Str(s)) => Some(s.as_bytes().to_vec()),
+            Some(_) => None,
+            None => self.zval_str(e),
+        };
+        match name {
+            Some(s) if valid_var_name(&s) && !s.eq_ignore_ascii_case(b"class") => self.b(&s),
+            _ => {
+                self.c(b'{');
+                self.ex(e, 0, indent);
+                self.c(b'}');
+            }
+        }
+    }
+
     /// A property or method name (property_name / member_name).
     fn member(&mut self, m: &ClassLikeMemberSelector, indent: usize) {
         match m {
@@ -796,6 +815,9 @@ impl<'s> Ex<'s> {
             Expression::AnonymousClass(c) => {
                 self.s("new ");
                 self.attributes(&c.attribute_lists, indent, false);
+                if modifier_flags(&c.modifiers) & READONLY != 0 {
+                    self.s("readonly ");
+                }
                 self.s("class");
                 if let Some(args) = &c.argument_list {
                     if !args.arguments.is_empty() {
@@ -806,6 +828,7 @@ impl<'s> Ex<'s> {
                 }
                 self.class_no_header(
                     c.extends.as_ref(),
+                    " implements ",
                     c.implements.as_ref().map(|i| &i.types),
                     &c.members,
                     indent,
@@ -943,7 +966,7 @@ impl<'s> Ex<'s> {
                         }
                         ClassLikeConstantSelector::Identifier(id) => self.b(id.value),
                         ClassLikeConstantSelector::Expression(x) => {
-                            self.name_expr(x.expression, indent)
+                            self.class_const_name(x.expression, indent)
                         }
                         ClassLikeConstantSelector::Missing(_) => {}
                     }
@@ -1283,6 +1306,9 @@ impl<'s> Ex<'s> {
             if f & FINAL != 0 {
                 self.s("final ");
             }
+            if f & READONLY != 0 {
+                self.s("readonly ");
+            }
             if let Some(h) = &p.hint {
                 self.hint(h);
                 self.c(b' ');
@@ -1409,10 +1435,12 @@ impl<'s> Ex<'s> {
         }
     }
 
-    /// zend_ast_export_class_no_header.
+    /// zend_ast_export_class_no_header. `keyword` introduces child[1]: an
+    /// interface's parents are its "implements" list.
     fn class_no_header(
         &mut self,
         extends: Option<&Extends>,
+        keyword: &str,
         implements: Option<&TokenSeparatedSequence<Identifier>>,
         members: &Sequence<ClassLikeMember>,
         indent: usize,
@@ -1422,7 +1450,7 @@ impl<'s> Ex<'s> {
             self.names(&e.types);
         }
         if let Some(i) = implements {
-            self.s(" implements ");
+            self.s(keyword);
             self.names(i);
         }
         self.s(" {\n");
@@ -1461,6 +1489,7 @@ impl<'s> Ex<'s> {
                 self.b(c.name.value);
                 self.class_no_header(
                     c.extends.as_ref(),
+                    " implements ",
                     c.implements.as_ref().map(|i| &i.types),
                     &c.members,
                     indent,
@@ -1470,10 +1499,9 @@ impl<'s> Ex<'s> {
                 self.attributes(&i.attribute_lists, indent, true);
                 self.s("interface ");
                 self.b(i.name.value);
-                // An interface's parents are its child[1], printed as
-                // "implements".
                 self.class_no_header(
                     None,
+                    " extends ",
                     i.extends.as_ref().map(|e| &e.types),
                     &i.members,
                     indent,
@@ -1483,7 +1511,7 @@ impl<'s> Ex<'s> {
                 self.attributes(&t.attribute_lists, indent, true);
                 self.s("trait ");
                 self.b(t.name.value);
-                self.class_no_header(None, None, &t.members, indent);
+                self.class_no_header(None, "", None, &t.members, indent);
             }
             Statement::Enum(e) => {
                 self.attributes(&e.attribute_lists, indent, true);
@@ -1495,6 +1523,7 @@ impl<'s> Ex<'s> {
                 }
                 self.class_no_header(
                     None,
+                    " implements ",
                     e.implements.as_ref().map(|i| &i.types),
                     &e.members,
                     indent,
@@ -1512,10 +1541,11 @@ impl<'s> Ex<'s> {
         self.indent(indent);
         let n = list.hooks.len();
         for (i, h) in list.hooks.iter().enumerate() {
-            let f = modifier_flags(&h.modifiers);
-            self.visibility(f, true);
-            if f & FINAL != 0 {
+            if modifier_flags(&h.modifiers) & FINAL != 0 {
                 self.s("final ");
+            }
+            if h.ampersand.is_some() {
+                self.c(b'&');
             }
             self.b(h.name.value);
             match &h.body {
@@ -1563,7 +1593,11 @@ impl<'s> Ex<'s> {
             }
             ClassLikeMember::Constant(c) => {
                 self.attributes(&c.attribute_lists, indent, true);
-                self.visibility(implicit_public(modifier_flags(&c.modifiers)), false);
+                let f = implicit_public(modifier_flags(&c.modifiers));
+                self.visibility(f, false);
+                if f & FINAL != 0 {
+                    self.s("final ");
+                }
                 self.s("const ");
                 if let Some(h) = &c.hint {
                     self.hint(h);
@@ -1602,6 +1636,12 @@ impl<'s> Ex<'s> {
                 self.visibility(f, true);
                 if f & STATIC != 0 {
                     self.s("static ");
+                }
+                if f & ABSTRACT != 0 {
+                    self.s("abstract ");
+                }
+                if f & FINAL != 0 {
+                    self.s("final ");
                 }
                 if f & READONLY != 0 {
                     self.s("readonly ");

@@ -1,6 +1,7 @@
 <?php
 // curl_setopt results that depend on how libcurl was built: HTTP/3, NTLM,
-// SRP, RTMP and SMB support, and the width of CURLAUTH_ANY.
+// SRP, RTMP and SMB support, OpenSSL engines (without them libcurl refuses
+// every name), and the width of CURLAUTH_ANY.
 $cases = [
     'HTTP_VERSION' => [30, 31],
     'HTTPAUTH' => [CURLAUTH_NTLM, CURLAUTH_ANY, CURLAUTH_ANYSAFE],
@@ -20,7 +21,7 @@ foreach (['PROTOCOLS_STR', 'REDIR_PROTOCOLS_STR'] as $name) {
         echo $name, " '$v' => ", var_export(curl_setopt(curl_init(), $o, $v), true), "\n";
     }
 }
-foreach (['TLSAUTH_TYPE' => ['SRP', 'srp'], 'PROXY_TLSAUTH_TYPE' => ['SRP']] as $name => $values) {
+foreach (['SSLENGINE' => ['', 'x'], 'TLSAUTH_TYPE' => ['SRP', 'srp'], 'PROXY_TLSAUTH_TYPE' => ['SRP']] as $name => $values) {
     $o = constant("CURLOPT_$name");
     foreach ($values as $v) {
         echo $name, " '$v' => ", var_export(curl_setopt(curl_init(), $o, $v), true), "\n";

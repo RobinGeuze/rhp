@@ -65,8 +65,6 @@ PROTOCOLS_STR: 'nope'=false ''=false 'all'=true 'ALL'=true 'http'=true 'HTTP,htt
 REDIR_PROTOCOLS_STR: 'nope'=false ''=false 'all'=true 'ALL'=true 'http'=true 'HTTP,https'=true 'http,,https'=true 'http,'=true 'all,http'=false 'http '=false 'file,ftp,sftp'=true
 INTERFACE '' => true
 INTERFACE 'lo0' => true
-SSLENGINE '' => true
-SSLENGINE 'x' => false
 DNS_SERVERS '' => false
 DNS_SERVERS '1.1.1.1' => false
 TLSAUTH_TYPE 'x' => false

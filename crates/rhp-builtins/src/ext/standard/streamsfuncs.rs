@@ -1164,14 +1164,17 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
                         )
                     });
                 } else if let Some(m) = host.stream_meta(&el) {
-                    crate::warn(
+                    let warned = crate::warn(
                         host,
                         "stream_select",
                         &format!(
                             "Cannot represent a stream of type {} as a select()able descriptor",
                             m.stream_type
                         ),
-                    )?;
+                    );
+                    if let Err(t) = warned {
+                        host.set_pending_throw(t);
+                    }
                 } else {
                     // A closed stream or another kind of resource.
                     pending.get_or_insert_with(|| {
@@ -1185,7 +1188,15 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
     // (php chains the TypeError as the ValueError's previous exception.)
     if nsets == 0 {
-        return Err(Thrown::error("ValueError", "No stream arrays were passed"));
+        let none = Thrown::error("ValueError", "No stream arrays were passed");
+        if host.has_pending_throw() || pending.is_some() {
+            if let Some(t) = pending {
+                host.set_pending_throw(t);
+            }
+            host.set_pending_throw(none);
+            return Ok(Value::Bool(false));
+        }
+        return Err(none);
     }
     if sec.is_none() && usec.is_some_and(|u| u != 0) {
         return Err(Thrown::error(
@@ -1393,7 +1404,7 @@ fn stream_get_meta_data_impl(
 ) -> Result<Value, Thrown> {
     let (h, _) = stream_param(host, args, 0, fname, "stream")?;
     // a user stream's `eof` is php_stream_eof (it asks the stream)
-    let user_eof = us::with(host, &h, |s, h| s.stream_eof(h));
+    let user_eof = us::with(host, &h, |_, _| ()).map(|()| host.stream_eof(&h));
     let Some(mut m) = host.stream_meta(&h) else {
         return Ok(Value::Bool(false));
     };

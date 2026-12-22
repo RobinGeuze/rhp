@@ -1,0 +1,27 @@
+== false
+[proc_open(): Cannot represent a stream of type user-space as a File Descriptor]
+bool(false)
+[stream_select(): Cannot represent a stream of type user-space as a select()able descriptor]
+ValueError: No stream arrays were passed
+== itself
+[proc_open(): W::stream_cast must not return itself]
+[proc_open(): Cannot represent a stream of type user-space as a File Descriptor]
+bool(false)
+[stream_select(): W::stream_cast must not return itself]
+[stream_select(): Cannot represent a stream of type user-space as a select()able descriptor]
+ValueError: No stream arrays were passed
+== memory
+[proc_open(): Cannot represent a stream of type MEMORY as a File Descriptor]
+[proc_open(): Cannot represent a stream of type user-space as a File Descriptor]
+bool(false)
+[stream_select(): Cannot represent a stream of type MEMORY as a select()able descriptor]
+[stream_select(): Cannot represent a stream of type user-space as a select()able descriptor]
+ValueError: No stream arrays were passed
+== int
+TypeError: proc_open(): supplied argument is not a valid stream resource
+ValueError: No stream arrays were passed
+TypeError: stream_select(): supplied argument is not a valid stream resource
+== closed
+TypeError: proc_open(): supplied resource is not a valid stream resource
+ValueError: No stream arrays were passed
+TypeError: stream_select(): supplied resource is not a valid stream resource

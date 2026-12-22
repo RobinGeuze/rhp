@@ -1055,6 +1055,16 @@ impl UserStream {
         }
         let is_stream = matches!(&ret, Value::Resource(_)) && host.stream_is_open(&ret);
         if !is_stream {
+            // php_stream_from_zval_no_verify throws
+            let what = if matches!(&ret, Value::Resource(_)) {
+                "resource"
+            } else {
+                "argument"
+            };
+            let f = host.active_function_name();
+            host.set_pending_throw(Thrown::type_error(format!(
+                "{f}(): supplied {what} is not a valid stream resource"
+            )));
             if report {
                 not_implemented(
                     host,

@@ -658,15 +658,16 @@ enum DescKind {
 
 /// `_php_stream_cast(PHP_STREAM_AS_FD)` of a user wrapper's stream: flushed
 /// and synchronized, then the stream its `stream_cast` returns; `None` after
-/// php's warnings. Another stream is returned as it is.
-fn cast_user_stream(host: &mut dyn Host, v: &Value) -> Result<Option<Value>, Thrown> {
+/// php's warnings. Another stream is returned as it is. The number is how
+/// many user streams lead there: each warns too when the last one fails.
+fn cast_user_stream(host: &mut dyn Host, v: &Value) -> Result<Option<(Value, usize)>, Thrown> {
     use crate::main::streams::userspace as us;
     let Value::Resource(r) = v else {
         return Ok(None);
     };
     let me = r.id;
     if us::with(host, v, |_, _| ()).is_none() {
-        return Ok(Some(v.clone()));
+        return Ok(Some((v.clone(), 0)));
     }
     host.stream_flush(v);
     let was = host.stream_no_fclose(v, true);
@@ -676,16 +677,20 @@ fn cast_user_stream(host: &mut dyn Host, v: &Value) -> Result<Option<Value>, Thr
     });
     host.stream_no_fclose(v, was);
     if let Some(Some(inner)) = inner {
-        if let Some(v) = cast_user_stream(host, &inner)? {
-            return Ok(Some(v));
+        if let Some((v, n)) = cast_user_stream(host, &inner)? {
+            return Ok(Some((v, n + 1)));
         }
     }
+    warn_user_cast(host)?;
+    Ok(None)
+}
+
+fn warn_user_cast(host: &mut dyn Host) -> Result<(), Thrown> {
     crate::warn(
         host,
         "proc_open",
         "Cannot represent a stream of type user-space as a File Descriptor",
-    )?;
-    Ok(None)
+    )
 }
 
 fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -788,7 +793,7 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                         "proc_open(): supplied resource is not a valid stream resource",
                     ));
                 }
-                let item = match cast_user_stream(host, &item)? {
+                let (item, casts) = match cast_user_stream(host, &item)? {
                     Some(v) => v,
                     None => return Ok(Value::Bool(false)),
                 };
@@ -821,6 +826,9 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                                     "Cannot represent a stream of type {label} as a File Descriptor"
                                 ),
                             )?;
+                        }
+                        for _ in 0..casts {
+                            warn_user_cast(host)?;
                         }
                         return Ok(Value::Bool(false));
                     }

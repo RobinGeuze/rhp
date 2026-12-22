@@ -225,7 +225,7 @@ abstract class SplHeap implements Iterator, Countable {
         $this->__check();
         $h = [];
         for ($i = 0; $i < $this->__n; $i++) { $h[] = $this->__h[$i]; }
-        return [get_mangled_object_vars($this), ['flags' => 0, 'heap_elements' => $h]];
+        return [__spl_user_props($this), ['flags' => 0, 'heap_elements' => $h]];
     }
     public function __unserialize(array $data): void {
         $this->__check();
@@ -316,7 +316,7 @@ class SplPriorityQueue implements Iterator, Countable {
         $this->__check();
         $h = [];
         for ($i = 0; $i < $this->__n; $i++) { $h[] = ['data' => $this->__h[$i]['data'], 'priority' => $this->__h[$i]['priority']]; }
-        return [get_mangled_object_vars($this), ['flags' => $this->__flags, 'heap_elements' => $h]];
+        return [__spl_user_props($this), ['flags' => $this->__flags, 'heap_elements' => $h]];
     }
     public function __unserialize(array $data): void {
         $bad = 'Invalid serialization data for ' . static::class . ' object';

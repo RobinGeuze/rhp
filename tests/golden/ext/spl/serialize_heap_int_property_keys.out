@@ -1,0 +1,12 @@
+O:10:"SplMinHeap":2:{i:0;a:1:{s:1:"7";i:8;}i:1;a:2:{s:5:"flags";i:0;s:13:"heap_elements";a:0:{}}}
+array(1) {
+  ["7"]=>
+  int(8)
+}
+bool(true)
+O:16:"SplPriorityQueue":2:{i:0;a:1:{s:1:"7";i:8;}i:1;a:2:{s:5:"flags";i:1;s:13:"heap_elements";a:0:{}}}
+array(1) {
+  ["7"]=>
+  int(8)
+}
+bool(true)

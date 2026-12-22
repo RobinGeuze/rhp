@@ -1435,10 +1435,18 @@ impl Vm {
             // caller handles the exception, so its locals are destructed
             // ahead of the caller's catch / finally.
             drop(popped);
-            let mut r = self.collect_released();
             // A collection the frame's release made due runs there too
-            // (php collects inside the release that fills the buffer).
-            if r.is_ok() && self.mem.gc_is_due() {
+            // (php collects inside the release that fills the buffer), not
+            // in the destructor of a variable freed before it.
+            let due = self.mem.gc_is_due();
+            if due {
+                self.mem.gc_due(false);
+            }
+            let mut r = self.collect_released();
+            if due {
+                self.mem.gc_due(true);
+            }
+            if r.is_ok() && due {
                 r = self.gc_auto();
             }
             if let Err(e) = r {

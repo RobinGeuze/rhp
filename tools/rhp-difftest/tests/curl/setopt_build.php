@@ -1,7 +1,8 @@
 <?php
 // curl_setopt results that depend on how libcurl was built: HTTP/3, NTLM,
-// SRP, RTMP and SMB support, OpenSSL engines (without them libcurl refuses
-// every name), and the width of CURLAUTH_ANY.
+// SRP, RTMP and SMB support, OpenSSL engines (Ubuntu's 8.18 and Homebrew's
+// 8.24 take any name, Homebrew's 8.23 refused it), and the width of
+// CURLAUTH_ANY.
 $cases = [
     'HTTP_VERSION' => [30, 31],
     'HTTPAUTH' => [CURLAUTH_NTLM, CURLAUTH_ANY, CURLAUTH_ANYSAFE],

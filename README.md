@@ -2,7 +2,7 @@
 
 rhp is an engine for PHP 8.5 code, written in Rust. It parses PHP, compiles it
 to a register-based bytecode and runs that on a VM, with the aim of printing
-byte for byte what php 8.5 prints (the reference is php 8.5.12). Much of its
+byte for byte what php 8.5 prints (the reference is php 8.5.14). Much of its
 runtime is translated from php-src's C, and some php-src C is compiled in as is.
 It is a very experimental hobby project: incomplete, and not for production use.
 
@@ -35,7 +35,7 @@ The crates are in `crates/`, the test tooling in `tools/`.
 
 ## PHP test support
 
-php-src's own tests (every `.phpt` file at the php-8.5.12 tag, less the opcode
+php-src's own tests (every `.phpt` file at the php-8.5.14 tag, less the opcode
 dumps in `tests/phpt/ignored.txt`) that rhp passes, meaning its output equals
 php's. CI checks every listed test against php 8.5 on each change
 (`tests/phpt/known-passing.txt`, see [tests/phpt/README.md](tests/phpt/README.md)).
@@ -45,58 +45,58 @@ passing, so the percentages are of all php-src tests.
 <!-- phpt-table start: written by `rhp-difftest gen readme`; edit only the notes -->
 | area | passing | total | % | notes |
 |---|---:|---:|---:|---|
-| Zend/tests | 5,273 | 5,396 | 97.7% | no Fiber (0/113); lazy objects 215/229 (no typed reference sources); the pipe operator `\|>` is refused |
-| tests | 854 | 895 | 95.4% | php-src's tests of the language, functions, classes and output |
-| sapi/cli | 98 | 117 | 83.8% | tests that spawn the php binary run rhp, the `-S` server tests included |
-| sapi/cgi | 23 | 24 | 95.8% | `rhp --cgi` against php-cgi |
-| ext/standard | 3,415 | 3,880 | 88.0% | user stream wrappers carry no filters |
+| Zend/tests | 5,273 | 5,440 | 96.9% | no Fiber (0/113); lazy objects 215/229 (no typed reference sources); the pipe operator `\|>` is refused |
+| tests | 854 | 898 | 95.1% | php-src's tests of the language, functions, classes and output |
+| sapi/cli | 98 | 124 | 79.0% | tests that spawn the php binary run rhp, the `-S` server tests included |
+| sapi/cgi | 23 | 25 | 92.0% | `rhp --cgi` against php-cgi |
+| ext/standard | 3,415 | 3,951 | 86.4% | user stream wrappers carry no filters |
 | ext/bcmath | 64 | 170 | 37.6% | the `bc*` functions; no `BcMath\Number` |
-| ext/bz2 | 16 | 27 | 59.3% | libbz2 1.0.8, linked statically |
+| ext/bz2 | 16 | 29 | 55.2% | libbz2 1.0.8, linked statically |
 | ext/calendar | 48 | 54 | 88.9% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
 | ext/ctype | 38 | 49 | 77.6% | |
-| ext/curl | 157 | 180 | 87.2% | on libcurl |
-| ext/date | 690 | 705 | 97.9% | on timelib, compiled in (rhp-csrc) |
-| ext/dom | 882 | 901 | 97.9% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
+| ext/curl | 157 | 183 | 85.8% | on libcurl |
+| ext/date | 690 | 710 | 97.2% | on timelib, compiled in (rhp-csrc) |
+| ext/dom | 882 | 922 | 95.7% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
 | ext/exif | 106 | 106 | 100.0% | a port of exif.c, reading through the stream layer |
-| ext/fileinfo | 60 | 64 | 93.8% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 4 others skip |
-| ext/filter | 125 | 129 | 96.9% | all functions and filters; `uri_parser_class` knows only `parse_url` (no ext/uri) |
-| ext/gd | 278 | 336 | 82.7% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
-| ext/gettext | 19 | 19 | 100.0% | on libintl (glibc's on Linux) |
+| ext/fileinfo | 60 | 65 | 92.3% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 4 others skip |
+| ext/filter | 125 | 130 | 96.2% | all functions and filters; `uri_parser_class` knows only `parse_url` (no ext/uri) |
+| ext/gd | 278 | 340 | 81.8% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
+| ext/gettext | 19 | 20 | 95.0% | on libintl (glibc's on Linux) |
 | ext/gmp | 96 | 99 | 97.0% | on libgmp |
-| ext/hash | 72 | 83 | 86.7% | all 60 algorithms; no `mhash`, `hash_hkdf` |
-| ext/iconv | 80 | 82 | 97.6% | the system iconv |
-| ext/intl | 464 | 511 | 90.8% | on ICU: every class and function, reported as loaded |
-| ext/json | 94 | 94 | 100.0% | |
+| ext/hash | 72 | 86 | 83.7% | all 60 algorithms; no `mhash`, `hash_hkdf` |
+| ext/iconv | 80 | 83 | 96.4% | the system iconv |
+| ext/intl | 464 | 524 | 88.5% | on ICU: every class and function, reported as loaded |
+| ext/json | 94 | 97 | 96.9% | |
 | ext/libxml | 21 | 32 | 65.6% | on libxml2 |
-| ext/mbstring | 319 | 446 | 71.5% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
-| ext/opcache | 815 | 876 | 93.0% | the compiled-script cache only; no optimizer, JIT or file cache |
-| ext/openssl | 215 | 236 | 91.1% | on OpenSSL |
-| ext/pcntl | 24 | 66 | 36.4% | |
-| ext/pcre | 167 | 174 | 96.0% | PCRE2, linked statically |
-| ext/pdo | 128 | 132 | 97.0% | PDO core; the driver tests run against pdo_sqlite through its `--REDIRECTTEST--` |
-| ext/pdo_sqlite | 82 | 89 | 92.1% | `Pdo\Sqlite` on libsqlite3, linked statically |
-| ext/phar | 19 | 574 | 3.3% | reads and runs phars (composer.phar); no write API |
-| ext/posix | 48 | 61 | 78.7% | |
-| ext/random | 68 | 69 | 98.6% | the functions, `Random\Randomizer` and the engines |
-| ext/readline | 16 | 28 | 57.1% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
-| ext/reflection | 484 | 540 | 89.6% | |
-| ext/session | 250 | 269 | 92.9% | |
-| ext/simplexml | 162 | 165 | 98.2% | on libxml2 |
-| ext/sockets | 58 | 119 | 48.7% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
-| ext/sodium | 31 | 31 | 100.0% | on libsodium, linked statically |
-| ext/spl | 656 | 796 | 82.4% | |
-| ext/sqlite3 | 93 | 101 | 92.1% | `SQLite3` on the libsqlite3 pdo_sqlite links |
+| ext/mbstring | 319 | 453 | 70.4% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
+| ext/opcache | 815 | 1,007 | 80.9% | the compiled-script cache only; no optimizer, JIT or file cache |
+| ext/openssl | 215 | 238 | 90.3% | on OpenSSL |
+| ext/pcntl | 24 | 67 | 35.8% | |
+| ext/pcre | 167 | 175 | 95.4% | PCRE2, linked statically |
+| ext/pdo | 128 | 135 | 94.8% | PDO core; the driver tests run against pdo_sqlite through its `--REDIRECTTEST--` |
+| ext/pdo_sqlite | 82 | 97 | 84.5% | `Pdo\Sqlite` on libsqlite3, linked statically |
+| ext/phar | 19 | 597 | 3.2% | reads and runs phars (composer.phar); no write API |
+| ext/posix | 48 | 63 | 76.2% | |
+| ext/random | 68 | 70 | 97.1% | the functions, `Random\Randomizer` and the engines |
+| ext/readline | 16 | 30 | 53.3% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
+| ext/reflection | 484 | 544 | 89.0% | |
+| ext/session | 250 | 277 | 90.3% | |
+| ext/simplexml | 162 | 168 | 96.4% | on libxml2 |
+| ext/sockets | 58 | 127 | 45.7% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
+| ext/sodium | 31 | 32 | 96.9% | on libsodium, linked statically |
+| ext/spl | 656 | 803 | 81.7% | |
+| ext/sqlite3 | 93 | 103 | 90.3% | `SQLite3` on the libsqlite3 pdo_sqlite links |
 | ext/tokenizer | 51 | 54 | 94.4% | a port of the Zend scanner |
-| ext/xml | 61 | 71 | 85.9% | on libxml2 |
+| ext/xml | 61 | 73 | 83.6% | on libxml2 |
 | ext/xmlreader | 58 | 63 | 92.1% | on libxml2 |
-| ext/xmlwriter | 50 | 51 | 98.0% | on libxml2 |
-| ext/zip | 120 | 125 | 96.0% | `ZipArchive` on libzip |
-| ext/zlib | 133 | 161 | 82.6% | system zlib; no incremental deflate/inflate contexts |
-| other ext/ | 1 | 2,752 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
-| other sapi/ | 0 | 217 | 0.0% | |
-| **total** | **17,082** | **22,219** | **76.9%** | |
+| ext/xmlwriter | 50 | 52 | 96.2% | on libxml2 |
+| ext/zip | 120 | 130 | 92.3% | `ZipArchive` on libzip |
+| ext/zlib | 133 | 164 | 81.1% | system zlib; no incremental deflate/inflate contexts |
+| other ext/ | 1 | 2,828 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
+| other sapi/ | 0 | 256 | 0.0% | |
+| **total** | **17,082** | **22,743** | **75.1%** | |
 
-Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, mysqli, odbc, pdo_dblib, pdo_firebird, pdo_mysql, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: fpm, phpdbg.
+Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, mysqli, odbc, pdo_dblib, pdo_firebird, pdo_mysql, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->
 
 ## Application support
@@ -125,7 +125,7 @@ target/release/rhp script.php
 ```
 
 With a php on PATH (or `RHP_PHP` naming one), `cargo test` also compares rhp
-against it live. Those comparisons expect php 8.5.12 and can fail on another
+against it live. Those comparisons expect php 8.5.14 and can fail on another
 version.
 
 The build needs Rust 1.99 or later and the C libraries rhp links: on macOS

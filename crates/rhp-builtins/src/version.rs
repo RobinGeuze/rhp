@@ -1,7 +1,7 @@
 //! The php build rhp mirrors: the one place that names its release, its build
 //! identity and the versions of the libraries it links.
 //!
-//! The reference is the Homebrew `php` bottle (macOS, arm64). Every value here
+//! The reference is the Homebrew `php@8.5` bottle (macOS, arm64). Every value here
 //! is printed by `tools/capture-ref-build.php`; `crates/rhp-cli/tests/ref_build.rs`
 //! runs that script under both php and rhp and requires identical output.
 //!
@@ -17,8 +17,8 @@
 //! [`BUILD_SYSTEM`] and [`ZEND_VM_KIND`]. There
 //! ref_build compares the release section only.
 //!
-//! Bumping to a new patch release (e.g. 8.5.13):
-//! 1. upgrade the reference php (`brew upgrade php`), and check out the
+//! Bumping to a new patch release (e.g. 8.5.15):
+//! 1. upgrade the reference php (`brew upgrade php@8.5`), and check out the
 //!    matching php-src tag; put its commit in `tests/phpt/php-src.ref`;
 //! 2. edit `release!()`, `brew_rev!()` and [`BUILD_DATE`] below (every other
 //!    version number is derived from them), then run
@@ -33,17 +33,17 @@
 /// `PHP_RELEASE_VERSION`, as a literal so it can be spliced with `concat!`.
 macro_rules! release {
     () => {
-        "12"
+        "14"
     };
 }
 
 /// The Homebrew formula revision suffix of the reference bottle (`"_1"` for
-/// `8.5.12_1`, `""` when the formula has none). It shows up in the Cellar
+/// `8.5.14_1`, `""` when the formula has none). It shows up in the Cellar
 /// paths below, which are therefore not simply `PHP_VERSION`.
 #[cfg(target_os = "macos")]
 macro_rules! brew_rev {
     () => {
-        "_1"
+        ""
     };
 }
 
@@ -51,7 +51,7 @@ macro_rules! brew_rev {
 #[cfg(target_os = "macos")]
 macro_rules! prefix {
     () => {
-        concat!("/opt/homebrew/Cellar/php/8.5.", release!(), brew_rev!())
+        concat!("/opt/homebrew/Cellar/php@8.5/8.5.", release!(), brew_rev!())
     };
 }
 // Elsewhere: the Ubuntu (Debian) package layout.
@@ -94,15 +94,15 @@ pub const ZEND_VM_KIND: &str = "ZEND_VM_KIND_HYBRID";
 /// `PHP_BUILD_DATE` (`__DATE__ " " __TIME__` of the reference build). The
 /// same on every platform: it names the build rhp mirrors, not a Linux
 /// package's (whose rebuilds would each change it).
-pub const BUILD_DATE: &str = "Oct 19 2026 17:02:46";
+pub const BUILD_DATE: &str = "Dec 15 2026 22:01:04";
 /// phpinfo's "Build System": `uname -a` of the host the reference bottle
 /// was built on. Homebrew builds a bottle per macOS version and CPU, so its
 /// Darwin major version and architecture name the bottle; ref_build compares
 /// the build section only against a Homebrew php that agrees on both.
 #[cfg(target_os = "macos")]
 pub const BUILD_SYSTEM: &str =
-    "Darwin Golden-Gate-arm64.local 27.0.0 Darwin Kernel Version 27.0.0: \
-    Tue Aug 11 21:00:07 PDT 2026; root:xnu-13432.1.9~1/RELEASE_ARM64_VMAPPLE arm64";
+    "Darwin Golden-Gate-arm64.local 27.2.0 Darwin Kernel Version 27.2.0: \
+    Wed Oct 14 23:44:09 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_VMAPPLE arm64";
 /// What setup-php's Ubuntu php reports: just the kernel name.
 #[cfg(not(target_os = "macos"))]
 pub const BUILD_SYSTEM: &str = "Linux";
@@ -146,7 +146,7 @@ pub const PREFIX: &str = prefix!();
 pub const BINDIR: &str = concat!(prefix!(), "/bin");
 /// `DEFAULT_INCLUDE_PATH`, the default `include_path`.
 #[cfg(target_os = "macos")]
-pub const INCLUDE_PATH: &str = concat!(".:", prefix!(), "/share/php/pear");
+pub const INCLUDE_PATH: &str = concat!(".:", prefix!(), "/share/php@8.5/pear");
 #[cfg(not(target_os = "macos"))]
 pub const INCLUDE_PATH: &str = ".:/usr/share/php";
 /// `PHP_EXTENSION_DIR`, the default `extension_dir`.
@@ -176,7 +176,7 @@ pub const PEAR_EXTENSION_DIR: &str = EXTENSION_DIR;
 pub const BUILD_PROVIDER: &str = "Homebrew";
 /// `PEAR_INSTALL_DIR`.
 #[cfg(target_os = "macos")]
-pub const PEAR_INSTALL_DIR: &str = concat!(prefix!(), "/share/php/pear");
+pub const PEAR_INSTALL_DIR: &str = concat!(prefix!(), "/share/php@8.5/pear");
 /// `PHP_SYSCONFDIR`.
 #[cfg(target_os = "macos")]
 pub const SYSCONFDIR: &str = "/opt/homebrew/etc/php/8.5";

@@ -107,14 +107,14 @@ Today rhp-builtins links:
 | zlib (via libz-sys; also crc32, adler32) | dynamic, /usr/lib/libz | dynamic, zlib1g |
 | iconv | dynamic, the SDK's /usr/lib/libiconv.2.dylib | glibc's (libc) |
 | bzip2 (bzip2 `=0.6.1`, default features off, features `bzip2-sys` and `static`) | static, bzip2-sys's bundled C libbz2 1.0.8 | static, bzip2-sys's bundled C libbz2 1.0.8 |
-| php-src crypt C (via rhp-csrc) | static, compiled from php-8.5.12 | the same |
-| libavifinfo (via rhp-csrc) | static, compiled from php-8.5.12's ext/standard/libavifinfo | the same |
-| libmagic 5.46 with php's patches and magic database (via rhp-csrc) | static, compiled from php-8.5.12's ext/fileinfo | the same |
-| timelib 2022.17 with php's embedded tz database 2026.5 (via rhp-csrc) | static, compiled from php-8.5.12's ext/date/lib | the same |
-| lexbor 2.7.0 with php's patches (via rhp-csrc) | static, compiled from php-8.5.12's ext/lexbor | the same |
+| php-src crypt C (via rhp-csrc) | static, compiled from php-8.5.14 | the same |
+| libavifinfo (via rhp-csrc) | static, compiled from php-8.5.14's ext/standard/libavifinfo | the same |
+| libmagic 5.46 with php's patches and magic database (via rhp-csrc) | static, compiled from php-8.5.14's ext/fileinfo | the same |
+| timelib 2022.17 with php's embedded tz database 2026.5 (via rhp-csrc) | static, compiled from php-8.5.14's ext/date/lib | the same |
+| lexbor 2.7.0 with php's patches (via rhp-csrc) | static, compiled from php-8.5.14's ext/lexbor | the same |
 | argon2 (via rhp-csrc) | static, compiled from release 20190702 | the same |
 | libcurl | static, Homebrew curl (keg-only), with its Homebrew dependencies (nghttp2, nghttp3, ngtcp2, libssh2, libpsl, zstd, brotli) static; OpenSSL is the row above | static, libcurl4-openssl-dev; its dependencies dynamic (see above), OpenSSL the row above |
-| libmbfl, php_unicode.c (via rhp-mbfl-sys; feature `mbstring-libmbfl`, on by default) | static, compiled from php-8.5.12 | the same |
+| libmbfl, php_unicode.c (via rhp-mbfl-sys; feature `mbstring-libmbfl`, on by default) | static, compiled from php-8.5.14 | the same |
 | libgmp | dynamic, Homebrew gmp | dynamic, libgmp-dev |
 | libzip | dynamic, Homebrew libzip (its own zlib, bzip2, xz and zstd links) | dynamic, libzip-dev |
 | oniguruma (libonig; mbstring's mb_ereg*) | static, Homebrew oniguruma | dynamic, libonig-dev (no static archive) |
@@ -398,7 +398,7 @@ string the C returns becomes a Rust `Vec<u8>` in place
 without copying them: a call holds its data once, as in php.
 
 **timelib's tz database.** rhp always uses php's embedded database
-(`timezone_version_get()` is its version, 2026.5 for php 8.5.12), as php.net
+(`timezone_version_get()` is its version, 2026.5 for php 8.5.14), as php.net
 and Homebrew builds do. CI's php is Debian/Ubuntu's build, patched to read the
 system zoneinfo: it reports `"Olson" Timezone Database Version => 0.system`
 (and `Timezone Database => internal`; setup-php's library report, run

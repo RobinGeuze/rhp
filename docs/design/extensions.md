@@ -3,7 +3,7 @@
 **Status:** design / research. No engine behavior changes here.
 **Question:** can `rhp` reuse native C code to get byte-exact PHP behavior with
 less reimplementation, and if so, *which* native code and *how*?
-**Ground truth:** the reference `php` (8.5.12, PCRE 10.49 2026-09-28; every
+**Ground truth:** the reference `php` (8.5.14, PCRE 10.49 2026-09-28; every
 version is in `crates/rhp-builtins/src/version.rs`). Written against 8.5.8 / PCRE 10.47.
 
 > **Superseded in part (Phase L, 2026-11).** [`libraries.md`](./libraries.md)

@@ -426,20 +426,7 @@ fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 "pcntl_signal(): Argument #2 ($handler) must be either SIG_DFL or SIG_IGN when an integer value is given",
             ));
         }
-        let disp = if h == 0 { libc::SIG_DFL } else { libc::SIG_IGN };
-        if !install(signo as i32, disp, restart, false) {
-            let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
-            if let Some(st) = state(host) {
-                st.last_error = e;
-            }
-            return Ok(Value::Bool(false));
-        }
-        if let Some(st) = state(host) {
-            st.handlers.insert(signo, handler);
-        }
-        return Ok(Value::Bool(true));
-    }
-    if !host.is_callable_value(&handler) {
+    } else if !host.is_callable_value(&handler) {
         if let Some(st) = state(host) {
             st.last_error = libc::EINVAL;
         }
@@ -448,21 +435,39 @@ fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             crate::zend::zpp::zval_value_name(host, &handler)
         )));
     }
+    // sigaction() always fails for these.
+    if signo == libc::SIGKILL as i64 || signo == libc::SIGSTOP as i64 {
+        return signal_error(host, libc::EINVAL);
+    }
+    if let Value::Int(h) = handler {
+        let disp = if h == 0 { libc::SIG_DFL } else { libc::SIG_IGN };
+        if !install(signo as i32, disp, restart, false) {
+            let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            return signal_error(host, e);
+        }
+        if let Some(st) = state(host) {
+            st.handlers.insert(signo, handler);
+        }
+        return Ok(Value::Bool(true));
+    }
     let queue_handler = signal_handler
         as extern "C" fn(i32, *mut libc::siginfo_t, *mut libc::c_void)
         as libc::sighandler_t;
     if !install(signo as i32, queue_handler, restart, true) {
-        // sigaction() refuses SIGKILL/SIGSTOP: "Error assigning signal".
         let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
-        if let Some(st) = state(host) {
-            st.last_error = e;
-        }
-        return Ok(Value::Bool(false));
+        return signal_error(host, e);
     }
     if let Some(st) = state(host) {
         st.handlers.insert(signo, handler);
     }
     Ok(Value::Bool(true))
+}
+
+/// pcntl_signal's failure: the error is kept, a warning, false.
+fn signal_error(host: &mut dyn Host, e: i32) -> Result<Value, Thrown> {
+    set_last_error(host, e);
+    crate::warn(host, "pcntl_signal", "Error assigning signal")?;
+    Ok(Value::Bool(false))
 }
 
 fn fn_signal_get_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

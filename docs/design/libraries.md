@@ -113,7 +113,7 @@ Today rhp-builtins links:
 | php-src crypt C (via rhp-csrc) | static, compiled from php-8.5.14 | the same |
 | libavifinfo (via rhp-csrc) | static, compiled from php-8.5.14's ext/standard/libavifinfo | the same |
 | libmagic 5.46 with php's patches and magic database (via rhp-csrc) | static, compiled from php-8.5.14's ext/fileinfo | the same |
-| timelib 2022.17 with php's embedded tz database 2026.5 (via rhp-csrc) | static, compiled from php-8.5.14's ext/date/lib | the same |
+| timelib 2022.17 with php's embedded tz database 2026.6 (via rhp-csrc) | static, compiled from php-8.5.14's ext/date/lib | the same |
 | lexbor 2.7.0 with php's patches (via rhp-csrc) | static, compiled from php-8.5.14's ext/lexbor | the same |
 | argon2 (via rhp-csrc) | static, compiled from release 20190702 | the same |
 | libcurl | static, Homebrew curl (keg-only), with its Homebrew dependencies (nghttp2, nghttp3, ngtcp2, libssh2, libpsl, zstd, brotli) static; OpenSSL is the row above | static, libcurl4-openssl-dev; its dependencies dynamic (see above), OpenSSL the row above |

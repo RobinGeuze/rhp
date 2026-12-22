@@ -187,7 +187,9 @@ php reports `OPENSSL_VERSION_TEXT` from the headers it was compiled against.
 A Homebrew bottle built before an openssl@4 update reports the older headers
 (php 8.5.12_1: 4.0.3, while the library and the headers rhp builds against
 are 4.1.0), so tests do not compare the header constants; the "linked" check
-compares the library version.
+compares the library version. `PCRE_VERSION_MINOR` is a header constant too
+(the 8.5.14 bottle has 49 and loads PCRE2 10.50): `ref_build.rs` compares it
+only when php's header and library agree.
 
 **Never a silent fallback.** A missing library or static archive is a build
 error that says what to install. rhp does not use -sys crates that quietly

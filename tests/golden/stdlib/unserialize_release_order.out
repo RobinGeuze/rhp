@@ -1,0 +1,43 @@
+== nested property
+[unserialize(): Error at offset 63 of 63 bytes]
+~C "p"
+~C "q"
+boolean
+== wakeup between
+[unserialize(): Error at offset 101 of 101 bytes]
+~C "1"
+~C "3"
+wakeup 2
+~W 2
+boolean
+== duplicate key
+~C "1"
+array
+~C "2"
+== duplicate key, failed
+[unserialize(): Error at offset 69 of 69 bytes]
+~C "2"
+~C "1"
+boolean
+== duplicate property, failed
+[unserialize(): Error at offset 59 of 59 bytes]
+~C 5
+~C "0"
+boolean
+== two wakeups
+[unserialize(): Error at offset 69 of 69 bytes]
+wakeup 1
+~W 1
+wakeup 2
+~W 2
+boolean
+== throwing wakeup
+wakeup t
+~C "3"
+caught w
+== throwing destructors
+[unserialize(): Error at offset 101 of 101 bytes]
+~T 1
+~T 2
+caught T2
+caught T1

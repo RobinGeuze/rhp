@@ -554,6 +554,12 @@ impl Host for Vm {
         self.host_user_stream_take(res)
     }
 
+    fn stream_must_not_close(&self, res: &Value) -> bool {
+        res_id(res)
+            .and_then(|id| self.streams.record(id))
+            .is_some_and(|r| r.no_fclose)
+    }
+
     fn stream_no_fclose(&mut self, res: &Value, on: bool) -> bool {
         match res_id(res).and_then(|id| self.streams.record_mut(id)) {
             Some(r) => std::mem::replace(&mut r.no_fclose, on),
@@ -1013,10 +1019,13 @@ impl Host for Vm {
         maxlen: usize,
         delim: &[u8],
     ) -> Option<Option<Vec<u8>>> {
-        if let Some(r) = self.with_user(res, |s, vm| s.get_record(vm, maxlen, delim)) {
+        if let Some(r) = self.with_user_plain(res, |s, vm| s.get_record(vm, maxlen, delim)) {
             return Some(r);
         }
         let id = res_id(res)?;
+        if self.user_layered(res) && !self.layer_reads(id) {
+            return self.with_user(res, |s, vm| s.get_record(vm, maxlen, delim));
+        }
         if !self.layer_reads(id) {
             return None;
         }
@@ -1085,14 +1094,14 @@ impl Host for Vm {
     }
 
     fn stream_write(&mut self, res: &Value, data: &[u8]) -> Option<usize> {
-        if let Some(n) = self.with_user(res, |s, vm| s.write(vm, data)) {
+        if let Some(n) = self.with_user_plain(res, |s, vm| s.write(vm, data)) {
             return (n >= 0).then_some(n as usize);
         }
         self.stream_write_filtered(res, data)
     }
 
     fn stream_read(&mut self, res: &Value, len: i64) -> Option<Vec<u8>> {
-        if let Some(r) = self.with_user(res, |s, vm| {
+        if let Some(r) = self.with_user_plain(res, |s, vm| {
             if len < 0 {
                 Some(s.copy_to_mem(vm, None).unwrap_or_default())
             } else {
@@ -1105,7 +1114,7 @@ impl Host for Vm {
     }
 
     fn stream_gets(&mut self, res: &Value) -> Option<Vec<u8>> {
-        if let Some(r) = self.with_user(res, |s, vm| s.get_line(vm, None)) {
+        if let Some(r) = self.with_user_plain(res, |s, vm| s.get_line(vm, None)) {
             return r;
         }
         let r = self.stream_gets_impl(res, None);
@@ -1114,7 +1123,7 @@ impl Host for Vm {
     }
 
     fn stream_gets_max(&mut self, res: &Value, max: usize) -> Option<Vec<u8>> {
-        if let Some(r) = self.with_user(res, |s, vm| s.get_line(vm, Some(max + 1))) {
+        if let Some(r) = self.with_user_plain(res, |s, vm| s.get_line(vm, Some(max + 1))) {
             return r;
         }
         let r = self.stream_gets_impl(res, Some(max));
@@ -1123,8 +1132,13 @@ impl Host for Vm {
     }
 
     fn stream_eof(&mut self, res: &Value) -> bool {
-        if let Some(r) = self.with_user_free(res, |s, vm| s.stream_eof(vm)) {
-            return r;
+        match self.user_layered(res).then(|| self.layer_eof(res)) {
+            Some(Some(eof)) => return eof,
+            _ => {
+                if let Some(r) = self.with_user_free(res, |s, vm| s.stream_eof(vm)) {
+                    return r;
+                }
+            }
         }
         self.stream_eof_filtered(res)
     }
@@ -1581,14 +1595,14 @@ impl Host for Vm {
     }
 
     fn stream_flush(&mut self, res: &Value) -> bool {
-        if let Some(r) = self.with_user_free(res, |s, vm| s.flush(vm)) {
+        if let Some(r) = self.with_user_plain(res, |s, vm| s.flush(vm)) {
             return r == 0;
         }
         self.stream_flush_filtered(res)
     }
 
     fn stream_rewind(&mut self, res: &Value) -> bool {
-        if let Some(r) = self.with_user(res, |s, vm| s.seek(vm, 0, 0)) {
+        if let Some(r) = self.with_user_plain(res, |s, vm| s.seek(vm, 0, 0)) {
             return r == 0;
         }
         self.stream_rewind_filtered(res)
@@ -1610,14 +1624,14 @@ impl Host for Vm {
     }
 
     fn stream_seek(&mut self, res: &Value, offset: i64, whence: i32) -> bool {
-        if let Some(r) = self.with_user(res, |s, vm| s.seek(vm, offset, whence)) {
+        if let Some(r) = self.with_user_plain(res, |s, vm| s.seek(vm, offset, whence)) {
             return r == 0;
         }
         self.stream_seek_filtered(res, offset, whence)
     }
 
     fn stream_tell(&mut self, res: &Value) -> Option<i64> {
-        if let Some(r) = self.with_user_free(res, |s, _| s.tell()) {
+        if let Some(r) = self.with_user_plain(res, |s, _| s.tell()) {
             return Some(r);
         }
         self.stream_tell_filtered(res)
@@ -1979,6 +1993,13 @@ impl Host for Vm {
         let mut m = meta()?;
         if self.streams.record(id).is_some_and(|s| s.nonblocking) {
             m.blocked = false;
+        }
+        // Behind filters, the layer's read buffer and eof are the stream's.
+        if let Some(eof) = self.layer_eof(res) {
+            m.eof = eof;
+        }
+        if let Some(n) = self.layer_unread(id) {
+            m.unread_bytes = n;
         }
         Some(m)
     }
@@ -2379,6 +2400,16 @@ impl Host for Vm {
 
     fn run_released_destructors(&mut self) -> Result<(), Thrown> {
         self.collect_released_now()
+    }
+
+    fn destruct_now(&mut self, obj: &ObjectHandle) -> Result<(), Thrown> {
+        let id = obj.borrow().id;
+        if rhp_values::gc::flags(id) & rhp_values::gc::CALLED != 0 {
+            return Ok(());
+        }
+        let r = self.call_destructor(obj.clone());
+        rhp_values::gc::set_flag(id, rhp_values::gc::CALLED, true);
+        r
     }
 
     fn call_callable(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown> {
@@ -2798,6 +2829,7 @@ impl Host for Vm {
     fn mark_destructor_called(&mut self, obj: &ObjectHandle) {
         let ptr = Rc::as_ptr(obj) as usize;
         self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
+        rhp_values::gc::set_flag(obj.borrow().id, rhp_values::gc::CALLED, true);
     }
 
     fn object_prop(&self, obj: &Value, name: &[u8]) -> Option<Value> {
@@ -2967,6 +2999,9 @@ fn outside_map_wrapper(scheme: &[u8]) -> bool {
 /// The stream operations without the filter layer.
 impl Vm {
     pub(crate) fn stream_write_unfiltered(&mut self, res: &Value, data: &[u8]) -> Option<usize> {
+        if let Some(n) = self.with_user(res, |s, vm| s.write(vm, data)) {
+            return (n >= 0).then_some(n as usize);
+        }
         let id = res_id(res)?;
         if self
             .streams
@@ -3070,6 +3105,15 @@ impl Vm {
     }
 
     pub(crate) fn stream_read_unfiltered(&mut self, res: &Value, len: i64) -> Option<Vec<u8>> {
+        if let Some(r) = self.with_user(res, |s, vm| {
+            if len < 0 {
+                Some(s.copy_to_mem(vm, None).unwrap_or_default())
+            } else {
+                s.read(vm, len as usize)
+            }
+        }) {
+            return r;
+        }
         let id = res_id(res)?;
         if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
             let r = if len < 0 {
@@ -3165,6 +3209,9 @@ impl Vm {
     }
 
     pub(crate) fn stream_seek_unfiltered(&mut self, res: &Value, offset: i64, whence: i32) -> bool {
+        if let Some(r) = self.with_user(res, |s, vm| s.seek(vm, offset, whence)) {
+            return r == 0;
+        }
         let Some(id) = res_id(res) else { return false };
         match self.streams.get_mut(&id) {
             Some(StreamState::File(f)) => f.seek(offset, whence),
@@ -3230,6 +3277,9 @@ impl Vm {
     }
 
     pub(crate) fn stream_tell_unfiltered(&mut self, res: &Value) -> Option<i64> {
+        if let Some(r) = self.with_user_free(res, |s, _| s.tell()) {
+            return Some(r);
+        }
         match self.streams.get(&res_id(res)?)? {
             StreamState::File(f) => Some(f.tell()),
             // php's ftell(): false while the stream position is -1.
@@ -3287,6 +3337,9 @@ impl Vm {
     }
 
     pub(crate) fn stream_flush_unfiltered(&mut self, res: &Value) -> bool {
+        if let Some(r) = self.with_user(res, |s, vm| s.flush(vm)) {
+            return r == 0;
+        }
         let Some(id) = res_id(res) else { return false };
         if let Some(StreamState::FileWrite { buf, url }) = self.streams.get(&id) {
             let (buf, url) = (buf.clone(), url.clone());

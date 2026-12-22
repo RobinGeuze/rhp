@@ -36,6 +36,20 @@ impl Vm {
         self.with_user_as(res, false, f)
     }
 
+    /// [`Vm::with_user`] for a stream without filters: with some, the op goes
+    /// through the filter layer, whose raw ops come back to the stream.
+    #[inline]
+    pub(crate) fn with_user_plain<R>(
+        &mut self,
+        res: &Value,
+        f: impl FnOnce(&mut UserStream, &mut Vm) -> R,
+    ) -> Option<R> {
+        if self.streams.record(res_id(res)?)?.filters.is_some() {
+            return None;
+        }
+        self.with_user_as(res, true, f)
+    }
+
     #[inline]
     fn with_user_as<R>(
         &mut self,

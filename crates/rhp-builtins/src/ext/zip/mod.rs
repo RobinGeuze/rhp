@@ -49,10 +49,18 @@ fn object_free(host: &mut dyn Host, obj: &ObjectHandle) -> Result<(), Thrown> {
     let Some(o) = crate::zend::object_handlers::payload_of::<ZipObject>(obj) else {
         return Ok(());
     };
-    let Some(a) = o.archive.borrow_mut().take() else {
+    let Some(a) = o.archive() else {
         return Ok(());
     };
-    release(host, None, a)
+    // The object and `a`: its archive stays until the close is done, whose
+    // callbacks may still reach the object.
+    let r = if Rc::strong_count(&a) > 2 {
+        Ok(())
+    } else {
+        close_last(host, None, &a)
+    };
+    o.archive.borrow_mut().take();
+    r
 }
 
 /// `php_zip_archive`: an open libzip archive, owned by its `ZipArchive`
@@ -119,23 +127,30 @@ pub(crate) fn release(
     if Rc::strong_count(&a) > 1 {
         return Ok(());
     }
+    close_last(host, fname, &a)
+}
+
+fn close_last(host: &mut dyn Host, fname: Option<&str>, a: &Archive) -> Result<(), Thrown> {
     let za = a.za.get();
     if za.is_null() {
         return Ok(());
     }
+    // A re-entrant close() or open() is refused.
+    a.close.set(true);
     let mut rc = 0;
     let r = ffi::with_host(host, fname.unwrap_or("Unknown"), || rc = a.zip_close(za));
-    a.za.set(ptr::null_mut());
+    let mut warned = Ok(());
     if rc != 0 {
         let msg = String::from_utf8_lossy(unsafe { sys::cstr(sys::zip_strerror(za)) }).into_owned();
-        unsafe { sys::zip_discard(za) };
         let msg = format!("Cannot destroy the zip context: {msg}");
-        match fname {
-            Some(f) => crate::warn(host, f, &msg)?,
-            None => host.docref_diagnostic(crate::E_WARNING, msg.as_bytes())?,
-        }
+        warned = match fname {
+            Some(f) => crate::warn(host, f, &msg),
+            None => host.docref_diagnostic(crate::E_WARNING, msg.as_bytes()),
+        };
+        unsafe { sys::zip_discard(za) };
     }
-    drop(a);
+    a.za.set(ptr::null_mut());
+    warned?;
     r
 }
 

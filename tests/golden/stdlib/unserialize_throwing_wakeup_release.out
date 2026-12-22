@@ -1,0 +1,55 @@
+-- O:1:"T":0:{}
+caught no
+drop
+-- O:1:"T":1:{s:1:"k";O:1:"K":1:{s:1:"n";i:1;}}
+~K1
+caught no
+drop
+-- O:1:"T":1:{s:1:"k";R:1;}
+caught no
+drop
+-- a:3:{i:0;O:1:"K":1:{s:1:"n";i:2;}i:1;O:1:"T":1:{s:1:"k";O:1:"K":1:{s:1:"n";i:3;}}i:2;O:1:"T":0:{}}
+~K2
+~K3
+caught no
+drop
+-- a:2:{i:0;O:1:"T":0:{}i:0;O:1:"K":1:{s:1:"n";i:4;}}
+~K4
+caught no
+drop
+-- O:1:"U":1:{s:1:"k";O:1:"K":1:{s:1:"n";i:5;}}
+caught un
+~K5
+drop
+-- a:2:{i:0;O:1:"U":1:{s:1:"k";O:1:"K":1:{s:1:"n";i:6;}}i:1;b:9;}
+caught un
+~K6
+drop
+-- O:1:"T":0:{}
+caught no
+drop
+-- O:1:"T":1:{s:1:"k";O:1:"K":1:{s:1:"n";i:1;}}
+caught no
+drop
+~K1
+-- O:1:"T":1:{s:1:"k";R:1;}
+caught no
+drop
+-- a:3:{i:0;O:1:"K":1:{s:1:"n";i:2;}i:1;O:1:"T":1:{s:1:"k";O:1:"K":1:{s:1:"n";i:3;}}i:2;O:1:"T":0:{}}
+~K2
+caught no
+drop
+~K3
+-- a:2:{i:0;O:1:"T":0:{}i:0;O:1:"K":1:{s:1:"n";i:4;}}
+~K4
+caught no
+drop
+-- O:1:"U":1:{s:1:"k";O:1:"K":1:{s:1:"n";i:5;}}
+caught un
+~K5
+drop
+-- a:2:{i:0;O:1:"U":1:{s:1:"k";O:1:"K":1:{s:1:"n";i:6;}}i:1;b:9;}
+caught un
+~K6
+drop
+~Klast

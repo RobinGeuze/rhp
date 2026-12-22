@@ -204,7 +204,7 @@ fn certs_and_crls(certs: *mut sys::OPENSSL_STACK, crls: *mut sys::OPENSSL_STACK)
                 let x = sys::OPENSSL_sk_value(certs, i) as *mut sys::X509;
                 let b = mem_bio();
                 if !b.is_null() && sys::PEM_write_bio_X509(b.p, x) != 0 {
-                    out.insert(ArrayKey::Int(i as i64), Value::str(bio_bytes(b.p)));
+                    out.push(Value::str(bio_bytes(b.p)));
                 }
             }
         }
@@ -213,7 +213,7 @@ fn certs_and_crls(certs: *mut sys::OPENSSL_STACK, crls: *mut sys::OPENSSL_STACK)
                 let c = sys::OPENSSL_sk_value(crls, i) as *mut sys::X509_CRL;
                 let b = mem_bio();
                 if !b.is_null() && PEM_write_bio_X509_CRL(b.p, c) != 0 {
-                    out.insert(ArrayKey::Int(i as i64), Value::str(bio_bytes(b.p)));
+                    out.push(Value::str(bio_bytes(b.p)));
                 }
             }
         }

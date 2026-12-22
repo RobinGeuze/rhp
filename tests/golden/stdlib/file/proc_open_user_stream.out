@@ -1,0 +1,13 @@
+write
+flush
+cast 0
+bool(true)
+string(6) "child
+"
+close
+write
+flush
+cast 0
+2: proc_open(): Cannot represent a stream of type user-space as a File Descriptor
+bool(false)
+close

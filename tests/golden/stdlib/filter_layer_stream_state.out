@@ -1,0 +1,28 @@
+-- seek on a filtered user stream
+{write XY}{flush}{seek 0}{flush}{seek 2}bool(true)
+int(0)
+{flush}{close}
+-- fatal read filter
+{read}{eof}bool(false)
+bool(true)
+bool(true)
+{close}
+bool(false)
+bool(true)
+bool(true)
+-- unread bytes
+string(4) "uryy"
+int(7)
+-- closing from inside
+[fclose(): cannot close the provided stream, as it must not be manually closed]
+bool(false)
+int(1)
+bool(true)
+[fread(): zlib: data error]
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+-- pclose() on a directory
+[pclose(): cannot close the provided stream, as it must not be manually closed]
+int(-1)

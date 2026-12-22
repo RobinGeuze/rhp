@@ -48,7 +48,34 @@ impl Cx<'_> {
                 "Invalid or uninitialized Zip object",
             ));
         }
+        self.closing()?;
         Ok(za)
+    }
+    /// php_zipobj_closing: what would change the archive, or open a stream
+    /// from it, is refused while it is being closed (from a callback).
+    fn closing(&self) -> Result<(), Thrown> {
+        const READERS: [&str; 15] = [
+            "count",
+            "getArchiveComment",
+            "getArchiveFlag",
+            "getExternalAttributesName",
+            "getExternalAttributesIndex",
+            "getCommentName",
+            "getCommentIndex",
+            "statName",
+            "statIndex",
+            "locateName",
+            "getNameIndex",
+            "extractTo",
+            "getFromName",
+            "getFromIndex",
+            "getStatusString",
+        ];
+        let method = self.fname.trim_start_matches("ZipArchive::");
+        if !READERS.contains(&method) && self.obj().archive().is_some_and(|a| a.close.get()) {
+            return Err(Thrown::error("Error", "Already being closed"));
+        }
+        Ok(())
     }
     fn warn(&mut self, msg: &str) -> Result<(), Thrown> {
         crate::warn(self.host, &self.fname, msg)
@@ -542,9 +569,7 @@ fn open(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     // EG(exception), which the rest of the method runs under.
     let mut pending = None;
     if let Some(a) = o.archive() {
-        if a.close.get() {
-            return Err(Thrown::error("Error", "Already being closed"));
-        }
+        cx.closing()?;
         let za = a.za();
         a.close.set(true);
         let (err, thrown) = with_callbacks(cx, || a.zip_close(za));
@@ -606,12 +631,8 @@ fn close(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     let za = cx.za()?;
     let o = cx.obj();
     let a = o.archive().expect("open archive");
-    if a.close.get() {
-        return Err(Thrown::error("Error", "Already being closed"));
-    }
     a.close.set(true);
     let (err, thrown) = with_callbacks(cx, || a.zip_close(za));
-    a.close.set(false);
     if err != 0 {
         let msg = String::from_utf8_lossy(unsafe { sys::cstr(sys::zip_strerror(za)) }).into_owned();
         let warned = cx.warn_pending(&msg, thrown.is_some());
@@ -641,6 +662,7 @@ fn close(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
 /// php_zip_object_detach_archive after the archive was closed or discarded.
 fn detach(cx: &mut Cx<'_>, o: &ZipObject, a: Rc<Archive>) -> Result<(), Thrown> {
     a.za.set(ptr::null_mut());
+    a.close.set(false);
     o.archive.borrow_mut().take();
     release(cx.host, Some(&cx.fname), a)
 }
@@ -802,6 +824,7 @@ fn add_file_method(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
         entry = filename.clone();
     }
     let (start, len, flags) = (cx.int(2), cx.int(3), cx.int(4));
+    cx.closing()?;
     // php has no ZIP_FROM_OBJECT here: on a closed object the path checks
     // still run, then libzip's NULL checks fail.
     let o = cx.obj();
@@ -831,6 +854,7 @@ fn replace_file(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
         return Err(cx.value_error(2, "index", "must be greater than or equal to 0"));
     }
     let (start, len, flags) = (cx.int(2), cx.int(3), cx.int(4));
+    cx.closing()?;
     let o = cx.obj();
     Ok(Value::Bool(
         add_file(
@@ -1055,6 +1079,7 @@ fn add_from_pattern(cx: &mut Cx<'_>, glob: bool) -> Result<Value, Thrown> {
     if !options.is_empty() {
         parse_options(cx, &options, &mut opts)?;
     }
+    cx.closing()?;
     let found = if glob {
         zip_glob(cx, &pattern, glob_flags)?
     } else {

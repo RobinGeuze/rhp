@@ -74,13 +74,6 @@ fn send(priority: i64, msg: &[u8]) {
     }
 }
 
-/// php_syslog_str with the default `syslog.filter` (no-ctrl): printable
-/// ASCII and high bytes pass, a newline starts another message, other
-/// control bytes become `\xNN`.
-pub(crate) fn php_syslog_str(priority: i64, msg: &[u8]) {
-    syslog_filtered(priority, msg, b"no-ctrl");
-}
-
 /// main/php_syslog.c's php_syslog_str under `syslog.filter` `filter`
 /// (`all`, `no-ctrl`, `ascii`, `raw`).
 fn syslog_filtered(priority: i64, msg: &[u8], filter: &[u8]) {
@@ -142,8 +135,7 @@ fn fn_closelog(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
 fn fn_syslog(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let priority = conv::to_int(&deref(&args[0]));
     let msg = conv::to_string_bytes(&deref(&args[1]));
-    let _g = IDENT.lock().unwrap_or_else(|e| e.into_inner());
-    php_syslog_str(priority, &msg);
+    php_syslog(priority, &msg);
     Ok(Value::Bool(true))
 }
 
@@ -190,7 +182,17 @@ fn facility(v: &[u8]) -> Option<libc::c_int> {
         .map(|&(_, _, f)| f)
 }
 
-/// main/php_syslog.c's php_syslog: `error_log = syslog`. Opens the log
+/// PHP_RSHUTDOWN(syslog): close a log this request opened.
+pub(crate) fn rshutdown() {
+    let mut g = IDENT.lock().unwrap_or_else(|e| e.into_inner());
+    if OPENED.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        // SAFETY: closelog takes no arguments; the ident is freed after it.
+        unsafe { libc::closelog() };
+        *g = None;
+    }
+}
+
+/// `syslog()` and main/php_syslog.c's php_syslog. Opens the log
 /// with `syslog.ident` / `syslog.facility` unless openlog() was called,
 /// then sends `msg` through `syslog.filter`.
 pub fn php_syslog(priority: i64, msg: &[u8]) {

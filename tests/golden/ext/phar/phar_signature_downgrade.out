@@ -1,0 +1,16 @@
+bool(true)
+string(5) "hello"
+PharException: phar "~/key_md5.phar" MD5 signature could not be verified: openssl public key found, but the signature does not use openssl
+PharException: phar "~/broken_md5.phar" MD5 signature could not be verified: broken signature
+bool(true)
+string(5) "hello"
+PharException: phar "~/key_sha1.phar" SHA1 signature could not be verified: openssl public key found, but the signature does not use openssl
+PharException: phar "~/broken_sha1.phar" SHA1 signature could not be verified: broken signature
+bool(true)
+string(5) "hello"
+PharException: phar "~/key_sha256.phar" SHA256 signature could not be verified: openssl public key found, but the signature does not use openssl
+PharException: phar "~/broken_sha256.phar" SHA256 signature could not be verified: broken signature
+bool(true)
+string(5) "hello"
+PharException: phar "~/key_sha512.phar" SHA512 signature could not be verified: openssl public key found, but the signature does not use openssl
+PharException: phar "~/broken_sha512.phar" SHA512 signature could not be verified: broken signature

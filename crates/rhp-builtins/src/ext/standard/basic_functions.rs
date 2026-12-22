@@ -1272,20 +1272,25 @@ fn fn_time_sleep_until(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
         return Ok(Value::Bool(false));
     }
     let diff = target_ns - current_ns;
-    let mut req = libc::timespec {
-        tv_sec: (diff / NS) as libc::time_t,
-        tv_nsec: (diff % NS) as _,
-    };
-    let mut rem = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: both point at live timespecs.
-    while unsafe { libc::nanosleep(&req, &mut rem) } != 0 {
+    let start = std::time::Instant::now();
+    let mut left = diff;
+    loop {
+        let req = libc::timespec {
+            tv_sec: (left / NS) as libc::time_t,
+            tv_nsec: (left % NS) as _,
+        };
+        // SAFETY: `req` is a live timespec.
+        if unsafe { libc::nanosleep(&req, std::ptr::null_mut()) } == 0 {
+            break;
+        }
         if std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
             return Ok(Value::Bool(false));
         }
-        req = rem;
+        let elapsed = start.elapsed().as_nanos() as u64;
+        if elapsed >= diff {
+            break;
+        }
+        left = diff - elapsed;
     }
     Ok(Value::Bool(true))
 }

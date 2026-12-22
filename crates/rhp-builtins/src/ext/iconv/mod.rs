@@ -1577,7 +1577,7 @@ fn fn_iconv_mime_encode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             return Ok(Value::Bool(false));
         }
         if let Some(v) = pref_get(&pref, "line-length") {
-            line_len = crate::zend::zpp::zval_get_long(host, &v)?;
+            line_len = crate::zend::zpp::zval_get_long(host, &v)?.max(0);
         }
         if let Some(v) = pref_get(&pref, "line-break-chars") {
             lfchars = match v {

@@ -654,7 +654,7 @@ fn wrap_http_ex(
         if let Some(v) = cx.opt("request_fulluri") {
             request_fulluri = conv::to_bool(&v);
         }
-        use_ssl = resource.scheme.len() > 4 && resource.scheme[4] == b's';
+        use_ssl = resource.scheme.eq_ignore_ascii_case(b"https");
         if resource.port == 0 {
             resource.port = if use_ssl { 443 } else { 80 };
         }
@@ -1185,7 +1185,7 @@ fn wrap_http_ex(
         } else {
             location.clone()
         };
-        let Some(mut new_resource) = parse_resource(&new_path) else {
+        let Some(new_resource) = parse_resource(&new_path) else {
             cx.log_error(format!(
                 "Invalid redirect URL! {}",
                 String::from_utf8_lossy(c_str(&new_path))
@@ -1205,24 +1205,21 @@ fn wrap_http_ex(
         let starts_ci =
             |p: &[u8]| new_path.len() >= p.len() && new_path[..p.len()].eq_ignore_ascii_case(p);
         if !starts_ci(b"http://") || !starts_ci(b"https://") {
-            for v in [
-                &mut new_resource.user,
-                &mut new_resource.pass,
-                &mut new_resource.path,
-            ]
-            .into_iter()
-            .flatten()
+            let has_cntrl = |c: &Option<Vec<u8>>| {
+                c.as_ref().is_some_and(|c| {
+                    let decoded = crate::main::php_variables::url_decode(c);
+                    decoded.iter().any(|c| c.is_ascii_control())
+                })
+            };
+            if has_cntrl(&new_resource.user)
+                || has_cntrl(&new_resource.pass)
+                || has_cntrl(&new_resource.path)
             {
-                {
-                    *v = crate::main::php_variables::url_decode(v);
-                    if v.iter().any(|c| c.is_ascii_control()) {
-                        cx.log_error(format!(
-                            "Invalid redirect URL! {}",
-                            String::from_utf8_lossy(c_str(&new_path))
-                        ));
-                        return Ok(None);
-                    }
-                }
+                cx.log_error(format!(
+                    "Invalid redirect URL! {}",
+                    String::from_utf8_lossy(c_str(&new_path))
+                ));
+                return Ok(None);
             }
         }
         let mut new_flags = WRAPPER_REDIRECTED | (flags & WRAPPER_STRIP_AUTH);
@@ -1307,7 +1304,6 @@ pub fn open(
     if super::ftp_fopen_wrapper::is_ftp(url) {
         return super::ftp_fopen_wrapper::open(host, fname, url, mode, ctx);
     }
-    set_last_http_headers(host, None);
     let mut cx = Cx {
         host,
         fname,
@@ -1324,9 +1320,13 @@ pub fn open(
         headers,
         ..
     } = cx;
+    // After the request: one made from its notification callback may have
+    // stored its own headers here.
+    let lines = headers
+        .as_ref()
+        .map(|h| h.values().map(conv::to_string_bytes).collect());
+    set_last_http_headers(host, lines);
     if let Some(h) = &headers {
-        let lines = h.values().map(conv::to_string_bytes).collect();
-        set_last_http_headers(host, Some(lines));
         host.set_local_var(b"http_response_header", Value::Array(h.clone()));
     }
     let stream = r?;

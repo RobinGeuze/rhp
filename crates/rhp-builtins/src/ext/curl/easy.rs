@@ -290,6 +290,7 @@ fn copy_handlers(new: &Rc<RefCell<Easy>>, src: &RefCell<Easy>) {
         ch.to_free = src.to_free.clone();
         // libcurl copied the CURLOPT_STDERR stream pointer.
         ch.stderr_file = src.stderr_file.clone();
+        ch.std_err = src.std_err.clone();
         (ch.cp, ch.err.as_mut_ptr())
     };
     setopt_ptr(cp, opt("CURLOPT_ERRORBUFFER"), err as *const c_void);
@@ -2536,6 +2537,7 @@ pub(super) fn fn_curl_reset(host: &mut dyn Host, args: &[Value]) -> Result<Value
     let old = {
         let mut ch = e.borrow_mut();
         // _php_curl_reset_handlers
+        ch.private = None;
         ch.write.stream = None;
         ch.write.method = Method::Stdout;
         ch.write_header.stream = None;

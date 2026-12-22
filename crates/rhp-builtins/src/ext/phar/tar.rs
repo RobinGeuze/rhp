@@ -40,8 +40,10 @@ fn cstr(field: &[u8]) -> &[u8] {
 }
 
 /// Decompress (gzip / bzip2, detected by magic) and parse a tar. `None`
-/// when the data is not a tar archive. Returns the compression used too.
-pub fn read(data: &[u8]) -> Option<(i64, Vec<Entry>)> {
+/// when the data is not a tar archive. Returns the compression used too, or
+/// the name of a metadata entry larger than the archive.
+#[allow(clippy::type_complexity)]
+pub fn read(data: &[u8]) -> Option<Result<(i64, Vec<Entry>), Vec<u8>>> {
     let (comp, raw) = if data.starts_with(&[0x1f, 0x8b]) {
         (GZ, crate::ext::zlib::zraw::gunzip_transparent(data)?)
     } else if data.starts_with(b"BZh") {
@@ -73,12 +75,15 @@ pub fn read(data: &[u8]) -> Option<(i64, Vec<Entry>)> {
             return if out.is_empty() {
                 None
             } else {
-                Some((comp, out))
+                Some(Ok((comp, out)))
             };
         }
         let size = octal(&h[124..136]) as usize;
         let typeflag = h[156];
         let body_start = pos + 512;
+        if size > raw.len() && cstr(&h[0..100]).starts_with(b".phar/.metadata") {
+            return Some(Err(cstr(&h[0..100]).to_vec()));
+        }
         let body = raw.get(body_start..body_start + size)?.to_vec();
         pos = body_start + size.div_ceil(512) * 512;
         if typeflag == b'L' {
@@ -120,7 +125,7 @@ pub fn read(data: &[u8]) -> Option<(i64, Vec<Entry>)> {
             mode: (octal(&h[100..108]) & 0o777) as u32,
         });
     }
-    Some((comp, out))
+    Some(Ok((comp, out)))
 }
 
 fn put_octal(field: &mut [u8], val: u64, digits: usize) {
@@ -201,15 +206,18 @@ fn arg_bytes(args: &[Value], i: usize) -> Vec<u8> {
     rhp_values::conv::to_string_bytes(&super::deref(args.get(i).unwrap_or(&Value::Null)))
 }
 
-/// `__phardata_load(string $file): array|false` — `['comp' => int,
+/// `__phardata_load(string $file): array|string|false` — the name of a
+/// metadata entry larger than the archive, or `['comp' => int,
 /// 'entries' => [['name','dir','content','mtime','mode'], …]]`.
 pub fn fn_load(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = arg_bytes(args, 0);
     let Ok(data) = std::fs::read(crate::zend::virtual_cwd::os_path(&path)) else {
         return Ok(Value::Bool(false));
     };
-    let Some((comp, entries)) = read(&data) else {
-        return Ok(Value::Bool(false));
+    let (comp, entries) = match read(&data) {
+        None => return Ok(Value::Bool(false)),
+        Some(Err(name)) => return Ok(Value::str(name)),
+        Some(Ok(r)) => r,
     };
     let mut r = PhpArray::new();
     r.insert(ArrayKey::from_bytes(b"comp"), Value::Int(comp));

@@ -181,89 +181,188 @@ fn fn_shell_exec(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // escapeshellarg / escapeshellcmd
 // ---------------------------------------------------------------------------
 
-/// `php_mblen` under php's default `C.UTF-8` LC_CTYPE: the length of the valid
-/// UTF-8 sequence at the start of `s`, or -1 when it is invalid/incomplete.
-fn mblen(s: &[u8]) -> isize {
-    let b = s[0];
-    if b < 0x80 {
-        return 1;
-    }
-    let n = match b {
-        0xC2..=0xDF => 2,
-        0xE0..=0xEF => 3,
-        0xF0..=0xF4 => 4,
-        _ => return -1,
-    };
-    if s.len() < n {
-        return -1;
-    }
-    match std::str::from_utf8(&s[..n]) {
-        Ok(_) => n as isize,
-        Err(_) => -1,
+extern "C" {
+    fn mbrlen(s: *const libc::c_char, n: usize, ps: *mut MbState) -> usize;
+}
+
+/// php's `BG(mblen_state)`: an `mbstate_t` (128 bytes on macOS, 8 on glibc
+/// and musl), all zero in the initial state.
+#[repr(C, align(8))]
+struct MbState([u8; 128]);
+
+impl MbState {
+    const INITIAL: MbState = MbState([0; 128]);
+
+    /// `php_mblen`: the length of the character at the start of `s` in the
+    /// LC_CTYPE locale, or negative when it is invalid or incomplete.
+    fn mblen(&mut self, s: &[u8]) -> i32 {
+        // SAFETY: `s` is readable for its length and the state is a valid
+        // mbstate_t: zeroed, or as mbrlen left it.
+        unsafe { mbrlen(s.as_ptr().cast(), s.len(), self) as i32 }
     }
 }
 
+/// `php_escape_shell_mb_has_syntax`: a multibyte character has a byte the
+/// shell can read as syntax.
+fn mb_has_syntax(c: &[u8]) -> bool {
+    c.iter().any(|&b| b < 0x80 && !b.is_ascii_digit())
+}
+
+/// `php_escape_shell_mb_is_bogus`: no multibyte encoding has trail bytes
+/// below 0x30, but BSD libc accepts any trail byte for GBK, Big5, Shift_JIS
+/// and EUC.
+fn mb_is_bogus(c: &[u8]) -> bool {
+    c[1..]
+        .iter()
+        .any(|&b| b < 0x30 || (c.len() > 2 && b < 0x80 && !b.is_ascii_digit()))
+}
+
+/// `php_escape_shell_split_digit`: split a digit from a preceding lead byte,
+/// as they can start a GB18030 character.
+fn split_digit(out: &mut Vec<u8>, quote: u8) {
+    if let [.., lead, digit] = out[..] {
+        if digit.is_ascii_digit() && lead >= 0x80 {
+            out.pop();
+            out.extend_from_slice(&[quote, quote, digit]);
+        }
+    }
+}
+
+/// `php_escape_shell_cmd_sync`: keep a preceding lead byte from taking the
+/// next byte as part of its character.
+fn cmd_sync(out: &mut Vec<u8>, quote: u8) {
+    if out.last().is_some_and(|&b| b >= 0x80) {
+        out.extend_from_slice(&[quote, quote]);
+    }
+}
+
+/// The characters of the string being escaped, as the loops of
+/// `php_escape_shell_cmd` and `php_escape_shell_arg` split them.
+struct Chars<'a> {
+    s: &'a [u8],
+    state: MbState,
+    /// End of the last multibyte character in `s`.
+    mb_end: usize,
+}
+
+impl<'a> Chars<'a> {
+    fn new(s: &'a [u8]) -> Self {
+        Chars {
+            s,
+            state: MbState::INITIAL,
+            mb_end: 0,
+        }
+    }
+
+    /// How many bytes at `x` to take together; `None` skips the byte. The
+    /// bytes of a character that can hold shell syntax come one by one.
+    fn len_at(&mut self, x: usize) -> Option<usize> {
+        if x < self.mb_end {
+            return Some(1);
+        }
+        let n = self.state.mblen(&self.s[x..]);
+        if n < 0 {
+            self.state = MbState::INITIAL;
+            return None;
+        }
+        let n = n as usize;
+        if n > 1 {
+            let c = &self.s[x..x + n];
+            // The lead byte of a character the libc should have rejected,
+            // as glibc does.
+            if mb_is_bogus(c) {
+                self.state = MbState::INITIAL;
+                return None;
+            }
+            self.mb_end = x + n;
+            if !mb_has_syntax(c) {
+                return Some(n);
+            }
+        }
+        Some(1)
+    }
+}
+
+/// `php_escape_shell_arg`.
 fn escape_shell_arg(s: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len() + 2);
     out.push(b'\'');
+    let mut chars = Chars::new(s);
+    // End of the last multibyte character in `out`, which is not split.
+    let mut mb_out = 0;
     let mut x = 0;
     while x < s.len() {
-        let l = mblen(&s[x..]);
-        if l < 0 {
+        let Some(n) = chars.len_at(x) else {
             x += 1;
             continue;
-        }
-        if l > 1 {
-            out.extend_from_slice(&s[x..x + l as usize]);
-            x += l as usize;
+        };
+        if n > 1 {
+            out.extend_from_slice(&s[x..x + n]);
+            x += n;
+            mb_out = out.len();
             continue;
         }
         if s[x] == b'\'' {
+            if out.len() != mb_out {
+                split_digit(&mut out, b'\'');
+            }
             out.extend_from_slice(b"'\\'");
         }
         out.push(s[x]);
         x += 1;
     }
+    if out.len() != mb_out {
+        split_digit(&mut out, b'\'');
+    }
     out.push(b'\'');
     out
 }
 
+/// `php_escape_shell_cmd`.
 pub(crate) fn escape_shell_cmd(s: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len() * 2);
-    // Position of the matching closing quote while inside a quoted span.
-    let mut p: Option<usize> = None;
+    let mut chars = Chars::new(s);
+    // The quote of the quoted span `x` is in.
+    let mut p: Option<u8> = None;
     let mut x = 0;
     while x < s.len() {
-        let l = mblen(&s[x..]);
-        if l < 0 {
+        let Some(n) = chars.len_at(x) else {
             x += 1;
             continue;
-        }
-        if l > 1 {
-            out.extend_from_slice(&s[x..x + l as usize]);
-            x += l as usize;
+        };
+        if n > 1 {
+            out.extend_from_slice(&s[x..x + n]);
+            x += n;
             continue;
         }
         let c = s[x];
+        // A digit after a lead byte can start a GB18030 character that takes
+        // the next byte.
+        if c.is_ascii_digit() {
+            cmd_sync(&mut out, p.unwrap_or(b'\''));
+        }
         match c {
             b'"' | b'\'' => {
-                if p.is_none() {
-                    p = s[x + 1..].iter().position(|&b| b == c).map(|i| x + 1 + i);
-                    if p.is_none() {
-                        out.push(b'\\');
-                    }
-                } else if p.map(|i| s[i]) == Some(c) {
+                if p.is_none() && s[x + 1..].contains(&c) {
+                    p = Some(c);
+                } else if p == Some(c) {
                     p = None;
                 } else {
+                    cmd_sync(&mut out, p.unwrap_or(b'\''));
                     out.push(b'\\');
                 }
                 out.push(c);
             }
             b'#' | b'&' | b';' | b'`' | b'|' | b'*' | b'?' | b'~' | b'<' | b'>' | b'^' | b'('
-            | b')' | b'[' | b']' | b'{' | b'}' | b'$' | b'\\' | b'\n' | 0xFF => {
-                out.push(b'\\');
-                out.push(c);
-            }
+            | b')' | b'[' | b']' | b'{' | b'}' | b'$' | b'\\' | b'\n' | 0xFF => match p {
+                // Leave the quoted string, where the backslash would be kept.
+                Some(q) if x < chars.mb_end => out.extend_from_slice(&[q, b'\\', c, q]),
+                _ => {
+                    cmd_sync(&mut out, p.unwrap_or(b'\''));
+                    out.push(b'\\');
+                    out.push(c);
+                }
+            },
             _ => out.push(c),
         }
         x += 1;

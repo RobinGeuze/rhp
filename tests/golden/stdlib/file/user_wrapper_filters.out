@@ -1,0 +1,39 @@
+write Uryyb
+Jbeyq
+
+flush
+int(12)
+int(12)
+bool(true)
+flush
+close
+read 8192
+string(6) "Hello
+"
+int(6)
+bool(false)
+string(3) "Wor"
+string(3) "ld
+"
+bool(true)
+seek 0 0
+read 8192
+bool(true)
+string(6) "Hello
+"
+close
+read 4
+read 4
+string(6) "Uryyb
+"
+read 4
+string(6) "JBEYQ
+"
+bool(true)
+bool(true)
+close
+write YWJj
+write ZA==
+flush
+close
+string(8) "YWJjZA=="

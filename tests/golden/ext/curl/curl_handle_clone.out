@@ -26,10 +26,7 @@ array(1) {
 string(7) "file b
 "
 int(1)
-array(1) {
-  ["tag"]=>
-  int(1)
-}
+bool(false)
 int(0)
 Error: Trying to clone an uncloneable object of class CurlMultiHandle
 Error: Trying to clone an uncloneable object of class CurlShareHandle

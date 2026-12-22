@@ -390,6 +390,11 @@ pub trait Host {
     /// enum cases), or None if the class or constant does not exist.
     fn class_constant(&self, class: &[u8], name: &[u8]) -> Option<Value>;
 
+    /// Evaluate the constant of case `name` of enum `class_id`, and no
+    /// other (zval_update_constant_ex): a backed case's value may be an
+    /// expression.
+    fn enum_case_eval(&mut self, class_id: u32, name: &[u8]) -> Result<(), Thrown>;
+
     /// zend_get_class_constant_ex for `constant()` / `defined()`: `class`
     /// may be `self`/`parent`/`static` (the caller's), is autoloaded, and
     /// the constant must be visible from the caller's scope; its pending

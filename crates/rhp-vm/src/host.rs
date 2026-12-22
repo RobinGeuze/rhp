@@ -2054,6 +2054,12 @@ impl Host for Vm {
             .map(|c| c.value.clone())
     }
 
+    fn enum_case_eval(&mut self, class_id: u32, name: &[u8]) -> Result<(), Thrown> {
+        let display = self.classes[class_id as usize].name.clone();
+        self.class_const_value(class_id, name, display.as_bytes(), false)
+            .map(|_| ())
+    }
+
     fn class_constant_eval(
         &mut self,
         class: &[u8],

@@ -2683,7 +2683,7 @@ impl Parser<'_, '_> {
                         .is_some_and(|n| conv::to_string_bytes(n) == case) =>
             {
                 // zval_update_constant_ex: a backed case's value may autoload.
-                locked(|| self.host.class_constant_eval(class, case, true))?;
+                locked(|| self.host.enum_case_eval(cid, case))?;
                 *rval.borrow_mut() = Value::Object(h);
                 Ok(true)
             }

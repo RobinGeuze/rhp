@@ -177,10 +177,8 @@ fn ctor(host: &mut dyn Host, fname: &str, this: &Value, locale: &[u8]) -> Result
     let c = unsafe { sys::ucol_open(loc.as_ptr(), &mut status) };
     co.ucoll.set(c as usize);
     co.err.borrow_mut().code = status;
-    if error::check_status(host, &co.err, fname, "unable to open ICU collator")? {
-        return Ok(false);
-    }
-    Ok(true)
+    let failed = error::check_status(host, &co.err, fname, "unable to open ICU collator")?;
+    Ok(!failed)
 }
 
 fn create(host: &mut dyn Host, fname: &str, args: &[Value]) -> Result<Value, Thrown> {

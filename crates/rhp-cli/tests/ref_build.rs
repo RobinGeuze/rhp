@@ -159,6 +159,27 @@ fn rhp_links_what_php_links() {
         );
         linked_ours.retain(|l| !l.starts_with(openssl));
     }
+    // PCRE_VERSION is the loaded library's, _MAJOR and _MINOR are the header's
+    // php was compiled with: Homebrew's php keeps those of the pcre2 its
+    // bottle was built against when only pcre2 is upgraded.
+    let value = |name: &str| {
+        let l = linked_theirs.iter().find_map(|l| l.strip_prefix(name));
+        l.unwrap_or_default().trim_matches('\'').to_owned()
+    };
+    let header = format!(
+        "{}.{} ",
+        value("PCRE_VERSION_MAJOR = "),
+        value("PCRE_VERSION_MINOR = ")
+    );
+    if !value("PCRE_VERSION = ").starts_with(&header) {
+        eprintln!(
+            "{} was compiled with another pcre2 ({header}) than it loads: header not compared",
+            php.display()
+        );
+        for l in [&mut linked_ours, &mut linked_theirs] {
+            l.retain(|l| !l.starts_with("PCRE_VERSION_M"));
+        }
+    }
     assert_eq!(
         linked_ours,
         linked_theirs,

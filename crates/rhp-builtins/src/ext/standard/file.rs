@@ -2324,7 +2324,16 @@ fn fn_popen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// `pclose($handle)`: close the pipe and wait; the exit status.
 fn fn_pclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (h, _) = stream_param(host, args, 0, "pclose", "handle")?;
+    let (h, kind) = stream_param(host, args, 0, "pclose", "handle")?;
+    if kind == StreamKind::Dir {
+        // opendir() sets PHP_STREAM_FLAG_NO_FCLOSE
+        crate::warn(
+            host,
+            "pclose",
+            "cannot close the provided stream, as it must not be manually closed",
+        )?;
+        return Ok(Value::Int(-1));
+    }
     let id = match &h {
         Value::Resource(r) => r.id,
         _ => 0,

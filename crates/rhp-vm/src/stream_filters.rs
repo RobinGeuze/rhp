@@ -114,6 +114,12 @@ impl Vm {
         }
     }
 
+    /// The unread bytes in the filter layer's buffer, if it holds any.
+    pub(crate) fn layer_unread(&self, id: u32) -> Option<i64> {
+        let n = self.layer(id)?.avail();
+        (n > 0).then_some(n as i64)
+    }
+
     /// php's `stream->chunk_size` (`stream_set_chunk_size`).
     fn chunk_size(&mut self, id: u32) -> usize {
         if let Some(StreamState::User(Some(s))) = self.streams.get(&id) {
@@ -185,7 +191,6 @@ impl Vm {
             &mut layer.read
         });
         let orig_no_remove = std::mem::replace(layer.no_remove(write), true);
-        let was = std::mem::replace(&mut rec.no_fclose, true);
         let mut inb = inb;
         let mut status = Status::PassOn;
         for (i, f) in chain.iter_mut().enumerate().skip(start) {
@@ -204,7 +209,6 @@ impl Vm {
         }
         match self.streams.record_mut(id) {
             Some(rec) => {
-                rec.no_fclose = was;
                 if let Some(layer) = rec.filters.as_deref_mut() {
                     *layer.no_remove(write) = orig_no_remove;
                     let slot = if write {
@@ -218,9 +222,10 @@ impl Vm {
                     *slot = chain;
                 }
             }
+            // An error handler closed the stream.
             None => {
-                for mut f in chain {
-                    f.ops.dtor(self);
+                for f in chain {
+                    self.free_filter(f);
                 }
             }
         }
@@ -712,7 +717,12 @@ impl Vm {
             return true;
         }
         let position = l.position;
+        // php flushes a stream with write filters, its flush op included.
+        let writes = self.layer(id).is_some_and(|l| !l.write.is_empty());
         self.flush_write_chain(res, id, false);
+        if writes && matches!(self.streams.get(&id), Some(StreamState::User(_))) {
+            self.stream_flush_unfiltered(res);
+        }
         let target = match whence {
             SEEK_CUR => position.saturating_add(offset),
             SEEK_SET if offset < 0 => return false,

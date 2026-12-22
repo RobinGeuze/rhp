@@ -83,6 +83,36 @@ impl FilterOps for UserFilter {
         consumed: Option<&mut usize>,
         flags: i32,
     ) -> Status {
+        // userfilter_filter: the script must not close the stream meanwhile
+        // (it may from an error handler a built-in filter's warning runs).
+        let was = host.stream_no_fclose(stream, true);
+        let status = self.run(host, stream, inb, outb, consumed, flags);
+        host.stream_no_fclose(stream, was);
+        status
+    }
+
+    fn dtor(&mut self, host: &mut dyn Host) {
+        self.kept.clear();
+        let obj = std::mem::replace(&mut self.obj, Value::Null);
+        if host.has_pending_throw() {
+            return;
+        }
+        if let Some(Err(t)) = call_if_exists(host, &obj, "onclose") {
+            host.set_pending_throw(t);
+        }
+    }
+}
+
+impl UserFilter {
+    fn run(
+        &mut self,
+        host: &mut dyn Host,
+        stream: &Value,
+        inb: &Brigade,
+        outb: &Brigade,
+        consumed: Option<&mut usize>,
+        flags: i32,
+    ) -> Status {
         let fname_warn = |host: &mut dyn Host, msg: &str| {
             filter::filter_warning(host, crate::E_WARNING, msg);
         };
@@ -166,17 +196,6 @@ impl FilterOps for UserFilter {
         host.resource_remove(&in_res);
         host.resource_remove(&out_res);
         ret
-    }
-
-    fn dtor(&mut self, host: &mut dyn Host) {
-        self.kept.clear();
-        let obj = std::mem::replace(&mut self.obj, Value::Null);
-        if host.has_pending_throw() {
-            return;
-        }
-        if let Some(Err(t)) = call_if_exists(host, &obj, "onclose") {
-            host.set_pending_throw(t);
-        }
     }
 }
 

@@ -16,7 +16,8 @@ start=h.index('typedef enum {')
 end=h.index('void lexbor_libxml2_bridge_parse_context_init')
 out.append(h[start:end])
 # html5_parser.c body
-body=sl(hp,33,476)
+hps='\n'.join(hp)
+body=hps[hps.index('#define WORK_LIST_INIT_SIZE'):hps.index('\n#endif  /* HAVE_LIBXML && HAVE_DOM */')]
 reps=[
 ("\tphp_dom_libxml_ns_mapper *ns_mapper = php_dom_ns_mapper_from_private(private_data);\n","    void *ns_mapper = private_data;\n"),
 ("xmlNsPtr html_ns = php_dom_libxml_ns_mapper_ensure_html_ns(ns_mapper);","xmlNsPtr html_ns = rhp_dom_mapper_get_ns(ns_mapper, \"\", DOM_XHTML_NS_URI, RHP_TOKEN_HTML);"),
@@ -37,6 +38,7 @@ reps=[
                         xlink_ns->_private = (void *) php_dom_ns_is_xlink_magic_token;""","""                        xlink_ns = rhp_dom_mapper_get_ns(ns_mapper, "xlink", DOM_XLINK_NS_URI, RHP_TOKEN_XLINK);"""),
 ("""                        xml_ns = php_dom_libxml_ns_mapper_get_ns_raw_strings_nullsafe(ns_mapper, "xml", DOM_XML_NS_URI);
                         xml_ns->_private = (void *) php_dom_ns_is_xml_magic_token;""","""                        xml_ns = rhp_dom_mapper_get_ns(ns_mapper, "xml", DOM_XML_NS_URI, RHP_TOKEN_XML);"""),
+("php_dom_remove_templated_content_in_subtree(","rhp_dom_template_remove_in_subtree("),
 ("php_dom_private_data *private_data","void *private_data"),
 ]
 for a,b in reps:

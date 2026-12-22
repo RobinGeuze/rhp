@@ -1,7 +1,7 @@
 <?php
-// simplexml creates an object of a user subclass without evaluating the
-// class's constant expressions: an autoloader exception surfaces only where
-// one is used, not inside simplexml_load_string().
+// simplexml_load_string() and simplexml_import_dom() evaluate the constant
+// expressions of a user subclass before they create an object of it, so an
+// autoloader exception surfaces there.
 spl_autoload_register(function ($c) {
     echo "autoload $c\n";
     throw new Exception("autoload $c");
@@ -11,8 +11,27 @@ class MyEl extends SimpleXMLElement {
     public static $s = Missing::Y;
     public function hi() { return "hi"; }
 }
-$x = simplexml_load_string('<a><b>t</b></a>', 'MyEl');
-echo get_class($x), " ", $x->hi(), " ", $x->b, "\n";
+$dom = new DOMDocument;
+$dom->loadXML('<a/>');
+foreach ([
+    fn() => simplexml_load_string('<a><b>t</b></a>', 'MyEl'),
+    fn() => simplexml_load_string('not xml', 'MyEl'),
+    fn() => simplexml_import_dom($dom, 'MyEl'),
+] as $load) {
+    try {
+        $load();
+        echo "loaded\n";
+    } catch (Exception $e) {
+        echo get_class($e), ": ", $e->getMessage(), "\n";
+    }
+}
+class Fine extends SimpleXMLElement {
+    const C = Later::X;
+    public function hi() { return "hi"; }
+}
+class_alias(get_class(new class { const X = 5; }), 'Later');
+$x = simplexml_load_string('<a><b>t</b></a>', 'Fine');
+echo get_class($x), " ", $x->hi(), " ", $x->b, " ", Fine::C, "\n";
 try {
     echo MyEl::C, "\n";
 } catch (Exception $e) {

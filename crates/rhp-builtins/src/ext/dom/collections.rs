@@ -431,7 +431,7 @@ fn tl_update(d: &DomObject) {
         }
         let value: Vec<u8> = st.live().cloned().collect::<Vec<_>>().join(&b' ');
         let cv = c(&value);
-        sys::xmlSetNsProp(
+        super::util::set_attribute_value(
             el,
             std::ptr::null_mut(),
             c"class".as_ptr().cast(),
@@ -711,14 +711,12 @@ pub fn tl_value_write(_: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thr
     }
     lxn::invalidate_node_list_cache(tl_document(d));
     let cv = c(&s);
-    unsafe {
-        sys::xmlSetNsProp(
-            el,
-            std::ptr::null_mut(),
-            c"class".as_ptr().cast(),
-            cv.as_ptr(),
-        )
-    };
+    super::util::set_attribute_value(
+        el,
+        std::ptr::null_mut(),
+        c"class".as_ptr().cast(),
+        cv.as_ptr(),
+    );
     Ok(())
 }
 

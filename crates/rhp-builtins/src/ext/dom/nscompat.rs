@@ -258,6 +258,12 @@ pub unsafe fn mapper<'a>(document: *mut RefObj) -> Option<&'a mut NsMapper> {
 }
 
 fn free_templated_content(p: &mut DomPrivate, base: *mut XmlNode) {
+    remove_templated_content_in_subtree(p, base);
+    unsafe { sys::xmlFreeNode(base) };
+}
+
+/// php_dom_remove_templated_content_in_subtree
+pub fn remove_templated_content_in_subtree(p: &mut DomPrivate, base: *mut XmlNode) {
     if p.templates.as_ref().is_some_and(|t| !t.is_empty()) {
         let mut cur = unsafe { (*base).children };
         while !cur.is_null() {
@@ -267,7 +273,6 @@ fn free_templated_content(p: &mut DomPrivate, base: *mut XmlNode) {
             cur = next_in_tree_order(cur, base);
         }
     }
-    unsafe { sys::xmlFreeNode(base) };
 }
 
 /// php_dom_add_templated_content

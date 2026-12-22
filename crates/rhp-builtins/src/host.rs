@@ -396,6 +396,12 @@ pub trait Host {
         silent: bool,
     ) -> Result<Option<Value>, Thrown>;
 
+    /// zend_update_class_constants of an existing class: evaluate its pending
+    /// constants, property defaults and static properties.
+    fn update_class_constants(&mut self, _class: &[u8]) -> Result<(), Thrown> {
+        Ok(())
+    }
+
     /// Run the destructors of objects nothing references any more, now: php
     /// destructs when the refcount reaches zero, rhp before the next statement.
     fn run_released_destructors(&mut self) -> Result<(), Thrown>;

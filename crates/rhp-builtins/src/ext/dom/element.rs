@@ -750,9 +750,18 @@ pub fn set_id_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Val
 
 pub fn set_id_attribute_ns(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let (intern, elemp) = get_obj(cx, this)?;
-    let cu = c(&bytes(args, 0));
+    // Dom\Element takes null, and "" as null.
+    let modern = cx.fname.starts_with("Dom\\");
+    let uri = bytes(args, 0);
+    let cu = (!modern || !uri.is_empty()).then(|| c(&uri));
     let cn = c(&bytes(args, 1));
-    let attrp = unsafe { sys::xmlHasNsProp(elemp, cn.as_ptr(), cu.as_ptr()) };
+    let attrp = unsafe {
+        sys::xmlHasNsProp(
+            elemp,
+            cn.as_ptr(),
+            cu.as_ref().map_or(ptr::null(), |u| u.as_ptr()),
+        )
+    };
     if attrp.is_null() || unsafe { (*attrp).type_ } == sys::XML_ATTRIBUTE_DECL {
         throw(cx, NOT_FOUND_ERR, intern.strict())?;
     } else {

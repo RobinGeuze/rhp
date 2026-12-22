@@ -1784,6 +1784,7 @@ fn load_common(host: &mut dyn Host, args: &[Value], is_file: bool) -> Result<Val
             "{fname}(): Argument #3 ($options) is too large"
         )));
     }
+    host.update_class_constants(&class)?;
     let mut cx = Cx {
         host,
         fname: fname.into(),
@@ -1838,6 +1839,7 @@ fn fn_import_dom(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )));
     }
     let class = class_arg(host, "simplexml_import_dom", 2, arg(args, 1))?;
+    host.update_class_constants(&class)?;
     let Some((mut nodep, document)) = lx::import_node(host, &v)? else {
         return Err(Thrown::type_error(
             "simplexml_import_dom(): Argument #1 ($node) must be a valid XML node",

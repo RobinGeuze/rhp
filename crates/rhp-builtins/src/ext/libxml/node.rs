@@ -530,6 +530,12 @@ pub unsafe fn node_free_resource(node: *mut XmlNode) {
             }
             t => {
                 if (*node).parent.is_null() || t == sys::XML_NAMESPACE_DECL {
+                    if t == sys::XML_ATTRIBUTE_NODE
+                        && !(*node).doc.is_null()
+                        && (*(node as *mut XmlAttr)).atype == sys::XML_ATTRIBUTE_ID
+                    {
+                        sys::xmlRemoveID((*node).doc, node.cast());
+                    }
                     node_free_list((*node).children);
                     if t == sys::XML_ELEMENT_NODE {
                         node_free_list((*node).properties.cast());

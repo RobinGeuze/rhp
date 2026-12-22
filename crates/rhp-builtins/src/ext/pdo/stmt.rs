@@ -897,11 +897,30 @@ fn do_fetch_row(
                 }
             }
             Target::Object { obj, scope } => {
-                cx.host.reflect_set_prop(obj, scope, &name, val)?;
+                if let Err(t) = cx.host.reflect_set_prop(obj, scope, &name, val) {
+                    // php goes on with the other columns: their Errors have
+                    // this one as their previous. (It runs no user code
+                    // with an exception out: stop at one of the user's.)
+                    // zend_verify_property_type_error raises nothing then.
+                    let engine = matches!(t, Thrown::Error { .. });
+                    if cx.exception()
+                        && matches!(&t, Thrown::Error { class, .. } if *class == "TypeError")
+                    {
+                        idx += 1;
+                        continue;
+                    }
+                    cx.set_exception(t)?;
+                    if !engine {
+                        break;
+                    }
+                }
             }
             Target::Func(params) => params.push(val),
         }
         idx += 1;
+    }
+    if let Some(t) = cx.pending.take() {
+        return Err(t);
     }
 
     Ok(Some(match target {

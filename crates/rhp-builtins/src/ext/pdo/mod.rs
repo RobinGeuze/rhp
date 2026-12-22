@@ -236,12 +236,21 @@ impl<'a> Cx<'a> {
     /// `zend_throw_error(NULL, message)`: the pending exception, with the one
     /// pending before as its previous.
     pub(crate) fn throw_error(&mut self, message: &str) {
-        let t = Thrown::error("Error", message.to_string());
+        let _ = self.set_exception(Thrown::error("Error", message.to_string()));
+    }
+
+    /// Makes `t` the pending exception as [`Cx::throw_error`] does; what is
+    /// not an exception (exit, a fatal error) comes back.
+    pub(crate) fn set_exception(&mut self, t: Thrown) -> Result<(), Thrown> {
+        if !t.is_catchable() {
+            return Err(t);
+        }
         self.pending = Some(match self.pending.take() {
             None => t,
             Some(p) if p.is_catchable() => self.host.chain_thrown(t, p),
             Some(p) => p,
         });
+        Ok(())
     }
 
     /// The method's result with the pending exception, as php returns it.

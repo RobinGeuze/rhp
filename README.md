@@ -45,56 +45,56 @@ passing, so the percentages are of all php-src tests.
 <!-- phpt-table start: written by `rhp-difftest gen readme`; edit only the notes -->
 | area | passing | total | % | notes |
 |---|---:|---:|---:|---|
-| Zend/tests | 5,273 | 5,440 | 96.9% | no Fiber (0/113); lazy objects 215/229 (no typed reference sources); the pipe operator `\|>` is refused |
-| tests | 854 | 898 | 95.1% | php-src's tests of the language, functions, classes and output |
-| sapi/cli | 98 | 124 | 79.0% | tests that spawn the php binary run rhp, the `-S` server tests included |
-| sapi/cgi | 23 | 25 | 92.0% | `rhp --cgi` against php-cgi |
-| ext/standard | 3,415 | 3,951 | 86.4% | user stream wrappers carry no filters |
+| Zend/tests | 5,311 | 5,440 | 97.6% | fibers 120/120, lazy objects 228/229 |
+| tests | 857 | 898 | 95.4% | php-src's tests of the language, functions, classes and output |
+| sapi/cli | 106 | 124 | 85.5% | tests that spawn the php binary run rhp, the `-S` server tests included |
+| sapi/cgi | 24 | 25 | 96.0% | `rhp --cgi` against php-cgi |
+| ext/standard | 3,471 | 3,951 | 87.9% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
 | ext/bcmath | 64 | 170 | 37.6% | the `bc*` functions; no `BcMath\Number` |
-| ext/bz2 | 16 | 29 | 55.2% | libbz2 1.0.8, linked statically |
+| ext/bz2 | 17 | 29 | 58.6% | libbz2 1.0.8, linked statically |
 | ext/calendar | 48 | 54 | 88.9% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
 | ext/ctype | 38 | 49 | 77.6% | |
-| ext/curl | 157 | 183 | 85.8% | on libcurl |
-| ext/date | 690 | 710 | 97.2% | on timelib, compiled in (rhp-csrc) |
-| ext/dom | 882 | 922 | 95.7% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
+| ext/curl | 160 | 183 | 87.4% | on libcurl |
+| ext/date | 694 | 710 | 97.7% | on timelib, compiled in (rhp-csrc) |
+| ext/dom | 903 | 922 | 97.9% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
 | ext/exif | 106 | 106 | 100.0% | a port of exif.c, reading through the stream layer |
-| ext/fileinfo | 60 | 65 | 92.3% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 4 others skip |
-| ext/filter | 125 | 130 | 96.2% | all functions and filters; `uri_parser_class` knows only `parse_url` (no ext/uri) |
-| ext/gd | 278 | 340 | 81.8% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
-| ext/gettext | 19 | 20 | 95.0% | on libintl (glibc's on Linux) |
-| ext/gmp | 96 | 99 | 97.0% | on libgmp |
-| ext/hash | 72 | 86 | 83.7% | all 60 algorithms; no `mhash`, `hash_hkdf` |
-| ext/iconv | 80 | 83 | 96.4% | the system iconv |
-| ext/intl | 464 | 524 | 88.5% | on ICU: every class and function, reported as loaded |
-| ext/json | 94 | 97 | 96.9% | |
+| ext/fileinfo | 61 | 65 | 93.8% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 4 others skip |
+| ext/filter | 126 | 130 | 96.9% | all functions and filters; `uri_parser_class` knows only `parse_url` (no ext/uri) |
+| ext/gd | 282 | 340 | 82.9% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
+| ext/gettext | 20 | 20 | 100.0% | on libintl (glibc's on Linux) |
+| ext/gmp | 97 | 99 | 98.0% | on libgmp |
+| ext/hash | 74 | 86 | 86.0% | all 60 algorithms, `mhash` and `hash_hkdf` |
+| ext/iconv | 81 | 83 | 97.6% | the system iconv |
+| ext/intl | 477 | 524 | 91.0% | on ICU: every class and function, reported as loaded |
+| ext/json | 97 | 97 | 100.0% | |
 | ext/libxml | 21 | 32 | 65.6% | on libxml2 |
-| ext/mbstring | 319 | 453 | 70.4% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
-| ext/opcache | 815 | 1,007 | 80.9% | the compiled-script cache only; no optimizer, JIT or file cache |
-| ext/openssl | 215 | 238 | 90.3% | on OpenSSL |
-| ext/pcntl | 24 | 67 | 35.8% | |
-| ext/pcre | 167 | 175 | 95.4% | PCRE2, linked statically |
-| ext/pdo | 128 | 135 | 94.8% | PDO core; the driver tests run against pdo_sqlite through its `--REDIRECTTEST--` |
-| ext/pdo_sqlite | 82 | 97 | 84.5% | `Pdo\Sqlite` on libsqlite3, linked statically |
-| ext/phar | 19 | 597 | 3.2% | reads and runs phars (composer.phar); no write API |
-| ext/posix | 48 | 63 | 76.2% | |
-| ext/random | 68 | 70 | 97.1% | the functions, `Random\Randomizer` and the engines |
+| ext/mbstring | 324 | 453 | 71.5% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
+| ext/opcache | 932 | 1,007 | 92.6% | the compiled-script cache only; no optimizer, JIT or file cache |
+| ext/openssl | 217 | 238 | 91.2% | on OpenSSL |
+| ext/pcntl | 25 | 67 | 37.3% | |
+| ext/pcre | 168 | 175 | 96.0% | PCRE2, linked statically |
+| ext/pdo | 131 | 135 | 97.0% | PDO core; the driver tests run against pdo_sqlite through its `--REDIRECTTEST--` |
+| ext/pdo_sqlite | 90 | 97 | 92.8% | `Pdo\Sqlite` on libsqlite3, linked statically |
+| ext/phar | 21 | 597 | 3.5% | reads and runs phars (composer.phar); no write API |
+| ext/posix | 50 | 63 | 79.4% | |
+| ext/random | 69 | 70 | 98.6% | the functions, `Random\Randomizer` and the engines |
 | ext/readline | 16 | 30 | 53.3% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
-| ext/reflection | 484 | 544 | 89.0% | |
-| ext/session | 250 | 277 | 90.3% | |
-| ext/simplexml | 162 | 168 | 96.4% | on libxml2 |
-| ext/sockets | 58 | 127 | 45.7% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
-| ext/sodium | 31 | 32 | 96.9% | on libsodium, linked statically |
-| ext/spl | 656 | 803 | 81.7% | |
-| ext/sqlite3 | 93 | 103 | 90.3% | `SQLite3` on the libsqlite3 pdo_sqlite links |
+| ext/reflection | 488 | 544 | 89.7% | |
+| ext/session | 256 | 277 | 92.4% | |
+| ext/simplexml | 165 | 168 | 98.2% | on libxml2 |
+| ext/sockets | 64 | 127 | 50.4% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
+| ext/sodium | 32 | 32 | 100.0% | on libsodium, linked statically |
+| ext/spl | 663 | 803 | 82.6% | |
+| ext/sqlite3 | 95 | 103 | 92.2% | `SQLite3` on the libsqlite3 pdo_sqlite links |
 | ext/tokenizer | 51 | 54 | 94.4% | a port of the Zend scanner |
-| ext/xml | 61 | 73 | 83.6% | on libxml2 |
+| ext/xml | 63 | 73 | 86.3% | on libxml2 |
 | ext/xmlreader | 58 | 63 | 92.1% | on libxml2 |
-| ext/xmlwriter | 50 | 52 | 96.2% | on libxml2 |
-| ext/zip | 120 | 130 | 92.3% | `ZipArchive` on libzip |
-| ext/zlib | 133 | 164 | 81.1% | system zlib; no incremental deflate/inflate contexts |
+| ext/xmlwriter | 51 | 52 | 98.1% | on libxml2 |
+| ext/zip | 125 | 130 | 96.2% | `ZipArchive` on libzip |
+| ext/zlib | 134 | 164 | 81.7% | system zlib |
 | other ext/ | 1 | 2,828 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **17,082** | **22,743** | **75.1%** | |
+| **total** | **17,424** | **22,743** | **76.6%** | |
 
 Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, mysqli, odbc, pdo_dblib, pdo_firebird, pdo_mysql, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->

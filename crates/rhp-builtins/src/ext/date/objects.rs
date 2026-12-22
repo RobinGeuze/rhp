@@ -564,7 +564,11 @@ fn date_object_get_properties_for(
     h: &ObjectHandle,
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
-    if purpose == PropPurpose::GetObjectVars || debug_info_wins(host, h, purpose) {
+    if purpose == PropPurpose::GetObjectVars {
+        // zend_std_get_properties_for
+        return host.hooked_properties_for(h, purpose);
+    }
+    if debug_info_wins(host, h, purpose) {
         return Ok(None);
     }
     let mut props = std_props(host, h);
@@ -579,7 +583,11 @@ fn date_object_get_properties_for_timezone(
     h: &ObjectHandle,
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
-    if purpose == PropPurpose::GetObjectVars || debug_info_wins(host, h, purpose) {
+    if purpose == PropPurpose::GetObjectVars {
+        // zend_std_get_properties_for
+        return host.hooked_properties_for(h, purpose);
+    }
+    if debug_info_wins(host, h, purpose) {
         return Ok(None);
     }
     let mut props = std_props(host, h);

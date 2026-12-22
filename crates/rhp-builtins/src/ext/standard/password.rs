@@ -55,7 +55,7 @@ impl Algo {
     /// The algorithm's `valid` callback; argon2 has none.
     fn valid(self, hash: &[u8]) -> bool {
         match self {
-            Algo::Bcrypt => bcrypt_valid(hash),
+            Algo::Bcrypt => bcrypt_cost(hash).is_some(),
             Algo::Argon2i | Algo::Argon2id => true,
         }
     }
@@ -232,16 +232,16 @@ fn get_salt(
 // bcrypt
 // ---------------------------------------------------------------------------
 
-/// `php_password_bcrypt_valid`.
-fn bcrypt_valid(hash: &[u8]) -> bool {
-    hash.len() == 60 && hash.starts_with(b"$2y")
-}
-
-/// `sscanf(hash, "$2y$%ld$", &cost)`.
-fn bcrypt_cost(hash: &[u8]) -> i64 {
-    let mut cost = BCRYPT_COST;
-    sscanf_longs(hash, &[Some(b"$2y$"), None], &mut [&mut cost]);
-    cost
+/// `php_password_bcrypt_get_cost`: the cost of a well-formed `$2y$NN$` hash.
+fn bcrypt_cost(hash: &[u8]) -> Option<i64> {
+    let [b'$', b'2', b'y', b'$', d1, d2, b'$', ..] = *hash else {
+        return None;
+    };
+    if hash.len() != 60 || !d1.is_ascii_digit() || !d2.is_ascii_digit() {
+        return None;
+    }
+    let cost = i64::from(d1 - b'0') * 10 + i64::from(d2 - b'0');
+    (4..=31).contains(&cost).then_some(cost)
 }
 
 fn bcrypt_hash(
@@ -415,7 +415,9 @@ fn fn_password_needs_rehash(host: &mut dyn Host, args: &[Value]) -> Result<Value
     let options = options_arg(args, 2);
     let options = options.as_ref();
     let needs = match new_algo {
-        Algo::Bcrypt => bcrypt_cost(&hash) != option_long(options, b"cost").unwrap_or(BCRYPT_COST),
+        Algo::Bcrypt => {
+            bcrypt_cost(&hash) != Some(option_long(options, b"cost").unwrap_or(BCRYPT_COST))
+        }
         Algo::Argon2i | Algo::Argon2id => {
             let want = (
                 option_long(options, b"memory_cost").unwrap_or(ARGON2_MEMORY_COST),
@@ -446,7 +448,7 @@ fn fn_password_get_info(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         Algo::Bcrypt => {
             options.insert(
                 ArrayKey::from_bytes(b"cost"),
-                Value::Int(bcrypt_cost(&hash)),
+                bcrypt_cost(&hash).map_or(Value::Null, Value::Int),
             );
         }
         Algo::Argon2i | Algo::Argon2id => {

@@ -414,15 +414,17 @@ function iterator_apply(Traversable $iterator, callable $callback, ?array $args 
 }
 
 // Its elements, handlers and method bodies are native: ext/spl/fixedarray.rs.
+// An `if` on a helper's result (never a bool) is where an out-of-memory error
+// the helper ran into is raised, with the method still on the trace.
 class SplFixedArray implements IteratorAggregate, ArrayAccess, Countable, JsonSerializable {
     private $__size = 0;
-    public function __construct(int $size = 0) { __spl_fixedarray_construct($this, $size); }
+    public function __construct(int $size = 0) { if (__spl_fixedarray_construct($this, $size)) { return; } }
     public function count(): int { return $this->__size; }
     public function getSize(): int { return $this->__size; }
-    public function setSize(int $size): bool { return __spl_fixedarray_set_size($this, $size); }
+    public function setSize(int $size): bool { if (__spl_fixedarray_set_size($this, $size)) { return true; } return true; }
     public function toArray(): array { return __spl_fixedarray_to_array($this); }
     public function jsonSerialize(): array { return __spl_fixedarray_to_array($this); }
-    public static function fromArray(array $array, bool $preserveKeys = true): SplFixedArray { return __spl_fixedarray_from_array($array, $preserveKeys); }
+    public static function fromArray(array $array, bool $preserveKeys = true): SplFixedArray { if ($a = __spl_fixedarray_from_array($array, $preserveKeys)) { return $a; } return $a; }
     public function offsetExists($index): bool { return __spl_fixedarray_exists($this, $index); }
     public function offsetGet($index): mixed { return __spl_fixedarray_get($this, $index); }
     public function offsetSet($index, mixed $value): void { __spl_fixedarray_set($this, $index, $value); }

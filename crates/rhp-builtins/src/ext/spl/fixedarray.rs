@@ -665,7 +665,7 @@ fn fn_set_size(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let size = size_arg(&args[1], "setSize")?;
     let (h, st) = this(host, args)?;
     resize(host, &h, &st, size)?;
-    Ok(Value::Bool(true))
+    Ok(Value::Null)
 }
 
 fn fn_get(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -749,21 +749,21 @@ fn fn_iterator(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 /// `__wakeup()`: the properties `$props` an old serialization left become
-/// the elements. True when they did; the method then removes them.
+/// the elements. 1 when they did; the method then removes them.
 fn fn_wakeup(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, st) = this(host, args)?;
     let Value::Array(props) = deref(&args[1]) else {
-        return Ok(Value::Bool(false));
+        return Ok(Value::Null);
     };
     if !st.uninitialized() {
-        return Ok(Value::Bool(false));
+        return Ok(Value::Null);
     }
     let Some(mut e) = allocate(props.len()) else {
-        return Ok(Value::Bool(false));
+        return Ok(Value::Null);
     };
     e.extend(props.values().cloned());
     st.replace(&h, e);
-    Ok(Value::Bool(true))
+    Ok(Value::Int(1))
 }
 
 /// `__serialize()`: the elements, then the members by mangled name.

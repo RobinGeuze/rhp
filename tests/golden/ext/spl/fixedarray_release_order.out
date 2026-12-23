@@ -1,0 +1,29 @@
+shrink, plain: ~third ~second ~first | 1
+clear, plain: ~first ~second ~third | 0
+shrink, array: ~third ~second ~first | 1
+clear, array: ~first ~second ~third | 0
+shrink, nested array: ~third ~second ~first | 1
+clear, nested array: ~first ~second ~third | 0
+shrink, fixed array: ~third ~second ~first | 1
+clear, fixed array: ~first ~second ~third | 0
+shrink, object: ~third ~second ~first | 1
+clear, object: ~first ~second ~third | 0
+shrink, closure: ~third ~second ~first | 1
+clear, closure: ~first ~second ~third | 0
+shrink, array object: ~third ~second ~first | 1
+clear, array object: ~first ~second ~third | 0
+shrink, generator: ~third ~second ~first | 1
+clear, generator: ~first ~second ~third | 0
+shrink, weak map value: ~third ~second ~first | 1
+clear, weak map value: ~first ~second ~third | 0
+reference
+shrink: ~in reference ~direct | 1
+clear: ~direct ~in reference | 0
+still referenced
+ ~gone | cut
+ ~in kept list | list
+ ~kept | kept
+destructors write to the array
+ ~boxed ~direct ~young | boxed,direct,young,
+destructors throw
+ ~b ~c ~d d c b | 1

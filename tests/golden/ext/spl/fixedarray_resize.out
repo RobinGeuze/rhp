@@ -1,0 +1,76 @@
+shrink in foreach
+  0 => 1
+  1 => 2
+  2 => 3
+grow in foreach
+  0 => 1
+  1 => 2
+  2 => 3
+  3 => NULL
+  4 => 'new'
+clear in foreach
+  0
+writes in foreach
+  0 => NULL
+  1 => 0
+  2 => 10
+nested foreach
+ 00 01 02 10 11 12 20 21 22
+destroyed array in foreach
+  0 b0
+  1 b1
+  ~b0
+  ~b1
+order of a shrink
+  ~c1
+  ~c2
+  ~c3
+size 1
+order of a clear
+  ~n3
+  ~n2
+  ~n1
+  ~c0
+size 0
+destructor resizes
+  ~grow
+  sees 1
+  still 1
+  ~shrink
+size 2
+array(2) {
+  [0]=>
+  NULL
+  [1]=>
+  NULL
+}
+destructor resizes on assignment
+  ~assigned
+  sees 'next'
+array(1) {
+  [0]=>
+  NULL
+}
+destructor resizes on unset
+  ~unset
+array(2) {
+  [0]=>
+  NULL
+  [1]=>
+  string(1) "x"
+}
+destructor resizes on offsetSet
+  ~method
+array(0) {
+}
+destructor throws
+  ~t1
+  ~t2
+  two after one
+size 1
+size 2
+nested containers
+  ~in array
+  ~in fixed
+done
+end

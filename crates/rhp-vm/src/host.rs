@@ -57,6 +57,25 @@ impl Constants {
     }
 }
 
+/// [`const_key`](builtins::zend::builtin_functions::const_key) without an
+/// allocation for a short name: a constant fetch in a namespace asks for
+/// the namespaced name first.
+pub(crate) fn const_key_in<'a>(
+    name: &'a [u8],
+    buf: &'a mut [u8; 64],
+) -> std::borrow::Cow<'a, [u8]> {
+    let Some(ns) = name.iter().rposition(|&b| b == b'\\') else {
+        return name.into();
+    };
+    if name.len() > buf.len() || name.contains(&0) {
+        return builtins::zend::builtin_functions::const_key(name);
+    }
+    let key = &mut buf[..name.len()];
+    key.copy_from_slice(name);
+    key[..ns].make_ascii_lowercase();
+    (&*key).into()
+}
+
 impl Vm {
     /// The global constant stored under `key` (see `const_key`).
     #[inline]

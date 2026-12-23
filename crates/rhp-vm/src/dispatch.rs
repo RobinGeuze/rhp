@@ -4725,7 +4725,8 @@ impl Vm {
         fallback: NIdx,
     ) -> Result<(), Thrown> {
         let cname = proto.names[name as usize].as_bytes();
-        let key = builtins::zend::builtin_functions::const_key(cname);
+        let mut buf = [0; 64];
+        let key = crate::host::const_key_in(cname, &mut buf);
         // The constant found: `name`, else the global `fallback`.
         let (v, hit): (Option<Value>, &[u8]) = match self.const_lookup(&key) {
             Some(v) => (Some(v.clone()), &key),

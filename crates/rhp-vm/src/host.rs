@@ -2304,9 +2304,28 @@ impl Host for Vm {
         // EG(fake_scope) = the reflected class; an internal call, so
         // coercive typing.
         let scope = self.resolve_class_by_name(class).ok();
-        let top = self.stack.len() - 1;
+        let top = self.reflecting_frame();
         let pname = PhpStr::from_bytes(name);
-        self.prop_store_as(top, deref(obj), pname, val, scope, scope, false)
+        let o = deref(obj);
+        // A set hook is called from setValue(), an internal function: its
+        // parameter coerces whatever mode the script is in.
+        if let Value::Object(h) = &o {
+            let cls = h.borrow().class;
+            if self.classes[cls as usize].hooked {
+                if let PropRes::Slot(k) = classes::resolve_prop(&self.classes, cls, scope, &pname) {
+                    if self.hooked_entry(cls, &k).is_some() {
+                        if let crate::hooks::HookRoute::Call(set) =
+                            self.hook_write_route(h, cls, &k, scope, scope)
+                        {
+                            return self
+                                .call_sync_mode(&set, Some(h.clone()), cls, vec![val], Some(false))
+                                .map(|_| ());
+                        }
+                    }
+                }
+            }
+        }
+        self.prop_store_as(top, o, pname, val, scope, scope, false)
     }
 
     fn reflect_get_prop(

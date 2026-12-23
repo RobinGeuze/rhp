@@ -9,7 +9,7 @@ $helpers = [
     '__phar_running', '__phardata_load', '__phardata_save', '__random_engine',
     '__randomizer', '__reflect', '__reflect_ext',
     '__reflect_get_prop', '__reflect_invoke', '__reflect_new_instance_noctor',
-    '__reflect_set_prop', '__serialize_destroy', '__serialize_init', '__session_handler', '__spl_array_bind', '__spl_array_debug_info', '__spl_array_unserialize', '__spl_deprecated', '__spl_fcc',
+    '__reflect_set_prop', '__serialize_destroy', '__serialize_init', '__session_handler', '__spl_array_bind', '__spl_array_debug_info', '__spl_array_unserialize', '__spl_class_arg', '__spl_deprecated', '__spl_fcc', '__spl_fgetcsv',
     '__spl_fixedarray_construct', '__spl_fixedarray_exists', '__spl_fixedarray_from_array', '__spl_fixedarray_get',
     '__spl_fixedarray_iterator', '__spl_fixedarray_serialize', '__spl_fixedarray_set', '__spl_fixedarray_set_size',
     '__spl_fixedarray_to_array', '__spl_fixedarray_unserialize', '__spl_fixedarray_unset', '__spl_fixedarray_wakeup', '__spl_obj_store', '__spl_realpath', '__spl_user_props', '__sqlite3',

@@ -8,7 +8,9 @@
 use std::rc::Rc;
 
 use rhp_bytecode::{AttributeProto, ConstInitProto, DeclMeta, FunctionProto, TypeHint, TypeKind};
-use rhp_values::{ArrayKey, ClassId, ClassKind, PhpArray, PhpStr, Thrown, Value, Visibility};
+use rhp_values::{
+    ArrayKey, ClassId, ClassKind, ObjectHandle, PhpArray, PhpStr, Thrown, Value, Visibility,
+};
 
 use crate::classes::ResolvedMethod;
 use crate::{deref, UnitFn, UnitId, Vm};
@@ -84,6 +86,35 @@ enum FnSubject {
         cd: Rc<rhp_values::ClosureData>,
         proto: Rc<FunctionProto>,
     },
+}
+
+/// The property and object of an isReadable() / isWritable() call.
+struct AccessTarget {
+    name: PhpStr,
+    obj: Option<ObjectHandle>,
+    /// `None`: a dynamic property.
+    prop: Option<AccessProp>,
+    /// The object's class, else the reflected one.
+    cls: ClassId,
+}
+
+/// A declared property's access rules (zend_property_info).
+struct AccessProp {
+    /// The slot; `None` for a static property.
+    key: Option<PhpStr>,
+    decl: ClassId,
+    vis: Visibility,
+    set_vis: Option<Visibility>,
+    /// Whether it has a `get` and a `set` hook, when it has hooks.
+    hooks: Option<(bool, bool)>,
+    virt: bool,
+    readonly: bool,
+}
+
+impl AccessProp {
+    fn is_static(&self) -> bool {
+        self.key.is_none()
+    }
 }
 
 impl Vm {
@@ -316,6 +347,37 @@ impl Vm {
                     }),
                     None => Value::Array(PhpArray::new()),
                 })
+            }
+            // (name): a global constant's value and its flags as
+            // ReflectionConstant::__toString() names them.
+            b"gconst" => {
+                let name = arg_bytes(args, 0);
+                let key = rhp_builtins::zend::builtin_functions::const_key(&name).into_owned();
+                let user = self
+                    .user_const_order
+                    .iter()
+                    .any(|n| *rhp_builtins::zend::builtin_functions::const_key(n) == *key);
+                let mut flags = PhpArray::new();
+                // php-cli registers its streams per request.
+                if !user && !matches!(&key[..], b"STDIN" | b"STDOUT" | b"STDERR") {
+                    flags.push(s(b"persistent"));
+                    if key == b"PHP_SAPI" {
+                        flags.push(s(b"no_file_cache"));
+                    }
+                }
+                let attr = self.const_attrs.get(&key).is_some_and(|c| {
+                    c.attrs
+                        .iter()
+                        .any(|a| a.name.as_bytes().eq_ignore_ascii_case(b"deprecated"))
+                });
+                if attr || self.internal_const_deprecation(&key).is_some() {
+                    flags.push(s(b"deprecated"));
+                }
+                let v = rhp_builtins::Host::get_const(self, &name).unwrap_or(Value::Null);
+                let mut out = PhpArray::new();
+                out.push(v);
+                out.push(Value::Array(flags));
+                Ok(Value::Array(out))
             }
             b"deprecated" => {
                 let msg = arg_bytes(args, 0);
@@ -554,13 +616,33 @@ impl Vm {
                 let r = if op == b"raw_get" {
                     self.prop_fetch_as(obj, name, Some(cid))
                 } else {
-                    let top = self.stack.len() - 1;
+                    let top = self.reflecting_frame();
                     self.prop_store_as(top, obj, name, arg(args, 3), Some(cid), Some(cid), false)
                         .map(|()| Value::Null)
                 };
                 self.hook_bypass = saved;
                 r
             }
+            // (class, name, object): whether the property in effect for the
+            // object (reflection_property_get_effective_prop) is static.
+            b"static_in" => {
+                let rcls = self.refl_class(args)?;
+                let name = PhpStr::from_bytes(arg_bytes(args, 1));
+                let mut prop = self.access_prop(rcls, &name);
+                let ocls = match arg(args, 2) {
+                    Value::Object(h) => Some(h.borrow().class),
+                    Value::Closure(_) => self.resolve_class_by_name(b"Closure").ok(),
+                    _ => None,
+                };
+                if let Some(o) = ocls {
+                    if o != rcls && !prop.as_ref().is_some_and(|p| p.vis == Visibility::Private) {
+                        prop = self.access_prop(o, &name);
+                    }
+                }
+                Ok(Value::Bool(prop.is_some_and(|p| p.is_static())))
+            }
+            b"readable" => self.prop_readable(args).map(Value::Bool),
+            b"writable" => self.prop_writable(args).map(Value::Bool),
             b"default_props" => {
                 let cid = self.refl_class(args)?;
                 self.update_class_constants(cid)?;
@@ -610,6 +692,12 @@ impl Vm {
                     }
                 }
                 Ok(Value::Array(out))
+            }
+            b"eager_check" => self.eager_check(args),
+            b"same_closure" => {
+                let same = self.closure_identity(&arg(args, 0))?
+                    == self.closure_identity(&arg(args, 1))?;
+                Ok(Value::Bool(same))
             }
             b"closure" => {
                 // A Closure for a method (bound to the object) or function.
@@ -1043,6 +1131,312 @@ impl Vm {
         e.prop_visible.get(name).cloned()
     }
 
+    /// The frame a Reflection write is on behalf of: the innermost one of
+    /// the user's code (a dynamic property it creates is reported).
+    pub(crate) fn reflecting_frame(&self) -> usize {
+        self.stack
+            .iter()
+            .rposition(|f| !f.proto.is_internal())
+            .unwrap_or(self.stack.len() - 1)
+    }
+
+    /// The property ReflectionProperty::isReadable() / isWritable() asks
+    /// about: `(class, name, object or null)`, with the errors for an object
+    /// the property is not of.
+    fn access_target(&mut self, args: &[Value]) -> Result<AccessTarget, Thrown> {
+        let rcls = self.refl_class(args)?;
+        let name = PhpStr::from_bytes(arg_bytes(args, 1));
+        let obj = match arg(args, 2) {
+            Value::Object(h) => Some(h),
+            _ => None,
+        };
+        let mut prop = self.access_prop(rcls, &name);
+        if let (Some(p), Some(h)) = (&prop, &obj) {
+            if p.is_static() {
+                return Err(Thrown::error(
+                    "ReflectionException",
+                    "null is expected as object argument for static properties",
+                ));
+            }
+            let ocls = h.borrow().class;
+            if ocls != p.decl && !self.class(ocls).ancestors.contains(&p.decl) {
+                return Err(Thrown::error(
+                    "ReflectionException",
+                    "Given object is not an instance of the class this property was declared in",
+                ));
+            }
+            // reflection_property_get_effective_prop
+            if ocls != rcls && p.vis != Visibility::Private {
+                prop = self.access_prop(ocls, &name);
+            }
+        }
+        let cls = obj.as_ref().map_or(rcls, |h| h.borrow().class);
+        Ok(AccessTarget {
+            name,
+            obj,
+            prop,
+            cls,
+        })
+    }
+
+    /// What decides the access to property `name` of class `cid`, unless it
+    /// is undeclared (or a parent's private one).
+    fn access_prop(&self, cid: ClassId, name: &PhpStr) -> Option<AccessProp> {
+        let e = &self.classes[cid as usize];
+        let found = if let Some(key) = self.decl_prop_key(cid, name) {
+            let pe = &e.props[&key];
+            // A prelude class's hooks stand in for php's handlers.
+            let hooks = match &pe.hooks {
+                Some(h) if !self.is_internal_class(pe.declaring_class) => {
+                    Some((h[0].is_some(), h[1].is_some()))
+                }
+                _ => None,
+            };
+            AccessProp {
+                key: Some(key),
+                decl: pe.declaring_class,
+                vis: pe.visibility,
+                set_vis: pe.set_visibility,
+                hooks,
+                virt: pe.virt,
+                readonly: pe.readonly,
+            }
+        } else if self.enum_prop_type(cid, name.as_bytes()).is_some() {
+            // public protected(set) readonly
+            AccessProp {
+                key: Some(name.clone()),
+                decl: cid,
+                vis: Visibility::Public,
+                set_vis: Some(Visibility::Protected),
+                hooks: None,
+                virt: false,
+                readonly: true,
+            }
+        } else {
+            let sp = e.static_props.get(name.as_bytes())?;
+            AccessProp {
+                key: None,
+                decl: sp.declaring_class,
+                vis: sp.visibility,
+                set_vis: sp.set_visibility,
+                hooks: None,
+                virt: false,
+                readonly: false,
+            }
+        };
+        (found.vis != Visibility::Private || found.decl == cid).then_some(found)
+    }
+
+    /// reflection_property_check_lazy_compatible: `(class, name, object,
+    /// method)`.
+    fn eager_check(&mut self, args: &[Value]) -> Result<Value, Thrown> {
+        let rcls = self.refl_class(args)?;
+        let name = PhpStr::from_bytes(arg_bytes(args, 1));
+        let Value::Object(h) = arg(args, 2) else {
+            return Ok(Value::Null);
+        };
+        let ocls = self.lazy_target(&h).borrow().class;
+        let mut prop = self.access_prop(rcls, &name);
+        if ocls != rcls && !prop.as_ref().is_some_and(|p| p.vis == Visibility::Private) {
+            prop = self.access_prop(ocls, &name);
+        }
+        let cname =
+            |c: ClassId| String::from_utf8_lossy(self.class(c).name.as_bytes()).into_owned();
+        let shown = String::from_utf8_lossy(name.as_bytes());
+        let what = match &prop {
+            None => format!("dynamic property {}::${shown}", cname(rcls)),
+            Some(p) if p.is_static() => format!("static property {}::${shown}", cname(p.decl)),
+            Some(p) if p.virt => format!("virtual property {}::${shown}", cname(p.decl)),
+            Some(_) if self.own_write_handler(ocls) => format!("internal class {}", cname(ocls)),
+            Some(_) => return Ok(Value::Null),
+        };
+        Err(Thrown::error(
+            "ReflectionException",
+            format!(
+                "Cannot use {}() on {what}",
+                String::from_utf8_lossy(&arg_bytes(args, 3))
+            ),
+        ))
+    }
+
+    /// Whether `cid` is or extends a class whose C handlers replace
+    /// zend_std_write_property.
+    fn own_write_handler(&self, cid: ClassId) -> bool {
+        const CLASSES: &[&str] = &[
+            "ArrayObject",
+            "ArrayIterator",
+            "Closure",
+            "DateInterval",
+            "DatePeriod",
+            "PDORow",
+            "PDOStatement",
+            "SimpleXMLElement",
+            "XMLReader",
+        ];
+        let mut c = Some(cid);
+        while let Some(id) = c {
+            let e = self.class(id);
+            if self.is_internal_class(id) {
+                let n = e.name.as_bytes();
+                return n.starts_with(b"Reflection")
+                    || n.starts_with(b"DOM")
+                    || n.starts_with(b"Dom\\")
+                    || CLASSES.iter().any(|x| x.as_bytes() == n);
+            }
+            c = e.parent;
+        }
+        false
+    }
+
+    /// get_ce_from_scope_name of the scope argument.
+    fn access_scope(&mut self, args: &[Value]) -> Result<Option<ClassId>, Thrown> {
+        if matches!(arg(args, 3), Value::Null) {
+            return Ok(None);
+        }
+        let name = arg_bytes(args, 3);
+        let found = rhp_builtins::Host::resolve_class_autoload(self, &name);
+        if let Ok(Some(c)) = found {
+            return Ok(Some(c));
+        }
+        let e = Thrown::error(
+            "Error",
+            format!("Class \"{}\" not found", String::from_utf8_lossy(&name)),
+        );
+        // What the autoloader threw becomes the previous exception.
+        Err(match found {
+            Err(t) => rhp_builtins::Host::chain_thrown(self, e, t),
+            Ok(_) => e,
+        })
+    }
+
+    /// php_reflection.c's check_visibility.
+    fn access_visible(&self, vis: Visibility, decl: ClassId, scope: Option<ClassId>) -> bool {
+        match (vis, scope) {
+            (Visibility::Public, _) => true,
+            (_, None) => false,
+            (_, Some(s)) if s == decl => true,
+            (Visibility::Private, _) => false,
+            (Visibility::Protected, Some(s)) => {
+                self.class(s).ancestors.contains(&decl) || self.class(decl).ancestors.contains(&s)
+            }
+        }
+    }
+
+    /// ReflectionProperty::isReadable: `(class, name, object, scope)`.
+    fn prop_readable(&mut self, args: &[Value]) -> Result<bool, Thrown> {
+        let t = self.access_target(args)?;
+        let Some(prop) = &t.prop else {
+            if let Some(h) = &t.obj {
+                if h.borrow().props().contains_key(&t.name) {
+                    return Ok(true);
+                }
+            }
+            return self.magic_readable(t.obj, t.cls, &t.name);
+        };
+        let scope = self.access_scope(args)?;
+        if !self.access_visible(prop.vis, prop.decl, scope) {
+            if prop.is_static() {
+                return Ok(false);
+            }
+            return self.magic_readable(t.obj, t.cls, &t.name);
+        }
+        let Some(key) = &prop.key else {
+            self.update_class_constants(t.cls)?;
+            let sp = self.class(t.cls).static_props.get(t.name.as_bytes());
+            return Ok(sp.is_some_and(|sp| match &*sp.cell.borrow() {
+                Value::Ref(r) => !r.borrow().is_undef(),
+                v => !v.is_undef(),
+            }));
+        };
+        let get = prop.hooks.map(|h| h.0);
+        if prop.virt {
+            return Ok(get != Some(false));
+        }
+        let Some(mut h) = t.obj else {
+            return Ok(true);
+        };
+        if get == Some(true) {
+            return Ok(true);
+        }
+        if !h.borrow().props().contains_key(key) && self.lazy_slot(&h, Some(key)) {
+            h = self.lazy_props_object(&h)?;
+        }
+        if h.borrow().props().contains_key(key) {
+            return Ok(true);
+        }
+        if self.uninit_typed(&h, key) {
+            return Ok(false);
+        }
+        self.magic_readable(Some(h), t.cls, &t.name)
+    }
+
+    /// isReadable()'s handle_magic_get: what `__get()` and `__isset()` say.
+    fn magic_readable(
+        &mut self,
+        obj: Option<ObjectHandle>,
+        cls: ClassId,
+        name: &PhpStr,
+    ) -> Result<bool, Thrown> {
+        if self.lookup_method(cls, b"__get").is_some() {
+            if let Some(h) = &obj {
+                if let Some(m) = self.magic(h, cls, b"__isset", name) {
+                    let arg = vec![Value::Str(name.clone())];
+                    let r = self.with_guard(h, true, b"__isset", name, |vm| {
+                        vm.call_sync(&m, Some(h.clone()), cls, arg)
+                    })?;
+                    return Ok(rhp_values::conv::to_bool(&deref(&r)));
+                }
+            }
+            return Ok(true);
+        }
+        if let Some(h) = obj {
+            if h.borrow().is_lazy_uninit() {
+                let inst = self.lazy_init(&h)?;
+                // Only `obj->properties`, the dynamic ones.
+                let found = inst.borrow().props().contains_key(name);
+                return Ok(found && self.decl_prop_key(cls, name).is_none());
+            }
+        }
+        Ok(false)
+    }
+
+    /// ReflectionProperty::isWritable: `(class, name, object, scope)`.
+    fn prop_writable(&mut self, args: &[Value]) -> Result<bool, Thrown> {
+        let t = self.access_target(args)?;
+        let magic = |vm: &Self| vm.lookup_method(t.cls, b"__set").is_some();
+        let Some(prop) = &t.prop else {
+            let e = self.class(t.cls);
+            let none = e.kind == ClassKind::Enum || e.flags.is_readonly || e.flags.no_dynamic;
+            return Ok(!none || magic(self));
+        };
+        let scope = self.access_scope(args)?;
+        if !self.access_visible(prop.vis, prop.decl, scope) {
+            return Ok(!prop.is_static() && magic(self));
+        }
+        if !self.access_visible(prop.set_vis.unwrap_or(prop.vis), prop.decl, scope) {
+            return Ok(false);
+        }
+        if prop.virt {
+            return Ok(match prop.hooks {
+                Some((_, set)) => set,
+                None => !prop.readonly,
+            });
+        }
+        let (true, Some(mut h), Some(key)) = (prop.readonly, t.obj.clone(), &prop.key) else {
+            return Ok(true);
+        };
+        if !h.borrow().props().contains_key(key) && self.lazy_slot(&h, Some(key)) {
+            h = self.lazy_props_object(&h)?;
+        }
+        let b = h.borrow();
+        // A slot __clone() may still write once is IS_PROP_REINITABLE.
+        Ok(!b.props().contains_key(key)
+            || self
+                .readonly_reinit
+                .get(&b.id)
+                .is_some_and(|(_, keys)| keys.contains(key)))
+    }
+
     /// Find the compiled declaration of property `name` of class `cid`
     /// (searching its traits for a trait-imported one). The last field is
     /// the class or trait that declares it.
@@ -1142,7 +1536,7 @@ impl Vm {
                 (
                     sp.declaring_class,
                     sp.visibility,
-                    None,
+                    sp.set_visibility,
                     sp.ty.clone(),
                     false,
                     true,
@@ -1177,6 +1571,8 @@ impl Vm {
             mods |= 128;
         }
         match setvis {
+            // private(set) is implicitly final.
+            Some(Visibility::Private) if is_static => mods |= 4096 | 32,
             Some(Visibility::Private) => mods |= 4096,
             Some(Visibility::Protected) => mods |= 2048,
             _ => {}
@@ -1802,6 +2198,24 @@ impl Vm {
                 }
             }
             _ => None,
+        })
+    }
+
+    /// What two closures must share for a ReflectionMethod of one's
+    /// `__invoke()` to invoke the other (reflection_method_invoke): the
+    /// code, or the scope and name of a fake closure.
+    fn closure_identity(&mut self, closure: &Value) -> Result<(usize, usize, Vec<u8>), Thrown> {
+        let scope = |c: ClassId| c as usize + 1;
+        Ok(match self.fn_subject(closure)? {
+            Some(FnSubject::Closure { proto, .. }) => (Rc::as_ptr(&proto) as usize, 0, Vec::new()),
+            Some(FnSubject::Func(f)) => (0, 0, lc(f.proto.name.as_bytes())),
+            Some(FnSubject::Builtin(n)) => (0, 0, n.as_bytes().to_vec()),
+            Some(FnSubject::Method { m, .. }) => {
+                (0, scope(m.defining_class), lc(m.proto.name.as_bytes()))
+            }
+            Some(FnSubject::EnumBuiltin { class, name }) => (0, scope(class), lc(name.as_bytes())),
+            Some(FnSubject::Trampoline { class, name, .. }) => (0, scope(class), lc(&name)),
+            None => (0, 0, Vec::new()),
         })
     }
 

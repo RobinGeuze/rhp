@@ -1,0 +1,48 @@
+set offsetSet: Error: Modification of SplObjectStorage during getHash() is prohibited
+int(0)
+set offsetExists: Error: Modification of SplObjectStorage during getHash() is prohibited
+int(0)
+set offsetUnset: Error: Modification of SplObjectStorage during getHash() is prohibited
+int(0)
+unset offsetSet: Error: Modification of SplObjectStorage during getHash() is prohibited
+int(0)
+unset offsetExists: Error: Modification of SplObjectStorage during getHash() is prohibited
+int(0)
+unset offsetUnset: Error: Modification of SplObjectStorage during getHash() is prohibited
+int(0)
+attach other offsetSet: Error: Modification of SplObjectStorage during getHash() is prohibited
+int(0)
+attach other offsetExists: Error: Modification of SplObjectStorage during getHash() is prohibited
+int(0)
+attach other offsetUnset: Error: Modification of SplObjectStorage during getHash() is prohibited
+int(0)
+bool(true)
+int(1)
+NULL
+int(1)
+bool(true)
+int(1)
+bool(false)
+int(0)
+bool(true)
+int(1)
+NULL
+int(0)
+throw offsetSet: Exception: from getHash
+int(0)
+throw offsetExists: Exception: from getHash
+int(0)
+throw offsetUnset: Exception: from getHash
+int(0)
+addAll: Modification of SplObjectStorage during getHash() is prohibited
+int(2)
+int(1)
+removeAll: Modification of SplObjectStorage during getHash() is prohibited
+int(2)
+int(1)
+removeAllExcept: Modification of SplObjectStorage during getHash() is prohibited
+int(2)
+int(1)
+int(0)
+Called current() on an invalid iterator
+Called key() on an invalid iterator

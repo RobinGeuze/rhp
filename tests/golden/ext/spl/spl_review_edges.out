@@ -175,8 +175,8 @@ Cannot seek to 0 which is below the offset 1
 string(1) "c"
 attached
 Sub-Iterator is associated with NULL
-SplFileInfo::setInfoClass(): Argument #1 ($class) must be a class name derived from SplFileInfo, stdClass given
-SplFileInfo::setFileClass(): Argument #1 ($class) must be a class name derived from SplFileObject, SplFileInfo given
+SplFileInfo::setInfoClass(): Argument #1 ($class) must be a class name derived from SplFileInfo, "stdClass" given
+SplFileInfo::setFileClass(): Argument #1 ($class) must be a class name derived from SplFileObject, "SplFileInfo" given
 0=a 1=b 2=late 
 string(13) "SplFixedArray"
 array(3) {

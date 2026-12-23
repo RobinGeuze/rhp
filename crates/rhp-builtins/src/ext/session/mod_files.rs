@@ -73,11 +73,10 @@ pub(super) fn valid_key(key: &[u8]) -> bool {
 }
 
 impl Files {
-    /// ps_files_path_create: only a valid id names a file. (php checks the
-    /// id as a C string here, up to its first NUL.)
+    /// ps_files_path_create: only a valid id names a file.
     fn path(&self, key: &[u8]) -> Option<Vec<u8>> {
         if key.len() <= self.dirdepth
-            || !valid_key(c_str(key))
+            || !valid_key(key)
             || MAXPATHLEN
                 < self.basedir.len() + 2 * self.dirdepth + key.len() + 5 + FILE_PREFIX.len() + 1
         {
@@ -375,17 +374,26 @@ pub(super) fn gc(
     f: &mut Files,
     maxlifetime: i64,
 ) -> Result<i64, Thrown> {
-    if f.dirdepth != 0 {
-        return Ok(-1);
-    }
     let dir = f.basedir.clone();
-    let rd = match std::fs::read_dir(virtual_cwd::os_path(&dir)) {
+    cleanup_dir(host, fname, &dir, maxlifetime, f.dirdepth)
+}
+
+/// ps_files_cleanup_dir: remove the expired session files `depth`
+/// directories below `dir`, never going through a symlink.
+fn cleanup_dir(
+    host: &mut dyn Host,
+    fname: &str,
+    dir: &[u8],
+    maxlifetime: i64,
+    depth: usize,
+) -> Result<i64, Thrown> {
+    let rd = match std::fs::read_dir(virtual_cwd::os_path(dir)) {
         Ok(rd) => rd,
         Err(e) => {
             let errno = e.raw_os_error().unwrap_or(0);
             let msg = format!(
                 "ps_files_cleanup_dir: opendir({}) failed: {} ({errno})",
-                String::from_utf8_lossy(&dir),
+                String::from_utf8_lossy(dir),
                 crate::main::streams::strerror(errno)
             );
             super::docref(host, fname, E_NOTICE, &msg)?;
@@ -395,33 +403,47 @@ pub(super) fn gc(
     if dir.len() >= MAXPATHLEN {
         let msg = format!(
             "ps_files_cleanup_dir: dirname({}) is too long",
-            String::from_utf8_lossy(&dir)
+            String::from_utf8_lossy(dir)
         );
         super::docref(host, fname, E_NOTICE, &msg)?;
         return Ok(-1);
     }
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
     let mut n = 0;
+    // read_dir leaves out `.` and `..`.
     for e in rd.flatten() {
         use std::os::unix::ffi::OsStrExt;
         let name = e.file_name();
         let name = name.as_bytes();
-        if !name.starts_with(FILE_PREFIX) || name.len() + dir.len() + 2 >= MAXPATHLEN {
+        if dir.len() + 1 + name.len() >= MAXPATHLEN {
             continue;
         }
-        let mut path = dir.clone();
+        let mut path = dir.to_vec();
         path.push(b'/');
         path.extend_from_slice(name);
-        if let Ok(st) = virtual_cwd::stat(&path, true) {
-            if now - st.st_mtime > maxlifetime {
-                if let Some(c) = virtual_cwd::c_path(&path) {
-                    // SAFETY: a valid C string.
-                    unsafe { libc::unlink(c.as_ptr()) };
-                }
-                n += 1;
+        if depth > 0 {
+            // lstat: a symlink to a directory is not followed.
+            if virtual_cwd::stat(&path, false)
+                .is_ok_and(|st| st.st_mode & libc::S_IFMT == libc::S_IFDIR)
+            {
+                n += cleanup_dir(host, fname, &path, maxlifetime, depth - 1)?.max(0);
             }
+            continue;
+        }
+        if !name.starts_with(FILE_PREFIX) {
+            continue;
+        }
+        let Ok(st) = virtual_cwd::stat(&path, true) else {
+            continue;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        if now - st.st_mtime > maxlifetime {
+            if let Some(c) = virtual_cwd::c_path(&path) {
+                // SAFETY: a valid C string.
+                unsafe { libc::unlink(c.as_ptr()) };
+            }
+            n += 1;
         }
     }
     Ok(n)

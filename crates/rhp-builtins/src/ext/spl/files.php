@@ -63,9 +63,11 @@ class SplFileInfo implements Stringable {
         return $r;
     }
     public function getRealPath(): string|false { return __spl_realpath($this->getPathname() === '' ? '.' : $this->getPathname()); }
-    public function getFileInfo(?string $class = null): SplFileInfo { $c = $class ?? $this->__infoClass; return new $c($this->getPathname()); }
-    public function getPathInfo(?string $class = null): ?SplFileInfo {
-        $c = $class ?? $this->__infoClass; $p = $this->getPath();
+    public function getFileInfo($class = null): SplFileInfo { $c = $class === null ? $this->__infoClass : __spl_class_arg('SplFileInfo::getFileInfo', 1, 'class', $this->__infoClass, true, $class); return new $c($this->getPathname()); }
+    public function getPathInfo($class = null): ?SplFileInfo {
+        $c = $class === null ? $this->__infoClass : __spl_class_arg('SplFileInfo::getPathInfo', 1, 'class', '', true, $class);
+        if (!is_a($c, 'SplFileInfo', true)) { throw new TypeError("SplFileInfo::getPathInfo(): Argument #1 (\$class) must be a class name derived from SplFileInfo or null, $c given"); }
+        $p = $this->getPath();
         return $p === '' ? null : new $c($p);
     }
     public function openFile(string $mode = 'r', bool $useIncludePath = false, $context = null): SplFileObject {
@@ -78,13 +80,11 @@ class SplFileInfo implements Stringable {
             throw $e;
         }
     }
-    public function setFileClass(string $class = SplFileObject::class): void {
-        if (!is_a($class, 'SplFileObject', true)) { throw new TypeError("SplFileInfo::setFileClass(): Argument #1 (\$class) must be a class name derived from SplFileObject, $class given"); }
-        $this->__fileClass = $class;
+    public function setFileClass($class = SplFileObject::class): void {
+        $this->__fileClass = __spl_class_arg('SplFileInfo::setFileClass', 1, 'class', 'SplFileObject', false, $class);
     }
-    public function setInfoClass(string $class = SplFileInfo::class): void {
-        if (!is_a($class, 'SplFileInfo', true)) { throw new TypeError("SplFileInfo::setInfoClass(): Argument #1 (\$class) must be a class name derived from SplFileInfo, $class given"); }
-        $this->__infoClass = $class;
+    public function setInfoClass($class = SplFileInfo::class): void {
+        $this->__infoClass = __spl_class_arg('SplFileInfo::setInfoClass', 1, 'class', 'SplFileInfo', false, $class);
     }
     public function __toString(): string { return $this->getPathname(); }
     #[\Deprecated(since: '8.2')]
@@ -128,8 +128,8 @@ class DirectoryIterator extends SplFileInfo implements SeekableIterator {
     public function isDot(): bool { $f = $this->getFilename(); return $f === '.' || $f === '..'; }
     public function rewind(): void { $this->__pos = 0; $this->__skip(); }
     public function valid(): bool { return isset($this->__entries[$this->__pos]); }
-    public function key(): mixed { return $this->__pos; }
-    public function current(): mixed { return $this; }
+    public function key(): int|string { return $this->__pos; }
+    public function current(): string|SplFileInfo|static { return $this; }
     public function next(): void { $this->__pos++; $this->__skip(); }
     public function seek(int $offset): void {
         if ($this->__pos !== $offset) { $this->rewind(); }
@@ -147,8 +147,8 @@ class FilesystemIterator extends DirectoryIterator {
         $this->__open('FilesystemIterator', $directory, $flags);
     }
     public function rewind(): void { $this->__pos = 0; $this->__skip(); }
-    public function key(): mixed { return ($this->__flags & self::KEY_AS_FILENAME) ? $this->getFilename() : $this->getPathname(); }
-    public function current(): mixed {
+    public function key(): string { return ($this->__flags & self::KEY_AS_FILENAME) ? $this->getFilename() : $this->getPathname(); }
+    public function current(): string|SplFileInfo|static {
         if ($this->__flags & self::CURRENT_AS_PATHNAME) { return $this->getPathname(); }
         if ($this->__flags & self::CURRENT_AS_SELF) { return $this; }
         $c = $this->__infoClass;
@@ -226,21 +226,23 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         $this->__fp = fopen($name, 'wb'); $this->__mode = 'wb'; $this->__fname = $name; $this->__path = $name; $this->__dir = '';
     }
     private function __free(): void { $this->__line = null; $this->__zval = null; }
+    private function __cannotRead(): never { throw new RuntimeException('Cannot read from file ' . $this->__fname); }
+    // CHECK_SPL_FILE_OBJECT_IS_INITIALIZED
+    private function __check(): void { if ($this->__fp === null) { throw new Error('Object not initialized'); } }
+    // Per class: whether it overrides getCurrentLine() (func_getCurr).
+    private static $__gc = [];
     private function __readEx(bool $silent, int $add, bool $csv): bool {
         $this->__free();
-        if (feof($this->__fp)) {
-            if (!$silent) { throw new RuntimeException('Cannot read from file ' . $this->__fname); }
+        $buf = feof($this->__fp) ? false : ($this->__maxlen > 0 ? fgets($this->__fp, $this->__maxlen + 1) : fgets($this->__fp));
+        if ($buf === false) {
+            if (!$silent) { $this->__cannotRead(); }
             return false;
         }
-        $buf = $this->__maxlen > 0 ? fgets($this->__fp, $this->__maxlen + 1) : fgets($this->__fp);
-        if ($buf === false) { $this->__line = ''; }
-        else {
-            if (!$csv && ($this->__fflags & self::DROP_NEW_LINE)) {
-                $l = strlen($buf);
-                if ($l > 0 && $buf[$l - 1] === "\n") { $l--; if ($l > 0 && $buf[$l - 1] === "\r") { $l--; } $buf = substr($buf, 0, $l); }
-            }
-            $this->__line = $buf;
+        if (!$csv && ($this->__fflags & self::DROP_NEW_LINE)) {
+            $l = strlen($buf);
+            if ($l > 0 && $buf[$l - 1] === "\n") { $l--; if ($l > 0 && $buf[$l - 1] === "\r") { $l--; } $buf = substr($buf, 0, $l); }
         }
+        $this->__line = $buf;
         $this->__num += $add;
         return true;
     }
@@ -253,18 +255,23 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         do {
             if (!$this->__read($silent, true)) { return false; }
         } while ($this->__lineEmpty() && ($this->__fflags & self::SKIP_EMPTY));
-        $buf = $this->__line;
         // An enclosure left open continues on the next line(s).
-        while ($e !== '' && substr_count($buf, $e) % 2 === 1 && !feof($this->__fp)) {
-            $more = fgets($this->__fp); if ($more === false) { break; } $buf .= $more;
-        }
-        if (str_ends_with($buf, "\r\n")) { $buf = substr($buf, 0, -2); } elseif (str_ends_with($buf, "\n") || str_ends_with($buf, "\r")) { $buf = substr($buf, 0, -1); }
-        $this->__zval = str_getcsv($buf, $d, $e, $esc);
+        $this->__zval = __spl_fgetcsv($this->__fp, $this->__line, $d, $e, $esc);
         return true;
     }
     private function __readLineEx(bool $silent): bool {
         if ($this->__fflags & self::READ_CSV) { return $this->__readCsv($this->__d, $this->__e, $this->__esc, $silent); }
-        return $this->__read($silent, false);
+        if (!(self::$__gc[static::class] ??= (new ReflectionMethod(static::class, 'getCurrentLine'))->class !== 'SplFileObject')) { return $this->__read($silent, false); }
+        $this->__free();
+        if (feof($this->__fp)) {
+            if (!$silent) { $this->__cannotRead(); }
+            return false;
+        }
+        $l = $this->getCurrentLine();
+        if (!is_string($l)) { throw new TypeError(static::class . '::getCurrentLine(): Return value must be of type string, ' . (is_bool($l) ? ($l ? 'true' : 'false') : get_debug_type($l)) . ' returned'); }
+        if ($this->__line !== null || $this->__zval !== null) { $this->__num++; }
+        $this->__free(); $this->__line = $l;
+        return true;
     }
     private function __readLine(bool $silent): bool {
         $r = $this->__readLineEx($silent);
@@ -272,17 +279,28 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         return $r;
     }
     public function rewind(): void {
+        $this->__check();
         if (!@rewind($this->__fp)) { throw new RuntimeException('Cannot rewind file ' . $this->__fname); }
         $this->__free(); $this->__num = 0;
         if ($this->__fflags & self::READ_AHEAD) { $this->__readLine(true); }
     }
-    public function eof(): bool { return feof($this->__fp); }
+    public function eof(): bool { $this->__check(); return feof($this->__fp); }
     public function valid(): bool {
         if ($this->__fflags & self::READ_AHEAD) { return $this->__line !== null || $this->__zval !== null; }
-        return !feof($this->__fp);
+        return $this->__fp !== null && !feof($this->__fp);
     }
-    public function fgets(): string { $this->__readEx(false, 1, false); return $this->__line; }
+    public function fgets(): string {
+        $this->__check();
+        if ($this->__line !== null) { $l = $this->__line; $this->__free(); $this->__num++; return $l; }
+        if (!$this->__readEx(true, 1, false)) {
+            if (feof($this->__fp)) { return ''; }
+            $this->__cannotRead();
+        }
+        $l = $this->__line; $this->__free();
+        return $l;
+    }
     public function current(): string|array|false {
+        $this->__check();
         if ($this->__line === null && $this->__zval === null) { $this->__readLine(true); }
         if ($this->__line !== null && (!($this->__fflags & self::READ_CSV) || $this->__zval === null)) { return $this->__line; }
         if ($this->__zval !== null) { return $this->__zval; }
@@ -290,6 +308,9 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     }
     public function key(): int { return $this->__num; }
     public function next(): void {
+        $this->__check();
+        // Past the last line there is nothing to move on from.
+        if ($this->__line === null && $this->__zval === null && !$this->__readLine(true)) { return; }
         $this->__free();
         if ($this->__fflags & self::READ_AHEAD) { $this->__readLine(true); }
         $this->__num++;
@@ -314,69 +335,84 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         }
         return [$d ?? $this->__d, $e ?? $this->__e, $esc];
     }
+    #[\Deprecated(since: '8.6')]
     public function fgetcsv(?string $separator = null, ?string $enclosure = null, ?string $escape = null): array|false {
+        $this->__check();
         [$d, $e, $esc] = $this->__csvArgs('fgetcsv', $separator, $enclosure, $escape, 1);
         if (!$this->__readCsv($d, $e, $esc, true)) { return false; }
         return $this->__zval;
     }
+    #[\Deprecated(since: '8.6')]
     public function fputcsv(array $fields, ?string $separator = null, ?string $enclosure = null, ?string $escape = null, string $eol = "\n"): int|false {
+        $this->__check();
         [$d, $e, $esc] = $this->__csvArgs('fputcsv', $separator, $enclosure, $escape, 2);
         return fputcsv($this->__fp, $fields, $d, $e, $esc, $eol);
     }
+    #[\Deprecated(since: '8.6')]
     public function setCsvControl(string $separator = ',', string $enclosure = '"', ?string $escape = null): void {
         if (strlen($separator) !== 1) { throw new ValueError('SplFileObject::setCsvControl(): Argument #1 ($separator) must be a single character'); }
         if (strlen($enclosure) !== 1) { throw new ValueError('SplFileObject::setCsvControl(): Argument #2 ($enclosure) must be a single character'); }
         if ($escape !== null) {
             if (strlen($escape) > 1) { throw new ValueError('SplFileObject::setCsvControl(): Argument #3 ($escape) must be empty or a single character'); }
             $this->__escdef = false; $this->__esc = $escape;
-        } else { $this->__esc = '\\'; }
+        } else {
+            __spl_deprecated('SplFileObject::setCsvControl(): the $escape parameter must be provided as its default value will change');
+            $this->__esc = '\\';
+        }
         $this->__d = $separator; $this->__e = $enclosure;
     }
+    #[\Deprecated(since: '8.6')]
     public function getCsvControl(): array { return [$this->__d, $this->__e, $this->__esc]; }
     protected function __fileDebug(): array {
         return ["\0SplFileObject\0openMode" => $this->__mode, "\0SplFileObject\0delimiter" => $this->__d, "\0SplFileObject\0enclosure" => $this->__e];
     }
-    public function flock(int $operation, &$wouldBlock = null): bool { return flock($this->__fp, $operation, $wouldBlock); }
-    public function fflush(): bool { return fflush($this->__fp); }
-    public function ftell(): int|false { return ftell($this->__fp); }
-    public function fseek(int $offset, int $whence = SEEK_SET): int { $this->__free(); return fseek($this->__fp, $offset, $whence); }
+    public function flock(int $operation, &$wouldBlock = null): bool { $this->__check(); return flock($this->__fp, $operation, $wouldBlock); }
+    public function fflush(): bool { $this->__check(); return fflush($this->__fp); }
+    public function ftell(): int|false { $this->__check(); return ftell($this->__fp); }
+    public function fseek(int $offset, int $whence = SEEK_SET): int { $this->__check(); $this->__free(); return fseek($this->__fp, $offset, $whence); }
     public function fgetc(): string|false {
+        $this->__check();
         $this->__free();
         $c = fgetc($this->__fp);
         if ($c === false) { return false; }
         if ($c === "\n") { $this->__num++; }
         return $c;
     }
-    public function fpassthru(): int { return fpassthru($this->__fp); }
+    public function fpassthru(): int { $this->__check(); return fpassthru($this->__fp); }
     public function fscanf(string $format, mixed &...$vars): array|int|null {
+        $this->__check();
         $this->__read(false, false);
         return sscanf($this->__line, $format);
     }
     public function fwrite(string $data, int $length = 0): int|false {
+        $this->__check();
         if (func_num_args() > 1) { $data = $length >= 0 ? substr($data, 0, $length) : ''; }
         if ($data === '') { return 0; }
         return fwrite($this->__fp, $data);
     }
     public function fread(int $length): string|false {
         if ($length <= 0) { throw new ValueError('SplFileObject::fread(): Argument #1 ($length) must be greater than 0'); }
+        $this->__check();
         return fread($this->__fp, $length);
     }
-    public function fstat(): array { return fstat($this->__fp); }
+    public function fstat(): array { $this->__check(); return fstat($this->__fp); }
     public function ftruncate(int $size): bool {
         if ($size < 0) { throw new ValueError('SplFileObject::ftruncate(): Argument #1 ($size) must be greater than or equal to 0'); }
+        $this->__check();
         return ftruncate($this->__fp, $size);
     }
     public function seek(int $line): void {
         if ($line < 0) { throw new ValueError('SplFileObject::seek(): Argument #1 ($line) must be greater than or equal to 0'); }
-        $this->rewind();
+        self::rewind();
         for ($i = 0; $i < $line; $i++) {
-            if (!$this->__readLine(true)) { return; }
+            if (!$this->__readLine(true)) { break; }
         }
         if ($line > 0 && !($this->__fflags & self::READ_AHEAD)) { $this->__num++; $this->__free(); }
     }
-    public function getCurrentLine(): string { return $this->fgets(); }
+    public function getCurrentLine(): string { return self::fgets(); }
     public function __toString(): string {
-        if ($this->__line === null) { $this->__readLine(false); }
+        $this->__check();
+        if ($this->__line === null && !$this->__readLine(true)) { return ''; }
         return $this->__line;
     }
 }

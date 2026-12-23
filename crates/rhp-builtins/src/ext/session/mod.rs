@@ -109,7 +109,6 @@ struct Ps {
     mod_data: Option<mod_files::Files>,
     mod_user_implemented: bool,
     mod_user_is_open: bool,
-    mod_user_class_name: Option<Vec<u8>>,
     user: UserNames,
     in_save_handler: bool,
     set_handler: bool,
@@ -136,7 +135,6 @@ impl Default for Ps {
             mod_data: None,
             mod_user_implemented: false,
             mod_user_is_open: false,
-            mod_user_class_name: None,
             user: UserNames::default(),
             in_save_handler: false,
             set_handler: false,
@@ -432,7 +430,8 @@ fn ser_value(
     }
 }
 
-/// The serializer's encode: `None` is NULL (nothing written).
+/// The serializer's encode: `None` is NULL (the data cannot be encoded; an
+/// empty session is an empty string).
 fn encode_with(host: &mut dyn Host, s: Serializer) -> Result<Option<Vec<u8>>, Thrown> {
     let mut buf = Vec::new();
     match s {
@@ -459,8 +458,7 @@ fn encode_with(host: &mut dyn Host, s: Serializer) -> Result<Option<Vec<u8>>, Th
             });
             ser.end();
             r?;
-            // An empty smart_str is NULL.
-            Ok((!buf.is_empty()).then_some(buf))
+            Ok(Some(buf))
         }
         Serializer::Php => {
             let mut ser = crate::ext::standard::var::SessionSer::begin();
@@ -471,7 +469,7 @@ fn encode_with(host: &mut dyn Host, s: Serializer) -> Result<Option<Vec<u8>>, Th
                     fail = true;
                     let msg = format!(
                         "Failed to write session data. Data contains invalid key \"{}\"",
-                        String::from_utf8_lossy(c_str(key))
+                        String::from_utf8_lossy(key)
                     );
                     warn(host, &msg)?;
                     return Ok(false);
@@ -482,7 +480,7 @@ fn encode_with(host: &mut dyn Host, s: Serializer) -> Result<Option<Vec<u8>>, Th
             });
             ser.end();
             r?;
-            Ok((!fail && !buf.is_empty()).then_some(buf))
+            Ok((!fail).then_some(buf))
         }
     }
 }
@@ -779,7 +777,7 @@ fn s_open(host: &mut dyn Host, m: Module, path: &[u8], name: &[u8]) -> Result<bo
             Ok(ok)
         }
         Module::User => {
-            let args = vec![Value::str(c_str(path)), Value::str(c_str(name))];
+            let args = vec![Value::str(path), Value::str(name)];
             let r = call_handler(host, |u| u.open.clone(), args);
             let r = match r {
                 Ok(r) => r,
@@ -893,29 +891,25 @@ fn s_create_sid(host: &mut dyn Host, m: Module) -> Result<Option<Vec<u8>>, Throw
             if ps(|p| p.user.create_sid.is_none()) {
                 return create_id(host);
             }
-            let r = call_handler(host, |u| u.create_sid.clone(), Vec::new())?;
-            match r {
+            match call_handler(host, |u| u.create_sid.clone(), Vec::new())? {
                 Some(Value::Str(s)) => Ok(Some(s.as_bytes().to_vec())),
                 Some(other) => {
+                    if !has_exception(host) {
+                        let msg = format!(
+                            "Session id must be of type string, {} given",
+                            crate::zend::zpp::zval_type_name(host, &other)
+                        );
+                        throw(host, Thrown::type_error(msg));
+                    }
                     // zval_ptr_dtor: its destructor may throw.
                     drop(other);
                     if let Err(t) = host.run_released_destructors() {
                         throw(host, t);
                     }
-                    if !has_exception(host) {
-                        throw(host, Thrown::error("Error", "Session id must be a string"));
-                    }
                     Ok(None)
                 }
-                None => {
-                    if !has_exception(host) {
-                        throw(
-                            host,
-                            Thrown::error("Error", "No session id returned by function"),
-                        );
-                    }
-                    Ok(None)
-                }
+                // It threw.
+                None => Ok(None),
             }
         }
     }
@@ -994,7 +988,6 @@ fn reset_globals(host: &mut dyn Host) -> Result<(), Thrown> {
         p.set_handler = false;
         p.mod_user_is_open = false;
         p.define_sid = true;
-        p.mod_user_class_name.take();
         p.mod_data.take()
     });
     drop(old);
@@ -1080,7 +1073,7 @@ fn session_initialize(host: &mut dyn Host, auto: bool) -> Result<bool, Thrown> {
             let msg = format!(
                 "Failed to initialize storage module: {} (path: {})",
                 m.name(),
-                String::from_utf8_lossy(c_str(&path))
+                String::from_utf8_lossy(&path)
             );
             warn(host, &msg)?;
         }
@@ -1103,7 +1096,7 @@ fn session_initialize(host: &mut dyn Host, auto: bool) -> Result<bool, Thrown> {
                 let msg = format!(
                     "Failed to create session ID: {} (path: {})",
                     m.name(),
-                    String::from_utf8_lossy(c_str(&path))
+                    String::from_utf8_lossy(&path)
                 );
                 throw(host, Thrown::error("Error", msg));
             }
@@ -1127,7 +1120,7 @@ fn session_initialize(host: &mut dyn Host, auto: bool) -> Result<bool, Thrown> {
             let msg = format!(
                 "Failed to read session data: {} (path: {})",
                 m.name(),
-                String::from_utf8_lossy(c_str(&path))
+                String::from_utf8_lossy(&path)
             );
             warn(host, &msg)?;
         }
@@ -1148,40 +1141,67 @@ fn session_initialize(host: &mut dyn Host, auto: bool) -> Result<bool, Thrown> {
     Ok(true)
 }
 
+/// zend_get_callable_name of a save handler (a callable already checked).
+fn callable_name(host: &dyn Host, cb: &Value) -> Vec<u8> {
+    let class_of = |v: &Value| match v {
+        Value::Object(h) => host.class_name(h.borrow().class).unwrap_or_default(),
+        Value::Closure(_) => b"Closure".to_vec(),
+        v => conv::to_string_bytes(v),
+    };
+    match cb {
+        Value::Array(a) => {
+            let part = |i| a.get(&ArrayKey::Int(i)).map(deref).unwrap_or(Value::Null);
+            let mut n = class_of(&part(0));
+            n.extend_from_slice(b"::");
+            n.extend_from_slice(&conv::to_string_bytes(&part(1)));
+            n
+        }
+        Value::Object(_) => [&class_of(cb)[..], b"::__invoke"].concat(),
+        // A first-class callable is named after what it wraps.
+        Value::Closure(_) => host
+            .closure_name(cb)
+            .or_else(|| {
+                let info = host.closure_debug_info(cb)?;
+                let f = info.get(&ArrayKey::from_bytes(b"function"))?;
+                Some(conv::to_string_bytes(&deref(f)))
+            })
+            .unwrap_or_else(|| b"Closure::__invoke".to_vec()),
+        v => conv::to_string_bytes(v),
+    }
+}
+
 /// php_session_save_current_state.
 fn save_current_state(host: &mut dyn Host, write: bool) -> Result<(), Thrown> {
     let m = module();
     if write && session_vars().is_some() {
         if let Some(m) = m.filter(|_| mod_open()) {
-            let mut fn_name = "write";
             let id = ps(|p| p.id.clone()).unwrap_or_default();
-            let ok = match session_encode(host)? {
-                Some(val) => {
-                    // lazy_write: unchanged data only has its timestamp
-                    // updated (both handlers have s_update_timestamp).
-                    let unchanged = ps(|p| p.session_vars.as_deref() == Some(&val[..]));
-                    if ini_bool(b"session.lazy_write") && unchanged {
-                        fn_name = if ps(|p| p.mod_user_class_name.is_some()) {
-                            "updateTimestamp"
-                        } else {
-                            "update_timestamp"
-                        };
-                        s_update_timestamp(host, m, &id, &val)?
-                    } else {
-                        s_write(host, m, &id, &val)?
-                    }
+            // Data that cannot be encoded (a key holding the serializer's
+            // delimiter) is not written.
+            let Some(val) = session_encode(host)? else {
+                return s_close(host, m).map(|_| ());
+            };
+            // lazy_write: unchanged data only has its timestamp updated
+            // (both handlers have s_update_timestamp).
+            let unchanged = ps(|p| p.session_vars.as_deref() == Some(&val[..]));
+            let mut handler = ps(|p| p.user.write.clone());
+            let ok = if ini_bool(b"session.lazy_write") && unchanged {
+                let ok = s_update_timestamp(host, m, &id, &val)?;
+                if let Some(u) = ps(|p| p.user.update_timestamp.clone()) {
+                    handler = Some(u);
                 }
-                None => s_write(host, m, &id, b"")?,
+                ok
+            } else {
+                s_write(host, m, &id, &val)?
             };
             if !ok && !has_exception(host) {
                 let path = save_path();
-                let path = String::from_utf8_lossy(c_str(&path)).into_owned();
+                let path = String::from_utf8_lossy(&path).into_owned();
                 let msg = if !ps(|p| p.mod_user_implemented) {
                     format!("Failed to write session data ({}). Please verify that the current setting of session.save_path is correct ({path})", m.name())
-                } else if let Some(cls) = ps(|p| p.mod_user_class_name.clone()) {
-                    format!("Failed to write session data using user defined save handler. (session.save_path: {path}, handler: {}::{fn_name})", String::from_utf8_lossy(&cls))
                 } else {
-                    format!("Failed to write session data using user defined save handler. (session.save_path: {path}, handler: {fn_name})")
+                    let name = handler.map_or(Vec::new(), |h| callable_name(host, &h));
+                    format!("Failed to write session data using user defined save handler. (session.save_path: {path}, handler: {})", String::from_utf8_lossy(&name))
                 };
                 warn(host, &msg)?;
             }
@@ -1685,7 +1705,7 @@ pub(crate) fn on_modify(
                     err_runtime,
                     format!(
                         "Session save handler \"{}\" cannot be found",
-                        String::from_utf8_lossy(c_str(v))
+                        String::from_utf8_lossy(v)
                     ),
                 ));
                 false
@@ -1712,7 +1732,7 @@ pub(crate) fn on_modify(
                     err_runtime,
                     format!(
                         "Serialization handler \"{}\" cannot be found",
-                        String::from_utf8_lossy(c_str(v))
+                        String::from_utf8_lossy(v)
                     ),
                 ));
                 false
@@ -1724,7 +1744,8 @@ pub(crate) fn on_modify(
             }
         }
         b"save_path" => {
-            if runtime && v.contains(&0) {
+            if v.contains(&0) {
+                diags.push((E_WARNING, null_bytes(key)));
                 false
             } else if runtime {
                 // The open_basedir check of the directory: after "N;" and
@@ -1753,7 +1774,7 @@ pub(crate) fn on_modify(
             {
                 diags.push((
                     E_WARNING,
-                    format!("session.name \"{}\" must not be numeric, empty, contain null bytes or any of the following characters \"=,;.[ \\t\\r\\n\\013\\014\"", String::from_utf8_lossy(c_str(v))),
+                    format!("session.name \"{}\" must not be numeric, empty, contain null bytes or any of the following characters \"=,;.[ \\t\\r\\n\\013\\014\"", String::from_utf8_lossy(v)),
                 ));
                 false
             } else {
@@ -1761,22 +1782,56 @@ pub(crate) fn on_modify(
             }
         }
         b"cookie_lifetime" => {
-            let n = c_atol(v);
-            if n < 0 {
-                diags.push((E_WARNING, "CookieLifetime cannot be negative".into()));
-                false
-            } else if n > i64::MAX - i64::from(i32::MAX) - 1 {
-                true
-            } else {
-                // OnUpdateLongGEZero.
-                if let Some(e) = crate::main::ini::quantity_error(v) {
-                    diags.push((
-                        QUANTITY,
-                        format!("Invalid \"session.cookie_lifetime\" setting. {e}"),
-                    ));
+            let max = i64::MAX - i64::from(i32::MAX) - 1;
+            let range = || format!("session.cookie_lifetime must be between 0 and {max}");
+            // is_numeric_string_ex: an integer that overflows is a float.
+            match conv::numeric_string(v) {
+                Some(conv::Num::Int(n)) if (0..=max).contains(&n) => {
+                    // OnUpdateLongGEZero.
+                    if let Some(e) = crate::main::ini::quantity_error(v) {
+                        diags.push((
+                            QUANTITY,
+                            format!("Invalid \"session.cookie_lifetime\" setting. {e}"),
+                        ));
+                    }
+                    ini_parse_quantity(v) >= 0
                 }
-                ini_parse_quantity(v) >= 0
+                Some(conv::Num::Int(_)) => {
+                    diags.push((E_WARNING, range()));
+                    false
+                }
+                Some(conv::Num::Float(_)) if numeric_oflow(v) => {
+                    diags.push((E_WARNING, range()));
+                    false
+                }
+                _ => {
+                    diags.push((
+                        E_WARNING,
+                        "session.cookie_lifetime must be of type int".into(),
+                    ));
+                    false
+                }
             }
+        }
+        b"cookie_samesite" => {
+            let ok = v.is_empty()
+                || [&b"Strict"[..], b"Lax", b"None"]
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case(v));
+            if !ok {
+                diags.push((
+                    E_WARNING,
+                    "session.cookie_samesite must be \"Strict\", \"Lax\", \"None\", or \"\"".into(),
+                ));
+            }
+            ok
+        }
+        b"cookie_path" | b"cookie_domain" | b"cache_limiter" => {
+            let ok = !v.contains(&0);
+            if !ok {
+                diags.push((E_WARNING, null_bytes(key)));
+            }
+            ok
         }
         b"sid_length" => {
             let (val, rest) = strtol_rest(v);
@@ -1879,6 +1934,10 @@ pub(crate) fn on_modify(
             }
             true
         }
+        b"referer_check" if v.contains(&0) => {
+            diags.push((E_WARNING, null_bytes(key)));
+            false
+        }
         b"referer_check" => {
             if !v.is_empty() {
                 diags.push((
@@ -1909,6 +1968,24 @@ pub(crate) fn on_modify(
         _ => true,
     };
     emit(host, func, ok, diags)
+}
+
+/// The refusal of a string setting that holds a NUL byte.
+fn null_bytes(key: &[u8]) -> String {
+    format!(
+        "\"session.{}\" must not contain null bytes",
+        String::from_utf8_lossy(key)
+    )
+}
+
+/// is_numeric_string_ex's `oflow` for a numeric string that is no int: an
+/// integer out of range, or 20 digits and more, a fraction's included.
+fn numeric_oflow(v: &[u8]) -> bool {
+    let v = v.trim_ascii();
+    let v = v.strip_prefix(b"-").or(v.strip_prefix(b"+")).unwrap_or(v);
+    let zeros = v.iter().take_while(|&&c| c == b'0').count();
+    v.iter().all(u8::is_ascii_digit)
+        || v[zeros..].iter().filter(|c| c.is_ascii_digit()).count() >= 20
 }
 
 /// An ini handler's diagnostics: (level, message). [`QUANTITY`] is a
@@ -2048,7 +2125,7 @@ fn fn_session_name(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
 
 fn fn_session_module_name(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     call(host, |host| {
-        let name = arg_bytes(args, 0);
+        let name = path_arg(args, 0, "session_module_name", "module")?;
         if name.is_some() && !can_change(host, "save handler module", false)? {
             return Ok(Value::Bool(false));
         }
@@ -2059,13 +2136,13 @@ fn fn_session_module_name(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
                     "session_module_name",
                     1,
                     "module",
-                    "cannot be \"user\"",
+                    "must not be \"user\"",
                 ));
             }
             if find_module(&n).is_none() {
                 let msg = format!(
                     "Session handler module \"{}\" cannot be found",
-                    String::from_utf8_lossy(c_str(&n))
+                    String::from_utf8_lossy(&n)
                 );
                 warn(host, &msg)?;
                 return Ok(Value::Bool(false));
@@ -2151,24 +2228,34 @@ fn fn_session_set_save_handler(host: &mut dyn Host, args: &[Value]) -> Result<Va
             };
             let has = |host: &dyn Host, m: &str| host.class_has_method(cid, m.as_bytes());
             let is_a = |host: &dyn Host, i: &[u8]| host.reflect_is_a(&cname, i);
+            let missing = |host: &mut dyn Host, m: &str| {
+                let o = origin(host);
+                let msg = format!("Providing an object to argument #1 ($sessionhandler) which does not have the {m}() method defined is deprecated");
+                match docref(host, &o, E_DEPRECATED, &msg) {
+                    // Held: the handler is set all the same.
+                    Err(t) if t.is_catchable() => {
+                        throw(host, t);
+                        Ok(())
+                    }
+                    r => r,
+                }
+            };
             let create_sid = if is_a(host, b"SessionIdInterface") || has(host, "create_sid") {
                 method("create_sid")
             } else {
+                missing(host, "create_sid")?;
                 None
             };
-            let (validate_sid, update_timestamp) =
-                if is_a(host, b"SessionUpdateTimestampHandlerInterface") {
-                    (method("validateid"), method("updatetimestamp"))
-                } else {
-                    (
-                        has(host, "validateid")
-                            .then(|| method("validateid"))
-                            .flatten(),
-                        has(host, "updatetimestamp")
-                            .then(|| method("updatetimestamp"))
-                            .flatten(),
-                    )
-                };
+            let ts = is_a(host, b"SessionUpdateTimestampHandlerInterface");
+            let validate_sid = if ts || has(host, "validateid") {
+                method("validateid")
+            } else {
+                missing(host, "validateId")?;
+                None
+            };
+            let update_timestamp = (ts || has(host, "updatetimestamp"))
+                .then(|| method("updateTimestamp"))
+                .flatten();
             let user = UserNames {
                 open: method("open"),
                 close: method("close"),
@@ -2180,10 +2267,7 @@ fn fn_session_set_save_handler(host: &mut dyn Host, args: &[Value]) -> Result<Va
                 validate_sid,
                 update_timestamp,
             };
-            let old = ps(|p| {
-                p.mod_user_class_name = Some(cname.clone());
-                std::mem::replace(&mut p.user, user)
-            });
+            let old = ps(|p| std::mem::replace(&mut p.user, user));
             drop(old);
             if register_shutdown {
                 host.register_named_shutdown(
@@ -2244,7 +2328,6 @@ fn fn_session_set_save_handler(host: &mut dyn Host, args: &[Value]) -> Result<Va
         if !can_handler_change(host)? {
             return Ok(Value::Bool(false));
         }
-        ps(|p| p.mod_user_class_name = None);
         host.remove_named_shutdown(b"session_shutdown");
         if module() != Some(Module::User) {
             set_user_save_handler_ini(host)?;
@@ -2326,7 +2409,7 @@ fn fn_session_regenerate_id(host: &mut dyn Host, args: &[Value]) -> Result<Value
             return Ok(Value::Bool(false));
         };
         let path = save_path();
-        let path_s = String::from_utf8_lossy(c_str(&path)).into_owned();
+        let path_s = String::from_utf8_lossy(&path).into_owned();
         let id = ps(|p| p.id.clone()).unwrap_or_default();
         if del {
             if !s_destroy(host, m, &id)? {
@@ -2342,7 +2425,11 @@ fn fn_session_regenerate_id(host: &mut dyn Host, args: &[Value]) -> Result<Value
                 return Ok(Value::Bool(false));
             }
         } else {
-            let data = session_encode(host)?.unwrap_or_default();
+            let Some(data) = session_encode(host)? else {
+                s_close(host, m)?;
+                ps(|p| p.status = NONE);
+                return Ok(Value::Bool(false));
+            };
             if !s_write(host, m, &id, &data)? {
                 s_close(host, m)?;
                 ps(|p| p.status = NONE);
@@ -2629,7 +2716,7 @@ fn fn_session_start(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
                             if !alter_ini_entry_ex(host, &name, val, F, false)?.is_some() {
                                 let msg = format!(
                                     "Setting option \"{}\" failed",
-                                    String::from_utf8_lossy(c_str(key))
+                                    String::from_utf8_lossy(key)
                                 );
                                 warn(host, &msg)?;
                             }
@@ -2714,8 +2801,7 @@ fn fn_session_reset(host: &mut dyn Host, _args: &[Value]) -> Result<Value, Throw
         if ps(|p| p.status) != ACTIVE {
             return Ok(Value::Bool(false));
         }
-        session_initialize(host, false)?;
-        Ok(Value::Bool(true))
+        Ok(Value::Bool(session_initialize(host, false)?))
     })
 }
 
@@ -2833,7 +2919,7 @@ fn fn_session_set_cookie_params(host: &mut dyn Host, args: &[Value]) -> Result<V
                     _ => {
                         let msg = format!(
                             "Argument #1 ($lifetime_or_options) contains an unrecognized key \"{}\"",
-                            String::from_utf8_lossy(c_str(k.as_bytes()))
+                            String::from_utf8_lossy(k.as_bytes())
                         );
                         warn(host, &msg)?;
                         continue;
@@ -2875,7 +2961,7 @@ fn fn_session_set_cookie_params(host: &mut dyn Host, args: &[Value]) -> Result<V
 
 /// `__session_handler($op, ...)`: SessionHandler's methods (mod_user_class.c).
 fn fn_session_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    const METHODS: [&str; 7] = [
+    const METHODS: [&str; 8] = [
         "open",
         "close",
         "read",
@@ -2883,6 +2969,7 @@ fn fn_session_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
         "destroy",
         "gc",
         "create_sid",
+        "validateId",
     ];
     let op = conv::to_int(&deref(&args[0])) as usize;
     let name = format!(
@@ -2942,11 +3029,32 @@ fn fn_session_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
                     n => Value::Int(n),
                 }
             }
+            7 => {
+                if !ps(|p| p.mod_user_is_open) {
+                    warn(
+                        host,
+                        "Parent session handler is not open, ignoring ID validation",
+                    )?;
+                    return Ok(Value::Bool(true));
+                }
+                Value::Bool(s_validate_sid(host, dm, &s(1))?)
+            }
+            _ if !ps(|p| p.mod_user_is_open) => {
+                warn(
+                    host,
+                    "Parent session handler is not open, defaulting to session_create_id()",
+                )?;
+                create_id(host)?.map_or(Value::Null, Value::str)
+            }
             _ => match s_create_sid(host, dm)? {
                 Some(id) => Value::str(id),
                 None => {
                     if !has_exception(host) {
-                        let msg = format!("Failed to create session ID: {}", dm.name());
+                        let msg = format!(
+                            "Failed to create session ID: {} (path: {})",
+                            module().map_or("", Module::name),
+                            String::from_utf8_lossy(c_str(&save_path()))
+                        );
                         return Err(Thrown::error("Error", msg));
                     }
                     Value::Null

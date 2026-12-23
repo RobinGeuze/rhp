@@ -184,6 +184,13 @@ impl ProtoBuilder<'_> {
                 self.in_array_haystack_ok(args[1], strict)
             }
             b"sprintf" => n >= 1 && sprintf_is_rope(self.cx, args[0], n - 1),
+            b"printf" => {
+                n >= 1 && sprintf_is_rope(self.cx, args[0], n - 1)
+                    || n == 1
+                        && matches!(crate::fold::fold_const(self.cx, args[0]),
+                            Ok(rhp_values::Value::Str(f)) if !f.as_bytes().contains(&b'%'))
+            }
+            b"array_map" => n == 2 && crate::calls::array_map_is_loop(self.cx, args[0], args[1]),
             _ => false,
         }
     }

@@ -747,7 +747,7 @@ impl ProtoBuilder<'_> {
 
 /// Offset of the expression zend_compile_expr enters last while it compiles
 /// `e`: CG(zend_lineno) afterwards.
-fn last_compiled(cx: &crate::file::FileCtx, e: &Expression) -> u32 {
+pub(crate) fn last_compiled(cx: &crate::file::FileCtx, e: &Expression) -> u32 {
     use crate::parse::cst::{Access, Argument, ArrayElement, Call};
     use mago_span::HasSpan;
     let at = e.span().start.offset;

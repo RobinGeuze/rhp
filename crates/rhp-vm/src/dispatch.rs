@@ -3233,7 +3233,7 @@ impl Vm {
         let c = self.reg_get(top, callee);
         let (fname, variadic, flags, names) = match self.callable_proto(&c) {
             Some((p, scope)) if p.params.iter().any(|q| q.by_ref) => (
-                self.func_c_name(&p, scope).into_bytes(),
+                self.func_display_name(&p, scope).into_bytes(),
                 p.params.last().is_some_and(|q| q.variadic),
                 p.params.iter().map(|q| q.by_ref).collect::<Vec<_>>(),
                 p.params

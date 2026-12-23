@@ -471,11 +471,9 @@ fn dynamic_or_bad(name: &PhpStr) -> PropRes {
     }
 }
 
-/// A class name as php's `%s` prints it (an anonymous one stops at NUL).
+/// A class name for a message (`%pS`: an anonymous one is printed whole).
 fn cname(classes: &[ClassEntry], id: ClassId) -> String {
-    let b = classes[id as usize].name.as_bytes();
-    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).into_owned()
+    String::from_utf8_lossy(classes[id as usize].name.as_bytes()).into_owned()
 }
 
 /// php's do_inherit_property for a property the class redeclares: the
@@ -510,7 +508,7 @@ fn inherit_prop(
     }
     let pname = String::from_utf8_lossy(pe.name.as_bytes());
     let cn = String::from_utf8_lossy(class_name.as_bytes());
-    let cn = cn.split('\0').next().unwrap_or_default();
+    let cn = &*cn;
     if pe.readonly != inh.readonly && !inh.is_abstract {
         let word = |r: bool| if r { "readonly" } else { "non-readonly" };
         return Err(format!(
@@ -616,8 +614,7 @@ fn static_prop_errors(
     proto: &ClassProto,
     parent: &ClassEntry,
 ) -> Option<String> {
-    let cn = String::from_utf8_lossy(proto.name.as_bytes());
-    let cn = cn.split('\0').next().unwrap_or_default().to_string();
+    let cn = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
     let rank = |v: Visibility| match v {
         Visibility::Public => 0,
         Visibility::Protected => 1,

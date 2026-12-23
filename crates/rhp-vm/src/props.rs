@@ -1277,9 +1277,9 @@ impl Vm {
                             "Error",
                             format!(
                                 "Object was released while assigning to property {}::${}",
-                                String::from_utf8_lossy(crate::errors::c_name(
+                                String::from_utf8_lossy(
                                     self.class(pe.declaring_class).name.as_bytes()
-                                )),
+                                ),
                                 String::from_utf8_lossy(pe.name.as_bytes())
                             ),
                         ));
@@ -1342,7 +1342,7 @@ impl Vm {
         pname: &PhpStr,
     ) -> Result<(), Thrown> {
         let e = self.class(cls);
-        let cname = String::from_utf8_lossy(crate::errors::c_name(e.name.as_bytes())).into_owned();
+        let cname = String::from_utf8_lossy(e.name.as_bytes()).into_owned();
         let p = String::from_utf8_lossy(pname.as_bytes()).into_owned();
         // Engine-internal (prelude) code manages its own objects, except
         // that a stand-in `__set` writes on behalf of the user's code, and
@@ -1390,9 +1390,7 @@ impl Vm {
         self.check_dynamic_prop(top, cls, pname)?;
         if before > locals && Rc::strong_count(h) == locals {
             self.dtor_check = true;
-            let cname =
-                String::from_utf8_lossy(crate::errors::c_name(self.class(cls).name.as_bytes()))
-                    .into_owned();
+            let cname = String::from_utf8_lossy(self.class(cls).name.as_bytes()).into_owned();
             return Err(Thrown::error(
                 "Error",
                 format!(

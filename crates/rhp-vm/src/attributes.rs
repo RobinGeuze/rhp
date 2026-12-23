@@ -198,7 +198,7 @@ impl Vm {
         scope: Option<ClassId>,
         first: Option<&Value>,
     ) -> (Option<String>, String) {
-        let class = scope.map(|c| self.class_c_name(c));
+        let class = scope.map(|c| self.class_name_lossy(c));
         let mut fname = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
         if class.is_some()
             && (fname.eq_ignore_ascii_case("__call") || fname.eq_ignore_ascii_case("__callStatic"))
@@ -237,7 +237,7 @@ impl Vm {
             format!(
                 "{} {}::{} is deprecated",
                 if is_case { "Enum case" } else { "Constant" },
-                self.class_c_name(class),
+                self.class_name_lossy(class),
                 String::from_utf8_lossy(name)
             ),
             &suffix,
@@ -278,19 +278,12 @@ impl Vm {
         let msg = cat(
             format!(
                 "Trait {} used by {} is deprecated",
-                self.class_c_name(t),
-                String::from_utf8_lossy(crate::callables::trampoline_name(class).as_slice())
+                self.class_name_lossy(t),
+                String::from_utf8_lossy(class)
             ),
             &suffix,
         );
         self.diag(rhp_builtins::E_USER_DEPRECATED, &msg)
-    }
-
-    /// A class name as php's `%s` prints it: cut at a NUL byte (an
-    /// anonymous class shows as `class@anonymous`).
-    fn class_c_name(&self, c: ClassId) -> String {
-        let name = crate::callables::trampoline_name(self.class(c).name.as_bytes());
-        String::from_utf8_lossy(&name).into_owned()
     }
 
     /// A trace argument of a `#[\SensitiveParameter]` parameter: a

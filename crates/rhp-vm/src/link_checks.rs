@@ -16,11 +16,9 @@ fn has_override(attrs: &[AttributeProto]) -> bool {
         .any(|a| a.name.as_bytes().eq_ignore_ascii_case(b"Override"))
 }
 
-/// A class name as php prints it (an anonymous class's name stops at NUL).
+/// A class name for a message (`%pS`: an anonymous one is printed whole).
 fn shown(name: &PhpStr) -> String {
-    let b = name.as_bytes();
-    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).into_owned()
+    String::from_utf8_lossy(name.as_bytes()).into_owned()
 }
 
 /// zend_get_object_type_uc.
@@ -93,7 +91,6 @@ impl Vm {
             return Ok(()); // built-in classes are known good
         }
         let name = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
-        let name = name.split('\0').next().unwrap_or_default().to_string();
         let fail = |vm: &mut Vm, ty: i64, msg: String| -> Result<(), Thrown> {
             Err(vm.fatal_error_at(
                 ty,

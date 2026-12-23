@@ -1206,8 +1206,8 @@ impl Vm {
         if parent.vis == Visibility::Private && !parent.is_abstract && !parent.is_ctor {
             return Ok((Status::Success, None));
         }
-        let child_class = lossy(cut_nul(self.class(child.class).name.as_bytes())).into_owned();
-        let parent_class = lossy(cut_nul(self.class(parent.class).name.as_bytes())).into_owned();
+        let child_class = lossy(self.class(child.class).name.as_bytes()).into_owned();
+        let parent_class = lossy(self.class(parent.class).name.as_bytes()).into_owned();
         let fname = lossy(&child.name).into_owned();
         if flags & CHECK_PROTO != 0 {
             let msg = if parent.is_final {
@@ -1269,7 +1269,7 @@ impl Vm {
             let msg = format!(
                 "Access level to {child_class}::{fname}() must be {} (as in class {}){}",
                 vis_word(parent.vis),
-                lossy(cut_nul(self.class(parent.class).name.as_bytes())),
+                lossy(self.class(parent.class).name.as_bytes()),
                 if parent.vis == Visibility::Public {
                     ""
                 } else {
@@ -1345,9 +1345,9 @@ impl Vm {
         };
         let msg = format!(
             "Type of {}::${} must be {rel}{ty} (as in class {})",
-            lossy(cut_nul(self.class(child.class).name.as_bytes())),
+            lossy(self.class(child.class).name.as_bytes()),
             lossy(child.name.as_bytes()),
-            lossy(cut_nul(self.class(parent.class).name.as_bytes())),
+            lossy(self.class(parent.class).name.as_bytes()),
         );
         let (file, line) = (self.class(ce).decl_file.clone(), self.class(ce).decl_line);
         self.lsp_fatal(&msg, file.as_bytes(), line)
@@ -1379,9 +1379,9 @@ impl Vm {
         } else if child.ty.is_some() && !silent {
             let msg = format!(
                 "Type of {}::${} must be omitted to match the parent definition in class {}",
-                lossy(cut_nul(self.class(ce).name.as_bytes())),
+                lossy(self.class(ce).name.as_bytes()),
                 lossy(child.name.as_bytes()),
-                lossy(cut_nul(self.class(parent.class).name.as_bytes())),
+                lossy(self.class(parent.class).name.as_bytes()),
             );
             let (file, line) = (self.class(ce).decl_file.clone(), self.class(ce).decl_line);
             return Err(self.lsp_fatal(&msg, file.as_bytes(), line));
@@ -1651,7 +1651,7 @@ impl Vm {
             return Ok(());
         }
         let (file, line) = (e.decl_file.as_bytes().to_vec(), e.decl_line);
-        let name = lossy(cut_nul(e.name.as_bytes())).into_owned();
+        let name = lossy(e.name.as_bytes()).into_owned();
         let is_enum = e.kind == ClassKind::Enum;
         if !e.flags.is_abstract
             && !(e.methods.contains_key(&b"__serialize"[..])
@@ -1679,7 +1679,7 @@ impl Vm {
             if let Err(t) = self.try_autoload(name.as_bytes()) {
                 let prefix = format!(
                     "During inheritance of {}, while autoloading {}",
-                    lossy(cut_nul(self.class(ce).name.as_bytes())),
+                    lossy(self.class(ce).name.as_bytes()),
                     lossy(name.as_bytes())
                 );
                 return Err(self.uncaught_fatal(&prefix, t));

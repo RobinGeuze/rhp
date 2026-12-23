@@ -1,4 +1,4 @@
-<?php
+<?php ob_start(fn($s) => preg_replace('/\\x00[^$]*\$[0-9a-f]+/', '\\\\0PLACE', $s)); // an anonymous class's place is the checkout's
 // #[\NoDiscard], (void), #[\Deprecated] and #[\SensitiveParameter] at run
 // time, in the places the phpt files leave out.
 set_error_handler(function ($no, $str, $file, $line) {

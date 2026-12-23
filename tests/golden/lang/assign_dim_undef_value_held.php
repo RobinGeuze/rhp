@@ -1,4 +1,4 @@
-<?php
+<?php ob_start(fn($s) => preg_replace('/\\x00[^$]*\$[0-9a-f]+/', '\\\\0PLACE', $s)); // an anonymous class's place is the checkout's
 // `$a[k] = $u`: when the undefined value is reported against the key's
 // diagnostics, the old value's destructor and the element itself.
 class D { function __construct(public $n) {} function __destruct() { echo "~$this->n\n"; } }

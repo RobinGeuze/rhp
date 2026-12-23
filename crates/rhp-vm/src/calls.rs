@@ -747,7 +747,7 @@ impl Vm {
             ),
             _ => String::new(),
         };
-        let fname = self.func_c_name(proto, scope);
+        let fname = self.func_display_name(proto, scope);
         self.check_sends_with(top, base, &fname, |i| param_is_ref(proto, i), label)
     }
 
@@ -1018,7 +1018,7 @@ impl Vm {
         };
         let name = self.func_display_name(proto, frame.defining_class);
         if proto.is_internal() {
-            let name = self.func_c_name(proto, frame.defining_class);
+            let name = self.func_display_name(proto, frame.defining_class);
             // A built-in implemented in the PHP prelude reports like an
             // internal function (zend_wrong_parameters_count_error).
             let which = if proto.params.iter().any(|p| p.variadic) {

@@ -2590,11 +2590,10 @@ impl Host for Vm {
             );
             return Err(self.fatal_compile_error(msg.as_bytes()));
         }
-        if key == b"_" {
-            self.raise_error(
-                rhp_values::E_DEPRECATED,
-                "Using \"_\" as a class alias is deprecated since 8.4",
-            );
+        if let Some((name, since)) = builtins::zend::builtin_functions::deprecated_identifier(&key)
+        {
+            let msg = format!("Using \"{name}\" as a class alias is deprecated since {since}");
+            self.raise_error(rhp_values::E_DEPRECATED, &msg);
         }
         if self.class_ids.contains_key(&key) {
             // zend_class_redeclaration_error_ex(E_WARNING, alias, ce)

@@ -1671,6 +1671,15 @@ impl Vm {
 
     /// Raise a diagnostic from inside an instruction; an exception thrown by
     /// the user error handler is returned to be thrown at this point.
+    /// zend_register_constant's deprecated names; the constant is declared
+    /// all the same (an error handler's exception waits in
+    /// `pending_throw`).
+    pub(crate) fn const_name_deprecation(&mut self, key: &[u8]) {
+        if let Some(msg) = builtins::zend::builtin_functions::const_name_deprecation(key) {
+            self.raise_error(builtins::E_DEPRECATED, &msg);
+        }
+    }
+
     pub(crate) fn diag(
         &mut self,
         level: i64,

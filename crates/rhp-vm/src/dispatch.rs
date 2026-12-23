@@ -1397,6 +1397,7 @@ impl Vm {
                         let cname = proto.names[name as usize].as_bytes();
                         let key = builtins::zend::builtin_functions::const_key(cname);
                         let v = self.reg_get(top, src);
+                        self.const_name_deprecation(&key);
                         if self.const_taken(&key) {
                             let msg =
                                 builtins::zend::builtin_functions::const_redefined_message(cname);
@@ -1405,11 +1406,15 @@ impl Vm {
                             self.const_insert(key.into_owned(), v);
                             self.user_const_order.push(cname.to_vec());
                         }
+                        if let Some(t) = self.pending_throw.take() {
+                            return Err(t);
+                        }
                     }
                     Instr::DeclareAttrConst { name, src, attrs } => {
                         let cname = proto.names[name as usize].as_bytes();
                         let key = builtins::zend::builtin_functions::const_key(cname);
                         let v = self.reg_get(top, src);
+                        self.const_name_deprecation(&key);
                         if self.const_taken(&key) {
                             let msg =
                                 builtins::zend::builtin_functions::const_redefined_message(cname);
@@ -1425,6 +1430,9 @@ impl Vm {
                             );
                             self.const_insert(key.into_owned(), v);
                             self.user_const_order.push(cname.to_vec());
+                        }
+                        if let Some(t) = self.pending_throw.take() {
+                            return Err(t);
                         }
                     }
                     Instr::MakeFcc {

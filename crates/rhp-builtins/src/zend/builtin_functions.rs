@@ -128,11 +128,23 @@ fn constant_array(a: &PhpArray, seen: &mut Vec<*const ()>) -> Option<PhpArray> {
 
 fn fn_define(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let name = conv::to_string_bytes(&deref(&args[0]));
+    if args.len() == 3 {
+        host.emit_diagnostic(
+            E_DEPRECATED,
+            b"define(): Argument #3 ($case_insensitive) is ignored and treated as false since declaration of case-insensitive constants is no longer supported, passing the argument explicitly is unnecessary",
+        )?;
+    }
     if find_subslice(&name, b"::").is_some() {
         return Err(Thrown::error(
             "ValueError",
             "define(): Argument #1 ($constant_name) cannot be a class constant",
         ));
+    }
+    if args.get(2).is_some_and(|v| conv::to_bool(&deref(v))) {
+        host.emit_diagnostic(
+            E_WARNING,
+            b"define(): Argument #3 ($case_insensitive) is ignored since declaration of case-insensitive constants is no longer supported, this will be an error in PHP 9.0",
+        )?;
     }
     let mut value = deref(&args[1]).clone();
     if let Value::Array(a) = &value {
@@ -146,13 +158,14 @@ fn fn_define(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
         }
     }
-    if args.get(2).is_some_and(|v| conv::to_bool(&deref(v))) {
-        host.emit_diagnostic(
-            E_WARNING,
-            b"define(): Argument #3 ($case_insensitive) is ignored since declaration of case-insensitive constants is no longer supported",
-        )?;
-    }
-    if host.define_const(&name, value) {
+    // An exception from the error handler does not stop the declaration.
+    let notice = match const_name_deprecation(&const_key(&name)) {
+        Some(msg) => host.emit_diagnostic(E_DEPRECATED, &msg),
+        None => Ok(()),
+    };
+    let declared = host.define_const(&name, value);
+    notice?;
+    if declared {
         return Ok(Value::Bool(true));
     }
     host.emit_diagnostic(E_WARNING, &const_redefined_message(&name))?;
@@ -174,14 +187,38 @@ pub fn const_key(name: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     }
 }
 
+/// The identifiers that are deprecated as a name, and since when: `name` is
+/// the table key of a class alias or a constant (zend_assert_valid_class_name,
+/// zend_register_constant).
+pub fn deprecated_identifier(name: &[u8]) -> Option<(&'static str, &'static str)> {
+    let namespaced = |id: &[u8]| {
+        name.strip_suffix(id)
+            .is_some_and(|ns| ns.last() == Some(&b'\\'))
+    };
+    if name == b"_" || namespaced(b"_") {
+        Some(("_", "8.4"))
+    } else if name.eq_ignore_ascii_case(b"let") || namespaced(b"let") {
+        Some(("let", "8.6"))
+    } else if name.eq_ignore_ascii_case(b"is") || namespaced(b"is") {
+        Some(("is", "8.6"))
+    } else {
+        None
+    }
+}
+
+/// zend_register_constant's deprecation of the constant table key `key`.
+pub fn const_name_deprecation(key: &[u8]) -> Option<Vec<u8>> {
+    let (name, _) = deprecated_identifier(key)?;
+    Some(format!("Calling a constant \"{name}\" is deprecated since 8.6").into_bytes())
+}
+
 /// zend_register_constant's warning for a name that is taken: the table
-/// key, printed as a C string.
+/// key.
 pub fn const_redefined_message(name: &[u8]) -> Vec<u8> {
     let key = const_key(name);
-    let shown = &key[..key.iter().position(|&b| b == 0).unwrap_or(key.len())];
     [
         b"Constant ".as_slice(),
-        shown,
+        &key,
         b" already defined, this will be an error in PHP 9",
     ]
     .concat()
@@ -266,9 +303,11 @@ fn fn_get_class(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// Class name of an `is_a`/`is_subclass_of` subject: an object's class, or the
 /// string itself when `allow_string`.
-/// A string subject is looked up with autoloading (zend_lookup_class).
+/// A string subject is looked up with autoloading (zend_lookup_class);
+/// where strings are not allowed, one is deprecated.
 fn subject_class(
     host: &mut dyn Host,
+    func: &str,
     subject: &Value,
     allow_string: bool,
 ) -> Result<Option<Vec<u8>>, Thrown> {
@@ -278,6 +317,11 @@ fn subject_class(
         Value::Str(s) if allow_string => {
             host.resolve_class_autoload(s.as_bytes())?;
             Some(s.as_bytes().to_vec())
+        }
+        Value::Str(_) => {
+            let msg = format!("Calling {func}() with a string when $allow_string is false");
+            host.emit_diagnostic(E_DEPRECATED, msg.as_bytes())?;
+            None
         }
         _ => None,
     })
@@ -294,7 +338,7 @@ fn fn_is_a(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         .get(2)
         .map(|v| conv::to_bool(&deref(v)))
         .unwrap_or(false);
-    match subject_class(host, &subject, allow_string)? {
+    match subject_class(host, "is_a", &subject, allow_string)? {
         Some(n) => Ok(Value::Bool(host.reflect_is_a(&n, &target))),
         None => Ok(Value::Bool(false)),
     }
@@ -307,7 +351,7 @@ fn fn_is_subclass_of(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         .get(2)
         .map(|v| conv::to_bool(&deref(v)))
         .unwrap_or(true);
-    match subject_class(host, &subject, allow_string)? {
+    match subject_class(host, "is_subclass_of", &subject, allow_string)? {
         Some(n) => {
             // Subtype but NOT the same class (is_subclass_of is exclusive;
             // an alias names the same class).

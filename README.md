@@ -42,7 +42,7 @@ php's. CI checks every listed test against php 8.6 on each change
 A test that php skips, or that the harness does not run, counts as not
 passing, so the percentages are of all php-src tests.
 
-The move from php 8.5 to 8.6 is in progress: 81 of the listed tests passed
+The move from php 8.5 to 8.6 is in progress: 80 of the listed tests passed
 against php 8.5.14 and do not match 8.6.1 yet (measured 2026-12-23). They stay
 on the list, and in these counts, until rhp prints the new output.
 
@@ -58,7 +58,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/bz2 | 20 | 36 | 55.6% | libbz2 1.0.8, linked statically |
 | ext/calendar | 49 | 55 | 89.1% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
 | ext/ctype | 38 | 49 | 77.6% | |
-| ext/curl | 171 | 206 | 83.0% | on libcurl |
+| ext/curl | 174 | 206 | 84.5% | on libcurl |
 | ext/date | 696 | 748 | 93.0% | on timelib, compiled in (rhp-csrc) |
 | ext/dom | 905 | 928 | 97.5% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
 | ext/exif | 106 | 107 | 99.1% | a port of exif.c, reading through the stream layer |
@@ -73,7 +73,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/json | 111 | 111 | 100.0% | |
 | ext/libxml | 21 | 32 | 65.6% | on libxml2 |
 | ext/mbstring | 326 | 458 | 71.2% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
-| ext/opcache | 948 | 1,037 | 91.4% | the compiled-script cache only; no optimizer, JIT or file cache |
+| ext/opcache | 949 | 1,037 | 91.5% | the compiled-script cache only; no optimizer, JIT or file cache |
 | ext/openssl | 230 | 291 | 79.0% | on OpenSSL |
 | ext/pcntl | 37 | 70 | 52.9% | |
 | ext/pcre | 169 | 178 | 94.9% | PCRE2, linked statically |
@@ -83,12 +83,12 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/posix | 56 | 63 | 88.9% | |
 | ext/random | 70 | 71 | 98.6% | the functions, `Random\Randomizer` and the engines |
 | ext/readline | 19 | 35 | 54.3% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
-| ext/reflection | 531 | 582 | 91.2% | |
+| ext/reflection | 538 | 582 | 92.4% | |
 | ext/session | 276 | 293 | 94.2% | |
 | ext/simplexml | 166 | 169 | 98.2% | on libxml2 |
 | ext/sockets | 65 | 140 | 46.4% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
 | ext/sodium | 32 | 44 | 72.7% | on libsodium, linked statically |
-| ext/spl | 716 | 823 | 87.0% | |
+| ext/spl | 722 | 823 | 87.7% | |
 | ext/sqlite3 | 99 | 108 | 91.7% | `SQLite3` on the libsqlite3 pdo_sqlite links |
 | ext/tokenizer | 51 | 54 | 94.4% | a port of the Zend scanner |
 | ext/xml | 63 | 73 | 86.3% | on libxml2 |
@@ -98,7 +98,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/zlib | 136 | 172 | 79.1% | system zlib |
 | other ext/ | 1 | 3,198 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **17,886** | **24,021** | **74.5%** | |
+| **total** | **17,903** | **24,021** | **74.5%** | |
 
 Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, mysqli, odbc, pdo_dblib, pdo_firebird, pdo_mysql, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->

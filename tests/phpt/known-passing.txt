@@ -5691,6 +5691,7 @@ ext/curl/tests/curl_copy_handle_basic_006.phpt
 ext/curl/tests/curl_copy_handle_basic_007.phpt
 ext/curl/tests/curl_copy_handle_basic_009.phpt
 ext/curl/tests/curl_copy_handle_progress_null_uaf.phpt
+ext/curl/tests/curl_copy_handle_seek.phpt
 ext/curl/tests/curl_copy_handle_stderr_uaf.phpt
 ext/curl/tests/curl_copy_handle_variation1.phpt
 ext/curl/tests/curl_copy_handle_variation2.phpt
@@ -5740,6 +5741,8 @@ ext/curl/tests/curl_read_trampoline.phpt
 ext/curl/tests/curl_readfunc_abort.phpt
 ext/curl/tests/curl_reset.phpt
 ext/curl/tests/curl_reset_private.phpt
+ext/curl/tests/curl_seekfunction.phpt
+ext/curl/tests/curl_seekfunction_error.phpt
 ext/curl/tests/curl_setopt_CURLOPT_ACCEPT_ENCODING.phpt
 ext/curl/tests/curl_setopt_CURLOPT_DEBUGFUNCTION.phpt
 ext/curl/tests/curl_setopt_CURLOPT_FNMATCH_FUNCTION.phpt
@@ -9312,6 +9315,7 @@ ext/opcache/tests/gh16186_002.phpt
 ext/opcache/tests/gh16577.phpt
 ext/opcache/tests/gh17106.phpt
 ext/opcache/tests/gh17422/001.phpt
+ext/opcache/tests/gh17422/002.phpt
 ext/opcache/tests/gh17422/003.phpt
 ext/opcache/tests/gh17422/004.phpt
 ext/opcache/tests/gh17422/005.phpt
@@ -10977,6 +10981,7 @@ ext/reflection/tests/004.phpt
 ext/reflection/tests/005.phpt
 ext/reflection/tests/006.phpt
 ext/reflection/tests/007.phpt
+ext/reflection/tests/008.phpt
 ext/reflection/tests/010.phpt
 ext/reflection/tests/011.phpt
 ext/reflection/tests/012.phpt
@@ -11101,9 +11106,11 @@ ext/reflection/tests/ReflectionConstant_getAttributes_empty.phpt
 ext/reflection/tests/ReflectionConstant_getAttributes_internal.phpt
 ext/reflection/tests/ReflectionConstant_getExtension.phpt
 ext/reflection/tests/ReflectionConstant_getExtensionName.phpt
+ext/reflection/tests/ReflectionConstant_getFileName.phpt
 ext/reflection/tests/ReflectionConstant_inNamespace.phpt
 ext/reflection/tests/ReflectionConstant_inexistent.phpt
 ext/reflection/tests/ReflectionConstant_isDeprecated_userland.phpt
+ext/reflection/tests/ReflectionConstant_ns.phpt
 ext/reflection/tests/ReflectionConstant_null_byte_value.phpt
 ext/reflection/tests/ReflectionConstant_toString.phpt
 ext/reflection/tests/ReflectionEnumBackedCase_getBackingValue.phpt
@@ -11174,6 +11181,7 @@ ext/reflection/tests/ReflectionMethod_basic2.phpt
 ext/reflection/tests/ReflectionMethod_basic3.phpt
 ext/reflection/tests/ReflectionMethod_basic4.phpt
 ext/reflection/tests/ReflectionMethod_constructor_basic.phpt
+ext/reflection/tests/ReflectionMethod_constructor_error1.phpt
 ext/reflection/tests/ReflectionMethod_constructor_error2.phpt
 ext/reflection/tests/ReflectionMethod_createFromMethodName.phpt
 ext/reflection/tests/ReflectionMethod_createFromMethodName_abstract.phpt
@@ -11256,6 +11264,7 @@ ext/reflection/tests/ReflectionProperty_getMangledName_inheritance.phpt
 ext/reflection/tests/ReflectionProperty_getMangledName_instance.phpt
 ext/reflection/tests/ReflectionProperty_getMangledName_override.phpt
 ext/reflection/tests/ReflectionProperty_getModifiers.001.phpt
+ext/reflection/tests/ReflectionProperty_getSettableType.phpt
 ext/reflection/tests/ReflectionProperty_getValue_error.phpt
 ext/reflection/tests/ReflectionProperty_hasDefaultValue.phpt
 ext/reflection/tests/ReflectionProperty_isDefault.phpt
@@ -11291,6 +11300,7 @@ ext/reflection/tests/ReflectionProperty_setValue_readonly.phpt
 ext/reflection/tests/ReflectionProperty_toString_001.phpt
 ext/reflection/tests/ReflectionProperty_toString_002.phpt
 ext/reflection/tests/ReflectionProperty_typed_static.phpt
+ext/reflection/tests/ReflectionReference.phpt
 ext/reflection/tests/ReflectionReference_bug78263.phpt
 ext/reflection/tests/ReflectionReference_errors.phpt
 ext/reflection/tests/ReflectionZendExtension.phpt
@@ -11445,6 +11455,7 @@ ext/reflection/tests/gh22905/ReflectionExtension_construct.phpt
 ext/reflection/tests/gh22905/ReflectionFunction_construct.phpt
 ext/reflection/tests/gh22905/ReflectionMethod_construct_class.phpt
 ext/reflection/tests/gh22905/ReflectionMethod_construct_method.phpt
+ext/reflection/tests/gh22905/ReflectionMethod_create_method.phpt
 ext/reflection/tests/gh22905/ReflectionParameter_construct_class.phpt
 ext/reflection/tests/gh22905/ReflectionParameter_construct_method.phpt
 ext/reflection/tests/gh22905/ReflectionProperty_construct_class.phpt
@@ -12063,6 +12074,7 @@ ext/spl/tests/ArrayObject/arrayObject_clone_basic1.phpt
 ext/spl/tests/ArrayObject/arrayObject_count_basic1.phpt
 ext/spl/tests/ArrayObject/arrayObject_exchangeArray_basic1.phpt
 ext/spl/tests/ArrayObject/arrayObject_exchangeArray_basic2.phpt
+ext/spl/tests/ArrayObject/arrayObject_exchangeArray_basic3.phpt
 ext/spl/tests/ArrayObject/arrayObject_getFlags_basic1.phpt
 ext/spl/tests/ArrayObject/arrayObject_ksort_basic1.phpt
 ext/spl/tests/ArrayObject/arrayObject_magicMethods1.phpt
@@ -12406,6 +12418,7 @@ ext/spl/tests/bug33136.phpt
 ext/spl/tests/bug34548.phpt
 ext/spl/tests/bug36287.phpt
 ext/spl/tests/bug36825.phpt
+ext/spl/tests/bug36941.phpt
 ext/spl/tests/bug37457.phpt
 ext/spl/tests/bug40442.phpt
 ext/spl/tests/bug40872.phpt
@@ -12686,8 +12699,10 @@ ext/spl/tests/iterator_068.phpt
 ext/spl/tests/iterator_069.phpt
 ext/spl/tests/iterator_070.phpt
 ext/spl/tests/iterator_071.phpt
+ext/spl/tests/iterator_count.phpt
 ext/spl/tests/iterator_count_array.phpt
 ext/spl/tests/iterator_count_exception.phpt
+ext/spl/tests/iterator_to_array.phpt
 ext/spl/tests/iterator_to_array_array.phpt
 ext/spl/tests/iterator_to_array_nonscalar_keys.phpt
 ext/spl/tests/multiple_iterator_001.phpt
@@ -12702,6 +12717,7 @@ ext/spl/tests/recursive_tree_iterator_002.phpt
 ext/spl/tests/recursive_tree_iterator_004.phpt
 ext/spl/tests/recursive_tree_iterator_006.phpt
 ext/spl/tests/recursive_tree_iterator_007.phpt
+ext/spl/tests/recursive_tree_iterator_008.phpt
 ext/spl/tests/recursive_tree_iterator_setpostfix.phpt
 ext/spl/tests/recursiveiteratoriterator_beginiteration_basic.phpt
 ext/spl/tests/recursiveiteratoriterator_enditeration_basic.phpt
@@ -12742,6 +12758,7 @@ ext/spl/tests/spl_iterator_apply_error_001.phpt
 ext/spl/tests/spl_iterator_caching_count_basic.phpt
 ext/spl/tests/spl_iterator_caching_count_error.phpt
 ext/spl/tests/spl_iterator_caching_getcache_error.phpt
+ext/spl/tests/spl_iterator_getcallchildren.phpt
 ext/spl/tests/spl_iterator_iterator_constructor.phpt
 ext/spl/tests/spl_iterator_recursive_getiterator_error.phpt
 ext/spl/tests/spl_iterator_to_array_error.phpt

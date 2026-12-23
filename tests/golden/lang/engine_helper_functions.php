@@ -12,7 +12,7 @@ $helpers = [
     '__reflect_set_prop', '__serialize_destroy', '__serialize_init', '__session_handler', '__spl_array_bind', '__spl_array_debug_info', '__spl_array_unserialize', '__spl_class_arg', '__spl_deprecated', '__spl_fcc', '__spl_fgetcsv',
     '__spl_fixedarray_construct', '__spl_fixedarray_exists', '__spl_fixedarray_from_array', '__spl_fixedarray_get',
     '__spl_fixedarray_iterator', '__spl_fixedarray_serialize', '__spl_fixedarray_set', '__spl_fixedarray_set_size',
-    '__spl_fixedarray_to_array', '__spl_fixedarray_unserialize', '__spl_fixedarray_unset', '__spl_fixedarray_wakeup', '__spl_obj_store', '__spl_realpath', '__spl_user_props', '__sqlite3',
+    '__spl_fixedarray_to_array', '__spl_fixedarray_unserialize', '__spl_fixedarray_unset', '__spl_fixedarray_wakeup', '__spl_not_array', '__spl_obj_store', '__spl_realpath', '__spl_user_props', '__sqlite3',
     '__stdext_deprecated', '__stdext_warning', '__sxe', '__sxe_dim', '__sxe_prop',
     '__throwable_string', '__token_list', '__unserialize_destroy', '__unserialize_init', '__unserialize_value', '__xml_fn', '__xmlwriter',
     '__xmlwriter_fn', '__xmlwriter_to', '__xr', '__xr_prop', '__zip',

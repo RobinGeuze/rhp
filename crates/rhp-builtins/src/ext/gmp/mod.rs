@@ -1198,7 +1198,7 @@ fn with_rand<R>(f: impl FnOnce(&mut sys::RandState) -> R) -> R {
         let state = r.get_or_insert_with(|| {
             let mut s = sys::RandState::new_mt();
             let mut seed = [0u8; 8];
-            if getrandom::getrandom(&mut seed).is_err() {
+            if getrandom::fill(&mut seed).is_err() {
                 // php_random_generate_fallback_seed
                 let t = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)

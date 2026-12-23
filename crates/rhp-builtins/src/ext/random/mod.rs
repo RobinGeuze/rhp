@@ -30,7 +30,7 @@ pub(crate) fn reset_state() {
 
 fn random_seed() -> u32 {
     let mut b = [0u8; 4];
-    let _ = getrandom::getrandom(&mut b);
+    let _ = getrandom::fill(&mut b);
     u32::from_le_bytes(b)
 }
 
@@ -121,7 +121,7 @@ fn fn_rand(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn rand_u64() -> u64 {
     let mut b = [0u8; 8];
-    let _ = getrandom::getrandom(&mut b);
+    let _ = getrandom::fill(&mut b);
     u64::from_le_bytes(b)
 }
 
@@ -155,7 +155,7 @@ fn fn_random_bytes(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Null);
     }
     let mut b = vec![0u8; len as usize];
-    if getrandom::getrandom(&mut b).is_err() {
+    if getrandom::fill(&mut b).is_err() {
         return Err(Thrown::error(
             "Random\\RandomException",
             "Could not gather sufficient random data",
@@ -182,7 +182,7 @@ fn fn_getrandmax(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_lcg_value(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
     let mut b = [0u8; 8];
-    let _ = getrandom::getrandom(&mut b);
+    let _ = getrandom::fill(&mut b);
     // 53 random bits → [0, 1).
     let n = u64::from_le_bytes(b) >> 11;
     Ok(Value::Float(n as f64 / (1u64 << 53) as f64))

@@ -39,3 +39,18 @@ hey
 end
 bool(true)
 bool(false)
+sendmail got 0 argument(s): 
+To: a
+Subject: b
+X-B: y
+
+c
+end
+bool(true)
+sendmail got 0 argument(s): 
+To: a
+Subject: b
+
+c
+end
+bool(true)

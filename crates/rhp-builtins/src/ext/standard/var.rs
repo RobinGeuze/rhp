@@ -2035,6 +2035,9 @@ impl Parser<'_, '_> {
                     PhpArray::new()
                 };
                 if elements > 0 {
+                    // An `R:` to this array from inside it finds an array
+                    // (a typed property checks the type).
+                    *rval.borrow_mut() = Value::Array(PhpArray::new());
                     let ok = self.nested_array(&mut arr, elements);
                     *rval.borrow_mut() = Value::Array(arr);
                     if !ok? {
@@ -2658,11 +2661,15 @@ impl Parser<'_, '_> {
                 self.host
                     .emit_diagnostic(crate::E_WARNING, msg.as_bytes())?;
                 // __PHP_Incomplete_Class has no internal state, an empty
-                // instance is safe.
-                if ce.is_some() {
-                    return Ok(false);
-                }
-                *rval.borrow_mut() = self.incomplete(cname)?;
+                // instance is safe (without a class name to remember when
+                // the payload names that class itself).
+                *rval.borrow_mut() = match ce {
+                    None => self.incomplete(cname)?,
+                    Some(_) if name == INCOMPLETE => {
+                        self.host.reflect_new_instance(name, Vec::new(), false)?
+                    }
+                    Some(_) => return Ok(false),
+                };
             }
         }
         if self.oom() {

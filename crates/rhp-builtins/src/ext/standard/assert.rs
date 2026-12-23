@@ -152,10 +152,12 @@ fn fn_assert(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Err(t) => return Err(t),
         }
     }
+    // (A C string: up to a NUL.)
     let message = || {
-        description
-            .as_deref()
-            .map(|d| String::from_utf8_lossy(d).into_owned())
+        description.as_deref().map(|d| {
+            let end = d.iter().position(|&c| c == 0).unwrap_or(d.len());
+            String::from_utf8_lossy(&d[..end]).into_owned()
+        })
     };
     if exception {
         let err = Thrown::error("AssertionError", message().unwrap_or_default());

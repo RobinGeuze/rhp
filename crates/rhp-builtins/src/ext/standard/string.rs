@@ -84,8 +84,25 @@ pub(crate) fn charmask(host: &mut dyn Host, chars: &[u8]) -> Result<[bool; 256],
     Ok(mask)
 }
 
-/// Default trim charlist: " \t\n\r\0\x0B".
-const TRIM_DEFAULT: &[u8] = b" \x0C\t\n\r\0\x0B";
+/// `php_trim(str, NULL, 0, mode)`: the default character set
+/// (`" \f\t\n\r\0\v"`) off the left and/or the right side.
+pub(crate) fn php_trim(s: &[u8], left: bool, right: bool) -> &[u8] {
+    let strip = |c: &u8| matches!(c, b' ' | 0x0c | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let mut s = s;
+    while let [c, rest @ ..] = s {
+        if !left || !strip(c) {
+            break;
+        }
+        s = rest;
+    }
+    while let [rest @ .., c] = s {
+        if !right || !strip(c) {
+            break;
+        }
+        s = rest;
+    }
+    s
+}
 
 // ---------------------------------------------------------------------------
 // substr
@@ -401,9 +418,8 @@ fn trim_impl(
     right: bool,
 ) -> Result<Value, Thrown> {
     let s = conv::to_string_bytes(&args[0]);
-    let chars = match args.get(1) {
-        Some(v) => conv::to_string_bytes(v),
-        None => TRIM_DEFAULT.to_vec(),
+    let Some(chars) = args.get(1).map(conv::to_string_bytes) else {
+        return Ok(Value::str(php_trim(&s, left, right)));
     };
     let mask = if chars.len() == 1 {
         let mut m = [false; 256];
@@ -2602,7 +2618,7 @@ fn fn_setlocale(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Err(Thrown::type_error(format!(
                 "setlocale(): Argument #{}{label} must be of type {expected}, {} given",
                 i + 2,
-                crate::zend::zpp::zval_type_name(host, &v)
+                crate::zend::zpp::zval_value_name(host, &v)
             )))
         };
         if let Value::Array(arr) = &v {
@@ -2639,7 +2655,7 @@ fn fn_setlocale(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Value::Null => Some(Vec::new()),
             Value::Str(s) => Some(s.as_bytes().to_vec()),
             // Without __toString: the TypeError below.
-            Value::Object(_) => crate::zend::object_handlers::to_string(host, &v)?,
+            Value::Object(_) if !strict => crate::zend::object_handlers::to_string(host, &v)?,
             Value::Int(_) | Value::Float(_) | Value::Bool(_) if !strict => {
                 Some(conv::to_string_bytes(&v))
             }

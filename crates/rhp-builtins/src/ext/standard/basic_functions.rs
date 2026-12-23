@@ -724,11 +724,10 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let ext = str_or_null_param(host, args, 0, "ini_get_all", "extension")?;
     let details = bool_param(host, args, 1, "ini_get_all", "details", true)?;
-    let ext_lc = ext.as_ref().map(|e| e.to_ascii_lowercase());
-    if let Some(e) = &ext_lc {
-        if !module_loaded(&String::from_utf8_lossy(e)) {
-            let shown = ext.as_deref().unwrap_or_default();
-            let msg = [b"Extension \"".as_slice(), shown, b"\" cannot be found"].concat();
+    if let Some(e) = &ext {
+        // The module registry's keys are lower case, and looked up as is.
+        if e.iter().any(u8::is_ascii_uppercase) || !module_loaded(&String::from_utf8_lossy(e)) {
+            let msg = [b"Extension \"".as_slice(), e, b"\" cannot be found"].concat();
             crate::warn(host, "ini_get_all", &msg)?;
             return Ok(Value::Bool(false));
         }
@@ -737,12 +736,13 @@ fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         .iter()
         .filter(|e| module_loaded(e.0))
         .filter(|e| {
-            ext_lc
-                .as_ref()
-                .is_none_or(|x| x.as_slice() == e.0.as_bytes())
+            // core is module number 0, which selects every entry.
+            ext.as_ref()
+                .is_none_or(|x| x == b"core" || x.as_slice() == e.0.as_bytes())
         })
         .collect();
-    entries.sort_by(|a, b| a.1.cmp(b.1));
+    // zend_ini_sort_entries ignores the case (`SMTP`).
+    entries.sort_by_key(|e| e.1.to_ascii_lowercase());
     let mut out = PhpArray::new();
     for e in entries {
         let cur = ini_value(e.1.as_bytes()).flatten();
@@ -785,6 +785,8 @@ fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )?),
     };
     let headers = str_or_null_param(host, args, 3, "error_log", "additional_headers")?;
+    // (The C passes it on as an int.)
+    let ty = ty as i32;
     match ty {
         1 => {
             let Some(to) = dest else {

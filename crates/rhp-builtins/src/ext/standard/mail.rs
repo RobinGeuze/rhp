@@ -426,12 +426,7 @@ fn fn_mail(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     "must not contain any null bytes",
                 ));
             }
-            // php_trim(headers, NULL, 0, 2): trailing " \t\n\r\v\0" off.
-            let mut n = s.len();
-            while n > 0 && matches!(s[n - 1], b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0) {
-                n -= 1;
-            }
-            Some(s[..n].to_vec())
+            Some(crate::ext::standard::string::php_trim(&s, false, true).to_vec())
         }
     };
     let extra = match args.get(4) {

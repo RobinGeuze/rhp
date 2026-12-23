@@ -16,3 +16,6 @@ t(fn() => mail("a", "b", "c", [], "-x 'y"));
 t(fn() => error_log("hey\0you", 1, "me"));
 t(fn() => error_log("hey", 1, "me", "X-B: y"));
 t(fn() => @error_log("hey", 1, "me", "X-B: y\n\nz"));
+// The end of a header string is trimmed, a form feed included.
+t(fn() => mail("a", "b", "c", "X-B: y\f"));
+t(fn() => mail("a", "b", "c", "\f"));

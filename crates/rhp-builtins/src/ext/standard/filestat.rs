@@ -677,6 +677,10 @@ fn statvfs_of(path: &[u8]) -> Option<libc::statvfs> {
 /// disk_free_space / disk_total_space's checks: the path expanded, then
 /// open_basedir on the expansion.
 fn space_path_allowed(host: &mut dyn Host, func: &str, path: &[u8]) -> Result<bool, Thrown> {
+    // expand_filepath fails, silently.
+    if path.is_empty() {
+        return Ok(false);
+    }
     if !crate::main::fopen_wrappers::active() {
         return Ok(true);
     }

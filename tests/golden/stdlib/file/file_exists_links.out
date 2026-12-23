@@ -1,0 +1,21 @@
+plain: y y y n n y n n y y y y y y n n n
+unreadable file: y y y n n y n n y y y y y y n n n
+unsearchable directory: y y y n n y n n y n y y n n n n n
+unreadable directory: y y y n n y n n y y y y y y n n n
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+file_exists(): open_basedir restriction in effect. File(DIR/..) is not within the allowed path(s): (DIR)
+bool(true)
+bool(false)
+bool(false)

@@ -280,7 +280,7 @@ fn unset_property(host: &mut dyn Host, h: &ObjectHandle, name: &[u8]) -> Result<
 /// xmlreader_get_debug_info: the properties, then every virtual property
 /// that reads.
 fn get_properties_for(
-    _: &mut dyn Host,
+    host: &mut dyn Host,
     h: &ObjectHandle,
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
@@ -294,8 +294,12 @@ fn get_properties_for(
     }
     let r = intern(&v).expect("an XMLReader");
     for (name, hnd) in PROPS {
-        if let Ok(val) = property_reader(&r, *hnd) {
-            out.insert(ArrayKey::Str(PhpStr::from_bytes(name.as_bytes())), val);
+        match property_reader(&r, *hnd) {
+            Ok(val) => {
+                out.insert(ArrayKey::Str(PhpStr::from_bytes(name.as_bytes())), val);
+            }
+            // Thrown once the dump is written.
+            Err(t) => host.set_pending_throw(t),
         }
     }
     Ok(Some(out))

@@ -634,7 +634,16 @@ impl Vm {
                 let obj = arg(args, 0);
                 let cid = self.refl_class(args.get(1..).unwrap_or(&[]))?;
                 let name = PhpStr::from_bytes(arg_bytes(args, 2));
-                let saved = std::mem::replace(&mut self.hook_bypass, true);
+                // A prelude class's hooks stand in for php's handlers, which
+                // the raw access goes through.
+                let ocls = match &obj {
+                    Value::Object(h) => h.borrow().class,
+                    _ => cid,
+                };
+                let handler = self.decl_prop_key(ocls, &name).is_some_and(|k| {
+                    self.is_internal_class(self.classes[ocls as usize].props[&k].declaring_class)
+                });
+                let saved = std::mem::replace(&mut self.hook_bypass, !handler);
                 let r = if op == b"raw_get" {
                     self.prop_fetch_as(obj, name, Some(cid))
                 } else {

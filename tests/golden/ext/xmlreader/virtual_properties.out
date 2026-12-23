@@ -1,0 +1,350 @@
+object(XMLReader)#2 (14) {
+  ["attributeCount"]=>
+  int(0)
+  ["baseURI"]=>
+  string(0) ""
+  ["depth"]=>
+  int(0)
+  ["hasAttributes"]=>
+  bool(false)
+  ["hasValue"]=>
+  bool(false)
+  ["isDefault"]=>
+  bool(false)
+  ["isEmptyElement"]=>
+  bool(false)
+  ["localName"]=>
+  string(0) ""
+  ["name"]=>
+  string(0) ""
+  ["namespaceURI"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(0)
+  ["prefix"]=>
+  string(0) ""
+  ["value"]=>
+  string(0) ""
+  ["xmlLang"]=>
+  string(0) ""
+}
+int(0)
+bool(true)
+string(0) ""
+bool(true)
+bool(true)
+bool(true)
+object(XMLReader)#2 (14) {
+  ["attributeCount"]=>
+  int(1)
+  ["baseURI"]=>
+  string(70) "ext/"
+  ["depth"]=>
+  int(0)
+  ["hasAttributes"]=>
+  bool(true)
+  ["hasValue"]=>
+  bool(false)
+  ["isDefault"]=>
+  bool(false)
+  ["isEmptyElement"]=>
+  bool(false)
+  ["localName"]=>
+  string(1) "a"
+  ["name"]=>
+  string(1) "a"
+  ["namespaceURI"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(1)
+  ["prefix"]=>
+  string(0) ""
+  ["value"]=>
+  string(0) ""
+  ["xmlLang"]=>
+  string(0) ""
+}
+array(6) {
+  [0]=>
+  int(1)
+  [1]=>
+  string(1) "a"
+  [2]=>
+  int(0)
+  [3]=>
+  bool(true)
+  [4]=>
+  bool(false)
+  [5]=>
+  string(0) ""
+}
+Error: Cannot modify readonly property XMLReader::$nodeType
+Error: Cannot modify readonly property XMLReader::$nodeType
+Error: Cannot unset XMLReader::$nodeType
+
+Deprecated: Creation of dynamic property XMLReader::$zz is deprecated in virtual_properties.php on line 14
+int(4)
+int(1)
+int(1)
+
+Warning: Undefined property: XMLReader::$undefinedThing in virtual_properties.php on line 16
+NULL
+array(1) {
+  ["zz"]=>
+  int(4)
+}
+array(1) {
+  ["zz"]=>
+  int(4)
+}
+bool(true)
+array(0) {
+}
+string(8) "{"zz":4}"
+Exception: Serialization of 'XMLReader' is not allowed
+zz
+NULL
+string(47) "\XMLReader::__set_state(array(
+   'zz' => 4,
+))"
+Error: Trying to clone an uncloneable object of class XMLReader
+Exception: Unserialization of 'XMLReader' is not allowed
+object(MyR)#3 (15) {
+  ["extra"]=>
+  int(3)
+  ["attributeCount"]=>
+  int(0)
+  ["baseURI"]=>
+  string(0) ""
+  ["depth"]=>
+  int(0)
+  ["hasAttributes"]=>
+  bool(false)
+  ["hasValue"]=>
+  bool(false)
+  ["isDefault"]=>
+  bool(false)
+  ["isEmptyElement"]=>
+  bool(false)
+  ["localName"]=>
+  string(0) ""
+  ["name"]=>
+  string(0) ""
+  ["namespaceURI"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(0)
+  ["prefix"]=>
+  string(0) ""
+  ["value"]=>
+  string(0) ""
+  ["xmlLang"]=>
+  string(0) ""
+}
+int(0)
+bool(true)
+string(0) ""
+bool(true)
+bool(true)
+bool(true)
+object(MyR)#3 (15) {
+  ["extra"]=>
+  int(3)
+  ["attributeCount"]=>
+  int(1)
+  ["baseURI"]=>
+  string(70) "ext/"
+  ["depth"]=>
+  int(0)
+  ["hasAttributes"]=>
+  bool(true)
+  ["hasValue"]=>
+  bool(false)
+  ["isDefault"]=>
+  bool(false)
+  ["isEmptyElement"]=>
+  bool(false)
+  ["localName"]=>
+  string(1) "a"
+  ["name"]=>
+  string(1) "a"
+  ["namespaceURI"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(1)
+  ["prefix"]=>
+  string(0) ""
+  ["value"]=>
+  string(0) ""
+  ["xmlLang"]=>
+  string(0) ""
+}
+array(6) {
+  [0]=>
+  int(1)
+  [1]=>
+  string(1) "a"
+  [2]=>
+  int(0)
+  [3]=>
+  bool(true)
+  [4]=>
+  bool(false)
+  [5]=>
+  string(0) ""
+}
+Error: Cannot modify readonly property MyR::$nodeType
+Error: Cannot modify readonly property MyR::$nodeType
+Error: Cannot unset MyR::$nodeType
+
+Deprecated: Creation of dynamic property MyR::$zz is deprecated in virtual_properties.php on line 14
+int(4)
+int(1)
+int(1)
+
+Warning: Undefined property: MyR::$undefinedThing in virtual_properties.php on line 16
+NULL
+array(2) {
+  ["extra"]=>
+  int(3)
+  ["zz"]=>
+  int(4)
+}
+array(2) {
+  ["extra"]=>
+  int(3)
+  ["zz"]=>
+  int(4)
+}
+bool(true)
+array(1) {
+  [0]=>
+  string(5) "extra"
+}
+string(18) "{"extra":3,"zz":4}"
+Exception: Serialization of 'MyR' is not allowed
+extra
+zz
+NULL
+string(58) "\MyR::__set_state(array(
+   'extra' => 3,
+   'zz' => 4,
+))"
+Error: Trying to clone an uncloneable object of class MyR
+Exception: Unserialization of 'MyR' is not allowed
+object(MyG)#2 (14) {
+  ["attributeCount"]=>
+  int(0)
+  ["baseURI"]=>
+  string(0) ""
+  ["depth"]=>
+  int(0)
+  ["hasAttributes"]=>
+  bool(false)
+  ["hasValue"]=>
+  bool(false)
+  ["isDefault"]=>
+  bool(false)
+  ["isEmptyElement"]=>
+  bool(false)
+  ["localName"]=>
+  string(0) ""
+  ["name"]=>
+  string(0) ""
+  ["namespaceURI"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(0)
+  ["prefix"]=>
+  string(0) ""
+  ["value"]=>
+  string(0) ""
+  ["xmlLang"]=>
+  string(0) ""
+}
+int(0)
+bool(true)
+string(0) ""
+bool(true)
+bool(true)
+bool(true)
+object(MyG)#2 (14) {
+  ["attributeCount"]=>
+  int(1)
+  ["baseURI"]=>
+  string(70) "ext/"
+  ["depth"]=>
+  int(0)
+  ["hasAttributes"]=>
+  bool(true)
+  ["hasValue"]=>
+  bool(false)
+  ["isDefault"]=>
+  bool(false)
+  ["isEmptyElement"]=>
+  bool(false)
+  ["localName"]=>
+  string(1) "a"
+  ["name"]=>
+  string(1) "a"
+  ["namespaceURI"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(1)
+  ["prefix"]=>
+  string(0) ""
+  ["value"]=>
+  string(0) ""
+  ["xmlLang"]=>
+  string(0) ""
+}
+array(6) {
+  [0]=>
+  int(1)
+  [1]=>
+  string(1) "a"
+  [2]=>
+  int(0)
+  [3]=>
+  bool(true)
+  [4]=>
+  bool(false)
+  [5]=>
+  string(0) ""
+}
+Error: Cannot modify readonly property MyG::$nodeType
+Error: Cannot modify readonly property MyG::$nodeType
+Error: Cannot unset MyG::$nodeType
+
+Deprecated: Creation of dynamic property MyG::$zz is deprecated in virtual_properties.php on line 14
+int(4)
+int(1)
+int(1)
+string(20) "magic undefinedThing"
+array(1) {
+  ["zz"]=>
+  int(4)
+}
+array(1) {
+  ["zz"]=>
+  int(4)
+}
+bool(true)
+array(0) {
+}
+string(8) "{"zz":4}"
+Exception: Serialization of 'MyG' is not allowed
+zz
+NULL
+string(41) "\MyG::__set_state(array(
+   'zz' => 4,
+))"
+Error: Trying to clone an uncloneable object of class MyG
+Exception: Unserialization of 'MyG' is not allowed
+string(42) "Property [ public virtual int $nodeType ]
+"
+int(1)
+int(14)
+Exception: Serialization of 'XMLWriter' is not allowed
+Exception: Unserialization of 'XMLWriter' is not allowed
+Exception: Unserialization of 'XMLReader' is not allowed

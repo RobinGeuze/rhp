@@ -1001,7 +1001,7 @@ impl Vm {
                 *m = Mark::Value(self.check_partial_arg(t, &types, i, v.clone())?);
             }
         }
-        let line = self.current_line(top) as u32;
+        let line = self.current_line(top);
         let file = self.stack[top].proto.debug.file.clone();
         let params: Vec<usize> = placeholders.iter().map(|&(_, i)| i).collect();
         let body = self.finish_partial(t, body, &markers, &params, (pfa_name, file, line));

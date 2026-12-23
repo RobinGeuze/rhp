@@ -1087,6 +1087,10 @@ impl ProtoBuilder<'_> {
         } else {
             subject
         };
+        // can_match_use_jumptable folds the conditions, up to the first that
+        // is no int or string: a folded one has the subject's line.
+        let subject_line = self.cur_line;
+        let mut folding = true;
         // Dispatch: strict === against each arm condition, in order.
         let mut dispatch: Vec<(usize, usize, Reg)> = Vec::new();
         let mut default_idx = None;
@@ -1095,6 +1099,25 @@ impl ProtoBuilder<'_> {
                 MatchArm::Expression(a) => {
                     for cond in a.conditions.iter() {
                         let c = self.compile_expr(cond)?;
+                        if folding {
+                            let known = match cond {
+                                Expression::ConstantAccess(ca) => {
+                                    crate::fold::ct_constant(self.cx, &ca.name)
+                                }
+                                _ => crate::fold::fold_const(self.cx, cond).ok(),
+                            };
+                            let folded = match cond {
+                                Expression::Literal(l) => {
+                                    use crate::parse::cst::Literal as L;
+                                    matches!(l, L::True(_) | L::False(_) | L::Null(_))
+                                }
+                                _ => known.is_some(),
+                            };
+                            if folded {
+                                self.cur_line = subject_line;
+                            }
+                            folding = matches!(known, Some(Value::Int(_) | Value::Str(_)));
+                        }
                         let t = self.alloc_temp();
                         self.emit(Instr::Cmp {
                             dst: t,

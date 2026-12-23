@@ -168,6 +168,9 @@ pub struct PropEntry {
     pub virt: bool,
     pub is_final: bool,
     pub is_abstract: bool,
+    /// Objects start with the slot as after an `unset()` (undefined, without
+    /// php's IS_PROP_UNINIT): reading it calls `__get()`.
+    pub unset_slot: bool,
 }
 
 /// A property's hooks, indexed by [`rhp_bytecode::HookKind`].
@@ -562,6 +565,11 @@ fn inherit_prop(
     }
     if !inh.virt {
         // A backed parent keeps the child backed (its slot holds the value).
+        // The default is removed from a hooked parent's slot, which leaves
+        // it undefined but not "uninitialized" (do_inherit_property).
+        if pe.virt && inh.hooks.is_some() {
+            pe.unset_slot = inh.unset_slot || !inh.starts_uninit();
+        }
         pe.virt = false;
     }
     if inh.hooks.is_none() && pe.hooks.is_none() {
@@ -712,9 +720,9 @@ fn verify_hooked_props(
         }
         if pe.virt && pe.set_visibility.is_some() && (hooks[0].is_none() || hooks[1].is_none()) {
             let prefix = if hooks[0].is_none() {
-                "Write-only"
+                "set-only"
             } else {
-                "Read-only"
+                "get-only"
             };
             return Err(format!(
                 "{prefix} virtual property {cn}::${pn} must not specify asymmetric visibility"
@@ -1683,6 +1691,7 @@ impl Vm {
                         virt: false,
                         is_final: false,
                         is_abstract: false,
+                        unset_slot: false,
                     },
                 );
                 if let Err(e) = r {
@@ -1753,6 +1762,7 @@ impl Vm {
                     // private(set) properties are implicitly final.
                     is_final: pp.is_final || pp.set_visibility == Some(Visibility::Private),
                     is_abstract: pp.is_abstract,
+                    unset_slot: false,
                 },
             );
             if let Err(e) = r {

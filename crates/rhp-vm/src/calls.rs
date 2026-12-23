@@ -117,7 +117,10 @@ pub(crate) struct NativeCall {
     pub(crate) named: *const [(PhpStr, Value)],
     /// A method of an internal class run without a frame (the `Generator`
     /// methods, `Closure::call`): its class and object.
-    pub(crate) method_of: Option<(&'static str, Value)>,
+    pub(crate) method_of: Option<(std::borrow::Cow<'static, str>, Value)>,
+    /// The name a trace shows instead of `name` (`$p::get`, a parent
+    /// property hook's trampoline).
+    pub(crate) hook: Option<PhpStr>,
 }
 
 impl Vm {
@@ -1439,7 +1442,8 @@ impl Vm {
             caller: self.stack.len() - 1,
             frameless_icall: false,
             named: named as *const [(PhpStr, Value)],
-            method_of: Some(("Closure", closure.clone())),
+            method_of: Some(("Closure".into(), closure.clone())),
+            hook: None,
         });
         let r = match f(self) {
             // An engine error is created with the call still on the trace.
@@ -2859,6 +2863,7 @@ impl Vm {
             frameless_icall: icall,
             named: extra as *const [(PhpStr, Value)],
             method_of: None,
+            hook: None,
         });
         let r = match zpp_error {
             Some(e) => Err(e),
@@ -2960,6 +2965,7 @@ impl Vm {
             frameless_icall: icall,
             named: &[] as *const [(PhpStr, Value)],
             method_of: None,
+            hook: None,
         });
         let r = self.coerce_builtin_args(builtin.name, sig, args, true, strict, icall);
         self.native_calls.truncate(depth);

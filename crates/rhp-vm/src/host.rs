@@ -2477,7 +2477,14 @@ impl Host for Vm {
     ) -> Result<Value, Thrown> {
         let cls = obj.borrow().class;
         match self.lookup_method(cls, name) {
-            Some(m) => self.call_sync(&m, Some(obj.clone()), cls, args),
+            Some(m) => {
+                // var_destroy: a readonly property with a default may be
+                // written once by `__unserialize()`.
+                if name == b"__unserialize" {
+                    self.open_reinit(obj, self.stack.len());
+                }
+                self.call_sync(&m, Some(obj.clone()), cls, args)
+            }
             None => Ok(Value::Null),
         }
     }

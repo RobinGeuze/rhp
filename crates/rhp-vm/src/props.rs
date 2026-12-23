@@ -500,6 +500,17 @@ impl Vm {
                                 _ => return Err(self.indirect_modification_err(top, cls, &k)),
                             }
                         }
+                        // FETCH_OBJ_UNSET: an uninitialized property is null.
+                        if unset
+                            && pe.hooks.is_none()
+                            && pe.ty.is_some()
+                            && !h.borrow().is_lazy()
+                            && !h.borrow().props().contains_key(&k)
+                            && (self.uninit_typed(h, &k)
+                                || self.lookup_method(cls, b"__get").is_none())
+                        {
+                            return Ok(Value::Null);
+                        }
                     }
                 }
                 if Some(cls) != self.incomplete_class
@@ -984,7 +995,7 @@ impl Vm {
             .classes
             .get(b.class as usize)
             .and_then(|e| e.props.get(key))
-            .is_some_and(|pe| pe.ty.is_some());
+            .is_some_and(|pe| pe.ty.is_some() && !pe.unset_slot);
         typed
             && !self
                 .unset_typed_props
@@ -1719,7 +1730,8 @@ impl Vm {
     }
 
     /// The readonly slot `key` of `obj` may be modified once more: `obj`
-    /// is a fresh clone whose `__clone` is running (IS_PROP_REINITABLE).
+    /// is a fresh clone whose `__clone` is running, or unserialize() runs
+    /// its `__unserialize` (IS_PROP_REINITABLE).
     fn reinitable(&self, obj: &ObjectHandle, key: &PhpStr) -> bool {
         if self.readonly_reinit.is_empty() {
             return false;
@@ -1729,7 +1741,8 @@ impl Vm {
             return false;
         };
         let alive = self.stack.get(*depth).is_some_and(|f| {
-            f.proto.name.as_bytes().eq_ignore_ascii_case(b"__clone")
+            let name = f.proto.name.as_bytes();
+            (name.eq_ignore_ascii_case(b"__clone") || name.eq_ignore_ascii_case(b"__unserialize"))
                 && f.proto.this_cv.is_some_and(|cv| {
                     matches!(f.regs.get(cv as usize), Some(Value::Object(o)) if Rc::ptr_eq(o, obj))
                 })
@@ -1755,8 +1768,8 @@ impl Vm {
         self.readonly_reinit.retain(|_, (d, _)| *d < depth);
     }
 
-    /// Open the `__clone` window of the clone `obj`, whose `__clone` frame
-    /// is about to be pushed at stack index `depth`: each initialized
+    /// Open the `__clone` window of the clone `obj` (or the `__unserialize`
+    /// one of an object unserialize() makes), whose `__clone` frame is about to be pushed at stack index `depth`: each initialized
     /// readonly property may be modified once.
     pub(crate) fn open_reinit(&mut self, obj: &ObjectHandle, depth: usize) {
         let b = obj.borrow();

@@ -421,7 +421,9 @@ impl Vm {
     /// A builtin called from frame `i` is still running (so a frame above `i`
     /// was invoked by it, i.e. from `[internal function]`).
     pub(crate) fn native_active_from(&self, i: usize) -> bool {
-        self.native_calls.iter().any(|n| n.caller == i)
+        self.native_calls
+            .iter()
+            .any(|n| n.caller == i && n.hook.is_none())
     }
 
     /// Frame `i` runs a constant-expression thunk (a class constant,
@@ -645,9 +647,13 @@ impl Vm {
                         e.insert(k(b"file"), file_of(i));
                         e.insert(k(b"line"), Value::Int(self.current_line(i) as i64));
                     }
-                    e.insert(k(b"function"), Value::str(n.name));
+                    let name = match &n.hook {
+                        Some(hook) => Value::Str(hook.clone()),
+                        None => Value::str(n.name),
+                    };
+                    e.insert(k(b"function"), name);
                     if let Some((class, this)) = &n.method_of {
-                        e.insert(k(b"class"), Value::str(*class));
+                        e.insert(k(b"class"), Value::str(class.as_bytes()));
                         if provide_object {
                             e.insert(k(b"object"), this.clone());
                         }

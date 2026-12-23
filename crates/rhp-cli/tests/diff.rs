@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rhp_difftest::golden::{fixtures, Fixture};
+use rhp_difftest::golden::{fixtures, machine_path, Fixture};
 use rhp_sapi::{CaptureSapi, Outcome, Request, Script};
 
 // The engine's memory accounting (memory_get_usage(), memory_limit).
@@ -75,6 +75,9 @@ fn check(name: &str, php: &Path) -> Option<String> {
     let Ok(expected) = std::fs::read(php.with_extension("out")) else {
         return Some(format!("{name}: missing .out"));
     };
+    if let Some(line) = machine_path(&expected, &golden_dir()) {
+        return Some(format!("{name}: a path of one machine in .out: {line:?}"));
+    }
     match std::panic::catch_unwind(|| run(php)) {
         Ok((_, out)) if refused(&out.stderr) => Some(format!(
             "{name}: refused: {}",

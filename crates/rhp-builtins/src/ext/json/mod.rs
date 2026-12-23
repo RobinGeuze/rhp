@@ -1,7 +1,7 @@
 //! JSON builtins: `json_encode`, `json_decode`, `json_last_error`,
 //! `json_last_error_msg`, and the `JSON_*` constants.
 //!
-//! Every behaviour is verified byte-for-byte against the local php 8.5.8 binary
+//! Every behaviour is verified byte-for-byte against the local php binary
 //! (see `json/tests.rs` — expected values are hardcoded from `php -r`).
 //!
 //! ## Scope / known gaps
@@ -64,23 +64,67 @@ const JSON_THROW_ON_ERROR: i64 = 4_194_304;
 const JSON_OBJECT_AS_ARRAY: i64 = 1;
 const JSON_BIGINT_AS_STRING: i64 = 2;
 
+/// `php_json_error_details`: the code, and where the decoder's failing token
+/// starts (both 0 without a location).
+#[derive(Clone, Copy)]
+struct ErrorDetails {
+    code: i64,
+    line: usize,
+    column: usize,
+}
+
+impl ErrorDetails {
+    const fn new(code: i64) -> Self {
+        ErrorDetails {
+            code,
+            line: 0,
+            column: 0,
+        }
+    }
+
+    /// The error `code` at the token that starts at `s[token]`:
+    /// `php_json_parser_error_details`. Only NL ends a line, and a column is
+    /// a UTF-8 character (every byte that is no continuation byte).
+    fn at(code: i64, s: &[u8], token: usize) -> Self {
+        let before = &s[..token];
+        let line_start = (before.iter().rposition(|&b| b == b'\n')).map_or(0, |i| i + 1);
+        ErrorDetails {
+            code,
+            line: 1 + before.iter().filter(|&&b| b == b'\n').count(),
+            column: 1
+                + (before[line_start..].iter())
+                    .filter(|&&b| b & 0xc0 != 0x80)
+                    .count(),
+        }
+    }
+
+    /// `php_json_get_error_msg_with_location`.
+    fn message(&self) -> String {
+        let msg = error_msg(self.code);
+        if self.line > 0 && self.column > 0 {
+            return format!("{msg} near location {}:{}", self.line, self.column);
+        }
+        msg.to_string()
+    }
+}
+
 thread_local! {
-    static LAST_ERROR: Cell<i64> = const { Cell::new(0) };
+    static LAST_ERROR: Cell<ErrorDetails> = const { Cell::new(ErrorDetails::new(JSON_ERROR_NONE)) };
 }
 
 pub(crate) fn reset_state() {
-    set_last_error(0);
+    set_last_error(ErrorDetails::new(JSON_ERROR_NONE));
 }
 
-fn set_last_error(code: i64) {
-    LAST_ERROR.with(|c| c.set(code));
+fn set_last_error(details: ErrorDetails) {
+    LAST_ERROR.with(|c| c.set(details));
 }
 
-fn get_last_error() -> i64 {
+fn get_last_error() -> ErrorDetails {
     LAST_ERROR.with(|c| c.get())
 }
 
-/// php's `json_last_error_msg` text for an error code.
+/// `php_json_get_error_msg`: the text for an error code, without a location.
 fn error_msg(code: i64) -> &'static str {
     match code {
         JSON_ERROR_NONE => "No error",
@@ -131,7 +175,7 @@ fn fn_json_encode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     let code = enc.error_code;
     let partial = flags & JSON_PARTIAL_OUTPUT_ON_ERROR != 0;
     if flags & JSON_THROW_ON_ERROR == 0 || partial {
-        set_last_error(code);
+        set_last_error(ErrorDetails::new(code));
         // an exception from jsonSerialize() propagates
         r?;
         if code != JSON_ERROR_NONE && !partial {
@@ -140,7 +184,7 @@ fn fn_json_encode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     } else {
         r?;
         if code != JSON_ERROR_NONE {
-            return Err(json_exception(host, code));
+            return Err(json_exception(host, ErrorDetails::new(code)));
         }
     }
     Ok(Value::str(out))
@@ -213,7 +257,7 @@ impl Encoder {
         }
     }
 
-    /// Encode one value. `Ok(false)` on an unencodable value (NAN/INF, invalid
+    /// Encode one value. `Ok(false)` on an unencodable value (invalid
     /// UTF-8, recursion, …) — php then fails the whole call.
     fn value(
         &mut self,
@@ -235,10 +279,14 @@ impl Encoder {
             Value::Bool(false) => out.extend_from_slice(b"false"),
             Value::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
             Value::Float(f) => {
-                if !f.is_finite() {
-                    return Ok(self.fail(JSON_ERROR_INF_OR_NAN, out, b"0"));
+                if f.is_finite() {
+                    encode_float(*f, out, flags);
+                } else {
+                    // Not a failure yet: encoding goes on, and a later error
+                    // replaces this one.
+                    self.error_code = JSON_ERROR_INF_OR_NAN;
+                    out.push(b'0');
                 }
-                encode_float(*f, out, flags);
             }
             Value::Str(s) => {
                 if flags & JSON_NUMERIC_CHECK != 0 {
@@ -634,18 +682,18 @@ fn fn_json_decode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     let bigint_as_string = flags & JSON_BIGINT_AS_STRING != 0;
     // php leaves json_last_error() alone when it throws instead.
     let throw = flags & JSON_THROW_ON_ERROR != 0;
-    let fail = |host: &mut dyn Host, code: i64| {
+    let fail = |host: &mut dyn Host, details: ErrorDetails| {
         if throw {
-            return Err(json_exception(host, code));
+            return Err(json_exception(host, details));
         }
-        set_last_error(code);
+        set_last_error(details);
         Ok(Value::Null)
     };
     if !throw {
-        set_last_error(JSON_ERROR_NONE);
+        set_last_error(ErrorDetails::new(JSON_ERROR_NONE));
     }
     if json.is_empty() {
-        return fail(host, JSON_ERROR_SYNTAX);
+        return fail(host, ErrorDetails::new(JSON_ERROR_SYNTAX));
     }
     if max_depth <= 0 {
         return Err(Thrown::error(
@@ -666,25 +714,16 @@ fn fn_json_decode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     let mut p = Parser {
         s: &json,
         i: 0,
+        token: 0,
         max_depth,
         assoc,
         bigint_as_string,
         invalid_utf8: flags & (JSON_INVALID_UTF8_IGNORE | JSON_INVALID_UTF8_SUBSTITUTE),
         host,
     };
-    p.skip_ws();
-    let result = p.parse_value(1);
-    match result {
-        Ok(v) => {
-            p.skip_ws();
-            if p.i != p.s.len() {
-                // trailing non-whitespace data.
-                let code = p.unexpected();
-                return fail(p.host, code);
-            }
-            Ok(v)
-        }
-        Err(code) => fail(p.host, code),
+    match p.parse() {
+        Ok(v) => Ok(v),
+        Err(details) => fail(p.host, details),
     }
 }
 
@@ -700,10 +739,10 @@ fn fn_json_validate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         ));
     }
     if json.is_empty() {
-        set_last_error(JSON_ERROR_SYNTAX);
+        set_last_error(ErrorDetails::new(JSON_ERROR_SYNTAX));
         return Ok(Value::Bool(false));
     }
-    set_last_error(JSON_ERROR_NONE);
+    set_last_error(ErrorDetails::new(JSON_ERROR_NONE));
     if depth <= 0 {
         return Err(Thrown::error(
             "ValueError",
@@ -722,34 +761,29 @@ fn fn_json_validate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     let mut p = Parser {
         s: &json,
         i: 0,
+        token: 0,
         max_depth: depth,
         assoc: true,
         bigint_as_string: false,
         invalid_utf8: flags,
         host,
     };
-    p.skip_ws();
-    let code = match p.parse_value(1) {
-        Ok(_) => {
-            p.skip_ws();
-            if p.i != p.s.len() {
-                p.unexpected()
-            } else {
-                JSON_ERROR_NONE
-            }
+    match p.parse() {
+        Ok(_) => Ok(Value::Bool(true)),
+        Err(details) => {
+            set_last_error(details);
+            Ok(Value::Bool(false))
         }
-        Err(code) => code,
-    };
-    set_last_error(code);
-    Ok(Value::Bool(code == JSON_ERROR_NONE))
+    }
 }
 
-/// `new JsonException(json_last_error_msg(), code)` (php_json_throw...).
-fn json_exception(host: &mut dyn Host, code: i64) -> Thrown {
-    let args = vec![Value::str(error_msg(code)), Value::Int(code)];
+/// `new JsonException($message, $code)` for an error.
+fn json_exception(host: &mut dyn Host, details: ErrorDetails) -> Thrown {
+    let message = details.message();
+    let args = vec![Value::str(message.as_str()), Value::Int(details.code)];
     match host.reflect_new_instance(b"JsonException", args, true) {
         Ok(Value::Object(h)) => Thrown::Object(h),
-        Ok(_) => Thrown::error("JsonException", error_msg(code)),
+        Ok(_) => Thrown::error("JsonException", message),
         Err(t) => t,
     }
 }
@@ -757,6 +791,9 @@ fn json_exception(host: &mut dyn Host, code: i64) -> Thrown {
 struct Parser<'a, 'h> {
     s: &'a [u8],
     i: usize,
+    /// The scanner's `token`: where the last token read starts, which is
+    /// where an error is reported.
+    token: usize,
     max_depth: i64,
     assoc: bool,
     bigint_as_string: bool,
@@ -767,10 +804,25 @@ struct Parser<'a, 'h> {
 }
 
 impl Parser<'_, '_> {
+    /// `php_json_yyparse`: one value and nothing after it.
+    fn parse(&mut self) -> Result<Value, ErrorDetails> {
+        self.parse_value(1)
+            .and_then(|v| {
+                self.skip_ws();
+                if self.i != self.s.len() {
+                    return Err(self.unexpected());
+                }
+                Ok(v)
+            })
+            .map_err(|code| ErrorDetails::at(code, self.s, self.token))
+    }
+
+    /// To the start of the next token.
     fn skip_ws(&mut self) {
         while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
             self.i += 1;
         }
+        self.token = self.i;
     }
 
     fn peek(&self) -> Option<u8> {
@@ -867,16 +919,16 @@ impl Parser<'_, '_> {
                     return Err(self.unexpected());
                 }
                 self.i += 1;
-                // php_json_parser_object_update: an object property name may
-                // not start with NUL (mangled names).
-                if !self.assoc && key.first() == Some(&0) {
-                    return Err(JSON_ERROR_INVALID_PROPERTY_NAME);
-                }
                 let val = self.parse_value(depth + 1)?;
                 // php_json_parser's `member` rule creates the object once
                 // its first value is parsed (the object handle's order).
                 if obj.is_none() && !self.assoc {
                     obj = Some(self.host.make_object(Vec::new()));
+                }
+                // php_json_parser_object_update: an object property name may
+                // not start with NUL (mangled names).
+                if !self.assoc && key.first() == Some(&0) {
+                    return Err(JSON_ERROR_INVALID_PROPERTY_NAME);
                 }
                 // Duplicate keys: last wins (overwrite in place, keep position).
                 if pairs.len() < 16 {
@@ -972,8 +1024,7 @@ impl Parser<'_, '_> {
         self.i += 1; // consume opening '"'
         let mut out = Vec::new();
         loop {
-            // the end of the input is the scanner's NUL: a control character
-            let c = self.peek().ok_or(JSON_ERROR_CTRL_CHAR)?;
+            let c = self.peek().ok_or(JSON_ERROR_SYNTAX)?;
             match c {
                 b'"' => {
                     self.i += 1;
@@ -1027,7 +1078,9 @@ impl Parser<'_, '_> {
             // High surrogate: require a following \uDC00..\uDFFF.
             if self.peek() == Some(b'\\') && self.s.get(self.i + 1) == Some(&b'u') {
                 self.i += 2;
-                let lo = self.read_hex4()?;
+                // the scanner's UTF16_4 rule or none: a bad second escape
+                // leaves the first one unpaired
+                let lo = self.read_hex4().map_err(|_| JSON_ERROR_UTF16)?;
                 if !(0xDC00..=0xDFFF).contains(&lo) {
                     return Err(JSON_ERROR_UTF16);
                 }
@@ -1069,7 +1122,12 @@ impl Parser<'_, '_> {
         Ok(v)
     }
 
+    fn digit_at(&self, i: usize) -> bool {
+        self.s.get(i).is_some_and(u8::is_ascii_digit)
+    }
+
     /// Parse a strict-JSON number: `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`.
+    /// A `.` or `e` without its digits is not part of it but the next token.
     fn parse_number(&mut self) -> Result<Value, i64> {
         let start = self.i;
         if self.peek() == Some(b'-') {
@@ -1087,28 +1145,22 @@ impl Parser<'_, '_> {
         }
         let mut is_float = false;
         // Fraction.
-        if self.peek() == Some(b'.') {
+        if self.peek() == Some(b'.') && self.digit_at(self.i + 1) {
             is_float = true;
             self.i += 1;
-            if !matches!(self.peek(), Some(b'0'..=b'9')) {
-                return Err(JSON_ERROR_SYNTAX);
-            }
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.i += 1;
             }
         }
         // Exponent.
         if matches!(self.peek(), Some(b'e' | b'E')) {
-            is_float = true;
-            self.i += 1;
-            if matches!(self.peek(), Some(b'+' | b'-')) {
-                self.i += 1;
-            }
-            if !matches!(self.peek(), Some(b'0'..=b'9')) {
-                return Err(JSON_ERROR_SYNTAX);
-            }
-            while matches!(self.peek(), Some(b'0'..=b'9')) {
-                self.i += 1;
+            let sign = matches!(self.s.get(self.i + 1), Some(b'+' | b'-')) as usize;
+            if self.digit_at(self.i + 1 + sign) {
+                is_float = true;
+                self.i += 1 + sign;
+                while matches!(self.peek(), Some(b'0'..=b'9')) {
+                    self.i += 1;
+                }
             }
         }
         let text = std::str::from_utf8(&self.s[start..self.i]).unwrap();
@@ -1134,11 +1186,11 @@ impl Parser<'_, '_> {
 // ---------------------------------------------------------------------------
 
 fn fn_json_last_error(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::Int(get_last_error()))
+    Ok(Value::Int(get_last_error().code))
 }
 
 fn fn_json_last_error_msg(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::str(error_msg(get_last_error())))
+    Ok(Value::str(get_last_error().message()))
 }
 
 // ---------------------------------------------------------------------------

@@ -694,8 +694,32 @@ fn warn_user_cast(host: &mut dyn Host) -> Result<(), Thrown> {
 }
 
 fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    // --- the command -------------------------------------------------------
+    // --- the arguments' types, before the command's contents ----------------
     let cmd_v = deref(&args[0]);
+    if matches!(
+        cmd_v,
+        Value::Null | Value::Object(_) | Value::Closure(_) | Value::Resource(_)
+    ) {
+        return Err(Thrown::type_error(format!(
+            "proc_open(): Argument #1 ($command) must be of type array|string, {} given",
+            crate::zend::zpp::zval_value_name(host, &cmd_v)
+        )));
+    }
+    let spec = match deref(&args[1]) {
+        Value::Array(a) => a,
+        other => {
+            return Err(Thrown::type_error(format!(
+                "proc_open(): Argument #2 ($descriptor_spec) must be of type array, {} given",
+                crate::zend::zpp::zval_value_name(host, &other)
+            )))
+        }
+    };
+    let cwd: Option<Vec<u8>> = match args.get(3).map(deref) {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(zpp_path(args, 3, "proc_open", "cwd")?),
+    };
+
+    // --- the command -------------------------------------------------------
     let mut argv: Option<Vec<Vec<u8>>> = None;
     let command: Vec<u8> = match &cmd_v {
         Value::Array(a) => {
@@ -726,29 +750,10 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             argv = Some(v);
             first
         }
-        Value::Null | Value::Object(_) | Value::Closure(_) | Value::Resource(_) => {
-            return Err(Thrown::type_error(format!(
-                "proc_open(): Argument #1 ($command) must be of type array|string, {} given",
-                crate::zend::zpp::zval_value_name(host, &cmd_v)
-            )))
-        }
         other => conv::to_string_bytes(other),
     };
 
-    // --- the descriptor spec ------------------------------------------------
-    let spec = match deref(&args[1]) {
-        Value::Array(a) => a,
-        other => {
-            return Err(Thrown::type_error(format!(
-                "proc_open(): Argument #2 ($descriptor_spec) must be of type array, {} given",
-                crate::zend::zpp::zval_value_name(host, &other)
-            )))
-        }
-    };
-    let cwd: Option<Vec<u8>> = match args.get(3).map(deref) {
-        None | Some(Value::Null) => None,
-        Some(v) => Some(conv::to_string_bytes(&v)),
-    };
+    // --- the environment and the descriptor spec ------------------------------
     let env: Option<Vec<Vec<u8>>> = match args.get(4).map(deref) {
         Some(Value::Array(a)) => {
             let mut e: Vec<Vec<u8>> = Vec::new();

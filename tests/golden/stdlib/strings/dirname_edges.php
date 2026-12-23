@@ -15,8 +15,13 @@ foreach ([0, -1, PHP_INT_MIN] as $levels) {
     }
 }
 var_dump(array_key_exists('dirname', pathinfo('')), pathinfo('/')['dirname'], pathinfo('a//b')['dirname']);
-// pathinfo: the array only for PATHINFO_ALL, else the first part asked for.
-var_dump(pathinfo('/a/b.c', PATHINFO_DIRNAME | PATHINFO_BASENAME),
-    pathinfo('/a/b.c', PATHINFO_EXTENSION | PATHINFO_FILENAME),
-    pathinfo('/a/b', PATHINFO_EXTENSION), pathinfo('x', 0), pathinfo('/a/b.c', 31),
-    pathinfo('', PATHINFO_DIRNAME), pathinfo('.htaccess'));
+// pathinfo: the array for PATHINFO_ALL, one part for its flag, and an error
+// for a combination of flags, none or an unknown one.
+foreach ([PATHINFO_DIRNAME | PATHINFO_BASENAME, PATHINFO_EXTENSION | PATHINFO_FILENAME, 0, 31] as $flags) {
+    try {
+        var_dump(pathinfo('/a/b.c', $flags));
+    } catch (ValueError $e) {
+        echo $e->getMessage(), "\n";
+    }
+}
+var_dump(pathinfo('/a/b', PATHINFO_EXTENSION), pathinfo('', PATHINFO_DIRNAME), pathinfo('.htaccess'));

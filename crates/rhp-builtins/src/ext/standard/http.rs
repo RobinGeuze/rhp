@@ -9,7 +9,7 @@ use crate::main::php_variables::post_form_vars;
 use crate::main::rfc1867::{
     actual_length_exceeds, content_type_dup, cstr, media_type, parse, BodyOptions, Diag, Limits,
 };
-use crate::zend::zpp::{int_param, str_or_null_param, str_param, zval_value_name};
+use crate::zend::zpp::{str_or_null_param, str_param, zpp_long, zval_value_name};
 use crate::{Host, Thrown};
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -88,9 +88,17 @@ fn encode_hash(
         let nested = match &v {
             Value::Array(_) => true,
             Value::Object(_) => !enum_class(host, &v),
+            Value::Closure(_) => true,
             _ => false,
         };
         if nested {
+            if !matches!(v, Value::Array(_)) {
+                crate::deprecated(
+                    host,
+                    "http_build_query",
+                    "object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars()",
+                )?;
+            }
             let new_prefix = match &key {
                 ArrayKey::Str(k) => {
                     let ek = url_encode(k.as_bytes(), e.raw);
@@ -193,12 +201,34 @@ fn fn_http_build_query(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
                 zval_value_name(host, &data)
             )));
         }
-        Value::Object(_) => {}
+        Value::Object(_) | Value::Closure(_) => {}
         other => {
             return Err(Thrown::type_error(format!(
                 "http_build_query(): Argument #1 ($data) must be of type array, {} given",
                 zval_value_name(host, other)
             )));
+        }
+    }
+    // The engine leaves the parameters after `array|object` to the body.
+    if host.arg_uses_strict_types() {
+        let (string, null) = (
+            |v: &Value| matches!(v, Value::Str(_)),
+            |v: &Value| matches!(v, Value::Null),
+        );
+        for (i, arg) in args.iter().enumerate().skip(1) {
+            let v = deref(arg);
+            let (ok, pname, ty) = match i {
+                1 => (string(&v), "numeric_prefix", "string"),
+                2 => (string(&v) || null(&v), "arg_separator", "?string"),
+                _ => (matches!(v, Value::Int(_)), "encoding_type", "int"),
+            };
+            if !ok {
+                return Err(Thrown::type_error(format!(
+                    "http_build_query(): Argument #{} (${pname}) must be of type {ty}, {} given",
+                    i + 1,
+                    zval_value_name(host, &v)
+                )));
+            }
         }
     }
     let prefix = match args.get(1) {
@@ -213,7 +243,42 @@ fn fn_http_build_query(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| b"&".to_vec())
         });
-    let enc = int_param(host, args, 3, "http_build_query", "encoding_type", 1)?;
+    let enc = match args.get(3) {
+        None => PHP_QUERY_RFC1738,
+        Some(v) => {
+            let n = zpp_long(host, args, 3, "http_build_query", "encoding_type")?;
+            let lossy = |f: f64| n as f64 != f;
+            let shown = match deref(v) {
+                Value::Float(f) if lossy(f) => {
+                    Some([b"float ", &fmt::float_serialize(f)[..]].concat())
+                }
+                Value::Str(s) => match conv::numeric_string(s.as_bytes()) {
+                    Some(conv::Num::Float(f)) if lossy(f) => {
+                        Some([b"float-string \"", s.as_bytes(), b"\""].concat())
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(shown) = shown {
+                let msg = [
+                    b"Implicit conversion from ",
+                    &shown[..],
+                    b" to int loses precision",
+                ]
+                .concat();
+                host.emit_diagnostic(crate::E_DEPRECATED, &msg)?;
+            }
+            n
+        }
+    };
+    if !matches!(data, Value::Array(_)) {
+        crate::deprecated(
+            host,
+            "http_build_query",
+            "Passing an object for argument #1 $data to http_build_query() is deprecated, call get_object_vars() first instead",
+        )?;
+    }
     let mut e = Enc {
         out: Vec::new(),
         sep: &sep,
@@ -295,7 +360,7 @@ fn parse_options(host: &mut dyn Host, opts: &PhpArray) -> Result<BodyOptions, Th
                     "ValueError",
                     format!(
                         "Invalid key \"{}\" in $options argument",
-                        String::from_utf8_lossy(cstr(k))
+                        String::from_utf8_lossy(k)
                     ),
                 ))
             }

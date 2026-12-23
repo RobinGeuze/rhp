@@ -156,7 +156,8 @@ fn c_isspace(c: u8) -> bool {
 }
 
 /// php's `intval($s, $base)` for a string: a "0b" prefix (after
-/// whitespace and a sign) for base 0 and 2, else C `strtol`.
+/// whitespace and a sign) for base 0 and 2, else C `strtol`. What follows
+/// a positive prefix is itself a `strtol` number ("0b-11" is -3).
 fn intval_base(bytes: &[u8], base: i64) -> i64 {
     if base == 0 || base == 2 {
         let start = bytes
@@ -167,8 +168,10 @@ fn intval_base(bytes: &[u8], base: i64) -> i64 {
         if s.len() > 2 {
             let off = usize::from(s[0] == b'-' || s[0] == b'+');
             if s[off] == b'0' && matches!(s.get(off + 1), Some(b'b' | b'B')) {
-                let mut tmp = s[..off].to_vec();
-                tmp.extend_from_slice(&s[off + 2..]);
+                if s[0] != b'-' {
+                    return strtol(&s[off + 2..], 2);
+                }
+                let tmp = [b"-", &s[off + 2..]].concat();
                 return strtol(&tmp, 2);
             }
         }

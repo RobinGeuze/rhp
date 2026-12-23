@@ -236,6 +236,14 @@ fn fn_scandir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         ));
     }
     let flags = int_arg(args, 1, 0);
+    if !(0..=2).contains(&flags) {
+        return Err(crate::zend::zpp::value_error(
+            "scandir",
+            2,
+            "sorting_order",
+            "must be one of the SCANDIR_SORT_ASCENDING, SCANDIR_SORT_DESCENDING, or SCANDIR_SORT_NONE constants",
+        ));
+    }
     crate::main::streams::clear_errno();
     let user = crate::main::streams::userspace::locate(host, &path);
     let names = if let Some((w, p)) = user {

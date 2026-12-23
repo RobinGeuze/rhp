@@ -101,13 +101,11 @@ fn syslog_filtered(priority: i64, msg: &[u8], filter: &[u8]) {
     send(priority, &buf);
 }
 
-fn fn_openlog(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let ident = conv::to_string_bytes(&deref(&args[0]));
+fn fn_openlog(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let ident = crate::zend::zpp::path_param(host, args, 0, "openlog", "prefix")?;
     let option = conv::to_int(&deref(&args[1]));
     let facility = conv::to_int(&deref(&args[2]));
-    // Like strndup, the ident ends at its first NUL.
-    let end = ident.iter().position(|&b| b == 0).unwrap_or(ident.len());
-    let ident = CString::new(&ident[..end]).expect("no NUL");
+    let ident = CString::new(ident).expect("no NUL");
     let mut g = IDENT.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: the ident is kept in IDENT until the next openlog/closelog,
     // which replace it only after syslog has been given the new one.

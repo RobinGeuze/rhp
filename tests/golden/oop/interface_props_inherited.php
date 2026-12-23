@@ -2,6 +2,7 @@
 // A class lists the properties of its interfaces after its own and its
 // parent's (do_interface_implementation); a redeclaration of an inherited
 // virtual property gets a slot of its own, in declaration order.
+ob_start();
 interface I0 { public int $i0 { get; } }
 interface I1 extends I0 { public int $i1 { get; } }
 interface I2 { public int $i2 { set; } }
@@ -71,3 +72,7 @@ abstract class E implements I3 {}
 foreach (['I0', 'I1', 'I3', 'C', 'E', 'AbstractHooked'] as $cl) {
     echo $cl, ': ', str_contains((string) new ReflectionClass($cl), '<iterateable>') ? 'iterateable' : '-', "\n";
 }
+// Neither the directory of the script nor the number that ends the name of an
+// anonymous class is part of the output.
+$out = str_replace(__DIR__ . '/', '', ob_get_clean());
+echo preg_replace('/(@anonymous\0[^$]*\$)[0-9a-f]+/', '$1N', $out);

@@ -420,8 +420,15 @@ fn fn_array_diff(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         }
         _ => {}
     }
-    if others.iter().all(|o| o.is_empty()) {
+    let num: u64 = others.iter().map(|o| o.len() as u64).sum();
+    if num == 0 {
         return Ok(Value::Array(base));
+    }
+    if num >= HT_MAX_SIZE {
+        return Err(Thrown::error(
+            "Error",
+            format!("The total number of elements must be lower than {HT_MAX_SIZE}"),
+        ));
     }
     // The exclude set: the string forms of every other array's values.
     let mut exclude: HashSet<Vec<u8>> = HashSet::new();
@@ -439,15 +446,53 @@ fn fn_array_diff(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Array(out))
 }
 
+/// php_array_intersect_hash: the values of the second array, then of the
+/// others, then of the first are made strings once each, in that order, and
+/// none of them when an array is empty.
 fn fn_array_intersect(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    php_array_intersect(
-        host,
-        args,
-        "array_intersect",
-        Behavior::Normal,
-        false,
-        false,
-    )
+    // One array takes the sorting path, with its conversions.
+    if args.len() < 2 {
+        return php_array_intersect(
+            host,
+            args,
+            "array_intersect",
+            Behavior::Normal,
+            false,
+            false,
+        );
+    }
+    let (arrays, _) = parse_args(host, args, "array_intersect", 0)?;
+    // The first array with the values that stay: a copy loses the others, and
+    // keeps its next free key.
+    let retain = |keep: Vec<bool>| {
+        let mut out = arrays[0].clone();
+        for (k, _) in arrays[0].keys().zip(keep).filter(|(_, keep)| !keep) {
+            out.remove(&k);
+        }
+        Ok(Value::Array(out))
+    };
+    if arrays.iter().any(|a| a.is_empty()) {
+        return retain(vec![false; arrays[0].len()]);
+    }
+    // How many of the other arrays in a row, from the second on, hold a value.
+    let mut seen: std::collections::HashMap<Vec<u8>, usize> = std::collections::HashMap::new();
+    for v in arrays[1].values() {
+        seen.insert(tmp_string(host, &deref(v))?, 1);
+    }
+    for (i, a) in arrays.iter().enumerate().skip(2) {
+        for v in a.values() {
+            if let Some(n) = seen.get_mut(&tmp_string(host, &deref(v))?) {
+                if *n == i - 1 {
+                    *n = i;
+                }
+            }
+        }
+    }
+    let mut keep = Vec::with_capacity(arrays[0].len());
+    for v in arrays[0].values() {
+        keep.push(seen.get(&tmp_string(host, &deref(v))?) == Some(&(arrays.len() - 1)));
+    }
+    retain(keep)
 }
 
 // ---------------------------------------------------------------------------
@@ -1048,6 +1093,13 @@ fn fn_array_filter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     let a = as_array(&args[0], "array_filter")?;
     let cb = args.get(1).filter(|c| !matches!(deref(c), Value::Null));
     let mode = args.get(2).map(conv::to_int).unwrap_or(0);
+    // ARRAY_FILTER_USE_VALUE, _USE_BOTH, _USE_KEY
+    if !(0..=2).contains(&mode) {
+        return Err(Thrown::error(
+            "ValueError",
+            "array_filter(): Argument #3 ($mode) must be one of ARRAY_FILTER_USE_VALUE, ARRAY_FILTER_USE_KEY, or ARRAY_FILTER_USE_BOTH",
+        ));
+    }
     let mut out = PhpArray::new();
     for (k, v) in a.iter() {
         let keep = match cb {
@@ -2816,6 +2868,11 @@ fn fn_array_walk_recursive(host: &mut dyn Host, args: &[Value]) -> Result<Value,
 }
 
 fn walk_entry(host: &mut dyn Host, args: &[Value], recursive: bool) -> Result<Value, Thrown> {
+    let fname = if recursive {
+        "array_walk_recursive"
+    } else {
+        "array_walk"
+    };
     let cell = match &args[0] {
         Value::Ref(rc) => rc.clone(),
         other => std::rc::Rc::new(std::cell::RefCell::new(other.clone())),
@@ -2823,14 +2880,16 @@ fn walk_entry(host: &mut dyn Host, args: &[Value], recursive: bool) -> Result<Va
     let v = deref(&args[0]);
     if !matches!(v, Value::Array(_) | Value::Object(_)) {
         return Err(Thrown::type_error(format!(
-            "{}(): Argument #1 ($array) must be of type array, {} given",
-            if recursive {
-                "array_walk_recursive"
-            } else {
-                "array_walk"
-            },
+            "{fname}(): Argument #1 ($array) must be of type array, {} given",
             zval_value_name(host, &v)
         )));
+    }
+    if matches!(v, Value::Object(_)) {
+        crate::deprecated(
+            host,
+            fname,
+            &format!("Passing an object for argument #1 $array to {fname}() is deprecated, call get_object_vars() first instead"),
+        )?;
     }
     // Not held during the walk: a second handle would make the walk
     // separate the array.
@@ -3205,7 +3264,16 @@ fn fn_prev(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_current(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    if let Some(h) = ptr_arg(host, "current", &args[0])? {
+    current_of(host, args, "current")
+}
+
+/// `pos`: `current` under its own name.
+fn fn_pos(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    current_of(host, args, "pos")
+}
+
+fn current_of(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value, Thrown> {
+    if let Some(h) = ptr_arg(host, fname, &args[0])? {
         return Ok(object_ptr(host, &h, PtrOp::Current));
     }
     Ok(with_array_read(&args[0], |a| {
@@ -3795,7 +3863,15 @@ fn fn_array_rand(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_array_change_key_case(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let arr = crate::zend::zpp::array_param(host, args, 0, "array_change_key_case")?;
-    let upper = int_param(host, args, 1, "array_change_key_case", "case", 0)? != 0;
+    // CASE_LOWER, CASE_UPPER
+    let upper = match int_param(host, args, 1, "array_change_key_case", "case", 0)? {
+        0 => false,
+        1 => true,
+        _ => return Err(Thrown::error(
+            "ValueError",
+            "array_change_key_case(): Argument #2 ($case) must be either CASE_LOWER or CASE_UPPER",
+        )),
+    };
     let mut out = PhpArray::new();
     for (k, v) in arr.iter() {
         let nk = match k {
@@ -4064,6 +4140,7 @@ pub fn register(m: &mut crate::Registry) {
             ("next", fn_next),
             ("prev", fn_prev),
             ("current", fn_current),
+            ("pos", fn_pos),
             ("key", fn_key),
             ("array_diff_key", fn_array_diff_key),
             ("array_intersect_key", fn_array_intersect_key),

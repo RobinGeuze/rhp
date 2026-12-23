@@ -369,6 +369,9 @@ fn get_argnum(fmt: &[u8], i: &mut usize) -> Result<Option<usize>, Thrown> {
     if fmt.get(t) != Some(&b'$') {
         return Ok(None);
     }
+    if t == *i {
+        return Err(value_error("Argument number specifier must not be empty"));
+    }
     let argnum = get_number(fmt, i);
     if argnum <= 0 {
         return Err(value_error(format!(

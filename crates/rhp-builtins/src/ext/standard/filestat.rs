@@ -7,7 +7,7 @@ use std::ffi::CString;
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
-use crate::ext::standard::file::{os_text, path_arg, path_param, str_arg};
+use crate::ext::standard::file::{os_text, path_param, str_arg};
 use crate::main::streams::{Located, StatInfo};
 use crate::{Host, Thrown};
 
@@ -48,8 +48,8 @@ fn stat_path(
     link: bool,
     fname: &str,
 ) -> Result<Option<Option<StatInfo>>, Thrown> {
-    let p = str_arg(args, 0);
-    if p.is_empty() || p.contains(&0) {
+    let p = path_param(args, 0, fname, "filename")?;
+    if p.is_empty() {
         return Ok(Some(None));
     }
     // php_stat's IS_EXISTS_CHECK: the wrapper's stat is quiet
@@ -147,9 +147,7 @@ fn stat_failed(
     link: bool,
 ) -> Result<Value, Thrown> {
     let p = str_arg(args, 0);
-    if p.contains(&0) {
-        crate::warn(host, fname, "Filename contains null byte")?;
-    } else if !p.is_empty() {
+    if !p.is_empty() {
         let msg = [
             if link {
                 b"Lstat failed for ".as_slice()
@@ -277,8 +275,8 @@ fn access_check(
     amode: libc::c_int,
     fname: &str,
 ) -> Result<bool, Thrown> {
-    let p = str_arg(args, 0);
-    if p.is_empty() || p.contains(&0) {
+    let p = path_param(args, 0, fname, "filename")?;
+    if p.is_empty() {
         return Ok(false);
     }
     // a plain file's access check uses access(2): php's cache stays
@@ -344,6 +342,15 @@ fn fn_is_writable(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         "is_writable",
     )?))
 }
+/// `is_writeable`: is_writable under its own name.
+fn fn_is_writeable(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    Ok(Value::Bool(access_check(
+        host,
+        args,
+        libc::W_OK,
+        "is_writeable",
+    )?))
+}
 fn fn_is_executable(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Bool(access_check(
         host,
@@ -378,9 +385,9 @@ fn do_chown(
     let id: u32 = match &who {
         Value::Int(n) => *n as u32,
         Value::Str(s) => {
-            let Ok(c) = CString::new(s.as_bytes().to_vec()) else {
-                return Ok(Value::Bool(false));
-            };
+            // getpwnam()/getgrnam() take the name up to its first NUL.
+            let name = s.as_bytes().split(|&b| b == 0).next().unwrap_or_default();
+            let c = CString::new(name).expect("cut at the first NUL");
             let found = unsafe {
                 if group {
                     let g = libc::getgrnam(c.as_ptr());
@@ -393,12 +400,12 @@ fn do_chown(
             match found {
                 Some(id) => id,
                 None => {
-                    let what = if group { "group" } else { "user" };
+                    let what = if group { "gid" } else { "uid" };
                     crate::warn(
                         host,
                         fname,
                         &[
-                            format!("Unable to find {what} ID for ").as_bytes(),
+                            format!("Unable to find {what} for ").as_bytes(),
                             s.as_bytes(),
                         ]
                         .concat(),
@@ -466,8 +473,8 @@ fn fn_lchgrp(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // --- local-fs metadata via libc (matches php's own ext/standard/filestat.c) ---
 
 fn fn_file_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let p = path_arg(args, 0);
-    if p.is_empty() || p.contains(&0) {
+    let p = path_param(args, 0, "file_exists", "filename")?;
+    if p.is_empty() {
         return Ok(Value::Bool(false));
     }
     if let Some(st) = user_stat(host, &p, false, true, false) {
@@ -626,7 +633,7 @@ fn fn_realpath_cache_get(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thr
 }
 
 fn fn_chmod(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = path_arg(args, 0);
+    let path = path_param(args, 0, "chmod", "filename")?;
     if let Some((w, _)) = crate::main::streams::userspace::locate(host, &path) {
         let us = crate::main::streams::userspace::META_ACCESS;
         let mode = Value::Int(conv::to_int(&deref(&args[1])));
@@ -643,7 +650,7 @@ fn fn_chmod(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     )? {
         return Ok(Value::Bool(false));
     }
-    let ok = match crate::zend::virtual_cwd::c_path(&path_arg(args, 0)) {
+    let ok = match crate::zend::virtual_cwd::c_path(&path) {
         Some(c) => unsafe { libc::chmod(c.as_ptr(), mode) == 0 },
         None => false,
     };
@@ -670,6 +677,10 @@ fn statvfs_of(path: &[u8]) -> Option<libc::statvfs> {
 /// disk_free_space / disk_total_space's checks: the path expanded, then
 /// open_basedir on the expansion.
 fn space_path_allowed(host: &mut dyn Host, func: &str, path: &[u8]) -> Result<bool, Thrown> {
+    // expand_filepath fails, silently.
+    if path.is_empty() {
+        return Ok(false);
+    }
     if !crate::main::fopen_wrappers::active() {
         return Ok(true);
     }
@@ -742,7 +753,7 @@ pub fn register(m: &mut crate::Registry) {
             ("filetype", fn_filetype),
             ("is_readable", fn_is_readable),
             ("is_writable", fn_is_writable),
-            ("is_writeable", fn_is_writable),
+            ("is_writeable", fn_is_writeable),
             ("is_executable", fn_is_executable),
             ("chown", fn_chown),
             ("chgrp", fn_chgrp),

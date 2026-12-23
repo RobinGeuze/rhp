@@ -139,7 +139,7 @@ fn decode_strings_and_unicode() {
     assert!(matches!(dec("\"\\ud83d\\ude00\""), Value::Str(s) if s.as_bytes() == "😀".as_bytes()));
     // lone surrogate -> error -> null
     assert!(matches!(dec("\"\\ud83d\""), Value::Null));
-    assert_eq!(get_last_error(), JSON_ERROR_UTF16);
+    assert_eq!(get_last_error().code, JSON_ERROR_UTF16);
 }
 
 #[test]
@@ -161,23 +161,23 @@ fn decode_containers() {
 #[test]
 fn decode_errors() {
     assert!(matches!(dec("[1,2] x"), Value::Null));
-    assert_eq!(get_last_error(), JSON_ERROR_SYNTAX);
+    assert_eq!(get_last_error().code, JSON_ERROR_SYNTAX);
     assert!(matches!(dec("[1,2"), Value::Null));
     assert!(matches!(dec("{bad}"), Value::Null));
     assert!(matches!(dec(""), Value::Null));
-    assert_eq!(get_last_error(), JSON_ERROR_SYNTAX);
+    assert_eq!(get_last_error().code, JSON_ERROR_SYNTAX);
     assert!(matches!(dec("01"), Value::Null));
     assert!(matches!(dec("[1,]"), Value::Null));
     // control char in string
     assert!(matches!(dec("\"a\nb\""), Value::Null));
-    assert_eq!(get_last_error(), JSON_ERROR_CTRL_CHAR);
+    assert_eq!(get_last_error().code, JSON_ERROR_CTRL_CHAR);
 }
 
 #[test]
 fn decode_depth_limit() {
     // [1] is 1 level deep: needs depth >= 2.
     assert!(matches!(dec_f("[1]", Value::Null, 1, 0), Value::Null));
-    assert_eq!(get_last_error(), JSON_ERROR_DEPTH);
+    assert_eq!(get_last_error().code, JSON_ERROR_DEPTH);
     assert!(matches!(dec_f("[1]", Value::Null, 2, 0), Value::Array(_)));
     assert!(matches!(dec_f("[[1]]", Value::Null, 2, 0), Value::Null));
     assert!(matches!(dec_f("[[1]]", Value::Null, 3, 0), Value::Array(_)));
@@ -205,7 +205,7 @@ fn last_error_msg_roundtrip() {
         Value::Int(x) if x == JSON_ERROR_SYNTAX
     ));
     let msg = fn_json_last_error_msg(&mut TestHost::new(), &[]).unwrap();
-    assert!(matches!(msg, Value::Str(s) if s.as_bytes() == b"Syntax error"));
+    assert!(matches!(msg, Value::Str(s) if s.as_bytes() == b"Syntax error near location 1:2"));
     dec("[1]");
     assert!(matches!(
         fn_json_last_error(&mut TestHost::new(), &[]).unwrap(),

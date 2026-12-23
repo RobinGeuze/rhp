@@ -1,0 +1,785 @@
+s< 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feff
+  {"n":-32255,"1":243}
+s<2 feff0300
+  {"n1":-32255,"n2":1267,"1":1}
+s<* feff0300
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+s> 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fffe
+  {"n":386,"1":243}
+s>2 fffe0003
+  {"n1":386,"n2":-3324,"1":1}
+s>* fffe0003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+s 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feff
+  {"n":-32255,"1":243}
+s2 feff0300
+  {"n1":-32255,"n2":1267,"1":1}
+s* feff0300
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+S< 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feff
+  {"n":33281,"1":243}
+S<2 feff0300
+  {"n1":33281,"n2":1267,"1":1}
+S<* feff0300
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+S> 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fffe
+  {"n":386,"1":243}
+S>2 fffe0003
+  {"n1":386,"n2":62212,"1":1}
+S>* fffe0003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+S 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feff
+  {"n":33281,"1":243}
+S2 feff0300
+  {"n1":33281,"n2":1267,"1":1}
+S* feff0300
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+l< 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffff
+  {"n":83067393,"1":1}
+l<2 feffffff03000000
+  {"n1":83067393,"n2":83067393,"1":1}
+l<* feffffff03000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+l> 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fffffffe
+  {"n":25359108,"1":1}
+l>2 fffffffe00000003
+  {"n1":25359108,"n2":25359108,"1":1}
+l>* fffffffe00000003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+l 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffff
+  {"n":83067393,"1":1}
+l2 feffffff03000000
+  {"n1":83067393,"n2":83067393,"1":1}
+l* feffffff03000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+L< 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffff
+  {"n":83067393,"1":1}
+L<2 feffffff03000000
+  {"n1":83067393,"n2":83067393,"1":1}
+L<* feffffff03000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+L> 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fffffffe
+  {"n":25359108,"1":1}
+L>2 fffffffe00000003
+  {"n1":25359108,"n2":25359108,"1":1}
+L>* fffffffe00000003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+L 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffff
+  {"n":83067393,"1":1}
+L2 feffffff03000000
+  {"n1":83067393,"n2":83067393,"1":1}
+L* feffffff03000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+q< 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffffffffffff
+  {"n":356771736382046721,"1":1}
+q<2 feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+q<* feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+q> 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fffffffffffffffe
+  {"n":108916539541091076,"1":1}
+q>2 fffffffffffffffe0000000000000003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+q>* fffffffffffffffe0000000000000003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+q 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffffffffffff
+  {"n":356771736382046721,"1":1}
+q2 feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+q* feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+Q< 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffffffffffff
+  {"n":356771736382046721,"1":1}
+Q<2 feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+Q<* feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+Q> 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fffffffffffffffe
+  {"n":108916539541091076,"1":1}
+Q>2 fffffffffffffffe0000000000000003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+Q>* fffffffffffffffe0000000000000003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+Q 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffffffffffff
+  {"n":356771736382046721,"1":1}
+Q2 feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+Q* feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+f< 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+000000c0
+  {"n":5.724841518229263e-36,"1":1}
+f<2 000000c000004040
+  {"n1":5.724841518229263e-36,"n2":5.724841518229263e-36,"1":1}
+f<* 000000c000004040
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+f> 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+c0000000
+  {"n":4.810316832240573e-38,"1":1}
+f>2 c000000040400000
+  {"n1":4.810316832240573e-38,"n2":4.810316832240573e-38,"1":1}
+f>* c000000040400000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+f 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+000000c0
+  {"n":5.724841518229263e-36,"1":1}
+f2 000000c000004040
+  {"n1":5.724841518229263e-36,"n2":5.724841518229263e-36,"1":1}
+f* 000000c000004040
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+d< 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+00000000000000c0
+  {"n":8.19922925165043e-285,"1":1}
+d<2 00000000000000c00000000000000840
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+d<* 00000000000000c00000000000000840
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+d> 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+c000000000000000
+  {"n":2.210584188050743e-301,"1":1}
+d>2 c0000000000000004008000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+d>* c0000000000000004008000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+d 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+00000000000000c0
+  {"n":8.19922925165043e-285,"1":1}
+d2 00000000000000c00000000000000840
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+d* 00000000000000c00000000000000840
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+n< ValueError: Endianness modifier '<' cannot be applied to format code 'n' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'n' which already has inherent endianness
+n<2 ValueError: Endianness modifier '<' cannot be applied to format code 'n' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'n' which already has inherent endianness
+n<* ValueError: Endianness modifier '<' cannot be applied to format code 'n' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'n' which already has inherent endianness
+n> ValueError: Endianness modifier '>' cannot be applied to format code 'n' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'n' which already has inherent endianness
+n>2 ValueError: Endianness modifier '>' cannot be applied to format code 'n' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'n' which already has inherent endianness
+n>* ValueError: Endianness modifier '>' cannot be applied to format code 'n' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'n' which already has inherent endianness
+n 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fffe
+  {"n":386,"1":243}
+n2 fffe0003
+  {"n1":386,"n2":62212,"1":1}
+n* fffe0003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+N< ValueError: Endianness modifier '<' cannot be applied to format code 'N' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'N' which already has inherent endianness
+N<2 ValueError: Endianness modifier '<' cannot be applied to format code 'N' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'N' which already has inherent endianness
+N<* ValueError: Endianness modifier '<' cannot be applied to format code 'N' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'N' which already has inherent endianness
+N> ValueError: Endianness modifier '>' cannot be applied to format code 'N' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'N' which already has inherent endianness
+N>2 ValueError: Endianness modifier '>' cannot be applied to format code 'N' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'N' which already has inherent endianness
+N>* ValueError: Endianness modifier '>' cannot be applied to format code 'N' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'N' which already has inherent endianness
+N 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fffffffe
+  {"n":25359108,"1":1}
+N2 fffffffe00000003
+  {"n1":25359108,"n2":25359108,"1":1}
+N* fffffffe00000003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+v< ValueError: Endianness modifier '<' cannot be applied to format code 'v' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'v' which already has inherent endianness
+v<2 ValueError: Endianness modifier '<' cannot be applied to format code 'v' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'v' which already has inherent endianness
+v<* ValueError: Endianness modifier '<' cannot be applied to format code 'v' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'v' which already has inherent endianness
+v> ValueError: Endianness modifier '>' cannot be applied to format code 'v' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'v' which already has inherent endianness
+v>2 ValueError: Endianness modifier '>' cannot be applied to format code 'v' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'v' which already has inherent endianness
+v>* ValueError: Endianness modifier '>' cannot be applied to format code 'v' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'v' which already has inherent endianness
+v 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feff
+  {"n":33281,"1":243}
+v2 feff0300
+  {"n1":33281,"n2":1267,"1":1}
+v* feff0300
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+V< ValueError: Endianness modifier '<' cannot be applied to format code 'V' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'V' which already has inherent endianness
+V<2 ValueError: Endianness modifier '<' cannot be applied to format code 'V' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'V' which already has inherent endianness
+V<* ValueError: Endianness modifier '<' cannot be applied to format code 'V' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'V' which already has inherent endianness
+V> ValueError: Endianness modifier '>' cannot be applied to format code 'V' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'V' which already has inherent endianness
+V>2 ValueError: Endianness modifier '>' cannot be applied to format code 'V' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'V' which already has inherent endianness
+V>* ValueError: Endianness modifier '>' cannot be applied to format code 'V' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'V' which already has inherent endianness
+V 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffff
+  {"n":83067393,"1":1}
+V2 feffffff03000000
+  {"n1":83067393,"n2":83067393,"1":1}
+V* feffffff03000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+J< ValueError: Endianness modifier '<' cannot be applied to format code 'J' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'J' which already has inherent endianness
+J<2 ValueError: Endianness modifier '<' cannot be applied to format code 'J' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'J' which already has inherent endianness
+J<* ValueError: Endianness modifier '<' cannot be applied to format code 'J' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'J' which already has inherent endianness
+J> ValueError: Endianness modifier '>' cannot be applied to format code 'J' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'J' which already has inherent endianness
+J>2 ValueError: Endianness modifier '>' cannot be applied to format code 'J' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'J' which already has inherent endianness
+J>* ValueError: Endianness modifier '>' cannot be applied to format code 'J' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'J' which already has inherent endianness
+J 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fffffffffffffffe
+  {"n":108916539541091076,"1":1}
+J2 fffffffffffffffe0000000000000003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+J* fffffffffffffffe0000000000000003
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+P< ValueError: Endianness modifier '<' cannot be applied to format code 'P' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'P' which already has inherent endianness
+P<2 ValueError: Endianness modifier '<' cannot be applied to format code 'P' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'P' which already has inherent endianness
+P<* ValueError: Endianness modifier '<' cannot be applied to format code 'P' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'P' which already has inherent endianness
+P> ValueError: Endianness modifier '>' cannot be applied to format code 'P' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'P' which already has inherent endianness
+P>2 ValueError: Endianness modifier '>' cannot be applied to format code 'P' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'P' which already has inherent endianness
+P>* ValueError: Endianness modifier '>' cannot be applied to format code 'P' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'P' which already has inherent endianness
+P 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffffffffffff
+  {"n":356771736382046721,"1":1}
+P2 feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+P* feffffffffffffff0300000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+g< ValueError: Endianness modifier '<' cannot be applied to format code 'g' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'g' which already has inherent endianness
+g<2 ValueError: Endianness modifier '<' cannot be applied to format code 'g' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'g' which already has inherent endianness
+g<* ValueError: Endianness modifier '<' cannot be applied to format code 'g' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'g' which already has inherent endianness
+g> ValueError: Endianness modifier '>' cannot be applied to format code 'g' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'g' which already has inherent endianness
+g>2 ValueError: Endianness modifier '>' cannot be applied to format code 'g' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'g' which already has inherent endianness
+g>* ValueError: Endianness modifier '>' cannot be applied to format code 'g' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'g' which already has inherent endianness
+g 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+000000c0
+  {"n":5.724841518229263e-36,"1":1}
+g2 000000c000004040
+  {"n1":5.724841518229263e-36,"n2":5.724841518229263e-36,"1":1}
+g* 000000c000004040
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+G< ValueError: Endianness modifier '<' cannot be applied to format code 'G' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'G' which already has inherent endianness
+G<2 ValueError: Endianness modifier '<' cannot be applied to format code 'G' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'G' which already has inherent endianness
+G<* ValueError: Endianness modifier '<' cannot be applied to format code 'G' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'G' which already has inherent endianness
+G> ValueError: Endianness modifier '>' cannot be applied to format code 'G' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'G' which already has inherent endianness
+G>2 ValueError: Endianness modifier '>' cannot be applied to format code 'G' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'G' which already has inherent endianness
+G>* ValueError: Endianness modifier '>' cannot be applied to format code 'G' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'G' which already has inherent endianness
+G 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+c0000000
+  {"n":4.810316832240573e-38,"1":1}
+G2 c000000040400000
+  {"n1":4.810316832240573e-38,"n2":4.810316832240573e-38,"1":1}
+G* c000000040400000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+e< ValueError: Endianness modifier '<' cannot be applied to format code 'e' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'e' which already has inherent endianness
+e<2 ValueError: Endianness modifier '<' cannot be applied to format code 'e' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'e' which already has inherent endianness
+e<* ValueError: Endianness modifier '<' cannot be applied to format code 'e' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'e' which already has inherent endianness
+e> ValueError: Endianness modifier '>' cannot be applied to format code 'e' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'e' which already has inherent endianness
+e>2 ValueError: Endianness modifier '>' cannot be applied to format code 'e' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'e' which already has inherent endianness
+e>* ValueError: Endianness modifier '>' cannot be applied to format code 'e' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'e' which already has inherent endianness
+e 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+00000000000000c0
+  {"n":8.19922925165043e-285,"1":1}
+e2 00000000000000c00000000000000840
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+e* 00000000000000c00000000000000840
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+E< ValueError: Endianness modifier '<' cannot be applied to format code 'E' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'E' which already has inherent endianness
+E<2 ValueError: Endianness modifier '<' cannot be applied to format code 'E' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'E' which already has inherent endianness
+E<* ValueError: Endianness modifier '<' cannot be applied to format code 'E' which already has inherent endianness
+  ValueError: Endianness modifier '<' cannot be applied to format code 'E' which already has inherent endianness
+E> ValueError: Endianness modifier '>' cannot be applied to format code 'E' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'E' which already has inherent endianness
+E>2 ValueError: Endianness modifier '>' cannot be applied to format code 'E' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'E' which already has inherent endianness
+E>* ValueError: Endianness modifier '>' cannot be applied to format code 'E' which already has inherent endianness
+  ValueError: Endianness modifier '>' cannot be applied to format code 'E' which already has inherent endianness
+E 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+c000000000000000
+  {"n":2.210584188050743e-301,"1":1}
+E2 c0000000000000004008000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+E* c0000000000000004008000000000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+c< ValueError: Endianness modifier is not supported for format code 'c'
+  ValueError: Endianness modifier is not supported for format code 'c'
+c<2 ValueError: Endianness modifier is not supported for format code 'c'
+  ValueError: Endianness modifier is not supported for format code 'c'
+c<* ValueError: Endianness modifier is not supported for format code 'c'
+  ValueError: Endianness modifier is not supported for format code 'c'
+c> ValueError: Endianness modifier is not supported for format code 'c'
+  ValueError: Endianness modifier is not supported for format code 'c'
+c>2 ValueError: Endianness modifier is not supported for format code 'c'
+  ValueError: Endianness modifier is not supported for format code 'c'
+c>* ValueError: Endianness modifier is not supported for format code 'c'
+  ValueError: Endianness modifier is not supported for format code 'c'
+c 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fe
+  {"n":1,"1":130}
+c2 fe03
+  {"n1":1,"n2":-126,"1":243}
+c* fe03
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+C< ValueError: Endianness modifier is not supported for format code 'C'
+  ValueError: Endianness modifier is not supported for format code 'C'
+C<2 ValueError: Endianness modifier is not supported for format code 'C'
+  ValueError: Endianness modifier is not supported for format code 'C'
+C<* ValueError: Endianness modifier is not supported for format code 'C'
+  ValueError: Endianness modifier is not supported for format code 'C'
+C> ValueError: Endianness modifier is not supported for format code 'C'
+  ValueError: Endianness modifier is not supported for format code 'C'
+C>2 ValueError: Endianness modifier is not supported for format code 'C'
+  ValueError: Endianness modifier is not supported for format code 'C'
+C>* ValueError: Endianness modifier is not supported for format code 'C'
+  ValueError: Endianness modifier is not supported for format code 'C'
+C 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+fe
+  {"n":1,"1":130}
+C2 fe03
+  {"n1":1,"n2":130,"1":243}
+C* fe03
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+i< ValueError: Endianness modifier is not supported for format code 'i'
+  ValueError: Endianness modifier is not supported for format code 'i'
+i<2 ValueError: Endianness modifier is not supported for format code 'i'
+  ValueError: Endianness modifier is not supported for format code 'i'
+i<* ValueError: Endianness modifier is not supported for format code 'i'
+  ValueError: Endianness modifier is not supported for format code 'i'
+i> ValueError: Endianness modifier is not supported for format code 'i'
+  ValueError: Endianness modifier is not supported for format code 'i'
+i>2 ValueError: Endianness modifier is not supported for format code 'i'
+  ValueError: Endianness modifier is not supported for format code 'i'
+i>* ValueError: Endianness modifier is not supported for format code 'i'
+  ValueError: Endianness modifier is not supported for format code 'i'
+i 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffff
+  {"n":83067393,"1":1}
+i2 feffffff03000000
+  {"n1":83067393,"n2":83067393,"1":1}
+i* feffffff03000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+I< ValueError: Endianness modifier is not supported for format code 'I'
+  ValueError: Endianness modifier is not supported for format code 'I'
+I<2 ValueError: Endianness modifier is not supported for format code 'I'
+  ValueError: Endianness modifier is not supported for format code 'I'
+I<* ValueError: Endianness modifier is not supported for format code 'I'
+  ValueError: Endianness modifier is not supported for format code 'I'
+I> ValueError: Endianness modifier is not supported for format code 'I'
+  ValueError: Endianness modifier is not supported for format code 'I'
+I>2 ValueError: Endianness modifier is not supported for format code 'I'
+  ValueError: Endianness modifier is not supported for format code 'I'
+I>* ValueError: Endianness modifier is not supported for format code 'I'
+  ValueError: Endianness modifier is not supported for format code 'I'
+I 
+Warning: pack(): 1 arguments unused in pack_endian.php on line 8
+feffffff
+  {"n":83067393,"1":1}
+I2 feffffff03000000
+  {"n1":83067393,"n2":83067393,"1":1}
+I* feffffff03000000
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+x< ValueError: Endianness modifier is not supported for format code 'x'
+  ValueError: Endianness modifier is not supported for format code 'x'
+x<2 ValueError: Endianness modifier is not supported for format code 'x'
+  ValueError: Endianness modifier is not supported for format code 'x'
+x<* ValueError: Endianness modifier is not supported for format code 'x'
+  ValueError: Endianness modifier is not supported for format code 'x'
+x> ValueError: Endianness modifier is not supported for format code 'x'
+  ValueError: Endianness modifier is not supported for format code 'x'
+x>2 ValueError: Endianness modifier is not supported for format code 'x'
+  ValueError: Endianness modifier is not supported for format code 'x'
+x>* ValueError: Endianness modifier is not supported for format code 'x'
+  ValueError: Endianness modifier is not supported for format code 'x'
+x 00
+  {"1":130}
+x2 0000
+  {"1":243}
+x* 
+Warning: pack(): Type x: '*' ignored in pack_endian.php on line 8
+00
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+X< ValueError: Endianness modifier is not supported for format code 'X'
+  ValueError: Endianness modifier is not supported for format code 'X'
+X<2 ValueError: Endianness modifier is not supported for format code 'X'
+  ValueError: Endianness modifier is not supported for format code 'X'
+X<* ValueError: Endianness modifier is not supported for format code 'X'
+  ValueError: Endianness modifier is not supported for format code 'X'
+X> ValueError: Endianness modifier is not supported for format code 'X'
+  ValueError: Endianness modifier is not supported for format code 'X'
+X>2 ValueError: Endianness modifier is not supported for format code 'X'
+  ValueError: Endianness modifier is not supported for format code 'X'
+X>* ValueError: Endianness modifier is not supported for format code 'X'
+  ValueError: Endianness modifier is not supported for format code 'X'
+X 
+Warning: pack(): Type X: outside of string in pack_endian.php on line 8
+
+  {"1":1}
+X2 
+Warning: pack(): Type X: outside of string in pack_endian.php on line 8
+
+  {"1":1}
+X* 
+Warning: pack(): Type X: '*' ignored in pack_endian.php on line 8
+
+Warning: pack(): Type X: outside of string in pack_endian.php on line 8
+
+  
+Warning: unpack(): Type X: '*' ignored in pack_endian.php on line 8
+{"1":1}
+@< ValueError: Endianness modifier is not supported for format code '@'
+  ValueError: Endianness modifier is not supported for format code '@'
+@<2 ValueError: Endianness modifier is not supported for format code '@'
+  ValueError: Endianness modifier is not supported for format code '@'
+@<* ValueError: Endianness modifier is not supported for format code '@'
+  ValueError: Endianness modifier is not supported for format code '@'
+@> ValueError: Endianness modifier is not supported for format code '@'
+  ValueError: Endianness modifier is not supported for format code '@'
+@>2 ValueError: Endianness modifier is not supported for format code '@'
+  ValueError: Endianness modifier is not supported for format code '@'
+@>* ValueError: Endianness modifier is not supported for format code '@'
+  ValueError: Endianness modifier is not supported for format code '@'
+@ 00
+  {"1":130}
+@2 0000
+  {"1":243}
+@* 
+Warning: pack(): Type @: '*' ignored in pack_endian.php on line 8
+00
+  
+Warning: unpack(): Type @: outside of string in pack_endian.php on line 8
+{"1":1}
+a< ValueError: Endianness modifier is not supported for format code 'a'
+  ValueError: Endianness modifier is not supported for format code 'a'
+a<2 ValueError: Endianness modifier is not supported for format code 'a'
+  ValueError: Endianness modifier is not supported for format code 'a'
+a<* ValueError: Endianness modifier is not supported for format code 'a'
+  ValueError: Endianness modifier is not supported for format code 'a'
+a> ValueError: Endianness modifier is not supported for format code 'a'
+  ValueError: Endianness modifier is not supported for format code 'a'
+a>2 ValueError: Endianness modifier is not supported for format code 'a'
+  ValueError: Endianness modifier is not supported for format code 'a'
+a>* ValueError: Endianness modifier is not supported for format code 'a'
+  ValueError: Endianness modifier is not supported for format code 'a'
+a 31
+  {"n":"\u0001","1":130}
+a2 3132
+  
+a* 3132
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+A< ValueError: Endianness modifier is not supported for format code 'A'
+  ValueError: Endianness modifier is not supported for format code 'A'
+A<2 ValueError: Endianness modifier is not supported for format code 'A'
+  ValueError: Endianness modifier is not supported for format code 'A'
+A<* ValueError: Endianness modifier is not supported for format code 'A'
+  ValueError: Endianness modifier is not supported for format code 'A'
+A> ValueError: Endianness modifier is not supported for format code 'A'
+  ValueError: Endianness modifier is not supported for format code 'A'
+A>2 ValueError: Endianness modifier is not supported for format code 'A'
+  ValueError: Endianness modifier is not supported for format code 'A'
+A>* ValueError: Endianness modifier is not supported for format code 'A'
+  ValueError: Endianness modifier is not supported for format code 'A'
+A 31
+  {"n":"\u0001","1":130}
+A2 3132
+  
+A* 3132
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+Z< ValueError: Endianness modifier is not supported for format code 'Z'
+  ValueError: Endianness modifier is not supported for format code 'Z'
+Z<2 ValueError: Endianness modifier is not supported for format code 'Z'
+  ValueError: Endianness modifier is not supported for format code 'Z'
+Z<* ValueError: Endianness modifier is not supported for format code 'Z'
+  ValueError: Endianness modifier is not supported for format code 'Z'
+Z> ValueError: Endianness modifier is not supported for format code 'Z'
+  ValueError: Endianness modifier is not supported for format code 'Z'
+Z>2 ValueError: Endianness modifier is not supported for format code 'Z'
+  ValueError: Endianness modifier is not supported for format code 'Z'
+Z>* ValueError: Endianness modifier is not supported for format code 'Z'
+  ValueError: Endianness modifier is not supported for format code 'Z'
+Z 00
+  {"n":"\u0001","1":130}
+Z2 3100
+  
+Z* 313200
+  
+Warning: unpack(): Type C: not enough input values, need 1 values but only 0 were provided in pack_endian.php on line 8
+false
+h< ValueError: Endianness modifier is not supported for format code 'h'
+  ValueError: Endianness modifier is not supported for format code 'h'
+h<2 ValueError: Endianness modifier is not supported for format code 'h'
+  ValueError: Endianness modifier is not supported for format code 'h'
+h<* ValueError: Endianness modifier is not supported for format code 'h'
+  ValueError: Endianness modifier is not supported for format code 'h'
+h> ValueError: Endianness modifier is not supported for format code 'h'
+  ValueError: Endianness modifier is not supported for format code 'h'
+h>2 ValueError: Endianness modifier is not supported for format code 'h'
+  ValueError: Endianness modifier is not supported for format code 'h'
+h>* ValueError: Endianness modifier is not supported for format code 'h'
+  ValueError: Endianness modifier is not supported for format code 'h'
+h 01
+  {"n":"1","1":130}
+h2 21
+  {"n":"10","1":130}
+h* 21
+  {"n":"10283f4010283f4010283f4010283f40","1":1}
+H< ValueError: Endianness modifier is not supported for format code 'H'
+  ValueError: Endianness modifier is not supported for format code 'H'
+H<2 ValueError: Endianness modifier is not supported for format code 'H'
+  ValueError: Endianness modifier is not supported for format code 'H'
+H<* ValueError: Endianness modifier is not supported for format code 'H'
+  ValueError: Endianness modifier is not supported for format code 'H'
+H> ValueError: Endianness modifier is not supported for format code 'H'
+  ValueError: Endianness modifier is not supported for format code 'H'
+H>2 ValueError: Endianness modifier is not supported for format code 'H'
+  ValueError: Endianness modifier is not supported for format code 'H'
+H>* ValueError: Endianness modifier is not supported for format code 'H'
+  ValueError: Endianness modifier is not supported for format code 'H'
+H 10
+  {"n":"0","1":130}
+H2 12
+  {"n":"01","1":130}
+H* 12
+  {"n":"0182f3040182f3040182f3040182f304","1":1}
+B< ValueError: Type B: unknown format code
+  ValueError: Invalid format type B
+B<2 ValueError: Type B: unknown format code
+  ValueError: Invalid format type B
+B<* ValueError: Type B: unknown format code
+  ValueError: Invalid format type B
+B> ValueError: Type B: unknown format code
+  ValueError: Invalid format type B
+B>2 ValueError: Type B: unknown format code
+  ValueError: Invalid format type B
+B>* ValueError: Type B: unknown format code
+  ValueError: Invalid format type B
+B ValueError: Type B: unknown format code
+  ValueError: Invalid format type B
+B2 ValueError: Type B: unknown format code
+  ValueError: Invalid format type B
+B* ValueError: Type B: unknown format code
+  ValueError: Invalid format type B
+?< ValueError: Type ?: unknown format code
+  ValueError: Invalid format type ?
+?<2 ValueError: Type ?: unknown format code
+  ValueError: Invalid format type ?
+?<* ValueError: Type ?: unknown format code
+  ValueError: Invalid format type ?
+?> ValueError: Type ?: unknown format code
+  ValueError: Invalid format type ?
+?>2 ValueError: Type ?: unknown format code
+  ValueError: Invalid format type ?
+?>* ValueError: Type ?: unknown format code
+  ValueError: Invalid format type ?
+? ValueError: Type ?: unknown format code
+  ValueError: Invalid format type ?
+?2 ValueError: Type ?: unknown format code
+  ValueError: Invalid format type ?
+?* ValueError: Type ?: unknown format code
+  ValueError: Invalid format type ?
+ValueError: Type <: unknown format code
+ValueError: Type <: unknown format code
+{">x":24930}
+ValueError: Type  : unknown format code
+0001000203000000
+{"a1":1,"a2":2,"b":3}
+ValueError: Endianness modifier '>' cannot be applied to format code 'n' which already has inherent endianness

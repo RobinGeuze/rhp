@@ -897,6 +897,7 @@ impl ProtoBuilder<'_> {
                 ArrayElement::KeyValue(kv) => {
                     let key = self.compile_expr(kv.key)?;
                     if let Some(inner) = as_reference(kv.value).filter(|i| !is_this_var(i)) {
+                        self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrSetRef { arr: dst, key, val });
                     } else {
@@ -907,6 +908,7 @@ impl ProtoBuilder<'_> {
                 }
                 ArrayElement::Value(v) => {
                     if let Some(inner) = as_reference(v.value).filter(|i| !is_this_var(i)) {
+                        self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrPushRef { arr: dst, val });
                     } else {

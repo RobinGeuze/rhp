@@ -93,3 +93,93 @@ Stack trace:
 #0 {main}
 Errors parsing readonly_default_type.inc
 No syntax errors detected in return_ref_call.inc
+
+Fatal error: Cannot use result of built-in function in write context in pipe_builtin_assign.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing pipe_builtin_assign.inc
+
+Fatal error: Cannot use result of built-in function in write context in pipe_builtin_coalesce.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing pipe_builtin_coalesce.inc
+No syntax errors detected in pipe_user_assign.inc
+
+Fatal error: Cannot use result of built-in function in write context in frameless_result.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing frameless_result.inc
+
+Fatal error: Cannot use result of built-in function in write context in clone_result.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing clone_result.inc
+
+Fatal error: Cannot use result of built-in function in write context in callable_result.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing callable_result.inc
+
+Fatal error: Cannot use result of built-in function in write context in foreach_array_map.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing foreach_array_map.inc
+
+Fatal error: Cannot use result of built-in function in write context in foreach_builtin.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing foreach_builtin.inc
+
+Fatal error: Cannot use result of built-in function in write context in foreach_builtin_dim.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing foreach_builtin_dim.inc
+
+Fatal error: Can't use function return value in write context in ref_element_function.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing ref_element_function.inc
+
+Fatal error: Can't use function return value in write context in ref_element_callable.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing ref_element_callable.inc
+
+Fatal error: Can't use method return value in write context in ref_element_method.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing ref_element_method.inc
+
+Fatal error: Can't use method return value in write context in ref_element_nullsafe_method.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing ref_element_nullsafe_method.inc
+
+Fatal error: Can't use nullsafe operator in write context in ref_element_nullsafe.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing ref_element_nullsafe.inc
+No syntax errors detected in ref_element_call_prop.inc
+
+Fatal error: __autoload() is no longer supported, use spl_autoload_register() instead in autoload_function.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing autoload_function.inc
+No syntax errors detected in autoload_namespaced.inc
+
+Fatal error: Cannot take reference of a nullsafe chain in finally_return_nullsafe.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing finally_return_nullsafe.inc
+
+Deprecated: Using "is" as a function name is deprecated since 8.6 in import_named_is.inc on line 2
+
+Fatal error: Cannot redeclare function is() (previously declared as local import) in import_named_is.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing import_named_is.inc
+
+Fatal error: Cannot use result of built-in function in write context in frameless_in_array.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing frameless_in_array.inc

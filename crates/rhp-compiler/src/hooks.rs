@@ -16,7 +16,6 @@ use crate::builder::{ProtoBuilder, ScopeKind};
 use crate::decl::{compile_attributes, decl_meta, span_of};
 use crate::expr::{block_has_yield, expr_has_yield};
 use crate::file::FileCtx;
-use crate::hints::type_hint;
 use crate::util::strip_dollar;
 
 /// What a hooked property declaration says about its hooks.
@@ -263,6 +262,24 @@ fn compile_hook_body(
     debug_assert_eq!(this, 0);
     c.this_bound = true;
 
+    // php compiles the property's type again for each hook, with its notices.
+    let property_type = |line_at: u32| {
+        p.hint.and_then(|h| {
+            cx.diags_at(line_at, || crate::hints::compile_type(cx, h, false))
+                .map(|t| t.hint)
+        })
+    };
+    let return_type = match kind {
+        HookKind::Get => property_type(hook.name.span.start.offset),
+        HookKind::Set => Some(rhp_bytecode::TypeHint {
+            nullable: false,
+            intersection: false,
+            kinds: vec![rhp_bytecode::TypeKind::Void],
+            groups: Vec::new(),
+            group_pos: Vec::new(),
+            explicit_null: false,
+        }),
+    };
     let mut params = Vec::new();
     if kind == HookKind::Set {
         let (var, hint, attrs, line) = match hook
@@ -274,9 +291,12 @@ fn compile_hook_body(
                 use mago_span::HasSpan;
                 (
                     strip_dollar(vp.variable.name).to_vec(),
-                    vp.hint
-                        .as_ref()
-                        .and_then(|h| crate::hints::compile_type(cx, h, false).map(|t| t.hint)),
+                    vp.hint.as_ref().and_then(|h| {
+                        cx.diags_at(crate::hints::type_offset(h), || {
+                            crate::hints::compile_type(cx, h, false)
+                        })
+                        .map(|t| t.hint)
+                    }),
                     compile_attributes(
                         cx,
                         &vp.attribute_lists,
@@ -291,7 +311,7 @@ fn compile_hook_body(
             }
             None => (
                 b"value".to_vec(),
-                p.hint.and_then(|h| type_hint(cx, h)),
+                property_type(p.hint.map_or(p.offset, crate::hints::type_offset)),
                 Vec::new(),
                 cx.line_of(span_of(hook).0),
             ),
@@ -370,17 +390,7 @@ fn compile_hook_body(
     proto.is_static = false;
     proto.is_generator = is_generator;
     proto.flags.insert(ProtoFlags::HOOK);
-    proto.return_type = match kind {
-        HookKind::Get => p.hint.and_then(|h| type_hint(cx, h)),
-        HookKind::Set => Some(rhp_bytecode::TypeHint {
-            nullable: false,
-            intersection: false,
-            kinds: vec![rhp_bytecode::TypeKind::Void],
-            groups: Vec::new(),
-            group_pos: Vec::new(),
-            explicit_null: false,
-        }),
-    };
+    proto.return_type = return_type;
     let (start, end) = span_of(hook);
     proto.meta = decl_meta(
         cx,

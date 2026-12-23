@@ -85,19 +85,6 @@ pub(crate) fn compile_method(
     let _attr_scope = cx.attr_scope(format!("{display}()").into_bytes());
     let (params, nonconst_defaults, types) =
         c.lower_params(&m.parameter_list, &display, false, Some(class_name))?;
-    if c.is_generator {
-        // Raised after the parameters: at the last one's line.
-        if let Some(what) = c.ctor_or_dtor() {
-            use mago_span::HasSpan;
-            let last = m.parameter_list.parameters.iter().last();
-            cx.diag(
-                rhp_values::E_DEPRECATED,
-                last.map_or(m.function.span.start.offset, |p| p.span().start.offset),
-                format!("Making a {what} a Generator is deprecated"),
-            );
-        }
-    }
-    c.check_generator_type(cx.line_of(m.function.span.start.offset))?;
     for ((p, info), ty) in m.parameter_list.parameters.iter().zip(&params).zip(&types) {
         if p.modifiers.is_empty() && p.hooks.is_none() {
             continue;
@@ -176,6 +163,23 @@ pub(crate) fn compile_method(
         });
         promo_stores.push((c.intern_name(var), info.cv, p.ampersand.is_some()));
     }
+    if c.is_generator {
+        // Raised after the parameters: at the line of the last promoted
+        // one, else of the last one.
+        if let Some(what) = c.ctor_or_dtor() {
+            let list = &m.parameter_list.parameters;
+            let last = list
+                .iter()
+                .rfind(|p| !p.modifiers.is_empty() || p.hooks.is_some())
+                .or(list.iter().last());
+            cx.diag(
+                rhp_values::E_DEPRECATED,
+                last.map_or(m.function.span.start.offset, param_offset),
+                format!("Making a {what} a Generator is deprecated"),
+            );
+        }
+    }
+    c.check_generator_type(cx.line_of(m.function.span.start.offset))?;
     let num_params = params.len() as u16;
 
     let empty: &[Statement] = &[];
@@ -262,10 +266,11 @@ pub(crate) fn compile_function(
     func: &crate::parse::cst::Function,
 ) -> Result<FunctionProto, Thrown> {
     crate::checks::check_function_params(cx, &func.parameter_list);
-    // zend_begin_func_decl
+    // zend_begin_func_decl, unless the name was refused (symbols.rs)
     if [&b"readonly"[..], b"let", b"is"]
         .iter()
         .any(|n| func.name.value.eq_ignore_ascii_case(n))
+        && !cx.fails_at(func.function.span.start.offset)
     {
         cx.diag(
             rhp_values::E_DEPRECATED,
@@ -675,6 +680,15 @@ type LoweredParams<'a> = (
     Vec<Option<PhpType>>,
 );
 
+/// Where php's ZEND_AST_PARAM starts: at the type, else the variable, not
+/// at the attributes or modifiers.
+fn param_offset(p: &crate::parse::cst::FunctionLikeParameter) -> u32 {
+    match &p.hint {
+        Some(h) => crate::hints::type_offset(h),
+        None => p.variable.span.start.offset,
+    }
+}
+
 impl ProtoBuilder<'_> {
     /// zend_compile_params: the parameters' CVs, types and defaults, with
     /// php's compile-time checks. `display` names the function in messages;
@@ -686,7 +700,6 @@ impl ProtoBuilder<'_> {
         closure: bool,
         class_name: Option<&PhpStr>,
     ) -> Result<LoweredParams<'a>, Thrown> {
-        use mago_span::HasSpan;
         let cx = self.cx;
         let mut params = Vec::new();
         let mut nonconst = Vec::new();
@@ -698,7 +711,8 @@ impl ProtoBuilder<'_> {
             .rposition(|p| p.default_value.is_none() && p.ellipsis.is_none());
         for (idx, p) in list.parameters.iter().enumerate() {
             let var = strip_dollar(p.variable.name);
-            let pline = cx.line_of(p.span().start.offset);
+            let at = param_offset(p);
+            let pline = cx.line_of(at);
             if var == b"this" {
                 return Err(compile_error("Cannot use $this as parameter", pline));
             }
@@ -722,8 +736,7 @@ impl ProtoBuilder<'_> {
             }
             let cv = self.cv(var); // params get CVs in order
             let name = self.intern_name(var);
-            let at = p.span().start.offset;
-            let line = cx.line_of(at);
+            let line = pline;
             let promoted = !p.modifiers.is_empty() || p.hooks.is_some();
             let mut folded = p
                 .default_value
@@ -770,6 +783,10 @@ impl ProtoBuilder<'_> {
                     }
                     type_hint = Some(t.hint);
                     php_type = Some(t.ty);
+                    if promoted {
+                        // php compiles the type again, for the property.
+                        cx.diags_at(at, || compile_type(cx, h, false));
+                    }
                 }
             }
             // An optional parameter before a required one is required: it

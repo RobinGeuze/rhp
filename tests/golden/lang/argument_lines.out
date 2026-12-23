@@ -1,0 +1,17 @@
+TypeError @16
+TypeError @18
+ArgumentCountError @16
+TypeError @25
+TypeError @28
+__toString @39
+__toString @44
+Array to string conversion @44
+Undefined variable $u1 @48
+ 1
+__toString @51
+s
+m(a) @52
+m(b) @52
+m(1) @57
+m(1) @66
+m(2) @66

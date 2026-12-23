@@ -391,6 +391,13 @@ fn declarations(cx: &FileCtx, node: Node, st: &mut State, top: bool) -> Option<(
         }
     }
     if kind == FUNCTION {
+        if lc == b"__autoload" {
+            cx.fatal(
+                at,
+                "__autoload() is no longer supported, use spl_autoload_register() instead".into(),
+            );
+            return None;
+        }
         if short.eq_ignore_ascii_case(b"assert") {
             cx.fatal(
                 at,

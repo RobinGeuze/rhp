@@ -116,27 +116,60 @@ impl ProtoBuilder<'_> {
     /// context (zend_try_compile_special_func with BP_VAR_W): no container
     /// to write to. Each builtin has its own shape; any other call returns
     /// a VAR that php separates.
+    /// So are `clone`, `f(...)` and a pipe into such a function.
     pub(crate) fn is_builtin_call(&self, e: &Expression) -> bool {
-        use crate::parse::cst::{Argument, Call, Identifier, Literal};
-        let Expression::Call(Call::Function(fc)) = e else {
-            return false;
-        };
-        let name: &[u8] = match fc.function {
+        use crate::parse::cst::{Argument, Call, PartialApplication as Pa};
+        match e {
+            Expression::Clone(_) | Expression::PartialApplication(_) => true,
+            Expression::Call(Call::Function(fc)) => {
+                let mut args = Vec::new();
+                for a in fc.argument_list.arguments.iter() {
+                    match a {
+                        Argument::Positional(p) if p.ellipsis.is_none() => args.push(p.value),
+                        _ => return false,
+                    }
+                }
+                self.is_builtin_shape(fc.function, &args)
+            }
+            Expression::Pipe(p) => match crate::util::unparen(p.callable) {
+                callable @ Expression::PartialApplication(Pa::Function(f))
+                    if crate::calls::pa_is_fcc(callable)
+                        && !crate::calls::names_assert(f.function) =>
+                {
+                    // The operand is a value already computed.
+                    let kw = crate::parse::cst::Keyword {
+                        span: mago_span::HasSpan::span(p.input),
+                        value: b"static",
+                    };
+                    self.is_builtin_shape(f.function, &[&Expression::Static(&kw)])
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// [`Self::is_builtin_call`] for `function` called with `args`.
+    fn is_builtin_shape(&self, function: &Expression, args: &[&Expression]) -> bool {
+        use crate::parse::cst::{Call, Identifier, Literal};
+        let name: &[u8] = match function {
             Expression::Identifier(Identifier::FullyQualified(f)) => &f.value[1..],
             Expression::Identifier(Identifier::Local(l)) if self.cx.cur_ns().is_empty() => l.value,
             _ => return false,
         };
-        let mut args = Vec::new();
-        for a in fc.argument_list.arguments.iter() {
-            match a {
-                Argument::Positional(p) if p.ellipsis.is_none() => args.push(p.value),
-                _ => return false,
-            }
+        let name = name.to_ascii_lowercase();
+        // Removed by disable_functions: undefined, or the script's own.
+        if crate::calls::builtin_sig(self.cx, &name).is_none() {
+            return false;
         }
         let n = args.len();
         let in_function = self.scope_kind != crate::builder::ScopeKind::Main;
         let lit = |e: &Expression| matches!(e, Expression::Literal(_));
-        match name.to_ascii_lowercase().as_slice() {
+        // zend_compile_frameless_icall
+        if crate::calls::frameless_icall(&name, n) {
+            return true;
+        }
+        match name.as_slice() {
             b"strlen" | b"is_null" | b"is_bool" | b"is_int" | b"is_float" | b"is_string"
             | b"is_array" | b"is_object" | b"is_resource" | b"is_scalar" | b"boolval"
             | b"intval" | b"floatval" | b"strval" | b"count" | b"sizeof" | b"gettype" => n == 1,
@@ -236,9 +269,15 @@ pub(crate) fn is_variable(e: &Expression) -> bool {
     )
 }
 
-/// zend_is_call.
+/// zend_is_call: `clone $x` and `f(...)` are ZEND_AST_CALLs too.
 pub(crate) fn is_call(e: &Expression) -> bool {
-    matches!(e, Expression::Call(_) | Expression::Pipe(_))
+    matches!(
+        e,
+        Expression::Call(_)
+            | Expression::Pipe(_)
+            | Expression::Clone(_)
+            | Expression::PartialApplication(_)
+    )
 }
 
 /// zend_ast_is_short_circuited: a nullsafe operator in the chain.
@@ -754,6 +793,34 @@ impl ProtoBuilder<'_> {
         Ok(())
     }
 
+    /// zend_separate_if_call_and_write for a call that is no VAR.
+    pub(crate) fn check_no_builtin_result(&self, e: &Expression) -> Result<(), Thrown> {
+        if self.is_builtin_call(e) {
+            return Err(compile_error(
+                "Cannot use result of built-in function in write context",
+                self.cur_line,
+            ));
+        }
+        Ok(())
+    }
+
+    /// zend_ensure_writable_variable, for `&$v` as an array element.
+    pub(crate) fn check_ref_element(&self, e: &Expression) -> Result<(), Thrown> {
+        use crate::parse::cst::{Call, PartialApplication as Pa};
+        let msg = match crate::util::unparen(e) {
+            Expression::Call(Call::Function(_))
+            | Expression::PartialApplication(Pa::Function(_))
+            | Expression::Clone(_)
+            | Expression::Pipe(_) => "Can't use function return value in write context",
+            Expression::Call(_) | Expression::PartialApplication(_) => {
+                "Can't use method return value in write context"
+            }
+            e if is_short_circuited(e) => "Can't use nullsafe operator in write context",
+            _ => return Ok(()),
+        };
+        Err(compile_error(msg, self.cur_line))
+    }
+
     pub(crate) fn compile_ref_source(&mut self, src: &Expression) -> Result<Reg, Thrown> {
         if is_globals_var(src) {
             return Err(compile_error(
@@ -765,11 +832,8 @@ impl ProtoBuilder<'_> {
         self.check_no_short_circuit(src)?;
         if is_variable(src) {
             self.check_write_chain(src, false, self.cur_line)?;
-        } else if self.is_builtin_call(src) {
-            return Err(compile_error(
-                "Cannot use result of built-in function in write context",
-                self.cur_line,
-            ));
+        } else {
+            self.check_no_builtin_result(src)?;
         }
         match src {
             Expression::Variable(Variable::Direct(v)) => {

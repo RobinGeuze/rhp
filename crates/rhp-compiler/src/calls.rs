@@ -206,24 +206,34 @@ impl ProtoBuilder<'_> {
             return Ok(dst);
         }
 
-        if fallback.is_none() && name_bytes.eq_ignore_ascii_case(b"sprintf") {
+        // A function disable_functions removed is no longer php's own.
+        let own = |lc: &[u8]| {
+            fallback.is_none()
+                && name_bytes.eq_ignore_ascii_case(lc)
+                && builtin_sig(self.cx, lc).is_some()
+        };
+        let (is_sprintf, is_printf, is_array_map) =
+            (own(b"sprintf"), own(b"printf"), own(b"array_map"));
+        if is_sprintf {
             if let Some(r) =
                 self.sprintf_rope(&fc.argument_list.arguments.iter().collect::<Vec<_>>())?
             {
                 return Ok(r);
             }
         }
-        if fallback.is_none() && name_bytes.eq_ignore_ascii_case(b"printf") {
+        if is_printf {
             let args = fc.argument_list.arguments.iter().collect::<Vec<_>>();
             if let Some(r) = self.compile_printf(&args, result_unused)? {
                 return Ok(r);
             }
         }
-        if fallback.is_none() && name_bytes.eq_ignore_ascii_case(b"array_map") {
+        if is_array_map {
             if let [Argument::Positional(f), Argument::Positional(a)] =
                 fc.argument_list.arguments.nodes
             {
-                if array_map_is_loop(self.cx, f.value, a.value) {
+                if array_map_is_loop(self.cx, f.value, a.value)
+                    && self.have_builtins(&ARRAY_MAP_CHECK)
+                {
                     return self.compile_array_map(f.value, a.value);
                 }
             }
@@ -543,6 +553,13 @@ impl ProtoBuilder<'_> {
         Ok(dst)
     }
 
+    /// Whether all these builtins can be called: disable_functions may have
+    /// removed one [`Self::emit_builtin`] needs where php has an opcode. The
+    /// rewrite is left out then, and the function itself called.
+    fn have_builtins(&self, names: &[&[u8]]) -> bool {
+        names.iter().all(|n| builtin_sig(self.cx, n).is_some())
+    }
+
     /// Call a builtin php's compiler knows, by its global name.
     fn emit_builtin(&mut self, name: &[u8], args: &[Reg]) -> Reg {
         let argc = args.len() as u16;
@@ -588,6 +605,9 @@ impl ProtoBuilder<'_> {
                     return Ok(Some(self.load_const(Value::Int(n))));
                 }
             }
+        }
+        if !result_unused && !self.have_builtins(&[b"strlen"]) {
+            return Ok(None);
         }
         let Some(src) = self.sprintf_rope(args)? else {
             return Ok(None);
@@ -650,8 +670,13 @@ impl ProtoBuilder<'_> {
         };
         let mut bound = Vec::new();
         // The line of the calls: a function name's own, else the last one
-        // compiled before the loop.
-        let mut line = self.cx.line_of(crate::stmt::last_compiled(self.cx, array));
+        // compiled before the loop. An array php folds has the line it was
+        // folded at, that of the array_map() call.
+        let mut line = if crate::fold::fold_const(self.cx, array).is_ok() {
+            call_line
+        } else {
+            self.cx.line_of(crate::stmt::last_compiled(self.cx, array))
+        };
         let call = match pa {
             Pa::Function(f) => {
                 let function = if is_literal_name(f.function) {
@@ -921,8 +946,12 @@ impl ProtoBuilder<'_> {
             values.push(p.value);
         }
         let mut regs = Vec::new();
-        for v in values {
+        for &v in &values {
             regs.push(self.compile_expr(v)?);
+        }
+        // The conversions report at the line php compiled last.
+        if let Some(&v) = values.last() {
+            self.cur_line = self.cx.line_of(crate::stmt::last_compiled(self.cx, v));
         }
         let mut regs = regs.into_iter();
         let mut acc: Option<Reg> = None;
@@ -2355,7 +2384,10 @@ pub(crate) fn produces_var(e: &Expression) -> bool {
 
 /// The stub signature of a builtin rhp implements: a native one, or a
 /// function of the prelude.
-fn builtin_sig(cx: &FileCtx, name_lc: &[u8]) -> Option<&'static rhp_bytecode::signatures::Func> {
+pub(crate) fn builtin_sig(
+    cx: &FileCtx,
+    name_lc: &[u8],
+) -> Option<&'static rhp_bytecode::signatures::Func> {
     let f = rhp_bytecode::signatures::function(name_lc)?;
     let name = std::str::from_utf8(name_lc).ok()?;
     if (cx.builtins.native_function)(name) {
@@ -2809,10 +2841,18 @@ fn is_clone_name(id: &Identifier) -> bool {
 }
 
 /// zend_is_pipe_optimizable_callable_name: `assert` takes another operand.
-fn names_assert(function: &Expression) -> bool {
+pub(crate) fn names_assert(function: &Expression) -> bool {
     matches!(function, Expression::Identifier(id)
         if id.value().strip_prefix(b"\\").unwrap_or(id.value()).eq_ignore_ascii_case(b"assert"))
 }
+
+/// The builtins [`ProtoBuilder::emit_array_map_check`] calls.
+const ARRAY_MAP_CHECK: [&[u8]; 4] = [
+    b"is_array",
+    b"is_bool",
+    b"get_debug_type",
+    b"str_starts_with",
+];
 
 /// A function named by the source itself: nothing to evaluate.
 fn is_literal_name(function: &Expression) -> bool {
@@ -2844,6 +2884,6 @@ pub(crate) fn array_map_is_loop(cx: &FileCtx, callback: &Expression, array: &Exp
 }
 
 /// `f(...)`: a partial application with only the variadic placeholder.
-fn pa_is_fcc(e: &Expression) -> bool {
+pub(crate) fn pa_is_fcc(e: &Expression) -> bool {
     matches!(e, Expression::PartialApplication(pa) if pa.is_first_class_callable())
 }

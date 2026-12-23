@@ -316,7 +316,6 @@ impl ProtoBuilder<'_> {
             Statement::Unset(u) => self.compile_unset(u)?,
             Statement::Return(r) => {
                 let line = self.cur_line;
-                self.return_deprecations(r.value);
                 if self.finally_rets.is_empty() {
                     match r.value {
                         // By-ref function: `return $lval` yields a reference.
@@ -325,11 +324,13 @@ impl ProtoBuilder<'_> {
                         }
                         Some(e) => {
                             let src = self.compile_expr(e)?;
+                            self.return_deprecations(r.value);
                             self.check_return(r.value, line)?;
                             self.emit_loop_frees();
                             self.emit(Instr::Ret { src });
                         }
                         None => {
+                            self.return_deprecations(None);
                             self.check_return(None, line)?;
                             self.emit_loop_frees();
                             self.emit(Instr::RetNull)
@@ -339,6 +340,7 @@ impl ProtoBuilder<'_> {
                     // Route the return through the innermost enclosing finally.
                     if self.returns_ref && !self.is_generator {
                         let (src, kind) = self.return_ref_operand(r.value)?;
+                        self.return_deprecations(r.value);
                         self.check_return(r.value, line)?;
                         self.emit_loop_frees();
                         self.emit(Instr::SetPendingRetRef { src, kind });
@@ -351,6 +353,7 @@ impl ProtoBuilder<'_> {
                                 t
                             }
                         };
+                        self.return_deprecations(r.value);
                         self.check_return(r.value, line)?;
                         self.emit_loop_frees();
                         self.emit(Instr::SetPendingRet { src });
@@ -437,6 +440,7 @@ impl ProtoBuilder<'_> {
     /// (ZEND_RETURNS_FUNCTION / ZEND_RETURNS_VALUE, checked when it runs).
     fn compile_return_ref(&mut self, value: Option<&Expression>, line: u32) -> Result<(), Thrown> {
         let (src, kind) = self.return_ref_operand(value)?;
+        self.return_deprecations(value);
         self.check_return(value, line)?;
         self.emit_loop_frees();
         self.emit(Instr::RetRef { src, kind });
@@ -745,54 +749,195 @@ impl ProtoBuilder<'_> {
     }
 }
 
+/// Where php's AST node for `e` starts, its line: a node takes the smallest
+/// line of its children, so not that of a keyword, a prefix operator or `(`.
+fn ast_offset(e: &Expression) -> u32 {
+    use crate::parse::cst::{Access, Call};
+    use mago_span::HasSpan;
+    match e {
+        Expression::Parenthesized(p) => ast_offset(p.expression),
+        Expression::UnaryPrefix(u) => ast_offset(u.operand),
+        Expression::UnaryPostfix(u) => ast_offset(u.operand),
+        Expression::Binary(b) => ast_offset(b.lhs),
+        Expression::Conditional(c) => ast_offset(c.condition),
+        Expression::Assignment(a) => ast_offset(a.lhs),
+        Expression::ArrayAccess(a) => ast_offset(a.array),
+        Expression::Access(Access::Property(p)) => ast_offset(p.object),
+        Expression::Access(Access::NullSafeProperty(p)) => ast_offset(p.object),
+        Expression::Access(Access::ClassConstant(c)) => ast_offset(c.class),
+        Expression::Access(Access::StaticProperty(p)) => ast_offset(p.class),
+        Expression::Call(Call::Function(c)) => ast_offset(c.function),
+        Expression::Call(Call::Method(c)) => ast_offset(c.object),
+        Expression::Call(Call::NullSafeMethod(c)) => ast_offset(c.object),
+        Expression::Call(Call::StaticMethod(c)) => ast_offset(c.class),
+        Expression::Instantiation(i) => ast_offset(i.class),
+        e => e.span().start.offset,
+    }
+}
+
 /// Offset of the expression zend_compile_expr enters last while it compiles
 /// `e`: CG(zend_lineno) afterwards.
 pub(crate) fn last_compiled(cx: &crate::file::FileCtx, e: &Expression) -> u32 {
-    use crate::parse::cst::{Access, Argument, ArrayElement, Call};
+    use crate::parse::cst::{
+        Access, Argument, ArgumentList, AssignmentOperator, BinaryOperator, Call,
+        ClassLikeConstantSelector, Construct, MatchArm, StringPart, Yield,
+    };
     use mago_span::HasSpan;
-    let at = e.span().start.offset;
-    let args = |list: &crate::parse::cst::ArgumentList, name: u32| {
-        list.arguments.iter().last().map_or(name, |a| match a {
-            Argument::Positional(p) => last_compiled(cx, p.value),
-            Argument::Named(n) => last_compiled(cx, n.value),
-        })
+    let last = |e: &Expression| last_compiled(cx, e);
+    // The callee is known where php has compiled or built in the function;
+    // a variable sent to any other keeps the argument list's line.
+    let args = |list: &ArgumentList, name: u32, known: bool| {
+        let value = match list.arguments.iter().last() {
+            None => return name,
+            Some(Argument::Positional(p)) if p.ellipsis.is_some() => return last(p.value),
+            Some(Argument::Positional(p)) => p.value,
+            Some(Argument::Named(n)) => n.value,
+        };
+        match (value, list.arguments.iter().next()) {
+            (Expression::Variable(_), Some(first)) if !known => match first {
+                Argument::Positional(p) => ast_offset(p.value),
+                Argument::Named(n) => n.span().start.offset,
+            },
+            _ => last(value),
+        }
     };
     match e {
-        Expression::Parenthesized(p) => last_compiled(cx, p.expression),
+        Expression::Parenthesized(p) => last(p.expression),
         Expression::Closure(c) => c.span().end.offset - 1,
-        Expression::ArrowFunction(f) => last_compiled(cx, f.expression),
-        _ if fold_const(cx, e).is_ok() => at,
-        Expression::Array(_) | Expression::LegacyArray(_) => {
-            let last = match e {
-                Expression::Array(a) => a.elements.iter().last(),
-                Expression::LegacyArray(a) => a.elements.iter().last(),
-                _ => None,
-            };
-            match last {
-                Some(ArrayElement::KeyValue(kv)) => last_compiled(cx, kv.value),
-                Some(ArrayElement::Value(v)) => last_compiled(cx, v.value),
-                Some(ArrayElement::Variadic(v)) => last_compiled(cx, v.value),
-                _ => at,
+        Expression::ArrowFunction(f) => last(f.expression),
+        _ if fold_const(cx, e).is_ok() => ast_offset(e),
+        Expression::Array(a) => last_element(cx, a.elements.iter().last(), ast_offset(e)),
+        Expression::LegacyArray(a) => last_element(cx, a.elements.iter().last(), ast_offset(e)),
+        // The class name after `instanceof` is no expression.
+        Expression::Binary(b)
+            if matches!(b.operator, BinaryOperator::Instanceof(_))
+                && matches!(
+                    b.rhs,
+                    Expression::Identifier(_)
+                        | Expression::Self_(_)
+                        | Expression::Static(_)
+                        | Expression::Parent(_)
+                ) =>
+        {
+            last(b.lhs)
+        }
+        Expression::Binary(b) => last(b.rhs),
+        Expression::UnaryPrefix(u) => last(u.operand),
+        Expression::UnaryPostfix(u) => last(u.operand),
+        Expression::Conditional(c) => last(c.r#else),
+        Expression::Assignment(a) => match (&a.operator, a.lhs) {
+            (AssignmentOperator::Assign(_), _) if crate::assign::as_reference(a.rhs).is_some() => {
+                last(a.rhs)
             }
-        }
-        Expression::Binary(b) => last_compiled(cx, b.rhs),
-        Expression::UnaryPrefix(u) => last_compiled(cx, u.operand),
-        Expression::Conditional(c) => last_compiled(cx, c.r#else),
-        Expression::Assignment(a) if !matches!(a.lhs, Expression::Variable(_)) => {
-            last_compiled(cx, a.rhs)
-        }
-        Expression::ArrayAccess(a) => last_compiled(cx, a.index),
+            (AssignmentOperator::Assign(_), Expression::Variable(_)) => ast_offset(a.lhs),
+            (AssignmentOperator::Assign(_), Expression::Array(l)) => {
+                last_element(cx, l.elements.iter().last(), ast_offset(a.lhs))
+            }
+            (AssignmentOperator::Assign(_), Expression::List(l)) => {
+                last_element(cx, l.elements.iter().last(), ast_offset(a.lhs))
+            }
+            // The target is fetched again, for writing.
+            (AssignmentOperator::Coalesce(_), lhs) => last(lhs),
+            _ => last(a.rhs),
+        },
+        Expression::ArrayAccess(a) => last(a.index),
         Expression::Access(Access::Property(p)) => p.property.span().start.offset,
         Expression::Access(Access::NullSafeProperty(p)) => p.property.span().start.offset,
-        Expression::Call(Call::Function(c)) => args(&c.argument_list, at),
-        Expression::Call(Call::Method(c)) => args(&c.argument_list, c.method.span().start.offset),
+        Expression::Access(Access::StaticProperty(p)) => p.property.span().start.offset,
+        Expression::Access(Access::ClassConstant(c)) => match &c.constant {
+            ClassLikeConstantSelector::Identifier(l) if l.value.eq_ignore_ascii_case(b"class") => {
+                last(c.class)
+            }
+            ClassLikeConstantSelector::Expression(s) => last(s.expression),
+            sel => sel.span().start.offset,
+        },
+        Expression::Call(Call::Function(c)) => {
+            let known = match c.function {
+                Expression::Identifier(id) => {
+                    let name = crate::names::identifier_name(id);
+                    let name = name.strip_prefix(b"\\").unwrap_or(name);
+                    (cx.cur_ns().is_empty()
+                        || matches!(id, crate::parse::cst::Identifier::FullyQualified(_)))
+                        && crate::calls::builtin_sig(cx, &name.to_ascii_lowercase()).is_some()
+                }
+                _ => false,
+            };
+            args(&c.argument_list, last(c.function), known)
+        }
+        Expression::Call(Call::Method(c)) => {
+            args(&c.argument_list, c.method.span().start.offset, false)
+        }
         Expression::Call(Call::NullSafeMethod(c)) => {
-            args(&c.argument_list, c.method.span().start.offset)
+            args(&c.argument_list, c.method.span().start.offset, false)
         }
         Expression::Call(Call::StaticMethod(c)) => {
-            args(&c.argument_list, c.method.span().start.offset)
+            args(&c.argument_list, c.method.span().start.offset, false)
         }
-        Expression::Instantiation(i) => i.argument_list.as_ref().map_or(at, |l| args(l, at)),
+        Expression::Instantiation(i) => {
+            let at = ast_offset(e);
+            i.argument_list
+                .as_ref()
+                .map_or(at, |list| args(list, at, false))
+        }
+        Expression::Pipe(p) => last(p.input),
+        Expression::Clone(c) => last(c.object),
+        Expression::Throw(t) => last(t.exception),
+        Expression::CompositeString(s) => {
+            // A heredoc's text is one token in php, one part per line here.
+            let mut at = ast_offset(e);
+            let mut in_text = false;
+            for part in s.parts().iter() {
+                match part {
+                    StringPart::Literal(l) if !in_text => at = l.span.start.offset,
+                    StringPart::Literal(_) => {}
+                    StringPart::Expression(e) => at = last(e),
+                    StringPart::BracedExpression(b) => at = last(b.expression),
+                }
+                in_text = matches!(part, StringPart::Literal(_));
+            }
+            at
+        }
+        Expression::Match(m) => match m.arms.iter().last() {
+            Some(MatchArm::Expression(a)) => last(a.expression),
+            Some(MatchArm::Default(a)) => last(a.expression),
+            None => last(m.expression),
+        },
+        Expression::Yield(Yield::Value(y)) => y.value.map_or(ast_offset(e), last),
+        Expression::Yield(Yield::Pair(y)) => last(y.value),
+        Expression::Yield(Yield::From(y)) => last(y.iterator),
+        Expression::Construct(c) => match c {
+            Construct::Isset(i) => i.values.iter().last().map_or(ast_offset(e), |v| last(v)),
+            Construct::Empty(i) => last(i.value),
+            Construct::Eval(i) => last(i.value),
+            Construct::Include(i) => last(i.value),
+            Construct::IncludeOnce(i) => last(i.value),
+            Construct::Require(i) => last(i.value),
+            Construct::RequireOnce(i) => last(i.value),
+            Construct::Print(i) => last(i.value),
+            Construct::Exit(x) => x
+                .arguments
+                .as_ref()
+                .map_or(ast_offset(e), |list| args(list, ast_offset(e), true)),
+            Construct::Die(x) => x
+                .arguments
+                .as_ref()
+                .map_or(ast_offset(e), |list| args(list, ast_offset(e), true)),
+        },
+        _ => ast_offset(e),
+    }
+}
+
+/// [`last_compiled`] of an array's last element, `at` when it has none.
+fn last_element(
+    cx: &crate::file::FileCtx,
+    element: Option<&crate::parse::cst::ArrayElement>,
+    at: u32,
+) -> u32 {
+    use crate::parse::cst::ArrayElement;
+    match element {
+        Some(ArrayElement::KeyValue(kv)) => last_compiled(cx, kv.value),
+        Some(ArrayElement::Value(v)) => last_compiled(cx, v.value),
+        Some(ArrayElement::Variadic(v)) => last_compiled(cx, v.value),
         _ => at,
     }
 }

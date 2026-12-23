@@ -291,6 +291,14 @@ impl<'s> FileCtx<'s> {
         }
     }
 
+    /// Whether the compile error recorded so far is the one at `offset`.
+    pub(crate) fn fails_at(&self, offset: u32) -> bool {
+        self.fatal
+            .borrow()
+            .as_ref()
+            .is_some_and(|(o, _, _)| *o == offset)
+    }
+
     /// Record a diagnostic php raises while compiling, at the line of `offset`.
     pub(crate) fn diag(&self, level: i64, offset: u32, message: String) {
         let line = self.line_of(offset);

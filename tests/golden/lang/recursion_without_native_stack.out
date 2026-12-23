@@ -10,4 +10,4 @@ string(4) "deep"
 string(4) "deep"
 fiber destroyed
 in 0
-Maximum call stack size of 8339456 bytes (zend.max_allowed_stack_size - zend.reserved_stack_size) reached. Infinite recursion?
+Maximum call stack size of N bytes (zend.max_allowed_stack_size - zend.reserved_stack_size) reached. Infinite recursion?

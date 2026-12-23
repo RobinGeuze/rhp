@@ -839,7 +839,8 @@ impl Parser<'_, '_> {
     /// A value read with `n` more symbols below it.
     fn nested_value(&mut self, n: usize, depth: i64) -> Result<Value, i64> {
         self.below += n;
-        let v = self.parse_value(depth);
+        // php's parser keeps its stack on the heap.
+        let v = rhp_values::stack::deep(|| self.parse_value(depth));
         self.below -= n;
         v
     }

@@ -18,4 +18,4 @@ $fb = new Fiber('run'); var_dump($fb->start($f)); unset($fb); gc_collect_cycles(
 $fb = new Fiber('run'); $fb->start($f); try { $fb->throw(new Exception('in')); } catch (Exception $e) { echo $e->getMessage(), ' ', count($e->getTrace()), "\n"; }
 unlink($f);
 function r($n) { return $n ? array_map('r', [$n - 1]) : 1; }
-try { r(1000000); } catch (Error $e) { echo $e->getMessage(), "\n"; }
+try { r(1000000); } catch (Error $e) { echo preg_replace('/\d+/', 'N', $e->getMessage()), "\n"; } // the size is the thread's

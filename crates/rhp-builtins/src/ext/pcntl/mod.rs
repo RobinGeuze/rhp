@@ -833,12 +833,15 @@ fn fn_exec(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             .collect()
     };
     let argv_ptrs = ptrs(&argv);
-    unsafe {
-        match &envp {
-            Some(env) => libc::execve(cpath.as_ptr(), argv_ptrs.as_ptr(), ptrs(env).as_ptr()),
-            None => libc::execv(cpath.as_ptr(), argv_ptrs.as_ptr()),
-        }
-    };
+    // execv's `environ`, which php's putenv() edits.
+    let envp = envp.unwrap_or_else(|| {
+        crate::ext::standard::proc_open::current_environ()
+            .into_iter()
+            .filter_map(|e| CString::new(e).ok())
+            .collect()
+    });
+    // SAFETY: both lists are null-terminated and outlive the call.
+    unsafe { libc::execve(cpath.as_ptr(), argv_ptrs.as_ptr(), ptrs(&envp).as_ptr()) };
     let e = crate::main::streams::errno();
     set_last_error(host, e);
     let msg = format!(

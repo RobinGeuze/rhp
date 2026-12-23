@@ -50,3 +50,8 @@ var_dump(pcntl_waitid(P_PID, $pid, $info, WEXITED | WNOWAIT));
 var_dump($info['signo'] === SIGCHLD, $info['status'], $info['pid'] === $pid, array_values(array_diff(array_keys($info), ['utime', 'stime'])) === ['signo', 'errno', 'code', 'status', 'pid', 'uid']);
 var_dump(pcntl_waitid(P_ALL, null, $info));
 var_dump(pcntl_waitid());
+// The new program inherits the environment putenv() changed.
+putenv('RHP_PX=1');
+putenv('RHP_PY=2');
+putenv('RHP_PY');
+echo child(fn() => pcntl_exec('/bin/sh', ['-c', 'test "$RHP_PX" = 1 && test -z "${RHP_PY+x}" && exit 6'])), "\n";

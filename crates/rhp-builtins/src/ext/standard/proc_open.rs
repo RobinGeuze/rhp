@@ -58,7 +58,7 @@ fn cstr(b: &[u8]) -> CString {
 /// The current process environment as `KEY=VALUE` entries (php passes
 /// `environ` when no `$env_vars` array is given) with the request's
 /// `putenv` changes applied (php's putenv edits `environ` itself).
-fn current_environ() -> Vec<Vec<u8>> {
+pub(crate) fn current_environ() -> Vec<Vec<u8>> {
     use std::os::unix::ffi::OsStrExt;
     let mut env: Vec<(Vec<u8>, Vec<u8>)> = std::env::vars_os()
         .map(|(k, v)| (k.as_bytes().to_vec(), v.as_bytes().to_vec()))

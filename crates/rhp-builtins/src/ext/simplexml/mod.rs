@@ -192,15 +192,18 @@ fn below_accessor(host: &dyn Host) -> String {
     if it.next().is_none() {
         return "main".into();
     }
-    it.next()
-        .map_or_else(|| "main".into(), |(f, c, ..)| function_name(f, c.as_deref()))
+    it.next().map_or_else(
+        || "main".into(),
+        |(f, c, ..)| function_name(f, c.as_deref()),
+    )
 }
 
 /// The user function a dimension handler runs in (no accessor frame).
 fn running_function(host: &dyn Host) -> String {
-    host.call_stack()
-        .first()
-        .map_or_else(|| "main".into(), |(f, c, ..)| function_name(f, c.as_deref()))
+    host.call_stack().first().map_or_else(
+        || "main".into(),
+        |(f, c, ..)| function_name(f, c.as_deref()),
+    )
 }
 
 fn function_name(function: &[u8], class: Option<&[u8]>) -> String {
@@ -2682,15 +2685,19 @@ fn sxe_dimension_read(
         let member = offset.map(|v| member_of(cx, &deref(v))).transpose()?;
         prop_dim_read(cx, sxe, member, true, fetch).map(Some)
     });
-    if r.is_err() && fetch == Fetch::W {
+    if let (Err(t), Fetch::W) = (&r, fetch) {
         // php's handler returns null with its exception, and the engine
         // goes on to say that writing below it is lost.
+        host.set_pending_throw(t.clone());
         let class = host.object_class_name(&Value::Object(h.clone()));
         let msg = format!(
             "Indirect modification of overloaded element of {} has no effect",
             String::from_utf8_lossy(&class.unwrap_or_default())
         );
         host.emit_diagnostic(crate::E_NOTICE, msg.as_bytes())?;
+        if let Some(t) = host.take_pending_throw() {
+            return Err(t);
+        }
     }
     r
 }

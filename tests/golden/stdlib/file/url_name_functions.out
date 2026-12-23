@@ -102,7 +102,7 @@ bool(false)
 chgrp 
 Warning: chgrp(): Cannot call chgrp() for a non-standard stream in url_name_functions.php on line 12
 bool(false)
-== http://h/x
+== http://127.0.0.1:1/x
 unlink 
 Warning: unlink(): http does not allow unlinking in url_name_functions.php on line 10
 bool(false)
@@ -127,9 +127,7 @@ bool(false)
 Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
 bool(false)
 touch 
-Warning: touch(): php_network_getaddresses: getaddrinfo for h failed: nodename nor servname provided, or not known in url_name_functions.php on line 12
-
-Warning: touch(): Failed to open stream: php_network_getaddresses: getaddrinfo for h failed: nodename nor servname provided, or not known in url_name_functions.php on line 12
+Warning: touch(): Failed to open stream: Connection refused in url_name_functions.php on line 12
 bool(false)
 chmod 
 Warning: chmod(): Cannot call chmod() for a non-standard stream in url_name_functions.php on line 12

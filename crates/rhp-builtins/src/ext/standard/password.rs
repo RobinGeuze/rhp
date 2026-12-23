@@ -216,7 +216,7 @@ fn get_salt(
         )?;
     }
     let mut raw = vec![0u8; length * 3 / 4 + 1];
-    getrandom::getrandom(&mut raw).map_err(|_| value_error("Unable to generate salt"))?;
+    getrandom::fill(&mut raw).map_err(|_| value_error("Unable to generate salt"))?;
     let enc = base64(&raw);
     let salt = &enc[..length];
     if salt.contains(&b'=') {

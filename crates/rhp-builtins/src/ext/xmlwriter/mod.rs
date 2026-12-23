@@ -369,6 +369,19 @@ fn run(
     match method {
         "openUri" => return open_uri(host, call, Some(this), a),
         "openMemory" => return open_memory(host, call, Some(this)),
+        // `p!`: a path, no NUL bytes; argument parsing comes before the
+        // object's check.
+        "startDocument" if os(a, 1).is_some_and(|e| e.contains(&0)) => {
+            return Err(Thrown::error(
+                "ValueError",
+                format!(
+                    "{}(): Argument #{}{} must not contain any null bytes",
+                    call.fname,
+                    call.params.len() - 1,
+                    call.param(call.params.len() - 1)
+                ),
+            ));
+        }
         _ => {}
     }
     // XMLWRITER_FROM_OBJECT
@@ -512,20 +525,7 @@ fn run(
             ok(c!(sys::xmlTextWriterWriteComment(p, cp(&v))))
         }
         "startDocument" => {
-            let (version, enc, alone) = (cos(0), os(a, 1), cos(2));
-            // `p!`: a path, no NUL bytes.
-            if enc.as_ref().is_some_and(|e| e.contains(&0)) {
-                return Err(Thrown::error(
-                    "ValueError",
-                    format!(
-                        "{}(): Argument #{}{} must not contain any null bytes",
-                        call.fname,
-                        call.params.len() - 1,
-                        call.param(call.params.len() - 1)
-                    ),
-                ));
-            }
-            let enc = enc.map(|e| cbytes(&e));
+            let (version, enc, alone) = (cos(0), cos(1), cos(2));
             ok(c!(sys::xmlTextWriterStartDocument(
                 p,
                 cp(&version).cast(),

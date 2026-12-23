@@ -589,17 +589,21 @@ pub fn named_item_value(
     }
 }
 
-/// dom_nodemap_or_nodelist_process_offset_as_named: Err(()) for a
+/// dom_nodemap_or_nodelist_process_offset_as_named: None for a
 /// non-numeric string (a name), else the index.
-fn offset_index(v: &Value) -> Result<i64, ()> {
-    match v {
-        Value::Str(s) => match conv::scan_number(s.as_bytes()) {
-            None => Err(()),
-            Some((conv::Num::Int(n), _)) => Ok(n),
-            Some((conv::Num::Float(f), _)) => Ok(f as i64),
-        },
-        other => Ok(conv::to_int(other)),
+fn offset_index(cx: &mut Cx, v: &Value) -> Result<Option<i64>, Thrown> {
+    use crate::zend::object_handlers::{object_to_number, CastTarget};
+    if let Some(n) = object_to_number(cx.host, v, CastTarget::Int)? {
+        return Ok(Some(conv::to_int(&n)));
     }
+    Ok(match v {
+        Value::Str(s) => match conv::scan_number(s.as_bytes()) {
+            None => None,
+            Some((conv::Num::Int(n), _)) => Some(n),
+            Some((conv::Num::Float(f), _)) => Some(f as i64),
+        },
+        other => Some(conv::to_int(other)),
+    })
 }
 
 /// The list's state; a list made with `new` has an empty one.
@@ -658,16 +662,16 @@ fn dimension<R>(
 }
 
 fn nodelist_read_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<Value, Thrown> {
-    match offset_index(offset) {
-        Err(()) => Ok(Value::Null),
-        Ok(i) => get_item(cx, d, i),
+    match offset_index(cx, offset)? {
+        None => Ok(Value::Null),
+        Some(i) => get_item(cx, d, i),
     }
 }
 
 fn nodelist_has_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<bool, Thrown> {
-    match offset_index(offset) {
-        Err(()) => Ok(false),
-        Ok(i) => Ok(i >= 0 && i < nodelist_length(cx, d)),
+    match offset_index(cx, offset)? {
+        None => Ok(false),
+        Some(i) => Ok(i >= 0 && i < nodelist_length(cx, d)),
     }
 }
 
@@ -712,9 +716,9 @@ pub fn map_count(cx: &mut Cx, this: &Value, _: &[Value]) -> Result<Value, Thrown
 }
 
 fn nodemap_read_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<Value, Thrown> {
-    match offset_index(offset) {
-        Err(()) => named_item_value(cx, d, &conv::to_string_bytes(offset), None),
-        Ok(i) => {
+    match offset_index(cx, offset)? {
+        None => named_item_value(cx, d, &conv::to_string_bytes(offset), None),
+        Some(i) => {
             if !(0..=INT_MAX).contains(&i) {
                 return Err(Thrown::error(
                     "ValueError",
@@ -727,9 +731,9 @@ fn nodemap_read_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<
 }
 
 fn nodemap_has_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<bool, Thrown> {
-    match offset_index(offset) {
-        Err(()) => Ok(!get_named_item(d, &conv::to_string_bytes(offset), None).is_null()),
-        Ok(i) => Ok(i >= 0 && i < map_length(cx, d)),
+    match offset_index(cx, offset)? {
+        None => Ok(!get_named_item(d, &conv::to_string_bytes(offset), None).is_null()),
+        Some(i) => Ok(i >= 0 && i < map_length(cx, d)),
     }
 }
 

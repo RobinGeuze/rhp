@@ -210,7 +210,20 @@ unsafe fn unregister_node(nodep: *mut XmlNode) {
     unsafe {
         let wrapper = (*nodeptr)._private;
         if let Some(w) = wrapper.as_ref() {
-            decrement_node_ptr(w);
+            // SimpleXML and DOM objects of one node share its pointer. php
+            // drops only this wrapper's hold and leaves the others with a
+            // node that is about to be freed; here all of them lose it.
+            if (*nodeptr).refcount > 1 {
+                if (*nodep).type_ != sys::XML_DOCUMENT_NODE {
+                    (*nodep)._private = ptr::null_mut();
+                }
+                (*nodeptr).node = ptr::null_mut();
+                (*nodeptr)._private = ptr::null();
+                (*nodeptr).refcount -= 1;
+                w.node.set(ptr::null_mut());
+            } else {
+                decrement_node_ptr(w);
+            }
             decrement_doc_ref(w);
         } else {
             if (*nodep).type_ != sys::XML_DOCUMENT_NODE {

@@ -383,22 +383,27 @@ thread_local! {
     /// `EG(error_handling)`: 0 is EH_NORMAL; under EH_THROW, 1 until the
     /// first warning became an exception, then 2.
     static EH_THROW: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    /// `EG(exception_class)`, under EH_THROW.
+    static EH_CLASS: std::cell::Cell<&'static str> = const { std::cell::Cell::new("Exception") };
 }
 
-/// `zend_replace_error_handling(EH_THROW, NULL, ...)` until the guard drops
-/// (zend_restore_error_handling): a warning becomes an `Exception` with
+/// `zend_replace_error_handling(EH_THROW, class, ...)` until the guard drops
+/// (zend_restore_error_handling): a warning becomes a `class` with
 /// the warning's message, unless one is already thrown; later warnings are
 /// dropped, and no user error handler runs.
-pub(crate) fn replace_error_handling_throw() -> EhThrow {
-    EhThrow(EH_THROW.with(|c| c.replace(1)))
+pub(crate) fn replace_error_handling_throw(class: &'static str) -> EhThrow {
+    EhThrow(
+        EH_THROW.with(|c| c.replace(1)),
+        EH_CLASS.with(|c| c.replace(class)),
+    )
 }
 
-pub(crate) struct EhThrow(u8);
+pub(crate) struct EhThrow(u8, &'static str);
 
 impl Drop for EhThrow {
     fn drop(&mut self) {
-        let prev = self.0;
-        let _ = EH_THROW.try_with(|c| c.set(prev));
+        let _ = EH_THROW.try_with(|c| c.set(self.0));
+        let _ = EH_CLASS.try_with(|c| c.set(self.1));
     }
 }
 
@@ -424,7 +429,7 @@ pub(crate) fn eh_throw<H: Host + ?Sized>(
         1 => {
             EH_THROW.with(|c| c.set(2));
             Some(Err(Thrown::error(
-                "Exception",
+                EH_CLASS.with(|c| c.get()),
                 String::from_utf8_lossy(&host.docref_text(message)).into_owned(),
             )))
         }

@@ -49,6 +49,7 @@ function hash_update_stream(HashContext $context, $stream, int $length = -1): in
     return strlen($data);
 }
 function hash_update_file(HashContext $context, string $filename, $stream_context = null): bool {
+    if (str_contains($filename, "\0")) { throw new ValueError('hash_update_file(): Argument #2 ($filename) must not contain any null bytes'); }
     $data = @file_get_contents($filename);
     if ($data === false) {
         $e = error_get_last();

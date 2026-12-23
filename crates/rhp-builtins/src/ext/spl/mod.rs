@@ -343,6 +343,101 @@ fn fn_spl_realpath(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(crate::zend::virtual_cwd::realpath(&p).map_or(Value::Bool(false), Value::str))
 }
 
+/// `__spl_path_arg($fn, $name, $path)`: zpp's `P` for a constructor's first
+/// argument.
+fn fn_spl_path_arg(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let arg = |i: usize| conv::to_string_bytes(&deref(&args[i]));
+    if arg(2).contains(&0) {
+        return Err(Thrown::error(
+            "ValueError",
+            format!(
+                "{}(): Argument #1 (${}) must not contain any null bytes",
+                String::from_utf8_lossy(&arg(0)),
+                String::from_utf8_lossy(&arg(1))
+            ),
+        ));
+    }
+    Ok(Value::Null)
+}
+
+/// `__spl_readlink($path)`: SplFileInfo::getLinkTarget().
+fn fn_spl_readlink(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = conv::to_string_bytes(&deref(&args[0]));
+    match std::fs::read_link(crate::zend::virtual_cwd::os_path(&path)) {
+        Ok(p) => Ok(Value::str(p.into_os_string().into_encoded_bytes())),
+        Err(e) => Err(Thrown::error(
+            "RuntimeException",
+            format!(
+                "Unable to read link {}, error: {}",
+                String::from_utf8_lossy(&path),
+                crate::main::streams::strerror(e.raw_os_error().unwrap_or(0))
+            ),
+        )),
+    }
+}
+
+/// `__spl_fopen($fn, $filename, $mode, $useIncludePath, $context)`:
+/// spl_filesystem_file_open, its messages naming `$fn`.
+fn fn_spl_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let fname = conv::to_string_bytes(&deref(&args[0]));
+    let fname = String::from_utf8_lossy(&fname).into_owned();
+    let path = deref(&args[1]);
+    let eh = crate::diag::replace_error_handling_throw("RuntimeException");
+    let is_dir = crate::ext::standard::filestat::is_dir_as(host, &fname, &path);
+    if is_dir? {
+        return Err(Thrown::error(
+            "LogicException",
+            "Cannot use SplFileObject with directories",
+        ));
+    }
+    // (a null $context is the default one)
+    let last = if matches!(deref(&args[4]), Value::Null) {
+        4
+    } else {
+        5
+    };
+    let r = crate::ext::standard::file::fopen_as(host, &fname, &args[1..last]);
+    drop(eh);
+    match r? {
+        Value::Bool(false) if !host.has_pending_throw() => Err(Thrown::error(
+            "RuntimeException",
+            format!(
+                "Cannot open file '{}'",
+                String::from_utf8_lossy(&conv::to_string_bytes(&path))
+            ),
+        )),
+        v => Ok(v),
+    }
+}
+
+/// `__spl_scandir($fn, $directory)`: spl_filesystem_dir_open's entries.
+fn fn_spl_scandir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let fname = conv::to_string_bytes(&deref(&args[0]));
+    let fname = String::from_utf8_lossy(&fname).into_owned();
+    let path = conv::to_string_bytes(&deref(&args[1]));
+    let ctx = host.default_stream_context();
+    let eh = crate::diag::replace_error_handling_throw("UnexpectedValueException");
+    let r = crate::ext::standard::dir::scandir_names(host, &fname, &path, Some(ctx));
+    drop(eh);
+    match r? {
+        Some(names) => {
+            let mut a = PhpArray::new();
+            for n in names {
+                a.push(Value::str(n));
+            }
+            Ok(Value::Array(a))
+        }
+        None if host.has_pending_throw() => Ok(Value::Array(PhpArray::new())),
+        None => Err(Thrown::error(
+            "UnexpectedValueException",
+            format!(
+                "Failed to open directory \"{}\"",
+                String::from_utf8_lossy(&path)
+            ),
+        )),
+    }
+}
+
 fn fn_spl_user_props(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     match deref(&args[0]) {
         Value::Object(h) => {
@@ -434,6 +529,21 @@ const SPL_CLASSES: &[&str] = &[
     "UnderflowException",
     "UnexpectedValueException",
 ];
+
+/// The interfaces and the classes of [`SPL_CLASSES`], as phpinfo() lists
+/// them.
+pub(crate) fn class_lists() -> (Vec<&'static str>, Vec<&'static str>) {
+    SPL_CLASSES.iter().partition(|n| {
+        matches!(
+            **n,
+            "OuterIterator"
+                | "RecursiveIterator"
+                | "SeekableIterator"
+                | "SplObserver"
+                | "SplSubject"
+        )
+    })
+}
 
 /// `spl_classes(): array`: the names of SPL's classes and interfaces, by
 /// name.
@@ -561,6 +671,10 @@ pub fn register(m: &mut crate::Registry) {
             ("__spl_class_arg", fn_spl_class_arg, 6, Some(6)),
             ("__spl_fgetcsv", fn_spl_fgetcsv, 5, Some(5)),
             ("__spl_realpath", fn_spl_realpath, 1, Some(1)),
+            ("__spl_path_arg", fn_spl_path_arg, 3, Some(3)),
+            ("__spl_readlink", fn_spl_readlink, 1, Some(1)),
+            ("__spl_fopen", fn_spl_fopen, 5, Some(5)),
+            ("__spl_scandir", fn_spl_scandir, 2, Some(2)),
             ("__spl_fcc", fn_spl_fcc, 1, Some(1)),
             ("__spl_array_bind", fn_spl_array_bind, 2, Some(2)),
         ],

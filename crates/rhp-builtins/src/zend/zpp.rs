@@ -93,6 +93,55 @@ pub(crate) fn zval_get_string(host: &mut dyn Host, v: &Value) -> Result<Vec<u8>,
     }
 }
 
+/// `zend_parse_arg_class` for a body that parses a class name itself: a
+/// string or (unless strict) a Stringable object, naming a class derived
+/// from `base` when there is one. `Ok(None)` is an allowed null.
+pub(crate) fn class_param(
+    host: &mut dyn Host,
+    v: &Value,
+    (func, n, pname): (&str, usize, &str),
+    base: Option<&str>,
+    nullable: bool,
+) -> Result<Option<Vec<u8>>, Thrown> {
+    let or_null = if nullable { " or null" } else { "" };
+    let fail = |want: &str, given: &str| {
+        Thrown::type_error(format!(
+            "{func}(): Argument #{n} (${pname}) must be {want}{or_null}, {given} given"
+        ))
+    };
+    let v = deref(v);
+    let name = match &v {
+        Value::Null if nullable => return Ok(None),
+        Value::Str(s) => Some(s.as_bytes().to_vec()),
+        Value::Object(_) if !host.arg_uses_strict_types() => {
+            crate::zend::object_handlers::to_string(host, &v)?
+        }
+        _ => None,
+    };
+    let Some(name) = name else {
+        return Err(fail("a valid class name", &zval_value_name(host, &v)));
+    };
+    let found = host
+        .resolve_class_autoload(&name)?
+        .map(|id| host.class_name(id).unwrap_or_else(|| name.clone()));
+    if let Some(base) = base {
+        return match found {
+            Some(c) if host.reflect_is_a(&c, base.as_bytes()) => Ok(Some(c)),
+            _ => Err(fail(
+                &format!("a class name derived from {base}"),
+                &format!("\"{}\"", String::from_utf8_lossy(&name)),
+            )),
+        };
+    }
+    found.map(Some).ok_or_else(|| {
+        let shown = name.split(|&b| b == 0).next().unwrap_or_default();
+        fail(
+            "a valid class name",
+            &format!("\"{}\"", String::from_utf8_lossy(shown)),
+        )
+    })
+}
+
 /// php's `zval_get_long()`: a float outside the int range warns and wraps
 /// (0 for INF and NAN), a numeric string converts silently (a float one
 /// saturates, or is 0 when infinite), an object warns and gives 1.

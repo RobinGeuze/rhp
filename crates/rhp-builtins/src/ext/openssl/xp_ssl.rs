@@ -19,6 +19,7 @@ use rhp_values::{conv, ArrayKey, PhpArray, Value};
 use super::sys;
 use crate::main::streams::errno;
 use crate::main::streams::plain_wrapper::{poll_fd, push_diag, FdStream, SockInfo};
+use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::E_WARNING;
 
 // STREAM_CRYPTO_METHOD_* bits
@@ -1315,7 +1316,11 @@ pub fn setup_crypto(
                     sys::SSL_CTX_set_alpn_protos(t.ctx, alpn.as_ptr(), alpn.len() as c_uint)
                 } != 0
                 {
-                    warn("Failed setting TLS ALPN protocols, protocol names must not be empty");
+                    stream_errors::push(StreamError::warning(
+                        Code::DecodingFailed,
+                        OF_STREAM,
+                        "Failed setting TLS ALPN protocols, protocol names must not be empty",
+                    ));
                     unsafe { sys::SSL_CTX_free(t.ctx) };
                     t.ctx = ptr::null_mut();
                     return -1;

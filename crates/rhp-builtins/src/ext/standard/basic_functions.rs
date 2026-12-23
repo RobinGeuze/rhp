@@ -829,8 +829,10 @@ fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         // opens, else the SAPI's logger (the CLI's writes "msg\n" to
         // stderr); error_log=syslog sends type 0 to syslog.
         _ => {
+            // The loggers take a C string: it ends at the first NUL.
+            let msg = msg.split(|&b| b == 0).next().unwrap_or_default();
             if ty == 0 && ini_value(b"error_log").flatten().as_deref() == Some(b"syslog") {
-                crate::ext::standard::syslog::php_syslog(libc::LOG_NOTICE as i64, &msg);
+                crate::ext::standard::syslog::php_syslog(libc::LOG_NOTICE as i64, msg);
                 return Ok(Value::Bool(true));
             }
             let log_target = ini_value(b"error_log")
@@ -850,14 +852,14 @@ fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                         true,
                     ));
                     line.extend_from_slice(b"] ");
-                    line.extend_from_slice(&msg);
+                    line.extend_from_slice(msg);
                     line.push(b'\n');
                     let mode = crate::main::ini::error_log_mode();
                     if crate::zend::virtual_cwd::append_file(&path, &line, mode).is_err() {
-                        host.log_message(&msg);
+                        host.log_message(msg);
                     }
                 }
-                _ => host.log_message(&msg),
+                _ => host.log_message(msg),
             }
             Ok(Value::Bool(true))
         }

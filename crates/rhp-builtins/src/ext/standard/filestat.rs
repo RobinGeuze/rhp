@@ -53,7 +53,7 @@ fn stat_path(
         return Ok(Some(None));
     }
     // php_stat's IS_EXISTS_CHECK: the wrapper's stat is quiet
-    let quiet = matches!(fname, "is_file" | "is_dir" | "is_link");
+    let quiet = matches!(fname, "is_file" | "is_dir" | "is_link") || fname.starts_with("SplFile");
     if let Some(st) = user_stat(host, &p, link, quiet, true) {
         return Ok(Some(st));
     }
@@ -231,6 +231,12 @@ fn fn_is_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Bool(
         exists_check(host, args, false, "is_file")?.is_some_and(|s| s.is_regular),
     ))
+}
+
+/// is_dir() for a constructor whose messages name itself.
+pub(crate) fn is_dir_as(host: &mut dyn Host, fname: &str, path: &Value) -> Result<bool, Thrown> {
+    let stat = exists_check(host, std::slice::from_ref(path), false, fname)?;
+    Ok(stat.is_some_and(|s| s.is_dir))
 }
 
 fn fn_is_dir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

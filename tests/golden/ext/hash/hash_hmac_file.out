@@ -1,0 +1,37 @@
+string(32) "bfc4b2e6474c8d9d76a4fe4409e150d2"
+string(32) "bfc4b2e6474c8d9d76a4fe4409e150d2"
+bool(true)
+string(32) "8a4ec2029b62946ecf255cda0128ec8f"
+string(32) "8a4ec2029b62946ecf255cda0128ec8f"
+bool(true)
+string(64) "ed8192a5489f4d6bb64458a08dd1a91facd0fa3a3efad07884aaf9f5cf2b079b"
+string(64) "ed8192a5489f4d6bb64458a08dd1a91facd0fa3a3efad07884aaf9f5cf2b079b"
+bool(true)
+string(64) "8f4cb7278fa9e3ea6ffaf60aded499bc7a1ee9cc5c83c7e2afa6d556ecafd5c8"
+string(64) "8f4cb7278fa9e3ea6ffaf60aded499bc7a1ee9cc5c83c7e2afa6d556ecafd5c8"
+bool(true)
+hash_hmac_file(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm
+hash_hmac_file(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm
+hash_hmac_file(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm
+hash_hmac_file(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm
+hash_hmac_file(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm
+hash_hmac_file(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm
+string(64) "96a9f9cf82f0d05bb683c774a464c3d33d3a83ee7c1e95ce7a16a5f13e144af7"
+string(64) "96a9f9cf82f0d05bb683c774a464c3d33d3a83ee7c1e95ce7a16a5f13e144af7"
+bool(true)
+string(64) "90c460993242bf87e31fa77a21c9bfa0a7139aa4ab0c71b97d875a28b4bb3e90"
+string(64) "90c460993242bf87e31fa77a21c9bfa0a7139aa4ab0c71b97d875a28b4bb3e90"
+bool(true)
+
+Warning: hash_hmac_file(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/hash/hash_hmac_file.php on line 5
+bool(false)
+Function [ <internal:hash> function hash_hmac_file ] {
+
+  - Parameters [4] {
+    Parameter #0 [ <required> string $algo ]
+    Parameter #1 [ <required> string $filename ]
+    Parameter #2 [ <required> string $key ]
+    Parameter #3 [ <optional> bool $binary = false ]
+  }
+  - Return [ string|false ]
+}

@@ -440,6 +440,225 @@ fn fn_mkfifo(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Bool(true))
 }
 
+/// `posix_mknod($filename, $flags, $major, $minor)`.
+#[allow(clippy::unnecessary_cast)] // the mode constants' width varies
+fn fn_mknod(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const F: &str = "posix_mknod";
+    let path = crate::ext::standard::file::path_param(args, 0, F, "filename")?;
+    let mode = zpp_long(host, args, 1, F, "flags")?;
+    let major = match args.get(2) {
+        Some(_) => zpp_long(host, args, 2, F, "major")?,
+        None => 0,
+    };
+    let minor = match args.get(3) {
+        Some(_) => zpp_long(host, args, 3, F, "minor")?,
+        None => 0,
+    };
+    if !crate::main::fopen_wrappers::check(host, F, &path, true)? {
+        return Ok(Value::Bool(false));
+    }
+    let mut dev = 0;
+    if mode & libc::S_IFCHR as i64 != 0 || mode & libc::S_IFBLK as i64 != 0 {
+        if major == 0 {
+            return Err(Thrown::error(
+                "ValueError",
+                "posix_mknod(): Argument #3 ($major) cannot be 0 for the POSIX_S_IFCHR and POSIX_S_IFBLK modes",
+            ));
+        }
+        dev = libc::makedev(major as _, minor as _);
+    }
+    let Some(c) = crate::zend::virtual_cwd::c_path(&path) else {
+        return Ok(Value::Bool(false));
+    };
+    let r = crate::zend::virtual_cwd::library_created(&path, mode as u32, || unsafe {
+        libc::mknod(c.as_ptr(), mode as libc::mode_t, dev)
+    });
+    if r < 0 {
+        set_last_error(host, errno());
+        return Ok(Value::Bool(false));
+    }
+    Ok(Value::Bool(true))
+}
+
+/// php's `limits[]`, in its order.
+#[allow(clippy::unnecessary_cast)]
+const LIMITS: &[(i32, &str)] = &[
+    (libc::RLIMIT_CORE as i32, "core"),
+    (libc::RLIMIT_DATA as i32, "data"),
+    (libc::RLIMIT_STACK as i32, "stack"),
+    (libc::RLIMIT_AS as i32, "totalmem"),
+    (libc::RLIMIT_RSS as i32, "rss"),
+    (libc::RLIMIT_NPROC as i32, "maxproc"),
+    (libc::RLIMIT_MEMLOCK as i32, "memlock"),
+    (libc::RLIMIT_CPU as i32, "cpu"),
+    (libc::RLIMIT_FSIZE as i32, "filesize"),
+    (libc::RLIMIT_NOFILE as i32, "openfiles"),
+    #[cfg(target_os = "linux")]
+    (libc::RLIMIT_OFILE as i32, "openfiles"),
+];
+
+fn get_limit(host: &mut dyn Host, res: i32) -> Option<[Value; 2]> {
+    let mut rl: libc::rlimit = unsafe { std::mem::zeroed() };
+    if unsafe { libc::getrlimit(res as _, &mut rl) } < 0 {
+        set_last_error(host, errno());
+        return None;
+    }
+    Some([rl.rlim_cur, rl.rlim_max].map(|l| {
+        if l == libc::RLIM_INFINITY {
+            Value::str("unlimited")
+        } else {
+            Value::Int(l as i64)
+        }
+    }))
+}
+
+/// `posix_getrlimit($resource)`: one limit, or all of them.
+fn fn_getrlimit(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let mut a = PhpArray::new();
+    if args
+        .first()
+        .is_some_and(|v| !matches!(deref(v), Value::Null))
+    {
+        let res = zpp_long(host, args, 0, "posix_getrlimit", "resource")?;
+        let Some(lim) = get_limit(host, res as i32) else {
+            return Ok(Value::Bool(false));
+        };
+        for l in lim {
+            a.push(l);
+        }
+        return Ok(Value::Array(a));
+    }
+    for (res, name) in LIMITS {
+        let Some(lim) = get_limit(host, *res) else {
+            return Ok(Value::Bool(false));
+        };
+        for (kind, l) in ["soft", "hard"].into_iter().zip(lim) {
+            a.insert(ArrayKey::from_bytes(format!("{kind} {name}").as_bytes()), l);
+        }
+    }
+    Ok(Value::Array(a))
+}
+
+/// `posix_setrlimit($resource, $soft_limit, $hard_limit)`.
+fn fn_setrlimit(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const F: &str = "posix_setrlimit";
+    let res = zpp_long(host, args, 0, F, "resource")?;
+    let cur = zpp_long(host, args, 1, F, "soft_limit")?;
+    let max = zpp_long(host, args, 2, F, "hard_limit")?;
+    let refuse = |what: String| {
+        Err(Thrown::error(
+            "ValueError",
+            format!("{F}(): Argument {what}"),
+        ))
+    };
+    if cur < -1 {
+        return refuse("#2 ($soft_limit) must be greater or equal to -1".into());
+    }
+    if max < -1 {
+        return refuse("#3 ($hard_limit) must be greater or equal to -1".into());
+    }
+    if max > -1 && cur > max {
+        return refuse(format!("#2 ($soft_limit) must be lower or equal to {max}"));
+    }
+    let rl = libc::rlimit {
+        rlim_cur: cur as libc::rlim_t,
+        rlim_max: max as libc::rlim_t,
+    };
+    if unsafe { libc::setrlimit(res as _, &rl) } == -1 {
+        set_last_error(host, errno());
+        return Ok(Value::Bool(false));
+    }
+    Ok(Value::Bool(true))
+}
+
+/// `posix_initgroups($username, $group_id)`.
+fn fn_initgroups(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let name = zpp_string(host, args, 0, "posix_initgroups", "username")?;
+    let gid = zpp_long(host, args, 1, "posix_initgroups", "group_id")?;
+    if name.is_empty() {
+        return Ok(Value::Bool(false));
+    }
+    let end = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+    let Ok(c) = CString::new(&name[..end]) else {
+        return Ok(Value::Bool(false));
+    };
+    Ok(Value::Bool(
+        unsafe { libc::initgroups(c.as_ptr(), gid as _) } == 0,
+    ))
+}
+
+/// pathconf's -1 is a limit there is none of, unless errno says otherwise.
+fn conf_result(host: &mut dyn Host, ret: i64) -> Value {
+    if ret < 0 && errno() != 0 {
+        set_last_error(host, errno());
+        return Value::Bool(false);
+    }
+    Value::Int(ret)
+}
+
+/// `posix_pathconf($path, $name)`.
+#[allow(clippy::unnecessary_cast)]
+fn fn_pathconf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = crate::ext::standard::file::path_param(args, 0, "posix_pathconf", "path")?;
+    let name = zpp_long(host, args, 1, "posix_pathconf", "name")?;
+    if path.is_empty() {
+        return Err(Thrown::error(
+            "ValueError",
+            "posix_pathconf(): Argument #1 ($path) must not be empty",
+        ));
+    }
+    if !crate::main::fopen_wrappers::check(host, "posix_pathconf", &path, true)? {
+        let msg = format!("Invalid path supplied: {}", String::from_utf8_lossy(&path));
+        crate::warn(host, "posix_pathconf", &msg)?;
+        return Ok(Value::Bool(false));
+    }
+    let Some(c) = crate::zend::virtual_cwd::c_path(&path) else {
+        return Ok(Value::Bool(false));
+    };
+    crate::ext::sockets::core::set_errno(0);
+    let ret = unsafe { libc::pathconf(c.as_ptr(), name as libc::c_int) } as i64;
+    Ok(conf_result(host, ret))
+}
+
+/// `posix_fpathconf($file_descriptor, $name)`.
+#[allow(clippy::unnecessary_cast)]
+fn fn_fpathconf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const F: &str = "posix_fpathconf";
+    let name = zpp_long(host, args, 1, F, "name")?;
+    let v = deref(&args[0]);
+    let fd = if matches!(v, Value::Resource(_)) {
+        match fd_of(host, &v) {
+            Some(fd) => fd,
+            None => {
+                uncastable(host, F, &v)?;
+                return Ok(Value::Bool(false));
+            }
+        }
+    } else {
+        match crate::zend::zpp::try_get_long(host, &v)? {
+            Some(n) => n,
+            None => {
+                return Err(Thrown::type_error(format!(
+                    "{F}(): Argument #1 ($file_descriptor) must be of type int|resource, {} given",
+                    crate::zend::zpp::zval_value_name(host, &v)
+                )))
+            }
+        }
+    };
+    if fd < 0 || fd > i32::MAX as i64 {
+        let msg = format!(
+            "Argument #1 ($file_descriptor) must be between 0 and {}",
+            i32::MAX
+        );
+        crate::warn(host, F, &msg)?;
+        set_last_error(host, libc::EBADF);
+        return Ok(Value::Bool(false));
+    }
+    crate::ext::sockets::core::set_errno(0);
+    let ret = unsafe { libc::fpathconf(fd as i32, name as libc::c_int) } as i64;
+    Ok(conf_result(host, ret))
+}
+
 fn fn_get_last_error(host: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Int(last_error(host) as i64))
 }
@@ -450,8 +669,7 @@ fn fn_strerror(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::str(s))
 }
 
-/// The posix constants (`POSIX_RLIMIT_*` for getrlimit, which rhp lacks,
-/// `POSIX_SC_*` / `POSIX_PC_*` for sysconf and pathconf).
+/// The posix constants (`POSIX_RLIMIT_*` for getrlimit, `POSIX_SC_*` / `POSIX_PC_*` for sysconf and pathconf).
 #[allow(clippy::unnecessary_cast)]
 pub fn constants() -> Vec<(&'static str, Value)> {
     let mut v = vec![
@@ -603,6 +821,12 @@ pub fn register(m: &mut crate::Registry) {
             ("posix_getcwd", fn_getcwd),
             ("posix_access", fn_access),
             ("posix_mkfifo", fn_mkfifo),
+            ("posix_mknod", fn_mknod),
+            ("posix_getrlimit", fn_getrlimit),
+            ("posix_setrlimit", fn_setrlimit),
+            ("posix_initgroups", fn_initgroups),
+            ("posix_pathconf", fn_pathconf),
+            ("posix_fpathconf", fn_fpathconf),
             ("posix_get_last_error", fn_get_last_error),
             ("posix_errno", fn_get_last_error),
             ("posix_strerror", fn_strerror),

@@ -647,7 +647,7 @@ fn prop_dim_write(
                 Value::Str(s) => s.as_bytes().to_vec(),
                 other => {
                     let s = zval_get_string(cx.host, other)?;
-                    php_trim(&s).to_vec()
+                    crate::ext::standard::string::php_trim(&s, true, true).to_vec()
                 }
             };
             if name.is_empty() {
@@ -847,14 +847,6 @@ fn prop_dim_write(
         }
     }
     Ok(newnode)
-}
-
-/// php_trim(str, NULL, 0, 3): the default whitespace off both ends.
-fn php_trim(s: &[u8]) -> &[u8] {
-    let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | b'\x0b' | b'\0');
-    let start = s.iter().position(|c| !ws(c)).unwrap_or(s.len());
-    let end = s.iter().rposition(|c| !ws(c)).map_or(start, |e| e + 1);
-    &s[start..end]
 }
 
 /// sxe_property_get_adr: a write below `$sxe->name` (`$sxe->a->b = …`,
@@ -1696,25 +1688,12 @@ fn read_doc(cx: &mut Cx, data: &[u8], is_file: bool, options: i64) -> Result<*mu
     )
 }
 
-/// The `?string $class_name` argument, parsed as zpp's `C!`: null is
-/// SimpleXMLElement, anything else must name (autoloading) SimpleXMLElement
-/// or a subclass of it. An autoloader's exception propagates.
+/// The `?string $class_name` argument (zpp's `C!`): null is
+/// SimpleXMLElement. An autoloader's exception propagates.
 fn class_arg(host: &mut dyn Host, fname: &str, n: usize, v: Value) -> Result<Vec<u8>, Thrown> {
-    let name = match v {
-        Value::Null => return Ok(b"SimpleXMLElement".to_vec()),
-        // try_convert_to_string, in either mode
-        v => zval_get_string(host, &v)?,
-    };
-    if let Some(id) = host.resolve_class_autoload(&name)? {
-        let canonical = host.class_name(id).unwrap_or_else(|| name.clone());
-        if host.reflect_is_a(&canonical, b"SimpleXMLElement") {
-            return Ok(canonical);
-        }
-    }
-    Err(Thrown::type_error(format!(
-        "{fname}(): Argument #{n} ($class_name) must be a class name derived from SimpleXMLElement or null, {} given",
-        String::from_utf8_lossy(&name)
-    )))
+    let at = (fname, n, "class_name");
+    let class = crate::zend::zpp::class_param(host, &v, at, Some("SimpleXMLElement"), true)?;
+    Ok(class.unwrap_or_else(|| b"SimpleXMLElement".to_vec()))
 }
 
 fn value_error(msg: String) -> Thrown {
@@ -1943,6 +1922,12 @@ fn m_construct(
     }
     if options > INT_MAX || options < i32::MIN as i64 {
         return Err(exc(2, "options", "is invalid"));
+    }
+    if data.contains(&0) {
+        return Err(Thrown::error(
+            "ValueError",
+            "SimpleXMLElement::__construct(): Argument #1 ($data) must not contain any null bytes",
+        ));
     }
     let docp = read_doc(cx, data, is_url, options)?;
     if docp.is_null() {

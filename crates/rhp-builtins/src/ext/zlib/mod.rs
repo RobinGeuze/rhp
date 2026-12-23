@@ -21,6 +21,7 @@ use std::rc::Rc;
 use rhp_values::ops::deref;
 use rhp_values::{conv, PhpArray, Value};
 
+use crate::ext::standard::file::path_param;
 use crate::main::streams;
 use crate::main::streams::{StatInfo, StreamWrapper, WrapperReg};
 use crate::{Host, Thrown};
@@ -215,6 +216,14 @@ pub fn wrappers() -> Vec<WrapperReg> {
     }]
 }
 
+/// php_stream_open_wrapper refuses an empty inner path.
+fn non_empty(path: Vec<u8>) -> Result<Vec<u8>, Thrown> {
+    if inner(&path).is_empty() {
+        return Err(Thrown::error("ValueError", "Path must not be empty"));
+    }
+    Ok(path)
+}
+
 /// `$use_include_path`: php_stream_open_wrapper's USE_PATH resolves the
 /// inner path when that file exists on the include path.
 fn include_path_arg(host: &mut dyn Host, args: &[Value], i: usize, path: Vec<u8>) -> Vec<u8> {
@@ -283,7 +292,8 @@ pub(crate) fn warn_open_failed(host: &mut dyn Host, func: &str, path: &[u8], mod
 }
 
 fn fn_gzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = include_path_arg(host, args, 2, bytes_arg(args, 0));
+    let path = path_param(args, 0, "gzopen", "filename")?;
+    let path = include_path_arg(host, args, 2, path);
     let mode = bytes_arg(args, 1);
     if mode.contains(&b'+') {
         host.raise_diagnostic(
@@ -292,6 +302,7 @@ fn fn_gzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         );
         return Ok(Value::Bool(false));
     }
+    let path = non_empty(path)?;
     // The inner plain-files open validates the mode by its first letter.
     if !matches!(mode.first(), Some(b'r' | b'w' | b'a' | b'x' | b'c')) {
         warn_open_failed(host, "gzopen", inner(&path), &mode);
@@ -331,7 +342,8 @@ fn fn_gzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_gzfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = include_path_arg(host, args, 1, bytes_arg(args, 0));
+    let path = non_empty(path_param(args, 0, "gzfile", "filename")?)?;
+    let path = include_path_arg(host, args, 1, path);
     if !basedir_allowed(host, "gzfile", &path)? {
         return Ok(Value::Bool(false));
     }
@@ -354,7 +366,8 @@ fn fn_gzfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_readgzfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = include_path_arg(host, args, 1, bytes_arg(args, 0));
+    let path = non_empty(path_param(args, 0, "readgzfile", "filename")?)?;
+    let path = include_path_arg(host, args, 1, path);
     if !basedir_allowed(host, "readgzfile", &path)? {
         return Ok(Value::Bool(false));
     }

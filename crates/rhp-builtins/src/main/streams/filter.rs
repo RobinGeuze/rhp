@@ -262,7 +262,8 @@ pub fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -> Optio
                 "Unable to locate filter"
             };
             let mut msg = format!("{}(): {what} \"", host.active_function_name()).into_bytes();
-            msg.extend_from_slice(name);
+            // (a C string to php's %s)
+            msg.extend(name.iter().take_while(|&&b| b != 0));
             msg.push(b'"');
             raise(host, crate::E_WARNING, &msg);
             None

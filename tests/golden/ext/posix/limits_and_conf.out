@@ -1,0 +1,49 @@
+soft core ok
+hard core ok
+soft data ok
+hard data ok
+soft stack ok
+hard stack ok
+soft totalmem ok
+hard totalmem ok
+soft rss ok
+hard rss ok
+soft maxproc ok
+hard maxproc ok
+soft memlock ok
+hard memlock ok
+soft cpu ok
+hard cpu ok
+soft filesize ok
+hard filesize ok
+soft openfiles ok
+hard openfiles ok
+bool(false)
+string(16) "Invalid argument"
+bool(true)
+int(0)
+int(0)
+0 0 ValueError: posix_setrlimit(): Argument #2 ($soft_limit) must be greater or equal to -1
+1 1 ValueError: posix_setrlimit(): Argument #3 ($hard_limit) must be greater or equal to -1
+2 2 ValueError: posix_setrlimit(): Argument #2 ($soft_limit) must be lower or equal to 5
+3 255
+4 4 ValueError: posix_pathconf(): Argument #1 ($path) must not be empty
+5 5 ValueError: posix_pathconf(): Argument #1 ($path) must not contain any null bytes
+6 false
+7 "No such file or directory"
+8 255
+9 
+Warning: posix_fpathconf(): Could not use stream of type 'MEMORY' in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/posix/limits_and_conf.php on line 21
+false
+10 
+Warning: posix_fpathconf(): Argument #1 ($file_descriptor) must be between 0 and 2147483647 in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/posix/limits_and_conf.php on line 22
+false
+11 11 TypeError: posix_fpathconf(): Argument #1 ($file_descriptor) must be of type int|resource, string given
+12 12 TypeError: posix_fpathconf(): Argument #1 ($file_descriptor) must be of type int|resource, array given
+13 true
+14 "fifo"
+15 false
+16 "File exists"
+17 17 ValueError: posix_mknod(): Argument #3 ($major) cannot be 0 for the POSIX_S_IFCHR and POSIX_S_IFBLK modes
+18 18 ValueError: posix_mknod(): Argument #1 ($filename) must not contain any null bytes
+19 false

@@ -346,7 +346,7 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             cli_only: true,
             functions: pcntl::register,
             constants: pcntl::constants,
-            prelude_php: "",
+            prelude_php: pcntl::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
             object_freed: None,

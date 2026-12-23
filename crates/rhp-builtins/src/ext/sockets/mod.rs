@@ -8,7 +8,7 @@
 //! options of socket_get_option/socket_set_option (multicast.c), which
 //! fall back to the int case.
 
-mod core;
+pub(crate) mod core;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

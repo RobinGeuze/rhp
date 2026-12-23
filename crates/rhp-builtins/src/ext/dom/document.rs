@@ -1370,23 +1370,25 @@ fn class_arg(
         }
         _ => None,
     };
-    let given = String::from_utf8_lossy(&name).into_owned();
+    let quoted = |s: &[u8]| format!("\"{}\"", String::from_utf8_lossy(s));
     if let Some(b) = base {
         let ok = found
             .as_ref()
             .is_some_and(|(r, _)| cx.host.reflect_is_a(r, b.as_bytes()));
         if !ok {
             return Err(Thrown::type_error(format!(
-                "{}(): Argument #{n} (${pname}) must be a class name derived from {b}, {given} given",
-                cx.fname
+                "{}(): Argument #{n} (${pname}) must be a class name derived from {b}, {} given",
+                cx.fname,
+                quoted(&name)
             )));
         }
     }
     match found {
         Some(f) => Ok(Some(f)),
         None => Err(Thrown::type_error(format!(
-            "{}(): Argument #{n} (${pname}) must be a valid class name or null, {given} given",
-            cx.fname
+            "{}(): Argument #{n} (${pname}) must be a valid class name or null, {} given",
+            cx.fname,
+            quoted(name.split(|&b| b == 0).next().unwrap_or_default())
         ))),
     }
 }

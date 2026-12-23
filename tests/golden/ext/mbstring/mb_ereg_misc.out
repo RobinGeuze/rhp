@@ -1,7 +1,17 @@
+
+Deprecated: Function mb_regex_encoding() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 3
 bool(true)
 string(5) "UTF-8"
+
+Deprecated: Function mb_ereg_replace_callback() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 6
 {"0":"x","1":"x","2":"","a":"x","b":false}{"0":"y","1":"","2":"y","a":false,"b":"y"}
 bArrayb
+
+Deprecated: Function mb_split() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 12
+
+Deprecated: Function mb_split() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 12
+
+Deprecated: Function mb_split() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 12
 array(1) {
   [0]=>
   string(5) "a,b,c"
@@ -16,25 +26,69 @@ array(2) {
   [1]=>
   string(3) "b,c"
 }
+
+Deprecated: Function mb_split() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 13
 array(1) {
   [0]=>
   string(0) ""
 }
+
+Deprecated: Function mb_regex_set_options() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 16
+
+Deprecated: Function mb_regex_set_options() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 16
+
+Deprecated: Function mb_regex_set_options() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 16
 string(2) "pr"
 string(3) "ixr"
 string(1) "z"
+
+Deprecated: Function mb_regex_set_options() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 17
+
+Deprecated: Function mb_eregi_replace() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 18
 string(5) "a b -"
+
+Deprecated: Function mb_ereg_replace() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 19
 string(11) "\k<1>\k<x>\"
+
+Deprecated: Function mb_regex_encoding() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 22
+
+Deprecated: Function mb_regex_encoding() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 22
 bool(true)
 string(6) "EUC-JP"
+
+Deprecated: Function mb_ereg() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 23
 bool(true)
 string(4) "a4a2"
+
+Deprecated: Function mb_ereg() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 24
 bool(false)
 bool(false)
+
+Deprecated: Function mb_regex_encoding() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 26
+
+Deprecated: Function mb_regex_encoding() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 26
 bool(true)
 string(5) "UTF-8"
+
+Deprecated: Function mb_ereg_search_init() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 29
+
+Deprecated: Function mb_ereg_replace() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 30
+
+Deprecated: Function mb_ereg_search() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 32
 Error: No pattern was provided
+
+Deprecated: Function mb_ereg_search_getregs() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 36
 bool(false)
+
+Deprecated: Function mb_ereg_search_init() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 37
+
+Deprecated: Function mb_ereg_search_pos() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 38
+
+Deprecated: Function mb_ereg_search_getregs() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 38
+
+Deprecated: Function mb_ereg_search_pos() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 38
+
+Deprecated: Function mb_ereg_search_pos() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 38
 array(2) {
   [0]=>
   int(1)
@@ -52,6 +106,8 @@ array(2) {
   int(1)
 }
 bool(false)
+
+Deprecated: Function mb_ereg_match() is deprecated since 8.6, because the underlying library is no longer maintained in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/mbstring/mb_ereg_misc.php on line 40
 Option "q" is not supported
 E2: Invalid "mbstring.regex_retry_limit" setting. Invalid quantity "abc": no valid leading digits, interpreting as "0" for backwards compatibility
 string(7) "1000000"

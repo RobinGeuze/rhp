@@ -385,7 +385,7 @@ fn php_read(fd: i32, buf: &mut [u8]) -> isize {
     n as isize
 }
 
-fn set_errno(e: i32) {
+pub(crate) fn set_errno(e: i32) {
     #[cfg(target_os = "linux")]
     unsafe {
         *libc::__errno_location() = e

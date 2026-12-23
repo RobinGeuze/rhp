@@ -1,6 +1,7 @@
 
 class PharException extends Exception {}
-class Phar {
+class Phar extends RecursiveDirectoryIterator implements Countable, ArrayAccess {
+    private $__file = null;
     const NONE = 0;
     const COMPRESSED = 61440;
     const GZ = 4096;
@@ -14,53 +15,116 @@ class Phar {
     const SHA256 = 3;
     const SHA512 = 4;
     const OPENSSL = 16;
+    public function __construct(string $filename, int $flags = FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS, ?string $alias = null) {
+        if ($this->__file !== null) { __spl_path_arg('Phar::__construct', 'filename', $filename); throw new BadMethodCallException('Cannot call constructor twice'); }
+        [$this->__file, $entry] = __phar_open($filename, $alias);
+        parent::__construct('phar://' . $this->__file . $entry, $flags);
+        $this->__infoClass = 'PharFileInfo';
+    }
+    private function __arc(): array {
+        if ($this->__file === null) { throw new BadMethodCallException('Cannot call method on an uninitialized Phar object'); }
+        return __phar_info($this->__file);
+    }
+    private function __readonly(): never {
+        throw new UnexpectedValueException(self::canWrite() ? 'phar error: writing "' . $this->__file . '" is not supported' : 'Write operations disabled by the php.ini setting phar.readonly');
+    }
+    // php parses $mode only to choose the recursive count, which is the same.
+    public function count(int $mode = COUNT_NORMAL): int { return $this->__arc()['count']; }
+    public function getAlias(): ?string { return $this->__arc()['alias']; }
+    public function getPath(): string { $this->__arc(); return $this->__file; }
+    public function getVersion(): string { return $this->__arc()['version']; }
+    public function getSignature(): array|false { $a = $this->__arc(); return isset($a['hash']) ? ['hash' => $a['hash'], 'hash_type' => $a['hash_type']] : false; }
+    public function getStub(): string { $this->__arc(); return __phar_stub($this->__file); }
+    public function hasMetadata(): bool { return $this->__arc()['meta'] !== ''; }
+    public function getMetadata(array $unserializeOptions = []): mixed { $m = $this->__arc()['meta']; return $m === '' ? null : unserialize($m, $unserializeOptions); }
+    public function isCompressed(): int|false { return $this->__arc()['compression'] ?: false; }
+    public function isBuffering(): bool { $this->__arc(); return false; }
+    public function isWritable(): bool { $this->__arc(); return self::canWrite() && (fileperms($this->__file) & 0222) !== 0; }
+    public function isFileFormat(int $format): bool {
+        $this->__arc();
+        if ($format < self::PHAR || $format > self::ZIP) { throw new PharException('Unknown file format specified'); }
+        return $format === self::PHAR;
+    }
+    public function offsetExists($localName): bool { $this->__arc(); return $localName !== '' && !str_starts_with($localName, '.phar') && file_exists('phar://' . $this->__file . '/' . $localName); }
+    public function offsetGet($localName): SplFileInfo {
+        $this->__arc();
+        if ($localName === '' || !file_exists('phar://' . $this->__file . '/' . $localName)) { throw new BadMethodCallException('Entry ' . $localName . ' does not exist'); }
+        return new ($this->__infoClass)('phar://' . $this->__file . '/' . $localName);
+    }
+    public function offsetSet($localName, $value): void { $this->__arc(); $this->__readonly(); }
+    public function offsetUnset($localName): void { $this->__arc(); $this->__readonly(); }
     final public static function mapPhar($alias = null, $dataoffset = 0) { return __phar_mapphar($alias); }
     final public static function loadPhar($filename, $alias = null) { return __phar_loadphar($filename, $alias); }
     final public static function running($retphar = true) { return __phar_running($retphar); }
     // !PHAR_G(readonly): phar.readonly as zend_ini_parse_bool reads it.
     final public static function canWrite(): bool { $v = strtolower((string) ini_get('phar.readonly')); return !(in_array($v, ['true', 'yes', 'on'], true) || (int) $v !== 0); }
     final public static function canCompress($type = 0) { return $type === self::GZ || $type === self::BZ2 || $type === 0; }
-    final public static function isValidPharFilename($filename, $executable = true) { return true; }
+    final public static function isValidPharFilename(string $filename, bool $executable = true): bool { return __phar_valid_filename($filename, $executable, 'Phar'); }
     final public static function interceptFileFuncs() {}
     final public static function createDefaultStub($index = null, $webindex = null) { return ""; }
 }
 class PharFileInfo extends SplFileInfo {
-    private $__c = ''; private $__d = false; private $__m = 0; private $__mode = 0666; private $__arc = '';
-    public function __construct(string $filename) { parent::__construct($filename); }
+    private $__c = null; private $__d = false; private $__m = 0; private $__mode = 0666; private $__arc = null; private $__name = ''; private $__e = null;
+    public function __construct(string $filename) {
+        if ($this->__arc !== null) { throw new BadMethodCallException('Cannot call constructor twice'); }
+        [$this->__arc, $this->__name, $this->__e] = __phar_entry($filename);
+        $this->__d = $this->__e === null;
+        parent::__construct($filename);
+    }
+    // An entry of a PharData, which holds its entries itself.
     public static function __make(string $path, string $arc, array $e): PharFileInfo {
-        $f = new PharFileInfo($path);
-        $f->__c = $e['content']; $f->__d = $e['dir']; $f->__m = $e['mtime']; $f->__mode = $e['mode']; $f->__arc = $arc;
+        $f = __reflect_new_instance_noctor('PharFileInfo');
+        $f->__setPath($path);
+        $f->__c = $e['content']; $f->__d = $e['dir']; $f->__m = $e['mtime']; $f->__mode = $e['mode']; $f->__arc = $arc; $f->__name = $e['name'];
         return $f;
     }
-    public function getContent(): string {
-        if ($this->__d) {
-            throw new BadMethodCallException('phar error: Cannot retrieve contents, "' . substr($this->__path, strlen('phar://' . $this->__arc) + 1) . '" in phar "' . $this->__arc . '" is a directory');
-        }
-        return $this->__c;
+    private function __init(): void {
+        if ($this->__arc === null) { throw new BadMethodCallException('Cannot call method on an uninitialized PharFileInfo object'); }
     }
-    public function isDir(): bool { return $this->__d; }
-    public function isFile(): bool { return !$this->__d; }
-    public function isLink(): bool { return false; }
-    public function isReadable(): bool { return true; }
-    public function isWritable(): bool { return true; }
-    public function getSize(): int|false { return strlen($this->__c); }
-    public function getMTime(): int|false { return $this->__m; }
-    public function getCTime(): int|false { return $this->__m; }
-    public function getATime(): int|false { return $this->__m; }
-    public function getPerms(): int|false { return ($this->__d ? 040000 : 0100000) | $this->__mode; }
-    public function getType(): string|false { return $this->__d ? 'dir' : 'file'; }
-    public function getCompressedSize(): int { return strlen($this->__c); }
-    public function getCRC32(): int { return crc32($this->__c); }
-    public function isCRCChecked(): bool { return true; }
-    public function isCompressed(int $compression = 9021976): bool { return false; }
-    public function hasMetadata(): bool { return false; }
-    public function getMetadata(array $unserializeOptions = []): mixed { return null; }
+    public function getContent(): string {
+        $this->__init();
+        if ($this->__d) {
+            throw new BadMethodCallException('phar error: Cannot retrieve contents, "' . $this->__name . '" in phar "' . $this->__arc . '" is a directory');
+        }
+        return $this->__c ?? file_get_contents('phar://' . $this->__arc . '/' . $this->__name);
+    }
+    public function isDir(): bool { return $this->__c === null ? parent::isDir() : $this->__d; }
+    public function isFile(): bool { return $this->__c === null ? parent::isFile() : !$this->__d; }
+    public function isLink(): bool { return $this->__c === null ? parent::isLink() : false; }
+    public function isReadable(): bool { return $this->__c === null ? parent::isReadable() : true; }
+    public function isWritable(): bool { return $this->__c === null ? parent::isWritable() : true; }
+    public function getSize(): int|false { return $this->__c === null ? parent::getSize() : strlen($this->__c); }
+    public function getMTime(): int|false { return $this->__c === null ? parent::getMTime() : $this->__m; }
+    public function getCTime(): int|false { return $this->__c === null ? parent::getCTime() : $this->__m; }
+    public function getATime(): int|false { return $this->__c === null ? parent::getATime() : $this->__m; }
+    public function getPerms(): int|false { return $this->__c === null ? parent::getPerms() : ($this->__d ? 040000 : 0100000) | $this->__mode; }
+    public function getType(): string|false { return $this->__c === null ? parent::getType() : ($this->__d ? 'dir' : 'file'); }
+    public function getCompressedSize(): int { $this->__init(); return $this->__e[0] ?? strlen((string) $this->__c); }
+    public function getCRC32(): int {
+        $this->__init();
+        if ($this->__d) { throw new BadMethodCallException('Phar entry is a directory, does not have a CRC'); }
+        if ($this->__e !== null && !$this->__e[4]) { throw new BadMethodCallException('Phar entry was not CRC checked'); }
+        return $this->__e[1] ?? crc32($this->__c);
+    }
+    public function isCRCChecked(): bool { $this->__init(); return $this->__e[4] ?? true; }
+    public function getPharFlags(): int { $this->__init(); return ($this->__e[2] ?? 0) & ~0xF1FF; }
+    public function isCompressed(?int $compression = null): bool {
+        $this->__init();
+        $f = ($this->__e[2] ?? 0) & 0xF000;
+        return match ($compression) {
+            null, 9021976 => $f !== 0,
+            Phar::GZ, Phar::BZ2 => ($f & $compression) !== 0,
+            default => throw new BadMethodCallException('Unknown compression type specified'),
+        };
+    }
+    public function hasMetadata(): bool { $this->__init(); return ($this->__e[3] ?? '') !== ''; }
+    public function getMetadata(array $unserializeOptions = []): mixed { return $this->hasMetadata() ? unserialize($this->__e[3], $unserializeOptions) : null; }
     public function getRealPath(): string|false { return false; }
 }
 class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAccess {
     private $__file; private $__ents = []; private $__comp = 0; private $__fmt = 2;
     public function __construct(string $filename, int $flags = FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS, ?string $alias = null, int $format = 0) {
-        $this->__flags = $flags;
+        $this->__flags = $flags; $this->__path = '';
         $dir = realpath(dirname($filename));
         $this->__file = ($dir === false ? dirname($filename) : $dir) . '/' . basename($filename);
         $lower = strtolower($this->__file);
@@ -272,5 +336,5 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
     public function isBuffering(): bool { return false; }
     final public static function canCompress(int $compression = 0): bool { return Phar::canCompress($compression); }
     final public static function canWrite(): bool { return true; }
-    final public static function isValidPharFilename(string $filename, bool $executable = true): bool { return true; }
+    final public static function isValidPharFilename(string $filename, bool $executable = true): bool { return __phar_valid_filename($filename, $executable, 'PharData'); }
 }

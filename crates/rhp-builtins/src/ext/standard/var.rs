@@ -1685,18 +1685,17 @@ fn unser_destroy(
             host.mark_destructor_called(&obj);
             continue;
         }
-        let o = Value::Object(obj);
+        let o = Value::Object(obj.clone());
         let r = match data {
-            Some(data) => locked(|| call_method(host, &o, "__unserialize", vec![data])),
+            Some(data) => locked(|| host.call_method(&obj, b"__unserialize", vec![data])),
             None => locked(|| call_method(host, &o, "__wakeup", Vec::new())),
         };
         if let Err(t) = r {
             failed = true;
-            if let Value::Object(obj) = &o {
-                host.mark_destructor_called(obj);
-            }
+            host.mark_destructor_called(&obj);
             thrown.get_or_insert(t);
         }
+        drop(obj);
         release_entry(host, o, &mut thrown);
         failed |= thrown.is_some();
     }
@@ -3252,11 +3251,21 @@ fn fn_object_properties_load(host: &mut dyn Host, args: &[Value]) -> Result<Valu
             ArrayKey::Int(n) => n.to_string().into_bytes(),
             ArrayKey::Str(s) => s.as_bytes().to_vec(),
         };
-        let storage = match host.unserialize_prop(&h, &key)? {
-            UnserProp::Declared { storage, .. } | UnserProp::Dynamic(storage) => storage,
+        let (storage, typed) = match host.unserialize_prop(&h, &key)? {
+            UnserProp::Declared { storage, typed } => (storage, typed),
+            UnserProp::Dynamic(storage) => (storage, false),
             UnserProp::Fail => continue,
         };
-        host.prop_store(&h, &storage, Some(rhp_values::ops::copy_elem(v)));
+        let mut val = rhp_values::ops::copy_elem(v);
+        if typed {
+            if let Some(conv) = host.unserialize_prop_type(&h, &storage, &deref(&val), None)? {
+                match &val {
+                    Value::Ref(r) => *r.borrow_mut() = conv,
+                    _ => val = conv,
+                }
+            }
+        }
+        host.prop_store(&h, &storage, Some(val));
     }
     Ok(Value::Null)
 }

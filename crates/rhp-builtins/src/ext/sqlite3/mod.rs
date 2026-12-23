@@ -593,11 +593,16 @@ fn db_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<Val
             ))
         }
         "escapeString" => {
-            // sqlite3_mprintf("%q"): the C string, its quotes doubled.
+            // sqlite3_mprintf("%q"): its quotes doubled.
             let s = bytes(a, 0);
-            let end = s.iter().position(|&c| c == 0).unwrap_or(s.len());
-            let mut out = Vec::with_capacity(end);
-            for &c in &s[..end] {
+            if s.contains(&0) {
+                return Err(Thrown::error(
+                    "ValueError",
+                    "SQLite3::escapeString(): Argument #1 ($string) must not contain any null bytes",
+                ));
+            }
+            let mut out = Vec::with_capacity(s.len());
+            for &c in &s {
                 out.push(c);
                 if c == b'\'' {
                     out.push(c);

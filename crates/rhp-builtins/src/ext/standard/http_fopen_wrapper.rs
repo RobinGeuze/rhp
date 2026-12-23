@@ -9,6 +9,7 @@ use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use super::http::set_last_http_headers;
 use crate::ext::openssl::xp_ssl;
+use crate::ext::standard::string::php_trim;
 use crate::main::streams::plain_wrapper::FdStream;
 use crate::main::streams::xp_socket::{xport_client, Opened};
 use crate::{Host, Thrown};
@@ -310,14 +311,6 @@ fn format_f1(d: f64) -> String {
     } else {
         format!("{d:.1}")
     }
-}
-
-/// `php_trim(s, NULL, 0, 3)`: php's default whitespace from both ends.
-fn trim(s: &[u8]) -> &[u8] {
-    let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0);
-    let start = s.iter().position(|c| !ws(c)).unwrap_or(s.len());
-    let end = s.iter().rposition(|c| !ws(c)).map_or(start, |e| e + 1);
-    &s[start..end]
 }
 
 /// `next_header_line`.
@@ -837,9 +830,9 @@ fn wrap_http_ex(
                         joined.extend_from_slice(b"\r\n");
                     }
                 }
-                (!joined.is_empty()).then(|| trim(&joined).to_vec())
+                (!joined.is_empty()).then(|| php_trim(&joined, true, true).to_vec())
             }
-            Value::Str(s) if !s.is_empty() => Some(trim(s.as_bytes()).to_vec()),
+            Value::Str(s) if !s.is_empty() => Some(php_trim(s.as_bytes(), true, true).to_vec()),
             _ => None,
         };
         if let Some(tmp) = tmp.filter(|t| !t.is_empty()) {

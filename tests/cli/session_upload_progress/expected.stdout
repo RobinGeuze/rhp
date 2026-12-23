@@ -5,7 +5,7 @@ string(0) ""
 Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
 string(3) "100"
 Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
-string(1) "0"
+string(1) "1"
 Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
 string(1) "1"
 Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On

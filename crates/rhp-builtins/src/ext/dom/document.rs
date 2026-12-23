@@ -1345,7 +1345,23 @@ fn class_arg(
     if matches!(v, Value::Null) && base.is_none() {
         return Ok(None);
     }
-    let name = crate::ext::libxml::io::to_string(cx.host, v)?;
+    // Only a string or (in weak mode) a Stringable object names a class.
+    let v = rhp_values::ops::deref(v);
+    let name = match &v {
+        Value::Str(s) => Some(s.as_bytes().to_vec()),
+        Value::Object(_) if !cx.host.caller_strict_types() => {
+            crate::zend::object_handlers::to_string(cx.host, &v)?
+        }
+        _ => None,
+    };
+    let or_null = if base.is_none() { " or null" } else { "" };
+    let Some(name) = name else {
+        return Err(Thrown::type_error(format!(
+            "{}(): Argument #{n} (${pname}) must be a valid class name{or_null}, {} given",
+            cx.fname,
+            crate::zval_value_name(cx.host, &v)
+        )));
+    };
     let info = cx
         .host
         .reflect_op(b"class", &[Value::str(name.clone()), Value::Bool(true)])?;

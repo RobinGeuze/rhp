@@ -1266,8 +1266,8 @@ pub fn clone_ns_object(cx: &mut Cx, src: &Value, dst: &Value) -> Result<(), Thro
         Kind::Detached(p) => p.borrow().clone(),
         _ => None,
     };
-    let clone =
-        super::ensure_intern(dst, || Kind::Detached(std::cell::RefCell::new(None))).expect("a clone");
+    let clone = super::ensure_intern(dst, || Kind::Detached(std::cell::RefCell::new(None)))
+        .expect("a clone");
     if let Kind::Detached(p) = &clone.kind {
         *p.borrow_mut() = parent.clone();
     }

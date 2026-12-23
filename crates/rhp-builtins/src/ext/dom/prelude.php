@@ -240,7 +240,7 @@ class DOMDocument extends DOMNode implements DOMParentNode {
     public function load(string $filename, int $options = 0) { return __dom('DOMDocument::load', $this, $filename, $options); }
     public function loadXML(string $source, int $options = 0) { return __dom('DOMDocument::loadXML', $this, $source, $options); }
     public function normalizeDocument() { __dom('DOMDocument::normalizeDocument', $this); }
-    public function registerNodeClass(string $baseClass, ?string $extendedClass) { return __dom('DOMDocument::registerNodeClass', $this, $baseClass, $extendedClass); }
+    public function registerNodeClass($baseClass, $extendedClass) { return __dom('DOMDocument::registerNodeClass', $this, $baseClass, $extendedClass); }
     public function save(string $filename, int $options = 0) { return __dom('DOMDocument::save', $this, $filename, $options); }
     public function loadHTML(string $source, int $options = 0) { return __dom('DOMDocument::loadHTML', $this, $source, $options); }
     public function loadHTMLFile(string $filename, int $options = 0) { return __dom('DOMDocument::loadHTMLFile', $this, $filename, $options); }

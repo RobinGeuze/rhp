@@ -696,7 +696,7 @@ pub fn map_item(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thro
     let index = int(args, 0);
     if !(0..=INT_MAX).contains(&index) {
         return Err(crate::zend::zpp::value_error(
-            "DOMNamedNodeMap::item",
+            &cx.fname,
             1,
             "index",
             &format!("must be between 0 and {INT_MAX}"),

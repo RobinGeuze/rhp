@@ -116,7 +116,7 @@ namespace Dom {
         public function createAttribute(string $localName): \Dom\Attr { return __dom('Dom\Document::createAttribute', $this, $localName); }
         public function createAttributeNS(?string $namespace, string $qualifiedName): \Dom\Attr { return __dom('Dom\Document::createAttributeNS', $this, $namespace, $qualifiedName); }
         public function getElementById(string $elementId): ?\Dom\Element { return __dom('Dom\Document::getElementById', $this, $elementId); }
-        public function registerNodeClass(string $baseClass, ?string $extendedClass): void { __dom('Dom\Document::registerNodeClass', $this, $baseClass, $extendedClass); }
+        public function registerNodeClass($baseClass, $extendedClass): void { __dom('Dom\Document::registerNodeClass', $this, $baseClass, $extendedClass); }
         public function schemaValidate(string $filename, int $flags = 0): bool { return __dom('Dom\Document::schemaValidate', $this, $filename, $flags); }
         public function schemaValidateSource(string $source, int $flags = 0): bool { return __dom('Dom\Document::schemaValidateSource', $this, $source, $flags); }
         public function relaxNgValidate(string $filename): bool { return __dom('Dom\Document::relaxNgValidate', $this, $filename); }

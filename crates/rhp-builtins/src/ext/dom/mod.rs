@@ -1102,6 +1102,11 @@ static MAP_HANDLERS: ObjectHandlers = ObjectHandlers {
     ..ObjectHandlers::STD
 };
 
+static XPATH_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_gc: Some(xpath::get_gc),
+    ..MAP_HANDLERS
+};
+
 static LIST_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
     hooks_replace_properties: true,
@@ -1218,7 +1223,7 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "Dom\\XPath",
-        handlers: &MAP_HANDLERS,
+        handlers: &XPATH_HANDLERS,
         create_object: true,
     },
     ClassHandlers {
@@ -1253,7 +1258,7 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "DOMXPath",
-        handlers: &MAP_HANDLERS,
+        handlers: &XPATH_HANDLERS,
         create_object: true,
     },
 ];

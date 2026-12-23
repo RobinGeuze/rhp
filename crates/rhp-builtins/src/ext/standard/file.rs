@@ -870,7 +870,8 @@ fn copy_streams(host: &mut dyn Host, from: &[u8], to: &[u8], ctx: &Value) -> Res
         }
     }
     host.stream_close(&src);
-    host.stream_close(&dst);
+    // (a user wrapper's failed flush is a failed close)
+    ok &= host.stream_close(&dst);
     Ok(Value::Bool(ok))
 }
 
@@ -2070,7 +2071,9 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             }
         }
     }
-    host.stream_close(&stream);
+    if !host.stream_close(&stream) {
+        numbytes = -1;
+    }
     if let Some(t) = thrown {
         return Err(t);
     }

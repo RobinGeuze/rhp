@@ -517,7 +517,8 @@ pub(crate) fn xport_server(
         };
         let (addr, alias) = unix_addr(host, fname, rest)?;
         if unsafe { libc::bind(fd.as_raw_fd(), addr.ptr(), addr.len) } != 0 {
-            return Ok(fail(None));
+            let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            return Ok(fail(Some(strerror(e))));
         }
         if let Some(alias) = alias {
             BOUND_UNIX.with(|b| b.borrow_mut().push(alias));

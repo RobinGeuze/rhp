@@ -112,6 +112,12 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
             String::from_utf8_lossy(name)
         ));
     }
+    if name == b"SORT_LOCALE_STRING" {
+        return Some(
+            "Constant SORT_LOCALE_STRING is deprecated since 8.6, use one of the Collator::*sort*() methods instead"
+                .into(),
+        );
+    }
     ext::curl::constant_deprecation(name)
         .or_else(|| ext::date::constant_deprecation(name))
         .or_else(|| ext::dom::constant_deprecation(name))

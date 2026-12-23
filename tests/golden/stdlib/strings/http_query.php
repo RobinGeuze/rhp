@@ -1,4 +1,7 @@
 <?php
+// The directory of the script is not part of the output.
+function strip_dir($s) { return str_replace(__DIR__ . '/', '', $s); }
+ob_start('strip_dir');
 echo http_build_query(['a' => 1, 'b' => 'x y', 'c' => 'ä&=+~']), "\n";
 echo http_build_query(['a' => 1, 'b' => 'x y', 'c' => 'ä&=+~'], '', '&', PHP_QUERY_RFC3986), "\n";
 echo http_build_query([1, 2, 'k' => 3], 'p_'), "\n";
@@ -64,7 +67,12 @@ $cases = [
     'arr[]=1&arr[5]=2&arr[]=3', 'a.b[c.d]=1', ' x=1', "a=1\0b=2",
 ];
 foreach ($cases as $q) {
-    parse_str($q, $r);
+    try {
+        parse_str($q, $r);
+    } catch (ValueError $e) {
+        echo $e->getMessage(), "\n";
+        continue;
+    }
     echo json_encode($q), ' => ', json_encode($r), "\n";
 }
 $r = 'not an array';

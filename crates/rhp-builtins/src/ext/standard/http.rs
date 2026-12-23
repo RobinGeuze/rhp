@@ -91,6 +91,13 @@ fn encode_hash(
             _ => false,
         };
         if nested {
+            if matches!(v, Value::Object(_)) {
+                crate::deprecated(
+                    host,
+                    "http_build_query",
+                    "object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars()",
+                )?;
+            }
             let new_prefix = match &key {
                 ArrayKey::Str(k) => {
                     let ek = url_encode(k.as_bytes(), e.raw);
@@ -214,6 +221,13 @@ fn fn_http_build_query(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
                 .unwrap_or_else(|| b"&".to_vec())
         });
     let enc = int_param(host, args, 3, "http_build_query", "encoding_type", 1)?;
+    if matches!(data, Value::Object(_)) {
+        crate::deprecated(
+            host,
+            "http_build_query",
+            "Passing an object for argument #1 $data to http_build_query() is deprecated, call get_object_vars() first instead",
+        )?;
+    }
     let mut e = Enc {
         out: Vec::new(),
         sep: &sep,
@@ -295,7 +309,7 @@ fn parse_options(host: &mut dyn Host, opts: &PhpArray) -> Result<BodyOptions, Th
                     "ValueError",
                     format!(
                         "Invalid key \"{}\" in $options argument",
-                        String::from_utf8_lossy(cstr(k))
+                        String::from_utf8_lossy(k)
                     ),
                 ))
             }

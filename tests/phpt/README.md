@@ -79,7 +79,15 @@ How it compares, mirroring `run-tests.php`:
 - Each worker also copies the trees a test includes helpers from through a
   relative `../…/tests/` path (`sapi/cli/tests/php_cli_server.inc`,
   `ext/ftp/tests/server.inc`), also when only that test is selected, so a
-  `--filter` run sees the same files as a full one.
+  `--filter` run sees the same files as a full one. So does
+  php-src's `tests/probe_cache.inc`, which the SKIPIFs of the tests that need
+  a server (mysqli, pgsql, ldap, ...) include; `TEST_PHP_EVALUATING_SKIPIF`
+  is set for a SKIPIF as run-tests sets it.
+- A CGI test whose body satisfies its `--EXPECT*--` matches when the headers
+  are equal but for HTTP dates and the random id in the session cookie (32
+  hex digits under the test's `session.name`). The cookie's name, its
+  attributes, an id the test chose, and whether it is sent at all still
+  count.
 - `--CONFLICTS--` (or a `CONFLICTS` file in the test's directory) is
   scheduled as run-tests schedules it: two tests sharing a key never run at
   once, and tests that conflict with `all` run one by one after the rest.

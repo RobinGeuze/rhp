@@ -4,7 +4,8 @@ rhp-csrc
 This crate's own files (src/, shim/, glue/, build.rs, tools/) are licensed
 under MIT OR Apache-2.0, like the rest of rhp. shim/ re-declares the subset of
 php-src's Zend/ and main/ header API that the vendored C uses; those
-declarations follow php-src's (Zend Engine License 2.00 / PHP License 3.01).
+declarations follow those of php-src up to 8.5 (Zend Engine License 2.00 /
+PHP License 3.01).
 shim/php_printf.c ports main/snprintf.c's and main/spprintf.c's format
 converter (PHP License 3.01, parts under the Apache Group's 1995-1998
 licence; THIRD-PARTY-NOTICES section 32).
@@ -19,7 +20,8 @@ vendor/php-src
 Copied from php-src (https://github.com/php/php-src) at the tag and commit in
 vendor/php-src/VERSION by tools/sync-php-src-c.sh, unmodified except as noted
 for timezonedb.h. php-src is
-distributed under the PHP License 3.01 (vendor/php-src/LICENSE). php-src's
+distributed under the Modified BSD License (BSD-3-Clause; vendor/php-src/LICENSE;
+before php 8.6: the PHP License 3.01). php-src's
 changes to the files below (for example Pierre Joye's Windows port of
 crypt_sha256.c and crypt_sha512.c) come under that licence; the original code
 keeps the terms stated in each file.
@@ -31,7 +33,7 @@ ext/standard/crypt_freesec.c
   full licence text is at the top of crypt_freesec.c.
 
 ext/standard/crypt_freesec.h
-  States no licence of its own; it comes with php-src under the PHP License.
+  States no licence of its own; it comes with php-src under its licence.
 
 ext/standard/crypt_blowfish.c, ext/standard/crypt_blowfish.h
   Public domain, with a permissive fallback licence.
@@ -59,11 +61,11 @@ ext/date/lib/
   (TIMELIB_SUPPORT_SLIM_FILE). The compiled object is byte-identical.
 
 ext/fileinfo/libmagic/
-  BSD-2-Clause (ext/fileinfo/libmagic/LICENSE). libmagic 5.46: Copyright (c)
+  BSD-2-Clause (ext/fileinfo/libmagic/LICENSE). libmagic 5.48: Copyright (c)
   Ian F. Darwin 1986-1995, maintained 1994- by Christos Zoulas, with php's
-  patches (PHP License). ext/fileinfo/data_file.c is the magic database
+  patches (php-src's licence). ext/fileinfo/data_file.c is the magic database
   compiled from libmagic's Magdir; php_libmagic.c and php_libmagic.h are
-  php's own (PHP License).
+  php's own (BSD-3-Clause).
 
 ext/calendar/
   Scott E. Lee's serial day number conversions (THIRD-PARTY-NOTICES section
@@ -79,18 +81,19 @@ ext/standard/libavifinfo/
 
 sapi/cli/php_http_parser.c, sapi/cli/php_http_parser.h
   MIT. Copyright 2009,2010 Ryan Dahl <ry@tinyclouds.org>; modified by
-  Moriyoshi Koizumi for php-src (PHP License). The built-in web server's
+  Moriyoshi Koizumi for php-src (BSD-3-Clause). The built-in web server's
   request parser (rhp -S). The full licence is in each file's header and in
   THIRD-PARTY-NOTICES section 35.
 
 sapi/cli/mime_type_map.h
-  States the PHP License 3.01: php's generated extension to mime type table.
+  States BSD-3-Clause: php's generated extension to mime type table.
+
 ext/lexbor/lexbor/
   Apache-2.0 (ext/lexbor/LICENSE, ext/lexbor/NOTICE). Lexbor: Copyright
   2018-2020 Alexander Borisov, with php's patches (ext/lexbor/patches in
   php-src). ext/dom's HTML5 parser, encodings and CSS selector parser; the
   url, punycode and unicode modules (ext/uri's) are not vendored.
-  ext/lexbor/config.m4 (PHP License) lists the sources build.rs compiles.
+  ext/lexbor/config.m4 (BSD-3-Clause) lists the sources build.rs compiles.
 
 
 vendor/argon2

@@ -110,14 +110,14 @@ Today rhp-builtins links:
 | zlib (via libz-sys; also crc32, adler32) | dynamic, /usr/lib/libz | dynamic, zlib1g |
 | iconv | dynamic, the SDK's /usr/lib/libiconv.2.dylib | glibc's (libc) |
 | bzip2 (bzip2 `=0.6.1`, default features off, features `bzip2-sys` and `static`) | static, bzip2-sys's bundled C libbz2 1.0.8 | static, bzip2-sys's bundled C libbz2 1.0.8 |
-| php-src crypt C (via rhp-csrc) | static, compiled from php-8.5.14 | the same |
-| libavifinfo (via rhp-csrc) | static, compiled from php-8.5.14's ext/standard/libavifinfo | the same |
-| libmagic 5.46 with php's patches and magic database (via rhp-csrc) | static, compiled from php-8.5.14's ext/fileinfo | the same |
-| timelib 2022.17 with php's embedded tz database 2026.6 (via rhp-csrc) | static, compiled from php-8.5.14's ext/date/lib | the same |
-| lexbor 2.7.0 with php's patches (via rhp-csrc) | static, compiled from php-8.5.14's ext/lexbor | the same |
+| php-src crypt C (via rhp-csrc) | static, compiled from php-8.6.1 | the same |
+| libavifinfo (via rhp-csrc) | static, compiled from php-8.6.1's ext/standard/libavifinfo | the same |
+| libmagic 5.48 with php's patches and magic database (via rhp-csrc) | static, compiled from php-8.6.1's ext/fileinfo | the same |
+| timelib 2026.03 with php's embedded tz database 2026.6 (via rhp-csrc) | static, compiled from php-8.6.1's ext/date/lib | the same |
+| lexbor 2.7.0 with php's patches (via rhp-csrc) | static, compiled from php-8.6.1's ext/lexbor | the same |
 | argon2 (via rhp-csrc) | static, compiled from release 20190702 | the same |
 | libcurl | static, Homebrew curl (keg-only), with its Homebrew dependencies (nghttp2, nghttp3, ngtcp2, libssh2, libpsl, zstd, brotli) static; OpenSSL is the row above | static, libcurl4-openssl-dev; its dependencies dynamic (see above), OpenSSL the row above |
-| libmbfl, php_unicode.c (via rhp-mbfl-sys; feature `mbstring-libmbfl`, on by default) | static, compiled from php-8.5.14 | the same |
+| libmbfl, php_unicode.c (via rhp-mbfl-sys; feature `mbstring-libmbfl`, on by default) | static, compiled from php-8.6.1 | the same |
 | libgmp | dynamic, Homebrew gmp | dynamic, libgmp-dev |
 | libzip | dynamic, Homebrew libzip (its own zlib, bzip2, xz and zstd links) | dynamic, libzip-dev |
 | oniguruma (libonig; mbstring's mb_ereg*) | static, Homebrew oniguruma | dynamic, libonig-dev (no static archive) |
@@ -435,14 +435,15 @@ the "linked" section for that reason.
 - LGPL only as a dynamic system library (libgmp), or vendored in its own
   default-on feature crate: rhp ships its source, so users can relink. That
   crate gets an exact licence expression (libmbfl: `rhp-mbfl-sys`,
-  `LGPL-2.1-only AND PHP-3.01 AND MIT`).
+  `LGPL-2.1-only AND BSD-3-Clause AND MIT`).
   Never compile or transliterate libbcmath's LGPL arithmetic.
 - On macOS a linked library's own dependencies are linked statically when
   Homebrew ships an archive for them, but only those in `STATIC_DEPS`
   (`crates/rhp-builtins/build/native.rs`); any other fails the build until
   its licence has been checked and its notice added.
-- Code ported from php-src is under the PHP License 3.01 (Zend Engine
-  License 2.00 for most of `Zend/`; each file's header says which). Keep both
+- php-src is under the Modified BSD License (BSD-3-Clause) since 8.6. Code
+  ported from an earlier release stays under the PHP License 3.01 (Zend
+  Engine License 2.00 for most of `Zend/`). Keep all three
   notices and php's acknowledgement in `THIRD-PARTY-NOTICES`.
 - Some php-src files carry a licence of their own in their header (php-src
   lists most of them in README.REDIST.BINS). Porting one means adding its own

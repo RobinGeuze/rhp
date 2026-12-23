@@ -3,7 +3,7 @@ name = "rhp-builtins"
 edition.workspace = true
 version.workspace = true
 # Our code: MIT OR Apache-2.0. Translated or derived code keeps its licence
-# (THIRD-PARTY-NOTICES, by section): php-src (4: PHP-3.01, Zend-2.0),
+# (THIRD-PARTY-NOTICES, by section): php-src (4: PHP-3.01, Zend-2.0; from 8.6 on BSD-3-Clause),
 # md5crypt (8: Beerware), the Bison skeleton (10), charset maps (11), glob and
 # Mt19937 (21, 24: BSD-3-Clause), libc++ sort (22), strnatcmp (23: Zlib), the
 # email regexes (25). The C libraries it links are not part of its source.

@@ -41,6 +41,14 @@ replace = '<pubDate><NOW></pubDate>\1'
 in = ["stdout"]
 commands = ["export"]
 
+# The export's header comment: the time of the run, to the minute.
+[[mask]]
+name = "export-created"
+pattern = '(<!-- generator="WordPress/[^"]*" created=")[^"]*'
+replace = '\1<NOW>'
+in = ["stdout"]
+commands = ["export"]
+
 # Site Health's server time.
 [[mask]]
 name = "health-time"

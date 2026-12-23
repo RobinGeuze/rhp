@@ -322,6 +322,55 @@ fn http_dates_masked_in_headers() {
 }
 
 #[test]
+fn only_a_random_session_id_is_masked() {
+    let head = |cookie: &str| format!("X-A: b\n{cookie}\nContent-type: text/html").into_bytes();
+    let mask = |cookie: &str| mask_session_id(&head(cookie), "PHPSESSID");
+    let a = mask("Set-Cookie: PHPSESSID=0123456789abcdef0123456789abcdef; path=/; HttpOnly");
+    let same = "Set-Cookie: PHPSESSID=ffffffffffffffffffffffffffffffff; path=/; HttpOnly";
+    assert_eq!(a, mask(same));
+    for other in [
+        // Another cookie, other attributes, no cookie at all.
+        "Set-Cookie: OTHER=ffffffffffffffffffffffffffffffff; path=/; HttpOnly",
+        "Set-Cookie: PHPSESSID=ffffffffffffffffffffffffffffffff; path=/",
+        "Set-Cookie: PHPSESSID=ffffffffffffffffffffffffffffffff; path=/x; HttpOnly",
+        "X-B: c",
+        // Ids no generator made: another length, or one the request chose.
+        "Set-Cookie: PHPSESSID=fffffffffffffffffffffffffffffffff; path=/; HttpOnly",
+        "Set-Cookie: PHPSESSID=ffffffff; path=/; HttpOnly",
+        "Set-Cookie: PHPSESSID=rfc1867-sid-post-use-only-cookie; path=/; HttpOnly",
+    ] {
+        assert_ne!(a, mask(other), "{other}");
+    }
+}
+
+#[test]
+fn session_name_comes_from_the_ini_section() {
+    let name = |ini: &str| {
+        let text = format!("--TEST--\nt\n{ini}--FILE--\n<?php\n");
+        session_name(&Phpt::parse(text.as_bytes()))
+    };
+    assert_eq!(name(""), "PHPSESSID");
+    assert_eq!(name("--INI--\nsession.use_cookies=1\n"), "PHPSESSID");
+    assert_eq!(name("--INI--\nsession.name = blah\n"), "blah");
+}
+
+#[test]
+fn every_worker_gets_the_probe_cache() {
+    let tmp = std::env::temp_dir().join(format!("rhp-probe-cache-{}", std::process::id()));
+    let (src, work) = (tmp.join("src"), tmp.join("work"));
+    fs::create_dir_all(src.join("ext/mysqli/tests")).unwrap();
+    fs::create_dir_all(src.join("tests/lang")).unwrap();
+    fs::write(src.join(PROBE_CACHE), "<?php // probe").unwrap();
+    fs::write(src.join("tests/lang/a.phpt"), "").unwrap();
+    let roots = BTreeSet::from(["ext/mysqli/tests".to_string()]);
+    for w in make_worker_roots(&work, 0..2, &roots, &src).unwrap() {
+        assert_eq!(fs::read(w.join(PROBE_CACHE)).unwrap(), b"<?php // probe");
+        assert!(!w.join("tests/lang").exists());
+    }
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
 fn blank_line_differences_are_not_diagnostics() {
     let v = classify(
         &out(b"a\n\nb\n\nWarning: x in /t.php on line 1\n"),

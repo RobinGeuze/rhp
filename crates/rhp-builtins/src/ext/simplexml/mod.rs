@@ -4,8 +4,8 @@
 //! `SimpleXMLElement` is PHP source (`prelude.php`). Its methods call
 //! `__sxe("SimpleXMLElement::method", $this, ...)`. Property and dimension
 //! access reach php's handlers (`sxe_prop_dim_read`/`write`/`exists`/
-//! `delete`) through the magic accessors (`__sxe_prop`) and ArrayAccess
-//! (`__sxe_dim`). An object's state is its payload, an [`SxeObject`]: php's
+//! `delete`) through the magic accessors (`__sxe_prop`) and the class's
+//! dimension handlers. An object's state is its payload, an [`SxeObject`]: php's
 //! `php_sxe_object`, whose node and document references are php's
 //! (`crate::ext::libxml::node`).
 
@@ -22,7 +22,7 @@ use crate::ext::libxml::sys::{self, XmlAttr, XmlDoc, XmlNode, XmlNs};
 use crate::ext::libxml::{self as lx, ffi};
 use crate::zend::object_handlers;
 use crate::zend::object_handlers::{
-    CastTarget, ClassHandlers, CloneObj, ObjectHandlers, PropPurpose,
+    CastTarget, ClassHandlers, CloneObj, DimType, DimensionHandlers, ObjectHandlers, PropPurpose,
 };
 use crate::zend::zpp::{zval_get_string, zval_value_name};
 use crate::{Host, Thrown};
@@ -140,16 +140,15 @@ fn sxe_of(host: &dyn Host, v: &Value) -> Option<Rc<SxeObject>> {
 struct Cx<'h> {
     host: &'h mut dyn Host,
     fname: String,
-    /// `fname` is the user function running, looked up when first needed
-    /// (a property handler's warnings name it).
-    lazy: bool,
+    /// How to look `fname` up when it is first needed: warnings of a
+    /// property or dimension handler name the user function running.
+    lazy: Option<fn(&dyn Host) -> String>,
 }
 
 impl Cx<'_> {
     fn fname(&mut self) -> String {
-        if self.lazy {
-            self.fname = active_user_function(self.host);
-            self.lazy = false;
+        if let Some(lookup) = self.lazy.take() {
+            self.fname = lookup(self.host);
         }
         self.fname.clone()
     }
@@ -181,19 +180,10 @@ impl Cx<'_> {
     }
 }
 
-/// The user function a SimpleXML property or dimension handler runs for:
-/// the frame below the prelude's accessor, or `main` at top level.
-fn active_user_function(host: &dyn Host) -> String {
-    const ACCESSORS: &[&[u8]] = &[
-        b"__get",
-        b"__set",
-        b"__isset",
-        b"__unset",
-        b"offsetget",
-        b"offsetset",
-        b"offsetexists",
-        b"offsetunset",
-    ];
+/// The user function a SimpleXML property handler runs for: the frame
+/// below the prelude's accessor, or `main` at top level.
+fn below_accessor(host: &dyn Host) -> String {
+    const ACCESSORS: &[&[u8]] = &[b"__get", b"__set", b"__isset", b"__unset"];
     let st = host.call_stack();
     let mut it = st.iter().skip_while(|(f, c, ..)| {
         !(c.as_deref() == Some(b"SimpleXMLElement")
@@ -202,16 +192,23 @@ fn active_user_function(host: &dyn Host) -> String {
     if it.next().is_none() {
         return "main".into();
     }
-    match it.next() {
-        Some((f, c, ..)) if !f.is_empty() => match c {
-            Some(c) => format!(
-                "{}::{}",
-                String::from_utf8_lossy(c),
-                String::from_utf8_lossy(f)
-            ),
-            None => String::from_utf8_lossy(f).into_owned(),
-        },
-        _ => "main".into(),
+    it.next()
+        .map_or_else(|| "main".into(), |(f, c, ..)| function_name(f, c.as_deref()))
+}
+
+/// The user function a dimension handler runs in (no accessor frame).
+fn running_function(host: &dyn Host) -> String {
+    host.call_stack()
+        .first()
+        .map_or_else(|| "main".into(), |(f, c, ..)| function_name(f, c.as_deref()))
+}
+
+fn function_name(function: &[u8], class: Option<&[u8]>) -> String {
+    let f = String::from_utf8_lossy(function);
+    match class {
+        _ if function.is_empty() => "main".into(),
+        Some(c) => format!("{}::{f}", String::from_utf8_lossy(c)),
+        None => f.into_owned(),
     }
 }
 
@@ -1421,7 +1418,7 @@ fn sxe_object_cast(
     let mut cx = Cx {
         host,
         fname: String::new(),
-        lazy: true,
+        lazy: Some(below_accessor),
     };
     cast_ex(&mut cx, &sxe, target)
 }
@@ -1479,7 +1476,7 @@ fn sxe_get_properties_for(
     let mut cx = Cx {
         host,
         fname: String::new(),
-        lazy: true,
+        lazy: Some(below_accessor),
     };
     if sxe.base.xml_node().is_null() {
         return Ok(Some(PhpArray::new()));
@@ -1562,6 +1559,7 @@ static SXE_HANDLERS: ObjectHandlers = ObjectHandlers {
     clone_obj: CloneObj::Custom(sxe_clone),
     compare: Some(sxe_objects_compare),
     cast_object: Some(sxe_object_cast),
+    dimension: Some(&SXE_DIMENSION),
     ..ObjectHandlers::STD
 };
 
@@ -1768,7 +1766,7 @@ fn load_common(host: &mut dyn Host, args: &[Value], is_file: bool) -> Result<Val
     let mut cx = Cx {
         host,
         fname: fname.into(),
-        lazy: false,
+        lazy: None,
     };
     let docp = read_doc(&mut cx, src, is_file, options)?;
     if docp.is_null() {
@@ -1797,7 +1795,7 @@ pub(crate) fn export_node(
     let mut cx = Cx {
         host,
         fname: String::new(),
-        lazy: true,
+        lazy: Some(below_accessor),
     };
     let node = get_node(&sxe)?;
     let node = first_node(&mut cx, &sxe, node)?;
@@ -1914,6 +1912,12 @@ fn m_construct(
         class: "Exception",
         message: format!("SimpleXMLElement::__construct(): Argument #{n} (${p}) {what}"),
     };
+    if data.contains(&0) {
+        return Err(Thrown::error(
+            "ValueError",
+            "SimpleXMLElement::__construct(): Argument #1 ($data) must not contain any null bytes",
+        ));
+    }
     if data.len() as i64 > INT_MAX {
         return Err(exc(1, "data", "is too long"));
     }
@@ -1922,12 +1926,6 @@ fn m_construct(
     }
     if options > INT_MAX || options < i32::MIN as i64 {
         return Err(exc(2, "options", "is invalid"));
-    }
-    if data.contains(&0) {
-        return Err(Thrown::error(
-            "ValueError",
-            "SimpleXMLElement::__construct(): Argument #1 ($data) must not contain any null bytes",
-        ));
     }
     let docp = read_doc(cx, data, is_url, options)?;
     if docp.is_null() {
@@ -2596,7 +2594,7 @@ fn fn_sxe(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mut cx = Cx {
         host,
         fname: String::from_utf8_lossy(&name).into_owned(),
-        lazy: false,
+        lazy: None,
     };
     m(&mut cx, &sxe, &this, &args[2.min(args.len())..])
 }
@@ -2614,7 +2612,7 @@ fn fn_sxe_prop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mut cx = Cx {
         host,
         fname: String::new(),
-        lazy: true,
+        lazy: Some(below_accessor),
     };
     match op {
         0 => {
@@ -2645,56 +2643,89 @@ fn fn_sxe_prop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
 }
 
-/// `__sxe_dim($op, $this, $offset [, $value])`: php's read_dimension (0),
-/// write_dimension (1), has_dimension (2) and unset_dimension (3). A null
-/// offset is `$sxe[]`.
-fn fn_sxe_dim(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let mode = host.magic_fetch();
-    let op = conv::to_int(&arg(args, 0));
-    let this = arg(args, 1);
-    let offset = arg(args, 2);
-    let Some(sxe) = sxe_of(host, &this) else {
-        return Ok(Value::Null);
-    };
+/// php's dimension handlers of a SimpleXML object: `$sxe['attr']`,
+/// `$sxe[1]`, `$sxe[]`.
+static SXE_DIMENSION: DimensionHandlers = DimensionHandlers {
+    read: sxe_dimension_read,
+    write: sxe_dimension_write,
+    has: sxe_dimension_exists,
+    unset: sxe_dimension_delete,
+};
+
+/// Run `f` on `h`'s state with the running function's name for warnings.
+fn on_sxe<R>(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    f: impl FnOnce(&mut Cx, &SxeObject) -> Result<R, Thrown>,
+) -> Result<R, Thrown> {
+    let sxe = sxe_of(host, &Value::Object(h.clone())).ok_or_else(not_initialized)?;
     let mut cx = Cx {
         host,
         fname: String::new(),
-        lazy: true,
+        lazy: Some(running_function),
     };
-    let member = (!matches!(offset, Value::Null)).then_some(&offset);
-    match op {
-        0 => {
-            let m = match member {
-                Some(v) => Some(member_of(&mut cx, v)?),
-                None => None,
-            };
-            let fetch = if mode == crate::MagicFetch::Write {
-                Fetch::W
-            } else {
-                Fetch::R
-            };
-            prop_dim_read(&mut cx, &sxe, m, true, fetch)
-        }
-        1 => {
-            let value = arg(args, 3);
-            prop_dim_write(&mut cx, &sxe, member, Some(&value), true)?;
-            Ok(Value::Null)
-        }
-        2 => {
-            let check_empty = (mode == crate::MagicFetch::Empty) as i32;
-            Ok(Value::Bool(prop_dim_exists(
-                &mut cx,
-                &sxe,
-                &offset,
-                check_empty,
-                true,
-            )?))
-        }
-        _ => {
-            prop_dim_delete(&mut cx, &sxe, &offset, true)?;
-            Ok(Value::Null)
-        }
+    f(&mut cx, &sxe)
+}
+
+fn sxe_dimension_read(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Option<&Value>,
+    ty: DimType,
+) -> Result<Option<Value>, Thrown> {
+    let fetch = match ty {
+        DimType::W | DimType::Rw => Fetch::W,
+        DimType::Is => Fetch::Is,
+        DimType::R | DimType::Unset => Fetch::R,
+    };
+    let r = on_sxe(host, h, |cx, sxe| {
+        let member = offset.map(|v| member_of(cx, &deref(v))).transpose()?;
+        prop_dim_read(cx, sxe, member, true, fetch).map(Some)
+    });
+    if r.is_err() && fetch == Fetch::W {
+        // php's handler returns null with its exception, and the engine
+        // goes on to say that writing below it is lost.
+        let class = host.object_class_name(&Value::Object(h.clone()));
+        let msg = format!(
+            "Indirect modification of overloaded element of {} has no effect",
+            String::from_utf8_lossy(&class.unwrap_or_default())
+        );
+        host.emit_diagnostic(crate::E_NOTICE, msg.as_bytes())?;
     }
+    r
+}
+
+fn sxe_dimension_write(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Option<&Value>,
+    value: Value,
+) -> Result<(), Thrown> {
+    let offset = offset.map(deref);
+    on_sxe(host, h, |cx, sxe| {
+        prop_dim_write(cx, sxe, offset.as_ref(), Some(&deref(&value)), true).map(drop)
+    })
+}
+
+fn sxe_dimension_exists(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: &Value,
+    check_empty: bool,
+) -> Result<bool, Thrown> {
+    on_sxe(host, h, |cx, sxe| {
+        prop_dim_exists(cx, sxe, &deref(offset), check_empty as i32, true)
+    })
+}
+
+fn sxe_dimension_delete(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: &Value,
+) -> Result<(), Thrown> {
+    on_sxe(host, h, |cx, sxe| {
+        prop_dim_delete(cx, sxe, &deref(offset), true).map(drop)
+    })
 }
 
 pub fn register(m: &mut crate::Registry) {
@@ -2711,7 +2742,6 @@ pub fn register(m: &mut crate::Registry) {
         &[
             ("__sxe", fn_sxe, 2, None),
             ("__sxe_prop", fn_sxe_prop, 3, Some(4)),
-            ("__sxe_dim", fn_sxe_dim, 3, Some(4)),
         ],
     );
 }

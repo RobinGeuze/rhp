@@ -14,7 +14,7 @@ The frameworks' own PHPUnit suites run nightly from `tests/suites/`
 | `symfony-7.4` | `symfony/skeleton` 7.4 + `symfony/twig-bundle` and `symfony/mime`, all `symfony/*` at `7.4.*` | `APP_ENV=prod`, attribute routes in `src/Controller/{Hello,Wide}Controller.php` |
 | `symfony-8.1` | `symfony/skeleton` 8.1 + `symfony/twig-bundle` and `symfony/mime`, all `symfony/*` at `8.1.*` | the `symfony-7.4` fixture (same `.env`, controller, templates and corpus) on Symfony 8 |
 | `laravel-13`  | `laravel/laravel` 13, every `symfony/*` component pinned to `7.4.*` | `APP_ENV=production`, `APP_DEBUG=false`, file session/cache, sync queue, no database |
-| `wordpress-7.1` | WordPress 7.1.4 (downloaded, not committed) + SQLite Database Integration 3.1.3 | SQLite database seeded by `setup.php`, pretty permalinks, cron and updates off; console: wp-cli 2.12.0 |
+| `wordpress-7.2` | WordPress 7.2 (downloaded, not committed) + SQLite Database Integration 3.2.1 | SQLite database seeded by `setup.php`, pretty permalinks, cron and updates off; console: wp-cli 3.0.1 |
 
 `apps.toml` is the manifest: one `[[app]]` entry per app with its docroot,
 front controller, console entry, pinned downloads, install/setup commands,
@@ -45,7 +45,7 @@ line differs):
   `composer.json` says `"MIT"` like upstream's (Flex's create-project had set
   `"proprietary"`). `symfony-8.1` leaves out the skeleton's `AGENTS.md` and
   `.env.dev`, as `symfony-7.4` has no `.env.dev`.
-- `wordpress-7.1`: no WordPress code is committed. WordPress itself and the
+- `wordpress-7.2`: no WordPress code is committed. WordPress itself and the
   SQLite Database Integration plugin are GPL-2.0-or-later, wp-cli is MIT;
   `apps.py setup` downloads all three (see "WordPress" below) into
   git-ignored paths. `wp-config.php` and `setup.php` are rhp's own, as
@@ -71,19 +71,19 @@ run `cache:clear`. Whatever an app actually needs (`package:discover`,
 
 ## WordPress
 
-`wordpress-7.1` has no `composer.json`. Its manifest entry pins three
+`wordpress-7.2` has no `composer.json`. Its manifest entry pins three
 downloads (`[[app.download]]`: URL, sha256, destination), which `apps.py
 setup` fetches into `$RHP_APPS_CACHE` (default `~/.cache/rhp-apps`), checks
 and unpacks:
 
-- WordPress 7.1.4 from wordpress.org into `wordpress/` (the docroot). The
+- WordPress 7.2 from wordpress.org into `wordpress/` (the docroot). The
   sha256 was taken from the tarball whose sha1 matched wordpress.org's
   published one; the manifest records both.
 - [SQLite Database Integration](https://wordpress.org/plugins/sqlite-database-integration/)
-  3.1.3 into `wordpress/wp-content/plugins/`. wordpress.org publishes no
+  3.2.1 into `wordpress/wp-content/plugins/`. wordpress.org publishes no
   checksum for plugin zips, so its sha256 is the one taken when it was
   pinned.
-- wp-cli 2.12.0 (`wp-cli.phar`, the console; `wp-cli.yml` points it at
+- wp-cli 3.0.1 (`wp-cli.phar`, the console; `wp-cli.yml` points it at
   `wordpress/`), checked against the sha256 published with the release.
 
 Then `php setup.php` copies the plugin's `db.copy` to
@@ -271,7 +271,7 @@ command (`sqlite3 .dump`); CI installs it when the runner lacks it.
 cargo build --release -p rhp-cli
 python3 tests/apps/apps.py console                    # every app, --check-known
 python3 tests/apps/apps.py console laravel-13 -- --only inspire,w-queue
-python3 tests/apps/apps.py console wordpress-7.1 -- --candidate "$(command -v php)"  # self-check
+python3 tests/apps/apps.py console wordpress-7.2 -- --candidate "$(command -v php)"  # self-check
 python3 tests/apps/apps.py console symfony-7.4 --write-known
 ```
 
@@ -284,7 +284,7 @@ support, view, security, validation, mail, HTTP, queue, database and
 storage results) and wp-cli for WordPress (73: post, user, option, term,
 comment, menu, widget, rewrite, cron, role, export, search-replace, media,
 i18n, db, `eval` one-liners and the `eval-file` probes in
-`wordpress-7.1/console/`). `console.py` runs them; its docstring has the
+`wordpress-7.2/console/`). `console.py` runs them; its docstring has the
 file format.
 
 How a run works:
@@ -322,7 +322,7 @@ engines' paths:
 | all | the engine binary's path (`<PHP_BINARY>`) |
 | Symfony | the container's build time and build id (`cache:clear`), the time `about` prints |
 | Laravel | migration file times, `generated::` route names, durations and their dot padding, datetimes and Unix times of the run, session file names and CSRF tokens, `Inspiring` quotes (`inspire`, `make:component`, `make:view`), the key `key:generate --show` prints |
-| WordPress | datetimes and Unix times of the run, the export's channel date, Site Health's server time, password hashes, wpdb's random `%` placeholder |
+| WordPress | the extensions only php has in the update check's URL, datetimes and Unix times of the run, the export's channel date, Site Health's server time, password hashes, wpdb's random `%` placeholder |
 
 A datetime or Unix time "of the run" (the `now-epoch` and `now-datetime`
 builtins) is one taken between the command's start and end (2 seconds of
@@ -392,6 +392,8 @@ python3 tests/apps/tools.py diff phpunit --candidate "$(command -v php)"   # sel
   `.php-cs-fixer.dist.php`, `rector.php`, plus `phpstan-parallel.neon`,
   `.php-cs-fixer.parallel.php` and `rector-parallel.php` for runs with 2
   parallel workers). All caches are configured into `var/`.
+  PHP-CS-Fixer 3.95 stops on php 8.6 ("supports PHP syntax only up to PHP
+  8.5"), so its configurations call `setUnsupportedPhpVersionAllowed(true)`.
 - `tools/project/big/MockTest.php` (with `phpunit-big.xml`) is a synthetic
   PHPUnit suite of 331 tests: mocks and stubs (generated code, `eval`),
   `#[RunInSeparateProcess]`, `#[Depends]`, a 300-case data provider,

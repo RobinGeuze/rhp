@@ -103,9 +103,9 @@ smoke = [
 ]
 
 [[app]]
-name = "wordpress-7.1"
+name = "wordpress-7.2"
 framework = "wordpress"
-version = "7.1.4"
+version = "7.2"
 docroot = "wordpress"
 front_controller = "wordpress/index.php"
 console = "wp-cli.phar"
@@ -130,21 +130,21 @@ smoke = [
 ]
 
 # WordPress core, from wordpress.org; its official sha1 (the .sha1 file next
-# to the tarball) is b175879c4fb2d35300f9abe1153da9b543a35a2b.
+# to the tarball) is c637150bf7f49be7027514ba96cc3ff5389caf40.
 [[app.download]]
-url = "https://downloads.wordpress.org/release/wordpress-7.1.4.tar.gz"
-sha256 = "881e53a4681ff2cd911651b11cccdede5ae477ddf0765af5d6a1a8b219a1d835"
+url = "https://downloads.wordpress.org/release/wordpress-7.2.tar.gz"
+sha256 = "acacf7a3a824549863e0815ad0f6b2733af8e57483957d44144bf1ba0fa8fc40"
 to = "wordpress"
 
 # The SQLite Database Integration plugin (wordpress.org, which publishes no
 # checksum for plugin zips: this sha256 is the one taken when it was pinned).
 [[app.download]]
-url = "https://downloads.wordpress.org/plugin/sqlite-database-integration.3.1.3.zip"
-sha256 = "f6ce35e8419d0b9326221a907627d905e25c2a5ba2afc86492811f14c851efe0"
+url = "https://downloads.wordpress.org/plugin/sqlite-database-integration.3.2.1.zip"
+sha256 = "931fb6767b8296e69eb6e681725f4b194cc7faabb9b0976150553d14277bf798"
 to = "wordpress/wp-content/plugins/sqlite-database-integration"
 
 # wp-cli, the console; sha256 as published with the GitHub release.
 [[app.download]]
-url = "https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar"
-sha256 = "ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c"
+url = "https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar"
+sha256 = "9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161"
 to = "wp-cli.phar"

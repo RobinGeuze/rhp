@@ -17,7 +17,7 @@ section 6. Whoever bundles libgmp (section 18) must keep it a replaceable
 shared library and include the GPL-3.0 and LGPL-3.0 texts; the same goes
 for libintl (section 39) and the LGPL-2.1 text.
 
-The WordPress fixture app (tests/apps/wordpress-7.1) commits no WordPress
+The WordPress fixture app (tests/apps/wordpress-7.2) commits no WordPress
 code: `tests/apps/apps.py setup` downloads WordPress (GPL-2.0-or-later), the
 SQLite Database Integration plugin (GPL-2.0-or-later) and wp-cli (MIT) at
 pinned versions and checksums into git-ignored paths. Its committed files

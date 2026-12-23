@@ -24,6 +24,15 @@ name = "now-datetime"
 builtin = "now-datetime"
 in = ["stdout", "stderr", "files"]
 
+# Since 7.2 the update check's URL lists the loaded extensions with their
+# versions. Those rhp doesn't have are left out; the others must agree.
+[[mask]]
+name = "missing-extensions"
+pattern = '&extensions(?:\[|%5B)(?:dba|FFI|ftp|ldap|mysqli|mysqlnd|odbc|pdo_dblib|pdo_mysql|PDO_ODBC|pdo_pgsql|pgsql|shmop|snmp|soap|sysvmsg|sysvsem|sysvshm|tidy|uri|xsl)(?:\]|%5D)=[^&]*'
+replace = ''
+in = ["stderr"]
+commands = ["corechecks"]
+
 # The export's channel date is the time of the run.
 [[mask]]
 name = "export-date"
@@ -134,7 +143,7 @@ args = "help post"
 # which WP_HTTP_BLOCK_EXTERNAL does not block): nightly only.
 [[command]]
 id = "coreverify"
-args = "core verify-checksums --version=7.1.4 --locale=en_US"
+args = "core verify-checksums --version=7.2 --locale=en_US"
 network = true
 
 [[command]]

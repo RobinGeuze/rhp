@@ -1,5 +1,5 @@
 {
-    "name": "rhp/suite-wordpress-7.1",
+    "name": "rhp/suite-wordpress-7.2",
     "description": "rhp test-suite ratchet: what wordpress-develop's PHPUnit suite needs (it replaces the clone's composer.json, whose other dev tools are linters)",
     "license": "MIT",
     "require-dev": {

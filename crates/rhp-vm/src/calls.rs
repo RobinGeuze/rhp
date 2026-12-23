@@ -1996,7 +1996,11 @@ impl Vm {
     /// register file for the next call.
     #[inline]
     pub(crate) fn recycle_frame(&mut self, mut frame: Frame) {
-        frame.release(self.gc);
+        if self.release_pending() {
+            self.release_frame_noted(&mut frame);
+        } else {
+            frame.release(self.gc, |_| {});
+        }
         let mut regs = std::mem::take(&mut frame.regs);
         // The temporaries go before the rest of the frame (field order).
         regs.clear();
@@ -2015,15 +2019,17 @@ impl Vm {
         {
             self.ctor_frames.pop();
         }
-        if self.release_pending() {
-            self.dtor_check = true;
-        }
         if !self.readonly_reinit.is_empty() {
             self.close_reinit(self.stack.len());
         }
         self.include_writeback(&frame);
         // A synchronous (re-entrant) call returns its value to the Rust caller.
         if frame.capture {
+            // The caller's copies of the arguments and of the result go
+            // unseen.
+            if self.release_pending() {
+                self.dtor_check = true;
+            }
             self.recycle_frame(frame);
             return Some(value);
         }
@@ -2041,6 +2047,9 @@ impl Vm {
                         // back in that order).
                         let dst = frame.ret_dst;
                         let mut frame = frame;
+                        if self.release_pending() {
+                            self.note_drops(std::iter::once(&value).chain(&frame.regs));
+                        }
                         drop(value);
                         // The returned temporary still holds it.
                         let n = (frame.proto.num_cvs as usize).min(frame.regs.len());
@@ -2640,16 +2649,29 @@ impl Vm {
             .collect();
         // A moved-in object or array dies when the call returns: check for
         // released destructible objects then, as a register overwrite would.
-        if !self.destructibles.is_empty()
-            && args
-                .iter()
-                .any(|a| matches!(a, Value::Object(_) | Value::Array(_)))
-        {
-            self.dtor_check = true;
+        if self.release_pending() {
+            self.note_builtin_args(top, &args);
         }
         let strict = self.stack[top].proto.strict_types;
         self.call_direct = true;
         self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict)
+    }
+
+    /// The releases of a builtin call: its arguments, dropped when it
+    /// returns. What it takes out of a variable it gets by reference, or
+    /// (called by the prelude) out of an object, is dropped unseen.
+    #[inline(never)]
+    fn note_builtin_args(&mut self, top: usize, args: &[Value]) {
+        let held = |v: &Value| matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_));
+        let unseen = args.iter().any(|a| match a {
+            Value::Ref(rc) => rc.try_borrow().map_or(true, |v| held(&v)),
+            _ => false,
+        }) || (self.stack[top].proto.is_internal() && args.iter().any(held));
+        if unseen {
+            self.dtor_check = true;
+        } else {
+            self.note_drops(args.iter());
+        }
     }
 
     /// Call a builtin by name with a pre-collected argument vector, its

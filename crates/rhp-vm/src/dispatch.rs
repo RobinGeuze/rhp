@@ -379,18 +379,12 @@ impl Vm {
             self.sync_global_cv(top, cv);
             self.dtor_check = true;
         } else {
-            let old = &self.stack[top].regs[cv as usize];
-            if matches!(old, Value::Ref(_)) || self.release_tracked(old) {
-                self.dtor_check = true;
-            }
             self.reg_set(top, cv, Value::Undef);
         }
     }
 
     /// Plain register write (temporaries / instruction destinations): overwrites
     /// the slot. Never writes through a stale `Ref` left in a reused temp.
-    /// (A filtered stream released here closes at the next check: this path
-    /// is too hot to watch for it.)
     pub(crate) fn reg_set(&mut self, top: usize, r: Reg, v: Value) {
         let f = &mut self.stack[top];
         let slot = &mut f.regs[r as usize];
@@ -400,10 +394,9 @@ impl Vm {
             if r < f.proto.num_cvs && !f.proto.is_internal() {
                 rhp_values::gc::possible_root(slot);
             }
-            if !self.destructibles.is_empty() && matches!(slot, Value::Object(_) | Value::Array(_))
-            {
-                self.dtor_check = true;
-            }
+            let old = std::mem::replace(slot, v);
+            self.note_drop(&old);
+            return;
         }
         *slot = v;
     }
@@ -531,11 +524,7 @@ impl Vm {
             if self.typed_refs.has(rc) {
                 let rc = rc.clone();
                 let (v, old) = self.assign_to_ref(&rc, v, strict)?;
-                if !self.destructibles.is_empty()
-                    && matches!(old, Value::Object(_) | Value::Array(_))
-                {
-                    self.dtor_check = true;
-                }
+                self.note_drop(&old);
                 return Ok(v);
             }
         }
@@ -556,31 +545,14 @@ impl Vm {
         if !self.stack[top].proto.is_internal() {
             rhp_values::gc::possible_root(&old);
         }
-        if self.release_tracked(&old) {
-            self.dtor_check = true;
-        }
-    }
-
-    /// Whether overwriting `old` may release something php frees at once:
-    /// an object with a destructor, or a stream with filters.
-    #[inline]
-    fn release_tracked(&self, old: &Value) -> bool {
-        // One branch for the common case: nothing to watch.
-        if self.destructibles.len() | self.filtered_streams as usize == 0 {
-            return false;
-        }
-        match old {
-            Value::Object(_) | Value::Array(_) => true,
-            Value::Resource(_) => self.filtered_streams > 0,
-            _ => false,
-        }
+        self.note_drop(&old);
     }
 
     /// Something released now may need its destructor (or a filtered
     /// stream its close) run.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn release_pending(&self) -> bool {
-        !self.destructibles.is_empty() || self.filtered_streams > 0
+        self.destructibles.len() | self.filtered_streams as usize != 0
     }
 
     /// Drive execution, catching thrown exceptions and routing them through the
@@ -710,9 +682,10 @@ impl Vm {
             let instr = proto.code[pc];
 
             // Run destructors of objects the program has just released.
-            if self.dtor_check {
-                self.dtor_check = false;
-                if self.filtered_streams > 0 {
+            #[cfg(debug_assertions)]
+            self.debug_check_released();
+            if self.dtor_check | self.releases.any {
+                if self.dtor_check && self.filtered_streams > 0 {
                     // A filtered stream's last reference went away: its
                     // filters run as it closes.
                     if pc > 0 {
@@ -727,10 +700,12 @@ impl Vm {
                     if pc > 0 {
                         self.stack[top].pc = pc;
                     }
-                    self.collect_released()?;
+                    self.collect_due()?;
                     self.stack[top].pc = pc;
                     continue;
                 }
+                self.dtor_check = false;
+                self.releases.any = false;
             }
 
             // pcntl async signals (php's `EG(vm_interrupt)` check): run queued
@@ -2283,14 +2258,12 @@ impl Vm {
                 }
                 Instr::StoreProp { obj, name, src } => {
                     let val = self.reg_r(top, src)?;
+                    if self.release_pending() {
+                        self.note_prop_store(top, obj, &proto.names[name as usize]);
+                    }
                     let val =
                         match self.prop_store_cached(top, obj, &proto.names[name as usize], val) {
-                            Ok(()) => {
-                                if self.release_pending() {
-                                    self.dtor_check = true; // the old value may be released
-                                }
-                                continue;
-                            }
+                            Ok(()) => continue,
                             Err(val) => val,
                         };
                     let o = self.reg_get(top, obj);
@@ -2303,9 +2276,6 @@ impl Vm {
                         if src as usize >= proto.num_cvs as usize {
                             self.reg_set(top, src, v);
                         }
-                    }
-                    if self.release_pending() {
-                        self.dtor_check = true; // the old value may be released
                     }
                 }
                 Instr::IssetDim { dst, arr, key } => {
@@ -2870,14 +2840,11 @@ impl Vm {
                 }
                 Instr::ClearTemps { from, to } => {
                     let regs = &mut self.stack[top].regs[from as usize..to as usize];
-                    if !self.destructibles.is_empty()
-                        && regs
-                            .iter()
-                            .any(|v| matches!(v, Value::Object(_) | Value::Array(_)))
-                    {
-                        self.dtor_check = true;
-                    }
-                    for r in regs {
+                    for (i, r) in regs.iter_mut().enumerate() {
+                        if !is_scalar(r) {
+                            self.clear_temps_slow(top, from + i as Reg, to);
+                            break;
+                        }
                         *r = Value::Null;
                     }
                 }
@@ -3180,7 +3147,7 @@ impl Vm {
                 }
             };
             let mut v = iv;
-            if at.is_some_and(&by_ref) {
+            if at.is_some_and(by_ref) {
                 if let Some(rc) = &source {
                     // separated from other holders of the array
                     if let Value::Array(sa) = &mut *rc.borrow_mut() {
@@ -5102,8 +5069,23 @@ impl Vm {
     fn rebind_cv_slow(&mut self, top: usize, cv: Reg, v: Value) {
         let old = std::mem::replace(&mut self.stack[top].regs[cv as usize], v);
         rhp_values::gc::possible_root(&old);
-        if (matches!(old, Value::Ref(_)) && self.release_pending()) || self.release_tracked(&old) {
+        self.note_drop(&old);
+        if self.stack[top].global_scope && matches!(old, Value::Ref(_)) && self.release_pending() {
+            // The symbol table still holds the old cell: it goes with the
+            // table's entry (`sync_global_cv`).
             self.dtor_check = true;
+        }
+    }
+
+    /// `ClearTemps` from the first register that holds something to drop.
+    #[inline(never)]
+    fn clear_temps_slow(&mut self, top: usize, from: Reg, to: Reg) {
+        let noted = self.release_pending();
+        for r in from as usize..to as usize {
+            let old = std::mem::replace(&mut self.stack[top].regs[r], Value::Null);
+            if noted && !is_scalar(&old) {
+                self.note_drop(&old);
+            }
         }
     }
 }
@@ -5163,9 +5145,7 @@ impl Vm {
         let slot = &mut self.stack[top].regs[r as usize];
         if matches!(slot, Value::Object(_) | Value::Array(_) | Value::Closure(_)) {
             let old = std::mem::replace(slot, Value::Null);
-            if !self.destructibles.is_empty() {
-                self.dtor_check = true;
-            }
+            self.note_drop(&old);
             drop(old);
         }
     }

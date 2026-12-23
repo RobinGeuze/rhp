@@ -37,7 +37,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
         return $this->__pos >= 0 ? ($this->__k[$this->__pos] ?? null) : null;
     }
     public function getInfo(): mixed { $h = $this->__curHash(); return ($h === null || !array_key_exists($h, $this->__o)) ? null : $this->__v[$h]; }
-    public function setInfo(mixed $info): void { $h = $this->__curHash(); if ($h !== null && array_key_exists($h, $this->__o)) { $this->__v[$h] = $info; } }
+    public function setInfo(mixed $info): void { self::__mutating(); $h = $this->__curHash(); if ($h !== null && array_key_exists($h, $this->__o)) { $this->__v[$h] = $info; } }
     public function count(int $mode = COUNT_NORMAL): int {
         if ($mode === COUNT_RECURSIVE) { $n = count($this->__o); foreach ($this->__o as $o) { $n += count((array) $o, COUNT_RECURSIVE) * 0; } return $n; }
         return count($this->__o);

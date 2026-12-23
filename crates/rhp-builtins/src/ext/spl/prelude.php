@@ -10,7 +10,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
     private $__o = null;
     // The ArrayObject / ArrayIterator whose storage this one shares.
     private $__w = null;
-    public function __construct($array = [], int $flags = 0) { $this->__o = is_object($array) && !($array instanceof ArrayObject || $array instanceof ArrayIterator) ? $array : null; if (is_object($array)) { __spl_deprecated('ArrayIterator::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__k = array_keys($this->__s); }
+    public function __construct($array = [], int $flags = 0) { if (!func_num_args()) { return; } if ($this->__n) { self::__sorting(); } $this->__o = is_object($array) && !($array instanceof ArrayObject || $array instanceof ArrayIterator) ? $array : null; if (is_object($array)) { __spl_deprecated('ArrayIterator::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__k = array_keys($this->__s); }
     // The storage of an ArrayObject / ArrayIterator over $array: another
     // one's storage (shared, shown as that object), else the array or the
     // object's properties.
@@ -72,6 +72,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
     public function __unserialize(array $data): void {
         self::__checkData($data);
         $this->__f = $data[0];
+        if ($this->__n) { self::__sorting(); }
         if (is_object($data[1])) { __spl_deprecated('ArrayIterator::__unserialize(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); }
         self::__store($this, $data[1]);
         $this->__loadMembers($data[2]);
@@ -127,11 +128,11 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
         else { $me->__s = is_object($array) ? get_object_vars($array) : $array; }
     }
     private static function __backing($a, $self) { return is_object($a) && ($a === $self || !($a instanceof ArrayObject || $a instanceof ArrayIterator)) ? $a : null; }
-    public function __construct($array = [], int $flags = 0, string $iteratorClass = 'ArrayIterator') { if ($iteratorClass !== 'ArrayIterator') { $iteratorClass = __spl_class_arg('ArrayObject::__construct', 3, 'iteratorClass', 'ArrayIterator', false, $iteratorClass); } $this->__o = self::__backing($array, $this); if (is_object($array)) { __spl_deprecated('ArrayObject::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__i = $iteratorClass; }
+    public function __construct($array = [], int $flags = 0, $iteratorClass = 'ArrayIterator') { if (!func_num_args()) { return; } if ($iteratorClass !== 'ArrayIterator') { $iteratorClass = __spl_class_arg('ArrayObject::__construct', 3, 'iteratorClass', 'ArrayIterator', false, $iteratorClass); } if ($this->__n) { if (func_num_args() > 2) { $this->__i = $iteratorClass; } self::__sorting(); } $this->__o = self::__backing($array, $this); if (is_object($array)) { __spl_deprecated('ArrayObject::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__i = $iteratorClass; }
     public function getIterator(): Iterator { $c = $this->__i; return new $c($this->__s); }
     public function exchangeArray($array): array { if ($this->__n) { self::__sorting(); } if (is_object($array)) { __spl_deprecated('ArrayObject::exchangeArray(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } $old = $this->__s; $this->__o = self::__backing($array, $this); self::__store($this, $array); return $old; }
     public function getIteratorClass(): string { return $this->__i; }
-    public function setIteratorClass(string $iteratorClass): void { $this->__i = __spl_class_arg('ArrayObject::setIteratorClass', 1, 'iteratorClass', 'ArrayIterator', false, $iteratorClass); }
+    public function setIteratorClass($iteratorClass): void { $this->__i = __spl_class_arg('ArrayObject::setIteratorClass', 1, 'iteratorClass', 'ArrayIterator', false, $iteratorClass); }
     public function count(): int { return count($this->__s); }
     private static function __sorting(): never { throw new Error('Modification of ArrayObject during sorting is prohibited'); }
     // spl_array_has_dimension_ex(check_empty=2): the key exists, even
@@ -157,13 +158,17 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
     public function __unserialize(array $data): void {
         self::__checkData($data);
         $this->__f = $data[0];
+        if ($this->__n) { self::__sorting(); }
         if (is_object($data[1])) { __spl_deprecated('ArrayObject::__unserialize(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); }
         self::__store($this, $data[1]);
         $this->__loadMembers($data[2]);
         if (isset($data[3])) {
             $c = $data[3];
-            if (!class_exists($c) && !interface_exists($c)) {
-                throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$c'; no such class exists");
+            // zend_lookup_class: what the autoloader throws becomes the previous exception.
+            $e = null;
+            try { $known = class_exists($c) || interface_exists($c, false) || trait_exists($c, false); } catch (Throwable $e) { $known = false; }
+            if (!$known) {
+                throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$c'; no such class exists", 0, $e);
             }
             if (!is_a($c, 'ArrayIterator', true)) {
                 throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$c'; this class is not derived from ArrayIterator");

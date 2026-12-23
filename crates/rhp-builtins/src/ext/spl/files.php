@@ -63,8 +63,8 @@ class SplFileInfo implements Stringable {
         return $r;
     }
     public function getRealPath(): string|false { return __spl_realpath($this->getPathname() === '' ? '.' : $this->getPathname()); }
-    public function getFileInfo(?string $class = null): SplFileInfo { $c = $class === null ? $this->__infoClass : __spl_class_arg('SplFileInfo::getFileInfo', 1, 'class', 'SplFileInfo', true, $class); return new $c($this->getPathname()); }
-    public function getPathInfo(?string $class = null): ?SplFileInfo {
+    public function getFileInfo($class = null): SplFileInfo { $c = $class === null ? $this->__infoClass : __spl_class_arg('SplFileInfo::getFileInfo', 1, 'class', $this->__infoClass, true, $class); return new $c($this->getPathname()); }
+    public function getPathInfo($class = null): ?SplFileInfo {
         $c = $class === null ? $this->__infoClass : __spl_class_arg('SplFileInfo::getPathInfo', 1, 'class', '', true, $class);
         if (!is_a($c, 'SplFileInfo', true)) { throw new TypeError("SplFileInfo::getPathInfo(): Argument #1 (\$class) must be a class name derived from SplFileInfo or null, $c given"); }
         $p = $this->getPath();
@@ -80,10 +80,10 @@ class SplFileInfo implements Stringable {
             throw $e;
         }
     }
-    public function setFileClass(string $class = SplFileObject::class): void {
+    public function setFileClass($class = SplFileObject::class): void {
         $this->__fileClass = __spl_class_arg('SplFileInfo::setFileClass', 1, 'class', 'SplFileObject', false, $class);
     }
-    public function setInfoClass(string $class = SplFileInfo::class): void {
+    public function setInfoClass($class = SplFileInfo::class): void {
         $this->__infoClass = __spl_class_arg('SplFileInfo::setInfoClass', 1, 'class', 'SplFileInfo', false, $class);
     }
     public function __toString(): string { return $this->getPathname(); }
@@ -255,13 +255,8 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         do {
             if (!$this->__read($silent, true)) { return false; }
         } while ($this->__lineEmpty() && ($this->__fflags & self::SKIP_EMPTY));
-        $buf = $this->__line;
         // An enclosure left open continues on the next line(s).
-        while ($e !== '' && substr_count($buf, $e) % 2 === 1 && !feof($this->__fp)) {
-            $more = fgets($this->__fp); if ($more === false) { break; } $buf .= $more;
-        }
-        if (str_ends_with($buf, "\r\n")) { $buf = substr($buf, 0, -2); } elseif (str_ends_with($buf, "\n") || str_ends_with($buf, "\r")) { $buf = substr($buf, 0, -1); }
-        $this->__zval = str_getcsv($buf, $d, $e, $esc);
+        $this->__zval = __spl_fgetcsv($this->__fp, $this->__line, $d, $e, $esc);
         return true;
     }
     private function __readLineEx(bool $silent): bool {

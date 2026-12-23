@@ -458,6 +458,17 @@ fn constants_on_two_threads() {
     }
 }
 
+/// A web request's body, with `pcre.jit` set at startup.
+fn with_jit(jit: &str, code: &str) -> String {
+    let req = Request {
+        ini: vec![("pcre.jit".to_string(), jit.to_string())],
+        info: Some(RequestInfo::default()),
+        ..Request::new(Script::Code(code.to_string()))
+    };
+    let (_, out) = CaptureSapi::web("embed-test").run(req);
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
 /// Compiled patterns outlive a request, as php's do; the `pcre.*` settings,
 /// preg_last_error() and the locale do not.
 #[test]
@@ -472,51 +483,51 @@ fn compiled_patterns_across_requests() {
     "#;
     let supported = web("echo PCRE_JIT_SUPPORT ? 'yes' : 'no';") == "yes";
     let clean = if supported { "1 false 6" } else { "1 false 3" };
-    let on = |jit: &str, code: &str| {
-        let req = Request {
-            ini: vec![("pcre.jit".to_string(), jit.to_string())],
-            info: Some(RequestInfo::default()),
-            ..Request::new(Script::Code(code.to_string()))
-        };
-        String::from_utf8_lossy(&CaptureSapi::web("embed-test").run(req).1.stdout).into_owned()
-    };
-    let in_thread = |f: fn(&dyn Fn(&str, &str) -> String, &str, &str)| {
-        std::thread::scope(|s| {
-            s.spawn(|| f(&on, jit, clean)).join().unwrap();
-        });
-    };
-    in_thread(|on, code, clean| {
-        assert_eq!(on("1", code), clean);
-        assert_eq!(on("1", code), clean);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            assert_eq!(with_jit("1", jit), clean);
+            assert_eq!(with_jit("1", jit), clean);
+        })
+        .join()
+        .unwrap();
     });
     // An entry keeps the JIT state it was compiled with, whatever
     // pcre.jit says later: php -S gives the same.
-    in_thread(|on, code, _| {
-        assert_eq!(on("0", code), "0 false 3");
-        assert_eq!(on("1", code), "1 false 3");
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            assert_eq!(with_jit("0", jit), "0 false 3");
+            assert_eq!(with_jit("1", jit), "1 false 3");
+        })
+        .join()
+        .unwrap();
     });
-    in_thread(|on, _, _| {
-        let limit = r#"
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let limit = r#"
             ini_set('pcre.backtrack_limit', '2');
             echo var_export(preg_match('/.*\p{N}/', '0123456789'), true), preg_last_error();
         "#;
-        assert_eq!(on("0", limit), "false2");
-        let same =
-            "echo var_export(preg_match('/.*\\p{N}/', '0123456789'), true), preg_last_error();";
-        assert_eq!(on("0", same), "10");
-        // A pattern that does not compile warns in every request.
-        let bad = "echo var_export(@preg_match('/(/', ''), true), error_get_last()['message'];";
-        let first = on("1", bad);
-        assert!(
-            first.starts_with("falsepreg_match(): Compilation failed"),
-            "{first}"
-        );
-        assert_eq!(on("1", bad), first);
-        let word = "echo preg_match('/^\\w$/', \"\\xe4\"), preg_match('/^[[:alpha:]]$/i', 'a');";
-        let locale = format!("setlocale(LC_CTYPE, 'C', 'de_DE.ISO8859-1'); {word}");
-        let before = on("1", word);
-        on("1", &locale);
-        assert_eq!(on("1", word), before);
+            assert_eq!(with_jit("0", limit), "false2");
+            let same =
+                "echo var_export(preg_match('/.*\\p{N}/', '0123456789'), true), preg_last_error();";
+            assert_eq!(with_jit("0", same), "10");
+            // A pattern that does not compile warns in every request.
+            let bad = "echo var_export(@preg_match('/(/', ''), true), error_get_last()['message'];";
+            let first = with_jit("1", bad);
+            assert!(
+                first.starts_with("falsepreg_match(): Compilation failed"),
+                "{first}"
+            );
+            assert_eq!(with_jit("1", bad), first);
+            let word =
+                "echo preg_match('/^\\w$/', \"\\xe4\"), preg_match('/^[[:alpha:]]$/i', 'a');";
+            let locale = format!("setlocale(LC_CTYPE, 'C', 'de_DE.ISO8859-1'); {word}");
+            let before = with_jit("1", word);
+            with_jit("1", &locale);
+            assert_eq!(with_jit("1", word), before);
+        })
+        .join()
+        .unwrap();
     });
 }
 

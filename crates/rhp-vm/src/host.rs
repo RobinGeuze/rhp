@@ -412,7 +412,7 @@ impl Host for Vm {
             .filter_map(|n| {
                 let v = self
                     .constants
-                    .get(&*builtins::zend::builtin_functions::const_key(n))?;
+                    .get(&builtins::zend::builtin_functions::const_key(n))?;
                 Some((n.clone(), v.clone()))
             })
             .collect()
@@ -452,7 +452,7 @@ impl Host for Vm {
 
     fn get_const(&self, name: &[u8]) -> Option<Value> {
         self.constants
-            .get(&*builtins::zend::builtin_functions::const_key(name))
+            .get(&builtins::zend::builtin_functions::const_key(name))
             .cloned()
             // zend_get_special_const: true/false/null in any case.
             .or_else(|| match name.to_ascii_lowercase().as_slice() {

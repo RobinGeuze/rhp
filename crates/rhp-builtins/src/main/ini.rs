@@ -524,15 +524,15 @@ pub(crate) fn module_loaded(module: &str) -> bool {
 /// A row of [`INI_TABLE`]: module, name, built-in default, access.
 type IniRow = (&'static str, &'static str, Option<&'static str>, u8);
 
+/// The rows by name (a name can belong to several modules), each with
+/// whether its module is there under every SAPI.
+type IniByName = FxHashMap<&'static [u8], Vec<(bool, &'static IniRow)>>;
+
 fn ini_entry(name: &[u8]) -> Option<&'static IniRow> {
-    // INI_TABLE's rows by name (a name can belong to several modules), so
-    // a lookup doesn't scan the whole table; each with whether its module
-    // is there under every SAPI, so that most lookups don't scan the
-    // module list either.
-    static BY_NAME: std::sync::OnceLock<FxHashMap<&'static [u8], Vec<(bool, &'static IniRow)>>> =
-        std::sync::OnceLock::new();
+    // A lookup scans neither the whole table nor, mostly, the module list.
+    static BY_NAME: std::sync::OnceLock<IniByName> = std::sync::OnceLock::new();
     let by_name = BY_NAME.get_or_init(|| {
-        let mut m: FxHashMap<&'static [u8], Vec<(bool, &'static IniRow)>> = FxHashMap::default();
+        let mut m = IniByName::default();
         for e in INI_TABLE {
             // php registers pcre.jit only when the PCRE2 it links has a JIT.
             if e.1 == "pcre.jit" && !crate::ext::pcre::jit_supported() {

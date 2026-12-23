@@ -5,6 +5,7 @@ use rhp_values::ops::deref;
 use rhp_values::{conv, Value};
 
 use crate::ext::hash::{as_bool, digest};
+use crate::ext::standard::file::path_param;
 use crate::ext::standard::string::to_hex;
 use crate::{Host, Thrown};
 
@@ -27,7 +28,7 @@ fn fn_md5(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_md5_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = conv::to_string_bytes(&args[0]);
+    let path = path_param(args, 0, "md5_file", "filename")?;
     let binary = as_bool(args.get(1));
     let Some(data) = read_file_for_hash(host, "md5_file", &path)? else {
         return Ok(Value::Bool(false));

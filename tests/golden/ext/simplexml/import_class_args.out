@@ -1,0 +1,46 @@
+TypeErrorsimplexml_import_dom(): Argument #2 ($class_name) must be a valid class name or null, int given
+TypeErrorsimplexml_load_string(): Argument #2 ($class_name) must be a valid class name or null, int given
+object(SimpleXMLElement)#4 (1) {
+  ["@attributes"]=>
+  array(1) {
+    ["b"]=>
+    string(1) "1"
+  }
+}
+object(SimpleXMLElement)#4 (0) {
+}
+TypeErrorsimplexml_import_dom(): Argument #2 ($class_name) must be a class name derived from SimpleXMLElement or null, "nope" given
+TypeErrorsimplexml_load_string(): Argument #2 ($class_name) must be a class name derived from SimpleXMLElement or null, "nope" given
+TypeErrorsimplexml_import_dom(): Argument #2 ($class_name) must be a class name derived from SimpleXMLElement or null, "stdClass" given
+TypeErrorsimplexml_load_string(): Argument #2 ($class_name) must be a class name derived from SimpleXMLElement or null, "stdClass" given
+object(SimpleXMLElement)#4 (1) {
+  ["@attributes"]=>
+  array(1) {
+    ["b"]=>
+    string(1) "1"
+  }
+}
+object(SimpleXMLElement)#4 (0) {
+}
+object(MyS)#4 (1) {
+  ["@attributes"]=>
+  array(1) {
+    ["b"]=>
+    string(1) "1"
+  }
+}
+object(MyS)#4 (0) {
+}
+TypeErrorsimplexml_import_dom(): Argument #2 ($class_name) must be a valid class name or null, array given
+TypeErrorsimplexml_load_string(): Argument #2 ($class_name) must be a valid class name or null, array given
+TypeErrorsimplexml_import_dom(): Argument #2 ($class_name) must be a valid class name or null, float given
+TypeErrorsimplexml_load_string(): Argument #2 ($class_name) must be a valid class name or null, float given
+TypeErrorsimplexml_import_dom(): Argument #2 ($class_name) must be a valid class name or null, true given
+TypeErrorsimplexml_load_string(): Argument #2 ($class_name) must be a valid class name or null, true given
+TypeErrorsimplexml_import_dom(): Argument #2 ($class_name) must be a valid class name or null, stdClass given
+TypeErrorsimplexml_load_string(): Argument #2 ($class_name) must be a valid class name or null, stdClass given
+ValueErrorCannot create attribute with an empty name
+<?xml version="1.0"?>
+<a/>
+<?xml version="1.0"?>
+<a>< >1</ ></a>

@@ -51,7 +51,8 @@ pub(crate) fn zpp_path(
 }
 
 fn cstr(b: &[u8]) -> CString {
-    CString::new(b.iter().copied().filter(|&c| c != 0).collect::<Vec<u8>>()).unwrap_or_default()
+    // Handed to the system as a C string: it ends at the first NUL.
+    CString::new(b.split(|&c| c == 0).next().unwrap_or_default()).unwrap_or_default()
 }
 
 /// The current process environment as `KEY=VALUE` entries (php passes

@@ -23,7 +23,7 @@ ValueError: No stream arrays were passed
 StreamException: Cannot represent a stream of type MEMORY as a select()able descriptor
 -- exception
 
-Warning: stream_select(): Cannot represent a stream of type MEMORY as a select()able descriptor in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors_context.php on line 45
+Warning: stream_select(): Cannot represent a stream of type MEMORY as a select()able descriptor in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_context.php on line 45
 ValueError: No stream arrays were passed
 -- none
 == the stream's context
@@ -31,7 +31,7 @@ bool(false)
 -- attached when opened
   WriteFailed [plainfile] Write of 1 bytes failed with errno=9 Bad file descriptor
 
-Notice: fwrite(): Write of 1 bytes failed with errno=9 Bad file descriptor in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors_context.php on line 55
+Notice: fwrite(): Write of 1 bytes failed with errno=9 Bad file descriptor in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_context.php on line 55
 bool(false)
 -- none
 bool(true)
@@ -41,7 +41,7 @@ bool(false)
 array(0) {
 }
 
-Notice: fwrite(): Write of 1 bytes failed with errno=9 Bad file descriptor in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors_context.php on line 63
+Notice: fwrite(): Write of 1 bytes failed with errno=9 Bad file descriptor in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_context.php on line 63
 bool(false)
 array(0) {
 }

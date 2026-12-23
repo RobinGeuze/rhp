@@ -23,7 +23,7 @@ fn fn_sha1(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_sha1_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = conv::to_string_bytes(&args[0]);
+    let path = crate::ext::standard::file::path_param(args, 0, "sha1_file", "filename")?;
     let binary = as_bool(args.get(1));
     let Some(data) = crate::ext::standard::md5::read_file_for_hash(host, "sha1_file", &path)?
     else {

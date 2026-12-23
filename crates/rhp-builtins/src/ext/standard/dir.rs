@@ -17,6 +17,10 @@ fn do_opendir(
 ) -> Result<Option<(Vec<u8>, Value)>, Thrown> {
     let path = path_param(args, 0, fname, "directory")?;
     touch_ctx(host, args, 1);
+    // _php_stream_opendir returns at once for an empty path
+    if path.is_empty() {
+        return Ok(None);
+    }
     crate::main::streams::clear_errno();
     if let Some((w, p)) = crate::main::streams::userspace::locate(host, &path) {
         let ctx = match args.get(1).map(deref) {
@@ -244,45 +248,14 @@ fn fn_scandir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "must be one of the SCANDIR_SORT_ASCENDING, SCANDIR_SORT_DESCENDING, or SCANDIR_SORT_NONE constants",
         ));
     }
-    crate::main::streams::clear_errno();
-    let user = crate::main::streams::userspace::locate(host, &path);
-    let names = if let Some((w, p)) = user {
-        // scandir takes a context only when one is given
-        let ctx = match args.get(2).map(deref) {
-            Some(v @ Value::Resource(_)) => Some(v),
-            _ => None,
-        };
-        match crate::main::streams::userspace::opendir(host, &w, &p, 0, ctx.as_ref()) {
-            Some(mut s) => {
-                let mut names = Vec::new();
-                while let Some(n) = s.readdir(host) {
-                    names.push(n);
-                }
-                s.close(host);
-                Some(names)
-            }
-            None => {
-                user_dir_failed(host, "scandir")?;
-                crate::warn(host, "scandir", "(errno 0): Success")?;
-                return Ok(Value::Bool(false));
-            }
-        }
-    } else if dir_allowed(host, "scandir", &path)? {
-        host.stream_opendir(&path)
-    } else {
-        None
+    // scandir takes a context only when one is given
+    let ctx = match args.get(2).map(deref) {
+        Some(v @ Value::Resource(_)) => Some(v),
+        _ => None,
     };
-    let Some(mut names) = names else {
-        let errno = crate::main::streams::last_errno();
-        dir_open_failed(host, "scandir")?;
-        let (code, text) = match errno {
-            Some(c) => (c, crate::main::streams::strerror(c)),
-            None => (0, "operation failed".into()),
-        };
-        crate::warn(host, "scandir", &format!("(errno {code}): {text}"))?;
+    let Some(mut names) = scandir_names(host, "scandir", &path, ctx)? else {
         return Ok(Value::Bool(false));
     };
-    host.consume_resource_ids(1);
     if flags == 0 {
         names.sort();
     } else if flags != 2 {
@@ -293,6 +266,51 @@ fn fn_scandir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         a.push(Value::str(n));
     }
     Ok(Value::Array(a))
+}
+
+/// The entries of directory `path`, for `fname` ([`fn_scandir`] or an SPL
+/// iterator's constructor); `None` after the warnings of a failed open.
+pub(crate) fn scandir_names(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+    ctx: Option<Value>,
+) -> Result<Option<Vec<Vec<u8>>>, Thrown> {
+    crate::main::streams::clear_errno();
+    let user = crate::main::streams::userspace::locate(host, path);
+    let names = if let Some((w, p)) = user {
+        match crate::main::streams::userspace::opendir(host, &w, &p, 0, ctx.as_ref()) {
+            Some(mut s) => {
+                let mut names = Vec::new();
+                while let Some(n) = s.readdir(host) {
+                    names.push(n);
+                }
+                s.close(host);
+                Some(names)
+            }
+            None => {
+                user_dir_failed(host, fname)?;
+                crate::warn(host, fname, "(errno 0): Success")?;
+                return Ok(None);
+            }
+        }
+    } else if dir_allowed(host, fname, path)? {
+        host.stream_opendir(path)
+    } else {
+        None
+    };
+    let Some(names) = names else {
+        let errno = crate::main::streams::last_errno();
+        dir_open_failed(host, fname)?;
+        let (code, text) = match errno {
+            Some(c) => (c, crate::main::streams::strerror(c)),
+            None => (0, "operation failed".into()),
+        };
+        crate::warn(host, fname, &format!("(errno {code}): {text}"))?;
+        return Ok(None);
+    };
+    host.consume_resource_ids(1);
+    Ok(Some(names))
 }
 
 fn fn_glob(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

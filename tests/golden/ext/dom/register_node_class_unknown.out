@@ -1,8 +1,8 @@
-TypeError: DOMDocument::registerNodeClass(): Argument #2 ($extendedClass) must be a valid class name or null, nope given
-TypeError: DOMDocument::registerNodeClass(): Argument #1 ($baseClass) must be a class name derived from DOMNode, nope given
+TypeError: DOMDocument::registerNodeClass(): Argument #2 ($extendedClass) must be a valid class name or null, "nope" given
+TypeError: DOMDocument::registerNodeClass(): Argument #1 ($baseClass) must be a class name derived from DOMNode, "nope" given
 Error: DOMDocument::registerNodeClass(): Argument #2 ($extendedClass) must be a class name derived from DOMElement or null, stdClass given
 bool(true)
-TypeError: Dom\Document::registerNodeClass(): Argument #2 ($extendedClass) must be a valid class name or null, nope given
-TypeError: Dom\Document::registerNodeClass(): Argument #1 ($baseClass) must be a class name derived from Dom\Node, nope given
+TypeError: Dom\Document::registerNodeClass(): Argument #2 ($extendedClass) must be a valid class name or null, "nope" given
+TypeError: Dom\Document::registerNodeClass(): Argument #1 ($baseClass) must be a class name derived from Dom\Node, "nope" given
 Error: Dom\Document::registerNodeClass(): Argument #2 ($extendedClass) must be a class name derived from Dom\Element or null, stdClass given
 NULL

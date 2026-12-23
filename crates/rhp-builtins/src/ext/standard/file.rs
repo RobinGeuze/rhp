@@ -102,7 +102,13 @@ pub(crate) fn builtin_http(host: &dyn Host, path: &[u8]) -> bool {
 }
 
 fn fn_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = path_param(args, 0, "fopen", "filename")?;
+    fopen_as(host, "fopen", args)
+}
+
+/// fopen()'s work for `fname`, the function its messages name: fopen()
+/// itself or SplFileObject's constructor.
+pub(crate) fn fopen_as(host: &mut dyn Host, fname: &str, args: &[Value]) -> Result<Value, Thrown> {
+    let path = path_param(args, 0, fname, "filename")?;
     let mode = str_arg(args, 1);
     if path.is_empty() {
         return Err(Thrown::error("ValueError", "Path must not be empty"));
@@ -111,7 +117,7 @@ fn fn_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if builtin_http(host, &path) {
         return Ok(crate::ext::standard::http_fopen_wrapper::open_arg(
             host,
-            "fopen",
+            fname,
             &path,
             &mode,
             args.get(3),
@@ -123,12 +129,12 @@ fn fn_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let use_path = args.get(2).is_some_and(|v| conv::to_bool(&deref(v)));
     let opened = if use_path && split_scheme(&path).0 == b"file" {
         let resolved = include_path_target(host, &path);
-        let Some(target) = crate::locate_for_open(host, "fopen", &resolved)? else {
+        let Some(target) = crate::locate_for_open(host, fname, &resolved)? else {
             return Ok(Value::Bool(false));
         };
         host.stream_open_ctx(&target, &mode, &ctx)
     } else {
-        let Some(target) = crate::locate_for_open(host, "fopen", &path)? else {
+        let Some(target) = crate::locate_for_open(host, fname, &path)? else {
             return Ok(Value::Bool(false));
         };
         host.stream_open_ctx(&target, &mode, &ctx)
@@ -141,7 +147,7 @@ fn fn_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             {
                 crate::warn(
                     host,
-                    "fopen",
+                    fname,
                     &[
                         b"Failed to open stream: `".as_slice(),
                         &mode,
@@ -150,7 +156,7 @@ fn fn_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     .concat(),
                 )?;
             } else {
-                crate::open_failed(host, "fopen", &path)?;
+                crate::open_failed(host, fname, &path)?;
             }
             Ok(Value::Bool(false))
         }
@@ -262,6 +268,9 @@ fn fn_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     let include_new_line = flags & IGNORE_NEW_LINES == 0;
     let skip_blank = flags & SKIP_EMPTY_LINES != 0;
+    if path.is_empty() {
+        return Err(Thrown::error("ValueError", "Path must not be empty"));
+    }
     crate::main::streams::clear_errno();
     let mut opened = builtin_http(host, &path);
     let data = if opened {
@@ -761,6 +770,10 @@ fn fn_copy(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
         }
     }
+    let empty = || Thrown::error("ValueError", "Path must not be empty");
+    if from.is_empty() {
+        return Err(empty());
+    }
     crate::main::streams::clear_errno();
     let data = if builtin_http(host, &from) {
         match crate::ext::standard::http_fopen_wrapper::get_contents(
@@ -779,7 +792,11 @@ fn fn_copy(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Some(b) => b,
             None => return Ok(Value::Bool(false)),
         }
-    } else if let Some(copied) = copy_plain_files(host, &from, &to)? {
+    } else if let Some(copied) = if to.is_empty() {
+        None
+    } else {
+        copy_plain_files(host, &from, &to)?
+    } {
         return Ok(Value::Bool(copied));
     } else {
         let Some(data) = host.stream_get_contents(&from) else {
@@ -789,6 +806,9 @@ fn fn_copy(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         host.consume_resource_ids(1);
         data
     };
+    if to.is_empty() {
+        return Err(empty());
+    }
     let (scheme, _) = split_scheme(&to);
     crate::main::streams::clear_errno();
     if scheme == b"file" {
@@ -2085,8 +2105,8 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
 }
 
 fn fn_unlink(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = path_param(args, 0, "unlink", "filename")?;
     touch_ctx(host, args, 1);
-    let path = path_arg(args, 0);
     if let Some((w, _)) = crate::main::streams::userspace::locate(host, &path) {
         let ctx = ctx_or_default(host, args, 1);
         let ok = crate::main::streams::userspace::unlink(host, &w, &path, Some(&ctx));
@@ -2161,9 +2181,9 @@ fn fn_rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let from_b = path_param(args, 0, "rename", "from")?;
+    let to_b = path_param(args, 1, "rename", "to")?;
     touch_ctx(host, args, 2);
-    let from_b = path_arg(args, 0);
-    let to_b = path_arg(args, 1);
     let (uf, ut) = (
         crate::main::streams::userspace::locate(host, &from_b),
         crate::main::streams::userspace::locate(host, &to_b),

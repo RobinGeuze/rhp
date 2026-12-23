@@ -162,7 +162,18 @@ fn fn_bzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         // Wrapping an already-open stream is not supported here.
         return Ok(Value::Bool(false));
     }
+    if !matches!(file, Value::Str(_)) {
+        return Err(Thrown::type_error(format!(
+            "bzopen(): Argument #1 ($file) must be of type string or file-resource, {} given",
+            crate::zend::zpp::zval_value_name(host, &file)
+        )));
+    }
     let path = conv::to_string_bytes(&file);
+    if path.contains(&0) {
+        return Err(Thrown::type_error(
+            "bzopen(): Argument #1 ($file) must not contain null bytes",
+        ));
+    }
     if path.is_empty() {
         return Err(Thrown::error(
             "ValueError",

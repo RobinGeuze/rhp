@@ -21,6 +21,7 @@ mod haval;
 mod snefru;
 mod tiger;
 
+use crate::ext::standard::file::path_param;
 use crate::ext::standard::string::to_hex;
 use crate::ext::zlib::zraw as zlib;
 use crate::{Host, Thrown};
@@ -842,11 +843,11 @@ fn fn_hash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_hash_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let path = conv::to_string_bytes(&args[1]);
     let binary = as_bool(args.get(2));
     if digest(&algo, b"").is_none() {
         return Err(invalid_algo("hash_file"));
     }
+    let path = path_param(args, 1, "hash_file", "filename")?;
     let Some(data) = crate::ext::standard::md5::read_file_for_hash(host, "hash_file", &path)?
     else {
         return Ok(Value::Bool(false));
@@ -895,6 +896,29 @@ fn fn_hash_hmac(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "hash_hmac(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm",
         )),
     }
+}
+
+/// `hash_hmac_file($algo, $filename, $key, $binary)`: the algorithm and the
+/// file name are checked before the file is opened.
+fn fn_hash_hmac_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
+    let key = conv::to_string_bytes(&args[2]);
+    if hmac_block_size(&algo).is_none() {
+        return Err(Thrown::error(
+            "ValueError",
+            "hash_hmac_file(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm",
+        ));
+    }
+    let path = path_param(args, 1, "hash_hmac_file", "filename")?;
+    let data = crate::ext::standard::md5::read_file_for_hash(host, "hash_hmac_file", &path)?;
+    let Some(raw) = data.and_then(|d| hmac(&algo, &key, &d)) else {
+        return Ok(Value::Bool(false));
+    };
+    Ok(Value::str(if as_bool(args.get(3)) {
+        raw
+    } else {
+        to_hex(&raw)
+    }))
 }
 
 /// `$options` (arg 6) goes to the hash's init, and only the seeded
@@ -1186,6 +1210,7 @@ pub fn register(m: &mut crate::Registry) {
             ("hash", fn_hash),
             ("hash_file", fn_hash_file),
             ("hash_hmac", fn_hash_hmac),
+            ("hash_hmac_file", fn_hash_hmac_file),
             ("hash_pbkdf2", fn_hash_pbkdf2),
             ("hash_hkdf", fn_hash_hkdf),
             ("hash_equals", fn_hash_equals),

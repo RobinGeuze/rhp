@@ -8,6 +8,7 @@ use rhp_values::{ArrayKey, PhpArray, Value};
 use super::backend::{
     self, add_assoc_name_entry, asn1_string_bytes, asn1_time_to_time_t, key, x509_from_param, WRITE,
 };
+use super::pkey::path_arg;
 use super::{
     arg, bio_bytes, bool_arg, check_path, cstr_bytes, int_arg, mem_bio, obj_or_str, openssl_free,
     opt_str_arg, set_ref, store_errors, str_arg, sys, type_error, ObjOrStr, CERT_CLASS,
@@ -47,7 +48,7 @@ fn cert_arg(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<ObjOrStr
 fn fn_export_to_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "openssl_x509_export_to_file";
     let c = cert_arg(host, args, f)?;
-    let filename = str_arg(host, args, 1, f)?;
+    let filename = path_arg(host, args, 1, f)?;
     let notext = bool_arg(host, args, 2, f, true)?;
     let cert = x509_from_param(host, f, &c, 1)?;
     if cert.is_null() {

@@ -816,6 +816,14 @@ fn static_minfo(e: &str) -> Option<Vec<(&'static str, String)>> {
         "ctype" => vec![("ctype functions", s("enabled"))],
         "filter" => vec![("Input Validation and Filtering", s("enabled"))],
         "posix" => vec![("POSIX support", s("enabled"))],
+        "SPL" => {
+            let (interfaces, classes) = crate::ext::spl::class_lists();
+            vec![
+                ("SPL support", s("enabled")),
+                ("Interfaces", interfaces.join(", ")),
+                ("Classes", classes.join(", ")),
+            ]
+        }
         "random" => vec![("Version", s(version::PHP_VERSION))],
         "Reflection" => vec![("Reflection", s("enabled"))],
         "tokenizer" => vec![("Tokenizer Support", s("enabled"))],

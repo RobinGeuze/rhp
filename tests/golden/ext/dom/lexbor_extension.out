@@ -1,6 +1,6 @@
 bool(true)
-string(6) "8.5.14"
+string(5) "8.6.1"
 bool(false)
-bool(true)
+bool(false)
 Lexbor support => active
 Lexbor version => 2.7.0

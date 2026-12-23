@@ -307,12 +307,9 @@ fn validate_format(f: &CStr, num_vars: usize) -> Result<usize, Thrown> {
                 }
             }
             c => {
-                // The message is a C string: a NUL ends it.
                 let mut msg = b"Bad scan conversion character \"".to_vec();
-                if c != 0 {
-                    msg.push(c);
-                    msg.push(b'"');
-                }
+                msg.push(c);
+                msg.push(b'"');
                 return Err(value_error(String::from_utf8_lossy(&msg).into_owned()));
             }
         }

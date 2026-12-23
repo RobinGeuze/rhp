@@ -526,10 +526,14 @@ fn column_prop(host: &mut dyn Host, row: &Value, key: &Value) -> Result<Option<V
     if !conv::to_bool(&call(host, "__isset")?) {
         return Ok(None);
     }
+    // read_property: a property __isset created is there now.
+    if host.object_prop_exists(row, &name) {
+        return Ok(host.object_prop(row, &name).map(|v| deref(&v)));
+    }
     if !host.class_has_method(cls, b"__get") {
         return Ok(Some(Value::Null));
     }
-    Ok(Some(call(host, "__get")?))
+    Ok(Some(deref(&call(host, "__get")?)))
 }
 
 fn fn_array_column(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

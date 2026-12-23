@@ -1,4 +1,4 @@
-# Console commands of wordpress-7.1 that answer under rhp exactly as under php
+# Console commands of wordpress-7.2 that answer under rhp exactly as under php
 # (`python3 tests/apps/apps.py console`). Regenerate with --write-known.
 cacheflush
 caplist
@@ -10,9 +10,11 @@ configget
 corechecks
 coreverify
 cronlist
+dbquery
 dbsize
 dbtables
 e-feed
+e-fmt
 e-health
 e-i18n
 e-kses

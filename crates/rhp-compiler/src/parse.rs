@@ -49,8 +49,9 @@ pub fn tokens(source: &[u8]) -> Vec<Token> {
 
 /// The compile error php raises for code its grammar accepts but
 /// mago-syntax rejects: an unbracketed namespace inside a bracketed one, a
-/// first-class callable of `new` ("Cannot create Closure for new
-/// expression") or of a nullsafe method call. Message and 1-based line.
+/// first-class callable or partial application of `new` ("Cannot create
+/// Closure for new expression") or of a nullsafe method call. Message and
+/// 1-based line.
 pub fn mago_gap_error(source: &[u8]) -> Option<(String, u32)> {
     let toks: Vec<Token> = tokens(source)
         .into_iter()
@@ -88,15 +89,8 @@ pub fn mago_gap_error(source: &[u8]) -> Option<(String, u32)> {
             _ => {}
         }
     }
-    for (i, w) in toks.windows(3).enumerate() {
-        if !matches!(
-            [w[0].kind, w[1].kind, w[2].kind],
-            [
-                TokenKind::LeftParenthesis,
-                TokenKind::DotDotDot,
-                TokenKind::RightParenthesis
-            ]
-        ) {
+    for (i, t) in toks.iter().enumerate() {
+        if t.kind != TokenKind::LeftParenthesis {
             continue;
         }
         // The callee: a name (namespaced, `static`) or a variable.
@@ -115,7 +109,7 @@ pub fn mago_gap_error(source: &[u8]) -> Option<(String, u32)> {
         {
             j -= 1;
         }
-        if j == i || j == 0 {
+        if j == i || j == 0 || !has_placeholder(&toks[i..]) {
             continue;
         }
         match toks[j - 1].kind {
@@ -135,6 +129,35 @@ pub fn mago_gap_error(source: &[u8]) -> Option<(String, u32)> {
         }
     }
     None
+}
+
+/// Does the argument list `toks` starts with hold a placeholder: a `?` or
+/// `...` that ends its argument (a ternary's `?` or an unpack never does)?
+fn has_placeholder(toks: &[Token]) -> bool {
+    let mut depth = 0usize;
+    for w in toks.windows(2) {
+        match w[0].kind {
+            TokenKind::LeftParenthesis
+            | TokenKind::LeftBracket
+            | TokenKind::HashLeftBracket
+            | TokenKind::LeftBrace
+            | TokenKind::DollarLeftBrace => depth += 1,
+            TokenKind::RightParenthesis | TokenKind::RightBracket | TokenKind::RightBrace => {
+                depth -= 1;
+                if depth == 0 {
+                    return false;
+                }
+            }
+            TokenKind::Question | TokenKind::DotDotDot
+                if depth == 1
+                    && matches!(w[1].kind, TokenKind::Comma | TokenKind::RightParenthesis) =>
+            {
+                return true
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Owns a parse arena. Create one per source file, parse into it, use the AST,

@@ -301,7 +301,9 @@ impl ProtoBuilder<'_> {
                     PartialArgument::Positional(p) if p.ellipsis.is_none() => {
                         v.push(crate::parse::cst::Argument::Positional(p.clone()))
                     }
-                    PartialArgument::VariadicPlaceholder(_) => {
+                    PartialArgument::VariadicPlaceholder(_)
+                    | PartialArgument::Placeholder(_)
+                    | PartialArgument::NamedPlaceholder(_) => {
                         return Err(compile_error(
                             "Cannot create Closure for new expression",
                             self.cur_line,
@@ -310,7 +312,7 @@ impl ProtoBuilder<'_> {
                     _ => {
                         return Err(Thrown::unsupported(
                             "anonymous class argument",
-                            "placeholder arguments deferred",
+                            "named or unpacked arguments deferred",
                         ))
                     }
                 }

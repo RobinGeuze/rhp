@@ -177,11 +177,14 @@ pub(crate) fn compile_attributes(
                 Some(al) => {
                     // (name, expr) pairs; positional args have no name.
                     let mut items: Vec<(Option<&[u8]>, &Expression)> = Vec::new();
-                    if al
-                        .arguments
-                        .iter()
-                        .any(|a| matches!(a, PA::VariadicPlaceholder(_)))
-                    {
+                    if al.arguments.iter().any(|a| {
+                        matches!(
+                            a,
+                            PA::VariadicPlaceholder(_)
+                                | PA::Placeholder(_)
+                                | PA::NamedPlaceholder(_)
+                        )
+                    }) {
                         use mago_span::HasSpan;
                         // Reported at the declaration's line: the first
                         // token after the attribute list.

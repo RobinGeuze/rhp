@@ -2,9 +2,8 @@
 //! php-src ext/xmlreader/php_xmlreader.c (PHP License 3.01).
 //!
 //! `XMLReader` is PHP source (`PRELUDE_PHP`): methods call
-//! `__xr("XMLReader::method", $this, ...)`, the virtual properties go
-//! through the magic accessors to `__xr_prop`. A reader's native state is
-//! its payload ([`Reader`]).
+//! `__xr("XMLReader::method", $this, ...)`, the virtual properties' hooks
+//! `__xr_prop`. A reader's native state is its payload ([`Reader`]).
 
 use std::cell::Cell;
 use std::ffi::{c_char, c_int, c_void};
@@ -64,6 +63,7 @@ impl Drop for Reader {
 static XMLREADER_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
     hooks_replace_properties: true,
+    unset_property: Some(unset_property),
     clone_obj: CloneObj::None,
     ..ObjectHandlers::STD
 };
@@ -239,54 +239,42 @@ fn property_reader(r: &Reader, hnd: Prop) -> Result<Value, Thrown> {
     })
 }
 
-/// "not a virtual property": the prelude then uses the object's own.
-fn not_virtual() -> Value {
-    Value::Array(PhpArray::new())
-}
-
-/// `__xr_prop($op, $this, $name [, $value])`: php's read_property (0),
-/// write_property (1), has_property (2, 3 for empty) and unset_property
-/// (4) for the virtual properties.
+/// `__xr_prop($op, $this, $name)`: the hooks of the virtual properties,
+/// php's read_property (0) and write_property (1).
 fn fn_xr_prop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let op = conv::to_int(&arg(args, 0));
     let this = arg(args, 1);
     let name = bytes(args, 2);
-    let Some(hnd) = prop_handler(&name) else {
-        return Ok(not_virtual());
-    };
-    let class =
-        || String::from_utf8_lossy(&host.object_class_name(&this).unwrap_or_default()).into_owned();
-    match op {
-        0 => {
-            let r = intern(&this).expect("an XMLReader");
-            property_reader(&r, hnd)
-        }
-        1 => Err(Thrown::error(
-            "Error",
-            format!(
-                "Cannot modify readonly property {}::${}",
-                class(),
-                String::from_utf8_lossy(&name)
-            ),
-        )),
-        2 | 3 => {
-            let r = intern(&this).expect("an XMLReader");
-            let v = property_reader(&r, hnd)?;
-            Ok(Value::Bool(if op == 3 {
-                conv::to_bool(&v)
-            } else {
-                !matches!(v, Value::Null)
-            }))
-        }
-        _ => Err(Thrown::error(
-            "Error",
-            format!(
-                "Cannot unset {}::${}",
-                class(),
-                String::from_utf8_lossy(&name)
-            ),
-        )),
+    if conv::to_int(&arg(args, 0)) == 0 {
+        let r = intern(&this).expect("an XMLReader");
+        return match prop_handler(&name) {
+            Some(hnd) => property_reader(&r, hnd),
+            None => Ok(Value::Null),
+        };
     }
+    Err(Thrown::error(
+        "Error",
+        format!(
+            "Cannot modify readonly property {}::${}",
+            String::from_utf8_lossy(&host.object_class_name(&this).unwrap_or_default()),
+            String::from_utf8_lossy(&name)
+        ),
+    ))
+}
+
+/// xmlreader_unset_property
+fn unset_property(host: &mut dyn Host, h: &ObjectHandle, name: &[u8]) -> Result<(), Thrown> {
+    if prop_handler(name).is_none() {
+        return Ok(());
+    }
+    let class = host.object_class_name(&Value::Object(h.clone()));
+    Err(Thrown::error(
+        "Error",
+        format!(
+            "Cannot unset {}::${}",
+            String::from_utf8_lossy(&class.unwrap_or_default()),
+            String::from_utf8_lossy(name)
+        ),
+    ))
 }
 
 /// xmlreader_get_debug_info: the properties, then every virtual property
@@ -1241,7 +1229,7 @@ pub fn register(m: &mut crate::Registry) {
         m,
         &[
             ("__xr", fn_xr, 2, None),
-            ("__xr_prop", fn_xr_prop, 3, Some(4)),
+            ("__xr_prop", fn_xr_prop, 3, Some(3)),
         ],
     );
 }

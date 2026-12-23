@@ -6,22 +6,20 @@ class XMLReader {
     const SIGNIFICANT_WHITESPACE = 14; const END_ELEMENT = 15; const END_ENTITY = 16;
     const XML_DECLARATION = 17; const LOADDTD = 1; const DEFAULTATTRS = 2; const VALIDATE = 3;
     const SUBST_ENTITIES = 4;
-    public function __get($name) {
-        $v = __xr_prop(0, $this, $name);
-        if (is_array($v)) { return $this->$name; }
-        return $v;
-    }
-    public function __set($name, $value) {
-        if (is_array(__xr_prop(1, $this, $name, $value))) { $this->$name = $value; }
-    }
-    public function __isset($name) {
-        $v = __xr_prop(2, $this, $name);
-        if (is_array($v)) { return isset($this->$name); }
-        return $v;
-    }
-    public function __unset($name) {
-        if (is_array(__xr_prop(4, $this, $name))) { unset($this->$name); }
-    }
+    public int $attributeCount { get => __xr_prop(0, $this, 'attributeCount'); set(mixed $value) { __xr_prop(1, $this, 'attributeCount'); } }
+    public string $baseURI { get => __xr_prop(0, $this, 'baseURI'); set(mixed $value) { __xr_prop(1, $this, 'baseURI'); } }
+    public int $depth { get => __xr_prop(0, $this, 'depth'); set(mixed $value) { __xr_prop(1, $this, 'depth'); } }
+    public bool $hasAttributes { get => __xr_prop(0, $this, 'hasAttributes'); set(mixed $value) { __xr_prop(1, $this, 'hasAttributes'); } }
+    public bool $hasValue { get => __xr_prop(0, $this, 'hasValue'); set(mixed $value) { __xr_prop(1, $this, 'hasValue'); } }
+    public bool $isDefault { get => __xr_prop(0, $this, 'isDefault'); set(mixed $value) { __xr_prop(1, $this, 'isDefault'); } }
+    public bool $isEmptyElement { get => __xr_prop(0, $this, 'isEmptyElement'); set(mixed $value) { __xr_prop(1, $this, 'isEmptyElement'); } }
+    public string $localName { get => __xr_prop(0, $this, 'localName'); set(mixed $value) { __xr_prop(1, $this, 'localName'); } }
+    public string $name { get => __xr_prop(0, $this, 'name'); set(mixed $value) { __xr_prop(1, $this, 'name'); } }
+    public string $namespaceURI { get => __xr_prop(0, $this, 'namespaceURI'); set(mixed $value) { __xr_prop(1, $this, 'namespaceURI'); } }
+    public int $nodeType { get => __xr_prop(0, $this, 'nodeType'); set(mixed $value) { __xr_prop(1, $this, 'nodeType'); } }
+    public string $prefix { get => __xr_prop(0, $this, 'prefix'); set(mixed $value) { __xr_prop(1, $this, 'prefix'); } }
+    public string $value { get => __xr_prop(0, $this, 'value'); set(mixed $value) { __xr_prop(1, $this, 'value'); } }
+    public string $xmlLang { get => __xr_prop(0, $this, 'xmlLang'); set(mixed $value) { __xr_prop(1, $this, 'xmlLang'); } }
     public function close() { return __xr('XMLReader::close', $this); }
     public function getAttribute(string $name) { return __xr('XMLReader::getAttribute', $this, $name); }
     public function getAttributeNo(int $index) { return __xr('XMLReader::getAttributeNo', $this, $index); }

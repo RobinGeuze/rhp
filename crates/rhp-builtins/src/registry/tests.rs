@@ -206,3 +206,16 @@ fn shared_constants_are_plain_values() {
         );
     }
 }
+
+/// `constant_deprecation` answers by the name's first letter when it can:
+/// no module's deprecated constant may begin with another.
+#[test]
+fn constant_deprecation_knows_the_first_letters() {
+    let mut deprecated = 0;
+    for (n, _) in constants() {
+        let msg = module_constant_deprecation(n.as_bytes());
+        deprecated += usize::from(msg.is_some());
+        assert_eq!(constant_deprecation(n.as_bytes()), msg, "{n}");
+    }
+    assert!(deprecated > 50, "{deprecated}");
+}

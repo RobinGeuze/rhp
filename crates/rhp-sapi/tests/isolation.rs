@@ -457,3 +457,80 @@ fn constants_on_two_threads() {
         t.join().unwrap();
     }
 }
+
+/// Compiled patterns outlive a request, as php's do; the `pcre.*` settings,
+/// preg_last_error() and the locale do not.
+#[test]
+fn compiled_patterns_across_requests() {
+    // 24 MB of "foo" overflow the JIT's stack, and pcre2_match's depth
+    // limit without the JIT.
+    let jit = r#"
+        ini_set('pcre.backtrack_limit', '100000000');
+        ini_set('memory_limit', '512M');
+        $s = str_repeat('foo', 1024 * 8192);
+        echo ini_get('pcre.jit'), ' ', var_export(preg_match('/^(foo)+$/', $s), true), ' ', preg_last_error();
+    "#;
+    let supported = web("echo PCRE_JIT_SUPPORT ? 'yes' : 'no';") == "yes";
+    let clean = if supported { "1 false 6" } else { "1 false 3" };
+    let on = |jit: &str, code: &str| {
+        let req = Request {
+            ini: vec![("pcre.jit".to_string(), jit.to_string())],
+            info: Some(RequestInfo::default()),
+            ..Request::new(Script::Code(code.to_string()))
+        };
+        String::from_utf8_lossy(&CaptureSapi::web("embed-test").run(req).1.stdout).into_owned()
+    };
+    let in_thread = |f: fn(&dyn Fn(&str, &str) -> String, &str, &str)| {
+        std::thread::scope(|s| {
+            s.spawn(|| f(&on, jit, clean)).join().unwrap();
+        });
+    };
+    in_thread(|on, code, clean| {
+        assert_eq!(on("1", code), clean);
+        assert_eq!(on("1", code), clean);
+    });
+    // An entry keeps the JIT state it was compiled with, whatever
+    // pcre.jit says later: php -S gives the same.
+    in_thread(|on, code, _| {
+        assert_eq!(on("0", code), "0 false 3");
+        assert_eq!(on("1", code), "1 false 3");
+    });
+    in_thread(|on, _, _| {
+        let limit = r#"
+            ini_set('pcre.backtrack_limit', '2');
+            echo var_export(preg_match('/.*\p{N}/', '0123456789'), true), preg_last_error();
+        "#;
+        assert_eq!(on("0", limit), "false2");
+        let same =
+            "echo var_export(preg_match('/.*\\p{N}/', '0123456789'), true), preg_last_error();";
+        assert_eq!(on("0", same), "10");
+        // A pattern that does not compile warns in every request.
+        let bad = "echo var_export(@preg_match('/(/', ''), true), error_get_last()['message'];";
+        let first = on("1", bad);
+        assert!(
+            first.starts_with("falsepreg_match(): Compilation failed"),
+            "{first}"
+        );
+        assert_eq!(on("1", bad), first);
+        let word = "echo preg_match('/^\\w$/', \"\\xe4\"), preg_match('/^[[:alpha:]]$/i', 'a');";
+        let locale = format!("setlocale(LC_CTYPE, 'C', 'de_DE.ISO8859-1'); {word}");
+        let before = on("1", word);
+        on("1", &locale);
+        assert_eq!(on("1", word), before);
+    });
+}
+
+/// The cached patterns do not count as the request's memory.
+#[test]
+fn cached_patterns_are_outside_the_request_memory() {
+    let code = r#"
+        preg_match('/warm (?<up>up)/', '');
+        $m = memory_get_usage();
+        for ($i = 0; $i < 200; $i++) {
+            preg_match("/^(?<name>a$i)(?<other>b|c)+$/", '');
+        }
+        echo memory_get_usage() - $m < 4096 ? 'ok' : memory_get_usage() - $m;
+    "#;
+    assert_eq!(web(code), "ok");
+    assert_eq!(web(code), "ok");
+}

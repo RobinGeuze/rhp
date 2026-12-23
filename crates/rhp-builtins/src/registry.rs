@@ -89,6 +89,18 @@ pub(crate) fn module_always_loaded(name: &str) -> bool {
 /// The E_DEPRECATED message for reading a `#[\Deprecated]` extension
 /// constant, if `name` is one.
 pub fn constant_deprecation(name: &[u8]) -> Option<String> {
+    // Asked for every constant fetch: none has another first letter
+    // (`PHP_*`, `E_*`, `JSON_*`, most user constants).
+    if !matches!(
+        name.first(),
+        Some(b'A' | b'C' | b'D' | b'F' | b'M' | b'S' | b'U')
+    ) {
+        return None;
+    }
+    module_constant_deprecation(name)
+}
+
+fn module_constant_deprecation(name: &[u8]) -> Option<String> {
     if name == b"SID" {
         return Some(
             "Constant SID is deprecated since 8.4, as GET/POST sessions were deprecated".into(),

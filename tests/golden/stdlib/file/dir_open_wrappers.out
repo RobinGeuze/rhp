@@ -1,0 +1,116 @@
+scandir nope: 
+Warning: scandir(): Failed to open directory: No such file or directory in dir_open_wrappers.php on line 6
+
+Warning: scandir(): (errno 2): No such file or directory in dir_open_wrappers.php on line 6
+bool(false)
+opendir nope: 
+Warning: opendir(): Failed to open directory: No such file or directory in dir_open_wrappers.php on line 6
+bool(false)
+dir nope: 
+Warning: dir(): Failed to open directory: No such file or directory in dir_open_wrappers.php on line 6
+bool(false)
+opendir nope: bool(false)
+   [OpenFailed|plainfile|2|T] Failed to open directory: No such file or directory
+scandir nope: 
+Warning: scandir(): (errno 2): No such file or directory in dir_open_wrappers.php on line 6
+bool(false)
+   [OpenFailed|plainfile|2|T] Failed to open directory: No such file or directory
+scandir file://host/x: 
+Warning: scandir(): Remote host file access not supported, file://host/x in dir_open_wrappers.php on line 6
+
+Warning: scandir(): Failed to open directory in dir_open_wrappers.php on line 6
+
+Warning: scandir(): (errno 2): No such file or directory in dir_open_wrappers.php on line 6
+bool(false)
+opendir file://host/x: 
+Warning: opendir(): Remote host file access not supported, file://host/x in dir_open_wrappers.php on line 6
+
+Warning: opendir(): Failed to open directory in dir_open_wrappers.php on line 6
+bool(false)
+dir file://host/x: 
+Warning: dir(): Remote host file access not supported, file://host/x in dir_open_wrappers.php on line 6
+
+Warning: dir(): Failed to open directory in dir_open_wrappers.php on line 6
+bool(false)
+opendir file://host/x: 
+Warning: opendir(): Remote host file access not supported, file://host/x in dir_open_wrappers.php on line 6
+bool(false)
+   [OpenFailed|:na|2|T] Failed to open directory
+scandir file://host/x: 
+Warning: scandir(): Remote host file access not supported, file://host/x in dir_open_wrappers.php on line 6
+
+Warning: scandir(): (errno 2): No such file or directory in dir_open_wrappers.php on line 6
+bool(false)
+   [OpenFailed|:na|2|T] Failed to open directory
+scandir dir_open_wrappers.php: 
+Warning: scandir(): Failed to open directory: Not a directory in dir_open_wrappers.php on line 6
+
+Warning: scandir(): (errno 20): Not a directory in dir_open_wrappers.php on line 6
+bool(false)
+opendir dir_open_wrappers.php: 
+Warning: opendir(): Failed to open directory: Not a directory in dir_open_wrappers.php on line 6
+bool(false)
+dir dir_open_wrappers.php: 
+Warning: dir(): Failed to open directory: Not a directory in dir_open_wrappers.php on line 6
+bool(false)
+opendir dir_open_wrappers.php: bool(false)
+   [OpenFailed|plainfile|2|T] Failed to open directory: Not a directory
+scandir dir_open_wrappers.php: 
+Warning: scandir(): (errno 20): Not a directory in dir_open_wrappers.php on line 6
+bool(false)
+   [OpenFailed|plainfile|2|T] Failed to open directory: Not a directory
+opendir foo://x: 
+Warning: opendir(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in dir_open_wrappers.php on line 6
+
+Warning: opendir(): Failed to open directory: No such file or directory in dir_open_wrappers.php on line 6
+bool(false)
+dir foo://x: 
+Warning: dir(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in dir_open_wrappers.php on line 6
+
+Warning: dir(): Failed to open directory: No such file or directory in dir_open_wrappers.php on line 6
+bool(false)
+opendir foo://x: 
+Warning: opendir(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in dir_open_wrappers.php on line 6
+bool(false)
+   [OpenFailed|plainfile|2|T] Failed to open directory: No such file or directory
+opendir http://127.0.0.1/: 
+Warning: opendir(): Failed to open directory: not implemented in dir_open_wrappers.php on line 6
+bool(false)
+dir http://127.0.0.1/: 
+Warning: dir(): Failed to open directory: not implemented in dir_open_wrappers.php on line 6
+bool(false)
+opendir http://127.0.0.1/: bool(false)
+   [NoOpener|http|2|T] Failed to open directory: not implemented
+opendir php://memory: 
+Warning: opendir(): Failed to open directory: not implemented in dir_open_wrappers.php on line 6
+bool(false)
+dir php://memory: 
+Warning: dir(): Failed to open directory: not implemented in dir_open_wrappers.php on line 6
+bool(false)
+opendir php://memory: bool(false)
+   [NoOpener|PHP|2|T] Failed to open directory: not implemented
+opendir data:,x: 
+Warning: opendir(): Failed to open directory: not implemented in dir_open_wrappers.php on line 6
+bool(false)
+dir data:,x: 
+Warning: dir(): Failed to open directory: not implemented in dir_open_wrappers.php on line 6
+bool(false)
+opendir data:,x: bool(false)
+   [NoOpener|RFC2397|2|T] Failed to open directory: not implemented
+opendir : bool(false)
+opendir : bool(false)
+opendir dd://x: 
+Warning: opendir(): Failed to open directory: "D::dir_opendir" call failed in dir_open_wrappers.php on line 6
+bool(false)
+opendir dd://x: bool(false)
+   [OpenFailed|user-space|2|T] Failed to open directory: "D::dir_opendir" call failed
+opendir d2://x: 
+Warning: opendir(): Failed to open directory: "D2::dir_opendir" is not implemented in dir_open_wrappers.php on line 6
+bool(false)
+dir d2://x: 
+Warning: dir(): Failed to open directory: "D2::dir_opendir" is not implemented in dir_open_wrappers.php on line 6
+bool(false)
+boo
+
+Warning: scandir(): (errno 2): No such file or directory in dir_open_wrappers.php on line 12
+boo

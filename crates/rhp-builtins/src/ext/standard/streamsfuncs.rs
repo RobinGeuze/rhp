@@ -19,9 +19,9 @@ use crate::main::network::{parse_network_address, sock_name, sockaddr_text};
 use crate::main::streams::plain_wrapper::{poll_fd, FdStream, SockInfo};
 use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::main::streams::xp_socket::{
-    default_sock_tv, default_socket_timeout, escape_persistent_key,
-    persistent_lookup, register_stream, set_accepted_options, strerror, timeout_tv, xport_client,
-    xport_server, Opened, TIMEOUT_ERR,
+    default_sock_tv, default_socket_timeout, escape_persistent_key, persistent_lookup,
+    register_stream, set_accepted_options, strerror, timeout_tv, xport_client, xport_server,
+    Opened, TIMEOUT_ERR,
 };
 use crate::main::streams::{errno, split_scheme};
 use crate::zend::zpp::{zpp_double_or_null, zpp_long, zpp_string, zval_value_name};

@@ -5,8 +5,8 @@ use rhp_values::ops::deref;
 use rhp_values::{PhpArray, Value};
 
 use crate::ext::standard::file::{int_arg, path_param, str_arg, touch_ctx};
-use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::main::php_glob::{php_glob, GLOB_AVAILABLE, GLOB_NOMATCH, GLOB_ONLYDIR};
+use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::{Host, StreamKind, Thrown};
 
 // --- directory streams -------------------------------------------------------

@@ -619,7 +619,11 @@ pub(crate) fn xport_server(
             let e = errno();
             return Ok(fail(Some(format!(
                 "Failed to create unix{} socket {}",
-                if proto == Proto::Unix { "" } else { " datagram" },
+                if proto == Proto::Unix {
+                    ""
+                } else {
+                    " datagram"
+                },
                 strerror(e)
             ))));
         };

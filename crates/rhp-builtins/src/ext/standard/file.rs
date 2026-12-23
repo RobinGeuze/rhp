@@ -554,21 +554,36 @@ fn fn_ftruncate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "ftruncate(): Argument #2 ($size) must be greater than or equal to 0",
         ));
     }
-    // Socket streams have no truncate support (php's TRUNCATE_SUPPORTED probe).
-    if host.stream_sock_info(&h).is_some() {
-        crate::warn(host, "ftruncate", "Can't truncate this stream!")?;
-        return Ok(Value::Bool(false));
-    }
-    match host.stream_truncate(&h, size) {
-        Some(r) => Ok(Value::Bool(r)),
-        // Nor do the wrapper and extension streams without a set_option
-        // (zip entries).
-        None if kind == StreamKind::Memory => {
+    match truncate(host, &h, kind, size) {
+        Some(ok) => Ok(Value::Bool(ok)),
+        None => {
             crate::warn(host, "ftruncate", "Can't truncate this stream!")?;
             Ok(Value::Bool(false))
         }
-        None => Ok(Value::Bool(false)),
     }
+}
+
+/// `php_stream_truncate_set_size`; `None` for a stream that does not
+/// support it.
+fn truncate(host: &mut dyn Host, h: &Value, kind: StreamKind, size: i64) -> Option<bool> {
+    // Socket streams have no truncate support (php's TRUNCATE_SUPPORTED probe).
+    if host.stream_sock_info(h).is_some() {
+        return None;
+    }
+    let done = host.stream_truncate(h, size);
+    // Nor do the wrapper and extension streams without a set_option
+    // (zip entries).
+    if done.is_none() && kind != StreamKind::Memory {
+        return Some(false);
+    }
+    done
+}
+
+/// `__spl_ftruncate($fp, $size)`: null when the stream cannot be truncated.
+fn fn_spl_ftruncate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let (h, kind) = stream_param(host, args, 0, "ftruncate", "stream")?;
+    let size = int_arg(args, 1, 0);
+    Ok(truncate(host, &h, kind, size).map_or(Value::Null, Value::Bool))
 }
 
 fn fn_fseek(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -2647,6 +2662,7 @@ pub fn fnmatch_constants() -> Vec<(&'static str, Value)> {
 }
 
 pub fn register(m: &mut crate::Registry) {
+    crate::register_helpers(m, &[("__spl_ftruncate", fn_spl_ftruncate, 2, Some(2))]);
     crate::register(
         m,
         &[

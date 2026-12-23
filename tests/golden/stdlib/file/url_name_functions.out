@@ -1,0 +1,356 @@
+== data:x
+unlink 
+Warning: unlink(): RFC2397 does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+
+Warning: unlink(): RFC2397 does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+rmdir bool(false)
+bool(false)
+mkdir bool(false)
+bool(false)
+bool(false)
+rename 
+Warning: rename(): RFC2397 wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): RFC2397 wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+touch 
+Warning: touch(): Failed to open stream: rfc2397: no comma in URL in url_name_functions.php on line 12
+bool(false)
+chmod 
+Warning: chmod(): Cannot call chmod() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chown 
+Warning: chown(): Cannot call chown() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chgrp 
+Warning: chgrp(): Cannot call chgrp() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+== data:,x
+unlink 
+Warning: unlink(): RFC2397 does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+
+Warning: unlink(): RFC2397 does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+rmdir bool(false)
+bool(false)
+mkdir bool(false)
+bool(false)
+bool(false)
+rename 
+Warning: rename(): RFC2397 wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): RFC2397 wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+touch bool(true)
+chmod 
+Warning: chmod(): Cannot call chmod() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chown 
+Warning: chown(): Cannot call chown() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chgrp 
+Warning: chgrp(): Cannot call chgrp() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+== php://memory
+unlink 
+Warning: unlink(): PHP does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+
+Warning: unlink(): PHP does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+rmdir bool(false)
+bool(false)
+mkdir bool(false)
+bool(false)
+bool(false)
+rename 
+Warning: rename(): PHP wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): PHP wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+touch bool(true)
+chmod 
+Warning: chmod(): Cannot call chmod() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chown 
+Warning: chown(): Cannot call chown() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chgrp 
+Warning: chgrp(): Cannot call chgrp() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+== http://h/x
+unlink 
+Warning: unlink(): http does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+
+Warning: unlink(): http does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+rmdir bool(false)
+bool(false)
+mkdir bool(false)
+bool(false)
+bool(false)
+rename 
+Warning: rename(): http wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): http wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+touch 
+Warning: touch(): php_network_getaddresses: getaddrinfo for h failed: nodename nor servname provided, or not known in url_name_functions.php on line 12
+
+Warning: touch(): Failed to open stream: php_network_getaddresses: getaddrinfo for h failed: nodename nor servname provided, or not known in url_name_functions.php on line 12
+bool(false)
+chmod 
+Warning: chmod(): Cannot call chmod() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chown 
+Warning: chown(): Cannot call chown() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chgrp 
+Warning: chgrp(): Cannot call chgrp() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+== foo://bar
+unlink 
+Warning: unlink(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 10
+
+Warning: unlink(): No such file or directory in url_name_functions.php on line 10
+bool(false)
+
+Warning: unlink(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 10
+bool(false)
+   [UnlinkFailed|plainfile|2|T] No such file or directory
+rmdir 
+Warning: rmdir(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 10
+
+Warning: rmdir(): No such file or directory in url_name_functions.php on line 10
+bool(false)
+
+Warning: rmdir(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 10
+bool(false)
+   [RmdirFailed|plainfile|2|T] No such file or directory
+mkdir 
+Warning: mkdir(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 10
+
+Warning: mkdir(): No such file or directory in url_name_functions.php on line 10
+bool(false)
+
+Warning: mkdir(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 10
+bool(true)
+
+Warning: mkdir(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 10
+bool(false)
+   [MkdirFailed|plainfile|2|T] File exists
+rename 
+Warning: rename(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 11
+bool(true)
+
+Warning: rename(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 11
+bool(true)
+
+Warning: rename(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 11
+
+Warning: rename(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 11
+bool(true)
+
+Warning: rename(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 11
+bool(false)
+   [RenameFailed|plainfile|2|T] No such file or directory
+touch 
+Warning: touch(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 12
+bool(true)
+chmod 
+Warning: chmod(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 12
+bool(true)
+chown 
+Warning: chown(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 12
+
+Warning: chown(): Unable to find uid for nosuch in url_name_functions.php on line 12
+bool(false)
+chgrp 
+Warning: chgrp(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in url_name_functions.php on line 12
+
+Warning: chgrp(): Unable to find gid for nosuch in url_name_functions.php on line 12
+bool(false)
+== glob://x
+unlink 
+Warning: unlink(): glob does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+
+Warning: unlink(): glob does not allow unlinking in url_name_functions.php on line 10
+bool(false)
+rmdir bool(false)
+bool(false)
+mkdir bool(false)
+bool(false)
+bool(false)
+rename 
+Warning: rename(): glob wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): glob wrapper does not support renaming in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+touch 
+Warning: touch(): Failed to open stream: wrapper does not support stream open in url_name_functions.php on line 12
+bool(false)
+chmod 
+Warning: chmod(): Cannot call chmod() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chown 
+Warning: chown(): Cannot call chown() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chgrp 
+Warning: chgrp(): Cannot call chgrp() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+== file://host/x
+unlink 
+Warning: unlink(): Unable to locate stream wrapper in url_name_functions.php on line 10
+bool(false)
+
+Warning: unlink(): Unable to locate stream wrapper in url_name_functions.php on line 10
+bool(false)
+rmdir bool(false)
+bool(false)
+mkdir bool(false)
+bool(false)
+bool(false)
+rename 
+Warning: rename(): Unable to locate stream wrapper in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Unable to locate stream wrapper in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): Cannot rename a file across wrapper types in url_name_functions.php on line 11
+bool(false)
+touch 
+Warning: touch(): Remote host file access not supported, file://host/x in url_name_functions.php on line 12
+
+Warning: touch(): Failed to open stream: no suitable wrapper could be found in url_name_functions.php on line 12
+bool(false)
+chmod 
+Warning: chmod(): Cannot call chmod() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chown 
+Warning: chown(): Cannot call chown() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+chgrp 
+Warning: chgrp(): Cannot call chgrp() for a non-standard stream in url_name_functions.php on line 12
+bool(false)
+== ftp://
+== 
+unlink 
+Warning: unlink(): No such file or directory in url_name_functions.php on line 10
+bool(false)
+bool(false)
+   [UnlinkFailed|plainfile|2|T] No such file or directory
+rmdir 
+Warning: rmdir(): No such file or directory in url_name_functions.php on line 10
+bool(false)
+bool(false)
+   [RmdirFailed|plainfile|2|T] No such file or directory
+mkdir 
+Warning: mkdir(): No such file or directory in url_name_functions.php on line 10
+bool(false)
+
+Warning: mkdir(): Invalid path in url_name_functions.php on line 10
+bool(false)
+bool(false)
+   [MkdirFailed|plainfile|2|T] No such file or directory
+rename 
+Warning: rename(): No such file or directory in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): No such file or directory in url_name_functions.php on line 11
+bool(false)
+
+Warning: rename(): No such file or directory in url_name_functions.php on line 11
+bool(false)
+bool(false)
+   [RenameFailed|plainfile|2|T] No such file or directory
+touch bool(false)
+chmod 
+Warning: chmod(): No such file or directory in url_name_functions.php on line 12
+bool(false)
+chown 
+Warning: chown(): Unable to find uid for nosuch in url_name_functions.php on line 12
+bool(false)
+chgrp 
+Warning: chgrp(): Unable to find gid for nosuch in url_name_functions.php on line 12
+bool(false)
+== a/b/c
+unlink 
+Warning: unlink(): No such file or directory in url_name_functions.php on line 10
+bool(false)
+bool(false)
+   [UnlinkFailed|plainfile|2|T] No such file or directory
+rmdir 
+Warning: rmdir(): No such file or directory in url_name_functions.php on line 10
+bool(false)
+bool(false)
+   [RmdirFailed|plainfile|2|T] No such file or directory
+mkdir 
+Warning: mkdir(): No such file or directory in url_name_functions.php on line 10
+bool(false)
+bool(true)
+bool(false)
+   [MkdirFailed|plainfile|2|T] File exists
+rename bool(true)
+bool(true)
+bool(true)
+bool(false)
+   [RenameFailed|plainfile|2|T] No such file or directory
+touch bool(true)
+chmod bool(true)
+chown 
+Warning: chown(): Unable to find uid for nosuch in url_name_functions.php on line 12
+bool(false)
+chgrp 
+Warning: chgrp(): Unable to find gid for nosuch in url_name_functions.php on line 12
+bool(false)
+Array
+(
+    [0] => a
+    [1] => foo:
+    [2] => real
+    [3] => zz
+)

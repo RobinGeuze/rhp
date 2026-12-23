@@ -975,11 +975,7 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Ok(p) => p,
         Err(e) => {
             let why = crate::main::streams::strerror(e);
-            crate::warn(
-                host,
-                "proc_open",
-                &format!("posix_spawn() failed: {why}"),
-            )?;
+            crate::warn(host, "proc_open", &format!("posix_spawn() failed: {why}"))?;
             return Ok(Value::Bool(false));
         }
     };

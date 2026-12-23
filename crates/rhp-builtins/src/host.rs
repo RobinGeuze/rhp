@@ -443,6 +443,19 @@ pub trait Host {
     /// Whether a value is callable (`is_callable`): closures, function names,
     /// `[obj_or_class, method]` pairs, and `__invoke` objects.
     fn is_callable_value(&self, callable: &Value) -> bool;
+    /// zend_call_known_instance_method: `$obj->name(...$args)`, `name` in
+    /// lower case, with no visibility check.
+    fn call_method(
+        &mut self,
+        obj: &ObjectHandle,
+        name: &[u8],
+        args: Vec<Value>,
+    ) -> Result<Value, Thrown> {
+        let mut m = rhp_values::PhpArray::with_capacity(2);
+        m.push(Value::Object(obj.clone()));
+        m.push(Value::str(name));
+        self.call_callable(&Value::Array(m), &args)
+    }
 
     /// Why a value is not a valid callback (zend_is_callable_error's message,
     /// e.g. `function "f" not found or invalid function name`), or None when it

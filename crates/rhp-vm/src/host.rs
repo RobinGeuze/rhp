@@ -2426,6 +2426,19 @@ impl Host for Vm {
         Some(Value::Closure(cd.clone()))
     }
 
+    fn call_method(
+        &mut self,
+        obj: &ObjectHandle,
+        name: &[u8],
+        args: Vec<Value>,
+    ) -> Result<Value, Thrown> {
+        let cls = obj.borrow().class;
+        match self.lookup_method(cls, name) {
+            Some(m) => self.call_sync(&m, Some(obj.clone()), cls, args),
+            None => Ok(Value::Null),
+        }
+    }
+
     fn run_released_destructors(&mut self) -> Result<(), Thrown> {
         self.collect_released_now()
     }

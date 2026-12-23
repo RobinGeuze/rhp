@@ -27,6 +27,7 @@ pub(super) static HANDLERS: ObjectHandlers = ObjectHandlers {
     dimension: Some(&DIMENSION),
     get_iterator: Some(get_iterator),
     get_gc: Some(get_gc),
+    count_elements: Some(count_elements),
     ..ObjectHandlers::STD
 };
 
@@ -46,6 +47,8 @@ const OVERRIDES_GET: u8 = 1;
 const OVERRIDES_SET: u8 = 2;
 const OVERRIDES_EXISTS: u8 = 4;
 const OVERRIDES_UNSET: u8 = 8;
+/// php's `fptr_count`.
+const OVERRIDES_COUNT: u8 = 16;
 
 /// `spl_fixedarray_object`.
 struct FixedArray {
@@ -144,6 +147,7 @@ fn overrides_of(host: &mut dyn Host, h: &ObjectHandle) -> Result<u8, Thrown> {
         ("offsetset", OVERRIDES_SET),
         ("offsetexists", OVERRIDES_EXISTS),
         ("offsetunset", OVERRIDES_UNSET),
+        ("count", OVERRIDES_COUNT),
     ] {
         let info = host.reflect_op(b"fn", &[method_of(h, name)])?;
         let scope = match &info {
@@ -196,7 +200,7 @@ fn call_override(
     name: &str,
     args: &[Value],
 ) -> Result<Value, Thrown> {
-    host.call_callable(&method_of(h, name), args)
+    host.call_method(h, name.as_bytes(), args.to_vec())
 }
 
 // --- elements ----------------------------------------------------------------
@@ -528,6 +532,16 @@ fn clone_obj(host: &mut dyn Host, src: &ObjectHandle, dst: &ObjectHandle) -> Res
         to.replace(dst, v);
     }
     Ok(())
+}
+
+/// `spl_fixedarray_object_count_elements`.
+fn count_elements(host: &mut dyn Host, h: &ObjectHandle) -> Result<i64, Thrown> {
+    let st = state(host, h)?;
+    if st.overrides & OVERRIDES_COUNT == 0 {
+        return Ok(st.size());
+    }
+    let n = call_override(host, h, "count", &[])?;
+    crate::zend::operators::zval_get_long(host, &n)
 }
 
 /// `spl_fixedarray_object_get_gc`.

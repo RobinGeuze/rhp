@@ -840,8 +840,8 @@ impl Vm {
                 (Value::Object(h), CursorStep::Key(_) | CursorStep::Append) => {
                     let cls = h.borrow().class;
                     // Native dimension handlers (PDORow) count too.
-                    return if self.class_implements(cls, b"ArrayAccess")
-                        || self.handlers_of(&h).is_some_and(|t| t.dimension.is_some())
+                    return if self.handlers_of(&h).is_some_and(|t| t.dimension.is_some())
+                        || self.class_implements(cls, b"ArrayAccess")
                     {
                         MagicSplit::Offset(i, h)
                     } else {
@@ -1927,8 +1927,8 @@ impl Vm {
     /// Whether `$h[k]` goes through the object's dimension handlers: an
     /// ArrayAccess class, or one with native ones (ResourceBundle).
     pub(crate) fn offset_object(&self, h: &ObjectHandle) -> bool {
-        self.class_implements(h.borrow().class, b"ArrayAccess")
-            || self.handlers_of(h).is_some_and(|t| t.dimension.is_some())
+        self.handlers_of(h).is_some_and(|t| t.dimension.is_some())
+            || self.class_implements(h.borrow().class, b"ArrayAccess")
     }
 
     /// [`Instr::DimAppendW`]: FETCH_DIM_W with no dimension, as the object

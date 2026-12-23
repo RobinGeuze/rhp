@@ -1157,8 +1157,14 @@ fn callable_name(host: &dyn Host, cb: &Value) -> Vec<u8> {
             n
         }
         Value::Object(_) => [&class_of(cb)[..], b"::__invoke"].concat(),
+        // A first-class callable is named after what it wraps.
         Value::Closure(_) => host
             .closure_name(cb)
+            .or_else(|| {
+                let info = host.closure_debug_info(cb)?;
+                let f = info.get(&ArrayKey::from_bytes(b"function"))?;
+                Some(conv::to_string_bytes(&deref(f)))
+            })
             .unwrap_or_else(|| b"Closure::__invoke".to_vec()),
         v => conv::to_string_bytes(v),
     }
@@ -1794,7 +1800,7 @@ pub(crate) fn on_modify(
                     diags.push((E_WARNING, range()));
                     false
                 }
-                Some(conv::Num::Float(_)) if int_syntax(v) => {
+                Some(conv::Num::Float(_)) if numeric_oflow(v) => {
                     diags.push((E_WARNING, range()));
                     false
                 }
@@ -1972,12 +1978,14 @@ fn null_bytes(key: &[u8]) -> String {
     )
 }
 
-/// Whether a numeric string is written as an integer: is_numeric_string_ex
-/// sets `oflow` only for one of those (not for "1.5" or "1e30").
-fn int_syntax(v: &[u8]) -> bool {
+/// is_numeric_string_ex's `oflow` for a numeric string that is no int: an
+/// integer out of range, or 20 digits and more, a fraction's included.
+fn numeric_oflow(v: &[u8]) -> bool {
     let v = v.trim_ascii();
     let v = v.strip_prefix(b"-").or(v.strip_prefix(b"+")).unwrap_or(v);
-    !v.is_empty() && v.iter().all(u8::is_ascii_digit)
+    let zeros = v.iter().take_while(|&&c| c == b'0').count();
+    v.iter().all(u8::is_ascii_digit)
+        || v[zeros..].iter().filter(|c| c.is_ascii_digit()).count() >= 20
 }
 
 /// An ini handler's diagnostics: (level, message). [`QUANTITY`] is a

@@ -845,10 +845,27 @@ impl Vm {
             let cv = (0..f.proto.num_cvs)
                 .find(|&r| matches!(&f.regs[r as usize], Value::Ref(c) if Rc::ptr_eq(c, &rc)));
             if let Some(cv) = cv {
-                self.undef_cv(top, cv)?;
+                self.undef_sent_cv(top, cv)?;
             }
         }
         Ok(())
+    }
+
+    /// [`Vm::undef_cv`] for a variable sent with [`Instr::MakeArgRef`], at
+    /// that instruction: php's SEND_VAR_EX has a line of its own.
+    #[cold]
+    fn undef_sent_cv(&mut self, top: usize, cv: Reg) -> Result<Value, Thrown> {
+        let f = &self.stack[top];
+        let pc = f.pc;
+        let sent = f.proto.code[..pc.min(f.proto.code.len())]
+            .iter()
+            .rposition(|i| matches!(i, rhp_bytecode::Instr::MakeArgRef { cv: c, .. } if *c == cv));
+        if let Some(at) = sent {
+            self.stack[top].pc = at + 1;
+        }
+        let r = self.undef_cv(top, cv);
+        self.stack[top].pc = pc;
+        r
     }
 
     /// zend_std_get_constructor's visibility check for `new C` run by frame
@@ -1856,7 +1873,7 @@ impl Vm {
             let cv = (0..f.proto.num_cvs)
                 .find(|&r| matches!(&f.regs[r as usize], Value::Ref(c) if Rc::ptr_eq(c, &rc)));
             if let Some(cv) = cv {
-                self.undef_cv(top, cv)?;
+                self.undef_sent_cv(top, cv)?;
             }
         }
         Ok(args)

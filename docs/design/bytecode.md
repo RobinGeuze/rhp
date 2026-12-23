@@ -414,9 +414,13 @@ as in php, each instruction decides how it fetches its operands.
   dynamic call (`$f($x)`) to a function, builtin or method by name does the
   same once it has resolved the callee (`settle_dyn_undef_args`).
 - A user error handler run in the middle of an lvalue write keeps the open
-  cursor (`with_saved_cursor`); when the handler replaces the variable under
-  an undefined key, the write goes to the container php had fetched
-  (`lval_undef_key`).
+  cursor (`with_saved_cursor`). When the handler gives the variable another
+  value, php goes on writing to the container it had fetched, so the write
+  is lost for the variable: under an undefined key (`lval_undef_key`), a null
+  key (`w_null_key_diags`, `cursor_rw_checks`), an undefined assigned value
+  (`undef_src_held`), and between a compound assignment's or `++`'s fetch and
+  its write (`hold_target` / `follow_target`: the cursor moves to the element's
+  own reference, the object, or a null nothing sees).
 - `CheckCv` warns once where php reads once but rhp fetches several times
   (a `list()` source, a `match` subject php puts in a jump table, the
   operand of a `?->` guard).

@@ -327,7 +327,13 @@ impl ProtoBuilder<'_> {
                 .find_map(|n| self.cx.sig_ends.get(n))
                 .is_some_and(|end| *end > at)
         };
+        // The line of each argument's send, set when its slot is made.
+        let mut lines = Vec::new();
+        let list_line = self.arg_list_line(fc.argument_list.arguments.first());
         for (i, arg) in fc.argument_list.arguments.iter().enumerate() {
+            if i > 0 {
+                lines.push(self.cur_line);
+            }
             let p = match arg {
                 Argument::Positional(p) if p.ellipsis.is_none() => p,
                 Argument::Positional(_) => {
@@ -444,6 +450,7 @@ impl ProtoBuilder<'_> {
                 let cv = self.cv(var);
                 let func = self.resolve_callee(&mut callee, &name_bytes, &fallback);
                 let idx = i as u16;
+                self.cur_line = list_line;
                 if !later_arg_may_write_list(&fc.argument_list, i) {
                     slots.push(ArgSlot::VarEx { cv, func, idx });
                 } else {
@@ -489,6 +496,9 @@ impl ProtoBuilder<'_> {
                 let r = self.compile_expr(p.value);
                 self.func_arg_read = saved;
                 let r = r?;
+                if late && send_var_ex_name(p.value).is_some() {
+                    self.cur_line = list_line;
+                }
                 if kind == Some(rhp_bytecode::SEND_VAR) {
                     slots.push(ArgSlot::Pass(r));
                     continue;
@@ -509,7 +519,9 @@ impl ProtoBuilder<'_> {
         if !kinds.is_empty() {
             self.pending_sends = Some((base, kinds));
         }
+        let last_line = self.cur_line;
         for (i, slot) in slots.into_iter().enumerate() {
+            self.cur_line = lines.get(i).copied().unwrap_or(last_line);
             let dst = base + i as Reg;
             match slot {
                 // A temporary holding the argument is dead once it is in
@@ -542,6 +554,12 @@ impl ProtoBuilder<'_> {
         let name = self.intern_name(&name_bytes);
         let fb = self.intern_fallback(&fallback);
         let dst = self.alloc_temp();
+        // What php compiles to an opcode of its own has the line reached by
+        // the arguments, a call that of its name.
+        let own = flags.contains(CallFlags::INLINE) || flags.contains(CallFlags::USER_CALL);
+        if own {
+            self.call_lines.push(self.cur_line);
+        }
         self.emit(Instr::Call {
             dst,
             name,
@@ -550,6 +568,9 @@ impl ProtoBuilder<'_> {
             fallback: fb,
             flags,
         });
+        if own {
+            self.call_lines.pop();
+        }
         Ok(dst)
     }
 
@@ -1488,9 +1509,7 @@ impl ProtoBuilder<'_> {
     ) -> Result<Reg, Thrown> {
         self.check_arg_order_of(lparen, list);
         // A variable for a parameter php does not know has the list's line.
-        let line = list.first().map_or(self.cur_line, |a| {
-            self.cx.line_of(crate::stmt::ast_offset(a.value()))
-        });
+        let line = self.arg_list_line(list.first());
         let dst = self.alloc_temp();
         self.emit(Instr::NewArray { dst, cap: 0 });
         {
@@ -1870,9 +1889,7 @@ impl ProtoBuilder<'_> {
         // Where php reads each argument: a variable it sends to a callee it
         // does not know has the line of the list.
         let mut lines = Vec::new();
-        let list_line = list
-            .first()
-            .map(|a| self.cx.line_of(crate::stmt::ast_offset(a.value())));
+        let list_line = self.arg_list_line(list.first());
         let mut kinds = Vec::new();
         {
             for (i, arg) in list.iter().enumerate() {
@@ -1890,9 +1907,9 @@ impl ProtoBuilder<'_> {
                         && !matches!(strip_dollar(d.name), b"GLOBALS" | b"this")
                     {
                         let cv = self.cv(strip_dollar(d.name));
-                        self.cur_line = match (target, list_line) {
-                            (Some(_), Some(line)) => line,
-                            _ => self.cx.line_of(d.span.start.offset),
+                        self.cur_line = match target {
+                            Some(_) => list_line,
+                            None => self.cx.line_of(d.span.start.offset),
                         };
                         lines.push(self.cur_line);
                         // A later argument assigns the variable: SEND_VAR_EX
@@ -1963,6 +1980,16 @@ impl ProtoBuilder<'_> {
             }
         }
         Ok((base, argc))
+    }
+
+    /// The line of an argument list, given its first argument
+    /// (zend_ast_create_list): that argument's, a named one's name.
+    fn arg_list_line(&self, first: Option<&Argument>) -> u32 {
+        match first {
+            Some(Argument::Named(n)) => self.cx.line_of(n.name.span.start.offset),
+            Some(a) => self.cx.line_of(crate::stmt::ast_offset(a.value())),
+            None => self.cur_line,
+        }
     }
 
     /// Whether a later argument could write `$name` (with `$`) through

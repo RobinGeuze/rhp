@@ -1315,8 +1315,7 @@ impl ProtoBuilder<'_> {
                 self.emit(Instr::Nop);
                 let r = self.compile_expr(rhs)?;
                 self.emit_cursor(root, &steps);
-                self.emit(Instr::AssignLval { src: r, dst: r });
-                self.emit(Instr::Mov { dst, src: r });
+                self.emit(Instr::AssignLval { src: r, dst });
                 let end = self.here();
                 self.code[jnn] = Instr::JmpNotNull {
                     src: dst,

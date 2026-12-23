@@ -156,6 +156,15 @@ impl Vm {
             b"Undefined variable $"
         };
         let msg = [what, &name].concat();
+        if let Some(CursorStep::Prop(_)) = self.cursor_steps.last() {
+            // ZEND_ASSIGN_OBJ_OP reads its value before the object: the
+            // write goes to what the variable holds afterwards.
+            let steps = std::mem::take(&mut self.cursor_steps);
+            let r = self.diag(builtins::E_WARNING, &msg);
+            self.cursor_steps = steps;
+            r?;
+            return Ok(Value::Null);
+        }
         self.diag(builtins::E_WARNING, &msg)?;
         Ok(Value::Null)
     }
@@ -352,7 +361,24 @@ impl Vm {
     }
 
     /// Run `f` (which may call user code) with the open cursor set aside.
+    /// Within a compound assignment (between its FetchLvalRw and its
+    /// AssignLval) php points to the element or property already: the write
+    /// goes there whatever `f` does to the variable.
     pub(crate) fn with_saved_cursor<T>(&mut self, f: impl FnOnce(&mut Vm) -> T) -> T {
+        let mut held = None;
+        if !self.cursor_steps.is_empty() {
+            let top = self.stack.len() - 1;
+            let fr = &self.stack[top];
+            let op = |at: usize| fr.proto.code.get(at);
+            if fr.pc >= 2
+                && matches!(op(fr.pc), Some(Instr::AssignLval { .. }))
+                && matches!(op(fr.pc - 2), Some(Instr::FetchLvalRw { .. }))
+            {
+                let steps = std::mem::take(&mut self.cursor_steps);
+                held = self.hold_target(top, &steps).map(|t| (top, t));
+                self.cursor_steps = steps;
+            }
+        }
         let root = self.cursor_root.clone();
         let steps = std::mem::take(&mut self.cursor_steps);
         let global = self.cursor_global.take();
@@ -376,6 +402,11 @@ impl Vm {
         self.rw_null_keys = nulls;
         self.cursor_null_key = null_key;
         self.cursor_ref_null = ref_null;
+        if let Some((top, t)) = held {
+            let mut steps = std::mem::take(&mut self.cursor_steps);
+            self.follow_target(top, &mut steps, t);
+            self.cursor_steps = steps;
+        }
         r
     }
 
@@ -1923,7 +1954,12 @@ impl Vm {
                         // (After a compound assignment's FetchLvalRw raised them
                         // already, `rw_null_keys` counts them.)
                         if self.cursor_null_key && self.rw_null_keys == 0 {
-                            self.w_null_key_diags(top)?;
+                            if self.w_null_key_diags(top)? {
+                                self.cursor_steps.clear();
+                                self.cursor_release();
+                                self.reg_set(top, dst, Value::Null);
+                                continue 'frame;
+                            }
                         }
                         let mut steps = std::mem::take(&mut self.cursor_steps);
                         let undef_src =

@@ -693,9 +693,16 @@ and ASSIGN_OBJ, and an lvalue cursor of one property step on a variable
 (`$o->p++`, `$o->p op= v`: `IncDecLval`, `FetchLvalRw`, `AssignLval`).
 It applies to a set declared slot holding no reference, of a class
 without hooks, that is not readonly and has no set visibility; a write to
-a typed property only when the new value keeps the old one's kind (null,
-int, float, string: any type that admitted the one admits the other,
-with no coercion). Anything else takes the full path. A class constant
+a typed property only when the value is of its type with nothing to
+convert (`exact_type`). An empty slot takes its first value there too when
+the property is typed and was never unset() (`__set` may serve one that
+was), the object is not lazy, and, for a readonly property, the scope is
+the declaring class and no clone reinitializes properties. Anything else
+takes the full path. `AssignLval` below an array (`$a[$k] = v`,
+`$a[] = v`, more keys, the same below such a property or a static
+property) finds the element in place (`assign_lval_path`) when every
+container is an array already, the keys are ints or strings and the
+element is no reference; the cursor path takes the rest. A class constant
 fetch of an evaluated, accessible, undeprecated user constant other than
 an enum case is read directly too (`class_const_plain`), and so is a
 static property of an initialized class other than a trait that the

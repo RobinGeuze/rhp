@@ -1492,7 +1492,7 @@ impl Vm {
         delta: i8,
     ) -> Result<(), Thrown> {
         let (ty, decl, cls, name) = if steps.is_empty() {
-            let Some(crate::lvalue::StaticRoot {
+            let Some(crate::lvalue::StaticInfo {
                 cls,
                 name,
                 decl,

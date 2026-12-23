@@ -70,9 +70,16 @@ pub(crate) enum MagicSplit {
 }
 
 /// A cursor rooted at a static property with a type or set visibility:
-/// what its checks need.
-#[derive(Clone)]
+/// entry `at` of class `cls`'s static properties, whose cell was at `cell`.
+#[derive(Clone, Copy)]
 pub(crate) struct StaticRoot {
+    cell: *const RefCell<Value>,
+    cls: ClassId,
+    at: u32,
+}
+
+/// The property of a [`StaticRoot`]: what its checks need.
+pub(crate) struct StaticInfo {
     pub(crate) cell: Rc<RefCell<Value>>,
     /// The class the property was reached through.
     pub(crate) cls: ClassId,
@@ -1404,29 +1411,37 @@ impl Vm {
         if !self.class(cls).checked_statics {
             return;
         }
-        let Some(sp) = self.class(cls).static_props.get(name) else {
+        let Some((at, _, sp)) = self.class(cls).static_props.get_full(name) else {
             return;
         };
         if sp.ty.is_some() || sp.set_visibility.is_some() {
             self.cursor_static = Some(StaticRoot {
-                cell: cell.clone(),
+                cell: Rc::as_ptr(cell),
                 cls,
-                name: PhpStr::from_bytes(name),
-                decl: sp.declaring_class,
-                set_vis: sp.set_visibility,
-                ty: sp.ty.clone(),
+                at: at as u32,
             });
         }
     }
 
     /// The static property the open cursor is rooted at, while the root is
     /// still its cell.
-    pub(crate) fn cursor_static_prop(&self) -> Option<StaticRoot> {
-        let st = self.cursor_static.as_ref()?;
-        match &self.cursor_root {
-            CursorRoot::Cell(rc) if Rc::ptr_eq(rc, &st.cell) => Some(st.clone()),
-            _ => None,
+    pub(crate) fn cursor_static_prop(&self) -> Option<StaticInfo> {
+        let st = self.cursor_static?;
+        let CursorRoot::Cell(cell) = &self.cursor_root else {
+            return None;
+        };
+        if Rc::as_ptr(cell) != st.cell {
+            return None;
         }
+        let (name, sp) = self.class(st.cls).static_props.get_index(st.at as usize)?;
+        Some(StaticInfo {
+            cell: cell.clone(),
+            cls: st.cls,
+            name: PhpStr::from_bytes(&name[..]),
+            decl: sp.declaring_class,
+            set_vis: sp.set_visibility,
+            ty: sp.ty.clone(),
+        })
     }
 
     /// "Typed static property C::$p must not be accessed before
@@ -1457,7 +1472,7 @@ impl Vm {
         op: StaticOp,
         v: Value,
     ) -> Result<Value, Thrown> {
-        let Some(StaticRoot {
+        let Some(StaticInfo {
             cls,
             name,
             decl,
@@ -1534,7 +1549,7 @@ impl Vm {
     /// `v` coerced to the type of the typed static property the cursor is
     /// rooted at (zend_verify_property_type), for a write to the root.
     fn cursor_static_coerce(&mut self, top: usize, v: Value) -> Result<Value, Thrown> {
-        let Some(StaticRoot {
+        let Some(StaticInfo {
             cls,
             name,
             decl,

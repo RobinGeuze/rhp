@@ -1050,7 +1050,13 @@ impl Vm {
         }
         if log {
             let mut m = format!("PHP {label}:  ").into_bytes();
-            m.extend_from_slice(message);
+            // php_escape_nul_for_log
+            for &b in message {
+                match b {
+                    0 => m.extend_from_slice(b"\\0"),
+                    b => m.push(b),
+                }
+            }
             m.extend_from_slice(&tail);
             self.log_error(ty, &m);
         }

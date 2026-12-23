@@ -1,0 +1,8 @@
+PHP Warning:  Undefined property: class@anonymous\0error_log_nul.php:13$0::$u in error_log_nul.php on line 13
+PHP Deprecated:  Creation of dynamic property class@anonymous\0error_log_nul.php:13$0::$dyn is deprecated in error_log_nul.php on line 15
+PHP Notice:  a\0b in error_log_nul.php on line 16
+PHP Fatal error:  Uncaught Error: Call to undefined method class@anonymous\0error_log_nul.php:13$0::nope() in error_log_nul.php:17
+Stack trace:
+#0 {main}
+  thrown in error_log_nul.php on line 17
+bool(true)

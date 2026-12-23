@@ -904,6 +904,30 @@ operands by cloning out of the register file (an `Rc` bump, not a deep copy)
 *before* calling `ops::`/builtins, side-stepping the borrow conflict between a
 register borrow and `&mut self`.
 
+> **Today** `run_frames` is two nested loops. The inner one runs the
+> instructions that only move scalars (or handles) with raw pointers to the
+> running frame and its registers; every other instruction ends its turn of the
+> outer loop, which takes the pointers again. An arm may use the pointers
+> (`reg!`, `set!`, `jump!`) only before it calls a `&mut self` method, and may
+> `continue 'next` only when it called none: THE RULE at the top of
+> `run_frames`. A debug build compares the pointers with the frame before
+> every instruction. An arm that is not a fast path needs none of this: it
+> works on `self` and `top`, and leaves by the end of the match or
+> `continue 'frame`.
+>
+> The inner loop polls one flag before each instruction: the interrupt flag,
+> or, while a memory limit crossing, a cycle collection or a release waits, a
+> flag that is always set. `run_checks` then makes the checks in a fixed
+> order. Only an instruction of the outer loop can make one of those due.
+>
+> **Destructors.** `Vm::destructibles` holds a reference to every object with a
+> destructor, so such an object is released when only that one is left. Code
+> that drops a value the program held calls `Vm::note_drop` first
+> (`release.rs`): it follows what the drop frees and queues the objects left to
+> the list, and their destructors run before the next instruction. Code that
+> can't see what it drops sets `Vm::dtor_check`, which scans the whole list. A
+> debug build checks before every instruction that no release was missed.
+
 ### 3.4 Exception-table unwinding
 
 ```rust

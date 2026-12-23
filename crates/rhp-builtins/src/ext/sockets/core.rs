@@ -1250,20 +1250,7 @@ pub(super) fn fn_socket_select(host: &mut dyn Host, args: &[Value]) -> Result<Va
         ));
     }
     if max_fd as usize >= libc::FD_SETSIZE {
-        crate::warn(
-            host,
-            f,
-            &format!(
-                "You MUST recompile PHP with a larger value of FD_SETSIZE.\n\
-                 It is set to {}, but you have descriptors numbered at least as high as {}.\n \
-                 --enable-fd-setsize={} is recommended, but you may want to set it\n\
-                 to equal the maximum number of open files supported by your system,\n\
-                 in order to avoid seeing this error again at a later date.",
-                libc::FD_SETSIZE,
-                max_fd,
-                (max_fd + 1024) & !1023
-            ),
-        )?;
+        crate::main::network::fd_setsize_warning(host, f, max_fd)?;
         return Ok(Value::Bool(false));
     }
     let sec = opt_int(args, 3);

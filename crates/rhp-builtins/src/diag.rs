@@ -28,7 +28,7 @@ fn stream_error_code(fname: &str, msg: &[u8]) -> Option<Code> {
     if starts("Stream does not support seeking") {
         return Some(Code::SeekNotSupported);
     }
-    const DOCREF: [&str; 23] = [
+    const DOCREF: [&str; 24] = [
         // file.c
         "Failed to seek to position ",
         "Exclusive locks ",
@@ -50,6 +50,7 @@ fn stream_error_code(fname: &str, msg: &[u8]) -> Option<Code> {
         "Failed to resolve `",
         "Failed to bind to ",
         "Invalid IP Address: ",
+        "You MUST recompile PHP ",
         "php_network_getaddresses: ",
         // streams.c, filter.c
         "Stream filter ",

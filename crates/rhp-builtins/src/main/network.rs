@@ -422,3 +422,22 @@ pub(crate) fn parse_network_address(
 
 #[cfg(test)]
 mod tests;
+
+/// `_php_emit_fd_setsize_warning`: a descriptor select(2) cannot take.
+pub(crate) fn fd_setsize_warning(
+    host: &mut dyn Host,
+    fname: &str,
+    max_fd: i32,
+) -> Result<(), Thrown> {
+    let msg = format!(
+        "You MUST recompile PHP with a larger value of FD_SETSIZE.\n\
+         It is set to {}, but you have descriptors numbered at least as high as {}.\n \
+         --enable-fd-setsize={} is recommended, but you may want to set it\n\
+         to equal the maximum number of open files supported by your system,\n\
+         in order to avoid seeing this error again at a later date.",
+        libc::FD_SETSIZE,
+        max_fd,
+        (max_fd + 1024) & !1023
+    );
+    crate::warn(host, fname, &msg)
+}

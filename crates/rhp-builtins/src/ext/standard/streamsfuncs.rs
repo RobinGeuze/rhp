@@ -1230,11 +1230,12 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
             for el in a.values() {
                 let el = deref(el);
                 if let Some((fd, _)) = select_fd(host, &el)? {
+                    // (PHP_SAFE_FD_SET: one too large is refused below)
                     if (fd as usize) < libc::FD_SETSIZE {
                         unsafe { libc::FD_SET(fd, &mut sets[i]) };
-                        max_fd = max_fd.max(fd);
-                        nsets += 1;
                     }
+                    max_fd = max_fd.max(fd);
+                    nsets += 1;
                 } else if !matches!(el, Value::Resource(_)) {
                     pending.get_or_insert_with(|| {
                         Thrown::type_error(
@@ -1270,6 +1271,10 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     };
     if nsets == 0 {
         return fail(host, pending, "No stream arrays were passed");
+    }
+    if max_fd >= libc::FD_SETSIZE as i32 {
+        crate::main::network::fd_setsize_warning(host, "stream_select", max_fd)?;
+        return pending.map_or(Ok(Value::Bool(false)), Err);
     }
     if sec.is_none() && usec.is_some_and(|u| u != 0) {
         return fail(

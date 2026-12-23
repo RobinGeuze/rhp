@@ -751,7 +751,7 @@ impl ProtoBuilder<'_> {
 
 /// Where php's AST node for `e` starts, its line: a node takes the smallest
 /// line of its children, so not that of a keyword, a prefix operator or `(`.
-fn ast_offset(e: &Expression) -> u32 {
+pub(crate) fn ast_offset(e: &Expression) -> u32 {
     use crate::parse::cst::{Access, Call};
     use mago_span::HasSpan;
     match e {

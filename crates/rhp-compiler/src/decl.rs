@@ -115,14 +115,27 @@ impl FileCtx<'_> {
     /// `name` its offset, `end` the end of it with its default. The parser
     /// claims it with the next token read, so one after the name counts.
     pub(crate) fn doc_comment_around(&self, name: u32, end: u32) -> Option<PhpStr> {
+        use crate::parse::TokenKind as T;
         let (src, toks) = self.doc_tokens();
-        let at = toks.partition_point(|t| t.end <= end as usize);
-        toks[at..]
-            .iter()
-            .take_while(|t| t.kind.is_trivia())
-            .filter_map(|t| doc_text(src, t))
-            .last()
-            .or_else(|| self.doc_comment_before(name))
+        let at = toks.partition_point(|t| t.end <= name as usize);
+        let mut found = None;
+        let mut claimed = false;
+        for t in &toks[at..] {
+            match t.kind {
+                T::DocBlockComment => found = doc_text(src, t).or(found),
+                k if k.is_trivia() => {}
+                _ if t.start >= end as usize => break,
+                // A closure takes the comment, a brace drops it.
+                T::Fn | T::Function | T::LeftBrace | T::RightBrace => {
+                    (found, claimed) = (None, true);
+                }
+                _ => {}
+            }
+        }
+        if claimed {
+            return found;
+        }
+        found.or_else(|| self.doc_comment_before(name))
     }
 
     pub(crate) fn doc_comment_before(&self, pos: u32) -> Option<PhpStr> {

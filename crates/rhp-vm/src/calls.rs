@@ -564,10 +564,7 @@ impl Vm {
                 self.push_method_frame(&m, Some(h.clone()), cls, Args::Slice(&argv), dst)
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
-                let arr = match deref(&arr) {
-                    Value::Array(a) => Value::Array(a),
-                    _ => Value::Array(PhpArray::new()),
-                };
+                let arr = trampoline_arg_array(&arr);
                 let name = Value::str(trampoline_name(&mname));
                 let r = self.call_sync(&magic, Some(h.clone()), cls, vec![name, arr])?;
                 self.reg_set(top, dst, r);
@@ -600,10 +597,7 @@ impl Vm {
                 Ok(())
             }
             StaticTarget::Magic(m, this, called) => {
-                let arr = match deref(&arr) {
-                    Value::Array(a) => Value::Array(a),
-                    _ => Value::Array(PhpArray::new()),
-                };
+                let arr = trampoline_arg_array(&arr);
                 let name = Value::str(trampoline_name(&mname));
                 let r = self.call_sync(&m, this, called, vec![name, arr])?;
                 self.reg_set(top, dst, r);
@@ -1736,7 +1730,7 @@ impl Vm {
             Callee::Magic(m, this, called, name) => {
                 let mut arr = PhpArray::new();
                 for a in args {
-                    arr.push(deref(&a));
+                    arr.push(a);
                 }
                 self.call_sync_mode(
                     &m,
@@ -3495,4 +3489,20 @@ pub(crate) fn param_is_ref(p: &FunctionProto, idx: u16) -> bool {
         Some(param) => param.by_ref,
         None => p.params.last().is_some_and(|l| l.variadic && l.by_ref),
     }
+}
+
+/// The arguments of a call as `__call` takes them, by value
+/// (zend_copy_parameters_array).
+fn trampoline_arg_array(args: &Value) -> Value {
+    let mut out = PhpArray::new();
+    match deref(args) {
+        Value::Array(a) if a.values().any(|v| matches!(v, Value::Ref(_))) => {
+            for (k, v) in a.iter() {
+                out.insert(k, deref(v));
+            }
+        }
+        Value::Array(a) => return Value::Array(a),
+        _ => {}
+    }
+    Value::Array(out)
 }

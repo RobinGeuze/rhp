@@ -524,7 +524,7 @@ impl Vm {
         }
         while !self.releases.due.is_empty() {
             let due = std::mem::take(&mut self.releases.due);
-            // Still released, in creation order.
+            // Still released, in the order they were freed.
             let mut at: SmallVec<[usize; 4]> = SmallVec::new();
             for p in due {
                 if let Some(i) = self.destructible_at(p) {
@@ -533,12 +533,11 @@ impl Vm {
                     }
                 }
             }
+            let released: Vec<_> = at.iter().map(|&i| self.destructibles[i].clone()).collect();
             at.sort_unstable();
-            let mut released = Vec::with_capacity(at.len());
             for i in at.into_iter().rev() {
-                released.push(self.destructibles.remove(i));
+                self.destructibles.remove(i);
             }
-            released.reverse();
             // What the objects hold goes with them.
             for h in &released {
                 self.walk_drops(|w| w.contents(h));

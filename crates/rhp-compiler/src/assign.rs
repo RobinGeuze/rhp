@@ -1022,6 +1022,7 @@ impl ProtoBuilder<'_> {
             if let ClassLikeMemberSelector::Identifier(li) = &pa.property {
                 let obj = self.compile_write_object(pa.object)?;
                 let name = self.intern_name(li.value);
+                let at = self.cx.line_of(li.span.start.offset);
                 let mut rhs = self.compile_expr(a.rhs)?;
                 // The assignment's value is a copy taken before the write
                 // (which may run code that changes the variable).
@@ -1030,11 +1031,14 @@ impl ProtoBuilder<'_> {
                     self.emit(Instr::Mov { dst: t, src: rhs });
                     rhs = t;
                 }
+                // The opline was made before the value was compiled.
+                let after = std::mem::replace(&mut self.cur_line, at);
                 self.emit(Instr::StoreProp {
                     obj,
                     name,
                     src: rhs,
                 });
+                self.cur_line = after;
                 return Ok(rhs);
             }
             // Dynamic `$o->$x = v` / `$o->{expr} = v`.
@@ -1044,7 +1048,9 @@ impl ProtoBuilder<'_> {
             ) {
                 let obj = self.compile_write_object(pa.object)?;
                 let sel = self.compile_prop_selector(&pa.property)?;
+                let at = self.cur_line;
                 let rhs = self.compile_expr(a.rhs)?;
+                let after = std::mem::replace(&mut self.cur_line, at);
                 match sel {
                     Sel::Dyn(name) => self.emit(Instr::StorePropDyn {
                         obj,
@@ -1057,6 +1063,7 @@ impl ProtoBuilder<'_> {
                         src: rhs,
                     }),
                 }
+                self.cur_line = after;
                 return Ok(rhs);
             }
         }
@@ -1073,8 +1080,10 @@ impl ProtoBuilder<'_> {
         ) {
             let mut steps = Vec::new();
             let root = self.collect_lvalue_steps(a.lhs, &mut steps)?;
+            let at = self.cur_line;
             let rhs = self.compile_expr(a.rhs)?;
-            return match &a.operator {
+            let after = std::mem::replace(&mut self.cur_line, at);
+            let r = match &a.operator {
                 AssignmentOperator::Assign(_) => {
                     self.emit_cursor(root, &steps);
                     let dst = if result_unused {
@@ -1095,6 +1104,8 @@ impl ProtoBuilder<'_> {
                     Ok(res)
                 }
             };
+            self.cur_line = after;
+            return r;
         }
 
         let Expression::Variable(Variable::Direct(d)) = a.lhs else {
@@ -1148,6 +1159,7 @@ impl ProtoBuilder<'_> {
                 return Ok(dst);
             }
         };
+        self.cur_line = self.cx.line_of(d.span.start.offset);
         self.emit(Instr::Assign { cv, src: value_reg });
         Ok(value_reg)
     }

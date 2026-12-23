@@ -161,6 +161,9 @@ pub(crate) struct LoopCtx {
     pub(crate) free_sites: Vec<usize>,
 }
 
+/// See [`ProtoBuilder::reclaim_temps`].
+const MANY_TEMPS: Reg = 20_000;
+
 impl<'c> ProtoBuilder<'c> {
     pub(crate) fn new(cx: &'c FileCtx<'c>, name: PhpStr) -> Self {
         ProtoBuilder {
@@ -401,16 +404,40 @@ impl<'c> ProtoBuilder<'c> {
     }
 
     pub(crate) fn alloc_temp(&mut self) -> Reg {
-        let r = self.next_temp;
-        self.next_temp += 1;
-        self.high_water = self.high_water.max(self.next_temp);
-        r
+        self.alloc_temps(1)
+    }
+
+    /// The temporaries from `mark` up are dead: use them again. Only once
+    /// many are taken, by an expression of tens of thousands of operands.
+    pub(crate) fn reclaim_temps(&mut self, mark: Reg) {
+        if self.next_temp > MANY_TEMPS {
+            self.next_temp = mark;
+        }
+    }
+
+    /// [`Self::reclaim_temps`], keeping the value in temporary `r`.
+    pub(crate) fn reclaim_temps_but(&mut self, mark: Reg, r: Reg) -> Reg {
+        if self.next_temp <= MANY_TEMPS || r <= mark {
+            return r;
+        }
+        self.next_temp = mark;
+        let dst = self.alloc_temp();
+        self.emit(Instr::MovTake { dst, src: r });
+        dst
     }
 
     /// Allocate `n` contiguous temporaries (for a call arg window).
     pub(crate) fn alloc_temps(&mut self, n: u16) -> Reg {
         let base = self.next_temp;
-        self.next_temp += n;
+        let Some(next) = base.checked_add(n) else {
+            // (The compile goes on, and fails with this.)
+            let e = "Expression too complex, try splitting it";
+            let at = (0, self.cur_line, e.to_string());
+            self.cx.fatal.borrow_mut().get_or_insert(at);
+            self.next_temp = self.temp_floor;
+            return self.alloc_temps(n);
+        };
+        self.next_temp = next;
         self.high_water = self.high_water.max(self.next_temp);
         base
     }

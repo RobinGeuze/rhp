@@ -2178,6 +2178,22 @@ impl Vm {
         if let Some(d) = self.handlers_of(h).and_then(|t| t.dimension) {
             return Ok((d.read)(self, h, Some(&key), DimType::R)?.unwrap_or(Value::Null));
         }
+        // spl_array_read_dimension: no call, so no frame.
+        if let Some(owner) = self.spl_array_owner(h, b"offsetget") {
+            let storage = self.spl_array_storage(h, owner)?;
+            let is_array = matches!(&*storage.borrow(), Value::Array(_));
+            if is_array {
+                let akey = self.spl_array_key(h, &key)?;
+                let found = match &*storage.borrow() {
+                    Value::Array(a) => a.get(&akey).map(deref),
+                    _ => None,
+                };
+                if found.is_none() {
+                    self.undefined_key(&akey)?;
+                }
+                return Ok(found.unwrap_or(Value::Null));
+            }
+        }
         let cls = h.borrow().class;
         match self.lookup_method(cls, b"offsetget") {
             Some(m) => self.call_sync(&m, Some(h.clone()), cls, vec![key]),
@@ -2667,6 +2683,18 @@ impl Vm {
         })
     }
 
+    /// zend_undefined_offset / zend_undefined_index.
+    fn undefined_key(&mut self, key: &ArrayKey) -> Result<(), Thrown> {
+        let msg = match key.to_value() {
+            Value::Int(n) => format!("Undefined array key {n}"),
+            k => format!(
+                "Undefined array key \"{}\"",
+                String::from_utf8_lossy(&conv::to_string_bytes(&k))
+            ),
+        };
+        self.diag(builtins::E_WARNING, &msg)
+    }
+
     /// php's spl_array_get_dimension_ptr for a built-in ArrayObject /
     /// ArrayIterator whose `offsetGet` is not overridden: the storage element
     /// itself (created as null for a write; "Undefined array key" first for a
@@ -2708,16 +2736,7 @@ impl Vm {
                     self.indirect_overloaded_notice(h)?;
                     return Ok(Some(Rc::new(RefCell::new(Value::Null))));
                 }
-                DimFetch::Rw => {
-                    let msg = match akey.to_value() {
-                        Value::Int(n) => format!("Undefined array key {n}"),
-                        k => format!(
-                            "Undefined array key \"{}\"",
-                            String::from_utf8_lossy(&conv::to_string_bytes(&k))
-                        ),
-                    };
-                    self.diag(builtins::E_WARNING, &msg)?;
-                }
+                DimFetch::Rw => self.undefined_key(&akey)?,
                 DimFetch::W => {}
             }
         }

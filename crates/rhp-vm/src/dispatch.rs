@@ -432,9 +432,9 @@ impl Vm {
             && matches!(f.regs[cv as usize], Value::Ref(_))
         {
             rhp_values::gc::possible_root(&self.stack[top].regs[cv as usize]);
-            self.stack[top].regs[cv as usize] = Value::Undef;
+            let old = std::mem::replace(&mut self.stack[top].regs[cv as usize], Value::Undef);
             self.sync_global_cv(top, cv);
-            self.dtor_check = true;
+            self.note_drop(&old);
         } else {
             self.reg_set(top, cv, Value::Undef);
         }

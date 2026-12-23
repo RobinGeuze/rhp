@@ -178,6 +178,10 @@ impl ProtoBuilder<'_> {
         &mut self,
         sel: &crate::parse::cst::ClassLikeMemberSelector,
     ) -> Result<Sel, Thrown> {
+        // The name is compiled as an expression.
+        if self.scope_kind != crate::builder::ScopeKind::Init {
+            self.cur_line = self.cx.line_of(mago_span::HasSpan::span(sel).start.offset);
+        }
         match sel {
             ClassLikeMemberSelector::Identifier(li) => Ok(Sel::Static(self.intern_name(li.value))),
             ClassLikeMemberSelector::Variable(Variable::Direct(d)) => {
@@ -204,6 +208,9 @@ impl ProtoBuilder<'_> {
 
     /// The name of `C::$name` (static) or `C::${expr}` / `C::$$x` (runtime).
     pub(crate) fn static_prop_sel(&mut self, v: &Variable) -> Result<Sel, Thrown> {
+        if self.scope_kind != crate::builder::ScopeKind::Init {
+            self.cur_line = self.cx.line_of(mago_span::HasSpan::span(v).start.offset);
+        }
         match v {
             Variable::Direct(d) => Ok(Sel::Static(self.intern_name(strip_dollar(d.name)))),
             other => Ok(Sel::Dyn(self.var_name_reg(other)?)),

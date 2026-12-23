@@ -1487,6 +1487,10 @@ impl ProtoBuilder<'_> {
         target: Option<ArgRefTarget>,
     ) -> Result<Reg, Thrown> {
         self.check_arg_order_of(lparen, list);
+        // A variable for a parameter php does not know has the list's line.
+        let line = list.first().map_or(self.cur_line, |a| {
+            self.cx.line_of(crate::stmt::ast_offset(a.value()))
+        });
         let dst = self.alloc_temp();
         self.emit(Instr::NewArray { dst, cap: 0 });
         {
@@ -1520,6 +1524,9 @@ impl ProtoBuilder<'_> {
                             Some(r) => self.emit(Instr::ArrPushRef { arr: dst, val: r }),
                             None => {
                                 let r = self.compile_expr(p.value)?;
+                                if known.is_none() && send_var_ex_name(p.value).is_some() {
+                                    self.cur_line = line;
+                                }
                                 self.emit(Instr::ArrPush { arr: dst, val: r });
                             }
                         }
@@ -1608,6 +1615,11 @@ impl ProtoBuilder<'_> {
                             Some(r) => r,
                             None => self.compile_expr(n.value)?,
                         };
+                        if known.is_none_or(|k| !k.has(n.name.value))
+                            && send_var_ex_name(n.value).is_some()
+                        {
+                            self.cur_line = line;
+                        }
                         let k = self.intern_const(Value::str(n.name.value));
                         let key = self.alloc_temp();
                         self.emit(Instr::LoadConst { dst: key, k });
@@ -1855,6 +1867,12 @@ impl ProtoBuilder<'_> {
             Pass(Reg),
         }
         let mut slots = Vec::new();
+        // Where php reads each argument: a variable it sends to a callee it
+        // does not know has the line of the list.
+        let mut lines = Vec::new();
+        let list_line = list
+            .first()
+            .map(|a| self.cx.line_of(crate::stmt::ast_offset(a.value())));
         let mut kinds = Vec::new();
         {
             for (i, arg) in list.iter().enumerate() {
@@ -1872,6 +1890,11 @@ impl ProtoBuilder<'_> {
                         && !matches!(strip_dollar(d.name), b"GLOBALS" | b"this")
                     {
                         let cv = self.cv(strip_dollar(d.name));
+                        self.cur_line = match (target, list_line) {
+                            (Some(_), Some(line)) => line,
+                            _ => self.cx.line_of(d.span.start.offset),
+                        };
+                        lines.push(self.cur_line);
                         // A later argument assigns the variable: SEND_VAR_EX
                         // asks the callee now and copies a by-value one
                         // before that runs (`f($p, $p = new X)`).
@@ -1900,6 +1923,7 @@ impl ProtoBuilder<'_> {
                         // The temp moves into the window (as the function
                         // path's PassArg), so it holds nothing after the call.
                         let r = self.compile_func_arg(p.value, t, i as u16)?;
+                        lines.push(self.cur_line);
                         slots.push(Slot::Pass(r));
                         continue;
                     }
@@ -1909,6 +1933,7 @@ impl ProtoBuilder<'_> {
                     kinds.push((i as u16, k));
                 }
                 let r = self.compile_expr(p.value)?;
+                lines.push(self.cur_line);
                 if kind == Some(rhp_bytecode::SEND_VAR) {
                     // a reference the call returned goes on as one
                     slots.push(Slot::Pass(r));
@@ -1923,7 +1948,8 @@ impl ProtoBuilder<'_> {
         if !kinds.is_empty() {
             self.pending_sends = Some((base, kinds));
         }
-        for (i, slot) in slots.into_iter().enumerate() {
+        for (i, (slot, line)) in slots.into_iter().zip(lines).enumerate() {
+            self.cur_line = line;
             let dst = base + i as Reg;
             match slot {
                 // A temporary holding the argument is dead once it is in
@@ -2670,6 +2696,12 @@ pub(crate) struct KnownParams {
 impl KnownParams {
     /// The parameter a positional argument `pos` or a named one binds to
     /// (a variadic parameter takes the rest and unknown names).
+    /// Whether a parameter that is not variadic has this name.
+    fn has(&self, name: &[u8]) -> bool {
+        let fixed = self.names.len() - usize::from(self.variadic);
+        self.names[..fixed].iter().any(|n| n == name)
+    }
+
     fn param(&self, pos: Option<usize>, name: Option<&[u8]>) -> Option<usize> {
         let n = self.names.len();
         let fixed = n - usize::from(self.variadic);

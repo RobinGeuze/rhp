@@ -31,6 +31,8 @@ impl ProtoBuilder<'_> {
             self.cur_line = saved;
             return r;
         }
+        // zend_compile_expr sets CG(zend_lineno), and leaves it so.
+        self.cur_line = self.cx.line_of(crate::stmt::ast_offset(expr));
         self.compile_expr_at(expr)
     }
 
@@ -559,6 +561,7 @@ impl ProtoBuilder<'_> {
             _ => {}
         }
 
+        let mark = self.next_temp;
         let (mut a, mut r) = (self.compile_expr(b.lhs)?, self.compile_expr(b.rhs)?);
         if let Op::StringConcat(_) = &b.operator {
             a = self.concat_const_array_cast(b.lhs, a);
@@ -637,7 +640,7 @@ impl ProtoBuilder<'_> {
             }
         };
         self.emit_after(b.rhs, instr);
-        Ok(dst)
+        Ok(self.reclaim_temps_but(mark, dst))
     }
 
     /// `&&`/`and` (is_and=true) or `||`/`or` lowered to short-circuit branches,
@@ -947,7 +950,9 @@ impl ProtoBuilder<'_> {
         // ZEND_INIT_ARRAY's size: the number of elements.
         let cap = els.clone().count() as u32;
         self.emit(Instr::NewArray { dst, cap });
+        let mark = self.next_temp;
         for el in els {
+            self.reclaim_temps(mark);
             match el {
                 ArrayElement::KeyValue(kv) => {
                     let key = self.compile_expr(kv.key)?;
@@ -1064,9 +1069,11 @@ impl ProtoBuilder<'_> {
         let dst = self.alloc_temp();
         let empty = self.intern_const(Value::str(""));
         self.emit(Instr::LoadConst { dst, k: empty });
+        let mark = self.next_temp;
         use crate::parse::cst::DocumentKind;
         let escapes = !matches!(cs, CompositeString::Document(d) if d.kind == DocumentKind::Nowdoc);
         for part in parts.iter() {
+            self.reclaim_temps(mark);
             let pr = match part {
                 StringPart::Literal(l) => {
                     if escapes {
@@ -1724,7 +1731,7 @@ fn literal_bool(e: &Expression) -> Option<bool> {
                 BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => false,
                 _ => return None,
             };
-            match literal_bool(b.lhs)? {
+            match rhp_values::stack::deep(|| literal_bool(b.lhs))? {
                 v if v != is_and => Some(v),
                 _ => literal_bool(b.rhs),
             }

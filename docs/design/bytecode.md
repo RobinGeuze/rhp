@@ -792,6 +792,35 @@ syntax: `C::m(...)` or a `'C::m'` literal) `self`/`parent`/`static` name
 the scope's classes and an instance method of `$this`'s class binds
 `$this`; an array callable such as `['C', 'm']` gets neither.
 
+Partial function application (`f(?, 2)`, Zend/zend_partial.c):
+```
+InitPartial    { dst, callee, ns_name, .. }  the call's INIT_*: resolve the callee, raise its errors; dst = a handle-less Closure around it
+NamedArgIsRef  { dst, callee, name }         is that named parameter by reference (ValueArgIsRef for a position)
+MakePartial    { dst, func, args, desc }     ZEND_CALLABLE_CONVERT_PARTIAL: args holds the bound values, desc says what each argument is
+PartialDefault { dst, idx }                  in the body: a user function's default value that is a constant expression
+```
+`Vm::make_partial` (`partial.rs`) writes the closure php would build as an
+AST, as source, and compiles it with the SAPI's includer. The bound values
+are its captures and are checked against the parameters' types first. The
+compiled body is kept per instruction and callee in `Vm::partials`, so it is
+shared by the Closures of one place and never touches bytecode that opcache
+shares. The body is marked `ProtoFlags::PARTIAL` (a fake closure for
+`Closure::bind`). php's optimizer turns constant arguments into constants
+of the body; rhp does so when opcache would optimize the script
+(`Vm::opcache_optimizes`), as reflection shows the difference. The pipe
+and `array_map` call a partial application directly, with its placeholder
+replaced (`partial_apply`), and make no Closure.
+
+The line of an instruction is php's CG(zend_lineno): compiling an
+expression sets `ProtoBuilder::cur_line` to its AST node's line and leaves
+it there, so an instruction has the line of what was compiled last. An
+assignment to an element or property has its target's, made first.
+
+An expression of more than `MANY_TEMPS` temporaries uses those of finished
+operands again. The parser (`vendor/mago-syntax`) and the compiler's tree
+walks go on with a fresh native stack when little is left
+(`rhp_values::stack::deep`).
+
 ---
 
 ## 3. The VM (`rhp-vm`)

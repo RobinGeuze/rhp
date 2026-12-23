@@ -102,7 +102,7 @@ pub(crate) struct FileCtx<'s> {
     pub(crate) num_top_classes: u32,
     /// The earliest compile error (source offset, line, message) recorded by
     /// [`FileCtx::fatal`].
-    fatal: RefCell<Option<(u32, u32, String)>>,
+    pub(crate) fatal: RefCell<Option<(u32, u32, String)>>,
     /// Diagnostics php raises while compiling (`Program::compile_diags`),
     /// each with the source offset php's compiler has reached when it
     /// raises it: their order, which the line reported need not follow.

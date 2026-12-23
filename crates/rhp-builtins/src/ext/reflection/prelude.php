@@ -1341,7 +1341,7 @@ class ReflectionZendExtension implements Reflector {
     private $__e;
     public function __construct(string $name) {
         if ($name !== 'Zend OPcache') { throw new ReflectionException('Zend Extension "' . $name . '" does not exist'); }
-        $this->__e = ['Zend OPcache', PHP_VERSION, 'Zend Technologies', 'http://www.zend.com/', 'Copyright (c)'];
+        $this->__e = ['Zend OPcache', PHP_VERSION, 'Zend by Perforce', 'https://www.zend.com/', 'Copyright ©'];
         $this->name = $name;
     }
     /** php_reflection.c _zend_extension_string. */

@@ -601,14 +601,14 @@ fn fn_get_mangled_object_vars(host: &mut dyn Host, args: &[Value]) -> Result<Val
 }
 
 /// Extensions this engine reports as loaded, under php's own module names and
-/// in php 8.5.8's `get_loaded_extensions()` order. These are the ones whose
+/// in php 8.6.1's `get_loaded_extensions()` order. These are the ones whose
 /// functions/classes rhp actually provides. Every one is a module
 /// (`registry::modules`); the test `modules_are_php_modules` lists the
 /// modules left out.
 pub(crate) const LOADED_EXTS: &[&str] = &[
     "Core",
     "date",
-    "lexbor",
+    "random",
     "openssl",
     "pcre",
     "sqlite3",
@@ -618,10 +618,10 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "calendar",
     "ctype",
     "curl",
-    "json",
+    "lexbor",
     #[cfg(feature = "mbstring-libmbfl")]
     "mbstring",
-    "SPL",
+    "session",
     "fileinfo",
     "filter",
     "gd",
@@ -630,9 +630,9 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "hash",
     "iconv",
     "intl",
-    "session",
+    "json",
     "standard",
-    "libxml",
+    "SPL",
     // Built in but disabled (php's CLI default; the CGI harness runs php
     // with opcache.enable=0): the functions exist and report "not started".
     "Zend OPcache",
@@ -641,15 +641,15 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "pdo_sqlite",
     "Phar",
     "posix",
-    "random",
+    "libxml",
     "readline",
     "Reflection",
-    "exif",
+    "dom",
     "SimpleXML",
     "sockets",
     "sodium",
     "tokenizer",
-    "dom",
+    "exif",
     "xml",
     "xmlreader",
     "xmlwriter",

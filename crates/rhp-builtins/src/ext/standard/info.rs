@@ -273,14 +273,14 @@ impl Info {
 }
 
 /// php_print_info_htmlhead.
-pub(crate) fn print_htmlhead(o: &mut Info) {
+pub(crate) fn print_htmlhead(o: &mut Info, title: &str) {
     o.print("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"DTD/xhtml1-transitional.dtd\">\n");
     o.print("<html xmlns=\"http://www.w3.org/1999/xhtml\"><head>\n");
     o.print("<style type=\"text/css\">\n");
     o.print(CSS);
     o.print("</style>\n");
     o.print(&format!(
-        "<title>PHP {} - phpinfo()</title>",
+        "<title>PHP {} - {title}</title>",
         version::PHP_VERSION
     ));
     o.print("<meta name=\"ROBOTS\" content=\"NOINDEX,NOFOLLOW,NOARCHIVE\" /></head>\n");
@@ -388,7 +388,7 @@ fn print_gpcse_array(host: &mut dyn Host, o: &mut Info, name: &str) {
 fn print_info(host: &mut dyn Host, flag: i64) -> Vec<u8> {
     let mut o = Info::for_sapi();
     if o.1 {
-        print_htmlhead(&mut o);
+        print_htmlhead(&mut o, "phpinfo()");
     } else {
         o.print("phpinfo()\n");
     }
@@ -475,11 +475,11 @@ fn print_info(host: &mut dyn Host, flag: i64) -> Vec<u8> {
         o.print("This program makes use of the Zend Scripting Language Engine:");
         o.print(if o.1 { "<br />" } else { "\n" });
         o.print(&format!(
-            "Zend Engine v{}, Copyright (c) Zend Technologies\n",
+            "Zend Engine v{}, Copyright © Zend by Perforce\n",
             version::ZEND_VERSION
         ));
         o.print(&format!(
-            "    with Zend OPcache v{}, Copyright (c), by Zend Technologies\n",
+            "    with Zend OPcache v{}, Copyright ©, by Zend by Perforce\n",
             version::PHP_VERSION
         ));
         o.box_end();
@@ -539,41 +539,95 @@ fn print_info(host: &mut dyn Host, flag: i64) -> Vec<u8> {
         credits::print_credits(&mut o, credits::CREDITS_ALL & !credits::CREDITS_FULLPAGE);
     }
     if flag & INFO_LICENSE != 0 && o.1 {
-        o.section("PHP License");
+        o.section("License");
         o.box_start(false);
-        o.print("<p>\n");
-        o.print("This program is free software; you can redistribute it and/or modify ");
-        o.print("it under the terms of the PHP License as published by the PHP Group ");
-        o.print("and included in the distribution in the file:  LICENSE\n");
-        o.print("</p>\n");
-        o.print("<p>");
-        o.print("This program is distributed in the hope that it will be useful, ");
-        o.print("but WITHOUT ANY WARRANTY; without even the implied warranty of ");
-        o.print("MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n");
-        o.print("</p>\n");
-        o.print("<p>");
-        o.print("If you did not receive a copy of the PHP license, or have any questions about ");
-        o.print("PHP licensing, please contact license@php.net.\n");
-        o.print("</p>\n");
+        for part in LICENSE_HTML {
+            o.print(part);
+        }
         o.box_end();
     } else if flag & INFO_LICENSE != 0 {
-        o.print("\nPHP License\n");
-        o.print("This program is free software; you can redistribute it and/or modify\n");
-        o.print("it under the terms of the PHP License as published by the PHP Group\n");
-        o.print("and included in the distribution in the file:  LICENSE\n");
-        o.print("\n");
-        o.print("This program is distributed in the hope that it will be useful,\n");
-        o.print("but WITHOUT ANY WARRANTY; without even the implied warranty of\n");
-        o.print("MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n");
-        o.print("\n");
-        o.print("If you did not receive a copy of the PHP license, or have any\n");
-        o.print("questions about PHP licensing, please contact license@php.net.\n");
+        o.print(LICENSE_TEXT);
     }
     if o.1 {
         o.print("</div></body></html>");
     }
     o.0
 }
+
+/// php_print_info's licence text (phpinfo_as_text).
+const LICENSE_TEXT: &str = r#"
+License
+
+PHP is free software. You may redistribute it and/or modify it under the
+terms of the Modified BSD License (SPDX-License-Identifier: BSD-3-Clause).
+
+Copyright © The PHP Group and Contributors.
+Copyright © Zend Technologies Ltd., a subsidiary company of
+    Perforce Software, Inc.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+"#;
+
+/// php_print_info's licence text for the HTML form, as in info.c.
+const LICENSE_HTML: &[&str] = &[
+    "<p>\n",
+    "PHP is free software. You may redistribute it and/or modify it under the ",
+    "terms of the Modified BSD License (SPDX-License-Identifier: BSD-3-Clause).\n",
+    "</p>\n",
+    "<p>\n",
+    "Copyright &copy; The PHP Group and Contributors.<br>\n",
+    "Copyright &copy; Zend Technologies Ltd., a subsidiary company of Perforce Software, Inc.\n",
+    "</p>\n",
+    "<p>\n",
+    "Redistribution and use in source and binary forms, with or without ",
+    "modification, are permitted provided that the following conditions are met:\n",
+    "</p>\n",
+    "<ol>\n",
+    "<li>Redistributions of source code must retain the above copyright notice, this ",
+    "list of conditions and the following disclaimer.</li>\n",
+    "<li>Redistributions in binary form must reproduce the above copyright notice, ",
+    "this list of conditions and the following disclaimer in the documentation ",
+    "and/or other materials provided with the distribution.</li>\n",
+    "<li>Neither the name of the copyright holder nor the names of its ",
+    "contributors may be used to endorse or promote products derived from ",
+    "this software without specific prior written permission.</li>\n",
+    "</ol>\n",
+    "<p>\n",
+    "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" ",
+    "AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE ",
+    "IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE ",
+    "DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE ",
+    "FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL ",
+    "DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR ",
+    "SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER ",
+    "CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, ",
+    "OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE ",
+    "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n",
+    "</p>\n",
+];
 
 /// php_info_print_module: one loaded module's heading and its MINFO
 /// section.

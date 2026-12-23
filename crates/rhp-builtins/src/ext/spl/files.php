@@ -101,7 +101,7 @@ class DirectoryIterator extends SplFileInfo implements SeekableIterator {
         if ($list === false) {
             $e = error_get_last(); $why = 'No such file or directory';
             if ($e && ($q = strrpos($e['message'], ': ')) !== false) { $why = substr($e['message'], $q + 2); }
-            throw new UnexpectedValueException("$cls::__construct($directory): Failed to open directory: $why");
+            throw new UnexpectedValueException("$cls::__construct(): Failed to open directory: $why");
         }
         $len = strlen($directory);
         while ($len > 1 && $directory[$len - 1] === '/') { $len--; }

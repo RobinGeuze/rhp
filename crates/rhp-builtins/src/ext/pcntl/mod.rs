@@ -691,6 +691,336 @@ fn fn_sigprocmask(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     Ok(Value::Bool(true))
 }
 
+/// `pcntl_waitid($idtype, $id, &$info, $flags, &$resource_usage)`.
+#[allow(clippy::unnecessary_cast)]
+fn fn_waitid(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const F: &str = "pcntl_waitid";
+    let idtype = match args.first() {
+        Some(_) => zpp_long(host, args, 0, F, "idtype")?,
+        None => libc::P_ALL as i64,
+    };
+    let id = match args.get(1).map(deref) {
+        Some(v) if !matches!(v, Value::Null) => zpp_long(host, args, 1, F, "id")?,
+        _ => 0,
+    };
+    let options = match args.get(3) {
+        Some(_) => zpp_long(host, args, 3, F, "flags")?,
+        None => libc::WEXITED as i64,
+    };
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    // Linux's system call has a fifth argument for the resource usage; the
+    // libc function (all there is elsewhere) leaves $resource_usage alone.
+    #[cfg(target_os = "linux")]
+    let status = {
+        let usage = args.get(4);
+        let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
+        if usage.is_some() {
+            write_ref(usage, Value::Array(rhp_values::PhpArray::new()));
+        }
+        let r = unsafe {
+            libc::syscall(
+                libc::SYS_waitid,
+                idtype as libc::c_int,
+                id as libc::id_t,
+                &mut info as *mut libc::siginfo_t,
+                options as libc::c_int,
+                if usage.is_some() {
+                    &mut ru as *mut libc::rusage
+                } else {
+                    std::ptr::null_mut()
+                },
+            )
+        };
+        if r == 0 && usage.is_some() {
+            write_ref(usage, rusage_array(&ru));
+        }
+        r
+    };
+    #[cfg(not(target_os = "linux"))]
+    let status = unsafe {
+        libc::waitid(
+            idtype as libc::idtype_t,
+            id as libc::id_t,
+            &mut info,
+            options as libc::c_int,
+        )
+    };
+    if status == -1 {
+        set_last_error(host, crate::main::streams::errno());
+        return Ok(Value::Bool(false));
+    }
+    if let Some(arg) = args.get(2) {
+        // php passes SIGCHLD for the fields to take, and shows si_signo
+        let [pid, uid, status, addr, band, utime, stime] = unsafe { siginfo_fields(&info) };
+        let si = SigInfo {
+            signo: libc::SIGCHLD,
+            errno: info.si_errno,
+            code: info.si_code,
+            pid,
+            uid,
+            status,
+            addr,
+            band,
+            utime,
+            stime,
+        };
+        let mut v = siginfo_array(&si);
+        if let Value::Array(a) = &mut v {
+            a.insert(
+                rhp_values::ArrayKey::from_bytes(b"signo"),
+                Value::Int(info.si_signo as i64),
+            );
+        }
+        write_ref(Some(arg), v);
+    }
+    Ok(Value::Bool(true))
+}
+
+/// `pcntl_exec($path, $args, $env_vars)`.
+fn fn_exec(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    use std::ffi::CString;
+    const F: &str = "pcntl_exec";
+    let refuse = |what: &str| Thrown::error("ValueError", format!("{F}(): Argument {what}"));
+    let path = crate::ext::standard::file::path_param(args, 0, F, "path")?;
+    let text = |b: Vec<u8>, what: &str| CString::new(b).map_err(|_| refuse(what));
+    let cpath = text(path, "#1 ($path) must not contain any null bytes")?;
+    let mut argv = vec![cpath.clone()];
+    if args.get(1).is_some() {
+        let list = crate::zend::zpp::array_param(host, args, 1, F)?;
+        if list
+            .keys()
+            .enumerate()
+            .any(|(i, k)| k != rhp_values::ArrayKey::Int(i as i64))
+        {
+            return Err(refuse("#2 ($args) must be a list array"));
+        }
+        for v in list.values() {
+            let s = crate::zend::zpp::zval_get_string(host, &deref(v))?;
+            argv.push(text(
+                s,
+                "#2 ($args) individual argument must not contain null bytes",
+            )?);
+        }
+    }
+    let mut envp = None;
+    if args.get(2).is_some() {
+        let vars = crate::zend::zpp::array_param(host, args, 2, F)?;
+        let mut env = Vec::new();
+        for (k, v) in vars.iter() {
+            let s = crate::zend::zpp::zval_get_string(host, &deref(v))?;
+            if s.contains(&0) {
+                return Err(refuse(
+                    "#3 ($env_vars) value for environment variable must not contain null bytes",
+                ));
+            }
+            let mut pair = conv::to_string_bytes(&k.to_value());
+            pair.push(b'=');
+            pair.extend_from_slice(&s);
+            env.push(text(
+                pair,
+                "#3 ($env_vars) name for environment variable must not contain null bytes",
+            )?);
+        }
+        envp = Some(env);
+    }
+    // what the engine holds back for the process must be out before its
+    // image goes
+    host.prepare_fork();
+    let ptrs = |v: &[CString]| -> Vec<*const libc::c_char> {
+        v.iter()
+            .map(|c| c.as_ptr())
+            .chain([std::ptr::null()])
+            .collect()
+    };
+    let argv_ptrs = ptrs(&argv);
+    unsafe {
+        match &envp {
+            Some(env) => libc::execve(cpath.as_ptr(), argv_ptrs.as_ptr(), ptrs(env).as_ptr()),
+            None => libc::execv(cpath.as_ptr(), argv_ptrs.as_ptr()),
+        }
+    };
+    let e = crate::main::streams::errno();
+    set_last_error(host, e);
+    let msg = format!(
+        "Error has occurred: (errno {e}) {}",
+        crate::main::streams::strerror(e)
+    );
+    crate::warn(host, F, &msg)?;
+    Ok(Value::Bool(false))
+}
+
+/// The ValueError or warning for a failed getpriority/setpriority; `n` is
+/// the number of the `$process_id` argument, `pri` what setpriority set.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+#[allow(clippy::unnecessary_cast)]
+fn priority_error(
+    host: &mut dyn Host,
+    fname: &str,
+    e: i32,
+    n: usize,
+    pid: i64,
+    who: i64,
+    pri: Option<i64>,
+) -> Result<Value, Thrown> {
+    set_last_error(host, e);
+    let what = match e {
+        libc::ESRCH => {
+            format!("Error {e}: No process was located using the given parameters")
+        }
+        libc::EINVAL => {
+            let refuse = |n: usize, name: &str, what: &str| {
+                Err(Thrown::error(
+                    "ValueError",
+                    format!("{fname}(): Argument #{n} (${name}) {what}"),
+                ))
+            };
+            #[cfg(target_os = "macos")]
+            {
+                let thread = i64::from(libc::PRIO_DARWIN_THREAD);
+                if ![
+                    libc::PRIO_PGRP as i64,
+                    libc::PRIO_USER as i64,
+                    libc::PRIO_PROCESS as i64,
+                    thread,
+                ]
+                .contains(&who)
+                {
+                    return refuse(
+                        n + 1,
+                        "mode",
+                        "must be one of PRIO_PGRP, PRIO_USER, PRIO_PROCESS or PRIO_DARWIN_THREAD",
+                    );
+                }
+                if who == thread && pid != 0 {
+                    return refuse(
+                        n,
+                        "process_id",
+                        "must be 0 (zero) if PRIO_DARWIN_THREAD is provided as second parameter",
+                    );
+                }
+                if who == thread
+                    && pri.is_some_and(|p| p != 0 && p != i64::from(libc::PRIO_DARWIN_BG))
+                {
+                    return refuse(
+                        1,
+                        "priority",
+                        "must be either 0 (zero) or PRIO_DARWIN_BG, for mode PRIO_DARWIN_THREAD",
+                    );
+                }
+                return refuse(
+                    n,
+                    "process_id",
+                    "is not a valid process, process group, or user ID",
+                );
+            }
+            #[cfg(not(target_os = "macos"))]
+            return refuse(
+                n + 1,
+                "mode",
+                "must be one of PRIO_PGRP, PRIO_USER, or PRIO_PROCESS",
+            );
+        }
+        libc::EPERM if pri.is_some() => format!(
+            "Error {e}: A process was located, but neither its effective nor real user ID matched the effective user ID of the caller"
+        ),
+        libc::EACCES if pri.is_some() => format!(
+            "Error {e}: Only a super user may attempt to increase the process priority"
+        ),
+        _ => format!("Unknown error {e} has occurred"),
+    };
+    crate::warn(host, fname, &what)?;
+    Ok(Value::Bool(false))
+}
+
+/// The `$process_id` and `$mode` arguments from `n` on.
+#[allow(clippy::unnecessary_cast)]
+fn priority_args(
+    host: &mut dyn Host,
+    args: &[Value],
+    n: usize,
+    fname: &str,
+) -> Result<(i64, i64), Thrown> {
+    let pid = match args.get(n).map(deref) {
+        Some(v) if !matches!(v, Value::Null) => zpp_long(host, args, n, fname, "process_id")?,
+        _ => 0,
+    };
+    let who = match args.get(n + 1) {
+        Some(_) => zpp_long(host, args, n + 1, fname, "mode")?,
+        None => libc::PRIO_PROCESS as i64,
+    };
+    Ok((pid, who))
+}
+
+fn fn_getpriority(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let (pid, who) = priority_args(host, args, 0, "pcntl_getpriority")?;
+    crate::ext::sockets::core::set_errno(0);
+    let pri = unsafe { libc::getpriority(who as _, pid as libc::id_t) };
+    let e = crate::main::streams::errno();
+    if e != 0 {
+        return priority_error(host, "pcntl_getpriority", e, 1, pid, who, None);
+    }
+    Ok(Value::Int(i64::from(pri)))
+}
+
+fn fn_setpriority(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let pri = zpp_long(host, args, 0, "pcntl_setpriority", "priority")?;
+    let (pid, who) = priority_args(host, args, 1, "pcntl_setpriority")?;
+    if unsafe { libc::setpriority(who as _, pid as libc::id_t, pri as libc::c_int) } != 0 {
+        let e = crate::main::streams::errno();
+        return priority_error(host, "pcntl_setpriority", e, 2, pid, who, Some(pri));
+    }
+    Ok(Value::Bool(true))
+}
+
+/// `__pcntl_qos($class)`: the thread's QoS class number, set to `$class`
+/// first unless that is null; false when the system refuses. macOS only:
+/// null elsewhere, where php has no such functions.
+#[cfg(target_os = "macos")]
+fn fn_qos(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let r = match deref(&args[0]) {
+        Value::Int(class) => {
+            // (an enum in libc: only its own values may be made into one)
+            use libc::qos_class_t::*;
+            let class = match class {
+                0x21 => QOS_CLASS_USER_INTERACTIVE,
+                0x19 => QOS_CLASS_USER_INITIATED,
+                0x11 => QOS_CLASS_UTILITY,
+                0x09 => QOS_CLASS_BACKGROUND,
+                _ => QOS_CLASS_DEFAULT,
+            };
+            let r = unsafe { libc::pthread_set_qos_class_self_np(class, 0) };
+            (r == 0).then_some(class as i64)
+        }
+        _ => {
+            let mut class: u32 = 0;
+            let r = unsafe {
+                libc::pthread_get_qos_class_np(
+                    libc::pthread_self(),
+                    (&mut class as *mut u32).cast(),
+                    std::ptr::null_mut(),
+                )
+            };
+            (r == 0).then_some(i64::from(class))
+        }
+    };
+    if r.is_none() {
+        set_last_error(host, crate::main::streams::errno());
+    }
+    Ok(r.map_or(Value::Bool(false), Value::Int))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn fn_qos(_: &mut dyn Host, _: &[Value]) -> Result<Value, Thrown> {
+    Ok(Value::Null)
+}
+
+/// `Pcntl\QosClass` and its two functions, where the system has them.
+pub const PRELUDE_PHP: &str = if cfg!(target_os = "macos") {
+    include_str!("prelude.php")
+} else {
+    ""
+};
+
 macro_rules! wfn {
     ($name:ident, $php:literal, |$s:ident| $body:expr) => {
         fn $name(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -729,6 +1059,12 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("WNOHANG", i(libc::WNOHANG)),
         ("WUNTRACED", i(libc::WUNTRACED)),
         ("WCONTINUED", i(libc::WCONTINUED)),
+        ("WEXITED", i(libc::WEXITED)),
+        ("WSTOPPED", i(libc::WSTOPPED)),
+        ("WNOWAIT", i(libc::WNOWAIT)),
+        ("P_ALL", Value::Int(libc::P_ALL as i64)),
+        ("P_PID", Value::Int(libc::P_PID as i64)),
+        ("P_PGID", Value::Int(libc::P_PGID as i64)),
         ("SIG_IGN", Value::Int(1)),
         ("SIG_DFL", Value::Int(0)),
         ("SIG_ERR", Value::Int(-1)),
@@ -761,6 +1097,8 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("SIGPROF", i(libc::SIGPROF)),
         ("SIGWINCH", i(libc::SIGWINCH)),
         ("SIGIO", i(libc::SIGIO)),
+        #[cfg(target_os = "macos")]
+        ("SIGINFO", i(libc::SIGINFO)),
         ("SIGSYS", i(libc::SIGSYS)),
         ("SIGBABY", i(libc::SIGSYS)),
         ("SIG_BLOCK", i(libc::SIG_BLOCK)),
@@ -769,6 +1107,10 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("PRIO_PGRP", Value::Int(libc::PRIO_PGRP as i64)),
         ("PRIO_USER", Value::Int(libc::PRIO_USER as i64)),
         ("PRIO_PROCESS", Value::Int(libc::PRIO_PROCESS as i64)),
+        #[cfg(target_os = "macos")]
+        ("PRIO_DARWIN_BG", i(libc::PRIO_DARWIN_BG)),
+        #[cfg(target_os = "macos")]
+        ("PRIO_DARWIN_THREAD", i(libc::PRIO_DARWIN_THREAD)),
         ("PCNTL_EINTR", i(libc::EINTR)),
         ("PCNTL_ECHILD", i(libc::ECHILD)),
         ("PCNTL_EINVAL", i(libc::EINVAL)),
@@ -794,6 +1136,7 @@ pub fn constants() -> Vec<(&'static str, Value)> {
     ];
     #[cfg(target_os = "linux")]
     {
+        v.push(("P_PIDFD", Value::Int(libc::P_PIDFD as i64)));
         v.push(("SIGSTKFLT", i(libc::SIGSTKFLT)));
         v.push(("SIGCLD", i(libc::SIGCHLD)));
         v.push(("SIGPOLL", i(libc::SIGPOLL)));
@@ -819,6 +1162,10 @@ pub fn register(m: &mut crate::Registry) {
             ("pcntl_fork", fn_fork),
             ("pcntl_waitpid", fn_waitpid),
             ("pcntl_wait", fn_wait),
+            ("pcntl_waitid", fn_waitid),
+            ("pcntl_exec", fn_exec),
+            ("pcntl_getpriority", fn_getpriority),
+            ("pcntl_setpriority", fn_setpriority),
             ("pcntl_sigprocmask", fn_sigprocmask),
             ("pcntl_wifexited", fn_wifexited),
             ("pcntl_wifstopped", fn_wifstopped),
@@ -829,4 +1176,5 @@ pub fn register(m: &mut crate::Registry) {
             ("pcntl_wstopsig", fn_wstopsig),
         ],
     );
+    crate::register_helpers(m, &[("__pcntl_qos", fn_qos, 1, Some(1))]);
 }

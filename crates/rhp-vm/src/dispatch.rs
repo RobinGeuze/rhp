@@ -3180,7 +3180,7 @@ impl Vm {
                 }
             };
             let mut v = iv;
-            if at.is_some_and(&by_ref) {
+            if at.is_some_and(by_ref) {
                 if let Some(rc) = &source {
                     // separated from other holders of the array
                     if let Value::Array(sa) = &mut *rc.borrow_mut() {

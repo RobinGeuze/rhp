@@ -110,6 +110,7 @@ pub(crate) struct Easy {
     fnmatch: Option<Value>,
     debug: Option<Value>,
     prereq: Option<Value>,
+    seek: Option<Value>,
     sshhostkey: Option<Value>,
     /// What CURLINFO_HEADER_OUT reports (`header.str`).
     header_out: Option<Vec<u8>>,
@@ -146,6 +147,7 @@ const DATA_OPTS: &[&str] = &[
     "CURLOPT_FNMATCH_DATA",
     "CURLOPT_PREREQDATA",
     "CURLOPT_SSH_HOSTKEYDATA",
+    "CURLOPT_SEEKDATA",
 ];
 
 impl Easy {
@@ -167,6 +169,7 @@ impl Easy {
             fnmatch: None,
             debug: None,
             prereq: None,
+            seek: None,
             sshhostkey: None,
             header_out: None,
             in_callback: false,
@@ -285,6 +288,7 @@ fn copy_handlers(new: &Rc<RefCell<Easy>>, src: &RefCell<Easy>) {
         ch.fnmatch = src.fnmatch.clone();
         ch.debug = src.debug.clone();
         ch.prereq = src.prereq.clone();
+        ch.seek = src.seek.clone();
         ch.sshhostkey = src.sshhostkey.clone();
         ch.private = src.private.clone();
         ch.to_free = src.to_free.clone();
@@ -754,6 +758,39 @@ unsafe extern "C" fn prereq_cb(
     })
 }
 
+/// `curl_seek`.
+unsafe extern "C" fn seek_cb(p: *mut c_void, offset: sys::curl_off_t, origin: c_int) -> c_int {
+    let cant = sys::php("CURL_SEEKFUNC_CANTSEEK");
+    ffi::guard(cant as c_int, || {
+        let Some(cell) = easy_from(p) else {
+            return cant as c_int;
+        };
+        let fcc = peek(cell, |e| e.seek.clone()).flatten();
+        let (Some(fcc), Some(obj)) = (fcc, handle_value(cell)) else {
+            return cant as c_int;
+        };
+        let args = vec![obj, Value::Int(offset), Value::Int(origin as i64)];
+        let Some(r) = call(cell, fcc, args) else {
+            return cant as c_int;
+        };
+        verify_only(cell);
+        const MSG: &str = "The CURLOPT_SEEKFUNCTION callback must return one of \
+                           CURL_SEEKFUNC_OK, CURL_SEEKFUNC_FAIL or CURL_SEEKFUNC_CANTSEEK";
+        match deref(&r) {
+            Value::Int(n)
+                if n == cant
+                    || n == sys::php("CURL_SEEKFUNC_OK")
+                    || n == sys::php("CURL_SEEKFUNC_FAIL") =>
+            {
+                return n as c_int
+            }
+            Value::Int(_) => ffi::stash(Thrown::error("ValueError", MSG)),
+            _ => ffi::stash(Thrown::type_error(MSG)),
+        }
+        cant as c_int
+    })
+}
+
 /// `curl_ssh_hostkeyfunction`.
 unsafe extern "C" fn sshhostkey_cb(
     p: *mut c_void,
@@ -1182,6 +1219,7 @@ enum Cb {
     Debug,
     Prereq,
     SshHostkey,
+    Seek,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1481,6 +1519,7 @@ const CALLABLES: &[(&str, Cb)] = &[
     ("DEBUGFUNCTION", Cb::Debug),
     ("PREREQFUNCTION", Cb::Prereq),
     ("SSH_HOSTKEYFUNCTION", Cb::SshHostkey),
+    ("SEEKFUNCTION", Cb::Seek),
 ];
 
 fn build_kinds() -> HashMap<i64, Kind> {
@@ -1556,6 +1595,7 @@ fn cb_name(cb: Cb) -> &'static str {
         Cb::Debug => "CURLOPT_DEBUGFUNCTION",
         Cb::Prereq => "CURLOPT_PREREQFUNCTION",
         Cb::SshHostkey => "CURLOPT_SSH_HOSTKEYFUNCTION",
+        Cb::Seek => "CURLOPT_SEEKFUNCTION",
     }
 }
 
@@ -1653,6 +1693,7 @@ fn set_option(
                     Cb::Debug => ch.debug = None,
                     Cb::Prereq => ch.prereq = None,
                     Cb::SshHostkey => ch.sshhostkey = None,
+                    Cb::Seek => ch.seek = None,
                 }
             }
             let default = match cb {
@@ -1727,6 +1768,7 @@ fn set_option(
                         prereq_cb as sys::PrereqFn as *const c_void,
                         "CURLOPT_PREREQDATA",
                     ),
+                    Cb::Seek => (seek_cb as sys::SeekFn as *const c_void, "CURLOPT_SEEKDATA"),
                     _ => (
                         sshhostkey_cb as sys::SshHostkeyFn as *const c_void,
                         "CURLOPT_SSH_HOSTKEYDATA",
@@ -1740,6 +1782,7 @@ fn set_option(
                         Cb::Fnmatch => ch.fnmatch = fcc,
                         Cb::Debug => ch.debug = fcc,
                         Cb::Prereq => ch.prereq = fcc,
+                        Cb::Seek => ch.seek = fcc,
                         _ => ch.sshhostkey = fcc,
                     }
                 }
@@ -2551,6 +2594,7 @@ pub(super) fn fn_curl_reset(host: &mut dyn Host, args: &[Value]) -> Result<Value
         ch.debug = None;
         ch.prereq = None;
         ch.sshhostkey = None;
+        ch.seek = None;
         ch.stderr_file.take()
     };
     drop(old);

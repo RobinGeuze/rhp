@@ -971,6 +971,7 @@ const long long rhp_curl_internal_consts[] = {
 	(long long) (CURLOPT_FNMATCH_DATA),
 	(long long) (CURLOPT_PREREQDATA),
 	(long long) (CURLOPT_SSH_HOSTKEYDATA),
+	(long long) (CURLOPT_SEEKDATA),
 	(long long) (CURLOPT_POSTFIELDSIZE),
 	(long long) (CURLOPT_COPYPOSTFIELDS),
 	(long long) (CURLOPT_MIMEPOST),

@@ -78,6 +78,38 @@ pub fn fixtures(dir: &Path) -> std::io::Result<Vec<Fixture>> {
     Ok(v)
 }
 
+/// The line of `out` that holds a path of one machine, if any: the checkout
+/// that `dir` (the golden directory) is in, or a home directory. Such an
+/// output fails in every other checkout and in CI, so it is never an
+/// expectation: the fixture must print the basename instead.
+pub fn machine_path(out: &[u8], dir: &Path) -> Option<String> {
+    use std::os::unix::ffi::OsStrExt;
+    let checkout = dir.ancestors().nth(2).unwrap_or(dir);
+    let checkout = checkout.as_os_str().as_bytes();
+    // `/Users/NAME/` or `/home/NAME/` at `at`.
+    let is_home = |at: usize| {
+        [&b"/Users/"[..], b"/home/"].iter().any(|h| {
+            out[at..].strip_prefix(*h).is_some_and(|rest| {
+                let name = rest
+                    .iter()
+                    .take_while(|b| b.is_ascii_alphanumeric() || b"._-".contains(b))
+                    .count();
+                name > 0 && rest.get(name) == Some(&b'/')
+            })
+        })
+    };
+    // A checkout at the root ("/") would match every path.
+    let is_checkout = |at: usize| checkout.len() > 1 && out[at..].starts_with(checkout);
+    let at = (0..out.len()).find(|&i| out[i] == b'/' && (is_checkout(i) || is_home(i)))?;
+    let start = out[..at]
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .map_or(0, |i| i + 1);
+    let len = out[at..].iter().position(|&b| b == b'\n');
+    let end = len.map_or(out.len(), |n| at + n);
+    Some(String::from_utf8_lossy(&out[start..end]).into_owned())
+}
+
 /// The names in `dir/reference-only.txt` (`#` starts a comment).
 pub fn reference_only(dir: &Path) -> std::io::Result<Vec<String>> {
     let text = std::fs::read_to_string(dir.join(REFERENCE_ONLY))?;
@@ -233,6 +265,13 @@ pub fn main(args: &[String]) -> ExitCode {
             }
         };
         let committed = std::fs::read(f.out()).ok();
+        if let Some(line) = machine_path(&stdout, &dir) {
+            failures.push(format!(
+                "{}: php prints a path of this machine (print the basename, see docs/testing.md): {line:?}",
+                f.name
+            ));
+            continue;
+        }
         if write {
             if committed.as_deref() != Some(&stdout[..]) {
                 if let Err(e) = std::fs::write(f.out(), &stdout) {
@@ -270,7 +309,7 @@ pub fn main(args: &[String]) -> ExitCode {
     }
 
     for f in &failures {
-        println!("  MISMATCH  {f}");
+        println!("  {}  {f}", if write { "REFUSED " } else { "MISMATCH" });
     }
     if write {
         println!(
@@ -302,3 +341,6 @@ fn collect_outs(dir: &Path, out: &mut Vec<PathBuf>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

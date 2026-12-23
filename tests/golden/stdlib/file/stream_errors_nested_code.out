@@ -1,34 +1,36 @@
+
+Deprecated: PHP Request Shutdown: Producing output from user output handler no_path is deprecated in Unknown on line 0
 # __toString of an element
 __toString
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 26
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors_nested_code.php on line 29
 ~W
 
-Warning: file_put_contents(): W::stream_write wrote 5 bytes more data than requested (7 written, 2 max) in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 34
+Warning: file_put_contents(): W::stream_write wrote 5 bytes more data than requested (7 written, 2 max) in stream_errors_nested_code.php on line 37
 
-Warning: file_put_contents(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 34
+Warning: file_put_contents(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 37
 
-Warning: file_put_contents(): W::stream_write wrote 5 bytes more data than requested (8 written, 3 max) in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 34
+Warning: file_put_contents(): W::stream_write wrote 5 bytes more data than requested (8 written, 3 max) in stream_errors_nested_code.php on line 37
 
-Warning: file_put_contents(): W::stream_write wrote 5 bytes more data than requested (6 written, 1 max) in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 34
+Warning: file_put_contents(): W::stream_write wrote 5 bytes more data than requested (6 written, 1 max) in stream_errors_nested_code.php on line 37
 
-Warning: file_put_contents(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 34
+Warning: file_put_contents(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 37
 # __toString of an argument: the operation has not begun
 __toString
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 26
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors_nested_code.php on line 29
 
-Warning: opendir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 27
+Warning: opendir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 30
 
-Warning: unlink(): No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 36
+Warning: unlink(): No such file or directory in stream_errors_nested_code.php on line 39
 # output callback
 included text
 
-Deprecated: readfile(): Producing output from user output handler {closure:/Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php:38} is deprecated in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 39
+Deprecated: readfile(): Producing output from user output handler {closure:stream_errors_nested_code.php:41} is deprecated in stream_errors_nested_code.php on line 42
 
-Warning: readfile(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 39
+Warning: readfile(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 42
 
-Deprecated: ob_end_flush(): Producing output from user output handler {closure:/Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php:38} is deprecated in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 40
+Deprecated: ob_end_flush(): Producing output from user output handler {closure:stream_errors_nested_code.php:41} is deprecated in stream_errors_nested_code.php on line 43
 # error handler
 [fopen(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?]
 [fopen(): Failed to open directory: No such file or directory]
@@ -37,107 +39,107 @@ Deprecated: ob_end_flush(): Producing output from user output handler {closure:/
 [stream_socket_client(): Unable to connect to unix:///nope/sock (No such file or directory)]
 # include and autoload
 
-Warning: include(): Failed opening '/nope-include' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear') in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 8
+Warning: include(): Failed opening '/nope-include' for inclusion (include_path='.') in stream_errors_nested_code.php on line 11
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 60
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors_nested_code.php on line 63
 ~W
 
-Warning: opendir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 6
+Warning: opendir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 9
 
-Warning: include(): Failed opening '/nope/Nope.php' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear') in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 59
+Warning: include(): Failed opening '/nope/Nope.php' for inclusion (include_path='.') in stream_errors_nested_code.php on line 62
 bool(false)
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 61
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors_nested_code.php on line 64
 ~W
 
-Warning: opendir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 6
+Warning: opendir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 9
 
-Warning: include(): Failed opening '/nope-include' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear') in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 8
+Warning: include(): Failed opening '/nope-include' for inclusion (include_path='.') in stream_errors_nested_code.php on line 11
 ~W
 
-Warning: opendir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 6
+Warning: opendir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 9
 OpenFailed plainfile: Failed to open stream: No such file or directory
 # the wrapper's destructor
 - unlink
 ~W
 
-Warning: unlink(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: unlink(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 77
 
-Warning: unlink(): W::unlink is not implemented! in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: unlink(): W::unlink is not implemented! in stream_errors_nested_code.php on line 77
 - mkdir
 ~W
 
-Warning: mkdir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: mkdir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 77
 
-Warning: mkdir(): W::mkdir is not implemented! in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: mkdir(): W::mkdir is not implemented! in stream_errors_nested_code.php on line 77
 - rmdir
 ~W
 
-Warning: rmdir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: rmdir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 77
 
-Warning: rmdir(): W::rmdir is not implemented! in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: rmdir(): W::rmdir is not implemented! in stream_errors_nested_code.php on line 77
 - touch
 ~W
 
-Warning: opendir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 6
+Warning: opendir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 9
 
-Warning: touch(): W::stream_metadata is not implemented! in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: touch(): W::stream_metadata is not implemented! in stream_errors_nested_code.php on line 77
 - file_exists
 ~W
 
-Warning: opendir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 6
+Warning: opendir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 9
 
-Warning: file_exists(): W::url_stat is not implemented! in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: file_exists(): W::url_stat is not implemented! in stream_errors_nested_code.php on line 77
 - filesize
 ~W
 
-Warning: opendir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 6
+Warning: opendir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 9
 
-Warning: filesize(): W::url_stat is not implemented! in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: filesize(): W::url_stat is not implemented! in stream_errors_nested_code.php on line 77
 
-Warning: filesize(): stat failed for ww://a in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: filesize(): stat failed for ww://a in stream_errors_nested_code.php on line 77
 - opendir
 ~W
 
-Warning: opendir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 6
+Warning: opendir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 9
 
-Warning: opendir(): Failed to open directory: "W::dir_opendir" is not implemented in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 74
+Warning: opendir(): Failed to open directory: "W::dir_opendir" is not implemented in stream_errors_nested_code.php on line 77
 - fopen
 ~W
 
-Warning: fopen(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 77
+Warning: fopen(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 80
 
-Warning: fopen(): Failed to open stream: "W::stream_open" call failed in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 77
+Warning: fopen(): Failed to open stream: "W::stream_open" call failed in stream_errors_nested_code.php on line 80
 - file_get_contents
 ~W
 
-Warning: file_get_contents(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 79
+Warning: file_get_contents(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 82
 - fclose
 ~W
 
-Warning: fclose(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 82
+Warning: fclose(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 85
 - unset
 ~W
 
-Warning: opendir(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 6
+Warning: opendir(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 9
 # an exception of stream_write
 ~W
 
-Warning: file_put_contents(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 90
+Warning: file_put_contents(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 93
 from stream_write
 
-Warning: file_put_contents(): Failed to write 5 bytes to ww://a in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 90
+Warning: file_put_contents(): Failed to write 5 bytes to ww://a in stream_errors_nested_code.php on line 93
 ~W
 
-Warning: file_put_contents(): W::stream_write wrote 5 bytes more data than requested (6 written, 1 max) in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 90
+Warning: file_put_contents(): W::stream_write wrote 5 bytes more data than requested (6 written, 1 max) in stream_errors_nested_code.php on line 93
 
-Warning: file_put_contents(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 90
+Warning: file_put_contents(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 93
 from stream_write
 # exit
 bye
 ~W
 
-Warning: fopen(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 98
+Warning: fopen(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 101
 
-Warning: fopen(): Failed to open directory: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_nested_code.php on line 98
+Warning: fopen(): Failed to open directory: No such file or directory in stream_errors_nested_code.php on line 101
 shutdown

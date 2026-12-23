@@ -1,6 +1,9 @@
 <?php
 // PHP code that runs inside a stream function: which function reports what,
 // when, and in what order.
+function no_path($out) { return str_replace(__DIR__ . '/', '', $out); }
+ob_start('no_path'); // no checkout path in the output
+set_include_path('.');
 class W {
     public $context;
     function __destruct() { echo "~W\n"; opendir('/nope-dtor'); }

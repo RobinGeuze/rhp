@@ -9,7 +9,7 @@ the nightly workflow `suites-nightly.yml` runs every suite.
 |-------|-----------|---------|-------|
 | `laravel-13` | laravel/framework's `tests/` (clone at the tag, its own dev deps) | 13.39.0 | one per `tests/<dir>` |
 | `symfony-7.4` | the `Tests/` of 20 Symfony components, installed from source | 7.4.x as the `symfony-7.4` fixture locks them | one per component |
-| `wordpress-7.1` | wordpress-develop's PHPUnit suite on SQLite (PHPUnit 9.6) | 7.1.4 | one per `--group` |
+| `wordpress-7.2` | wordpress-develop's PHPUnit suite on SQLite (PHPUnit 9.6) | 7.2 | one per `--group` |
 
 ## What is committed
 
@@ -18,7 +18,7 @@ Per suite, in `tests/suites/<suite>/`:
 - `composer.lock`: every dependency pinned. For `laravel-13` it is resolved
   from the clone's own `composer.json` (dev deps included; the framework
   allows Symfony 7.4 or 8, and resolves to 8.1). `symfony-7.4` and
-  `wordpress-7.1` have their own `composer.json`: the components with
+  `wordpress-7.2` have their own `composer.json`: the components with
   `preferred-install: source`, so each `vendor/symfony/<component>/` keeps
   its `Tests/` and `phpunit.xml.dist` (dist archives leave them out); and
   for WordPress only PHPUnit 9.6 and the polyfills (it replaces the clone's

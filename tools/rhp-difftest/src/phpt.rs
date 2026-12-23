@@ -1552,6 +1552,17 @@ impl Ctx {
         script: &Path,
         timeout: Duration,
     ) -> Outcome {
+        let capture = if script == inv.script {
+            inv.capture
+        } else {
+            Capture::ALL
+        };
+        let cmd = self.php_cmd(inv, extra_ini, script);
+        run_proc_capturing(cmd, inv.stdin, timeout, capture)
+    }
+
+    /// `php -n <ini> <script> <args>` with the test's environment.
+    fn php_cmd(&self, inv: &Invocation, extra_ini: &[String], script: &Path) -> Command {
         let mut cmd = Command::new(php_bin());
         cmd.arg("-n")
             .current_dir(inv.dir)
@@ -1562,12 +1573,7 @@ impl Ctx {
             cmd.arg("-d").arg(kv);
         }
         cmd.arg(script).args(inv.args);
-        let capture = if script == inv.script {
-            inv.capture
-        } else {
-            Capture::ALL
-        };
-        run_proc_capturing(cmd, inv.stdin, timeout, capture)
+        cmd
     }
 
     /// `<program> -C -n -d opcache.enable=0 <ini> -f <script> [-- args]` with
@@ -1600,17 +1606,22 @@ impl Ctx {
 
     /// A CGI test's SKIPIF runs under php-cgi with `-q` (no headers), with
     /// the test's `--ENV--` but without the request variables, as
-    /// run-tests.php runs it.
+    /// run-tests.php runs it. `TEST_PHP_EVALUATING_SKIPIF` tells php-src's
+    /// `tests/probe_cache.inc` that a failed probe means "skip"; run-tests'
+    /// cache directory for those probes is not set, so each one runs.
     fn php_skipif(&self, inv: &Invocation, script: &Path) -> Outcome {
         let (Some(_), Some(cgi)) = (inv.cgi, &self.cgi) else {
-            return self.php(inv, inv.ini, script);
+            let mut cmd = self.php_cmd(inv, inv.ini, script);
+            cmd.env(EVALUATING_SKIPIF.0, EVALUATING_SKIPIF.1);
+            return run_proc(cmd, inv.stdin, self.timeout);
         };
         let mut cmd = Command::new(&cgi.php_cgi);
         cmd.args(["-n", "-q", "-d", "opcache.enable=0"])
             .current_dir(inv.dir)
             .envs(self.base_env.iter().cloned())
             .envs(self.php_sub_env.iter().cloned())
-            .envs(inv.env.iter().cloned());
+            .envs(inv.env.iter().cloned())
+            .env(EVALUATING_SKIPIF.0, EVALUATING_SKIPIF.1);
         for kv in self.php_ini.iter().chain(inv.ini) {
             cmd.arg("-d").arg(kv);
         }
@@ -1960,16 +1971,17 @@ fn run_test_file(
         }
         (true, Some((ph, pb)), Some((rh, rb))) => {
             // A plain EXPECT counts here too: the bodies are then both exactly
-            // what the test wants, and only the headers' dates differed.
+            // what the test wants, and only the headers' dates or the random
+            // session id differed.
             let body_ok = |b: &[u8]| match spec_matches(&phpt, b) {
                 Some(ok) => ok,
                 None => phpt
                     .section("EXPECT")
                     .is_some_and(|w| normalise(w) == normalise(b)),
             };
-            mask_http_dates(&normalise(ph)) == mask_http_dates(&normalise(rh))
-                && body_ok(pb)
-                && body_ok(rb)
+            let name = session_name(&phpt);
+            let head = |h: &[u8]| mask_session_id(&mask_http_dates(&normalise(h)), &name);
+            head(ph) == head(rh) && body_ok(pb) && body_ok(rb)
         }
         _ => false,
     };
@@ -2088,7 +2100,6 @@ fn is_word(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-/// run-tests.php's `is_flaky_output()`: words of a transient failure.
 /// Headers with HTTP dates ("Sun, 08 Nov 2026 17:01:02 GMT") replaced by a
 /// placeholder: a cookie's expires= or an Expires: header is "now + n", and
 /// php's run and rhp's can fall in different seconds.
@@ -2115,6 +2126,42 @@ fn mask_http_dates(head: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The name of the session cookie a test's `--INI--` leaves: the last
+/// `session.name`, else php's default.
+fn session_name(phpt: &Phpt) -> String {
+    let ini = phpt.section("INI").unwrap_or_default();
+    String::from_utf8_lossy(ini)
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .filter(|(k, _)| k.trim() == "session.name")
+        .map(|(_, v)| v.trim().trim_matches('"').to_string())
+        .next_back()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "PHPSESSID".into())
+}
+
+/// Headers with the random id of a generated session replaced by a
+/// placeholder in the session cookie's `Set-Cookie`. Only the shape
+/// `session_create_id()` gives by default (32 lower-case hex digits) is
+/// masked: an id the script or the request chose is compared as it is, and
+/// so are the cookie's name, its attributes and the header itself.
+fn mask_session_id(head: &[u8], name: &str) -> Vec<u8> {
+    const SID_LEN: usize = 32;
+    let prefix = format!("Set-Cookie: {name}=");
+    let mask = |line: &[u8]| -> Option<Vec<u8>> {
+        let value = line.strip_prefix(prefix.as_bytes())?;
+        let (id, rest) = value.split_at_checked(SID_LEN)?;
+        let is_random = id.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        (is_random && matches!(rest.first(), None | Some(b';')))
+            .then(|| [prefix.as_bytes(), b"<SESSION-ID>", rest].concat())
+    };
+    head.split(|&b| b == b'\n')
+        .map(|line| mask(line).unwrap_or_else(|| line.to_vec()))
+        .collect::<Vec<_>>()
+        .join(&b'\n')
+}
+
+/// run-tests.php's `is_flaky_output()`: words of a transient failure.
 fn is_flaky_output(out: &[u8]) -> bool {
     let out = out.to_ascii_lowercase();
     [
@@ -2664,10 +2711,15 @@ fn make_worker_roots(
             .iter()
             .map(|w| {
                 s.spawn(move || {
-                    roots.iter().find_map(|r| {
+                    let failed = roots.iter().find_map(|r| {
                         copy_tree(&php_src.join(r), &w.join(r))
                             .err()
                             .map(|e| format!("copying {r}: {e}"))
+                    });
+                    failed.or_else(|| {
+                        copy_probe_cache(php_src, w)
+                            .err()
+                            .map(|e| format!("copying {PROBE_CACHE}: {e}"))
                     })
                 })
             })
@@ -2684,6 +2736,26 @@ fn make_worker_roots(
         .into_iter()
         .map(|w| w.canonicalize().unwrap_or(w))
         .collect())
+}
+
+/// What run-tests.php adds to a SKIPIF's environment.
+const EVALUATING_SKIPIF: (&str, &str) = ("TEST_PHP_EVALUATING_SKIPIF", "1");
+
+/// The helper that the SKIPIFs of the tests needing a server (mysqli, pgsql,
+/// ldap, PDO, ...) include by `dirname(__DIR__, N) . '/tests/...'`, a form
+/// [`helper_roots`] doesn't see.
+const PROBE_CACHE: &str = "tests/probe_cache.inc";
+
+/// Give a worker [`PROBE_CACHE`] when none of its trees brought it. Without
+/// it the SKIPIF dies before it can print "skip", and the test then fails
+/// alike under both engines, which would count as a match.
+fn copy_probe_cache(php_src: &Path, worker: &Path) -> std::io::Result<()> {
+    let (from, to) = (php_src.join(PROBE_CACHE), worker.join(PROBE_CACHE));
+    if to.exists() || !from.exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(worker.join("tests"))?;
+    fs::copy(from, to).map(drop)
 }
 
 /// Copy the tree `from` to `to`. On macOS a fresh destination is first tried

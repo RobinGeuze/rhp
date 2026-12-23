@@ -1,6 +1,7 @@
 <?php
 // Stream errors raised outside a stream function's own operation: they are
 // reported on the context of the stream worked on.
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out)); // no checkout path in the output
 class W {
     public $context;
     function stream_open($path, $mode, $options, &$opened) { return true; }

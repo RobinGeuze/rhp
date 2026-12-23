@@ -4,6 +4,7 @@
 // at 15 bytes), else "of type" and zend_zval_type_name; an illegal offset
 // names its type with zend_zval_type_name, an anonymous class's name cut
 // at its NUL byte.
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out)); // no checkout path in the output
 enum Suit { case Hearts; }
 enum Num: int { case One = 1; }
 function t(callable $c) {

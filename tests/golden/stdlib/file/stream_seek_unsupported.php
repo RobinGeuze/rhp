@@ -1,5 +1,6 @@
 <?php
 // A stream that cannot seek: one warning, whoever tried.
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out)); // no checkout path in the output
 
 class Bare {
     public $context;

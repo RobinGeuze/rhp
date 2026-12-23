@@ -24,7 +24,7 @@ $rhp_root = __DIR__;
 $rhp_wp = "$rhp_root/wordpress";
 $rhp_plugin = "$rhp_wp/wp-content/plugins/sqlite-database-integration";
 if ( ! is_file( "$rhp_plugin/db.copy" ) ) {
-	fwrite( STDERR, "setup.php: run `python3 tests/apps/apps.py setup wordpress-7.1` (downloads WordPress)\n" );
+	fwrite( STDERR, "setup.php: run `python3 tests/apps/apps.py setup wordpress-7.2` (downloads WordPress)\n" );
 	exit( 1 );
 }
 

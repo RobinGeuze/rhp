@@ -1,5 +1,9 @@
 <?php
 // error_include_args: the running function's arguments in its warnings.
+// (The buffer keeps the checkout path out; it is not removable, so ob_end_clean()
+// below fails.)
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out), 0, 0);
+set_include_path('.');
 
 function inc(...$a) {
     include_once $a[0];

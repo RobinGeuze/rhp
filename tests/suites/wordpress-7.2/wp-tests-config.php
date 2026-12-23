@@ -3,7 +3,7 @@
  * rhp suite ratchet: wordpress-develop's test configuration on SQLite.
  * suites.py copies it into the clone's root, where the test bootstrap looks.
  * The database is the SQLite Database Integration drop-in
- * (src/wp-content/db.php), as in the fixture app tests/apps/wordpress-7.1.
+ * (src/wp-content/db.php), as in the fixture app tests/apps/wordpress-7.2.
  */
 
 define( 'ABSPATH', __DIR__ . '/src/' );

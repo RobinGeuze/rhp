@@ -1,8 +1,8 @@
 # rhp
 
-rhp is an engine for PHP 8.5 code, written in Rust. It parses PHP, compiles it
+rhp is an engine for PHP 8.6 code, written in Rust. It parses PHP, compiles it
 to a register-based bytecode and runs that on a VM, with the aim of printing
-byte for byte what php 8.5 prints (the reference is php 8.5.14). Much of its
+byte for byte what php 8.6 prints (the reference is php 8.6.1). Much of its
 runtime is translated from php-src's C, and some php-src C is compiled in as is.
 It is a very experimental hobby project: incomplete, and not for production use.
 
@@ -14,7 +14,7 @@ The crates are in `crates/`, the test tooling in `tools/`.
   references. Type juggling, float formatting, memory accounting and the operators (`ops`) every crate shares.
 - **rhp-bytecode**: the register-based instruction set, as plain data: the compiler emits it and the VM
   runs it, without either depending on the other. Also holds php's stub signatures of the builtins.
-- **rhp-compiler**: parses PHP 8.5 with [mago-syntax](https://github.com/carthage-software/mago) and compiles
+- **rhp-compiler**: parses PHP 8.6 with [mago-syntax](https://github.com/carthage-software/mago) and compiles
   the AST to bytecode. Refuses what rhp does not support (property hooks, `|>`, ...) with the file and line.
 - **rhp-builtins**: the runtime library: php's functions, constants and classes and about 30 extensions, laid
   out like php-src. Links PCRE2, OpenSSL, libcurl, libxml2, ICU, zlib, bzip2, libzip, GMP, libsodium, oniguruma, libintl and iconv, and opens libgd on first use.
@@ -35,9 +35,9 @@ The crates are in `crates/`, the test tooling in `tools/`.
 
 ## PHP test support
 
-php-src's own tests (every `.phpt` file at the php-8.5.14 tag, less the opcode
+php-src's own tests (every `.phpt` file at the php-8.6.1 tag, less the opcode
 dumps in `tests/phpt/ignored.txt`) that rhp passes, meaning its output equals
-php's. CI checks every listed test against php 8.5 on each change
+php's. CI checks every listed test against php 8.6 on each change
 (`tests/phpt/known-passing.txt`, see [tests/phpt/README.md](tests/phpt/README.md)).
 A test that php skips, or that the harness does not run, counts as not
 passing, so the percentages are of all php-src tests.
@@ -45,75 +45,76 @@ passing, so the percentages are of all php-src tests.
 <!-- phpt-table start: written by `rhp-difftest gen readme`; edit only the notes -->
 | area | passing | total | % | notes |
 |---|---:|---:|---:|---|
-| Zend/tests | 5,311 | 5,440 | 97.6% | fibers 120/120, lazy objects 228/229 |
-| tests | 857 | 898 | 95.4% | php-src's tests of the language, functions, classes and output |
-| sapi/cli | 106 | 124 | 85.5% | tests that spawn the php binary run rhp, the `-S` server tests included |
-| sapi/cgi | 24 | 25 | 96.0% | `rhp --cgi` against php-cgi |
-| ext/standard | 3,471 | 3,951 | 87.9% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
-| ext/bcmath | 64 | 170 | 37.6% | the `bc*` functions; no `BcMath\Number` |
-| ext/bz2 | 17 | 29 | 58.6% | libbz2 1.0.8, linked statically |
-| ext/calendar | 48 | 54 | 88.9% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
+| Zend/tests | 5,386 | 5,754 | 93.6% | fibers 120/120, lazy objects 228/229 |
+| tests | 857 | 910 | 94.2% | php-src's tests of the language, functions, classes and output |
+| sapi/cli | 106 | 131 | 80.9% | tests that spawn the php binary run rhp, the `-S` server tests included |
+| sapi/cgi | 25 | 26 | 96.2% | `rhp --cgi` against php-cgi |
+| ext/standard | 3,464 | 4,111 | 84.3% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
+| ext/bcmath | 64 | 171 | 37.4% | the `bc*` functions; no `BcMath\Number` |
+| ext/bz2 | 17 | 36 | 47.2% | libbz2 1.0.8, linked statically |
+| ext/calendar | 48 | 55 | 87.3% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
 | ext/ctype | 38 | 49 | 77.6% | |
-| ext/curl | 160 | 183 | 87.4% | on libcurl |
-| ext/date | 694 | 710 | 97.7% | on timelib, compiled in (rhp-csrc) |
-| ext/dom | 903 | 922 | 97.9% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
-| ext/exif | 106 | 106 | 100.0% | a port of exif.c, reading through the stream layer |
-| ext/fileinfo | 61 | 65 | 93.8% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 4 others skip |
+| ext/curl | 160 | 206 | 77.7% | on libcurl |
+| ext/date | 694 | 748 | 92.8% | on timelib, compiled in (rhp-csrc) |
+| ext/dom | 903 | 928 | 97.3% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
+| ext/exif | 106 | 107 | 99.1% | a port of exif.c, reading through the stream layer |
+| ext/fileinfo | 61 | 68 | 89.7% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 4 others skip |
 | ext/filter | 126 | 130 | 96.9% | all functions and filters; `uri_parser_class` knows only `parse_url` (no ext/uri) |
-| ext/gd | 282 | 340 | 82.9% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
+| ext/gd | 282 | 345 | 81.7% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
 | ext/gettext | 20 | 20 | 100.0% | on libintl (glibc's on Linux) |
-| ext/gmp | 97 | 99 | 98.0% | on libgmp |
-| ext/hash | 74 | 86 | 86.0% | all 60 algorithms, `mhash` and `hash_hkdf` |
-| ext/iconv | 81 | 83 | 97.6% | the system iconv |
-| ext/intl | 477 | 524 | 91.0% | on ICU: every class and function, reported as loaded |
-| ext/json | 97 | 97 | 100.0% | |
+| ext/gmp | 97 | 106 | 91.5% | on libgmp |
+| ext/hash | 74 | 87 | 85.1% | all 60 algorithms, `mhash` and `hash_hkdf` |
+| ext/iconv | 81 | 84 | 96.4% | the system iconv |
+| ext/intl | 476 | 571 | 83.4% | on ICU: every class and function, reported as loaded |
+| ext/json | 110 | 111 | 99.1% | |
 | ext/libxml | 21 | 32 | 65.6% | on libxml2 |
-| ext/mbstring | 324 | 453 | 71.5% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
-| ext/opcache | 932 | 1,007 | 92.6% | the compiled-script cache only; no optimizer, JIT or file cache |
-| ext/openssl | 217 | 238 | 91.2% | on OpenSSL |
-| ext/pcntl | 25 | 67 | 37.3% | |
-| ext/pcre | 168 | 175 | 96.0% | PCRE2, linked statically |
+| ext/mbstring | 324 | 458 | 70.7% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
+| ext/opcache | 933 | 1,037 | 90.0% | the compiled-script cache only; no optimizer, JIT or file cache |
+| ext/openssl | 217 | 291 | 74.6% | on OpenSSL |
+| ext/pcntl | 25 | 70 | 35.7% | |
+| ext/pcre | 168 | 178 | 94.4% | PCRE2, linked statically |
 | ext/pdo | 131 | 135 | 97.0% | PDO core; the driver tests run against pdo_sqlite through its `--REDIRECTTEST--` |
-| ext/pdo_sqlite | 90 | 97 | 92.8% | `Pdo\Sqlite` on libsqlite3, linked statically |
-| ext/phar | 21 | 597 | 3.5% | reads and runs phars (composer.phar); no write API |
+| ext/pdo_sqlite | 90 | 101 | 89.1% | `Pdo\Sqlite` on libsqlite3, linked statically |
+| ext/phar | 21 | 612 | 3.4% | reads and runs phars (composer.phar); no write API |
 | ext/posix | 50 | 63 | 79.4% | |
-| ext/random | 69 | 70 | 98.6% | the functions, `Random\Randomizer` and the engines |
-| ext/readline | 16 | 30 | 53.3% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
-| ext/reflection | 488 | 544 | 89.7% | |
-| ext/session | 256 | 277 | 92.4% | |
-| ext/simplexml | 165 | 168 | 98.2% | on libxml2 |
-| ext/sockets | 64 | 127 | 50.4% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
-| ext/sodium | 32 | 32 | 100.0% | on libsodium, linked statically |
-| ext/spl | 663 | 803 | 82.6% | |
-| ext/sqlite3 | 95 | 103 | 92.2% | `SQLite3` on the libsqlite3 pdo_sqlite links |
+| ext/random | 69 | 71 | 97.2% | the functions, `Random\Randomizer` and the engines |
+| ext/readline | 16 | 35 | 45.7% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
+| ext/reflection | 525 | 582 | 90.2% | |
+| ext/session | 274 | 293 | 93.5% | |
+| ext/simplexml | 165 | 169 | 97.6% | on libxml2 |
+| ext/sockets | 64 | 140 | 45.7% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
+| ext/sodium | 32 | 44 | 72.7% | on libsodium, linked statically |
+| ext/spl | 704 | 823 | 85.5% | |
+| ext/sqlite3 | 95 | 108 | 88.0% | `SQLite3` on the libsqlite3 pdo_sqlite links |
 | ext/tokenizer | 51 | 54 | 94.4% | a port of the Zend scanner |
 | ext/xml | 63 | 73 | 86.3% | on libxml2 |
-| ext/xmlreader | 58 | 63 | 92.1% | on libxml2 |
-| ext/xmlwriter | 51 | 52 | 98.1% | on libxml2 |
-| ext/zip | 125 | 130 | 96.2% | `ZipArchive` on libzip |
-| ext/zlib | 134 | 164 | 81.7% | system zlib |
-| other ext/ | 1 | 2,828 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
+| ext/xmlreader | 58 | 65 | 89.2% | on libxml2 |
+| ext/xmlwriter | 51 | 53 | 96.2% | on libxml2 |
+| ext/zip | 125 | 154 | 81.2% | `ZipArchive` on libzip |
+| ext/zlib | 134 | 172 | 77.9% | system zlib |
+| other ext/ | 1 | 3,198 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **17,424** | **22,743** | **76.6%** | |
+| **total** | **17,602** | **24,021** | **73.3%** | |
 
 Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, mysqli, odbc, pdo_dblib, pdo_firebird, pdo_mysql, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->
 
 ## Application support
 
-Measured on 2026-11-08 against php 8.5.12; only what was checked is listed.
+Measured on 2026-12-23 against php 8.6.1 (the nightly big tiers and the
+`create-project` run: 2026-11, against php 8.5); only what was checked is listed.
 
 | application | version | what works |
 |---|---|---|
-| Composer | 2.11.1 (phar) | `composer_diff.py`: 29 commands on a small project (`install`, `update`, `require`, `remove`, `reinstall`, `audit`, `archive`, `init`, ...), downloads over the stream layer instead of curl, extraction with ZipArchive instead of `unzip`, and installs of the Symfony 7.4 fixture (Flex plugin, auto-scripts and `cache:clear` run by rhp): every command prints what php prints on macOS (on Linux, the three `install` runs that install monolog count 2 more package suggestions than php; cause not found yet) and leaves the same `composer.lock` and `vendor/` (`show --platform` compared on the extensions both engines load, `lib-*` lines included, the OpenSSL header version masked). On the Laravel fixture, `install`, `dump-autoload -o` (php's `installed.php` and `autoload_static.php`), `package:discover`, `require`, `update`, `outdated` and the app's `artisan --version` print and write what php does, with `ext-fileinfo` required (no platform requirement ignored). `create-project laravel/laravel` (with `ext-fileinfo` ignored) runs the app's migration and writes the same SQLite database; at the last check it counted 67 suggestions where php counts 51 (before ext/sockets, sodium, calendar and gettext existed; not re-measured). |
+| Composer | 2.11.4 (phar) | `composer_diff.py`: 29 commands on a small project (`install`, `update`, `require`, `remove`, `reinstall`, `audit`, `archive`, `init`, ...), downloads over the stream layer instead of curl, extraction with ZipArchive instead of `unzip`, and installs of the Symfony 7.4 fixture (Flex plugin, auto-scripts and `cache:clear` run by rhp): every command prints what php prints on macOS (on Linux, the three `install` runs that install monolog count 2 more package suggestions than php; cause not found yet) and leaves the same `composer.lock` and `vendor/` (`show --platform` compared on the extensions both engines load, `lib-*` lines included, the OpenSSL header version masked). On the Laravel fixture, `install`, `dump-autoload -o` (php's `installed.php` and `autoload_static.php`), `package:discover`, `require`, `update`, `outdated` and the app's `artisan --version` print and write what php does, with `ext-fileinfo` required (no platform requirement ignored). `create-project laravel/laravel` (with `ext-fileinfo` ignored) runs the app's migration and writes the same SQLite database; at the last check it counted 67 suggestions where php counts 51 (before ext/sockets, sodium, calendar and gettext existed; not re-measured). |
 | Symfony (skeleton + twig-bundle + mime, `tests/apps/symfony-7.4`) | 7.4.22 | All 1,835 of its PHP files compile under rhp. Its 32-request corpus (sessions, flashes, redirects, URL generation, cookies, error pages, streamed and file responses with Range and HEAD, ETags, uploads, Twig, PUT/PATCH) answers like php-cgi in all three passes (`default`, `debug` with `APP_DEBUG=1`, `cold` from an empty cache), and the files it writes (Twig cache, logs, compiled container, the routing `*.meta` files of a cold cache) are identical. All 33 `bin/console` commands of its console battery (`about`, `list`, `debug:router`, `debug:container`, `debug:twig`, `lint:*`, `cache:clear`, `cache:warmup`, `cache:pool:clear`, ...) print and write what php does. |
 | Symfony (skeleton + twig-bundle + mime, `tests/apps/symfony-8.1`) | 8.1.11 | All 1,901 of its PHP files compile under rhp. Its 32-request corpus (sessions, flashes, redirects, URL generation, cookies, error pages, streamed and file responses with Range and HEAD, ETags, uploads, Twig, PUT/PATCH) answers like php-cgi in all three passes (`default`, `debug` with `APP_DEBUG=1`, `cold` from an empty cache), and the files it writes (cold-cache routing `*.meta` included) are identical. All 33 `bin/console` commands of its console battery print and write what php does. |
 | Laravel (laravel/laravel, `tests/apps/laravel-13`) | 13.39.0 | All 8,167 of its PHP files compile under rhp. Its 23-request corpus (CSRF flows, Blade components and slots, `Js::from`/`@js`, a sync job and a queued closure, `CarbonPeriod`, `Rule::enum` with old input, multipart uploads, a throwing route, `Number::*`) answers like php-cgi in both passes (`default`, `debug` with `APP_DEBUG=true`, so the exception page too), with the same compiled views and session files. Its own `vendor/bin/phpunit` passes (2 tests) as under php. Its console battery: all 76 commands print and write what php does: the 56 `artisan` commands (`vendor:publish --tag=laravel-errors` included), the 10 `tinker --execute` snippets and the 10 workload scripts (Blade, security, validation, mail, HTTP, queue and events, database, `Storage`, `Number::*`, ...). Eloquent and migrations on SQLite match php. |
-| WordPress (+ SQLite Database Integration 3.1.3, `tests/apps/wordpress-7.1`) | 7.1.4 | All 1,553 of its PHP files (core, the SQLite plugin, the fixture's config and mu-plugin) compile under rhp. Its 61-request corpus (archives, feeds, embeds, REST, sitemaps, login, xmlrpc, a comment, admin-ajax and 19 wp-admin screens logged in through a test-only mu-plugin) answers like php-cgi, and the SQLite database it writes dumps the same. Of the 73 wp-cli 2.12.0 commands of its console battery (post, user, option, term, comment, menu, widget, rewrite, cron, role, export, search-replace, db, `help`, `eval` and `eval-file` probes), 69 print what php prints and leave the same database (`media import` of a PNG and a JPEG and `i18n make-pot` included; `core verify-checksums` needs the network and is not run). One probe sees the missing ext/mysqli, and two print other `stdClass` object ids. With stdout redirected to a file, `help` keeps a boot-time deprecation that php's pager overwrites (rhp does not seek a dup'd `STDOUT`). |
+| WordPress (+ SQLite Database Integration 3.2.1, `tests/apps/wordpress-7.2`) | 7.2 | All 1,725 of its PHP files (core, the SQLite plugin, the fixture's config and mu-plugin) compile under rhp. Its 61-request corpus (archives, feeds, embeds, REST, sitemaps, login, xmlrpc, a comment, admin-ajax and 19 wp-admin screens logged in through a test-only mu-plugin) answers like php-cgi, and the SQLite database it writes dumps the same. Of the 73 wp-cli 3.0.1 commands of its console battery (post, user, option, term, comment, menu, widget, rewrite, cron, role, export, search-replace, db, `help`, `eval` and `eval-file` probes), 70 print what php prints and leave the same database (`media import` of a PNG and a JPEG, `i18n make-pot` and `core verify-checksums` included; the update check lists the loaded extensions in its URL, compared on those both engines have). One probe sees the missing ext/mysqli, and two print other `stdClass` object ids (each function registered with SQLite takes an object id under rhp). With stdout redirected to a file, `help` keeps a boot-time deprecation that php's pager overwrites (rhp does not seek a dup'd `STDOUT`). |
 | PHPUnit (`tests/apps/tools`) | 13.4.6 | All 34 checked commands print what php prints: `--version`, `--help`, the `--list-*` commands, configuration validation and migration, test runs (passing, failing and skipped tests, data providers, `--filter`, `--group`, `--stop-on-failure`, random order with a seed), every output format (testdox, TeamCity, debug, JUnit, event log), and a synthetic suite of 331 tests (mocks and stubs, failure diffs, warnings, notices and deprecations, `#[RunInSeparateProcess]`, `#[Depends]`, a 300-case data provider). The nightly big tier runs that suite with `--process-isolation`, `--debug`, `--teamcity` and `--repeat 3`, also as php does. |
 | PHP-CS-Fixer (`tests/apps/tools`) | 3.95.28 | All 25 checked commands print what php prints: `--version`, `list`, `help`, `describe`, `list-sets`, `list-files`, `check` and `fix` (dry runs with `--diff`, real fixes that write the same files, `--rules`, `--stop-on-violation`, a single path, without cache) in every output format, and with 2 parallel workers (the harness compares the per-file blocks of a parallel run in any order: php's own order changes from run to run). The nightly big tier fixes 57 files of symfony/console with `@Symfony`, `@Symfony:risky`, `@PER-CS` and `@PHP8x4Migration`, sequentially and with 4 workers, like php. |
 | Psalm (`tests/apps/tools`) | 7.0.3 | All 24 checked commands print what php prints: `--version`, `--help`, analysis single-threaded and with `--threads=2` (amphp's event loop on fibers), every checked output format including `xml`, `--show-info`, `--stats`, `--find-dead-code`, `--set-baseline` and `--alter` (psalter, with and without `--dry-run`). The nightly big tier (error level 1) on `vendor/nikic/php-parser/lib` and `vendor/symfony/console`: single-threaded, the same issues as php; with 4 threads php's own output varies from run to run (issue order, an issue reported in some runs only), and rhp's varies the same way. |
-| PHPStan (`tests/apps/tools`) | 2.3.5 | All 25 checked commands print what php prints, with the default 128M memory limit: `--version`, `list`, `help analyse`, `diagnose`, `dump-parameters`, the result-cache commands, and `analyse` at several levels, on one file, in parallel, with `--generate-baseline` and in every error format. rhp cannot load PHPStan's optional `phpstan_turbo` extension, so PHPStan spawns its worker where php forks it; the harness masks the word in `analyse -v`'s peak-memory line. The nightly big tier analyses `vendor/symfony/console` (682 errors at level 6, in parallel and in one process, and level max) like php. |
+| PHPStan (`tests/apps/tools`) | 2.3.7 | All 25 checked commands print what php prints, with the default 128M memory limit: `--version`, `list`, `help analyse`, `diagnose`, `dump-parameters`, the result-cache commands, and `analyse` at several levels, on one file, in parallel, with `--generate-baseline` and in every error format. rhp cannot load PHPStan's optional `phpstan_turbo` extension, so PHPStan spawns its worker where php forks it; the harness masks the word in `analyse -v`'s peak-memory line. The nightly big tier analyses `vendor/symfony/console` (682 errors at level 6, in parallel and in one process, and level max) like php. |
 | Rector (`tests/apps/tools`) | 2.8.4 | All 20 checked commands print what php prints: `--version`, `list`, `help process`, `list-rules` (text and JSON) and `process` (dry runs with and without diffs, real runs that write the same files, a single file, `--only`, `--max-changes`, `--rules-summary`, `--clear-cache`, `--debug`, 2 parallel workers, and JSON, GitHub and GitLab output). The nightly big tier runs the PHP 8.4 set and five prepared sets over symfony/console (154 changed files), sequentially and with 4 workers, like php. |
 
 ## Build and test
@@ -125,7 +126,7 @@ target/release/rhp script.php
 ```
 
 With a php on PATH (or `RHP_PHP` naming one), `cargo test` also compares rhp
-against it live. Those comparisons expect php 8.5.14 and can fail on another
+against it live. Those comparisons expect php 8.6.1 and can fail on another
 version.
 
 The build needs Rust 1.99 or later and the C libraries rhp links: on macOS

@@ -8,13 +8,13 @@ array_pop: UserspaceInvalidReturn (user-space, 2)
 fwrite: UserspaceInvalidReturn (user-space, 2)
 stream_filter_remove: UserspaceInvalidReturn (user-space, 2)
 
-Warning: fwrite(): W::stream_write wrote 1 bytes more data than requested (5 written, 4 max) in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_other_contexts.php on line 35
+Warning: fwrite(): W::stream_write wrote 1 bytes more data than requested (5 written, 4 max) in stream_errors_other_contexts.php on line 36
 fwrite:
 
-Warning: M::fread(): W::stream_write wrote 1 bytes more data than requested (5 written, 4 max) in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_other_contexts.php on line 59
+Warning: M::fread(): W::stream_write wrote 1 bytes more data than requested (5 written, 4 max) in stream_errors_other_contexts.php on line 60
 after
 
-Warning: readdir(): W::dir_readdir is not implemented! in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_other_contexts.php on line 67
+Warning: readdir(): W::dir_readdir is not implemented! in stream_errors_other_contexts.php on line 68
 readdir:
 51 Cannot represent a stream of type user-space as a File Descriptor
 39 W::stream_cast is not implemented!
@@ -25,7 +25,7 @@ stream_socket_enable_crypto: SslNotSupported (PHP, 2)
 finfo::__construct(0, '/nope'): Failed to open stream: No such file or directory
 fwrite: UserspaceInvalidReturn (user-space, 2)
 
-Warning: fwrite(): W::stream_write wrote 1 bytes more data than requested (5 written, 4 max) in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/stdlib/file/stream_errors_other_contexts.php on line 35
+Warning: fwrite(): W::stream_write wrote 1 bytes more data than requested (5 written, 4 max) in stream_errors_other_contexts.php on line 36
 fwrite:
 end
 

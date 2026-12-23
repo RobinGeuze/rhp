@@ -619,7 +619,9 @@ fn fetch_args(
                         for i in 0..(*set).nodeNr.max(0) as usize {
                             let node = *(*set).nodeTab.add(i);
                             let child = if (*node).type_ == sys::XML_NAMESPACE_DECL {
-                                namespace_result(cx, node, intern)
+                                let nsparent = (*(node as *mut sys::XmlNs)).next as *mut XmlNode;
+                                let parent = intern_for_doc(intern, (*nsparent).doc);
+                                namespace_result(cx, node, &parent)
                             } else {
                                 // dom_xpath_proxy_factory
                                 let parent = intern_for_doc(intern, (*node).doc);

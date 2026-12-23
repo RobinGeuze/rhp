@@ -30,18 +30,18 @@ namespace Dom {
         public const int DOCUMENT_POSITION_CONTAINS = 8;
         public const int DOCUMENT_POSITION_CONTAINED_BY = 16;
         public const int DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC = 32;
-        public int $nodeType { get => __dom_prop(0, $this, 'nodeType'); set(mixed $value) { __dom_prop(1, $this, 'nodeType', $value); } }
-        public string $nodeName { get => __dom_prop(0, $this, 'nodeName'); set(mixed $value) { __dom_prop(1, $this, 'nodeName', $value); } }
-        public string $baseURI { get => __dom_prop(0, $this, 'baseURI'); set(mixed $value) { __dom_prop(1, $this, 'baseURI', $value); } }
-        public bool $isConnected { get => __dom_prop(0, $this, 'isConnected'); set(mixed $value) { __dom_prop(1, $this, 'isConnected', $value); } }
-        public ?\Dom\Document $ownerDocument { get => __dom_prop(0, $this, 'ownerDocument'); set(mixed $value) { __dom_prop(1, $this, 'ownerDocument', $value); } }
-        public ?\Dom\Node $parentNode { get => __dom_prop(0, $this, 'parentNode'); set(mixed $value) { __dom_prop(1, $this, 'parentNode', $value); } }
-        public ?\Dom\Element $parentElement { get => __dom_prop(0, $this, 'parentElement'); set(mixed $value) { __dom_prop(1, $this, 'parentElement', $value); } }
-        public \Dom\NodeList $childNodes { get => __dom_prop(0, $this, 'childNodes'); set(mixed $value) { __dom_prop(1, $this, 'childNodes', $value); } }
-        public ?\Dom\Node $firstChild { get => __dom_prop(0, $this, 'firstChild'); set(mixed $value) { __dom_prop(1, $this, 'firstChild', $value); } }
-        public ?\Dom\Node $lastChild { get => __dom_prop(0, $this, 'lastChild'); set(mixed $value) { __dom_prop(1, $this, 'lastChild', $value); } }
-        public ?\Dom\Node $previousSibling { get => __dom_prop(0, $this, 'previousSibling'); set(mixed $value) { __dom_prop(1, $this, 'previousSibling', $value); } }
-        public ?\Dom\Node $nextSibling { get => __dom_prop(0, $this, 'nextSibling'); set(mixed $value) { __dom_prop(1, $this, 'nextSibling', $value); } }
+        public private(set) int $nodeType { get => __dom_prop(0, $this, 'nodeType'); set(mixed $value) { __dom_prop(1, $this, 'nodeType', $value); } }
+        public private(set) string $nodeName { get => __dom_prop(0, $this, 'nodeName'); set(mixed $value) { __dom_prop(1, $this, 'nodeName', $value); } }
+        public private(set) string $baseURI { get => __dom_prop(0, $this, 'baseURI'); set(mixed $value) { __dom_prop(1, $this, 'baseURI', $value); } }
+        public private(set) bool $isConnected { get => __dom_prop(0, $this, 'isConnected'); set(mixed $value) { __dom_prop(1, $this, 'isConnected', $value); } }
+        public private(set) ?\Dom\Document $ownerDocument { get => __dom_prop(0, $this, 'ownerDocument'); set(mixed $value) { __dom_prop(1, $this, 'ownerDocument', $value); } }
+        public private(set) ?\Dom\Node $parentNode { get => __dom_prop(0, $this, 'parentNode'); set(mixed $value) { __dom_prop(1, $this, 'parentNode', $value); } }
+        public private(set) ?\Dom\Element $parentElement { get => __dom_prop(0, $this, 'parentElement'); set(mixed $value) { __dom_prop(1, $this, 'parentElement', $value); } }
+        public private(set) \Dom\NodeList $childNodes { get => __dom_prop(0, $this, 'childNodes'); set(mixed $value) { __dom_prop(1, $this, 'childNodes', $value); } }
+        public private(set) ?\Dom\Node $firstChild { get => __dom_prop(0, $this, 'firstChild'); set(mixed $value) { __dom_prop(1, $this, 'firstChild', $value); } }
+        public private(set) ?\Dom\Node $lastChild { get => __dom_prop(0, $this, 'lastChild'); set(mixed $value) { __dom_prop(1, $this, 'lastChild', $value); } }
+        public private(set) ?\Dom\Node $previousSibling { get => __dom_prop(0, $this, 'previousSibling'); set(mixed $value) { __dom_prop(1, $this, 'previousSibling', $value); } }
+        public private(set) ?\Dom\Node $nextSibling { get => __dom_prop(0, $this, 'nextSibling'); set(mixed $value) { __dom_prop(1, $this, 'nextSibling', $value); } }
         public ?string $nodeValue { get => __dom_prop(0, $this, 'nodeValue'); set(mixed $value) { __dom_prop(1, $this, 'nodeValue', $value); } }
         public ?string $textContent { get => __dom_prop(0, $this, 'textContent'); set(mixed $value) { __dom_prop(1, $this, 'textContent', $value); } }
         final private function __construct() { throw new \Error('Cannot directly construct ' . static::class . ', use document methods instead'); }
@@ -74,10 +74,10 @@ namespace Dom {
         private function __construct() { throw new \Error('Cannot directly construct ' . static::class . ', use document methods instead'); }
     }
     class DocumentFragment extends \Dom\Node implements \Dom\ParentNode {
-        public \Dom\HTMLCollection $children { get => $this->children ??= __dom_prop(0, $this, 'children'); set(mixed $value) { __dom_prop(1, $this, 'children', $value); } }
-        public ?\Dom\Element $firstElementChild { get => __dom_prop(0, $this, 'firstElementChild'); set(mixed $value) { __dom_prop(1, $this, 'firstElementChild', $value); } }
-        public ?\Dom\Element $lastElementChild { get => __dom_prop(0, $this, 'lastElementChild'); set(mixed $value) { __dom_prop(1, $this, 'lastElementChild', $value); } }
-        public int $childElementCount { get => __dom_prop(0, $this, 'childElementCount'); set(mixed $value) { __dom_prop(1, $this, 'childElementCount', $value); } }
+        public private(set) \Dom\HTMLCollection $children { get => $this->children ??= __dom_prop(0, $this, 'children'); set(mixed $value) { __dom_prop(1, $this, 'children', $value); } }
+        public private(set) ?\Dom\Element $firstElementChild { get => __dom_prop(0, $this, 'firstElementChild'); set(mixed $value) { __dom_prop(1, $this, 'firstElementChild', $value); } }
+        public private(set) ?\Dom\Element $lastElementChild { get => __dom_prop(0, $this, 'lastElementChild'); set(mixed $value) { __dom_prop(1, $this, 'lastElementChild', $value); } }
+        public private(set) int $childElementCount { get => __dom_prop(0, $this, 'childElementCount'); set(mixed $value) { __dom_prop(1, $this, 'childElementCount', $value); } }
         public function appendXml(string $data): bool { return __dom('Dom\DocumentFragment::appendXml', $this, $data); }
         public function append(\Dom\Node|string ...$nodes): void { __dom('Dom\DocumentFragment::append', $this, ...$nodes); }
         public function prepend(\Dom\Node|string ...$nodes): void { __dom('Dom\DocumentFragment::prepend', $this, ...$nodes); }
@@ -86,20 +86,20 @@ namespace Dom {
         public function querySelectorAll(string $selectors): \Dom\NodeList { return __dom('Dom\DocumentFragment::querySelectorAll', $this, $selectors); }
     }
     abstract class Document extends \Dom\Node implements \Dom\ParentNode {
-        public \Dom\HTMLCollection $children { get => $this->children ??= __dom_prop(0, $this, 'children'); set(mixed $value) { __dom_prop(1, $this, 'children', $value); } }
-        public ?\Dom\Element $firstElementChild { get => __dom_prop(0, $this, 'firstElementChild'); set(mixed $value) { __dom_prop(1, $this, 'firstElementChild', $value); } }
-        public ?\Dom\Element $lastElementChild { get => __dom_prop(0, $this, 'lastElementChild'); set(mixed $value) { __dom_prop(1, $this, 'lastElementChild', $value); } }
-        public int $childElementCount { get => __dom_prop(0, $this, 'childElementCount'); set(mixed $value) { __dom_prop(1, $this, 'childElementCount', $value); } }
-        public \Dom\Implementation $implementation { get => $this->implementation ??= __dom_prop(0, $this, 'implementation'); set(mixed $value) { __dom_prop(1, $this, 'implementation', $value); } }
+        public private(set) \Dom\HTMLCollection $children { get => $this->children ??= __dom_prop(0, $this, 'children'); set(mixed $value) { __dom_prop(1, $this, 'children', $value); } }
+        public private(set) ?\Dom\Element $firstElementChild { get => __dom_prop(0, $this, 'firstElementChild'); set(mixed $value) { __dom_prop(1, $this, 'firstElementChild', $value); } }
+        public private(set) ?\Dom\Element $lastElementChild { get => __dom_prop(0, $this, 'lastElementChild'); set(mixed $value) { __dom_prop(1, $this, 'lastElementChild', $value); } }
+        public private(set) int $childElementCount { get => __dom_prop(0, $this, 'childElementCount'); set(mixed $value) { __dom_prop(1, $this, 'childElementCount', $value); } }
+        public private(set) \Dom\Implementation $implementation { get => $this->implementation ??= __dom_prop(0, $this, 'implementation'); set(mixed $value) { __dom_prop(1, $this, 'implementation', $value); } }
         public string $URL { get => __dom_prop(0, $this, 'URL'); set(mixed $value) { __dom_prop(1, $this, 'URL', $value); } }
         public string $documentURI { get => __dom_prop(0, $this, 'documentURI'); set(mixed $value) { __dom_prop(1, $this, 'documentURI', $value); } }
         public string $characterSet { get => __dom_prop(0, $this, 'characterSet'); set(mixed $value) { __dom_prop(1, $this, 'characterSet', $value); } }
         public string $charset { get => __dom_prop(0, $this, 'charset'); set(mixed $value) { __dom_prop(1, $this, 'charset', $value); } }
         public string $inputEncoding { get => __dom_prop(0, $this, 'inputEncoding'); set(mixed $value) { __dom_prop(1, $this, 'inputEncoding', $value); } }
-        public ?\Dom\DocumentType $doctype { get => __dom_prop(0, $this, 'doctype'); set(mixed $value) { __dom_prop(1, $this, 'doctype', $value); } }
-        public ?\Dom\Element $documentElement { get => __dom_prop(0, $this, 'documentElement'); set(mixed $value) { __dom_prop(1, $this, 'documentElement', $value); } }
+        public private(set) ?\Dom\DocumentType $doctype { get => __dom_prop(0, $this, 'doctype'); set(mixed $value) { __dom_prop(1, $this, 'doctype', $value); } }
+        public private(set) ?\Dom\Element $documentElement { get => __dom_prop(0, $this, 'documentElement'); set(mixed $value) { __dom_prop(1, $this, 'documentElement', $value); } }
         public ?\Dom\HTMLElement $body { get => __dom_prop(0, $this, 'body'); set(mixed $value) { __dom_prop(1, $this, 'body', $value); } }
-        public ?\Dom\HTMLElement $head { get => __dom_prop(0, $this, 'head'); set(mixed $value) { __dom_prop(1, $this, 'head', $value); } }
+        public private(set) ?\Dom\HTMLElement $head { get => __dom_prop(0, $this, 'head'); set(mixed $value) { __dom_prop(1, $this, 'head', $value); } }
         public string $title { get => __dom_prop(0, $this, 'title'); set(mixed $value) { __dom_prop(1, $this, 'title', $value); } }
         public function getElementsByTagName(string $qualifiedName): \Dom\HTMLCollection { return __dom('Dom\Document::getElementsByTagName', $this, $qualifiedName); }
         public function getElementsByTagNameNS(?string $namespace, string $localName): \Dom\HTMLCollection { return __dom('Dom\Document::getElementsByTagNameNS', $this, $namespace, $localName); }
@@ -138,7 +138,7 @@ namespace Dom {
         public function saveHtmlFile(string $filename): int|false { return __dom('Dom\HTMLDocument::saveHtmlFile', $this, $filename); }
     }
     final class XMLDocument extends \Dom\Document {
-        public string $xmlEncoding { get => __dom_prop(0, $this, 'xmlEncoding'); set(mixed $value) { __dom_prop(1, $this, 'xmlEncoding', $value); } }
+        public private(set) string $xmlEncoding { get => __dom_prop(0, $this, 'xmlEncoding'); set(mixed $value) { __dom_prop(1, $this, 'xmlEncoding', $value); } }
         public bool $xmlStandalone { get => __dom_prop(0, $this, 'xmlStandalone'); set(mixed $value) { __dom_prop(1, $this, 'xmlStandalone', $value); } }
         public string $xmlVersion { get => __dom_prop(0, $this, 'xmlVersion'); set(mixed $value) { __dom_prop(1, $this, 'xmlVersion', $value); } }
         public bool $formatOutput { get => __dom_prop(0, $this, 'formatOutput'); set(mixed $value) { __dom_prop(1, $this, 'formatOutput', $value); } }
@@ -152,13 +152,13 @@ namespace Dom {
         public function saveXmlFile(string $filename, int $options = 0): int|false { return __dom('Dom\XMLDocument::saveXmlFile', $this, $filename, $options); }
     }
     class NodeList implements \IteratorAggregate, \Countable {
-        public int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
+        public private(set) int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
         public function count(): int { return __dom('Dom\NodeList::count', $this); }
         public function getIterator(): \Iterator { return __dom('Dom\NodeList::getIterator', $this); }
         public function item(int $index): ?\Dom\Node { return __dom('Dom\NodeList::item', $this, $index); }
     }
     class NamedNodeMap implements \IteratorAggregate, \Countable {
-        public int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
+        public private(set) int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
         public function item(int $index): ?\Dom\Attr { return __dom('Dom\NamedNodeMap::item', $this, $index); }
         public function getNamedItem(string $qualifiedName): ?\Dom\Attr { return __dom('Dom\NamedNodeMap::getNamedItem', $this, $qualifiedName); }
         public function getNamedItemNS(?string $namespace, string $localName): ?\Dom\Attr { return __dom('Dom\NamedNodeMap::getNamedItemNS', $this, $namespace, $localName); }
@@ -166,7 +166,7 @@ namespace Dom {
         public function getIterator(): \Iterator { return __dom('Dom\NamedNodeMap::getIterator', $this); }
     }
     class DtdNamedNodeMap implements \IteratorAggregate, \Countable {
-        public int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
+        public private(set) int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
         public function item(int $index): \Dom\Entity|\Dom\Notation|null { return __dom('Dom\DtdNamedNodeMap::item', $this, $index); }
         public function getNamedItem(string $qualifiedName): \Dom\Entity|\Dom\Notation|null { return __dom('Dom\DtdNamedNodeMap::getNamedItem', $this, $qualifiedName); }
         public function getNamedItemNS(?string $namespace, string $localName): \Dom\Entity|\Dom\Notation|null { return __dom('Dom\DtdNamedNodeMap::getNamedItemNS', $this, $namespace, $localName); }
@@ -174,17 +174,17 @@ namespace Dom {
         public function getIterator(): \Iterator { return __dom('Dom\DtdNamedNodeMap::getIterator', $this); }
     }
     class HTMLCollection implements \IteratorAggregate, \Countable {
-        public int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
+        public private(set) int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
         public function item(int $index): ?\Dom\Element { return __dom('Dom\HTMLCollection::item', $this, $index); }
         public function namedItem(string $key): ?\Dom\Element { return __dom('Dom\HTMLCollection::namedItem', $this, $key); }
         public function count(): int { return __dom('Dom\HTMLCollection::count', $this); }
         public function getIterator(): \Iterator { return __dom('Dom\HTMLCollection::getIterator', $this); }
     }
     class CharacterData extends \Dom\Node implements \Dom\ChildNode {
-        public ?\Dom\Element $previousElementSibling { get => __dom_prop(0, $this, 'previousElementSibling'); set(mixed $value) { __dom_prop(1, $this, 'previousElementSibling', $value); } }
-        public ?\Dom\Element $nextElementSibling { get => __dom_prop(0, $this, 'nextElementSibling'); set(mixed $value) { __dom_prop(1, $this, 'nextElementSibling', $value); } }
+        public private(set) ?\Dom\Element $previousElementSibling { get => __dom_prop(0, $this, 'previousElementSibling'); set(mixed $value) { __dom_prop(1, $this, 'previousElementSibling', $value); } }
+        public private(set) ?\Dom\Element $nextElementSibling { get => __dom_prop(0, $this, 'nextElementSibling'); set(mixed $value) { __dom_prop(1, $this, 'nextElementSibling', $value); } }
         public string $data { get => __dom_prop(0, $this, 'data'); set(mixed $value) { __dom_prop(1, $this, 'data', $value); } }
-        public int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
+        public private(set) int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
         public function substringData(int $offset, int $count): string { return __dom('Dom\CharacterData::substringData', $this, $offset, $count); }
         public function appendData(string $data): void { __dom('Dom\CharacterData::appendData', $this, $data); }
         public function insertData(int $offset, string $data): void { __dom('Dom\CharacterData::insertData', $this, $offset, $data); }
@@ -196,31 +196,31 @@ namespace Dom {
         public function replaceWith(\Dom\Node|string ...$nodes): void { __dom('Dom\CharacterData::replaceWith', $this, ...$nodes); }
     }
     class Attr extends \Dom\Node {
-        public ?string $namespaceURI { get => __dom_prop(0, $this, 'namespaceURI'); set(mixed $value) { __dom_prop(1, $this, 'namespaceURI', $value); } }
-        public ?string $prefix { get => __dom_prop(0, $this, 'prefix'); set(mixed $value) { __dom_prop(1, $this, 'prefix', $value); } }
-        public string $localName { get => __dom_prop(0, $this, 'localName'); set(mixed $value) { __dom_prop(1, $this, 'localName', $value); } }
-        public string $name { get => __dom_prop(0, $this, 'name'); set(mixed $value) { __dom_prop(1, $this, 'name', $value); } }
+        public private(set) ?string $namespaceURI { get => __dom_prop(0, $this, 'namespaceURI'); set(mixed $value) { __dom_prop(1, $this, 'namespaceURI', $value); } }
+        public private(set) ?string $prefix { get => __dom_prop(0, $this, 'prefix'); set(mixed $value) { __dom_prop(1, $this, 'prefix', $value); } }
+        public private(set) string $localName { get => __dom_prop(0, $this, 'localName'); set(mixed $value) { __dom_prop(1, $this, 'localName', $value); } }
+        public private(set) string $name { get => __dom_prop(0, $this, 'name'); set(mixed $value) { __dom_prop(1, $this, 'name', $value); } }
         public string $value { get => __dom_prop(0, $this, 'value'); set(mixed $value) { __dom_prop(1, $this, 'value', $value); } }
-        public ?\Dom\Element $ownerElement { get => __dom_prop(0, $this, 'ownerElement'); set(mixed $value) { __dom_prop(1, $this, 'ownerElement', $value); } }
-        public bool $specified { get => __dom_prop(0, $this, 'specified'); set(mixed $value) { __dom_prop(1, $this, 'specified', $value); } }
+        public private(set) ?\Dom\Element $ownerElement { get => __dom_prop(0, $this, 'ownerElement'); set(mixed $value) { __dom_prop(1, $this, 'ownerElement', $value); } }
+        public private(set) bool $specified { get => __dom_prop(0, $this, 'specified'); set(mixed $value) { __dom_prop(1, $this, 'specified', $value); } }
         public function isId(): bool { return __dom('Dom\Attr::isId', $this); }
         public function rename(?string $namespaceURI, string $qualifiedName): void { __dom('Dom\Attr::rename', $this, $namespaceURI, $qualifiedName); }
     }
     class Element extends \Dom\Node implements \Dom\ParentNode, \Dom\ChildNode {
-        public ?string $namespaceURI { get => __dom_prop(0, $this, 'namespaceURI'); set(mixed $value) { __dom_prop(1, $this, 'namespaceURI', $value); } }
-        public ?string $prefix { get => __dom_prop(0, $this, 'prefix'); set(mixed $value) { __dom_prop(1, $this, 'prefix', $value); } }
-        public string $localName { get => __dom_prop(0, $this, 'localName'); set(mixed $value) { __dom_prop(1, $this, 'localName', $value); } }
-        public string $tagName { get => __dom_prop(0, $this, 'tagName'); set(mixed $value) { __dom_prop(1, $this, 'tagName', $value); } }
-        public \Dom\HTMLCollection $children { get => $this->children ??= __dom_prop(0, $this, 'children'); set(mixed $value) { __dom_prop(1, $this, 'children', $value); } }
-        public ?\Dom\Element $firstElementChild { get => __dom_prop(0, $this, 'firstElementChild'); set(mixed $value) { __dom_prop(1, $this, 'firstElementChild', $value); } }
-        public ?\Dom\Element $lastElementChild { get => __dom_prop(0, $this, 'lastElementChild'); set(mixed $value) { __dom_prop(1, $this, 'lastElementChild', $value); } }
-        public int $childElementCount { get => __dom_prop(0, $this, 'childElementCount'); set(mixed $value) { __dom_prop(1, $this, 'childElementCount', $value); } }
-        public ?\Dom\Element $previousElementSibling { get => __dom_prop(0, $this, 'previousElementSibling'); set(mixed $value) { __dom_prop(1, $this, 'previousElementSibling', $value); } }
-        public ?\Dom\Element $nextElementSibling { get => __dom_prop(0, $this, 'nextElementSibling'); set(mixed $value) { __dom_prop(1, $this, 'nextElementSibling', $value); } }
+        public private(set) ?string $namespaceURI { get => __dom_prop(0, $this, 'namespaceURI'); set(mixed $value) { __dom_prop(1, $this, 'namespaceURI', $value); } }
+        public private(set) ?string $prefix { get => __dom_prop(0, $this, 'prefix'); set(mixed $value) { __dom_prop(1, $this, 'prefix', $value); } }
+        public private(set) string $localName { get => __dom_prop(0, $this, 'localName'); set(mixed $value) { __dom_prop(1, $this, 'localName', $value); } }
+        public private(set) string $tagName { get => __dom_prop(0, $this, 'tagName'); set(mixed $value) { __dom_prop(1, $this, 'tagName', $value); } }
+        public private(set) \Dom\HTMLCollection $children { get => $this->children ??= __dom_prop(0, $this, 'children'); set(mixed $value) { __dom_prop(1, $this, 'children', $value); } }
+        public private(set) ?\Dom\Element $firstElementChild { get => __dom_prop(0, $this, 'firstElementChild'); set(mixed $value) { __dom_prop(1, $this, 'firstElementChild', $value); } }
+        public private(set) ?\Dom\Element $lastElementChild { get => __dom_prop(0, $this, 'lastElementChild'); set(mixed $value) { __dom_prop(1, $this, 'lastElementChild', $value); } }
+        public private(set) int $childElementCount { get => __dom_prop(0, $this, 'childElementCount'); set(mixed $value) { __dom_prop(1, $this, 'childElementCount', $value); } }
+        public private(set) ?\Dom\Element $previousElementSibling { get => __dom_prop(0, $this, 'previousElementSibling'); set(mixed $value) { __dom_prop(1, $this, 'previousElementSibling', $value); } }
+        public private(set) ?\Dom\Element $nextElementSibling { get => __dom_prop(0, $this, 'nextElementSibling'); set(mixed $value) { __dom_prop(1, $this, 'nextElementSibling', $value); } }
         public string $id { get => __dom_prop(0, $this, 'id'); set(mixed $value) { __dom_prop(1, $this, 'id', $value); } }
         public string $className { get => __dom_prop(0, $this, 'className'); set(mixed $value) { __dom_prop(1, $this, 'className', $value); } }
-        public \Dom\TokenList $classList { get => $this->classList ??= __dom_prop(0, $this, 'classList'); set(mixed $value) { __dom_prop(1, $this, 'classList', $value); } }
-        public \Dom\NamedNodeMap $attributes { get => __dom_prop(0, $this, 'attributes'); set(mixed $value) { __dom_prop(1, $this, 'attributes', $value); } }
+        public private(set) \Dom\TokenList $classList { get => $this->classList ??= __dom_prop(0, $this, 'classList'); set(mixed $value) { __dom_prop(1, $this, 'classList', $value); } }
+        public private(set) \Dom\NamedNodeMap $attributes { get => __dom_prop(0, $this, 'attributes'); set(mixed $value) { __dom_prop(1, $this, 'attributes', $value); } }
         public string $innerHTML { get => __dom_prop(0, $this, 'innerHTML'); set(mixed $value) { __dom_prop(1, $this, 'innerHTML', $value); } }
         public string $outerHTML { get => __dom_prop(0, $this, 'outerHTML'); set(mixed $value) { __dom_prop(1, $this, 'outerHTML', $value); } }
         public string $substitutedNodeValue { get => __dom_prop(0, $this, 'substitutedNodeValue'); set(mixed $value) { __dom_prop(1, $this, 'substitutedNodeValue', $value); } }
@@ -267,7 +267,7 @@ namespace Dom {
     class HTMLElement extends \Dom\Element {
     }
     class Text extends \Dom\CharacterData {
-        public string $wholeText { get => __dom_prop(0, $this, 'wholeText'); set(mixed $value) { __dom_prop(1, $this, 'wholeText', $value); } }
+        public private(set) string $wholeText { get => __dom_prop(0, $this, 'wholeText'); set(mixed $value) { __dom_prop(1, $this, 'wholeText', $value); } }
         public function splitText(int $offset): \Dom\Text { return __dom('Dom\Text::splitText', $this, $offset); }
     }
     class Comment extends \Dom\CharacterData {
@@ -275,33 +275,33 @@ namespace Dom {
     class CDATASection extends \Dom\Text {
     }
     class DocumentType extends \Dom\Node implements \Dom\ChildNode {
-        public string $name { get => __dom_prop(0, $this, 'name'); set(mixed $value) { __dom_prop(1, $this, 'name', $value); } }
-        public \Dom\DtdNamedNodeMap $entities { get => __dom_prop(0, $this, 'entities'); set(mixed $value) { __dom_prop(1, $this, 'entities', $value); } }
-        public \Dom\DtdNamedNodeMap $notations { get => __dom_prop(0, $this, 'notations'); set(mixed $value) { __dom_prop(1, $this, 'notations', $value); } }
-        public string $publicId { get => __dom_prop(0, $this, 'publicId'); set(mixed $value) { __dom_prop(1, $this, 'publicId', $value); } }
-        public string $systemId { get => __dom_prop(0, $this, 'systemId'); set(mixed $value) { __dom_prop(1, $this, 'systemId', $value); } }
-        public ?string $internalSubset { get => __dom_prop(0, $this, 'internalSubset'); set(mixed $value) { __dom_prop(1, $this, 'internalSubset', $value); } }
+        public private(set) string $name { get => __dom_prop(0, $this, 'name'); set(mixed $value) { __dom_prop(1, $this, 'name', $value); } }
+        public private(set) \Dom\DtdNamedNodeMap $entities { get => __dom_prop(0, $this, 'entities'); set(mixed $value) { __dom_prop(1, $this, 'entities', $value); } }
+        public private(set) \Dom\DtdNamedNodeMap $notations { get => __dom_prop(0, $this, 'notations'); set(mixed $value) { __dom_prop(1, $this, 'notations', $value); } }
+        public private(set) string $publicId { get => __dom_prop(0, $this, 'publicId'); set(mixed $value) { __dom_prop(1, $this, 'publicId', $value); } }
+        public private(set) string $systemId { get => __dom_prop(0, $this, 'systemId'); set(mixed $value) { __dom_prop(1, $this, 'systemId', $value); } }
+        public private(set) ?string $internalSubset { get => __dom_prop(0, $this, 'internalSubset'); set(mixed $value) { __dom_prop(1, $this, 'internalSubset', $value); } }
         public function remove(): void { __dom('Dom\DocumentType::remove', $this); }
         public function before(\Dom\Node|string ...$nodes): void { __dom('Dom\DocumentType::before', $this, ...$nodes); }
         public function after(\Dom\Node|string ...$nodes): void { __dom('Dom\DocumentType::after', $this, ...$nodes); }
         public function replaceWith(\Dom\Node|string ...$nodes): void { __dom('Dom\DocumentType::replaceWith', $this, ...$nodes); }
     }
     class Notation extends \Dom\Node {
-        public string $publicId { get => __dom_prop(0, $this, 'publicId'); set(mixed $value) { __dom_prop(1, $this, 'publicId', $value); } }
-        public string $systemId { get => __dom_prop(0, $this, 'systemId'); set(mixed $value) { __dom_prop(1, $this, 'systemId', $value); } }
+        public private(set) string $publicId { get => __dom_prop(0, $this, 'publicId'); set(mixed $value) { __dom_prop(1, $this, 'publicId', $value); } }
+        public private(set) string $systemId { get => __dom_prop(0, $this, 'systemId'); set(mixed $value) { __dom_prop(1, $this, 'systemId', $value); } }
     }
     class Entity extends \Dom\Node {
-        public ?string $publicId { get => __dom_prop(0, $this, 'publicId'); set(mixed $value) { __dom_prop(1, $this, 'publicId', $value); } }
-        public ?string $systemId { get => __dom_prop(0, $this, 'systemId'); set(mixed $value) { __dom_prop(1, $this, 'systemId', $value); } }
-        public ?string $notationName { get => __dom_prop(0, $this, 'notationName'); set(mixed $value) { __dom_prop(1, $this, 'notationName', $value); } }
+        public private(set) ?string $publicId { get => __dom_prop(0, $this, 'publicId'); set(mixed $value) { __dom_prop(1, $this, 'publicId', $value); } }
+        public private(set) ?string $systemId { get => __dom_prop(0, $this, 'systemId'); set(mixed $value) { __dom_prop(1, $this, 'systemId', $value); } }
+        public private(set) ?string $notationName { get => __dom_prop(0, $this, 'notationName'); set(mixed $value) { __dom_prop(1, $this, 'notationName', $value); } }
     }
     class EntityReference extends \Dom\Node {
     }
     class ProcessingInstruction extends \Dom\CharacterData {
-        public string $target { get => __dom_prop(0, $this, 'target'); set(mixed $value) { __dom_prop(1, $this, 'target', $value); } }
+        public private(set) string $target { get => __dom_prop(0, $this, 'target'); set(mixed $value) { __dom_prop(1, $this, 'target', $value); } }
     }
     final class XPath {
-        public \Dom\Document $document { get => __dom_prop(0, $this, 'document'); set(mixed $value) { __dom_prop(1, $this, 'document', $value); } }
+        public private(set) \Dom\Document $document { get => __dom_prop(0, $this, 'document'); set(mixed $value) { __dom_prop(1, $this, 'document', $value); } }
         public bool $registerNodeNamespaces { get => __dom_prop(0, $this, 'registerNodeNamespaces'); set(mixed $value) { __dom_prop(1, $this, 'registerNodeNamespaces', $value); } }
         public function __construct(\Dom\Document $document, bool $registerNodeNS = true) { __dom('Dom\XPath::__construct', $this, $document, $registerNodeNS); }
         public function evaluate(string $expression, ?\Dom\Node $contextNode = null, bool $registerNodeNS = true): \Dom\NodeList|string|float|bool|null { return __dom('Dom\XPath::evaluate', $this, $expression, $contextNode, $registerNodeNS); }
@@ -312,7 +312,7 @@ namespace Dom {
         public static function quote(string $str): string { return __dom('Dom\XPath::quote', null, $str); }
     }
     final class TokenList implements \IteratorAggregate, \Countable {
-        public int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
+        public private(set) int $length { get => __dom_prop(0, $this, 'length'); set(mixed $value) { __dom_prop(1, $this, 'length', $value); } }
         public string $value { get => __dom_prop(0, $this, 'value'); set(mixed $value) { __dom_prop(1, $this, 'value', $value); } }
         private function __construct() { throw new \Error('Cannot directly construct ' . static::class . ', use document methods instead'); }
         public function item(int $index): ?string { return __dom('Dom\TokenList::item', $this, $index); }

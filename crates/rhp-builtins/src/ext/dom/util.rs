@@ -9,7 +9,7 @@ use rhp_values::Value;
 use crate::Thrown;
 
 use crate::ext::libxml::node::{self as lxn, RefObj};
-use crate::ext::libxml::sys::{self, XmlAttr, XmlDoc, XmlNode, XmlNs};
+use crate::ext::libxml::sys::{self, XmlAttr, XmlDoc, XmlDtd, XmlNode, XmlNs};
 
 pub const XML_NS_URI: &[u8] = b"http://www.w3.org/XML/1998/namespace";
 pub const XMLNS_NS_URI: &[u8] = b"http://www.w3.org/2000/xmlns/";
@@ -628,18 +628,10 @@ pub fn get_nsdecl(node: *mut XmlNode, local: Option<&[u8]>) -> *mut XmlNs {
 }
 
 /// php_dom_create_fake_namespace_decl_node_ptr: a DOMNameSpaceNode's node,
-/// a copy of `original` that names `nodep` as its parent.
-pub fn fake_namespace_decl_node(
-    nodep: *mut XmlNode,
-    original: *mut XmlNs,
-    fallback_doc: *mut XmlDoc,
-) -> *mut XmlNode {
+/// a copy of `original`. php also points it at its parent; here only the
+/// object knows that one ([`super::node::parent_of`]).
+pub fn fake_namespace_decl_node(doc: *mut XmlDoc, original: *mut XmlNs) -> *mut XmlNode {
     unsafe {
-        let doc = if nodep.is_null() {
-            fallback_doc
-        } else {
-            (*nodep).doc
-        };
         let curns = sys::xmlNewNs(ptr::null_mut(), (*original).href, ptr::null());
         let attrp = if !(*original).prefix.is_null() {
             (*curns).prefix = sys::xmlStrdup((*original).prefix);
@@ -653,7 +645,6 @@ pub fn fake_namespace_decl_node(
             )
         };
         (*attrp).type_ = sys::XML_NAMESPACE_DECL;
-        (*attrp).parent = nodep;
         (*attrp).ns = curns;
         attrp
     }
@@ -732,7 +723,7 @@ pub fn clone_node(node: *mut XmlNode, doc: *mut XmlDoc, recursive: bool) -> *mut
 }
 
 /// php_dom_libxml_hash_iter: the `index`th entry of a libxml2 hash table.
-pub fn hash_iter(ht: *mut sys::xmlHashTable, index: i64) -> *mut XmlNode {
+pub fn hash_iter(ht: *mut sys::xmlHashTable, index: i64) -> Result<*mut XmlNode, Thrown> {
     struct It {
         cur: i64,
         index: i64,
@@ -750,12 +741,18 @@ pub fn hash_iter(ht: *mut sys::xmlHashTable, index: i64) -> *mut XmlNode {
             it.node = payload.cast();
         }
     }
-    if ht.is_null() {
-        return ptr::null_mut();
+    if ht.is_null() || index < 0 {
+        return Ok(ptr::null_mut());
+    }
+    if index > i32::MAX as i64 {
+        return Err(Thrown::error(
+            "ValueError",
+            format!("must be between 0 and {}", i32::MAX),
+        ));
     }
     let size = unsafe { sys::xmlHashSize(ht) } as i64;
     if size <= 0 || index >= size {
-        return ptr::null_mut();
+        return Ok(ptr::null_mut());
     }
     let mut it = It {
         cur: 0,
@@ -763,12 +760,14 @@ pub fn hash_iter(ht: *mut sys::xmlHashTable, index: i64) -> *mut XmlNode {
         node: ptr::null_mut(),
     };
     unsafe { sys::xmlHashScan(ht, scan, (&mut it as *mut It).cast()) };
-    it.node
+    Ok(it.node)
 }
 
-/// create_notation: a notation as a node (an entity in disguise, freed by
-/// php_libxml_node_free's XML_NOTATION_NODE case).
+/// create_notation: a notation of `dtd` as a node (an entity in disguise,
+/// freed by [`super::free_notation`]). The DTD does not list it: its object
+/// keeps the DTD's.
 pub fn create_notation(
+    dtd: *mut XmlDtd,
     name: *const u8,
     external_id: *const u8,
     system_id: *const u8,
@@ -781,6 +780,10 @@ pub fn create_notation(
         (*ret).name = sys::xmlStrdup(name);
         (*ret).ExternalID = sys::xmlStrdup(external_id);
         (*ret).SystemID = sys::xmlStrdup(system_id);
+        if !dtd.is_null() {
+            (*ret).parent = dtd;
+            (*ret).doc = (*dtd).doc;
+        }
         ret.cast()
     }
 }

@@ -60,9 +60,12 @@ pub(crate) struct DomObject {
 pub(crate) enum Kind {
     /// The DOMNode family.
     Node,
-    /// DOMNameSpaceNode: the element it was read from, kept alive
-    /// (`parent_intern`).
-    NsNode(RefCell<Option<Value>>),
+    /// A node made for its object alone, which no tree lists: a
+    /// DOMNameSpaceNode or a notation. Holds the object of the node it was
+    /// read from (`parent_intern`), kept alive. That element may still be
+    /// freed under its object (xinclude()), so a namespace node has no
+    /// parent pointer: [`node::parent_of`] asks the object.
+    Detached(RefCell<Option<Value>>),
     /// DOMNodeList, DOMNamedNodeMap.
     Map(RefCell<lists::Map>),
     /// DOMXPath.
@@ -101,10 +104,11 @@ impl Drop for DomObject {
     fn drop(&mut self) {
         match &self.kind {
             Kind::Node => free_node_storage(&self.base),
-            Kind::NsNode(parent) => {
+            Kind::Detached(parent) => {
+                free_node_storage(&self.base);
+                // After the node: a notation's parent is this one's DTD.
                 let p = parent.borrow_mut().take();
                 drop(p);
-                free_node_storage(&self.base);
             }
             Kind::Map(m) => {
                 m.borrow_mut().release();
@@ -136,7 +140,17 @@ fn free_node_storage(base: &NodeObject) {
             return;
         }
         let t = (*node).type_;
-        if t != sys::XML_DOCUMENT_NODE && t != sys::XML_HTML_DOCUMENT_NODE {
+        if t == sys::XML_NOTATION_NODE
+            && !(*node).parent.is_null()
+            && (*(*node).parent).type_ == sys::XML_DTD_NODE
+        {
+            // Its parent is the DTD, which does not list (or free) it.
+            let rc = lxn::decrement_node_ptr(base);
+            lxn::decrement_doc_ref(base);
+            if rc == 0 {
+                free_notation(node);
+            }
+        } else if t != sys::XML_DOCUMENT_NODE && t != sys::XML_HTML_DOCUMENT_NODE {
             lxn::node_decrement_resource(base);
         } else {
             lxn::decrement_node_ptr(base);
@@ -144,6 +158,17 @@ fn free_node_storage(base: &NodeObject) {
         }
     }
     base.node.set(ptr::null_mut());
+}
+
+/// dom_free_notation: free what [`util::create_notation`] made.
+unsafe fn free_notation(node: *mut XmlNode) {
+    let entity = node as *mut sys::XmlEntity;
+    unsafe {
+        sys::xml_free((*entity).name as *mut u8);
+        sys::xml_free((*entity).ExternalID as *mut u8);
+        sys::xml_free((*entity).SystemID as *mut u8);
+        sys::xml_free(entity);
+    }
 }
 
 /// A builtin's view of one call: the host, and the function php names in
@@ -221,7 +246,7 @@ pub(crate) fn class_of(host: &dyn Host, v: &Value) -> String {
 /// DOM_GET_INTERN: the payload, or "Couldn't fetch".
 pub(crate) fn get_intern(cx: &mut Cx, v: &Value) -> Result<Rc<DomObject>, Thrown> {
     let ok = intern_of(v).filter(|d| match &d.kind {
-        Kind::Node | Kind::NsNode(_) => !d.base.node.get().is_null(),
+        Kind::Node | Kind::Detached(_) => !d.base.node.get().is_null(),
         Kind::XPath(x) => !x.borrow().ctx.is_null(),
         Kind::Map(_) | Kind::TokenList(_) => true,
         Kind::Plain => false,
@@ -279,7 +304,7 @@ fn err_message(code: i64) -> &'static str {
         7 => "No Modification Allowed Error",
         8 => "Not Found Error",
         9 => "Not Supported Error",
-        10 => "Inuse Attribute Error",
+        10 => "In Use Attribute Error",
         11 => "Invalid State Error",
         12 => "Syntax Error",
         13 => "Invalid Modification Error",
@@ -434,10 +459,13 @@ pub(crate) fn instantiate(
             .take_pending_throw()
             .unwrap_or_else(|| Thrown::error("Error", "Cannot instantiate DOM node")));
     };
-    let is_ns = unsafe { (*node).type_ } == sys::XML_NAMESPACE_DECL;
+    let detached = matches!(
+        unsafe { (*node).type_ },
+        sys::XML_NAMESPACE_DECL | sys::XML_NOTATION_NODE
+    );
     let d = ensure_intern(&v, || {
-        if is_ns {
-            Kind::NsNode(RefCell::new(None))
+        if detached {
+            Kind::Detached(RefCell::new(None))
         } else {
             Kind::Node
         }
@@ -598,14 +626,10 @@ fn method(name: &[u8]) -> Option<Method> {
         b"DOMNodeList::count" => l::nodelist_count,
         b"DOMNodeList::getIterator" | b"DOMNamedNodeMap::getIterator" => l::get_iterator_m,
         b"DOMNodeList::item" => l::nodelist_item,
-        b"DOMNodeList::offsetGet" => l::nodelist_offset_get,
-        b"DOMNodeList::offsetExists" => l::nodelist_offset_exists,
         b"DOMNamedNodeMap::getNamedItem" => l::map_get_named_item,
         b"DOMNamedNodeMap::getNamedItemNS" => l::map_get_named_item_ns,
         b"DOMNamedNodeMap::item" => l::map_item,
         b"DOMNamedNodeMap::count" => l::map_count,
-        b"DOMNamedNodeMap::offsetGet" => l::map_offset_get,
-        b"DOMNamedNodeMap::offsetExists" => l::map_offset_exists,
         b"DOMCharacterData::appendData" => c::append_data,
         b"DOMCharacterData::substringData" => c::substring_data,
         b"DOMCharacterData::insertData" => c::insert_data,
@@ -1065,6 +1089,11 @@ static NS_NODE_HANDLERS: ObjectHandlers = ObjectHandlers {
     ..ObjectHandlers::STD
 };
 
+static NODEMAP_HANDLERS: ObjectHandlers = ObjectHandlers {
+    dimension: Some(&lists::NODEMAP_DIMENSION),
+    ..LIST_HANDLERS
+};
+
 static MAP_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
     hooks_replace_properties: true,
@@ -1079,6 +1108,7 @@ static LIST_HANDLERS: ObjectHandlers = ObjectHandlers {
     unset_property: Some(unset_property),
     get_iterator: Some(lists::get_iterator),
     clone_obj: CloneObj::None,
+    dimension: Some(&lists::NODELIST_DIMENSION),
     ..ObjectHandlers::STD
 };
 
@@ -1218,7 +1248,7 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "DOMNamedNodeMap",
-        handlers: &LIST_HANDLERS,
+        handlers: &NODEMAP_HANDLERS,
         create_object: true,
     },
     ClassHandlers {

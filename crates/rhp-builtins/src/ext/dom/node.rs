@@ -1021,8 +1021,11 @@ pub fn contains(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thro
     if matches!(other, Value::Null) {
         return Ok(Value::Bool(false));
     }
-    let (_, mut otherp) = get_obj(cx, &other)?;
+    let (other, mut otherp) = get_obj(cx, &other)?;
     let (_, thisp) = get_obj(cx, this)?;
+    if unsafe { (*otherp).type_ } == sys::XML_NAMESPACE_DECL {
+        otherp = parent_of(&other, otherp);
+    }
     while !otherp.is_null() {
         if otherp == thisp {
             return Ok(Value::Bool(true));
@@ -1260,22 +1263,17 @@ pub fn clone_ns_object(cx: &mut Cx, src: &Value, dst: &Value) -> Result<(), Thro
         return Ok(());
     };
     let parent = match &intern.kind {
-        Kind::NsNode(p) => p.borrow().clone(),
+        Kind::Detached(p) => p.borrow().clone(),
         _ => None,
     };
     let clone =
-        super::ensure_intern(dst, || Kind::NsNode(std::cell::RefCell::new(None))).expect("a clone");
-    if let Kind::NsNode(p) = &clone.kind {
+        super::ensure_intern(dst, || Kind::Detached(std::cell::RefCell::new(None))).expect("a clone");
+    if let Kind::Detached(p) = &clone.kind {
         *p.borrow_mut() = parent.clone();
     }
     let original = intern.node();
     if !original.is_null() {
-        let parent_node = parent
-            .as_ref()
-            .and_then(intern_of)
-            .map_or(ptr::null_mut(), |p| p.node());
-        let cloned =
-            unsafe { fake_namespace_decl_node(parent_node, (*original).ns, (*original).doc) };
+        let cloned = unsafe { fake_namespace_decl_node((*original).doc, (*original).ns) };
         update_refcount_after_clone(&intern, original, &clone, cloned);
     }
     let _ = cx;
@@ -1290,14 +1288,42 @@ pub fn create_fake_namespace_decl(
     original: *mut sys::XmlNs,
     parent_intern: &DomObject,
 ) -> Result<Value, Thrown> {
-    let attrp = fake_namespace_decl_node(nodep, original, ptr::null_mut());
-    let v = create_object(cx, attrp, Some(parent_intern))?;
+    let attrp = fake_namespace_decl_node(unsafe { (*nodep).doc }, original);
+    create_detached(cx, attrp, parent_intern)
+}
+
+/// The object of a node made for it alone, which keeps the object of the
+/// node it was read from.
+pub fn create_detached(
+    cx: &mut Cx,
+    node: *mut XmlNode,
+    parent_intern: &DomObject,
+) -> Result<Value, Thrown> {
+    let v = create_object(cx, node, Some(parent_intern))?;
     if let Some(d) = intern_of(&v) {
-        if let Kind::NsNode(p) = &d.kind {
+        if let Kind::Detached(p) = &d.kind {
             *p.borrow_mut() = parent_intern.base.object();
         }
     }
     Ok(v)
+}
+
+/// dom_node_get_parent: the parent of `node`, `d`'s node. A namespace
+/// node's is the one its object keeps, NULL once that was freed.
+pub fn parent_of(d: &DomObject, node: *const XmlNode) -> *mut XmlNode {
+    unsafe {
+        if (*node).type_ != sys::XML_NAMESPACE_DECL {
+            return (*node).parent;
+        }
+    }
+    match &d.kind {
+        Kind::Detached(p) => p
+            .borrow()
+            .as_ref()
+            .and_then(intern_of)
+            .map_or(ptr::null_mut(), |p| p.node()),
+        _ => ptr::null_mut(),
+    }
 }
 
 /// `conv::to_bool` of an optional argument.

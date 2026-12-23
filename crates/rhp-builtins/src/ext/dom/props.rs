@@ -970,7 +970,7 @@ fn node_type(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 
 fn parent_get(cx: &mut Cx, d: &Rc<DomObject>, only_element: bool) -> Result<Option<Value>, Thrown> {
     let n = node_of(cx, d)?;
-    let p = unsafe { (*n).parent };
+    let p = super::node::parent_of(d, n);
     if p.is_null() || (only_element && unsafe { (*p).type_ } != sys::XML_ELEMENT_NODE) {
         return some(Value::Null);
     }
@@ -1059,6 +1059,11 @@ fn attributes(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 
 fn is_connected_read(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
     let n = node_of(cx, d)?;
+    let n = if unsafe { (*n).type_ } == sys::XML_NAMESPACE_DECL {
+        super::node::parent_of(d, n)
+    } else {
+        n
+    };
     some(Value::Bool(is_connected(n)))
 }
 

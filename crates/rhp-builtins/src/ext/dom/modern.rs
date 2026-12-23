@@ -35,7 +35,6 @@ const XML_PARSE_NOERROR: i64 = 1 << 5;
 const XML_PARSE_NOWARNING: i64 = 1 << 6;
 const XML_PARSE_PEDANTIC: i64 = 1 << 7;
 const XML_PARSE_NOBLANKS: i64 = 1 << 8;
-const XML_PARSE_XINCLUDE: i64 = 1 << 10;
 const XML_PARSE_NONET: i64 = 1 << 11;
 const XML_PARSE_NSCLEAN: i64 = 1 << 13;
 const XML_PARSE_NOCDATA: i64 = 1 << 14;
@@ -141,16 +140,15 @@ pub fn xml_create_empty(cx: &mut Cx, _: &Value, args: &[Value]) -> Result<Value,
     }
 }
 
+/// XML_PARSE_NO_XXE is one more with a libxml2 that has it.
 const XML_VALID_OPTIONS: i64 = XML_PARSE_RECOVER
     | XML_PARSE_NOENT
-    | XML_PARSE_NO_XXE
     | XML_PARSE_DTDLOAD
     | XML_PARSE_DTDATTR
     | XML_PARSE_DTDVALID
     | XML_PARSE_NOERROR
     | XML_PARSE_NOWARNING
     | XML_PARSE_NOBLANKS
-    | XML_PARSE_XINCLUDE
     | XML_PARSE_NSCLEAN
     | XML_PARSE_NOCDATA
     | XML_PARSE_NONET
@@ -182,12 +180,18 @@ fn xml_load(cx: &mut Cx, args: &[Value], file: bool) -> Result<Value, Thrown> {
             "must not contain percent-encoded NUL bytes",
         ));
     }
-    if options & !XML_VALID_OPTIONS != 0 {
+    let has_no_xxe = crate::ext::libxml::header_version() >= 21300;
+    let (valid, no_xxe) = if has_no_xxe {
+        (XML_VALID_OPTIONS | XML_PARSE_NO_XXE, "LIBXML_NO_XXE, ")
+    } else {
+        (XML_VALID_OPTIONS, "")
+    };
+    if options & !valid != 0 {
         return Err(value_error(
             cx,
             2,
             "options",
-            "contains invalid flags (allowed flags: LIBXML_RECOVER, LIBXML_NOENT, LIBXML_NO_XXE, LIBXML_DTDLOAD, LIBXML_DTDATTR, LIBXML_DTDVALID, LIBXML_NOERROR, LIBXML_NOWARNING, LIBXML_NOBLANKS, LIBXML_XINCLUDE, LIBXML_NSCLEAN, LIBXML_NOCDATA, LIBXML_NONET, LIBXML_PEDANTIC, LIBXML_COMPACT, LIBXML_PARSEHUGE, LIBXML_BIGLINES)",
+            &format!("contains invalid flags (allowed flags: LIBXML_RECOVER, LIBXML_NOENT, {no_xxe}LIBXML_DTDLOAD, LIBXML_DTDATTR, LIBXML_DTDVALID, LIBXML_NOERROR, LIBXML_NOWARNING, LIBXML_NOBLANKS, LIBXML_NSCLEAN, LIBXML_NOCDATA, LIBXML_NONET, LIBXML_PEDANTIC, LIBXML_COMPACT, LIBXML_PARSEHUGE, LIBXML_BIGLINES)"),
         ));
     }
     let mut encoding: *mut sys::xmlCharEncodingHandler = ptr::null_mut();

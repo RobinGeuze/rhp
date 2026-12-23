@@ -1,5 +1,7 @@
 <?php
 // mb_ereg* corners the phpt corpus leaves open.
+// (Every one of these functions is deprecated since 8.6.)
+error_reporting(E_ALL & ~E_DEPRECATED);
 var_dump(function_exists('mb_ereg'), mb_regex_encoding());
 
 // Callback: unmatched groups are "", named groups follow the numbered ones.

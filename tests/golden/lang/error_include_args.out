@@ -1,96 +1,96 @@
 
-Warning: include_once(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 5
+Warning: include_once(): Failed to open stream: No such file or directory in error_include_args.php on line 9
 
-Warning: include_once(): Failed opening 'nope<b>' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear') in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 5
+Warning: include_once(): Failed opening 'nope<b>' for inclusion (include_path='.') in error_include_args.php on line 9
 
-Warning: hex2bin(): Hexadecimal input string must have an even length in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 9
+Warning: hex2bin(): Hexadecimal input string must have an even length in error_include_args.php on line 13
 
-Warning: hex2bin(): Hexadecimal input string must have an even length in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 15
+Warning: hex2bin(): Hexadecimal input string must have an even length in error_include_args.php on line 19
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 16
+Warning: fopen(): Failed to open stream: No such file or directory in error_include_args.php on line 20
 
-Warning: file_get_contents(): Failed to open stream: rfc2397: no comma in URL in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 17
+Warning: file_get_contents(): Failed to open stream: rfc2397: no comma in URL in error_include_args.php on line 21
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 18
+Warning: fopen(): Failed to open stream: No such file or directory in error_include_args.php on line 22
 
-Warning: unlink(): No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 20
+Warning: unlink(): No such file or directory in error_include_args.php on line 24
 opendir(): Failed to open directory: No such file or directory
 
-Warning: password_hash(): The "salt" option has been ignored, since providing a custom salt is no longer supported in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 23
+Warning: password_hash(): The "salt" option has been ignored, since providing a custom salt is no longer supported in error_include_args.php on line 27
 
-Warning: unserialize(): Error at offset 5 of 5 bytes in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 24
+Warning: unserialize(): Error at offset 5 of 5 bytes in error_include_args.php on line 28
 
-Notice: ob_end_clean(): Failed to delete buffer. No buffer to delete in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 25
+Notice: ob_end_clean(): Failed to discard buffer of {closure:error_include_args.php:5} (0) in error_include_args.php on line 29
 
-Deprecated: strlen(): Passing null to parameter #1 ($string) of type string is deprecated in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 29
+Deprecated: strlen(): Passing null to parameter #1 ($string) of type string is deprecated in error_include_args.php on line 33
 
-Notice: foo(): bar in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 30
+Notice: foo(): bar in error_include_args.php on line 34
 Path must not be empty
 string(1) "0"
 
-Warning: include_once('nope<b>'): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 5
+Warning: include_once('nope<b>'): Failed to open stream: No such file or directory in error_include_args.php on line 9
 
-Warning: include_once('nope<b>'): Failed opening 'nope<b>' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear') in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 5
+Warning: include_once('nope<b>'): Failed opening 'nope<b>' for inclusion (include_path='.') in error_include_args.php on line 9
 
-Warning: hex2bin('abc'): Hexadecimal input string must have an even length in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 9
+Warning: hex2bin('abc'): Hexadecimal input string must have an even length in error_include_args.php on line 13
 
-Warning: hex2bin('a\x00<b>"&'): Hexadecimal input string must have an even length in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 15
+Warning: hex2bin('a\x00<b>"&'): Hexadecimal input string must have an even length in error_include_args.php on line 19
 
-Warning: fopen('/nope', 'r'): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 16
+Warning: fopen('/nope', 'r'): Failed to open stream: No such file or directory in error_include_args.php on line 20
 
-Warning: file_get_contents('data:nope', false, NULL): Failed to open stream: rfc2397: no comma in URL in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 17
+Warning: file_get_contents('data:nope', false, NULL): Failed to open stream: rfc2397: no comma in URL in error_include_args.php on line 21
 
-Warning: fopen('/nope1', 'r'): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 18
+Warning: fopen('/nope1', 'r'): Failed to open stream: No such file or directory in error_include_args.php on line 22
 
-Warning: unlink('/nope)'): No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 20
+Warning: unlink('/nope)'): No such file or directory in error_include_args.php on line 24
 opendir('/nope'): Failed to open directory: No such file or directory
 
-Warning: password_hash(Object(SensitiveParameterValue), '2y', Array): The "salt" option has been ignored, since providing a custom salt is no longer supported in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 23
+Warning: password_hash(Object(SensitiveParameterValue), '2y', Array): The "salt" option has been ignored, since providing a custom salt is no longer supported in error_include_args.php on line 27
 
-Warning: unserialize('a:1:{', Array): Error at offset 5 of 5 bytes in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 24
+Warning: unserialize('a:1:{', Array): Error at offset 5 of 5 bytes in error_include_args.php on line 28
 
-Notice: ob_end_clean(): Failed to delete buffer. No buffer to delete in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 25
+Notice: ob_end_clean(): Failed to discard buffer of {closure:error_include_args.php:5} (0) in error_include_args.php on line 29
 
-Deprecated: strlen(): Passing null to parameter #1 ($string) of type string is deprecated in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 29
+Deprecated: strlen(): Passing null to parameter #1 ($string) of type string is deprecated in error_include_args.php on line 33
 
-Notice: foo(): bar in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php on line 30
+Notice: foo(): bar in error_include_args.php on line 34
 Path must not be empty
 <br />
-<b>Warning</b>:  include_once('nope&lt;b&gt;'): Failed to open stream: No such file or directory in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>5</b><br />
+<b>Warning</b>:  include_once('nope&lt;b&gt;'): Failed to open stream: No such file or directory in <b>error_include_args.php</b> on line <b>9</b><br />
 <br />
-<b>Warning</b>:  include_once('nope&lt;b&gt;'): Failed opening 'nope&lt;b&gt;' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear') in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>5</b><br />
+<b>Warning</b>:  include_once('nope&lt;b&gt;'): Failed opening 'nope&lt;b&gt;' for inclusion (include_path='.') in <b>error_include_args.php</b> on line <b>9</b><br />
 <br />
-<b>Warning</b>:  hex2bin('abc'): Hexadecimal input string must have an even length in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>9</b><br />
+<b>Warning</b>:  hex2bin('abc'): Hexadecimal input string must have an even length in <b>error_include_args.php</b> on line <b>13</b><br />
 <br />
-<b>Warning</b>:  hex2bin('a\x00&lt;b&gt;&quot;&amp;'): Hexadecimal input string must have an even length in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>15</b><br />
+<b>Warning</b>:  hex2bin('a\x00&lt;b&gt;&quot;&amp;'): Hexadecimal input string must have an even length in <b>error_include_args.php</b> on line <b>19</b><br />
 <br />
-<b>Warning</b>:  fopen('/nope', 'r'): Failed to open stream: No such file or directory in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>16</b><br />
+<b>Warning</b>:  fopen('/nope', 'r'): Failed to open stream: No such file or directory in <b>error_include_args.php</b> on line <b>20</b><br />
 <br />
-<b>Warning</b>:  file_get_contents('data:nope', false, NULL): Failed to open stream: rfc2397: no comma in URL in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>17</b><br />
+<b>Warning</b>:  file_get_contents('data:nope', false, NULL): Failed to open stream: rfc2397: no comma in URL in <b>error_include_args.php</b> on line <b>21</b><br />
 <br />
-<b>Warning</b>:  fopen('/nope1', 'r'): Failed to open stream: No such file or directory in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>18</b><br />
+<b>Warning</b>:  fopen('/nope1', 'r'): Failed to open stream: No such file or directory in <b>error_include_args.php</b> on line <b>22</b><br />
 <br />
-<b>Warning</b>:  unlink('/nope)'): No such file or directory in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>20</b><br />
+<b>Warning</b>:  unlink('/nope)'): No such file or directory in <b>error_include_args.php</b> on line <b>24</b><br />
 opendir('/nope'): Failed to open directory: No such file or directory
 <br />
-<b>Warning</b>:  password_hash(Object(SensitiveParameterValue), '2y', Array): The &quot;salt&quot; option has been ignored, since providing a custom salt is no longer supported in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>23</b><br />
+<b>Warning</b>:  password_hash(Object(SensitiveParameterValue), '2y', Array): The &quot;salt&quot; option has been ignored, since providing a custom salt is no longer supported in <b>error_include_args.php</b> on line <b>27</b><br />
 <br />
-<b>Warning</b>:  unserialize('a:1:{', Array): Error at offset 5 of 5 bytes in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>24</b><br />
+<b>Warning</b>:  unserialize('a:1:{', Array): Error at offset 5 of 5 bytes in <b>error_include_args.php</b> on line <b>28</b><br />
 <br />
-<b>Notice</b>:  ob_end_clean(): Failed to delete buffer. No buffer to delete in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>25</b><br />
+<b>Notice</b>:  ob_end_clean(): Failed to discard buffer of {closure:error_include_args.php:5} (0) in <b>error_include_args.php</b> on line <b>29</b><br />
 <br />
-<b>Deprecated</b>:  strlen(): Passing null to parameter #1 ($string) of type string is deprecated in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>29</b><br />
+<b>Deprecated</b>:  strlen(): Passing null to parameter #1 ($string) of type string is deprecated in <b>error_include_args.php</b> on line <b>33</b><br />
 <br />
-<b>Notice</b>:  foo(): bar in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>30</b><br />
+<b>Notice</b>:  foo(): bar in <b>error_include_args.php</b> on line <b>34</b><br />
 Path must not be empty
 <br />
-<b>Warning</b>:  include_once('nope&lt;b&gt;') [<a href='/manual/function.include-once.html'>function.include-once.html</a>]: Failed to open stream: No such file or directory in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>5</b><br />
+<b>Warning</b>:  include_once('nope&lt;b&gt;') [<a href='/manual/function.include-once.html'>function.include-once.html</a>]: Failed to open stream: No such file or directory in <b>error_include_args.php</b> on line <b>9</b><br />
 <br />
-<b>Warning</b>:  include_once('nope&lt;b&gt;') [<a href='/manual/function.include.html'>function.include.html</a>]: Failed opening 'nope&lt;b&gt;' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear') in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>5</b><br />
+<b>Warning</b>:  include_once('nope&lt;b&gt;') [<a href='/manual/function.include.html'>function.include.html</a>]: Failed opening 'nope&lt;b&gt;' for inclusion (include_path='.') in <b>error_include_args.php</b> on line <b>9</b><br />
 <br />
-<b>Warning</b>:  hex2bin('abc') [<a href='/manual/function.hex2bin.html'>function.hex2bin.html</a>]: Hexadecimal input string must have an even length in <b>/Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/lang/error_include_args.php</b> on line <b>45</b><br />
+<b>Warning</b>:  hex2bin('abc') [<a href='/manual/function.hex2bin.html'>function.hex2bin.html</a>]: Hexadecimal input string must have an even length in <b>error_include_args.php</b> on line <b>49</b><br />
 handler: include_once('nope<b>'): Failed to open stream: No such file or directory
-handler: include_once('nope<b>'): Failed opening 'nope<b>' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear')
+handler: include_once('nope<b>'): Failed opening 'nope<b>' for inclusion (include_path='.')
 handler: hex2bin('abc'): Hexadecimal input string must have an even length
 handler: hex2bin('a\x00<b>"&'): Hexadecimal input string must have an even length
 handler: fopen('/nope', 'r'): Failed to open stream: No such file or directory
@@ -101,12 +101,12 @@ handler: opendir('/nope'): Failed to open directory: No such file or directory
 hex2bin('abc') [<a href='/manual/function.hex2bin.html'>function.hex2bin.html</a>]: Hexadecimal input string must have an even length
 handler: password_hash(Object(SensitiveParameterValue), '2y', Array): The "salt" option has been ignored, since providing a custom salt is no longer supported
 handler: unserialize('a:1:{', Array): Error at offset 5 of 5 bytes
-handler: ob_end_clean(): Failed to delete buffer. No buffer to delete
+handler: ob_end_clean(): Failed to discard buffer of {closure:error_include_args.php:5} (0)
 handler: strlen(): Passing null to parameter #1 ($string) of type string is deprecated
 handler: foo(): bar
 Path must not be empty
 handler: include_once(): Failed to open stream: No such file or directory
-handler: include_once(): Failed opening 'nope<b>' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear')
+handler: include_once(): Failed opening 'nope<b>' for inclusion (include_path='.')
 handler: hex2bin(): Hexadecimal input string must have an even length
 handler: hex2bin(): Hexadecimal input string must have an even length
 handler: fopen(): Failed to open stream: No such file or directory
@@ -117,7 +117,7 @@ handler: opendir(): Failed to open directory: No such file or directory
 hex2bin('abc') [<a href='/manual/function.hex2bin.html'>function.hex2bin.html</a>]: Hexadecimal input string must have an even length
 handler: password_hash(): The "salt" option has been ignored, since providing a custom salt is no longer supported
 handler: unserialize(): Error at offset 5 of 5 bytes
-handler: ob_end_clean(): Failed to delete buffer. No buffer to delete
+handler: ob_end_clean(): Failed to discard buffer of {closure:error_include_args.php:5} (0)
 handler: strlen(): Passing null to parameter #1 ($string) of type string is deprecated
 handler: foo(): bar
 Path must not be empty

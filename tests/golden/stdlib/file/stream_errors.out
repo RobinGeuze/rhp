@@ -3,14 +3,14 @@ array(0) {
 }
 == error mode
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors.php on line 45
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors.php on line 46
 -- nothing stored for an exception-less failure
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors.php on line 47
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors.php on line 48
 -- all
   OpenFailed [plainfile] 2 true | Failed to open stream: No such file or directory
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors.php on line 49
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors.php on line 50
 -- non-terminating only
 == silent mode
 bool(false)
@@ -23,7 +23,7 @@ enum(StreamErrorCode::OpenFailed)
 NULL
 -- /nonexistent/c
 
-Warning: fopen(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP? in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors.php on line 64
+Warning: fopen(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP? in stream_errors.php on line 65
 StreamException 21 Failed to open stream: No such file or directory 1
 enum(StreamErrorCode::OpenFailed)
 NULL
@@ -46,7 +46,7 @@ int(10)
   UserspaceInvalidReturn [user-space] 2 false | Wrap::stream_read - read 3 bytes more data than requested (8195 read, 8192 max) - excess data will be lost
 == handler
 
-Warning: file_get_contents(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors.php on line 85
+Warning: file_get_contents(): Failed to open stream: No such file or directory in stream_errors.php on line 86
   handler: OpenFailed Failed to open stream: No such file or directory
 bool(false)
 -- error mode with a handler
@@ -56,13 +56,13 @@ bool(false)
   OpenFailed [plainfile] 2 true | Failed to open stream: No such file or directory
 == options
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors.php on line 100
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors.php on line 101
 TypeError: stream context option 'error_mode' must be of type StreamErrorMode
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors.php on line 100
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors.php on line 101
 TypeError: stream context option 'error_store' must be of type StreamErrorStore
 
-Warning: fopen(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_errors.php on line 100
+Warning: fopen(): Failed to open stream: No such file or directory in stream_errors.php on line 101
 TypeError: stream error handler must be a valid callback, function "nosuchfunction" not found or invalid function name
 Stream error handling options cannot be set on the default context
 Stream error handling options cannot be set on the default context

@@ -1,6 +1,7 @@
 <?php
 // php 8.6's stream errors: the operation that collects them, the context
 // options that say what becomes of them, and what is stored.
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out)); // no checkout path in the output
 
 function show(string $what): void {
     echo "-- $what\n";

@@ -1,6 +1,7 @@
 <?php
 // What __get() returns for an unset typed property is checked in `??` and
 // below isset() and empty(); empty() of the property itself does not check.
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out)); // no checkout path in the output
 class M {
     public ?M $o;
     public int $i;

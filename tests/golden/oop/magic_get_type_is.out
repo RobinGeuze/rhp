@@ -114,8 +114,8 @@ o 0: M
 o 1: false
 o 2: true
 
-Fatal error: Uncaught Error: Cannot use object of type M as array in /Users/robing/gits/rhp/.claude/worktrees/rest/w-vm/tests/golden/oop/magic_get_type_is.php:16
+Fatal error: Uncaught Error: Cannot use object of type M as array in magic_get_type_is.php:17
 Stack trace:
-#0 /Users/robing/gits/rhp/.claude/worktrees/rest/w-vm/tests/golden/oop/magic_get_type_is.php(20): {closure:/Users/robing/gits/rhp/.claude/worktrees/rest/w-vm/tests/golden/oop/magic_get_type_is.php:16}()
+#0 magic_get_type_is.php(21): {closure:magic_get_type_is.php:17}()
 #1 {main}
-  thrown in /Users/robing/gits/rhp/.claude/worktrees/rest/w-vm/tests/golden/oop/magic_get_type_is.php on line 16
+  thrown in magic_get_type_is.php on line 17

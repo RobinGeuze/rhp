@@ -124,12 +124,12 @@ try {
 } catch (TypeError $e) {
     echo $e->getMessage(), "\n";
 }
-stream_filter_register("missing", "NoSuchClass");
+try { stream_filter_register("missing", "NoSuchClass"); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
 var_dump(stream_filter_append($fp, "missing"));
 // the warning names the last wildcard tried: "a.b.*" fails, "a.*" is absent
-stream_filter_register("wild.b.*", "NoSuchClass");
+try { stream_filter_register("wild.b.*", "NoSuchClass"); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
 var_dump(stream_filter_append($fp, "wild.b.c"));
-stream_filter_register("wild.*", "NoSuchClass");
+try { stream_filter_register("wild.*", "NoSuchClass"); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
 var_dump(stream_filter_append($fp, "wild.b.c"));
 class BadArgs extends php_user_filter {}
 $f = new BadArgs;

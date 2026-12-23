@@ -2,6 +2,7 @@
 // Which context a stream error is reported on, and the $context parameters
 // php 8.6 added to stream_select(), stream_copy_to_stream(),
 // stream_socket_pair() and stream_is_local().
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out)); // no checkout path in the output
 
 function show(string $what): void {
     echo "-- $what\n";

@@ -1,5 +1,6 @@
 <?php
 // The messages and codes of user wrappers, and of registering them.
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out)); // no checkout path in the output
 
 class Bare {
     public $context;

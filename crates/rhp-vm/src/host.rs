@@ -32,7 +32,9 @@ impl Constants {
         }
     }
 
-    #[inline]
+    /// (Out of line: two table lookups inlined into the instruction loop
+    /// cost every other instruction 1-2%.)
+    #[inline(never)]
     pub(crate) fn get(&self, key: &[u8]) -> Option<&Value> {
         match self.own.get(key) {
             Some(v) => v.as_ref(),
@@ -45,6 +47,7 @@ impl Constants {
         self.get(key).is_some()
     }
 
+    #[inline(never)]
     pub(crate) fn insert(&mut self, key: Vec<u8>, value: Value) {
         self.own.insert(key, Some(value));
     }

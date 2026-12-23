@@ -2602,7 +2602,8 @@ impl Vm {
         let akey = self.dim_key(&deref(key), false)?;
         akey.ok_or_else(|| {
             let ty = rhp_builtins::zval_type_name(self, key);
-            let on = rhp_builtins::zval_type_name(self, &Value::Object(h.clone()));
+            // (%pS: an anonymous class's whole name.)
+            let on = self.class_name_lossy(h.borrow().class);
             Thrown::type_error(match how {
                 SplKeyUse::Access => format!("Cannot access offset of type {ty} on {on}"),
                 SplKeyUse::Isset => format!("Cannot access offset of type {ty} in isset or empty"),

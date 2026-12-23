@@ -761,12 +761,16 @@ pub(crate) fn set_access_ok(
     {
         return Ok(());
     }
-    // php prints `prop_info->name` with %s: for a non-public property that is
-    // the mangled `"\0C\0name"` / `"\0*\0name"`, which renders as empty.
-    let shown = if pe.visibility == Visibility::Public {
-        pe.name.clone()
-    } else {
-        PhpStr::from("")
+    // php prints `prop_info->name` with %pS: for a non-public property that
+    // is the mangled `"\0C\0name"` / `"\0*\0name"`.
+    let name = pe.name.as_bytes();
+    let shown = match pe.visibility {
+        Visibility::Public => pe.name.clone(),
+        Visibility::Protected => PhpStr::from_bytes([b"\0*\0", name].concat()),
+        Visibility::Private => {
+            let owner = classes[pe.declaring_class as usize].name.as_bytes();
+            PhpStr::from_bytes([b"\0", owner, b"\0", name].concat())
+        }
     };
     Err((sv, pe.declaring_class, shown))
 }
@@ -779,10 +783,11 @@ pub(crate) fn set_access_err(
     (sv, decl, name): (Visibility, ClassId, PhpStr),
 ) -> Thrown {
     // php names a protected(set) readonly property "protected(set) readonly".
+    let plain = name.as_bytes().rsplit(|&b| b == 0).next();
     let readonly = classes[decl as usize]
         .props
         .values()
-        .any(|pe| pe.declaring_class == decl && pe.name == name && pe.readonly);
+        .any(|pe| pe.declaring_class == decl && Some(pe.name.as_bytes()) == plain && pe.readonly);
     let v = match sv {
         Visibility::Private => "private(set)",
         _ if readonly => "protected(set) readonly",

@@ -19,8 +19,8 @@ use crate::main::network::{parse_network_address, sock_name, sockaddr_text};
 use crate::main::streams::plain_wrapper::{poll_fd, FdStream, SockInfo};
 use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::main::streams::xp_socket::{
-    ctx_socket_opt, default_sock_tv, default_socket_timeout, escape_persistent_key,
-    persistent_lookup, register_stream, setsockopt_int, strerror, timeout_tv, xport_client,
+    default_sock_tv, default_socket_timeout, escape_persistent_key,
+    persistent_lookup, register_stream, set_accepted_options, strerror, timeout_tv, xport_client,
     xport_server, Opened, TIMEOUT_ERR,
 };
 use crate::main::streams::{errno, split_scheme};
@@ -683,9 +683,6 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
         return Ok(Value::Bool(false));
     };
     let srv_ctx = host.stream_context_of(&srv);
-    let nodelay = srv_ctx
-        .as_ref()
-        .is_some_and(|c| ctx_socket_opt(host, c, "tcp_nodelay").is_some_and(|v| conv::to_bool(&v)));
     // php_openssl_tcp_sockop_accept: the client bit leaves the server's
     // method once a client is accepted with enable_on_connect.
     let tls = host.stream_fd_mut(&srv).and_then(|f| {
@@ -719,9 +716,7 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
         accept_failed(host, fname, &strerror(error))?;
         return Ok(Value::Bool(false));
     };
-    if nodelay {
-        setsockopt_int(c.as_raw_fd(), libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
-    }
+    set_accepted_options(host, srv_ctx.as_ref(), c.as_raw_fd());
     let mut ci = SockInfo::new(info.stream_type, info.timeout);
     ci.blocked = info.blocked;
     if cfg!(target_os = "linux") {
@@ -869,7 +864,8 @@ fn fn_stream_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     };
     if r < 0 {
         let e = errno();
-        crate::warn(host, fname, &format!("{}\n", strerror(e)))?;
+        let e = StreamError::warning(Code::NetworkSendFailed, OF_STREAM, strerror(e));
+        stream_errors::add(host, fname, e)?;
         return Ok(Value::Int(-1));
     }
     Ok(Value::Int(r as i64))
@@ -1296,6 +1292,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
     let mut max_fd: RawFd = 0;
     let mut nsets = 0;
+    let mut spare = None;
     // php's `php_stream_from_zval_no_verify` on an element that is not a
     // stream raises a TypeError but carries on: the select still runs (and
     // rewrites the arrays) before the exception surfaces.
@@ -1304,7 +1301,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         if let Some(a) = a {
             for el in a.values() {
                 let el = deref(el);
-                if let Some((fd, _)) = select_fd(host, &el)? {
+                if let Some((fd, _)) = select_fd(host, &el, &mut spare)? {
                     // (PHP_SAFE_FD_SET: one too large is refused below)
                     if (fd as usize) < libc::FD_SETSIZE {
                         unsafe { libc::FD_SET(fd, &mut sets[i]) };
@@ -1432,7 +1429,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         let Some(a) = a else { continue };
         let mut kept = PhpArray::new();
         for (k, el) in a.iter() {
-            if let Some((fd, _)) = select_fd(host, &deref(el))? {
+            if let Some((fd, _)) = select_fd(host, &deref(el), &mut spare)? {
                 if (fd as usize) < libc::FD_SETSIZE && unsafe { libc::FD_ISSET(fd, &sets[i]) } {
                     kept.insert(k.clone(), el.clone());
                 }
@@ -1444,9 +1441,32 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     pending.map_or(Ok(Value::Int(n as i64)), Err)
 }
 
+/// `php_stream_fopen_tmpfile`, already unlinked.
+fn tmpfile() -> Option<OwnedFd> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::env::temp_dir().join("phpXXXXXX");
+    let mut name = [path.as_os_str().as_bytes(), b"\0"].concat();
+    unsafe {
+        let fd = libc::mkstemp(name.as_mut_ptr() as *mut libc::c_char);
+        if fd < 0 {
+            return None;
+        }
+        libc::unlink(name.as_ptr() as *const libc::c_char);
+        libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+        Some(OwnedFd::from_raw_fd(fd))
+    }
+}
+
 /// php_stream_cast(PHP_STREAM_AS_FD_FOR_SELECT) with errors shown: a user
 /// stream casts to the stream its `stream_cast` returns.
-fn select_fd(host: &mut dyn Host, el: &Value) -> Result<Option<(RawFd, bool)>, Thrown> {
+///
+/// A php://temp stream still in memory (a data: URL is one too) casts to a
+/// temporary file, always ready: `spare` is an empty one for all of them.
+fn select_fd(
+    host: &mut dyn Host,
+    el: &Value,
+    spare: &mut Option<OwnedFd>,
+) -> Result<Option<(RawFd, bool)>, Thrown> {
     let Value::Resource(r) = el else {
         return Ok(None);
     };
@@ -1455,12 +1475,21 @@ fn select_fd(host: &mut dyn Host, el: &Value) -> Result<Option<(RawFd, bool)>, T
     let inner = us::with(host, el, |s, h| s.cast(h, us::CAST_FOR_SELECT, true, me));
     host.stream_no_fclose(el, was);
     let Some(inner) = inner else {
-        return Ok(host.stream_select_fd(el));
+        let temp = |m: &crate::StreamMeta| matches!(m.stream_type, "TEMP" | "RFC2397");
+        return Ok(match host.stream_select_fd(el) {
+            None if host.stream_meta(el).as_ref().is_some_and(temp) => {
+                if spare.is_none() {
+                    *spare = tmpfile();
+                }
+                spare.as_ref().map(|f| (f.as_raw_fd(), false))
+            }
+            fd => fd,
+        });
     };
     let Some(inner) = inner else {
         return Ok(None);
     };
-    let fd = select_fd(host, &inner)?;
+    let fd = select_fd(host, &inner, spare)?;
     if fd.is_none() {
         select_unsupported(host, &inner);
     }

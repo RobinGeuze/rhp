@@ -5,6 +5,7 @@ use rhp_values::ops::deref;
 use rhp_values::{PhpArray, Value};
 
 use crate::ext::standard::file::{int_arg, path_param, str_arg, touch_ctx};
+use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::main::php_glob::{php_glob, GLOB_AVAILABLE, GLOB_NOMATCH, GLOB_ONLYDIR};
 use crate::{Host, StreamKind, Thrown};
 
@@ -21,76 +22,114 @@ fn do_opendir(
     if path.is_empty() {
         return Ok(None);
     }
-    crate::main::streams::clear_errno();
-    if let Some((w, p)) = crate::main::streams::userspace::locate(host, &path) {
-        let ctx = match args.get(1).map(deref) {
-            Some(v @ Value::Resource(_)) => v,
-            _ => host.default_stream_context(),
-        };
-        // _php_stream_opendir leaves orig_path unset (no "uri" in the meta data)
-        let Some(s) = crate::main::streams::userspace::opendir(host, &w, &p, 0, Some(&ctx)) else {
-            user_dir_failed(host, fname)?;
+    let ctx = match args.get(1).map(deref) {
+        Some(v @ Value::Resource(_)) => v,
+        _ => host.default_stream_context(),
+    };
+    Ok(match open_dir(host, fname, &path, Some(&ctx))? {
+        None => None,
+        Some(Opened::User(s)) => {
+            // _php_stream_opendir leaves orig_path unset (no "uri" in the meta data)
+            let h = host.user_stream_insert(s, Some(ctx));
+            Some((path, h))
+        }
+        Some(Opened::Entries(names)) => host.dir_open(&path, names).map(|h| (path, h)),
+    })
+}
+
+/// A directory stream that opened.
+enum Opened {
+    User(Box<crate::main::streams::userspace::UserStream>),
+    Entries(Vec<Vec<u8>>),
+}
+
+/// `php_stream_opendir(path, REPORT_ERRORS, ctx)` from builtin `fname`:
+/// `None` after the warnings of a failed open.
+fn open_dir(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+    ctx: Option<&Value>,
+) -> Result<Option<Opened>, Thrown> {
+    use crate::main::streams::{self, Located};
+    streams::clear_errno();
+    if let Some((w, p)) = streams::userspace::locate(host, path) {
+        let opened = streams::userspace::opendir(host, &w, &p, 0, ctx);
+        if opened.is_none() {
+            // php_stream_display_wrapper_errors: nothing once one was thrown
+            let reason = streams::take_wrapper_error().unwrap_or_else(|| FAILED.into());
+            if !host.has_pending_throw() {
+                failed(host, fname, Code::OpenFailed, "user-space", Some(&reason))?;
+            }
+        }
+        return Ok(opened.map(Opened::User));
+    }
+    let entries = match crate::locate_url(host, fname, path)? {
+        Located::RemoteHost => {
+            let msg = [b"Remote host file access not supported, ", path].concat();
+            crate::warn(host, fname, &msg)?;
+            failed(host, fname, Code::OpenFailed, NO_WRAPPER, None)?;
             return Ok(None);
-        };
-        let h = host.user_stream_insert(s, Some(ctx));
-        return Ok(Some((path, h)));
-    }
-    if !dir_allowed(host, fname, &path)? {
-        dir_open_failed(host, fname)?;
-        return Ok(None);
-    }
-    if crate::ext::standard::ftp_fopen_wrapper::is_ftp(&path) {
-        let ctx = match args.get(1).map(deref) {
-            Some(v @ Value::Resource(_)) => v,
-            _ => host.default_stream_context(),
-        };
-        let Some(entries) =
-            crate::ext::standard::ftp_fopen_wrapper::opendir(host, fname, &path, &ctx)?
-        else {
-            return Ok(None);
-        };
-        return Ok(host.dir_open(&path, entries).map(|h| (path, h)));
-    }
-    let Some(entries) = host.stream_opendir(&path) else {
-        dir_open_failed(host, fname)?;
-        return Ok(None);
+        }
+        Located::Wrapper(url) => {
+            if crate::ext::standard::ftp_fopen_wrapper::is_ftp(&url) {
+                let ctx = ctx.cloned().unwrap_or(Value::Null);
+                let r = crate::ext::standard::ftp_fopen_wrapper::opendir(host, fname, &url, &ctx)?;
+                return Ok(r.map(Opened::Entries));
+            }
+            let label = stream_errors::wrapper_label(host, &url);
+            if !matches!(streams::split_scheme(&url).0, b"glob" | b"phar") {
+                let why = Some("not implemented");
+                failed(host, fname, Code::NoOpener, label, why)?;
+                return Ok(None);
+            }
+            let entries = host.stream_opendir(&url);
+            if entries.is_none() {
+                let reason = streams::last_errno().map_or(FAILED.into(), streams::strerror);
+                failed(host, fname, Code::OpenFailed, label, Some(&reason))?;
+            }
+            entries
+        }
+        located => {
+            let unknown = matches!(located, Located::Unknown(_));
+            let local = if unknown {
+                path
+            } else {
+                streams::file_path(path)
+            };
+            let entries = if !crate::main::fopen_wrappers::check(host, fname, local, true)? {
+                None
+            } else if unknown {
+                streams::sys_readdir(path)
+            } else {
+                host.stream_opendir(path)
+            };
+            if entries.is_none() {
+                let reason = streams::last_strerror();
+                failed(host, fname, Code::OpenFailed, "plainfile", Some(&reason))?;
+            }
+            entries
+        }
     };
-    Ok(host.dir_open(&path, entries).map(|h| (path, h)))
+    Ok(entries.map(Opened::Entries))
 }
 
-/// The plain-files dir opener's open_basedir check (it sets errno).
-fn dir_allowed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Thrown> {
-    if !crate::main::fopen_wrappers::active() {
-        return Ok(true);
-    }
-    let local = match crate::main::streams::locate_url_wrapper(path, |s| {
-        crate::diag::wrapper_registered(host, s)
-    }) {
-        crate::main::streams::Located::Plain(_) => crate::main::streams::file_path(path),
-        crate::main::streams::Located::Unknown(_) => path,
-        _ => return Ok(true),
-    };
-    crate::main::fopen_wrappers::check(host, fname, local, true)
-}
+/// What a wrapper that logged nothing leaves as the reason.
+const FAILED: &str = "operation failed";
 
-/// A user wrapper's dir open failed: its queued error as the reason.
-fn user_dir_failed(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
-    if host.has_pending_throw() {
-        crate::main::streams::take_wrapper_error();
-        return Ok(());
-    }
-    let reason = crate::main::streams::take_wrapper_error()
-        .unwrap_or_else(|| "operation failed".to_string());
-    crate::warn(host, fname, &format!("Failed to open directory: {reason}"))
-}
-
-/// "fname(): Failed to open directory: <strerror>".
-fn dir_open_failed(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
-    let reason = match crate::main::streams::last_errno() {
-        Some(c) => crate::main::streams::strerror(c),
-        None => "operation failed".into(),
+/// "Failed to open directory", with the reason if there is one.
+fn failed(
+    host: &mut dyn Host,
+    fname: &str,
+    code: Code,
+    wrapper: &'static str,
+    reason: Option<&str>,
+) -> Result<(), Thrown> {
+    let msg = match reason {
+        Some(r) => format!("Failed to open directory: {r}"),
+        None => "Failed to open directory".into(),
     };
-    crate::warn(host, fname, &format!("Failed to open directory: {reason}"))
+    stream_errors::add(host, fname, StreamError::warning(code, wrapper, msg))
 }
 
 fn fn_opendir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -276,38 +315,25 @@ pub(crate) fn scandir_names(
     path: &[u8],
     ctx: Option<Value>,
 ) -> Result<Option<Vec<Vec<u8>>>, Thrown> {
-    crate::main::streams::clear_errno();
-    let user = crate::main::streams::userspace::locate(host, path);
-    let names = if let Some((w, p)) = user {
-        match crate::main::streams::userspace::opendir(host, &w, &p, 0, ctx.as_ref()) {
-            Some(mut s) => {
-                let mut names = Vec::new();
-                while let Some(n) = s.readdir(host) {
-                    names.push(n);
-                }
-                s.close(host);
-                Some(names)
+    let names = match open_dir(host, fname, path, ctx.as_ref())? {
+        Some(Opened::User(mut s)) => {
+            let mut names = Vec::new();
+            while let Some(n) = s.readdir(host) {
+                names.push(n);
             }
-            None => {
-                user_dir_failed(host, fname)?;
-                crate::warn(host, fname, "(errno 0): Success")?;
-                return Ok(None);
-            }
+            s.close(host);
+            names
         }
-    } else if dir_allowed(host, fname, path)? {
-        host.stream_opendir(path)
-    } else {
-        None
-    };
-    let Some(names) = names else {
-        let errno = crate::main::streams::last_errno();
-        dir_open_failed(host, fname)?;
-        let (code, text) = match errno {
-            Some(c) => (c, crate::main::streams::strerror(c)),
-            None => (0, "operation failed".into()),
-        };
-        crate::warn(host, fname, &format!("(errno {code}): {text}"))?;
-        return Ok(None);
+        Some(Opened::Entries(names)) => names,
+        None => {
+            // php prints errno as it is. Where no system call of the open
+            // set it, that is what one before it left: in php-cli the ENOENT
+            // of its search for a php.ini.
+            let e = crate::main::streams::last_errno().unwrap_or(libc::ENOENT);
+            let text = crate::main::streams::strerror(e);
+            crate::warn(host, fname, &format!("(errno {e}): {text}"))?;
+            return Ok(None);
+        }
     };
     host.consume_resource_ids(1);
     Ok(Some(names))

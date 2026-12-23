@@ -1007,10 +1007,9 @@ fn zip_glob(cx: &mut Cx<'_>, pattern: &[u8], flags: i64) -> Result<Found, Thrown
 fn zip_pcre(cx: &mut Cx<'_>, regexp: &[u8], path: &[u8]) -> Result<Found, Thrown> {
     let Some(mut names) = crate::main::streams::sys_readdir(path) else {
         let reason = crate::main::streams::last_strerror();
-        crate::warn_arg(
+        crate::warn(
             cx.host,
             &cx.fname,
-            path,
             &format!("Failed to open directory: {reason}"),
         )?;
         return Ok(Err(()));

@@ -30,7 +30,7 @@ pub mod zend;
 
 pub use diag::{
     deprecated, deprecated_function, flush_stream_diags, locate_for_open, locate_url, notice,
-    open_failed, warn, warn_arg,
+    open_failed, warn,
 };
 pub use ext::pcre;
 /// php -a's shell (readline_cli.c) and php-cli's write hook into it.

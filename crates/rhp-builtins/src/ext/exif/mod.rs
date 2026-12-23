@@ -723,7 +723,7 @@ struct ImageInfo<'h> {
     num_errors: i32,
     /// The diagnostics raised, in order: (level, the file name php puts
     /// in the call's parentheses, message).
-    diags: Vec<(i64, Vec<u8>, Vec<u8>)>,
+    diags: Vec<(i64, Vec<u8>)>,
     /// The JPEG sections read (php keeps them until the end).
     sections: Vec<Rc<[u8]>>,
 }
@@ -791,14 +791,12 @@ impl<'h> ImageInfo<'h> {
             if self.num_errors == EXIF_MAX_ERRORS + 1 {
                 self.diags.push((
                     level,
-                    Vec::new(),
                     b"Further exif parsing errors have been suppressed".to_vec(),
                 ));
             }
             return;
         }
-        let file = self.file_name.clone().unwrap_or_default();
-        self.diags.push((level, file, msg.into()));
+        self.diags.push((level, msg.into()));
     }
 
     fn warn(&mut self, msg: impl Into<Vec<u8>>) {
@@ -2413,7 +2411,7 @@ struct ImageInfoOut {
     thumbnail: Thumbnail,
     sections_found: i32,
     info_list: [Vec<InfoData>; SECTION_COUNT],
-    diags: Vec<(i64, Vec<u8>, Vec<u8>)>,
+    diags: Vec<(i64, Vec<u8>)>,
     num_errors: i32,
 }
 
@@ -2466,7 +2464,7 @@ fn open_quiet(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Va
             Located::Plain(_) => crate::main::streams::file_path(path).to_vec(),
             _ => path.to_vec(),
         };
-        if !crate::main::fopen_wrappers::check_open(host, fname, &local, path)? {
+        if !crate::main::fopen_wrappers::check_open(host, fname, &local)? {
             return Ok(None);
         }
     }
@@ -2521,7 +2519,7 @@ fn read_file(
     }
     let Some(res) = open_quiet(host, fname, &path)? else {
         let out = ImageInfoOut {
-            diags: vec![(E_WARNING, Vec::new(), b"Unable to open file".to_vec())],
+            diags: vec![(E_WARNING, b"Unable to open file".to_vec())],
             ..ImageInfoOut::empty()
         };
         return Ok((false, out));
@@ -2563,11 +2561,9 @@ impl ImageInfoOut {
 
     /// The diagnostics, as php_verror raises them from `fname`.
     fn emit(&mut self, host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
-        for (level, file, msg) in std::mem::take(&mut self.diags) {
+        for (level, msg) in std::mem::take(&mut self.diags) {
             let mut m = fname.as_bytes().to_vec();
-            m.push(b'(');
-            m.extend_from_slice(&file);
-            m.extend_from_slice(b"): ");
+            m.extend_from_slice(b"(): ");
             m.extend_from_slice(&msg);
             host.emit_diagnostic(level, &m)?;
         }
@@ -2646,14 +2642,12 @@ impl ImageInfoOut {
             if self.num_errors == EXIF_MAX_ERRORS + 1 {
                 self.diags.push((
                     E_WARNING,
-                    Vec::new(),
                     b"Further exif parsing errors have been suppressed".to_vec(),
                 ));
             }
             return;
         }
-        let file = self.file_name.clone().unwrap_or_default();
-        self.diags.push((E_WARNING, file, msg.as_bytes().to_vec()));
+        self.diags.push((E_WARNING, msg.as_bytes().to_vec()));
     }
 }
 

@@ -773,7 +773,6 @@ fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     host,
                     "error_log",
                     crate::main::streams::file_path(&path),
-                    &path,
                 )?
             {
                 return Ok(Value::Bool(false));
@@ -1669,7 +1668,6 @@ fn fn_parse_ini_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
             host,
             "parse_ini_file",
             crate::main::streams::file_path(&target),
-            &target,
         )?
     {
         return Ok(Value::Bool(false));
@@ -1737,7 +1735,7 @@ fn highlight_file(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Va
     }
     let failed = |host: &mut dyn Host| {
         let mut m = b"Failed opening '".to_vec();
-        m.extend_from_slice(&path);
+        m.extend_from_slice(&ext::standard::http_fopen_wrapper::strip_url_passwd(&path));
         m.extend_from_slice(b"' for highlighting");
         crate::warn(host, fname, &m)
     };

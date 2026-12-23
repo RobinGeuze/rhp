@@ -48,24 +48,6 @@ fn flush_queued(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
     Ok(())
 }
 
-/// `php_error_docref1(NULL, arg, E_WARNING, msg)`: `fname(arg): msg`.
-pub fn warn_arg(
-    host: &mut dyn Host,
-    fname: &str,
-    arg: &[u8],
-    msg: &(impl AsRef<[u8]> + ?Sized),
-) -> Result<(), Thrown> {
-    flush_queued(host, fname)?;
-    let msg = msg.as_ref();
-    let mut m = Vec::with_capacity(fname.len() + arg.len() + 4 + msg.len());
-    m.extend_from_slice(fname.as_bytes());
-    m.push(b'(');
-    m.extend_from_slice(arg);
-    m.extend_from_slice(b"): ");
-    m.extend_from_slice(msg);
-    host.emit_diagnostic(E_WARNING, &m)
-}
-
 thread_local! {
     /// [`locate_url`] already warned about an unknown wrapper for the open
     /// that may now fail.
@@ -120,10 +102,9 @@ pub fn locate_for_open(
             fname,
             "file:// wrapper is disabled in the server configuration",
         )?;
-        warn_arg(
+        warn(
             host,
             fname,
-            path,
             "Failed to open stream: no suitable wrapper could be found",
         )?;
         return Ok(None);
@@ -139,7 +120,7 @@ pub fn locate_for_open(
             _ => path,
         };
         UNKNOWN_WRAPPER_WARNED.with(|w| w.set(false));
-        if !crate::main::fopen_wrappers::check_open(host, fname, local, path)? {
+        if !crate::main::fopen_wrappers::check_open(host, fname, local)? {
             return Ok(None);
         }
     }
@@ -156,10 +137,9 @@ pub fn locate_for_open(
             let mut m = b"Remote host file access not supported, ".to_vec();
             m.extend_from_slice(path);
             warn(host, fname, &m)?;
-            warn_arg(
+            warn(
                 host,
                 fname,
-                path,
                 "Failed to open stream: no suitable wrapper could be found",
             )?;
             None
@@ -170,6 +150,7 @@ pub fn locate_for_open(
 /// php_stream_open_wrapper's failure report for `path` from builtin `fname`:
 /// an unknown wrapper / bad php:// URL first, then "Failed to open stream:"
 /// with the errno the failing syscall recorded (see [`streams::note_errno`]).
+/// `path` only tells which wrapper failed; no warning names it.
 pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), Thrown> {
     // php_stream_display_wrapper_errors: nothing once an exception is thrown
     if host.has_pending_throw() {
@@ -186,15 +167,14 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
     let known = host.stream_wrapper_schemes();
     if UNKNOWN_WRAPPER_WARNED.with(|w| w.replace(false)) {
         // locate_url warned; the plain open's errno is the reason
-        return warn_arg(
+        return warn(
             host,
             fname,
-            path,
             &format!("Failed to open stream: {}", streams::last_strerror()),
         );
     }
     if let Some(msg) = streams::take_wrapper_error() {
-        return warn_arg(host, fname, path, &format!("Failed to open stream: {msg}"));
+        return warn(host, fname, &format!("Failed to open stream: {msg}"));
     }
     if scheme == b"php" {
         warn(host, fname, "Invalid php:// URL specified")?;
@@ -209,12 +189,7 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
         warn(host, fname, &m)?;
         reason = streams::strerror(libc::ENOENT);
     }
-    warn_arg(
-        host,
-        fname,
-        path,
-        &format!("Failed to open stream: {reason}"),
-    )
+    warn(host, fname, &format!("Failed to open stream: {reason}"))
 }
 
 /// `php_error_docref(NULL, E_NOTICE, msg)` from builtin `fname`.

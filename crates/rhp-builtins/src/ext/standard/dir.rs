@@ -25,14 +25,14 @@ fn do_opendir(
         };
         // _php_stream_opendir leaves orig_path unset (no "uri" in the meta data)
         let Some(s) = crate::main::streams::userspace::opendir(host, &w, &p, 0, Some(&ctx)) else {
-            user_dir_failed(host, fname, &path)?;
+            user_dir_failed(host, fname)?;
             return Ok(None);
         };
         let h = host.user_stream_insert(s, Some(ctx));
         return Ok(Some((path, h)));
     }
     if !dir_allowed(host, fname, &path)? {
-        dir_open_failed(host, fname, &path)?;
+        dir_open_failed(host, fname)?;
         return Ok(None);
     }
     if crate::ext::standard::ftp_fopen_wrapper::is_ftp(&path) {
@@ -48,7 +48,7 @@ fn do_opendir(
         return Ok(host.dir_open(&path, entries).map(|h| (path, h)));
     }
     let Some(entries) = host.stream_opendir(&path) else {
-        dir_open_failed(host, fname, &path)?;
+        dir_open_failed(host, fname)?;
         return Ok(None);
     };
     Ok(host.dir_open(&path, entries).map(|h| (path, h)))
@@ -70,33 +70,23 @@ fn dir_allowed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Th
 }
 
 /// A user wrapper's dir open failed: its queued error as the reason.
-fn user_dir_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), Thrown> {
+fn user_dir_failed(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
     if host.has_pending_throw() {
         crate::main::streams::take_wrapper_error();
         return Ok(());
     }
     let reason = crate::main::streams::take_wrapper_error()
         .unwrap_or_else(|| "operation failed".to_string());
-    crate::warn_arg(
-        host,
-        fname,
-        path,
-        &format!("Failed to open directory: {reason}"),
-    )
+    crate::warn(host, fname, &format!("Failed to open directory: {reason}"))
 }
 
-/// "fname(path): Failed to open directory: <strerror>".
-fn dir_open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), Thrown> {
+/// "fname(): Failed to open directory: <strerror>".
+fn dir_open_failed(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
     let reason = match crate::main::streams::last_errno() {
         Some(c) => crate::main::streams::strerror(c),
         None => "operation failed".into(),
     };
-    crate::warn_arg(
-        host,
-        fname,
-        path,
-        &format!("Failed to open directory: {reason}"),
-    )
+    crate::warn(host, fname, &format!("Failed to open directory: {reason}"))
 }
 
 fn fn_opendir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -264,7 +254,7 @@ fn fn_scandir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 Some(names)
             }
             None => {
-                user_dir_failed(host, "scandir", &path)?;
+                user_dir_failed(host, "scandir")?;
                 crate::warn(host, "scandir", "(errno 0): Success")?;
                 return Ok(Value::Bool(false));
             }
@@ -276,7 +266,7 @@ fn fn_scandir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     let Some(mut names) = names else {
         let errno = crate::main::streams::last_errno();
-        dir_open_failed(host, "scandir", &path)?;
+        dir_open_failed(host, "scandir")?;
         let (code, text) = match errno {
             Some(c) => (c, crate::main::streams::strerror(c)),
             None => (0, "operation failed".into()),

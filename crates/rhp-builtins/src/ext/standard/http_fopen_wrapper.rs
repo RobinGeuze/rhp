@@ -274,8 +274,8 @@ fn deliver_ctx(
     Ok(())
 }
 
-/// `php_strip_url_passwd`.
-pub(crate) fn strip_url_passwd(url: &[u8]) -> Vec<u8> {
+/// `php_strip_url_passwd`: a URL as the "Failed opening" messages show it.
+pub fn strip_url_passwd(url: &[u8]) -> Vec<u8> {
     let mut out = url.to_vec();
     let Some(p) = out.windows(3).position(|w| w == b"://") else {
         return out;
@@ -1340,12 +1340,7 @@ pub fn open(
                 .is_some_and(|v| conv::to_bool(&Value::str(v)));
             errors.join(if html { "<br />\n" } else { "\n" })
         };
-        crate::warn_arg(
-            host,
-            fname,
-            &strip_url_passwd(url),
-            &format!("Failed to open stream: {msg}"),
-        )?;
+        crate::warn(host, fname, &format!("Failed to open stream: {msg}"))?;
         return Ok(None);
     };
     if let Some(sock) = s.sock_mut() {
@@ -1382,10 +1377,9 @@ pub fn open_arg(
                 String::from_utf8_lossy(&scheme)
             ),
         )?;
-        crate::warn_arg(
+        crate::warn(
             host,
             fname,
-            &strip_url_passwd(url),
             "Failed to open stream: no suitable wrapper could be found",
         )?;
         return Ok(None);

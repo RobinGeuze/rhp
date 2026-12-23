@@ -139,10 +139,9 @@ fn fn_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             if crate::main::streams::split_scheme(&path).0 == b"file"
                 && crate::main::streams::parse_fopen_mode(&mode).is_none()
             {
-                crate::warn_arg(
+                crate::warn(
                     host,
                     "fopen",
-                    &path,
                     &[
                         b"Failed to open stream: `".as_slice(),
                         &mode,
@@ -797,7 +796,6 @@ fn fn_copy(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             host,
             "copy",
             crate::main::streams::file_path(&to),
-            &to,
         )? {
             return Ok(Value::Bool(false));
         }
@@ -897,12 +895,8 @@ fn copy_plain_files(host: &mut dyn Host, from: &[u8], to: &[u8]) -> Result<Optio
     };
     host.consume_resource_ids(1);
     crate::main::streams::clear_errno();
-    if !crate::main::fopen_wrappers::check_open(
-        host,
-        "copy",
-        crate::main::streams::file_path(to),
-        to,
-    )? {
+    if !crate::main::fopen_wrappers::check_open(host, "copy", crate::main::streams::file_path(to))?
+    {
         return Ok(Some(false));
     }
     let Some(mut dst) = LocalFile::open(to, b"wb") else {
@@ -2105,7 +2099,7 @@ fn fn_unlink(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // php_plain_files_unlink: unlink(2) (a directory fails with EPERM/EISDIR).
     if unsafe { libc::unlink(c.as_ptr()) } != 0 {
         let e = std::io::Error::last_os_error();
-        crate::warn_arg(host, "unlink", &path, &os_text(&e))?;
+        crate::warn(host, "unlink", &os_text(&e))?;
         return Ok(Value::Bool(false));
     }
     crate::zend::virtual_cwd::realpath_cache::clean();
@@ -2147,7 +2141,7 @@ fn fn_rmdir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     if let Err(e) = std::fs::remove_dir(crate::zend::virtual_cwd::os_path(strip_file_scheme(&path)))
     {
-        crate::warn_arg(host, "rmdir", &path, &os_text(&e))?;
+        crate::warn(host, "rmdir", &os_text(&e))?;
         return Ok(Value::Bool(false));
     }
     crate::zend::virtual_cwd::realpath_cache::clean();
@@ -2200,7 +2194,6 @@ fn rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (from_b, to_b) = (strip_file_scheme(&from_b), strip_file_scheme(&to_b));
     let from = crate::zend::virtual_cwd::os_path(from_b);
     let to = crate::zend::virtual_cwd::os_path(to_b);
-    let both = [from_b, b",", to_b].concat();
     match std::fs::rename(&from, &to) {
         Ok(()) => Ok(Value::Bool(true)),
         // php_plain_files_rename: across devices a file is copied (keeping
@@ -2209,25 +2202,25 @@ fn rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             let meta = match std::fs::symlink_metadata(&from) {
                 Ok(m) => m,
                 Err(e) => {
-                    crate::warn_arg(host, "rename", &both, &os_text(&e))?;
+                    crate::warn(host, "rename", &os_text(&e))?;
                     return Ok(Value::Bool(false));
                 }
             };
             if meta.is_dir() {
-                crate::warn_arg(host, "rename", &both, &os_text(&e))?;
+                crate::warn(host, "rename", &os_text(&e))?;
                 return Ok(Value::Bool(false));
             }
             let r = std::fs::copy(&from, &to).and_then(|_| std::fs::remove_file(&from));
             match r {
                 Ok(()) => Ok(Value::Bool(true)),
                 Err(e) => {
-                    crate::warn_arg(host, "rename", &both, &os_text(&e))?;
+                    crate::warn(host, "rename", &os_text(&e))?;
                     Ok(Value::Bool(false))
                 }
             }
         }
         Err(e) => {
-            crate::warn_arg(host, "rename", &both, &os_text(&e))?;
+            crate::warn(host, "rename", &os_text(&e))?;
             Ok(Value::Bool(false))
         }
     }
@@ -2259,13 +2252,7 @@ fn fn_popen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         [b'w'] | [b'w', b'b'] => true,
         [] => {
             // popen(3) with an empty mode: EINVAL
-            let arg = [&cmd[..], b","].concat();
-            crate::warn_arg(
-                host,
-                "popen",
-                &arg,
-                &crate::main::streams::strerror(libc::EINVAL),
-            )?;
+            crate::warn(host, "popen", &crate::main::streams::strerror(libc::EINVAL))?;
             return Ok(Value::Bool(false));
         }
         _ => {

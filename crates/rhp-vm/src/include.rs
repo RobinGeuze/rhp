@@ -62,10 +62,6 @@ impl From<Thrown> for IncludeError {
     }
 }
 
-thread_local! {
-    static UNOPENABLE: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
-}
-
 impl Vm {
     /// The diagnostics php's compiler raised for a file just loaded: once
     /// per compile, or on every load from opcache with
@@ -289,7 +285,6 @@ impl Vm {
         }
         let path_str = String::from_utf8_lossy(&raw_path).into_owned();
         builtins::main::streams::clear_errno();
-        Self::take_unopenable();
         // php looks a script up in opcache by the name it was asked for
         // before opening anything ([`Vm::opcache_lookup_name`]): a cached
         // script needs no open, and no realpath or stat while its revalidate
@@ -299,7 +294,6 @@ impl Vm {
         let mut reason_override = None;
         let mut quiet_open = false;
         let mut user_stream = None;
-        let mut user_shown = None;
         let user = if self.user_wrappers.is_empty() {
             None
         } else {
@@ -311,10 +305,9 @@ impl Vm {
                     user_stream = Some(stream);
                     Some((key, IncludeSource::Streamed(data)))
                 }
-                crate::user_streams::UserInclude::Failed(reason, name) => {
+                crate::user_streams::UserInclude::Failed(reason) => {
                     quiet_open = reason.is_none();
                     reason_override = reason;
-                    user_shown = Some(name);
                     None
                 }
                 crate::user_streams::UserInclude::AlreadyIncluded => return Ok(Value::Bool(true)),
@@ -380,17 +373,12 @@ impl Vm {
             })
         };
         // The plain-files opener's open_basedir check of the resolved path.
-        let mut shown = match user_shown.or_else(Self::take_unopenable) {
-            Some(n) => String::from_utf8_lossy(&n).into_owned(),
-            None => path_str.clone(),
-        };
         let found = match found {
             Some((real, IncludeSource::File(_)))
                 if builtins::main::fopen_wrappers::active()
                     && !builtins::main::fopen_wrappers::check_queued(&real, true) =>
             {
                 self.flush_stream_diags(kind.name());
-                shown = String::from_utf8_lossy(&real).into_owned();
                 None
             }
             // Not found: the plain opener still checks the name as given.
@@ -427,10 +415,14 @@ impl Vm {
                     })
                 };
                 if let Some(reason) = reason {
-                    let msg = format!("{fname}({shown}): Failed to open stream: {reason}");
+                    let msg = format!("{fname}(): Failed to open stream: {reason}");
                     let msg = self.docref_html(msg.as_bytes()).into_owned();
                     self.diag(builtins::E_WARNING, &msg)?;
                 }
+                let path_str = String::from_utf8_lossy(
+                    &builtins::http_fopen_wrapper::strip_url_passwd(&raw_path),
+                )
+                .into_owned();
                 if kind.is_require() {
                     return Err(Thrown::error(
                         "Error",
@@ -647,12 +639,6 @@ impl Vm {
     /// (`phar://`, …) the wrapper's contents; otherwise the real path of
     /// the first candidate ([`Vm::include_candidates`]) that opens as a
     /// file, resolved through the realpath cache.
-    /// [`Vm::resolve_include_file`]: the name a search resolved to that did
-    /// not open as a file, which the warning names.
-    pub(crate) fn take_unopenable() -> Option<Vec<u8>> {
-        UNOPENABLE.with(|u| u.borrow_mut().take())
-    }
-
     pub(crate) fn resolve_include_file(
         &self,
         top: usize,
@@ -687,17 +673,11 @@ impl Vm {
             };
             let real_path = std::ffi::OsStr::from_bytes(&real);
             // php_resolve_path stops at the first name that resolves; a
-            // directory then fails to open under its resolved name.
+            // directory then fails to open.
             let f = std::fs::File::open(real_path)
                 .ok()
                 .filter(|f| !f.metadata().is_ok_and(|m| m.is_dir()));
-            return match f {
-                Some(f) => Some((real, IncludeSource::File(f))),
-                None => {
-                    UNOPENABLE.with(|u| *u.borrow_mut() = Some(real));
-                    None
-                }
-            };
+            return f.map(|f| (real, IncludeSource::File(f)));
         }
         None
     }

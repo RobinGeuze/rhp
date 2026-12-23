@@ -6,8 +6,8 @@
 use rhp_values::{conv, Value};
 
 use super::http_fopen_wrapper::{
-    c_str, notify, progress_init, strip_url_passwd, NOTIFY_AUTH_REQUIRED, NOTIFY_AUTH_RESULT,
-    NOTIFY_CONNECT, NOTIFY_FAILURE, NOTIFY_FILE_SIZE_IS,
+    c_str, notify, progress_init, NOTIFY_AUTH_REQUIRED, NOTIFY_AUTH_RESULT, NOTIFY_CONNECT,
+    NOTIFY_FAILURE, NOTIFY_FILE_SIZE_IS,
 };
 use crate::ext::openssl::xp_ssl;
 use crate::main::streams::plain_wrapper::FdStream;
@@ -427,8 +427,8 @@ fn strtoul(s: &[u8]) -> (u64, usize) {
     (v, i + n)
 }
 
-/// php_stream_display_wrapper_errors: "fname(url): caption: errors".
-fn display_errors(op: &mut Op, url: &[u8], caption: &str) -> Result<(), Thrown> {
+/// php_stream_display_wrapper_errors: "fname(): caption: errors".
+fn display_errors(op: &mut Op, caption: &str) -> Result<(), Thrown> {
     let msg = if op.errors.is_empty() {
         "operation failed".to_string()
     } else {
@@ -438,12 +438,7 @@ fn display_errors(op: &mut Op, url: &[u8], caption: &str) -> Result<(), Thrown> 
             .is_some_and(|v| conv::to_bool(&Value::str(v)));
         op.errors.join(if html { "<br />\n" } else { "\n" })
     };
-    crate::warn_arg(
-        op.host,
-        op.fname,
-        &strip_url_passwd(url),
-        &format!("{caption}: {msg}"),
-    )
+    crate::warn(op.host, op.fname, &format!("{caption}: {msg}"))
 }
 
 /// `php_stream_url_wrap_ftp`: the data stream, its control connection
@@ -464,7 +459,7 @@ pub fn open(
     };
     let stream = wrap(&mut op, url, mode)?;
     let Some(s) = stream else {
-        display_errors(&mut op, url, "Failed to open stream")?;
+        display_errors(&mut op, "Failed to open stream")?;
         return Ok(None);
     };
     let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
@@ -652,7 +647,7 @@ pub fn opendir(
     };
     let r = opendir_ex(&mut op, url)?;
     if r.is_none() {
-        display_errors(&mut op, url, "Failed to open directory")?;
+        display_errors(&mut op, "Failed to open directory")?;
     }
     Ok(r)
 }

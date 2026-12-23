@@ -231,7 +231,7 @@ fn basedir_allowed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool
     if !crate::main::fopen_wrappers::active() || streams::split_scheme(rel).0 != b"file" {
         return Ok(true);
     }
-    crate::main::fopen_wrappers::check_open(host, fname, streams::file_path(rel), rel)
+    crate::main::fopen_wrappers::check_open(host, fname, streams::file_path(rel))
 }
 
 fn zlib_url(path: &[u8]) -> Vec<u8> {
@@ -274,17 +274,12 @@ pub(crate) fn open_failure_reason(path: &[u8], mode: &[u8]) -> String {
     }
 }
 
-/// php's "fn(path): Failed to open stream: reason" warning.
+/// php's "fn(): Failed to open stream: reason" warning for `path` opened
+/// with `mode`.
 pub(crate) fn warn_open_failed(host: &mut dyn Host, func: &str, path: &[u8], mode: &[u8]) {
     let reason = open_failure_reason(path, mode);
-    let msg = [
-        func.as_bytes(),
-        b"(",
-        path,
-        format!("): Failed to open stream: {reason}").as_bytes(),
-    ]
-    .concat();
-    host.raise_diagnostic(crate::E_WARNING, &msg);
+    let msg = format!("{func}(): Failed to open stream: {reason}");
+    host.raise_diagnostic(crate::E_WARNING, msg.as_bytes());
 }
 
 fn fn_gzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

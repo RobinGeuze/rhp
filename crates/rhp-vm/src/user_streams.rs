@@ -239,9 +239,8 @@ pub(crate) enum UserInclude {
         stream: Box<UserStream>,
     },
     /// The open failed: the reason for "Failed to open stream" (none:
-    /// no such warning) and the path it names (the include_path match
-    /// when the name resolved).
-    Failed(Option<String>, Vec<u8>),
+    /// no such warning).
+    Failed(Option<String>),
     /// An `_once` include of a file already included.
     AlreadyIncluded,
 }
@@ -304,10 +303,9 @@ impl Vm {
                     String::from_utf8_lossy(&raw[..n])
                 );
                 self.diag(builtins::E_WARNING, &msg)?;
-                return Ok(Some(UserInclude::Failed(
-                    Some("no suitable wrapper could be found".into()),
-                    raw.to_vec(),
-                )));
+                return Ok(Some(UserInclude::Failed(Some(
+                    "no suitable wrapper could be found".into(),
+                ))));
             }
         }
         let options = userspace::STREAM_OPEN_FOR_INCLUDE
@@ -335,9 +333,7 @@ impl Vm {
             self.include_docref = None;
             let reason = builtins::main::streams::take_wrapper_error()
                 .unwrap_or_else(|| "operation failed".to_string());
-            // zend_stream_open names the resolved path
-            let shown = resolved.unwrap_or_else(|| raw.to_vec());
-            return Ok(Some(UserInclude::Failed(Some(reason), shown)));
+            return Ok(Some(UserInclude::Failed(Some(reason))));
         };
         let mut s = opened.stream;
         s.orig_path = raw.to_vec();
@@ -405,7 +401,7 @@ impl Vm {
             if let Some(t) = self.pending_throw.take() {
                 return Err(t);
             }
-            return Ok(Some(UserInclude::Failed(None, raw.to_vec())));
+            return Ok(Some(UserInclude::Failed(None)));
         }
         Ok(Some(UserInclude::Opened {
             key,

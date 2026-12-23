@@ -150,20 +150,14 @@ pub fn check(host: &mut dyn Host, fname: &str, path: &[u8], warn: bool) -> Resul
 }
 
 /// The plain-files opener's check of `local` for builtin `fname`: on a
-/// refusal also php's "Failed to open stream" warning for `shown`.
-pub fn check_open(
-    host: &mut dyn Host,
-    fname: &str,
-    local: &[u8],
-    shown: &[u8],
-) -> Result<bool, Thrown> {
+/// refusal also php's "Failed to open stream" warning.
+pub fn check_open(host: &mut dyn Host, fname: &str, local: &[u8]) -> Result<bool, Thrown> {
     if check(host, fname, local, true)? {
         return Ok(true);
     }
-    crate::warn_arg(
+    crate::warn(
         host,
         fname,
-        shown,
         &format!("Failed to open stream: {}", streams::last_strerror()),
     )?;
     Ok(false)

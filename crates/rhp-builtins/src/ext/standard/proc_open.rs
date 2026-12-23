@@ -861,11 +861,11 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                         let fd = match open_for_mode(&path, &mode) {
                             Ok(fd) => fd,
                             Err(why) => {
-                                let msg = format!(
-                                    "proc_open({}): Failed to open stream: {why}",
-                                    String::from_utf8_lossy(&path)
-                                );
-                                host.emit_diagnostic(crate::E_WARNING, msg.as_bytes())?;
+                                crate::warn(
+                                    host,
+                                    "proc_open",
+                                    &format!("Failed to open stream: {why}"),
+                                )?;
                                 return Ok(Value::Bool(false));
                             }
                         };

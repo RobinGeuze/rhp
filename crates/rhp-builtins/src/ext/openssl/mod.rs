@@ -775,9 +775,7 @@ pub(super) fn check_path(
         throw(value_error(fname, arg_num - 1, &text));
         return Ok(None);
     }
-    // php_verror with the argument's name
-    let (pname, _) = param(fname, arg_num - 1);
-    crate::warn_arg(host, fname, pname.as_bytes(), &text)?;
+    crate::warn(host, fname, &text)?;
     Ok(None)
 }
 

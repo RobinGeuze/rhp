@@ -140,7 +140,7 @@ fn open_wrapper(
             if !crate::main::fopen_wrappers::check(h, &fname, &path, false)? {
                 return Ok(None);
             }
-        } else if !crate::main::fopen_wrappers::check_open(h, &fname, &path, &path)? {
+        } else if !crate::main::fopen_wrappers::check_open(h, &fname, &path)? {
             return Ok(None);
         }
     }

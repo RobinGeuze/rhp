@@ -192,8 +192,14 @@ impl Vm {
                     Value::Int(i) => ArrayKey::Int(i),
                     other => ArrayKey::from_bytes(&rhp_values::conv::to_string_bytes(&other)),
                 };
+                // is_ignorable_reference: one nothing else holds, unless
+                // it is the array itself.
+                let alone = |r: &Rc<std::cell::RefCell<Value>>| {
+                    Rc::strong_count(r) == 1
+                        && !matches!(&*r.borrow(), Value::Array(i) if i.data_ptr() == a.data_ptr())
+                };
                 Ok(match a.get(&key) {
-                    Some(Value::Ref(r)) => {
+                    Some(Value::Ref(r)) if !alone(r) => {
                         let p = Rc::as_ptr(r) as usize as u64;
                         s(format!("{:040x}", p.wrapping_mul(0x9E37_79B9_7F4A_7C15)).as_bytes())
                     }
@@ -356,10 +362,10 @@ impl Vm {
                 let user = self
                     .user_const_order
                     .iter()
-                    .any(|n| *rhp_builtins::zend::builtin_functions::const_key(n) == *key);
+                    .position(|n| *rhp_builtins::zend::builtin_functions::const_key(n) == *key);
                 let mut flags = PhpArray::new();
                 // php-cli registers its streams per request.
-                if !user && !matches!(&key[..], b"STDIN" | b"STDOUT" | b"STDERR") {
+                if user.is_none() && !matches!(&key[..], b"STDIN" | b"STDOUT" | b"STDERR") {
                     flags.push(s(b"persistent"));
                     if key == b"PHP_SAPI" {
                         flags.push(s(b"no_file_cache"));
@@ -377,6 +383,21 @@ impl Vm {
                 let mut out = PhpArray::new();
                 out.push(v);
                 out.push(Value::Array(flags));
+                // Its name as declared.
+                out.push(match user {
+                    Some(i) => s(&self.user_const_order[i]),
+                    None if ["true", "false", "null"]
+                        .iter()
+                        .any(|w| name.eq_ignore_ascii_case(w.as_bytes())) =>
+                    {
+                        s(&name.to_ascii_uppercase())
+                    }
+                    None => s(&name),
+                });
+                out.push(match user.and_then(|i| self.user_const_files[i].as_ref()) {
+                    Some(f) => s(f),
+                    None => Value::Bool(false),
+                });
                 Ok(Value::Array(out))
             }
             b"deprecated" => {
@@ -1578,6 +1599,9 @@ impl Vm {
             _ => {}
         }
         let mut hooks = PhpArray::new();
+        // getSettableType()'s own type: `never` without a way to write it,
+        // else the set hook's parameter type.
+        let mut settable: Option<Option<TypeHint>> = None;
         if let Some(pe) = self
             .decl_prop_key(cid, &pname)
             .and_then(|k| e.props.get(&k))
@@ -1598,6 +1622,22 @@ impl Vm {
                 if h.is_some() && !stand_in {
                     hooks.push(s(if kind == 0 { b"get" } else { b"set" }));
                 }
+            }
+            match pe.hooks.as_deref() {
+                Some([_, Some(set)]) if !stand_in => {
+                    settable = Some(set.proto.params.first().and_then(|p| p.type_hint.clone()));
+                }
+                Some([_, None]) if pe.virt && !stand_in => {
+                    settable = Some(Some(TypeHint {
+                        nullable: false,
+                        intersection: false,
+                        kinds: vec![TypeKind::Never],
+                        groups: Vec::new(),
+                        group_pos: Vec::new(),
+                        explicit_null: false,
+                    }));
+                }
+                _ => {}
             }
         }
         put(&mut a, "hooks", Value::Array(hooks));
@@ -1623,6 +1663,10 @@ impl Vm {
                 None => Value::Null,
             },
         );
+        if let Some(t) = settable {
+            let t = t.map_or(Value::Null, |t| self.type_desc(&t, ctx));
+            put(&mut a, "settable", t);
+        }
         // php: an untyped property always has a (null) default; a typed one
         // only when declared with an initializer; promoted ones never.
         let has_default = !promoted && (ty.is_none() || has_default_decl) && !is_static
@@ -3053,9 +3097,19 @@ impl Vm {
         if ty.intersection && ty.groups.is_empty() {
             let mut types = PhpArray::new();
             for k in &ty.kinds {
-                if let K::Named(n) = k {
-                    types.push(named_desc(n.as_bytes(), false, false));
-                }
+                let n = match k {
+                    K::Named(n) => n.clone(),
+                    K::SelfType => match ctx {
+                        Some(c) => self.classes[c as usize].name.clone(),
+                        None => PhpStr::from("self"),
+                    },
+                    K::Parent => match ctx.and_then(|c| self.classes[c as usize].parent) {
+                        Some(p) => self.classes[p as usize].name.clone(),
+                        None => PhpStr::from("parent"),
+                    },
+                    _ => continue,
+                };
+                types.push(named_desc(n.as_bytes(), false, false));
             }
             let mut d = PhpArray::new();
             put(&mut d, "kind", s(b"intersection"));

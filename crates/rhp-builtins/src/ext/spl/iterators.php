@@ -755,7 +755,7 @@ class RegexIterator extends FilterIterator {
             throw new ValueError('RegexIterator::__construct(): Argument #3 ($mode) must be RegexIterator::MATCH, RegexIterator::GET_MATCH, RegexIterator::ALL_MATCHES, RegexIterator::SPLIT, or RegexIterator::REPLACE');
         }
         if (@preg_match($pattern, '') === false) {
-            throw new InvalidArgumentException('Illegal regular expression');
+            throw new InvalidArgumentException('RegexIterator::__construct(): ' . preg_replace('/^preg_match\(\): /', '', error_get_last()['message'] ?? ''));
         }
         $this->__re = $pattern; $this->__mode = $mode; $this->__rflags = $flags;
         $this->__pflags = $pregFlags; $this->__usePflags = func_num_args() >= 5;
@@ -948,7 +948,7 @@ class RecursiveTreeIterator extends RecursiveIteratorIterator {
         return $s . $this->__prefix[5];
     }
     public function setPrefixPart(int $part, string $value): void {
-        if ($part < 0 || $part > 5) { throw new OutOfRangeException('RecursiveTreeIterator::setPrefixPart(): Argument #1 ($part) must be a RecursiveTreeIterator::PREFIX_* constant'); }
+        if ($part < 0 || $part > 5) { throw new ValueError('RecursiveTreeIterator::setPrefixPart(): Argument #1 ($part) must be a RecursiveTreeIterator::PREFIX_* constant'); }
         $this->__prefix[$part] = $value;
     }
     public function getEntry(): ?string {

@@ -1,0 +1,237 @@
+array_udiff0 array_udiff0 ArgumentCountError array_udiff() expects at least 2 arguments, 0 given
+array_udiff1 array_udiff1 ArgumentCountError array_udiff() expects at least 2 arguments, 1 given
+array_udiff2 array_udiff2 TypeError array_udiff(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_udiff3 array_udiff3 TypeError array_udiff(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_udiff4 array_udiff4 TypeError array_udiff(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_udiff5 array_udiff5 TypeError array_udiff(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_udiff6 array_udiff6 TypeError array_udiff(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_udiff7 array_udiff7 TypeError array_udiff(): Argument #1 ($array) must be of type array, string given
+array_udiff8 array_udiff8 TypeError array_udiff(): Argument #2 must be of type array, string given
+array_udiff9 array_udiff9 TypeError array_udiff(): Argument #1 ($array) must be of type array, string given
+array_udiff10 array_udiff10 TypeError array_udiff(): Argument #2 must be of type array, string given
+array_udiff11 array_udiff11 TypeError array_udiff(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_udiff12 array_udiff12 TypeError array_udiff(): Argument #3 must be of type array, string given
+array_udiff13 [1]
+array_udiff14 array_udiff14 ArgumentCountError array_udiff() expects at least 2 arguments, 1 given
+array_udiff15 array_udiff15 TypeError array_udiff(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_udiff16 array_udiff16 TypeError array_udiff(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_udiff17 array_udiff17 TypeError array_udiff(): Argument #1 ($array) must be of type array, string given
+array_udiff_assoc0 array_udiff_assoc0 ArgumentCountError array_udiff_assoc() expects at least 2 arguments, 0 given
+array_udiff_assoc1 array_udiff_assoc1 ArgumentCountError array_udiff_assoc() expects at least 2 arguments, 1 given
+array_udiff_assoc2 array_udiff_assoc2 TypeError array_udiff_assoc(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_assoc3 array_udiff_assoc3 TypeError array_udiff_assoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_assoc4 array_udiff_assoc4 TypeError array_udiff_assoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_assoc5 array_udiff_assoc5 TypeError array_udiff_assoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_assoc6 array_udiff_assoc6 TypeError array_udiff_assoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_assoc7 array_udiff_assoc7 TypeError array_udiff_assoc(): Argument #1 ($array) must be of type array, string given
+array_udiff_assoc8 array_udiff_assoc8 TypeError array_udiff_assoc(): Argument #2 must be of type array, string given
+array_udiff_assoc9 array_udiff_assoc9 TypeError array_udiff_assoc(): Argument #1 ($array) must be of type array, string given
+array_udiff_assoc10 array_udiff_assoc10 TypeError array_udiff_assoc(): Argument #2 must be of type array, string given
+array_udiff_assoc11 array_udiff_assoc11 TypeError array_udiff_assoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_assoc12 array_udiff_assoc12 TypeError array_udiff_assoc(): Argument #3 must be of type array, string given
+array_udiff_assoc13 [1]
+array_udiff_assoc14 array_udiff_assoc14 ArgumentCountError array_udiff_assoc() expects at least 2 arguments, 1 given
+array_udiff_assoc15 array_udiff_assoc15 TypeError array_udiff_assoc(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_assoc16 array_udiff_assoc16 TypeError array_udiff_assoc(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_udiff_assoc17 array_udiff_assoc17 TypeError array_udiff_assoc(): Argument #1 ($array) must be of type array, string given
+array_diff_ukey0 array_diff_ukey0 ArgumentCountError array_diff_ukey() expects at least 2 arguments, 0 given
+array_diff_ukey1 array_diff_ukey1 ArgumentCountError array_diff_ukey() expects at least 2 arguments, 1 given
+array_diff_ukey2 array_diff_ukey2 TypeError array_diff_ukey(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_diff_ukey3 array_diff_ukey3 TypeError array_diff_ukey(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_diff_ukey4 array_diff_ukey4 TypeError array_diff_ukey(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_diff_ukey5 array_diff_ukey5 TypeError array_diff_ukey(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_diff_ukey6 array_diff_ukey6 TypeError array_diff_ukey(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_diff_ukey7 array_diff_ukey7 TypeError array_diff_ukey(): Argument #1 ($array) must be of type array, string given
+array_diff_ukey8 array_diff_ukey8 TypeError array_diff_ukey(): Argument #2 must be of type array, string given
+array_diff_ukey9 array_diff_ukey9 TypeError array_diff_ukey(): Argument #1 ($array) must be of type array, string given
+array_diff_ukey10 array_diff_ukey10 TypeError array_diff_ukey(): Argument #2 must be of type array, string given
+array_diff_ukey11 array_diff_ukey11 TypeError array_diff_ukey(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_diff_ukey12 array_diff_ukey12 TypeError array_diff_ukey(): Argument #3 must be of type array, string given
+array_diff_ukey13 [1]
+array_diff_ukey14 array_diff_ukey14 ArgumentCountError array_diff_ukey() expects at least 2 arguments, 1 given
+array_diff_ukey15 array_diff_ukey15 TypeError array_diff_ukey(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_diff_ukey16 array_diff_ukey16 TypeError array_diff_ukey(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_diff_ukey17 array_diff_ukey17 TypeError array_diff_ukey(): Argument #1 ($array) must be of type array, string given
+array_diff_uassoc0 array_diff_uassoc0 ArgumentCountError array_diff_uassoc() expects at least 2 arguments, 0 given
+array_diff_uassoc1 array_diff_uassoc1 ArgumentCountError array_diff_uassoc() expects at least 2 arguments, 1 given
+array_diff_uassoc2 array_diff_uassoc2 TypeError array_diff_uassoc(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_diff_uassoc3 array_diff_uassoc3 TypeError array_diff_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_diff_uassoc4 array_diff_uassoc4 TypeError array_diff_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_diff_uassoc5 array_diff_uassoc5 TypeError array_diff_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_diff_uassoc6 array_diff_uassoc6 TypeError array_diff_uassoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_diff_uassoc7 array_diff_uassoc7 TypeError array_diff_uassoc(): Argument #1 ($array) must be of type array, string given
+array_diff_uassoc8 array_diff_uassoc8 TypeError array_diff_uassoc(): Argument #2 must be of type array, string given
+array_diff_uassoc9 array_diff_uassoc9 TypeError array_diff_uassoc(): Argument #1 ($array) must be of type array, string given
+array_diff_uassoc10 array_diff_uassoc10 TypeError array_diff_uassoc(): Argument #2 must be of type array, string given
+array_diff_uassoc11 array_diff_uassoc11 TypeError array_diff_uassoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_diff_uassoc12 array_diff_uassoc12 TypeError array_diff_uassoc(): Argument #3 must be of type array, string given
+array_diff_uassoc13 [1]
+array_diff_uassoc14 array_diff_uassoc14 ArgumentCountError array_diff_uassoc() expects at least 2 arguments, 1 given
+array_diff_uassoc15 array_diff_uassoc15 TypeError array_diff_uassoc(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_diff_uassoc16 array_diff_uassoc16 TypeError array_diff_uassoc(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_diff_uassoc17 array_diff_uassoc17 TypeError array_diff_uassoc(): Argument #1 ($array) must be of type array, string given
+array_udiff_uassoc0 array_udiff_uassoc0 ArgumentCountError array_udiff_uassoc() expects at least 3 arguments, 0 given
+array_udiff_uassoc1 array_udiff_uassoc1 ArgumentCountError array_udiff_uassoc() expects at least 3 arguments, 1 given
+array_udiff_uassoc2 array_udiff_uassoc2 ArgumentCountError array_udiff_uassoc() expects at least 3 arguments, 2 given
+array_udiff_uassoc3 array_udiff_uassoc3 TypeError array_udiff_uassoc(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_udiff_uassoc4 array_udiff_uassoc4 TypeError array_udiff_uassoc(): Argument #2 must be a valid callback, function "b" not found or invalid function name
+array_udiff_uassoc5 array_udiff_uassoc5 TypeError array_udiff_uassoc(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_udiff_uassoc6 array_udiff_uassoc6 TypeError array_udiff_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_uassoc7 array_udiff_uassoc7 TypeError array_udiff_uassoc(): Argument #2 must be a valid callback, function "b" not found or invalid function name
+array_udiff_uassoc8 array_udiff_uassoc8 TypeError array_udiff_uassoc(): Argument #2 must be a valid callback, function "b" not found or invalid function name
+array_udiff_uassoc9 array_udiff_uassoc9 TypeError array_udiff_uassoc(): Argument #1 ($array) must be of type array, string given
+array_udiff_uassoc10 array_udiff_uassoc10 TypeError array_udiff_uassoc(): Argument #2 must be of type array, string given
+array_udiff_uassoc11 array_udiff_uassoc11 TypeError array_udiff_uassoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_uassoc12 array_udiff_uassoc12 TypeError array_udiff_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_udiff_uassoc13 array_udiff_uassoc13 ArgumentCountError array_udiff_uassoc() expects at least 3 arguments, 2 given
+array_udiff_uassoc14 array_udiff_uassoc14 ArgumentCountError array_udiff_uassoc() expects at least 3 arguments, 1 given
+array_udiff_uassoc15 array_udiff_uassoc15 ArgumentCountError array_udiff_uassoc() expects at least 3 arguments, 2 given
+array_udiff_uassoc16 array_udiff_uassoc16 ArgumentCountError array_udiff_uassoc() expects at least 3 arguments, 2 given
+array_udiff_uassoc17 array_udiff_uassoc17 TypeError array_udiff_uassoc(): Argument #1 ($array) must be of type array, string given
+array_uintersect0 array_uintersect0 ArgumentCountError array_uintersect() expects at least 2 arguments, 0 given
+array_uintersect1 array_uintersect1 ArgumentCountError array_uintersect() expects at least 2 arguments, 1 given
+array_uintersect2 array_uintersect2 TypeError array_uintersect(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect3 array_uintersect3 TypeError array_uintersect(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect4 array_uintersect4 TypeError array_uintersect(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect5 array_uintersect5 TypeError array_uintersect(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect6 array_uintersect6 TypeError array_uintersect(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect7 array_uintersect7 TypeError array_uintersect(): Argument #1 ($array) must be of type array, string given
+array_uintersect8 array_uintersect8 TypeError array_uintersect(): Argument #2 must be of type array, string given
+array_uintersect9 array_uintersect9 TypeError array_uintersect(): Argument #1 ($array) must be of type array, string given
+array_uintersect10 array_uintersect10 TypeError array_uintersect(): Argument #2 must be of type array, string given
+array_uintersect11 array_uintersect11 TypeError array_uintersect(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect12 array_uintersect12 TypeError array_uintersect(): Argument #3 must be of type array, string given
+array_uintersect13 [1]
+array_uintersect14 array_uintersect14 ArgumentCountError array_uintersect() expects at least 2 arguments, 1 given
+array_uintersect15 array_uintersect15 TypeError array_uintersect(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect16 array_uintersect16 TypeError array_uintersect(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_uintersect17 array_uintersect17 TypeError array_uintersect(): Argument #1 ($array) must be of type array, string given
+array_uintersect_assoc0 array_uintersect_assoc0 ArgumentCountError array_uintersect_assoc() expects at least 2 arguments, 0 given
+array_uintersect_assoc1 array_uintersect_assoc1 ArgumentCountError array_uintersect_assoc() expects at least 2 arguments, 1 given
+array_uintersect_assoc2 array_uintersect_assoc2 TypeError array_uintersect_assoc(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_assoc3 array_uintersect_assoc3 TypeError array_uintersect_assoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_assoc4 array_uintersect_assoc4 TypeError array_uintersect_assoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_assoc5 array_uintersect_assoc5 TypeError array_uintersect_assoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_assoc6 array_uintersect_assoc6 TypeError array_uintersect_assoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_assoc7 array_uintersect_assoc7 TypeError array_uintersect_assoc(): Argument #1 ($array) must be of type array, string given
+array_uintersect_assoc8 array_uintersect_assoc8 TypeError array_uintersect_assoc(): Argument #2 must be of type array, string given
+array_uintersect_assoc9 array_uintersect_assoc9 TypeError array_uintersect_assoc(): Argument #1 ($array) must be of type array, string given
+array_uintersect_assoc10 array_uintersect_assoc10 TypeError array_uintersect_assoc(): Argument #2 must be of type array, string given
+array_uintersect_assoc11 array_uintersect_assoc11 TypeError array_uintersect_assoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_assoc12 array_uintersect_assoc12 TypeError array_uintersect_assoc(): Argument #3 must be of type array, string given
+array_uintersect_assoc13 [1]
+array_uintersect_assoc14 array_uintersect_assoc14 ArgumentCountError array_uintersect_assoc() expects at least 2 arguments, 1 given
+array_uintersect_assoc15 array_uintersect_assoc15 TypeError array_uintersect_assoc(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_assoc16 array_uintersect_assoc16 TypeError array_uintersect_assoc(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_uintersect_assoc17 array_uintersect_assoc17 TypeError array_uintersect_assoc(): Argument #1 ($array) must be of type array, string given
+array_intersect_ukey0 array_intersect_ukey0 ArgumentCountError array_intersect_ukey() expects at least 2 arguments, 0 given
+array_intersect_ukey1 array_intersect_ukey1 ArgumentCountError array_intersect_ukey() expects at least 2 arguments, 1 given
+array_intersect_ukey2 array_intersect_ukey2 TypeError array_intersect_ukey(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_ukey3 array_intersect_ukey3 TypeError array_intersect_ukey(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_ukey4 array_intersect_ukey4 TypeError array_intersect_ukey(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_ukey5 array_intersect_ukey5 TypeError array_intersect_ukey(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_ukey6 array_intersect_ukey6 TypeError array_intersect_ukey(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_ukey7 array_intersect_ukey7 TypeError array_intersect_ukey(): Argument #1 ($array) must be of type array, string given
+array_intersect_ukey8 array_intersect_ukey8 TypeError array_intersect_ukey(): Argument #2 must be of type array, string given
+array_intersect_ukey9 array_intersect_ukey9 TypeError array_intersect_ukey(): Argument #1 ($array) must be of type array, string given
+array_intersect_ukey10 array_intersect_ukey10 TypeError array_intersect_ukey(): Argument #2 must be of type array, string given
+array_intersect_ukey11 array_intersect_ukey11 TypeError array_intersect_ukey(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_ukey12 array_intersect_ukey12 TypeError array_intersect_ukey(): Argument #3 must be of type array, string given
+array_intersect_ukey13 [1]
+array_intersect_ukey14 array_intersect_ukey14 ArgumentCountError array_intersect_ukey() expects at least 2 arguments, 1 given
+array_intersect_ukey15 array_intersect_ukey15 TypeError array_intersect_ukey(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_ukey16 array_intersect_ukey16 TypeError array_intersect_ukey(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_intersect_ukey17 array_intersect_ukey17 TypeError array_intersect_ukey(): Argument #1 ($array) must be of type array, string given
+array_intersect_uassoc0 array_intersect_uassoc0 ArgumentCountError array_intersect_uassoc() expects at least 2 arguments, 0 given
+array_intersect_uassoc1 array_intersect_uassoc1 ArgumentCountError array_intersect_uassoc() expects at least 2 arguments, 1 given
+array_intersect_uassoc2 array_intersect_uassoc2 TypeError array_intersect_uassoc(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_uassoc3 array_intersect_uassoc3 TypeError array_intersect_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_uassoc4 array_intersect_uassoc4 TypeError array_intersect_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_uassoc5 array_intersect_uassoc5 TypeError array_intersect_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_uassoc6 array_intersect_uassoc6 TypeError array_intersect_uassoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_uassoc7 array_intersect_uassoc7 TypeError array_intersect_uassoc(): Argument #1 ($array) must be of type array, string given
+array_intersect_uassoc8 array_intersect_uassoc8 TypeError array_intersect_uassoc(): Argument #2 must be of type array, string given
+array_intersect_uassoc9 array_intersect_uassoc9 TypeError array_intersect_uassoc(): Argument #1 ($array) must be of type array, string given
+array_intersect_uassoc10 array_intersect_uassoc10 TypeError array_intersect_uassoc(): Argument #2 must be of type array, string given
+array_intersect_uassoc11 array_intersect_uassoc11 TypeError array_intersect_uassoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_uassoc12 array_intersect_uassoc12 TypeError array_intersect_uassoc(): Argument #3 must be of type array, string given
+array_intersect_uassoc13 [1]
+array_intersect_uassoc14 array_intersect_uassoc14 ArgumentCountError array_intersect_uassoc() expects at least 2 arguments, 1 given
+array_intersect_uassoc15 array_intersect_uassoc15 TypeError array_intersect_uassoc(): Argument #2 must be a valid callback, function "zz" not found or invalid function name
+array_intersect_uassoc16 array_intersect_uassoc16 TypeError array_intersect_uassoc(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_intersect_uassoc17 array_intersect_uassoc17 TypeError array_intersect_uassoc(): Argument #1 ($array) must be of type array, string given
+array_uintersect_uassoc0 array_uintersect_uassoc0 ArgumentCountError array_uintersect_uassoc() expects at least 3 arguments, 0 given
+array_uintersect_uassoc1 array_uintersect_uassoc1 ArgumentCountError array_uintersect_uassoc() expects at least 3 arguments, 1 given
+array_uintersect_uassoc2 array_uintersect_uassoc2 ArgumentCountError array_uintersect_uassoc() expects at least 3 arguments, 2 given
+array_uintersect_uassoc3 array_uintersect_uassoc3 TypeError array_uintersect_uassoc(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_uintersect_uassoc4 array_uintersect_uassoc4 TypeError array_uintersect_uassoc(): Argument #2 must be a valid callback, function "b" not found or invalid function name
+array_uintersect_uassoc5 array_uintersect_uassoc5 TypeError array_uintersect_uassoc(): Argument #2 must be a valid callback, array callback must have exactly two members
+array_uintersect_uassoc6 array_uintersect_uassoc6 TypeError array_uintersect_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_uassoc7 array_uintersect_uassoc7 TypeError array_uintersect_uassoc(): Argument #2 must be a valid callback, function "b" not found or invalid function name
+array_uintersect_uassoc8 array_uintersect_uassoc8 TypeError array_uintersect_uassoc(): Argument #2 must be a valid callback, function "b" not found or invalid function name
+array_uintersect_uassoc9 array_uintersect_uassoc9 TypeError array_uintersect_uassoc(): Argument #1 ($array) must be of type array, string given
+array_uintersect_uassoc10 array_uintersect_uassoc10 TypeError array_uintersect_uassoc(): Argument #2 must be of type array, string given
+array_uintersect_uassoc11 array_uintersect_uassoc11 TypeError array_uintersect_uassoc(): Argument #4 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_uassoc12 array_uintersect_uassoc12 TypeError array_uintersect_uassoc(): Argument #3 must be a valid callback, function "zz" not found or invalid function name
+array_uintersect_uassoc13 array_uintersect_uassoc13 ArgumentCountError array_uintersect_uassoc() expects at least 3 arguments, 2 given
+array_uintersect_uassoc14 array_uintersect_uassoc14 ArgumentCountError array_uintersect_uassoc() expects at least 3 arguments, 1 given
+array_uintersect_uassoc15 array_uintersect_uassoc15 ArgumentCountError array_uintersect_uassoc() expects at least 3 arguments, 2 given
+array_uintersect_uassoc16 array_uintersect_uassoc16 ArgumentCountError array_uintersect_uassoc() expects at least 3 arguments, 2 given
+array_uintersect_uassoc17 array_uintersect_uassoc17 TypeError array_uintersect_uassoc(): Argument #1 ($array) must be of type array, string given
+array_walk(): Argument #1 ($array) must be of type array, int given
+array_walk(): Argument #1 ($array) must be of type array, string given
+array_walk(): Argument #1 ($array) must be of type array, null given
+array_walk(): Argument #2 ($callback) must be a valid callback, function "zz" not found or invalid function name
+array_walk(): Argument #2 ($callback) must be a valid callback, function "zz" not found or invalid function name
+array_walk_recursive(): Argument #1 ($array) must be of type array, int given
+array_walk_recursive(): Argument #1 ($array) must be of type array, string given
+array_walk_recursive(): Argument #1 ($array) must be of type array, null given
+array_walk_recursive(): Argument #2 ($callback) must be a valid callback, function "zz" not found or invalid function name
+array_walk_recursive(): Argument #2 ($callback) must be a valid callback, function "zz" not found or invalid function name
+array_map(): Argument #1 ($callback) must be a valid callback or null, no array or string given
+array_map(): Argument #1 ($callback) must be a valid callback or null, function "zz" not found or invalid function name
+array_map(): Argument #1 ($callback) must be a valid callback or null, function "zz" not found or invalid function name
+array_filter(): Argument #1 ($array) must be of type array, int given
+array_filter(): Argument #1 ($array) must be of type array, string given
+array_filter(): Argument #1 ($array) must be of type array, string given
+array_reduce(): Argument #1 ($array) must be of type array, int given
+array_reduce(): Argument #1 ($array) must be of type array, string given
+array_reduce(): Argument #1 ($array) must be of type array, string given
+usort(): Argument #1 ($array) must be of type array, int given
+usort(): Argument #1 ($array) must be of type array, string given
+usort() expects exactly 2 arguments, 3 given
+uasort(): Argument #1 ($array) must be of type array, int given
+uasort(): Argument #1 ($array) must be of type array, string given
+uasort() expects exactly 2 arguments, 3 given
+uksort(): Argument #1 ($array) must be of type array, int given
+uksort(): Argument #1 ($array) must be of type array, string given
+uksort() expects exactly 2 arguments, 3 given
+array_find(): Argument #1 ($array) must be of type array, int given
+array_find(): Argument #1 ($array) must be of type array, string given
+array_find() expects exactly 2 arguments, 3 given
+preg_replace_callback_array(): Argument #1 ($pattern) must be of type array, int given
+preg_replace_callback_array(): Argument #1 ($pattern) must be of type array, string given
+preg_replace_callback_array(): Argument #1 ($pattern) must be of type array, string given
+iterator_apply(): Argument #1 ($iterator) must be of type Traversable, int given
+iterator_apply(): Argument #1 ($iterator) must be of type Traversable, string given
+iterator_apply(): Argument #1 ($iterator) must be of type Traversable, string given
+call_user_func_array(): Argument #1 ($callback) must be a valid callback, no array or string given
+call_user_func_array(): Argument #1 ($callback) must be a valid callback, function "zz" not found or invalid function name
+call_user_func_array() expects exactly 2 arguments, 3 given
+object(Closure)#1 (2) {
+  ["function"]=>
+  string(10) "array_walk"
+  ["parameter"]=>
+  array(3) {
+    ["&$array"]=>
+    string(10) "<required>"
+    ["$callback"]=>
+    string(10) "<required>"
+    ["$arg"]=>
+    string(10) "<optional>"
+  }
+}
+array_walk(): Argument #1 ($array) could not be passed by reference
+array_walk(): Argument #1 ($array) must be of type array, int given
+iterator_to_array(): Argument #1 ($iterator) must be of type Traversable|array, int given
+usort(): Argument #1 ($array) must be of type array, int given

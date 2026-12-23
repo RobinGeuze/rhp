@@ -402,6 +402,8 @@ pub enum Zpp {
     ArrayOrStr,
     /// `array|int`: `Z_PARAM_ARRAY_HT_OR_LONG`.
     ArrayOrLong,
+    /// `array|object` by reference: `Z_PARAM_ARRAY_OR_OBJECT_EX2`.
+    ArrayOrObject,
     /// A class name (zpp's `C`, zend_parse_arg_class): converted to a
     /// string in either mode, then a class that must exist and derive from
     /// [`class_param_base`] when it names one.
@@ -438,8 +440,8 @@ impl Zpp {
             (StrOrLong, true) => "string|int|null",
             (NumberOrStr, false) => "string|int|float",
             (NumberOrStr, true) => "string|int|float|null",
-            (Array, false) => "array",
-            (Array, true) => "?array",
+            (Array | ArrayOrObject, false) => "array",
+            (Array | ArrayOrObject, true) => "?array",
             (ArrayOrStr, false) => "array|string",
             (ArrayOrStr, true) => "array|string|null",
             (ArrayOrLong, false) => "array|int",
@@ -488,6 +490,17 @@ const ZPP_OWN: &[(&str, &str)] = &[
     ("session_set_save_handler", "create_sid"),
     ("session_set_save_handler", "validate_sid"),
     ("session_set_save_handler", "update_timestamp"),
+    // zpp "+f" / "+ff": the callbacks come before the arrays' types.
+    ("array_diff_uassoc", "array"),
+    ("array_diff_ukey", "array"),
+    ("array_intersect_uassoc", "array"),
+    ("array_intersect_ukey", "array"),
+    ("array_udiff", "array"),
+    ("array_udiff_assoc", "array"),
+    ("array_udiff_uassoc", "array"),
+    ("array_uintersect", "array"),
+    ("array_uintersect_assoc", "array"),
+    ("array_uintersect_uassoc", "array"),
 ];
 
 /// Parameters whose zpp differs from what their stub type maps to:
@@ -551,6 +564,19 @@ fn scalar_param(f: &Func, pos: usize, p: &'static Param) -> Option<ScalarParam> 
             has_str: false,
             has_arr: false,
             by_ref: false,
+        });
+    }
+    if p.ty == "object|array" && p.by_ref() {
+        return Some(ScalarParam {
+            pos,
+            name: p.name,
+            ty: p.ty,
+            kind: Zpp::ArrayOrObject,
+            variadic: p.variadic(),
+            nullable: false,
+            has_str: false,
+            has_arr: true,
+            by_ref: true,
         });
     }
     let parts = || p.ty.trim_start_matches('?').split('|');

@@ -714,6 +714,7 @@ fn fn_json_decode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     let mut p = Parser {
         s: &json,
         i: 0,
+        below: 0,
         token: 0,
         max_depth,
         assoc,
@@ -761,6 +762,7 @@ fn fn_json_validate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     let mut p = Parser {
         s: &json,
         i: 0,
+        below: 0,
         token: 0,
         max_depth: depth,
         assoc: true,
@@ -788,7 +790,14 @@ fn json_exception(host: &mut dyn Host, details: ErrorDetails) -> Thrown {
     }
 }
 
+/// Bison's YYMAXDEPTH, which php's generated parser keeps: the entries its
+/// stack may have, the initial state included.
+const YYMAXDEPTH: usize = 10_000;
+
 struct Parser<'a, 'h> {
+    /// How many grammar symbols php's LALR parser has on its stack below
+    /// the value being read (see [`Parser::push`]).
+    below: usize,
     s: &'a [u8],
     i: usize,
     /// The scanner's `token`: where the last token read starts, which is
@@ -817,6 +826,24 @@ impl Parser<'_, '_> {
             .map_err(|code| ErrorDetails::at(code, self.s, self.token))
     }
 
+    /// The generated parser has `n` symbols on its stack above
+    /// [`Parser::below`]: a full stack (yyexhaustedlab) is a syntax error
+    /// at the token read last.
+    fn push(&self, n: usize) -> Result<(), i64> {
+        if self.below + n + 1 >= YYMAXDEPTH {
+            return Err(JSON_ERROR_SYNTAX);
+        }
+        Ok(())
+    }
+
+    /// A value read with `n` more symbols below it.
+    fn nested_value(&mut self, n: usize, depth: i64) -> Result<Value, i64> {
+        self.below += n;
+        let v = self.parse_value(depth);
+        self.below -= n;
+        v
+    }
+
     /// To the start of the next token.
     fn skip_ws(&mut self) {
         while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
@@ -833,16 +860,18 @@ impl Parser<'_, '_> {
     /// of this value (the top-level value is depth 1).
     fn parse_value(&mut self, depth: i64) -> Result<Value, i64> {
         self.skip_ws();
-        match self.peek() {
-            Some(b'{') => self.parse_object(depth),
-            Some(b'[') => self.parse_array(depth),
-            Some(b'"') => Ok(Value::str(self.parse_string()?)),
-            Some(b't') => self.parse_literal(b"true", Value::Bool(true)),
-            Some(b'f') => self.parse_literal(b"false", Value::Bool(false)),
-            Some(b'n') => self.parse_literal(b"null", Value::Null),
-            Some(c) if c == b'-' || c.is_ascii_digit() => self.parse_number(),
-            _ => Err(self.unexpected()),
-        }
+        let v = match self.peek() {
+            Some(b'{') => return self.parse_object(depth),
+            Some(b'[') => return self.parse_array(depth),
+            Some(b'"') => Value::str(self.parse_string()?),
+            Some(b't') => self.parse_literal(b"true", Value::Bool(true))?,
+            Some(b'f') => self.parse_literal(b"false", Value::Bool(false))?,
+            Some(b'n') => self.parse_literal(b"null", Value::Null)?,
+            Some(c) if c == b'-' || c.is_ascii_digit() => self.parse_number()?,
+            _ => return Err(self.unexpected()),
+        };
+        self.push(1)?;
+        Ok(v)
     }
 
     /// PHP_JSON_DEPTH_INC: a container opened at `depth` needs room for
@@ -896,15 +925,20 @@ impl Parser<'_, '_> {
 
     fn parse_object(&mut self, depth: i64) -> Result<Value, i64> {
         self.i += 1; // consume '{'
+        self.push(1)?;
         self.depth_inc(depth)?;
+        self.push(2)?;
         let mut pairs: Vec<(Vec<u8>, Value)> = Vec::new();
         // key -> index in `pairs`, for the duplicate check (php's hash
         // update); built once the object outgrows a linear scan
         let mut index: std::collections::HashMap<Vec<u8>, usize> = std::collections::HashMap::new();
         let mut obj: Option<Value> = None;
         self.skip_ws();
+        // The members read so far and their comma.
+        let mut before = 0;
         if self.peek() == Some(b']') {
             // object_end: `]` closes the wrong container
+            self.push(4)?;
             return Err(JSON_ERROR_STATE_MISMATCH);
         }
         if self.peek() != Some(b'}') {
@@ -914,12 +948,14 @@ impl Parser<'_, '_> {
                     return Err(self.unexpected());
                 }
                 let key = self.parse_string()?;
+                self.push(3 + before)?;
                 self.skip_ws();
                 if self.peek() != Some(b':') {
                     return Err(self.unexpected());
                 }
                 self.i += 1;
-                let val = self.parse_value(depth + 1)?;
+                self.push(4 + before)?;
+                let val = self.nested_value(4 + before, depth + 1)?;
                 // php_json_parser's `member` rule creates the object once
                 // its first value is parsed (the object handle's order).
                 if obj.is_none() && !self.assoc {
@@ -953,17 +989,26 @@ impl Parser<'_, '_> {
                 }
                 self.skip_ws();
                 match self.peek() {
-                    Some(b',') => self.i += 1,
+                    Some(b',') => {
+                        self.i += 1;
+                        self.push(4)?;
+                        before = 2;
+                    }
                     Some(b'}') => {
                         self.i += 1;
+                        self.push(4)?;
                         break;
                     }
-                    Some(b']') => return Err(JSON_ERROR_STATE_MISMATCH),
+                    Some(b']') => {
+                        self.push(4)?;
+                        return Err(JSON_ERROR_STATE_MISMATCH);
+                    }
                     _ => return Err(self.unexpected()),
                 }
             }
         } else {
             self.i += 1;
+            self.push(4)?;
         }
         if self.assoc {
             let mut arr = PhpArray::new();
@@ -990,29 +1035,45 @@ impl Parser<'_, '_> {
 
     fn parse_array(&mut self, depth: i64) -> Result<Value, i64> {
         self.i += 1; // consume '['
+        self.push(1)?;
         self.depth_inc(depth)?;
+        self.push(2)?;
         let mut arr = PhpArray::new();
         self.skip_ws();
         match self.peek() {
             Some(b']') => {
                 self.i += 1;
+                self.push(4)?;
                 return Ok(Value::Array(arr));
             }
             // array_end: `}` closes the wrong container
-            Some(b'}') => return Err(JSON_ERROR_STATE_MISMATCH),
+            Some(b'}') => {
+                self.push(4)?;
+                return Err(JSON_ERROR_STATE_MISMATCH);
+            }
             _ => {}
         }
+        // The elements read so far and their comma.
+        let mut before = 0;
         loop {
-            let val = self.parse_value(depth + 1)?;
+            let val = self.nested_value(2 + before, depth + 1)?;
             arr.push(val);
             self.skip_ws();
             match self.peek() {
-                Some(b',') => self.i += 1,
+                Some(b',') => {
+                    self.i += 1;
+                    self.push(4)?;
+                    before = 2;
+                }
                 Some(b']') => {
                     self.i += 1;
+                    self.push(4)?;
                     break;
                 }
-                Some(b'}') => return Err(JSON_ERROR_STATE_MISMATCH),
+                Some(b'}') => {
+                    self.push(4)?;
+                    return Err(JSON_ERROR_STATE_MISMATCH);
+                }
                 _ => return Err(self.unexpected()),
             }
         }

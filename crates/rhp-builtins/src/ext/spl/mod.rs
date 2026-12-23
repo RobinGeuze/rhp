@@ -23,10 +23,11 @@ static SPL_ARRAY_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 /// spl_array_object_new_ex's clone: an ArrayObject gets its own copy of the
 /// storage (zend_array_dup), even when it shared another one's
-/// (`__spl_array_bind`); an ArrayIterator over another one keeps using it.
+/// (`__spl_array_bind`); an ArrayIterator's clone uses the original's
+/// (SPL_ARRAY_USE_OTHER), at a position of its own.
 fn spl_array_clone(
-    _: &mut dyn Host,
-    _src: &ObjectHandle,
+    host: &mut dyn Host,
+    src: &ObjectHandle,
     dst: &ObjectHandle,
 ) -> Result<(), Thrown> {
     let mut b = dst.borrow_mut();
@@ -42,8 +43,28 @@ fn spl_array_clone(
             continue;
         }
         let wraps = matches!(b.props().get(&w).map(deref), Some(Value::Object(_)));
-        if c == "ArrayIterator" && wraps {
-            break;
+        if c == "ArrayIterator" {
+            let slot = |n: &str| PhpStr::from(format!("\0ArrayIterator\0{n}").as_str());
+            let keys = match b.props().get(&s).map(deref) {
+                Some(Value::Array(a)) => a.iter().map(|(k, _)| k.to_value()).collect(),
+                _ => Vec::new(),
+            };
+            let props = b.props_mut();
+            props.insert(
+                slot("__k"),
+                Value::Array(
+                    keys.into_iter()
+                        .enumerate()
+                        .map(|(i, k)| (ArrayKey::Int(i as i64), k))
+                        .collect(),
+                ),
+            );
+            props.insert(slot("__p"), Value::Int(0));
+            props.insert(slot("__o"), Value::Null);
+            props.insert(w, Value::Object(src.clone()));
+            drop(b);
+            let pair = [Value::Object(dst.clone()), Value::Object(src.clone())];
+            return fn_spl_array_bind(host, &pair).map(drop);
         }
         if matches!(b.props().get(&s), Some(Value::Ref(_))) {
             let v = deref(b.props().get(&s).expect("checked"));
@@ -325,6 +346,17 @@ fn fn_spl_object_id(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
             zval_value_name(host, &v)
         ))),
     }
+}
+
+/// `__spl_not_array($fn, $array)`: zpp's error for an `A` parameter, the
+/// first, that got neither an array nor an object.
+fn fn_spl_not_array(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let func = conv::to_string_bytes(&deref(&args[0]));
+    Err(Thrown::type_error(format!(
+        "{}(): Argument #1 ($array) must be of type array, {} given",
+        String::from_utf8_lossy(&func),
+        crate::zval_value_name(host, &deref(&args[1]))
+    )))
 }
 
 /// `__spl_deprecated($message)`: an E_DEPRECATED raised on behalf of an SPL
@@ -661,6 +693,7 @@ pub fn register(m: &mut crate::Registry) {
         m,
         &[
             ("__spl_deprecated", fn_spl_deprecated, 1, Some(1)),
+            ("__spl_not_array", fn_spl_not_array, 2, Some(2)),
             ("__spl_user_props", fn_spl_user_props, 1, Some(1)),
             (
                 "__spl_array_debug_info",

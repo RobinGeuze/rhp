@@ -129,8 +129,13 @@ fn parse_context_params(
     {
         host.set_stream_context_notifier(ctx, None);
         if let Some(err) = host.callable_error(&cb) {
+            let arg = if fname == "stream_context_create" {
+                "options"
+            } else {
+                "context"
+            };
             return Err(Thrown::type_error(format!(
-                "{fname}(): Argument #1 ($context) must be an array with valid callbacks as values, {err}"
+                "{fname}(): Argument #1 (${arg}) must be an array with valid callbacks as values, {err}"
             )));
         }
         host.set_stream_context_notifier(ctx, Some(cb));

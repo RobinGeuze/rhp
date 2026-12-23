@@ -687,7 +687,7 @@ pub(super) fn document_parser(
         sys::rhp_xml_sanitize_parse_ctxt_options(ctxt);
         sys::xmlCtxtUseOptions(ctxt, options as c_int);
     }
-    let shown = recover.then(|| ShowWarnings::new());
+    let shown = recover.then(ShowWarnings::new);
     let parsed = cx.with_libxml(|| unsafe { sys::xmlParseDocument(ctxt) });
     if let Some(s) = shown {
         s.restore();

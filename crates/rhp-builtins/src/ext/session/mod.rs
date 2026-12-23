@@ -495,6 +495,7 @@ fn decode_with(host: &mut dyn Host, s: Serializer, val: &[u8]) -> Result<bool, T
     let mut names: Vec<Vec<u8>> = Vec::new();
     let mut p = 0usize;
     let mut ok = true;
+    let mut normalize = true;
     // php_set_session_var as each value is parsed (what it replaces goes
     // now); the final values once all are parsed.
     let parse = |host: &mut dyn Host,
@@ -518,6 +519,7 @@ fn decode_with(host: &mut dyn Host, s: Serializer, val: &[u8]) -> Result<bool, T
                     let namelen = (val[p] & 0x7f) as usize;
                     if p + namelen >= val.len() {
                         ok = false;
+                        normalize = false;
                         break;
                     }
                     let name = val[p + 1..p + 1 + namelen].to_vec();
@@ -575,6 +577,11 @@ fn decode_with(host: &mut dyn Host, s: Serializer, val: &[u8]) -> Result<bool, T
     }
     for (name, v) in names.iter().zip(values) {
         set_session_var(name, v);
+    }
+    if normalize {
+        // php_session_normalize_vars walks them with PS_ENCODE_LOOP, which
+        // warns about each numeric key.
+        encode_loop(host, |_, _, _| Ok(true))?;
     }
     u.end(host, false)?;
     Ok(ok)

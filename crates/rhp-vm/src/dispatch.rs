@@ -879,12 +879,7 @@ impl Vm {
                         }
                         let v = match self.reg_r_fast(top, src) {
                             Ok(v) => v,
-                            // php assigns null all the same.
-                            Err(e) => {
-                                return Err(self.go_on(e, |vm| {
-                                    vm.assign_maybe_typed(top, cv, src, Value::Null)
-                                }))
-                            }
+                            Err(e) => return Err(self.assign_after_throw(top, cv, src, e)),
                         };
                         if self.typed_refs.is_empty()
                             || !matches!(self.stack[top].regs[cv as usize], Value::Ref(_))
@@ -966,10 +961,8 @@ impl Vm {
                             if let (Some(x), Some(y)) = (int_of(x), int_of(y)) {
                                 set!(dst, cmp_result(kind, x.cmp(&y)));
                             }
-                            if let Some(r) = cmp_plain(kind, x, y) {
-                                if !free || !(holds_handle(x) || holds_handle(y)) {
-                                    set!(dst, r);
-                                }
+                            if let Some(r) = cmp_plain(kind, free, x, y) {
+                                set!(dst, r);
                             }
                         }
                         let (x, y) = (self.reg_r(top, a)?, self.reg_r(top, b)?);
@@ -1456,7 +1449,7 @@ impl Vm {
                             self.diag(builtins::E_WARNING, &msg)?;
                         } else {
                             self.const_insert(key.into_owned(), v);
-                            self.user_const_order.push(cname.to_vec());
+                            self.note_user_const(cname);
                         }
                         if let Some(t) = self.pending_throw.take() {
                             return Err(t);
@@ -1481,7 +1474,7 @@ impl Vm {
                                 },
                             );
                             self.const_insert(key.into_owned(), v);
-                            self.user_const_order.push(cname.to_vec());
+                            self.note_user_const(cname);
                         }
                         if let Some(t) = self.pending_throw.take() {
                             return Err(t);
@@ -3706,6 +3699,14 @@ impl Vm {
         })
     }
 
+    /// `$cv = $src` where the error handler threw `e` on the undefined
+    /// source: php assigns null all the same.
+    #[cold]
+    #[inline(never)]
+    fn assign_after_throw(&mut self, top: usize, cv: Reg, src: Reg, e: Thrown) -> Thrown {
+        self.go_on(e, |vm| vm.assign_maybe_typed(top, cv, src, Value::Null))
+    }
+
     /// Finish an instruction whose diagnostic made the error handler throw
     /// `e`, as php does with `EG(exception)` set: `f` does the rest, its
     /// diagnostics reach no handler, no PHP code runs, and an error of its
@@ -5093,15 +5094,19 @@ fn cmp_result(kind: CmpKind, ord: std::cmp::Ordering) -> Value {
 }
 
 /// The comparisons beside two ints that need no conversion and raise
-/// nothing: floats, and `===` of anything but arrays. `None`: ask eval_cmp.
+/// nothing: floats, and `===` of anything but arrays (and, with `free`, of
+/// what a temporary releases). `None`: ask eval_cmp.
 #[inline(never)]
-fn cmp_plain(kind: CmpKind, x: &Value, y: &Value) -> Option<Value> {
+fn cmp_plain(kind: CmpKind, free: bool, x: &Value, y: &Value) -> Option<Value> {
     use Value::*;
     if !matches!(kind, CmpKind::Identical | CmpKind::NotIdentical) {
         return match (x, y) {
             (Float(x), Float(y)) => x.partial_cmp(y).map(|o| cmp_result(kind, o)),
             _ => None,
         };
+    }
+    if free && (holds_handle(x) || holds_handle(y)) {
+        return None;
     }
     let same = match (x, y) {
         (Ref(_) | Undef, _) | (_, Ref(_) | Undef) => return None,

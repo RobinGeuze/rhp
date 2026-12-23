@@ -456,7 +456,7 @@ impl Host for Vm {
             return false;
         }
         self.constants.insert(key.into_owned(), value);
-        self.user_const_order.push(name.to_vec());
+        self.note_user_const(name);
         true
     }
 
@@ -1530,6 +1530,10 @@ impl Host for Vm {
 
     fn call_is_dynamic(&self) -> bool {
         self.builtin_dynamic
+    }
+
+    fn call_is_frameless(&self) -> bool {
+        self.builtin_frameless
     }
 
     fn called_back_by_builtin(&self) -> bool {

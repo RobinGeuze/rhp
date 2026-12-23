@@ -135,6 +135,8 @@ pub struct Vm {
     constants: host::Constants,
     /// User-defined constant names in definition order (`get_defined_constants`).
     user_const_order: Vec<Vec<u8>>,
+    /// The file that declared each (zend_constant's `filename`).
+    user_const_files: Vec<Option<Vec<u8>>>,
     /// Attributed global constants' attributes, by constant name.
     const_attrs: HashMap<Vec<u8>, attributes::ConstAttrs>,
     /// The `#[\Deprecated]` global constants whose deprecation is being
@@ -265,6 +267,8 @@ pub struct Vm {
     /// The running builtin was called dynamically (a callback, `$f()`):
     /// the scope functions refuse that (zend_forbid_dynamic_call).
     builtin_dynamic: bool,
+    /// The running builtin's call is a ZEND_FRAMELESS_ICALL.
+    builtin_frameless: bool,
     /// A callable check's deprecation threw (see `Vm::check_callable_ex`).
     callable_dep_thrown: bool,
     /// The callable argument the running builtin's zpp resolved, by its

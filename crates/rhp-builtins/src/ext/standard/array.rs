@@ -816,7 +816,7 @@ fn extremum(host: &mut dyn Host, args: &[Value], want_max: bool) -> Result<Value
         }
         return Ok(res);
     }
-    if args.len() == 2 {
+    if args.len() == 2 && host.call_is_frameless() {
         // ZEND_FRAMELESS_FUNCTION(min|max, 2)
         let (lhs, rhs) = (&args[0], &args[1]);
         let pick = |keep_lhs: bool| if keep_lhs { lhs.clone() } else { rhs.clone() };
@@ -3113,6 +3113,15 @@ fn ptr_arg(
                 &format!("Calling {fname}() on an object is deprecated"),
             )?;
             Ok(Some(h))
+        }
+        // (its property table is empty)
+        Value::Closure(_) => {
+            crate::deprecated(
+                host,
+                fname,
+                &format!("Calling {fname}() on an object is deprecated"),
+            )?;
+            Ok(None)
         }
         other => Err(Thrown::type_error(format!(
             "{fname}(): Argument #1 ($array) must be of type array, {} given",

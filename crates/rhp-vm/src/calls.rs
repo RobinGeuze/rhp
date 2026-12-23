@@ -2874,7 +2874,7 @@ impl Vm {
         if frameless || !(user || engine_called()) {
             let r = match zpp_error {
                 Some(e) => Err(e),
-                None => self.run_builtin_fn(builtin, &args, dynamic),
+                None => self.run_builtin_fn(builtin, &args, dynamic, icall),
             };
             self.zpp_fcc = None;
             // ZEND_ARRAY_KEY_EXISTS: zend_illegal_array_offset_access.
@@ -2913,7 +2913,7 @@ impl Vm {
         });
         let r = match zpp_error {
             Some(e) => Err(e),
-            None => self.run_builtin_fn(builtin, &args, dynamic),
+            None => self.run_builtin_fn(builtin, &args, dynamic, icall),
         };
         self.zpp_fcc = None;
         // What a stream operation queued without reaching a host.
@@ -3049,10 +3049,13 @@ impl Vm {
         builtin: &'static builtins::Builtin,
         args: &[Value],
         dynamic: bool,
+        icall: bool,
     ) -> Result<Value, Thrown> {
-        let saved = std::mem::replace(&mut self.builtin_dynamic, dynamic);
+        let dynamic = std::mem::replace(&mut self.builtin_dynamic, dynamic);
+        let frameless = std::mem::replace(&mut self.builtin_frameless, icall);
         let r = (builtin.func)(self, args);
-        self.builtin_dynamic = saved;
+        self.builtin_dynamic = dynamic;
+        self.builtin_frameless = frameless;
         r
     }
 

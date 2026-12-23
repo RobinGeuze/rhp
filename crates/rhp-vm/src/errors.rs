@@ -345,6 +345,16 @@ impl Vm {
         frame_line(&self.stack[top])
     }
 
+    /// Record a constant user code defined, with the file that did.
+    pub(crate) fn note_user_const(&mut self, name: &[u8]) {
+        let user = (0..self.stack.len())
+            .rev()
+            .find(|&i| !self.is_internal_frame(i));
+        self.user_const_order.push(name.to_vec());
+        self.user_const_files
+            .push(user.map(|i| self.current_file(i)));
+    }
+
     /// The source file name of frame `top` (for exception getFile()).
     pub(crate) fn current_file(&self, top: usize) -> Vec<u8> {
         self.stack[top].proto.debug.file.as_bytes().to_vec()
@@ -981,7 +991,12 @@ impl Vm {
             // zend_throw_exception_internal with no frame running: a handler
             // the failed one installed gets the new throwable.
             Err(t) if self.exception_handlers.len() > before => self.handle_uncaught(t),
-            Err(t) => Some(t),
+            Err(t) => {
+                // The fatal error for it bails out before the handler is
+                // put back: none is set from here on.
+                self.exception_handlers.push(Value::Null);
+                Some(t)
+            }
         }
     }
 

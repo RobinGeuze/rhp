@@ -1084,6 +1084,11 @@ pub trait Host {
     fn call_is_dynamic(&self) -> bool {
         false
     }
+    /// The running builtin's call is compiled as a ZEND_FRAMELESS_ICALL,
+    /// which runs its ZEND_FRAMELESS_FUNCTION.
+    fn call_is_frameless(&self) -> bool {
+        false
+    }
     /// The running builtin is a callback another builtin (or the engine,
     /// with no frame running) invoked: php's previous frame is not user
     /// code.

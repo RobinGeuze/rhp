@@ -155,6 +155,9 @@ impl Vm {
                     // referenced value must already be an array.
                     match deref(&args[i]) {
                         Value::Array(_) => Got::Keep,
+                        Value::Object(_) | Value::Closure(_) if sp.kind == Zpp::ArrayOrObject => {
+                            Got::Keep
+                        }
                         _ if user => Got::Fail,
                         _ => Got::Keep,
                     }
@@ -264,9 +267,8 @@ impl Vm {
                 Long | Number | StrOrLong | NumberOrStr | ArrayOrLong => Got::Set(Value::Int(0)),
                 Double => Got::Set(Value::Float(0.0)),
                 Bool => Got::Set(Value::Bool(false)),
-                Str | ArrayOrStr | Array | Class | Resource | Stream | Callable | Other => {
-                    Got::Keep
-                }
+                Str | ArrayOrStr | Array | ArrayOrObject | Class | Resource | Stream | Callable
+                | Other => Got::Keep,
             });
         }
         let ok = match (sp.kind, v) {
@@ -338,7 +340,7 @@ impl Vm {
                 Value::Bool(b) => Got::Set(Value::Int(*b as i64)),
                 _ => self.zpp_str_object(v)?,
             },
-            Array | Class | Resource | Stream | Callable | Other => Got::Fail,
+            Array | ArrayOrObject | Class | Resource | Stream | Callable | Other => Got::Fail,
         })
     }
 

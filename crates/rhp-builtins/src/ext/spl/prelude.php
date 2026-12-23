@@ -10,7 +10,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
     private $__o = null;
     // The ArrayObject / ArrayIterator whose storage this one shares.
     private $__w = null;
-    public function __construct($array = [], int $flags = 0) { if (!func_num_args()) { return; } if ($this->__n) { self::__sorting(); } $this->__o = is_object($array) && !($array instanceof ArrayObject || $array instanceof ArrayIterator) ? $array : null; if (is_object($array)) { __spl_deprecated('ArrayIterator::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__k = array_keys($this->__s); }
+    public function __construct($array = [], int $flags = 0) { if (!func_num_args()) { return; } if (!is_array($array) && !is_object($array)) { __spl_not_array('ArrayIterator::__construct', $array); } if ($this->__n) { self::__sorting(); } $this->__o = is_object($array) && !($array instanceof ArrayObject || $array instanceof ArrayIterator) ? $array : null; if (is_object($array)) { __spl_deprecated('ArrayIterator::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__k = array_keys($this->__s); }
     // The storage of an ArrayObject / ArrayIterator over $array: another
     // one's storage (shared, shown as that object), else the array or the
     // object's properties.
@@ -128,9 +128,9 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
         else { $me->__s = is_object($array) ? get_object_vars($array) : $array; }
     }
     private static function __backing($a, $self) { return is_object($a) && ($a === $self || !($a instanceof ArrayObject || $a instanceof ArrayIterator)) ? $a : null; }
-    public function __construct($array = [], int $flags = 0, $iteratorClass = 'ArrayIterator') { if (!func_num_args()) { return; } if ($iteratorClass !== 'ArrayIterator') { $iteratorClass = __spl_class_arg('ArrayObject::__construct', 3, 'iteratorClass', 'ArrayIterator', false, $iteratorClass); } if ($this->__n) { if (func_num_args() > 2) { $this->__i = $iteratorClass; } self::__sorting(); } $this->__o = self::__backing($array, $this); if (is_object($array)) { __spl_deprecated('ArrayObject::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__i = $iteratorClass; }
+    public function __construct($array = [], int $flags = 0, $iteratorClass = 'ArrayIterator') { if (!func_num_args()) { return; } if (!is_array($array) && !is_object($array)) { __spl_not_array('ArrayObject::__construct', $array); } if ($iteratorClass !== 'ArrayIterator') { $iteratorClass = __spl_class_arg('ArrayObject::__construct', 3, 'iteratorClass', 'ArrayIterator', false, $iteratorClass); } if ($this->__n) { if (func_num_args() > 2) { $this->__i = $iteratorClass; } self::__sorting(); } $this->__o = self::__backing($array, $this); if (is_object($array)) { __spl_deprecated('ArrayObject::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__i = $iteratorClass; }
     public function getIterator(): Iterator { $c = $this->__i; return new $c($this->__s); }
-    public function exchangeArray($array): array { if ($this->__n) { self::__sorting(); } if (is_object($array)) { __spl_deprecated('ArrayObject::exchangeArray(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } $old = $this->__s; $this->__o = self::__backing($array, $this); self::__store($this, $array); return $old; }
+    public function exchangeArray($array): array { if (!is_array($array) && !is_object($array)) { __spl_not_array('ArrayObject::exchangeArray', $array); } if ($this->__n) { self::__sorting(); } if (is_object($array)) { __spl_deprecated('ArrayObject::exchangeArray(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } $old = $this->__s; $this->__o = self::__backing($array, $this); self::__store($this, $array); return $old; }
     public function getIteratorClass(): string { return $this->__i; }
     public function setIteratorClass($iteratorClass): void { $this->__i = __spl_class_arg('ArrayObject::setIteratorClass', 1, 'iteratorClass', 'ArrayIterator', false, $iteratorClass); }
     public function count(): int { return count($this->__s); }
@@ -415,7 +415,7 @@ function spl_autoload(string $class, ?string $file_extensions = null): void {
     }
 }
 
-function iterator_to_array($iterator, $preserve_keys = true) {
+function iterator_to_array(Traversable|array $iterator, bool $preserve_keys = true) {
     if (is_array($iterator)) { return $preserve_keys ? $iterator : array_values($iterator); }
     // foreach takes an aggregate's iterator as spl_iterator_apply does
     // (an internal class's get_iterator, else getIterator()).
@@ -426,7 +426,8 @@ function iterator_to_array($iterator, $preserve_keys = true) {
     return $arr;
 }
 
-function iterator_count($iterator) {
+function iterator_count(Traversable|array $iterator) {
+    if (is_array($iterator)) { return count($iterator); }
     $count = 0;
     foreach ($iterator as $_) { unset($_); $count++; }
     return $count;

@@ -527,10 +527,10 @@ pub fn escape_html(host: &mut dyn crate::Host, s: &[u8]) -> Vec<u8> {
 /// `get_default_content_type`: `default_mimetype` plus `; charset=` for
 /// `text/*` types.
 pub fn default_content_type(host: &dyn Host) -> Vec<u8> {
-    let mut mime = host.ini_get(b"default_mimetype").unwrap_or_default();
-    if mime.is_empty() {
-        mime = b"text/html".to_vec();
-    }
+    // SAPI_DEFAULT_MIMETYPE stands in for null, not for "".
+    let mut mime = host
+        .ini_get(b"default_mimetype")
+        .unwrap_or_else(|| b"text/html".to_vec());
     let charset = host.ini_get(b"default_charset").unwrap_or_default();
     if !charset.is_empty() && mime.len() >= 5 && mime[..5].eq_ignore_ascii_case(b"text/") {
         mime.extend_from_slice(b"; charset=");

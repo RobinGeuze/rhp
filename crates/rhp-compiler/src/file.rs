@@ -268,6 +268,19 @@ impl<'s> FileCtx<'s> {
         r
     }
 
+    /// Run `f` with the diagnostics it raises reported at the line of
+    /// `offset`: php compiles a function's types at the parameter's or the
+    /// declaration's line.
+    pub(crate) fn diags_at<T>(&self, offset: u32, f: impl FnOnce() -> T) -> T {
+        let n = self.compile_diags.borrow().len();
+        let r = f();
+        let line = self.line_of(offset);
+        for d in self.compile_diags.borrow_mut().iter_mut().skip(n) {
+            d.2 = line;
+        }
+        r
+    }
+
     /// [`FileCtx::fatal`] reported at `line`, ordered as if found at source
     /// `order` (php raises some errors at a declaration's first line only
     /// after compiling its body).

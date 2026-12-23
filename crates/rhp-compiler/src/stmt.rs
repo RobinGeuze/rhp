@@ -316,6 +316,7 @@ impl ProtoBuilder<'_> {
             Statement::Unset(u) => self.compile_unset(u)?,
             Statement::Return(r) => {
                 let line = self.cur_line;
+                self.return_deprecations(r.value);
                 if self.finally_rets.is_empty() {
                     match r.value {
                         // By-ref function: `return $lval` yields a reference.
@@ -485,6 +486,53 @@ impl ProtoBuilder<'_> {
             });
         } else {
             self.emit(Instr::RetNull);
+        }
+    }
+
+    /// What php calls the method being compiled when it is a constructor or
+    /// a destructor.
+    pub(crate) fn ctor_or_dtor(&self) -> Option<&'static str> {
+        if self.scope_kind != crate::builder::ScopeKind::Method || self.hook.is_some() {
+            return None;
+        }
+        let name = self.name.as_bytes();
+        if name.eq_ignore_ascii_case(b"__construct") {
+            Some("constructor")
+        } else if name.eq_ignore_ascii_case(b"__destruct") {
+            Some("destructor")
+        } else {
+            None
+        }
+    }
+
+    /// zend_compile_return's deprecations, raised once the value is
+    /// compiled: at the line of the expression php compiled last.
+    fn return_deprecations(&self, value: Option<&Expression>) {
+        if self.cx.is_prelude {
+            return;
+        }
+        let what = value.and_then(|_| self.ctor_or_dtor());
+        let in_finally = self.finally_bodies() > 0;
+        if what.is_none() && !in_finally {
+            return;
+        }
+        let line = value.map_or(self.cur_line, |e| {
+            self.cx.line_of(last_compiled(self.cx, e))
+        });
+        let mut diags = self.cx.compile_diags.borrow_mut();
+        if let Some(what) = what {
+            diags.push((
+                rhp_values::E_DEPRECATED,
+                format!("Returning a value from a {what} is deprecated"),
+                line,
+            ));
+        }
+        if in_finally {
+            diags.push((
+                rhp_values::E_DEPRECATED,
+                "Returning from a finally block is deprecated".into(),
+                line,
+            ));
         }
     }
 
@@ -693,5 +741,57 @@ impl ProtoBuilder<'_> {
             self.discard_calls.push(at as rhp_bytecode::Pc);
         }
         Ok(r)
+    }
+}
+
+/// Offset of the expression zend_compile_expr enters last while it compiles
+/// `e`: CG(zend_lineno) afterwards.
+fn last_compiled(cx: &crate::file::FileCtx, e: &Expression) -> u32 {
+    use crate::parse::cst::{Access, Argument, ArrayElement, Call};
+    use mago_span::HasSpan;
+    let at = e.span().start.offset;
+    let args = |list: &crate::parse::cst::ArgumentList, name: u32| {
+        list.arguments.iter().last().map_or(name, |a| match a {
+            Argument::Positional(p) => last_compiled(cx, p.value),
+            Argument::Named(n) => last_compiled(cx, n.value),
+        })
+    };
+    match e {
+        Expression::Parenthesized(p) => last_compiled(cx, p.expression),
+        Expression::Closure(c) => c.span().end.offset - 1,
+        Expression::ArrowFunction(f) => last_compiled(cx, f.expression),
+        _ if fold_const(cx, e).is_ok() => at,
+        Expression::Array(_) | Expression::LegacyArray(_) => {
+            let last = match e {
+                Expression::Array(a) => a.elements.iter().last(),
+                Expression::LegacyArray(a) => a.elements.iter().last(),
+                _ => None,
+            };
+            match last {
+                Some(ArrayElement::KeyValue(kv)) => last_compiled(cx, kv.value),
+                Some(ArrayElement::Value(v)) => last_compiled(cx, v.value),
+                Some(ArrayElement::Variadic(v)) => last_compiled(cx, v.value),
+                _ => at,
+            }
+        }
+        Expression::Binary(b) => last_compiled(cx, b.rhs),
+        Expression::UnaryPrefix(u) => last_compiled(cx, u.operand),
+        Expression::Conditional(c) => last_compiled(cx, c.r#else),
+        Expression::Assignment(a) if !matches!(a.lhs, Expression::Variable(_)) => {
+            last_compiled(cx, a.rhs)
+        }
+        Expression::ArrayAccess(a) => last_compiled(cx, a.index),
+        Expression::Access(Access::Property(p)) => p.property.span().start.offset,
+        Expression::Access(Access::NullSafeProperty(p)) => p.property.span().start.offset,
+        Expression::Call(Call::Function(c)) => args(&c.argument_list, at),
+        Expression::Call(Call::Method(c)) => args(&c.argument_list, c.method.span().start.offset),
+        Expression::Call(Call::NullSafeMethod(c)) => {
+            args(&c.argument_list, c.method.span().start.offset)
+        }
+        Expression::Call(Call::StaticMethod(c)) => {
+            args(&c.argument_list, c.method.span().start.offset)
+        }
+        Expression::Instantiation(i) => i.argument_list.as_ref().map_or(at, |l| args(l, at)),
+        _ => at,
     }
 }

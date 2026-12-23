@@ -2313,10 +2313,9 @@ fn arg_may_write(a: &Argument) -> bool {
 /// callback they invoke is called from the caller's own line.
 pub(crate) fn compiled_inline(lcname: &[u8], argc: usize) -> bool {
     match lcname {
-        b"strlen" | b"is_null" | b"is_bool" | b"is_long" | b"is_int" | b"is_integer"
-        | b"is_float" | b"is_double" | b"is_string" | b"is_array" | b"is_object"
-        | b"is_resource" | b"is_scalar" | b"boolval" | b"intval" | b"floatval" | b"doubleval"
-        | b"strval" | b"gettype" | b"count" | b"sizeof" => argc == 1,
+        b"strlen" | b"is_null" | b"is_bool" | b"is_int" | b"is_float" | b"is_string"
+        | b"is_array" | b"is_object" | b"is_resource" | b"is_scalar" | b"boolval" | b"intval"
+        | b"floatval" | b"strval" | b"gettype" | b"count" | b"sizeof" => argc == 1,
         b"get_class" => argc <= 1,
         b"get_called_class" | b"func_num_args" | b"func_get_args" => argc == 0,
         b"array_key_exists" | b"call_user_func_array" => argc == 2,

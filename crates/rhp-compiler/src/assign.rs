@@ -137,10 +137,9 @@ impl ProtoBuilder<'_> {
         let in_function = self.scope_kind != crate::builder::ScopeKind::Main;
         let lit = |e: &Expression| matches!(e, Expression::Literal(_));
         match name.to_ascii_lowercase().as_slice() {
-            b"strlen" | b"is_null" | b"is_bool" | b"is_long" | b"is_int" | b"is_integer"
-            | b"is_float" | b"is_double" | b"is_string" | b"is_array" | b"is_object"
-            | b"is_resource" | b"is_scalar" | b"boolval" | b"intval" | b"floatval"
-            | b"doubleval" | b"strval" | b"count" | b"sizeof" | b"gettype" => n == 1,
+            b"strlen" | b"is_null" | b"is_bool" | b"is_int" | b"is_float" | b"is_string"
+            | b"is_array" | b"is_object" | b"is_resource" | b"is_scalar" | b"boolval"
+            | b"intval" | b"floatval" | b"strval" | b"count" | b"sizeof" | b"gettype" => n == 1,
             b"defined" => {
                 n == 1
                     && match args[0] {

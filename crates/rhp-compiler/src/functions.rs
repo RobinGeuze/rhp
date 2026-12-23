@@ -60,10 +60,11 @@ pub(crate) fn compile_method(
         String::from_utf8_lossy(m.name.value)
     );
     // php compiles the return type before the parameters.
-    let mut return_type = m
-        .return_type_hint
-        .as_ref()
-        .and_then(|r| compile_type(cx, &r.hint, false).map(|t| t.hint));
+    let mut return_type = m.return_type_hint.as_ref().and_then(|r| {
+        cx.diags_at(m.function.span.start.offset, || {
+            compile_type(cx, &r.hint, false).map(|t| t.hint)
+        })
+    });
     if m.return_type_hint.is_none() && m.name.value.eq_ignore_ascii_case(b"__tostring") {
         // zend_compile_params' fallback return type: `__toString(): string`.
         return_type = Some(rhp_bytecode::TypeHint {
@@ -84,6 +85,18 @@ pub(crate) fn compile_method(
     let _attr_scope = cx.attr_scope(format!("{display}()").into_bytes());
     let (params, nonconst_defaults, types) =
         c.lower_params(&m.parameter_list, &display, false, Some(class_name))?;
+    if c.is_generator {
+        // Raised after the parameters: at the last one's line.
+        if let Some(what) = c.ctor_or_dtor() {
+            use mago_span::HasSpan;
+            let last = m.parameter_list.parameters.iter().last();
+            cx.diag(
+                rhp_values::E_DEPRECATED,
+                last.map_or(m.function.span.start.offset, |p| p.span().start.offset),
+                format!("Making a {what} a Generator is deprecated"),
+            );
+        }
+    }
     c.check_generator_type(cx.line_of(m.function.span.start.offset))?;
     for ((p, info), ty) in m.parameter_list.parameters.iter().zip(&params).zip(&types) {
         if p.modifiers.is_empty() && p.hooks.is_none() {
@@ -249,14 +262,29 @@ pub(crate) fn compile_function(
     func: &crate::parse::cst::Function,
 ) -> Result<FunctionProto, Thrown> {
     crate::checks::check_function_params(cx, &func.parameter_list);
+    // zend_begin_func_decl
+    if [&b"readonly"[..], b"let", b"is"]
+        .iter()
+        .any(|n| func.name.value.eq_ignore_ascii_case(n))
+    {
+        cx.diag(
+            rhp_values::E_DEPRECATED,
+            func.function.span.start.offset,
+            format!(
+                "Calling a function \"{}\" is deprecated since 8.6",
+                String::from_utf8_lossy(func.name.value)
+            ),
+        );
+    }
     let fname = join_ns(&cx.cur_ns(), func.name.value);
     let mut c = ProtoBuilder::new(cx, PhpStr::from_bytes(fname));
     c.returns_ref = func.ampersand.is_some();
 
-    let return_type = func
-        .return_type_hint
-        .as_ref()
-        .and_then(|r| compile_type(cx, &r.hint, false).map(|t| t.hint));
+    let return_type = func.return_type_hint.as_ref().and_then(|r| {
+        cx.diags_at(func.function.span.start.offset, || {
+            compile_type(cx, &r.hint, false).map(|t| t.hint)
+        })
+    });
     c.ret_type = return_type.clone();
     c.is_generator = block_has_yield(&func.body.statements);
     let display = String::from_utf8_lossy(c.name.as_bytes()).into_owned();
@@ -526,7 +554,11 @@ impl ProtoBuilder<'_> {
                 c.static_vars.push(name.clone());
             }
         }
-        let return_type = ret_hint.and_then(|h| compile_type(self.cx, h, true).map(|t| t.hint));
+        let return_type = ret_hint.and_then(|h| {
+            self.cx.diags_at(closure_offset, || {
+                compile_type(self.cx, h, true).map(|t| t.hint)
+            })
+        });
         c.ret_type = return_type.clone();
         c.is_generator = match body {
             ClosureBody::Block(b) => block_has_yield(&b.statements),
@@ -702,7 +734,9 @@ impl ProtoBuilder<'_> {
             let mut forced_nullable = false;
             if let Some(h) = &p.hint {
                 let force_null = matches!(folded, Some(Ok(Value::Null))) && !promoted;
-                if let Some((t, forced)) = compile_type_ex(cx, h, closure, force_null) {
+                if let Some((t, forced)) =
+                    cx.diags_at(at, || compile_type_ex(cx, h, closure, force_null))
+                {
                     let pname = String::from_utf8_lossy(var);
                     forced_nullable = forced;
                     if forced {

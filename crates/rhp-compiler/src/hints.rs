@@ -807,6 +807,9 @@ fn check_type_name(cx: &FileCtx, id: &Identifier) -> bool {
         cx.fatal(at, msg);
         return true;
     }
+    if let Some(msg) = crate::checks::deprecated_class_name(&resolved, "a type name") {
+        cx.diag(rhp_values::E_DEPRECATED, at, msg);
+    }
     false
 }
 

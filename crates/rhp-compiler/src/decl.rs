@@ -511,15 +511,12 @@ fn class_target<'a>(
     is_readonly: bool,
     at: u32,
 ) -> AttrTarget<'a> {
-    // An anonymous class's name is printed up to its NUL byte.
-    let n = name.as_bytes();
-    let n = &n[..n.iter().position(|&b| b == 0).unwrap_or(n.len())];
     AttrTarget {
         target: crate::attrs::TARGET_CLASS,
         promoted: 0,
         class: Some(crate::attrs::ClassInfo {
             kind,
-            name: n,
+            name: name.as_bytes(),
             is_abstract,
             is_readonly,
         }),

@@ -692,6 +692,7 @@ impl FdStream {
             if n == 0 || err == libc::EAGAIN || err == libc::EWOULDBLOCK {
                 return Some(done);
             }
+            write_failed(rest.len(), err);
             return if done == 0 { None } else { Some(done) };
         }
         Some(done)

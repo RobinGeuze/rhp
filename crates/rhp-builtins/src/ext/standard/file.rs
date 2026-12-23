@@ -169,6 +169,8 @@ pub(crate) fn open_stream(
                 crate::warn(host, fname, &msg.concat())?;
             } else {
                 crate::open_failed(host, fname, path)?;
+                // (a mode refused at an unknown wrapper's path)
+                crate::main::streams::take_wrapper_error();
             }
             Ok(None)
         }
@@ -1842,6 +1844,7 @@ fn fn_file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     // php://input too: opening it takes resource ids, as in php.
     if crate::main::streams::is_filter_url(&url)
         || url.eq_ignore_ascii_case(b"php://input")
+        || url.eq_ignore_ascii_case(b"php://output")
         || host
             .stream_wrapper(&scheme)
             .is_some_and(|w| w.has_stream_opener())
@@ -1914,11 +1917,21 @@ fn fn_file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         None => {
             if crate::main::streams::last_errno() == Some(libc::EISDIR) {
                 host.consume_resource_ids(1);
-                crate::notice(
-                    host,
-                    "file_get_contents",
-                    "Read of 8320 bytes failed with errno=21 Is a directory",
-                )?;
+                // _php_stream_copy_to_mem: a buffer of what is left plus a
+                // step, or chunks for a small $length
+                let count = match maxlen {
+                    Some(m) if m < 4 * 8192 => 8192,
+                    _ => {
+                        use std::os::unix::ffi::OsStrExt;
+                        let path = crate::main::streams::file_path(&url);
+                        let size = crate::zend::virtual_cwd::resolve(path);
+                        let size = std::fs::metadata(std::ffi::OsStr::from_bytes(&size));
+                        let left = size.map_or(0, |m| m.len() as i64) - offset.max(0);
+                        (8192 + left.max(0)).min(maxlen.map_or(i64::MAX, |m| m as i64))
+                    }
+                };
+                let msg = format!("Read of {count} bytes failed with errno=21 Is a directory");
+                crate::notice(host, "file_get_contents", &msg)?;
                 return Ok(Value::str(""));
             }
             crate::open_failed(host, "file_get_contents", &shown)?;

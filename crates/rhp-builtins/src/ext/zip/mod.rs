@@ -547,10 +547,7 @@ pub fn info_rows() -> Vec<(String, String)> {
         };
         if yes { "Yes" } else { "No" }.to_string()
     };
-    let mut rows = vec![
-        ("Zip".into(), "enabled".into()),
-        ("Zip version".into(), crate::version::PHP_VERSION.into()),
-    ];
+    let mut rows = vec![("Zip".into(), "enabled".into())];
     let header = env!("RHP_LIBZIP_VERSION");
     let runtime = libzip_version();
     if header != runtime {

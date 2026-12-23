@@ -1,0 +1,96 @@
+cow: [[1,"x",3],[1,2,3,4]]
+cow2: [{"k":{"j":5,"0":6},"l":2},{"k":{"j":1},"l":2},{"j":1}]
+prop: [1,"v",3,"v"]
+prop2: [[1,"v",3,"v"],{"k":{"j":1,"1":"v"}},{"x":1,"1":"v"},["v"]]
+prop3: [1,2,3]
+clone: [[1,"v",3,"v"],["clone","v",3,"v"]]
+self: {"k":{"j":5,"0":6},"l":2,"1":{"k":{"j":5,"0":6},"l":2},"self":{"k":{"j":5,"0":6},"l":2,"1":{"k":{"j":5,"0":6},"l":2}}}
+selfprop: {"0":1,"1":"v","2":3,"3":"v","o":[1,"v",3,"v"]}
+chain: [[7],{"3":7},7]
+chain2: {"0":7,"v":6,"w":6}
+chain3: [1,9]
+[Implicit conversion from float 2.7 to int loses precision]
+[Using null as an array offset is deprecated, use an empty string instead]
+array(8) {
+  [1]=>
+  int(6)
+  ["01"]=>
+  int(1)
+  [-1]=>
+  int(2)
+  ["-0"]=>
+  int(3)
+  [2]=>
+  int(5)
+  [0]=>
+  int(7)
+  [""]=>
+  int(9)
+  [9223372036854775807]=>
+  int(10)
+}
+Cannot add element to the array as the next element is already occupied
+Cannot add element to the array as the next element is already occupied
+Cannot access offset of type array on array
+Cannot access offset of type stdClass on array
+refs: [{"0":"q","1":"r","i":["in",2],"2":"n"},"r",{"0":"q","1":"r","i":["in",2],"2":"n"},["in",2]]
+proprefs: [["viaref",2,3],["viaref",2,3],{"k":{"j":2},"0":1}]
+shared ref: ["both","both","both"]
+undef: {"2":1,"x":{"y":[2]}}
+null: {"a":1}
+[Automatic conversion of false to array is deprecated]
+false: {"1":1}
+[Only the first byte will be assigned to the string offset]
+string: "aXc  !"
+stringprop: "Zbc"
+Cannot use a scalar value as an array
+Cannot use a scalar value as an array
+ao: {"ao":{"0":"ao","z":2}}
+inner: {"m":{"n":{"o":1}},"new":{"er":1}}
+Cannot indirectly modify readonly property P::$ro
+Cannot indirectly modify private(set) property P::$ps from global scope
+Cannot access private property P::$priv
+get Indirect modification of P::$hooked is not allowed
+[Creation of dynamic property P::$dyn is deprecated]
+dyn: ["dyn"]
+static: [["u","s","t"],[1,"s","t"]]
+typed static: {"a":{"b":2},"0":3}
+int(7)
+Cannot assign string to property P::$ti of type ?int
+Cannot assign int to property P::$ts of type array
+Cannot indirectly modify private(set) property P::$pst from global scope
+Cannot assign string to reference held by property P::$ti of type ?int
+int(9)
+[Implicit conversion from float 1.5 to int loses precision]
+int(1)
+~a after a
+~b after b
+~c after c
+~d after d
+~e after e
+~f after f
+~g after g
+h kept
+~h 
+dtor writes: {"0":"new+","w":"dtor"}
+by value: [2,4,6,1,2,3]
+by ref: ["z","2.","3.","10.","20.","30."]
+inner by ref: {"x":[1,2,2,3,3]}
+prop by value: [1,1,2,3]
+order: [[1,0,0,3],3]
+key value k1 k2 v order2: {"0":1,"1":2,"2":0,"3":3,"n":{"1":{"2":3}}}
+value replaces: {"0":"replaced","5":"v"}
+key replaces: "String"
+prop key replaces: {"x":1,"y":2}
+prop value replaces: {"x":1,"z":"y"}
+[Undefined variable $undef] undef key: {"handler":1}
+[Implicit conversion from float 1.5 to int loses precision] float key: {"handler":1}
+[Undefined variable $undef] inner undef key: {"handler":1}
+[Undefined array key "q"] compound missing: {"handler":1}
+[Undefined variable $undef] value warns: {"handler":1,"1":""}
+compound ok: {"n":3,"s":"ab","i":{"x":5},"c":"d"}
+by name: [{"n":3,"s":"ab","i":{"x":5},"c":"d","by":"name","g":1},[2]]
+by name whole: [5,6]
+typed ref: [2,3,4]
+Cannot assign int to reference held by property TR::$a of type array
+nullable: [1]

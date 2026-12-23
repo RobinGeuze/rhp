@@ -1210,8 +1210,7 @@ impl Vm {
                             }
                         } else if self.class(cls).props[&key].hooks.is_none()
                             && (ro
-                                || classes::set_access_ok(&self.classes, cls, scope, &key)
-                                    .is_err())
+                                || classes::set_access_ok(&self.classes, cls, scope, &key).is_err())
                         {
                             // (A hooked property is read through its get
                             // hook, which has no such check.)

@@ -5284,6 +5284,17 @@ impl Vm {
                         "Creating a callable for the magic __callStatic() method is not supported in constant expressions",
                     ));
                 }
+                // The method a get_method handler gave (XMLReader::open()
+                // of an instance): is_callable() finds the static one.
+                if let crate::calls::Callee::Method(m, Some(h), _) = &callee {
+                    let name = m.proto.name.as_bytes();
+                    if self.public_method_name(m.defining_class, name) != name {
+                        let mut pair = PhpArray::new();
+                        pair.push(Value::Object(h.clone()));
+                        pair.push(Value::Str(m.proto.name.clone()));
+                        c = Value::Array(pair);
+                    }
+                }
             }
         }
         // A function called by name: one Closure per function

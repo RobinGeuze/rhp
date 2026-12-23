@@ -64,6 +64,7 @@ static XMLREADER_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
     hooks_replace_properties: true,
     unset_property: Some(unset_property),
+    get_method: &[("open", "__open"), ("XML", "__XML")],
     clone_obj: CloneObj::None,
     ..ObjectHandlers::STD
 };

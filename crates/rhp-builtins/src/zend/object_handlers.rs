@@ -199,9 +199,10 @@ pub struct ObjectHandlers {
     /// get hook.
     pub has_property: Option<PropHasFn>,
     /// The part of php's `get_method` handler that finds methods the class
-    /// does not declare (PDO's driver methods): `(name, helper)` pairs,
-    /// where calling `name` on an object runs the class's hidden
-    /// `__`-prefixed prelude method `helper`.
+    /// does not declare (PDO's driver methods) or declares static
+    /// (`XMLReader::open`): `(name, helper)` pairs, where calling `name`
+    /// on an object runs the class's hidden `__`-prefixed prelude method
+    /// `helper`.
     pub get_method: &'static [(&'static str, &'static str)],
 }
 

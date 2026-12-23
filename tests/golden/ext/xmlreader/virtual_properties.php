@@ -1,6 +1,7 @@
 <?php
 // XMLReader's properties are declared, virtual and read-only by their handlers
 ob_start(fn ($out) => str_replace([__DIR__ . '/', dirname(__DIR__) . '/'], ['', 'ext/'], $out));
+chdir('/');
 function t($f) { try { var_dump($f()); } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
 class MyR extends XMLReader { public $extra = 3; }
 class MyG extends XMLReader { function __get($n) { return "magic $n"; } }

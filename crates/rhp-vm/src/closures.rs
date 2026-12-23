@@ -312,8 +312,9 @@ impl Vm {
         let method = |cid: u32, m: &[u8], this: Option<ObjectHandle>| {
             let rm = self.lookup_method(cid, m)?;
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();
-            let name = [cname, b"::", rm.proto.name.as_bytes()].concat();
-            let params = match rhp_bytecode::signatures::method(cname, rm.proto.name.as_bytes()) {
+            let mname = self.public_method_name(rm.defining_class, rm.proto.name.as_bytes());
+            let name = [cname, b"::", mname].concat();
+            let params = match rhp_bytecode::signatures::method(cname, mname) {
                 Some(sig) if self.is_internal_class(rm.defining_class) => stub_params(sig.params),
                 _ => proto_params(&rm.proto),
             };

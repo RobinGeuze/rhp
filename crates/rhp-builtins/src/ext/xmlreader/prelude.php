@@ -44,22 +44,12 @@ class XMLReader {
     public function setRelaxNGSchemaSource(?string $source) { return __xr('XMLReader::setRelaxNGSchemaSource', $this, $source); }
     public function expand(?DOMNode $baseNode = null) { return __xr('XMLReader::expand', $this, $baseNode); }
     // open() and XML() are static methods that load into the instance when
-    // called on one (php's get_method handler): the magic call hooks.
-    // The source string is passed on as is: a cast would copy it.
-    public function __call($name, $args) {
-        $l = strtolower($name);
-        if ($l !== 'open' && $l !== 'xml') { throw new Error('Call to undefined method ' . static::class . '::' . $name . '()'); }
-        $s = $args[0] ?? '';
-        if (!is_string($s)) { $s = (string) $s; }
-        return __xr($l === 'open' ? 'XMLReader::open' : 'XMLReader::XML', $this, $s, $args[1] ?? null, (int) ($args[2] ?? 0));
-    }
-    public static function __callStatic($name, $args) {
-        $l = strtolower($name);
-        if ($l !== 'open' && $l !== 'xml') { throw new Error('Call to undefined method ' . static::class . '::' . $name . '()'); }
-        $s = $args[0] ?? '';
-        if (!is_string($s)) { $s = (string) $s; }
-        return __xr($l === 'open' ? 'XMLReader::open' : 'XMLReader::XML', null, $s, $args[1] ?? null, (int) ($args[2] ?? 0));
-    }
+    // called on one: php's get_method handler, here the class's
+    // `get_method` table, then runs the hidden methods.
+    public static function open(string $uri, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::open', null, $uri, $encoding, $flags); }
+    public static function XML(string $source, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::XML', null, $source, $encoding, $flags); }
+    public function __open(string $uri, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::open', $this, $uri, $encoding, $flags); }
+    public function __XML(string $source, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::XML', $this, $source, $encoding, $flags); }
     public static function fromString(string $source, ?string $encoding = null, int $flags = 0) {
         return __xr('XMLReader::fromString', null, $source, $encoding, $flags, static::class);
     }

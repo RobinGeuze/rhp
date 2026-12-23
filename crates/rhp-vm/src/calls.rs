@@ -955,7 +955,8 @@ impl Vm {
                 {
                     return None;
                 }
-                let st = rhp_bytecode::signatures::method(cname, proto.name.as_bytes())?;
+                let name = self.public_method_name(cls, proto.name.as_bytes());
+                let st = rhp_bytecode::signatures::method(cname, name)?;
                 // IntlCalendar::set() deprecates more than 2 arguments
                 // before zpp counts them; its body checks the maximum.
                 let max = if cname.eq_ignore_ascii_case(b"IntlCalendar")

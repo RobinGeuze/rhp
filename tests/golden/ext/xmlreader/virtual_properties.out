@@ -38,7 +38,7 @@ object(XMLReader)#2 (14) {
   ["attributeCount"]=>
   int(1)
   ["baseURI"]=>
-  string(70) "ext/"
+  string(1) "/"
   ["depth"]=>
   int(0)
   ["hasAttributes"]=>
@@ -82,12 +82,12 @@ Error: Cannot modify readonly property XMLReader::$nodeType
 Error: Cannot modify readonly property XMLReader::$nodeType
 Error: Cannot unset XMLReader::$nodeType
 
-Deprecated: Creation of dynamic property XMLReader::$zz is deprecated in virtual_properties.php on line 14
+Deprecated: Creation of dynamic property XMLReader::$zz is deprecated in virtual_properties.php on line 15
 int(4)
 int(1)
 int(1)
 
-Warning: Undefined property: XMLReader::$undefinedThing in virtual_properties.php on line 16
+Warning: Undefined property: XMLReader::$undefinedThing in virtual_properties.php on line 17
 NULL
 array(1) {
   ["zz"]=>
@@ -153,7 +153,7 @@ object(MyR)#3 (15) {
   ["attributeCount"]=>
   int(1)
   ["baseURI"]=>
-  string(70) "ext/"
+  string(1) "/"
   ["depth"]=>
   int(0)
   ["hasAttributes"]=>
@@ -197,12 +197,12 @@ Error: Cannot modify readonly property MyR::$nodeType
 Error: Cannot modify readonly property MyR::$nodeType
 Error: Cannot unset MyR::$nodeType
 
-Deprecated: Creation of dynamic property MyR::$zz is deprecated in virtual_properties.php on line 14
+Deprecated: Creation of dynamic property MyR::$zz is deprecated in virtual_properties.php on line 15
 int(4)
 int(1)
 int(1)
 
-Warning: Undefined property: MyR::$undefinedThing in virtual_properties.php on line 16
+Warning: Undefined property: MyR::$undefinedThing in virtual_properties.php on line 17
 NULL
 array(2) {
   ["extra"]=>
@@ -272,7 +272,7 @@ object(MyG)#2 (14) {
   ["attributeCount"]=>
   int(1)
   ["baseURI"]=>
-  string(70) "ext/"
+  string(1) "/"
   ["depth"]=>
   int(0)
   ["hasAttributes"]=>
@@ -316,7 +316,7 @@ Error: Cannot modify readonly property MyG::$nodeType
 Error: Cannot modify readonly property MyG::$nodeType
 Error: Cannot unset MyG::$nodeType
 
-Deprecated: Creation of dynamic property MyG::$zz is deprecated in virtual_properties.php on line 14
+Deprecated: Creation of dynamic property MyG::$zz is deprecated in virtual_properties.php on line 15
 int(4)
 int(1)
 int(1)

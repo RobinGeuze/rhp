@@ -836,7 +836,13 @@ impl ProtoBuilder<'_> {
             let default = folded.map(|d| match d {
                 Ok(v) => rhp_bytecode::ParamDefault::Const(self.intern_const(v)),
                 Err(e) => {
-                    crate::constexpr::check_const_expr(cx, e, true, self.scope_known());
+                    // A refused default is not compiled: it may hold variables
+                    // the pre-pass does not look for here.
+                    let e =
+                        match crate::constexpr::check_const_expr(cx, e, true, self.scope_known()) {
+                            true => e,
+                            false => &REFUSED,
+                        };
                     nonconst.push((idx as u16, cv, e, type_hint.is_some().then_some(line)));
                     rhp_bytecode::ParamDefault::Init
                 }
@@ -884,6 +890,10 @@ impl ProtoBuilder<'_> {
         Ok((params, nonconst, types))
     }
 }
+
+/// What stands for a default value that is a compile error.
+static NOWHERE: mago_span::Span = mago_span::Span::zero();
+static REFUSED: Expression<'static> = Expression::Error(&NOWHERE);
 
 /// zend_get_type_by_const for a constant default's type.
 pub(crate) fn const_type_name(v: &Value) -> &'static str {

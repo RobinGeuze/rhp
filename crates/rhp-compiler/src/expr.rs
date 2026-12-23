@@ -294,8 +294,9 @@ impl ProtoBuilder<'_> {
                 self.call_lines
                     .push(self.cx.line_of(inst.class.span().start.offset));
                 if let Some(at) = inst.argument_list.as_ref().and_then(refused_placeholder) {
-                    self.cx
-                        .fatal(at, "Cannot create Closure for new expression".into());
+                    let line = self.call_lines[self.call_lines.len() - 1];
+                    let msg = "Cannot create Closure for new expression".into();
+                    self.cx.fatal_line(at, line, msg);
                 }
                 let r = self.compile_new(inst);
                 self.call_lines.pop();
@@ -346,8 +347,20 @@ impl ProtoBuilder<'_> {
                 };
                 self.check_arg_order(args);
                 if let Some(at) = refused_placeholder(args) {
-                    self.cx.fatal(
+                    // The line of what was compiled last: a bound argument,
+                    // or the method's name.
+                    let bound = args.arguments.iter().rev().find_map(|a| match a {
+                        Argument::Positional(p) if p.ellipsis.is_some() => None,
+                        _ if matches!(a.value(), Expression::Error(_)) => None,
+                        _ => Some(crate::stmt::ast_offset(a.value())),
+                    });
+                    let last = bound.unwrap_or_else(|| match call {
+                        Call::NullSafeMethod(mc) => mc.method.span().start.offset,
+                        _ => at,
+                    });
+                    self.cx.fatal_line(
                         at,
+                        self.cx.line_of(last),
                         "Cannot combine nullsafe operator with Closure creation".into(),
                     );
                 }

@@ -315,12 +315,14 @@ fn simplexml_load_errors_match_php() {
             + r#"
 foreach ($docs as $i => $doc) {
     echo "== $i\n";
-    var_dump(simplexml_load_string($doc) !== false);
-    try { new SimpleXMLElement($doc); } catch (Exception $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }
+    // A NUL byte in the document is a ValueError since php 8.6.
+    foreach ([simplexml_load_string(...), fn($doc) => new SimpleXMLElement($doc)] as $load) {
+        try { var_dump($load($doc) !== false); } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }
+    }
 }
 libxml_use_internal_errors(true);
 foreach ($docs as $doc) {
-    simplexml_load_string($doc, null, LIBXML_NOENT | LIBXML_DTDLOAD);
+    try { simplexml_load_string($doc, null, LIBXML_NOENT | LIBXML_DTDLOAD); } catch (ValueError $e) { echo $e->getMessage(), "\n"; }
     foreach (libxml_get_errors() as $e) { echo "$e->level $e->code $e->line $e->column ", trim($e->message), "\n"; }
     libxml_clear_errors();
 }

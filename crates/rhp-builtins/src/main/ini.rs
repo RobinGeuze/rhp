@@ -7,6 +7,8 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use rustc_hash::FxHashMap;
+
 use crate::main::ini_table::{IniRow, INI_TABLE};
 use crate::{Host, Thrown};
 
@@ -26,7 +28,7 @@ const PHP_INI_USER: u8 = 1;
 
 thread_local! {
     /// Runtime `ini_set` overrides (name → current value; `None` = null).
-    pub(crate) static INI: RefCell<HashMap<String, Option<Vec<u8>>>> = RefCell::new(HashMap::new());
+    pub(crate) static INI: RefCell<FxHashMap<String, Option<Vec<u8>>>> = RefCell::default();
     /// Startup (`-d`) values: phpinfo's "Master Value".
     pub(crate) static INI_STARTUP: RefCell<HashMap<String, Vec<u8>>> = RefCell::new(HashMap::new());
     /// Bumped whenever a directive's value may have changed.
@@ -519,36 +521,40 @@ pub(crate) fn module_loaded(module: &str) -> bool {
     crate::zend::builtin_functions::loaded_ext(module.as_bytes()).is_some()
 }
 
+/// The rows by name (a name can belong to several modules), each with
+/// whether its module is there under every SAPI.
+type IniByName = FxHashMap<&'static [u8], Vec<(bool, &'static IniRow)>>;
+
 fn ini_entry(name: &[u8]) -> Option<&'static IniRow> {
-    // INI_TABLE's rows by name (a name can belong to several modules), so
-    // a lookup doesn't scan the whole table.
-    static BY_NAME: std::sync::OnceLock<HashMap<&'static [u8], Vec<usize>>> =
-        std::sync::OnceLock::new();
+    // A lookup scans neither the whole table nor, mostly, the module list.
+    static BY_NAME: std::sync::OnceLock<IniByName> = std::sync::OnceLock::new();
     let by_name = BY_NAME.get_or_init(|| {
-        let mut m: HashMap<&'static [u8], Vec<usize>> = HashMap::new();
-        for (i, e) in INI_TABLE.iter().enumerate() {
-            m.entry(e.1.as_bytes()).or_default().push(i);
+        let mut m = IniByName::default();
+        for e in INI_TABLE {
+            // php registers pcre.jit only when the PCRE2 it links has a JIT.
+            if e.1 == "pcre.jit" && !crate::ext::pcre::jit_supported() {
+                continue;
+            }
+            // intl is not reported yet (part of it is implemented), but its
+            // directives are in force: ini_get/ini_set reach them, while
+            // ini_get_all() does not list them.
+            let always = e.0 == "intl" || crate::registry::module_always_loaded(e.0);
+            m.entry(e.1.as_bytes()).or_default().push((always, e));
         }
         m
     });
     by_name
         .get(name)?
         .iter()
-        .map(|&i| &INI_TABLE[i])
-        // intl is not reported yet (part of it is implemented), but its
-        // directives are in force: ini_get/ini_set reach them, while
-        // ini_get_all() does not list them.
-        .find(|e| module_loaded(e.0) || e.0 == "intl")
-        // php registers pcre.jit only when the PCRE2 it links has a JIT.
-        .filter(|e| e.1 != "pcre.jit" || crate::ext::pcre::jit_supported())
+        .find(|(always, e)| *always || module_loaded(e.0))
+        .map(|(_, e)| *e)
 }
 
 /// Current value of an ini directive: `None` = unknown directive,
 /// `Some(None)` = registered with a null value.
 pub(crate) fn ini_value(name: &[u8]) -> Option<Option<Vec<u8>>> {
     let e = ini_entry(name)?;
-    let key = String::from_utf8_lossy(name).into_owned();
-    if let Some(v) = INI.with(|m| m.borrow().get(&key).cloned()) {
+    if let Some(v) = INI.with(|m| m.borrow().get(e.1).cloned()) {
         return Some(v);
     }
     Some(ini_default(e))
@@ -557,8 +563,7 @@ pub(crate) fn ini_value(name: &[u8]) -> Option<Option<Vec<u8>>> {
 /// A directive's startup value (phpinfo's "Master Value"): `None` = unknown.
 pub(crate) fn ini_default_value(name: &[u8]) -> Option<Option<Vec<u8>>> {
     let e = ini_entry(name)?;
-    let key = String::from_utf8_lossy(name);
-    if let Some(v) = INI_STARTUP.with(|m| m.borrow().get(key.as_ref()).cloned()) {
+    if let Some(v) = INI_STARTUP.with(|m| m.borrow().get(e.1).cloned()) {
         return Some(Some(v));
     }
     Some(ini_default(e))

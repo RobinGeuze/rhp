@@ -153,3 +153,69 @@ fn ct_constant_matches_constants() {
     }
     assert!(ct_constant(b"NO_SUCH_CONSTANT").is_none());
 }
+
+/// `assert::constant_deprecation` matches on names instead of asking
+/// `assert::constants`: the two lists agree.
+#[test]
+fn assert_constants_are_deprecated() {
+    use crate::ext::standard::assert;
+    for (n, _) in assert::constants() {
+        assert_eq!(
+            assert::constant_deprecation(n.as_bytes()),
+            Some(format!(
+                "Constant {n} is deprecated since 8.3, as assert_options() is deprecated"
+            ))
+        );
+    }
+    for n in ["ASSERT_", "ASSERT_BAILS", "assert_bail", "BAIL", ""] {
+        assert_eq!(assert::constant_deprecation(n.as_bytes()), None, "{n}");
+    }
+}
+
+/// The ini directives' lookup takes this instead of asking
+/// `loaded_ext` on every read: no SAPI may disagree with it.
+#[test]
+fn always_loaded_modules_are_loaded_under_every_sapi() {
+    for sapi in ["cli", "cgi-fcgi", "cli-server", "embed"] {
+        crate::main::sapi::set_sapi(sapi, &[]);
+        for e in crate::main::ini_table::INI_TABLE {
+            if module_always_loaded(e.0) {
+                assert!(crate::main::ini::module_loaded(e.0), "{} {sapi}", e.0);
+            }
+        }
+    }
+    crate::main::sapi::reset_state();
+    assert!(module_always_loaded("core") && module_always_loaded("zend opcache"));
+    assert!(!module_always_loaded("pcntl") && !module_always_loaded("cgi-fcgi"));
+}
+
+/// The constant table outlives requests: its values must hold nothing of
+/// one (a resource, an object, an array a script could reach).
+#[test]
+fn shared_constants_are_plain_values() {
+    let table = constant_table();
+    assert_eq!(table.len(), constants().len());
+    for (n, v) in table.iter() {
+        assert!(
+            matches!(
+                v,
+                Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_)
+            ),
+            "{}",
+            String::from_utf8_lossy(n)
+        );
+    }
+}
+
+/// `constant_deprecation` answers by the name's first letter when it can:
+/// no module's deprecated constant may begin with another.
+#[test]
+fn constant_deprecation_knows_the_first_letters() {
+    let mut deprecated = 0;
+    for (n, _) in constants() {
+        let msg = module_constant_deprecation(n.as_bytes());
+        deprecated += usize::from(msg.is_some());
+        assert_eq!(constant_deprecation(n.as_bytes()), msg, "{n}");
+    }
+    assert!(deprecated > 50, "{deprecated}");
+}

@@ -135,9 +135,7 @@ impl Vm {
         };
         if let Some(rc) = typed {
             let (_, old) = self.assign_to_ref(&rc, value, false)?;
-            if matches!(old, Value::Object(_) | Value::Array(_)) {
-                self.dtor_check = true;
-            }
+            self.note_drop(&old);
             return Ok(());
         }
         let old = match self.var_var_slot(top, name) {
@@ -147,9 +145,7 @@ impl Vm {
             },
             Err(cell) => std::mem::replace(&mut *cell.borrow_mut(), value),
         };
-        if matches!(old, Value::Object(_) | Value::Array(_)) {
-            self.dtor_check = true;
-        }
+        self.note_drop(&old);
         Ok(())
     }
 

@@ -693,9 +693,16 @@ and ASSIGN_OBJ, and an lvalue cursor of one property step on a variable
 (`$o->p++`, `$o->p op= v`: `IncDecLval`, `FetchLvalRw`, `AssignLval`).
 It applies to a set declared slot holding no reference, of a class
 without hooks, that is not readonly and has no set visibility; a write to
-a typed property only when the new value keeps the old one's kind (null,
-int, float, string: any type that admitted the one admits the other,
-with no coercion). Anything else takes the full path. A class constant
+a typed property only when the value is of its type with nothing to
+convert (`exact_type`). An empty slot takes its first value there too when
+the property is typed and was never unset() (`__set` may serve one that
+was), the object is not lazy, and, for a readonly property, the scope is
+the declaring class and no clone reinitializes properties. Anything else
+takes the full path. `AssignLval` below an array (`$a[$k] = v`,
+`$a[] = v`, more keys, the same below such a property or a static
+property) finds the element in place (`assign_lval_path`) when every
+container is an array already, the keys are ints or strings and the
+element is no reference; the cursor path takes the rest. A class constant
 fetch of an evaluated, accessible, undeprecated user constant other than
 an enum case is read directly too (`class_const_plain`), and so is a
 static property of an initialized class other than a trait that the
@@ -718,8 +725,8 @@ The original plan, kept for reference:
 - `names` interns identifier bytes used at runtime by `NIdx` (var names for
   `global`/diagnostics, const names for `FetchConst`, function names for
   `CallByName`, param names for named args). Functions are case-insensitive (the
-  builtin table lowercases). Engine constants come from `builtins::constants()`
-  at link time; `FetchConst` consults the engine/user constant table, not `consts`.
+  builtin table lowercases). Engine constants come from `builtins::constant_table()`,
+  shared by a thread's requests; `FetchConst` consults the engine/user constant table, not `consts`.
 
 ### 2.6 Compile-time flags and call resolution
 
@@ -802,14 +809,14 @@ pub struct Vm {
     stack: FrameStack,                          // explicit PHP call stack (§3.3), NOT native recursion
     functions: Vec<Rc<FunctionProto>>,          // FnIdx-indexed, installed from the Program
     fn_names: HashMap<Vec<u8>, FnIdx>,          // lowercase name → FnIdx (case-insensitive)
-    constants: HashMap<Vec<u8>, Value>,         // engine+user constants, seeded from builtins::constants()
+    constants: host::Constants,                 // builtins::constant_table() (per thread) + this request's own
     // classes: Vec<ClassEntry>, class_ids: HashMap<...>   — phase 7
 }
 
 impl Host for Vm { fn write_out(&mut self, bytes: &[u8]) { self.out.extend_from_slice(bytes); } }
 
 impl Vm {
-    pub fn new() -> Self { /* seed constants from builtins::constants() */ }
+    pub fn new() -> Self { /* constants: builtins::constant_table() */ }
     pub fn output(&self) -> &[u8] { &self.out }
 
     /// Execute a compiled program; returns the process exit code.
@@ -903,6 +910,35 @@ rather than overwriting it (plain slots are replaced wholesale). Opcodes fetch
 operands by cloning out of the register file (an `Rc` bump, not a deep copy)
 *before* calling `ops::`/builtins, side-stepping the borrow conflict between a
 register borrow and `&mut self`.
+
+> **Today** `run_frames` is two nested loops. The inner one runs the
+> instructions that only move scalars (or handles) with raw pointers to the
+> running frame and its registers; every other instruction ends its turn of the
+> outer loop, which takes the pointers again. An arm may use the pointers
+> (`reg!`, `set!`, `jump!`) only before it calls a `&mut self` method, and may
+> `continue 'next` only when it called none: THE RULE at the top of
+> `run_frames`. A debug build compares the pointers with the frame before
+> every instruction. An arm that is not a fast path needs none of this: it
+> works on `self` and `top`, and leaves by the end of the match or
+> `continue 'frame`.
+>
+> The inner loop polls one flag before each instruction: the interrupt flag,
+> or, while a memory limit crossing, a cycle collection or a release waits, a
+> flag that is always set. `run_checks` then makes the checks in a fixed
+> order. Only an instruction of the outer loop can make one of those due.
+>
+> **Destructors.** `Vm::destructibles` holds a reference to every object with a
+> destructor, so such an object is released when only that one is left. Code
+> that drops a value the program held calls `Vm::note_drop` first
+> (`release.rs`): it follows what the drop frees and queues the objects left to
+> the list, and their destructors run before the next instruction. Code that
+> can't see what it drops sets `Vm::dtor_check`, which scans the whole list.
+> With more than 256 objects on the list such scans are rationed; one that is
+> put off is owed (`Vm::scan_waits`) and runs after enough further calls and
+> releases, one for each 64 objects on the list. A check made in a callback is
+> too early for what the builtin around it still holds, so `run_builtin_sig`
+> asks for another. A debug build checks before every instruction that no
+> release was missed.
 
 ### 3.4 Exception-table unwinding
 

@@ -1,0 +1,166 @@
+== none alive
+[var] overwritten
+[unset] unset
+[unused] unused new
+[elem] in an array
+[deep] deep in arrays
+[prop] deep in objects
+ not yet
+[twice] both at once
+ not yet
+[diamond] diamond gone
+ one left
+[two holders] none
+ alias left
+[ref] alias gone
+[through ref] written through
+ held by the reference
+[elem ref] now
+captured still
+[captured] closure gone
+bound[bound] bound this
+ callable kept
+[fcc] callable gone
+body[local] locals
+[arg]inner argument
+[result] unused result
+[result] result's property result
+[through call] method result
+[v1][v2] variadic
+[extra] extra argument
+[count] builtin argument
+[pop] array_shift
+[splice] array_splice
+[shift] array_slice
+ array_map
+[m1] array_filter
+[m2] settype
+[storage] SplObjectStorage
+[ao] ArrayObject
+[weakmap] WeakMap key
+[p1] property assigned
+[p2] property unset
+[e1] element assigned
+[e2] element unset
+[o1][o2][o3][o4][o5][o6] six
+[outer][inner][innermost] nested
+[gen local] generator
+ suspended
+[gen arg] generator arg
+f1f2[f1][f2] foreach
+[unwound]caught[thrown over] exception
+[operand] operand
+[list] list
+[static] static variable
+== one alive
+[var] overwritten
+[unset] unset
+[unused] unused new
+[elem] in an array
+[deep] deep in arrays
+[prop] deep in objects
+ not yet
+[twice] both at once
+ not yet
+[diamond] diamond gone
+ one left
+[two holders] none
+ alias left
+[ref] alias gone
+[through ref] written through
+ held by the reference
+[elem ref] now
+captured still
+[captured] closure gone
+bound[bound] bound this
+ callable kept
+[fcc] callable gone
+body[local] locals
+[arg]inner argument
+[result] unused result
+[result] result's property result
+[through call] method result
+[v1][v2] variadic
+[extra] extra argument
+[count] builtin argument
+[pop] array_shift
+[splice] array_splice
+[shift] array_slice
+ array_map
+[m1] array_filter
+[m2] settype
+[storage] SplObjectStorage
+[ao] ArrayObject
+[weakmap] WeakMap key
+[p1] property assigned
+[p2] property unset
+[e1] element assigned
+[e2] element unset
+[o1][o2][o3][o4][o5][o6] six
+[outer][inner][innermost] nested
+[gen local] generator
+ suspended
+[gen arg] generator arg
+f1f2[f1][f2] foreach
+[unwound]caught[thrown over] exception
+[operand] operand
+[list] list
+[static] static variable
+== 300 alive
+[var] overwritten
+[unset] unset
+[unused] unused new
+[elem] in an array
+[deep] deep in arrays
+[prop] deep in objects
+ not yet
+[twice] both at once
+ not yet
+[diamond] diamond gone
+ one left
+[two holders] none
+ alias left
+[ref] alias gone
+[through ref] written through
+ held by the reference
+[elem ref] now
+captured still
+[captured] closure gone
+bound[bound] bound this
+ callable kept
+[fcc] callable gone
+body[local] locals
+[arg]inner argument
+[result] unused result
+[result] result's property result
+[through call] method result
+[v1][v2] variadic
+[extra] extra argument
+[count] builtin argument
+[pop] array_shift
+[splice] array_splice
+[shift] array_slice
+ array_map
+[m1] array_filter
+[m2] settype
+[storage] SplObjectStorage
+[ao] ArrayObject
+[weakmap] WeakMap key
+[p1] property assigned
+[p2] property unset
+[e1] element assigned
+[e2] element unset
+[o1][o2][o3][o4][o5][o6] six
+[outer][inner][innermost] nested
+[gen local] generator
+ suspended
+[gen arg] generator arg
+f1f2[f1][f2] foreach
+[unwound]caught[thrown over] exception
+[operand] operand
+[list] list
+[static] static variable
+0
+300
+[one]
+end

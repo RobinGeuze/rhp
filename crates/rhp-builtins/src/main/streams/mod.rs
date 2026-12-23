@@ -486,7 +486,8 @@ pub struct FileWrapper;
 
 impl StreamWrapper for FileWrapper {
     fn exists(&self, url: &[u8]) -> bool {
-        crate::zend::virtual_cwd::stat(file_path(url), true).is_ok()
+        // As php_stat answers FS_EXISTS: VCWD_ACCESS(.., F_OK).
+        crate::zend::virtual_cwd::access(file_path(url), libc::F_OK)
     }
     fn get_contents(&self, url: &[u8]) -> Option<Vec<u8>> {
         crate::zend::virtual_cwd::read_file(file_path(url))

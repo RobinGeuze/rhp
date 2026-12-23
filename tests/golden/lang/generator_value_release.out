@@ -1,0 +1,13 @@
+row 0 | ~a0 row 1 | ~a1 row 2 | ~a2 
+row 0 ~b0 row 1 ~b1 row 2 ~b2 
+row 0 | ~k0 row 1 | ~k1 row 2 | ~k2 
+next ~m0 | next ~m1 | ~m2 
+body ~in0 body ~in1 body ~own end
+got gone ~s1 | gone ~s2 |
+drop ~in0 dropped
+~in0 ~in1 null
+body ~t0 ~t1 from t0 body 
+~i0 ~i1 2 counted
+cb cb ~m1 ~m2 mapped
+~arg ~local fiber
+in ~resumed suspended out done

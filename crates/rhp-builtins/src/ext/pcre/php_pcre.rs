@@ -128,11 +128,7 @@ pub(crate) fn compile_warn(
     // caller resets the code before matching.
     warnings.extend(jit_issue.map(jit_warning));
     let re = match re {
-        Ok(re) => {
-            let re = Rc::new(re);
-            pcre::cache_put(pattern.to_vec(), re.clone());
-            Some(re)
-        }
+        Ok(re) => Some(pcre::cache_put(pattern, re)),
         Err(m) => {
             warnings.push(m);
             set_last_error(PREG_INTERNAL_ERROR);
@@ -214,9 +210,8 @@ pub(crate) fn fixed_pattern_matches(
         Some(re) => re,
         None => {
             let mut jit_issue = None;
-            let re =
-                Rc::new(compile_inner(pattern, &mut jit_issue).expect("fixed pattern compiles"));
-            pcre::cache_put(pattern.to_vec(), re.clone());
+            let re = compile_inner(pattern, &mut jit_issue).expect("fixed pattern compiles");
+            let re = pcre::cache_put(pattern, re);
             if let Some(issue) = jit_issue {
                 let internal = matches!(issue, JitIssue::Failed(_));
                 let warned = crate::warn(host, fname, &jit_warning(issue));

@@ -525,3 +525,40 @@ fn settings_changed_at_run_time_apply_to_the_next_include() {
         assert_eq!(request(&main, &[], 1001), "hits=2 misses=2 scripts=2\n");
     });
 }
+
+#[test]
+fn timestamp_settings_changed_at_run_time_apply_at_once() {
+    // php's own output for the script, run by the CLI with
+    // opcache.enable_cli=1.
+    on_own_thread(|| {
+        let d = Dir::new("runtime-freq");
+        let main = d.file(
+            "main.php",
+            r#"<?php
+            $f = __DIR__ . '/lib.php';
+            $put = function (string $v, int $t) use ($f) {
+                file_put_contents($f, "<?php return '$v';");
+                touch($f, $t);
+            };
+            $put('v1', 500);
+            echo include $f;
+            $put('v2', 600);
+            echo include $f;
+            ini_set('opcache.revalidate_freq', '0');
+            echo include $f;
+            $put('v3', 700);
+            ini_set('opcache.validate_timestamps', '0');
+            echo include $f;
+            var_dump(opcache_is_script_cached($f));
+            ini_set('opcache.validate_timestamps', '1');
+            var_dump(opcache_is_script_cached($f));
+            echo include $f, "\n";"#,
+            500,
+        );
+        let ini = [("opcache.revalidate_freq", "2")];
+        let want = "v1v1v2v2bool(true)\nbool(false)\nv3\n";
+        assert_eq!(request(&main, &ini, 1000), want);
+        // The next request starts from its own values again.
+        assert_eq!(request(&main, &ini, 2000), want);
+    });
+}

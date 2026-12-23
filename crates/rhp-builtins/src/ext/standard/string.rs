@@ -2481,6 +2481,17 @@ fn fn_stdext_warning(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
 static LOCALE_CHANGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static LOCALE_STARTUP: std::sync::Once = std::sync::Once::new();
 
+thread_local! {
+    /// BG(ctype_string): the locale this request gave LC_CTYPE, None for
+    /// "C" and while only other categories changed.
+    static CTYPE_STRING: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
+}
+
+/// Calls `f` with BG(ctype_string), the locale php's pattern cache names.
+pub(crate) fn with_ctype_string<R>(f: impl FnOnce(Option<&[u8]>) -> R) -> R {
+    CTYPE_STRING.with(|c| f(c.borrow().as_deref()))
+}
+
 /// Whether the script called setlocale() (the C library's locale may no
 /// longer be the one a request starts in).
 pub(crate) fn locale_changed() -> bool {
@@ -2500,6 +2511,7 @@ fn reset_lc_ctype() {
 /// The locale php starts a request in: "C", with LC_CTYPE C.UTF-8, set at
 /// startup and again after a request that changed it.
 pub(crate) fn reset_locale() {
+    CTYPE_STRING.with(|c| *c.borrow_mut() = None);
     LOCALE_STARTUP.call_once(reset_lc_ctype);
     if LOCALE_CHANGED.swap(false, std::sync::atomic::Ordering::Relaxed) {
         // SAFETY: as above.
@@ -2563,8 +2575,9 @@ fn try_setlocale(host: &mut dyn Host, cat: i64, loc: &[u8]) -> Result<Option<Vec
     };
     if !query {
         LOCALE_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
-        if (cat == libc::LC_CTYPE as i64 || cat == libc::LC_ALL as i64) && ret == b"C" {
-            return Ok(Some(b"C".to_vec()));
+        if cat == libc::LC_CTYPE as i64 || cat == libc::LC_ALL as i64 {
+            let ctype = (ret != b"C").then(|| ret.clone());
+            CTYPE_STRING.with(|c| *c.borrow_mut() = ctype);
         }
         if ret == loc {
             return Ok(Some(loc.to_vec()));

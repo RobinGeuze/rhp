@@ -379,3 +379,206 @@ fn pcntl_is_only_in_cli_and_cgi() {
     )));
     assert!(out.stdout.ends_with(b"true"), "{:?}", out.stdout);
 }
+
+/// A web request's body.
+fn web(code: &str) -> String {
+    let (c, o) = run(code, RequestInfo::default());
+    assert_eq!(o, Outcome::Exit(0));
+    body(&c)
+}
+
+/// The built-in constants are one table per thread: what a request defines,
+/// and what a SAPI has of its own, stays out of it.
+#[test]
+fn constants_of_a_request_end_with_it() {
+    let define = r#"
+        define('REQ', [1, 2]);
+        const TOP = 'top';
+        eval('namespace N; const X = 1;');
+        define('PHP_VERSION_X', PHP_VERSION);
+        echo REQ[1], TOP, \N\X, ' ', count(get_defined_constants(true)['user']);
+    "#;
+    let check = r#"
+        var_dump(defined('REQ'), defined('TOP'), defined('N\X'), isset(get_defined_constants(true)['user']));
+        var_dump(defined('STDIN'), defined('PHP_CLI_PROCESS_TITLE'), PHP_SAPI);
+        try { echo REQ; } catch (Error $e) { echo $e->getMessage(); }
+        echo define('REQ', 'mine') ? REQ : '';
+    "#;
+    let clean = "bool(false)\nbool(false)\nbool(false)\nbool(false)\n\
+                 bool(false)\nbool(false)\nstring(10) \"embed-test\"\n\
+                 Undefined constant \"REQ\"mine";
+    assert_eq!(web(define), "2top1 4");
+    assert_eq!(web(check), clean);
+    // php-cli's own constants, then a server's request again.
+    let cli = run_source(
+        b"<?php var_dump(is_resource(STDIN), PHP_CLI_PROCESS_TITLE, PHP_SAPI); define('REQ', 1);",
+    );
+    assert_eq!(cli, "bool(true)\nbool(true)\nstring(3) \"cli\"\n");
+    assert_eq!(web(check), clean);
+    // The list a script gets is the same every time.
+    let list = "echo md5(serialize(array_keys(get_defined_constants())));";
+    let first = web(list);
+    web(define);
+    assert_eq!(web(list), first);
+}
+
+/// A replaced constant is the request's too: `PHP_BINARY`.
+#[test]
+fn php_binary_is_per_request() {
+    let get = |bin: Option<&str>| {
+        let script = Script::Code("echo PHP_BINARY, '|', constant('PHP_BINARY');".to_string());
+        let req = Request {
+            php_binary: bin.map(|b| b.as_bytes().to_vec()),
+            ..Request::new(script)
+        };
+        String::from_utf8_lossy(&CaptureSapi::web("embed-test").run(req).1.stdout).into_owned()
+    };
+    let default = get(None);
+    assert_eq!(get(Some("/opt/x")).rsplit('|').next(), Some("/opt/x"));
+    assert_eq!(get(None), default);
+}
+
+/// Each thread has its own constant table.
+#[test]
+fn constants_on_two_threads() {
+    let threads: Vec<_> = (0..2)
+        .map(|i| {
+            std::thread::spawn(move || {
+                for _ in 0..20 {
+                    let out = web(&format!(
+                        "define('T', {i}); usleep(100); echo T, PHP_INT_SIZE, defined('U') ? 'U' : '-';"
+                    ));
+                    assert_eq!(out, format!("{i}8-"));
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+}
+
+/// A web request's body, with `pcre.jit` set at startup.
+fn with_jit(jit: &str, code: &str) -> String {
+    let req = Request {
+        ini: vec![("pcre.jit".to_string(), jit.to_string())],
+        info: Some(RequestInfo::default()),
+        ..Request::new(Script::Code(code.to_string()))
+    };
+    let (_, out) = CaptureSapi::web("embed-test").run(req);
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// Compiled patterns outlive a request, as php's do; the `pcre.*` settings,
+/// preg_last_error() and the locale do not.
+#[test]
+fn compiled_patterns_across_requests() {
+    // 24 MB of "foo" overflow the JIT's stack, and pcre2_match's depth
+    // limit without the JIT.
+    let jit = r#"
+        ini_set('pcre.backtrack_limit', '100000000');
+        ini_set('memory_limit', '512M');
+        $s = str_repeat('foo', 1024 * 8192);
+        echo ini_get('pcre.jit'), ' ', var_export(preg_match('/^(foo)+$/', $s), true), ' ', preg_last_error();
+    "#;
+    let supported = web("echo PCRE_JIT_SUPPORT ? 'yes' : 'no';") == "yes";
+    let clean = if supported { "1 false 6" } else { "1 false 3" };
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            assert_eq!(with_jit("1", jit), clean);
+            assert_eq!(with_jit("1", jit), clean);
+        })
+        .join()
+        .unwrap();
+    });
+    // An entry keeps the JIT state it was compiled with, whatever
+    // pcre.jit says later: php -S gives the same.
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            assert_eq!(with_jit("0", jit), "0 false 3");
+            assert_eq!(with_jit("1", jit), "1 false 3");
+        })
+        .join()
+        .unwrap();
+    });
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let limit = r#"
+            ini_set('pcre.backtrack_limit', '2');
+            echo var_export(preg_match('/.*\p{N}/', '0123456789'), true), preg_last_error();
+        "#;
+            assert_eq!(with_jit("0", limit), "false2");
+            let same =
+                "echo var_export(preg_match('/.*\\p{N}/', '0123456789'), true), preg_last_error();";
+            assert_eq!(with_jit("0", same), "10");
+            // A pattern that does not compile warns in every request.
+            let bad = "echo var_export(@preg_match('/(/', ''), true), error_get_last()['message'];";
+            let first = with_jit("1", bad);
+            assert!(
+                first.starts_with("falsepreg_match(): Compilation failed"),
+                "{first}"
+            );
+            assert_eq!(with_jit("1", bad), first);
+            let word =
+                "echo preg_match('/^\\w$/', \"\\xe4\"), preg_match('/^[[:alpha:]]$/i', 'a');";
+            let locale = format!("setlocale(LC_CTYPE, 'C', 'de_DE.ISO8859-1'); {word}");
+            let before = with_jit("1", word);
+            with_jit("1", &locale);
+            assert_eq!(with_jit("1", word), before);
+        })
+        .join()
+        .unwrap();
+    });
+}
+
+/// Only an LC_CTYPE (or LC_ALL) locale other than "C" gives a pattern a
+/// cache entry of its own; the entry found shows in its JIT state, as in
+/// `php -S`.
+#[test]
+fn pattern_cache_key_names_only_lc_ctype() {
+    if web("echo PCRE_JIT_SUPPORT ? 'yes' : 'no';") != "yes" {
+        return;
+    }
+    // 3: the entry compiled without the JIT; 6: one compiled with it.
+    let after = |call: &str| {
+        let code = format!(
+            "{call};
+             ini_set('pcre.backtrack_limit', '100000000');
+             ini_set('memory_limit', '512M');
+             preg_match('/^(foo)+$/', str_repeat('foo', 1024 * 8192));
+             echo preg_last_error();"
+        );
+        std::thread::spawn(move || {
+            let plain = code.split_once(';').unwrap().1;
+            let first = with_jit("0", plain);
+            first + &with_jit("1", &code) + &with_jit("1", plain)
+        })
+        .join()
+        .unwrap()
+    };
+    assert_eq!(after("setlocale(LC_NUMERIC, 'C')"), "333");
+    assert_eq!(after("setlocale(LC_TIME, 'C.UTF-8', 'en_US.UTF-8')"), "333");
+    assert_eq!(after("setlocale(LC_CTYPE, 'C')"), "333");
+    assert_eq!(after("setlocale(LC_CTYPE, '0')"), "333");
+    assert_eq!(after("setlocale(LC_CTYPE, 'no_SUCH')"), "333");
+    assert_eq!(
+        after("setlocale(LC_CTYPE, 'C.UTF-8', 'en_US.UTF-8')"),
+        "363"
+    );
+    assert_eq!(after("setlocale(LC_ALL, 'C.UTF-8', 'en_US.UTF-8')"), "363");
+}
+
+/// The cached patterns do not count as the request's memory.
+#[test]
+fn cached_patterns_are_outside_the_request_memory() {
+    let code = r#"
+        preg_match('/warm (?<up>up)/', '');
+        $m = memory_get_usage();
+        for ($i = 0; $i < 200; $i++) {
+            preg_match("/^(?<name>a$i)(?<other>b|c)+$/", '');
+        }
+        echo memory_get_usage() - $m < 4096 ? 'ok' : memory_get_usage() - $m;
+    "#;
+    assert_eq!(web(code), "ok");
+    assert_eq!(web(code), "ok");
+}

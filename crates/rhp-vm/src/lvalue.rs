@@ -12,7 +12,6 @@ use rhp_values::{
 };
 
 use crate::classes::PropRes;
-use crate::dispatch::is_scalar;
 use crate::{classes, deref, scope, Vm};
 
 /// The open cursor's steps: inline for the usual few, so an element
@@ -70,9 +69,19 @@ pub(crate) enum MagicSplit {
 }
 
 /// A cursor rooted at a static property with a type or set visibility:
-/// what its checks need.
-#[derive(Clone)]
+/// entry `at` of class `cls`'s static properties, whose cell was at `cell`.
+/// The address is only compared with the open cursor's root. A cursor left
+/// open by an exception can leave this behind, but not past its cell: a cell
+/// is replaced by an lvalue instruction, which ends in `cursor_release`.
+#[derive(Clone, Copy)]
 pub(crate) struct StaticRoot {
+    cell: *const RefCell<Value>,
+    cls: ClassId,
+    at: u32,
+}
+
+/// The property of a [`StaticRoot`]: what its checks need.
+pub(crate) struct StaticInfo {
     pub(crate) cell: Rc<RefCell<Value>>,
     /// The class the property was reached through.
     pub(crate) cls: ClassId,
@@ -1401,32 +1410,41 @@ impl Vm {
         cls: ClassId,
         name: &[u8],
     ) {
+        self.cursor_static = None;
         if !self.class(cls).checked_statics {
             return;
         }
-        let Some(sp) = self.class(cls).static_props.get(name) else {
+        let Some((at, _, sp)) = self.class(cls).static_props.get_full(name) else {
             return;
         };
         if sp.ty.is_some() || sp.set_visibility.is_some() {
             self.cursor_static = Some(StaticRoot {
-                cell: cell.clone(),
+                cell: Rc::as_ptr(cell),
                 cls,
-                name: PhpStr::from_bytes(name),
-                decl: sp.declaring_class,
-                set_vis: sp.set_visibility,
-                ty: sp.ty.clone(),
+                at: at as u32,
             });
         }
     }
 
     /// The static property the open cursor is rooted at, while the root is
     /// still its cell.
-    pub(crate) fn cursor_static_prop(&self) -> Option<StaticRoot> {
-        let st = self.cursor_static.as_ref()?;
-        match &self.cursor_root {
-            CursorRoot::Cell(rc) if Rc::ptr_eq(rc, &st.cell) => Some(st.clone()),
-            _ => None,
+    pub(crate) fn cursor_static_prop(&self) -> Option<StaticInfo> {
+        let st = self.cursor_static?;
+        let CursorRoot::Cell(cell) = &self.cursor_root else {
+            return None;
+        };
+        if Rc::as_ptr(cell) != st.cell {
+            return None;
         }
+        let (name, sp) = self.class(st.cls).static_props.get_index(st.at as usize)?;
+        Some(StaticInfo {
+            cell: cell.clone(),
+            cls: st.cls,
+            name: PhpStr::from_bytes(&name[..]),
+            decl: sp.declaring_class,
+            set_vis: sp.set_visibility,
+            ty: sp.ty.clone(),
+        })
     }
 
     /// "Typed static property C::$p must not be accessed before
@@ -1457,7 +1475,7 @@ impl Vm {
         op: StaticOp,
         v: Value,
     ) -> Result<Value, Thrown> {
-        let Some(StaticRoot {
+        let Some(StaticInfo {
             cls,
             name,
             decl,
@@ -1534,7 +1552,7 @@ impl Vm {
     /// `v` coerced to the type of the typed static property the cursor is
     /// rooted at (zend_verify_property_type), for a write to the root.
     fn cursor_static_coerce(&mut self, top: usize, v: Value) -> Result<Value, Thrown> {
-        let Some(StaticRoot {
+        let Some(StaticInfo {
             cls,
             name,
             decl,
@@ -2922,37 +2940,152 @@ impl Vm {
         src: Reg,
         dst: Reg,
     ) -> bool {
-        self.cursor_one_prop() && self.assign_lval_prop(top, proto, src, dst)
+        if self.cursor_one_prop() {
+            self.assign_lval_prop(top, proto, src, dst)
+        } else {
+            self.assign_lval_path(top, proto, src, dst)
+        }
     }
 
-    /// `$o->p op= v` (`AssignLval`) on a plain property holding a scalar.
+    /// The value register `src` holds; `None` for an undefined variable,
+    /// whose warning the cursor path times.
+    #[inline(always)]
+    fn assigned_value(&self, top: usize, src: Reg) -> Option<Value> {
+        match &self.stack[top].regs[src as usize] {
+            Value::Undef => None,
+            Value::Ref(rc) => match &*rc.borrow() {
+                Value::Undef => None,
+                v => Some(v.clone()),
+            },
+            v => Some(v.clone()),
+        }
+    }
+
+    /// `$o->p = v` (`AssignLval`) on a plain declared property, the write
+    /// of a compound assignment included.
     #[inline(never)]
     fn assign_lval_prop(&mut self, top: usize, proto: &FunctionProto, src: Reg, dst: Reg) -> bool {
-        if self.deferred_undef_key.is_some() || self.stack[top].regs[src as usize].is_undef() {
+        let (CursorRoot::Cv(cv), [CursorStep::Prop(name)]) =
+            (&self.cursor_root, &self.cursor_steps[..])
+        else {
+            return false;
+        };
+        if self.deferred_undef_key.is_some() {
             return false;
         }
-        let v = self.reg_get(top, src);
-        let old = self.with_cursor_prop_slot(top, |slot, typed| {
-            if !(is_scalar(slot) || matches!(slot, Value::Str(_)))
-                || (typed && !crate::props::same_scalar_kind(slot, &v))
-            {
+        let Some(mut v) = self.assigned_value(top, src) else {
+            return false;
+        };
+        let res = (dst != src).then(|| v.clone());
+        if !self.prop_swap_cached(top, *cv, name, &mut v) {
+            return false;
+        }
+        self.assign_lval_done(top, proto, dst, res, v);
+        true
+    }
+
+    /// `$a[$k] = v`, `$a[] = v`, `$a[$k][$l] = v`, the same below a plain
+    /// property (`$o->p[$k] = v`) or static property, and `C::$p = v`, when
+    /// every container is an array already: ZEND_ASSIGN_DIM's straight
+    /// line. Whatever has a diagnostic, a conversion, a reference or an
+    /// object on its way is left to the cursor path, with nothing written.
+    #[inline(never)]
+    fn assign_lval_path(&mut self, top: usize, proto: &FunctionProto, src: Reg, dst: Reg) -> bool {
+        if self.cursor_null_key || self.deferred_undef_key.is_some() {
+            return false;
+        }
+        let Some(mut val) = self.assigned_value(top, src) else {
+            return false;
+        };
+        let res = (dst != src).then(|| val.clone());
+        let done = match (&self.cursor_root, &self.cursor_steps[..]) {
+            (CursorRoot::Cv(cv), [CursorStep::Prop(name), rest @ ..]) => {
+                self.with_cached_array(top, *cv, name, |a| assign_elem(a, rest, &mut val))
+            }
+            (CursorRoot::Cv(cv), steps) => match &mut self.stack[top].regs[*cv as usize] {
+                Value::Array(a) => assign_elem(a, steps, &mut val),
+                Value::Ref(rc) if !self.typed_refs.has(rc) => {
+                    match rc.try_borrow_mut().as_deref_mut() {
+                        Ok(Value::Array(a)) => assign_elem(a, steps, &mut val),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            },
+            (CursorRoot::Cell(rc), steps) => self.assign_cell(rc, steps, &mut val),
+        };
+        if done.is_none() {
+            return false;
+        }
+        self.assign_lval_done(top, proto, dst, res, val);
+        true
+    }
+
+    /// [`Vm::assign_lval_path`] from a static property's (or a by-name
+    /// variable's) cell.
+    #[inline(always)]
+    fn assign_cell(
+        &self,
+        rc: &Rc<RefCell<Value>>,
+        steps: &[CursorStep],
+        val: &mut Value,
+    ) -> Option<()> {
+        if self.typed_refs.has(rc) {
+            return None;
+        }
+        if let Some(st) = &self.cursor_static {
+            let (_, sp) = self.class(st.cls).static_props.get_index(st.at as usize)?;
+            if sp.set_visibility.is_some() || Rc::as_ptr(rc) != st.cell {
                 return None;
             }
-            Some(std::mem::replace(slot, v.clone()))
-        });
-        if old.is_none() {
-            return false;
+            if let (Some(ty), []) = (&sp.ty, steps) {
+                if !self.exact_type(ty, val, sp.declaring_class) {
+                    return None;
+                }
+            }
         }
-        self.cursor_steps.clear();
+        match &mut *rc.try_borrow_mut().ok()? {
+            Value::Undef | Value::Ref(_) => None,
+            slot if steps.is_empty() => {
+                std::mem::swap(slot, val);
+                Some(())
+            }
+            Value::Array(a) => assign_elem(a, steps, val),
+            _ => None,
+        }
+    }
+
+    /// The end of an `AssignLval` that replaced `old` directly: release it,
+    /// close the cursor, set the result (`None`: the source is the result)
+    /// and free a compound assignment's operands. Destructors are due before
+    /// the next instruction whatever `old` was, a scalar included, as on the
+    /// cursor path: an earlier instruction may have released an object
+    /// without asking for the check, such as a bound closure overwritten in
+    /// a variable.
+    #[inline(always)]
+    fn assign_lval_done(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        dst: Reg,
+        res: Option<Value>,
+        old: Value,
+    ) {
+        rhp_values::gc::possible_root(&old);
+        drop(old);
+        if self.release_pending() {
+            self.dtor_check = true;
+        }
+        // (One or two steps: cheaper than clear()'s call.)
+        while self.cursor_steps.pop().is_some() {}
         self.cursor_release();
-        if dst != src {
+        if let Some(v) = res {
             self.reg_set(top, dst, v);
         }
         if let Some((a, b)) = self.compound_free.take() {
             self.free_tmp(top, proto.num_cvs, a);
             self.free_tmp(top, proto.num_cvs, b);
         }
-        true
     }
 
     /// `$o->p++` (`IncDecLval`) on a plain int property.
@@ -3253,6 +3386,54 @@ pub(crate) fn flush_replaced() {
     for v in &old {
         rhp_values::gc::possible_root(v);
     }
+}
+
+/// The key an int or string step writes at; `None` for one with a
+/// diagnostic or a conversion.
+#[inline(always)]
+fn plain_key(step: &CursorStep) -> Option<ArrayKey> {
+    match step {
+        CursorStep::Key(Value::Int(n)) => Some(ArrayKey::Int(*n)),
+        CursorStep::Key(Value::Str(s)) => Some(ArrayKey::from_php_str(s)),
+        _ => None,
+    }
+}
+
+/// Write `val` at `steps` (one or more keys, the last maybe `[]`) below
+/// `arr`: separate each array, find or add the element, and swap the old
+/// value into `val`. `None`, with `val` left and no element touched, when an
+/// inner container is not an array already, the element is a reference,
+/// a foreach by reference walks an array on the way, or there is no next
+/// element.
+#[inline(always)]
+fn assign_elem(arr: &mut PhpArray, steps: &[CursorStep], val: &mut Value) -> Option<()> {
+    let (last, path) = steps.split_last()?;
+    let mut arr = arr;
+    for step in path {
+        let key = plain_key(step)?;
+        // (A shared array is copied only for a write that goes through.)
+        if arr.has_iters()
+            || (arr.ref_count() != 1 && !matches!(arr.get(&key), Some(Value::Array(_))))
+        {
+            return None;
+        }
+        arr = match arr.get_mut(&key) {
+            Some(Value::Array(a)) => a,
+            _ => return None,
+        };
+    }
+    if arr.has_iters() {
+        return None;
+    }
+    let slot = match last {
+        CursorStep::Append => arr.append_mut()?,
+        step => arr.get_or_insert_mut(plain_key(step)?),
+    };
+    if let Value::Ref(_) = slot {
+        return None;
+    }
+    std::mem::swap(slot, val);
+    Some(())
 }
 
 /// Write `value` at a cursor path, autovivifying + COW-bubbling along the way.

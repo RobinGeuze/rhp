@@ -436,6 +436,18 @@ impl Vm {
         self.collect_due()
     }
 
+    /// An internal iterator moved on, and may have let go of an element (a
+    /// list in IT_MODE_DELETE): its destructor runs before the next one is
+    /// fetched.
+    #[inline]
+    pub(crate) fn collect_stepped(&mut self) -> Result<(), Thrown> {
+        if self.destructibles.is_empty() || self.filtered_streams > 0 {
+            return Ok(());
+        }
+        self.dtor_check = true;
+        self.collect_due()
+    }
+
     fn walk_drops(&mut self, f: impl FnOnce(&mut Walk<'_>)) {
         let live = self.destructibles.len();
         if live == 0 {

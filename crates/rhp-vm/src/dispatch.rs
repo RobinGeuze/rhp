@@ -4292,6 +4292,7 @@ impl Vm {
         use builtins::zend::internal_iterator::{current, step, Step};
         if fetched {
             step(self, it, Step::Next)?;
+            self.collect_stepped()?;
         }
         if !conv::to_bool(&step(self, it, Step::Valid)?) {
             self.stack[top].pc = end as usize;
@@ -4323,6 +4324,7 @@ impl Vm {
         use builtins::zend::internal_iterator::{step, Step};
         if fetched {
             step(self, &it, Step::Next)?;
+            self.collect_stepped()?;
         }
         if !conv::to_bool(&step(self, &it, Step::Valid)?) {
             self.stack[top].pc = end as usize;

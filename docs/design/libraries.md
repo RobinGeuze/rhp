@@ -74,6 +74,11 @@ rather than linking dynamically quietly.
   replaces the probe where php was configured against another build of
   libgd than the one it loads: CI's php says it has AVIF, Ubuntu's libgd
   has it disabled, and the native-deps action passes php's answer on.
+  `RHP_GD_QUANT` covers a source patch the same way: Debian's php (so
+  packages.sury.org's, and CI's) makes `imagetruecolortopalette()` select
+  libgd's older quantiser (`GD_QUANT_JQUANT`) where php's own gd.c takes
+  the default, libimagequant. Without the variable rhp does what php's
+  source does; `native-deps/gd-build-env.sh` asks the php for both values.
 - libedit (ext/readline) on Linux: php's readline extension loads the
   distro's libedit.so; libedit-dev's archive would also need libtinfo's.
   On macOS it is the SDK's /usr/lib/libedit, as listed above.

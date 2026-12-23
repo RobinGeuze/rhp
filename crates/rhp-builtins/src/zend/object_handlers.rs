@@ -142,6 +142,9 @@ pub type PropHasFn = fn(&mut dyn Host, &ObjectHandle, &[u8]) -> Result<Option<bo
 /// one out only keeps garbage alive.
 pub type GetGcFn = fn(&ObjectHandle, &mut Vec<Value>);
 
+/// See [`ObjectHandlers::count_elements`].
+pub type CountFn = fn(&mut dyn Host, &ObjectHandle) -> Result<i64, Thrown>;
+
 /// php's `clone_obj` slot.
 #[derive(Clone, Copy)]
 pub enum CloneObj {
@@ -184,6 +187,9 @@ pub struct ObjectHandlers {
     /// here with the handlers); `None` uses `getIterator()` / `Iterator`.
     pub get_iterator: Option<GetIteratorFn>,
     pub get_gc: Option<GetGcFn>,
+    /// `count_elements`: what `count($o)` answers, instead of calling the
+    /// class's `count()` method.
+    pub count_elements: Option<CountFn>,
     /// Checks before a property write (`write_property`).
     pub write_property: Option<PropCheckFn>,
     /// Checks before a property unset (`unset_property`).
@@ -214,6 +220,7 @@ impl ObjectHandlers {
         dimension: None,
         get_iterator: None,
         get_gc: None,
+        count_elements: None,
         write_property: None,
         unset_property: None,
         has_property: None,

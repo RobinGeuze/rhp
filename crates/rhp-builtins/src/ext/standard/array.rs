@@ -698,6 +698,12 @@ fn count_impl(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value,
         Value::Array(a) => Ok(Value::Int(a.len() as i64)),
         // A Countable object: count($obj) calls $obj->count().
         obj @ Value::Object(_) => {
+            if let Value::Object(h) = &obj {
+                let class = h.borrow().class;
+                if let Some(f) = host.object_handlers(class).and_then(|t| t.count_elements) {
+                    return Ok(Value::Int(f(host, h)?));
+                }
+            }
             let callable = Value::Array({
                 let mut a = rhp_values::PhpArray::new();
                 a.push(obj.clone());

@@ -15,6 +15,25 @@ use crate::streams::{res_id, MemMode, StreamState};
 use crate::{classes, deref, Vm};
 
 impl Vm {
+    /// The global constant stored under `key` (see `const_key`).
+    #[inline]
+    pub(crate) fn const_lookup(&self, key: &[u8]) -> Option<&Value> {
+        self.constants.get(key)
+    }
+
+    /// Whether a global constant is stored under `key`.
+    #[inline]
+    pub(crate) fn const_exists(&self, key: &[u8]) -> bool {
+        self.constants.contains_key(key)
+    }
+
+    /// Store a global constant under `key`; the caller checked
+    /// [`Vm::const_taken`].
+    #[inline]
+    pub(crate) fn const_insert(&mut self, key: Vec<u8>, value: Value) {
+        self.constants.insert(key, value);
+    }
+
     /// Whether a compiled property default satisfies `hit` (debug_zval_dump's
     /// interned / shadow-holder checks; a scan).
     fn is_prop_default(&self, hit: impl Fn(&Value) -> bool) -> bool {
@@ -2405,6 +2424,19 @@ impl Host for Vm {
         let f = self.stack.iter().rev().find(|f| !f.proto.is_internal())?;
         let cd = f.closure.as_ref()?;
         Some(Value::Closure(cd.clone()))
+    }
+
+    fn call_method(
+        &mut self,
+        obj: &ObjectHandle,
+        name: &[u8],
+        args: Vec<Value>,
+    ) -> Result<Value, Thrown> {
+        let cls = obj.borrow().class;
+        match self.lookup_method(cls, name) {
+            Some(m) => self.call_sync(&m, Some(obj.clone()), cls, args),
+            None => Ok(Value::Null),
+        }
     }
 
     fn run_released_destructors(&mut self) -> Result<(), Thrown> {

@@ -104,7 +104,8 @@ them. rhp resets them, so each request starts as a fresh php process does.
 | `fmt.rs` | `PRECISION`, `SERIALIZE_PRECISION` | request | `fmt::reset_precision` via rhp-builtins' `ini::reset_state` |
 | `lib.rs` | `DROPPED_STREAMS` (resources whose last reference went) | request | `reset_dropped_streams` |
 | `lib.rs` | `OBJECT_FREE_HOOK` (set by every `Vm::new`) | thread | — |
-| `mem.rs` | `STATE` (memory counters, limit) | request | `mem::end_request` in `Vm::new` and `finish_request` |
+| `mem.rs` | `STATE` (memory counters, limit; the free lists of small blocks) | request (counters, limit); thread (free lists: they hold no values, only unused blocks) | `mem::end_request` in `Vm::new` and `finish_request`, which also trims the lists |
+| `mem.rs` | `CLOSE_BINS` (gives the free lists back when the thread exits) | thread | — |
 | `ops.rs` | `CMP_GUARD` (objects being compared) | call | — |
 
 ## rhp-compiler, rhp-vm

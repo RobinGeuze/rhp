@@ -1,7 +1,7 @@
 //! `rhp-difftest golden --check|--write`: re-run php on the golden fixtures.
 //!
 //! Every `tests/golden/**/NAME.php` has a `NAME.out`: the stdout of the
-//! reference php (`rhp_builtins::version`: php 8.5.14, the Homebrew build on
+//! reference php (`rhp_builtins::version`: php 8.6.1, the Homebrew build on
 //! macOS) for it, run the canonical way:
 //!
 //! - `php -n /absolute/path/NAME.php` (`RHP_PHP` names the php),
@@ -18,7 +18,7 @@
 //! reference build. The fixtures listed in `tests/golden/reference-only.txt`
 //! print facts of the reference build (its configuration, library versions
 //! and features); `--check --portable` skips them, for another build of php
-//! 8.5.14 such as CI's.
+//! 8.6.1 such as CI's.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};

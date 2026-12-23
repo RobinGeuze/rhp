@@ -1,4 +1,4 @@
-# Internal-class surface rows where rhp differs from php 8.5
+# Internal-class surface rows where rhp differs from php 8.6
 # (`rhp-difftest api`, tools/rhp-difftest/src/api.rs): `- row` php has and
 # rhp lacks, `+ row` rhp has and php lacks. Only shrink this list (`--check-known`
 # names the FIXED rows); rewrite it with
@@ -32,7 +32,6 @@
 - C DOMNodeList class implements Countable,IteratorAggregate,Traversable
 - C Pcntl\QosClass enum implements UnitEnum
 - C Phar class extends RecursiveDirectoryIterator implements ArrayAccess,Countable,Iterator,RecursiveIterator,SeekableIterator,Stringable,Traversable
-- C ReflectionZendExtension class implements Reflector,Stringable
 - C SimpleXMLElement class implements Countable,Iterator,RecursiveIterator,Stringable,Traversable
 - C SimpleXMLIterator class extends SimpleXMLElement implements Countable,Iterator,RecursiveIterator,Stringable,Traversable
 - K Phar::OPENSSL_SHA256 public = 17
@@ -49,7 +48,6 @@
 - M Phar::apiVersion final public static
 - M Phar::buildFromDirectory public
 - M Phar::buildFromIterator public
-- M Phar::canWrite final public static
 - M Phar::compress public
 - M Phar::compressFiles public
 - M Phar::convertToData public

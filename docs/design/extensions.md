@@ -138,7 +138,7 @@ fails to load (a missing file, a library that is not a php module) still
 warns as in php.
 
 This is what lets PHPStan 2.3 run: it restarts php with
-`-d extension=<phar dir>/turbo-ext/<platform>/phpstan_turbo-8.5.so` (and
+`-d extension=<phar dir>/turbo-ext/<platform>/phpstan_turbo-8.6.so` (and
 passes the same flag to its spawned workers) whenever the binary exists next
 to the phar, without checking that it loads, and afterwards uses its PHP
 implementations when `extension_loaded('phpstan_turbo')` is false. php loads

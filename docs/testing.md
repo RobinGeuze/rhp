@@ -6,12 +6,12 @@ to it.
 
 ## The reference php
 
-The reference is php 8.5.14, the Homebrew build on macOS (aarch64). Its
+The reference is php 8.6.1, the Homebrew build on macOS (aarch64). Its
 version and build values live in `crates/rhp-builtins/src/version.rs`;
 `tools/capture-ref-build.php` prints them, and
 `crates/rhp-cli/tests/ref_build.rs` checks that rhp reports the same and links
 the same library versions as the php on the machine. CI uses setup-php's
-8.5.14 on Ubuntu, whose libraries (libxml2, ICU, curl, OpenSSL, libzip,
+8.6.1 on Ubuntu, whose libraries (libxml2, ICU, curl, OpenSSL, libzip,
 PCRE2, …) are newer than the mac's. Every test and harness finds php
 through `rhp_difftest::php_bin` (`php` from `PATH`; `RHP_PHP` overrides it)
 and php-cgi through `rhp_difftest::php_cgi` (the `php-cgi` next to that
@@ -103,6 +103,11 @@ whose message holds a path (print `get_class($e)` and the message with the
 path removed), keep output independent of time, the machine, the
 environment and where the fixture sits, and refer to included files by
 `__DIR__`.
+`rhp-difftest golden` (`--write` and `--check`) and the golden test refuse an
+output that contains the checkout's path or a home directory. A fixture whose
+point is php's own diagnostics starts with
+`ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out));`, and sets
+`include_path` when a message prints it.
 
 **Golden policy:** a golden holds only output that is the same with every
 library version php may link. The no-php CI job runs the goldens against
@@ -240,7 +245,7 @@ the canonical way:
 
 `rhp-difftest golden --check` re-runs php that way on every fixture
 (subdirectories included) and compares with the committed `.out`;
-`--write` rewrites them, and only on the reference build (php 8.5.14 on
+`--write` rewrites them, and only on the reference build (php 8.6.1 on
 macOS); `--filter SUBSTR` narrows either to matching names. Run `--check`
 against the reference build after changing a fixture and at every php
 version bump.
@@ -249,7 +254,7 @@ Some goldens print facts of the reference build: its configuration, and
 the versions and features of the libraries it links.
 `tests/golden/reference-only.txt` lists them, with the reason for each.
 `golden --check --portable` skips them; CI's php job runs it against its
-php 8.5.14 (Ubuntu, setup-php's libraries). The list came from running
+php 8.6.1 (Ubuntu, setup-php's libraries). The list came from running
 every golden under Ubuntu's php 8.5 with CI's library versions, not from
 CI itself: if CI's step finds another fixture, list it with its reason.
 A new golden whose output depends on the build belongs in a live-php test
@@ -272,7 +277,7 @@ test` checks it, and `gen readme --php-src` also recounts
 |---|---|
 | rustfmt, clippy | `cargo fmt --check`, `cargo clippy -D warnings` |
 | test (no php) | the whole `cargo test --workspace --all-targets`, with php removed: goldens, CLI and curl fixtures, unit tests; live-php tests skip |
-| php 8.5 (live) | only what compares with php: `php -l` on every prelude file (`crates/rhp-builtins/src/**/*.php`), rhp-difftest's tests, rhp-cli's tests except the goldens (the live tests, the CGI fixtures against the real php-cgi), `cli -- --check`, `golden --check --portable` |
+| php 8.6 (live) | only what compares with php: `php -l` on every prelude file (`crates/rhp-builtins/src/**/*.php`), rhp-difftest's tests, rhp-cli's tests except the goldens (the live tests, the CGI fixtures against the real php-cgi), `cli -- --check`, `golden --check --portable` |
 | release build | `cargo build --release -p rhp-cli -p rhp-difftest` once, as an artifact for the jobs below (with the licence files) |
 | phpt ratchet K/3 | the ratchet in three shards (`phpt --shard K/3`) |
 | generated tables | every `gen … --check` |

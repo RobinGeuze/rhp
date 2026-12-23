@@ -132,7 +132,7 @@ macOS. A test can match on one and not the other (`/dev/null` is seekable on
 Linux, `fallocate` exists only there, ...), so check new tests on Linux
 before adding them to `known-passing.txt`. `.github/scripts/linux-ci.sh` runs
 in a container close to the runner (`.github/scripts/linux-ci.Dockerfile`:
-Ubuntu 26.04, php 8.5 and php-cgi from the repository setup-php uses, the same
+Ubuntu 26.04, php 8.6 and php-cgi from the repository setup-php uses, the same
 extensions and `-n` shims, rhp's native libraries). It builds rhp inside
 Linux (the cargo target directory is the docker volume `rhp-linux-ci-target`)
 and runs the ratchet against a php-src checkout at `php-src.ref`:

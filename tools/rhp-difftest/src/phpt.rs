@@ -1981,9 +1981,7 @@ fn run_test_file(
             };
             let name = session_name(&phpt);
             let head = |h: &[u8]| mask_session_id(&mask_http_dates(&normalise(h)), &name);
-            head(ph) == head(rh)
-                && body_ok(pb)
-                && body_ok(rb)
+            head(ph) == head(rh) && body_ok(pb) && body_ok(rb)
         }
         _ => false,
     };
@@ -2137,7 +2135,7 @@ fn session_name(phpt: &Phpt) -> String {
         .filter_map(|l| l.split_once('='))
         .filter(|(k, _)| k.trim() == "session.name")
         .map(|(_, v)| v.trim().trim_matches('"').to_string())
-        .last()
+        .next_back()
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| "PHPSESSID".into())
 }

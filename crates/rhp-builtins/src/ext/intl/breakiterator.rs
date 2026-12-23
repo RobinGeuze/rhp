@@ -429,7 +429,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             let t = call.long(0, iterator::KEY_SEQUENTIAL);
             iterator::from_parts(host, this, bio, t)?
         }
-        other => unreachable!("IntlBreakIterator::{other}"),
+        other => return Err(super::common::not_implemented("IntlBreakIterator", other)),
     })
 }
 
@@ -506,7 +506,12 @@ pub(super) fn fn_rbbi_helper(host: &mut dyn Host, args: &[Value]) -> Result<Valu
                 Value::str(unsafe { std::slice::from_raw_parts(p, len as usize) }.to_vec())
             }
         }
-        other => unreachable!("IntlRuleBasedBreakIterator::{other}"),
+        other => {
+            return Err(super::common::not_implemented(
+                "IntlRuleBasedBreakIterator",
+                other,
+            ))
+        }
     })
 }
 
@@ -580,7 +585,12 @@ pub(super) fn fn_cpbi_helper(_host: &mut dyn Host, args: &[Value]) -> Result<Val
         "getLastCodePoint" => Ok(Value::Int(
             unsafe { rhp_cpbi_last_code_point(bio.ptr()) } as i64
         )),
-        other => unreachable!("IntlCodePointBreakIterator::{other}"),
+        other => {
+            return Err(super::common::not_implemented(
+                "IntlCodePointBreakIterator",
+                other,
+            ))
+        }
     }
 }
 

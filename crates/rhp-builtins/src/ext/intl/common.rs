@@ -481,6 +481,12 @@ impl<'a> Call<'a> {
     }
 }
 
+/// A method the stub signatures declare and rhp has no code for yet (a new
+/// php release's).
+pub(super) fn not_implemented(class: &str, method: &str) -> Thrown {
+    Thrown::unsupported(format!("{class}::{method}()"), "not implemented")
+}
+
 /// Stores into a by-reference parameter (`ZEND_TRY_ASSIGN_REF_*`).
 pub(super) fn assign_ref(host: &mut dyn Host, r: &Value, v: Value) -> Result<(), Thrown> {
     if let Value::Ref(rc) = r {

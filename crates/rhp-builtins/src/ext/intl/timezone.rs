@@ -850,6 +850,6 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
                 .expect("a zone");
             Ok(to_datetimezone(host, &zone, &to.err, &f)?.unwrap_or(Value::Bool(false)))
         }
-        other => unreachable!("IntlTimeZone::{other}"),
+        other => return Err(super::common::not_implemented("IntlTimeZone", other)),
     }
 }

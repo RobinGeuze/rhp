@@ -487,7 +487,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     match call.name {
         // SAFETY: a live bundle.
         "count" => Ok(Value::Int(unsafe { sys::ures_getSize(rb.me()) } as i64)),
-        other => unreachable!("ResourceBundle::{other}"),
+        other => return Err(super::common::not_implemented("ResourceBundle", other)),
     }
 }
 

@@ -768,6 +768,6 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             *mfo.orig_format.borrow_mut() = Some(value);
             Ok(Value::Bool(true))
         }
-        other => unreachable!("MessageFormatter::{other}"),
+        other => return Err(super::common::not_implemented("MessageFormatter", other)),
     }
 }

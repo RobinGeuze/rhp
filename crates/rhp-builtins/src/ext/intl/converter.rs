@@ -1027,7 +1027,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         }
         "getErrorCode" => Value::Int(co.ctx.err.borrow().code as i64),
         "getErrorMessage" => Value::str(co.ctx.err.borrow().message()),
-        other => unreachable!("UConverter::{other}"),
+        other => return Err(super::common::not_implemented("UConverter", other)),
     })
 }
 

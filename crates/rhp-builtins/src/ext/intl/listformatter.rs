@@ -66,7 +66,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         }
         "getErrorCode" => Ok(Value::Int(lf.err.borrow().code as i64)),
         "getErrorMessage" => Ok(Value::str(lf.err.borrow().message())),
-        other => unreachable!("IntlListFormatter::{other}"),
+        other => return Err(super::common::not_implemented("IntlListFormatter", other)),
     }
 }
 

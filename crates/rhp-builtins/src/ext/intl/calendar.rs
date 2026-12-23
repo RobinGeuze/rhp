@@ -1058,7 +1058,7 @@ fn dispatch(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
         "isLeapYear" => Ok(Value::Bool(
             unsafe { cpp::rhp_gcal_is_leap(c, call.long(0, 0) as i32) } != 0,
         )),
-        other => unreachable!("IntlCalendar::{other}"),
+        other => return Err(super::common::not_implemented("IntlCalendar", other)),
     }
 }
 

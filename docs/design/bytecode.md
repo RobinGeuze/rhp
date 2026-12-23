@@ -1070,6 +1070,11 @@ starts them fresh on every load; so a unit shared by two loads never mixes
 their statics, and the protos keyed in `Vm::statics` (functions, closures,
 methods) all stay alive until the request ends.
 
+Two kinds of Closure are made once and kept in `Vm::closure_cache` until the
+request ends, as in php 8.6: a static closure without captures or static
+variables, declared inside a function (one per declaring function, scope and
+called scope), and `f(...)` for a function named in the source.
+
 `run_frames` takes the running frame's proto (an `Rc` clone) only when a
 call or a return changes the top frame, not per instruction.
 

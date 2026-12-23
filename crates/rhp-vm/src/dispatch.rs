@@ -390,7 +390,18 @@ impl Vm {
 
     /// Plain register write (temporaries / instruction destinations): overwrites
     /// the slot. Never writes through a stale `Ref` left in a reused temp.
+    #[inline]
     pub(crate) fn reg_set(&mut self, top: usize, r: Reg, v: Value) {
+        let slot = &mut self.stack[top].regs[r as usize];
+        if is_scalar(slot) {
+            std::mem::forget(std::mem::replace(slot, v));
+        } else {
+            self.reg_set_slow(top, r, v);
+        }
+    }
+
+    #[inline(never)]
+    fn reg_set_slow(&mut self, top: usize, r: Reg, v: Value) {
         let f = &mut self.stack[top];
         let slot = &mut f.regs[r as usize];
         if let Value::Object(_) | Value::Array(_) | Value::Ref(_) | Value::Closure(_) = slot {
@@ -1005,6 +1016,13 @@ impl Vm {
                         if self.concat_in_place(top, &proto.code, pc, proto.num_cvs, dst, a, b) {
                             continue 'frame;
                         }
+                        if let (Value::Str(_) | Value::Int(_), Value::Str(_) | Value::Int(_)) =
+                            (&*reg!(a), &*reg!(b))
+                        {
+                            let v = ops::concat(reg!(a), reg!(b));
+                            self.reg_set(top, dst, v);
+                            continue 'frame;
+                        }
                         let (x, y) = self.bin_operands(top, dst, a, b)?;
                         let slow = |v: &Value| match v {
                             Value::Object(_) | Value::Array(_) | Value::Closure(_) => true,
@@ -1039,6 +1057,9 @@ impl Vm {
                         self.reg_set(top, dst, r);
                     }
                     Instr::Not { dst, a } => {
+                        if let Some(b) = plain_truth(reg!(a)) {
+                            set!(dst, Value::Bool(!b));
+                        }
                         let v = self.reg_r(top, a)?;
                         let b = self.truthy(&v)?;
                         self.reg_set(top, dst, Value::Bool(!b));
@@ -1157,6 +1178,7 @@ impl Vm {
                         {
                             self.stack[top].pc = target as usize;
                         }
+                        continue 'next;
                     }
                     Instr::RecvInitCheck { index } => self.recv_init_check(top, index)?,
                     Instr::RecvInitCached { index, target } => {
@@ -1428,6 +1450,11 @@ impl Vm {
 
                     // -- array element read --
                     Instr::DimFetch { dst, arr, key } => {
+                        if arr < proto.num_cvs {
+                            if let Some(Some(v)) = elem_plain(reg!(arr), reg!(key)) {
+                                set!(dst, v);
+                            }
+                        }
                         let a = self.reg_r(top, arr)?;
                         let k = self.reg_r(top, key)?;
                         let r = self.dim_read(&a, &k, DimMode::Read)?;
@@ -1485,6 +1512,11 @@ impl Vm {
                         self.reg_set(top, dst, r);
                     }
                     Instr::DimFetchIs { dst, arr, key } => {
+                        if arr < proto.num_cvs {
+                            if let Some(v) = elem_plain(reg!(arr), reg!(key)) {
+                                set!(dst, v.unwrap_or(Value::Null));
+                            }
+                        }
                         let a = self.reg_get(top, arr);
                         let k = self.reg_r(top, key)?;
                         let r = self.dim_read(&a, &k, DimMode::Is)?;
@@ -2239,6 +2271,9 @@ impl Vm {
                         if let Some(v) =
                             self.prop_fetch_cached(top, obj, &proto.names[name as usize])
                         {
+                            if obj < proto.num_cvs {
+                                set!(dst, v);
+                            }
                             self.free_tmp(top, proto.num_cvs, obj);
                             self.reg_set(top, dst, v);
                             continue 'frame;
@@ -2284,6 +2319,9 @@ impl Vm {
                         if let Some(v) =
                             self.prop_fetch_cached(top, obj, &proto.names[name as usize])
                         {
+                            if obj < proto.num_cvs {
+                                set!(dst, v);
+                            }
                             self.free_tmp(top, proto.num_cvs, obj);
                             self.reg_set(top, dst, v);
                             continue 'frame;
@@ -2404,6 +2442,11 @@ impl Vm {
                         }
                     }
                     Instr::IssetDim { dst, arr, key } => {
+                        if let Some(v) = elem_plain(reg!(arr), reg!(key)) {
+                            let set = !matches!(v, None | Some(Value::Null));
+                            drop(v);
+                            set!(dst, Value::Bool(set));
+                        }
                         let a = self.reg_get(top, arr);
                         let k = self.reg_r(top, key)?;
                         if let Value::Object(h) = &a {
@@ -2485,6 +2528,9 @@ impl Vm {
                         if let Some(r) =
                             self.prop_isset_cached(top, obj, &proto.names[name as usize])
                         {
+                            if obj < proto.num_cvs {
+                                set!(dst, Value::Bool(r));
+                            }
                             self.free_tmp(top, proto.num_cvs, obj);
                             self.reg_set(top, dst, Value::Bool(r));
                             continue 'frame;
@@ -4760,6 +4806,21 @@ fn plain_copy(v: &Value) -> Option<Value> {
         Value::Ref(_) | Value::Undef => None,
         v => Some(v.clone()),
     }
+}
+
+/// The element an array holds at an int or string key (`Some(None)`: it has
+/// none), read without a copy of the array. `None`: not such an operation.
+#[inline(never)]
+fn elem_plain(arr: &Value, key: &Value) -> Option<Option<Value>> {
+    let Value::Array(a) = arr else {
+        return None;
+    };
+    let v = match key {
+        Value::Int(n) => a.get(&ArrayKey::Int(*n)),
+        Value::Str(s) => a.get(&ArrayKey::from_php_str(s)),
+        _ => return None,
+    };
+    Some(v.map(deref))
 }
 
 /// Whether `v` reads as null.

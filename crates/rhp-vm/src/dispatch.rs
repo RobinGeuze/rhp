@@ -1564,6 +1564,40 @@ impl Vm {
                             by_name,
                         )?;
                     }
+                    Instr::InitPartial {
+                        dst,
+                        callee,
+                        ns_name,
+                        const_expr,
+                        static_call,
+                    } => {
+                        self.init_partial(
+                            top,
+                            &proto,
+                            dst,
+                            callee,
+                            ns_name,
+                            const_expr,
+                            static_call,
+                        )?;
+                    }
+                    Instr::NamedArgIsRef { dst, callee, name } => {
+                        let c = self.reg_get(top, callee);
+                        let r = self.named_arg_is_ref(&c, proto.names[name as usize].as_bytes());
+                        self.reg_set(top, dst, Value::Bool(r));
+                    }
+                    Instr::MakePartial {
+                        dst,
+                        func,
+                        args,
+                        desc,
+                    } => {
+                        self.make_partial(top, &proto, dst, func, args, desc)?;
+                    }
+                    Instr::PartialDefault { dst, idx } => {
+                        let v = self.partial_default(idx)?;
+                        self.reg_set(top, dst, v);
+                    }
                     Instr::CallDyn {
                         dst,
                         callee,
@@ -5220,17 +5254,7 @@ impl Vm {
         static_call: bool,
         by_name: bool,
     ) -> Result<(), Thrown> {
-        // A callee built in a temporary (`[$o, 'm']`) is dead
-        // after this: the closure owns it.
-        let mut c = if callee >= proto.num_cvs {
-            match std::mem::replace(&mut self.stack[top].regs[callee as usize], Value::Null) {
-                Value::Ref(rc) => rc.borrow().clone(),
-                Value::Undef => Value::Null,
-                v => v,
-            }
-        } else {
-            self.reg_r(top, callee)?
-        };
+        let c = self.fcc_callee(top, proto, callee)?;
         // `$closure->__invoke(...)` is that Closure.
         if let Some(cl) = builtins::zend::closures::closure_invoke_of(&c) {
             self.reg_set(top, dst, cl);
@@ -5241,6 +5265,70 @@ impl Vm {
             self.reg_set(top, dst, c);
             return Ok(());
         }
+        let (c, _) = self.fcc_resolve(top, proto, c, ns_name, const_expr, static_call)?;
+        // A function called by name: one Closure per function
+        // (EG(callable_convert_cache)), which has no scope.
+        if let (true, Value::Str(name)) = (by_name, &c) {
+            if !name.as_bytes().contains(&b':') {
+                let cd = self.fcc_shared(name.clone());
+                self.reg_set(top, dst, Value::Closure(cd));
+                return Ok(());
+            }
+        }
+        // ZEND_CALLABLE_CONVERT keeps the call's object.
+        let this = match self.resolve_callable(&c) {
+            Ok(
+                crate::calls::Callee::Method(_, this, _) | crate::calls::Callee::Magic(_, this, ..),
+            ) => this,
+            _ => None,
+        };
+        let cd = Rc::new(rhp_values::ClosureData {
+            fnidx: u32::MAX,
+            captures: Vec::new(),
+            bound_this: this,
+            bound_class: self.stack[top].defining_class,
+            bound_static: self.stack[top].called_class,
+            wrapped: Some(Box::new(c)),
+            id: rhp_values::alloc_object_id(),
+            statics: Default::default(),
+            weakly_referenced: Default::default(),
+            gc_buffered: Default::default(),
+        });
+        self.reg_set(top, dst, Value::Closure(cd));
+        Ok(())
+    }
+
+    /// The callable `MakeFcc` and `InitPartial` get, moved out of a
+    /// temporary (`[$o, 'm']`), which is dead then.
+    fn fcc_callee(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        callee: Reg,
+    ) -> Result<Value, Thrown> {
+        if callee < proto.num_cvs {
+            return self.reg_r(top, callee);
+        }
+        let r = &mut self.stack[top].regs[callee as usize];
+        Ok(match std::mem::replace(r, Value::Null) {
+            Value::Ref(rc) => rc.borrow().clone(),
+            Value::Undef => Value::Null,
+            v => v,
+        })
+    }
+
+    /// The INIT_*_CALL opcode before ZEND_CALLABLE_CONVERT resolves the
+    /// callee `c` (no Closure): its errors are raised now. Returns the
+    /// callable to keep, and the same with the class and object it means.
+    fn fcc_resolve(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        mut c: Value,
+        ns_name: NIdx,
+        const_expr: bool,
+        static_call: bool,
+    ) -> Result<(Value, Value), Thrown> {
         if let Value::Str(name) = &c {
             if let Some(n) = self.check_fcc_name(top, name, ns_name)? {
                 c = Value::Str(n);
@@ -5275,8 +5363,8 @@ impl Vm {
                 let named = static_call.then(|| self.fcc_class_named(top, &c)).flatten();
                 let named = named.as_ref().unwrap_or(&c);
                 let on_this = static_call.then(|| self.fcc_on_this(top, named)).flatten();
-                let checked = on_this.as_ref().unwrap_or(named);
-                let callee = self.resolve_dynamic_call(checked)?;
+                let checked = on_this.as_ref().unwrap_or(named).clone();
+                let callee = self.resolve_dynamic_call(&checked)?;
                 // zend_ast_evaluate's ZEND_AST_CALLABLE_CONVERT.
                 if const_expr && matches!(callee, crate::calls::Callee::Magic(_, None, ..)) {
                     return Err(Thrown::error(
@@ -5284,37 +5372,50 @@ impl Vm {
                         "Creating a callable for the magic __callStatic() method is not supported in constant expressions",
                     ));
                 }
+                return Ok((c, checked));
             }
         }
-        // A function called by name: one Closure per function
-        // (EG(callable_convert_cache)), which has no scope.
-        if let (true, Value::Str(name)) = (by_name, &c) {
-            if !name.as_bytes().contains(&b':') {
-                let cd = self.fcc_shared(name.clone());
-                self.reg_set(top, dst, Value::Closure(cd));
-                return Ok(());
-            }
-        }
-        // ZEND_CALLABLE_CONVERT keeps the call's object.
-        let this = match self.resolve_callable(&c) {
-            Ok(
-                crate::calls::Callee::Method(_, this, _) | crate::calls::Callee::Magic(_, this, ..),
-            ) => this,
-            _ => None,
+        Ok((c.clone(), c))
+    }
+
+    /// `InitPartial`: the function a partial application calls.
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn init_partial(
+        &mut self,
+        top: usize,
+        proto: &Rc<FunctionProto>,
+        dst: Reg,
+        callee: Reg,
+        ns_name: NIdx,
+        const_expr: bool,
+        static_call: bool,
+    ) -> Result<(), Thrown> {
+        let c = self.fcc_callee(top, proto, callee)?;
+        let func = if matches!(c, Value::Closure(_)) {
+            c
+        } else {
+            let c = if builtins::zend::closures::closure_invoke_of(&c).is_some() {
+                c
+            } else {
+                self.fcc_resolve(top, proto, c, ns_name, const_expr, static_call)?
+                    .1
+            };
+            // (No object handle: id 0.)
+            Value::Closure(Rc::new(rhp_values::ClosureData {
+                fnidx: u32::MAX,
+                captures: Vec::new(),
+                bound_this: None,
+                bound_class: self.stack[top].defining_class,
+                bound_static: self.stack[top].called_class,
+                wrapped: Some(Box::new(c)),
+                id: 0,
+                statics: Default::default(),
+                weakly_referenced: Default::default(),
+                gc_buffered: Default::default(),
+            }))
         };
-        let cd = Rc::new(rhp_values::ClosureData {
-            fnidx: u32::MAX,
-            captures: Vec::new(),
-            bound_this: this,
-            bound_class: self.stack[top].defining_class,
-            bound_static: self.stack[top].called_class,
-            wrapped: Some(Box::new(c)),
-            id: rhp_values::alloc_object_id(),
-            statics: Default::default(),
-            weakly_referenced: Default::default(),
-            gc_buffered: Default::default(),
-        });
-        self.reg_set(top, dst, Value::Closure(cd));
+        self.reg_set(top, dst, func);
         Ok(())
     }
 

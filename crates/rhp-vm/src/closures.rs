@@ -587,18 +587,26 @@ impl Vm {
                 }
             },
         };
-        // zend_valid_closure_binding
+        // zend_valid_closure_binding: a partial application binds like the
+        // first-class callable of its function.
+        use rhp_bytecode::ProtoFlags;
         let has_this = cd.bound_this.is_some();
-        let uses_this = cd.wrapped.is_none()
-            && self
+        let body = match &cd.wrapped {
+            None => self
                 .closures
                 .get(cd.fnidx as usize)
-                .is_some_and(|f| f.proto.flags.contains(rhp_bytecode::ProtoFlags::USES_THIS));
+                .map(|f| f.proto.clone()),
+            Some(_) => None,
+        };
+        let flag = |f: ProtoFlags| body.as_ref().is_some_and(|p| p.flags.contains(f));
+        let uses_this = flag(ProtoFlags::USES_THIS);
+        let partial_of_closure = flag(ProtoFlags::PARTIAL_OF_CLOSURE);
+        let is_fake = fake.is_some() || flag(ProtoFlags::PARTIAL);
         let refuse = if let Some(nt) = &new_this_h {
             let nt_cls = nt.borrow().class;
             if func_static {
                 Some("Cannot bind an instance to a static closure".to_string())
-            } else if let (Some(_), Some(s)) = (&fake, func_scope) {
+            } else if let (true, Some(s)) = (is_fake, func_scope) {
                 (nt_cls != s && !self.class(nt_cls).ancestors.contains(&s)).then(|| {
                     format!(
                         "Cannot bind method {}::{}() to object of class {}",
@@ -606,7 +614,9 @@ impl Vm {
                         String::from_utf8_lossy(
                             fake.as_ref()
                                 .and_then(|m| m.as_ref())
-                                .map_or(&b""[..], |m| m.proto.name.as_bytes())
+                                .map(|m| &m.proto)
+                                .or(body.as_ref())
+                                .map_or(&b""[..], |p| p.name.as_bytes())
                         ),
                         self.class_name_str(nt_cls)
                     )
@@ -614,9 +624,9 @@ impl Vm {
             } else {
                 None
             }
-        } else if fake.is_some() && func_scope.is_some() && !func_static {
+        } else if is_fake && func_scope.is_some() && !func_static {
             Some("Cannot unbind $this of method".to_string())
-        } else if fake.is_none() && has_this && uses_this {
+        } else if !is_fake && has_this && uses_this {
             Some("Cannot unbind $this of closure using $this".to_string())
         } else {
             None
@@ -629,7 +639,7 @@ impl Vm {
             _ => None,
         });
         let refuse = refuse.or_else(|| {
-            (fake.is_some() && scope_cls != func_scope).then(|| {
+            (is_fake && scope_cls != func_scope).then(|| {
                 if func_scope.is_none() {
                     "Cannot rebind scope of closure created from function".to_string()
                 } else {
@@ -683,6 +693,12 @@ impl Vm {
         // A nested arrow function's `$this` is captured: it follows the
         // new binding (gone when unbound).
         let mut captures: Vec<Value> = cd.captures.iter().map(Value::copy_slot).collect();
+        // do_closure_bind: the Closure a partial application calls follows.
+        if let (true, BindMode::Bind, Some(inner)) =
+            (partial_of_closure, mode, captures.first_mut())
+        {
+            *inner = self.bind_closure(func, first, inner, new_this, scope, mode)?;
+        }
         if cd.wrapped.is_none() {
             let this_cv = self
                 .closures

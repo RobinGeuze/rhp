@@ -361,7 +361,15 @@ impl ProtoBuilder<'_> {
     /// PHP 8.5's closure name `{closure:<enclosing>:<line>}`, built from the scope
     /// that defines the closure (`self`). Top-level/init closures embed the file.
     fn closure_magic_name(&self, offset: u32) -> PhpStr {
-        let line = self.cx.line_of(offset);
+        self.magic_name_of(b"{closure:", self.cx.line_of(offset))
+    }
+
+    /// zend_compile_partial_name: `{closure:pfa:<enclosing>:<line>}`.
+    pub(crate) fn partial_magic_name(&self, line: u32) -> PhpStr {
+        self.magic_name_of(b"{closure:pfa:", line)
+    }
+
+    fn magic_name_of(&self, prefix: &[u8], line: u32) -> PhpStr {
         let qual: Vec<u8> = match self.scope_kind {
             _ if self.closure_qual.is_some() => self.closure_qual.clone().unwrap_or_default(),
             ScopeKind::Method => {
@@ -387,7 +395,7 @@ impl ProtoBuilder<'_> {
                 .unwrap_or_default(),
             ScopeKind::Main | ScopeKind::Init => self.cx.file_name(),
         };
-        let mut s = b"{closure:".to_vec();
+        let mut s = prefix.to_vec();
         s.extend_from_slice(&qual);
         s.push(b':');
         s.extend_from_slice(line.to_string().as_bytes());

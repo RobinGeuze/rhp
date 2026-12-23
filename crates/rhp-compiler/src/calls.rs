@@ -1,6 +1,6 @@
 //! Calls: function, method and static calls, argument passing and by-reference parameters.
 
-use crate::parse::cst::{Access, Argument, Expression, Identifier, Variable};
+use crate::parse::cst::{Access, Argument, Expression, Identifier, PartialArgument, Variable};
 use mago_span::HasSpan;
 use rhp_bytecode::{CallFlags, ClassRef, Instr, NIdx, Reg};
 use rhp_values::{Thrown, Value};
@@ -630,8 +630,8 @@ impl ProtoBuilder<'_> {
     ) -> Result<Reg, Thrown> {
         use crate::parse::cst::{
             ArgumentList, Call, ClassLikeMemberExpressionSelector, ClassLikeMemberSelector,
-            FunctionCall, Keyword, Parenthesized, PartialApplication as Pa, PositionalArgument,
-            StaticMethodCall, TokenSeparatedSequence,
+            FunctionCall, Keyword, Parenthesized, PartialApplication as Pa, StaticMethodCall,
+            TokenSeparatedSequence,
         };
         let Expression::PartialApplication(pa) = unparen(callback) else {
             unreachable!("array_map_is_loop")
@@ -655,11 +655,8 @@ impl ProtoBuilder<'_> {
         let class_paren = Expression::Parenthesized(&class_paren);
         let mark = self.expr_regs.len();
         let call_line = self.call_lines.last().copied().unwrap_or(self.cur_line);
-        let args = [Argument::Positional(PositionalArgument {
-            ellipsis: None,
-            value: &val_expr,
-        })];
         let list = pa.get_argument_list();
+        let args = partial_apply(callback, &val_expr).expect("array_map_is_loop");
         let argument_list = ArgumentList {
             left_parenthesis: list.left_parenthesis,
             arguments: TokenSeparatedSequence {
@@ -1125,12 +1122,6 @@ impl ProtoBuilder<'_> {
         pa: &crate::parse::cst::PartialApplication,
     ) -> Result<Reg, Thrown> {
         use crate::parse::cst::PartialApplication as Pa;
-        if !pa.is_first_class_callable() {
-            return Err(Thrown::unsupported(
-                "partial application with placeholders",
-                "only the first-class callable form `f(...)` is supported",
-            ));
-        }
         // Build the callable Value into `callee`.
         let mut ns_name = None;
         let static_call = match pa {
@@ -1212,6 +1203,16 @@ impl ProtoBuilder<'_> {
         let ns_name = self.intern_fallback(&ns_name);
         let dst = self.alloc_temp();
         let const_expr = self.in_const_expr();
+        if !pa.is_first_class_callable() {
+            self.emit(Instr::InitPartial {
+                dst,
+                callee,
+                ns_name,
+                const_expr,
+                static_call,
+            });
+            return self.compile_partial(pa.get_argument_list(), dst);
+        }
         // zend_compile_dynamic_call: a constant string is a name too; a
         // parenthesized `(Q)` is a constant's value, not a function name.
         let by_name = !const_expr
@@ -1228,6 +1229,160 @@ impl ProtoBuilder<'_> {
             by_name,
         });
         Ok(dst)
+    }
+
+    /// zend_compile_args_ex's compile-time checks for a partial
+    /// application; the caller stops at the first.
+    pub(crate) fn check_partial_args(
+        list: &crate::parse::cst::PartialArgumentList,
+    ) -> Result<(), &'static str> {
+        let (mut named, mut variadic) = (false, false);
+        for a in list.arguments.iter() {
+            match a {
+                PartialArgument::Positional(p) if p.ellipsis.is_some() => {
+                    if named {
+                        return Err("Cannot use argument unpacking after named arguments");
+                    }
+                    return Err("Cannot combine partial application and unpacking");
+                }
+                PartialArgument::Named(_) | PartialArgument::NamedPlaceholder(_) => {
+                    named = true;
+                    if variadic {
+                        return Err("Variadic placeholder must be last");
+                    }
+                }
+                _ => {
+                    let dots = matches!(a, PartialArgument::VariadicPlaceholder(_));
+                    if named && !dots {
+                        return Err("Cannot use positional argument after named argument");
+                    }
+                    if variadic {
+                        return Err(if dots {
+                            "Variadic placeholder may only appear once"
+                        } else {
+                            "Variadic placeholder must be last"
+                        });
+                    }
+                    variadic = dots;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// zend_compile_call_partial: the arguments of a partial application of
+    /// the function `InitPartial` left in `func`.
+    fn compile_partial(
+        &mut self,
+        list: &crate::parse::cst::PartialArgumentList,
+        func: Reg,
+    ) -> Result<Reg, Thrown> {
+        use rhp_bytecode::{PARTIAL_CONST, PARTIAL_PLACEHOLDER};
+        if let Err(msg) = Self::check_partial_args(list) {
+            return Err(compile_error(msg, self.cur_line));
+        }
+        let args = self.alloc_temp();
+        self.emit(Instr::NewArray { dst: args, cap: 0 });
+        let mut kinds = rhp_values::PhpArray::new();
+        let mut names = rhp_values::PhpArray::new();
+        let mut variadic = false;
+        for (i, a) in list.arguments.iter().enumerate() {
+            let (name, value) = match a {
+                PartialArgument::Positional(p) => (None, Some(p.value)),
+                PartialArgument::Named(n) => (Some(n.name.value), Some(n.value)),
+                PartialArgument::NamedPlaceholder(n) => (Some(n.name.value), None),
+                PartialArgument::Placeholder(_) => (None, None),
+                PartialArgument::VariadicPlaceholder(_) => {
+                    variadic = true;
+                    continue;
+                }
+            };
+            let kind = match value {
+                Some(e) => {
+                    let kind = self.push_partial_arg(args, e, func, i, name)?;
+                    if kind == rhp_bytecode::PARTIAL_VAL
+                        && crate::fold::fold_const(self.cx, e).is_ok()
+                    {
+                        PARTIAL_CONST
+                    } else {
+                        kind
+                    }
+                }
+                None => PARTIAL_PLACEHOLDER,
+            };
+            kinds.push(Value::Int(kind));
+            names.push(name.map_or(Value::Null, Value::str));
+        }
+        let mut desc = rhp_values::PhpArray::new();
+        desc.push(Value::Str(self.partial_magic_name(self.cur_line)));
+        desc.push(Value::Bool(variadic));
+        desc.push(Value::Array(kinds));
+        desc.push(Value::Array(names));
+        let desc = self.intern_const(Value::Array(desc));
+        let dst = self.alloc_temp();
+        self.emit(Instr::MakePartial {
+            dst,
+            func,
+            args,
+            desc,
+        });
+        Ok(dst)
+    }
+
+    /// One bound argument of a partial application, pushed onto `arr`: a
+    /// reference when the parameter takes one (SEND_VAR_EX,
+    /// SEND_FUNC_ARG). Returns its PARTIAL_* kind.
+    fn push_partial_arg(
+        &mut self,
+        arr: Reg,
+        e: &Expression,
+        func: Reg,
+        idx: usize,
+        name: Option<&[u8]>,
+    ) -> Result<i64, Thrown> {
+        use rhp_bytecode::{PARTIAL_CALL, PARTIAL_VAL, PARTIAL_VAR, SEND_VAR};
+        let kind = self.send_kind(e);
+        let is_ref = |b: &mut Self| match name {
+            None => b.emit_arg_is_ref(
+                ArgRefTarget::Value(func),
+                u16::try_from(idx).unwrap_or(u16::MAX),
+            ),
+            Some(n) => {
+                let name = b.intern_name(n);
+                let dst = b.alloc_temp();
+                b.emit(Instr::NamedArgIsRef {
+                    dst,
+                    callee: func,
+                    name,
+                });
+                dst
+            }
+        };
+        if let Some(var) = send_var_ex_name(e) {
+            let cv = self.cv(var);
+            let flag = is_ref(self);
+            let val = self.send_var_ex_flag(cv, flag);
+            self.emit(Instr::ArrPushRef { arr, val });
+            return Ok(PARTIAL_VAR);
+        }
+        if kind.is_none() && self.func_arg_root(e).is_some() {
+            let flag = is_ref(self);
+            let val = self.compile_func_arg_flag(e, flag)?;
+            self.emit(Instr::ArrPushRef { arr, val });
+            return Ok(PARTIAL_VAR);
+        }
+        let val = self.compile_expr(e)?;
+        if kind == Some(SEND_VAR) && val >= self.num_cvs {
+            // A reference the call returned goes on as one.
+            self.emit(Instr::ArrPushRef { arr, val });
+            return Ok(PARTIAL_CALL);
+        }
+        self.emit(Instr::ArrPush { arr, val });
+        Ok(match kind {
+            None => PARTIAL_VAR,
+            Some(SEND_VAR) => PARTIAL_CALL,
+            Some(_) => PARTIAL_VAL,
+        })
     }
 
     /// Build a `PhpArray` of the call arguments (used when the call has a
@@ -1766,6 +1921,11 @@ impl ProtoBuilder<'_> {
     /// callee's parameter `idx` is by reference, else a copy of its value.
     fn send_var_ex_now(&mut self, cv: Reg, target: ArgRefTarget, idx: u16) -> Reg {
         let flag = self.emit_arg_is_ref(target, idx);
+        self.send_var_ex_flag(cv, flag)
+    }
+
+    /// [`ProtoBuilder::send_var_ex_now`], the callee asked (`flag`).
+    fn send_var_ex_flag(&mut self, cv: Reg, flag: Reg) -> Reg {
         let t = self.alloc_temp();
         let jf = self.code.len();
         self.emit(Instr::Nop); // JmpFalse flag -> by_value
@@ -1793,6 +1953,11 @@ impl ProtoBuilder<'_> {
         idx: u16,
     ) -> Result<Reg, Thrown> {
         let flag = self.emit_arg_is_ref(target, idx);
+        self.compile_func_arg_flag(e, flag)
+    }
+
+    /// [`ProtoBuilder::compile_func_arg`], the callee asked (`flag`).
+    fn compile_func_arg_flag(&mut self, e: &Expression, flag: Reg) -> Result<Reg, Thrown> {
         let t = self.alloc_temp();
         let jf = self.code.len();
         self.emit(Instr::Nop); // JmpFalse flag -> by_value
@@ -2743,11 +2908,15 @@ impl ProtoBuilder<'_> {
             value: b"static",
         };
         let arg_expr = Expression::Static(&arg_kw);
-        let args = [Argument::Positional(PositionalArgument {
-            ellipsis: None,
-            value: &arg_expr,
-        })];
         let callable = unparen(p.callable);
+        let applied = partial_apply(callable, &arg_expr);
+        let optimized = applied.is_some();
+        let args = applied.unwrap_or_else(|| {
+            vec![Argument::Positional(PositionalArgument {
+                ellipsis: None,
+                value: &arg_expr,
+            })]
+        });
         let list = |left_parenthesis, right_parenthesis| ArgumentList {
             left_parenthesis,
             arguments: TokenSeparatedSequence {
@@ -2762,9 +2931,7 @@ impl ProtoBuilder<'_> {
         let callee_kw;
         let callee_expr;
         let call = match callable {
-            Expression::PartialApplication(Pa::Function(f))
-                if pa_is_fcc(callable) && !names_assert(f.function) =>
-            {
+            Expression::PartialApplication(Pa::Function(f)) if optimized => {
                 Call::Function(FunctionCall {
                     function: f.function,
                     argument_list: list(
@@ -2773,7 +2940,7 @@ impl ProtoBuilder<'_> {
                     ),
                 })
             }
-            Expression::PartialApplication(Pa::StaticMethod(s)) if pa_is_fcc(callable) => {
+            Expression::PartialApplication(Pa::StaticMethod(s)) if optimized => {
                 Call::StaticMethod(StaticMethodCall {
                     class: s.class,
                     double_colon: s.double_colon,
@@ -2784,7 +2951,7 @@ impl ProtoBuilder<'_> {
                     ),
                 })
             }
-            Expression::PartialApplication(Pa::Method(m)) if pa_is_fcc(callable) => {
+            Expression::PartialApplication(Pa::Method(m)) if optimized => {
                 Call::Method(MethodCall {
                     object: m.object,
                     arrow: m.arrow,
@@ -2866,23 +3033,79 @@ fn is_literal_name(function: &Expression) -> bool {
 
 /// Whether zend_compile_func_array_map compiles `array_map($callback,
 /// $array)` to a loop: the callback is `f(...)` or `C::m(...)`, the file has
-/// no strict_types, and the array is not known to be something else.
+/// no strict_types, and the array is not known to be something else. A
+/// partial application qualifies when its bound arguments are literals.
 pub(crate) fn array_map_is_loop(cx: &FileCtx, callback: &Expression, array: &Expression) -> bool {
-    use crate::parse::cst::PartialApplication as Pa;
+    use crate::parse::cst::{Literal, PartialApplication as Pa};
     let callback = unparen(callback);
-    let shape = match callback {
-        Expression::PartialApplication(Pa::Function(f)) => !names_assert(f.function),
-        Expression::PartialApplication(Pa::StaticMethod(_)) => true,
-        _ => false,
+    let Expression::PartialApplication(pa @ (Pa::Function(_) | Pa::StaticMethod(_))) = callback
+    else {
+        return false;
     };
-    shape
-        && pa_is_fcc(callback)
+    let literals = pa.get_argument_list().arguments.iter().all(|a| {
+        let value = match a {
+            PartialArgument::Positional(p) if p.ellipsis.is_some() => return false,
+            PartialArgument::Positional(p) => p.value,
+            PartialArgument::Named(n) => n.value,
+            _ => return true,
+        };
+        matches!(unparen(value), Expression::Literal(l)
+            if !matches!(l, Literal::True(_) | Literal::False(_) | Literal::Null(_)))
+    });
+    literals
+        && partial_apply(callback, array).is_some()
         && !cx.strict_types
         && builtin_sig(cx, b"array_map").is_some()
         && crate::fold::fold_const(cx, array).map_or(true, |v| matches!(v, Value::Array(_)))
 }
 
-/// `f(...)`: a partial application with only the variadic placeholder.
-pub(crate) fn pa_is_fcc(e: &Expression) -> bool {
-    matches!(e, Expression::PartialApplication(pa) if pa.is_first_class_callable())
+/// zend_partial_apply: the arguments of `callable`, a partial application
+/// (`f(...)` too), with `value` for its one placeholder. `None` when a call
+/// with them is not the same.
+pub(crate) fn partial_apply<'a>(
+    callable: &'a Expression<'a>,
+    value: &'a Expression<'a>,
+) -> Option<Vec<Argument<'a>>> {
+    use crate::parse::cst::{NamedArgument, PartialApplication as Pa, PositionalArgument};
+    let Expression::PartialApplication(pa) = unparen(callable) else {
+        return None;
+    };
+    if matches!(pa, Pa::Function(f) if names_assert(f.function)) {
+        return None;
+    }
+    let (mut placeholders, mut named) = (0, false);
+    let mut out = Vec::new();
+    for a in pa.get_argument_list().arguments.iter() {
+        let positional = Argument::Positional(PositionalArgument {
+            ellipsis: None,
+            value,
+        });
+        out.push(match a {
+            PartialArgument::Positional(p) => Argument::Positional(p.clone()),
+            PartialArgument::Named(n) => {
+                named = true;
+                Argument::Named(n.clone())
+            }
+            PartialArgument::NamedPlaceholder(n) => {
+                (placeholders, named) = (placeholders + 1, true);
+                Argument::Named(NamedArgument {
+                    name: n.name,
+                    colon: n.colon,
+                    value,
+                })
+            }
+            PartialArgument::Placeholder(_) => {
+                placeholders += 1;
+                positional
+            }
+            // It would be a positional argument after a named one.
+            PartialArgument::VariadicPlaceholder(_) if named => return None,
+            PartialArgument::VariadicPlaceholder(_) => {
+                placeholders += 1;
+                positional
+            }
+        });
+    }
+    // Several placeholders usually fail for a missing argument.
+    (placeholders == 1).then_some(out)
 }

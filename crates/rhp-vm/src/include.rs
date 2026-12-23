@@ -168,7 +168,7 @@ impl Vm {
     /// What an includer's failure throws: a syntax error becomes a
     /// ParseError object located in the included file (or eval()'d code) at
     /// the error's line. `eval` is set for eval()'d code.
-    fn include_error(&mut self, e: IncludeError, file: &str, eval: bool) -> Thrown {
+    pub(crate) fn include_error(&mut self, e: IncludeError, file: &str, eval: bool) -> Thrown {
         match e {
             IncludeError::Thrown(t) => t,
             // php names the executing include or eval, not the file it

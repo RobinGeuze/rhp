@@ -63,7 +63,7 @@ pub(crate) const T_CONST: i64 = 64;
 
 /// A resolved function-like reflection subject.
 #[derive(Clone)]
-enum FnSubject {
+pub(crate) enum FnSubject {
     /// A user (or prelude) function.
     Func(UnitFn),
     /// A builtin (native) function.
@@ -1024,7 +1024,7 @@ impl Vm {
     }
 
     /// The engine-provided static methods of an enum.
-    fn enum_builtin_names(&self, cid: ClassId) -> Vec<&'static str> {
+    pub(crate) fn enum_builtin_names(&self, cid: ClassId) -> Vec<&'static str> {
         let e = &self.classes[cid as usize];
         if e.kind != ClassKind::Enum {
             return Vec::new();
@@ -2106,7 +2106,7 @@ impl Vm {
 
     /// Resolve a function locator: a function name, a Closure, or a
     /// `[class|object, method]` pair.
-    fn fn_subject(&mut self, loc: &Value) -> Result<Option<FnSubject>, Thrown> {
+    pub(crate) fn fn_subject(&mut self, loc: &Value) -> Result<Option<FnSubject>, Thrown> {
         Ok(match loc {
             // A `Class::method` string (a Closure::fromCallable() target).
             Value::Str(n) if n.as_bytes().windows(2).any(|w| w == b"::") => {
@@ -2264,7 +2264,7 @@ impl Vm {
         })
     }
 
-    fn subject_proto(&self, sub: &FnSubject) -> Option<Rc<FunctionProto>> {
+    pub(crate) fn subject_proto(&self, sub: &FnSubject) -> Option<Rc<FunctionProto>> {
         match sub {
             FnSubject::Func(f) => Some(f.proto.clone()),
             FnSubject::Method { m, .. } => Some(m.proto.clone()),
@@ -2277,7 +2277,7 @@ impl Vm {
 
     /// The unit a user function's nested thunks (parameter defaults,
     /// attribute arguments) run in.
-    fn subject_unit(&self, sub: &FnSubject) -> UnitId {
+    pub(crate) fn subject_unit(&self, sub: &FnSubject) -> UnitId {
         match sub {
             FnSubject::Func(f) => f.unit,
             FnSubject::Method { m, .. } => m.unit,
@@ -2290,7 +2290,7 @@ impl Vm {
 
     /// The stub row of an internal function (native or prelude) or of a
     /// built-in class's method.
-    fn subject_stub_sig(&self, sub: &FnSubject) -> Option<StubSig> {
+    pub(crate) fn subject_stub_sig(&self, sub: &FnSubject) -> Option<StubSig> {
         match sub {
             FnSubject::Builtin(name) => sigs::function(name.as_bytes()).map(StubSig::of_fn),
             FnSubject::Func(f) if f.proto.is_internal() => {
@@ -3209,11 +3209,11 @@ impl Vm {
 }
 
 /// What Reflection takes from a stub row.
-struct StubSig {
-    ret: &'static str,
+pub(crate) struct StubSig {
+    pub(crate) ret: &'static str,
     tentative: bool,
     deprecated: bool,
-    params: &'static [sigs::Param],
+    pub(crate) params: &'static [sigs::Param],
 }
 
 impl StubSig {

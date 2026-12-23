@@ -587,6 +587,39 @@ pub enum Instr {
         /// by-name forms, not a dynamic call): its one Closure is cached.
         by_name: bool,
     },
+    /// The INIT_*_CALL of a partial application (`f(?, 1)`): resolves the
+    /// callee as `MakeFcc` does, before the arguments run. `dst` gets the
+    /// Closure called, or a Closure without a handle that stands for the
+    /// function and only `MakePartial` sees.
+    InitPartial {
+        dst: Reg,
+        callee: Reg,
+        ns_name: NIdx,
+        const_expr: bool,
+        static_call: bool,
+    },
+    /// `ValueArgIsRef` for the argument named `name`.
+    NamedArgIsRef {
+        dst: Reg,
+        callee: Reg,
+        name: NIdx,
+    },
+    /// ZEND_CALLABLE_CONVERT_PARTIAL: the partial application of `func`
+    /// (from `InitPartial`) to the bound arguments in the array `args`, in
+    /// source order. `consts[desc]` is `[name, uses "...", [PARTIAL_* per
+    /// argument], [name or null per argument]]`, placeholders included.
+    MakePartial {
+        dst: Reg,
+        func: Reg,
+        args: Reg,
+        desc: CIdx,
+    },
+    /// Not from the compiler: default value `idx` of a function that is
+    /// partially applied (the VM's table), in the body `MakePartial` makes.
+    PartialDefault {
+        dst: Reg,
+        idx: u32,
+    },
     Ret {
         src: Reg,
     },
@@ -1510,6 +1543,12 @@ impl ProtoFlags {
     /// pass the callable to, so their parameter check is silent, like php's
     /// debug-build arginfo check. Set from `Builtins::prelude_flags`.
     pub const ZPP_CALLABLE: ProtoFlags = ProtoFlags(1024);
+    /// Not set by the compiler: the body of a partial application
+    /// (ZEND_PARTIAL). It binds like the function it calls.
+    pub const PARTIAL: ProtoFlags = ProtoFlags(2048);
+    /// A [`ProtoFlags::PARTIAL`] of a Closure, its first bound variable
+    /// (ZEND_PARTIAL_OF_CLOSURE).
+    pub const PARTIAL_OF_CLOSURE: ProtoFlags = ProtoFlags(4096);
 
     pub const fn contains(self, other: ProtoFlags) -> bool {
         self.0 & other.0 == other.0
@@ -1601,6 +1640,17 @@ pub const SEND_VAL: u8 = 0;
 /// `FunctionProto::send_kinds`: a call result (or `new`); a value that is no
 /// reference notices "Only variables should be passed by reference".
 pub const SEND_VAR: u8 = 1;
+
+/// `Instr::MakePartial`'s argument kinds: a placeholder.
+pub const PARTIAL_PLACEHOLDER: i64 = 0;
+/// A variable: a reference when the parameter is by reference.
+pub const PARTIAL_VAR: i64 = 1;
+/// A temporary ([`SEND_VAL`]).
+pub const PARTIAL_VAL: i64 = 2;
+/// A call's result ([`SEND_VAR`]).
+pub const PARTIAL_CALL: i64 = 3;
+/// A temporary whose value is known when compiling.
+pub const PARTIAL_CONST: i64 = 4;
 
 impl FunctionProto {
     /// Built-in (prelude) code: see [`ProtoFlags::INTERNAL`].

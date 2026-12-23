@@ -39,6 +39,7 @@ mod lvalue;
 mod memory;
 mod opcache;
 mod output;
+mod partial;
 mod props;
 mod reflect;
 mod refsrc;
@@ -117,6 +118,8 @@ pub struct Vm {
     closures: Vec<UnitFn>,
     /// The Closure objects shared between evaluations (`closures`).
     closure_cache: closures::ClosureCache,
+    /// The bodies compiled for partial applications.
+    partials: partial::PartialCache,
     /// Flat table of user class declarations (a unit's `DeclareClass`
     /// operand plus its [`UnitBase::classes`]): each file's top-level
     /// class-likes then its nested ones.

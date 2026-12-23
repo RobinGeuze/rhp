@@ -132,16 +132,24 @@ impl ProtoBuilder<'_> {
                 self.is_builtin_shape(fc.function, &args)
             }
             Expression::Pipe(p) => match crate::util::unparen(p.callable) {
-                callable @ Expression::PartialApplication(Pa::Function(f))
-                    if crate::calls::pa_is_fcc(callable)
-                        && !crate::calls::names_assert(f.function) =>
-                {
+                callable @ Expression::PartialApplication(Pa::Function(f)) => {
                     // The operand is a value already computed.
                     let kw = crate::parse::cst::Keyword {
                         span: mago_span::HasSpan::span(p.input),
                         value: b"static",
                     };
-                    self.is_builtin_shape(f.function, &[&Expression::Static(&kw)])
+                    let operand = Expression::Static(&kw);
+                    let Some(list) = crate::calls::partial_apply(callable, &operand) else {
+                        return false;
+                    };
+                    let mut args = Vec::new();
+                    for a in &list {
+                        match a {
+                            Argument::Positional(p) if p.ellipsis.is_none() => args.push(p.value),
+                            _ => return false,
+                        }
+                    }
+                    self.is_builtin_shape(f.function, &args)
                 }
                 _ => false,
             },

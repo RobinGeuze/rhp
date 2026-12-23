@@ -40,6 +40,7 @@ Kinds:
 | `main/fopen_wrappers.rs` | `BASEDIR`, `ACTIVE` (open_basedir, its entries expanded after an ini_set) | request | `fopen_wrappers::reset_state` |
 | `main/ini.rs` | `STARTUP_DIAGS` | request | `ini::reset_state` |
 | `main/ini.rs` | `GENERATION` (bumped on every ini change; opcache's directive memo) | thread, only grows | — (bumped by `ini::reset_state`) |
+| `registry.rs` | `TABLES` (the built-in constants by name, one table per SAPI kind; a request's own constants are in its `Vm`) | thread, as php's persistent constants | — |
 | `ext/opcache/mod.rs` | `ACCEL_LOG` (opcache's startup messages) | startup | emptied by `start_request` |
 | `main/streams/mod.rs` | `LAST_OS_ERR`, `WRAPPER_ERR` (the last failure's errno / wrapper message) | call | `streams::reset_state` |
 | `main/streams/plain_wrapper.rs` | `DIAGS`, `HAS_DIAGS` (warnings of host-less stream operations) | call | `plain_wrapper::reset_state` |

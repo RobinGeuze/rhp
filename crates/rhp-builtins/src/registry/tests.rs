@@ -188,3 +188,21 @@ fn always_loaded_modules_are_loaded_under_every_sapi() {
     assert!(module_always_loaded("core") && module_always_loaded("zend opcache"));
     assert!(!module_always_loaded("pcntl") && !module_always_loaded("cgi-fcgi"));
 }
+
+/// The constant table outlives requests: its values must hold nothing of
+/// one (a resource, an object, an array a script could reach).
+#[test]
+fn shared_constants_are_plain_values() {
+    let table = constant_table();
+    assert_eq!(table.len(), constants().len());
+    for (n, v) in table.iter() {
+        assert!(
+            matches!(
+                v,
+                Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_)
+            ),
+            "{}",
+            String::from_utf8_lossy(n)
+        );
+    }
+}

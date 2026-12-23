@@ -14,6 +14,46 @@ use crate::errors::is_docref_message;
 use crate::streams::{res_id, MemMode, StreamState};
 use crate::{classes, deref, Vm};
 
+/// The global constants of one request (`EG(zend_constants)`): the
+/// built-in ones in a table every request of the thread shares, and what
+/// this request defined, replaced or removed, which is asked first.
+pub(crate) struct Constants {
+    builtin: Rc<builtins::ConstantTable>,
+    /// `None`: a built-in constant this SAPI does not have.
+    own: rustc_hash::FxHashMap<Vec<u8>, Option<Value>>,
+}
+
+impl Constants {
+    /// The running SAPI's built-in constants.
+    pub(crate) fn new() -> Constants {
+        Constants {
+            builtin: builtins::constant_table(),
+            own: Default::default(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn get(&self, key: &[u8]) -> Option<&Value> {
+        match self.own.get(key) {
+            Some(v) => v.as_ref(),
+            None => self.builtin.get(key),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn contains_key(&self, key: &[u8]) -> bool {
+        self.get(key).is_some()
+    }
+
+    pub(crate) fn insert(&mut self, key: Vec<u8>, value: Value) {
+        self.own.insert(key, Some(value));
+    }
+
+    pub(crate) fn remove(&mut self, key: &[u8]) {
+        self.own.insert(key.to_vec(), None);
+    }
+}
+
 impl Vm {
     /// The global constant stored under `key` (see `const_key`).
     #[inline]

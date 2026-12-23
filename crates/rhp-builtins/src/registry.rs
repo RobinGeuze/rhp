@@ -4,7 +4,9 @@
 //! the hooks it calls into every module: request reset, object freed,
 //! constant deprecation.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use rhp_values::Value;
@@ -79,7 +81,9 @@ pub(crate) fn module_loaded(name: &str) -> bool {
 pub(crate) fn module_always_loaded(name: &str) -> bool {
     let named = |n: &str| n.eq_ignore_ascii_case(name);
     modules().iter().any(|md| named(md.name) && !md.cli_only)
-        && zend::builtin_functions::LOADED_EXTS.iter().any(|e| named(e))
+        && zend::builtin_functions::LOADED_EXTS
+            .iter()
+            .any(|e| named(e))
 }
 
 /// The E_DEPRECATED message for reading a `#[\Deprecated]` extension
@@ -153,28 +157,36 @@ pub fn ct_constant(name: &[u8]) -> Option<Value> {
     if constant_deprecation(name).is_some() {
         return None;
     }
-    // The compiler asks for every constant operand: look it up in a table
-    // built once per thread (per SAPI kind, as `constants` depends on it),
-    // outside any request's memory.
-    /// The table, and whether it was built for a command-line SAPI.
-    type Table = Option<(bool, HashMap<&'static [u8], Value>)>;
+    constant_table().get(name).cloned()
+}
+
+/// The constants of [`constants`], by name.
+pub type ConstantTable = rustc_hash::FxHashMap<&'static [u8], Value>;
+
+/// The running SAPI's constant table, built once per thread and kept for
+/// its life, outside any request's memory (php's `EG(zend_constants)` up
+/// to `EG(persistent_constants_count)`). No request changes it: what one
+/// defines, replaces or removes is the engine's own.
+pub fn constant_table() -> Rc<ConstantTable> {
     thread_local! {
-        static TABLE: std::cell::RefCell<Table> = const { std::cell::RefCell::new(None) };
+        /// One table per SAPI kind, the only thing `constants` depends on:
+        /// `[false]` the servers', `[true]` the command-line SAPIs'.
+        static TABLES: RefCell<[Option<Rc<ConstantTable>>; 2]> = const { RefCell::new([None, None]) };
     }
     let cli = main::sapi::is_command_line();
-    TABLE.with(|t| {
-        let mut t = t.borrow_mut();
-        if !t.as_ref().is_some_and(|(c, _)| *c == cli) {
-            rhp_values::mem::uncounted(|| {
-                let mut map = HashMap::new();
-                for (n, v) in constants() {
-                    // The first module's wins, as a linear search finds it.
-                    map.entry(n.as_bytes()).or_insert(v);
-                }
-                *t = Some((cli, map));
-            });
-        }
-        t.as_ref().and_then(|(_, m)| m.get(name).cloned())
+    TABLES.with(|t| {
+        t.borrow_mut()[usize::from(cli)]
+            .get_or_insert_with(|| {
+                rhp_values::mem::uncounted(|| {
+                    Rc::new(
+                        constants()
+                            .into_iter()
+                            .map(|(n, v)| (n.as_bytes(), v))
+                            .collect(),
+                    )
+                })
+            })
+            .clone()
     })
 }
 
@@ -321,7 +333,7 @@ fn available(b: &Builtin) -> bool {
 thread_local! {
     /// Functions removed by disable_functions (zend_disable_functions), by
     /// lowercase name. Startup state: set before anything compiles.
-    static DISABLED: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+    static DISABLED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
     static ANY_DISABLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 

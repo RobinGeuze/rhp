@@ -379,3 +379,81 @@ fn pcntl_is_only_in_cli_and_cgi() {
     )));
     assert!(out.stdout.ends_with(b"true"), "{:?}", out.stdout);
 }
+
+/// A web request's body.
+fn web(code: &str) -> String {
+    let (c, o) = run(code, RequestInfo::default());
+    assert_eq!(o, Outcome::Exit(0));
+    body(&c)
+}
+
+/// The built-in constants are one table per thread: what a request defines,
+/// and what a SAPI has of its own, stays out of it.
+#[test]
+fn constants_of_a_request_end_with_it() {
+    let define = r#"
+        define('REQ', [1, 2]);
+        const TOP = 'top';
+        eval('namespace N; const X = 1;');
+        define('PHP_VERSION_X', PHP_VERSION);
+        echo REQ[1], TOP, \N\X, ' ', count(get_defined_constants(true)['user']);
+    "#;
+    let check = r#"
+        var_dump(defined('REQ'), defined('TOP'), defined('N\X'), isset(get_defined_constants(true)['user']));
+        var_dump(defined('STDIN'), defined('PHP_CLI_PROCESS_TITLE'), PHP_SAPI);
+        try { echo REQ; } catch (Error $e) { echo $e->getMessage(); }
+        echo define('REQ', 'mine') ? REQ : '';
+    "#;
+    let clean = "bool(false)\nbool(false)\nbool(false)\nbool(false)\n\
+                 bool(false)\nbool(false)\nstring(10) \"embed-test\"\n\
+                 Undefined constant \"REQ\"mine";
+    assert_eq!(web(define), "2top1 4");
+    assert_eq!(web(check), clean);
+    // php-cli's own constants, then a server's request again.
+    let cli = run_source(
+        b"<?php var_dump(is_resource(STDIN), PHP_CLI_PROCESS_TITLE, PHP_SAPI); define('REQ', 1);",
+    );
+    assert_eq!(cli, "bool(true)\nbool(true)\nstring(3) \"cli\"\n");
+    assert_eq!(web(check), clean);
+    // The list a script gets is the same every time.
+    let list = "echo md5(serialize(array_keys(get_defined_constants())));";
+    let first = web(list);
+    web(define);
+    assert_eq!(web(list), first);
+}
+
+/// A replaced constant is the request's too: `PHP_BINARY`.
+#[test]
+fn php_binary_is_per_request() {
+    let get = |bin: Option<&str>| {
+        let script = Script::Code("echo PHP_BINARY, '|', constant('PHP_BINARY');".to_string());
+        let req = Request {
+            php_binary: bin.map(|b| b.as_bytes().to_vec()),
+            ..Request::new(script)
+        };
+        String::from_utf8_lossy(&CaptureSapi::web("embed-test").run(req).1.stdout).into_owned()
+    };
+    let default = get(None);
+    assert_eq!(get(Some("/opt/x")).rsplit('|').next(), Some("/opt/x"));
+    assert_eq!(get(None), default);
+}
+
+/// Each thread has its own constant table.
+#[test]
+fn constants_on_two_threads() {
+    let threads: Vec<_> = (0..2)
+        .map(|i| {
+            std::thread::spawn(move || {
+                for _ in 0..20 {
+                    let out = web(&format!(
+                        "define('T', {i}); usleep(100); echo T, PHP_INT_SIZE, defined('U') ? 'U' : '-';"
+                    ));
+                    assert_eq!(out, format!("{i}8-"));
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+}

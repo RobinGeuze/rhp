@@ -51,10 +51,7 @@ impl Vm {
         builtins::main::sapi::set_sapi(&name, &sapi.ini_defaults());
         builtins::main::sapi::set_additional_functions(sapi.additional_functions());
         builtins::main::sapi::set_server_functions(sapi.server_functions());
-        let mut constants = rustc_hash::FxHashMap::default();
-        for (name, value) in builtins::constants() {
-            constants.insert(name.as_bytes().to_vec(), value);
-        }
+        let mut constants = crate::host::Constants::new();
         constants.insert(b"PHP_SAPI".to_vec(), Value::str(name.into_bytes()));
         // Seed the stream-wrapper registry: the default `file://` plus every
         // module-provided wrapper (`phar://`, …).

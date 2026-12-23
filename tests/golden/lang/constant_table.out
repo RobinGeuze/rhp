@@ -1,0 +1,124 @@
+string(7) "sub eol"
+string(1) "
+"
+string(9) "sub e_all"
+int(30719)
+int(8)
+bool(true)
+bool(true)
+bool(false)
+
+Warning: Constant PHP_VERSION_ID already defined, this will be an error in PHP 9 in /Users/robing/gits/rhp/.claude/worktrees/rest/p-request/tests/golden/lang/constant_table.php on line 11
+string(14) "PHP_VERSION_ID"
+bool(false)
+bool(false)
+
+Warning: Constant E_ALL already defined, this will be an error in PHP 9 in /Users/robing/gits/rhp/.claude/worktrees/rest/p-request/tests/golden/lang/constant_table.php on line 11
+string(5) "E_ALL"
+bool(false)
+bool(false)
+
+Warning: Constant TRUE already defined, this will be an error in PHP 9 in /Users/robing/gits/rhp/.claude/worktrees/rest/p-request/tests/golden/lang/constant_table.php on line 11
+string(4) "TRUE"
+bool(false)
+bool(false)
+
+Warning: Constant PHP_SAPI already defined, this will be an error in PHP 9 in /Users/robing/gits/rhp/.claude/worktrees/rest/p-request/tests/golden/lang/constant_table.php on line 11
+string(8) "PHP_SAPI"
+bool(false)
+bool(false)
+
+Warning: Constant M_PI already defined, this will be an error in PHP 9 in /Users/robing/gits/rhp/.claude/worktrees/rest/p-request/tests/golden/lang/constant_table.php on line 11
+string(4) "M_PI"
+bool(false)
+bool(false)
+
+Warning: Constant JSON_ERROR_NONE already defined, this will be an error in PHP 9 in /Users/robing/gits/rhp/.claude/worktrees/rest/p-request/tests/golden/lang/constant_table.php on line 11
+string(15) "JSON_ERROR_NONE"
+bool(false)
+bool(false)
+
+Warning: Constant STDIN already defined, this will be an error in PHP 9 in /Users/robing/gits/rhp/.claude/worktrees/rest/p-request/tests/golden/lang/constant_table.php on line 11
+string(5) "STDIN"
+bool(false)
+bool(false)
+bool(true)
+string(5) "lower"
+bool(false)
+
+Warning: Constant MINE already defined, this will be an error in PHP 9 in /Users/robing/gits/rhp/.claude/worktrees/rest/p-request/tests/golden/lang/constant_table.php on line 14
+bool(true)
+int(2)
+bool(false)
+int(1)
+Undefined constant "NOT_THERE"
+bool(false)
+bool(true)
+int(1)
+array(5) {
+  ["Sub\PHP_EOL"]=>
+  string(7) "sub eol"
+  ["Sub\E_ALL"]=>
+  string(9) "sub e_all"
+  ["php_version"]=>
+  string(5) "lower"
+  ["MINE"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    array(1) {
+      ["x"]=>
+      int(2)
+    }
+  }
+  ["NOT_THERE"]=>
+  int(1)
+}
+array(3) {
+  ["E_ERROR"]=>
+  int(1)
+  ["E_WARNING"]=>
+  int(2)
+  ["E_PARSE"]=>
+  int(4)
+}
+bool(false)
+string(3) "cli"
+array(2) {
+  ["MINE"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    array(1) {
+      ["x"]=>
+      int(2)
+    }
+  }
+  ["NOT_THERE"]=>
+  int(1)
+}
+bool(true)
+bool(true)
+8192: Constant ASSERT_ACTIVE is deprecated since 8.3, as assert_options() is deprecated
+8192: Constant ASSERT_BAIL is deprecated since 8.3, as assert_options() is deprecated
+8192: Constant E_STRICT is deprecated since 8.4, the error level was removed
+8192: Constant MT_RAND_PHP is deprecated since 8.3, as it uses a biased non-standard variant of Mt19937
+8192: Constant DATE_RFC7231 is deprecated since 8.5, as this format ignores the associated timezone and always uses GMT
+8192: Constant SUNFUNCS_RET_STRING is deprecated since 8.4, as date_sunrise() and date_sunset() were deprecated in 8.1
+int(1)
+int(3)
+int(2048)
+int(1)
+string(21) "D, d M Y H:i:s \G\M\T"
+int(1)
+8192: Constant FILTER_SANITIZE_STRING is deprecated since 8.1, use htmlspecialchars() instead
+8192: Constant FILTER_SANITIZE_STRIPPED is deprecated since 8.1, use htmlspecialchars() instead
+8192: Constant FILE_TEXT is deprecated since 8.1, as the constant has no effect
+8192: Constant FILE_BINARY is deprecated since 8.1, as the constant has no effect
+int(513)
+int(513)
+int(0)
+int(0)
+int(1)

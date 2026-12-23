@@ -718,8 +718,8 @@ The original plan, kept for reference:
 - `names` interns identifier bytes used at runtime by `NIdx` (var names for
   `global`/diagnostics, const names for `FetchConst`, function names for
   `CallByName`, param names for named args). Functions are case-insensitive (the
-  builtin table lowercases). Engine constants come from `builtins::constants()`
-  at link time; `FetchConst` consults the engine/user constant table, not `consts`.
+  builtin table lowercases). Engine constants come from `builtins::constant_table()`,
+  shared by a thread's requests; `FetchConst` consults the engine/user constant table, not `consts`.
 
 ### 2.6 Compile-time flags and call resolution
 
@@ -802,14 +802,14 @@ pub struct Vm {
     stack: FrameStack,                          // explicit PHP call stack (§3.3), NOT native recursion
     functions: Vec<Rc<FunctionProto>>,          // FnIdx-indexed, installed from the Program
     fn_names: HashMap<Vec<u8>, FnIdx>,          // lowercase name → FnIdx (case-insensitive)
-    constants: HashMap<Vec<u8>, Value>,         // engine+user constants, seeded from builtins::constants()
+    constants: host::Constants,                 // builtins::constant_table() (per thread) + this request's own
     // classes: Vec<ClassEntry>, class_ids: HashMap<...>   — phase 7
 }
 
 impl Host for Vm { fn write_out(&mut self, bytes: &[u8]) { self.out.extend_from_slice(bytes); } }
 
 impl Vm {
-    pub fn new() -> Self { /* seed constants from builtins::constants() */ }
+    pub fn new() -> Self { /* constants: builtins::constant_table() */ }
     pub fn output(&self) -> &[u8] { &self.out }
 
     /// Execute a compiled program; returns the process exit code.

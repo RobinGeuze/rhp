@@ -130,7 +130,7 @@ pub struct Vm {
     /// `class_alias()` entries of the class table: (lowercased alias, class,
     /// `decl_classes.len()` when added), for `get_declared_classes()`.
     class_aliases: Vec<(Vec<u8>, ClassId, usize)>,
-    constants: rustc_hash::FxHashMap<Vec<u8>, Value>,
+    constants: host::Constants,
     /// User-defined constant names in definition order (`get_defined_constants`).
     user_const_order: Vec<Vec<u8>>,
     /// Attributed global constants' attributes, by constant name.

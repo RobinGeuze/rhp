@@ -40,6 +40,8 @@ pub(crate) struct Pending {
     /// A rationed scan was put off, and runs once enough has happened
     /// ([`Vm::scan_waits`]).
     pub(crate) owed: bool,
+    /// The `Vm::dtor_pending_checks` at which it does.
+    owed_at: usize,
     /// Counts the checks made. One made while a builtin or a generator ran
     /// (in a callback) came too early for what its caller still holds.
     pub(crate) checks: u32,
@@ -53,7 +55,7 @@ const SCAN_FREE: usize = 1 << 20;
 
 /// What a release or a request for a scan counts for towards a rationed
 /// scan; an instruction run while one is owed counts for 1.
-pub(crate) const SCAN_EVENT: usize = 8;
+pub(crate) const SCAN_EVENT: usize = 32;
 
 /// The handles of one shared value the walk has met.
 struct Seen {
@@ -322,27 +324,34 @@ impl Vm {
     /// Whether a scan of the list has to wait, after `credit` more has
     /// happened: a full scan is O(n), so a program with many live
     /// destructible objects that keeps asking for scans releasing nothing
-    /// soon has them only every n/8 credits (amortized O(1)). A scan that
-    /// waits is owed: it runs at the latest n/8 instructions later.
+    /// soon has them only every n/2 credits (amortized O(1)). A scan that
+    /// waits is owed: it runs at the latest n/2 instructions later.
     pub(crate) fn scan_waits(&mut self, credit: usize) -> bool {
         self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(credit);
         let n = self.destructibles.len();
         let waits =
-            n > 256 && self.releases.scanned > SCAN_FREE && self.dtor_pending_checks < n / 8;
+            n > 256 && self.releases.scanned > SCAN_FREE && self.dtor_pending_checks < n / 2;
         if waits {
             self.releases.owed = true;
             self.releases.any = true;
+            self.releases.owed_at = n / 2;
         }
         waits
     }
 
-    /// Whether all that is due is an owed scan that still waits.
+    /// Whether all that is due is an owed scan that still waits, an
+    /// instruction longer.
+    #[inline(always)]
     pub(crate) fn only_owed(&mut self) -> bool {
-        self.releases.owed
-            && !self.dtor_check
-            && !self.releases.scan
-            && self.releases.due.is_empty()
-            && self.scan_waits(1)
+        if !self.releases.owed
+            || self.dtor_check
+            || self.releases.scan
+            || !self.releases.due.is_empty()
+        {
+            return false;
+        }
+        self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(1);
+        self.dtor_pending_checks < self.releases.owed_at
     }
 
     /// A generator yielded and let go of its previous value: php destructs

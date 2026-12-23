@@ -927,10 +927,11 @@ register borrow and `&mut self`.
 > the list, and their destructors run before the next instruction. Code that
 > can't see what it drops sets `Vm::dtor_check`, which scans the whole list.
 > With more than 256 objects on the list such scans are rationed; one that is
-> put off is owed (`Vm::scan_waits`) and runs a few hundred instructions later
-> at most. A check made in a callback is too early for what the builtin around
-> it still holds, so `run_builtin_sig` asks for another. A debug build checks
-> before every instruction that no release was missed.
+> put off is owed (`Vm::scan_waits`) and runs at most half as many instructions
+> later as there are objects on the list. A check made in a callback is too
+> early for what the builtin around it still holds, so `run_builtin_sig` asks
+> for another. A debug build checks before every instruction that no release
+> was missed.
 
 ### 3.4 Exception-table unwinding
 

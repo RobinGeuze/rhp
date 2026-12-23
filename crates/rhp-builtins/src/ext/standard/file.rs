@@ -16,6 +16,7 @@ use crate::main::php_glob::{
     GLOB_ONLYDIR,
 };
 use crate::main::streams::split_scheme;
+use crate::main::streams::stream_errors::{self, Code, StreamError};
 use crate::zend::zpp::{int_param, str_param};
 use crate::{Host, StreamKind, Thrown};
 
@@ -124,9 +125,16 @@ pub(crate) fn fopen_as(host: &mut dyn Host, fname: &str, args: &[Value]) -> Resu
         )?
         .unwrap_or(Value::Bool(false)));
     }
+    if no_opener(host, fname, &path)? {
+        return Ok(Value::Bool(false));
+    }
     crate::main::streams::clear_errno();
     let ctx = args.get(3).map(deref).unwrap_or(Value::Null);
     let use_path = args.get(2).is_some_and(|v| conv::to_bool(&deref(v)));
+    if use_path {
+        // php_resolve_path() looks the wrapper up too
+        crate::locate_url(host, fname, &path)?;
+    }
     let opened = if use_path && split_scheme(&path).0 == b"file" {
         let resolved = include_path_target(host, &path);
         let Some(target) = crate::locate_for_open(host, fname, &resolved)? else {
@@ -175,6 +183,7 @@ pub(crate) fn open_stream(
     use_path: bool,
 ) -> Result<Option<Value>, Thrown> {
     let path_to_open = if use_path {
+        crate::locate_url(host, fname, path)?;
         include_path_target(host, path)
     } else {
         path.to_vec()
@@ -182,12 +191,121 @@ pub(crate) fn open_stream(
     let Some(target) = crate::locate_for_open(host, fname, &path_to_open)? else {
         return Ok(None);
     };
+    if no_opener(host, fname, &target)? {
+        return Ok(None);
+    }
     crate::main::streams::clear_errno();
     match host.stream_open_ctx(&target, mode, ctx) {
         Some(v) => Ok(Some(v)),
         None => {
             crate::open_failed(host, fname, path)?;
             Ok(None)
+        }
+    }
+}
+
+/// Whether the wrapper of `path` has no `stream_opener` (`glob://`), after
+/// the warning about it.
+fn no_opener(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Thrown> {
+    let none = split_scheme(path).0 == b"glob"
+        && crate::main::streams::userspace::locate(host, path).is_none();
+    if none {
+        let msg = "Failed to open stream: wrapper does not support stream open";
+        let e = StreamError::warning(Code::NoOpener, "glob", msg);
+        stream_errors::add(host, fname, e)?;
+    }
+    Ok(none)
+}
+
+/// `php_stream_open_for_zend_ex` and `zend_stream_fixup` for builtin
+/// `fname`: the contents of a file that is opened as an include is (URL
+/// wrappers need allow_url_include), or `None` after the warnings.
+pub(crate) fn read_for_zend(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+) -> Result<Option<Vec<u8>>, Thrown> {
+    use crate::main::streams::userspace as us;
+    crate::main::streams::clear_errno();
+    let target = include_path_target(host, path);
+    let user = us::locate(host, &target);
+    let is_url = match &user {
+        Some((w, _)) => w.is_url,
+        None => builtin_http(host, &target) || crate::main::streams::is_data_url(&target),
+    };
+    if is_url {
+        let off = ["allow_url_fopen", "allow_url_include"]
+            .into_iter()
+            .find(|k| !us::ini_on(host, k.as_bytes()));
+        if let Some(off) = off {
+            let n = target.iter().position(|&b| b == b':').unwrap_or(0);
+            let scheme = String::from_utf8_lossy(&target[..n]).into_owned();
+            let msg =
+                format!("{scheme}:// wrapper is disabled in the server configuration by {off}=0");
+            crate::warn(host, fname, &msg)?;
+            crate::main::streams::note_wrapper_error(crate::NO_SUITABLE_WRAPPER);
+            crate::open_failed(host, fname, &target)?;
+            return Ok(None);
+        }
+    }
+    if let Some((w, open_path)) = user {
+        // (USE_PATH | STREAM_OPEN_FOR_INCLUDE | STREAM_OPEN_FOR_ZEND_STREAM)
+        let options = us::USE_PATH | us::STREAM_OPEN_FOR_INCLUDE | 0x10000;
+        let Some(opened) = us::open(host, &w, &open_path, b"rb", options, None) else {
+            crate::open_failed(host, fname, &target)?;
+            return Ok(None);
+        };
+        let mut s = opened.stream;
+        s.orig_path = path.to_vec();
+        s.set_option(host, us::OPTION_READ_BUFFER, us::BUFFER_NONE, None);
+        let size = s.stat(host).map_or(0, |st| st.size as usize);
+        let mut data = Vec::new();
+        let ok;
+        let mut remain = if size > 0 { size } else { 4096 };
+        loop {
+            match s.read(host, remain) {
+                Some(b) if !b.is_empty() => {
+                    remain = remain.saturating_sub(b.len());
+                    data.extend_from_slice(&b);
+                    if remain == 0 && size == 0 {
+                        remain = data.len();
+                    }
+                }
+                r => {
+                    ok = r.is_some();
+                    break;
+                }
+            }
+        }
+        s.close(host);
+        return Ok((ok && !host.has_pending_throw()).then_some(data));
+    }
+    // php_resolve_path() looks the wrapper up too
+    crate::locate_url(host, fname, &target)?;
+    match crate::locate_for_open(host, fname, &target)? {
+        None => Ok(None),
+        Some(t) if split_scheme(&t).0 == b"file" && !is_url => {
+            // (an include opens regular files only)
+            if crate::main::streams::sys_stat(crate::main::streams::file_path(&t), false)
+                .is_some_and(|s| s.is_dir)
+            {
+                crate::main::streams::set_errno(libc::ENOENT);
+                crate::open_failed(host, fname, &target)?;
+                return Ok(None);
+            }
+            let data = host.stream_get_contents(&t);
+            if data.is_none() {
+                crate::open_failed(host, fname, &target)?;
+            }
+            Ok(data)
+        }
+        Some(_) => {
+            let Some(s) = open_wrapper(host, fname, &target, b"rb", &Value::Null)? else {
+                return Ok(None);
+            };
+            let data = host.stream_read(&s, -1);
+            host.stream_close(&s);
+            Ok(data)
         }
     }
 }
@@ -293,6 +411,7 @@ fn fn_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         }
     } else {
         let target = if flags & USE_INCLUDE_PATH != 0 {
+            crate::locate_url(host, "file", &path)?;
             include_path_target(host, &path)
         } else {
             path.clone()
@@ -435,6 +554,24 @@ fn fn_flock(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Bool(false));
     }
     Ok(Value::Bool(true))
+}
+
+/// `php_stream_supports_lock`.
+pub(crate) fn supports_lock(host: &mut dyn Host, h: &Value) -> bool {
+    use crate::main::streams::userspace as us;
+    match us::set_option(host, h, us::OPTION_LOCKING, 0, Some(0)) {
+        Some(r) => r == us::OPTION_RETURN_OK,
+        None => plain_fd(host, h).is_some(),
+    }
+}
+
+/// `php_stream_lock(stream, LOCK_EX) == 0`.
+fn lock_exclusive(host: &mut dyn Host, h: &Value) -> bool {
+    use crate::main::streams::userspace as us;
+    match us::set_option(host, h, us::OPTION_LOCKING, libc::LOCK_EX as i64, None) {
+        Some(r) => r == us::OPTION_RETURN_OK,
+        None => plain_fd(host, h).is_some_and(|fd| unsafe { libc::flock(fd, libc::LOCK_EX) } == 0),
+    }
 }
 
 fn fn_ftruncate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -592,8 +729,12 @@ fn fn_fwrite(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_fclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, kind) = stream_param(host, args, 0, "fclose", "stream")?;
     if kind == StreamKind::Dir {
-        // php: "cannot close the provided stream, as it must not be manually
-        // closed" (directory handles are closed with closedir()).
+        // (PHP_STREAM_FLAG_NO_FCLOSE: closedir() closes a directory handle)
+        crate::warn(
+            host,
+            "fclose",
+            "cannot close the provided stream, as it must not be manually closed",
+        )?;
         return Ok(Value::Bool(false));
     }
     Ok(Value::Bool(host.stream_close(&h)))
@@ -636,263 +777,305 @@ fn fn_mkdir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         .map(|v| conv::to_bool(&deref(v)))
         .unwrap_or(false);
     touch_ctx(host, args, 3);
-    if let Some((w, _)) = crate::main::streams::userspace::locate(host, &path) {
-        let ctx = ctx_or_default(host, args, 3);
-        let us = crate::main::streams::userspace::REPORT_ERRORS | recursive as i64;
-        let ok = crate::main::streams::userspace::mkdir(host, &w, &path, mode, us, Some(&ctx));
-        return Ok(Value::Bool(ok));
-    } else if ftp::is_ftp(&path) {
-        let ctx = ctx_or_default(host, args, 3);
-        return Ok(Value::Bool(ftp::mkdir(
-            host, "mkdir", &path, recursive, &ctx,
-        )?));
-    }
-    let (scheme, _) = split_scheme(&path);
-    if scheme != b"file" {
-        return Ok(Value::Bool(false));
-    }
-    let local = crate::main::streams::file_path(&path).to_vec();
-    if crate::main::fopen_wrappers::active() {
-        // a recursive mkdir checks the lexical expansion
-        let checked = if recursive {
-            crate::zend::virtual_cwd::expand_path(strip_file_scheme(&path))
-        } else {
-            strip_file_scheme(&path).to_vec()
-        };
-        if !crate::main::fopen_wrappers::check(host, "mkdir", &checked, true)? {
-            return Ok(Value::Bool(false));
+    match served_by(host, "mkdir", &path)? {
+        Served::User(w) => {
+            let ctx = ctx_or_default(host, args, 3);
+            let options = crate::main::streams::userspace::REPORT_ERRORS | recursive as i64;
+            Ok(Value::Bool(crate::main::streams::userspace::mkdir(
+                host,
+                &w,
+                &path,
+                mode,
+                options,
+                Some(&ctx),
+            )))
         }
+        Served::Ftp => {
+            let ctx = ctx_or_default(host, args, 3);
+            Ok(Value::Bool(ftp::mkdir(
+                host, "mkdir", &path, recursive, &ctx,
+            )?))
+        }
+        Served::Phar => phar_readonly(host, "mkdir", "cannot create directory", &path),
+        Served::Other(_) | Served::Nothing => Ok(Value::Bool(false)),
+        Served::Plain => plain_mkdir(host, strip_file_scheme(&path), mode, recursive),
     }
-    let fail = |host: &mut dyn Host, e: i32| -> Result<Value, Thrown> {
-        crate::warn(host, "mkdir", &crate::main::streams::strerror(e))?;
-        Ok(Value::Bool(false))
+}
+
+/// `php_plain_files_mkdir`.
+fn plain_mkdir(
+    host: &mut dyn Host,
+    dir: &[u8],
+    mode: i64,
+    recursive: bool,
+) -> Result<Value, Thrown> {
+    let fail = |host: &mut dyn Host, e: i32| {
+        plain_failed(
+            host,
+            "mkdir",
+            Code::MkdirFailed,
+            crate::main::streams::strerror(e),
+        )
     };
     if !recursive {
-        return match sys_mkdir(&local, mode) {
+        if !crate::main::fopen_wrappers::check(host, "mkdir", dir, true)? {
+            return Ok(Value::Bool(false));
+        }
+        return match sys_mkdir(dir, mode) {
             Ok(()) => Ok(Value::Bool(true)),
             Err(e) => fail(host, e),
         };
     }
-    // Every cumulative prefix ending before a '/', then the whole path.
-    let mut prefixes: Vec<Vec<u8>> = Vec::new();
-    for (i, &b) in local.iter().enumerate() {
-        if b == b'/' && i > 0 && local[i - 1] != b'/' {
-            prefixes.push(local[..i].to_vec());
+    if dir.is_empty() {
+        return plain_failed(host, "mkdir", Code::InvalidPath, "Invalid path");
+    }
+    // the path is expanded lexically first
+    let path = crate::zend::virtual_cwd::expand_path(dir);
+    if !crate::main::fopen_wrappers::check(host, "mkdir", &path, true)? {
+        return Ok(Value::Bool(false));
+    }
+    // the deepest directory that is there already: what follows is created
+    let mut from = path.len();
+    while let Some(i) = path[..from].iter().rposition(|&b| b == b'/') {
+        from = i;
+        if i == 0 || crate::main::streams::sys_stat(&path[..i], false).is_some() {
+            break;
         }
     }
-    let trimmed_end = local
-        .iter()
-        .rposition(|&b| b != b'/')
-        .map(|i| i + 1)
-        .unwrap_or(local.len());
-    let leaf = local[..trimmed_end].to_vec();
-    prefixes.retain(|p| p.len() < leaf.len());
-    for p in &prefixes {
-        if crate::main::streams::sys_stat(p, false).is_some() {
-            continue;
-        }
-        match sys_mkdir(p, mode) {
+    let ends = (from + 1..path.len())
+        .filter(|&i| path[i] == b'/')
+        .chain([path.len()]);
+    for end in ends {
+        match sys_mkdir(&path[..end], mode) {
             Ok(()) => {}
-            Err(e) if e == libc::EEXIST => {}
+            Err(libc::EEXIST) if end < path.len() => {}
             Err(e) => return fail(host, e),
         }
     }
-    match sys_mkdir(&leaf, mode) {
-        Ok(()) => Ok(Value::Bool(true)),
-        Err(e) => fail(host, e),
+    Ok(Value::Bool(true))
+}
+
+/// What serves a path for the functions that act on a name (unlink(),
+/// rename(), touch(), ...).
+pub(crate) enum Served {
+    User(std::rc::Rc<crate::main::streams::userspace::UserWrapper>),
+    Ftp,
+    Phar,
+    Plain,
+    /// A wrapper without any of these operations, by its label.
+    Other(&'static str),
+    /// `php_stream_locate_url_wrapper` gave none.
+    Nothing,
+}
+
+impl Served {
+    fn same(&self, other: &Served) -> bool {
+        match (self, other) {
+            (Served::User(a), Served::User(b)) => std::rc::Rc::ptr_eq(a, b),
+            (Served::Ftp, Served::Ftp)
+            | (Served::Phar, Served::Phar)
+            | (Served::Plain, Served::Plain) => true,
+            _ => false,
+        }
     }
 }
 
-/// `copy($from, $to)` — php_copy_file_ctx: refuses directories and copying a
-/// file onto itself; reads through the stream layer (so `phar://` sources
-/// work) and writes like `fopen($to, "wb")` (an existing target keeps its
-/// mode, a new one gets 0666 & ~umask).
+/// `php_stream_locate_url_wrapper(path, NULL, 0)` from builtin `fname`.
+pub(crate) fn served_by(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Served, Thrown> {
+    use crate::main::streams::Located;
+    if let Some((w, _)) = crate::main::streams::userspace::locate(host, path) {
+        return Ok(Served::User(w));
+    }
+    Ok(match crate::locate_url(host, fname, path)? {
+        Located::Plain(_) | Located::Unknown(_)
+            if crate::diag::wrapper_registered(host, b"file") =>
+        {
+            Served::Plain
+        }
+        Located::Plain(_) | Located::Unknown(_) | Located::RemoteHost => Served::Nothing,
+        Located::Wrapper(url) => match crate::main::streams::split_scheme(&url).0 {
+            b"ftp" | b"ftps" => Served::Ftp,
+            b"phar" => Served::Phar,
+            _ => Served::Other(crate::main::streams::stream_errors::wrapper_label(
+                host, &url,
+            )),
+        },
+    })
+}
+
+/// A failed operation of the plain-files wrapper: its warning, and false.
+pub(crate) fn plain_failed(
+    host: &mut dyn Host,
+    fname: &str,
+    code: Code,
+    msg: impl Into<Vec<u8>>,
+) -> Result<Value, Thrown> {
+    stream_errors::add(host, fname, StreamError::warning(code, "plainfile", msg))?;
+    Ok(Value::Bool(false))
+}
+
+/// A write to an archive while phar.readonly is on (rhp's phar:// only
+/// reads).
+fn phar_readonly(
+    host: &mut dyn Host,
+    fname: &str,
+    what: &str,
+    path: &[u8],
+) -> Result<Value, Thrown> {
+    let msg = [
+        format!("phar error: {what} \"").as_bytes(),
+        path,
+        b"\", write operations disabled",
+    ]
+    .concat();
+    stream_errors::add(
+        host,
+        fname,
+        StreamError::warning(Code::Readonly, "phar", msg),
+    )?;
+    Ok(Value::Bool(false))
+}
+
+/// `copy($from, $to)`.
 fn fn_copy(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let from = path_param(args, 0, "copy", "from")?;
     let to = path_param(args, 1, "copy", "to")?;
-    if host.has_user_wrappers()
-        && (crate::main::streams::userspace::locate(host, &from).is_some()
-            || crate::main::streams::userspace::locate(host, &to).is_some())
-    {
-        touch_ctx(host, args, 2);
-        let ctx = args.get(2).map(deref).unwrap_or(Value::Null);
-        return copy_streams(host, &from, &to, &ctx);
-    }
-    let ob = crate::main::fopen_wrappers::active();
-    if ob
-        && matches!(
-            crate::main::streams::locate_url_wrapper(&from, |s| crate::diag::wrapper_registered(
-                host, s
-            )),
-            crate::main::streams::Located::Plain(_) | crate::main::streams::Located::Unknown(_)
-        )
+    touch_ctx(host, args, 2);
+    let ctx = args.get(2).map(deref).unwrap_or(Value::Null);
+    if serves_plain(host, "copy", &from)?.is_some()
         && !crate::main::fopen_wrappers::check(host, "copy", &from, true)?
     {
         return Ok(Value::Bool(false));
     }
-    touch_ctx(host, args, 2);
-    // the quiet url_stat of a refused target fails: copy goes on to open it
-    let to_plain = split_scheme(&to).0 == b"file";
-    let stat_to = !ob
-        || !to_plain
-        || crate::main::fopen_wrappers::check(
-            host,
-            "copy",
-            crate::main::streams::file_path(&to),
-            false,
-        )?;
-    if let Some(s) = host.stream_stat(&from) {
+    Ok(Value::Bool(copy_file_ctx(host, "copy", &from, &to, &ctx)?))
+}
+
+/// The local path when the plain-files wrapper serves `path`
+/// (`php_stream_locate_url_wrapper` with its warning, once per call).
+fn serves_plain(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Vec<u8>>, Thrown> {
+    use crate::main::streams::Located;
+    if crate::main::streams::userspace::locate(host, path).is_some() {
+        return Ok(None);
+    }
+    Ok(match crate::locate_url(host, fname, path)? {
+        Located::Plain(p) => Some(p),
+        Located::Unknown(_) => Some(path.to_vec()),
+        _ => None,
+    })
+}
+
+/// `php_copy_file_ctx`: refuses directories and copying a file onto itself,
+/// then copies stream to stream; an existing target keeps its mode, a new
+/// one gets 0666 & ~umask.
+fn copy_file_ctx(
+    host: &mut dyn Host,
+    fname: &str,
+    from: &[u8],
+    to: &[u8],
+    ctx: &Value,
+) -> Result<bool, Thrown> {
+    if let Some(s) = stat_path(host, fname, from, false)? {
         if s.is_dir {
             crate::warn(
                 host,
-                "copy",
+                fname,
                 "The first argument to copy() function cannot be a directory",
             )?;
-            return Ok(Value::Bool(false));
+            return Ok(false);
         }
-        if let Some(d) = stat_to.then(|| host.stream_stat(&to)).flatten() {
+        if let Some(d) = stat_path(host, fname, to, true)? {
             if d.is_dir {
                 crate::warn(
                     host,
-                    "copy",
+                    fname,
                     "The second argument to copy() function cannot be a directory",
                 )?;
-                return Ok(Value::Bool(false));
+                return Ok(false);
             }
-            if s.ino != 0 && d.ino != 0 {
-                if s.ino == d.ino && s.dev == d.dev {
-                    return Ok(Value::Bool(false));
-                }
-            } else if realpath_bytes(&from).is_some()
-                && realpath_bytes(&from) == realpath_bytes(&to)
-            {
-                return Ok(Value::Bool(false));
+            let same = if s.ino != 0 && d.ino != 0 {
+                s.ino == d.ino && s.dev == d.dev
+            } else {
+                let expand = crate::zend::virtual_cwd::expand_path;
+                expand(from) == expand(to)
+            };
+            if same {
+                return Ok(false);
             }
         }
+    }
+    if host.has_pending_throw() {
+        return Ok(false);
     }
     let empty = || Thrown::error("ValueError", "Path must not be empty");
     if from.is_empty() {
         return Err(empty());
     }
-    crate::main::streams::clear_errno();
-    let data = if builtin_http(host, &from) {
-        match crate::ext::standard::http_fopen_wrapper::get_contents(
-            host,
-            "copy",
-            &from,
-            args.get(2),
-            0,
-            None,
-        )? {
-            Some(b) => b,
-            None => return Ok(Value::Bool(false)),
+    if !to.is_empty() {
+        if let Some(copied) = copy_plain_files(host, fname, from, to)? {
+            return Ok(copied);
         }
-    } else if let Some(r) = read_via_opener(host, "copy", &from, args.get(2))? {
-        match r {
-            Some(b) => b,
-            None => return Ok(Value::Bool(false)),
-        }
-    } else if let Some(copied) = if to.is_empty() {
-        None
-    } else {
-        copy_plain_files(host, &from, &to)?
-    } {
-        return Ok(Value::Bool(copied));
-    } else {
-        let Some(data) = host.stream_get_contents(&from) else {
-            crate::open_failed(host, "copy", &from)?;
-            return Ok(Value::Bool(false));
-        };
-        host.consume_resource_ids(1);
-        data
+    }
+    let Some(src) = open_wrapper(host, fname, from, b"rb", ctx)? else {
+        return Ok(false);
     };
     if to.is_empty() {
+        host.stream_close(&src);
         return Err(empty());
     }
-    let (scheme, _) = split_scheme(&to);
-    crate::main::streams::clear_errno();
-    if scheme == b"file" {
-        if !crate::main::fopen_wrappers::check_open(
-            host,
-            "copy",
-            crate::main::streams::file_path(&to),
-        )? {
-            return Ok(Value::Bool(false));
+    let dst = match open_wrapper(host, fname, to, b"wb", ctx) {
+        Ok(Some(dst)) => dst,
+        r => {
+            host.stream_close(&src);
+            return r.map(|_| false);
         }
-        let Some(mut f) = crate::main::streams::LocalFile::open(&to, b"wb") else {
-            crate::open_failed(host, "copy", &to)?;
-            return Ok(Value::Bool(false));
-        };
-        host.consume_resource_ids(1);
-        return Ok(Value::Bool(f.write(&data).is_some()));
-    }
-    if host.stream_put_contents(&to, &data).is_none() {
-        crate::open_failed(host, "copy", &to)?;
-        return Ok(Value::Bool(false));
-    }
-    Ok(Value::Bool(true))
-}
-
-/// php_copy_file_ctx over streams (a user wrapper on either side): the
-/// stat checks, then a chunked copy from the source to the target.
-fn copy_streams(host: &mut dyn Host, from: &[u8], to: &[u8], ctx: &Value) -> Result<Value, Thrown> {
-    use crate::main::streams::userspace as us;
-    let stat = |host: &mut dyn Host, p: &[u8], quiet: bool| match us::cached_stat(
-        host, p, false, quiet, 0,
-    ) {
-        Some(s) => s,
-        None => host.stream_stat(p),
     };
-    if let Some(s) = stat(host, from, false) {
-        if s.is_dir {
-            crate::warn(
-                host,
-                "copy",
-                "The first argument to copy() function cannot be a directory",
-            )?;
-            return Ok(Value::Bool(false));
-        }
-        if let Some(d) = stat(host, to, true) {
-            if d.is_dir {
-                crate::warn(
-                    host,
-                    "copy",
-                    "The second argument to copy() function cannot be a directory",
-                )?;
-                return Ok(Value::Bool(false));
-            }
-        }
-    }
-    if host.has_pending_throw() {
-        return Ok(Value::Bool(false));
-    }
-    let Some(src) = open_stream(host, "copy", from, b"rb", ctx, false)? else {
-        return Ok(Value::Bool(false));
-    };
-    let Some(dst) = open_stream(host, "copy", to, b"wb", ctx, false)? else {
-        host.stream_close(&src);
-        return Ok(Value::Bool(false));
-    };
-    let mut ok = true;
-    loop {
-        match host.stream_read(&src, 8192) {
-            Some(b) if !b.is_empty() => {
-                if host.stream_write(&dst, &b) != Some(b.len()) {
-                    ok = false;
-                    break;
-                }
-            }
-            Some(_) => break,
-            None => {
-                ok = false;
-                break;
-            }
-        }
-    }
+    let (mut ok, _) = super::streamsfuncs::copy_to_stream(host, &src, &dst, None);
     host.stream_close(&src);
     // (a user wrapper's failed flush is a failed close)
     ok &= host.stream_close(&dst);
-    Ok(Value::Bool(ok))
+    Ok(ok)
+}
+
+/// `php_stream_stat_path_ex` for builtin `fname`: `None` for what cannot
+/// be stat'ed.
+fn stat_path(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+    quiet: bool,
+) -> Result<Option<crate::StatInfo>, Thrown> {
+    use crate::main::streams::userspace as us;
+    if let Some(s) = us::cached_stat(host, path, false, quiet, 0) {
+        return Ok(s);
+    }
+    let Some(local) = serves_plain(host, fname, path)? else {
+        return Ok(host.stream_stat(path));
+    };
+    // (the url_stat of a path outside open_basedir fails)
+    if !crate::main::fopen_wrappers::check(host, fname, &local, !quiet)? {
+        return Ok(None);
+    }
+    Ok(crate::main::streams::sys_stat(&local, false))
+}
+
+/// [`open_stream`] with the http and ftp wrappers' own openers.
+pub(crate) fn open_wrapper(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+) -> Result<Option<Value>, Thrown> {
+    if builtin_http(host, path) {
+        return crate::ext::standard::http_fopen_wrapper::open_arg(
+            host,
+            fname,
+            path,
+            mode,
+            Some(ctx),
+        );
+    }
+    open_stream(host, fname, path, mode, ctx, false)
 }
 
 /// copy() from one local file to another through the default `file://`
@@ -900,10 +1083,18 @@ fn copy_streams(host: &mut dyn Host, from: &[u8], to: &[u8], ctx: &Value) -> Res
 /// between the descriptors (copy_file_range(2) on Linux), so a file of any
 /// size is copied without holding it in memory. `None` when either side is
 /// not a plain file.
-fn copy_plain_files(host: &mut dyn Host, from: &[u8], to: &[u8]) -> Result<Option<bool>, Thrown> {
+fn copy_plain_files(
+    host: &mut dyn Host,
+    fname: &str,
+    from: &[u8],
+    to: &[u8],
+) -> Result<Option<bool>, Thrown> {
+    use crate::main::streams::is_data_url;
     use crate::main::streams::{FileWrapper, LocalFile};
     if split_scheme(from).0 != b"file"
         || split_scheme(to).0 != b"file"
+        || is_data_url(from)
+        || is_data_url(to)
         || !host
             .stream_wrapper(b"file")
             .is_some_and(|w| w.as_any().is::<FileWrapper>())
@@ -911,17 +1102,16 @@ fn copy_plain_files(host: &mut dyn Host, from: &[u8], to: &[u8]) -> Result<Optio
         return Ok(None);
     }
     let Some(mut src) = LocalFile::open(from, b"rb") else {
-        crate::open_failed(host, "copy", from)?;
+        crate::open_failed(host, fname, from)?;
         return Ok(Some(false));
     };
     host.consume_resource_ids(1);
     crate::main::streams::clear_errno();
-    if !crate::main::fopen_wrappers::check_open(host, "copy", crate::main::streams::file_path(to))?
-    {
+    if !crate::main::fopen_wrappers::check_open(host, fname, crate::main::streams::file_path(to))? {
         return Ok(Some(false));
     }
     let Some(mut dst) = LocalFile::open(to, b"wb") else {
-        crate::open_failed(host, "copy", to)?;
+        crate::open_failed(host, fname, to)?;
         return Ok(Some(false));
     };
     host.consume_resource_ids(1);
@@ -1114,6 +1304,7 @@ fn fn_readfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Int(data.len() as i64));
     }
     let target = if args.get(1).is_some_and(|v| conv::to_bool(&deref(v))) {
+        crate::locate_url(host, "readfile", &path)?;
         include_path_target(host, &path)
     } else {
         path.clone()
@@ -1675,6 +1866,7 @@ fn fn_file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let use_include_path = args.get(1).is_some_and(|v| conv::to_bool(&deref(v)));
     let shown = url.clone();
     let url = if use_include_path {
+        crate::locate_url(host, "file_get_contents", &url)?;
         include_path_target(host, &url)
     } else {
         url
@@ -2008,9 +2200,7 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         return Ok(Value::Bool(false));
     };
     if flags & LOCK_EX != 0 {
-        let locked = host
-            .stream_fd(&stream)
-            .is_some_and(|fd| unsafe { libc::flock(fd, libc::LOCK_EX) } == 0);
+        let locked = supports_lock(host, &stream) && lock_exclusive(host, &stream);
         if !locked {
             host.stream_close(&stream);
             crate::warn(
@@ -2045,12 +2235,8 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let mut thrown = None;
     match &src {
         r @ Value::Resource(_) => {
-            let data = host.stream_read(r, -1).unwrap_or_default();
-            if !data.is_empty() && host.stream_write(&stream, &data).is_none() {
-                numbytes = -1;
-            } else {
-                numbytes = data.len() as i64;
-            }
+            let (ok, copied) = super::streamsfuncs::copy_to_stream(host, r, &stream, None);
+            numbytes = if ok { copied as i64 } else { -1 };
         }
         Value::Array(a) => {
             for v in a.values() {
@@ -2107,13 +2293,31 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
 fn fn_unlink(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_param(args, 0, "unlink", "filename")?;
     touch_ctx(host, args, 1);
-    if let Some((w, _)) = crate::main::streams::userspace::locate(host, &path) {
-        let ctx = ctx_or_default(host, args, 1);
-        let ok = crate::main::streams::userspace::unlink(host, &w, &path, Some(&ctx));
-        return Ok(Value::Bool(ok));
-    } else if ftp::is_ftp(&path) {
-        let ctx = ctx_or_default(host, args, 1);
-        return Ok(Value::Bool(ftp::unlink(host, "unlink", &path, &ctx)?));
+    match served_by(host, "unlink", &path)? {
+        Served::User(w) => {
+            let ctx = ctx_or_default(host, args, 1);
+            let ok = crate::main::streams::userspace::unlink(host, &w, &path, Some(&ctx));
+            return Ok(Value::Bool(ok));
+        }
+        Served::Ftp => {
+            let ctx = ctx_or_default(host, args, 1);
+            return Ok(Value::Bool(ftp::unlink(host, "unlink", &path, &ctx)?));
+        }
+        Served::Phar => {
+            let msg = "phar error: write operations disabled by the php.ini setting phar.readonly";
+            let e = StreamError::warning(Code::Readonly, "phar", msg);
+            stream_errors::add(host, "unlink", e)?;
+            return Ok(Value::Bool(false));
+        }
+        Served::Other(label) => {
+            crate::warn(host, "unlink", &format!("{label} does not allow unlinking"))?;
+            return Ok(Value::Bool(false));
+        }
+        Served::Nothing => {
+            crate::warn(host, "unlink", "Unable to locate stream wrapper")?;
+            return Ok(Value::Bool(false));
+        }
+        Served::Plain => {}
     }
     if !crate::main::fopen_wrappers::check(host, "unlink", strip_file_scheme(&path), true)? {
         return Ok(Value::Bool(false));
@@ -2122,8 +2326,7 @@ fn fn_unlink(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // php_plain_files_unlink: unlink(2) (a directory fails with EPERM/EISDIR).
     if unsafe { libc::unlink(c.as_ptr()) } != 0 {
         let e = std::io::Error::last_os_error();
-        crate::warn(host, "unlink", &os_text(&e))?;
-        return Ok(Value::Bool(false));
+        return plain_failed(host, "unlink", Code::UnlinkFailed, os_text(&e));
     }
     crate::zend::virtual_cwd::realpath_cache::clean();
     Ok(Value::Bool(true))
@@ -2150,22 +2353,27 @@ pub(crate) fn os_text(e: &std::io::Error) -> String {
 fn fn_rmdir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_param(args, 0, "rmdir", "directory")?;
     touch_ctx(host, args, 1);
-    if let Some((w, _)) = crate::main::streams::userspace::locate(host, &path) {
-        let ctx = ctx_or_default(host, args, 1);
-        let us = crate::main::streams::userspace::REPORT_ERRORS;
-        let ok = crate::main::streams::userspace::rmdir(host, &w, &path, us, Some(&ctx));
-        return Ok(Value::Bool(ok));
-    } else if ftp::is_ftp(&path) {
-        let ctx = ctx_or_default(host, args, 1);
-        return Ok(Value::Bool(ftp::rmdir(host, "rmdir", &path, &ctx)?));
+    match served_by(host, "rmdir", &path)? {
+        Served::User(w) => {
+            let ctx = ctx_or_default(host, args, 1);
+            let us = crate::main::streams::userspace::REPORT_ERRORS;
+            let ok = crate::main::streams::userspace::rmdir(host, &w, &path, us, Some(&ctx));
+            return Ok(Value::Bool(ok));
+        }
+        Served::Ftp => {
+            let ctx = ctx_or_default(host, args, 1);
+            return Ok(Value::Bool(ftp::rmdir(host, "rmdir", &path, &ctx)?));
+        }
+        Served::Phar => return phar_readonly(host, "rmdir", "cannot rmdir directory", &path),
+        Served::Other(_) | Served::Nothing => return Ok(Value::Bool(false)),
+        Served::Plain => {}
     }
     if !crate::main::fopen_wrappers::check(host, "rmdir", strip_file_scheme(&path), true)? {
         return Ok(Value::Bool(false));
     }
     if let Err(e) = std::fs::remove_dir(crate::zend::virtual_cwd::os_path(strip_file_scheme(&path)))
     {
-        crate::warn(host, "rmdir", &os_text(&e))?;
-        return Ok(Value::Bool(false));
+        return plain_failed(host, "rmdir", Code::RmdirFailed, os_text(&e));
     }
     crate::zend::virtual_cwd::realpath_cache::clean();
     Ok(Value::Bool(true))
@@ -2184,29 +2392,39 @@ fn rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let from_b = path_param(args, 0, "rename", "from")?;
     let to_b = path_param(args, 1, "rename", "to")?;
     touch_ctx(host, args, 2);
-    let (uf, ut) = (
-        crate::main::streams::userspace::locate(host, &from_b),
-        crate::main::streams::userspace::locate(host, &to_b),
-    );
-    if uf.is_some() || ut.is_some() {
-        let same = matches!((&uf, &ut), (Some((a, _)), Some((b, _))) if std::rc::Rc::ptr_eq(a, b));
-        if !same {
-            crate::warn(host, "rename", "Cannot rename a file across wrapper types")?;
+    let from_w = served_by(host, "rename", &from_b)?;
+    let unsupported = match from_w {
+        Served::Nothing => Some("Unable to locate stream wrapper".to_string()),
+        Served::Other(label) => Some(format!("{label} wrapper does not support renaming")),
+        _ => None,
+    };
+    if let Some(m) = unsupported {
+        crate::warn(host, "rename", &m)?;
+        return Ok(Value::Bool(false));
+    }
+    if !from_w.same(&served_by(host, "rename", &to_b)?) {
+        crate::warn(host, "rename", "Cannot rename a file across wrapper types")?;
+        return Ok(Value::Bool(false));
+    }
+    match from_w {
+        Served::User(w) => {
+            let ctx = ctx_or_default(host, args, 2);
+            let ok = crate::main::streams::userspace::rename(host, &w, &from_b, &to_b, Some(&ctx));
+            return Ok(Value::Bool(ok));
+        }
+        Served::Ftp => {
+            let ctx = ctx_or_default(host, args, 2);
+            return Ok(Value::Bool(ftp::rename(
+                host, "rename", &from_b, &to_b, &ctx,
+            )?));
+        }
+        Served::Phar => {
+            let msg = "phar error: Write operations disabled by the php.ini setting phar.readonly";
+            let e = StreamError::warning(Code::Readonly, "phar", msg);
+            stream_errors::add(host, "rename", e)?;
             return Ok(Value::Bool(false));
         }
-        let (w, _) = uf.unwrap();
-        let ctx = ctx_or_default(host, args, 2);
-        let ok = crate::main::streams::userspace::rename(host, &w, &from_b, &to_b, Some(&ctx));
-        return Ok(Value::Bool(ok));
-    } else if ftp::is_ftp(&from_b) {
-        if !ftp::is_ftp(&to_b) {
-            crate::warn(host, "rename", "Cannot rename a file across wrapper types")?;
-            return Ok(Value::Bool(false));
-        }
-        let ctx = ctx_or_default(host, args, 2);
-        return Ok(Value::Bool(ftp::rename(
-            host, "rename", &from_b, &to_b, &ctx,
-        )?));
+        _ => {}
     }
     if !crate::main::fopen_wrappers::check(host, "rename", strip_file_scheme(&from_b), true)?
         || !crate::main::fopen_wrappers::check(host, "rename", strip_file_scheme(&to_b), true)?
@@ -2219,34 +2437,59 @@ fn rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let to = crate::zend::virtual_cwd::os_path(to_b);
     match std::fs::rename(&from, &to) {
         Ok(()) => Ok(Value::Bool(true)),
-        // php_plain_files_rename: across devices a file is copied (keeping
-        // its mode) and the source unlinked.
+        // php_plain_files_rename: across devices a file is copied, the source
+        // unlinked.
         Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
-            let meta = match std::fs::symlink_metadata(&from) {
-                Ok(m) => m,
-                Err(e) => {
-                    crate::warn(host, "rename", &os_text(&e))?;
-                    return Ok(Value::Bool(false));
-                }
-            };
-            if meta.is_dir() {
-                crate::warn(host, "rename", &os_text(&e))?;
-                return Ok(Value::Bool(false));
-            }
-            let r = std::fs::copy(&from, &to).and_then(|_| std::fs::remove_file(&from));
-            match r {
-                Ok(()) => Ok(Value::Bool(true)),
-                Err(e) => {
-                    crate::warn(host, "rename", &os_text(&e))?;
-                    Ok(Value::Bool(false))
-                }
-            }
+            let mask = unsafe { libc::umask(0o077) };
+            let r = rename_by_copy(host, from_b, to_b);
+            unsafe { libc::umask(mask) };
+            r.map(Value::Bool)
         }
-        Err(e) => {
-            crate::warn(host, "rename", &os_text(&e))?;
-            Ok(Value::Bool(false))
+        Err(e) => plain_failed(host, "rename", Code::RenameFailed, os_text(&e)),
+    }
+}
+
+/// The EXDEV part of `php_plain_files_rename`. (No error of it ends the
+/// operation unless setting the owner or mode failed for good.)
+#[allow(clippy::unnecessary_cast)] // mode_t is u16 on macOS, u32 on Linux
+fn rename_by_copy(host: &mut dyn Host, from: &[u8], to: &[u8]) -> Result<bool, Thrown> {
+    use std::io::Error;
+    let fail = |host: &mut dyn Host, code: Code, e: &Error, terminating: bool| {
+        let e = StreamError::warning(code, "plainfile", os_text(e));
+        let e = if terminating { e } else { e.non_terminating() };
+        stream_errors::add(host, "rename", e)
+    };
+    crate::main::streams::set_errno(libc::EXDEV);
+    if !copy_file_ctx(host, "rename", from, to, &Value::Null)? {
+        let e = crate::main::streams::last_errno().unwrap_or(libc::EXDEV);
+        fail(host, Code::CopyFailed, &Error::from_raw_os_error(e), false)?;
+        return Ok(false);
+    }
+    let Some(st) = crate::main::streams::sys_stat(from, false) else {
+        fail(host, Code::StatFailed, &Error::last_os_error(), false)?;
+        return Ok(false);
+    };
+    let c_to = crate::zend::virtual_cwd::c_path(to).unwrap_or_default();
+    // (chown first: the umask keeps others out meanwhile)
+    if unsafe { libc::chown(c_to.as_ptr(), st.uid as u32, st.gid as u32) } != 0 {
+        let e = Error::last_os_error();
+        let fatal = e.raw_os_error() != Some(libc::EPERM);
+        fail(host, Code::ChownFailed, &e, fatal)?;
+        if fatal {
+            return Ok(false);
         }
     }
+    if unsafe { libc::chmod(c_to.as_ptr(), st.mode as libc::mode_t) } != 0 {
+        let e = Error::last_os_error();
+        let fatal = e.raw_os_error() != Some(libc::EPERM);
+        fail(host, Code::ChownFailed, &e, fatal)?;
+        if fatal {
+            return Ok(false);
+        }
+    }
+    let c_from = crate::zend::virtual_cwd::c_path(from).unwrap_or_default();
+    unsafe { libc::unlink(c_from.as_ptr()) };
+    Ok(true)
 }
 
 /// Children of `popen()` streams, by stream resource id.
@@ -2255,6 +2498,12 @@ struct PopenState(std::collections::HashMap<u32, std::process::Child>);
 fn popen_state(host: &mut dyn Host) -> Option<&mut PopenState> {
     host.module_state("popen", || Box::new(PopenState(Default::default())))?
         .downcast_mut::<PopenState>()
+}
+
+/// Whether `h` is an open popen() stream (a `FILE *` in php).
+pub(crate) fn is_popen_stream(host: &mut dyn Host, h: &Value) -> bool {
+    let Value::Resource(r) = h else { return false };
+    popen_state(host).is_some_and(|s| s.0.contains_key(&r.id))
 }
 
 /// `popen($command, $mode)`: `/bin/sh -c` with its stdout (mode "r") or
@@ -2326,6 +2575,10 @@ fn fn_popen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Bool(false));
     };
     host.stream_set_mode(&stream, &mode);
+    if let Some(f) = host.stream_fd_mut(&stream) {
+        // php_stream_fopen_from_pipe() counts from 0
+        f.set_position(0);
+    }
     if let (Value::Resource(r), Some(st)) = (&stream, popen_state(host)) {
         st.0.insert(r.id, child);
     }

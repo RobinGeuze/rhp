@@ -655,6 +655,10 @@ impl Vm {
             (None, Some(n)) => (n.name, unsafe { &*n.args }.to_vec()),
             (None, None) => ("", Vec::new()),
         };
+        if let Some(given) = self.spl_open_context().filter(|_| name.is_empty()) {
+            let given = Some(given).filter(|c| self.is_stream_context(c));
+            return (given, None);
+        }
         let first = args.first().and_then(res_id);
         let worked_on = match &self.streams.source {
             Source::Closed(c) => Some((c.id, Some((c.ctx.clone(), c.label)))),
@@ -686,6 +690,18 @@ impl Vm {
         };
         let given = args.get(at).map(deref);
         (given.filter(|c| self.is_stream_context(c)), label)
+    }
+
+    /// The `$ctx` of SplFileObject's `__fopen()` (ext/spl/files.php) while
+    /// it runs: the opener it calls is no builtin of php's.
+    fn spl_open_context(&self) -> Option<Value> {
+        let top = self.stack.len().checked_sub(1)?;
+        let f = &self.stack[top];
+        if f.proto.name.as_bytes() != b"__fopen" || !self.is_internal_frame(top) {
+            return None;
+        }
+        let p = f.proto.params.last()?;
+        f.regs.get(p.cv as usize).map(deref)
     }
 
     /// `php_stream_fopen_tmpfile`: a "r+b" stream on a new temp file,

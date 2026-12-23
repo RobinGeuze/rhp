@@ -298,29 +298,99 @@ fn fn_stream_copy_to_stream(host: &mut dyn Host, args: &[Value]) -> Result<Value
         )?;
         return Ok(Value::Bool(false));
     }
+    let (ok, copied) = copy_to_stream(host, &src, &dst, maxlen);
+    Ok(if ok {
+        Value::Int(copied as i64)
+    } else {
+        Value::Bool(false)
+    })
+}
+
+/// `php_stream_copy_to_stream_ex`: at most `maxlen` bytes (`None`:
+/// PHP_STREAM_COPY_ALL). Whether nothing failed, and how many bytes went
+/// over.
+pub(crate) fn copy_to_stream(
+    host: &mut dyn Host,
+    src: &Value,
+    dst: &Value,
+    maxlen: Option<usize>,
+) -> (bool, usize) {
+    use crate::main::streams::stream_errors;
     if maxlen == Some(0) {
-        return Ok(Value::Int(0));
+        return (true, 0);
     }
+    // php_io_copy(), between two descriptors, reports no failure and does
+    // not note the end of the source on its stream.
+    let by_fd = copies_by_fd(host, src, dst);
+    let start = host.stream_tell(src);
+    let ended = by_fd && host.stream_eof(src);
+    let queued = if by_fd {
+        stream_errors::abort()
+    } else {
+        Vec::new()
+    };
     let mut total = 0usize;
-    loop {
-        let chunk = match maxlen {
-            Some(m) => (m - total).min(8192),
-            None => 8192,
-        };
+    let ok = 'copy: loop {
+        let chunk = maxlen.map_or(8192, |m| (m - total).min(8192));
         if chunk == 0 {
-            break;
+            break true;
         }
-        match host.stream_read(&src, chunk as i64) {
-            Some(b) if !b.is_empty() => {
-                host.stream_write(&dst, &b);
-                total += b.len();
+        let data = match host.stream_read(src, chunk as i64) {
+            Some(b) if !b.is_empty() => b,
+            r => break r.is_some(),
+        };
+        let mut rest = &data[..];
+        while !rest.is_empty() {
+            match host.stream_write(dst, rest) {
+                Some(n) if n > 0 => {
+                    total += n;
+                    rest = rest.get(n..).unwrap_or_default();
+                }
+                _ => break 'copy false,
             }
-            // a failed read fails the copy
-            None => return Ok(Value::Bool(false)),
-            _ => break,
+        }
+    };
+    if by_fd {
+        stream_errors::abort();
+        for e in queued {
+            stream_errors::push(e);
+        }
+        match host.stream_fd_mut(src) {
+            _ if ended => {}
+            Some(f) => f.eof = false,
+            None => {
+                if let Some(at) = start {
+                    host.stream_seek(src, at + total as i64, libc::SEEK_SET);
+                }
+            }
         }
     }
-    Ok(Value::Int(total as i64))
+    (ok, total)
+}
+
+/// Whether both streams cast to a descriptor for copying
+/// (PHP_STREAM_AS_FD_FOR_COPY): files, pipes and sockets with nothing read
+/// ahead, no filters and no notifier.
+fn copies_by_fd(host: &mut dyn Host, src: &Value, dst: &Value) -> bool {
+    let mut files = 0;
+    for s in [src, dst] {
+        // (php://output has no descriptor, a popen() stream is a FILE*)
+        if !matches!(host.stream_select_fd(s), Some((_, false)))
+            || super::file::is_popen_stream(host, s)
+            || host
+                .stream_context_of(s)
+                .is_some_and(|c| host.stream_context_notifier(&c).is_some())
+        {
+            return false;
+        }
+        files += (host.stream_kind(s) == Some(crate::StreamKind::File)) as i32;
+    }
+    // (only a stream with read filters, or data read ahead, answers this)
+    if host.stream_get_record(src, 0, b"").is_some() {
+        return false;
+    }
+    // copy_file_range(2) refuses O_APPEND
+    !(files == 2 && host.stream_mode(dst).is_some_and(|m| m.contains(&b'a')))
 }
 
 /// `apply_filter_to_stream`: stream_filter_append / stream_filter_prepend.
@@ -1636,12 +1706,9 @@ fn fn_stream_is_local(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 /// `stream_supports_lock`: plain-file and fd streams lock (flock).
 fn fn_stream_supports_lock(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, _) = stream_param(host, args, 0, "stream_supports_lock", "stream")?;
-    if let Some(r) = us::set_option(host, &h, us::OPTION_LOCKING, 0, Some(0)) {
-        return Ok(Value::Bool(r == 0));
-    }
-    Ok(Value::Bool(
-        crate::ext::standard::file::plain_fd(host, &h).is_some(),
-    ))
+    Ok(Value::Bool(crate::ext::standard::file::supports_lock(
+        host, &h,
+    )))
 }
 
 fn fn_stream_resolve_include_path(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

@@ -150,7 +150,7 @@ pub(crate) fn reset_state() {
 }
 
 /// An ini flag's boolean value.
-fn ini_on(host: &dyn Host, name: &[u8]) -> bool {
+pub(crate) fn ini_on(host: &dyn Host, name: &[u8]) -> bool {
     host.ini_get(name).is_some_and(|v| {
         let v = v.to_ascii_lowercase();
         matches!(&v[..], b"1" | b"on" | b"yes" | b"true")

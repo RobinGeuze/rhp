@@ -1733,20 +1733,8 @@ fn fn_parse_ini_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     }
     let sections = bool_param(host, args, 1, "parse_ini_file", "process_sections", false)?;
     let mode = int_param(host, args, 2, "parse_ini_file", "scanner_mode", MODE_NORMAL)?;
-    // zend_stream_open: USE_PATH | REPORT_ERRORS
-    crate::main::streams::clear_errno();
-    let target = crate::ext::standard::file::include_path_target(host, &path);
-    if crate::main::streams::split_scheme(&target).0 == b"file"
-        && !crate::main::fopen_wrappers::check_open(
-            host,
-            "parse_ini_file",
-            crate::main::streams::file_path(&target),
-        )?
-    {
-        return Ok(Value::Bool(false));
-    }
-    let Some(src) = host.stream_get_contents(&target) else {
-        crate::open_failed(host, "parse_ini_file", &path)?;
+    let Some(src) = crate::ext::standard::file::read_for_zend(host, "parse_ini_file", &path)?
+    else {
         return Ok(Value::Bool(false));
     };
     if !mode_ok(mode) {

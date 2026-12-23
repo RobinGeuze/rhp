@@ -65,7 +65,9 @@ impl Vm {
         let mut us = slot.take()?;
         let was = rec.no_fclose;
         rec.no_fclose |= guard;
+        let source = self.work_on_stream(id);
         let r = f(&mut us, self);
+        self.done_with_stream(source);
         self.user_put(id, us, was);
         Some(r)
     }
@@ -117,15 +119,19 @@ impl Vm {
         if dir {
             self.last_dir = Some(v.clone());
         }
-        // php leaves a user stream's `ctx` unset (the wrapper object's
-        // `context` property holds the context): stream_context_get_options
-        // on the stream gets a fresh context
-        let _ = ctx;
+        // (_php_stream_opendir attaches none)
+        if let Some(c) = ctx.filter(|_| !dir) {
+            self.attach_context(&v, &c);
+        }
         v
     }
 
     pub(crate) fn host_user_stream_take(&mut self, res: &Value) -> Option<Box<UserStream>> {
         let id = res_id(res)?;
+        if matches!(self.streams.get(&id), Some(StreamState::User(_))) {
+            // (until the builtin is done with it, which tells nobody)
+            self.work_on_stream(id);
+        }
         match &mut self.streams.record_mut(id)?.state {
             StreamState::User(slot) => slot.take(),
             _ => None,
@@ -151,7 +157,7 @@ impl Vm {
         ctx: &Value,
     ) -> Option<Value> {
         if w.is_url && !self.user_url_allowed(path)? {
-            builtins::main::streams::note_wrapper_error("no suitable wrapper could be found");
+            builtins::main::streams::note_wrapper_error(builtins::NO_SUITABLE_WRAPPER);
             return None;
         }
         // php_stream_context_from_zval(zcontext, 0): the default context
@@ -201,10 +207,8 @@ impl Vm {
     }
 
     /// Close a user stream whose record was removed from the table.
-    pub(crate) fn close_user_state(&mut self, s: Option<Box<UserStream>>) {
-        if let Some(mut s) = s {
-            s.close(self);
-        }
+    pub(crate) fn close_user_state(&mut self, s: Option<Box<UserStream>>) -> bool {
+        s.is_none_or(|mut s| s.close(self))
     }
 
     /// The `stream_get_meta_data` fields of a user stream.
@@ -302,7 +306,7 @@ impl Vm {
                     "{fname}(): {}:// wrapper is disabled in the server configuration by {off}=0",
                     String::from_utf8_lossy(&raw[..n])
                 );
-                self.diag(builtins::E_WARNING, &msg)?;
+                self.include_warning(msg.as_bytes())?;
                 return Ok(Some(UserInclude::Failed(Some(
                     "no suitable wrapper could be found".into(),
                 ))));

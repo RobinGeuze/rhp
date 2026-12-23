@@ -554,7 +554,7 @@ impl Host for TestHost<'_> {
     fn stream_open(&mut self, _path: &[u8], _mode: &[u8]) -> Option<Value> {
         None
     }
-    fn stream_open_ctx(&mut self, path: &[u8], mode: &[u8], _ctx: &Value) -> Option<Value> {
+    fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], _ctx: &Value) -> Option<Value> {
         self.stream_open(path, mode)
     }
     fn stream_from_ops(&mut self, _s: OpsStream) -> Option<Value> {

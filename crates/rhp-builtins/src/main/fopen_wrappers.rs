@@ -7,7 +7,8 @@
 
 use std::cell::{Cell, RefCell};
 
-use crate::main::streams::{self, plain_wrapper};
+use crate::main::streams;
+use crate::main::streams::stream_errors::{self, Code, Kind, StreamError};
 use crate::zend::virtual_cwd;
 use crate::{Host, Thrown, E_WARNING};
 
@@ -155,16 +156,17 @@ pub fn check_open(host: &mut dyn Host, fname: &str, local: &[u8]) -> Result<bool
     if check(host, fname, local, true)? {
         return Ok(true);
     }
-    crate::warn(
+    let msg = format!("Failed to open stream: {}", streams::last_strerror());
+    stream_errors::add(
         host,
         fname,
-        &format!("Failed to open stream: {}", streams::last_strerror()),
+        StreamError::warning(Code::OpenFailed, "plainfile", msg),
     )?;
     Ok(false)
 }
 
 /// [`check`] from code without the host (a wrapper operation): the warning
-/// is queued for the builtin that ran it (see [`plain_wrapper::push_diag`]).
+/// is queued for the builtin that ran it (see [`stream_errors::push_kind`]).
 pub fn check_queued(path: &[u8], warn: bool) -> bool {
     if !active() {
         return true;
@@ -172,12 +174,12 @@ pub fn check_queued(path: &[u8], warn: bool) -> bool {
     match refuse(path) {
         None => true,
         Some(Denied::TooLong(m)) => {
-            plain_wrapper::push_diag(E_WARNING, true, m);
+            stream_errors::push_kind(Kind::Docref, E_WARNING, m.into_bytes());
             false
         }
         Some(Denied::Outside(m)) => {
             if warn {
-                plain_wrapper::push_diag(E_WARNING, true, m);
+                stream_errors::push_kind(Kind::Docref, E_WARNING, m.into_bytes());
             }
             false
         }

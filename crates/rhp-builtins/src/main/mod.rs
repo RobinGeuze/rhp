@@ -33,13 +33,14 @@ fn fn_set_time_limit(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
 pub fn register(m: &mut crate::Registry) {
     crate::register(m, &[("set_time_limit", fn_set_time_limit)]);
     streams::userspace::register(m);
+    streams::stream_errors::register(m);
 }
 
 /// A new request: reset main/'s thread-locals (the stream layer's, the ini
 /// overrides, the SAPI).
 pub(crate) fn reset_state() {
     streams::reset_state();
-    streams::plain_wrapper::reset_state();
+    streams::stream_errors::reset_state();
     streams::xp_socket::reset_state();
     ini::reset_state();
     fopen_wrappers::reset_state();

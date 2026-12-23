@@ -173,12 +173,13 @@ fn prelude() -> &'static str {
     static PRELUDE: OnceLock<String> = OnceLock::new();
     PRELUDE.get_or_init(|| {
         format!(
-            "{}\n{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}\n{}\n{}",
             dir::PRELUDE_PHP,
             string::PRELUDE_PHP,
             array::PRELUDE_PHP,
             math::PRELUDE_PHP,
-            user_filters::PRELUDE_PHP
+            user_filters::PRELUDE_PHP,
+            crate::main::streams::stream_errors::PRELUDE_PHP
         )
     })
 }

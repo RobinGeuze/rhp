@@ -581,9 +581,9 @@ One VM per OS thread (see the web SAPI plan). For C libraries:
   session on the socket's own descriptor with `SSL_set_fd`, as php does, so
   the errno-based errors (`SSL: Connection reset by peer`) and the
   EAGAIN/poll retry loop are php's. Stream reads and writes happen inside the
-  VM without a host: the TLS layer queues its warnings
-  (`plain_wrapper::push_diag`) and the code that ran the operation reports them
-  under its builtin; peer certificates for `capture_peer_cert` come back to
+  VM without a host: the TLS layer queues its warnings as stream errors
+  (`plain_wrapper::push_diag`) and the builtin that ran the operation reports
+  them as it returns (`main/streams/stream_errors.rs`); peer certificates for `capture_peer_cert` come back to
   a caller with a host, which wraps them in `OpenSSLCertificate` objects.
   What php calls back into PHP from inside a read (the context notifier's
   progress and completed events, `reneg_limit_callback`) is recorded by the

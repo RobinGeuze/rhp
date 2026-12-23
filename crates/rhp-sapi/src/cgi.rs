@@ -801,9 +801,6 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
     let content_length = from_env("CONTENT_LENGTH")
         .map(|v| rhp_builtins::c_atol(&v))
         .unwrap_or(0);
-    let mut stdin = Some(CgiStdin {
-        left: content_length.max(0) as u64,
-    });
     let server_self = php_self(&env, info.request_uri.as_deref(), fix_pathinfo);
     // php_execute_script: chdir to the script's directory (unless -C).
     let cwd = match script
@@ -839,8 +836,10 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
                 .from_env
                 .then(|| env.get("CONTENT_TYPE").unwrap_or_default()),
             body: Vec::new(),
-            // A later run finds stdin already read.
-            body_reader: stdin.take().map(|r| Box::new(r) as Box<dyn std::io::Read>),
+            // Each run (-T) reads its own body.
+            body_reader: Some(Box::new(CgiStdin {
+                left: content_length.max(0) as u64,
+            })),
             content_length: Some(content_length),
             authorization: from_env("HTTP_AUTHORIZATION"),
             request_time,

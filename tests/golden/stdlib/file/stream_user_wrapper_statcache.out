@@ -11,7 +11,12 @@ url_stat sc://yes 4
 int(3)
 url_stat sc://yes 6
 bool(true)
-array(0) {
+array(1) {
+  ["cx"]=>
+  array(1) {
+    ["a"]=>
+    int(1)
+  }
 }
 bool(true)
 array(9) {

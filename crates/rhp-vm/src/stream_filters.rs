@@ -9,6 +9,7 @@ use rhp_builtins as builtins;
 use rhp_builtins::main::streams::filter::{
     Brigade, Filter, Status, PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC, PSFS_FLAG_NORMAL,
 };
+use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
 use rhp_values::{Thrown, Value};
 
 use crate::streams::{res_id, StreamState};
@@ -836,11 +837,11 @@ impl Vm {
         }
         match status {
             Status::ErrFatal => {
-                let msg = format!(
-                    "{}(): Filter failed to process pre-buffered data",
-                    self.docref_function()
+                let msg = "Filter failed to process pre-buffered data";
+                builtins::main::streams::filter::raise_stream_error(
+                    self,
+                    StreamError::warning(Code::FilterFailed, OF_STREAM, msg),
                 );
-                builtins::main::streams::filter::raise(self, builtins::E_WARNING, msg.as_bytes());
                 false
             }
             Status::FeedMe => {
@@ -925,7 +926,7 @@ impl Vm {
     }
 
     /// A value that only names stream `id` (a type name nothing tracks).
-    fn id_value(&self, id: u32) -> Value {
+    pub(crate) fn id_value(&self, id: u32) -> Value {
         Value::Resource(std::rc::Rc::new(rhp_values::ResourceData {
             id,
             type_name: "stream-filtered",
@@ -1163,12 +1164,12 @@ impl Vm {
                             self.host_stream_filter_add(&res, f, write, true, false);
                         }
                         None => {
-                            let mut msg =
-                                format!("{}(): Unable to create filter (", self.docref_function())
-                                    .into_bytes();
-                            msg.extend_from_slice(&name);
-                            msg.push(b')');
-                            builtins::main::streams::filter::raise(self, builtins::E_WARNING, &msg);
+                            let msg = [b"Unable to create filter (", &name[..], b")"].concat();
+                            builtins::main::streams::filter::raise_stream_error(
+                                self,
+                                StreamError::warning(Code::CreateFailed, NO_WRAPPER, msg)
+                                    .non_terminating(),
+                            );
                         }
                     }
                 }

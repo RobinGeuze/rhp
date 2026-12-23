@@ -1117,14 +1117,12 @@ impl Vm {
         let p = String::from_utf8_lossy(path).into_owned();
         let Some((real, file)) = self.resolve_include_file(top, &p) else {
             let ip = String::from_utf8_lossy(&self.ini(b"include_path")).into_owned();
-            self.diag(
-                builtins::E_WARNING,
-                "opcache_compile_file(): Failed to open stream: No such file or directory",
+            self.include_open_failed(
+                "opcache_compile_file",
+                "plainfile",
+                "No such file or directory",
             )?;
-            self.diag(
-                builtins::E_WARNING,
-                &format!("opcache_compile_file(): Failed opening '{p}' for inclusion (include_path='{ip}')"),
-            )?;
+            self.failed_opening("opcache_compile_file", p.as_bytes(), ip.as_bytes())?;
             return Ok(Value::Bool(false));
         };
         let prog = self.compile_included_file(&real, path, file)?;

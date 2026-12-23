@@ -2977,7 +2977,8 @@ impl Vm {
         if !self.prop_swap_cached(top, *cv, name, &mut v) {
             return false;
         }
-        self.assign_lval_done(top, proto, dst, res, v);
+        let check = v.is_undef() || !(is_scalar(&v) || matches!(v, Value::Str(_)));
+        self.assign_lval_done(top, proto, dst, res, v, check);
         true
     }
 
@@ -3014,7 +3015,10 @@ impl Vm {
         if done.is_none() {
             return false;
         }
-        self.assign_lval_done(top, proto, dst, res, val);
+        // (Whatever the old value was, as on the cursor path: an earlier
+        // instruction may have released an object without asking for the
+        // check, such as a bound closure overwritten in a variable.)
+        self.assign_lval_done(top, proto, dst, res, val, true);
         true
     }
 
@@ -3054,7 +3058,9 @@ impl Vm {
 
     /// The end of an `AssignLval` that replaced `old` directly: release it,
     /// close the cursor, set the result (`None`: the source is the result)
-    /// and free a compound assignment's operands.
+    /// and free a compound assignment's operands. `check`: `old` may have
+    /// held the last reference to an object, whose destructor runs before
+    /// the next instruction.
     #[inline(always)]
     fn assign_lval_done(
         &mut self,
@@ -3063,16 +3069,13 @@ impl Vm {
         dst: Reg,
         res: Option<Value>,
         old: Value,
+        check: bool,
     ) {
-        if !(is_scalar(&old) || matches!(old, Value::Str(_))) {
-            rhp_values::gc::possible_root(&old);
-            // It may have held the last reference to an object: its
-            // destructor runs before the next instruction.
-            if self.release_pending() {
-                self.dtor_check = true;
-            }
-        }
+        rhp_values::gc::possible_root(&old);
         drop(old);
+        if check && self.release_pending() {
+            self.dtor_check = true;
+        }
         // (One or two steps: cheaper than clear()'s call.)
         while self.cursor_steps.pop().is_some() {}
         self.cursor_release();

@@ -1,0 +1,381 @@
+0 mk("t");$z9[0]=1; :: ~t | 
+0 mk("t");$z9[]=1; :: ~t | 
+0 mk("t");$keep->a["k"]=1; :: ~t | 
+0 mk("t");$keep->x=1; :: ~t | 
+0 mk("t");D::$s=1; :: ~t | 
+1 mk("t")->n;$z9[0]=1; :: ~t | 
+1 mk("t")->n;$z9[]=1; :: ~t | 
+1 mk("t")->n;$keep->a["k"]=1; :: ~t | 
+1 mk("t")->n;$keep->x=1; :: ~t | 
+1 mk("t")->n;D::$s=1; :: ~t | 
+2 $x=mk("t")->n;$z9[0]=1; :: ~t | 
+2 $x=mk("t")->n;$z9[]=1; :: ~t | 
+2 $x=mk("t")->n;$keep->a["k"]=1; :: ~t | 
+2 $x=mk("t")->n;$keep->x=1; :: ~t | 
+2 $x=mk("t")->n;D::$s=1; :: ~t | 
+3 eat(mk("e"));$z9[0]=1; :: ~e | 
+3 eat(mk("e"));$z9[]=1; :: ~e | 
+3 eat(mk("e"));$keep->a["k"]=1; :: ~e | 
+3 eat(mk("e"));$keep->x=1; :: ~e | 
+3 eat(mk("e"));D::$s=1; :: ~e | 
+4 arr("r")[0];$z9[0]=1; :: ~r | 
+4 arr("r")[0];$z9[]=1; :: ~r | 
+4 arr("r")[0];$keep->a["k"]=1; :: ~r | 
+4 arr("r")[0];$keep->x=1; :: ~r | 
+4 arr("r")[0];D::$s=1; :: ~r | 
+5 $x=arr("r")[0]->n;$z9[0]=1; :: ~r | 
+5 $x=arr("r")[0]->n;$z9[]=1; :: ~r | 
+5 $x=arr("r")[0]->n;$keep->a["k"]=1; :: ~r | 
+5 $x=arr("r")[0]->n;$keep->x=1; :: ~r | 
+5 $x=arr("r")[0]->n;D::$s=1; :: ~r | 
+6 (string)mk("s");$z9[0]=1; :: ~s | 
+6 (string)mk("s");$z9[]=1; :: ~s | 
+6 (string)mk("s");$keep->a["k"]=1; :: ~s | 
+6 (string)mk("s");$keep->x=1; :: ~s | 
+6 (string)mk("s");D::$s=1; :: ~s | 
+7 $x="a".mk("c");$z9[0]=1; :: ~c | 
+7 $x="a".mk("c");$z9[]=1; :: ~c | 
+7 $x="a".mk("c");$keep->a["k"]=1; :: ~c | 
+7 $x="a".mk("c");$keep->x=1; :: ~c | 
+7 $x="a".mk("c");D::$s=1; :: ~c | 
+8 $x=mk("cmp")==1;$z9[0]=1; :: [Object of class D could not be converted to int] ~cmp | 
+8 $x=mk("cmp")==1;$z9[]=1; :: [Object of class D could not be converted to int] ~cmp | 
+8 $x=mk("cmp")==1;$keep->a["k"]=1; :: [Object of class D could not be converted to int] ~cmp | 
+8 $x=mk("cmp")==1;$keep->x=1; :: [Object of class D could not be converted to int] ~cmp | 
+8 $x=mk("cmp")==1;D::$s=1; :: [Object of class D could not be converted to int] ~cmp | 
+9 $x=!mk("not");$z9[0]=1; :: ~not | 
+9 $x=!mk("not");$z9[]=1; :: ~not | 
+9 $x=!mk("not");$keep->a["k"]=1; :: ~not | 
+9 $x=!mk("not");$keep->x=1; :: ~not | 
+9 $x=!mk("not");D::$s=1; :: ~not | 
+10 $x=[mk("l"),1][1];$z9[0]=1; :: ~l | 
+10 $x=[mk("l"),1][1];$z9[]=1; :: ~l | 
+10 $x=[mk("l"),1][1];$keep->a["k"]=1; :: ~l | 
+10 $x=[mk("l"),1][1];$keep->x=1; :: ~l | 
+10 $x=[mk("l"),1][1];D::$s=1; :: ~l | 
+11 [$x]=arr("d");$x=1;$z9[0]=1; :: ~d | 
+11 [$x]=arr("d");$x=1;$z9[]=1; :: ~d | 
+11 [$x]=arr("d");$x=1;$keep->a["k"]=1; :: ~d | 
+11 [$x]=arr("d");$x=1;$keep->x=1; :: ~d | 
+11 [$x]=arr("d");$x=1;D::$s=1; :: ~d | 
+12 [,$x]=[mk("d1"),2];$z9[0]=1; :: ~d1 | 
+12 [,$x]=[mk("d1"),2];$z9[]=1; :: ~d1 | 
+12 [,$x]=[mk("d1"),2];$keep->a["k"]=1; :: ~d1 | 
+12 [,$x]=[mk("d1"),2];$keep->x=1; :: ~d1 | 
+12 [,$x]=[mk("d1"),2];D::$s=1; :: ~d1 | 
+13 foreach(arr("f") as $v){}$v=1;$z9[0]=1; :: ~f | 
+13 foreach(arr("f") as $v){}$v=1;$z9[]=1; :: ~f | 
+13 foreach(arr("f") as $v){}$v=1;$keep->a["k"]=1; :: ~f | 
+13 foreach(arr("f") as $v){}$v=1;$keep->x=1; :: ~f | 
+13 foreach(arr("f") as $v){}$v=1;D::$s=1; :: ~f | 
+14 foreach(gen() as $v){break;}$v=1;$z9[0]=1; :: ~gen | 
+14 foreach(gen() as $v){break;}$v=1;$z9[]=1; :: ~gen | 
+14 foreach(gen() as $v){break;}$v=1;$keep->a["k"]=1; :: ~gen | 
+14 foreach(gen() as $v){break;}$v=1;$keep->x=1; :: ~gen | 
+14 foreach(gen() as $v){break;}$v=1;D::$s=1; :: ~gen | 
+15 foreach($it as $v){}$v=1;$z9[0]=1; :: ~it | 
+15 foreach($it as $v){}$v=1;$z9[]=1; :: ~it | 
+15 foreach($it as $v){}$v=1;$keep->a["k"]=1; :: ~it | 
+15 foreach($it as $v){}$v=1;$keep->x=1; :: ~it | 
+15 foreach($it as $v){}$v=1;D::$s=1; :: ~it | 
+16 $x=mk("cl");$y=clone $x;$x=1;$y=1;$z9[0]=1; :: ~cl ~cl | 
+16 $x=mk("cl");$y=clone $x;$x=1;$y=1;$z9[]=1; :: ~cl ~cl | 
+16 $x=mk("cl");$y=clone $x;$x=1;$y=1;$keep->a["k"]=1; :: ~cl ~cl | 
+16 $x=mk("cl");$y=clone $x;$x=1;$y=1;$keep->x=1; :: ~cl ~cl | 
+16 $x=mk("cl");$y=clone $x;$x=1;$y=1;D::$s=1; :: ~cl ~cl | 
+17 $x=$it[0]->n;$z9[0]=1; :: ~og | 
+17 $x=$it[0]->n;$z9[]=1; :: ~og | 
+17 $x=$it[0]->n;$keep->a["k"]=1; :: ~og | 
+17 $x=$it[0]->n;$keep->x=1; :: ~og | 
+17 $x=$it[0]->n;D::$s=1; :: ~og | 
+18 $it[0];$z9[0]=1; :: ~og | 
+18 $it[0];$z9[]=1; :: ~og | 
+18 $it[0];$keep->a["k"]=1; :: ~og | 
+18 $it[0];$keep->x=1; :: ~og | 
+18 $it[0];D::$s=1; :: ~og | 
+19 isset($it[0]);$z9[0]=1; :: | 
+19 isset($it[0]);$z9[]=1; :: | 
+19 isset($it[0]);$keep->a["k"]=1; :: | 
+19 isset($it[0]);$keep->x=1; :: | 
+19 isset($it[0]);D::$s=1; :: | 
+20 $x=mk("m")->me()->n;$z9[0]=1; :: ~m | 
+20 $x=mk("m")->me()->n;$z9[]=1; :: ~m | 
+20 $x=mk("m")->me()->n;$keep->a["k"]=1; :: ~m | 
+20 $x=mk("m")->me()->n;$keep->x=1; :: ~m | 
+20 $x=mk("m")->me()->n;D::$s=1; :: ~m | 
+21 $x=mk("p")->zz;$x=1;$z9[0]=1; :: ~p ~getzz | 
+21 $x=mk("p")->zz;$x=1;$z9[]=1; :: ~p ~getzz | 
+21 $x=mk("p")->zz;$x=1;$keep->a["k"]=1; :: ~p ~getzz | 
+21 $x=mk("p")->zz;$x=1;$keep->x=1; :: ~p ~getzz | 
+21 $x=mk("p")->zz;$x=1;D::$s=1; :: ~p ~getzz | 
+22 $x=mk("i")();$x=1;$z9[0]=1; :: ~i ~inv | 
+22 $x=mk("i")();$x=1;$z9[]=1; :: ~i ~inv | 
+22 $x=mk("i")();$x=1;$keep->a["k"]=1; :: ~i ~inv | 
+22 $x=mk("i")();$x=1;$keep->x=1; :: ~i ~inv | 
+22 $x=mk("i")();$x=1;D::$s=1; :: ~i ~inv | 
+23 $x=mk("inst") instanceof D;$z9[0]=1; :: ~inst | 
+23 $x=mk("inst") instanceof D;$z9[]=1; :: ~inst | 
+23 $x=mk("inst") instanceof D;$keep->a["k"]=1; :: ~inst | 
+23 $x=mk("inst") instanceof D;$keep->x=1; :: ~inst | 
+23 $x=mk("inst") instanceof D;D::$s=1; :: ~inst | 
+24 $x=match(true){default=>mk("mt")};$x=2;$z9[0]=1; :: ~mt | 
+24 $x=match(true){default=>mk("mt")};$x=2;$z9[]=1; :: ~mt | 
+24 $x=match(true){default=>mk("mt")};$x=2;$keep->a["k"]=1; :: ~mt | 
+24 $x=match(true){default=>mk("mt")};$x=2;$keep->x=1; :: ~mt | 
+24 $x=match(true){default=>mk("mt")};$x=2;D::$s=1; :: ~mt | 
+25 $x=mk("n")??1;$x=1;$z9[0]=1; :: ~n | 
+25 $x=mk("n")??1;$x=1;$z9[]=1; :: ~n | 
+25 $x=mk("n")??1;$x=1;$keep->a["k"]=1; :: ~n | 
+25 $x=mk("n")??1;$x=1;$keep->x=1; :: ~n | 
+25 $x=mk("n")??1;$x=1;D::$s=1; :: ~n | 
+26 $x=(fn()=>mk("fn"))();$x=1;$z9[0]=1; :: ~fn | 
+26 $x=(fn()=>mk("fn"))();$x=1;$z9[]=1; :: ~fn | 
+26 $x=(fn()=>mk("fn"))();$x=1;$keep->a["k"]=1; :: ~fn | 
+26 $x=(fn()=>mk("fn"))();$x=1;$keep->x=1; :: ~fn | 
+26 $x=(fn()=>mk("fn"))();$x=1;D::$s=1; :: ~fn | 
+27 $x=function() use($a){return mk("clo");};$x();$x=1;$z9[0]=1; :: ~clo | 
+27 $x=function() use($a){return mk("clo");};$x();$x=1;$z9[]=1; :: ~clo | 
+27 $x=function() use($a){return mk("clo");};$x();$x=1;$keep->a["k"]=1; :: ~clo | 
+27 $x=function() use($a){return mk("clo");};$x();$x=1;$keep->x=1; :: ~clo | 
+27 $x=function() use($a){return mk("clo");};$x();$x=1;D::$s=1; :: ~clo | 
+28 try{throw new Exception(mk("ex"));}catch(Exception $e){}$e=1;$z9[0]=1; :: ~ex | 
+28 try{throw new Exception(mk("ex"));}catch(Exception $e){}$e=1;$z9[]=1; :: ~ex | 
+28 try{throw new Exception(mk("ex"));}catch(Exception $e){}$e=1;$keep->a["k"]=1; :: ~ex | 
+28 try{throw new Exception(mk("ex"));}catch(Exception $e){}$e=1;$keep->x=1; :: ~ex | 
+28 try{throw new Exception(mk("ex"));}catch(Exception $e){}$e=1;D::$s=1; :: ~ex | 
+29 try{eat(mk("t1"),throw new Exception("q"));}catch(Exception $e){$e=1;}$z9[0]=1; :: ~t1 | 
+29 try{eat(mk("t1"),throw new Exception("q"));}catch(Exception $e){$e=1;}$z9[]=1; :: ~t1 | 
+29 try{eat(mk("t1"),throw new Exception("q"));}catch(Exception $e){$e=1;}$keep->a["k"]=1; :: ~t1 | 
+29 try{eat(mk("t1"),throw new Exception("q"));}catch(Exception $e){$e=1;}$keep->x=1; :: ~t1 | 
+29 try{eat(mk("t1"),throw new Exception("q"));}catch(Exception $e){$e=1;}D::$s=1; :: ~t1 | 
+30 $x=array_map("mk",["am"]);$x=1;$z9[0]=1; :: ~am | 
+30 $x=array_map("mk",["am"]);$x=1;$z9[]=1; :: ~am | 
+30 $x=array_map("mk",["am"]);$x=1;$keep->a["k"]=1; :: ~am | 
+30 $x=array_map("mk",["am"]);$x=1;$keep->x=1; :: ~am | 
+30 $x=array_map("mk",["am"]);$x=1;D::$s=1; :: ~am | 
+31 $x=count(arr("cn"));$z9[0]=1; :: ~cn | 
+31 $x=count(arr("cn"));$z9[]=1; :: ~cn | 
+31 $x=count(arr("cn"));$keep->a["k"]=1; :: ~cn | 
+31 $x=count(arr("cn"));$keep->x=1; :: ~cn | 
+31 $x=count(arr("cn"));D::$s=1; :: ~cn | 
+32 $x=array_pop($a2);$z9[0]=1; :: | 
+32 $x=array_pop($a2);$z9[]=1; :: | 
+32 $x=array_pop($a2);$keep->a["k"]=1; :: | 
+32 $x=array_pop($a2);$keep->x=1; :: | 
+32 $x=array_pop($a2);D::$s=1; :: | 
+33 $b=arr("ap");array_pop($b);$z9[0]=1; :: ~ap | 
+33 $b=arr("ap");array_pop($b);$z9[]=1; :: ~ap | 
+33 $b=arr("ap");array_pop($b);$keep->a["k"]=1; :: ~ap | 
+33 $b=arr("ap");array_pop($b);$keep->x=1; :: ~ap | 
+33 $b=arr("ap");array_pop($b);D::$s=1; :: ~ap | 
+34 $b=arr("as");array_splice($b,0);$z9[0]=1; :: ~as | 
+34 $b=arr("as");array_splice($b,0);$z9[]=1; :: ~as | 
+34 $b=arr("as");array_splice($b,0);$keep->a["k"]=1; :: ~as | 
+34 $b=arr("as");array_splice($b,0);$keep->x=1; :: ~as | 
+34 $b=arr("as");array_splice($b,0);D::$s=1; :: ~as | 
+35 $b=arr("us");unset($b[0]);$z9[0]=1; :: ~us | 
+35 $b=arr("us");unset($b[0]);$z9[]=1; :: ~us | 
+35 $b=arr("us");unset($b[0]);$keep->a["k"]=1; :: ~us | 
+35 $b=arr("us");unset($b[0]);$keep->x=1; :: ~us | 
+35 $b=arr("us");unset($b[0]);D::$s=1; :: ~us | 
+36 $b=arr("ee");$b=[];$z9[0]=1; :: ~ee | 
+36 $b=arr("ee");$b=[];$z9[]=1; :: ~ee | 
+36 $b=arr("ee");$b=[];$keep->a["k"]=1; :: ~ee | 
+36 $b=arr("ee");$b=[];$keep->x=1; :: ~ee | 
+36 $b=arr("ee");$b=[];D::$s=1; :: ~ee | 
+37 $o->p=mk("op");$o->p=1;$z9[0]=1; :: ~op | 
+37 $o->p=mk("op");$o->p=1;$z9[]=1; :: ~op | 
+37 $o->p=mk("op");$o->p=1;$keep->a["k"]=1; :: ~op | 
+37 $o->p=mk("op");$o->p=1;$keep->x=1; :: ~op | 
+37 $o->p=mk("op");$o->p=1;D::$s=1; :: ~op | 
+38 $o->p=mk("op");unset($o->p);$z9[0]=1; :: ~op | 
+38 $o->p=mk("op");unset($o->p);$z9[]=1; :: ~op | 
+38 $o->p=mk("op");unset($o->p);$keep->a["k"]=1; :: ~op | 
+38 $o->p=mk("op");unset($o->p);$keep->x=1; :: ~op | 
+38 $o->p=mk("op");unset($o->p);D::$s=1; :: ~op | 
+39 $o->l=arr("oa");$o->l[0]=1;$z9[0]=1; :: ~oa | 
+39 $o->l=arr("oa");$o->l[0]=1;$z9[]=1; :: ~oa | 
+39 $o->l=arr("oa");$o->l[0]=1;$keep->a["k"]=1; :: ~oa | 
+39 $o->l=arr("oa");$o->l[0]=1;$keep->x=1; :: ~oa | 
+39 $o->l=arr("oa");$o->l[0]=1;D::$s=1; :: ~oa | 
+40 D::$s=mk("st");D::$s=1;$z9[0]=1; :: ~st | 
+40 D::$s=mk("st");D::$s=1;$z9[]=1; :: ~st | 
+40 D::$s=mk("st");D::$s=1;$keep->a["k"]=1; :: ~st | 
+40 D::$s=mk("st");D::$s=1;$keep->x=1; :: ~st | 
+40 D::$s=mk("st");D::$s=1;D::$s=1; :: ~st | 
+41 $r=mk("rf");$q=&$r;$r=1;$z9[0]=1; :: ~rf | 
+41 $r=mk("rf");$q=&$r;$r=1;$z9[]=1; :: ~rf | 
+41 $r=mk("rf");$q=&$r;$r=1;$keep->a["k"]=1; :: ~rf | 
+41 $r=mk("rf");$q=&$r;$r=1;$keep->x=1; :: ~rf | 
+41 $r=mk("rf");$q=&$r;$r=1;D::$s=1; :: ~rf | 
+42 $r=mk("rf");$q=&$r;unset($q);$r=1;$z9[0]=1; :: ~rf | 
+42 $r=mk("rf");$q=&$r;unset($q);$r=1;$z9[]=1; :: ~rf | 
+42 $r=mk("rf");$q=&$r;unset($q);$r=1;$keep->a["k"]=1; :: ~rf | 
+42 $r=mk("rf");$q=&$r;unset($q);$r=1;$keep->x=1; :: ~rf | 
+42 $r=mk("rf");$q=&$r;unset($q);$r=1;D::$s=1; :: ~rf | 
+43 $g=gen();$g->current();$g=1;$z9[0]=1; :: ~gen | 
+43 $g=gen();$g->current();$g=1;$z9[]=1; :: ~gen | 
+43 $g=gen();$g->current();$g=1;$keep->a["k"]=1; :: ~gen | 
+43 $g=gen();$g->current();$g=1;$keep->x=1; :: ~gen | 
+43 $g=gen();$g->current();$g=1;D::$s=1; :: ~gen | 
+44 $x=gen();$x->current();$x->next();$x=1;$z9[0]=1; :: ~gen ~y | 
+44 $x=gen();$x->current();$x->next();$x=1;$z9[]=1; :: ~gen ~y | 
+44 $x=gen();$x->current();$x->next();$x=1;$keep->a["k"]=1; :: ~gen ~y | 
+44 $x=gen();$x->current();$x->next();$x=1;$keep->x=1; :: ~gen ~y | 
+44 $x=gen();$x->current();$x->next();$x=1;D::$s=1; :: ~gen ~y | 
+45 $c=mk("cy");$c->x=$c;$c=1;gc_collect_cycles();$z9[0]=1; :: ~cy | 
+45 $c=mk("cy");$c->x=$c;$c=1;gc_collect_cycles();$z9[]=1; :: ~cy | 
+45 $c=mk("cy");$c->x=$c;$c=1;gc_collect_cycles();$keep->a["k"]=1; :: ~cy | 
+45 $c=mk("cy");$c->x=$c;$c=1;gc_collect_cycles();$keep->x=1; :: ~cy | 
+45 $c=mk("cy");$c->x=$c;$c=1;gc_collect_cycles();D::$s=1; :: ~cy | 
+46 $w=WeakReference::create(mk("wr"));$x=$w->get();$z9[0]=1; :: ~wr | 
+46 $w=WeakReference::create(mk("wr"));$x=$w->get();$z9[]=1; :: ~wr | 
+46 $w=WeakReference::create(mk("wr"));$x=$w->get();$keep->a["k"]=1; :: ~wr | 
+46 $w=WeakReference::create(mk("wr"));$x=$w->get();$keep->x=1; :: ~wr | 
+46 $w=WeakReference::create(mk("wr"));$x=$w->get();D::$s=1; :: ~wr | 
+47 $w=new WeakMap;$k=mk("wk");$w[$k]=mk("wv");$k=1;$w=1;$z9[0]=1; :: ~wk ~wv | 
+47 $w=new WeakMap;$k=mk("wk");$w[$k]=mk("wv");$k=1;$w=1;$z9[]=1; :: ~wk ~wv | 
+47 $w=new WeakMap;$k=mk("wk");$w[$k]=mk("wv");$k=1;$w=1;$keep->a["k"]=1; :: ~wk ~wv | 
+47 $w=new WeakMap;$k=mk("wk");$w[$k]=mk("wv");$k=1;$w=1;$keep->x=1; :: ~wk ~wv | 
+47 $w=new WeakMap;$k=mk("wk");$w[$k]=mk("wv");$k=1;$w=1;D::$s=1; :: ~wk ~wv | 
+48 print(mk("pr"));$z9[0]=1; :: str~pr | 
+48 print(mk("pr"));$z9[]=1; :: str~pr | 
+48 print(mk("pr"));$keep->a["k"]=1; :: str~pr | 
+48 print(mk("pr"));$keep->x=1; :: str~pr | 
+48 print(mk("pr"));D::$s=1; :: str~pr | 
+49 $x=[...arr("sp")];$x=1;$z9[0]=1; :: ~sp | 
+49 $x=[...arr("sp")];$x=1;$z9[]=1; :: ~sp | 
+49 $x=[...arr("sp")];$x=1;$keep->a["k"]=1; :: ~sp | 
+49 $x=[...arr("sp")];$x=1;$keep->x=1; :: ~sp | 
+49 $x=[...arr("sp")];$x=1;D::$s=1; :: ~sp | 
+50 $x=mk("sc")->a["q"]??5;$z9[0]=1; :: ~sc | 
+50 $x=mk("sc")->a["q"]??5;$z9[]=1; :: ~sc | 
+50 $x=mk("sc")->a["q"]??5;$keep->a["k"]=1; :: ~sc | 
+50 $x=mk("sc")->a["q"]??5;$keep->x=1; :: ~sc | 
+50 $x=mk("sc")->a["q"]??5;D::$s=1; :: ~sc | 
+51 $x=empty(mk("em")->n);$z9[0]=1; :: ~em | 
+51 $x=empty(mk("em")->n);$z9[]=1; :: ~em | 
+51 $x=empty(mk("em")->n);$keep->a["k"]=1; :: ~em | 
+51 $x=empty(mk("em")->n);$keep->x=1; :: ~em | 
+51 $x=empty(mk("em")->n);D::$s=1; :: ~em | 
+52 $x="{$it[0]}";$z9[0]=1; :: ~og | 
+52 $x="{$it[0]}";$z9[]=1; :: ~og | 
+52 $x="{$it[0]}";$keep->a["k"]=1; :: ~og | 
+52 $x="{$it[0]}";$keep->x=1; :: ~og | 
+52 $x="{$it[0]}";D::$s=1; :: ~og | 
+53 $x=mk("cc")->n.mk("cd")->n;$z9[0]=1; :: ~cc ~cd | 
+53 $x=mk("cc")->n.mk("cd")->n;$z9[]=1; :: ~cc ~cd | 
+53 $x=mk("cc")->n.mk("cd")->n;$keep->a["k"]=1; :: ~cc ~cd | 
+53 $x=mk("cc")->n.mk("cd")->n;$keep->x=1; :: ~cc ~cd | 
+53 $x=mk("cc")->n.mk("cd")->n;D::$s=1; :: ~cc ~cd | 
+54 list("k"=>$x)=["k"=>mk("lk")];$x=1;$z9[0]=1; :: ~lk | 
+54 list("k"=>$x)=["k"=>mk("lk")];$x=1;$z9[]=1; :: ~lk | 
+54 list("k"=>$x)=["k"=>mk("lk")];$x=1;$keep->a["k"]=1; :: ~lk | 
+54 list("k"=>$x)=["k"=>mk("lk")];$x=1;$keep->x=1; :: ~lk | 
+54 list("k"=>$x)=["k"=>mk("lk")];$x=1;D::$s=1; :: ~lk | 
+55 $x=mk("te")?1:2;$z9[0]=1; :: ~te | 
+55 $x=mk("te")?1:2;$z9[]=1; :: ~te | 
+55 $x=mk("te")?1:2;$keep->a["k"]=1; :: ~te | 
+55 $x=mk("te")?1:2;$keep->x=1; :: ~te | 
+55 $x=mk("te")?1:2;D::$s=1; :: ~te | 
+56 $x=mk("and")&&mk("an2");$z9[0]=1; :: ~and ~an2 | 
+56 $x=mk("and")&&mk("an2");$z9[]=1; :: ~and ~an2 | 
+56 $x=mk("and")&&mk("an2");$keep->a["k"]=1; :: ~and ~an2 | 
+56 $x=mk("and")&&mk("an2");$keep->x=1; :: ~and ~an2 | 
+56 $x=mk("and")&&mk("an2");D::$s=1; :: ~and ~an2 | 
+57 $x=(array)mk("ca");$x=1;$z9[0]=1; :: ~ca | 
+57 $x=(array)mk("ca");$x=1;$z9[]=1; :: ~ca | 
+57 $x=(array)mk("ca");$x=1;$keep->a["k"]=1; :: ~ca | 
+57 $x=(array)mk("ca");$x=1;$keep->x=1; :: ~ca | 
+57 $x=(array)mk("ca");$x=1;D::$s=1; :: ~ca | 
+58 $x=(object)arr("co");$x=1;$z9[0]=1; :: ~co | 
+58 $x=(object)arr("co");$x=1;$z9[]=1; :: ~co | 
+58 $x=(object)arr("co");$x=1;$keep->a["k"]=1; :: ~co | 
+58 $x=(object)arr("co");$x=1;$keep->x=1; :: ~co | 
+58 $x=(object)arr("co");$x=1;D::$s=1; :: ~co | 
+59 $s=new SplObjectStorage;$s[mk("so")]=mk("sv");$s=1;$z9[0]=1; :: ~so ~sv | 
+59 $s=new SplObjectStorage;$s[mk("so")]=mk("sv");$s=1;$z9[]=1; :: ~so ~sv | 
+59 $s=new SplObjectStorage;$s[mk("so")]=mk("sv");$s=1;$keep->a["k"]=1; :: ~so ~sv | 
+59 $s=new SplObjectStorage;$s[mk("so")]=mk("sv");$s=1;$keep->x=1; :: ~so ~sv | 
+59 $s=new SplObjectStorage;$s[mk("so")]=mk("sv");$s=1;D::$s=1; :: ~so ~sv | 
+60 $ao=new ArrayObject(arr("ao"));$ao[0]=1;$ao=1;$z9[0]=1; :: ~ao | 
+60 $ao=new ArrayObject(arr("ao"));$ao[0]=1;$ao=1;$z9[]=1; :: ~ao | 
+60 $ao=new ArrayObject(arr("ao"));$ao[0]=1;$ao=1;$keep->a["k"]=1; :: ~ao | 
+60 $ao=new ArrayObject(arr("ao"));$ao[0]=1;$ao=1;$keep->x=1; :: ~ao | 
+60 $ao=new ArrayObject(arr("ao"));$ao[0]=1;$ao=1;D::$s=1; :: ~ao | 
+61 static $z;$z=mk("sz");$z=1;$z9[0]=1; :: ~sz | 
+61 static $z;$z=mk("sz");$z=1;$z9[]=1; :: ~sz | 
+61 static $z;$z=mk("sz");$z=1;$keep->a["k"]=1; :: ~sz | 
+61 static $z;$z=mk("sz");$z=1;$keep->x=1; :: ~sz | 
+61 static $z;$z=mk("sz");$z=1;D::$s=1; :: ~sz | 
+62 $x=mk("ty")<=>mk("tz");$z9[0]=1; :: ~ty ~tz | 
+62 $x=mk("ty")<=>mk("tz");$z9[]=1; :: ~ty ~tz | 
+62 $x=mk("ty")<=>mk("tz");$keep->a["k"]=1; :: ~ty ~tz | 
+62 $x=mk("ty")<=>mk("tz");$keep->x=1; :: ~ty ~tz | 
+62 $x=mk("ty")<=>mk("tz");D::$s=1; :: ~ty ~tz | 
+63 $x=compact("a");$x=1;$z9[0]=1; :: | 
+63 $x=compact("a");$x=1;$z9[]=1; :: | 
+63 $x=compact("a");$x=1;$keep->a["k"]=1; :: | 
+63 $x=compact("a");$x=1;$keep->x=1; :: | 
+63 $x=compact("a");$x=1;D::$s=1; :: | 
+64 $f=mk("ff")->me(...);$f=1;$z9[0]=1; :: ~ff | 
+64 $f=mk("ff")->me(...);$f=1;$z9[]=1; :: ~ff | 
+64 $f=mk("ff")->me(...);$f=1;$keep->a["k"]=1; :: ~ff | 
+64 $f=mk("ff")->me(...);$f=1;$keep->x=1; :: ~ff | 
+64 $f=mk("ff")->me(...);$f=1;D::$s=1; :: ~ff | 
+65 usort($a3,fn($p,$q)=>0);$z9[0]=1; :: | 
+65 usort($a3,fn($p,$q)=>0);$z9[]=1; :: | 
+65 usort($a3,fn($p,$q)=>0);$keep->a["k"]=1; :: | 
+65 usort($a3,fn($p,$q)=>0);$keep->x=1; :: | 
+65 usort($a3,fn($p,$q)=>0);D::$s=1; :: | 
+66 $x=serialize(mk("se"));$z9[0]=1; :: ~se | 
+66 $x=serialize(mk("se"));$z9[]=1; :: ~se | 
+66 $x=serialize(mk("se"));$keep->a["k"]=1; :: ~se | 
+66 $x=serialize(mk("se"));$keep->x=1; :: ~se | 
+66 $x=serialize(mk("se"));D::$s=1; :: ~se | 
+67 $x=unserialize(serialize(mk("un")));$x=1;$z9[0]=1; :: ~un ~un | 
+67 $x=unserialize(serialize(mk("un")));$x=1;$z9[]=1; :: ~un ~un | 
+67 $x=unserialize(serialize(mk("un")));$x=1;$keep->a["k"]=1; :: ~un ~un | 
+67 $x=unserialize(serialize(mk("un")));$x=1;$keep->x=1; :: ~un ~un | 
+67 $x=unserialize(serialize(mk("un")));$x=1;D::$s=1; :: ~un ~un | 
+68 $x=var_export(mk("ve"),true);$z9[0]=1; :: ~ve | 
+68 $x=var_export(mk("ve"),true);$z9[]=1; :: ~ve | 
+68 $x=var_export(mk("ve"),true);$keep->a["k"]=1; :: ~ve | 
+68 $x=var_export(mk("ve"),true);$keep->x=1; :: ~ve | 
+68 $x=var_export(mk("ve"),true);D::$s=1; :: ~ve | 
+69 $x=spl_object_id(mk("id"));$z9[0]=1; :: ~id | 
+69 $x=spl_object_id(mk("id"));$z9[]=1; :: ~id | 
+69 $x=spl_object_id(mk("id"));$keep->a["k"]=1; :: ~id | 
+69 $x=spl_object_id(mk("id"));$keep->x=1; :: ~id | 
+69 $x=spl_object_id(mk("id"));D::$s=1; :: ~id | 
+70 $b=[1,mk("ds")];[$p,$q2]=$b;$b=1;$q2=1;$z9[0]=1; :: ~ds | 
+70 $b=[1,mk("ds")];[$p,$q2]=$b;$b=1;$q2=1;$z9[]=1; :: ~ds | 
+70 $b=[1,mk("ds")];[$p,$q2]=$b;$b=1;$q2=1;$keep->a["k"]=1; :: ~ds | 
+70 $b=[1,mk("ds")];[$p,$q2]=$b;$b=1;$q2=1;$keep->x=1; :: ~ds | 
+70 $b=[1,mk("ds")];[$p,$q2]=$b;$b=1;$q2=1;D::$s=1; :: ~ds | 
+71 $b=["k"=>arr("nn")];$b["k"][0]=2;$z9[0]=1; :: ~nn | 
+71 $b=["k"=>arr("nn")];$b["k"][0]=2;$z9[]=1; :: ~nn | 
+71 $b=["k"=>arr("nn")];$b["k"][0]=2;$keep->a["k"]=1; :: ~nn | 
+71 $b=["k"=>arr("nn")];$b["k"][0]=2;$keep->x=1; :: ~nn | 
+71 $b=["k"=>arr("nn")];$b["k"][0]=2;D::$s=1; :: ~nn | 
+72 $b=["k"=>arr("nm")];$b["k"]=2;$z9[0]=1; :: ~nm | 
+72 $b=["k"=>arr("nm")];$b["k"]=2;$z9[]=1; :: ~nm | 
+72 $b=["k"=>arr("nm")];$b["k"]=2;$keep->a["k"]=1; :: ~nm | 
+72 $b=["k"=>arr("nm")];$b["k"]=2;$keep->x=1; :: ~nm | 
+72 $b=["k"=>arr("nm")];$b["k"]=2;D::$s=1; :: ~nm | 
+73 $d=mk("dd");$d->d=mk("de");$d->d=null;$d=1;$z9[0]=1; :: ~de ~dd | 
+73 $d=mk("dd");$d->d=mk("de");$d->d=null;$d=1;$z9[]=1; :: ~de ~dd | 
+73 $d=mk("dd");$d->d=mk("de");$d->d=null;$d=1;$keep->a["k"]=1; :: ~de ~dd | 
+73 $d=mk("dd");$d->d=mk("de");$d->d=null;$d=1;$keep->x=1; :: ~de ~dd | 
+73 $d=mk("dd");$d->d=mk("de");$d->d=null;$d=1;D::$s=1; :: ~de ~dd | 
+74 eval("mk('ev');");$z9[0]=1; :: ~ev | 
+74 eval("mk('ev');");$z9[]=1; :: ~ev | 
+74 eval("mk('ev');");$keep->a["k"]=1; :: ~ev | 
+74 eval("mk('ev');");$keep->x=1; :: ~ev | 
+74 eval("mk('ev');");D::$s=1; :: ~ev | 
+75 ob_start();mk("ob");ob_end_flush();$z9[0]=1; :: ~ob | 
+75 ob_start();mk("ob");ob_end_flush();$z9[]=1; :: ~ob | 
+75 ob_start();mk("ob");ob_end_flush();$keep->a["k"]=1; :: ~ob | 
+75 ob_start();mk("ob");ob_end_flush();$keep->x=1; :: ~ob | 
+75 ob_start();mk("ob");ob_end_flush();D::$s=1; :: ~ob | 
+~KEEP 

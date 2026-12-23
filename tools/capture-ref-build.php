@@ -8,7 +8,7 @@
 //
 // crates/rhp-cli/tests/ref_build.rs runs both and compares them: the
 // "release" section whenever php is the same release as rhp, the "linked"
-// section (libraries rhp links itself) against any php 8.5, the "build"
+// section (libraries rhp links itself) against any php 8.6, the "build"
 // section only against the reference build (Homebrew php on macOS).
 // To bump rhp to a new php release, upgrade the reference php, run this
 // script and copy the changed values into version.rs.
@@ -19,6 +19,9 @@
 // modules instead (php-cgi: `php-cgi -n -q -f tools/capture-ref-build.php --
 // tables`), which `rhp-difftest gen dumps` turns into main/ini_table.rs,
 // const_modules.rs and func_modules.rs.
+
+// MB_ONIGURUMA_VERSION is deprecated; the notice is no part of the output.
+error_reporting(E_ALL & ~E_DEPRECATED);
 
 function row(string $key, mixed $value): void
 {
@@ -74,7 +77,8 @@ if (($argv[1] ?? '') === 'tables') {
     echo "# ini\n";
     foreach (ini_get_all(null, true) as $name => $v) {
         echo $owner[$name] ?? 'core', "\t", $name, "\t", $v['access'], "\t",
-            var_export($v['global_value'], true), "\n";
+            var_export($v['global_value'], true), "\t",
+            var_export($v['builtin_default_value'], true), "\n";
     }
     echo "# constants\n";
     foreach (get_defined_constants(true) as $module => $constants) {

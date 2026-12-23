@@ -78,6 +78,8 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/xmlwriter", "xmlwriter"),
     ("ext/zip", "zip"),
     ("ext/zlib", "zlib"),
+    // userspace.stub.php there has constants only.
+    ("main/streams", "standard"),
     ("sapi/cgi/cgi_main.stub.php", "standard"),
     ("sapi/cli/php_cli_process_title.stub.php", "standard"),
     // fastcgi_finish_request, for an embedding server's SAPI.

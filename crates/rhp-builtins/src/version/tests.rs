@@ -13,7 +13,10 @@ fn derived_values() {
         PHP_VERSION,
         format!("{PHP_MAJOR_VERSION}.{PHP_MINOR_VERSION}.{PHP_RELEASE_VERSION}{PHP_EXTRA_VERSION}")
     );
-    assert_eq!(ZEND_VERSION, format!("4.{PHP_MINOR_VERSION}.{PHP_RELEASE_VERSION}"));
+    assert_eq!(
+        ZEND_VERSION,
+        format!("4.{PHP_MINOR_VERSION}.{PHP_RELEASE_VERSION}")
+    );
     assert!(EXTENSION_DIR.ends_with(PHP_API));
     // ZLIB_VERNUM packs the dotted version one hex digit per component.
     assert_eq!(vernum("1.2.12"), 0x12c0);

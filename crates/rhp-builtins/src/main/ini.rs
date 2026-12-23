@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use crate::main::ini_table::INI_TABLE;
+use crate::main::ini_table::{IniRow, INI_TABLE};
 use crate::{Host, Thrown};
 
 // ---------------------------------------------------------------------------
@@ -519,9 +519,7 @@ pub(crate) fn module_loaded(module: &str) -> bool {
     crate::zend::builtin_functions::loaded_ext(module.as_bytes()).is_some()
 }
 
-fn ini_entry(
-    name: &[u8],
-) -> Option<&'static (&'static str, &'static str, Option<&'static str>, u8)> {
+fn ini_entry(name: &[u8]) -> Option<&'static IniRow> {
     // INI_TABLE's rows by name (a name can belong to several modules), so
     // a lookup doesn't scan the whole table.
     static BY_NAME: std::sync::OnceLock<HashMap<&'static [u8], Vec<usize>>> =
@@ -567,7 +565,7 @@ pub(crate) fn ini_default_value(name: &[u8]) -> Option<Option<Vec<u8>>> {
 }
 
 /// A directive's startup value: the SAPI's ini default, else the built-in one.
-fn ini_default(e: &(&'static str, &'static str, Option<&'static str>, u8)) -> Option<Vec<u8>> {
+fn ini_default(e: &IniRow) -> Option<Vec<u8>> {
     crate::main::sapi::sapi_ini_default(e.1).or_else(|| e.2.map(|s| s.as_bytes().to_vec()))
 }
 
@@ -1298,16 +1296,6 @@ pub(crate) fn quantity_error(v: &[u8]) -> Option<String> {
     None
 }
 
-/// php's own defaults (main.c) for the directives php-cli's HARDCODED_INI
-/// sets: INI_TABLE holds php-cli's values for them.
-const MAIN_C_DEFAULTS: &[(&str, &str)] = &[
-    ("html_errors", "1"),
-    ("implicit_flush", "0"),
-    ("output_buffering", "0"),
-    ("max_execution_time", "30"),
-    ("max_input_time", "-1"),
-];
-
 /// A directive's (name, built-in default, current value).
 pub(crate) type NonDefault = (&'static str, Option<Vec<u8>>, Option<Vec<u8>>);
 
@@ -1325,10 +1313,7 @@ pub(crate) fn non_default_entries() -> Vec<NonDefault> {
             continue;
         }
         let value = ini_value(e.1.as_bytes()).flatten();
-        let def = match MAIN_C_DEFAULTS.iter().find(|(k, _)| *k == e.1) {
-            Some((_, v)) => Some(v.as_bytes().to_vec()),
-            None => entry.2.map(|s| s.as_bytes().to_vec()),
-        };
+        let def = entry.4.map(|s| s.as_bytes().to_vec());
         if def == value {
             continue;
         }

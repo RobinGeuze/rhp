@@ -167,3 +167,33 @@ fn interactive_shell_conflicts() {
         ("You can use -f only once.\n".to_string(), Some(1))
     );
 }
+
+/// php 8.6's partial application: the parser takes every placeholder, and
+/// the compiler refuses what is not `f(...)`.
+#[test]
+fn partial_application_placeholders_parse() {
+    let c = Case::new("partial");
+    for call in [
+        "strlen(?)",
+        "f(?, 2)",
+        "f(1, b: ?)",
+        "f(1, ...)",
+        "$o->m(?)",
+        "A::m(?, ...)",
+    ] {
+        let main = c.file("main.php", &format!("<?php\n\n{call};\n"));
+        let (out, err, code) = run(&main);
+        assert_eq!(out, "", "{call}: no parse error");
+        assert!(
+            refusal(&err).starts_with(
+                "RHP_UNSUPPORTED: partial application with placeholders is not supported"
+            ),
+            "{call}: {err}"
+        );
+        assert!(
+            refusal(&err).ends_with("main.php on line 3"),
+            "{call}: {err}"
+        );
+        assert_eq!(code, Some(255), "{call}");
+    }
+}

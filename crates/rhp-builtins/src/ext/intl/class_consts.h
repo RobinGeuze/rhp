@@ -157,6 +157,7 @@ RHP_INTL_CLASS_INT("IntlDateFormatter", "RELATIVE_SHORT", UDAT_SHORT_RELATIVE, "
 RHP_INTL_CLASS_INT("IntlDateFormatter", "PATTERN", UDAT_PATTERN, "")
 RHP_INTL_CLASS_INT("IntlDateFormatter", "GREGORIAN", UCAL_GREGORIAN, "")
 RHP_INTL_CLASS_INT("IntlDateFormatter", "TRADITIONAL", UCAL_TRADITIONAL, "")
+RHP_INTL_CLASS_INT("IntlDateFormatter", "PROLEPTIC_GREGORIAN", -16, "")
 /* ext/intl/transliterator/transliterator.stub.php */
 RHP_INTL_CLASS_INT("Transliterator", "FORWARD", TRANSLITERATOR_FORWARD, "")
 RHP_INTL_CLASS_INT("Transliterator", "REVERSE", TRANSLITERATOR_REVERSE, "")
@@ -235,6 +236,10 @@ RHP_INTL_CLASS_INT("Spoofchecker", "CASE_INSENSITIVE", USET_CASE_INSENSITIVE, ""
 RHP_INTL_CLASS_INT("Spoofchecker", "ADD_CASE_MAPPINGS", USET_ADD_CASE_MAPPINGS, "")
 #if U_ICU_VERSION_MAJOR_NUM >= 73
 RHP_INTL_CLASS_INT("Spoofchecker", "SIMPLE_CASE_INSENSITIVE", USET_SIMPLE_CASE_INSENSITIVE, "")
+#endif
+#if U_ICU_VERSION_MAJOR_NUM >= 74
+RHP_INTL_CLASS_INT("Spoofchecker", "LTR", UBIDI_LTR, "")
+RHP_INTL_CLASS_INT("Spoofchecker", "RTL", UBIDI_RTL, "")
 #endif
 /* ext/intl/breakiterator/breakiterator.stub.php */
 RHP_INTL_CLASS_INT("IntlBreakIterator", "DONE", BreakIterator::DONE, "")

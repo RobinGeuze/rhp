@@ -327,12 +327,8 @@ impl Vm {
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
                 self.bind_undef_args(top, base, argc, |_| false)?;
-                let mut arr = rhp_values::PhpArray::new();
-                for i in 0..argc {
-                    arr.push(self.reg_get(top, base + i));
-                }
-                let args = vec![Value::str(trampoline_name(mname)), Value::Array(arr)];
-                let r = self.call_sync(&magic, Some(h.clone()), cls, args)?;
+                let args = self.trampoline_args(top, mname, base, argc);
+                let r = self.call_sync(&magic, Some(h), cls, args)?;
                 self.reg_set(top, dst, r);
             }
             None if Some(cls) == self.incomplete_class => {
@@ -341,6 +337,18 @@ impl Vm {
             None => return Err(self.undefined_method(cls, mname)),
         }
         Ok(())
+    }
+
+    /// The arguments of `__call` / `__callStatic` for a call of `mname`
+    /// (zend_copy_parameters_array). They leave the caller's registers, so
+    /// that they are freed with the method's variables, before its `$this`.
+    fn trampoline_args(&mut self, top: usize, mname: &[u8], base: Reg, argc: u16) -> Vec<Value> {
+        let mut arr = rhp_values::PhpArray::new();
+        for i in 0..argc {
+            let v = std::mem::replace(&mut self.stack[top].regs[(base + i) as usize], Value::Null);
+            arr.push(deref(&v));
+        }
+        vec![Value::str(trampoline_name(mname)), Value::Array(arr)]
     }
 
     /// The common `C::m()`: an accessible method of a class that needs no
@@ -491,11 +499,7 @@ impl Vm {
             }
             StaticTarget::Magic(m, this, called) => {
                 self.bind_undef_args(top, base, argc, |_| false)?;
-                let mut arr = rhp_values::PhpArray::new();
-                for i in 0..argc {
-                    arr.push(self.reg_get(top, base + i));
-                }
-                let args = vec![Value::str(trampoline_name(mname)), Value::Array(arr)];
+                let args = self.trampoline_args(top, mname, base, argc);
                 let r = self.call_sync(&m, this, called, args)?;
                 self.reg_set(top, dst, r);
                 Ok(())
@@ -1146,6 +1150,9 @@ impl Vm {
         frame.defining_class = defining_class;
         frame.called_class = called_class;
         self.bind_frame(&mut frame, Args::Slice(&args), caller)?;
+        // The frame holds the arguments now: what only it holds is freed
+        // before its `$this`.
+        drop(args);
         self.bind_superglobals(&mut frame);
         if proto.is_generator {
             return Ok(self.make_generator(frame));

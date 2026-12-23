@@ -751,27 +751,30 @@ impl ProtoBuilder<'_> {
 
 /// Where php's AST node for `e` starts, its line: a node takes the smallest
 /// line of its children, so not that of a keyword, a prefix operator or `(`.
-pub(crate) fn ast_offset(e: &Expression) -> u32 {
+pub(crate) fn ast_offset(mut e: &Expression) -> u32 {
     use crate::parse::cst::{Access, Call};
     use mago_span::HasSpan;
-    match e {
-        Expression::Parenthesized(p) => ast_offset(p.expression),
-        Expression::UnaryPrefix(u) => ast_offset(u.operand),
-        Expression::UnaryPostfix(u) => ast_offset(u.operand),
-        Expression::Binary(b) => ast_offset(b.lhs),
-        Expression::Conditional(c) => ast_offset(c.condition),
-        Expression::Assignment(a) => ast_offset(a.lhs),
-        Expression::ArrayAccess(a) => ast_offset(a.array),
-        Expression::Access(Access::Property(p)) => ast_offset(p.object),
-        Expression::Access(Access::NullSafeProperty(p)) => ast_offset(p.object),
-        Expression::Access(Access::ClassConstant(c)) => ast_offset(c.class),
-        Expression::Access(Access::StaticProperty(p)) => ast_offset(p.class),
-        Expression::Call(Call::Function(c)) => ast_offset(c.function),
-        Expression::Call(Call::Method(c)) => ast_offset(c.object),
-        Expression::Call(Call::NullSafeMethod(c)) => ast_offset(c.object),
-        Expression::Call(Call::StaticMethod(c)) => ast_offset(c.class),
-        Expression::Instantiation(i) => ast_offset(i.class),
-        e => e.span().start.offset,
+    // (A loop: a chain of operators may be thousands deep.)
+    loop {
+        e = match e {
+            Expression::Parenthesized(p) => p.expression,
+            Expression::UnaryPrefix(u) => u.operand,
+            Expression::UnaryPostfix(u) => u.operand,
+            Expression::Binary(b) => b.lhs,
+            Expression::Conditional(c) => c.condition,
+            Expression::Assignment(a) => a.lhs,
+            Expression::ArrayAccess(a) => a.array,
+            Expression::Access(Access::Property(p)) => p.object,
+            Expression::Access(Access::NullSafeProperty(p)) => p.object,
+            Expression::Access(Access::ClassConstant(c)) => c.class,
+            Expression::Access(Access::StaticProperty(p)) => p.class,
+            Expression::Call(Call::Function(c)) => c.function,
+            Expression::Call(Call::Method(c)) => c.object,
+            Expression::Call(Call::NullSafeMethod(c)) => c.object,
+            Expression::Call(Call::StaticMethod(c)) => c.class,
+            Expression::Instantiation(i) => i.class,
+            e => return e.span().start.offset,
+        };
     }
 }
 

@@ -15,8 +15,9 @@ thread_local! {
     static RESERVED: Cell<usize> = const { Cell::new(RESERVED_MIN) };
 }
 
-/// zend.reserved_stack_size's floor (php's without alloca).
-const RESERVED_MIN: usize = 32 * 1024;
+/// zend.reserved_stack_size's floor (php's without alloca). Without
+/// optimization one level of the VM takes more than that.
+const RESERVED_MIN: usize = if cfg!(debug_assertions) { 512 } else { 32 } * 1024;
 
 /// zend_call_stack_default_size: the stack size php assumes for a thread
 /// it can't inspect.

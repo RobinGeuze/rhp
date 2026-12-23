@@ -20,8 +20,9 @@ thread_local! {
     static BOUNDS: Cell<Bounds> = const { Cell::new(Bounds { base: 0, limit: 0, low: 0 }) };
 }
 
-/// What [`deep`] keeps free, for the code between two of its calls.
-const RED_ZONE: usize = 256 * 1024;
+/// What [`deep`] keeps free, for the code between two of its calls (without
+/// optimization its frames are several times as large).
+const RED_ZONE: usize = if cfg!(debug_assertions) { 1024 } else { 256 } * 1024;
 
 /// The smallest stack [`deep`] makes (touched pages only cost memory).
 const SEGMENT: usize = 8 * 1024 * 1024;
@@ -44,7 +45,8 @@ pub fn set_bounds(b: Bounds) {
 
 /// [`Bounds::low`] of a stack of `size` bytes below `base`.
 pub fn low_mark(base: usize, size: usize) -> usize {
-    base.saturating_sub(size) + RED_ZONE.min(size / 4)
+    let share = if cfg!(debug_assertions) { 2 } else { 4 };
+    base.saturating_sub(size) + RED_ZONE.min(size / share)
 }
 
 /// zend_call_stack_overflowed: the stack has grown past the limit.

@@ -747,6 +747,7 @@ fn fn_header_register_callback(host: &mut dyn Host, args: &[Value]) -> Result<Va
             r.callback = Some(deref(&cb));
         }
     }
+    host.values_released();
     Ok(Value::Bool(true))
 }
 

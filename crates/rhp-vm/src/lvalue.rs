@@ -3923,8 +3923,16 @@ fn make_ref_path(
 /// Remove the leaf key of a cursor path (COW), descending to the parent first.
 fn unset_path(slot: &mut Value, steps: &[CursorStep], cx: &PropCtx) -> Result<(), Thrown> {
     if let Value::Ref(rc) = slot {
-        let mut inner = rc.borrow_mut();
-        return unset_path(&mut inner, steps, cx);
+        // An object is changed in place: the reference may be one of its own
+        // properties (`$o->u = &$o`), so it is not held on the way down.
+        let object = match &*rc.borrow() {
+            Value::Object(h) => Some(Value::Object(h.clone())),
+            _ => None,
+        };
+        if let Some(mut o) = object {
+            return unset_path(&mut o, steps, cx);
+        }
+        return unset_path(&mut rc.borrow_mut(), steps, cx);
     }
     let Some((head, rest)) = steps.split_first() else {
         return Ok(());
@@ -3944,7 +3952,14 @@ fn unset_path(slot: &mut Value, steps: &[CursorStep], cx: &PropCtx) -> Result<()
                     replaced(old);
                 }
             } else if let Some(child) = od.props_mut().get_mut(&key) {
-                unset_path(child, rest, cx)?;
+                // (The object itself may be met again below a reference.)
+                if let Value::Ref(rc) = child {
+                    let mut child = Value::Ref(rc.clone());
+                    drop(od);
+                    unset_path(&mut child, rest, cx)?;
+                } else {
+                    unset_path(child, rest, cx)?;
+                }
             }
         }
         CursorStep::Key(k) => {

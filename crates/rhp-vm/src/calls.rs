@@ -2666,7 +2666,14 @@ impl Vm {
         let unseen = args.iter().any(|a| match a {
             Value::Ref(rc) => rc.try_borrow().map_or(true, |v| held(&v)),
             _ => false,
-        }) || (self.stack[top].proto.is_internal() && args.iter().any(held));
+        }) || (self.stack[top].proto.is_internal() && args.iter().any(held))
+            || args.iter().any(|a| match a {
+                // A handle whose native state holds values (a curl option).
+                Value::Object(h) => h
+                    .try_borrow()
+                    .map_or(true, |o| self.class(o.class).handlers.is_some()),
+                _ => false,
+            });
         if unseen {
             self.dtor_check = true;
         } else {

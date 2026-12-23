@@ -302,7 +302,10 @@ pub fn dispatch(host: &mut dyn Host) -> Result<(), Thrown> {
         if let Some(h) = handler {
             if !matches!(h, Value::Int(_)) {
                 let args = [Value::Int(si.signo as i64), siginfo_array(&si)];
-                if let Err(e) = host.call_callable(&h, &args) {
+                // What the handler releases is destructed before the next one
+                // runs, with no dispatch in between.
+                let r = host.call_callable(&h, &args);
+                if let Err(e) = r.and_then(|_| host.run_released_destructors()) {
                     result = Err(e);
                     break;
                 }
@@ -448,6 +451,7 @@ fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         if let Some(st) = state(host) {
             st.handlers.insert(signo, handler);
         }
+        host.values_released();
         return Ok(Value::Bool(true));
     }
     let queue_handler = signal_handler
@@ -460,6 +464,7 @@ fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(st) = state(host) {
         st.handlers.insert(signo, handler);
     }
+    host.values_released();
     Ok(Value::Bool(true))
 }
 

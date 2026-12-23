@@ -628,7 +628,11 @@ impl Frame {
         if !proto.is_internal() {
             let n = (proto.num_cvs as usize).min(self.regs.len());
             for slot in &mut self.regs[..n] {
-                if let Value::Object(_) | Value::Array(_) | Value::Ref(_) | Value::Closure(_) = slot
+                if let Value::Object(_)
+                | Value::Array(_)
+                | Value::Ref(_)
+                | Value::Closure(_)
+                | Value::Resource(_) = slot
                 {
                     let v = std::mem::replace(slot, Value::Undef);
                     rhp_values::gc::possible_root_in(gc, &v);

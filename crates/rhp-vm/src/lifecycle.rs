@@ -326,7 +326,7 @@ impl Vm {
     /// Make CV `cv` of frame `top` a reference to `rc` (a by-ref foreach
     /// variable), keeping the global symbol table in step.
     pub(crate) fn bind_ref_cv(&mut self, top: usize, cv: Reg, rc: Rc<RefCell<Value>>) {
-        self.reg_set(top, cv, Value::Ref(rc));
+        self.rebind_cv(top, cv, Value::Ref(rc));
         self.sync_global_cv(top, cv);
     }
 

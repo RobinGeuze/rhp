@@ -1,0 +1,32 @@
+-- error and exception handlers
+~1
+a
+b
+~2
+a
+b
+-- static properties through reflection
+~3
+a
+b
+~4
+a
+b
+~5
+a
+b
+-- stream contexts
+~6
+a
+b
+~7
+a
+b
+~8
+a
+b
+-- an output callback does not run the destructor
+~9
+~10
+a
+b

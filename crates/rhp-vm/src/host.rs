@@ -196,8 +196,14 @@ impl Host for Vm {
         prev
     }
 
+    fn values_released(&mut self) {
+        self.dtor_check |= self.release_pending();
+    }
+
     fn restore_error_handler(&mut self) {
-        self.error_handlers.pop();
+        if let Some((h, _)) = self.error_handlers.pop() {
+            self.note_drop(&h);
+        }
     }
 
     fn user_error_handler_mask(&self) -> i64 {
@@ -738,6 +744,7 @@ impl Host for Vm {
         value: Value,
     ) {
         let Value::Resource(r) = ctx else { return };
+        self.values_released();
         let id = self.streams.context_of(r.id);
         let entry = self
             .stream_contexts
@@ -1248,7 +1255,9 @@ impl Host for Vm {
     }
 
     fn restore_exception_handler(&mut self) {
-        self.exception_handlers.pop();
+        if let Some(h) = self.exception_handlers.pop() {
+            self.note_drop(&h);
+        }
     }
 
     fn register_shutdown_function(
@@ -1426,6 +1435,7 @@ impl Host for Vm {
 
     fn set_stream_context_notifier(&mut self, ctx: &Value, cb: Option<Value>) {
         let Some(id) = res_id(ctx) else { return };
+        self.values_released();
         let id = self.streams.context_of(id);
         match cb {
             Some(cb) => {

@@ -521,6 +521,7 @@ impl Vm {
                     return Ok(Value::Bool(false));
                 };
                 let (cell, ty, decl) = (sp.cell.clone(), sp.ty.clone(), sp.declaring_class);
+                self.dtor_check |= self.release_pending(); // (the old value)
                 let held = cell.borrow().clone();
                 match held {
                     Value::Ref(r) => {

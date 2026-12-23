@@ -941,6 +941,13 @@ register borrow and `&mut self`.
 > handles than the frame could hold frees nothing and is not followed
 > (`Vm::release_frame_held`). Code that can't see what it drops sets
 > `Vm::dtor_check`, which scans the whole list.
+> A builtin that lets go of a value it kept from an earlier call (a replaced
+> callback or option) does so with `Host::values_released`; one given an object
+> with native handlers always counts as such, since an extension may keep the
+> handle's state in tables of its own.
+> Checks between the instructions of a compound assignment (destructors, a
+> collection, async signals) run with the open cursor set aside, and an
+> exception out of a write closes its cursor (`Vm::drop_failed_cursor`).
 > With more than 256 objects on the list such scans are rationed; one that is
 > put off is owed (`Vm::scan_waits`) and runs after enough further calls and
 > releases, one for each 64 objects on the list. A check made in a callback is

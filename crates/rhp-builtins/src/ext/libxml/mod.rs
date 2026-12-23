@@ -467,6 +467,7 @@ fn fn_set_external_entity_loader(host: &mut dyn Host, args: &[Value]) -> Result<
     }
     let cb = (!matches!(cb, Value::Null)).then_some(cb);
     STATE.with(|s| s.borrow_mut().entity_loader = cb);
+    host.values_released();
     Ok(Value::Bool(true))
 }
 

@@ -20,9 +20,9 @@ foreach ([[300, 5000], [1000, 1500], [5000, 500]] as [$n, $writes]) {
     $r = new Reg;
     for ($i = 0; $i < $n; $i++) { $r->items[$i] = new D($i); }
     for ($i = 0; $i < $writes; $i++) { $r->cache['k'] = [$i]; }
-    // Loops without a call, with a builtin, with a function.
+    // Loops with releases, with a builtin, with a function.
     unset($r->items[7]);
-    for ($i = 0; $i < 1000; $i++) { $x = $i + 1; }
+    for ($i = 0; $i < 1000; $i++) { $x = [$i]; }
     echo "a ";
     $r->items[8] = null;
     for ($i = 0; $i < 1000; $i++) { strlen("x"); }

@@ -647,7 +647,7 @@ impl Vm {
         self.stack[top].pc = pc + 1;
 
         // Run destructors of objects the program has just released.
-        if (self.dtor_check | self.releases.any) && !self.only_owed() {
+        if self.dtor_check | self.releases.any {
             // A filter that runs as its stream closes may release more, also
             // another filtered stream: that asks for a check of its own.
             let check = std::mem::take(&mut self.dtor_check);
@@ -770,12 +770,7 @@ impl Vm {
                         && std::ptr::eq(regs, self.stack[top].regs.as_ptr())
                 );
                 let pc = unsafe { (*fp).pc };
-                // (While a scan is owed the flag is set all along.)
-                if poll.load(Ordering::Relaxed)
-                    && (self.interrupt.load(Ordering::Relaxed)
-                        || self.mem.tick()
-                        || !self.only_owed())
-                {
+                if poll.load(Ordering::Relaxed) {
                     if self.run_checks(top, pc, &proto)? {
                         continue 'frame;
                     }

@@ -10,7 +10,6 @@ use rhp_bytecode::{FunctionProto, Program, Reg};
 use rhp_values::{ObjectHandle, Thrown, Value, Visibility};
 
 use crate::lvalue::CursorRoot;
-use crate::release::SCAN_EVENT;
 use crate::streams::{StreamState, StreamTable};
 use crate::{deref, output, request, CliMode, Frame, IncludeError, UnitFn, Vm};
 
@@ -609,7 +608,7 @@ impl Vm {
     /// Destruct every tracked object nothing else references any more (php
     /// destructs on the refcount reaching zero), in creation order.
     pub(crate) fn collect_released(&mut self) -> Result<(), Thrown> {
-        if self.scan_waits(SCAN_EVENT) {
+        if self.scan_waits() {
             return Ok(());
         }
         let n = self.destructibles.len();

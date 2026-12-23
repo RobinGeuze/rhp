@@ -37,8 +37,7 @@ pub(crate) struct Pending {
     /// List entries looked at by scans, less a share for each object one
     /// released: past [`SCAN_FREE`], scans of a long list are rationed.
     pub(crate) scanned: usize,
-    /// A rationed scan was put off, and runs once enough has happened
-    /// ([`Vm::scan_waits`]).
+    /// A rationed scan was put off ([`Vm::scan_waits`]).
     pub(crate) owed: bool,
     /// The `Vm::dtor_pending_checks` at which it does.
     owed_at: usize,
@@ -53,9 +52,9 @@ pub(crate) struct Pending {
 /// List entries scans may look at before they are rationed.
 const SCAN_FREE: usize = 1 << 20;
 
-/// What a release or a request for a scan counts for towards a rationed
-/// scan; an instruction run while one is owed counts for 1.
-pub(crate) const SCAN_EVENT: usize = 32;
+/// List entries a rationed scan may look at for each event since the last
+/// one.
+const SCAN_SHARE: usize = 64;
 
 /// Whether nothing but the list refers to one of `list`: the scan, four
 /// entries at a time, as nearly always none is.
@@ -238,6 +237,7 @@ impl Vm {
     /// [`Vm::note_drop`] for values dropped together.
     #[inline(never)]
     pub(crate) fn note_drops<'v>(&mut self, vs: impl Iterator<Item = &'v Value> + Clone) {
+        self.pay_scan();
         if self.filtered_streams > 0
             && vs.clone().any(|v| {
                 matches!(
@@ -329,41 +329,35 @@ impl Vm {
         for v in std::mem::take(&mut frame.extra_args) {
             self.note_drop(&v);
         }
-        // (A call pays for a part of a rationed scan.)
-        self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(SCAN_EVENT);
+        self.pay_scan();
     }
 
-    /// Whether a scan of the list has to wait, after `credit` more has
-    /// happened: a full scan is O(n), so a program with many live
-    /// destructible objects that keeps asking for scans releasing nothing
-    /// soon has them only every n/2 credits (amortized O(1)). A scan that
-    /// waits is owed: it runs at the latest n/2 instructions later.
-    pub(crate) fn scan_waits(&mut self, credit: usize) -> bool {
-        self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(credit);
+    /// Whether a scan of the list has to wait: a full scan is O(n), so a
+    /// program with many live destructible objects that keeps asking for
+    /// scans releasing nothing soon has them only every n/64 events
+    /// (amortized O(1)): requests, calls and releases. A scan that waits is
+    /// owed, and runs when those have added up ([`Vm::pay_scan`]).
+    pub(crate) fn scan_waits(&mut self) -> bool {
+        self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(1);
         let n = self.destructibles.len();
-        let waits =
-            n > 256 && self.releases.scanned > SCAN_FREE && self.dtor_pending_checks < n / 2;
+        let waits = n > 256
+            && self.releases.scanned > SCAN_FREE
+            && self.dtor_pending_checks < n / SCAN_SHARE;
         if waits {
             self.releases.owed = true;
-            self.releases.any = true;
-            self.releases.owed_at = n / 2;
+            self.releases.owed_at = n / SCAN_SHARE;
         }
         waits
     }
 
-    /// Whether all that is due is an owed scan that still waits, an
-    /// instruction longer.
+    /// A call or a release pays for a part of a rationed scan, and one that
+    /// is owed and paid for is due.
     #[inline(always)]
-    pub(crate) fn only_owed(&mut self) -> bool {
-        if !self.releases.owed
-            || self.dtor_check
-            || self.releases.scan
-            || !self.releases.due.is_empty()
-        {
-            return false;
-        }
+    fn pay_scan(&mut self) {
         self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(1);
-        self.dtor_pending_checks < self.releases.owed_at
+        if self.releases.owed && self.dtor_pending_checks >= self.releases.owed_at {
+            self.dtor_check = true;
+        }
     }
 
     /// A generator yielded and let go of its previous value: php destructs
@@ -420,7 +414,7 @@ impl Vm {
             self.releases.due.clear();
             return self.collect_released_now();
         }
-        if check && !self.scan_waits(SCAN_EVENT) {
+        if check && !self.scan_waits() {
             self.releases.due.clear();
             return self.collect_released();
         }

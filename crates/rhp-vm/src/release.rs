@@ -151,6 +151,9 @@ impl Walk<'_> {
     fn closure(&mut self, c: &ClosureHandle) {
         let n = Rc::strong_count(c);
         if self.met(Rc::as_ptr(c).cast(), n) == n {
+            if c.weakly_referenced.get() {
+                self.weak_entries(c.id);
+            }
             self.values(c.captures.iter());
             if let Some(this) = &c.bound_this {
                 self.object(this);
@@ -158,8 +161,29 @@ impl Walk<'_> {
             if let Some(w) = &c.wrapped {
                 self.values(std::iter::once(&**w));
             }
-            if c.weakly_referenced.get() || c.statics.try_borrow().map_or(true, |s| !s.is_empty()) {
+            if c.statics.try_borrow().map_or(true, |s| !s.is_empty()) {
                 self.opaque = true;
+            }
+        }
+    }
+
+    /// The WeakMap entries that go with their key, the object `id`, before
+    /// what it holds (zend_object_std_dtor).
+    fn weak_entries(&mut self, id: u32) {
+        let mut entries = Vec::new();
+        rhp_builtins::zend::weakrefs::key_gc_entries(id, &mut entries);
+        for (_, v) in &entries {
+            match v {
+                // (Less the handle in `entries`.)
+                Value::Object(h) if Rc::strong_count(h) == 3 && self.vm.listed(h) => {
+                    if self.due.len() == self.due.inline_size() {
+                        self.over = true;
+                    } else {
+                        self.due.push(Rc::as_ptr(h));
+                    }
+                }
+                v if handles_of(v) == 0 => {}
+                _ => self.opaque = true,
             }
         }
     }

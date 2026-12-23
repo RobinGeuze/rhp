@@ -252,6 +252,9 @@ fn compile_pass(cx: &FileCtx, e: &Expression, allow_dynamic: bool) -> Result<(),
                 _ => return fail(e, "Cannot use dynamic class name in constant expression"),
             }
             if let Some(args) = &inst.argument_list {
+                if crate::expr::refused_placeholder(args).is_some() {
+                    return fail(e, "Cannot create Closure for new expression");
+                }
                 check_args(e, args.arguments.iter())?;
             }
         }

@@ -1211,7 +1211,21 @@ impl ProtoBuilder<'_> {
                 const_expr,
                 static_call,
             });
-            return self.compile_partial(pa.get_argument_list(), dst);
+            // (What the optimizer knows of the callee.)
+            let known = match pa {
+                Pa::Function(f) => match f.function {
+                    Expression::Identifier(id) => {
+                        let (name, ns) = self.resolve_callable_name(id);
+                        self.known_params(&name, &ns).is_some()
+                    }
+                    _ => false,
+                },
+                Pa::StaticMethod(s) => {
+                    matches!(s.class, Expression::Identifier(_) | Expression::Self_(_))
+                }
+                Pa::Method(_) => false,
+            };
+            return self.compile_partial(pa.get_argument_list(), dst, known);
         }
         // zend_compile_dynamic_call: a constant string is a name too; a
         // parenthesized `(Q)` is a constant's value, not a function name.
@@ -1276,8 +1290,11 @@ impl ProtoBuilder<'_> {
         &mut self,
         list: &crate::parse::cst::PartialArgumentList,
         func: Reg,
+        known: bool,
     ) -> Result<Reg, Thrown> {
-        use rhp_bytecode::{PARTIAL_CONST, PARTIAL_PLACEHOLDER};
+        use rhp_bytecode::{
+            PARTIAL_CALL, PARTIAL_CONST, PARTIAL_INLINED, PARTIAL_PLACEHOLDER, PARTIAL_VAL,
+        };
         if let Err(msg) = Self::check_partial_args(list) {
             return Err(compile_error(msg, self.cur_line));
         }
@@ -1300,12 +1317,12 @@ impl ProtoBuilder<'_> {
             let kind = match value {
                 Some(e) => {
                     let kind = self.push_partial_arg(args, e, func, i, name)?;
-                    if kind == rhp_bytecode::PARTIAL_VAL
-                        && crate::fold::fold_const(self.cx, e).is_ok()
-                    {
-                        PARTIAL_CONST
-                    } else {
-                        kind
+                    match kind {
+                        PARTIAL_VAL if known && crate::fold::fold_const(self.cx, e).is_ok() => {
+                            PARTIAL_CONST
+                        }
+                        PARTIAL_CALL if known && self.is_inlined_call(e) => PARTIAL_INLINED,
+                        _ => kind,
                     }
                 }
                 None => PARTIAL_PLACEHOLDER,
@@ -1327,6 +1344,18 @@ impl ProtoBuilder<'_> {
             desc,
         });
         Ok(dst)
+    }
+
+    /// A call of a function of this file that only returns a literal.
+    fn is_inlined_call(&self, e: &Expression) -> bool {
+        let Expression::Call(crate::parse::cst::Call::Function(f)) = unparen(e) else {
+            return false;
+        };
+        let Expression::Identifier(id) = f.function else {
+            return false;
+        };
+        let (name, _) = self.resolve_callable_name(id);
+        self.cx.const_functions.contains(&name.to_ascii_lowercase())
     }
 
     /// One bound argument of a partial application, pushed onto `arr`: a

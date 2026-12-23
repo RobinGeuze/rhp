@@ -291,6 +291,10 @@ impl ProtoBuilder<'_> {
                 // ZEND_AST_NEW takes its class name's line.
                 self.call_lines
                     .push(self.cx.line_of(inst.class.span().start.offset));
+                if let Some(at) = inst.argument_list.as_ref().and_then(refused_placeholder) {
+                    self.cx
+                        .fatal(at, "Cannot create Closure for new expression".into());
+                }
                 let r = self.compile_new(inst);
                 self.call_lines.pop();
                 r
@@ -339,6 +343,12 @@ impl ProtoBuilder<'_> {
                     Call::StaticMethod(smc) => &smc.argument_list,
                 };
                 self.check_arg_order(args);
+                if let Some(at) = refused_placeholder(args) {
+                    self.cx.fatal(
+                        at,
+                        "Cannot combine nullsafe operator with Closure creation".into(),
+                    );
+                }
                 self.call_lines.push(self.cx.line_of(at.start.offset));
                 let r = self.compile_call(call);
                 self.call_lines.pop();
@@ -1733,4 +1743,13 @@ fn literal_bool(e: &Expression) -> Option<bool> {
         }
         _ => None,
     }
+}
+
+/// The offset of the first placeholder in the argument list of a call that
+/// can't be partially applied.
+pub(crate) fn refused_placeholder(args: &crate::parse::cst::ArgumentList) -> Option<u32> {
+    args.arguments.iter().find_map(|a| match a.value() {
+        Expression::Error(span) => Some(span.start.offset),
+        _ => None,
+    })
 }

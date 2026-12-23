@@ -58,6 +58,9 @@ pub(crate) struct FileCtx<'s> {
     /// The end offset of each function in `sigs`: php knows a function
     /// at compile time only after its declaration was compiled.
     pub(crate) sig_ends: HashMap<Vec<u8>, u32>,
+    /// The functions in `sigs` that only return a literal: php's optimizer
+    /// inlines their calls (zend_try_inline_call).
+    pub(crate) const_functions: std::collections::HashSet<Vec<u8>>,
     /// The byte offset after `__halt_compiler();`: this file's
     /// `__COMPILER_HALT_OFFSET__`.
     pub(crate) halt_offset: Option<i64>,
@@ -154,6 +157,7 @@ impl<'s> FileCtx<'s> {
             sig_names: HashMap::new(),
             ref_returning: Default::default(),
             sig_ends: HashMap::new(),
+            const_functions: Default::default(),
             halt_offset: None,
             method_ref: HashMap::new(),
             ns: RefCell::new(Rc::new(NsContext::default())),
@@ -208,6 +212,16 @@ impl<'s> FileCtx<'s> {
                 cx.sig_names.insert(fqn.clone(), (names, variadic));
                 if func.ampersand.is_some() {
                     cx.ref_returning.insert(fqn.clone());
+                }
+                if params.is_empty()
+                    && func.ampersand.is_none()
+                    && func.return_type_hint.is_none()
+                    && matches!(
+                        func.body.statements.iter().next(),
+                        Some(Statement::Return(r)) if matches!(r.value, Some(crate::parse::cst::Expression::Literal(_)))
+                    )
+                {
+                    cx.const_functions.insert(fqn.clone());
                 }
                 use mago_span::HasSpan;
                 cx.sig_ends.insert(fqn.clone(), func.span().end.offset);

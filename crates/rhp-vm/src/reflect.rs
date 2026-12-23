@@ -2632,6 +2632,7 @@ impl Vm {
             put(&mut d, "variadic", Value::Bool(p.variadic));
             put(&mut d, "byref", Value::Bool(p.by_ref));
             put(&mut d, "promoted", Value::Bool(p.promoted));
+            put(&mut d, "doc", opt_str(&p.doc_comment));
             let has_default = p.default.is_some();
             put(&mut d, "hasDefault", Value::Bool(has_default));
             put(

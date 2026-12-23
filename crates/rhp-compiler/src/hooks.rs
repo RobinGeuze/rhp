@@ -282,7 +282,7 @@ fn compile_hook_body(
     };
     let mut params = Vec::new();
     if kind == HookKind::Set {
-        let (var, hint, attrs, line) = match hook
+        let (var, hint, attrs, line, doc_comment) = match hook
             .parameter_list
             .as_ref()
             .and_then(|pl| pl.parameters.iter().next())
@@ -307,6 +307,7 @@ fn compile_hook_body(
                         ),
                     )?,
                     cx.line_of(vp.span().start.offset),
+                    crate::functions::param_doc_comment(cx, vp),
                 )
             }
             None => (
@@ -314,6 +315,7 @@ fn compile_hook_body(
                 property_type(p.hint.map_or(p.offset, crate::hints::type_offset)),
                 Vec::new(),
                 cx.line_of(span_of(hook).0),
+                None,
             ),
         };
         let cv = c.cv(&var);
@@ -327,6 +329,7 @@ fn compile_hook_body(
             type_hint: hint,
             line,
             attributes: attrs,
+            doc_comment,
             promoted: false,
             default_thunk: None,
             default_const: None,

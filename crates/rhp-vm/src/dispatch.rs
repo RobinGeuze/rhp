@@ -4732,7 +4732,15 @@ impl Vm {
         class: ClassRef,
         const_expr: bool,
     ) -> Result<PhpStr, Thrown> {
-        let scope = self.stack[top].defining_class;
+        let frame = &self.stack[top];
+        let partial = frame
+            .proto
+            .flags
+            .contains(rhp_bytecode::ProtoFlags::PARTIAL);
+        // (`static::m()` in the body of `C::m(?)` made outside a class.)
+        let scope = frame
+            .defining_class
+            .or(if partial { frame.called_class } else { None });
         let kind = match class {
             ClassRef::Dynamic(reg) => {
                 let v = self.reg_r(top, reg)?;

@@ -1736,7 +1736,7 @@ impl Vm {
             Callee::Magic(m, this, called, name) => {
                 let mut arr = PhpArray::new();
                 for a in args {
-                    arr.push(a);
+                    arr.push(deref(&a));
                 }
                 self.call_sync_mode(
                     &m,

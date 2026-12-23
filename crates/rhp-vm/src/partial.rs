@@ -21,7 +21,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_bytecode::signatures as sigs;
-use rhp_bytecode::{FunctionProto, Instr, ParamDefault, ProtoFlags, Reg, TypeKind};
+use rhp_bytecode::{
+    FunctionProto, Instr, ParamDefault, ProtoFlags, Reg, TypeKind, PARTIAL_CALL, PARTIAL_CONST,
+    PARTIAL_INLINED, PARTIAL_PLACEHOLDER, PARTIAL_VAL,
+};
 use rhp_values::ops::deref;
 use rhp_values::{ArrayKey, ClassId, ClosureData, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
 
@@ -399,9 +402,9 @@ impl Vm {
         for (kind, arg_name) in kinds.values().zip(names.values()) {
             let kind = match kind {
                 Value::Int(k) => *k,
-                _ => rhp_bytecode::PARTIAL_PLACEHOLDER,
+                _ => PARTIAL_PLACEHOLDER,
             };
-            let mut arg = if kind == rhp_bytecode::PARTIAL_PLACEHOLDER {
+            let mut arg = if kind == PARTIAL_PLACEHOLDER {
                 Arg::Placeholder
             } else {
                 Arg::Value(given.next().unwrap_or(Value::Null), kind)
@@ -508,13 +511,13 @@ impl Vm {
             return Ok(());
         }
         match *kind {
-            rhp_bytecode::PARTIAL_VAL | rhp_bytecode::PARTIAL_CONST => {
+            PARTIAL_VAL | PARTIAL_CONST => {
                 return Err(Thrown::error(
                     "Error",
                     format!("{} could not be passed by reference", t.arg_label(i)),
                 ))
             }
-            rhp_bytecode::PARTIAL_CALL => self.diag(
+            PARTIAL_CALL | PARTIAL_INLINED => self.diag(
                 rhp_builtins::E_NOTICE,
                 "Only variables should be passed by reference",
             )?,
@@ -840,7 +843,7 @@ impl Vm {
         let mut burned = Vec::new();
         if self.partial_burns_constants(top) {
             for (i, a) in argv.iter().enumerate().take(32) {
-                if matches!(a, Arg::Value(_, rhp_bytecode::PARTIAL_CONST)) {
+                if matches!(a, Arg::Value(_, PARTIAL_CONST | PARTIAL_INLINED)) {
                     burned.push(i);
                 }
             }
@@ -855,8 +858,7 @@ impl Vm {
             src.s(format!(" $a{i},"));
         }
         src.s(") {};\n");
-        let is_static = !matches!(t.via, Via::This | Via::Closure(false))
-            && !(matches!(t.via, Via::Closure(_)) && t.this.is_some());
+        let is_static = matches!(t.via, Via::Function | Via::Static | Via::Closure(true));
         src.s(if is_static {
             "static function "
         } else {
@@ -1030,7 +1032,13 @@ impl Vm {
             .ok_or_else(|| Thrown::error("Error", "Partial application is not available"))?;
         let r = compile(&file, source);
         self.includer = Some(compile);
-        let mut closures = r.map_err(|e| self.include_error(e, &file, true))?.closures;
+        let program = r.map_err(|e| self.include_error(e, &file, true))?;
+        // The body's (its parameters are also in the first line) are
+        // reported where it is compiled.
+        for (level, msg, _) in program.compile_diags.iter().filter(|d| d.2 > 1) {
+            self.diag(*level, msg)?;
+        }
+        let mut closures = program.closures;
         match (closures.pop(), closures.pop()) {
             (Some(body), Some(types)) => Ok((types, Rc::unwrap_or_clone(body))),
             _ => unreachable!("two functions"),
@@ -1130,8 +1138,12 @@ impl Vm {
 
     /// Whether constant arguments become constants of the body: php's
     /// optimizer (zend_dfa_optimize_calls) marks them.
-    fn partial_burns_constants(&self, _top: usize) -> bool {
-        false
+    fn partial_burns_constants(&mut self, top: usize) -> bool {
+        let f = &self.stack[top].proto;
+        // (No function with `try` has its data flow analyzed.)
+        f.exception_table.is_empty()
+            && !f.flags.contains(ProtoFlags::CONST_EXPR)
+            && self.opcache_optimizes()
     }
 
     /// zp_bind's type check of argument `i`, which may convert it.
@@ -1207,15 +1219,20 @@ impl Vm {
             }
             captures.push(Value::Array(a));
         }
+        // zend_create_closure: with an object, but no scope.
+        let scope = match t.scope {
+            None if t.this.is_some() => self.resolve_class_by_name(b"Closure").ok(),
+            scope => scope,
+        };
         let statics = rhp_values::ClosureStatics::default();
         statics
             .own_cache
-            .set(self.closure_own_cache(c.fnidx, t.scope));
+            .set(self.closure_own_cache(c.fnidx, scope));
         Ok(Value::Closure(Rc::new(ClosureData {
             fnidx: c.fnidx,
             captures,
             bound_this: t.this.clone().filter(|_| t.via != Via::Closure(true)),
-            bound_class: t.scope,
+            bound_class: scope,
             bound_static: t.called,
             wrapped: None,
             id: rhp_values::alloc_object_id(),

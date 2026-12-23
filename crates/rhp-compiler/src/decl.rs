@@ -94,6 +94,16 @@ fn has_allow_dynamic(
     })
 }
 
+/// The text of a `/** */` token: `"/**"{WHITESPACE}`, as `/**/` is a plain
+/// comment.
+fn doc_text(src: &[u8], t: &crate::parse::Token) -> Option<PhpStr> {
+    let text = &src[t.start..t.end];
+    (t.kind == crate::parse::TokenKind::DocBlockComment
+        && text.len() > 4
+        && text[3].is_ascii_whitespace())
+    .then(|| PhpStr::from_bytes(text))
+}
+
 /// php's scanner keeps the last `/** */` comment until a declaration claims
 /// it (its "backup" point: a function/class name, a property / parameter
 /// variable, a constant name) or a `}` resets it. Approximate that by walking
@@ -101,6 +111,20 @@ fn has_allow_dynamic(
 /// claiming point (whitespace, other comments, attribute groups, modifiers and
 /// keywords, type hints): the first doc comment reached is the declaration's.
 impl FileCtx<'_> {
+    /// The doc comment of a variable (property, parameter) or constant:
+    /// `name` its offset, `end` the end of it with its default. The parser
+    /// claims it with the next token read, so one after the name counts.
+    pub(crate) fn doc_comment_around(&self, name: u32, end: u32) -> Option<PhpStr> {
+        let (src, toks) = self.doc_tokens();
+        let at = toks.partition_point(|t| t.end <= end as usize);
+        toks[at..]
+            .iter()
+            .take_while(|t| t.kind.is_trivia())
+            .filter_map(|t| doc_text(src, t))
+            .last()
+            .or_else(|| self.doc_comment_before(name))
+    }
+
     pub(crate) fn doc_comment_before(&self, pos: u32) -> Option<PhpStr> {
         use crate::parse::TokenKind as T;
         let (src, toks) = self.doc_tokens();
@@ -124,10 +148,8 @@ impl FileCtx<'_> {
             }
             match t.kind {
                 T::DocBlockComment => {
-                    let text = &src[t.start..t.end];
-                    // `"/**"{WHITESPACE}` — `/**/` is a plain comment.
-                    if text.len() > 4 && text[3].is_ascii_whitespace() {
-                        return Some(PhpStr::from_bytes(text));
+                    if let Some(text) = doc_text(src, &t) {
+                        return Some(text);
                     }
                 }
                 T::Whitespace | T::SingleLineComment | T::HashComment | T::MultiLineComment => {}
@@ -1373,7 +1395,8 @@ fn compile_member(
                     type_hint: hint.clone(),
                     meta: rhp_bytecode::DeclMeta {
                         attributes: attributes.clone(),
-                        doc_comment: cx.doc_comment_before(item.name.span.start.offset),
+                        doc_comment: cx
+                            .doc_comment_around(item.name.span.start.offset, span_of(item).1),
                         start_line: cx.line_of(cstart),
                         offset: item.name.span.start.offset,
                         end_line: cx.line_of(cend),
@@ -1618,7 +1641,7 @@ fn compile_property_items(
         }
         let meta = rhp_bytecode::DeclMeta {
             attributes: attributes.clone(),
-            doc_comment: cx.doc_comment_before(var.span.start.offset),
+            doc_comment: cx.doc_comment_around(var.span.start.offset, span_of(item).1),
             start_line: cx.line_of(pstart),
             offset: var.span.start.offset,
             end_line: cx.line_of(pend),

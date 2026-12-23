@@ -1344,6 +1344,7 @@ pub struct ParamInfo {
     pub line: u32,
     /// `#[...]` attributes on the parameter (Reflection metadata only).
     pub attributes: Vec<AttributeProto>,
+    pub doc_comment: Option<PhpStr>,
     /// A constructor-promoted parameter (`public function __construct(private $x)`).
     pub promoted: bool,
     /// A non-constant default compiled as a standalone thunk, for
@@ -1649,8 +1650,11 @@ pub const PARTIAL_VAR: i64 = 1;
 pub const PARTIAL_VAL: i64 = 2;
 /// A call's result ([`SEND_VAR`]).
 pub const PARTIAL_CALL: i64 = 3;
-/// A temporary whose value is known when compiling.
+/// A temporary whose value is known when compiling, for a function known
+/// then too.
 pub const PARTIAL_CONST: i64 = 4;
+/// The same after php's optimizer inlined a call.
+pub const PARTIAL_INLINED: i64 = 5;
 
 impl FunctionProto {
     /// Built-in (prelude) code: see [`ProtoFlags::INTERNAL`].

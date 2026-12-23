@@ -626,6 +626,15 @@ impl Vm {
         })
     }
 
+    /// Whether php's optimizer runs on the code compiled now
+    /// (zend_optimize_script, with its data flow and call graph passes).
+    pub(crate) fn opcache_optimizes(&mut self) -> bool {
+        // ZEND_OPTIMIZER_PASS_6 | ZEND_OPTIMIZER_PASS_7
+        const PASSES: i64 = 1 << 5 | 1 << 6;
+        let level = self.ini(b"opcache.optimization_level");
+        self.opcache_on() && builtins::ini_parse_quantity(&level) & PASSES == PASSES
+    }
+
     /// Whether compiles go through the cache now: started, enabled when
     /// the request began, and not switched off by `ini_set('opcache.enable', 0)`.
     fn opcache_on(&mut self) -> bool {

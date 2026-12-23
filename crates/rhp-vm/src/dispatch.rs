@@ -5400,6 +5400,8 @@ impl Vm {
         static_call: bool,
     ) -> Result<(), Thrown> {
         let c = self.fcc_callee(top, proto, callee)?;
+        // `self::m()` and `parent::m()` keep the called class.
+        let forwards = static_call && self.fcc_class_named(top, &c).is_some();
         let func = if matches!(c, Value::Closure(_)) {
             c
         } else {
@@ -5415,7 +5417,7 @@ impl Vm {
                 captures: Vec::new(),
                 bound_this: None,
                 bound_class: self.stack[top].defining_class,
-                bound_static: self.stack[top].called_class,
+                bound_static: self.stack[top].called_class.filter(|_| forwards),
                 wrapped: Some(Box::new(c)),
                 id: 0,
                 statics: Default::default(),

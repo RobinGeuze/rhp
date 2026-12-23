@@ -556,7 +556,10 @@ impl Vm {
         if let Some(Value::Closure(inner)) = rhp_builtins::zend::closures::closure_invoke_of(&w) {
             return self.invoke_target(inner);
         }
-        let callee = self.resolve_dynamic_call(&w)?;
+        let mut callee = self.resolve_dynamic_call(&w)?;
+        if let Callee::Method(_, None, called) | Callee::Magic(_, None, called, _) = &mut callee {
+            *called = cd.bound_static.unwrap_or(*called);
+        }
         let via = |this: &Option<ObjectHandle>| {
             if this.is_some() {
                 Via::This

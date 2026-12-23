@@ -4747,13 +4747,7 @@ impl Vm {
     /// The E_DEPRECATED fetching built-in constant `bare` raises (its
     /// CONST_DEPRECATED flag).
     pub(crate) fn internal_const_deprecation(&self, bare: &[u8]) -> Option<String> {
-        let msg = match bare {
-            b"E_STRICT" => {
-                "Constant E_STRICT is deprecated since 8.4, the error level was removed".to_string()
-            }
-            b"MT_RAND_PHP" => "Constant MT_RAND_PHP is deprecated since 8.3, as it uses a biased non-standard variant of Mt19937".to_string(),
-            _ => builtins::constant_deprecation(bare)?,
-        };
+        let msg = builtins::builtin_constant_deprecation(bare)?;
         (self.const_exists(bare) && !self.user_const_order.iter().any(|n| n == bare)).then_some(msg)
     }
 

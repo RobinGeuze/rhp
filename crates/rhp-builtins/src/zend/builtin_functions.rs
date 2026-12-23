@@ -284,10 +284,14 @@ pub(crate) fn resolve_const(
             Ok(Some(v))
         }
         None if silent => Ok(None),
-        None => Err(Thrown::error(
-            "Error",
-            format!("Undefined constant \"{}\"", String::from_utf8_lossy(name)),
-        )),
+        // (`%s`: a NUL ends the name.)
+        None => {
+            let shown = name.split(|&b| b == 0).next().unwrap_or_default();
+            Err(Thrown::error(
+                "Error",
+                format!("Undefined constant \"{}\"", String::from_utf8_lossy(shown)),
+            ))
+        }
     }
 }
 

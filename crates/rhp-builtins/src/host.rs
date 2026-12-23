@@ -466,6 +466,11 @@ pub trait Host {
     /// in the calling scope.
     fn wrap_callable(&self, callable: Value) -> Value;
 
+    /// The same for a callable php keeps as a `zend_fcall_info_cache`: no
+    /// object php makes, so it takes no object handle. Never shown to PHP
+    /// code.
+    fn keep_callable(&self, callable: Value) -> Value;
+
     /// [`Host::callable_error`] after autoloading a class the callable names
     /// (zend_is_callable looks classes up with autoloading; a loader's
     /// exception propagates).

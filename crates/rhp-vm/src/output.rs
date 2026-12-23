@@ -864,7 +864,7 @@ impl Vm {
                     // a first-class callable, unless it is a closure already.
                     let call = match cb {
                         Value::Closure(_) | Value::Object(_) => cb,
-                        other => self.wrap_callable(other),
+                        other => self.keep_callable(other),
                     };
                     Some(Handler::new(
                         name,

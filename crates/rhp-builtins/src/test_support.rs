@@ -246,6 +246,9 @@ impl Host for TestHost<'_> {
             gc_buffered: Default::default(),
         }))
     }
+    fn keep_callable(&self, callable: Value) -> Value {
+        self.wrap_callable(callable)
+    }
     fn closure_name(&self, _closure: &Value) -> Option<Vec<u8>> {
         None
     }

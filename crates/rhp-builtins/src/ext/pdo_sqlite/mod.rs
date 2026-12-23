@@ -44,7 +44,7 @@ fn arg(a: &[Value], i: usize) -> Value {
 /// scope; other callables stay as they are.
 pub(crate) fn keep_callback(host: &dyn Host, cb: Value) -> Value {
     match cb {
-        Value::Array(_) => host.wrap_callable(cb),
+        Value::Array(_) => host.keep_callable(cb),
         cb => cb,
     }
 }

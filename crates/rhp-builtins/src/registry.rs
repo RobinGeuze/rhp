@@ -100,9 +100,9 @@ pub fn constant_deprecation(name: &[u8]) -> Option<String> {
     module_constant_deprecation(name)
 }
 
-/// [`constant_deprecation`] with the two names the VM's constant fetch
-/// knows itself.
-pub(crate) fn builtin_constant_deprecation(name: &[u8]) -> Option<String> {
+/// [`constant_deprecation`] and the two names of the core and
+/// ext/random it does not look for.
+pub fn builtin_constant_deprecation(name: &[u8]) -> Option<String> {
     match name {
         b"E_STRICT" => Some(
             "Constant E_STRICT is deprecated since 8.4, the error level was removed".into(),

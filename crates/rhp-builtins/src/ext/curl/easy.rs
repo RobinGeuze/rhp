@@ -1591,7 +1591,7 @@ fn logged<R: Copy + Default>(
 pub(super) fn bind_callable(host: &dyn Host, v: &Value) -> Value {
     match v {
         Value::Closure(_) | Value::Object(_) => v.clone(),
-        other => host.wrap_callable(other.clone()),
+        other => host.keep_callable(other.clone()),
     }
 }
 

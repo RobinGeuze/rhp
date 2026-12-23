@@ -2248,7 +2248,11 @@ impl Host for Vm {
         } else {
             match Host::resolve_class_autoload(self, class)? {
                 Some(c) => c,
-                None => return fail(format!("Class \"{}\" not found", s(class))),
+                None => {
+                    // (A C string: a NUL ends the message.)
+                    let msg = [b"Class \"", class, b"\" not found"].concat();
+                    return fail(s(crate::errors::c_name(&msg)).into_owned());
+                }
             }
         };
         let Some(c) = self.classes[cid as usize].constants.get(name) else {
@@ -3133,6 +3137,18 @@ impl Host for Vm {
     }
 
     fn wrap_callable(&self, callable: Value) -> Value {
+        self.closure_over(callable, rhp_values::alloc_object_id())
+    }
+
+    fn keep_callable(&self, callable: Value) -> Value {
+        self.closure_over(callable, 0)
+    }
+}
+
+impl Vm {
+    /// A Closure with handle `id` (0: none) that calls `callable` in the
+    /// calling scope.
+    fn closure_over(&self, callable: Value, id: u32) -> Value {
         let (scope, called, _) = self.callable_scope();
         // zend_create_closure_from_callable binds the fcc's object.
         let this = match self.resolve_callable(&callable) {
@@ -3148,7 +3164,7 @@ impl Host for Vm {
             bound_class: scope,
             bound_static: called,
             wrapped: Some(Box::new(callable)),
-            id: rhp_values::alloc_object_id(),
+            id,
             statics: Default::default(),
             weakly_referenced: Default::default(),
             gc_buffered: Default::default(),

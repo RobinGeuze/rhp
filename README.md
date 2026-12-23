@@ -42,59 +42,63 @@ php's. CI checks every listed test against php 8.6 on each change
 A test that php skips, or that the harness does not run, counts as not
 passing, so the percentages are of all php-src tests.
 
+The move from php 8.5 to 8.6 is in progress: 81 of the listed tests passed
+against php 8.5.14 and do not match 8.6.1 yet (measured 2026-12-23). They stay
+on the list, and in these counts, until rhp prints the new output.
+
 <!-- phpt-table start: written by `rhp-difftest gen readme`; edit only the notes -->
 | area | passing | total | % | notes |
 |---|---:|---:|---:|---|
-| Zend/tests | 5,386 | 5,754 | 93.6% | fibers 120/120, lazy objects 228/229 |
-| tests | 857 | 910 | 94.2% | php-src's tests of the language, functions, classes and output |
-| sapi/cli | 106 | 131 | 80.9% | tests that spawn the php binary run rhp, the `-S` server tests included |
+| Zend/tests | 5,436 | 5,754 | 94.5% | fibers 122/122, lazy objects 229/230 |
+| tests | 868 | 910 | 95.4% | php-src's tests of the language, functions, classes and output |
+| sapi/cli | 107 | 131 | 81.7% | tests that spawn the php binary run rhp, the `-S` server tests included |
 | sapi/cgi | 25 | 26 | 96.2% | `rhp --cgi` against php-cgi |
-| ext/standard | 3,464 | 4,111 | 84.3% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
-| ext/bcmath | 64 | 171 | 37.4% | the `bc*` functions; no `BcMath\Number` |
-| ext/bz2 | 17 | 36 | 47.2% | libbz2 1.0.8, linked statically |
-| ext/calendar | 48 | 55 | 87.3% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
+| ext/standard | 3,541 | 4,111 | 86.1% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
+| ext/bcmath | 65 | 171 | 38.0% | the `bc*` functions; no `BcMath\Number` |
+| ext/bz2 | 20 | 36 | 55.6% | libbz2 1.0.8, linked statically |
+| ext/calendar | 49 | 55 | 89.1% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
 | ext/ctype | 38 | 49 | 77.6% | |
-| ext/curl | 160 | 206 | 77.7% | on libcurl |
-| ext/date | 694 | 748 | 92.8% | on timelib, compiled in (rhp-csrc) |
-| ext/dom | 903 | 928 | 97.3% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
+| ext/curl | 171 | 206 | 83.0% | on libcurl |
+| ext/date | 696 | 748 | 93.0% | on timelib, compiled in (rhp-csrc) |
+| ext/dom | 905 | 928 | 97.5% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
 | ext/exif | 106 | 107 | 99.1% | a port of exif.c, reading through the stream layer |
-| ext/fileinfo | 61 | 68 | 89.7% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 4 others skip |
-| ext/filter | 126 | 130 | 96.9% | all functions and filters; `uri_parser_class` knows only `parse_url` (no ext/uri) |
-| ext/gd | 282 | 345 | 81.7% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
+| ext/fileinfo | 63 | 68 | 92.6% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 5 others skip |
+| ext/filter | 127 | 130 | 97.7% | all functions and filters; `uri_parser_class` knows only `parse_url` (no ext/uri) |
+| ext/gd | 283 | 345 | 82.0% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
 | ext/gettext | 20 | 20 | 100.0% | on libintl (glibc's on Linux) |
 | ext/gmp | 97 | 106 | 91.5% | on libgmp |
-| ext/hash | 74 | 87 | 85.1% | all 60 algorithms, `mhash` and `hash_hkdf` |
+| ext/hash | 77 | 87 | 88.5% | all 60 algorithms, `mhash` and `hash_hkdf` |
 | ext/iconv | 81 | 84 | 96.4% | the system iconv |
-| ext/intl | 476 | 571 | 83.4% | on ICU: every class and function, reported as loaded |
-| ext/json | 110 | 111 | 99.1% | |
+| ext/intl | 489 | 571 | 85.6% | on ICU: every class and function, reported as loaded |
+| ext/json | 111 | 111 | 100.0% | |
 | ext/libxml | 21 | 32 | 65.6% | on libxml2 |
-| ext/mbstring | 324 | 458 | 70.7% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
-| ext/opcache | 933 | 1,037 | 90.0% | the compiled-script cache only; no optimizer, JIT or file cache |
-| ext/openssl | 217 | 291 | 74.6% | on OpenSSL |
-| ext/pcntl | 25 | 70 | 35.7% | |
-| ext/pcre | 168 | 178 | 94.4% | PCRE2, linked statically |
+| ext/mbstring | 326 | 458 | 71.2% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
+| ext/opcache | 948 | 1,037 | 91.4% | the compiled-script cache only; no optimizer, JIT or file cache |
+| ext/openssl | 230 | 291 | 79.0% | on OpenSSL |
+| ext/pcntl | 37 | 70 | 52.9% | |
+| ext/pcre | 169 | 178 | 94.9% | PCRE2, linked statically |
 | ext/pdo | 131 | 135 | 97.0% | PDO core; the driver tests run against pdo_sqlite through its `--REDIRECTTEST--` |
-| ext/pdo_sqlite | 90 | 101 | 89.1% | `Pdo\Sqlite` on libsqlite3, linked statically |
-| ext/phar | 21 | 612 | 3.4% | reads and runs phars (composer.phar); no write API |
-| ext/posix | 50 | 63 | 79.4% | |
-| ext/random | 69 | 71 | 97.2% | the functions, `Random\Randomizer` and the engines |
-| ext/readline | 16 | 35 | 45.7% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
-| ext/reflection | 525 | 582 | 90.2% | |
-| ext/session | 274 | 293 | 93.5% | |
-| ext/simplexml | 165 | 169 | 97.6% | on libxml2 |
-| ext/sockets | 64 | 140 | 45.7% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
+| ext/pdo_sqlite | 93 | 101 | 92.1% | `Pdo\Sqlite` on libsqlite3, linked statically |
+| ext/phar | 30 | 612 | 4.9% | reads and runs phars (composer.phar); no write API |
+| ext/posix | 56 | 63 | 88.9% | |
+| ext/random | 70 | 71 | 98.6% | the functions, `Random\Randomizer` and the engines |
+| ext/readline | 19 | 35 | 54.3% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
+| ext/reflection | 531 | 582 | 91.2% | |
+| ext/session | 276 | 293 | 94.2% | |
+| ext/simplexml | 166 | 169 | 98.2% | on libxml2 |
+| ext/sockets | 65 | 140 | 46.4% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
 | ext/sodium | 32 | 44 | 72.7% | on libsodium, linked statically |
-| ext/spl | 704 | 823 | 85.5% | |
-| ext/sqlite3 | 95 | 108 | 88.0% | `SQLite3` on the libsqlite3 pdo_sqlite links |
+| ext/spl | 716 | 823 | 87.0% | |
+| ext/sqlite3 | 99 | 108 | 91.7% | `SQLite3` on the libsqlite3 pdo_sqlite links |
 | ext/tokenizer | 51 | 54 | 94.4% | a port of the Zend scanner |
 | ext/xml | 63 | 73 | 86.3% | on libxml2 |
-| ext/xmlreader | 58 | 65 | 89.2% | on libxml2 |
-| ext/xmlwriter | 51 | 53 | 96.2% | on libxml2 |
-| ext/zip | 125 | 154 | 81.2% | `ZipArchive` on libzip |
-| ext/zlib | 134 | 172 | 77.9% | system zlib |
+| ext/xmlreader | 60 | 65 | 92.3% | on libxml2 |
+| ext/xmlwriter | 52 | 53 | 98.1% | on libxml2 |
+| ext/zip | 133 | 154 | 86.4% | `ZipArchive` on libzip |
+| ext/zlib | 136 | 172 | 79.1% | system zlib |
 | other ext/ | 1 | 3,198 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **17,602** | **24,021** | **73.3%** | |
+| **total** | **17,886** | **24,021** | **74.5%** | |
 
 Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, mysqli, odbc, pdo_dblib, pdo_firebird, pdo_mysql, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->
@@ -110,7 +114,7 @@ Measured on 2026-12-23 against php 8.6.1 (the nightly big tiers and the
 | Symfony (skeleton + twig-bundle + mime, `tests/apps/symfony-7.4`) | 7.4.22 | All 1,835 of its PHP files compile under rhp. Its 32-request corpus (sessions, flashes, redirects, URL generation, cookies, error pages, streamed and file responses with Range and HEAD, ETags, uploads, Twig, PUT/PATCH) answers like php-cgi in all three passes (`default`, `debug` with `APP_DEBUG=1`, `cold` from an empty cache), and the files it writes (Twig cache, logs, compiled container, the routing `*.meta` files of a cold cache) are identical. All 33 `bin/console` commands of its console battery (`about`, `list`, `debug:router`, `debug:container`, `debug:twig`, `lint:*`, `cache:clear`, `cache:warmup`, `cache:pool:clear`, ...) print and write what php does. |
 | Symfony (skeleton + twig-bundle + mime, `tests/apps/symfony-8.1`) | 8.1.11 | All 1,901 of its PHP files compile under rhp. Its 32-request corpus (sessions, flashes, redirects, URL generation, cookies, error pages, streamed and file responses with Range and HEAD, ETags, uploads, Twig, PUT/PATCH) answers like php-cgi in all three passes (`default`, `debug` with `APP_DEBUG=1`, `cold` from an empty cache), and the files it writes (cold-cache routing `*.meta` included) are identical. All 33 `bin/console` commands of its console battery print and write what php does. |
 | Laravel (laravel/laravel, `tests/apps/laravel-13`) | 13.39.0 | All 8,167 of its PHP files compile under rhp. Its 23-request corpus (CSRF flows, Blade components and slots, `Js::from`/`@js`, a sync job and a queued closure, `CarbonPeriod`, `Rule::enum` with old input, multipart uploads, a throwing route, `Number::*`) answers like php-cgi in both passes (`default`, `debug` with `APP_DEBUG=true`, so the exception page too), with the same compiled views and session files. Its own `vendor/bin/phpunit` passes (2 tests) as under php. Its console battery: all 76 commands print and write what php does: the 56 `artisan` commands (`vendor:publish --tag=laravel-errors` included), the 10 `tinker --execute` snippets and the 10 workload scripts (Blade, security, validation, mail, HTTP, queue and events, database, `Storage`, `Number::*`, ...). Eloquent and migrations on SQLite match php. |
-| WordPress (+ SQLite Database Integration 3.2.1, `tests/apps/wordpress-7.2`) | 7.2 | All 1,725 of its PHP files (core, the SQLite plugin, the fixture's config and mu-plugin) compile under rhp. Its 61-request corpus (archives, feeds, embeds, REST, sitemaps, login, xmlrpc, a comment, admin-ajax and 19 wp-admin screens logged in through a test-only mu-plugin) answers like php-cgi, and the SQLite database it writes dumps the same. Of the 73 wp-cli 3.0.1 commands of its console battery (post, user, option, term, comment, menu, widget, rewrite, cron, role, export, search-replace, db, `help`, `eval` and `eval-file` probes), 70 print what php prints and leave the same database (`media import` of a PNG and a JPEG, `i18n make-pot` and `core verify-checksums` included; the update check lists the loaded extensions in its URL, compared on those both engines have). One probe sees the missing ext/mysqli, and two print other `stdClass` object ids (each function registered with SQLite takes an object id under rhp). With stdout redirected to a file, `help` keeps a boot-time deprecation that php's pager overwrites (rhp does not seek a dup'd `STDOUT`). |
+| WordPress (+ SQLite Database Integration 3.2.1, `tests/apps/wordpress-7.2`) | 7.2 | All 1,725 of its PHP files (core, the SQLite plugin, the fixture's config and mu-plugin) compile under rhp. Its 61-request corpus (archives, feeds, embeds, REST, sitemaps, login, xmlrpc, a comment, admin-ajax and 19 wp-admin screens logged in through a test-only mu-plugin) answers like php-cgi, and the SQLite database it writes dumps the same. Of the 73 wp-cli 3.0.1 commands of its console battery (post, user, option, term, comment, menu, widget, rewrite, cron, role, export, search-replace, db, `help`, `eval` and `eval-file` probes), 72 print what php prints and leave the same database (`media import` of a PNG and a JPEG, `i18n make-pot` and `core verify-checksums` included; the update check lists the loaded extensions in its URL, compared on those both engines have). The other one probes ext/mysqli, which rhp lacks. With stdout redirected to a file, `help` keeps a boot-time deprecation that php's pager overwrites (rhp does not seek a dup'd `STDOUT`). |
 | PHPUnit (`tests/apps/tools`) | 13.4.6 | All 34 checked commands print what php prints: `--version`, `--help`, the `--list-*` commands, configuration validation and migration, test runs (passing, failing and skipped tests, data providers, `--filter`, `--group`, `--stop-on-failure`, random order with a seed), every output format (testdox, TeamCity, debug, JUnit, event log), and a synthetic suite of 331 tests (mocks and stubs, failure diffs, warnings, notices and deprecations, `#[RunInSeparateProcess]`, `#[Depends]`, a 300-case data provider). The nightly big tier runs that suite with `--process-isolation`, `--debug`, `--teamcity` and `--repeat 3`, also as php does. |
 | PHP-CS-Fixer (`tests/apps/tools`) | 3.95.28 | All 25 checked commands print what php prints: `--version`, `list`, `help`, `describe`, `list-sets`, `list-files`, `check` and `fix` (dry runs with `--diff`, real fixes that write the same files, `--rules`, `--stop-on-violation`, a single path, without cache) in every output format, and with 2 parallel workers (the harness compares the per-file blocks of a parallel run in any order: php's own order changes from run to run). The nightly big tier fixes 57 files of symfony/console with `@Symfony`, `@Symfony:risky`, `@PER-CS` and `@PHP8x4Migration`, sequentially and with 4 workers, like php. |
 | Psalm (`tests/apps/tools`) | 7.0.3 | All 24 checked commands print what php prints: `--version`, `--help`, analysis single-threaded and with `--threads=2` (amphp's event loop on fibers), every checked output format including `xml`, `--show-info`, `--stats`, `--find-dead-code`, `--set-baseline` and `--alter` (psalter, with and without `--dry-run`). The nightly big tier (error level 1) on `vendor/nikic/php-parser/lib` and `vendor/symfony/console`: single-threaded, the same issues as php; with 4 threads php's own output varies from run to run (issue order, an issue reported in some runs only), and rhp's varies the same way. |

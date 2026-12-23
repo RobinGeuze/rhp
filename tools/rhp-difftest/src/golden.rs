@@ -81,9 +81,17 @@ pub fn fixtures(dir: &Path) -> std::io::Result<Vec<Fixture>> {
 /// The line of `out` that holds a path of one machine, if any: the checkout
 /// that `dir` (the golden directory) is in, or a home directory. Such an
 /// output fails in every other checkout and in CI, so it is never an
-/// expectation: the fixture must print the basename instead.
+/// expectation: the fixture must print the basename instead. A path with
+/// its slashes escaped (json_encode()) counts too.
 pub fn machine_path(out: &[u8], dir: &Path) -> Option<String> {
     use std::os::unix::ffi::OsStrExt;
+    let mut plain = Vec::with_capacity(out.len());
+    for (i, &b) in out.iter().enumerate() {
+        if b != b'\\' || out.get(i + 1) != Some(&b'/') {
+            plain.push(b);
+        }
+    }
+    let out = &plain[..];
     let checkout = dir.ancestors().nth(2).unwrap_or(dir);
     let checkout = checkout.as_os_str().as_bytes();
     // `/Users/NAME/` or `/home/NAME/` at `at`.

@@ -1,0 +1,8 @@
+#0 multiline_expression_lines.php(6): S->__toString()
+#0 multiline_expression_lines.php(8): S->__toString()
+#0 multiline_expression_lines.php(10): S->__toString()
+#0 multiline_expression_lines.php(11): S->__toString()
+#0 multiline_expression_lines.php(15): S->__toString()
+#0 multiline_expression_lines.php(15): S->__toString()
+#0 multiline_expression_lines.php(17): S->__toString()
+s

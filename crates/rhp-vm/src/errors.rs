@@ -426,6 +426,18 @@ impl Vm {
             .any(|n| n.caller == i && n.hook.is_none())
     }
 
+    /// Whether a trace gives a call made while the builtins `calls` run (the
+    /// innermost last, all of one frame) that frame's file and line:
+    /// zend_fetch_debug_backtrace looks through a trampoline
+    /// (`Closure::__invoke`), not through another internal function.
+    fn traced_through(&self, calls: usize, caller: usize) -> bool {
+        self.native_calls[..calls]
+            .iter()
+            .rev()
+            .take_while(|n| n.caller >= caller)
+            .all(|n| n.caller != caller || n.hook.is_some() || n.is_closure_invoke())
+    }
+
     /// Frame `i` runs a constant-expression thunk (a class constant,
     /// property default or attribute argument): php evaluates those without
     /// a frame of its own.
@@ -634,13 +646,19 @@ impl Vm {
                 .proto
                 .flags
                 .contains(rhp_bytecode::ProtoFlags::SHUTDOWN_SCOPE);
-            if !self.is_internal_frame(i) || no_frame {
-                for n in self.native_calls.iter().rev().filter(|n| n.caller == i) {
+            // The prelude's own calls are php's C code, except for a
+            // closure's `__invoke()` (ReflectionMethod::invoke()).
+            let internal = self.is_internal_frame(i) && !no_frame;
+            {
+                for (at, n) in self.native_calls.iter().enumerate().rev() {
+                    if n.caller != i || internal && !n.is_closure_invoke() {
+                        continue;
+                    }
                     if std::mem::take(&mut skip_native) {
                         continue;
                     }
                     let mut e = PhpArray::new();
-                    if no_frame {
+                    if no_frame || internal || !self.traced_through(at, i) {
                         include_file = None;
                     } else {
                         include_file = Some(file_of(i));
@@ -711,7 +729,9 @@ impl Vm {
                 caller -= 1;
             }
             let mut e = PhpArray::new();
-            if !self.is_internal_frame(caller) && !self.native_active_from(caller) {
+            if !self.is_internal_frame(caller)
+                && self.traced_through(self.native_calls.len(), caller)
+            {
                 e.insert(k(b"file"), file_of(caller));
                 e.insert(k(b"line"), Value::Int(self.current_line(caller) as i64));
             }

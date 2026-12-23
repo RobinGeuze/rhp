@@ -328,17 +328,19 @@ impl Host for Vm {
             return false;
         };
         let strict = |i: usize| !self.is_internal_frame(i) && self.stack[i].proto.strict_types;
-        // The builtin frame `i` is running, if php gives it one.
-        let builtin_from = |i: usize| {
+        // The builtins frame `i` is running that php gives a frame.
+        let builtins_from = |i: usize| {
             self.native_calls
                 .iter()
                 .rev()
-                .find(|n| n.caller == i)
-                .is_some_and(|n| !n.frameless_icall)
+                .filter(move |n| n.caller == i)
+                .take_while(|n| !n.frameless_icall)
         };
-        // A running builtin is php's current frame: its caller is `top`.
+        let builtin_from = |i: usize| builtins_from(i).next().is_some();
+        // A running builtin is php's current frame: its caller is `top`, or
+        // the builtin it is a callback of.
         if builtin_from(top) {
-            return strict(top);
+            return builtins_from(top).nth(1).is_none() && strict(top);
         }
         // Else `top` runs the handler and php asks its caller, which is weak
         // when it is a builtin (a callback) or there is none.
@@ -2404,7 +2406,7 @@ impl Host for Vm {
             } else if let Some(ty) = &pe.ty {
                 out.push((
                     classes::mangled_prop_key(entry, key),
-                    self.type_string_resolved(ty, Some(pe.declaring_class), Some(o.class)),
+                    self.prop_type_string(ty, pe.declaring_class, Some(o.class)),
                     before,
                 ));
             }
@@ -2852,7 +2854,9 @@ impl Host for Vm {
             }
         }
         // is_property_visibility_changed
-        if !entry.props.is_empty() {
+        let mut k = k;
+        let mut is_static = false;
+        if !entry.props.is_empty() || !entry.static_props.is_empty() {
             let name: &[u8] = if key.first() == Some(&0) {
                 let bad = if key.len() < 3 || key[1] == 0 {
                     Some("Illegal member variable name")
@@ -2889,7 +2893,7 @@ impl Host for Vm {
                     b"unserialize(): Cannot unserialize value for virtual property ".to_vec();
                 msg.extend_from_slice(self.classes[pe.declaring_class as usize].name.as_bytes());
                 msg.extend_from_slice(b"::$");
-                msg.extend_from_slice(key.split(|&b| b == 0).next().unwrap_or_default());
+                msg.extend_from_slice(key);
                 // object_properties_load (an internal class's __unserialize)
                 // throws.
                 let loading = self.stack.last().is_some_and(|f| {
@@ -2903,8 +2907,24 @@ impl Host for Vm {
                 self.emit_diagnostic(builtins::E_WARNING, &msg)?;
                 return Ok(UnserProp::Fail);
             }
+            // properties_info has the static properties too: the value is
+            // added under the property's mangled name, with no check.
+            if let Some(sp) = (!name.is_empty())
+                .then(|| entry.static_props.get(name))
+                .flatten()
+            {
+                is_static = true;
+                k = match sp.visibility {
+                    Visibility::Public => PhpStr::from_bytes(name),
+                    Visibility::Protected => PhpStr::from_bytes([b"\0*\0", name].concat()),
+                    Visibility::Private => {
+                        let owner = self.classes[sp.declaring_class as usize].name.as_bytes();
+                        PhpStr::from_bytes([b"\0", owner, b"\0", name].concat())
+                    }
+                };
+            }
         }
-        if obj.borrow().props().contains_key(&k) {
+        if is_static || obj.borrow().props().contains_key(&k) {
             return Ok(UnserProp::Dynamic(k));
         }
         // A new dynamic property.

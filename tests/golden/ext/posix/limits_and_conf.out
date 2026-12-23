@@ -33,10 +33,10 @@ int(0)
 7 "No such file or directory"
 8 255
 9 
-Warning: posix_fpathconf(): Could not use stream of type 'MEMORY' in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/posix/limits_and_conf.php on line 21
+Warning: posix_fpathconf(): Could not use stream of type 'MEMORY' in limits_and_conf.php on line 22
 false
 10 
-Warning: posix_fpathconf(): Argument #1 ($file_descriptor) must be between 0 and 2147483647 in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/posix/limits_and_conf.php on line 22
+Warning: posix_fpathconf(): Argument #1 ($file_descriptor) must be between 0 and 2147483647 in limits_and_conf.php on line 23
 false
 11 11 TypeError: posix_fpathconf(): Argument #1 ($file_descriptor) must be of type int|resource, string given
 12 12 TypeError: posix_fpathconf(): Argument #1 ($file_descriptor) must be of type int|resource, array given

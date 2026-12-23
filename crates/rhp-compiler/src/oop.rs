@@ -485,6 +485,9 @@ impl ProtoBuilder<'_> {
                 return Ok(dst);
             }
         }
+        if let Expression::Access(Access::StaticProperty(spa)) = e {
+            return self.static_prop_object(spa);
+        }
         let Expression::Access(Access::Property(pa)) = e else {
             return self.compile_expr(e);
         };
@@ -493,6 +496,30 @@ impl ProtoBuilder<'_> {
         match self.compile_prop_selector(&pa.property)? {
             Sel::Static(name) => self.emit(Instr::FetchPropW { dst, obj, name }),
             Sel::Dyn(name) => self.emit(Instr::FetchPropDynW { dst, obj, name }),
+        }
+        Ok(dst)
+    }
+
+    /// `C::$s` as the object of a property write or unset.
+    fn static_prop_object(
+        &mut self,
+        spa: &crate::parse::cst::StaticPropertyAccess,
+    ) -> Result<Reg, Thrown> {
+        let class = self.class_ref(spa.class)?;
+        let dst = self.alloc_temp();
+        match self.static_prop_sel(&spa.property)? {
+            Sel::Static(name) => self.emit(Instr::FetchStaticProp {
+                dst,
+                class,
+                name,
+                write: true,
+            }),
+            Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDyn {
+                dst,
+                class,
+                name,
+                write: true,
+            }),
         }
         Ok(dst)
     }
@@ -518,16 +545,7 @@ impl ProtoBuilder<'_> {
                 }
                 Ok(dst)
             }
-            // FETCH_STATIC_PROP_UNSET: an uninitialized typed static is null.
-            Expression::Access(Access::StaticProperty(spa)) => {
-                let class = self.class_ref(spa.class)?;
-                let dst = self.alloc_temp();
-                match self.static_prop_sel(&spa.property)? {
-                    Sel::Static(name) => self.emit(Instr::FetchStaticPropIs { dst, class, name }),
-                    Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDynIs { dst, class, name }),
-                }
-                Ok(dst)
-            }
+            Expression::Access(Access::StaticProperty(spa)) => self.static_prop_object(spa),
             _ => self.compile_expr(e),
         }
     }
@@ -578,9 +596,19 @@ impl ProtoBuilder<'_> {
                 let dst = self.alloc_temp();
                 match self.static_prop_sel(&spa.property)? {
                     Sel::Static(name) => {
-                        self.emit(Instr::FetchStaticProp { dst, class, name });
+                        self.emit(Instr::FetchStaticProp {
+                            dst,
+                            class,
+                            name,
+                            write: false,
+                        });
                     }
-                    Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDyn { dst, class, name }),
+                    Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDyn {
+                        dst,
+                        class,
+                        name,
+                        write: false,
+                    }),
                 }
                 Ok(dst)
             }

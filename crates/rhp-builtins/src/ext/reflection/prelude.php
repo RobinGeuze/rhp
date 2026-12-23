@@ -485,7 +485,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($this->__l instanceof Closure) {
             if (!($object instanceof Closure)) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
             if (!isset($this->__i['anyClosure']) && !__reflect('same_closure', $this->__l, $object)) { throw new ReflectionException('Given Closure is not the same as the reflected Closure'); }
-            return call_user_func_array($object, $args);
+            return call_user_func_array([$object, '__invoke'], $args);
         }
         return __reflect_invoke($object, $this->class, $this->name, $args);
     }
@@ -501,7 +501,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($this->__l instanceof Closure) {
             if (!($object instanceof Closure)) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
             if (!isset($this->__i['anyClosure']) && !__reflect('same_closure', $this->__l, $object)) { throw new ReflectionException('Given Closure is not the same as the reflected Closure'); }
-            return call_user_func_array($object, $args);
+            return call_user_func_array([$object, '__invoke'], $args);
         }
         return __reflect_invoke($object, $this->class, $this->name, $args);
     }

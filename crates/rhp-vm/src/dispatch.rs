@@ -1441,8 +1441,18 @@ impl Vm {
                         ns_name,
                         const_expr,
                         static_call,
+                        by_name,
                     } => {
-                        self.make_fcc(top, &proto, dst, callee, ns_name, const_expr, static_call)?;
+                        self.make_fcc(
+                            top,
+                            &proto,
+                            dst,
+                            callee,
+                            ns_name,
+                            const_expr,
+                            static_call,
+                            by_name,
+                        )?;
                     }
                     Instr::CallDyn {
                         dst,
@@ -1501,9 +1511,7 @@ impl Vm {
                             // The object of a property write (FETCH_DIM_W then
                             // ASSIGN_OBJ & co.): zend_wrong_string_offset_error.
                             Value::Str(_) => return Err(self.string_offset_as_object(top, &k)),
-                            // A write fetch on null makes the element (null) quietly.
-                            Value::Null => Value::Null,
-                            _ => self.dim_read(&a, &k, DimMode::Read)?,
+                            a => self.dim_fetch_w(top, arr, &a, &k)?,
                         };
                         self.reg_set(top, dst, r);
                     }
@@ -1512,6 +1520,7 @@ impl Vm {
                         self.reg_set(top, dst, r);
                     }
                     Instr::DimFetchUnset { dst, arr, key } => {
+                        self.unset_undef_cv(top, arr)?;
                         let a = self.reg_get(top, arr);
                         let k = self.reg_r(top, key)?;
                         let r = match deref(&a) {
@@ -1624,7 +1633,7 @@ impl Vm {
                         let p = self.dyn_prop_name(top, name)?;
                         self.cursor_steps.push(CursorStep::Prop(p));
                     }
-                    Instr::LvalStaticProp { class, name } => {
+                    Instr::LvalStaticProp { class, name, rw } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let key = &proto.names[name as usize];
                         let pname = key.as_bytes();
@@ -1635,6 +1644,9 @@ impl Vm {
                                 self.static_prop_cell(cls, pname)?
                             }
                         };
+                        if rw && cell.borrow().is_undef() {
+                            return Err(self.uninit_static_err(cls, pname));
+                        }
                         self.note_cursor_static(&cell, cls, pname);
                         self.cursor_root = CursorRoot::Cell(cell);
                         self.cursor_global = None;
@@ -1643,11 +1655,14 @@ impl Vm {
                         self.cursor_null_key = false;
                         self.cursor_ref_null = 0;
                     }
-                    Instr::LvalStaticPropDyn { class, name } => {
+                    Instr::LvalStaticPropDyn { class, name, rw } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
                         self.check_static_prop_access(top, cls, &pname)?;
                         let cell = self.static_prop_cell(cls, &pname)?;
+                        if rw && cell.borrow().is_undef() {
+                            return Err(self.uninit_static_err(cls, &pname));
+                        }
                         self.note_cursor_static(&cell, cls, &pname);
                         self.cursor_root = CursorRoot::Cell(cell);
                         self.cursor_global = None;
@@ -1666,14 +1681,20 @@ impl Vm {
                     Instr::FetchVarVar { dst, name } => {
                         self.fetch_var_var(top, dst, name, false)?
                     }
-                    Instr::FetchStaticPropDyn { dst, class, name } => {
+                    Instr::FetchStaticPropDyn {
+                        dst,
+                        class,
+                        name,
+                        write,
+                    } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
                         self.check_static_prop_access(top, cls, &pname)?;
                         let cell = self.static_prop_cell(cls, &pname)?;
-                        if cell.borrow().is_undef() {
+                        if !write && cell.borrow().is_undef() {
                             return Err(self.uninit_static_err(cls, &pname));
                         }
+                        // (A clone of an unset value is null.)
                         let v = cell.borrow().clone();
                         self.reg_set(top, dst, v);
                     }
@@ -2330,12 +2351,14 @@ impl Vm {
                         self.reg_set(top, dst, v);
                     }
                     Instr::FetchPropUnset { dst, obj, name } => {
+                        self.unset_undef_cv(top, obj)?;
                         let o = self.reg_get(top, obj);
                         let pname = proto.names[name as usize].clone();
                         let v = self.prop_fetch_w(top, o, pname, true)?;
                         self.reg_set(top, dst, v);
                     }
                     Instr::FetchPropDynUnset { dst, obj, name } => {
+                        self.unset_undef_cv(top, obj)?;
                         let o = self.reg_get(top, obj);
                         let pname = self.dyn_prop_name(top, name)?;
                         let v = self.prop_fetch_w(top, o, pname, true)?;
@@ -2619,7 +2642,10 @@ impl Vm {
                         }
                     }
                     Instr::FetchStaticProp {
-                        dst, class, name, ..
+                        dst,
+                        class,
+                        name,
+                        write,
                     } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let key = &proto.names[name as usize];
@@ -2635,9 +2661,10 @@ impl Vm {
                         let pname = key.as_bytes();
                         self.check_static_prop_access(top, cls, pname)?;
                         let cell = self.static_prop_cell(cls, pname)?;
-                        if cell.borrow().is_undef() {
+                        if !write && cell.borrow().is_undef() {
                             return Err(self.uninit_static_err(cls, pname));
                         }
+                        // (A clone of an unset value is null.)
                         let v = cell.borrow().clone();
                         self.reg_set(top, dst, v);
                     }
@@ -5048,8 +5075,8 @@ impl Vm {
         ns_name: NIdx,
         const_expr: bool,
         static_call: bool,
+        by_name: bool,
     ) -> Result<(), Thrown> {
-        let by_name = !const_expr && self.fcc_by_name(top, callee);
         // A callee built in a temporary (`[$o, 'm']`) is dead
         // after this: the closure owns it.
         let mut c = if callee >= proto.num_cvs {
@@ -5196,6 +5223,16 @@ impl Vm {
         let this = self.current_this(top)?;
         let cls = self.resolve_class_by_name(&cn).ok()?;
         if !self.instance_of(this.borrow().class, cls) {
+            return None;
+        }
+        // zend_std_get_static_method: a method the class lacks is the
+        // object's only through `__call`.
+        let name = conv::to_string_bytes(&m);
+        let scope = self.stack[top].defining_class;
+        let found = self
+            .lookup_method(cls, &name)
+            .is_some_and(|m| self.method_accessible(&m, scope));
+        if !found && self.lookup_method(cls, b"__call").is_none() {
             return None;
         }
         let mut a = PhpArray::new();
@@ -5486,8 +5523,11 @@ impl Vm {
         if let Value::Closure(cd) = o {
             if cd.wrapped.is_none() && mname.eq_ignore_ascii_case(b"__invoke") {
                 self.fcc_scope.set(None);
-                let args = Args::Window { top, base, argc };
-                let out = self.run_closure_sync(cd, args, None)?;
+                let shown: Vec<Value> =
+                    self.stack[top].regs[base as usize..][..argc as usize].to_vec();
+                let out = self.in_closure_call("__invoke", o, &shown, &[], |vm| {
+                    vm.run_closure_sync(cd, Args::Window { top, base, argc }, None)
+                })?;
                 self.reg_set(top, dst, out);
                 return Ok(());
             }
@@ -5508,6 +5548,20 @@ impl Vm {
 }
 
 impl Vm {
+    /// FETCH_*_UNSET of an undefined variable: "Undefined variable $x".
+    #[inline]
+    fn unset_undef_cv(&mut self, top: usize, r: Reg) -> Result<(), Thrown> {
+        let undef = match &self.stack[top].regs[r as usize] {
+            Value::Undef => true,
+            Value::Ref(rc) => rc.borrow().is_undef(),
+            _ => false,
+        };
+        if undef && r < self.stack[top].proto.num_cvs {
+            self.undef_cv(top, r)?;
+        }
+        Ok(())
+    }
+
     /// Bind CV `cv` to the running closure's own static variable `name`,
     /// creating it with `init` (`None`: only if it exists). Whether it is
     /// bound.

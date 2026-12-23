@@ -381,8 +381,8 @@ pub enum Instr {
         key: Reg,
     },
     /// `DimFetch` as the object of a property write (`$a[k]->p = v`): an
-    /// ArrayAccess element is fetched for writing (`BP_VAR_W`), anything
-    /// else is read.
+    /// ArrayAccess element is fetched for writing (`BP_VAR_W`), and a
+    /// missing element of a variable's array is made, null.
     DimFetchW {
         dst: Reg,
         arr: Reg,
@@ -574,6 +574,9 @@ pub enum Instr {
         /// `static` mean the scope's classes and `$this` is kept
         /// (ZEND_INIT_STATIC_METHOD_CALL), unlike an array callable.
         static_call: bool,
+        /// The function is named in the source (ZEND_INIT_FCALL and its
+        /// by-name forms, not a dynamic call): its one Closure is cached.
+        by_name: bool,
     },
     Ret {
         src: Reg,
@@ -809,11 +812,14 @@ pub enum Instr {
         base: Reg,
         argc: u16,
     },
-    /// `C::$p` (value context).
+    /// `C::$p` (value context). `write`: as the object of a property write
+    /// or unset (ZEND_FETCH_STATIC_PROP_W), where an uninitialized typed
+    /// property is null instead of an error.
     FetchStaticProp {
         dst: Reg,
         class: ClassRef,
         name: NIdx,
+        write: bool,
     },
     /// `self::class` / `parent::class` / `static::class` / `$obj::class`
     /// (ZEND_FETCH_CLASS_NAME; with `const_expr`, zend_ast_evaluate's
@@ -1059,21 +1065,26 @@ pub enum Instr {
     LvalPropDyn {
         name: Reg,
     },
-    /// Cursor root: a static-property cell `C::$name`.
+    /// Cursor root: a static-property cell `C::$name`. `rw`: for a
+    /// read-modify-write (ZEND_FETCH_STATIC_PROP_RW), which an uninitialized
+    /// typed property refuses.
     LvalStaticProp {
         class: ClassRef,
         name: NIdx,
+        rw: bool,
     },
     /// Cursor root: `C::${expr}` / `C::$$x` (static-property name in a register).
     LvalStaticPropDyn {
         class: ClassRef,
         name: Reg,
+        rw: bool,
     },
     /// `C::${expr}` (value context): `FetchStaticProp` with a runtime name.
     FetchStaticPropDyn {
         dst: Reg,
         class: ClassRef,
         name: Reg,
+        write: bool,
     },
     /// `unset(C::$p)`: resolve the class (autoloading it), then throw
     /// "Attempt to unset static property".

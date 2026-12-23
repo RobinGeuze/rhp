@@ -1,0 +1,20 @@
+#0 [internal function]: T->__toString()
+#1 [internal function]: strlen(Object(T))
+#2 [internal function]: array_map('strlen', Array)
+#3 nested_builtin_frames.php(5): array_map('array_map', Array, Array)
+#0 [internal function]: T->__toString()
+#1 [internal function]: strlen(Object(T))
+#2 [internal function]: call_user_func('strlen', Object(T))
+#3 nested_builtin_frames.php(6): array_map('call_user_func', Array, Array)
+#0 [internal function]: T->__toString()
+#1 [internal function]: strlen(Object(T))
+#2 nested_builtin_frames.php(7): call_user_func('strlen', Object(T))
+#0 [internal function]: T->__toString()
+#1 [internal function]: strlen(Object(T))
+#2 nested_builtin_frames.php(8): array_map('strlen', Array)
+TypeError: strlen(): Argument #1 ($string) must be of type string, array given in nested_builtin_frames.php:9
+Stack trace:
+#0 [internal function]: strlen(Array)
+#1 [internal function]: array_map('strlen', Array)
+#2 nested_builtin_frames.php(9): array_map('array_map', Array, Array)
+#3 {main}

@@ -45,10 +45,10 @@ fn fn_headers_sent(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
         }
         _ => (false, Vec::new(), 0),
     };
-    // php assigns the line first.
-    let r = crate::zend::zpp::try_assign_ref(host, args, 1, Value::Int(line));
+    // (The line is assigned also when the filename could not be.)
     let f = crate::zend::zpp::try_assign_ref(host, args, 0, Value::str(file));
-    r.and(f)?;
+    let l = crate::zend::zpp::try_assign_ref(host, args, 1, Value::Int(line));
+    f.and(l)?;
     Ok(Value::Bool(sent))
 }
 

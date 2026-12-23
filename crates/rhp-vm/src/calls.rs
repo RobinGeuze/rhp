@@ -125,6 +125,14 @@ pub(crate) struct NativeCall {
     pub(crate) hook: Option<PhpStr>,
 }
 
+impl NativeCall {
+    /// `Closure::__invoke()`, which php calls through a trampoline
+    /// (ZEND_ACC_CALL_VIA_TRAMPOLINE).
+    pub(crate) fn is_closure_invoke(&self) -> bool {
+        self.method_of.is_some() && self.name == "__invoke"
+    }
+}
+
 impl Vm {
     /// Whether parameter `idx` of the function `Instr::ResolveFunc` left in
     /// register `func` is by reference.
@@ -1414,14 +1422,19 @@ impl Vm {
             self.place_method_named_args("Closure", mname, argv, named)?
         };
         Ok(match mname.to_ascii_lowercase().as_slice() {
-            b"__invoke" if !named.is_empty() => self.call_named(o, argv, named, None)?,
+            b"__invoke" if !named.is_empty() => {
+                let args = argv.clone();
+                self.in_closure_call("__invoke", o, &argv, &named, |vm| {
+                    vm.call_named(o, args, named.clone(), None)
+                })?
+            }
             b"call" if !named.is_empty() && !argv.is_empty() => {
                 let bound = self.closure_call_target(o, &argv[0])?;
                 if matches!(bound, Value::Null) {
                     Value::Null
                 } else {
                     let rest = argv[1..].to_vec();
-                    let r = self.in_closure_call(o, &argv, &named, |vm| {
+                    let r = self.in_closure_call("call", o, &argv, &named, |vm| {
                         vm.call_named(&bound, rest, named.clone(), None)
                     });
                     self.closure_call_done(o, &bound);
@@ -1432,17 +1445,18 @@ impl Vm {
         })
     }
 
-    /// Run `f` with `Closure->call(...)` on the trace: php runs the closure
-    /// from Closure::call's internal frame.
-    fn in_closure_call(
+    /// Run `f` with `Closure->call(...)` or `Closure->__invoke(...)` on the
+    /// trace: php runs the closure from that method's internal frame.
+    pub(crate) fn in_closure_call(
         &mut self,
+        name: &'static str,
         closure: &Value,
         args: &[Value],
         named: &[(PhpStr, Value)],
         f: impl FnOnce(&mut Self) -> Result<Value, Thrown>,
     ) -> Result<Value, Thrown> {
         self.native_calls.push(NativeCall {
-            name: "call",
+            name,
             args: args as *const [Value],
             shown_str: 0,
             caller: self.stack.len() - 1,
@@ -1490,13 +1504,18 @@ impl Vm {
                     return Ok(Value::Null);
                 }
                 let rest = args[1..].to_vec();
-                let r = self.in_closure_call(closure, &args, &[], |vm| {
+                let r = self.in_closure_call("call", closure, &args, &[], |vm| {
                     vm.call_callable_value(&bound, rest)
                 });
                 self.closure_call_done(closure, &bound);
                 r
             }
-            b"__invoke" => self.call_callable_value(closure, args),
+            b"__invoke" => {
+                let shown = args.clone();
+                self.in_closure_call("__invoke", closure, &shown, &[], |vm| {
+                    vm.call_callable_value(closure, args)
+                })
+            }
             // zend_bad_method_call on Closure's private constructor.
             b"__construct" => {
                 let from = match self.stack.last().and_then(|f| f.defining_class) {
@@ -1615,7 +1634,10 @@ impl Vm {
                 }
                 _ => args,
             };
-            return self.call_callable_value_mode(&cl, args, None);
+            let shown = args.clone();
+            return self.in_closure_call("__invoke", &cl, &shown, &[], |vm| {
+                vm.call_callable_value_mode(&cl, args, None)
+            });
         }
         // First-class callable: forward to the wrapped callable.
         if let Value::Closure(cd) = &c {
@@ -1729,6 +1751,12 @@ impl Vm {
             }
             Callee::EnumStatic(cls, lc) => {
                 self.enum_builtin_static(cls, &lc, args, caller == Some(true))
+            }
+            Callee::ClosureMethod(cd, lc) if lc == b"__invoke" => {
+                let mut pair = PhpArray::new();
+                pair.push(Value::Closure(cd));
+                pair.push(Value::str("__invoke"));
+                self.call_callable_value_mode(&Value::Array(pair), args, caller)
             }
             Callee::ClosureMethod(cd, lc) => {
                 let args = args.iter().map(deref).collect();
@@ -2414,18 +2442,33 @@ impl Vm {
         Vec<u8>,
     )> {
         if let Value::Closure(cd) = deref(c) {
-            let w = cd.wrapped.as_ref()?;
-            let saved = self
-                .fcc_scope
-                .replace(Some((cd.bound_class, cd.bound_static)));
-            let r = self.callable_magic(w);
-            self.fcc_scope.set(saved);
-            return r;
+            return self.callable_magic_in(cd.wrapped.as_ref()?, &cd);
         }
         match self.resolve_callable(c).ok()? {
             Callee::Magic(m, this, called, name) => Some((m, this, called, name)),
             _ => None,
         }
+    }
+
+    /// [`Vm::callable_magic`] for the callable `w` first-class callable
+    /// `cd` wraps, in the scope it was made in.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn callable_magic_in(
+        &self,
+        w: &Value,
+        cd: &rhp_values::ClosureData,
+    ) -> Option<(
+        classes::ResolvedMethod,
+        Option<ObjectHandle>,
+        ClassId,
+        Vec<u8>,
+    )> {
+        let saved = self
+            .fcc_scope
+            .replace(Some((cd.bound_class, cd.bound_static)));
+        let r = self.callable_magic(w);
+        self.fcc_scope.set(saved);
+        r
     }
 
     /// `NewV`: `new C(...)` with unpacked or named arguments.

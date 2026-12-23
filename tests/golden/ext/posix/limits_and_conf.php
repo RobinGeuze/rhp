@@ -1,5 +1,6 @@
 <?php
 // getrlimit/setrlimit, pathconf/fpathconf, mknod and initgroups.
+ob_start(fn($b) => str_replace(__DIR__ . '/', '', $b));
 foreach (posix_getrlimit() as $k => $v) {
     echo $k, ' ', is_int($v) || $v === 'unlimited' ? 'ok' : 'bad', "\n";
 }

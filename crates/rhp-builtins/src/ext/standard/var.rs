@@ -528,13 +528,12 @@ impl Dumper<'_> {
             let b = h.borrow();
             (b.class, b.id)
         };
-        // php prints the name as a C string: an anonymous class's
-        // `X@anonymous\0file…` shows as `X@anonymous`.
-        let cname = c_str(
-            self.host
-                .class_name(class)
-                .unwrap_or_else(|| b"class".to_vec()),
-        );
+        // The whole name (`%pS`): an anonymous class's has a NUL and its
+        // file after `X@anonymous`.
+        let cname = self
+            .host
+            .class_name(class)
+            .unwrap_or_else(|| b"class".to_vec());
         if !self.zval && self.host.is_enum_class(class) {
             let case = h
                 .borrow()
@@ -1286,13 +1285,11 @@ impl Serializer {
         let class_id = h.borrow().class;
         let mut cname = host.class_name(class_id).unwrap_or_default();
         if host.not_serializable(class_id) {
-            // php's `%s`: an anonymous class's name ends at its NUL.
-            let shown = cname.split(|&b| b == 0).next().unwrap_or_default();
             return Err(Thrown::error(
                 "Exception",
                 format!(
                     "Serialization of '{}' is not allowed",
-                    String::from_utf8_lossy(shown)
+                    String::from_utf8_lossy(&cname)
                 ),
             ));
         }
@@ -2307,14 +2304,7 @@ impl Parser<'_, '_> {
             let ok = self.parse(&cell, true);
             if typed {
                 if !matches!(ok, Ok(true)) {
-                    // The type source is added even when parsing failed.
-                    if let Some(t) = self.as_ref(&cell) {
-                        self.d
-                            .borrow_mut()
-                            .sources
-                            .entry(ptr(&t))
-                            .or_insert((obj.clone(), storage.clone()));
-                    }
+                    self.restore_prop_default(obj, &storage, cell)?;
                     ok?;
                     return Ok(false);
                 }
@@ -2330,7 +2320,7 @@ impl Parser<'_, '_> {
                     source.as_ref().map(|(o, k)| (o, k)),
                 ) {
                     Err(t) => {
-                        self.host.prop_store(obj, &storage, None);
+                        self.restore_prop_default(obj, &storage, cell)?;
                         return Err(t);
                     }
                     Ok(Some(conv)) => *cell.borrow_mut() = conv,
@@ -2356,6 +2346,31 @@ impl Parser<'_, '_> {
             }
         }
         Ok(true)
+    }
+
+    /// var_restore_prop_default: a value that failed to parse may not fit
+    /// the property's type, so the slot gets its default back; the value
+    /// lives until var_destroy.
+    fn restore_prop_default(
+        &mut self,
+        obj: &ObjectHandle,
+        storage: &PhpStr,
+        cell: Cell,
+    ) -> PResult<()> {
+        self.d.borrow_mut().dtor.push(Dtor::Hold(cell));
+        // The defaults are those of a new instance.
+        let class = obj.borrow().class;
+        let name = self.host.class_name(class).unwrap_or_default();
+        let fresh = self.host.reflect_new_instance(&name, Vec::new(), false)?;
+        let default = match &fresh {
+            Value::Object(h) => {
+                self.host.mark_destructor_called(h);
+                h.borrow().props().get(storage).cloned()
+            }
+            _ => None,
+        };
+        self.host.prop_store(obj, storage, default);
+        Ok(())
     }
 
     fn finish_nested(&mut self) -> bool {
@@ -2642,11 +2657,12 @@ impl Parser<'_, '_> {
                 );
                 self.host
                     .emit_diagnostic(crate::E_WARNING, msg.as_bytes())?;
-                let obj = match ce {
-                    Some(_) => self.host.reflect_new_instance(name, Vec::new(), false)?,
-                    None => self.incomplete(cname)?,
-                };
-                *rval.borrow_mut() = obj;
+                // __PHP_Incomplete_Class has no internal state, an empty
+                // instance is safe.
+                if ce.is_some() {
+                    return Ok(false);
+                }
+                *rval.borrow_mut() = self.incomplete(cname)?;
             }
         }
         if self.oom() {
@@ -2754,7 +2770,7 @@ impl Parser<'_, '_> {
         if !valid_class_name(class) {
             return Ok(false);
         }
-        let shown = |b: &[u8]| String::from_utf8_lossy(c_str(b.to_vec()).as_slice()).into_owned();
+        let shown = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
         let Some(cid) = locked(|| self.host.resolve_class_autoload(class))? else {
             self.warn(&format!("Class '{}' not found", shown(class)))?;
             return Ok(false);
@@ -2933,7 +2949,9 @@ impl Unwrap<'_> {
     }
 }
 
-/// Unwrap the result `root` and the pending `__unserialize` data. `count`:
+/// Unwrap the result `root`, the pending `__unserialize` data and the
+/// objects whose `__wakeup` is pending (after a failure nothing else may
+/// hold them). `count`:
 /// the outermost call (references are counted).
 fn unwrap_all(d: &Rc<RefCell<UnserData>>, root: &Cell, count: bool) {
     let data: Vec<Cell> = d
@@ -2942,7 +2960,8 @@ fn unwrap_all(d: &Rc<RefCell<UnserData>>, root: &Cell, count: bool) {
         .iter()
         .filter_map(|e| match e {
             Dtor::Unserialize(_, c) => Some(c.clone()),
-            _ => None,
+            Dtor::Wakeup(o) => Some(Rc::new(RefCell::new(Value::Object(o.clone())))),
+            Dtor::Hold(_) => None,
         })
         .collect();
     let dref = d.borrow();
@@ -3010,7 +3029,7 @@ fn unserialize_options(
                         "ValueError",
                         format!(
                             "unserialize(): Option \"allowed_classes\" must be an array of class names, \"{}\" given",
-                            String::from_utf8_lossy(&c_str(s))
+                            String::from_utf8_lossy(&s)
                         ),
                     ));
                 }
@@ -3046,9 +3065,6 @@ fn unserialize_options(
 
 fn fn_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let bytes = conv::to_string_bytes(&deref(&args[0]));
-    if bytes.is_empty() {
-        return Ok(Value::Bool(false));
-    }
     let (allowed, depth) = unserialize_options(host, args.get(1))?;
     let d = unser_init();
     let nested = unser_level() > 1;

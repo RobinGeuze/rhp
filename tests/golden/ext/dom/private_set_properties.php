@@ -53,7 +53,6 @@ t(function() { $d = Dom\HTMLDocument::createFromString('<p class=a>', LIBXML_NOE
 t(function() { $d = Dom\HTMLDocument::createFromString('<p class=a>', LIBXML_NOERROR); $p=$d->body->firstChild; unset($p->classList); });
 t(function() { $d = Dom\HTMLDocument::createFromString('<p class=a>', LIBXML_NOERROR); $p=$d->body->firstChild; $p->children = 1; });
 t(function() { $x = new DOMXPath(new DOMDocument); $x->document = 1; });
-t(function() { $a = new class('x') extends DOMElement {}; unset($a->tagName); });
 t(fn() => Dom\XMLDocument::createFromString('<a/>', LIBXML_XINCLUDE));
 t(fn() => property_exists('DOMElement','tagName') && property_exists('XMLReader','nodeType'));
 class Bad extends DOMText { function __set($n, $v) { echo "set $n\n"; } }

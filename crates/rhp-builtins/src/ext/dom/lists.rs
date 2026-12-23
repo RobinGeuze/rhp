@@ -515,7 +515,7 @@ fn notation_value(
 ) -> Result<Value, Thrown> {
     let dtd = base.node().cast();
     let n = unsafe { create_notation(dtd, (*no).name, (*no).PublicID, (*no).SystemID) };
-    super::node::create_detached(cx, n, base)
+    super::node::create_notation_object(cx, n, base)
 }
 
 /// The handler's get_ns_named_item; a notation is libxml2's `xmlNotation`,

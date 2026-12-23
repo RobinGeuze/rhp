@@ -8,7 +8,7 @@ use rhp_values::{conv, ArrayKey, Value};
 use super::util::*;
 use super::{
     arg, boolean, bytes, create_object, get_obj, intern_of, opt_bytes, throw, throw_msg, xs, Cx,
-    DomObject, Kind, HIERARCHY_REQUEST_ERR, INVALID_STATE_ERR, NOT_FOUND_ERR,
+    DomObject, Kind, Owner, HIERARCHY_REQUEST_ERR, INVALID_STATE_ERR, NOT_FOUND_ERR,
     NO_MODIFICATION_ALLOWED_ERR, WRONG_DOCUMENT_ERR,
 };
 use crate::ext::libxml::node as lxn;
@@ -1263,13 +1263,16 @@ pub fn clone_ns_object(cx: &mut Cx, src: &Value, dst: &Value) -> Result<(), Thro
         return Ok(());
     };
     let parent = match &intern.kind {
-        Kind::Detached(p) => p.borrow().clone(),
+        Kind::Detached(p) => match &*p.borrow() {
+            Some(Owner::Object(v)) => Some(Owner::Object(v.clone())),
+            _ => None,
+        },
         _ => None,
     };
     let clone = super::ensure_intern(dst, || Kind::Detached(std::cell::RefCell::new(None)))
         .expect("a clone");
     if let Kind::Detached(p) = &clone.kind {
-        *p.borrow_mut() = parent.clone();
+        *p.borrow_mut() = parent;
     }
     let original = intern.node();
     if !original.is_null() {
@@ -1289,20 +1292,34 @@ pub fn create_fake_namespace_decl(
     parent_intern: &DomObject,
 ) -> Result<Value, Thrown> {
     let attrp = fake_namespace_decl_node(unsafe { (*nodep).doc }, original);
-    create_detached(cx, attrp, parent_intern)
+    let owner = parent_intern.base.object().map(Owner::Object);
+    create_detached(cx, attrp, parent_intern, owner)
 }
 
-/// The object of a node made for it alone, which keeps the object of the
-/// node it was read from.
-pub fn create_detached(
+/// The object of a notation's node, which holds its DTD, `base`'s node.
+pub fn create_notation_object(
+    cx: &mut Cx,
+    node: *mut XmlNode,
+    base: &DomObject,
+) -> Result<Value, Thrown> {
+    let hold = lxn::NodeObject::default();
+    hold.document.set(base.document());
+    lxn::increment_doc_ref(&hold, unsafe { (*node).doc });
+    lxn::increment_node_ptr(&hold, base.node(), ptr::null());
+    create_detached(cx, node, base, Some(Owner::Node(hold)))
+}
+
+/// The object of a node made for it alone, which keeps `owner`.
+fn create_detached(
     cx: &mut Cx,
     node: *mut XmlNode,
     parent_intern: &DomObject,
+    owner: Option<Owner>,
 ) -> Result<Value, Thrown> {
     let v = create_object(cx, node, Some(parent_intern))?;
     if let Some(d) = intern_of(&v) {
         if let Kind::Detached(p) = &d.kind {
-            *p.borrow_mut() = parent_intern.base.object();
+            *p.borrow_mut() = owner;
         }
     }
     Ok(v)
@@ -1317,11 +1334,10 @@ pub fn parent_of(d: &DomObject, node: *const XmlNode) -> *mut XmlNode {
         }
     }
     match &d.kind {
-        Kind::Detached(p) => p
-            .borrow()
-            .as_ref()
-            .and_then(intern_of)
-            .map_or(ptr::null_mut(), |p| p.node()),
+        Kind::Detached(p) => match &*p.borrow() {
+            Some(Owner::Object(v)) => intern_of(v).map_or(ptr::null_mut(), |p| p.node()),
+            _ => ptr::null_mut(),
+        },
         _ => ptr::null_mut(),
     }
 }

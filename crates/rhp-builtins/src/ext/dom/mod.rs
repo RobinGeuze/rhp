@@ -61,11 +61,8 @@ pub(crate) enum Kind {
     /// The DOMNode family.
     Node,
     /// A node made for its object alone, which no tree lists: a
-    /// DOMNameSpaceNode or a notation. Holds the object of the node it was
-    /// read from (`parent_intern`), kept alive. That element may still be
-    /// freed under its object (xinclude()), so a namespace node has no
-    /// parent pointer: [`node::parent_of`] asks the object.
-    Detached(RefCell<Option<Value>>),
+    /// DOMNameSpaceNode or a notation. Keeps the node it was read from.
+    Detached(RefCell<Option<Owner>>),
     /// DOMNodeList, DOMNamedNodeMap.
     Map(RefCell<lists::Map>),
     /// DOMXPath.
@@ -74,6 +71,25 @@ pub(crate) enum Kind {
     Plain,
     /// Dom\TokenList.
     TokenList(RefCell<collections::TokenListState>),
+}
+
+/// What a [`Kind::Detached`] node was read from.
+pub(crate) enum Owner {
+    /// The object of a namespace node's element (`parent_intern`). The
+    /// element may still be freed under it (xinclude()), so a namespace
+    /// node has no parent pointer: [`node::parent_of`] asks the object.
+    Object(Value),
+    /// A hold on a notation's DTD, its parent, without an object: php has
+    /// no hold here, and its notation may point to a freed DTD.
+    Node(NodeObject),
+}
+
+impl Drop for Owner {
+    fn drop(&mut self) {
+        if let Owner::Node(n) = self {
+            lxn::node_decrement_resource(n);
+        }
+    }
 }
 
 impl DomObject {

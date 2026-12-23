@@ -1,0 +1,67 @@
+== none alive
+ held
+[receiver] overwritten
+[null] null
+[unset] unset
+fn[fn] arrow function
+[callable] fromCallable
+[captured] captured
+[captured by reference] captured by reference
+ a copy left
+[one of two] both
+[replaced] by a closure
+[by another] gone
+[through ref] through a reference
+[by ref] by-reference argument
+kept[argument] argument
+[unused] unused
+[array] in an array
+[property] property
+[static] static property
+[static variable] static variable
+[loop] loop variable
+[dynamic] by name
+[dynamic unset] unset by name
+ alias left
+[dynamic alias] alias written
+[extract] extract 1
+[extract refs] extract by reference 2
+[extract dynamic] extract by reference, by name
+[settype] settype
+== one alive
+ held
+[receiver] overwritten
+[null] null
+[unset] unset
+fn[fn] arrow function
+[callable] fromCallable
+[captured] captured
+[captured by reference] captured by reference
+ a copy left
+[one of two] both
+[replaced] by a closure
+[by another] gone
+[through ref] through a reference
+[by ref] by-reference argument
+kept[argument] argument
+[unused] unused
+[array] in an array
+[property] property
+[static] static property
+[static variable] static variable
+[loop] loop variable
+[dynamic] by name
+[dynamic unset] unset by name
+ alias left
+[dynamic alias] alias written
+[extract] extract 1
+[extract refs] extract by reference 2
+[extract dynamic] extract by reference, by name
+[settype] settype
+[global] global scope
+[global unset] global unset
+[GLOBALS] $GLOBALS
+[GLOBALS unset] $GLOBALS unset
+[bound over] extract in the global scope
+end
+[one]

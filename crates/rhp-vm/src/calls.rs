@@ -2031,10 +2031,10 @@ impl Vm {
     /// register file for the next call.
     #[inline]
     pub(crate) fn recycle_frame(&mut self, mut frame: Frame) {
-        if self.release_pending() {
-            self.release_frame_noted(&mut frame);
-        } else {
+        if !self.release_pending() {
             frame.release(self.gc, |_| {});
+        } else if !self.release_frame_held(&mut frame) {
+            self.release_frame_noted(&mut frame);
         }
         let mut regs = std::mem::take(&mut frame.regs);
         // The temporaries go before the rest of the frame (field order).
@@ -2716,7 +2716,14 @@ impl Vm {
         let unseen = args.iter().any(|a| match a {
             Value::Ref(rc) => rc.try_borrow().map_or(true, |v| held(&v)),
             _ => false,
-        }) || (self.stack[top].proto.is_internal() && args.iter().any(held));
+        }) || (self.stack[top].proto.is_internal() && args.iter().any(held))
+            || args.iter().any(|a| match a {
+                // A handle whose native state holds values (a curl option).
+                Value::Object(h) => h
+                    .try_borrow()
+                    .map_or(true, |o| self.class(o.class).handlers.is_some()),
+                _ => false,
+            });
         if unseen {
             self.dtor_check = true;
         } else {

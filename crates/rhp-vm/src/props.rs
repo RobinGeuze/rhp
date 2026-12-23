@@ -241,6 +241,7 @@ impl Vm {
         if !self.prop_swap_cached(top, r, name, &mut val) {
             return Err(val);
         }
+        self.note_drop(&val);
         rhp_values::gc::possible_root(&val);
         Ok(())
     }
@@ -249,13 +250,13 @@ impl Vm {
     /// holds (`$o->p` in `$o->p[$k] = v`), through the lookup cache: `f`
     /// gets it in place. `None`: take the full path.
     #[inline(always)]
-    pub(crate) fn with_cached_array(
+    pub(crate) fn with_cached_array<R>(
         &self,
         top: usize,
         r: Reg,
         name: &PhpStr,
-        f: impl FnOnce(&mut PhpArray) -> Option<()>,
-    ) -> Option<()> {
+        f: impl FnOnce(&mut PhpArray) -> Option<R>,
+    ) -> Option<R> {
         self.with_cached_slot(top, r, name, |h, at, pe| {
             if pe.readonly || pe.set_visibility.is_some() || pe.hooks.is_some() {
                 return None;
@@ -872,6 +873,9 @@ impl Vm {
         }
         if let Some(f) = self.class(cls).handlers.and_then(|t| t.unset_property) {
             f(self, &h, pname.as_bytes())?;
+            if self.release_pending() {
+                self.dtor_check = true;
+            }
         }
         let scope = self.stack[top].defining_class;
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
@@ -918,6 +922,7 @@ impl Vm {
             self.consume_reinit(&h, &key);
             let old = h.borrow_mut().remove_prop(&key);
             if let Some(old) = &old {
+                self.note_drop(old);
                 rhp_values::gc::possible_root(old);
             }
             drop(old);

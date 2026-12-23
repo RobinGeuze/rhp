@@ -217,6 +217,10 @@ pub trait Host {
     fn set_error_handler(&mut self, handler: Value, mask: i64) -> Value;
     /// `restore_error_handler`: pop back to the previous error handler.
     fn restore_error_handler(&mut self);
+    /// A builtin let go of values it kept from an earlier call (a replaced
+    /// callback or option): the destructors of what that released run when
+    /// it returns.
+    fn values_released(&mut self) {}
     /// `EG(user_error_handler_error_reporting)`: the error types the
     /// current `set_error_handler` callback handles (0 without one).
     fn user_error_handler_mask(&self) -> i64 {

@@ -702,7 +702,11 @@ takes the full path. `AssignLval` below an array (`$a[$k] = v`,
 `$a[] = v`, more keys, the same below such a property or a static
 property) finds the element in place (`assign_lval_path`) when every
 container is an array already, the keys are ints or strings and the
-element is no reference; the cursor path takes the rest. A class constant
+element is no reference; the cursor path takes the rest. `$a[$k] op= v` and
+`$a[$k]++` read or count such an element directly too when it is there
+(`fetch_lval_rw`, `inc_dec_lval`; `with_cursor_array` finds the array), and
+`C::$p op= v` and `C::$p++` the cell of a static property without a set
+visibility. A class constant
 fetch of an evaluated, accessible, undeprecated user constant other than
 an enum case is read directly too (`class_const_plain`), and so is a
 static property of an initialized class other than a trait that the
@@ -931,8 +935,19 @@ register borrow and `&mut self`.
 > destructor, so such an object is released when only that one is left. Code
 > that drops a value the program held calls `Vm::note_drop` first
 > (`release.rs`): it follows what the drop frees and queues the objects left to
-> the list, and their destructors run before the next instruction. Code that
-> can't see what it drops sets `Vm::dtor_check`, which scans the whole list.
+> the list, and their destructors run before the next instruction. A write or
+> unset by path keeps what it replaced until its borrows are over, then notes
+> it (`Vm::note_replaced`). A returning frame whose every value has more
+> handles than the frame could hold frees nothing and is not followed
+> (`Vm::release_frame_held`). Code that can't see what it drops sets
+> `Vm::dtor_check`, which scans the whole list.
+> A builtin that lets go of a value it kept from an earlier call (a replaced
+> callback or option) does so with `Host::values_released`; one given an object
+> with native handlers always counts as such, since an extension may keep the
+> handle's state in tables of its own.
+> Checks between the instructions of a compound assignment (destructors, a
+> collection, async signals) run with the open cursor set aside, and an
+> exception out of a write closes its cursor (`Vm::drop_failed_cursor`).
 > With more than 256 objects on the list such scans are rationed; one that is
 > put off is owed (`Vm::scan_waits`) and runs after enough further calls and
 > releases, one for each 64 objects on the list. A check made in a callback is

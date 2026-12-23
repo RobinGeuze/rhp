@@ -2098,7 +2098,10 @@ fn call(
     f: impl FnOnce(&mut dyn Host) -> Result<Value, Thrown>,
 ) -> Result<Value, Thrown> {
     ensure_init();
-    session_call(host, None, f)
+    let r = session_call(host, None, f);
+    // (`$_SESSION`'s values, a replaced save handler.)
+    host.values_released();
+    r
 }
 
 /// php_can_change_session_setting.

@@ -18,7 +18,7 @@ use crate::closures::LambdaCache;
 use crate::errors::{FinallyCont, UnwindResult};
 use crate::lvalue::StaticOp;
 use crate::lvalue::{
-    aa_key, foreach_next_ref, foreach_promote, CursorRoot, CursorStep, DimFetch, DimMode, HeldSrc,
+    foreach_next_ref, foreach_promote, CursorRoot, CursorStep, DimFetch, DimMode, HeldSrc,
     MagicSplit, UndefSrc,
 };
 use crate::{classes, deref, Frame, StaticKey, UnitBase, Vm};
@@ -263,6 +263,7 @@ impl Vm {
                 CursorRoot::Cell(cell)
             }
         };
+        self.cursor_static = None;
         self.cursor_global = None;
         self.cursor_steps.clear();
         self.rw_null_keys = 0;
@@ -290,6 +291,7 @@ impl Vm {
         let cell = self.global_cell(&n);
         cell_define(&cell);
         self.cursor_root = CursorRoot::Cell(cell);
+        self.cursor_static = None;
         self.cursor_global = Some(n);
         self.cursor_steps.clear();
         self.rw_null_keys = 0;
@@ -358,7 +360,15 @@ impl Vm {
         let null_key = self.cursor_null_key;
         let ref_null = self.cursor_ref_null;
         let st = self.cursor_static.take();
+        let undef_src = self.deferred_undef_src.take();
+        let undef_key = self.deferred_undef_key.take();
+        let false_dep = std::mem::take(&mut self.skip_false_dep);
+        let free = self.compound_free.take();
         let r = f(self);
+        self.deferred_undef_src = undef_src;
+        self.deferred_undef_key = undef_key;
+        self.skip_false_dep = false_dep;
+        self.compound_free = free;
         self.cursor_static = st;
         self.cursor_root = root;
         self.cursor_steps = steps;
@@ -367,6 +377,39 @@ impl Vm {
         self.cursor_null_key = null_key;
         self.cursor_ref_null = ref_null;
         r
+    }
+
+    /// An exception left the instruction before the running frame's pc: when
+    /// that was part of a write through the cursor, what the cursor holds
+    /// (an object as a key) goes with the failed write.
+    fn drop_failed_cursor(&mut self) {
+        let in_write = |i: Option<&Instr>| {
+            matches!(
+                i,
+                Some(
+                    Instr::LvalKey { .. }
+                        | Instr::LvalAppend
+                        | Instr::LvalProp { .. }
+                        | Instr::LvalPropDyn { .. }
+                        | Instr::FetchLvalRw { .. }
+                        | Instr::IncDecLval { .. }
+                        | Instr::AssignLval { .. }
+                        | Instr::AssignLvalRef { .. }
+                        | Instr::MakeRefLval { .. }
+                        | Instr::UnsetLval
+                )
+            )
+        };
+        let Some(f) = self.stack.last() else {
+            return;
+        };
+        let code = &f.proto.code;
+        if in_write(code.get(f.pc)) || in_write(f.pc.checked_sub(1).and_then(|i| code.get(i))) {
+            self.cursor_steps.clear();
+            self.deferred_undef_key = None;
+            self.compound_free = None;
+            self.cursor_release();
+        }
     }
 
     /// `unset($x)`: CV `cv` of frame `top` becomes undefined. In the global
@@ -549,6 +592,7 @@ impl Vm {
             match self.run_frames() {
                 Ok(v) => return Ok(v),
                 Err(thrown) => {
+                    self.drop_failed_cursor();
                     // An `exit` in a destructor run while unwinding ends the
                     // request like any other exit.
                     let thrown = if thrown.is_catchable() {
@@ -629,7 +673,8 @@ impl Vm {
         // pcntl async signals (php's `EG(vm_interrupt)` check): a throwing
         // handler raises at this (not yet run) instruction; otherwise the
         // instruction then runs as usual.
-        self.dispatch_interrupt()?;
+        // (It may come between the instructions of a compound assignment.)
+        self.with_saved_cursor(Vm::dispatch_interrupt)?;
         self.stack[top].pc = pc;
         Ok(true)
     }
@@ -648,7 +693,7 @@ impl Vm {
     ) -> Result<bool, Thrown> {
         // The frame's pc is still `pc` here (oom_tick reports at it).
         if self.mem.tick() {
-            self.oom_tick(top, pc)?;
+            self.with_saved_cursor(|vm| vm.oom_tick(top, pc))?;
         }
         if pc >= proto.code.len() {
             return Ok(false);
@@ -667,11 +712,14 @@ impl Vm {
                 if pc > 0 {
                     self.stack[top].pc = pc;
                 }
-                self.releases.checks = self.releases.checks.wrapping_add(1);
-                let r = self.reap_dropped_streams();
+                let r = self.with_saved_cursor(Vm::close_streams_or_destruct);
                 again = self.dtor_check;
                 self.dtor_check |= check;
-                r?;
+                if r? {
+                    // The filters are next.
+                    self.stack[top].pc = pc;
+                    return Ok(true);
+                }
                 self.stack[top].pc = pc + 1;
             }
             self.dtor_check |= check;
@@ -681,7 +729,7 @@ impl Vm {
                 if pc > 0 {
                     self.stack[top].pc = pc;
                 }
-                let r = self.collect_due();
+                let r = self.with_saved_cursor(Vm::collect_due);
                 self.dtor_check |= again;
                 r?;
                 self.stack[top].pc = pc;
@@ -1074,7 +1122,8 @@ impl Vm {
                             _ => false,
                         };
                         if slow(&x) || slow(&y) {
-                            let v = self.concat_object(&x, &y)?;
+                            // (`$a[k] .= $o`: __toString may write too.)
+                            let v = self.with_saved_cursor(|vm| vm.concat_object(&x, &y))?;
                             drop((x, y));
                             self.free_bin_operands(top, dst, a, b, v)?;
                         } else {
@@ -1267,7 +1316,10 @@ impl Vm {
                             self.init_array_key(&k)?
                         };
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
-                            a.insert(key, v);
+                            // (A key the literal repeats.)
+                            if let Some(old) = a.make_mut().insert(key, v) {
+                                self.note_drop(&old);
+                            }
                         }
                     }
                     Instr::ArrPushRef { arr, val } => {
@@ -1283,7 +1335,10 @@ impl Vm {
                         let v = self.stack[top].regs[val as usize].clone();
                         let key = self.init_array_key(&k)?;
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
-                            a.insert(key, v);
+                            // (A key the literal repeats.)
+                            if let Some(old) = a.make_mut().insert(key, v) {
+                                self.note_drop(&old);
+                            }
                         }
                     }
                     Instr::ArrSpread { arr, src } => {
@@ -1303,6 +1358,8 @@ impl Vm {
                             });
                         }
                         let entries = self.unpack_entries(top, src, false, &mut |_, _| Ok(()))?;
+                        let noted = self.release_pending();
+                        let mut replaced = Vec::new();
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                             for (k, iv) in entries {
                                 match k {
@@ -1311,9 +1368,17 @@ impl Vm {
                                             return Err(crate::lvalue::cannot_add_element());
                                         }
                                     }
-                                    ArrayKey::Str(_) => a.insert(k, iv),
+                                    ArrayKey::Str(_) => {
+                                        let old = a.make_mut().insert(k, iv);
+                                        if noted {
+                                            replaced.extend(old);
+                                        }
+                                    }
                                 }
                             }
+                        }
+                        if !replaced.is_empty() {
+                            self.note_drops(replaced.iter());
                         }
                     }
                     Instr::ArgSpreadRef { arr, src, sig } => {
@@ -1807,24 +1872,8 @@ impl Vm {
                         let n = conv::to_string_bytes(&self.reg_r(top, name)?);
                         self.unset_global(&n);
                     }
-                    Instr::FetchLvalRw { dst } => {
-                        if self.cursor_one_prop() && self.fetch_lval_rw_prop(top, dst) {
-                            continue 'frame;
-                        }
-                        if self.cursor_static.is_some() {
-                            let steps = std::mem::take(&mut self.cursor_steps);
-                            let r =
-                                self.cursor_static_check(top, &steps, StaticOp::Rw, Value::Null);
-                            self.cursor_steps = steps;
-                            r?;
-                        }
-                        let v = self.cursor_read(top)?;
-                        if self.rw_aborted {
-                            self.rw_abort_compound(top, &proto);
-                            continue 'frame;
-                        }
-                        self.reg_set(top, dst, v); // cursor stays open for the AssignLval
-                    }
+                    // (Each one call: see `lvalue.rs`.)
+                    Instr::FetchLvalRw { dst } => self.fetch_lval_rw(top, &proto, dst)?,
                     Instr::AssignLval { src, dst } => {
                         if self.assign_lval_fast(top, &proto, src, dst) {
                             continue 'frame;
@@ -2006,7 +2055,11 @@ impl Vm {
                                 let key = self.spl_array_key(&h, k)?;
                                 let mut st = cell.borrow_mut();
                                 if let Value::Array(a) = &mut *st {
-                                    a.insert(key, v);
+                                    let old = a.make_mut().insert(key, v);
+                                    drop(st);
+                                    if let Some(old) = old {
+                                        self.note_drop(&old);
+                                    }
                                     continue 'frame;
                                 }
                             }
@@ -2052,109 +2105,7 @@ impl Vm {
                         r?;
                     }
                     Instr::IncDecLval { dst, pre, delta } => {
-                        if self.cursor_one_prop() && self.inc_dec_lval_prop(top, dst, pre, delta) {
-                            continue 'frame;
-                        }
-                        self.cursor_settle_offsets(top)?;
-                        let steps = std::mem::take(&mut self.cursor_steps);
-                        if self.cursor_static.is_some() {
-                            if let Err(e) =
-                                self.cursor_static_check(top, &steps, StaticOp::Rw, Value::Null)
-                            {
-                                self.cursor_release();
-                                return Err(e);
-                            }
-                        }
-                        // `$obj[$k]++` on an ArrayAccess object: php fetches the
-                        // element for RW (offsetGet) and increments that; there
-                        // is no offsetSet.
-                        if let MagicSplit::Offset(i, h) = self.cursor_magic_split(top, &steps) {
-                            if i + 1 == steps.len() {
-                                let key = aa_key(&steps[i]).unwrap_or(Value::Null);
-                                let cell = self.aa_fetch_w(&h, &steps[i], key, DimFetch::Rw)?;
-                                if self.typed_refs.has(&cell) {
-                                    let strict = proto.strict_types;
-                                    let r = self.incdec_typed_ref(&cell, delta as i64, strict);
-                                    self.cursor_release();
-                                    let (old, new) = r?;
-                                    self.reg_set(top, dst, if pre { new } else { old });
-                                    continue 'frame;
-                                }
-                                let old = deref(&cell.borrow());
-                                let new = match self.inc_dec_vm(&old, delta as i64) {
-                                    Ok(n) => n,
-                                    Err(e) => {
-                                        self.cursor_release();
-                                        return Err(e);
-                                    }
-                                };
-                                *cell.borrow_mut() = new.clone();
-                                self.cursor_release();
-                                self.reg_set(top, dst, if pre { new } else { old });
-                                continue 'frame;
-                            }
-                        }
-                        let old = self.cursor_read_magic(top, &steps, true)?;
-                        if self.rw_aborted {
-                            self.rw_aborted = false;
-                            self.cursor_release();
-                            self.reg_set(top, dst, Value::Null);
-                            continue 'frame;
-                        }
-                        // zend_incdec_typed_ref: a typed reference in the slot
-                        // (an int that stays one needs no check).
-                        if !matches!(old, Value::Int(_)) || {
-                            let d = delta as i64;
-                            matches!(old, Value::Int(n) if n.checked_add(d).is_none())
-                        } {
-                            if let Some(rc) = self.cursor_leaf_ref(top, &steps) {
-                                let r =
-                                    self.incdec_typed_ref(&rc, delta as i64, proto.strict_types);
-                                self.cursor_release();
-                                let (old, new) = r?;
-                                self.reg_set(top, dst, if pre { new } else { old });
-                                continue 'frame;
-                            }
-                        }
-                        let new = match self.inc_dec_vm(&old, delta as i64) {
-                            Ok(n) => n,
-                            // php writes the property even so: a readonly one
-                            // throws over the operator's TypeError.
-                            Err(e) => {
-                                // zend_{pre,post}_incdec_overloaded_property: the
-                                // unchanged copy goes to write_property (no __set
-                                // runs with the exception pending).
-                                if let MagicSplit::Leaf(h, _) = self.cursor_magic_split(top, &steps)
-                                {
-                                    let cls = h.borrow().class;
-                                    if self.lookup_method(cls, b"__set").is_none() {
-                                        if let Err(w) = self.cursor_write(top, &steps, old) {
-                                            use rhp_builtins::Host;
-                                            return Err(self.chain_thrown(w, e));
-                                        }
-                                    }
-                                    return Err(e);
-                                }
-                                return Err(match self.cursor_readonly_leaf_err(top, &steps) {
-                                    Some(ro) => {
-                                        use rhp_builtins::Host;
-                                        self.chain_thrown(ro, e)
-                                    }
-                                    None => e,
-                                });
-                            }
-                        };
-                        if matches!((&old, &new), (Value::Int(_), Value::Float(_))) {
-                            self.incdec_typed_overflow(top, &steps, delta)?;
-                        }
-                        self.typed_write_result = None;
-                        self.incdec_write = true;
-                        let r = self.cursor_write(top, &steps, new.clone());
-                        self.incdec_write = false;
-                        r?;
-                        let new = self.typed_write_result.take().unwrap_or(new);
-                        self.cursor_release();
-                        self.reg_set(top, dst, if pre { new } else { old });
+                        self.inc_dec_lval(top, &proto, dst, pre, delta)?
                     }
 
                     // -- foreach --
@@ -2552,9 +2503,6 @@ impl Vm {
                                 );
                             }
                         };
-                        if self.release_pending() {
-                            self.note_prop_store(top, obj, &proto.names[name as usize]);
-                        }
                         let val = match self.prop_store_cached(
                             top,
                             obj,
@@ -2564,6 +2512,9 @@ impl Vm {
                             Ok(()) => continue 'frame,
                             Err(val) => val,
                         };
+                        if self.release_pending() {
+                            self.note_prop_store(top, obj, &proto.names[name as usize]);
+                        }
                         let o = self.reg_get(top, obj);
                         let pname = proto.names[name as usize].clone();
                         self.want_typed_result = true;
@@ -2715,17 +2666,11 @@ impl Vm {
                         let o = self.reg_get(top, obj);
                         let pname = proto.names[name as usize].clone();
                         self.prop_unset(top, o, pname)?;
-                        if self.release_pending() {
-                            self.dtor_check = true;
-                        }
                     }
                     Instr::UnsetPropDyn { obj, name } => {
                         let o = self.reg_get(top, obj);
                         let pname = self.dyn_prop_name(top, name)?;
                         self.prop_unset(top, o, pname)?;
-                        if self.release_pending() {
-                            self.dtor_check = true;
-                        }
                     }
                     Instr::FetchStaticProp {
                         dst,
@@ -3828,7 +3773,7 @@ impl Vm {
     /// (see `rw_aborted`): skip the operator and its `AssignLval`; the
     /// expression is null.
     #[cold]
-    fn rw_abort_compound(&mut self, top: usize, proto: &FunctionProto) {
+    pub(crate) fn rw_abort_compound(&mut self, top: usize, proto: &FunctionProto) {
         self.rw_aborted = false;
         self.cursor_steps.clear();
         self.cursor_release();
@@ -4509,9 +4454,20 @@ impl Vm {
         if by_ref {
             rhp_values::gc::possible_root(&handle);
         }
-        if clear_arr {
-            let old = std::mem::replace(&mut regs[arr as usize], Value::Null);
-            let held = matches!(old, Value::Object(_) | Value::Array(_));
+        let old = if clear_arr {
+            std::mem::replace(&mut regs[arr as usize], Value::Null)
+        } else {
+            Value::Null
+        };
+        // Its array may have no other holder left (`$o = null` in a loop
+        // over `$o->a`, `$a = &$b` in one over `$a`).
+        let last = matches!(&handle, Value::Ref(_)) && self.release_pending();
+        if last {
+            self.note_drops([&old, &handle].into_iter());
+        }
+        if clear_arr || last {
+            let held = matches!(old, Value::Object(_) | Value::Array(_))
+                || (last && (self.releases.any || self.dtor_check));
             // A prelude loop's array: php runs that code in C, with no
             // array whose release could buffer the elements.
             if self.stack[top].proto.is_internal() {
@@ -4943,7 +4899,8 @@ impl Vm {
         fallback: NIdx,
     ) -> Result<(), Thrown> {
         let cname = proto.names[name as usize].as_bytes();
-        let key = builtins::zend::builtin_functions::const_key(cname);
+        let mut buf = [0; 64];
+        let key = crate::host::const_key_in(cname, &mut buf);
         // The constant found: `name`, else the global `fallback`.
         let (v, hit): (Option<Value>, &[u8]) = match self.const_lookup(&key) {
             Some(v) => (Some(v.clone()), &key),

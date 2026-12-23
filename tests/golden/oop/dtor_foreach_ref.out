@@ -1,0 +1,54 @@
+-- elements unset in the loop
+body 0
+~1
+body 1
+~2
+body 2
+end
+~3
+after
+-- elements assigned and unset in the loop
+body 0
+~w0
+body 1
+~w1
+body 2
+end
+~w2
+after
+-- in a function
+body 0
+~4
+body 1
+end
+~5
+after
+-- the object goes in the loop, break
+~6
+1
+2
+3
+-- the object goes in the loop, to its end
+body 0
+body 1
+1
+~7
+2
+3
+-- the variable is bound elsewhere in the loop
+~8
+1
+2
+3
+-- return out of the loop
+~9
+returned
+3
+-- a property of each element's object
+~10
+~p10
+body
+~11
+~p11
+body
+done

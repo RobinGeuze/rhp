@@ -10,7 +10,7 @@
 //! destructs those before the next instruction ([`Vm::collect_due`]).
 //!
 //! Where the dropped values are not at hand (a builtin that changes an
-//! array in place, an lvalue write) or the walk can't see into one (native
+//! array in place) or the walk can't see into one (native
 //! state, a generator), `Vm::dtor_check` asks for a scan of the whole list
 //! instead. A debug build checks the walk: see [`Vm::debug_check_released`].
 
@@ -32,6 +32,9 @@ pub(crate) struct Pending {
     /// (never spilled to the heap: more than fit ask for a scan).
     /// Only compared with the list's entries, never followed.
     due: SmallVec<[*const RefCell<ObjectData>; 4]>,
+    /// The first object on `due` was released before any stream whose
+    /// filters still have to run.
+    before_streams: bool,
     /// The walk gave up: scan the list now, however long it is.
     scan: bool,
     /// List entries looked at by scans, less a share for each object one
@@ -167,7 +170,9 @@ impl Walk<'_> {
             self.opaque = true;
             return;
         };
+        // (An extension may keep a handle's state in tables of its own.)
         if o.has_extra()
+            || self.vm.class(o.class).handlers.is_some()
             || (!self.vm.generators.is_empty() && self.vm.generators.contains_key(&o.id))
         {
             self.opaque = true;
@@ -306,6 +311,42 @@ impl Vm {
         }
     }
 
+    /// Release `frame`'s values as [`Frame::release`] does, when that frees
+    /// none of them and leaves none to the destructor list: every value has
+    /// more handles than the frame can hold. False: nothing was done.
+    #[inline(always)]
+    pub(crate) fn release_frame_held(&mut self, frame: &mut Frame) -> bool {
+        if self.filtered_streams > 0
+            || !frame.pending.is_empty()
+            || frame.dyn_vars.0.is_some()
+            || !frame.extra_args.is_empty()
+            || frame.fe_live.is_some()
+            || frame.closure.is_some()
+        {
+            return false;
+        }
+        let (mut held, mut fewest) = (0, usize::MAX);
+        for v in &frame.regs {
+            let n = handles_of(v);
+            if n > 0 {
+                held += 1;
+                fewest = fewest.min(n);
+            }
+        }
+        // (The list's handle of an object is one more.)
+        if fewest <= held
+            || (fewest == held + 1
+                && frame.regs.iter().any(|v| {
+                    matches!(v, Value::Object(h) if Rc::strong_count(h) == fewest && self.listed(h))
+                }))
+        {
+            return false;
+        }
+        frame.release(self.gc, |_| {});
+        self.pay_scan();
+        true
+    }
+
     /// Release `frame`'s values ([`Frame::release`], then its temporaries
     /// and extra arguments), noting each as it goes: one after the other,
     /// so a value the frame holds twice is freed with its second handle.
@@ -394,6 +435,9 @@ impl Vm {
         }
         if over || !due.is_empty() {
             let r = &mut self.releases;
+            if self.filtered_streams > 0 && !r.any {
+                r.before_streams = !rhp_values::any_dropped_streams();
+            }
             r.any = true;
             if over || r.due.len() + due.len() > r.due.inline_size() {
                 r.scan = true;
@@ -401,6 +445,42 @@ impl Vm {
                 r.due.extend(due);
             }
         }
+    }
+
+    /// The filters of the streams dropped by the last releases run now, or
+    /// the destructors these made due, whichever php releases first: when a
+    /// frame goes, in the order of its variables. False: the filters ran.
+    pub(crate) fn close_streams_or_destruct(&mut self) -> Result<bool, Thrown> {
+        if self.releases.any && self.releases.before_streams {
+            // (What the walk could not see too. The destructors' own frames
+            // must not close the streams.)
+            self.dtor_check = true;
+            let streams = rhp_values::take_dropped_streams();
+            let r = self.collect_due();
+            rhp_values::requeue_dropped_streams(streams);
+            return r.map(|()| true);
+        }
+        // The filters' own frames must not run what waits for them.
+        let any = std::mem::take(&mut self.releases.any);
+        let scan = std::mem::take(&mut self.releases.scan);
+        let due = std::mem::take(&mut self.releases.due);
+        #[cfg(debug_assertions)]
+        let outer = std::mem::replace(&mut self.releases.collecting, true);
+        self.releases.checks = self.releases.checks.wrapping_add(1);
+        let r = self.reap_dropped_streams();
+        #[cfg(debug_assertions)]
+        {
+            self.releases.collecting = outer;
+        }
+        let p = &mut self.releases;
+        p.any |= any;
+        p.scan |= scan;
+        if p.due.len() + due.len() > p.due.inline_size() {
+            p.scan |= !due.is_empty();
+        } else {
+            p.due.extend(due);
+        }
+        r.map(|()| false)
     }
 
     /// Run the destructors the last releases made due: of the objects on

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # .github/scripts/linux-ci.sh: run rhp's checks in a Linux container close to CI's
-# runner (.github/scripts/linux-ci.Dockerfile: Ubuntu 26.04, php 8.5 + php-cgi from the
+# runner (.github/scripts/linux-ci.Dockerfile: Ubuntu 26.04, php 8.6 + php-cgi from the
 # PPA setup-php uses, the same extensions and `-n` shims, the native libraries).
 # Development happens on macOS; tests can behave differently on Linux, so check
 # here before adding tests to tests/phpt/known-passing.txt.

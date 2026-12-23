@@ -18,7 +18,7 @@ description: >
 
 inputs:
   php-version:
-    description: php version for setup-php (e.g. '8.5')
+    description: php version for setup-php (e.g. '8.6')
     required: true
   extra-extensions:
     description: >-

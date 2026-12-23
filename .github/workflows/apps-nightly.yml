@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extra-extensions: ${{ matrix.php-extensions }}
       - uses: ./.github/actions/native-deps
       - uses: dtolnay/rust-toolchain@stable

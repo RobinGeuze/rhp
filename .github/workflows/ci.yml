@@ -68,7 +68,7 @@ jobs:
       - uses: ./.github/actions/native-deps
       - run: cargo test --workspace --all-targets --no-fail-fast
 
-  # The live checks against real php 8.5, the version rhp targets (another
+  # The live checks against real php 8.6, the version rhp targets (another
   # minor version is no reference); the no-php job ran everything else.
   # tools/rhp-difftest/tests compare with php at test time (the hash,
   # bcmath, ctype, gmp, mbstring, password and crypt sweeps with the
@@ -79,7 +79,7 @@ jobs:
   # committed expectations (CLI fixtures, portable goldens) must still be
   # what this php prints.
   php:
-    name: php 8.5 (live)
+    name: php 8.6 (live)
     runs-on: ubuntu-latest
     env:
       RHP_PHP: php
@@ -88,7 +88,7 @@ jobs:
       # php + a shim so `php -n` keeps the shared extensions (see the action).
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       # After setup-php: rhp links the library versions this php links.
       - uses: ./.github/actions/native-deps
       # The PHP prelude files (crates/rhp-builtins/src/**/*.php, without an
@@ -113,7 +113,7 @@ jobs:
       - name: rhp-cli's live-php tests
         if: ${{ !cancelled() }}
         run: |
-          export RHP_PHP_CGI="$(command -v php-cgi8.5)"
+          export RHP_PHP_CGI="$(command -v php-cgi8.6)"
           echo "RHP_PHP_CGI=$RHP_PHP_CGI"
           cargo test -p rhp-cli --no-fail-fast --tests -- --skip vm_matches_php_baseline
       - name: CLI fixtures still match php
@@ -136,7 +136,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       - uses: ./.github/actions/native-deps
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -160,7 +160,7 @@ jobs:
   # workflow reports newly passing tests to add. Three runners take every
   # third test each (--shard).
   phpt:
-    name: phpt ratchet ${{ matrix.shard }}/3 (php 8.5)
+    name: phpt ratchet ${{ matrix.shard }}/3 (php 8.6)
     needs: build
     runs-on: ubuntu-latest
     strategy:
@@ -192,7 +192,7 @@ jobs:
             /sapi/*/tests/
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       # The libraries the build links dynamically (libzip, libgmp, libcurl's).
       - uses: ./.github/actions/native-deps
       - uses: actions/download-artifact@v8
@@ -240,7 +240,7 @@ jobs:
             /sapi/*/tests/
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       - uses: ./.github/actions/native-deps
       # A dated nightly, bumped on purpose: a broken nightly does not turn
       # every PR red, and the cache keeps the instrumented build.
@@ -370,7 +370,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extra-extensions: ${{ matrix.php-extensions }}
       # The libraries the build links dynamically.
       - uses: ./.github/actions/native-deps
@@ -429,7 +429,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       - uses: ./.github/actions/native-deps
       - uses: actions/cache@v6
         with:
@@ -455,7 +455,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       - uses: ./.github/actions/native-deps
       - uses: actions/download-artifact@v8
         with:

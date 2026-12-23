@@ -81,6 +81,7 @@ impl Vm {
             fn_gen: 1,
             call_sites: Default::default(),
             closures: Vec::new(),
+            closure_cache: Default::default(),
             decl_classes: Vec::new(),
             decl_runtime: std::collections::HashSet::new(),
             class_order: Vec::new(),

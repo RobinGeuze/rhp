@@ -14,6 +14,7 @@ use rhp_values::{
 };
 
 use crate::calls::{dyn_method_name, param_is_ref, undefined_function, Args, CallTarget};
+use crate::closures::LambdaCache;
 use crate::errors::{FinallyCont, UnwindResult};
 use crate::lvalue::StaticOp;
 use crate::lvalue::{
@@ -4987,10 +4988,23 @@ impl Vm {
         let fnidx = self.unit_base(top).closures + fnidx;
         // A non-static closure binds the creating frame's `$this`
         // (zend_create_closure), whether or not it uses it.
-        let bound_this = if self.closures[fnidx as usize].proto.is_static {
+        let is_static = self.closures[fnidx as usize].proto.is_static;
+        let bound_this = if is_static {
             None
         } else {
             self.current_this(top)
+        };
+        let slot = if is_static && ncaptures == 0 {
+            match self.lambda_cached(top, fnidx) {
+                LambdaCache::Hit(cd) => {
+                    self.reg_set(top, dst, Value::Closure(cd));
+                    return Ok(());
+                }
+                LambdaCache::Fill(key) => Some(key),
+                LambdaCache::Off => None,
+            }
+        } else {
+            None
         };
         let cd = Rc::new(rhp_values::ClosureData {
             fnidx,
@@ -5004,6 +5018,9 @@ impl Vm {
             weakly_referenced: Default::default(),
             gc_buffered: Default::default(),
         });
+        if let Some(key) = slot {
+            self.lambda_fill(key, &cd);
+        }
         self.reg_set(top, dst, Value::Closure(cd));
         Ok(())
     }
@@ -5021,6 +5038,7 @@ impl Vm {
         const_expr: bool,
         static_call: bool,
     ) -> Result<(), Thrown> {
+        let by_name = !const_expr && self.fcc_by_name(top, callee);
         // A callee built in a temporary (`[$o, 'm']`) is dead
         // after this: the closure owns it.
         let mut c = if callee >= proto.num_cvs {
@@ -5085,6 +5103,15 @@ impl Vm {
                         "Creating a callable for the magic __callStatic() method is not supported in constant expressions",
                     ));
                 }
+            }
+        }
+        // A function called by name: one Closure per function
+        // (EG(callable_convert_cache)), which has no scope.
+        if let (true, Value::Str(name)) = (by_name, &c) {
+            if !name.as_bytes().contains(&b':') {
+                let cd = self.fcc_shared(name.clone());
+                self.reg_set(top, dst, Value::Closure(cd));
+                return Ok(());
             }
         }
         // ZEND_CALLABLE_CONVERT keeps the call's object.

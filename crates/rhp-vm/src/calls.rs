@@ -3051,23 +3051,29 @@ impl Vm {
                 ),
             ));
         }
-        if entry.name.as_bytes() == b"Closure" {
-            // zend_closure_new
-            return Err(Thrown::error(
+        // The get_constructor handlers run once the object exists.
+        let refused = if entry.name.as_bytes() == b"Closure" {
+            Err(Thrown::error(
                 "Error",
                 "Instantiation of class Closure is not allowed",
-            ));
-        }
-        if self.is_directory_class(cls) {
-            // php's Directory get_constructor handler.
-            return Err(Thrown::error(
+            ))
+        } else if self.is_directory_class(cls) {
+            Err(Thrown::error(
                 "Error",
                 "Cannot directly construct Directory, use dir() instead",
-            ));
-        }
-        self.check_ctor_access(top, cls)?;
+            ))
+        } else {
+            self.check_ctor_access(top, cls)
+        };
         self.update_class_constants(cls)?;
-        Ok(self.new_object(cls))
+        let obj = self.new_object(cls);
+        if let Err(e) = refused {
+            let e = self.materialize(e, None);
+            // zend_object_store_ctor_failed: no destructor.
+            self.destructibles.retain(|d| !Rc::ptr_eq(d, &obj));
+            return Err(e);
+        }
+        Ok(obj)
     }
 
     /// `New`: instantiate `class` into `dst` and push its constructor frame.

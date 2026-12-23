@@ -104,6 +104,7 @@ impl Vm {
             class_names: Default::default(),
             class_bytes: Default::default(),
             globals: Default::default(),
+            superglobal_at: [0; 8],
             jit_globals: HashMap::new(),
             unset_typed_props: HashMap::new(),
             ref_globals: Default::default(),
@@ -480,12 +481,31 @@ impl Vm {
 
     #[inline(never)]
     fn bind_superglobals_slow(&mut self, frame: &mut Frame) {
-        for (cv, name) in frame.proto.superglobals.clone() {
-            if name.as_bytes() == b"GLOBALS" {
-                continue; // `$GLOBALS` compiles to its own opcodes
-            }
-            let cell = self.global_cell(name.as_bytes());
-            frame.regs[cv as usize] = Value::Ref(cell);
+        let Frame { proto, regs, .. } = frame;
+        for (cv, name) in &proto.superglobals {
+            let name = name.as_bytes();
+            let at = match name {
+                b"GLOBALS" => continue, // `$GLOBALS` compiles to its own opcodes
+                b"_SERVER" => 0,
+                b"_GET" => 1,
+                b"_POST" => 2,
+                b"_REQUEST" => 3,
+                b"_SESSION" => 4,
+                b"_ENV" => 5,
+                b"_COOKIE" => 6,
+                _ => 7, // _FILES
+            };
+            // Where the symbol table had it last time; an entry that moved
+            // (another was unset) is looked up again.
+            let cell = match self.globals.get_index(self.superglobal_at[at]) {
+                Some((k, cell)) if k == name => cell.clone(),
+                _ => {
+                    let cell = self.global_cell(name);
+                    self.superglobal_at[at] = self.globals.get_index_of(name).unwrap_or(0);
+                    cell
+                }
+            };
+            regs[*cv as usize] = Value::Ref(cell);
         }
     }
 

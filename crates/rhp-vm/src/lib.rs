@@ -175,6 +175,8 @@ pub struct Vm {
     // one shared cell per global variable. {main}'s CVs, top-level included
     // files, `global $x` and `$GLOBALS[...]` all alias these cells.
     globals: indexmap::IndexMap<Vec<u8>, Rc<RefCell<Value>>, rustc_hash::FxBuildHasher>,
+    // Where `globals` last had each superglobal (`bind_superglobals`).
+    superglobal_at: [usize; 8],
     // Auto-globals php creates on first use (auto_globals_jit): their initial
     // value, moved into `globals` when a script first references the name.
     jit_globals: HashMap<Vec<u8>, Value>,

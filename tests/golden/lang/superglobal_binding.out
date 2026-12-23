@@ -1,0 +1,153 @@
+array(1) {
+  ["a"]=>
+  int(1)
+}
+array(1) {
+  ["b"]=>
+  int(2)
+}
+array(1) {
+  ["c"]=>
+  int(3)
+}
+array(1) {
+  ["c"]=>
+  int(3)
+}
+array(7) {
+  [0]=>
+  array(1) {
+    ["c"]=>
+    int(3)
+  }
+  [1]=>
+  array(0) {
+  }
+  [2]=>
+  array(0) {
+  }
+  [3]=>
+  array(0) {
+  }
+  [4]=>
+  array(0) {
+  }
+  [5]=>
+  bool(true)
+  [6]=>
+  bool(true)
+}
+warning: Undefined global variable $_POST
+array(7) {
+  [0]=>
+  array(1) {
+    ["c"]=>
+    int(3)
+  }
+  [1]=>
+  NULL
+  [2]=>
+  array(1) {
+    ["cookie"]=>
+    int(1)
+  }
+  [3]=>
+  array(0) {
+  }
+  [4]=>
+  array(0) {
+  }
+  [5]=>
+  bool(true)
+  [6]=>
+  bool(true)
+}
+array(7) {
+  [0]=>
+  array(1) {
+    ["c"]=>
+    int(3)
+  }
+  [1]=>
+  string(5) "again"
+  [2]=>
+  array(1) {
+    ["cookie"]=>
+    int(1)
+  }
+  [3]=>
+  array(0) {
+  }
+  [4]=>
+  array(0) {
+  }
+  [5]=>
+  bool(true)
+  [6]=>
+  bool(true)
+}
+warning: Undefined global variable $_GET
+NULL
+string(3) "new"
+array(7) {
+  [0]=>
+  string(3) "new"
+  [1]=>
+  string(5) "again"
+  [2]=>
+  array(1) {
+    ["cookie"]=>
+    int(1)
+  }
+  [3]=>
+  array(0) {
+  }
+  [4]=>
+  array(0) {
+  }
+  [5]=>
+  bool(true)
+  [6]=>
+  bool(true)
+}
+string(6) "by ref"
+int(2)
+array(2) {
+  [0]=>
+  array(1) {
+    [0]=>
+    string(5) "plain"
+  }
+  [1]=>
+  int(1)
+}
+array(1) {
+  ["x"]=>
+  string(5) "other"
+}
+array(2) {
+  [0]=>
+  array(1) {
+    [0]=>
+    string(5) "plain"
+  }
+  [1]=>
+  array(1) {
+    [0]=>
+    string(10) "from inner"
+  }
+}
+array(2) {
+  [0]=>
+  array(1) {
+    [0]=>
+    string(10) "from inner"
+  }
+  [1]=>
+  bool(false)
+}
+string(5) "again"
+array(1) {
+  [0]=>
+  string(15) "while suspended"
+}

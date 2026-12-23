@@ -647,28 +647,44 @@ impl Vm {
         self.stack[top].pc = pc + 1;
 
         // Run destructors of objects the program has just released.
-        if self.dtor_check | self.releases.any {
-            if self.dtor_check && self.filtered_streams > 0 {
+        if (self.dtor_check | self.releases.any) && !self.only_owed() {
+            // A filter that runs as its stream closes may release more, also
+            // another filtered stream: that asks for a check of its own.
+            let check = std::mem::take(&mut self.dtor_check);
+            let mut again = false;
+            if check && self.filtered_streams > 0 {
                 // A filtered stream's last reference went away: its
                 // filters run as it closes.
                 if pc > 0 {
                     self.stack[top].pc = pc;
                 }
-                self.reap_dropped_streams()?;
+                self.releases.checks = self.releases.checks.wrapping_add(1);
+                let r = self.reap_dropped_streams();
+                again = self.dtor_check;
+                self.dtor_check |= check;
+                r?;
                 self.stack[top].pc = pc + 1;
             }
+            self.dtor_check |= check;
             if !self.destructibles.is_empty() {
                 // Destructors belong to the releasing instruction: they
                 // report its line and its try catches their exceptions.
                 if pc > 0 {
                     self.stack[top].pc = pc;
                 }
-                self.collect_due()?;
+                let r = self.collect_due();
+                self.dtor_check |= again;
+                r?;
                 self.stack[top].pc = pc;
                 return Ok(true);
             }
-            self.dtor_check = false;
+            self.dtor_check = again;
             self.releases.any = false;
+            self.releases.owed = false;
+            if again {
+                self.stack[top].pc = pc;
+                return Ok(true);
+            }
         }
 
         // pcntl async signals (php's `EG(vm_interrupt)` check): run queued
@@ -697,7 +713,8 @@ impl Vm {
         // So an arm uses them (`reg!`, `set!`, `jump!`) before it calls into
         // `self`, and after such a call only leaves by `continue 'frame` or
         // the end of the match, which load them again. Only an arm that
-        // made no such call may `continue 'next`. A debug build compares
+        // made no such call may `continue 'next`; a plain `continue` would
+        // mean the same, so every one names its loop. A debug build compares
         // them with the real frame before every instruction.
         let mut fp: *mut Frame;
         let mut regs: *mut Value;
@@ -1573,7 +1590,7 @@ impl Vm {
                         let k = if self.stack[top].regs[key as usize].is_undef() {
                             match self.lval_undef_key_step(top, key)? {
                                 Some(v) => v,
-                                None => continue,
+                                None => continue 'frame,
                             }
                         } else {
                             self.reg_get(top, key)
@@ -2426,7 +2443,7 @@ impl Vm {
                             &proto.names[name as usize],
                             val,
                         ) {
-                            Ok(()) => continue,
+                            Ok(()) => continue 'frame,
                             Err(val) => val,
                         };
                         let o = self.reg_get(top, obj);

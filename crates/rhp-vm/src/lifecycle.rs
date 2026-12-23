@@ -10,7 +10,7 @@ use rhp_bytecode::{FunctionProto, Program, Reg};
 use rhp_values::{ObjectHandle, Thrown, Value, Visibility};
 
 use crate::lvalue::CursorRoot;
-use crate::release::SCAN_FREE;
+use crate::release::SCAN_EVENT;
 use crate::streams::{StreamState, StreamTable};
 use crate::{deref, output, request, CliMode, Frame, IncludeError, UnitFn, Vm};
 
@@ -609,18 +609,10 @@ impl Vm {
     /// Destruct every tracked object nothing else references any more (php
     /// destructs on the refcount reaching zero), in creation order.
     pub(crate) fn collect_released(&mut self) -> Result<(), Thrown> {
-        // A full scan is O(n). A program with many live destructible objects
-        // that keeps asking for scans releasing nothing soon has scans only
-        // once enough release events have accumulated (amortized O(1)).
-        self.dtor_pending_checks += 1;
-        let n = self.destructibles.len();
-        if n > 256 && self.releases.scanned > SCAN_FREE && self.dtor_pending_checks < n / 64 {
-            #[cfg(debug_assertions)]
-            {
-                self.releases.skipped = true;
-            }
+        if self.scan_waits(SCAN_EVENT) {
             return Ok(());
         }
+        let n = self.destructibles.len();
         self.releases.scanned = self.releases.scanned.saturating_add(n);
         self.dtor_pending_checks = 0;
         self.collect_released_now()
@@ -629,13 +621,14 @@ impl Vm {
     /// Destruct every tracked object nothing references any more (a full
     /// scan, repeated until no destructor releases further objects).
     pub(crate) fn collect_released_now(&mut self) -> Result<(), Thrown> {
-        #[cfg(debug_assertions)]
-        {
-            self.releases.skipped = false;
-        }
-        self.drop_freed_generators();
+        self.releases.owed = false;
+        self.releases.checks = self.releases.checks.wrapping_add(1);
         loop {
+            let more = self.drop_freed_generators();
             if !self.destructibles.iter().any(|h| Rc::strong_count(h) == 1) {
+                if more {
+                    continue;
+                }
                 return Ok(());
             }
             let (released, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.destructibles)
@@ -654,6 +647,19 @@ impl Vm {
     /// (zend_objects_destroy_object), and a later exception gets the
     /// pending one as its previous.
     pub(crate) fn destruct_released(&mut self, released: Vec<ObjectHandle>) -> Result<(), Thrown> {
+        #[cfg(debug_assertions)]
+        let several = released.len() > 1 || self.generator_freed();
+        #[cfg(debug_assertions)]
+        let outer = std::mem::replace(&mut self.releases.collecting, several);
+        let r = self.destruct_each(released);
+        #[cfg(debug_assertions)]
+        {
+            self.releases.collecting = outer;
+        }
+        r
+    }
+
+    fn destruct_each(&mut self, released: Vec<ObjectHandle>) -> Result<(), Thrown> {
         let mut pending: Option<Thrown> = None;
         let mut it = released.into_iter();
         while let Some(h) = it.next() {

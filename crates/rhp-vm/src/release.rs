@@ -37,13 +37,23 @@ pub(crate) struct Pending {
     /// List entries looked at by scans, less a share for each object one
     /// released: past [`SCAN_FREE`], scans of a long list are rationed.
     pub(crate) scanned: usize,
-    /// Debug builds: a scan was skipped, so releases may be waiting.
+    /// A rationed scan was put off, and runs once enough has happened
+    /// ([`Vm::scan_waits`]).
+    pub(crate) owed: bool,
+    /// Counts the checks made. One made while a builtin or a generator ran
+    /// (in a callback) came too early for what its caller still holds.
+    pub(crate) checks: u32,
+    /// Debug builds: destructors of objects released together are running.
     #[cfg(debug_assertions)]
-    pub(crate) skipped: bool,
+    pub(crate) collecting: bool,
 }
 
 /// List entries scans may look at before they are rationed.
-pub(crate) const SCAN_FREE: usize = 1 << 20;
+const SCAN_FREE: usize = 1 << 20;
+
+/// What a release or a request for a scan counts for towards a rationed
+/// scan; an instruction run while one is owed counts for 1.
+pub(crate) const SCAN_EVENT: usize = 8;
 
 /// The handles of one shared value the walk has met.
 struct Seen {
@@ -305,6 +315,45 @@ impl Vm {
         for v in std::mem::take(&mut frame.extra_args) {
             self.note_drop(&v);
         }
+        // (A call pays for a part of a rationed scan.)
+        self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(SCAN_EVENT);
+    }
+
+    /// Whether a scan of the list has to wait, after `credit` more has
+    /// happened: a full scan is O(n), so a program with many live
+    /// destructible objects that keeps asking for scans releasing nothing
+    /// soon has them only every n/8 credits (amortized O(1)). A scan that
+    /// waits is owed: it runs at the latest n/8 instructions later.
+    pub(crate) fn scan_waits(&mut self, credit: usize) -> bool {
+        self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(credit);
+        let n = self.destructibles.len();
+        let waits =
+            n > 256 && self.releases.scanned > SCAN_FREE && self.dtor_pending_checks < n / 8;
+        if waits {
+            self.releases.owed = true;
+            self.releases.any = true;
+        }
+        waits
+    }
+
+    /// Whether all that is due is an owed scan that still waits.
+    pub(crate) fn only_owed(&mut self) -> bool {
+        self.releases.owed
+            && !self.dtor_check
+            && !self.releases.scan
+            && self.releases.due.is_empty()
+            && self.scan_waits(1)
+    }
+
+    /// A generator yielded and let go of its previous value: php destructs
+    /// that at the `yield`, so what the destructor throws keeps a loop over
+    /// the generator from taking the new value.
+    #[inline]
+    pub(crate) fn collect_yielded(&mut self) -> Result<(), Thrown> {
+        if self.releases.due.is_empty() || self.filtered_streams > 0 {
+            return Ok(());
+        }
+        self.collect_due()
     }
 
     fn walk_drops(&mut self, f: impl FnOnce(&mut Walk<'_>)) {
@@ -342,11 +391,17 @@ impl Vm {
     /// Run the destructors the last releases made due: of the objects on
     /// [`Pending::due`], or of every released one when a scan was asked for.
     pub(crate) fn collect_due(&mut self) -> Result<(), Thrown> {
-        let check = std::mem::take(&mut self.dtor_check);
+        let check = std::mem::take(&mut self.dtor_check) || self.releases.owed;
         self.releases.any = false;
+        self.releases.checks = self.releases.checks.wrapping_add(1);
+        // One scan finds them all, in creation order.
         if std::mem::take(&mut self.releases.scan) {
             self.releases.due.clear();
             return self.collect_released_now();
+        }
+        if check && !self.scan_waits(SCAN_EVENT) {
+            self.releases.due.clear();
+            return self.collect_released();
         }
         while !self.releases.due.is_empty() {
             let due = std::mem::take(&mut self.releases.due);
@@ -370,9 +425,6 @@ impl Vm {
                 self.walk_drops(|w| w.contents(h));
             }
             self.destruct_released(released)?;
-        }
-        if check {
-            self.collect_released()?;
         }
         Ok(())
     }
@@ -398,13 +450,24 @@ impl Vm {
     /// looking at it each time takes too long.)
     #[cfg(debug_assertions)]
     pub(crate) fn debug_check_released(&self) {
-        if self.releases.skipped
+        // (After {main}, what is left goes with the shutdown sequence; what
+        // one of several destructed objects held waits for the others.)
+        if self.releases.owed
+            || self.finished_main.is_some()
+            || self.in_shutdown_scope
+            || self.releases.collecting
             || self.dtor_check
             || self.releases.any
             || self.destructibles.len() > 512
         {
             return;
         }
+        assert!(
+            self.destructibles.is_empty() || !self.generator_freed(),
+            "missed the release of a generator before {}:{}",
+            String::from_utf8_lossy(self.stack[self.stack.len() - 1].proto.name.as_bytes()),
+            self.stack[self.stack.len() - 1].pc,
+        );
         for h in &self.destructibles {
             let o = h.borrow();
             assert!(

@@ -2728,8 +2728,30 @@ impl Vm {
 
     /// [`Vm::run_builtin`] with the builtin's stub signature, and the
     /// unknown named arguments a call to a variadic builtin collected.
+    /// The arguments go when it returns: a destructor check made meanwhile,
+    /// in a callback, came too early for them.
     #[allow(clippy::too_many_arguments)]
+    #[inline]
     fn run_builtin_sig(
+        &mut self,
+        builtin: &'static builtins::Builtin,
+        sig: Option<&'static rhp_bytecode::signatures::Func>,
+        args: Vec<Value>,
+        extra: &[(PhpStr, Value)],
+        frameless: bool,
+        icall: bool,
+        strict: bool,
+    ) -> Result<Value, Thrown> {
+        let checks = self.releases.checks;
+        let r = self.run_builtin_call(builtin, sig, args, extra, frameless, icall, strict);
+        if self.releases.checks != checks {
+            self.dtor_check = true;
+        }
+        r
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_builtin_call(
         &mut self,
         builtin: &'static builtins::Builtin,
         sig: Option<&'static rhp_bytecode::signatures::Func>,

@@ -256,7 +256,7 @@ jobs:
       # libmbfl tables at one address, which ASan reports as an ODR violation.
       - name: Build with AddressSanitizer
         env:
-          RUSTFLAGS: -Zsanitizer=address
+          RUSTFLAGS: -Zsanitizer=address --cfg rhp_system_alloc
           CFLAGS: -fno-sanitize=address
         run: cargo build --release --target x86_64-unknown-linux-gnu -p rhp-cli -p rhp-difftest
       - name: Stress scripts

@@ -2134,9 +2134,7 @@ impl Vm {
         } else if let Some(caller) = self.stack[top].include_caller() {
             self.var_var_unset(caller, name);
         } else if let Some(c) = self.stack[top].dyn_vars.shift_remove(name) {
-            if matches!(&*c.borrow(), Value::Object(_) | Value::Array(_)) {
-                self.dtor_check = true;
-            }
+            self.note_drop(&Value::Ref(c));
         }
     }
 

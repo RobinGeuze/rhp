@@ -163,7 +163,7 @@ impl Vm {
             None => Value::Null,
         };
         self.var_var_bind(top, name, cell);
-        if matches!(old, Value::Object(_) | Value::Array(_)) {
+        if matches!(old, Value::Object(_) | Value::Array(_) | Value::Closure(_)) {
             self.dtor_check = true;
         }
     }

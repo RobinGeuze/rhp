@@ -345,6 +345,8 @@ impl Vm {
         }
         let p = self.gen(new_root).parent.take();
         drop(p);
+        // (The closed generator, the values it passed on.)
+        self.dtor_check |= self.release_pending();
         Ok(new_root)
     }
 
@@ -450,9 +452,12 @@ impl Vm {
                             g.status = GenStatus::Suspended;
                             match out {
                                 YieldOut::Value(k, val, dst) => {
-                                    g.current_key = k;
-                                    g.current_val = val;
+                                    let k = std::mem::replace(&mut g.current_key, k);
+                                    let val = std::mem::replace(&mut g.current_val, val);
                                     g.send_target = dst;
+                                    self.note_drop(&k);
+                                    drop(k);
+                                    self.note_drop(&val);
                                     break Ok(Step::Yielded);
                                 }
                                 YieldOut::From => {
@@ -496,6 +501,8 @@ impl Vm {
         self.yield_out = saved_yield;
         if self.generators[&id].status == GenStatus::Finished {
             self.gen_release_current(id);
+        } else if matches!(result, Ok(Step::Yielded)) {
+            self.collect_yielded()?;
         }
         result
     }
@@ -510,7 +517,9 @@ impl Vm {
                 std::mem::replace(&mut g.current_key, Value::Null),
                 std::mem::replace(&mut g.current_val, Value::Null),
             );
-            drop(kv);
+            self.note_drop(&kv.0);
+            drop(kv.0);
+            self.note_drop(&kv.1);
         }
     }
 
@@ -651,6 +660,8 @@ impl Vm {
             r => r,
         };
         drop(self.native_calls.pop());
+        // The call lets go of the generator and the arguments.
+        self.dtor_check |= self.release_pending();
         r
     }
 
@@ -707,7 +718,8 @@ impl Vm {
                 if let (Some(dst), GenStatus::Suspended, Some(f)) =
                     (g.send_target, g.status, g.frame.as_mut())
                 {
-                    f.regs[dst as usize] = v;
+                    let old = std::mem::replace(&mut f.regs[dst as usize], v);
+                    self.note_drop(&old);
                 }
                 self.gen_resume(id)?;
                 self.gen_current_of(id, false)
@@ -841,7 +853,7 @@ impl Vm {
             kv
         };
         // The result is NULL unless a value is sent.
-        self.stack[top].regs[dst as usize] = Value::Null;
+        self.reg_set(top, dst, Value::Null);
         self.yield_out = Some(YieldOut::Value(key_val, val, Some(dst)));
         Ok(())
     }
@@ -1041,14 +1053,19 @@ impl Vm {
         if let Some(f) = &frame {
             self.forget_unfinished_news(f);
         }
+        if frame.is_some() {
+            self.dtor_check |= self.release_pending();
+        }
         drop(frame);
     }
 }
 
 impl Vm {
     /// Drop the state of generators whose object was freed (php frees the
-    /// frame with the generator; its variables are released then).
-    pub(crate) fn drop_freed_generators(&mut self) {
+    /// frame with the generator; its variables are released then). True: a
+    /// state held the last reference to another generator (the one it
+    /// yields from), whose turn is next.
+    pub(crate) fn drop_freed_generators(&mut self) -> bool {
         let ids = FREED.with(|f| {
             let mut f = f.borrow_mut();
             if f.is_empty() {
@@ -1070,6 +1087,18 @@ impl Vm {
             }
         }
         self.gen_table_changed();
+        self.generator_freed()
+    }
+
+    /// Whether a freed generator waits for [`Vm::drop_freed_generators`].
+    pub(crate) fn generator_freed(&self) -> bool {
+        FREED.with(|f| {
+            f.borrow().iter().any(|id| {
+                self.generators
+                    .get(id)
+                    .is_some_and(|g| g.status != GenStatus::Running)
+            })
+        })
     }
 
     /// Take generator `id`'s state out of the table, unlinking it from its

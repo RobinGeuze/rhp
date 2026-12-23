@@ -41,6 +41,7 @@ mod output;
 mod props;
 mod reflect;
 mod refsrc;
+mod release;
 mod request;
 mod scope;
 mod stream_filters;
@@ -405,6 +406,8 @@ pub struct Vm {
     // Set when a reference to an object may have been dropped (a frame
     // returned, a variable holding an object was overwritten or unset).
     dtor_check: bool,
+    /// What precise release checks found due (see `release`).
+    releases: release::Pending,
     // Checks requested since the last full scan of `destructibles` (scans of a
     // long list are rationed to keep the cost amortized).
     dtor_pending_checks: usize,
@@ -587,7 +590,7 @@ type FeLive = (Reg, Reg, bool, u32);
 impl Drop for Frame {
     fn drop(&mut self) {
         if self.regs.capacity() > 0 || self.closure.is_some() || self.fe_live.is_some() {
-            self.release(rhp_values::gc::state());
+            self.release(rhp_values::gc::state(), |_| {});
         }
         if self.regs.capacity() > 0 {
             // Temporaries go with the register file; its buffer was not
@@ -602,8 +605,9 @@ impl Drop for Frame {
 impl Frame {
     /// Free the frame's variables, `$this` and Closure as php's
     /// leave helper does (what dropping it starts with; done again, it
-    /// does nothing).
-    fn release(&mut self, gc: &rhp_values::gc::State) {
+    /// does nothing). `note` sees each value before it is dropped.
+    #[inline(always)]
+    fn release(&mut self, gc: &rhp_values::gc::State, mut note: impl FnMut(&Value)) {
         if let Some(live) = self.fe_live.take() {
             for (pos, arr, by_ref, id) in *live {
                 dispatch::release_fe_iter(&mut self.regs, pos, arr, by_ref, id);
@@ -628,22 +632,30 @@ impl Frame {
                 {
                     let v = std::mem::replace(slot, Value::Undef);
                     rhp_values::gc::possible_root_in(gc, &v);
+                    note(&v);
                     drop(v);
                 }
             }
         }
         if let Some(this) = this {
             // A prelude method's variables go before its `$this` too.
-            self.regs.clear();
+            for slot in &mut self.regs {
+                if !dispatch::is_scalar(slot) {
+                    let v = std::mem::replace(slot, Value::Null);
+                    note(&v);
+                }
+            }
             if self.closure.is_none() && !self.internal_caller {
                 rhp_values::gc::possible_root_in(gc, &this);
             }
+            note(&this);
             drop(this);
         }
         // A closure call releases the Closure (not its bound `$this`).
         if let Some(c) = self.closure.take() {
             let c = Value::Closure(c);
             rhp_values::gc::possible_root_in(gc, &c);
+            note(&c);
             drop(c);
         }
     }

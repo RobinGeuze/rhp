@@ -1405,6 +1405,9 @@ impl Vm {
                                 self.stack[top].pc = arm.target as usize;
                             }
                             self.unsilence_frames(top + 1);
+                            // The handler may let go of the exception and
+                            // what its trace holds.
+                            self.dtor_check |= self.release_pending();
                             return Ok(UnwindResult::Caught);
                         }
                     }

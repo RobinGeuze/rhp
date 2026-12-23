@@ -187,6 +187,7 @@ impl Vm {
             incomplete_class: None,
             throwable_class: None,
             dtor_check: false,
+            releases: Default::default(),
             dtor_pending_checks: 0,
             ctor_frames: Vec::new(),
             finished_main: None,
@@ -604,14 +605,11 @@ impl Vm {
     /// Destruct every tracked object nothing else references any more (php
     /// destructs on the refcount reaching zero), in creation order.
     pub(crate) fn collect_released(&mut self) -> Result<(), Thrown> {
-        // A full scan is O(n): with many live destructible objects, scan only
-        // once enough release events have accumulated (amortized O(1)).
-        self.dtor_pending_checks += 1;
-        if self.destructibles.len() > 256
-            && self.dtor_pending_checks < self.destructibles.len() / 64
-        {
+        if self.scan_waits() {
             return Ok(());
         }
+        let n = self.destructibles.len();
+        self.releases.scanned = self.releases.scanned.saturating_add(n);
         self.dtor_pending_checks = 0;
         self.collect_released_now()
     }
@@ -619,48 +617,71 @@ impl Vm {
     /// Destruct every tracked object nothing references any more (a full
     /// scan, repeated until no destructor releases further objects).
     pub(crate) fn collect_released_now(&mut self) -> Result<(), Thrown> {
-        self.drop_freed_generators();
+        self.releases.owed = false;
+        self.releases.checks = self.releases.checks.wrapping_add(1);
         loop {
-            if !self.destructibles.iter().any(|h| Rc::strong_count(h) == 1) {
+            let more = self.drop_freed_generators();
+            if !crate::release::any_released(&self.destructibles) {
+                if more {
+                    continue;
+                }
                 return Ok(());
             }
             let (released, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.destructibles)
                 .into_iter()
                 .partition(|h| Rc::strong_count(h) == 1);
             self.destructibles = kept;
-            // php destroys each released object in turn: one whose
-            // destructor throws leaves the exception pending, the next
-            // destructors still run (zend_objects_destroy_object), and a
-            // later exception gets the pending one as its previous.
-            let mut pending: Option<Thrown> = None;
-            let mut it = released.into_iter();
-            while let Some(h) = it.next() {
-                // The cycle collector destructed it already (it leaves the
-                // list when the collection ends).
-                let id = h.borrow().id;
-                if rhp_values::gc::flags(id) & rhp_values::gc::CALLED != 0 {
-                    continue;
-                }
-                match self.call_destructor(h) {
-                    Ok(()) => {}
-                    Err(e) if !e.is_catchable() => {
-                        let rest: Vec<_> = it.collect();
-                        self.destructibles.splice(0..0, rest);
-                        return Err(e);
-                    }
-                    Err(e) => {
-                        let e = self.materialize(e, None);
-                        if let Some(prev) = pending.take() {
-                            self.chain_previous(&e, prev);
-                        }
-                        pending = Some(e);
-                    }
-                }
+            let paid = released.len() * 4096;
+            self.releases.scanned = self.releases.scanned.saturating_sub(paid);
+            self.destruct_released(released)?;
+        }
+    }
+
+    /// Destruct `released`, taken off the tracking list. php destroys each
+    /// released object in turn: one whose destructor throws leaves the
+    /// exception pending, the next destructors still run
+    /// (zend_objects_destroy_object), and a later exception gets the
+    /// pending one as its previous.
+    pub(crate) fn destruct_released(&mut self, released: Vec<ObjectHandle>) -> Result<(), Thrown> {
+        #[cfg(debug_assertions)]
+        let several = released.len() > 1 || self.generator_freed();
+        #[cfg(debug_assertions)]
+        let outer = std::mem::replace(&mut self.releases.collecting, several);
+        let r = self.destruct_each(released);
+        #[cfg(debug_assertions)]
+        {
+            self.releases.collecting = outer;
+        }
+        r
+    }
+
+    fn destruct_each(&mut self, released: Vec<ObjectHandle>) -> Result<(), Thrown> {
+        let mut pending: Option<Thrown> = None;
+        let mut it = released.into_iter();
+        while let Some(h) = it.next() {
+            // The cycle collector destructed it already (it leaves the
+            // list when the collection ends).
+            let id = h.borrow().id;
+            if rhp_values::gc::flags(id) & rhp_values::gc::CALLED != 0 {
+                continue;
             }
-            if let Some(e) = pending {
-                return Err(e);
+            match self.call_destructor(h) {
+                Ok(()) => {}
+                Err(e) if !e.is_catchable() => {
+                    let rest: Vec<_> = it.collect();
+                    self.destructibles.splice(0..0, rest);
+                    return Err(e);
+                }
+                Err(e) => {
+                    let e = self.materialize(e, None);
+                    if let Some(prev) = pending.take() {
+                        self.chain_previous(&e, prev);
+                    }
+                    pending = Some(e);
+                }
             }
         }
+        pending.map_or(Ok(()), Err)
     }
 
     /// php_request_shutdown: 1. the `register_shutdown_function` callbacks,

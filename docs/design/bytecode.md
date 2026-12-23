@@ -702,7 +702,11 @@ takes the full path. `AssignLval` below an array (`$a[$k] = v`,
 `$a[] = v`, more keys, the same below such a property or a static
 property) finds the element in place (`assign_lval_path`) when every
 container is an array already, the keys are ints or strings and the
-element is no reference; the cursor path takes the rest. A class constant
+element is no reference; the cursor path takes the rest. `$a[$k] op= v` and
+`$a[$k]++` read or count such an element directly too when it is there
+(`fetch_lval_rw`, `inc_dec_lval`; `with_cursor_array` finds the array), and
+`C::$p op= v` and `C::$p++` the cell of a static property without a set
+visibility. A class constant
 fetch of an evaluated, accessible, undeprecated user constant other than
 an enum case is read directly too (`class_const_plain`), and so is a
 static property of an initialized class other than a trait that the

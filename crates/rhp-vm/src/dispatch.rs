@@ -17,7 +17,7 @@ use crate::calls::{dyn_method_name, param_is_ref, undefined_function, Args, Call
 use crate::errors::{FinallyCont, UnwindResult};
 use crate::lvalue::StaticOp;
 use crate::lvalue::{
-    aa_key, foreach_next_ref, foreach_promote, CursorRoot, CursorStep, DimFetch, DimMode, HeldSrc,
+    foreach_next_ref, foreach_promote, CursorRoot, CursorStep, DimFetch, DimMode, HeldSrc,
     MagicSplit, UndefSrc,
 };
 use crate::{classes, deref, Frame, StaticKey, UnitBase, Vm};
@@ -255,6 +255,7 @@ impl Vm {
                 CursorRoot::Cell(cell)
             }
         };
+        self.cursor_static = None;
         self.cursor_global = None;
         self.cursor_steps.clear();
         self.rw_null_keys = 0;
@@ -282,6 +283,7 @@ impl Vm {
         let cell = self.global_cell(&n);
         cell_define(&cell);
         self.cursor_root = CursorRoot::Cell(cell);
+        self.cursor_static = None;
         self.cursor_global = Some(n);
         self.cursor_steps.clear();
         self.rw_null_keys = 0;
@@ -1722,24 +1724,8 @@ impl Vm {
                         let n = conv::to_string_bytes(&self.reg_r(top, name)?);
                         self.unset_global(&n);
                     }
-                    Instr::FetchLvalRw { dst } => {
-                        if self.cursor_one_prop() && self.fetch_lval_rw_prop(top, dst) {
-                            continue 'frame;
-                        }
-                        if self.cursor_static.is_some() {
-                            let steps = std::mem::take(&mut self.cursor_steps);
-                            let r =
-                                self.cursor_static_check(top, &steps, StaticOp::Rw, Value::Null);
-                            self.cursor_steps = steps;
-                            r?;
-                        }
-                        let v = self.cursor_read(top)?;
-                        if self.rw_aborted {
-                            self.rw_abort_compound(top, &proto);
-                            continue 'frame;
-                        }
-                        self.reg_set(top, dst, v); // cursor stays open for the AssignLval
-                    }
+                    // (Each one call: see `lvalue.rs`.)
+                    Instr::FetchLvalRw { dst } => self.fetch_lval_rw(top, &proto, dst)?,
                     Instr::AssignLval { src, dst } => {
                         if self.assign_lval_fast(top, &proto, src, dst) {
                             continue 'frame;
@@ -1957,109 +1943,7 @@ impl Vm {
                         r?;
                     }
                     Instr::IncDecLval { dst, pre, delta } => {
-                        if self.cursor_one_prop() && self.inc_dec_lval_prop(top, dst, pre, delta) {
-                            continue 'frame;
-                        }
-                        self.cursor_settle_offsets(top)?;
-                        let steps = std::mem::take(&mut self.cursor_steps);
-                        if self.cursor_static.is_some() {
-                            if let Err(e) =
-                                self.cursor_static_check(top, &steps, StaticOp::Rw, Value::Null)
-                            {
-                                self.cursor_release();
-                                return Err(e);
-                            }
-                        }
-                        // `$obj[$k]++` on an ArrayAccess object: php fetches the
-                        // element for RW (offsetGet) and increments that; there
-                        // is no offsetSet.
-                        if let MagicSplit::Offset(i, h) = self.cursor_magic_split(top, &steps) {
-                            if i + 1 == steps.len() {
-                                let key = aa_key(&steps[i]).unwrap_or(Value::Null);
-                                let cell = self.aa_fetch_w(&h, &steps[i], key, DimFetch::Rw)?;
-                                if self.typed_refs.has(&cell) {
-                                    let strict = proto.strict_types;
-                                    let r = self.incdec_typed_ref(&cell, delta as i64, strict);
-                                    self.cursor_release();
-                                    let (old, new) = r?;
-                                    self.reg_set(top, dst, if pre { new } else { old });
-                                    continue 'frame;
-                                }
-                                let old = deref(&cell.borrow());
-                                let new = match self.inc_dec_vm(&old, delta as i64) {
-                                    Ok(n) => n,
-                                    Err(e) => {
-                                        self.cursor_release();
-                                        return Err(e);
-                                    }
-                                };
-                                *cell.borrow_mut() = new.clone();
-                                self.cursor_release();
-                                self.reg_set(top, dst, if pre { new } else { old });
-                                continue 'frame;
-                            }
-                        }
-                        let old = self.cursor_read_magic(top, &steps, true)?;
-                        if self.rw_aborted {
-                            self.rw_aborted = false;
-                            self.cursor_release();
-                            self.reg_set(top, dst, Value::Null);
-                            continue 'frame;
-                        }
-                        // zend_incdec_typed_ref: a typed reference in the slot
-                        // (an int that stays one needs no check).
-                        if !matches!(old, Value::Int(_)) || {
-                            let d = delta as i64;
-                            matches!(old, Value::Int(n) if n.checked_add(d).is_none())
-                        } {
-                            if let Some(rc) = self.cursor_leaf_ref(top, &steps) {
-                                let r =
-                                    self.incdec_typed_ref(&rc, delta as i64, proto.strict_types);
-                                self.cursor_release();
-                                let (old, new) = r?;
-                                self.reg_set(top, dst, if pre { new } else { old });
-                                continue 'frame;
-                            }
-                        }
-                        let new = match self.inc_dec_vm(&old, delta as i64) {
-                            Ok(n) => n,
-                            // php writes the property even so: a readonly one
-                            // throws over the operator's TypeError.
-                            Err(e) => {
-                                // zend_{pre,post}_incdec_overloaded_property: the
-                                // unchanged copy goes to write_property (no __set
-                                // runs with the exception pending).
-                                if let MagicSplit::Leaf(h, _) = self.cursor_magic_split(top, &steps)
-                                {
-                                    let cls = h.borrow().class;
-                                    if self.lookup_method(cls, b"__set").is_none() {
-                                        if let Err(w) = self.cursor_write(top, &steps, old) {
-                                            use rhp_builtins::Host;
-                                            return Err(self.chain_thrown(w, e));
-                                        }
-                                    }
-                                    return Err(e);
-                                }
-                                return Err(match self.cursor_readonly_leaf_err(top, &steps) {
-                                    Some(ro) => {
-                                        use rhp_builtins::Host;
-                                        self.chain_thrown(ro, e)
-                                    }
-                                    None => e,
-                                });
-                            }
-                        };
-                        if matches!((&old, &new), (Value::Int(_), Value::Float(_))) {
-                            self.incdec_typed_overflow(top, &steps, delta)?;
-                        }
-                        self.typed_write_result = None;
-                        self.incdec_write = true;
-                        let r = self.cursor_write(top, &steps, new.clone());
-                        self.incdec_write = false;
-                        r?;
-                        let new = self.typed_write_result.take().unwrap_or(new);
-                        self.cursor_release();
-                        self.reg_set(top, dst, if pre { new } else { old });
+                        self.inc_dec_lval(top, &proto, dst, pre, delta)?
                     }
 
                     // -- foreach --
@@ -3604,7 +3488,7 @@ impl Vm {
     /// (see `rw_aborted`): skip the operator and its `AssignLval`; the
     /// expression is null.
     #[cold]
-    fn rw_abort_compound(&mut self, top: usize, proto: &FunctionProto) {
+    pub(crate) fn rw_abort_compound(&mut self, top: usize, proto: &FunctionProto) {
         self.rw_aborted = false;
         self.cursor_steps.clear();
         self.cursor_release();

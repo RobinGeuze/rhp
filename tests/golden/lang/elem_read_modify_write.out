@@ -1,0 +1,64 @@
+[1,3,2,0,3,4,4,4,{"0":3,"k":0,"7":5,"n":{"m":[4]}}]
+[5,-1,10,32,"32x",{"0":5,"k":-1,"7":10,"n":{"m":["32x"]}}]
+[{"0":5,"k":-1,"7":10,"n":{"m":["32x"]}},{"0":6,"k":-1,"7":10,"n":{"m":[1]}},{"0":6,"k":-1,"7":10,"n":{"m":[7]}},{"m":[6]}]
+<Undefined array key "x"> <Undefined array key "y"> <Undefined array key "z"> <Undefined array key "w"> [null,null,1,null,2,{"0":1,"n":{"z":1,"w":2},"x":1,"y":1}]
+[[1,1]]
+[[1,1]]
+<Undefined variable $u> <Undefined array key 0> [[1]]
+<Undefined variable $u2> <Undefined array key "k"> [{"k":1}]
+<Undefined variable $nokey> <Using null as an array offset is deprecated, use an empty string instead> <Undefined array key ""> [{"0":1,"":1}]
+<Undefined variable $nokey> <Using null as an array offset is deprecated, use an empty string instead> <Undefined array key ""> [{"0":1,"":1}]
+<Using null as an array offset is deprecated, use an empty string instead> <Undefined array key ""> [{"0":1,"":1}]
+<Undefined array key 1> [[2,1]]
+TypeError: Cannot access offset of type array on array
+<Increment on non-numeric string is deprecated, use str_increment() instead> <Decrement on type null has no effect, this will change in the next major version of PHP> [{"0":9.223372036854776e+18,"1":-9.223372036854776e+18,"2":2.5,"3":6,"4":"ba","5":null,"x":[1],"b":true}]
+TypeError: Cannot increment array
+<Increment on type bool has no effect, this will change in the next major version of PHP> [true]
+TypeError: Unsupported operand types: string + int
+[[1,4]]
+DivisionByZeroError: Division by zero
+[[12,2],12]
+[13]
+[[5]]
+[[3]]
+[7]
+TypeError: Cannot assign string to reference held by property O::$i of type int
+[7]
+TypeError: Cannot increment a reference held by property O::$i of type int past its maximal value
+[[11,12,17,10]]
+Error: Cannot increment/decrement string offsets
+Error: Cannot use assign-op operators with string offsets
+Error: Cannot use a scalar value as an array
+[1,3,7,{"0":2,"k":3,"n":{"m":7}},{"0":1,"k":2,"n":{"m":3}}]
+[2,-4,[-4,3]]
+Error: Cannot indirectly modify readonly property O::$ro
+Error: Cannot indirectly modify readonly property O::$ro
+Error: Cannot indirectly modify private(set) property O::$ps from global scope
+Error: Cannot indirectly modify private(set) property O::$ps from global scope
+Error: Indirect modification of O::$hooked is not allowed
+Error: Indirect modification of O::$hooked is not allowed
+get(k) <Indirect modification of overloaded element of Box has no effect> get(k) set(k) 
+get(k) <Indirect modification of overloaded element of Box has no effect> get(k) set(k) [1,2]
+<Creation of dynamic property O::$dyn is deprecated> [[3]]
+<Undefined property: O::$a> <Undefined array key 0> [[1]]
+[1,3,5,1,5,1,5,{"0":2,"k":{"j":5}}]
+TypeError: Cannot assign string to property O::$si of type int
+[1]
+TypeError: Cannot assign string to property O::$un of type ?int
+Error: Typed static property O::$uninit must not be accessed before initialization
+Error: Typed static property O::$uninit must not be accessed before initialization
+Error: Cannot indirectly modify private(set) property O::$sps from global scope
+Error: Cannot indirectly modify private(set) property O::$sps from global scope
+Error: Cannot indirectly modify private(set) property O::$spa from global scope
+Error: Cannot indirectly modify private(set) property O::$spa from global scope
+TypeError: Cannot increment property O::$si of type int past its maximal value
+[9223372036854775807]
+4 7
+[7]
+[[6]]
+[["5g"]]
+given up
+key
+["text!","text!"]
+<Undefined array key "no"> ["replaced"]
+<Undefined array key "no"> ["replaced"]

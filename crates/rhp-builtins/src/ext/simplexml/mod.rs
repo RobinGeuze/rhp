@@ -1978,6 +1978,7 @@ fn m_xpath(cx: &mut Cx, sxe: &Rc<SxeObject>, _: &Value, args: &[Value]) -> Resul
             ctx = sys::xmlXPathNewContext(doc);
             sxe.xpath.set(ctx);
         }
+        sys::rhp_xml_xpath_set_doc(ctx, doc);
         sys::rhp_xml_xpath_set_node(ctx, nodeptr);
         let ns = sys::xmlGetNsList(doc, nodeptr);
         let mut nsnbr = 0;

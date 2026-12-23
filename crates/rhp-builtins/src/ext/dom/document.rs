@@ -379,7 +379,9 @@ pub fn get_element_by_id(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Va
 }
 
 fn transfer_document_ref_single(node: *mut XmlNode, new_document: *mut lxn::RefObj) {
-    if let Some(obj) = unsafe { lxn::object_of_node(node) } {
+    // php moves the DOM object only: a SimpleXML object of the node would
+    // go on with the old document, and lose the node with the new one.
+    for obj in unsafe { lxn::holders(node) } {
         unsafe { (*new_document).refcount += 1 };
         lxn::decrement_doc_ref(obj);
         obj.document.set(new_document);
@@ -483,6 +485,16 @@ pub fn adopt_node_impl(
         lxn::invalidate_node_list_cache_from_doc(old_doc);
         if old_doc != new_document {
             lxn::invalidate_node_list_cache(new_doc_obj.document());
+            // libxml2 gives up at a DTD below `nodep` (legacy DOM lets one
+            // be appended to an element), with half of the tree adopted.
+            let mut cur = (*nodep).children;
+            while !cur.is_null() && (*nodep).type_ != sys::XML_ENTITY_REF_NODE {
+                if (*cur).type_ == sys::XML_DTD_NODE {
+                    sys::xmlUnlinkNode(nodep);
+                    return false;
+                }
+                cur = next_in_tree_order(cur, nodep);
+            }
             let ret = sys::xmlDOMWrapAdoptNode(
                 ptr::null_mut(),
                 old_doc,

@@ -81,7 +81,7 @@ pub(crate) enum Owner {
     Object(Value),
     /// A hold on a notation's DTD, its parent, without an object: php has
     /// no hold here, and its notation may point to a freed DTD.
-    Node(NodeObject),
+    Node(Box<NodeObject>),
 }
 
 impl Drop for Owner {
@@ -148,11 +148,8 @@ fn free_node_storage(base: &NodeObject) {
     unsafe {
         let node = (*p).node;
         if node.is_null() {
-            // php leaves such a node pointer alone; it must at least stop
-            // naming this object, which is going away.
-            if ptr::eq((*p)._private, base) {
-                (*p)._private = ptr::null();
-            }
+            lxn::decrement_node_ptr(base);
+            lxn::decrement_doc_ref(base);
             return;
         }
         let t = (*node).type_;

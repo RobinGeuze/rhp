@@ -1015,6 +1015,7 @@ unsafe extern "C" {
     pub fn rhp_xml_ctxt_well_formed(ctxt: Ctxt) -> c_int;
     pub fn rhp_xml_ctxt_take_doc(ctxt: Ctxt) -> *mut XmlDoc;
     pub fn rhp_xml_xpath_node(ctxt: *mut xmlXPathContext) -> *mut XmlNode;
+    pub fn rhp_xml_xpath_set_doc(ctxt: *mut xmlXPathContext, doc: *mut XmlDoc);
     pub fn rhp_xml_xpath_set_node(ctxt: *mut xmlXPathContext, node: *mut XmlNode);
     pub fn rhp_xml_xpath_doc(ctxt: *mut xmlXPathContext) -> *mut XmlDoc;
     pub fn rhp_xml_xpath_namespaces(ctxt: *mut xmlXPathContext, nr: *mut c_int) -> *mut *mut XmlNs;

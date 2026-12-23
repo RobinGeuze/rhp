@@ -460,6 +460,16 @@ pub fn reconcile_modern(mapper: &mut NsMapper, node: *mut XmlNode) {
             }
             return;
         }
+        if (*node).type_ == sys::XML_DOCUMENT_FRAG_NODE {
+            // php returns here, so an adopted fragment's elements keep
+            // namespaces of the document they came from, freed with it.
+            let mut ch = (*node).children;
+            while !ch.is_null() {
+                reconcile_modern(mapper, ch);
+                ch = (*ch).next;
+            }
+            return;
+        }
         if (*node).type_ != sys::XML_ELEMENT_NODE
             || ((*node).children.is_null()
                 && (*node).properties.is_null()

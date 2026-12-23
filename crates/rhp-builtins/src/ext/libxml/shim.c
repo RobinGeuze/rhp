@@ -588,6 +588,8 @@ xmlDocPtr rhp_xml_ctxt_take_doc(xmlParserCtxtPtr ctxt)
 
 xmlNodePtr rhp_xml_xpath_node(xmlXPathContextPtr ctxt) { return ctxt->node; }
 void rhp_xml_xpath_set_node(xmlXPathContextPtr ctxt, xmlNodePtr node) { ctxt->node = node; }
+/* For a cached context whose node may have been adopted elsewhere. */
+void rhp_xml_xpath_set_doc(xmlXPathContextPtr ctxt, xmlDocPtr doc) { ctxt->doc = doc; }
 xmlDocPtr rhp_xml_xpath_doc(xmlXPathContextPtr ctxt) { return ctxt->doc; }
 
 xmlNsPtr *rhp_xml_xpath_namespaces(xmlXPathContextPtr ctxt, int *nr)

@@ -1302,7 +1302,7 @@ pub fn create_notation_object(
     node: *mut XmlNode,
     base: &DomObject,
 ) -> Result<Value, Thrown> {
-    let hold = lxn::NodeObject::default();
+    let hold = Box::new(lxn::NodeObject::default());
     hold.document.set(base.document());
     lxn::increment_doc_ref(&hold, unsafe { (*node).doc });
     lxn::increment_node_ptr(&hold, base.node(), ptr::null());

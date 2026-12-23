@@ -276,6 +276,18 @@ pub fn filter_warning(host: &mut dyn Host, level: i64, msg: &str) {
     raise(host, level, m.as_bytes());
 }
 
+/// [`raise`] for a stream error (`php_stream_warn`).
+pub fn raise_stream_error(host: &mut dyn Host, e: super::stream_errors::StreamError) {
+    let held = host.take_pending_throw();
+    let fname = host.active_function_name();
+    if let Err(t) = super::stream_errors::add(host, &fname, e) {
+        host.set_pending_throw(t);
+    }
+    if let Some(t) = held {
+        host.set_pending_throw(t);
+    }
+}
+
 /// php_error_docref from filter code: shown even while an exception is
 /// pending (php's C carries on with EG(exception) set).
 pub fn raise(host: &mut dyn Host, level: i64, msg: &[u8]) {

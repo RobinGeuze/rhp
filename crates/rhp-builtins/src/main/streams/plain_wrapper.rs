@@ -12,23 +12,18 @@
 //! `read(2)` returned 0, and a non-blocking read with no data available
 //! (`EAGAIN`) yields an empty result rather than EOF.
 
-use std::cell::{Cell, RefCell};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 
 use crate::ext::openssl::xp_ssl::SslSock;
 use crate::main::streams::errno;
+use crate::main::streams::stream_errors::{self, Code, Kind, StreamError, OF_STREAM};
 
 /// php's default stream chunk size.
 const CHUNK: usize = 8192;
 
-thread_local! {
-    static DIAGS: RefCell<Vec<Diag>> = const { RefCell::new(Vec::new()) };
-    /// Whether `DIAGS` may be non-empty: checked after every builtin call.
-    static HAS_DIAGS: Cell<bool> = const { Cell::new(false) };
-}
-
-/// A diagnostic raised inside a stream operation that has no host (the TLS
-/// layer's warnings): the code that ran the operation reports it.
+/// A diagnostic raised inside a stream operation that has no host: the
+/// code that ran the operation reports it. The short form of a
+/// [`StreamError`].
 #[derive(Clone, Debug)]
 pub struct Diag {
     pub level: i64,
@@ -38,53 +33,48 @@ pub struct Diag {
     pub msg: String,
 }
 
-/// Queue a diagnostic (see [`Diag`]).
+/// Queue a diagnostic (see [`Diag`]): a stream error whose code nobody has
+/// looked up yet (`Generic`, not terminating), or with `docref` false a
+/// plain `php_error`. [`stream_errors::push`] takes the code too.
 pub fn push_diag(level: i64, docref: bool, msg: impl Into<String>) {
-    let msg = msg.into();
-    DIAGS.with(|d| d.borrow_mut().push(Diag { level, docref, msg }));
-    HAS_DIAGS.with(|f| f.set(true));
+    let kind = if docref { Kind::Stream } else { Kind::Plain };
+    stream_errors::push_kind(kind, level, msg.into().into_bytes());
 }
 
 /// php_stdiop_read's notice for a failed `read(2)` of `count` bytes.
 pub fn read_failed(count: usize, err: i32) {
-    push_diag(
-        crate::E_NOTICE,
-        true,
-        format!(
-            "Read of {count} bytes failed with errno={err} {}",
-            super::strerror(err)
-        ),
+    let msg = format!(
+        "Read of {count} bytes failed with errno={err} {}",
+        super::strerror(err)
     );
+    stream_errors::push(StreamError::notice(Code::ReadFailed, OF_STREAM, msg));
 }
 
 /// php_stdiop_write's notice for a failed `write(2)` of `count` bytes.
 pub fn write_failed(count: usize, err: i32) {
-    push_diag(
-        crate::E_NOTICE,
-        true,
-        format!(
-            "Write of {count} bytes failed with errno={err} {}",
-            super::strerror(err)
-        ),
+    let msg = format!(
+        "Write of {count} bytes failed with errno={err} {}",
+        super::strerror(err)
     );
-}
-
-/// A new request: drop what an earlier one queued and never reported
-/// (a stream closed while its engine was dropped).
-pub(crate) fn reset_state() {
-    take_diags();
+    stream_errors::push(StreamError::notice(Code::WriteFailed, OF_STREAM, msg));
 }
 
 /// Whether diagnostics are queued (cheaper than [`take_diags`]).
 #[inline]
 pub fn has_diags() -> bool {
-    HAS_DIAGS.with(|f| f.get())
+    stream_errors::pending()
 }
 
-/// The queued diagnostics, oldest first.
+/// The queued diagnostics, oldest first, dropped from the queue.
 pub fn take_diags() -> Vec<Diag> {
-    HAS_DIAGS.with(|f| f.set(false));
-    DIAGS.with(|d| std::mem::take(&mut *d.borrow_mut()))
+    stream_errors::abort()
+        .into_iter()
+        .map(|e| Diag {
+            level: e.severity,
+            docref: e.kind != Kind::Plain,
+            msg: String::from_utf8_lossy(&e.message).into_owned(),
+        })
+        .collect()
 }
 
 pub struct FdStream {

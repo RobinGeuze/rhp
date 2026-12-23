@@ -117,10 +117,9 @@ impl Vm {
         if dir {
             self.last_dir = Some(v.clone());
         }
-        // php leaves a user stream's `ctx` unset (the wrapper object's
-        // `context` property holds the context): stream_context_get_options
-        // on the stream gets a fresh context
-        let _ = ctx;
+        if let Some(c) = ctx {
+            self.attach_context(&v, &c);
+        }
         v
     }
 
@@ -151,7 +150,7 @@ impl Vm {
         ctx: &Value,
     ) -> Option<Value> {
         if w.is_url && !self.user_url_allowed(path)? {
-            builtins::main::streams::note_wrapper_error("no suitable wrapper could be found");
+            builtins::main::streams::note_wrapper_error(builtins::NO_SUITABLE_WRAPPER);
             return None;
         }
         // php_stream_context_from_zval(zcontext, 0): the default context

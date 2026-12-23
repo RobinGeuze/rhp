@@ -15,6 +15,7 @@ pub mod filter;
 pub mod glob_wrapper;
 pub mod ops;
 pub mod plain_wrapper;
+pub mod stream_errors;
 pub mod userspace;
 pub mod xp_socket;
 

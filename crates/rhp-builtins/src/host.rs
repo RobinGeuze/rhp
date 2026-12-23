@@ -29,7 +29,7 @@ pub enum UnserProp {
     Fail,
 }
 
-use crate::main::streams::{ops, plain_wrapper, userspace};
+use crate::main::streams::{ops, plain_wrapper, stream_errors, userspace};
 use crate::main::{ini, rfc1867, sapi};
 use crate::zend::object_handlers;
 use crate::{StatInfo, StreamWrapper, Thrown};
@@ -917,7 +917,16 @@ pub trait Host {
     fn stream_open(&mut self, path: &[u8], mode: &[u8]) -> Option<Value>;
     /// [`Host::stream_open`] with the call's stream context (null: the
     /// default one), which a wrapper's own opener reads.
-    fn stream_open_ctx(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value>;
+    fn stream_open_ctx(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value> {
+        let stream = self.stream_open_wrapper(path, mode, ctx)?;
+        self.stream_attach_context(&stream, ctx);
+        Some(stream)
+    }
+    /// The wrapper's part of [`Host::stream_open_ctx`].
+    fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value>;
+    /// php_stream_open_wrapper_ex's last step: a stream without a context
+    /// gets the one it was opened with, unless that is the default one.
+    fn stream_attach_context(&mut self, _stream: &Value, _ctx: &Value) {}
     /// A `stream` resource over an extension's stream ops.
     fn stream_from_ops(&mut self, s: ops::OpsStream) -> Option<Value>;
     /// `fwrite`/`fputs` → bytes written.
@@ -1017,6 +1026,18 @@ pub trait Host {
     ) -> Option<Value>;
     /// The context a stream was opened with (`PHP_STREAM_CONTEXT`).
     fn stream_context_of(&self, res: &Value) -> Option<Value>;
+    /// Whether `v` is a `stream-context` resource (not a stream with one).
+    fn is_stream_context(&self, _v: &Value) -> bool {
+        true
+    }
+    /// What a report of stream errors reads off the running builtin: the
+    /// context php passes to `php_stream_error_operation_end()` (the
+    /// `$context` argument, else that of the stream argument, else the
+    /// default context if there is one; it is never created for this), and
+    /// the label of the wrapper that opened the stream argument.
+    fn stream_error_context(&mut self) -> (Option<Value>, Option<&'static str>) {
+        (None, None)
+    }
     /// `zend_set_local_var_str`: assign a variable of the running user
     /// code's scope (a compiled variable, or the symbol table where there
     /// is one). False when the scope has no such variable.
@@ -1185,7 +1206,16 @@ pub trait Host {
         if let Some(r) = crate::diag::eh_throw(level, message) {
             return r;
         }
+        // a handler may run stream functions: they don't report what this
+        // builtin collected
+        let nested = stream_errors::pending();
+        if nested {
+            stream_errors::enter_handler(&self.active_function_name());
+        }
         self.raise_diagnostic(level, message);
+        if nested {
+            stream_errors::leave();
+        }
         match self.take_pending_throw() {
             Some(t) => Err(t),
             None => Ok(()),

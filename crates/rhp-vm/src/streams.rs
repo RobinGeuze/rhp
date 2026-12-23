@@ -4,6 +4,7 @@
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
 
+use rhp_builtins::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER, OF_STREAM};
 use rhp_builtins::{self as builtins, Host};
 use rhp_values::{Thrown, Value};
 
@@ -20,7 +21,15 @@ pub(crate) enum MemMode {
 /// The open stream resources by resource id, one [`Stream`] record each:
 /// closing a stream drops everything known about it.
 #[derive(Default)]
-pub(crate) struct StreamTable(FxHashMap<u32, Stream>);
+pub(crate) struct StreamTable(FxHashMap<u32, Stream>, Option<Closed>);
+
+/// What a stream that closed with errors still to report leaves for the
+/// report: its resource id, its context and its wrapper's label.
+struct Closed {
+    id: u32,
+    ctx: Option<Value>,
+    label: Option<&'static str>,
+}
 
 /// An open stream resource: its backing state and what php keeps on the
 /// `php_stream` beside it.
@@ -264,13 +273,27 @@ impl Vm {
         // php_stream_free: the write chain is flushed first, the filters
         // are freed after the stream closed.
         let had_throw = self.pending_throw.is_some();
+        // (read before the close: what a user wrapper's methods raise
+        // there is reported on it)
+        let source = match self.streams.get(&id) {
+            Some(StreamState::User(_)) => self.stream_error_source(id),
+            _ => (None, None),
+        };
         self.close_flush_filters(id);
+        let source = match source {
+            (None, None) if stream_errors::pending() => self.stream_error_source(id),
+            s => s,
+        };
         let rec = self.streams.remove(&id);
         let (state, layer, temp_name) = match rec {
             Some(r) => (Some(r.state), r.filters, r.temp_name),
             None => (None, None, None),
         };
         let r = self.free_stream_state(state);
+        if stream_errors::pending() {
+            let (ctx, label) = source;
+            self.streams.1 = Some(Closed { id, ctx, label });
+        }
         // php_stdiop_close: a temporary file goes with its stream.
         if let Some(n) = temp_name {
             builtins::main::php_open_temporary_file::remove(&n);
@@ -350,31 +373,97 @@ impl Vm {
         if events.is_empty() {
             return;
         }
-        if let Err(e) = builtins::http_fopen_wrapper::deliver(self, res, &events) {
+        stream_errors::enter(self);
+        let r = builtins::http_fopen_wrapper::deliver(self, res, &events);
+        stream_errors::leave();
+        if let Err(e) = r {
             if self.pending_throw.is_none() {
                 self.pending_throw = Some(e);
             }
         }
     }
 
-    /// Raise the diagnostics stream operations queued (the TLS layer's
-    /// warnings) as raised by builtin `func`.
+    /// Builtin `func` is about to return: report the stream errors it
+    /// collected (`php_stream_error_operation_end`). What that throws is
+    /// left pending.
     #[inline]
     pub(crate) fn flush_stream_diags(&mut self, func: &str) {
-        if builtins::main::streams::plain_wrapper::has_diags() {
+        if stream_errors::pending() {
             self.raise_stream_diags(func);
         }
     }
 
     fn raise_stream_diags(&mut self, func: &str) {
-        for d in builtins::main::streams::plain_wrapper::take_diags() {
-            let msg = if d.docref {
-                format!("{func}(): {}", d.msg)
-            } else {
-                d.msg
-            };
-            Host::raise_diagnostic(self, d.level, msg.as_bytes());
+        if let Err(t) = stream_errors::end(self, func) {
+            self.set_pending_throw(t);
         }
+        self.streams.1 = None;
+    }
+
+    /// [`Host::stream_attach_context`].
+    pub(crate) fn attach_context(&mut self, stream: &Value, ctx: &Value) {
+        let id = res_id(ctx);
+        if id == self.default_context || !self.is_stream_context(ctx) {
+            return;
+        }
+        if let Some(s) = res_id(stream).and_then(|s| self.streams.record_mut(s)) {
+            if s.ctx.is_none() {
+                s.ctx = id;
+                s.ctx_hold = Some(ctx.clone());
+            }
+        }
+    }
+
+    /// The context and the wrapper label of open stream `id`.
+    fn stream_error_source(&self, id: u32) -> (Option<Value>, Option<&'static str>) {
+        let named = self.id_value(id);
+        let label = match self.streams.get(&id) {
+            // (its state is lent out while a method runs)
+            Some(StreamState::User(_)) => Some("user-space"),
+            Some(_) => self
+                .stream_meta(&named)
+                .map(|m| m.wrapper_type)
+                .filter(|w| !w.is_empty()),
+            None => None,
+        };
+        (self.stream_context_of(&named), label)
+    }
+
+    /// [`Host::stream_error_context`]: the running builtin's `$context`
+    /// argument, else its stream's context, else the default one.
+    pub(crate) fn error_context(&mut self) -> (Option<Value>, Option<&'static str>) {
+        let default = |vm: &mut Vm| {
+            let id = vm.default_context?;
+            Some(vm.listed_resource(id, "stream-context"))
+        };
+        let running = self
+            .native_calls
+            .last()
+            .filter(|n| n.caller + 1 >= self.stack.len() && n.method_of.is_none());
+        let Some(n) = running else {
+            return (default(self), None);
+        };
+        // SAFETY: see `NativeCall::args`: the entry is the running builtin's.
+        let args = unsafe { &*n.args };
+        let at = rhp_bytecode::signatures::function(n.name.as_bytes())
+            .and_then(|f| f.params.iter().position(|p| p.name == "context"));
+        let given = at.and_then(|i| args.get(i)).map(deref);
+        let first = args.first().and_then(res_id);
+        let (ctx, label) = match (first, &self.streams.1) {
+            (Some(id), Some(c)) if c.id == id => (c.ctx.clone(), c.label),
+            (Some(id), _) => self.stream_error_source(id),
+            _ => (None, None),
+        };
+        let ctx = match given {
+            Some(c) if self.is_stream_context(&c) => Some(c),
+            _ if at.is_some() => None,
+            _ => ctx,
+        };
+        let ctx = match ctx {
+            Some(c) => Some(c),
+            None => default(self),
+        };
+        (ctx, label)
     }
 
     /// `php_stream_fopen_tmpfile`: a "r+b" stream on a new temp file,
@@ -440,11 +529,13 @@ impl Vm {
         if end < max || self.temp_stream_to_file(id) {
             return true;
         }
-        let func = self.native_calls.last().map_or("fwrite", |n| n.name);
-        let msg = format!(
-            "{func}(): Unable to create temporary file, Check permissions in temporary files directory."
-        );
-        self.raise_error(builtins::E_WARNING, &msg);
+        let msg =
+            "Unable to create temporary file, Check permissions in temporary files directory.";
+        self.stream_error(StreamError::warning(
+            Code::PermissionDenied,
+            NO_WRAPPER,
+            msg,
+        ));
         false
     }
 
@@ -539,9 +630,26 @@ impl Vm {
         if diags.is_empty() {
             return;
         }
-        let func = self.native_calls.last().map_or("Unknown", |n| n.name);
         for (level, msg) in diags {
-            self.raise_diagnostic(level, format!("{func}(): {msg}").as_bytes());
+            stream_errors::push(StreamError {
+                severity: level,
+                ..StreamError::warning(Code::Generic, OF_STREAM, msg).non_terminating()
+            });
+        }
+        self.settle_stream_errors();
+    }
+
+    /// Raise a stream error from the running function; what its report
+    /// throws is left pending.
+    pub(crate) fn stream_error(&mut self, e: StreamError) {
+        stream_errors::push(e);
+        self.settle_stream_errors();
+    }
+
+    fn settle_stream_errors(&mut self) {
+        let func = self.docref_function();
+        if let Err(t) = stream_errors::settle(self, &func) {
+            self.set_pending_throw(t);
         }
     }
 

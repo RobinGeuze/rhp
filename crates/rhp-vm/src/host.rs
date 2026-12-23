@@ -160,6 +160,14 @@ impl Host for Vm {
         self.unused_call_depth == self.stack.len()
     }
 
+    fn stream_error_context(&mut self) -> (Option<Value>, Option<&'static str>) {
+        self.error_context()
+    }
+
+    fn is_stream_context(&self, v: &Value) -> bool {
+        res_id(v).is_some_and(|id| self.stream_contexts.contains_key(&id))
+    }
+
     fn docref_diagnostic(&mut self, level: i64, msg: &[u8]) -> Result<(), Thrown> {
         self.ob_diag(level, msg);
         match self.pending_throw.take() {
@@ -826,7 +834,11 @@ impl Host for Vm {
         self.open_tmpfile_stream()
     }
 
-    fn stream_open_ctx(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value> {
+    fn stream_attach_context(&mut self, stream: &Value, ctx: &Value) {
+        self.attach_context(stream, ctx);
+    }
+
+    fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value> {
         if !self.user_wrappers.is_empty() {
             if let Some((w, p)) = builtins::main::streams::userspace::locate(self, path) {
                 return self.open_user_stream(&w, path, &p, mode, 0, ctx);

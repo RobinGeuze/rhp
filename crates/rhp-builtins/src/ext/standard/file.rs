@@ -95,7 +95,7 @@ pub(crate) fn touch_ctx(host: &mut dyn Host, args: &[Value], idx: usize) {
 
 /// An http(s) or ftp(s) URL a built-in wrapper serves (no user wrapper
 /// replaced it).
-fn builtin_http(host: &dyn Host, path: &[u8]) -> bool {
+pub(crate) fn builtin_http(host: &dyn Host, path: &[u8]) -> bool {
     crate::ext::standard::http_fopen_wrapper::is_url_stream(path)
         && !(host.has_user_wrappers()
             && crate::main::streams::userspace::locate(host, path).is_some())
@@ -1647,7 +1647,9 @@ fn fn_file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         return stdin_contents(host, offset, maxlen);
     }
     let scheme = crate::main::streams::split_scheme(&url).0.to_vec();
+    // php://input too: opening it takes resource ids, as in php.
     if crate::main::streams::is_filter_url(&url)
+        || url.eq_ignore_ascii_case(b"php://input")
         || host
             .stream_wrapper(&scheme)
             .is_some_and(|w| w.has_stream_opener())
@@ -2194,9 +2196,11 @@ fn rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     {
         return Ok(Value::Bool(false));
     }
-    let from = crate::zend::virtual_cwd::os_path(&from_b);
-    let to = crate::zend::virtual_cwd::os_path(&to_b);
-    let both = [&from_b[..], b",", &to_b[..]].concat();
+    // php_plain_files_rename takes a leading `file://` off both.
+    let (from_b, to_b) = (strip_file_scheme(&from_b), strip_file_scheme(&to_b));
+    let from = crate::zend::virtual_cwd::os_path(from_b);
+    let to = crate::zend::virtual_cwd::os_path(to_b);
+    let both = [from_b, b",", to_b].concat();
     match std::fs::rename(&from, &to) {
         Ok(()) => Ok(Value::Bool(true)),
         // php_plain_files_rename: across devices a file is copied (keeping
@@ -2320,20 +2324,30 @@ fn fn_popen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// `pclose($handle)`: close the pipe and wait; the exit status.
 fn fn_pclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let h = deref(&args[0]);
+    let (h, kind) = stream_param(host, args, 0, "pclose", "handle")?;
+    if kind == StreamKind::Dir {
+        // opendir() sets PHP_STREAM_FLAG_NO_FCLOSE
+        crate::warn(
+            host,
+            "pclose",
+            "cannot close the provided stream, as it must not be manually closed",
+        )?;
+        return Ok(Value::Int(-1));
+    }
     let id = match &h {
         Value::Resource(r) => r.id,
-        other => {
-            return Err(Thrown::type_error(format!(
-                "pclose(): Argument #1 ($handle) must be of type resource, {} given",
-                crate::zend::zpp::zval_value_name(host, other)
-            )))
-        }
+        _ => 0,
     };
+    if host.stream_must_not_close(&h) {
+        // stream_close warns
+        host.stream_close(&h);
+        return Ok(Value::Int(-1));
+    }
     host.stream_close(&h);
     let child = popen_state(host).and_then(|st| st.0.remove(&id));
     let Some(mut child) = child else {
-        return Ok(Value::Int(-1));
+        // Any other stream: what its close op returns.
+        return Ok(Value::Int(0));
     };
     Ok(Value::Int(match child.wait() {
         Ok(st) => {

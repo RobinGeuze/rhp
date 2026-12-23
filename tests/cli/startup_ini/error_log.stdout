@@ -1,0 +1,16 @@
+ran
+int(255)
+[T UTC] PHP Fatal error:  PHP Startup: OpenSSL libctx "bogus" cannot be found in Unknown on line 0
+[T UTC] PHP Warning:  PHP Startup: session.gc_divisor must be greater than 0 in Unknown on line 0
+[T Asia/Tokyo] PHP Warning:  Undefined variable $undefined in Command line code on line 1
+
+Fatal error: PHP Startup: OpenSSL libctx "bogus" cannot be found in Unknown on line 0
+
+Warning: PHP Startup: session.gc_divisor must be greater than 0 in Unknown on line 0
+
+Warning: Undefined variable $undefined in Command line code on line 1
+ran
+int(255)
+[T UTC] PHP Fatal error:  PHP Startup: OpenSSL libctx "bogus" cannot be found in Unknown on line 0
+[T UTC] PHP Warning:  PHP Startup: session.gc_divisor must be greater than 0 in Unknown on line 0
+[T Asia/Tokyo] PHP Warning:  Undefined variable $undefined in Command line code on line 1

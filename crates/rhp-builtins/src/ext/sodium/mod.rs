@@ -1955,7 +1955,7 @@ fn fn_stream_xchacha20_xor_ic(host: &mut dyn Host, args: &[Value]) -> Result<Val
     let ic = iarg(host, args, 2, f)?;
     let key = sarg(host, args, 3, f)?;
     need(f, 2, &nonce, "SODIUM_CRYPTO_STREAM_XCHACHA20_NONCEBYTES")?;
-    need(f, 3, &key, "SODIUM_CRYPTO_STREAM_XCHACHA20_KEYBYTES")?;
+    need(f, 4, &key, "SODIUM_CRYPTO_STREAM_XCHACHA20_KEYBYTES")?;
     let mut out = vec![0u8; msg.len().max(1)];
     ok(unsafe {
         sys::crypto_stream_xchacha20_xor_ic(

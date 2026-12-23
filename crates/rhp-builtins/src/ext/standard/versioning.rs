@@ -67,15 +67,15 @@ fn compare_special_version_forms(a: &[u8], b: &[u8]) -> i32 {
     (special_version_form(a) - special_version_form(b)).signum()
 }
 
-fn strtol_prefix(s: &[u8]) -> i128 {
-    let mut n: i128 = 0;
-    for &c in s {
-        if !c.is_ascii_digit() {
-            break;
-        }
-        n = (n * 10 + (c - b'0') as i128).min(i64::MAX as i128);
+/// `compare_numeric_version_forms`: digit runs of any length, leading zeros
+/// aside.
+fn compare_numeric_version_forms(a: &[u8], b: &[u8]) -> i32 {
+    fn digits(s: &[u8]) -> &[u8] {
+        let s = &s[s.iter().take_while(|&&c| c == b'0').count()..];
+        &s[..s.iter().take_while(|c| c.is_ascii_digit()).count()]
     }
-    n
+    let (a, b) = (digits(a), digits(b));
+    a.len().cmp(&b.len()).then_with(|| a.cmp(b)) as i32
 }
 
 /// `php_version_compare` (ext/standard/versioning.c), ported step for step.
@@ -124,7 +124,7 @@ fn version_cmp(a: &[u8], b: &[u8]) -> i32 {
         let d1 = at(&v1, p1).is_ascii_digit();
         let d2 = at(&v2, p2).is_ascii_digit();
         compare = if d1 && d2 {
-            (strtol_prefix(s1) - strtol_prefix(s2)).signum() as i32
+            compare_numeric_version_forms(s1, s2)
         } else if !d1 && !d2 {
             compare_special_version_forms(s1, s2)
         } else if d1 {

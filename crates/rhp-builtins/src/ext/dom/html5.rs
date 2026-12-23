@@ -51,6 +51,7 @@ extern "C" {
         input: *const c_char,
         len: usize,
         quirks: c_int,
+        is_template: c_int,
         out: *mut *mut XmlNode,
     ) -> c_int;
     fn rhp_dom_xml_parse_fragment(
@@ -75,7 +76,8 @@ extern "C" {
     fn rhp_html5_encode_output(
         encoding: *const c_char,
         utf8: *const c_char,
-        len: usize,
+        ends: *const usize,
+        nends: usize,
         sink: Sink,
         ctx: *mut c_void,
     );
@@ -137,6 +139,16 @@ unsafe extern "C" fn rhp_dom_template_add(
     let p = unsafe { &mut *(private_data as *mut DomPrivate) };
     nscompat::add_element_ns_hook(p, template);
     nscompat::add_templated_content(p, template, fragment);
+}
+
+/// php_dom_remove_templated_content_in_subtree, for a conversion that failed.
+#[no_mangle]
+unsafe extern "C" fn rhp_dom_template_remove_in_subtree(
+    private_data: *mut c_void,
+    base: *mut XmlNode,
+) {
+    let p = unsafe { &mut *(private_data as *mut DomPrivate) };
+    nscompat::remove_templated_content_in_subtree(p, base);
 }
 
 /// A parse error, reported after the parse.
@@ -271,21 +283,45 @@ impl Drop for Parser {
     }
 }
 
+unsafe extern "C" fn sink_pieces(ctx: *mut c_void, buf: *const c_char, len: usize) {
+    let v = unsafe { &mut *(ctx as *mut Vec<Vec<u8>>) };
+    v.push(unsafe { std::slice::from_raw_parts(buf.cast::<u8>(), len) }.to_vec());
+}
+
+/// dom_common_save's output encoding: the serializer's UTF-8 in the
+/// document's encoding, as the pieces php hands to write_output (one or
+/// more per serializer write; some may be empty).
+pub fn encode_output_pieces(encoding: &[u8], utf8: &super::html5_serializer::Out) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = Vec::with_capacity(utf8.marks.len());
+    let enc = super::util::c(encoding);
+    unsafe {
+        rhp_html5_encode_output(
+            enc.as_ptr().cast(),
+            utf8.buf.as_ptr().cast(),
+            utf8.marks.as_ptr(),
+            utf8.marks.len(),
+            sink_pieces,
+            &mut out as *mut Vec<Vec<u8>> as *mut c_void,
+        )
+    };
+    out
+}
+
 unsafe extern "C" fn sink_vec(ctx: *mut c_void, buf: *const c_char, len: usize) {
     let v = unsafe { &mut *(ctx as *mut Vec<u8>) };
     v.extend_from_slice(unsafe { std::slice::from_raw_parts(buf.cast::<u8>(), len) });
 }
 
-/// dom_common_save's output encoding: the serializer's UTF-8 in the
-/// document's encoding.
-pub fn encode_output(encoding: &[u8], utf8: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(utf8.len());
+/// [`encode_output_pieces`], joined.
+pub fn encode_output(encoding: &[u8], utf8: &super::html5_serializer::Out) -> Vec<u8> {
+    let mut out = Vec::with_capacity(utf8.buf.len());
     let enc = super::util::c(encoding);
     unsafe {
         rhp_html5_encode_output(
             enc.as_ptr().cast(),
-            utf8.as_ptr().cast(),
-            utf8.len(),
+            utf8.buf.as_ptr().cast(),
+            utf8.marks.as_ptr(),
+            utf8.marks.len(),
             sink_vec,
             &mut out as *mut Vec<u8> as *mut c_void,
         )
@@ -300,6 +336,7 @@ pub fn parse_html_fragment(
     context: *mut XmlNode,
     input: &[u8],
     quirks: crate::ext::libxml::node::QuirksMode,
+    is_template: bool,
 ) -> Result<*mut XmlNode, c_int> {
     rhp_csrc::lexbor::setup();
     use crate::ext::libxml::node::QuirksMode;
@@ -316,6 +353,7 @@ pub fn parse_html_fragment(
             input.as_ptr().cast(),
             input.len(),
             q,
+            is_template as c_int,
             &mut out,
         )
     };

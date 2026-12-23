@@ -7,6 +7,8 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use rustc_hash::FxHashMap;
+
 use crate::main::ini_table::INI_TABLE;
 use crate::{Host, Thrown};
 
@@ -26,9 +28,22 @@ const PHP_INI_USER: u8 = 1;
 
 thread_local! {
     /// Runtime `ini_set` overrides (name → current value; `None` = null).
-    pub(crate) static INI: RefCell<HashMap<String, Option<Vec<u8>>>> = RefCell::new(HashMap::new());
+    pub(crate) static INI: RefCell<FxHashMap<String, Option<Vec<u8>>>> = RefCell::default();
     /// Startup (`-d`) values: phpinfo's "Master Value".
     pub(crate) static INI_STARTUP: RefCell<HashMap<String, Vec<u8>>> = RefCell::new(HashMap::new());
+    /// Bumped whenever a directive's value may have changed.
+    static GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// A number that changes whenever a directive's value may have: a caller
+/// may keep values it read while it stays the same.
+pub fn ini_generation() -> u64 {
+    GENERATION.with(|g| g.get())
+}
+
+/// Record that directive values may have changed.
+pub(crate) fn ini_changed() {
+    GENERATION.with(|g| g.set(g.get() + 1));
 }
 
 thread_local! {
@@ -85,8 +100,7 @@ pub(crate) fn cfg_get(name: &[u8]) -> Option<rhp_values::Value> {
 /// entries also set the directives they name. False on a syntax error.
 pub fn config_load_file(host: &dyn Host, src: &[u8]) -> bool {
     use rhp_values::Value;
-    let mode = crate::zend::ini_scanner::MODE_NORMAL;
-    let Some(entries) = crate::ext::standard::basic_functions::parse_ini(host, src, false, mode)
+    let Some((entries, sections)) = crate::ext::standard::basic_functions::parse_config(host, src)
     else {
         return false;
     };
@@ -105,7 +119,46 @@ pub fn config_load_file(host: &dyn Host, src: &[u8]) -> bool {
             }
         }
     }
+    CONFIG.with(|c| {
+        let mut c = c.borrow_mut();
+        for (k, section) in sections.iter() {
+            // (A section of an earlier file is added to.)
+            match (c.get_mut(&k), section) {
+                (Some(Value::Array(old)), Value::Array(new)) => {
+                    for (k, v) in new.iter() {
+                        old.insert(k, v.clone());
+                    }
+                }
+                _ => {
+                    c.insert(k, section.clone());
+                }
+            }
+        }
+    });
     true
+}
+
+/// php_ini_activate_per_host_config and php_ini_activate_per_dir_config:
+/// the settings of php.ini's `[HOST=…]` section for `host`, then those of
+/// the `[PATH=…]` sections for each directory above the script `path`,
+/// from the root down.
+pub fn activate_config_sections(host: Option<&[u8]>, path: &[u8]) {
+    let mut keys = Vec::new();
+    keys.extend(host.map(<[u8]>::to_ascii_lowercase));
+    let slashes = path
+        .iter()
+        .enumerate()
+        .filter(|(i, &b)| *i > 0 && b == b'/');
+    keys.extend(slashes.map(|(i, _)| path[..i].to_vec()));
+    for key in keys {
+        let Some(rhp_values::Value::Array(section)) = cfg_get(&key) else {
+            continue;
+        };
+        for (k, v) in section.iter() {
+            let name = rhp_values::conv::to_string_bytes(&k.to_value());
+            ini_startup(&name, &rhp_values::conv::to_string_bytes(v));
+        }
+    }
 }
 
 /// The php.ini php_init_config opened (`cfg_file_path` too).
@@ -169,6 +222,8 @@ const QUANTITY_DIRECTIVES: &[&str] = &[
     "bcmath.scale",
     "fiber.stack_size",
     "zlib.output_compression_level",
+    "mbstring.regex_stack_limit",
+    "mbstring.regex_retry_limit",
 ];
 
 /// The warnings a directive's OnModify handler raises for `v`, and the
@@ -341,8 +396,8 @@ fn memory_hard_limit_percent_check(v: &[u8]) -> (Vec<String>, bool) {
 }
 
 /// The diagnostics raised while applying the startup (`-d`) ini values,
-/// once: (level, message).
-pub fn take_startup_diagnostics() -> Vec<(i64, String)> {
+/// once: (level, message, whether `error_log` was registered by then).
+pub fn take_startup_diagnostics() -> Vec<(i64, String, bool)> {
     let mut diags = STARTUP_DIAGS.with(|d| std::mem::take(&mut d.borrow_mut().startup));
     // mbstring's MINIT, once its directives are in.
     #[cfg(feature = "mbstring-libmbfl")]
@@ -378,8 +433,20 @@ pub fn take_startup_diagnostics() -> Vec<(i64, String)> {
         }
     }
     diags.sort_by_key(|d| d.0);
-    diags.into_iter().map(|d| (d.2, d.3)).collect()
+    diags
+        .into_iter()
+        .map(|d| (d.2, d.3, !BEFORE_ERROR_LOG.contains(&d.1.as_str())))
+        .collect()
 }
+
+/// main.c's directives with a handler that may complain and that are
+/// registered ahead of `error_log`: their diagnostics go to the SAPI's log.
+const BEFORE_ERROR_LOG: &[&str] = &[
+    "report_memleaks",
+    "max_input_time",
+    "output_buffering",
+    "serialize_precision",
+];
 
 /// php_module_startup's directives that are deprecated or gone.
 const REMOVED_DIRECTIVES: &[(i64, &str, &[&str])] = &[
@@ -435,6 +502,7 @@ pub fn take_shutdown_diagnostics() -> Vec<(i64, String)> {
 
 /// Reset this module's per-request state (a new Vm).
 pub(crate) fn reset_state() {
+    ini_changed();
     INI.with(|m| m.borrow_mut().clear());
     INI_STARTUP.with(|m| m.borrow_mut().clear());
     STARTUP_DIAGS.with(|d| *d.borrow_mut() = StartupDiags::default());
@@ -453,38 +521,43 @@ pub(crate) fn module_loaded(module: &str) -> bool {
     crate::zend::builtin_functions::loaded_ext(module.as_bytes()).is_some()
 }
 
-fn ini_entry(
-    name: &[u8],
-) -> Option<&'static (&'static str, &'static str, Option<&'static str>, u8)> {
-    // INI_TABLE's rows by name (a name can belong to several modules), so
-    // a lookup doesn't scan the whole table.
-    static BY_NAME: std::sync::OnceLock<HashMap<&'static [u8], Vec<usize>>> =
-        std::sync::OnceLock::new();
+/// A row of [`INI_TABLE`]: module, name, built-in default, access.
+type IniRow = (&'static str, &'static str, Option<&'static str>, u8);
+
+/// The rows by name (a name can belong to several modules), each with
+/// whether its module is there under every SAPI.
+type IniByName = FxHashMap<&'static [u8], Vec<(bool, &'static IniRow)>>;
+
+fn ini_entry(name: &[u8]) -> Option<&'static IniRow> {
+    // A lookup scans neither the whole table nor, mostly, the module list.
+    static BY_NAME: std::sync::OnceLock<IniByName> = std::sync::OnceLock::new();
     let by_name = BY_NAME.get_or_init(|| {
-        let mut m: HashMap<&'static [u8], Vec<usize>> = HashMap::new();
-        for (i, e) in INI_TABLE.iter().enumerate() {
-            m.entry(e.1.as_bytes()).or_default().push(i);
+        let mut m = IniByName::default();
+        for e in INI_TABLE {
+            // php registers pcre.jit only when the PCRE2 it links has a JIT.
+            if e.1 == "pcre.jit" && !crate::ext::pcre::jit_supported() {
+                continue;
+            }
+            // intl is not reported yet (part of it is implemented), but its
+            // directives are in force: ini_get/ini_set reach them, while
+            // ini_get_all() does not list them.
+            let always = e.0 == "intl" || crate::registry::module_always_loaded(e.0);
+            m.entry(e.1.as_bytes()).or_default().push((always, e));
         }
         m
     });
     by_name
         .get(name)?
         .iter()
-        .map(|&i| &INI_TABLE[i])
-        // intl is not reported yet (part of it is implemented), but its
-        // directives are in force: ini_get/ini_set reach them, while
-        // ini_get_all() does not list them.
-        .find(|e| module_loaded(e.0) || e.0 == "intl")
-        // php registers pcre.jit only when the PCRE2 it links has a JIT.
-        .filter(|e| e.1 != "pcre.jit" || crate::ext::pcre::jit_supported())
+        .find(|(always, e)| *always || module_loaded(e.0))
+        .map(|(_, e)| *e)
 }
 
 /// Current value of an ini directive: `None` = unknown directive,
 /// `Some(None)` = registered with a null value.
 pub(crate) fn ini_value(name: &[u8]) -> Option<Option<Vec<u8>>> {
     let e = ini_entry(name)?;
-    let key = String::from_utf8_lossy(name).into_owned();
-    if let Some(v) = INI.with(|m| m.borrow().get(&key).cloned()) {
+    if let Some(v) = INI.with(|m| m.borrow().get(e.1).cloned()) {
         return Some(v);
     }
     Some(ini_default(e))
@@ -493,8 +566,7 @@ pub(crate) fn ini_value(name: &[u8]) -> Option<Option<Vec<u8>>> {
 /// A directive's startup value (phpinfo's "Master Value"): `None` = unknown.
 pub(crate) fn ini_default_value(name: &[u8]) -> Option<Option<Vec<u8>>> {
     let e = ini_entry(name)?;
-    let key = String::from_utf8_lossy(name);
-    if let Some(v) = INI_STARTUP.with(|m| m.borrow().get(key.as_ref()).cloned()) {
+    if let Some(v) = INI_STARTUP.with(|m| m.borrow().get(e.1).cloned()) {
         return Some(Some(v));
     }
     Some(ini_default(e))
@@ -508,6 +580,7 @@ fn ini_default(e: &(&'static str, &'static str, Option<&'static str>, u8)) -> Op
 /// Store a runtime override for a directive (`ini_set` / `set_include_path`).
 pub(crate) fn ini_store(name: &[u8], v: Vec<u8>) {
     let key = String::from_utf8_lossy(name).into_owned();
+    ini_changed();
     INI.with(|m| m.borrow_mut().insert(key, Some(v)));
 }
 
@@ -605,6 +678,11 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
     } else if v.is_empty() && STRING_UNEMPTY.contains(&name) {
         // OnUpdateStringUnempty refuses an empty value: the default stays.
         (Vec::new(), None)
+    } else if let Some(msgs) = crate::ext::exif::ini_refused(name, v) {
+        (
+            msgs.iter().map(|m| format!("PHP Startup: {m}")).collect(),
+            None,
+        )
     } else if name == b"date.timezone" && !tz_valid(v) {
         (vec![invalid_timezone(v, "PHP Startup")], None)
     } else if name == b"openssl.libctx" && !matches!(v, b"default" | b"custom") {
@@ -677,6 +755,7 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
                 .extend(l.into_iter().map(|(lv, w)| (pos, key.clone(), lv, w)));
         }
     });
+    ini_changed();
     let Some(v) = stored else {
         INI.with(|m| m.borrow_mut().remove(&key));
         INI_STARTUP.with(|m| m.borrow_mut().remove(&key));
@@ -968,6 +1047,13 @@ pub(crate) fn alter_ini_entry_ex(
     {
         return Ok(None);
     }
+    // ext/exif's OnUpdateEncode / OnUpdateDecode.
+    if let Some(msgs) = crate::ext::exif::ini_refused(name, &newv) {
+        for m in msgs {
+            host.emit_diagnostic(crate::E_WARNING, format!("{func}(): {m}").as_bytes())?;
+        }
+        return Ok(None);
+    }
     let (warnings, stored) = on_modify_check(name, &newv);
     for w in &warnings {
         host.emit_diagnostic(crate::E_WARNING, w.as_bytes())?;
@@ -1216,4 +1302,48 @@ pub(crate) fn quantity_error(v: &[u8]) -> Option<String> {
         return out_of_range();
     }
     None
+}
+
+/// php's own defaults (main.c) for the directives php-cli's HARDCODED_INI
+/// sets: INI_TABLE holds php-cli's values for them.
+const MAIN_C_DEFAULTS: &[(&str, &str)] = &[
+    ("html_errors", "1"),
+    ("implicit_flush", "0"),
+    ("output_buffering", "0"),
+    ("max_execution_time", "30"),
+    ("max_input_time", "-1"),
+];
+
+/// A directive's (name, built-in default, current value).
+pub(crate) type NonDefault = (&'static str, Option<Vec<u8>>, Option<Vec<u8>>);
+
+/// `php --ini=diff`: (name, built-in default, current value) of each
+/// registered directive whose value is not its default, sorted by name
+/// with strcasecmp.
+pub(crate) fn non_default_entries() -> Vec<NonDefault> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for e in INI_TABLE {
+        let Some(entry) = ini_entry(e.1.as_bytes()) else {
+            continue;
+        };
+        if !seen.insert(e.1) {
+            continue;
+        }
+        let value = ini_value(e.1.as_bytes()).flatten();
+        let def = match MAIN_C_DEFAULTS.iter().find(|(k, _)| *k == e.1) {
+            Some((_, v)) => Some(v.as_bytes().to_vec()),
+            None => entry.2.map(|s| s.as_bytes().to_vec()),
+        };
+        if def == value {
+            continue;
+        }
+        out.push((e.1, def, value));
+    }
+    out.sort_by(|a, b| {
+        a.0.to_ascii_lowercase()
+            .cmp(&b.0.to_ascii_lowercase())
+            .then_with(|| a.0.cmp(b.0))
+    });
+    out
 }

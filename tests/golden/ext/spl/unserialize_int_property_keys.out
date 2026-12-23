@@ -1,0 +1,27 @@
+Creation of dynamic property S::$7 is deprecated
+Creation of dynamic property S::$x is deprecated
+object(S)#2 (3) {
+  ["7"]=>
+  string(5) "seven"
+  ["x"]=>
+  int(1)
+  ["storage":"SplObjectStorage":private]=>
+  array(0) {
+  }
+}
+string(5) "seven"
+bool(true)
+Creation of dynamic property SplDoublyLinkedList::$3 is deprecated
+object(SplDoublyLinkedList)#3 (3) {
+  ["3"]=>
+  string(5) "three"
+  ["flags":"SplDoublyLinkedList":private]=>
+  int(0)
+  ["dllist":"SplDoublyLinkedList":private]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+string(5) "three"
+bool(true)

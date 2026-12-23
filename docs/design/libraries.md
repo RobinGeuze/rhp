@@ -41,8 +41,8 @@ Status: policy (Phase L). It replaces the "pure-Rust by default" stance of
 
 | Kind | Linked | Examples |
 |---|---|---|
-| Code rhp compiles: php-src C, frozen vendored libraries | static | php-src's crypt C, timelib, libavifinfo, lexbor, argon2 (in `rhp-csrc`); libmbfl and php_unicode.c (in `rhp-mbfl-sys`, LGPL); later oniguruma |
-| A third-party library whose static archive is the build php links | static | PCRE2, ICU, OpenSSL, libcurl, libsqlite3, libsodium, libxml2 on Linux |
+| Code rhp compiles: php-src C, frozen vendored libraries | static | php-src's crypt C, timelib, libavifinfo, lexbor, argon2 (in `rhp-csrc`); libmbfl and php_unicode.c (in `rhp-mbfl-sys`, LGPL) |
+| A third-party library whose static archive is the build php links | static | PCRE2, ICU, OpenSSL, libcurl, libsqlite3, libsodium, libxml2 on Linux, oniguruma on macOS |
 | The listed exceptions below | dynamic | |
 
 A static archive is "the build php links" when it comes from the same package
@@ -58,7 +58,8 @@ rather than linking dynamically quietly.
   (libicucore, libldap, libgssapi_krb5, libresolv, frameworks). Linux:
   glibc's iconv.
 - Libraries with no static archive of php's version: libzip (Homebrew's
-  libzip and Debian/Ubuntu's libzip-dev ship only the shared library).
+  libzip and Debian/Ubuntu's libzip-dev ship only the shared library),
+  oniguruma on Linux (libonig-dev ships only libonig.so).
 - libgd, whose codec libraries have no complete set of static archives
   (libavif with aom, dav1d, rav1e and SVT-AV1; libheif, libtiff and
   fontconfig on Debian/Ubuntu). php's `--with-external-gd` loads the shared
@@ -69,7 +70,15 @@ rather than linking dynamically quietly.
   opened (or lacks a function rhp calls) is a fatal error of the gd
   function that needed it. build.rs runs php's
   configure probe for the formats (`PHP_GD_CHECK_FORMAT`) against it, so
-  registering ext/gd's functions needs no library.
+  registering ext/gd's functions needs no library. `RHP_GD_FORMATS`
+  replaces the probe where php was configured against another build of
+  libgd than the one it loads: CI's php says it has AVIF, Ubuntu's libgd
+  has it disabled, and the native-deps action passes php's answer on.
+  `RHP_GD_QUANT` covers a source patch the same way: Debian's php (so
+  packages.sury.org's, and CI's) makes `imagetruecolortopalette()` select
+  libgd's older quantiser (`GD_QUANT_JQUANT`) where php's own gd.c takes
+  the default, libimagequant. Without the variable rhp does what php's
+  source does; `native-deps/gd-build-env.sh` asks the php for both values.
 - libedit (ext/readline) on Linux: php's readline extension loads the
   distro's libedit.so; libedit-dev's archive would also need libtinfo's.
   On macOS it is the SDK's /usr/lib/libedit, as listed above.
@@ -106,16 +115,17 @@ Today rhp-builtins links:
 | zlib (via libz-sys; also crc32, adler32) | dynamic, /usr/lib/libz | dynamic, zlib1g |
 | iconv | dynamic, the SDK's /usr/lib/libiconv.2.dylib | glibc's (libc) |
 | bzip2 (bzip2 `=0.6.1`, default features off, features `bzip2-sys` and `static`) | static, bzip2-sys's bundled C libbz2 1.0.8 | static, bzip2-sys's bundled C libbz2 1.0.8 |
-| php-src crypt C (via rhp-csrc) | static, compiled from php-8.5.12 | the same |
-| libavifinfo (via rhp-csrc) | static, compiled from php-8.5.12's ext/standard/libavifinfo | the same |
-| libmagic 5.46 with php's patches and magic database (via rhp-csrc) | static, compiled from php-8.5.12's ext/fileinfo | the same |
-| timelib 2022.17 with php's embedded tz database 2026.5 (via rhp-csrc) | static, compiled from php-8.5.12's ext/date/lib | the same |
-| lexbor 2.7.0 with php's patches (via rhp-csrc) | static, compiled from php-8.5.12's ext/lexbor | the same |
+| php-src crypt C (via rhp-csrc) | static, compiled from php-8.5.14 | the same |
+| libavifinfo (via rhp-csrc) | static, compiled from php-8.5.14's ext/standard/libavifinfo | the same |
+| libmagic 5.46 with php's patches and magic database (via rhp-csrc) | static, compiled from php-8.5.14's ext/fileinfo | the same |
+| timelib 2022.17 with php's embedded tz database 2026.6 (via rhp-csrc) | static, compiled from php-8.5.14's ext/date/lib | the same |
+| lexbor 2.7.0 with php's patches (via rhp-csrc) | static, compiled from php-8.5.14's ext/lexbor | the same |
 | argon2 (via rhp-csrc) | static, compiled from release 20190702 | the same |
 | libcurl | static, Homebrew curl (keg-only), with its Homebrew dependencies (nghttp2, nghttp3, ngtcp2, libssh2, libpsl, zstd, brotli) static; OpenSSL is the row above | static, libcurl4-openssl-dev; its dependencies dynamic (see above), OpenSSL the row above |
-| libmbfl, php_unicode.c (via rhp-mbfl-sys; feature `mbstring-libmbfl`, on by default) | static, compiled from php-8.5.12 | the same |
+| libmbfl, php_unicode.c (via rhp-mbfl-sys; feature `mbstring-libmbfl`, on by default) | static, compiled from php-8.5.14 | the same |
 | libgmp | dynamic, Homebrew gmp | dynamic, libgmp-dev |
 | libzip | dynamic, Homebrew libzip (its own zlib, bzip2, xz and zstd links) | dynamic, libzip-dev |
+| oniguruma (libonig; mbstring's mb_ereg*) | static, Homebrew oniguruma | dynamic, libonig-dev (no static archive) |
 | libsqlite3 (pdo_sqlite, sqlite3) | static, Homebrew sqlite (keg-only; php's pdo_sqlite loads its dylib) | static, libsqlite3-dev |
 | libgd (ext/gd), with its codecs | dynamic (dlopen on first use), Homebrew gd | dynamic (dlopen on first use), libgd-dev |
 | libedit (readline) | dynamic, the SDK's /usr/lib/libedit.3.dylib | dynamic, libedit-dev |
@@ -182,7 +192,9 @@ php reports `OPENSSL_VERSION_TEXT` from the headers it was compiled against.
 A Homebrew bottle built before an openssl@4 update reports the older headers
 (php 8.5.12_1: 4.0.3, while the library and the headers rhp builds against
 are 4.1.0), so tests do not compare the header constants; the "linked" check
-compares the library version.
+compares the library version. `PCRE_VERSION_MINOR` is a header constant too
+(the 8.5.14 bottle has 49 and loads PCRE2 10.50): `ref_build.rs` compares it
+only when php's header and library agree.
 
 **Never a silent fallback.** A missing library or static archive is a build
 error that says what to install. rhp does not use -sys crates that quietly
@@ -244,7 +256,7 @@ sanitizer build uses php-src's bundled PCRE2).
 libcrypto or libcurl (and on Linux no libxml2); `nm` shows the `pcre2_*` and
 `curl_*` symbols. rhp-builtins' `pcre2_is_linked_statically`,
 `libxml2_is_linked_statically`, `icu_is_linked_statically`,
-`openssl_is_linked_statically` and `libcurl_is_linked_statically` tests
+`openssl_is_linked_statically`, `oniguruma_is_linked_statically` and `libcurl_is_linked_statically` tests
 check its own test binary, which is linked straight from the crate. The last
 also requires `curl_version_info()` to report the version of the curl.h rhp
 compiled against. ext/gmp's `links_libgmp_dynamically` checks with
@@ -314,7 +326,10 @@ archives, except LGPL C (see [Licences](#licences)):
   its emalloc setup is `glue/lexbor.c`, its prefix header is generated by
   `tools/gen-prefix-lexbor.sh`, and the build script exports the headers
   and the prefix (`DEP_RHP_CSRC_LEXBOR_INCLUDE`/`_PREFIX`) for ext/dom's
-  glue in rhp-builtins, which also needs libxml2's headers.
+  glue in rhp-builtins, which also needs libxml2's headers. That glue
+  (`ext/dom/html5c`, generated from php's ext/dom sources) links php's own
+  functions under `rhp_` names too (head.c), so the archive exports none
+  of lexbor's or php's symbol names.
 - **Frozen libraries**, whose last release is the one php links: the argon2
   reference C 20190702 in `vendor/argon2`, copied by
   `crates/rhp-csrc/tools/sync-argon2.sh` from the release tarball, checked
@@ -393,7 +408,7 @@ string the C returns becomes a Rust `Vec<u8>` in place
 without copying them: a call holds its data once, as in php.
 
 **timelib's tz database.** rhp always uses php's embedded database
-(`timezone_version_get()` is its version, 2026.5 for php 8.5.12), as php.net
+(`timezone_version_get()` is its version, 2026.6 for php 8.5.14), as php.net
 and Homebrew builds do. CI's php is Debian/Ubuntu's build, patched to read the
 system zoneinfo: it reports `"Olson" Timezone Database Version => 0.system`
 (and `Timezone Database => internal`; setup-php's library report, run

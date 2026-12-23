@@ -459,6 +459,9 @@ fn fn_array_intersect(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 /// `__isset` admits (its "isset" mode), read through `__get`.
 fn column_prop(host: &mut dyn Host, row: &Value, key: &Value) -> Result<Option<Value>, Thrown> {
     let name = conv::to_string_bytes(key);
+    if let Some(v) = host.object_prop_hooked(row, &name) {
+        return Ok(Some(deref(&v?)));
+    }
     if host.object_prop_exists(row, &name) {
         return Ok(host.object_prop(row, &name).map(|v| deref(&v)));
     }
@@ -695,6 +698,12 @@ fn count_impl(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value,
         Value::Array(a) => Ok(Value::Int(a.len() as i64)),
         // A Countable object: count($obj) calls $obj->count().
         obj @ Value::Object(_) => {
+            if let Value::Object(h) = &obj {
+                let class = h.borrow().class;
+                if let Some(f) = host.object_handlers(class).and_then(|t| t.count_elements) {
+                    return Ok(Value::Int(f(host, h)?));
+                }
+            }
             let callable = Value::Array({
                 let mut a = rhp_values::PhpArray::new();
                 a.push(obj.clone());

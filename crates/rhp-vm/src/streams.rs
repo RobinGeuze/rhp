@@ -171,6 +171,17 @@ pub(crate) enum StreamState {
     User(Option<Box<builtins::main::streams::userspace::UserStream>>),
 }
 
+/// php://temp's memory limit: `/maxmemory:N`, else PHP_STREAM_MAX_MEM.
+/// A negative one is refused when the stream is opened.
+pub(crate) fn temp_max_memory(uri: &[u8]) -> i64 {
+    const OPT: &[u8] = b"/maxmemory:";
+    let rest = uri.get(b"php://temp".len()..).unwrap_or_default();
+    match rest.split_at_checked(OPT.len()) {
+        Some((o, n)) if o.eq_ignore_ascii_case(OPT) => builtins::strtol(n),
+        _ => 2 * 1024 * 1024,
+    }
+}
+
 impl Vm {
     /// `fgets` over any readable stream, optionally capped at `max` bytes.
     pub(crate) fn stream_gets_impl(&mut self, res: &Value, max: Option<usize>) -> Option<Vec<u8>> {
@@ -196,6 +207,9 @@ impl Vm {
         max: Option<usize>,
     ) -> Option<Vec<u8>> {
         let id = res_id(res)?;
+        if let Some(r) = self.with_user(res, |s, vm| s.get_line(vm, max.map(|m| m + 1))) {
+            return r;
+        }
         match self.streams.get_mut(&id)? {
             StreamState::Mem {
                 buf,
@@ -259,8 +273,7 @@ impl Vm {
         let r = self.free_stream_state(state);
         // php_stdiop_close: a temporary file goes with its stream.
         if let Some(n) = temp_name {
-            use std::os::unix::ffi::OsStrExt;
-            let _ = std::fs::remove_file(std::ffi::OsStr::from_bytes(&n));
+            builtins::main::php_open_temporary_file::remove(&n);
         }
         self.free_filters(layer);
         if !had_throw && r.is_ok() {
@@ -382,6 +395,7 @@ impl Vm {
         let Some(StreamState::Mem {
             buf,
             pos,
+            skew,
             temp: Some(uri),
             mode,
             ..
@@ -389,14 +403,15 @@ impl Vm {
         else {
             return false;
         };
-        let (data, pos, uri, mode) = (buf.clone(), *pos, uri.clone(), *mode);
+        let pos = *pos as i64 + *skew;
+        let (data, uri, mode) = (buf.clone(), uri.clone(), *mode);
         let Some(mut f) = builtins::main::streams::plain_wrapper::fopen_tmpfile() else {
             return false;
         };
         // the file stream php allocates takes a resource id
         self.next_resource_id += 1;
         f.write(&data);
-        f.seek(pos as i64, 0);
+        f.seek(pos, 0);
         let name = f.uri.clone();
         if let Some(s) = self.streams.record_mut(id) {
             s.state = StreamState::File(Box::new(f));
@@ -404,6 +419,33 @@ impl Vm {
             s.temp_file = Some((uri, mode));
         }
         true
+    }
+
+    /// php_stream_temp_write's check before a write of `count` bytes: a
+    /// php://temp stream in memory that would reach its `maxmemory` moves to
+    /// a temp file (a read-only one too, which can be written from then on).
+    /// False (with the warning): no file could be created.
+    pub(crate) fn spill_temp_stream(&mut self, id: u32, count: usize) -> bool {
+        let Some(StreamState::Mem {
+            pos,
+            skew,
+            temp: Some(uri),
+            ..
+        }) = self.streams.get(&id)
+        else {
+            return true;
+        };
+        let max = temp_max_memory(uri);
+        let end = *pos as i64 + *skew + count as i64;
+        if end < max || self.temp_stream_to_file(id) {
+            return true;
+        }
+        let func = self.native_calls.last().map_or("fwrite", |n| n.name);
+        let msg = format!(
+            "{func}(): Unable to create temporary file, Check permissions in temporary files directory."
+        );
+        self.raise_error(builtins::E_WARNING, &msg);
+        false
     }
 
     /// Allocate a stream resource backed by `state`, returning its resource Value.

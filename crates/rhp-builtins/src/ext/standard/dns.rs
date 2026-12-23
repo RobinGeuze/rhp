@@ -402,15 +402,17 @@ fn fn_checkdnsrr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     check_record(host, args, "checkdnsrr")
 }
 
-/// The MX records of an answer: (host, weight), or None when it is
-/// malformed.
-fn mx_records(m: &[u8]) -> Option<Vec<(Vec<u8>, i64)>> {
+/// The MX records of an answer, `(host, weight)`, into `out`; `None` stops at
+/// a malformed one.
+fn mx_records(m: &[u8], out: &mut Vec<(Vec<u8>, i64)>) -> Option<()> {
     let mut cp = skip_questions(m)?;
-    let mut out = Vec::new();
     let mut count = get16(m, 6)?;
     while count > 0 && cp < m.len() {
         count -= 1;
         cp += dn_expand(m, cp)?.1;
+        if cp + 10 > m.len() {
+            return None;
+        }
         let ty = get16(m, cp)?;
         cp += 2 + 2 + 4;
         let len = get16(m, cp)? as usize;
@@ -419,13 +421,16 @@ fn mx_records(m: &[u8]) -> Option<Vec<(Vec<u8>, i64)>> {
             cp += len;
             continue;
         }
+        let rdend = cp + len;
+        if len < 2 || rdend > m.len() {
+            return None;
+        }
         let weight = get16(m, cp)? as i64;
-        cp += 2;
-        let (name, n) = dn_expand(m, cp)?;
-        cp += n;
+        let (name, _) = dn_expand(&m[..rdend], cp + 2)?;
+        cp = rdend;
         out.push((name, weight));
     }
-    Some(out)
+    Some(())
 }
 
 /// `dns_get_mx($hostname, &$hosts, &$weights = null)` (alias `getmxrr`).
@@ -441,15 +446,19 @@ fn get_mx(host: &mut dyn Host, args: &[Value], func: &str) -> Result<Value, Thro
     if args.len() > 2 {
         set(host, 2, PhpArray::new());
     }
-    let Some(recs) = dns_search(&name, T_MX).and_then(|a| mx_records(&a)) else {
+    let Some(answer) = dns_search(&name, T_MX) else {
         return Ok(Value::Bool(false));
     };
+    // php fills the arrays as it parses: what came before a malformed record
+    // stays.
+    let mut recs = Vec::new();
+    let ok = mx_records(&answer, &mut recs).is_some();
     let (mut hosts, mut weights) = (PhpArray::new(), PhpArray::new());
     for (h, w) in recs {
         hosts.push(Value::str(h));
         weights.push(Value::Int(w));
     }
-    let found = !hosts.is_empty();
+    let found = ok && !hosts.is_empty();
     set(host, 1, hosts);
     if args.len() > 2 {
         set(host, 2, weights);
@@ -565,7 +574,9 @@ fn parse_rr(
     let start = cp;
     match ty {
         T_A => {
-            need(cp, 4)?;
+            if dlen < 4 {
+                return Err(());
+            }
             a.insert(k("type"), Value::str("A"));
             let ip = format!("{}.{}.{}.{}", m[cp], m[cp + 1], m[cp + 2], m[cp + 3]);
             a.insert(k("ip"), Value::str(ip.into_bytes()));
@@ -878,3 +889,6 @@ pub fn register(m: &mut crate::Registry) {
         ],
     );
 }
+
+#[cfg(test)]
+mod tests;

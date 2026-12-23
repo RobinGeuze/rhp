@@ -391,6 +391,12 @@ static M_DOCTYPE: &[Prop] = &[
 ];
 
 const MEN: &str = "Dom\\Entity";
+const MNO: &str = "Dom\\Notation";
+static M_NOTATION: &[Prop] = &[
+    r("publicId", MNO, notation_public_id),
+    r("systemId", MNO, notation_system_id),
+];
+
 static M_ENTITY: &[Prop] = &[
     r("publicId", MEN, entity_public_id),
     r("systemId", MEN, entity_system_id),
@@ -473,7 +479,8 @@ fn build_modern_table(base: &str) -> Option<Vec<&'static Prop>> {
     };
     let document = || merged(&[M_DOCUMENT, M_NODE], &[]);
     Some(match base {
-        "Dom\\Node" | "Dom\\Notation" => merged(&[M_NODE], &[]),
+        "Dom\\Node" => merged(&[M_NODE], &[]),
+        "Dom\\Notation" => merged(&[M_NOTATION, M_NODE], &[]),
         "Dom\\DocumentFragment" => merged(&[M_FRAGMENT, M_NODE], &[M_TEXT_CONTENT_RW]),
         "Dom\\Document" | "Dom\\HTMLDocument" => document(),
         "Dom\\XMLDocument" => {
@@ -790,10 +797,17 @@ pub fn debug_view(cx: &mut Cx, v: &Value) -> Result<PhpArray, Thrown> {
     let Some(base) = dom_base(cx, v, &st) else {
         return Ok(out);
     };
+    let mut thrown = Vec::new();
     for p in table(base).iter().copied() {
         let val = match (p.read)(cx, &st) {
             Ok(Some(val)) => val,
-            Ok(None) | Err(_) => continue,
+            Ok(None) => continue,
+            // The read handler's exception stays pending (EG(exception))
+            // while the dump goes on; later ones chain onto it.
+            Err(e) => {
+                thrown.push(e);
+                continue;
+            }
         };
         // The modern $children, $classList and $implementation live in a
         // property slot that php's read handler fills (later dumps list
@@ -817,6 +831,9 @@ pub fn debug_view(cx: &mut Cx, v: &Value) -> Result<PhpArray, Thrown> {
             rhp_values::ArrayKey::Str(PhpStr::from_bytes(p.name.as_bytes())),
             val,
         );
+    }
+    for e in thrown {
+        cx.host.set_pending_throw(e);
     }
     Ok(out)
 }
@@ -1495,7 +1512,12 @@ fn reflected_attribute_write(
     lxn::invalidate_node_list_cache(d.document());
     let cn = c(name);
     let cv = c(&conv::to_string_bytes(v));
-    Ok(unsafe { sys::xmlSetNsProp(n, std::ptr::null_mut(), cn.as_ptr(), cv.as_ptr()) })
+    Ok(super::util::set_attribute_value(
+        n,
+        std::ptr::null_mut(),
+        cn.as_ptr(),
+        cv.as_ptr(),
+    ))
 }
 
 fn class_name(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
@@ -2095,12 +2117,12 @@ fn fragment_serialize(
     d: &DomObject,
     node: *mut XmlNode,
 ) -> Result<Option<Value>, Thrown> {
-    let private = super::modern::private(d).map(|p| &*p);
+    let private = unsafe { super::modern::private(d) }.map(|p| &*p);
     unsafe {
         if (*(*node).doc).type_ == sys::XML_HTML_DOCUMENT_NODE {
-            let mut out = Vec::new();
+            let mut out = super::html5_serializer::Out::default();
             super::html5_serializer::serialize(&mut out, private, node);
-            return some(Value::str(out));
+            return some(Value::str(out.buf));
         }
     }
     match super::xml_serializer::fragment_to_str(node, private)? {

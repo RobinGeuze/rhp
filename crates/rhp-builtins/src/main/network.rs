@@ -73,6 +73,14 @@ pub(crate) fn ntop(addr: &[u8]) -> Option<Vec<u8>> {
 
 // --- addresses ---------------------------------------------------------------
 
+/// xp_socket.c's `parse_port`: like `atoi`, but a port that does not fit in
+/// 16 bits is refused.
+fn parse_port(s: &[u8]) -> Option<i32> {
+    u16::try_from(crate::main::ini::c_atol(s))
+        .ok()
+        .map(i32::from)
+}
+
 /// php's `parse_ip_address_ex`: `host:port` or `[v6]:port`.
 pub(crate) fn parse_ip_address(s: &[u8]) -> Result<(Vec<u8>, i32), String> {
     if s.contains(&0) {
@@ -82,9 +90,10 @@ pub(crate) fn parse_ip_address(s: &[u8]) -> Result<(Vec<u8>, i32), String> {
     if s.first() == Some(&b'[') && s.len() > 1 {
         let inner = &s[1..s.len() - 1];
         return match inner.iter().position(|&b| b == b']') {
-            Some(p) if s.get(p + 2) == Some(&b':') => {
-                Ok((s[1..p + 1].to_vec(), crate::c_atoi(&s[p + 3..])))
-            }
+            Some(p) if s.get(p + 2) == Some(&b':') => match parse_port(&s[p + 3..]) {
+                Some(port) => Ok((s[1..p + 1].to_vec(), port)),
+                None => Err(format!("Failed to parse port of address \"{shown}\"")),
+            },
             _ => Err(format!("Failed to parse IPv6 address \"{shown}\"")),
         };
     }
@@ -94,7 +103,10 @@ pub(crate) fn parse_ip_address(s: &[u8]) -> Result<(Vec<u8>, i32), String> {
         s[..s.len() - 1].iter().position(|&b| b == b':')
     };
     match colon {
-        Some(c) => Ok((s[..c].to_vec(), crate::c_atoi(&s[c + 1..]))),
+        Some(c) => match parse_port(&s[c + 1..]) {
+            Some(port) => Ok((s[..c].to_vec(), port)),
+            None => Err(format!("Failed to parse port of address \"{shown}\"")),
+        },
         None => Err(format!("Failed to parse address \"{shown}\"")),
     }
 }
@@ -229,14 +241,16 @@ pub(crate) fn sockaddr_text(sa: &libc::sockaddr_storage, sl: libc::socklen_t) ->
                 // c_char is i8 or u8 depending on the target: `as u8` is an
                 // unnecessary cast (a clippy error) where it is already u8.
                 let path: Vec<u8> = un.sun_path.iter().map(|c| c.to_ne_bytes()[0]).collect();
-                // php: `sl - sizeof(sa_family_t)` bytes of an abstract name
-                // (on BSDs that includes one byte past the reported length).
-                let hdr = std::mem::size_of::<libc::sa_family_t>();
-                if path.first() == Some(&0) {
-                    let len = (sl as usize).saturating_sub(hdr).min(path.len());
-                    Some(path[..len].to_vec())
+                // Only the first `sl` bytes are set by the kernel: an unnamed
+                // peer reports no sun_path at all.
+                let max = (sl as usize)
+                    .saturating_sub(std::mem::offset_of!(libc::sockaddr_un, sun_path))
+                    .min(path.len());
+                let path = &path[..max];
+                if matches!(path.first(), None | Some(0)) {
+                    Some(path.to_vec())
                 } else {
-                    let end = path.iter().position(|&b| b == 0).unwrap_or(path.len());
+                    let end = path.iter().position(|&b| b == 0).unwrap_or(max);
                     Some(unix_name(&path[..end]))
                 }
             }
@@ -364,7 +378,9 @@ pub(crate) fn parse_network_address(
     };
     // `estrndup` + C string calls: the host ends at its first NUL.
     let h = &h[..h.iter().position(|&b| b == 0).unwrap_or(h.len())];
-    let port = crate::c_atoi(p) as u16;
+    let Ok(port) = u16::try_from(crate::main::ini::c_atol(p)) else {
+        return Ok(None);
+    };
     let text = String::from_utf8_lossy(h).into_owned();
     let mut storage: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
     if let Some(a) = pton6(h) {

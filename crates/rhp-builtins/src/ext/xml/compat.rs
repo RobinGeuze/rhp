@@ -391,10 +391,10 @@ pub(super) fn xml_parse(ctxt: sys::Ctxt, data: &[u8], is_final: bool) -> c_int {
 /// compat.c error_mapping, indexed by libxml2 error code.
 const ERROR_MAPPING: &[&str] = &[
     "No error",
+    "Internal error",
     "No memory",
     "Invalid document start",
     "Empty document",
-    "Not well-formed (invalid token)",
     "Invalid document end",
     "Invalid hexadecimal character reference",
     "Invalid decimal character reference",

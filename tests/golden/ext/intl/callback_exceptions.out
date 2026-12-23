@@ -1,0 +1,53 @@
+callback 3
+callback 1
+Exception: mine
+12 UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND: U_ILLEGAL_CHAR_FOUND
+callback 4
+callback 4
+callback 3
+callback 1
+bool(false)
+12 UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND: U_ILLEGAL_CHAR_FOUND
+callback 4
+callback 4
+callback 3
+callback 1
+bool(false)
+12 UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND: U_ILLEGAL_CHAR_FOUND
+callback 4
+callback 4
+callback 3
+callback 1
+bool(false)
+12 UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND: U_ILLEGAL_CHAR_FOUND
+callback 4
+callback 4
+callback 3
+callback 1
+IntlException: UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND
+Exception: mine
+12 UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND: U_ILLEGAL_CHAR_FOUND
+callback 4
+callback 4
+callback 3
+callback 1
+IntlException: UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND
+IntlException: UConverter::setSourceEncoding(): Cannot change encoding while conversion is in progress
+12 UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND: U_ILLEGAL_CHAR_FOUND
+callback 4
+callback 4
+callback 3
+callback 1
+IntlException: UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND
+IntlException: UConverter::__construct(): Cannot reinitialize converter while conversion is in progress
+12 UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND: U_ILLEGAL_CHAR_FOUND
+callback 4
+callback 4
+callback 3
+callback 1
+IntlException: UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND
+12 UConverter::convert(): returned error 12: U_ILLEGAL_CHAR_FOUND: U_ILLEGAL_CHAR_FOUND
+[2] Object of class N could not be converted to float
+string(1) "1"
+callback 4
+callback 4

@@ -92,7 +92,7 @@ impl Vm {
             };
             out.insert(ArrayKey::from_php_str(name), v);
         }
-        for (name, cell) in &f.dyn_vars {
+        for (name, cell) in f.dyn_vars.iter() {
             if cell.borrow().is_undef() {
                 continue;
             }
@@ -135,9 +135,7 @@ impl Vm {
         };
         if let Some(rc) = typed {
             let (_, old) = self.assign_to_ref(&rc, value, false)?;
-            if matches!(old, Value::Object(_) | Value::Array(_)) {
-                self.dtor_check = true;
-            }
+            self.note_drop(&old);
             return Ok(());
         }
         let old = match self.var_var_slot(top, name) {
@@ -147,9 +145,7 @@ impl Vm {
             },
             Err(cell) => std::mem::replace(&mut *cell.borrow_mut(), value),
         };
-        if matches!(old, Value::Object(_) | Value::Array(_)) {
-            self.dtor_check = true;
-        }
+        self.note_drop(&old);
         Ok(())
     }
 
@@ -167,7 +163,7 @@ impl Vm {
             None => Value::Null,
         };
         self.var_var_bind(top, name, cell);
-        if matches!(old, Value::Object(_) | Value::Array(_)) {
+        if matches!(old, Value::Object(_) | Value::Array(_) | Value::Closure(_)) {
             self.dtor_check = true;
         }
     }

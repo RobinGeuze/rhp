@@ -87,10 +87,10 @@ struct Startup {
 pub(crate) struct Cache {
     startup: Option<Startup>,
     /// Keyed by resolved path.
-    scripts: indexmap::IndexMap<Vec<u8>, Script>,
+    scripts: indexmap::IndexMap<Vec<u8>, Script, rustc_hash::FxBuildHasher>,
     /// php's indirect keys: a script requested by another name (relative,
     /// or through a symlink) → its resolved path.
-    keys: std::collections::HashMap<Vec<u8>, Vec<u8>>,
+    keys: rustc_hash::FxHashMap<Vec<u8>, Vec<u8>>,
     seq: u64,
     hits: i64,
     misses: i64,
@@ -147,6 +147,21 @@ pub(crate) struct Request {
     enabled: bool,
     /// `ZCG(request_time)`: the request's start, in whole seconds.
     request_time: i64,
+    /// The directives every compile reads, while the ini values stay the
+    /// same.
+    settings: std::cell::Cell<Option<Settings>>,
+}
+
+/// The run-time directives every compile and include reads.
+#[derive(Clone, Copy)]
+struct Settings {
+    /// [`builtins::ini_generation`] when read.
+    generation: u64,
+    enable: bool,
+    validate_timestamps: bool,
+    revalidate_freq: i64,
+    revalidate_path: bool,
+    use_cwd: bool,
 }
 
 /// php's `zend_accel_hash_init` sizes: the first prime ≥ the setting.
@@ -429,6 +444,28 @@ impl Cache {
             self.log.push((LOG_INFO, format!("Added key '{shown}'")));
         }
     }
+
+    /// cache_script_in_shared_memory's "link key" for a script just stored
+    /// at `path`: `key` names it from now on, whatever it named before (a
+    /// script of its own that became a link, another script), and so do the
+    /// names of `key` (zend_accel_hash_update).
+    fn link_key(&mut self, key: Option<&[u8]>, path: &[u8]) {
+        if self.scripts.contains_key(path) {
+            // A name that was another script's is a script now.
+            self.keys.remove(path);
+        }
+        let Some(k) = key.filter(|k| *k != path && self.scripts.contains_key(path)) else {
+            return;
+        };
+        if self.scripts.shift_remove(k).is_some() {
+            for to in self.keys.values_mut().filter(|to| to.as_slice() == k) {
+                *to = path.to_vec();
+            }
+        } else {
+            self.keys.remove(k);
+        }
+        self.add_key(key, path);
+    }
 }
 
 impl Vm {
@@ -462,7 +499,32 @@ impl Vm {
     /// opcache.revalidate_path: php then never looks a script up, or adds
     /// it, under the name it was asked for; only its resolved path counts.
     fn revalidate_path(&self) -> bool {
-        ini_flag(&self.ini(b"opcache.revalidate_path"))
+        self.opcache_settings().revalidate_path
+    }
+
+    /// The run-time directives a compile reads, read again only after an
+    /// ini value changed.
+    fn opcache_settings(&self) -> Settings {
+        let generation = builtins::ini_generation();
+        let memo = self.opcache.as_ref().map(|r| &r.settings);
+        if let Some(s) = memo
+            .and_then(|m| m.get())
+            .filter(|s| s.generation == generation)
+        {
+            return s;
+        }
+        let s = Settings {
+            generation,
+            enable: ini_flag(&self.ini(b"opcache.enable")),
+            validate_timestamps: ini_flag(&self.ini(b"opcache.validate_timestamps")),
+            revalidate_freq: self.ini_long(b"opcache.revalidate_freq"),
+            revalidate_path: ini_flag(&self.ini(b"opcache.revalidate_path")),
+            use_cwd: ini_flag(&self.ini(b"opcache.use_cwd")),
+        };
+        if let Some(m) = memo {
+            m.set(Some(s));
+        }
+        s
     }
 
     fn ini(&self, name: &[u8]) -> Vec<u8> {
@@ -493,6 +555,7 @@ impl Vm {
                 started,
                 enabled,
                 request_time,
+                settings: Default::default(),
             });
             self.flush_accel_log();
         }
@@ -566,7 +629,7 @@ impl Vm {
     /// Whether compiles go through the cache now: started, enabled when
     /// the request began, and not switched off by `ini_set('opcache.enable', 0)`.
     fn opcache_on(&mut self) -> bool {
-        self.opcache_request().enabled && ini_flag(&self.ini(b"opcache.enable"))
+        self.opcache_request().enabled && self.opcache_settings().enable
     }
 
     /// php's `persistent_compile_file`: the cached program for the file at
@@ -600,8 +663,8 @@ impl Vm {
             return compile(self, &src).map(Rc::new);
         }
         let request_time = self.opcache_request().request_time;
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
-        let freq = self.ini_long(b"opcache.revalidate_freq");
+        let settings = self.opcache_settings();
+        let (validate, freq) = (settings.validate_timestamps, settings.revalidate_freq);
         // A cached script, still valid (validate_timestamp_and_record).
         let found = with_cache(|c| {
             let script = c.scripts.get_mut(path).filter(|s| !s.corrupted)?;
@@ -684,7 +747,7 @@ impl Vm {
                     s.revalidate = request_time + freq;
                     s.last_used = request_time;
                 }
-                add_key(c);
+                c.link_key(key.as_deref(), path);
             });
         }
         Ok(program)
@@ -699,7 +762,7 @@ impl Vm {
             return None;
         }
         // opcache.use_cwd=0: a relative name is a key as it is.
-        if given.starts_with(b"/") || !ini_flag(&self.ini(b"opcache.use_cwd")) {
+        if given.starts_with(b"/") || !self.opcache_settings().use_cwd {
             return Some(given.to_vec());
         }
         let mut k = given.to_vec();
@@ -741,7 +804,7 @@ impl Vm {
         if black {
             return None;
         }
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
+        let validate = self.opcache_settings().validate_timestamps;
         let protect = self.ini_long(b"opcache.file_update_protection");
         let max_size = self.ini_long(b"opcache.max_file_size");
         if !(validate || protect != 0 || max_size > 0) {
@@ -878,11 +941,14 @@ impl Vm {
             let s = c.scripts.get(&real)?;
             (!s.corrupted && s.include.is_some()).then_some(real)
         })?;
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
-        if !validate {
+        let Settings {
+            validate_timestamps,
+            revalidate_freq: freq,
+            ..
+        } = self.opcache_settings();
+        if !validate_timestamps {
             return Some(real);
         }
-        let freq = self.ini_long(b"opcache.revalidate_freq");
         let request_time = self.opcache_request().request_time;
         let (timestamp, revalidate) = read_cache(|c| {
             let s = &c.scripts[&real];
@@ -936,8 +1002,11 @@ impl Vm {
         if given.is_empty() || !self.opcache_on() {
             return None;
         }
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
-        let freq = self.ini_long(b"opcache.revalidate_freq");
+        let Settings {
+            validate_timestamps: validate,
+            revalidate_freq: freq,
+            ..
+        } = self.opcache_settings();
         let request_time = self.opcache_request().request_time;
         let key = self.persistent_key(given, b"").unwrap_or_default();
         read_cache(|c| {
@@ -969,8 +1038,11 @@ impl Vm {
         }) else {
             return false;
         };
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
-        let freq = self.ini_long(b"opcache.revalidate_freq");
+        let Settings {
+            validate_timestamps: validate,
+            revalidate_freq: freq,
+            ..
+        } = self.opcache_settings();
         let request_time = self.opcache_request().request_time;
         with_cache(|c| {
             let Some(s) = c.scripts.get_mut(&real).filter(|s| !s.corrupted) else {
@@ -1002,7 +1074,7 @@ impl Vm {
             Some(r) => (r, true),
             None => (path.to_vec(), false),
         };
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
+        let validate = self.opcache_settings().validate_timestamps;
         with_cache(|c| {
             if let Some(s) = c.scripts.get_mut(&real).filter(|s| !s.corrupted) {
                 let stale = || {
@@ -1065,7 +1137,7 @@ impl Vm {
     /// `opcache_get_status()`.
     fn opcache_status(&mut self, scripts: bool) -> Value {
         let enabled = self.opcache_on();
-        let validate = ini_flag(&self.ini(b"opcache.validate_timestamps"));
+        let validate = self.opcache_settings().validate_timestamps;
         let jit = self.jit_status();
         let s = |b: &[u8]| ArrayKey::from_bytes(b);
         read_cache(|c| {

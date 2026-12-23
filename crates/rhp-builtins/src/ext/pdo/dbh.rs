@@ -343,7 +343,13 @@ fn construct_driver(
         if let Some(o) = &options {
             for (k, v) in o.iter() {
                 if let ArrayKey::Int(attr) = k {
-                    attribute_set(cx, &dbh, attr, &deref(v), 3)?;
+                    // A failure does not stop the loop: a later exception
+                    // gets it as its previous.
+                    match attribute_set(cx, &dbh, attr, &deref(v), 4) {
+                        Ok(_) => {}
+                        Err(AttrError::Arg(_)) if cx.exception() => {}
+                        Err(e) => cx.set_exception(e.into())?,
+                    }
                 }
             }
         }
@@ -392,16 +398,38 @@ pub(crate) fn get_bool_param(cx: &mut Cx, v: &Value) -> Result<bool, Thrown> {
     }
 }
 
-/// zend_argument_value_error for the attribute's value argument. From the
-/// constructor's options php passes 3, which names `$password`.
-fn value_arg_error(cx: &Cx, n: usize, msg: &str) -> Thrown {
-    let pname = if n == 3 { "password" } else { "value" };
-    cx.value_error(n, pname, msg)
+/// An exception of [`attribute_set`].
+pub(crate) enum AttrError {
+    /// From zend_argument_error, which does nothing when an exception is
+    /// already pending.
+    Arg(Thrown),
+    Other(Thrown),
 }
 
-fn value_arg_type_error(cx: &Cx, n: usize, msg: &str) -> Thrown {
-    let pname = if n == 3 { "password" } else { "value" };
-    cx.type_error_arg(n, pname, msg)
+impl From<Thrown> for AttrError {
+    fn from(t: Thrown) -> AttrError {
+        AttrError::Other(t)
+    }
+}
+
+impl From<AttrError> for Thrown {
+    fn from(e: AttrError) -> Thrown {
+        match e {
+            AttrError::Arg(t) | AttrError::Other(t) => t,
+        }
+    }
+}
+
+/// zend_argument_value_error for the attribute's value argument. From the
+/// constructor's options it is argument 4, `$options`.
+fn value_arg_error(cx: &Cx, n: usize, msg: &str) -> AttrError {
+    let pname = if n == 4 { "options" } else { "value" };
+    AttrError::Arg(cx.value_error(n, pname, msg))
+}
+
+fn value_arg_type_error(cx: &Cx, n: usize, msg: &str) -> AttrError {
+    let pname = if n == 4 { "options" } else { "value" };
+    AttrError::Arg(cx.type_error_arg(n, pname, msg))
 }
 
 /// pdo_dbh_attribute_set
@@ -411,7 +439,7 @@ pub(crate) fn attribute_set(
     attr: i64,
     v: &Value,
     argn: usize,
-) -> Result<bool, Thrown> {
+) -> Result<bool, AttrError> {
     match attr {
         ATTR_ERRMODE => {
             let l = get_long_param(cx, v)?;
@@ -439,6 +467,13 @@ pub(crate) fn attribute_set(
         }
         ATTR_ORACLE_NULLS => {
             let l = get_long_param(cx, v)?;
+            if !matches!(l, NULL_NATURAL | NULL_EMPTY_STRING | NULL_TO_STRING) {
+                return Err(value_arg_error(
+                    cx,
+                    argn,
+                    "PDO::ATTR_ORACLE_NULLS must be one of the PDO::NULL_* constants",
+                ));
+            }
             dbh.oracle_nulls.set(l);
             return Ok(true);
         }
@@ -484,7 +519,6 @@ pub(crate) fn attribute_set(
                     "HY000",
                     Some("PDO::ATTR_STATEMENT_CLASS cannot be used with persistent PDO instances"),
                 )?;
-                handle_dbh_err(cx, dbh)?;
                 return Ok(false);
             }
             let Value::Array(arr) = v else {
@@ -518,11 +552,11 @@ pub(crate) fn attribute_set(
 
 /// The checks of an ATTR_STATEMENT_CLASS value: the class name and its
 /// constructor arguments.
-fn statement_class(
+fn statement_class<E: From<Thrown>>(
     cx: &mut Cx,
     arr: &PhpArray,
-    err: impl Fn(&Cx, &str, bool) -> Thrown,
-) -> Result<(Vec<u8>, Option<Value>), Thrown> {
+    err: impl Fn(&Cx, &str, bool) -> E,
+) -> Result<(Vec<u8>, Option<Value>), E> {
     let Some(item) = arr.get(&ArrayKey::Int(0)).map(deref) else {
         return Err(err(
             cx,

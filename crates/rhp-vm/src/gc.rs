@@ -20,6 +20,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::time::Instant;
 
+use rhp_bytecode::Instr;
 use rhp_values::gc::{self, Node, Slot, FIRST_ROOT};
 use rhp_values::{ArrayData, ClosureData, ObjectData, PhpArray, Thrown, Value};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -264,11 +265,20 @@ impl Vm {
     }
 
     /// The values the running stack's live loop temporaries hold (php's
-    /// ZEND_LIVE_LOOP variables): what a by-reference foreach's reference
-    /// holds.
+    /// ZEND_LIVE_LOOP variables): what a by-value foreach iterates, and
+    /// what a by-reference foreach's reference holds.
     fn gc_root_tmpvars(&self) -> Vec<Value> {
         let mut out = Vec::new();
-        for f in &self.stack {
+        for f in self.stack.iter() {
+            if !f.proto.is_internal() {
+                for (at, i) in f.proto.code.iter().enumerate().take(f.pc) {
+                    if let Instr::FeReset { arr_reg, end, .. } = i {
+                        if at < f.pc && f.pc <= *end as usize {
+                            out.extend(f.regs.get(*arr_reg as usize).cloned());
+                        }
+                    }
+                }
+            }
             for &(pos, _, by_ref, _) in f.fe_live.iter().flat_map(|l| l.iter()) {
                 if let (true, Some(Value::Ref(r))) = (by_ref, f.regs.get(pos as usize + 1)) {
                     if let Ok(v) = r.try_borrow() {
@@ -366,6 +376,7 @@ impl Vm {
                 }
                 if let Some(l) = o.lazy() {
                     out.push(l.initializer.clone());
+                    out.extend(l.call.clone());
                     if let Some(i) = &l.instance {
                         out.push(Value::Object(i.clone()));
                     }
@@ -643,8 +654,7 @@ impl Vm {
         }
         // Garbage references go with what holds them (php frees them as
         // the arrays and objects holding them are destroyed).
-        for i in 0..g.nodes.len() {
-            let n = &g.nodes[i];
+        for n in &g.nodes {
             if n.black || n.kept || !n.collected {
                 continue;
             }
@@ -725,14 +735,7 @@ impl Vm {
                 if !e.is_catchable() {
                     return Err(e);
                 }
-                let e = match self.gc_dtor.pending.take() {
-                    None => e,
-                    Some(prev) => {
-                        use rhp_builtins::Host;
-                        self.chain_thrown(e, prev)
-                    }
-                };
-                self.gc_dtor.pending = Some(e);
+                self.gc_dtor_threw(e);
             }
             self.collect_released()?;
             if Rc::strong_count(h) - usize::from(listed) == 1 {
@@ -740,6 +743,17 @@ impl Vm {
             }
         }
         Ok(true)
+    }
+
+    /// remember_prev_exception / zend_exception_set_previous: `e` is the
+    /// collection's exception, the one before it its previous.
+    fn gc_dtor_threw(&mut self, e: Thrown) {
+        use rhp_builtins::Host;
+        let e = match self.gc_dtor.pending.take() {
+            None => e,
+            Some(prev) => self.chain_thrown(e, prev),
+        };
+        self.gc_dtor.pending = Some(e);
     }
 
     /// gc_call_destructors_in_fiber: a collection that runs inside a fiber
@@ -759,7 +773,14 @@ impl Vm {
             let old = self.gc_dtor.fiber.take();
             self.gc_dtor.idx += 1;
             drop(old);
-            self.collect_released()?;
+            // Released, the fiber unwinds: what its destructor throws is
+            // the collection's exception too.
+            if let Err(e) = self.collect_released() {
+                if !e.is_catchable() {
+                    return Err(e);
+                }
+                self.gc_dtor_threw(e);
+            }
             self.gc_start_dtor_fiber()?;
         }
         Ok(())

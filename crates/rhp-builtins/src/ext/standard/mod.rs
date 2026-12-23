@@ -181,6 +181,12 @@ fn prelude() -> &'static str {
     })
 }
 
+/// The modules' RSHUTDOWN parts that streams closed after it can see.
+pub(crate) fn rshutdown(host: &mut dyn crate::Host) {
+    http::set_last_http_headers(host, None);
+    syslog::rshutdown();
+}
+
 fn reset_state() {
     var::clear_views();
     array::reset_state();

@@ -196,9 +196,10 @@ static int rhp_html5_sink_write(void *ctx, const char *buf, size_t len)
 	return 0;
 }
 
-/* dom_common_save's encoding half: `utf8` (the serializer's output) in the
- * document's encoding, written to `sink`. */
-void rhp_html5_encode_output(const char *encoding, const char *utf8, size_t len, rhp_html5_sink sink, void *sink_ctx)
+/* dom_common_save's encoding half: `utf8` (the serializer's output, one
+ * write_string call ending at each of `ends`) in the document's encoding,
+ * written to `sink` one write_output at a time. */
+void rhp_html5_encode_output(const char *encoding, const char *utf8, const size_t *ends, size_t nends, rhp_html5_sink sink, void *sink_ctx)
 {
 	void *pair[2] = { (void *) sink, sink_ctx };
 	const lxb_encoding_data_t *decoding_data = lxb_encoding_data(LXB_ENCODING_UTF_8);
@@ -229,10 +230,14 @@ void rhp_html5_encode_output(const char *encoding, const char *utf8, size_t len,
 	output_ctx.output_data = pair;
 	output_ctx.write_output = rhp_html5_sink_write;
 
-	if (encoding_data->encoding == LXB_ENCODING_UTF_8) {
-		dom_saveHTML_write_string_len_utf8_output(&output_ctx, utf8, len);
-	} else {
-		dom_saveHTML_write_string_len(&output_ctx, utf8, len);
+	size_t start = 0;
+	for (size_t i = 0; i < nends; i++) {
+		if (encoding_data->encoding == LXB_ENCODING_UTF_8) {
+			dom_saveHTML_write_string_len_utf8_output(&output_ctx, utf8 + start, ends[i] - start);
+		} else {
+			dom_saveHTML_write_string_len(&output_ctx, utf8 + start, ends[i] - start);
+		}
+		start = ends[i];
 	}
 
 	(void) lxb_encoding_decode_finish(&decode);
@@ -311,7 +316,7 @@ static lxb_dom_node_t *rhp_html_fragment_lexbor_parse(lxb_html_document_t *docum
 
 /* dom_html_fragment_parsing_algorithm: the fragment in *out; 0, -1 when
  * lexbor failed, or a bridge status. */
-int rhp_html5_parse_fragment(void *private_data, xmlNodePtr context_node, const char *input, size_t input_len, int quirks_mode, xmlNodePtr *out)
+int rhp_html5_parse_fragment(void *private_data, xmlNodePtr context_node, const char *input, size_t input_len, int quirks_mode, int is_template, xmlNodePtr *out)
 {
 	lxb_html_document_t *document = lxb_html_document_create();
 	document->dom_document.compat_mode = dom_translate_quirks_mode_back(quirks_mode);
@@ -336,7 +341,7 @@ int rhp_html5_parse_fragment(void *private_data, xmlNodePtr context_node, const 
 	lxb_dom_node_t *node = rhp_html_fragment_lexbor_parse(document, element, input, input_len);
 	*out = NULL;
 	if (node != NULL) {
-		ret = lexbor_libxml2_bridge_convert_fragment(node->last_child, context_node->doc, out, true, true, private_data);
+		ret = lexbor_libxml2_bridge_convert_fragment(node->last_child, context_node->doc, out, true, true, is_template, private_data);
 	} else {
 		ret = -1;
 	}
@@ -462,7 +467,7 @@ int rhp_dom_css(const xmlNode *root, const char *sel, size_t sel_len, int mode, 
 	(void) lxb_css_parser_init(&parser, NULL);
 	memset(&selectors, 0, sizeof(lxb_selectors_t));
 	(void) lxb_selectors_init(&selectors);
-	lxb_selectors_opt_t options = mode == 1 ? LXB_SELECTORS_OPT_DEFAULT : LXB_SELECTORS_OPT_MATCH_FIRST;
+	lxb_selectors_opt_t options = LXB_SELECTORS_OPT_MATCH_FIRST;
 	if (quirks) {
 		options |= LXB_SELECTORS_OPT_QUIRKS_MODE;
 	}

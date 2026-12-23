@@ -1,0 +1,89 @@
+== Plain
+[8192] Creation of dynamic property Plain::$b is deprecated
+array(1) {
+  [0]=>
+  object(Plain)#4 (2) {
+    ["a"]=>
+    int(1)
+    ["b"]=>
+    int(2)
+  }
+}
+[8192] Creation of dynamic property Plain::$b is deprecated
+object(Plain)#3 (2) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(2)
+}
+[8192] Creation of dynamic property Plain::$b is deprecated
+object(Plain)#4 (2) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(2)
+}
+== Dyn
+array(1) {
+  [0]=>
+  object(Dyn)#6 (2) {
+    ["a"]=>
+    int(1)
+    ["b"]=>
+    int(2)
+  }
+}
+object(Dyn)#5 (2) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(2)
+}
+object(Dyn)#3 (2) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(2)
+}
+== Magic
+__set(a)
+__set(b)
+array(1) {
+  [0]=>
+  object(Magic)#4 (0) {
+  }
+}
+__set(a)
+__set(b)
+object(Magic)#6 (0) {
+}
+__set(a)
+__set(b)
+object(Magic)#5 (0) {
+}
+== stdClass
+array(1) {
+  [0]=>
+  object(stdClass)#3 (2) {
+    ["a"]=>
+    int(1)
+    ["b"]=>
+    int(2)
+  }
+}
+object(stdClass)#4 (2) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(2)
+}
+object(stdClass)#6 (2) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(2)
+}
+== Ro
+Error: Cannot create dynamic property Ro::$b
+ErrorException: Creation of dynamic property Plain::$b is deprecated
+TypeError: Cannot assign string to property Typed::$a of type int

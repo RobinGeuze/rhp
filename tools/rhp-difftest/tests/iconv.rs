@@ -59,6 +59,29 @@ foreach ($cases as [$f, $t, $s]) {
     );
 }
 
+/// glibc transliterates by the LC_CTYPE locale the script set; C.UTF-8 (the
+/// one php starts in) turns some emoji into ASCII, the C locale none.
+/// symfony/string switches to the C locale around its conversions.
+#[test]
+fn translit_follows_setlocale() {
+    check(
+        "iconv_setlocale",
+        &(PRELUDE.to_string()
+            + r##"
+$show = function () {
+    foreach (["😺", "💛", "é", "€", "…", "Ω"] as $c) {
+        echo bin2hex((string) iconv('UTF-8', 'ASCII//TRANSLIT', $c)), ' ', bin2hex((string) iconv_substr("a$c", 0, 2, 'UTF-8')), "\n";
+    }
+};
+$show();
+foreach (['C', 'C.UTF-8', 'en_US.UTF-8', 'POSIX', 'nope'] as $l) {
+    var_dump(setlocale(LC_CTYPE, $l));
+    $show();
+}
+"##),
+    );
+}
+
 #[test]
 fn counting_functions_match_php() {
     check(

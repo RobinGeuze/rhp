@@ -39,6 +39,8 @@ Kinds:
 | `main/ini.rs` | `INI`, `INI_STARTUP` (ini overrides, `-d` values) | request | `ini::reset_state` |
 | `main/fopen_wrappers.rs` | `BASEDIR`, `ACTIVE` (open_basedir, its entries expanded after an ini_set) | request | `fopen_wrappers::reset_state` |
 | `main/ini.rs` | `STARTUP_DIAGS` | request | `ini::reset_state` |
+| `main/ini.rs` | `GENERATION` (bumped on every ini change; opcache's directive memo) | thread, only grows | — (bumped by `ini::reset_state`) |
+| `registry.rs` | `TABLES` (the built-in constants by name, one table per SAPI kind; a request's own constants are in its `Vm`) | thread, as php's persistent constants | — |
 | `ext/opcache/mod.rs` | `ACCEL_LOG` (opcache's startup messages) | startup | emptied by `start_request` |
 | `main/streams/mod.rs` | `LAST_OS_ERR`, `WRAPPER_ERR` (the last failure's errno / wrapper message) | call | `streams::reset_state` |
 | `main/streams/plain_wrapper.rs` | `DIAGS`, `HAS_DIAGS` (warnings of host-less stream operations) | call | `plain_wrapper::reset_state` |
@@ -52,7 +54,7 @@ Kinds:
 | `ext/json/mod.rs` | `SERIALIZING` (objects whose `jsonSerialize()` runs: php's JSON guard) | call | emptied as each call returns |
 | `ext/filter/mod.rs` | `INPUT` (the raw GET/POST/COOKIE/SERVER/ENV arrays filter_input reads, set by the engine as it builds the superglobals) | request | `filter::reset_state` |
 | `ext/pcre/php_pcre.rs` | `LAST_ERROR` | request | `php_pcre::reset_state` |
-| `ext/pcre/mod.rs` | `STATE` (contexts, JIT stack, `pcre.*` settings, pattern cache) | request (settings, cache); thread (contexts) | `pcre::reset` via `php_pcre::reset_state` |
+| `ext/pcre/mod.rs` | `STATE` (contexts, JIT stack, `pcre.*` settings, pattern cache) | request (settings); thread (contexts; the cache, up to 4096 patterns, as php keeps it across requests: an entry keeps the JIT state it was compiled with, and its key names the locale `setlocale` gave LC_CTYPE, see `CTYPE_STRING`) | `pcre::reset` via `php_pcre::reset_state` (settings only) |
 | `ext/standard/string.rs` | `STRTOK` | request | `string::reset_state` |
 | `ext/random/mod.rs` | `MT` (mt_rand state) | request | `random::reset_state` |
 | `sapi/cli.rs` | `TITLE` (`cli_set_process_title`) | request | `cli::reset_state` (php-cli's `SapiDef` reset, run whatever the SAPI) |
@@ -61,9 +63,11 @@ Kinds:
 | `ext/standard/basic_functions.rs` | `ORIG_TZ` (the TZ `putenv` replaced in the process environment) | process, as in php | `basic_functions::reset_state` restores it |
 | `ext/standard/basic_functions.rs` | `ORIG_LOCALE_VARS` (the `LC_*`/`LANG`/`LANGUAGE` values `putenv` replaced in the process environment, for gettext) | process, as in php | `basic_functions::reset_state` restores them |
 | `ext/standard/string.rs` | `LOCALE_CHANGED` (the C library's locale, set by `setlocale`) | process, as in php | `string::reset_state` resets the locale |
+| `ext/standard/string.rs` | `CTYPE_STRING` (`BG(ctype_string)`: the locale `setlocale` gave LC_CTYPE, none for "C") | request | `string::reset_state` |
 | `ext/standard/url_scanner_ex.rs` | `STATE`, `SESSION_STATE` (the URL rewriters of `output_add_rewrite_var` and of trans-sid) | request | `url_scanner_ex::reset_state` |
 | `ext/standard/browscap.rs` | `DATA` (the parsed browscap file) | thread (php: process) | — |
 | `main/sapi.rs` | `SAPI_NAME`, `SAPI_DEF` (its `SapiDef` and bit), `SAPI_INI` | request | `sapi::reset_state`, then `set_sapi` in `Vm::new` |
+| `zend/timeout.rs` | `THREAD_TIMER` (the thread's interrupt and timed-out flags, shared with the watchdog), `THREAD_SECONDS` (`EG(timeout_seconds)`) | thread (flags); request (seconds) | `timeout::request_startup` re-arms or clears them; `request_shutdown` disarms (from `finish_request`, a worker's request end) |
 | `ext/bcmath` | `DEFAULT_SCALE` | request | `bcmath::reset_state` |
 | `ext/bz2` | `BZ_ERRORS` | request | `bz2::reset_state` |
 | `ext/curl/mod.rs` | `EASY`, `MULTI`, `SHARE` (handle tables) | request | `curl::reset_state` |
@@ -102,7 +106,8 @@ them. rhp resets them, so each request starts as a fresh php process does.
 | `fmt.rs` | `PRECISION`, `SERIALIZE_PRECISION` | request | `fmt::reset_precision` via rhp-builtins' `ini::reset_state` |
 | `lib.rs` | `DROPPED_STREAMS` (resources whose last reference went) | request | `reset_dropped_streams` |
 | `lib.rs` | `OBJECT_FREE_HOOK` (set by every `Vm::new`) | thread | — |
-| `mem.rs` | `STATE` (memory counters, limit) | request | `mem::end_request` in `Vm::new` and `finish_request` |
+| `mem.rs` | `STATE` (memory counters, limit; the free lists of small blocks) | request (counters, limit); thread (free lists: they hold no values, only unused blocks) | `mem::end_request` in `Vm::new` and `finish_request`, which also trims the lists |
+| `mem.rs` | `CLOSE_BINS` (gives the free lists back when the thread exits) | thread | — |
 | `ops.rs` | `CMP_GUARD` (objects being compared) | call | — |
 
 ## rhp-compiler, rhp-vm
@@ -113,6 +118,7 @@ them. rhp resets them, so each request starts as a fresh php process does.
 | compiler `lib.rs` | `COMPILE_ERROR_DIAGS` (diagnostics raised before that error, taken right after) | call | — |
 | compiler `prelude.rs` | `PRELUDE_CACHE` (the compiled prelude) | thread | — |
 | vm `classes.rs` | `LINKED_PRELUDE`, `PRELUDE_LINKED_ONCE` | thread | — |
+| vm `link_cache.rs` | `CACHE` (linked user classes), `NEXT_STAMP`, `STATS`, `STATE_KEYS` (the state digests' key) | thread, as php's inheritance cache | — |
 | vm `lvalue.rs` | `PATH_DIAGS` (warnings of a cursor walk) | call | `lvalue::reset_path_diags` via `lifecycle::reset_request_state` |
 | vm `opcache/mod.rs` | `CACHE` (the compiled-script cache) | thread, as opcache's shared memory | `opcache_reset()` |
 
@@ -126,6 +132,11 @@ Not per thread, so shared by every engine in the process:
 - pcntl's signal queue and flags (`ext/pcntl`, atomics written from the
   signal handler). Signal handlers belong to the process; pcntl exists
   only under the CLI and CGI (`main::sapi::is_command_line`).
+- The command-line SAPIs' max_execution_time timer (`zend/timeout.rs`:
+  `TIMED_OUT`, `SECONDS`, `HARD`, the hard timeout's locator; a process
+  interval timer), and the watchdog thread with the deadlines of every
+  other SAPI's threads (`WATCHDOG`); a thread's timer flags are never
+  freed, and an exited thread's go to the next thread (`FREE_TIMERS`).
 - `OnceLock`s and `Once`s that compute something once: the module list,
   the builtin registry, signatures, the process's umask (`virtual_cwd`),
   libxml2's process init and default entity loader, curl's and OpenSSL's

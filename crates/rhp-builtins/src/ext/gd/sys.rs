@@ -67,6 +67,7 @@ extern "C" {
     fn rhp_gd_error_method();
     pub fn rhp_gd_features() -> c_int;
     pub fn rhp_gd_from_xpm(filename: *const c_char) -> Im;
+    pub fn rhp_gd_to_palette(im: Im, dither: c_int, colors: c_int) -> c_int;
     #[cfg(test)]
     pub fn rhp_gd_layout(which: c_int) -> usize;
     pub fn rhp_gd_level(which: c_int) -> c_int;
@@ -285,7 +286,6 @@ libgd! {
     pub fn gdImageColorResolve(im: Im, r: c_int, g: c_int, b: c_int) -> c_int;
     pub fn gdImageColorResolveAlpha(im: Im, r: c_int, g: c_int, b: c_int, a: c_int) -> c_int;
     pub fn gdImageColorDeallocate(im: Im, color: c_int);
-    pub fn gdImageTrueColorToPalette(im: Im, dither: c_int, colors_wanted: c_int) -> c_int;
     pub fn gdImagePaletteToTrueColor(src: Im) -> c_int;
     pub fn gdImageColorMatch(im1: Im, im2: Im) -> c_int;
     pub fn gdImageColorTransparent(im: Im, color: c_int);

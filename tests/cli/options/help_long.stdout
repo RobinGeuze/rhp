@@ -8,6 +8,7 @@ Usage: php [options] [-f] <file> [--] [args...]
 
   -a               Run as interactive shell (requires readline extension)
   -c <path>|<file> Look for php.ini file in this directory
+  -C               Do not chdir to the script's directory (no-op in CLI)
   -n               No configuration (ini) files will be used
   -d foo[=bar]     Define INI entry foo with value 'bar'
   -e               Generate extended information for debugger/profiler
@@ -16,6 +17,7 @@ Usage: php [options] [-f] <file> [--] [args...]
   -i               PHP information
   -l               Syntax check only (lint)
   -m               Show compiled in modules
+  -q               Do not output HTTP headers (no-op in CLI)
   -r <code>        Run PHP <code> without using script tags <?..?>
   -B <begin_code>  Run PHP <begin_code> before processing input lines
   -R <code>        Run PHP <code> for every input line

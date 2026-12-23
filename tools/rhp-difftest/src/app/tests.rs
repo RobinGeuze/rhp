@@ -175,6 +175,50 @@ fn tokens_rename_consistently_and_rules_are_named() {
 }
 
 #[test]
+fn a_version_gap_forgives_only_the_version() {
+    let pair = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
+    assert_eq!(version_gap(None), None);
+    assert_eq!(version_gap(pair("8.5.14", "8.5.14").as_ref()), None);
+    assert_eq!(version_gap(pair("8.6.0", "8.5.14").as_ref()), None);
+    let p = pair("8.5.14", "8.5.12");
+    let gap = version_gap(p.as_ref()).unwrap();
+    let only = |a: &str, b: &str| only_version(a.as_bytes(), b.as_bytes(), gap);
+    assert!(only("PHP 8.5.14 (cli)", "PHP 8.5.12 (cli)"));
+    assert!(only("since 8.5.12, on 8.5.14", "since 8.5.12, on 8.5.12"));
+    assert!(only("8.5.14", "8.5.12"));
+    for (a, b) in [
+        ("PHP 8.5.14 x", "PHP 8.5.12 y"),
+        ("8.5.14", "8.5.13"),
+        ("8.5.12", "8.5.14"),
+        ("8.5.14 8.5.14", "8.5.12"),
+        ("8.5.14", "8.5.12 "),
+        ("lib 8.5.140", "lib 8.5.120"),
+        ("lib 1.8.5.14", "lib 1.8.5.12"),
+        ("lib 8.5.14.1", "lib 8.5.12.1"),
+        ("80514", "80512"),
+    ] {
+        assert!(!only(a, b), "{a} / {b}");
+    }
+    let r = |status, v: &str| Response {
+        status,
+        headers: vec![("X".into(), format!("PHP {v}"))],
+        body: format!("on {v}").into_bytes(),
+        stderr: vec![],
+        error: None,
+    };
+    assert!(response_only_version(
+        &r(200, "8.5.14"),
+        &r(200, "8.5.12"),
+        gap
+    ));
+    assert!(!response_only_version(
+        &r(200, "8.5.14"),
+        &r(500, "8.5.12"),
+        gap
+    ));
+}
+
+#[test]
 fn snapshot_restore_round_trips() {
     let dir = std::env::temp_dir().join(format!("rhp-app-snap-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);

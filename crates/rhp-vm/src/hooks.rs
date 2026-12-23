@@ -230,6 +230,9 @@ impl Vm {
         let got = self.prop_fetch_raw(top, h, name)?;
         match &got {
             Value::Ref(_) | Value::Object(_) => Ok(got),
+            // An internal class's virtual property (DOM): get_property_ptr_ptr
+            // gives NULL, so the write lands in a temporary copy, silently.
+            _ if self.internal_virtual_prop(top, h, name) => Ok(got),
             _ => {
                 let cls = h.borrow().class;
                 Err(err(format!(
@@ -238,6 +241,18 @@ impl Vm {
                     String::from_utf8_lossy(name.as_bytes())
                 )))
             }
+        }
+    }
+
+    /// Whether `$h->name` is a hooked property an internal class declares.
+    fn internal_virtual_prop(&self, top: usize, h: &ObjectHandle, name: &PhpStr) -> bool {
+        let cls = h.borrow().class;
+        let scope = self.stack[top].defining_class;
+        match classes::resolve_prop(&self.classes, cls, scope, name) {
+            PropRes::Slot(k) => self
+                .hooked_entry(cls, &k)
+                .is_some_and(|pe| self.is_internal_class(pe.declaring_class)),
+            _ => false,
         }
     }
 
@@ -420,6 +435,17 @@ impl Vm {
         Ok(())
     }
 
+    /// Whether a class of the script's own among `cls` and its parents
+    /// declares a hooked property (a prelude class's hooks stand for an
+    /// internal class's property handlers).
+    pub(crate) fn user_hooks(&self, cls: ClassId) -> bool {
+        let e = &self.classes[cls as usize];
+        e.hooked
+            && e.props
+                .values()
+                .any(|pe| pe.hooks.is_some() && !self.is_internal_class(pe.declaring_class))
+    }
+
     /// The table a hooked class shows for `purpose` (see
     /// `Host::hooked_properties_for`).
     pub(crate) fn hooked_view(
@@ -460,9 +486,14 @@ impl Vm {
             .filter_map(|i| props.get_index(i))
             .map(|(k, pe)| (k.clone(), pe.clone()))
             .collect();
+        let user_hooks = self.user_hooks(cls);
         let mut out = PhpArray::new();
         for (key, pe) in entries {
             if self.internal_slot(cls, &key) {
+                continue;
+            }
+            // An internal class's virtual property has no hooks in php.
+            if user_hooks && pe.virt && self.is_internal_class(pe.declaring_class) {
                 continue;
             }
             let shown = match scope {
@@ -528,15 +559,7 @@ impl Vm {
     /// set for a class with hooked properties and inherited by its children
     /// (a child that implements an abstract hooked property keeps it).
     pub(crate) fn iterates_hooked(&self, cls: ClassId) -> bool {
-        let mut c = Some(cls);
-        while let Some(id) = c {
-            let e = &self.classes[id as usize];
-            if e.hooked {
-                return true;
-            }
-            c = e.parent;
-        }
-        false
+        self.classes[cls as usize].hooked_iter
     }
 
     /// The order zho_build_properties_ex walks `cls`'s properties in, as

@@ -1,0 +1,21 @@
+[echo]after
+[static] 0
+[jump] first
+[typed] 2
+[typed 1] replaced
+[typed 2]
+[thrower]caught thrower at 13
+[in try] finally caught
+[echo]after
+[static] 0
+[jump] first
+[typed] 2
+[typed 1] replaced
+[typed 2]
+[thrower]caught thrower at 13
+[in try] finally caught
+[dyn] dyn
+[elem] elem
+[elem unset] unset
+[held]<Undefined variable $undef><Using null as an array offset is deprecated, use an empty string instead> 1
+[exit]

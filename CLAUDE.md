@@ -1,6 +1,6 @@
 # rhp
 
-A PHP 8.5 engine in Rust. The reference is php 8.5.12: rhp must print what it
+A PHP 8.5 engine in Rust. The reference is php 8.5.14: rhp must print what it
 prints, byte for byte. Start with README.md, then docs/design/ (bytecode.md
 first); docs/testing.md says which kind of test to write, and
 tests/phpt/README.md and tests/apps/README.md describe the harnesses.

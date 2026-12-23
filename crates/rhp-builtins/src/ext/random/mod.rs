@@ -149,6 +149,11 @@ fn fn_random_bytes(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "random_bytes(): Argument #1 ($length) must be greater than 0",
         ));
     }
+    // zend_string_alloc exits past the hard memory limit.
+    let size = rhp_values::mem::zstr_size(len as usize);
+    if !rhp_values::mem::alloc_check(size) {
+        return Ok(Value::Null);
+    }
     let mut b = vec![0u8; len as usize];
     if getrandom::getrandom(&mut b).is_err() {
         return Err(Thrown::error(

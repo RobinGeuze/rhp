@@ -37,7 +37,7 @@ run() {
     -v "$repo:/src" -v "$php_src:/php-src:ro" \
     -v rhp-linux-ci-target:/target -v rhp-linux-ci-cargo:/home/runner/.cargo/registry \
     -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" -e CARGO_TERM_COLOR \
-    "$image" bash -c 'export PKG_CONFIG_PATH="$(paste -sd: /opt/pkgconfig-path)"; sudo chown runner /target /home/runner/.cargo/registry; exec "$@"' bash "$@"
+    "$image" bash -c 'export PKG_CONFIG_PATH="$(paste -sd: /opt/pkgconfig-path)"; sudo chown runner /target /home/runner/.cargo/registry; gd_env="$(.github/actions/native-deps/gd-build-env.sh php)"; [ -z "$gd_env" ] || export $gd_env; exec "$@"' bash "$@"
 }
 
 case "${1:-shell}" in

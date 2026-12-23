@@ -746,10 +746,43 @@ fn parse_string(
     })
 }
 
+/// php_xml_check_string_method_arg for the start handler of a zpp `S!`.
+fn start_method(
+    host: &mut dyn Host,
+    object: Option<&Value>,
+    method: Option<&[u8]>,
+) -> Result<Option<Fcc>, Thrown> {
+    match method {
+        Some(m) => check_string_method_arg(
+            host,
+            "xml_set_element_handler",
+            2,
+            "start_handler",
+            object,
+            m,
+        ),
+        None => Ok(None),
+    }
+}
+
+/// zpp `S!`: [`parse_string`], or null as `Some(None)`.
+fn parse_string_or_null(
+    host: &mut dyn Host,
+    fname: &str,
+    n: usize,
+    pname: &str,
+    v: &Value,
+) -> Result<Option<Option<Vec<u8>>>, Thrown> {
+    if matches!(v, Value::Null) {
+        return Ok(Some(None));
+    }
+    Ok(parse_string(host, fname, n, pname, v)?.map(Some))
+}
+
 const NON_CALLABLE_DEPRECATION: &str = "Passing non-callable strings is deprecated since 8.4";
 
 /// xml_set_element_handler: php tries the parameter forms "OF!F!", "OF!S",
-/// "OSF!" and "OSS" in turn.
+/// "OS!F!" and "OS!S" in turn.
 fn fn_set_element_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     const F: &str = "xml_set_element_handler";
     const START: &str = "start_handler";
@@ -773,33 +806,36 @@ fn fn_set_element_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
             s,
             check_string_method_arg(host, F, 3, END, object.as_ref(), &e)?,
         )
-    } else if let Some((s, e)) = match parse_string(host, F, 2, START, &start)? {
-        Some(s) => parse_callable(host, &end)?.map(|e| (s, e)),
-        None => None,
-    } {
-        crate::deprecated(host, F, NON_CALLABLE_DEPRECATION)?;
-        (
-            check_string_method_arg(host, F, 2, START, object.as_ref(), &s)?,
-            e,
-        )
-    } else if let Some((s, e)) = match parse_string(host, F, 2, START, &start)? {
-        Some(s) => parse_string(host, F, 3, END, &end)?.map(|e| (s, e)),
-        None => None,
-    } {
-        crate::deprecated(host, F, NON_CALLABLE_DEPRECATION)?;
-        let s = check_string_method_arg(host, F, 2, START, object.as_ref(), &s)?;
-        (
-            s,
-            check_string_method_arg(host, F, 3, END, object.as_ref(), &e)?,
-        )
-    } else if !matches!(start, Value::Null | Value::Str(_)) {
-        return Err(Thrown::type_error(format!(
-            "{F}(): Argument #2 ($start_handler) must be of type callable|string|null"
-        )));
     } else {
-        return Err(Thrown::type_error(format!(
-            "{F}(): Argument #3 ($end_handler) must be of type callable|string|null"
-        )));
+        // zpp converts the argument in place: once, for both forms and the
+        // error below.
+        let method = parse_string_or_null(host, F, 2, START, &start)?;
+        if let Some((s, e)) = match &method {
+            Some(s) => parse_callable(host, &end)?.map(|e| (s, e)),
+            None => None,
+        } {
+            crate::deprecated(host, F, NON_CALLABLE_DEPRECATION)?;
+            (start_method(host, object.as_ref(), s.as_deref())?, e)
+        } else if let Some((s, e)) = match &method {
+            Some(s) => parse_string(host, F, 3, END, &end)?.map(|e| (s, e)),
+            None => None,
+        } {
+            crate::deprecated(host, F, NON_CALLABLE_DEPRECATION)?;
+            let s = start_method(host, object.as_ref(), s.as_deref())?;
+            (
+                s,
+                check_string_method_arg(host, F, 3, END, object.as_ref(), &e)?,
+            )
+        } else {
+            let (n, pname) = if method.is_none() && start_callable.is_none() {
+                (2, START)
+            } else {
+                (3, END)
+            };
+            return Err(Thrown::type_error(format!(
+                "{F}(): Argument #{n} (${pname}) must be of type callable|string|null"
+            )));
+        }
     };
     let mut s = p.borrow_mut();
     if s.isparsing {

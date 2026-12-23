@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_builtins as builtins;
-use rhp_bytecode::Reg;
+use rhp_bytecode::{Reg, TypeHint, TypeKind};
 use rhp_values::{
     ArrayKey, ClassId, ClassKind, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown, Value,
 };
@@ -28,6 +28,27 @@ pub(crate) fn same_scalar_kind(old: &Value, new: &Value) -> bool {
             | (Value::Float(_), Value::Float(_))
             | (Value::Str(_), Value::Str(_))
     )
+}
+
+/// Whether the single type `ty` names is the scalar, array or null type of
+/// `v`: php tests its type mask first too (i_zend_check_property_type).
+/// False: the full check decides.
+#[inline(always)]
+fn in_type_mask(ty: &TypeHint, v: &Value) -> bool {
+    if let [k] = &ty.kinds[..] {
+        if matches!(
+            (k, v),
+            (TypeKind::Int, Value::Int(_))
+                | (TypeKind::String, Value::Str(_))
+                | (TypeKind::Array, Value::Array(_))
+                | (TypeKind::Bool, Value::Bool(_))
+                | (TypeKind::Float, Value::Float(_))
+                | (TypeKind::Mixed, _)
+        ) {
+            return true;
+        }
+    }
+    ty.nullable && matches!(v, Value::Null)
 }
 
 thread_local! {
@@ -66,12 +87,15 @@ impl Vm {
         if ce.hooked {
             return None;
         }
-        let at = ce.cache.prop(name, frame.defining_class)?;
-        let (_, pe) = ce.props.get_index(at)?;
-        if pe.name != *name {
-            return None;
+        let hit = ce.cache.prop(name, frame.defining_class)?;
+        let (_, pe) = ce.props.get_index(hit.at)?;
+        if !hit.same_key {
+            if pe.name != *name {
+                return None;
+            }
+            ce.cache.refresh_prop(name, frame.defining_class);
         }
-        f(h, at, pe)
+        f(h, hit.at, pe)
     }
 
     /// `FETCH_OBJ_R` of a set declared property through the lookup cache
@@ -99,25 +123,60 @@ impl Vm {
         })
     }
 
-    /// `ASSIGN_OBJ` to a set, writable declared property through the
-    /// lookup cache: what [`Vm::prop_store_as`] does for it. A typed one
-    /// only takes a value of the kind it holds (see [`same_scalar_kind`]).
-    /// Gives `val` back when the full path must run.
+    /// Whether `v` is of type `ty` (declared by `decl`) as it is, with
+    /// nothing to convert. False: the full check decides.
     #[inline(always)]
-    pub(crate) fn prop_store_cached(
-        &mut self,
+    pub(crate) fn exact_type(&self, ty: &TypeHint, v: &Value, decl: ClassId) -> bool {
+        in_type_mask(ty, v) || self.exact_type_slow(ty, v, decl)
+    }
+
+    #[inline(never)]
+    fn exact_type_slow(&self, ty: &TypeHint, v: &Value, decl: ClassId) -> bool {
+        // (Strict: no scalar conversion is worth trying.)
+        matches!(self.check_one(v, ty, true, Some(decl)), Ok(None))
+    }
+
+    /// Whether the empty slot of the typed property `pe` on `od` is
+    /// uninitialized, and a write from `scope` just sets it. False when it
+    /// was unset() (`__set` may serve it), on a lazy object, with a set
+    /// visibility, and for a readonly property outside its class or while a
+    /// clone reinitializes some.
+    #[inline(always)]
+    fn first_write_ok(
+        &self,
+        od: &ObjectData,
+        pe: &classes::PropEntry,
+        scope: Option<ClassId>,
+    ) -> bool {
+        if od.lazy().is_some()
+            || !(self.unset_typed_props.is_empty() || !self.unset_typed_props.contains_key(&od.id))
+        {
+            return false;
+        }
+        if pe.readonly {
+            scope == Some(pe.declaring_class)
+                && self.readonly_reinit.is_empty()
+                && CLONE_WITH.with(|c| c.borrow().is_none())
+        } else {
+            pe.set_visibility.is_none()
+        }
+    }
+
+    /// `ASSIGN_OBJ` to a writable declared property through the lookup
+    /// cache: what [`Vm::prop_store_as`] does for one that is set, or typed
+    /// and not initialized yet, when the value needs no conversion. `val`
+    /// becomes the old value. False, with nothing done: the full path must
+    /// run.
+    #[inline(always)]
+    pub(crate) fn prop_swap_cached(
+        &self,
         top: usize,
         r: Reg,
         name: &PhpStr,
-        val: Value,
-    ) -> Result<(), Value> {
-        let mut val = Some(val);
-        let old = self.with_cached_slot(top, r, name, |h, at, pe| {
-            if pe.readonly
-                || pe.set_visibility.is_some()
-                || pe.hooks.is_some()
-                || !self.readonly_reinit.is_empty()
-            {
+        val: &mut Value,
+    ) -> bool {
+        self.with_cached_slot(top, r, name, |h, at, pe| {
+            if pe.hooks.is_some() {
                 return None;
             }
             let mut od = h.borrow_mut();
@@ -127,22 +186,82 @@ impl Vm {
             {
                 return None;
             }
+            match od.props().slot(at)? {
+                Value::Ref(_) => return None,
+                // (An empty untyped slot was unset().)
+                Value::Undef => {
+                    if pe.ty.is_none()
+                        || !self.first_write_ok(&od, pe, self.stack[top].defining_class)
+                    {
+                        return None;
+                    }
+                }
+                _ if pe.readonly || pe.set_visibility.is_some() => return None,
+                _ => {}
+            }
             let slot = od.props_mut().slot_mut(at)?;
-            if matches!(slot, Value::Undef | Value::Ref(_))
-                || (pe.ty.is_some() && !same_scalar_kind(slot, val.as_ref()?))
+            if let Some(ty) = &pe.ty {
+                if !same_scalar_kind(slot, val) && !in_type_mask(ty, val) {
+                    // (The check may look at this very object.)
+                    drop(od);
+                    if !self.exact_type_slow(ty, val, pe.declaring_class) {
+                        return None;
+                    }
+                    std::mem::swap(h.borrow_mut().props_mut().slot_mut(at)?, val);
+                    return Some(());
+                }
+            }
+            std::mem::swap(slot, val);
+            Some(())
+        })
+        .is_some()
+    }
+
+    /// [`Vm::prop_swap_cached`] for `StoreProp`. Gives `val` back when the
+    /// full path must run.
+    #[inline(always)]
+    pub(crate) fn prop_store_cached(
+        &mut self,
+        top: usize,
+        r: Reg,
+        name: &PhpStr,
+        mut val: Value,
+    ) -> Result<(), Value> {
+        if !self.prop_swap_cached(top, r, name, &mut val) {
+            return Err(val);
+        }
+        self.note_drop(&val);
+        rhp_values::gc::possible_root(&val);
+        Ok(())
+    }
+
+    /// The array a plain declared property of the object in register `r`
+    /// holds (`$o->p` in `$o->p[$k] = v`), through the lookup cache: `f`
+    /// gets it in place. `None`: take the full path.
+    #[inline(always)]
+    pub(crate) fn with_cached_array<R>(
+        &self,
+        top: usize,
+        r: Reg,
+        name: &PhpStr,
+        f: impl FnOnce(&mut PhpArray) -> Option<R>,
+    ) -> Option<R> {
+        self.with_cached_slot(top, r, name, |h, at, pe| {
+            if pe.readonly || pe.set_visibility.is_some() || pe.hooks.is_some() {
+                return None;
+            }
+            let mut od = h.borrow_mut();
+            if self.classes[od.class as usize]
+                .handlers
+                .is_some_and(|t| t.write_property.is_some())
             {
                 return None;
             }
-            Some(std::mem::replace(slot, val.take()?))
-        });
-        match old {
-            Some(old) => {
-                rhp_values::gc::possible_root(&old);
-                drop(old);
-                Ok(())
+            match od.props_mut().slot_mut(at)? {
+                Value::Array(a) => f(a),
+                _ => None,
             }
-            None => Err(val.expect("value not taken")),
-        }
+        })
     }
 
     /// The slot an open lvalue cursor of one property step on a variable
@@ -734,6 +853,9 @@ impl Vm {
         }
         if let Some(f) = self.class(cls).handlers.and_then(|t| t.unset_property) {
             f(self, &h, pname.as_bytes())?;
+            if self.release_pending() {
+                self.dtor_check = true;
+            }
         }
         let scope = self.stack[top].defining_class;
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
@@ -780,6 +902,7 @@ impl Vm {
             self.consume_reinit(&h, &key);
             let old = h.borrow_mut().remove_prop(&key);
             if let Some(old) = &old {
+                self.note_drop(old);
                 rhp_values::gc::possible_root(old);
             }
             drop(old);
@@ -941,6 +1064,31 @@ impl Vm {
                     pname,
                     Deny::Vis(sp.visibility),
                 ));
+            }
+        } else {
+            // zend_std_get_static_property_with_info: an instance property
+            // of that name the scope may not see is a visibility error
+            // before it is an undeclared static one.
+            let name = PhpStr::from_bytes(pname);
+            let scope = self.stack[top].defining_class;
+            let deny = match classes::resolve_prop(&self.classes, cls, scope, &name) {
+                classes::PropRes::Denied(deny) => Some(deny),
+                // A parent's private property is in the class's
+                // properties_info too.
+                classes::PropRes::Dynamic => self
+                    .class(cls)
+                    .props
+                    .values()
+                    .any(|pe| {
+                        pe.name == name
+                            && pe.visibility == rhp_values::Visibility::Private
+                            && Some(pe.declaring_class) != scope
+                    })
+                    .then_some(Deny::Vis(rhp_values::Visibility::Private)),
+                classes::PropRes::Slot(_) => None,
+            };
+            if let Some(deny) = deny {
+                return Err(classes::prop_access_err(&self.classes, cls, pname, deny));
             }
         }
         Ok(())
@@ -1185,9 +1333,14 @@ impl Vm {
         let cname = String::from_utf8_lossy(crate::errors::c_name(e.name.as_bytes())).into_owned();
         let p = String::from_utf8_lossy(pname.as_bytes()).into_owned();
         // Engine-internal (prelude) code manages its own objects, except
-        // that a stand-in `__set` writes on behalf of the user's code.
+        // that a stand-in `__set` writes on behalf of the user's code, and
+        // PDO's methods fill the user's fetch objects.
         let f = &self.stack[top];
+        let pdo = f
+            .defining_class
+            .is_some_and(|c| matches!(self.class(c).name.as_bytes(), b"PDOStatement" | b"PDO"));
         let prelude = f.proto.is_internal()
+            && !pdo
             && !(f.proto.name.as_bytes().eq_ignore_ascii_case(b"__set")
                 && f.defining_class
                     .is_some_and(|c| is_handler_accessor(self.class(c).name.as_bytes(), b"__set")));
@@ -1459,7 +1612,7 @@ impl Vm {
         delta: i8,
     ) -> Result<(), Thrown> {
         let (ty, decl, cls, name) = if steps.is_empty() {
-            let Some(crate::lvalue::StaticRoot {
+            let Some(crate::lvalue::StaticInfo {
                 cls,
                 name,
                 decl,

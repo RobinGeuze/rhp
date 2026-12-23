@@ -1,0 +1,25 @@
+DateTime: bool(false)
+Maximum stack depth exceeded
+bool(false)
+Recursion detected
+DateTimeImmutable: bool(false)
+Maximum stack depth exceeded
+bool(false)
+Recursion detected
+DateTimeZone: bool(false)
+Maximum stack depth exceeded
+bool(false)
+Recursion detected
+DateInterval: bool(false)
+Maximum stack depth exceeded
+bool(false)
+Recursion detected
+DatePeriod: bool(false)
+Maximum stack depth exceeded
+bool(false)
+Recursion detected
+stdClass: bool(false)
+Recursion detected
+bool(false)
+Recursion detected
+partial

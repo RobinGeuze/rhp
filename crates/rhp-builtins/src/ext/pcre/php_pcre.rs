@@ -128,11 +128,7 @@ pub(crate) fn compile_warn(
     // caller resets the code before matching.
     warnings.extend(jit_issue.map(jit_warning));
     let re = match re {
-        Ok(re) => {
-            let re = Rc::new(re);
-            pcre::cache_put(pattern.to_vec(), re.clone());
-            Some(re)
-        }
+        Ok(re) => Some(pcre::cache_put(pattern, re)),
         Err(m) => {
             warnings.push(m);
             set_last_error(PREG_INTERNAL_ERROR);
@@ -214,9 +210,8 @@ pub(crate) fn fixed_pattern_matches(
         Some(re) => re,
         None => {
             let mut jit_issue = None;
-            let re =
-                Rc::new(compile_inner(pattern, &mut jit_issue).expect("fixed pattern compiles"));
-            pcre::cache_put(pattern.to_vec(), re.clone());
+            let re = compile_inner(pattern, &mut jit_issue).expect("fixed pattern compiles");
+            let re = pcre::cache_put(pattern, re);
             if let Some(issue) = jit_issue {
                 let internal = matches!(issue, JitIssue::Failed(_));
                 let warned = crate::warn(host, fname, &jit_warning(issue));
@@ -308,6 +303,10 @@ fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Reg
     }
 
     Regex::compile(body, options, extra, jit_issue).map_err(|e| {
+        // \C under an in-pattern (*UTF): php's own check, without an offset.
+        if e.code == pcre::PCRE2_ERROR_INTERNAL {
+            return format!("Compilation failed: {}", e.message);
+        }
         // php 8.5.10+ (GH-21134) words the \C-under-`u` error itself.
         let msg = if e.code == PCRE2_ERROR_BACKSLASH_C_CALLER_DISABLED {
             "using \\C is incompatible with the 'u' modifier".to_string()

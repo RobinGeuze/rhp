@@ -101,6 +101,12 @@ pub fn interrupt_pending() -> bool {
     INTERRUPT.load(Ordering::Relaxed)
 }
 
+/// The process-wide interrupt flag (the command-line SAPIs' engines poll
+/// it: zend/timeout.rs's `interrupt_flag`).
+pub(crate) fn process_interrupt() -> &'static AtomicBool {
+    &INTERRUPT
+}
+
 /// Ask the VM to stop at the next instruction (`EG(vm_interrupt) = 1`);
 /// async-signal-safe.
 pub(crate) fn raise_interrupt() {
@@ -277,10 +283,12 @@ pub fn dispatch(host: &mut dyn Host) -> Result<(), Thrown> {
     let Some(st) = state(host) else {
         return Ok(());
     };
+    // (Another thread may take a signal while a handler runs here: the
+    // dispatch that runs the handler re-arms the interrupt for it.)
+    INTERRUPT.store(false, Ordering::Relaxed);
     if st.processing {
         return Ok(());
     }
-    INTERRUPT.store(false, Ordering::Relaxed);
     let mut queue = std::mem::take(&mut st.backlog);
     drain_ring(&mut queue);
     if queue.is_empty() {
@@ -296,7 +304,10 @@ pub fn dispatch(host: &mut dyn Host) -> Result<(), Thrown> {
         if let Some(h) = handler {
             if !matches!(h, Value::Int(_)) {
                 let args = [Value::Int(si.signo as i64), siginfo_array(&si)];
-                if let Err(e) = host.call_callable(&h, &args) {
+                // What the handler releases is destructed before the next one
+                // runs, with no dispatch in between.
+                let r = host.call_callable(&h, &args);
+                if let Err(e) = r.and_then(|_| host.run_released_destructors()) {
                     result = Err(e);
                     break;
                 }
@@ -420,20 +431,7 @@ fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 "pcntl_signal(): Argument #2 ($handler) must be either SIG_DFL or SIG_IGN when an integer value is given",
             ));
         }
-        let disp = if h == 0 { libc::SIG_DFL } else { libc::SIG_IGN };
-        if !install(signo as i32, disp, restart, false) {
-            let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
-            if let Some(st) = state(host) {
-                st.last_error = e;
-            }
-            return Ok(Value::Bool(false));
-        }
-        if let Some(st) = state(host) {
-            st.handlers.insert(signo, handler);
-        }
-        return Ok(Value::Bool(true));
-    }
-    if !host.is_callable_value(&handler) {
+    } else if !host.is_callable_value(&handler) {
         if let Some(st) = state(host) {
             st.last_error = libc::EINVAL;
         }
@@ -442,21 +440,41 @@ fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             crate::zend::zpp::zval_value_name(host, &handler)
         )));
     }
+    // sigaction() always fails for these.
+    if signo == libc::SIGKILL as i64 || signo == libc::SIGSTOP as i64 {
+        return signal_error(host, libc::EINVAL);
+    }
+    if let Value::Int(h) = handler {
+        let disp = if h == 0 { libc::SIG_DFL } else { libc::SIG_IGN };
+        if !install(signo as i32, disp, restart, false) {
+            let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            return signal_error(host, e);
+        }
+        if let Some(st) = state(host) {
+            st.handlers.insert(signo, handler);
+        }
+        host.values_released();
+        return Ok(Value::Bool(true));
+    }
     let queue_handler = signal_handler
         as extern "C" fn(i32, *mut libc::siginfo_t, *mut libc::c_void)
         as libc::sighandler_t;
     if !install(signo as i32, queue_handler, restart, true) {
-        // sigaction() refuses SIGKILL/SIGSTOP: "Error assigning signal".
         let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
-        if let Some(st) = state(host) {
-            st.last_error = e;
-        }
-        return Ok(Value::Bool(false));
+        return signal_error(host, e);
     }
     if let Some(st) = state(host) {
         st.handlers.insert(signo, handler);
     }
+    host.values_released();
     Ok(Value::Bool(true))
+}
+
+/// pcntl_signal's failure: the error is kept, a warning, false.
+fn signal_error(host: &mut dyn Host, e: i32) -> Result<Value, Thrown> {
+    set_last_error(host, e);
+    crate::warn(host, "pcntl_signal", "Error assigning signal")?;
+    Ok(Value::Bool(false))
 }
 
 fn fn_signal_get_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

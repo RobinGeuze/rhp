@@ -2,7 +2,7 @@ HTTP/1.1 200 OK
 Host: 127.0.0.1
 Date: X
 Connection: close
-X-Powered-By: PHP/8.5.12
+X-Powered-By: PHP/{PHP_VERSION}
 Content-type: text/html; charset=UTF-8
 
 routed /hello?x=1 /hello
@@ -12,7 +12,7 @@ HTTP/1.1 200 OK
 Host: 127.0.0.1
 Date: X
 Connection: close
-X-Powered-By: PHP/8.5.12
+X-Powered-By: PHP/{PHP_VERSION}
 Content-type: text/html; charset=UTF-8
 
 bool(true)
@@ -43,7 +43,7 @@ HTTP/1.1 404 Not Found
 Host: 127.0.0.1
 Date: X
 Connection: close
-X-Powered-By: PHP/8.5.12
+X-Powered-By: PHP/{PHP_VERSION}
 Content-Type: text/html; charset=UTF-8
 Content-Length: 609
 
@@ -59,7 +59,7 @@ HTTP/1.1 304 Not Modified
 Host: 127.0.0.1
 Date: X
 Connection: close
-X-Powered-By: PHP/8.5.12
+X-Powered-By: PHP/{PHP_VERSION}
 
 
 -----
@@ -67,7 +67,7 @@ HTTP/1.1 200 OK
 Host: 127.0.0.1
 Date: X
 Connection: close
-X-Powered-By: PHP/8.5.12
+X-Powered-By: PHP/{PHP_VERSION}
 Content-type: text/html; charset=UTF-8
 
 <br />
@@ -78,7 +78,7 @@ HTTP/1.1 200 OK
 Host: 127.0.0.1
 Date: X
 Connection: close
-X-Powered-By: PHP/8.5.12
+X-Powered-By: PHP/{PHP_VERSION}
 Content-type: text/html; charset=UTF-8
 
 <br />
@@ -92,7 +92,7 @@ HTTP/1.1 200 OK
 Host: 127.0.0.1
 Date: X
 Connection: close
-X-Powered-By: PHP/8.5.12
+X-Powered-By: PHP/{PHP_VERSION}
 Content-type: text/html; charset=UTF-8
 
 eh.inc
@@ -104,7 +104,7 @@ HTTP/1.1 400 Bad Request
 Host: 127.0.0.1
 Date: X
 Connection: close
-X-Powered-By: PHP/8.5.12
+X-Powered-By: PHP/{PHP_VERSION}
 Content-Type: text/html; charset=UTF-8
 Content-Length: 592
 
@@ -116,11 +116,37 @@ code.url { background-color: #eeeeee; font-family:monospace; padding:0 2px;}
 </style>
 </head><body><h1>Bad Request</h1><p>Your browser sent a request that this server could not understand.</p></body></html>
 -----
+HTTP/1.1 200 OK
+Host: 127.0.0.1
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-type: text/html; charset=UTF-8
+
+bool(true)
+int(1)
+string(3) "sub"
+string(10) "cli-server"
+string(5) "/more"
+string(15) "/sub/s.php/more"
+array(1) {
+  ["a"]=>
+  string(1) "b"
+}
+<br />
+<b>Warning</b>:  Undefined array key "HTTP_X_A_B" in <b>{DIR}/doc/sub/s.php</b> on line <b>4</b><br />
+NULL
+string(8) "HTTP/1.1"
+string(1) "1"
+
+-----
+
+-----
 HTTP/1.1 501 Not Implemented
 Host: 127.0.0.1
 Date: X
 Connection: close
-X-Powered-By: PHP/8.5.12
+X-Powered-By: PHP/{PHP_VERSION}
 Content-Type: text/html; charset=UTF-8
 Content-Length: 563
 
@@ -134,7 +160,8 @@ code.url { background-color: #eeeeee; font-family:monospace; padding:0 2px;}
 -----
 
 -----
-[T] PHP 8.5.12 Development Server (http://127.0.0.1:P) started
+[T] PHP Warning:  PHP Startup: session.gc_divisor must be greater than 0 in Unknown on line 0
+[T] PHP {PHP_VERSION} Development Server (http://127.0.0.1:P) started
 [T] 127.0.0.1:P Accepted
 [T] shutdown ran
 [T] 127.0.0.1:P Closing
@@ -155,10 +182,15 @@ code.url { background-color: #eeeeee; font-family:monospace; padding:0 2px;}
 [T] shutdown ran
 [T] 127.0.0.1:P Closing
 [T] 127.0.0.1:P Accepted
+[T] PHP Parse error:  syntax error, unexpected end of file, expecting "," or ";" in {DIR}/doc/sub/p.php on line 2
 [T] 127.0.0.1:P [200]: GET /sub/p.php - syntax error, unexpected end of file, expecting "," or ";" in {DIR}/doc/sub/p.php on line 2
 [T] shutdown ran
 [T] 127.0.0.1:P Closing
 [T] 127.0.0.1:P Accepted
+[T] PHP Fatal error:  Uncaught Error: Call to undefined function undefined_function() in {DIR}/doc/sub/f.php:1
+Stack trace:
+#0 {main}
+  thrown in {DIR}/doc/sub/f.php on line 1
 [T] 127.0.0.1:P [200]: GET /sub/f.php - Uncaught Error: Call to undefined function undefined_function() in {DIR}/doc/sub/f.php:1
 Stack trace:
 #0 {main}
@@ -172,6 +204,14 @@ Stack trace:
 [T] 127.0.0.1:P Accepted
 [T] shutdown ran
 [T] 127.0.0.1:P [400]: GET /sub/s.php%00.txt - E
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] PHP Warning:  Undefined array key "HTTP_X_A_B" in {DIR}/doc/sub/s.php on line 4
+[T] 127.0.0.1:P [200]: GET /sub/../sub/s.php/more?a=b
+[T] shutdown ran
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P Invalid request (Malformed HTTP request)
 [T] 127.0.0.1:P Closing
 [T] 127.0.0.1:P Accepted
 [T] 127.0.0.1:P [501]: NOTIMPLEMENTED / - E

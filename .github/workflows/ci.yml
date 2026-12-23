@@ -91,15 +91,15 @@ jobs:
           php-version: '8.5'
       # After setup-php: rhp links the library versions this php links.
       - uses: ./.github/actions/native-deps
-      # The PHP prelude files (crates/rhp-builtins/src/**/*.php, no open
-      # tag) must stay valid php. Some declare functions under php's own
+      # The PHP prelude files (crates/rhp-builtins/src/**/*.php, without an
+      # open tag; the *.stub.php have one) must stay valid php. Some declare functions under php's own
       # names, which php would refuse to redeclare: they are disabled.
       - name: Prelude files pass php -l
         run: |
           rc=0
           for f in $(git ls-files 'crates/rhp-builtins/src/*.php'); do
             fns=$({ grep -oE '^function +&?[A-Za-z_][A-Za-z0-9_]*' "$f" || true; } | sed -E 's/^function +&?//' | paste -sd, -)
-            out=$({ echo '<?php'; cat "$f"; } | php -n -d "disable_functions=$fns" -l 2>&1) || { echo "$f: $out"; rc=1; }
+            out=$({ head -n 1 "$f" | grep -q '^<?php' || echo '<?php'; cat "$f"; } | php -n -d "disable_functions=$fns" -l 2>&1) || { echo "$f: $out"; rc=1; }
           done
           exit $rc
       - uses: dtolnay/rust-toolchain@stable
@@ -256,7 +256,7 @@ jobs:
       # libmbfl tables at one address, which ASan reports as an ODR violation.
       - name: Build with AddressSanitizer
         env:
-          RUSTFLAGS: -Zsanitizer=address
+          RUSTFLAGS: -Zsanitizer=address --cfg rhp_system_alloc
           CFLAGS: -fno-sanitize=address
         run: cargo build --release --target x86_64-unknown-linux-gnu -p rhp-cli -p rhp-difftest
       - name: Stress scripts

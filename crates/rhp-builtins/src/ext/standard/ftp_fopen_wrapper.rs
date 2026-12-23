@@ -138,20 +138,21 @@ fn send(s: &mut FdStream, cmd: &[u8]) {
 }
 
 /// `get_ftp_result`: read lines until one starts with three digits and a
-/// space; its code (`strtol`), the line left in `line`.
+/// space; its code, or 0 when the stream ends before one. The last line read
+/// is left in `line`.
 fn get_result(s: &mut FdStream, line: &mut Vec<u8>) -> i64 {
     line.clear();
     while let Some(l) = s.gets(Some(TMP_LINE - 1)) {
         *line = c_str(&l).to_vec();
         if line.len() > 3 && line[..3].iter().all(u8::is_ascii_digit) && line[3] == b' ' {
-            break;
+            return strtol(line);
         }
     }
-    strtol(line)
+    0
 }
 
 /// `strtol(s, NULL, 10)`, saturated to the int range used here.
-fn strtol(s: &[u8]) -> i64 {
+pub fn strtol(s: &[u8]) -> i64 {
     let mut i = s
         .iter()
         .take_while(|&&b| matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
@@ -244,7 +245,7 @@ fn fopen_connect(op: &mut Op, path: &[u8]) -> Result<Option<Connected>, Thrown> 
     let use_ssl = resource
         .scheme
         .as_ref()
-        .is_some_and(|s| s.len() > 3 && s[3] == b's');
+        .is_some_and(|s| s.eq_ignore_ascii_case(b"ftps"));
     if resource.port == 0 {
         resource.port = 21;
     }
@@ -389,12 +390,13 @@ fn do_pasv(s: &mut FdStream) -> (u16, Option<Vec<u8>>) {
         }
         t += 1;
     }
-    for (k, &c) in line[start..t - 1].iter().enumerate() {
-        let _ = k;
+    // `char ip[sizeof("123.123.123.123")]`
+    if t - start > 16 {
+        return (0, None);
+    }
+    for &c in &line[start..t - 1] {
         ip.push(if c == b',' { b'.' } else { c });
     }
-    // `char ip[sizeof("123.123.123.123")]`
-    ip.truncate(15);
     let (hi, n) = strtoul(&line[t..]);
     let mut port = (hi as u16).wrapping_mul(256);
     t += n;

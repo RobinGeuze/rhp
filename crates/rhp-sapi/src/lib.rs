@@ -70,6 +70,14 @@ pub enum Script {
     Stdin,
     /// php -a: the readline shell reads statements from the terminal.
     Shell,
+    /// php-cli's other modes that run no script of their own (`-R`,
+    /// `--rf`, `-m`, ...); `file` is `-F`'s script (`$argv[0]`).
+    Mode {
+        /// What runs.
+        mode: rhp_vm::CliMode,
+        /// `-F`'s file.
+        file: Option<String>,
+    },
 }
 
 /// One request for [`run_request`].
@@ -154,6 +162,12 @@ pub struct CliSapi;
 impl Sapi for CliSapi {
     fn name(&self) -> &str {
         "cli"
+    }
+
+    fn write_stderr_stream(&mut self, data: &[u8]) -> usize {
+        use std::io::Write;
+        let _ = std::io::stderr().lock().flush();
+        rhp_builtins::main::sapi::write_fd(2, data)
     }
 
     fn ini_defaults(&self) -> Vec<(&'static str, &'static str)> {
@@ -437,6 +451,12 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
             Vec::new(),
             "Standard input code".to_string(),
         ),
+        Script::Mode { file, .. } => {
+            let name = file
+                .clone()
+                .unwrap_or_else(|| "Standard input code".to_string());
+            ("Standard input code".to_string(), Vec::new(), name)
+        }
         Script::Stdin => {
             let mut src = Vec::new();
             if let Err(e) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut src) {
@@ -478,6 +498,14 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
         vm.set_ini(k.as_bytes(), v.as_bytes());
     }
     if let Some(info) = req.info {
+        if rhp_builtins::main::sapi::is_cgi() {
+            // sapi_cgi_activate.
+            let host = info.env.iter().find(|(k, _)| k == b"SERVER_NAME");
+            let host = host.map(|(_, v)| v.as_slice());
+            if let Script::File(path) = &req.script {
+                rhp_builtins::main::ini::activate_config_sections(host, path.as_bytes());
+            }
+        }
         vm.set_request(info);
     }
     if let Script::File(_) = req.script {
@@ -499,6 +527,21 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
     let compiled = match req.script {
         Script::File(_) => vm.compile_main(&file, &argv0, source, compile),
         _ => compile(&source).map(std::rc::Rc::new),
+    };
+    // php compiles the main script after auto_prepend_file ran: its
+    // compile error comes after the prepended file's output, and the
+    // shutdown functions it registered run.
+    let prepends = matches!(
+        req.script,
+        Script::File(_) | Script::Source { .. } | Script::Stdin
+    ) && rhp_builtins::Host::ini_get(&vm, b"auto_prepend_file")
+        .is_some_and(|p| !p.is_empty());
+    let compiled = match compiled {
+        Err(e @ (IncludeError::Parse { .. } | IncludeError::Compile { .. })) if prepends => {
+            vm.defer_main_compile_error(file.as_bytes(), e);
+            compile(b"").map(std::rc::Rc::new)
+        }
+        r => r,
     };
     let program = match compiled {
         Ok(p) => p,
@@ -556,8 +599,13 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
     if let Script::Code(_) = req.script {
         vm.disable_auto_prepend();
     }
-    if let Script::Shell = req.script {
-        vm.set_interactive();
+    match req.script {
+        Script::Shell => vm.set_interactive(),
+        Script::Mode { mode, .. } => {
+            vm.disable_auto_prepend();
+            vm.set_cli_mode(mode);
+        }
+        _ => {}
     }
     install_includer(&mut vm);
     let code = match vm.run_main(&program) {
@@ -568,10 +616,25 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
     Outcome::Exit(code)
 }
 
+/// Module startup for a server SAPI, before its first request
+/// ([`Vm::module_startup`]).
+pub(crate) fn module_startup(
+    sapi: Box<dyn Sapi>,
+    ini: &[(String, String)],
+    files: &IniFiles,
+) -> bool {
+    let mut vm = Vm::new(sapi);
+    load_ini_files(&mut vm, files);
+    for (k, v) in ini {
+        vm.set_ini(k.as_bytes(), v.as_bytes());
+    }
+    vm.module_startup()
+}
+
 /// php_init_config: the php.ini, then the scanned `.ini` files, into the
 /// configuration hash (the `-d` settings come after).
 fn load_ini_files(vm: &mut Vm, files: &IniFiles) {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     let sapi_name = rhp_builtins::main::sapi::sapi_name();
     let (file_name, search) = match &files.path_override {
         Some(p) => (Some(p.clone()), Some(p.clone())),
@@ -581,11 +644,16 @@ fn load_ini_files(vm: &mut Vm, files: &IniFiles) {
         },
         None => (None, None),
     };
-    let mut opened: Option<(PathBuf, Vec<u8>)> = None;
-    if let Some(f) = file_name.filter(|f| Path::new(f).is_file()) {
+    let mut opened: Option<(Vec<u8>, Vec<u8>)> = None;
+    use rhp_builtins::zend::virtual_cwd;
+    use std::os::unix::ffi::OsStrExt;
+    if let Some(f) = file_name.filter(|f| Path::new(f).metadata().is_ok_and(|m| !m.is_dir())) {
         if let Ok(src) = std::fs::read(&f) {
-            let abs = std::path::absolute(&f).unwrap_or_else(|_| PathBuf::from(&f));
-            opened = Some((abs, src));
+            // expand_filepath fails (the path is too long): the file is
+            // rejected.
+            opened = virtual_cwd::expand_filepath_checked(f.as_bytes())
+                .ok()
+                .map(|abs| (abs, src));
         }
     }
     if opened.is_none() {
@@ -595,19 +663,23 @@ fn load_ini_files(vm: &mut Vm, files: &IniFiles) {
         'search: for name in [format!("php-{sapi_name}.ini"), "php.ini".to_string()] {
             for d in dirs.iter().filter(|d| !d.is_empty()) {
                 let p = Path::new(d).join(&name);
-                if p.is_file() {
-                    if let Ok(src) = std::fs::read(&p) {
-                        opened = Some((p, src));
-                        break 'search;
-                    }
+                if !p.is_file() {
+                    continue;
+                }
+                let Ok(src) = std::fs::read(&p) else {
+                    continue;
+                };
+                // php_fopen_and_set_opened_path rejects it likewise.
+                if let Ok(abs) = virtual_cwd::expand_path_checked(p.as_os_str().as_bytes()) {
+                    opened = Some((abs, src));
+                    break 'search;
                 }
             }
         }
     }
     if let Some((path, src)) = opened {
         vm.load_ini_file(&src);
-        use std::os::unix::ffi::OsStrExt;
-        rhp_builtins::config_set_opened_path(path.as_os_str().as_bytes());
+        rhp_builtins::config_set_opened_path(&path);
     }
     if files.ignore {
         return;
@@ -623,7 +695,6 @@ fn load_ini_files(vm: &mut Vm, files: &IniFiles) {
         let mut names: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.file_name()).collect();
         names.sort();
         for name in names {
-            use std::os::unix::ffi::OsStrExt;
             if !name.as_bytes().ends_with(b".ini") {
                 continue;
             }
@@ -1018,25 +1089,64 @@ pub fn run_lint(path: Option<String>, ini: Vec<(String, String)>, ini_files: Ini
             ("Standard input code".to_string(), src)
         }
     };
-    let sapi: Box<dyn Sapi> = Box::new(CliSapi);
+    let ok = lint_source(
+        Box::new(CliSapi),
+        &name,
+        &name,
+        &source,
+        &ini,
+        Some(&ini_files),
+        None,
+    );
+    match ok {
+        Some(true) => 0,
+        Some(false) => 255,
+        None => 1,
+    }
+}
+
+/// php_lint_script for `source` named `name` (compiled as the file
+/// `compiled_as`, the opened path), in a request of its own
+/// under `sapi` (with `info`, the web request php-cgi's -l runs in), then
+/// the verdict. `Some(compiled)`, or `None` when the request did not start.
+pub(crate) fn lint_source(
+    sapi: Box<dyn Sapi>,
+    name: &str,
+    compiled_as: &str,
+    source: &[u8],
+    ini: &[(String, String)],
+    ini_files: Option<&IniFiles>,
+    info: Option<RequestInfo>,
+) -> Option<bool> {
     let entries = sapi.ini_entries();
     let mut vm = Vm::new(sapi);
-    load_ini_files(&mut vm, &ini_files);
+    if let Some(files) = ini_files {
+        load_ini_files(&mut vm, files);
+    }
     for (k, v) in entries {
         vm.set_ini(k.as_bytes(), v.as_bytes());
     }
-    for (k, v) in &ini {
+    for (k, v) in ini {
         vm.set_ini(k.as_bytes(), v.as_bytes());
+    }
+    if let Some(info) = info {
+        vm.set_request(info);
     }
     vm.start_request();
     if vm.startup_failed() {
         vm.finish_request();
-        return 1;
+        return None;
     }
-    let ok = match compile_file(&name, &source, Mode::Include) {
+    let ok = match compile_file(compiled_as, source, Mode::Include) {
         Ok(prog) => {
             vm.emit_compile_diags(&prog);
-            true
+            match vm.internal_redeclaration(&prog) {
+                Some((message, line)) => {
+                    vm.compile_failed(&message, compiled_as.as_bytes(), line, &[], false);
+                    false
+                }
+                None => true,
+            }
         }
         Err(IncludeError::Parse {
             class,
@@ -1044,8 +1154,8 @@ pub fn run_lint(path: Option<String>, ini: Vec<(String, String)>, ini_files: Ini
             line,
             diags,
         }) => {
-            vm.emit_parse_diags(name.as_bytes(), &diags);
-            vm.report_parse_error(class, &message, &name, line);
+            vm.emit_parse_diags(compiled_as.as_bytes(), &diags);
+            vm.report_parse_error(class, &message, compiled_as, line);
             false
         }
         Err(IncludeError::Compile {
@@ -1053,11 +1163,11 @@ pub fn run_lint(path: Option<String>, ini: Vec<(String, String)>, ini_files: Ini
             line,
             diags,
         }) => {
-            vm.compile_failed(&message, name.as_bytes(), line, &diags, false);
+            vm.compile_failed(&message, compiled_as.as_bytes(), line, &diags, false);
             false
         }
         Err(IncludeError::HardLimit { line }) => {
-            let t = vm.compile_hard_limit(Some((name.as_bytes(), line)));
+            let t = vm.compile_hard_limit(Some((compiled_as.as_bytes(), line)));
             fatal(&mut vm, t);
             false
         }
@@ -1073,11 +1183,7 @@ pub fn run_lint(path: Option<String>, ini: Vec<(String, String)>, ini_files: Ini
     };
     vm.write_output(verdict.as_bytes());
     vm.finish_request();
-    if ok {
-        0
-    } else {
-        255
-    }
+    Some(ok)
 }
 
 /// The CLI front end's run: `rhp [options] script.php args...` semantics.

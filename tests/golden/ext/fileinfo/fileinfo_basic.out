@@ -148,7 +148,7 @@ string(37) "the rhp test format, version RHPMAGIC"
 string(36) "ASCII text, with no line terminators"
 string(22) "application/x-rhp-test"
 ValueError: finfo_file(): Argument #2 ($filename) must not be empty
-ValueError: finfo::file(): Argument #2 ($flags) must not be empty
+ValueError: finfo::file(): Argument #1 ($filename) must not be empty
 ValueError: finfo_file(): Argument #2 ($filename) must not contain any null bytes
 Exception: finfo::__construct(TMP/missing): Failed to open stream: No such file or directory
 ValueError: finfo::__construct(): Argument #2 ($magic_database) must not contain any null bytes

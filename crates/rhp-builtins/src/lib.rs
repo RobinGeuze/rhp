@@ -37,19 +37,25 @@ pub use ext::pcre;
 pub use ext::readline::cli::{
     shell_output as readline_shell_output, shell_run as readline_shell_run,
 };
+pub use ext::standard::ftp_fopen_wrapper::strtol;
 pub use ext::standard::http_fopen_wrapper;
+pub use ext::standard::streamsfuncs::chunk_size as stream_chunk_size;
+/// `error_log = syslog` (main/php_syslog.c).
+pub use ext::standard::syslog::{error_priority as syslog_error_priority, php_syslog};
 pub use host::{
     host_compare, host_loose_eq, Host, MagicFetch, ObCall, ScopeVar, StreamKind, StreamMeta,
     UnserProp, WrapperRestore,
 };
 pub use main::streams::{StatInfo, StreamWrapper, WrapperReg};
 pub use registry::{
-    before_failed_zpp, before_zpp, class_constant_deprecation, constant_deprecation, constants,
-    ct_constant, functions, is_refused, lookup, lookup_lc, native_function, native_resource_dtor,
-    object_freed, prelude, prelude_flags, registry, reset_request_state, sapi_function_module,
-    stream_wrappers, Builtin, NativeFn,
+    before_failed_zpp, before_zpp, class_constant_deprecation, constant_deprecation,
+    constant_table, constants, ct_constant, functions, is_refused, lookup, lookup_lc,
+    native_function, native_resource_dtor, object_freed, prelude, prelude_flags, registry,
+    reset_request_state, sapi_function_module, stream_wrappers, Builtin, ConstantTable, NativeFn,
 };
 pub(crate) use registry::{register, register_helpers, Registry};
+/// php-cli's informational modes (`-m`, `--ri`, `--ini`, `--ini=diff`).
+pub use sapi::cli::{ext_info_text, ini_config_text, ini_diff_text, modules_text};
 
 pub use ext::pcntl::{dispatch as pcntl_dispatch, interrupt_pending as pcntl_interrupt_pending};
 /// pcntl's asynchronous signal delivery: the VM polls
@@ -86,6 +92,8 @@ pub const PHP_VERSION: &str = version::PHP_VERSION;
 pub fn ini_value(name: &[u8]) -> Option<Option<Vec<u8>>> {
     main::ini::ini_value(name)
 }
+
+pub use main::ini::ini_generation;
 
 /// C `atol` (php's ZEND_ATOL): leading blanks, sign, digits; saturating.
 pub fn c_atol(s: &[u8]) -> i64 {
@@ -143,5 +151,7 @@ pub fn request_activate(host: &mut dyn Host) -> Result<(), Thrown> {
 /// (ext/session writes and closes its session). The VM calls it after the
 /// output buffers were flushed.
 pub fn request_deactivate(host: &mut dyn Host) -> Result<(), Thrown> {
-    ext::session::rshutdown(host)
+    let r = ext::session::rshutdown(host);
+    ext::standard::rshutdown(host);
+    r
 }

@@ -1162,15 +1162,31 @@ pub fn fd_access_mode(fd: RawFd) -> Option<bool> {
 mod tests;
 
 /// `php_stream_fopen_tmpfile`: a new `php…` file in sys_get_temp_dir(),
-/// opened "r+b". The caller unlinks it (its `uri`) when the stream closes.
+/// opened "r+b" and tracked (a hard exit deletes it). The caller unlinks
+/// and untracks it (its `uri`) when the stream closes.
 pub fn fopen_tmpfile() -> Option<crate::main::streams::LocalFile> {
     use crate::ext::standard::file::{open_temp, temp_dir};
+    use crate::main::php_open_temporary_file::{remove, track};
     let path = open_temp(&temp_dir(), b"php")?;
+    track(&path);
     let f = crate::main::streams::LocalFile::open(&path, b"r+b");
     if f.is_none() {
-        if let Ok(c) = std::ffi::CString::new(path) {
-            unsafe { libc::unlink(c.as_ptr()) };
-        }
+        remove(&path);
     }
     f
+}
+
+/// php's starting `stream->position` for a stream on `fd`
+/// (_php_stream_fopen_from_fd): the fd's offset when detect_is_seekable
+/// allows it and lseek works, else -1 (a pipe, a terminal; ftell() is
+/// then false).
+pub fn fd_initial_position(fd: i32) -> i64 {
+    // SAFETY: fstat fills a zeroed stat; lseek only queries the offset.
+    unsafe {
+        let mut st: libc::stat = std::mem::zeroed();
+        if libc::fstat(fd, &mut st) != 0 || !detect_is_seekable(&st) {
+            return -1;
+        }
+        libc::lseek(fd, 0, libc::SEEK_CUR).max(-1) as i64
+    }
 }

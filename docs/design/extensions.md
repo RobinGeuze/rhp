@@ -3,7 +3,7 @@
 **Status:** design / research. No engine behavior changes here.
 **Question:** can `rhp` reuse native C code to get byte-exact PHP behavior with
 less reimplementation, and if so, *which* native code and *how*?
-**Ground truth:** the reference `php` (8.5.12, PCRE 10.49 2026-09-28; every
+**Ground truth:** the reference `php` (8.5.14, PCRE 10.50 2026-12-14; every
 version is in `crates/rhp-builtins/src/version.rs`). Written against 8.5.8 / PCRE 10.47.
 
 > **Superseded in part (Phase L, 2026-11).** [`libraries.md`](./libraries.md)
@@ -163,7 +163,7 @@ exposed to Rust via maintained `-sys` crates (or is trivially bindgen-able):
 |---|---|---|
 | `preg_*` | **PCRE2** (`libpcre2-8`) | none: rhp links the system library and declares what it calls (`src/pcre/sys.rs`) |
 | `intl`, parts of `mbstring` (casing, collation, normalization), `IntlDateFormatter` | **ICU** (`libicui18n`/`libicuuc`) | `icu`/`rust_icu_*` (bindgen over system ICU), or ICU4X (pure Rust, *different data*) |
-| `mb_ereg*` | **Oniguruma** (`libonig`) | `onig` crate |
+| `mb_ereg*` | **Oniguruma** (`libonig`) | none: rhp links it and calls it through a small C shim (`ext/mbstring/onig_shim.c`) |
 | `dom`, `simplexml`, `xml` | **libxml2** | `libxml`/bindgen |
 | `openssl`, `hash` (some), `sodium` | **OpenSSL**, **libsodium** | `openssl`/`openssl-sys`; libsodium through rhp's own declarations (`ext/sodium/sys.rs`) |
 | `zlib`, `gzencode`, `gzip` streams | **zlib** | `libz-sys`/`flate2` (zlib backend) |
@@ -193,7 +193,7 @@ wrapper logic around it:
   `\G`, `(?'name'…)`, and `\d\w\s` being Unicode-aware vs PCRE's ASCII-default.
   Those are *semantic* mismatches no amount of wrapping fixes — only PCRE2
   itself matches PCRE2.
-- **Version matters.** PCRE2 (10.49 in the reference php) and ICU releases change
+- **Version matters.** PCRE2 (10.50 in the reference php) and ICU releases change
   matchable Unicode property data, collation tables, and casing between
   versions. ICU is the worst offender: output depends on the **CLDR/ICU data
   version**, so even "the same ICU API" gives different collation keys across

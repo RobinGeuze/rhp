@@ -16,7 +16,9 @@ blocks as a set. Each line also shows CPU time (user + sys of the whole
 process tree) and peak RSS under php and the candidate. The summary line per
 tool is `identical/total`. A command marked `known` in tools.toml prints
 KNOWN when it differs and FIXED when it matches (drop the mark then). Exit
-code 0 when every other command was SAME.
+code 0 when every other command was SAME. When php is another patch release
+than rhp reports, a command that differs only in PHP_VERSION is SAME too, and
+says so (version_gap.py).
 
 Both engines read tools/php.ini (PHPRC), a php.ini like a distribution's.
 
@@ -50,6 +52,10 @@ import sys
 import threading
 import tomllib
 from pathlib import Path
+
+sys.dont_write_bytecode = True  # no __pycache__ in the tree
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from version_gap import VersionGap  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -320,8 +326,12 @@ def run_one(engine, tool, cmd, run_dir, files, binaries, timeout=TIMEOUT):
     return {"stdout": dec(out), "stderr": dec(err), "code": code, "files": snapshot(run_dir), "cpu": cpu, "rss": rss}
 
 
+def outcome(r):
+    return {k: r[k] for k in ("stdout", "stderr", "code", "files")}
+
+
 def same(ref, cand):
-    return all(ref[k] == cand[k] for k in ("stdout", "stderr", "code", "files"))
+    return outcome(ref) == outcome(cand)
 
 
 def describe_diff(ref, cand):
@@ -383,6 +393,7 @@ def cmd_diff(tools, candidate, only, quiet, big):
     php = os.environ.get("RHP_PHP", "php")
     binaries = binary_paths(php, candidate)
     php = engine_binary(php)
+    gap = VersionGap.between(php, candidate)
     # A tool that restarts or spawns `php` from PATH gets the same binary,
     # not CI's shim (which adds -d extension=... next to -n). One PATH for
     # both engines: PHPStan's dump-parameters prints it.
@@ -410,7 +421,9 @@ def cmd_diff(tools, candidate, only, quiet, big):
                 (out_dir / f"{i:02}.{who}.txt").write_text(
                     f"exit {r['code']}\n--stdout--\n{r['stdout']}--stderr--\n{r['stderr']}"
                 )
-            ok = same(ref, cand)
+            exact = same(ref, cand)
+            only_version = not exact and gap.only(outcome(ref), outcome(cand))
+            ok = exact or only_version
             total += 1
             same_count += ok
             cpu[0] += ref["cpu"]
@@ -420,13 +433,13 @@ def cmd_diff(tools, candidate, only, quiet, big):
             # A command with `known = "reason"` differs for a known cause in rhp.
             verdict = ("FIXED" if cmd.get("known") else "SAME") if ok else ("KNOWN" if cmd.get("known") else "DIFF")
             failed += verdict == "DIFF"
-            print(f"{verdict:<5} php={ref['code']} rhp={cand['code']}  {usage:<34} {i:02} {label}", flush=True)
+            print(f"{verdict:<5} php={ref['code']} rhp={cand['code']}  {usage:<34} {i:02} {label}{gap.note() if only_version else ''}", flush=True)
             if verdict == "KNOWN":
                 print(f"      known: {cmd['known']}")
-            if not ok:
+            if not exact:
                 d = describe_diff(ref, cand)
                 (out_dir / f"{i:02}.diff").write_text(d)
-                if not quiet:
+                if not quiet and not ok:
                     lines = d.splitlines()
                     print("      " + "\n      ".join(lines[:40]))
                     if len(lines) > 40:
@@ -441,6 +454,8 @@ def cmd_diff(tools, candidate, only, quiet, big):
         for t, s, n, c, _ in summary:
             ratio = f"{c[1] / c[0]:.1f}x" if c[0] else "-"
             print(f"{t['name']:<14} {t['version']:<10} {s}/{n}  cpu {c[0]:.1f}s -> {c[1]:.1f}s ({ratio})")
+    if gap.report():
+        print(gap.report())
     return 1 if any(f for *_, f in summary) else 0
 
 

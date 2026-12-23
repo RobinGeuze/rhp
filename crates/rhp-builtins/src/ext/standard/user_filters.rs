@@ -57,6 +57,8 @@ pub(crate) fn reset_state() {
 /// A user filter: the object of the registered class.
 struct UserFilter {
     obj: Value,
+    /// `thisfilter->buffer`: input a PSFS_FEED_ME call left, for the next.
+    kept: Brigade,
 }
 
 fn call_if_exists(host: &mut dyn Host, obj: &Value, method: &str) -> Option<Result<Value, Thrown>> {
@@ -73,6 +75,36 @@ fn call_if_exists(host: &mut dyn Host, obj: &Value, method: &str) -> Option<Resu
 
 impl FilterOps for UserFilter {
     fn filter(
+        &mut self,
+        host: &mut dyn Host,
+        stream: &Value,
+        inb: &Brigade,
+        outb: &Brigade,
+        consumed: Option<&mut usize>,
+        flags: i32,
+    ) -> Status {
+        // userfilter_filter: the script must not close the stream meanwhile
+        // (it may from an error handler a built-in filter's warning runs).
+        let was = host.stream_no_fclose(stream, true);
+        let status = self.run(host, stream, inb, outb, consumed, flags);
+        host.stream_no_fclose(stream, was);
+        status
+    }
+
+    fn dtor(&mut self, host: &mut dyn Host) {
+        self.kept.clear();
+        let obj = std::mem::replace(&mut self.obj, Value::Null);
+        if host.has_pending_throw() {
+            return;
+        }
+        if let Some(Err(t)) = call_if_exists(host, &obj, "onclose") {
+            host.set_pending_throw(t);
+        }
+    }
+}
+
+impl UserFilter {
+    fn run(
         &mut self,
         host: &mut dyn Host,
         stream: &Value,
@@ -102,9 +134,14 @@ impl FilterOps for UserFilter {
                         host,
                         "Unprocessed filter buckets remaining on input brigade",
                     );
+                    inb.clear();
                 }
                 return Status::ErrFatal;
             }
+        }
+        // Re-present input kept back by a previous PSFS_FEED_ME.
+        for b in self.kept.take_all().iter().rev() {
+            inb.prepend(b);
         }
         let in_res = host.resource_insert(BRIGADE_RES, Box::new(inb.clone()));
         let out_res = host.resource_insert(BRIGADE_RES, Box::new(outb.clone()));
@@ -130,10 +167,22 @@ impl FilterOps for UserFilter {
             *c = conv::to_int(&consumed_ref.borrow()) as usize;
         }
         if !inb.is_empty() {
-            fname_warn(
-                host,
-                "Unprocessed filter buckets remaining on input brigade",
-            );
+            if ret == Status::FeedMe && flags & PSFS_FLAG_FLUSH_CLOSE == 0 {
+                // Keep the input for the next call.
+                for b in inb.take_all() {
+                    self.kept.append(&b);
+                }
+            } else {
+                fname_warn(
+                    host,
+                    "Unprocessed filter buckets remaining on input brigade",
+                );
+                inb.clear();
+            }
+        }
+        // The filter could have broken the contract and added buckets anyway.
+        if ret != Status::PassOn {
+            outb.clear();
         }
         // Don't keep the stream alive through the object.
         if has_stream {
@@ -147,16 +196,6 @@ impl FilterOps for UserFilter {
         host.resource_remove(&in_res);
         host.resource_remove(&out_res);
         ret
-    }
-
-    fn dtor(&mut self, host: &mut dyn Host) {
-        let obj = std::mem::replace(&mut self.obj, Value::Null);
-        if host.has_pending_throw() {
-            return;
-        }
-        if let Some(Err(t)) = call_if_exists(host, &obj, "onclose") {
-            host.set_pending_throw(t);
-        }
     }
 }
 
@@ -206,7 +245,10 @@ pub(crate) fn create(
         Some(Err(t)) => host.set_pending_throw(t),
         _ => {}
     }
-    Some(Box::new(UserFilter { obj }))
+    Some(Box::new(UserFilter {
+        obj,
+        kept: Brigade::new(),
+    }))
 }
 
 fn brigade_arg(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Brigade, Thrown> {

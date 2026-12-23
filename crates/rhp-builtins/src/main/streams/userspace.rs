@@ -1055,6 +1055,16 @@ impl UserStream {
         }
         let is_stream = matches!(&ret, Value::Resource(_)) && host.stream_is_open(&ret);
         if !is_stream {
+            // php_stream_from_zval_no_verify throws
+            let what = if matches!(&ret, Value::Resource(_)) {
+                "resource"
+            } else {
+                "argument"
+            };
+            let f = host.active_function_name();
+            host.set_pending_throw(Thrown::type_error(format!(
+                "{f}(): supplied {what} is not a valid stream resource"
+            )));
             if report {
                 not_implemented(
                     host,
@@ -1298,6 +1308,25 @@ impl UserStream {
         didwrite
     }
 
+    /// What php's read buffer holds, for the filter layer that takes it over.
+    pub fn take_buffered(&mut self) -> Vec<u8> {
+        let b = self.readbuf[self.readpos..self.writepos].to_vec();
+        self.readpos = 0;
+        self.writepos = 0;
+        b
+    }
+
+    /// One call of the read op, past the read buffer.
+    pub fn raw_read(&mut self, host: &mut dyn Host, n: usize) -> Option<Vec<u8>> {
+        let (got, data) = self.op_read(host, n);
+        (got >= 0).then_some(data)
+    }
+
+    /// The close flushes the stream.
+    pub fn mark_written(&mut self) {
+        self.was_written = true;
+    }
+
     /// `_php_stream_flush`: 0 or -1.
     pub fn flush(&mut self, host: &mut dyn Host) -> i32 {
         self.was_written = false;
@@ -1356,6 +1385,16 @@ impl UserStream {
         }
         docref(host, E_WARNING, b"Stream does not support seeking");
         -1
+    }
+
+    /// `_php_stream_cast`'s seek of the op to `stream->position`.
+    pub fn sync(&mut self, host: &mut dyn Host) {
+        if !self.no_seek {
+            let at = self.position;
+            let _ = self.op_seek(host, at, libc::SEEK_SET);
+            self.readpos = 0;
+            self.writepos = 0;
+        }
     }
 
     /// `_php_stream_tell`.

@@ -122,9 +122,10 @@ fiber is kept, suspended, for the next collection. A collection made due
 while an exception unwinds runs when the frame's variables are freed, as
 php's does (its destructors' exceptions chain onto the unwinding one).
 
-Before a run the live loop temporaries of the running frames (the
-reference a by-reference foreach holds) leave the buffer, and are buffered
-again after it (zend_gc_remove_root_tmpvars / check_root_tmpvars).
+Before a run the live loop temporaries of the running frames (the array a
+by-value foreach iterates, the reference a by-reference one holds) leave
+the buffer, and are buffered again after it (zend_gc_remove_root_tmpvars /
+check_root_tmpvars).
 
 Freeing goes in buffer order: an object's storage is released and its
 handle returns to the free list right away (`rhp_values::gc_free_object`),

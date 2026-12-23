@@ -684,6 +684,7 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     }
     // Back to the startup value (`-d`), else the default.
     let startup = INI_STARTUP.with(|m| m.borrow().get(&key).cloned());
+    crate::main::ini::ini_changed();
     INI.with(|m| match startup {
         Some(v) => m.borrow_mut().insert(key, Some(v)),
         None => m.borrow_mut().remove(&key),
@@ -782,8 +783,12 @@ fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         }
         // 0 / 4: php_log_err_with_severity. The error_log file when it
         // opens, else the SAPI's logger (the CLI's writes "msg\n" to
-        // stderr). syslog goes to the SAPI's logger too, as in errors.rs.
+        // stderr); error_log=syslog sends type 0 to syslog.
         _ => {
+            if ty == 0 && ini_value(b"error_log").flatten().as_deref() == Some(b"syslog") {
+                crate::ext::standard::syslog::php_syslog(libc::LOG_NOTICE as i64, &msg);
+                return Ok(Value::Bool(true));
+            }
             let log_target = ini_value(b"error_log")
                 .flatten()
                 .filter(|v| !v.is_empty() && v.as_slice() != b"syslog");
@@ -1267,20 +1272,25 @@ fn fn_time_sleep_until(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
         return Ok(Value::Bool(false));
     }
     let diff = target_ns - current_ns;
-    let mut req = libc::timespec {
-        tv_sec: (diff / NS) as libc::time_t,
-        tv_nsec: (diff % NS) as _,
-    };
-    let mut rem = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: both point at live timespecs.
-    while unsafe { libc::nanosleep(&req, &mut rem) } != 0 {
+    let start = std::time::Instant::now();
+    let mut left = diff;
+    loop {
+        let req = libc::timespec {
+            tv_sec: (left / NS) as libc::time_t,
+            tv_nsec: (left % NS) as _,
+        };
+        // SAFETY: `req` is a live timespec.
+        if unsafe { libc::nanosleep(&req, std::ptr::null_mut()) } == 0 {
+            break;
+        }
         if std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
             return Ok(Value::Bool(false));
         }
-        req = rem;
+        let elapsed = start.elapsed().as_nanos() as u64;
+        if elapsed >= diff {
+            break;
+        }
+        left = diff - elapsed;
     }
     Ok(Value::Bool(true))
 }
@@ -1497,6 +1507,63 @@ fn report_syntax_error(
     ));
     host.emit_diagnostic(crate::E_WARNING, m.as_bytes())?;
     Ok(true)
+}
+
+/// php_ini_parser_cb over a php.ini: the entries of the configuration, and
+/// those of each `[PATH=…]` / `[HOST=…]` section under its path or host.
+/// Any other section header does nothing. `None` = syntax error.
+pub(crate) fn parse_config(host: &dyn Host, src: &[u8]) -> Option<(PhpArray, PhpArray)> {
+    let mut lx = lexer(src, MODE_NORMAL);
+    let first = lx.next();
+    let mut p = Parser {
+        lx,
+        tok: first,
+        host,
+    };
+    let mut events = Vec::new();
+    p.statement_list(&mut events).ok()?;
+    let (mut out, mut sections) = (PhpArray::new(), PhpArray::new());
+    let mut active: Option<ArrayKey> = None;
+    for ev in events {
+        match (ev, &active) {
+            (Event::Section(name), _) => {
+                if let Some(key) = config_section(name.into_bytes()) {
+                    let key = ArrayKey::Str(rhp_values::PhpStr::from_bytes(key));
+                    if sections.get(&key).is_none() {
+                        sections.insert(key.clone(), Value::Array(PhpArray::new()));
+                    }
+                    active = Some(key);
+                }
+            }
+            (Event::Entry(_, None), Some(_)) => {}
+            (ev, Some(key)) => {
+                if let Some(Value::Array(section)) = sections.get_mut(key) {
+                    apply(section, ev);
+                }
+            }
+            (ev, None) => apply(&mut out, ev),
+        }
+    }
+    Some((out, sections))
+}
+
+/// The path of a `PATH=…` section header, or the host of a `HOST=…` one.
+fn config_section(mut name: Vec<u8>) -> Option<Vec<u8>> {
+    let kind = name.get(..4)?.to_ascii_uppercase();
+    let mut key = name.split_off(4);
+    match &kind[..] {
+        b"PATH" => {}
+        b"HOST" => key.make_ascii_lowercase(),
+        _ => return None,
+    }
+    if key.is_empty() {
+        return None;
+    }
+    while matches!(key.last(), Some(b'/' | b'\\')) {
+        key.pop();
+    }
+    let lead = key.iter().take_while(|b| b"= \t".contains(b)).count();
+    Some(key.split_off(lead))
 }
 
 /// Parse ini text; `None` = syntax error (php returns false).

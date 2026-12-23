@@ -420,6 +420,12 @@ pub fn expand_filepath_ex(path: &[u8], relative_to: Option<&[u8]>) -> Result<Vec
     virtual_file_ex(&base, path, Mode::Filepath)
 }
 
+/// php's `expand_filepath_with_mode(…, CWD_EXPAND)`: [`expand_path`], but
+/// `Err(errno)` where php's fails (the path is too long).
+pub fn expand_path_checked(path: &[u8]) -> Result<Vec<u8>, i32> {
+    virtual_file_ex(&current_dir().unwrap_or_default(), path, Mode::Expand)
+}
+
 /// How far virtual_file_ex resolves a path (php's CWD_EXPAND,
 /// CWD_FILEPATH, CWD_REALPATH).
 #[derive(Clone, Copy, PartialEq, Eq)]

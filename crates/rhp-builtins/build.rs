@@ -120,6 +120,15 @@ fn main() {
         .extra_warnings(true)
         .compile("rhp_sodium_shim");
 
+    // mbstring's mb_ereg* against the linked oniguruma.h.
+    println!("cargo:rerun-if-changed=src/ext/mbstring/onig_shim.c");
+    cc::Build::new()
+        .file("src/ext/mbstring/onig_shim.c")
+        .include(include("ONIGURUMA"))
+        .warnings(true)
+        .extra_warnings(true)
+        .compile("rhp_onig_shim");
+
     // ext/gettext's calls through libintl.h (Homebrew's renames them).
     println!("cargo:rerun-if-changed=src/ext/gettext/shim.c");
     let mut intl = cc::Build::new();
@@ -150,6 +159,7 @@ fn main() {
         .file("src/ext/gd/shim.c")
         .include(&gd.include)
         .define("RHP_GD_FORMATS", formats.to_string().as_str())
+        .define("RHP_GD_QUANT", gd_quant().to_string().as_str())
         .warnings(true)
         .extra_warnings(true)
         .compile("rhp_gd_shim");
@@ -179,12 +189,29 @@ fn icu_checks(include: &std::path::Path) {
     }
 }
 
+/// The quantisation method (gd.h's gdPaletteQuantizationMethod)
+/// imagetruecolortopalette selects. php's gd.c selects none, which is 0
+/// (GD_QUANT_DEFAULT); Debian's php is patched to select 1
+/// (GD_QUANT_JQUANT), and CI, whose php that is, sets `RHP_GD_QUANT`
+/// (.github/actions/native-deps/gd-build-env.sh).
+fn gd_quant() -> u32 {
+    println!("cargo:rerun-if-env-changed=RHP_GD_QUANT");
+    match std::env::var("RHP_GD_QUANT") {
+        Err(_) => 0,
+        Ok(v) => match v.parse() {
+            Ok(n @ 0..=3) => n,
+            _ => panic!("RHP_GD_QUANT={v:?}: expected 0 to 3"),
+        },
+    }
+}
+
 /// php's configure (PHP_GD_CHECK_FORMAT in ext/gd/config.m4): build and
 /// run `gdImageCreateFrom<Fmt>(NULL)` against the library with an error
 /// method that exits 1. libgd built without a format still defines its
 /// functions, as stubs that raise an error. Bits: 1 PNG, 2 AVIF, 4 WebP,
-/// 8 JPEG, 16 XPM (HAVE_GD_*). A cross build cannot run them and takes
-/// `RHP_GD_FORMATS` instead.
+/// 8 JPEG, 16 XPM (HAVE_GD_*). `RHP_GD_FORMATS` replaces the probe: a cross
+/// build cannot run it, and CI's php was compiled against another build of
+/// libgd than the one it loads (.github/actions/native-deps).
 fn gd_formats(include: &std::path::Path, libdir: &std::path::Path) -> u32 {
     println!("cargo:rerun-if-env-changed=RHP_GD_FORMATS");
     if let Ok(v) = std::env::var("RHP_GD_FORMATS") {

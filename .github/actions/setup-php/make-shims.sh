@@ -14,7 +14,8 @@
 # - The shims run php with themselves as argv[0], so PHP_BINARY is the shim
 #   and a test spawning `PHP_BINARY . getenv('TEST_PHP_EXTRA_ARGS')` (" -n
 #   ...") keeps the extensions too.
-# - Under -n, session.save_path is reset to upstream's default (see below).
+# - Under -n, session.save_path is reset to upstream's default (see below),
+#   except for `--ini=diff`, which would list the reset as a changed setting.
 set -euo pipefail
 
 shim_dir="$1"
@@ -58,7 +59,11 @@ for a in "\$@"; do
     # Debian builds in session.save_path=/var/lib/php/sessions, which a
     # non-root user can't open: session gc (1 in 100 session_start calls)
     # then prints a notice. Use upstream's default (the temp dir).
-    flags=(-d "extension_dir=$extdir" -d "session.save_path=")
+    flags=(-d "extension_dir=$extdir")
+    case " \$* " in
+      *" --ini=diff "*) ;;
+      *) flags+=(-d "session.save_path=") ;;
+    esac
     for e in$exts; do
       case "\$own" in
         *" \$e "*) ;;

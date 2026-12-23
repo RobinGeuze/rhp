@@ -217,6 +217,10 @@ pub trait Host {
     fn set_error_handler(&mut self, handler: Value, mask: i64) -> Value;
     /// `restore_error_handler`: pop back to the previous error handler.
     fn restore_error_handler(&mut self);
+    /// A builtin let go of values it kept from an earlier call (a replaced
+    /// callback or option): the destructors of what that released run when
+    /// it returns.
+    fn values_released(&mut self) {}
     /// `EG(user_error_handler_error_reporting)`: the error types the
     /// current `set_error_handler` callback handles (0 without one).
     fn user_error_handler_mask(&self) -> i64 {
@@ -324,6 +328,13 @@ pub trait Host {
     /// ([`object_handlers::registered`]) or an ancestor's.
     fn object_handlers(&self, class_id: u32) -> Option<&'static object_handlers::ObjectHandlers>;
 
+    /// php's `ce->num_hooked_props`: the class has hooked properties that
+    /// the script (not an internal class's stub) declares.
+    fn has_user_hooks(&self, class_id: u32) -> bool {
+        let _ = class_id;
+        false
+    }
+
     /// php's zend_hooked_object_build_properties: the table a class with
     /// property hooks shows for `purpose` (`get_object_vars`, `json_encode`,
     /// `var_export`), its hooked properties read through their get hooks;
@@ -383,6 +394,11 @@ pub trait Host {
     /// enum cases), or None if the class or constant does not exist.
     fn class_constant(&self, class: &[u8], name: &[u8]) -> Option<Value>;
 
+    /// Evaluate the constant of case `name` of enum `class_id`, and no
+    /// other (zval_update_constant_ex): a backed case's value may be an
+    /// expression.
+    fn enum_case_eval(&mut self, class_id: u32, name: &[u8]) -> Result<(), Thrown>;
+
     /// zend_get_class_constant_ex for `constant()` / `defined()`: `class`
     /// may be `self`/`parent`/`static` (the caller's), is autoloaded, and
     /// the constant must be visible from the caller's scope; its pending
@@ -396,9 +412,21 @@ pub trait Host {
         silent: bool,
     ) -> Result<Option<Value>, Thrown>;
 
+    /// zend_update_class_constants of an existing class: evaluate its pending
+    /// constants, property defaults and static properties.
+    fn update_class_constants(&mut self, _class: &[u8]) -> Result<(), Thrown> {
+        Ok(())
+    }
+
     /// Run the destructors of objects nothing references any more, now: php
     /// destructs when the refcount reaches zero, rhp before the next statement.
     fn run_released_destructors(&mut self) -> Result<(), Thrown>;
+    /// Run `obj`'s destructor now if it still owes one: its last reference
+    /// (but the list of objects to destruct) is about to go.
+    /// `run_released_destructors` then frees it without a second call.
+    fn destruct_now(&mut self, _obj: &ObjectHandle) -> Result<(), Thrown> {
+        Ok(())
+    }
 
     /// Invoke a PHP callable (for `array_map`/`array_filter`/…).
     fn call_callable(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown>;
@@ -419,6 +447,19 @@ pub trait Host {
     /// Whether a value is callable (`is_callable`): closures, function names,
     /// `[obj_or_class, method]` pairs, and `__invoke` objects.
     fn is_callable_value(&self, callable: &Value) -> bool;
+    /// zend_call_known_instance_method: `$obj->name(...$args)`, `name` in
+    /// lower case, with no visibility check.
+    fn call_method(
+        &mut self,
+        obj: &ObjectHandle,
+        name: &[u8],
+        args: Vec<Value>,
+    ) -> Result<Value, Thrown> {
+        let mut m = rhp_values::PhpArray::with_capacity(2);
+        m.push(Value::Object(obj.clone()));
+        m.push(Value::str(name));
+        self.call_callable(&Value::Array(m), &args)
+    }
 
     /// Why a value is not a valid callback (zend_is_callable_error's message,
     /// e.g. `function "f" not found or invalid function name`), or None when it
@@ -491,6 +532,19 @@ pub trait Host {
 
     /// The request a SAPI handed the engine (`SG(request_info)`), if any.
     fn request_info(&self) -> Option<&sapi::RequestInfo>;
+
+    /// `fastcgi_finish_request()`: end every output buffer, send the
+    /// headers and complete the response ([`sapi::Sapi::end_response`]).
+    /// False when it was already complete.
+    fn finish_response(&mut self) -> bool {
+        false
+    }
+
+    /// `frankenphp_handle_request($handler)`: serve the worker's next
+    /// request with `handler`. False: no more requests.
+    fn worker_handle_request(&mut self, _handler: &Value) -> Result<bool, Thrown> {
+        Ok(false)
+    }
 
     /// The request body's read state and uploads (`request_parse_body`,
     /// `is_uploaded_file`, `move_uploaded_file`).
@@ -751,6 +805,11 @@ pub trait Host {
 
     /// Set PHP_STREAM_FLAG_NO_FCLOSE on a stream; returns the old state.
     fn stream_no_fclose(&mut self, _res: &Value, _on: bool) -> bool {
+        false
+    }
+
+    /// Whether PHP_STREAM_FLAG_NO_FCLOSE is set on a stream.
+    fn stream_must_not_close(&self, _res: &Value) -> bool {
         false
     }
 
@@ -1078,6 +1137,13 @@ pub trait Host {
     /// scope (a set, possibly null, declared or dynamic property).
     fn object_prop_exists_as(&self, obj: &Value, name: &[u8]) -> bool {
         self.object_prop_exists(obj, name)
+    }
+    /// A hooked property `$obj->name` as seen from the calling scope, read
+    /// through its get hook (zend_std_has_property's "exists" answer for a
+    /// hooked property, then read_property). `None`: not a hooked property
+    /// there, or one read from its backing slot.
+    fn object_prop_hooked(&mut self, _obj: &Value, _name: &[u8]) -> Option<Result<Value, Thrown>> {
+        None
     }
 
     // --- classes and reflection ---------------------------------------------

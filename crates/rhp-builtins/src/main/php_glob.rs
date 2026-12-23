@@ -185,9 +185,12 @@ impl Glob {
             i += 1;
             match c {
                 x if x == b'[' as Ch => {
-                    // (php 8.5.8's bundled glob does not treat a leading '^'
-                    // as negation; only '!'.)
-                    let c2 = at(i);
+                    // Not in OpenBSD's glob(): like fnmatch(), a leading '^'
+                    // is a '!'.
+                    let c2 = match at(i) {
+                        c if c == b'^' as Ch => b'!' as Ch,
+                        c => c,
+                    };
                     if c2 == b'!' as Ch {
                         i += 1;
                     }

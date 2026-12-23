@@ -62,6 +62,19 @@ class TeamCity(unittest.TestCase):
         log = start + fin + start + fail + fin + start + fin
         self.assertEqual(suites.parse_teamcity(log), {"Tests\\CalcTest::t": ("fail", "no")})
 
+    def test_phpt_is_relative_to_the_work_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            real = str(Path(d).resolve())
+            log = "".join(
+                f"##teamcity[test{ev} name='{base}/vendor/x/Tests/a{i}.phpt' flowId='1']\n"
+                for i, base in enumerate((d, real)) for ev in ("Started", "Finished"))
+            log += "##teamcity[testStarted name='/elsewhere/b.phpt' flowId='1']\n##teamcity[testFinished name='/elsewhere/b.phpt' flowId='1']\n"
+            self.assertEqual(suites.parse_teamcity(log, d), {
+                "phpt::vendor/x/Tests/a0.phpt": ("pass", ""),
+                "phpt::vendor/x/Tests/a1.phpt": ("pass", ""),
+                "?::/elsewhere/b.phpt": ("pass", ""),
+            })
+
     def test_unescape(self):
         self.assertEqual(suites.tc_unescape("a|'b|nc|||[d|]|0x00e9"), "a'b\nc|[d]é")
 
@@ -113,6 +126,11 @@ class Compare(unittest.TestCase):
 
 
 class Manifest(unittest.TestCase):
+    def test_lists_hold_no_absolute_path(self):
+        for s in suites.load():
+            for f in ("known-passing.txt", "flaky.txt"):
+                self.assertEqual([k for k in suites.read_list(suites.HERE / s["name"] / f) if k.startswith("?::/")], [], s["name"])
+
     def test_suites_are_well_formed(self):
         for s in suites.load():
             for k in ("name", "title", "version", "phpunit", "part_args", "parts"):

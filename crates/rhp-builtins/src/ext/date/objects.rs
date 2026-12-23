@@ -204,6 +204,7 @@ pub(crate) struct PeriodIter {
 /// the same function, which `ZEND_COMPARE_OBJECTS_FALLBACK` compares).
 static DATE_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(date_object_get_properties_for),
+    properties_copied: true,
     clone_obj: CloneObj::Custom(date_object_clone_date),
     compare: Some(date_object_compare_date),
     ..ObjectHandlers::STD
@@ -211,6 +212,7 @@ static DATE_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static TIMEZONE_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(date_object_get_properties_for_timezone),
+    properties_copied: true,
     clone_obj: CloneObj::Custom(date_object_clone_timezone),
     compare: Some(date_object_compare_timezone),
     ..ObjectHandlers::STD
@@ -218,6 +220,8 @@ static TIMEZONE_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static INTERVAL_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(date_object_get_properties_interval),
+    hooks_replace_properties: true,
+    properties_copied: true,
     clone_obj: CloneObj::Custom(date_object_clone_interval),
     compare: Some(date_interval_compare_objects),
     ..ObjectHandlers::STD
@@ -225,6 +229,7 @@ static INTERVAL_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 static PERIOD_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(date_period_get_properties_for),
+    properties_copied: true,
     clone_obj: CloneObj::Custom(date_object_clone_period),
     unset_property: Some(date_period_unset_property),
     has_property: Some(date_period_has_property),
@@ -563,7 +568,11 @@ fn date_object_get_properties_for(
     h: &ObjectHandle,
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
-    if purpose == PropPurpose::GetObjectVars || debug_info_wins(host, h, purpose) {
+    if purpose == PropPurpose::GetObjectVars {
+        // zend_std_get_properties_for
+        return host.hooked_properties_for(h, purpose);
+    }
+    if debug_info_wins(host, h, purpose) {
         return Ok(None);
     }
     let mut props = std_props(host, h);
@@ -578,7 +587,11 @@ fn date_object_get_properties_for_timezone(
     h: &ObjectHandle,
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
-    if purpose == PropPurpose::GetObjectVars || debug_info_wins(host, h, purpose) {
+    if purpose == PropPurpose::GetObjectVars {
+        // zend_std_get_properties_for
+        return host.hooked_properties_for(h, purpose);
+    }
+    if debug_info_wins(host, h, purpose) {
         return Ok(None);
     }
     let mut props = std_props(host, h);

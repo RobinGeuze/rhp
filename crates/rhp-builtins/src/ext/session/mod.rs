@@ -1647,7 +1647,18 @@ pub(crate) fn on_modify(
     }
     if checked && runtime {
         let h = host.as_deref_mut().expect("a host at run time");
-        // SESSION_CHECK_ACTIVE_STATE, SESSION_CHECK_OUTPUT_STATE.
+        // SESSION_CHECK_UPLOAD_PROGRESS_STATE, SESSION_CHECK_ACTIVE_STATE,
+        // SESSION_CHECK_OUTPUT_STATE.
+        if ini_bool(b"session.upload_progress.enabled") {
+            throw(
+                h,
+                Thrown::error(
+                    "Error",
+                    "Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On",
+                ),
+            );
+            return Ok(Some((false, Vec::new())));
+        }
         if ps(|p| p.status) == ACTIVE {
             already_started_error_from(
                 h,
@@ -2003,7 +2014,10 @@ fn call(
     f: impl FnOnce(&mut dyn Host) -> Result<Value, Thrown>,
 ) -> Result<Value, Thrown> {
     ensure_init();
-    session_call(host, None, f)
+    let r = session_call(host, None, f);
+    // (`$_SESSION`'s values, a replaced save handler.)
+    host.values_released();
+    r
 }
 
 /// php_can_change_session_setting.
@@ -2341,6 +2355,13 @@ fn fn_session_regenerate_id(host: &mut dyn Host, args: &[Value]) -> Result<Value
             }
         }
         s_close(host, m)?;
+        if ps(|p| p.status) != ACTIVE {
+            warn(
+                host,
+                "Session ID cannot be regenerated because the save handler closed the session",
+            )?;
+            return Ok(Value::Bool(false));
+        }
         ps(|p| {
             p.session_vars = None;
             p.id = None;

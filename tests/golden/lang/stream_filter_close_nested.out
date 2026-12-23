@@ -1,0 +1,11 @@
+close a
+close b
+1
+2
+close a
+close b
+3
+4
+destructed
+5
+close c

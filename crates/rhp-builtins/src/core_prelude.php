@@ -119,7 +119,7 @@ class Exception implements Throwable {
     // CHECK_EXC_TYPE: a message or code of another type is unset.
     public function __wakeup(): void {
         if (isset($this->message) && !is_string($this->message)) { unset($this->message); }
-        if (isset($this->code) && !is_int($this->code)) { unset($this->code); }
+        if (isset($this->code) && !is_int($this->code) && !is_string($this->code)) { unset($this->code); }
     }
     final public function getMessage() { return (string) $this->message; }
     final public function getCode() { return $this->code; }
@@ -151,7 +151,7 @@ class Error implements Throwable {
     // CHECK_EXC_TYPE: a message or code of another type is unset.
     public function __wakeup(): void {
         if (isset($this->message) && !is_string($this->message)) { unset($this->message); }
-        if (isset($this->code) && !is_int($this->code)) { unset($this->code); }
+        if (isset($this->code) && !is_int($this->code) && !is_string($this->code)) { unset($this->code); }
     }
     final public function getMessage() { return (string) $this->message; }
     final public function getCode() { return $this->code; }

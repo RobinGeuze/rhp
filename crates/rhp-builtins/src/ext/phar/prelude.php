@@ -17,6 +17,8 @@ class Phar {
     final public static function mapPhar($alias = null, $dataoffset = 0) { return __phar_mapphar($alias); }
     final public static function loadPhar($filename, $alias = null) { return __phar_loadphar($filename, $alias); }
     final public static function running($retphar = true) { return __phar_running($retphar); }
+    // !PHAR_G(readonly): phar.readonly as zend_ini_parse_bool reads it.
+    final public static function canWrite(): bool { $v = strtolower((string) ini_get('phar.readonly')); return !(in_array($v, ['true', 'yes', 'on'], true) || (int) $v !== 0); }
     final public static function canCompress($type = 0) { return $type === self::GZ || $type === self::BZ2 || $type === 0; }
     final public static function isValidPharFilename($filename, $executable = true) { return true; }
     final public static function interceptFileFuncs() {}
@@ -69,6 +71,9 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
             $r = __phardata_load($filename);
             if ($r === false) {
                 throw new UnexpectedValueException('internal corruption of phar "' . $this->__file . '" (__HALT_COMPILER(); not found)');
+            }
+            if (is_string($r)) {
+                throw new UnexpectedValueException('phar error: tar-based phar "' . $this->__file . '" has invalid metadata in magic file "' . $r . '"');
             }
             $this->__comp = $r['comp'];
             foreach ($r['entries'] as $e) { $this->__ents[$e['name']] = $e; }

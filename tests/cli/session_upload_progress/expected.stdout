@@ -1,0 +1,19 @@
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+string(9) "PHPSESSID"
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+string(0) ""
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+string(3) "100"
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+string(1) "0"
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+string(1) "1"
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+
+Warning: session_start(): Setting option "name" failed in {DIR}/main.php on line 21
+Error: Session ini settings cannot be changed at runtime when session.upload_progress.enabled is On
+string(9) "PHPSESSID"
+int(2)

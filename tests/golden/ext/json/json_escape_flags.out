@@ -62,5 +62,5 @@ int(5)
 bool(false)
 int(5)
 bool(false)
-int(7)
+int(5)
 JsonException: Malformed UTF-8 characters, possibly incorrectly encoded 5

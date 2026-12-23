@@ -28,7 +28,7 @@ RUN apt-get install -y --no-install-recommends \
       zlib1g-dev libzstd-dev libcurl4-openssl-dev \
       libbrotli-dev libidn2-dev libkrb5-dev libldap-dev libnghttp2-dev \
       libpsl-dev librtmp-dev libssh-dev libssh2-1-dev libzip-dev libgd-dev libgmp-dev \
-      libsqlite3-dev libsodium-dev libedit-dev
+      libsqlite3-dev libsodium-dev libonig-dev libedit-dev
 
 # The releases php links that the distro has no -dev package of (PCRE2, libxml2).
 COPY native-deps /opt/native-deps
@@ -43,6 +43,9 @@ RUN set -e; ldconfig; \
     if [ "$have" != "$want" ]; then HOME=/opt /opt/native-deps/build-from-source.sh libxml2 "$want"; \
       echo "/opt/.cache/rhp-native/libxml2-$want/lib/pkgconfig" >> /opt/pkgconfig-path; fi; \
     touch /opt/pkgconfig-path
+
+# What the harnesses in tests/apps and tests/suites need besides php.
+RUN apt-get install -y --no-install-recommends python3 sqlite3 unzip
 
 # A non-root user, as on the runner (root changes file-permission tests).
 RUN useradd -m -s /bin/bash runner && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner

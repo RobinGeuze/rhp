@@ -13,6 +13,7 @@ pub mod ini_table;
 pub mod network;
 pub mod output;
 pub mod php_glob;
+pub mod php_open_temporary_file;
 pub mod php_variables;
 pub mod rfc1867;
 pub mod sapi;
@@ -59,6 +60,11 @@ thread_local! {
 /// `PG(connection_status)` (`connection_status()`).
 pub fn connection_status() -> i64 {
     CONNECTION_STATUS.with(|c| c.get())
+}
+
+/// A new request (a worker's next one): `PHP_CONNECTION_NORMAL`.
+pub fn reset_connection_status() {
+    CONNECTION_STATUS.with(|c| c.set(0));
 }
 
 /// php_handle_aborted_connection's first step: the status becomes

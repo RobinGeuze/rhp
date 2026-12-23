@@ -337,7 +337,9 @@ impl Vm {
                 // Built-in classes first, then class-table (compile) order;
                 // a class_alias() entry lists under its lowercased key, at
                 // the point it was added.
-                let mut ids: Vec<(bool, usize, usize, Option<usize>)> = (0..self.classes.len())
+                // An internal alias lists under its lowercased key, after
+                // its class.
+                let mut ids: Vec<(bool, usize, usize, Option<Vec<u8>>)> = (0..self.classes.len())
                     .map(|id| {
                         let user = id >= self.internal_classes;
                         let order = if user {
@@ -348,8 +350,17 @@ impl Vm {
                         (user, order, id, None)
                     })
                     .collect();
-                for (i, (_, cid, at)) in self.class_aliases.iter().enumerate() {
-                    ids.push((true, 2 * at, *cid as usize, Some(i)));
+                for (alias, cid, at) in &self.class_aliases {
+                    ids.push((true, 2 * at, *cid as usize, Some(alias.clone())));
+                }
+                for (alias, class) in rhp_builtins::zend::object_handlers::class_aliases() {
+                    let key = class.to_ascii_lowercase().into_bytes();
+                    if let Some(&id) = self.class_ids.get(&key) {
+                        if (id as usize) < self.internal_classes {
+                            let alias = alias.to_ascii_lowercase().into_bytes();
+                            ids.push((false, 0, id as usize, Some(alias)));
+                        }
+                    }
                 }
                 ids.sort();
                 let mut out = PhpArray::new();
@@ -362,7 +373,7 @@ impl Vm {
                     };
                     if ok {
                         out.push(match alias {
-                            Some(i) => Value::str(self.class_aliases[i].0.clone()),
+                            Some(alias) => Value::str(alias),
                             None => Value::Str(e.name.clone()),
                         });
                     }
@@ -510,6 +521,7 @@ impl Vm {
                     return Ok(Value::Bool(false));
                 };
                 let (cell, ty, decl) = (sp.cell.clone(), sp.ty.clone(), sp.declaring_class);
+                self.dtor_check |= self.release_pending(); // (the old value)
                 let held = cell.borrow().clone();
                 match held {
                     Value::Ref(r) => {
@@ -572,11 +584,18 @@ impl Vm {
                 {
                     return Ok(Value::Bool(true));
                 }
-                let b = h.borrow();
-                Ok(Value::Bool(match key {
-                    Some(k) => b.props().contains_key(&k),
-                    None => b.props().contains_key(&name),
-                }))
+                // zend_std_has_property(ZEND_PROPERTY_EXISTS): an absent slot
+                // initializes a lazy object.
+                let slot = key.as_ref().unwrap_or(&name);
+                if h.borrow().props().contains_key(slot) {
+                    return Ok(Value::Bool(true));
+                }
+                if !self.lazy_slot(&h, key.as_ref()) {
+                    return Ok(Value::Bool(false));
+                }
+                let inst = self.lazy_props_object(&h)?;
+                let found = inst.borrow().props().contains_key(slot);
+                Ok(Value::Bool(found))
             }
             b"obj_props" => {
                 // Dynamic property names of an object (for ReflectionObject).
@@ -753,6 +772,7 @@ impl Vm {
         put(&mut a, "abstract", Value::Bool(explicit || has_abstract));
         put(&mut a, "final", Value::Bool(is_final));
         put(&mut a, "readonly", Value::Bool(e.flags.is_readonly));
+        put(&mut a, "hooked_iter", Value::Bool(e.hooked_iter));
         let instantiable = e.kind == ClassKind::Class
             && !explicit
             && !has_abstract
@@ -1112,7 +1132,7 @@ impl Vm {
             Some((
                 cid,
                 Visibility::Public,
-                None,
+                Some(Visibility::Protected),
                 Some(Rc::new(ty)),
                 true,
                 false,
@@ -1161,10 +1181,6 @@ impl Vm {
             Some(Visibility::Private) => mods |= 4096,
             Some(Visibility::Protected) => mods |= 2048,
             _ => {}
-        }
-        // php: a readonly property is implicitly protected(set) when public.
-        if readonly && setvis.is_none() && vis == Visibility::Public {
-            mods |= 2048;
         }
         let mut hooks = PhpArray::new();
         if let Some(pe) = self

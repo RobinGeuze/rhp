@@ -29,7 +29,8 @@ Per suite, in `tests/suites/<suite>/`:
   `WP_PHP_BINARY`, which the bootstrap runs `includes/install.php` with, is
   the engine under test.
 - `known-passing.txt`: the tests that pass under php and rhp, one
-  `Class::test` per line (data sets included: `Class::test with data set #0`).
+  `Class::test` per line (data sets included: `Class::test with data set #0`);
+  a `.phpt` test of a suite is `phpt::<its path in the work dir>`.
 - `flaky.txt` (when needed): tests whose outcome under php varies between
   runs; every comparison leaves them out.
 

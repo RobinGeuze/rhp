@@ -93,8 +93,12 @@ fn resolve_in(
     seen_objects: &mut Vec<u32>,
 ) -> Result<(), Thrown> {
     // Past the stack limit the dump itself stops ("nesting level too deep").
+    // var_export throws.
     if crate::zend::call_stack::overflowed() {
-        return Ok(());
+        return match purpose {
+            PropPurpose::VarExport => Err(crate::zend::call_stack::size_error()),
+            _ => Ok(()),
+        };
     }
     match deref(v) {
         Value::Array(a) => {
@@ -851,10 +855,15 @@ fn print_r_key(k: &ArrayKey) -> Vec<u8> {
 /// `var_export` of one value — php's `php_var_export_ex`; `level` starts at 1.
 /// Returns how many circular references were cut short (php warns "var_export
 /// does not handle circular references" for each).
-pub fn var_export(host: &dyn crate::Host, out: &mut Vec<u8>, v: &Value, level: usize) -> usize {
+pub fn var_export(
+    host: &dyn crate::Host,
+    out: &mut Vec<u8>,
+    v: &Value,
+    level: usize,
+) -> Result<usize, Thrown> {
     let mut seen = Seen::default();
-    var_export_value(host, out, v, level, &mut seen);
-    seen.circular
+    var_export_value(host, out, v, level, &mut seen)?;
+    Ok(seen.circular)
 }
 
 /// One `var_export` value. A container already being exported (a cycle) is
@@ -865,7 +874,8 @@ fn var_export_value(
     v: &Value,
     level: usize,
     seen: &mut Seen,
-) {
+) -> Result<(), Thrown> {
+    crate::zend::call_stack::check()?;
     let v = deref(v);
     let recursive = match &v {
         Value::Array(a) => seen.arrays.contains(&a.data_ptr()),
@@ -875,7 +885,7 @@ fn var_export_value(
     if recursive {
         seen.circular += 1;
         out.extend_from_slice(b"NULL");
-        return;
+        return Ok(());
     }
     match &v {
         Value::Null | Value::Undef => out.extend_from_slice(b"NULL"),
@@ -896,7 +906,7 @@ fn var_export_value(
                 sp(level + 1, out);
                 export_key(out, &k);
                 out.extend_from_slice(b" => ");
-                var_export_value(host, out, val, level + 2, seen);
+                var_export_value(host, out, val, level + 2, seen)?;
                 out.extend_from_slice(b",\n");
             }
             seen.arrays.pop();
@@ -949,7 +959,7 @@ fn var_export_value(
                     let k = match k {
                         ArrayKey::Int(n) => {
                             out.extend_from_slice(format!("{n} => ").as_bytes());
-                            var_export_value(host, out, val, level + 2, seen);
+                            var_export_value(host, out, val, level + 2, seen)?;
                             out.extend_from_slice(b",\n");
                             continue;
                         }
@@ -966,7 +976,7 @@ fn var_export_value(
                     }
                     out.push(b'\'');
                     out.extend_from_slice(b" => ");
-                    var_export_value(host, out, val, level + 2, seen);
+                    var_export_value(host, out, val, level + 2, seen)?;
                     out.extend_from_slice(b",\n");
                 }
                 seen.objects.pop();
@@ -995,6 +1005,7 @@ fn var_export_value(
         Value::Resource(_) => out.extend_from_slice(b"NULL"),
         Value::Ref(_) => unreachable!("deref'd above"),
     }
+    Ok(())
 }
 
 fn export_key(out: &mut Vec<u8>, k: &ArrayKey) {
@@ -1574,6 +1585,18 @@ struct UnserData {
     sources: HashMap<usize, (ObjectHandle, PhpStr)>,
 }
 
+impl UnserData {
+    /// The slots and what hangs off them. In php they are plain pointers;
+    /// here they keep the values alive.
+    fn forget_slots(&mut self) {
+        self.slots.clear();
+        self.created.clear();
+        self.referenced.clear();
+        self.ref_props.clear();
+        self.sources.clear();
+    }
+}
+
 fn ptr(c: &Cell) -> usize {
     Rc::as_ptr(c) as usize
 }
@@ -1642,10 +1665,16 @@ fn unser_destroy(
     let entries = std::mem::take(&mut d.borrow_mut().dtor);
     // Past memory_limit nothing more runs (the VM reports it).
     let mut failed = failed || rhp_values::mem::state().attention();
-    let mut thrown = None;
+    let mut thrown: Option<Thrown> = None;
     for e in entries {
         let (obj, data) = match e {
-            Dtor::Hold(_) => continue,
+            Dtor::Hold(c) => {
+                if let Ok(c) = Rc::try_unwrap(c) {
+                    release_entry(host, c.into_inner(), &mut thrown);
+                    failed |= thrown.is_some();
+                }
+                continue;
+            }
             Dtor::Wakeup(o) => (o, None),
             Dtor::Unserialize(o, c) => (o, Some(deref(&c.borrow()))),
         };
@@ -1653,24 +1682,76 @@ fn unser_destroy(
             host.mark_destructor_called(&obj);
             continue;
         }
-        let o = Value::Object(obj.clone());
+        let o = Value::Object(obj);
         let r = match data {
             Some(data) => locked(|| call_method(host, &o, "__unserialize", vec![data])),
             None => locked(|| call_method(host, &o, "__wakeup", Vec::new())),
         };
         if let Err(t) = r {
             failed = true;
-            host.mark_destructor_called(&obj);
+            if let Value::Object(obj) = &o {
+                host.mark_destructor_called(obj);
+            }
             thrown.get_or_insert(t);
         }
+        release_entry(host, o, &mut thrown);
+        failed |= thrown.is_some();
     }
-    let mut d = d.borrow_mut();
-    d.slots.clear();
-    d.created.clear();
-    d.referenced.clear();
-    d.ref_props.clear();
-    d.sources.clear();
+    d.borrow_mut().forget_slots();
     thrown.map_or(Ok(()), Err)
+}
+
+/// i_zval_ptr_dtor of one var_dtor_entries value: a destructor it owes runs
+/// before the next entry's turn, and one that throws stops the later calls.
+/// (One object at a time: a sweep over every object per entry would be
+/// quadratic.)
+fn release_entry(host: &mut dyn Host, v: Value, thrown: &mut Option<Thrown>) {
+    if let Value::Object(o) = &v {
+        release_object(host, o, 1, thrown);
+    }
+}
+
+/// `refs`: the handles to `o` the release itself accounts for. The VM's list
+/// of objects to destruct holds one more.
+fn release_object(host: &mut dyn Host, o: &ObjectHandle, refs: usize, thrown: &mut Option<Thrown>) {
+    let (class, id) = {
+        let o = o.borrow();
+        (o.class, o.id)
+    };
+    // One marked as destructed has left the list.
+    let destructible = host.class_has_method(class, b"__destruct")
+        && rhp_values::gc::flags(id) & rhp_values::gc::CALLED == 0;
+    if Rc::strong_count(o) > refs + destructible as usize {
+        return;
+    }
+    if destructible {
+        if let Err(t) = host.destruct_now(o) {
+            match thrown.take() {
+                None => *thrown = Some(t),
+                Some(prev) => {
+                    host.set_pending_throw(prev);
+                    host.set_pending_throw(t);
+                    *thrown = host.take_pending_throw();
+                }
+            }
+        }
+        // It may have stored itself somewhere.
+        if Rc::strong_count(o) > refs + 1 {
+            return;
+        }
+    }
+    let children: Vec<ObjectHandle> = o
+        .borrow()
+        .props()
+        .iter()
+        .filter_map(|(_, v)| match v {
+            Value::Object(c) => Some(c.clone()),
+            _ => None,
+        })
+        .collect();
+    for c in &children {
+        release_object(host, c, 2, thrown);
+    }
 }
 
 /// Whether `n` elements cannot fit in `len` bytes (each takes at least 2).
@@ -2144,6 +2225,16 @@ impl Parser<'_, '_> {
         r
     }
 
+    /// var_push_dtor_value: a value a duplicate key replaces lives until
+    /// var_destroy.
+    fn hold_old(&mut self, c: &Cell) {
+        let old = std::mem::replace(&mut *c.borrow_mut(), Value::Null);
+        if matches!(old, Value::Object(_) | Value::Array(_)) {
+            let held = Dtor::Hold(Rc::new(RefCell::new(old)));
+            self.d.borrow_mut().dtor.push(held);
+        }
+    }
+
     fn nested_array_inner(&mut self, arr: &mut PhpArray, mut elements: i64) -> PResult<bool> {
         while elements > 0 {
             elements -= 1;
@@ -2156,8 +2247,9 @@ impl Parser<'_, '_> {
             let slot = arr.get_or_insert_mut(key);
             let cell = match slot {
                 Value::Ref(c) if !self.d.borrow().referenced.contains_key(&ptr(c)) => {
-                    *c.borrow_mut() = Value::Null;
-                    c.clone()
+                    let c = c.clone();
+                    self.hold_old(&c);
+                    c
                 }
                 _ => {
                     let c = self.new_cell();
@@ -2205,7 +2297,7 @@ impl Parser<'_, '_> {
                         let mut d = self.d.borrow_mut();
                         d.ref_props.remove(&ptr(&c));
                     }
-                    *c.borrow_mut() = Value::Null;
+                    self.hold_old(&c);
                     c
                 }
                 None => self.new_cell(),
@@ -2440,21 +2532,27 @@ impl Parser<'_, '_> {
                 return Ok(false);
             }
             let mut arr = PhpArray::with_capacity_mixed(elements as usize);
-            let r = self.nested_array(&mut arr, elements);
+            let r = self
+                .nested_array(&mut arr, elements)
+                .map(|ok| ok && self.finish_nested());
+            let data: Cell = Rc::new(RefCell::new(Value::Array(arr)));
             if !matches!(r, Ok(true)) {
                 self.host.mark_destructor_called(obj);
+                // The slots point into the data: it lives as long as they do.
+                self.d.borrow_mut().dtor.push(Dtor::Hold(data));
                 return r;
             }
-            let data: Cell = Rc::new(RefCell::new(Value::Array(arr)));
             self.d
                 .borrow_mut()
                 .dtor
                 .push(Dtor::Unserialize(obj.clone(), data));
-            return Ok(self.finish_nested());
+            return Ok(true);
         }
         let cid = obj.borrow().class;
         let has_wakeup = complete && self.host.class_has_method(cid, b"__wakeup");
-        let r = self.nested_object(obj, elements);
+        let r = self
+            .nested_object(obj, elements)
+            .map(|ok| ok && self.finish_nested());
         if !matches!(r, Ok(true)) {
             if has_wakeup {
                 self.host.mark_destructor_called(obj);
@@ -2464,7 +2562,7 @@ impl Parser<'_, '_> {
         if has_wakeup {
             self.d.borrow_mut().dtor.push(Dtor::Wakeup(obj.clone()));
         }
-        Ok(self.finish_nested())
+        Ok(true)
     }
 
     /// object_custom: `C:len:"Class":datalen:{data}`, read by the class's
@@ -2657,7 +2755,7 @@ impl Parser<'_, '_> {
             return Ok(false);
         }
         let shown = |b: &[u8]| String::from_utf8_lossy(c_str(b.to_vec()).as_slice()).into_owned();
-        let Some(cid) = self.host.resolve_class_autoload(class)? else {
+        let Some(cid) = locked(|| self.host.resolve_class_autoload(class))? else {
             self.warn(&format!("Class '{}' not found", shown(class)))?;
             return Ok(false);
         };
@@ -2682,6 +2780,8 @@ impl Parser<'_, '_> {
                         .get(&PhpStr::from("name"))
                         .is_some_and(|n| conv::to_string_bytes(n) == case) =>
             {
+                // zval_update_constant_ex: a backed case's value may autoload.
+                locked(|| self.host.enum_case_eval(cid, case))?;
                 *rval.borrow_mut() = Value::Object(h);
                 Ok(true)
             }
@@ -3016,10 +3116,22 @@ fn fn_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         unser_destroy(host, &d, true)?;
         return Err(t);
     }
-    unser_destroy(host, &d, false)?;
     if !ok {
+        // `zval_ptr_dtor(return_value)`: what was parsed goes before the
+        // delayed calls run.
+        if !nested {
+            d.borrow_mut().forget_slots();
+            drop(root);
+            if let Err(t) = host.run_released_destructors() {
+                unser_destroy(host, &d, true)?;
+                return Err(t);
+            }
+        }
+        unser_destroy(host, &d, false)?;
+        host.run_released_destructors()?;
         return Ok(Value::Bool(false));
     }
+    unser_destroy(host, &d, false)?;
     // Per calling convention the result is never a reference.
     let v = deref(&root.borrow());
     // php roots the result for the cycle collector.
@@ -3319,13 +3431,9 @@ fn fn_var_export(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         &args[0],
         zend::object_handlers::PropPurpose::VarExport,
     );
-    let circular = if r.is_ok() {
-        var_export(host, &mut out, &args[0], 1)
-    } else {
-        0
-    };
+    let circular = r.and_then(|()| var_export(host, &mut out, &args[0], 1));
     clear_views();
-    r?;
+    let circular = circular?;
     for _ in 0..circular {
         host.emit_diagnostic(E_WARNING, b"var_export does not handle circular references")?;
     }

@@ -10,8 +10,8 @@ use std::ptr;
 use rhp_values::{PhpArray, Value};
 
 use super::backend::{
-    cipher_by_name, hex, md_by_name, md_from_algo, pkey_free, pkey_from_zval, release_cipher,
-    release_md,
+    asn1_string_bytes, cipher_by_name, hex, md_by_name, md_from_algo, pkey_free, pkey_from_zval,
+    release_cipher, release_md,
 };
 use super::{
     bio_bytes, bool_arg, cstr_bytes, cstring, int_arg, key_arg, libctx, mem_bio, openssl_free,
@@ -782,12 +782,16 @@ unsafe extern "C" fn spki_free(s: *mut sys::NETSCAPE_SPKI) {
 
 /// php_openssl_spki_cleanup: drop CR and LF.
 fn spki_cleanup(s: &[u8]) -> Vec<u8> {
-    // php works on the C string: it stops at the first NUL.
-    s.iter()
-        .take_while(|&&b| b != 0)
+    // php works on the C string: it stops at the first NUL, but the length
+    // it goes on with is the argument's, less the bytes left out.
+    let end = s.iter().position(|&b| b == 0).unwrap_or(s.len());
+    let mut out: Vec<u8> = s[..end]
+        .iter()
         .copied()
         .filter(|&b| b != b'\n' && b != b'\r')
-        .collect()
+        .collect();
+    out.resize(out.len() + s.len() - end, 0);
+    out
 }
 
 fn fn_spki_new(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -943,6 +947,7 @@ fn fn_spki_export_challenge(host: &mut dyn Host, args: &[Value]) -> Result<Value
     let Some(spki) = spki_decode(host, f, &s, "Unable to decode SPKAC")? else {
         return Ok(Value::Bool(false));
     };
-    let ch = unsafe { sys::ASN1_STRING_get0_data(spki_challenge(spki.p)) };
-    Ok(Value::str(cstr_bytes(ch.cast())))
+    Ok(Value::str(asn1_string_bytes(unsafe {
+        spki_challenge(spki.p)
+    })))
 }

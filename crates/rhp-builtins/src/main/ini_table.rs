@@ -249,7 +249,7 @@ pub(crate) const INI_TABLE: &[(&str, &str, Option<&str>, u8)] = &[
     ("standard", "session.trans_sid_hosts", Some(""), 7),
     ("standard", "session.trans_sid_tags", Some("a=href,area=href,frame=src,form="), 7),
     ("session", "session.upload_progress.cleanup", Some("1"), 2),
-    ("session", "session.upload_progress.enabled", Some("1"), 2),
+    ("session", "session.upload_progress.enabled", Some("0"), 2),
     ("session", "session.upload_progress.freq", Some("1%"), 2),
     ("session", "session.upload_progress.min_freq", Some("1"), 2),
     ("session", "session.upload_progress.name", Some("PHP_SESSION_UPLOAD_PROGRESS"), 2),

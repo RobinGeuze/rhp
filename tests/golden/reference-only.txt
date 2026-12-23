@@ -1,5 +1,5 @@
-# Goldens whose .out holds facts of the reference build (php 8.5.12, the
-# Homebrew build on macOS) that another build of php 8.5.12 prints
+# Goldens whose .out holds facts of the reference build (php 8.5.14, the
+# Homebrew build on macOS) that another build of php 8.5.14 prints
 # differently: its configuration and the versions and features of the
 # libraries it links. `rhp-difftest golden --check --portable` skips them;
 # only the reference build may rewrite them. One fixture name per line (path

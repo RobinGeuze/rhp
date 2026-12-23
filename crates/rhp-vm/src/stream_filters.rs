@@ -24,6 +24,8 @@ const CHUNK: usize = 8192;
 /// A filter's `stream filter` resource: which stream it is on.
 struct FilterRes {
     stream: u32,
+    /// On the write chain.
+    write: bool,
 }
 
 /// The filters of a stream and the php state they work with.
@@ -40,6 +42,10 @@ pub(crate) struct FilterLayer {
     position: i64,
     /// php's `stream->fatal_error`: a read filter failed.
     fatal: bool,
+    /// php's PHP_STREAM_FLAG_NO_READ_FILTER_REMOVE and
+    /// PHP_STREAM_FLAG_NO_WRITE_FILTER_REMOVE: the chain is being run.
+    no_remove_read: bool,
+    no_remove_write: bool,
 }
 
 impl FilterLayer {
@@ -56,6 +62,14 @@ impl FilterLayer {
             self.pos = 0;
         }
         out
+    }
+
+    fn no_remove(&mut self, write: bool) -> &mut bool {
+        if write {
+            &mut self.no_remove_write
+        } else {
+            &mut self.no_remove_read
+        }
     }
 
     fn push_data(&mut self, data: &[u8]) {
@@ -81,6 +95,39 @@ impl Vm {
     pub(crate) fn has_filters(&self, id: u32) -> bool {
         self.layer(id)
             .is_some_and(|l| !l.read.is_empty() || !l.write.is_empty())
+    }
+
+    /// Whether `res` is a user wrapper's stream with a filter layer.
+    pub(crate) fn user_layered(&self, res: &Value) -> bool {
+        res_id(res).is_some_and(|id| {
+            self.layer(id).is_some() && matches!(self.streams.get(&id), Some(StreamState::User(_)))
+        })
+    }
+
+    /// What the layer says of the stream's end, if it can tell.
+    pub(crate) fn layer_eof(&self, res: &Value) -> Option<bool> {
+        let l = self.layer(res_id(res)?)?;
+        if l.avail() > 0 {
+            Some(false)
+        } else {
+            l.eof.then_some(true)
+        }
+    }
+
+    /// The unread bytes in the filter layer's buffer, if it holds any.
+    pub(crate) fn layer_unread(&self, id: u32) -> Option<i64> {
+        let n = self.layer(id)?.avail();
+        (n > 0).then_some(n as i64)
+    }
+
+    /// php's `stream->chunk_size` (`stream_set_chunk_size`).
+    fn chunk_size(&mut self, id: u32) -> usize {
+        if let Some(StreamState::User(Some(s))) = self.streams.get(&id) {
+            return s.chunk_size.max(1);
+        }
+        builtins::stream_chunk_size(self, id)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(CHUNK)
     }
 
     fn layer_mut(&mut self, id: u32) -> Option<&mut FilterLayer> {
@@ -143,7 +190,7 @@ impl Vm {
         } else {
             &mut layer.read
         });
-        let was = std::mem::replace(&mut rec.no_fclose, true);
+        let orig_no_remove = std::mem::replace(layer.no_remove(write), true);
         let mut inb = inb;
         let mut status = Status::PassOn;
         for (i, f) in chain.iter_mut().enumerate().skip(start) {
@@ -162,8 +209,8 @@ impl Vm {
         }
         match self.streams.record_mut(id) {
             Some(rec) => {
-                rec.no_fclose = was;
                 if let Some(layer) = rec.filters.as_deref_mut() {
+                    *layer.no_remove(write) = orig_no_remove;
                     let slot = if write {
                         &mut layer.write
                     } else {
@@ -175,9 +222,10 @@ impl Vm {
                     *slot = chain;
                 }
             }
+            // An error handler closed the stream.
             None => {
-                for mut f in chain {
-                    f.ops.dtor(self);
+                for f in chain {
+                    self.free_filter(f);
                 }
             }
         }
@@ -191,6 +239,7 @@ impl Vm {
             Some(StreamState::File(f)) => f.eof(),
             Some(StreamState::Fd(f)) => f.eof_flag(),
             Some(StreamState::Ops(s)) => s.eof(),
+            Some(StreamState::User(Some(s))) => s.eof,
             Some(StreamState::Stdin) => self.stdin_reader.as_ref().is_some_and(|f| f.eof_flag()),
             _ => true,
         }
@@ -199,6 +248,10 @@ impl Vm {
     /// The backing stream's read op: one read of up to `n` bytes, setting
     /// its eof as php's ops do. `None` when the read failed.
     fn raw_read(&mut self, id: u32, n: usize) -> Option<Vec<u8>> {
+        if let Some(StreamState::User(_)) = self.streams.get(&id) {
+            let res = self.id_value(id);
+            return self.with_user(&res, |s, vm| s.raw_read(vm, n))?;
+        }
         let plain_memory = self
             .streams
             .record(id)
@@ -243,7 +296,8 @@ impl Vm {
 
     /// `_php_stream_fill_read_buffer` with read filters.
     fn fill_filtered(&mut self, id: u32, size: usize) -> bool {
-        let to_read_now = size.min(CHUNK);
+        let chunk = self.chunk_size(id);
+        let to_read_now = size.min(chunk);
         loop {
             let Some(l) = self.layer(id) else {
                 return false;
@@ -252,7 +306,7 @@ impl Vm {
                 break;
             }
             let avail = l.avail();
-            let just = self.raw_read(id, CHUNK);
+            let just = self.raw_read(id, chunk);
             let raw_eof = self.raw_eof(id);
             let Some(l) = self.layer_mut(id) else {
                 return false;
@@ -364,6 +418,10 @@ impl Vm {
         let size = match self.streams.get(&id) {
             Some(StreamState::Mem { buf, .. }) => buf.len() as i64,
             Some(StreamState::File(f)) => f.stat().map_or(0, |s| s.size as i64),
+            Some(StreamState::User(_)) => self
+                .with_user_free(res, |s, vm| s.stat(vm))
+                .flatten()
+                .map_or(0, |s| s.size as i64),
             _ => 0,
         };
         let position = self.layer(id).map_or(0, |l| l.position);
@@ -444,7 +502,8 @@ impl Vm {
                     }
                     break;
                 }
-                let toread = max.map_or(CHUNK, |m| (m - out.len()).min(CHUNK));
+                let chunk = self.chunk_size(id);
+                let toread = max.map_or(chunk, |m| (m - out.len()).min(chunk));
                 // a fatal filter error loses the line read so far
                 if !self.fill_filtered(id, toread) && self.layer(id)?.fatal {
                     return None;
@@ -490,7 +549,7 @@ impl Vm {
         let mut found = search(self.layer(id)?, 0);
         let mut buffered = self.layer(id)?.avail();
         while found.is_none() && buffered < maxlen {
-            let to_read_now = (maxlen - buffered).min(CHUNK);
+            let to_read_now = (maxlen - buffered).min(self.chunk_size(id));
             if self.layer(id)?.read.is_empty() {
                 break;
             }
@@ -529,15 +588,8 @@ impl Vm {
     }
 
     pub(crate) fn stream_eof_filtered(&self, res: &Value) -> bool {
-        if let Some(l) = res_id(res).and_then(|id| self.layer(id)) {
-            if l.avail() > 0 {
-                return false;
-            }
-            if l.eof {
-                return true;
-            }
-        }
-        self.stream_eof_unfiltered(res)
+        self.layer_eof(res)
+            .unwrap_or_else(|| self.stream_eof_unfiltered(res))
     }
 
     /// `_php_stream_write_filtered`: the bytes the first filter consumed,
@@ -665,7 +717,12 @@ impl Vm {
             return true;
         }
         let position = l.position;
+        // php flushes a stream with write filters, its flush op included.
+        let writes = self.layer(id).is_some_and(|l| !l.write.is_empty());
         self.flush_write_chain(res, id, false);
+        if writes && matches!(self.streams.get(&id), Some(StreamState::User(_))) {
+            self.stream_flush_unfiltered(res);
+        }
         let target = match whence {
             SEEK_CUR => position.saturating_add(offset),
             SEEK_SET if offset < 0 => return false,
@@ -737,6 +794,7 @@ impl Vm {
         let buf = match self.streams.get_mut(&id) {
             Some(StreamState::File(f)) => f.take_buffered(),
             Some(StreamState::Fd(f)) => f.take_buffered(),
+            Some(StreamState::User(Some(s))) => s.take_buffered(),
             Some(StreamState::Mem { buf, pos, .. }) => match mem_end {
                 Some(end) if end > *pos && end <= buf.len() => {
                     let b = buf[*pos..end].to_vec();
@@ -866,21 +924,30 @@ impl Vm {
         f.ops.dtor(self);
     }
 
+    /// A value that only names stream `id` (a type name nothing tracks).
+    fn id_value(&self, id: u32) -> Value {
+        Value::Resource(std::rc::Rc::new(rhp_values::ResourceData {
+            id,
+            type_name: "stream-filtered",
+        }))
+    }
+
     /// Flush the write chain before a stream closes (php_stream_free).
     pub(crate) fn close_flush_filters(&mut self, id: u32) {
         if self.layer(id).is_some_and(|l| !l.write.is_empty()) {
             let res = self.filter_stream_value(id);
             // A stream being destroyed has no resource left: the writes
-            // only need its id (a type name nothing tracks).
+            // only need its id.
             let res = if matches!(res, Value::Null) {
-                Value::Resource(std::rc::Rc::new(rhp_values::ResourceData {
-                    id,
-                    type_name: "stream-filtered",
-                }))
+                self.id_value(id)
             } else {
                 res
             };
             self.flush_write_chain(&res, id, true);
+            // _php_stream_flush goes on to the flush op.
+            if let Some(StreamState::User(Some(s))) = self.streams.get_mut(&id) {
+                s.mark_written();
+            }
         }
     }
 
@@ -968,7 +1035,7 @@ impl Vm {
         let rid = self.next_resource_id;
         self.next_resource_id += 1;
         self.native_resources
-            .insert(rid, Box::new(FilterRes { stream: id }));
+            .insert(rid, Box::new(FilterRes { stream: id, write }));
         let l = self.layer_mut(id)?;
         let chain = if write { &mut l.write } else { &mut l.read };
         let f = if append {
@@ -993,24 +1060,34 @@ impl Vm {
             return Err(bad());
         }
         let rid = r.id;
-        let stream = self
+        let (stream, write) = self
             .native_resources
             .get(&rid)
             .and_then(|b| b.downcast_ref::<FilterRes>())
-            .map(|f| f.stream)
+            .map(|f| (f.stream, f.write))
             .ok_or_else(bad)?;
-        let Some(l) = self.layer(stream) else {
+        let Some(l) = self.layer_mut(stream) else {
             return Err(bad());
         };
-        let (write, idx) = if let Some(i) = l.read.iter().position(|f| f.res == Some(rid)) {
-            (false, i)
-        } else if let Some(i) = l.write.iter().position(|f| f.res == Some(rid)) {
-            (true, i)
-        } else {
+        if *l.no_remove(write) {
+            let msg = format!(
+                "{}(): Cannot remove filter while it is being applied",
+                self.docref_function()
+            );
+            builtins::main::streams::filter::raise(self, builtins::E_WARNING, msg.as_bytes());
+            return Ok(false);
+        }
+        let chain = if write { &l.write } else { &l.read };
+        let Some(idx) = chain.iter().position(|f| f.res == Some(rid)) else {
             return Err(bad());
         };
+        *l.no_remove(write) = true;
         let res = self.filter_stream_value(stream);
-        if !self.filter_flush(&res, stream, write, idx) {
+        let flushed = self.filter_flush(&res, stream, write, idx);
+        if let Some(l) = self.layer_mut(stream) {
+            *l.no_remove(write) = false;
+        }
+        if !flushed {
             let msg = format!(
                 "{}(): Unable to flush filter, not removing",
                 self.docref_function()

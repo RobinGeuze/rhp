@@ -2,6 +2,9 @@
 //! (`spl_autoload_register` and friends). The callables live on the [`Host`]
 //! (the VM), which invokes them when a class reference fails to resolve.
 
+mod dllist;
+mod fixedarray;
+
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
@@ -14,14 +17,40 @@ use crate::{Host, Thrown};
 /// debug info.
 static SPL_ARRAY_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(spl_array_get_properties_for),
+    clone_obj: crate::zend::object_handlers::CloneObj::Custom(spl_array_clone),
     ..ObjectHandlers::STD
 };
 
-/// `SplFixedArray`'s spl_fixedarray_object_get_properties_for.
-static SPL_FIXEDARRAY_HANDLERS: ObjectHandlers = ObjectHandlers {
-    get_properties_for: Some(spl_fixedarray_get_properties_for),
-    ..ObjectHandlers::STD
-};
+/// spl_array_object_new_ex's clone: an ArrayObject gets its own copy of the
+/// storage (zend_array_dup), even when it shared another one's
+/// (`__spl_array_bind`); an ArrayIterator over another one keeps using it.
+fn spl_array_clone(
+    _: &mut dyn Host,
+    _src: &ObjectHandle,
+    dst: &ObjectHandle,
+) -> Result<(), Thrown> {
+    let mut b = dst.borrow_mut();
+    for c in ["ArrayObject", "ArrayIterator"] {
+        let s = PhpStr::from(format!("\0{c}\0__s").as_str());
+        let w = PhpStr::from(format!("\0{c}\0__w").as_str());
+        if !b.props().contains_key(&s) {
+            continue;
+        }
+        let wraps = matches!(b.props().get(&w).map(deref), Some(Value::Object(_)));
+        if c == "ArrayIterator" && wraps {
+            break;
+        }
+        if matches!(b.props().get(&s), Some(Value::Ref(_))) {
+            let v = deref(b.props().get(&s).expect("checked"));
+            b.props_mut().insert(s, v);
+        }
+        if wraps {
+            b.props_mut().insert(w, Value::Null);
+        }
+        break;
+    }
+    Ok(())
+}
 
 /// `SplObjectStorage`'s spl_object_storage_compare_objects.
 static SPL_OBJECT_STORAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
@@ -31,13 +60,18 @@ static SPL_OBJECT_STORAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 pub(crate) static CLASSES: &[ClassHandlers] = &[
     ClassHandlers {
+        class: "SplDoublyLinkedList",
+        handlers: &dllist::HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
         class: "SplObjectStorage",
         handlers: &SPL_OBJECT_STORAGE_HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "SplFixedArray",
-        handlers: &SPL_FIXEDARRAY_HANDLERS,
+        handlers: &fixedarray::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
@@ -157,39 +191,6 @@ fn spl_object_storage_compare_objects(
     Ok(Some(0))
 }
 
-/// spl_fixedarray_object_get_properties_for: the elements (not for
-/// get_object_vars()), then the properties.
-fn spl_fixedarray_get_properties_for(
-    host: &mut dyn Host,
-    h: &ObjectHandle,
-    purpose: PropPurpose,
-) -> Result<Option<PhpArray>, Thrown> {
-    if purpose == PropPurpose::Serialize {
-        return Ok(None);
-    }
-    let elements = {
-        let key = PhpStr::from("\0SplFixedArray\0__d");
-        match h.borrow().props().get(&key).map(deref) {
-            Some(Value::Array(a)) => a,
-            _ => PhpArray::new(),
-        }
-    };
-    let props = host.object_props_mangled(h);
-    if elements.is_empty() && props.is_empty() {
-        return Ok(None);
-    }
-    let mut a = PhpArray::new();
-    if purpose != PropPurpose::GetObjectVars {
-        for (_, v) in elements.iter() {
-            a.push(v.clone());
-        }
-    }
-    for (k, v) in props.iter() {
-        a.insert(k.clone(), v.clone());
-    }
-    Ok(Some(a))
-}
-
 /// `__spl_array_debug_info($object)`: spl_array_get_debug_info, the body
 /// of ArrayObject's and ArrayIterator's `__debugInfo()`: the properties,
 /// plus the storage as the base class's private `storage` unless the
@@ -210,9 +211,12 @@ fn fn_spl_array_debug_info(host: &mut dyn Host, args: &[Value]) -> Result<Value,
         let Some(st) = b.props().get(&key("__s")) else {
             continue;
         };
-        let st = match b.props().get(&key("__o")).map(deref) {
-            Some(Value::Object(o)) if std::rc::Rc::ptr_eq(&o, &h) => break,
-            Some(o @ Value::Object(_)) => o,
+        let st = match (
+            b.props().get(&key("__o")).map(deref),
+            b.props().get(&key("__w")).map(deref),
+        ) {
+            (Some(Value::Object(o)), _) if std::rc::Rc::ptr_eq(&o, &h) => break,
+            (Some(o @ Value::Object(_)), _) | (_, Some(o @ Value::Object(_))) => o,
             _ => deref(st),
         };
         let cname = host.class_name(b.class).unwrap_or_default();
@@ -311,7 +315,18 @@ fn fn_spl_realpath(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_spl_user_props(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     match deref(&args[0]) {
-        Value::Object(h) => Ok(Value::Array(host.object_props_mangled(&h))),
+        Value::Object(h) => {
+            // A property table's keys are all strings ("7" too).
+            let mut a = rhp_values::PhpArray::new();
+            for (k, v) in host.object_props_mangled(&h).iter() {
+                let k = match k {
+                    ArrayKey::Int(n) => PhpStr::from(n.to_string().as_str()),
+                    ArrayKey::Str(s) => s.clone(),
+                };
+                a.insert(ArrayKey::Str(k), v.clone());
+            }
+            Ok(Value::Array(a))
+        }
         _ => Ok(Value::Array(rhp_values::PhpArray::new())),
     }
 }
@@ -359,8 +374,62 @@ pub fn register(m: &mut crate::Registry) {
                 Some(1),
             ),
             ("__spl_realpath", fn_spl_realpath, 1, Some(1)),
+            ("__spl_fcc", fn_spl_fcc, 1, Some(1)),
+            ("__spl_array_bind", fn_spl_array_bind, 2, Some(2)),
         ],
     );
+    fixedarray::register(m);
+}
+
+/// `__spl_fcc($callable)`: a callable checked by a `ZPP_CALLABLE` parameter,
+/// kept as php keeps its fcc: a name resolved in the caller's scope (`self`,
+/// a private method) still calls the same function from another scope.
+fn fn_spl_fcc(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let v = args[0].clone();
+    Ok(match v {
+        Value::Str(_) | Value::Array(_) => host.wrap_callable(v),
+        v => v,
+    })
+}
+
+/// The storage slot (`__s`) of an ArrayObject or ArrayIterator.
+fn spl_array_slot(h: &ObjectHandle) -> Option<PhpStr> {
+    let b = h.borrow();
+    ["ArrayObject", "ArrayIterator"]
+        .into_iter()
+        .map(|c| PhpStr::from(format!("\0{c}\0__s").as_str()))
+        .find(|k| b.props().contains_key(k))
+}
+
+/// `__spl_array_bind($this, $inner)`: an ArrayObject / ArrayIterator over
+/// another one uses that one's storage (php's spl_array_get_hash_table
+/// follows the inner object), so `$this`'s storage slot becomes a reference
+/// to `$inner`'s. With `$inner` null, the slot stops being shared.
+fn fn_spl_array_bind(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let Value::Object(me) = deref(&args[0]) else {
+        return Ok(Value::Null);
+    };
+    let Some(key) = spl_array_slot(&me) else {
+        return Ok(Value::Null);
+    };
+    let cell = match deref(&args[1]) {
+        Value::Object(inner) => {
+            let Some(ikey) = spl_array_slot(&inner) else {
+                return Ok(Value::Null);
+            };
+            let mut ib = inner.borrow_mut();
+            let slot = ib.props_mut().get_or_insert_null(ikey);
+            if !matches!(slot, Value::Ref(_)) {
+                let v = std::mem::replace(slot, Value::Null);
+                *slot = Value::Ref(std::rc::Rc::new(std::cell::RefCell::new(v)));
+            }
+            slot.clone()
+        }
+        _ => deref(me.borrow().props().get(&key).unwrap_or(&Value::Null)),
+    };
+    let old = me.borrow_mut().props_mut().insert(key, cell);
+    drop(old);
+    Ok(Value::Null)
 }
 
 /// SPL's classes in PHP source:

@@ -73,9 +73,10 @@ impl FilterOps for ZFilter {
                             exit = Status::PassOn;
                         } else if status != z::Z_OK && status != z::Z_BUF_ERROR {
                             let msg = format!("zlib: {}", super::z_error(status));
-                            filter_warning(host, crate::E_NOTICE, &msg);
                             self.strm.next_in = std::ptr::null_mut();
                             self.strm.avail_in = 0;
+                            // Last: an error handler may remove this filter.
+                            filter_warning(host, crate::E_NOTICE, &msg);
                             return Status::ErrFatal;
                         }
                         status

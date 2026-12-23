@@ -10,7 +10,8 @@
 //! `BIN -n [-d INI]... [OPT]... [SCRIPT] [ARG]...` from the case directory
 //! with a cleared environment (`PATH` kept, `TZ=UTC`). `{DIR}`, the case's
 //! absolute path, is expanded in directives and replaces that path in the
-//! output before it is compared.
+//! output before it is compared; `{PHP_VERSION}` replaces the engine's own
+//! `PHP_VERSION` there.
 //!
 //! Directives, one per line, as in `tests/cgi` (`common.cmd` holds the ones
 //! every run of the case shares; `#` starts a comment line; a line starting
@@ -104,7 +105,31 @@ fn spec(case: &Path, name: &str, engine: &str) -> Spec {
     s
 }
 
-fn run(bin: &str, case: &Path, s: &Spec) -> Ran {
+/// An engine under test.
+struct Engine {
+    name: &'static str,
+    bin: String,
+    /// Its `PHP_VERSION`.
+    version: Vec<u8>,
+}
+
+impl Engine {
+    fn new(name: &'static str, bin: &str) -> Engine {
+        let out = Command::new(bin)
+            .args(["-n", "-r", "echo PHP_VERSION;"])
+            .output()
+            .unwrap_or_else(|e| panic!("spawn {bin}: {e}"));
+        assert!(!out.stdout.is_empty(), "{bin} printed no PHP_VERSION");
+        Engine {
+            name,
+            bin: bin.to_string(),
+            version: out.stdout,
+        }
+    }
+}
+
+fn run(engine: &Engine, case: &Path, s: &Spec) -> Ran {
+    let bin = &engine.bin;
     let mut cmd = Command::new(bin);
     cmd.env_clear().env("TZ", "UTC");
     if let Some(a) = &s.argv0 {
@@ -124,7 +149,10 @@ fn run(bin: &str, case: &Path, s: &Spec) -> Ran {
         .current_dir(&s.cwd);
     let out = spawn(&mut cmd, Some(&s.stdin)).unwrap_or_else(|e| panic!("spawn {bin}: {e}"));
     let dir = case.to_string_lossy();
-    let norm = |b: &[u8]| replace_bytes(b, dir.as_bytes(), b"{DIR}");
+    let norm = |b: &[u8]| {
+        let b = replace_bytes(b, dir.as_bytes(), b"{DIR}");
+        replace_bytes(&b, &engine.version, b"{PHP_VERSION}")
+    };
     Ran {
         stdout: norm(&out.stdout),
         stderr: norm(&out.stderr),
@@ -216,7 +244,8 @@ fn main() -> ExitCode {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cli");
     let root = root.canonicalize().expect("tests/cli");
     let only = std::env::var("CLI_ONLY").ok();
-    let rhp = env!("CARGO_BIN_EXE_rhp");
+    let rhp = Engine::new("rhp", env!("CARGO_BIN_EXE_rhp"));
+    let php = (check || write).then(|| Engine::new("php", &php));
     let (runs, stray) = runs(&root);
     let mut failures: Vec<String> = stray
         .iter()
@@ -230,19 +259,18 @@ fn main() -> ExitCode {
         }
         total += 1;
         let mut want = expected(&case, &name);
-        if write {
-            want = run(&php, &case, &spec(&case, &name, "php"));
+        if let Some(php) = php.as_ref().filter(|_| write) {
+            want = run(php, &case, &spec(&case, &name, php.name));
             write_expected(&case, &name, &want);
         }
-        let mut engines = vec![("rhp", rhp)];
-        if check {
-            engines.push(("php", &php));
-        }
-        for (engine, bin) in engines {
-            let got = run(bin, &case, &spec(&case, &name, engine));
-            let d = want.differences("expected", &got, engine);
+        for engine in [Some(&rhp), php.as_ref().filter(|_| check)]
+            .into_iter()
+            .flatten()
+        {
+            let got = run(engine, &case, &spec(&case, &name, engine.name));
+            let d = want.differences("expected", &got, engine.name);
             if !d.is_empty() {
-                failures.push(format!("== {id} ({engine})\n{}", d.join("\n")));
+                failures.push(format!("== {id} ({})\n{}", engine.name, d.join("\n")));
             }
         }
     }

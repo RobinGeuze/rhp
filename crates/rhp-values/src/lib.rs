@@ -136,6 +136,23 @@ impl Drop for ResourceData {
     }
 }
 
+/// Put back what [`take_dropped_streams`] gave, before any dropped since.
+pub fn requeue_dropped_streams(mut ids: Vec<u32>) {
+    let _ = DROPPED_STREAMS.try_with(|q| {
+        if let Ok(mut q) = q.try_borrow_mut() {
+            ids.append(&mut q);
+            *q = ids;
+        }
+    });
+}
+
+/// Whether [`take_dropped_streams`] would give any.
+pub fn any_dropped_streams() -> bool {
+    DROPPED_STREAMS
+        .try_with(|q| q.try_borrow().map_or(true, |q| !q.is_empty()))
+        .unwrap_or(false)
+}
+
 /// Take the ids of stream resources released since the last call.
 pub fn take_dropped_streams() -> Vec<u32> {
     DROPPED_STREAMS
@@ -281,6 +298,9 @@ pub struct LazyInfo {
     pub flags: u8,
     /// The initializer or factory (until a proxy is initialized).
     pub initializer: Value,
+    /// The initializer as php's fcc resolved it, bound to the scope it was
+    /// checked in (a `self::` or private name), when that differs.
+    pub call: Option<Value>,
     /// An initialized proxy's real instance.
     pub instance: Option<ObjectHandle>,
     /// Storage keys of the declared slots still lazy (IS_PROP_LAZY).

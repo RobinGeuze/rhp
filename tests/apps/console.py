@@ -9,7 +9,9 @@ default console.toml; format below). Every command starts from the same
 pristine copy of the app, first under `php -n`, then under `rhp -n`. A
 command is SAME when the exit code, stdout, stderr and the files it wrote
 (their permission bits too; SQLite databases compared by their SQL dump) are
-identical after the masks.
+identical after the masks. When php is another patch release than rhp
+reports, a command that differs only in PHP_VERSION is SAME too, and says so
+(version_gap.py).
 
 Without --write-known the run checks the app's ratchet (`known_console` in
 apps.toml, default known-passing-console.txt): it fails only when a listed
@@ -76,6 +78,9 @@ import sys
 import time
 import tomllib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from version_gap import VersionGap  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -517,6 +522,7 @@ def battery(app, candidate, only, quiet, write, network=False):
     work.setup()
     remove(work.out)
     work.out.mkdir(parents=True)
+    gap = VersionGap.between(php, candidate)
     same_ids = []
     for c in cmds:
         ref = run_one(work, php, c, binaries)
@@ -524,20 +530,24 @@ def battery(app, candidate, only, quiet, write, network=False):
         for who, r in (("php", ref), ("cand", cand)):
             files = "".join(f"--file {k}--\n" + "\n--\n".join(v) for k, v in sorted(r["files"].items()))
             (work.out / f"{c['id']}.{who}.txt").write_text(f"exit {r['code']}\n--stdout--\n{r['stdout']}--stderr--\n{r['stderr']}{files}")
-        same = ref == cand
+        exact = ref == cand
+        only_version = not exact and gap.only(ref, cand)
+        same = exact or only_version
         if same:
             same_ids.append(c["id"])
         what = " ".join(([c["script"]] if "script" in c else []) + c["argv"])
-        print(f"{'SAME' if same else 'DIFF'}  php={ref['code']} rhp={cand['code']}  {c['id']:<16} {what[:80]}", flush=True)
-        if not same:
+        print(f"{'SAME' if same else 'DIFF'}  php={ref['code']} rhp={cand['code']}  {c['id']:<16} {what[:80]}{gap.note() if only_version else ''}", flush=True)
+        if not exact:
             d = describe_diff(ref, cand)
             (work.out / f"{c['id']}.diff").write_text(d)
-            if not quiet:
+            if not quiet and not same:
                 lines = d.splitlines()
                 print("\n".join("      " + (l if len(l) <= 200 else l[:200] + " ...") for l in lines[:30]))
                 if len(lines) > 30:
                     print(f"      ... ({len(lines) - 30} more lines in {work.out / (c['id'] + '.diff')})")
     print(f"== {name}: {len(same_ids)}/{len(cmds)} commands identical (outputs in {work.out})", flush=True)
+    if gap.report():
+        print(f"[{name}] {gap.report()}", flush=True)
     if write:
         if only:
             sys.exit("--write-known needs the whole list (no --only)")

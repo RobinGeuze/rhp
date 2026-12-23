@@ -103,6 +103,8 @@ pub(crate) struct Stmt {
     pub(crate) column_count: Cell<i32>,
     pub(crate) row_count: Cell<i64>,
     pub(crate) executed: Cell<bool>,
+    /// The last execute() failed: there are no rows to fetch.
+    execute_incomplete: Cell<bool>,
     pub(crate) error_code: RefCell<String>,
     pub(crate) bound_params: RefCell<Option<Params>>,
     pub(crate) bound_columns: RefCell<Option<Params>>,
@@ -127,6 +129,7 @@ impl Stmt {
             column_count: Cell::new(0),
             row_count: Cell::new(0),
             executed: Cell::new(false),
+            execute_incomplete: Cell::new(false),
             error_code: RefCell::new(String::new()),
             bound_params: RefCell::new(None),
             bound_columns: RefCell::new(None),
@@ -427,19 +430,13 @@ fn register_bound_param(
     Ok(true)
 }
 
-/// pdo_stmt_invalidate_result
-fn invalidate_result(cx: &mut Cx, stmt: &Stmt) {
-    stmt.drv().close_cursor(stmt);
-    let _ = cx;
-    stmt.executed.set(false);
-}
-
 /// PDOStatement::execute
 fn execute(cx: &mut Cx, stmt: &Stmt, input: Option<PhpArray>) -> Result<Value, Thrown> {
     disallow_reentrant(stmt)?;
     if stmt.executed.get() {
-        invalidate_result(cx, stmt);
+        stmt.drv().close_cursor(cx, stmt);
     }
+    stmt.execute_incomplete.set(true);
     stmt.clear_err();
     let dbh = stmt.dbh();
     if let Some(input) = input {
@@ -471,6 +468,7 @@ fn execute(cx: &mut Cx, stmt: &Stmt, input: Option<PhpArray>) -> Result<Value, T
     }
     let drv = stmt.drv();
     if drv.execute(cx, stmt) {
+        stmt.execute_incomplete.set(false);
         let mut ret = true;
         if !stmt.executed.get() {
             if dbh.alloc_own_columns.get() && stmt.columns.borrow().is_none() {
@@ -572,7 +570,7 @@ fn memory_stream(cx: &mut Cx, s: &[u8]) -> Value {
 
 /// do_fetch_common
 fn do_fetch_common(cx: &mut Cx, stmt: &Stmt) -> Result<bool, Thrown> {
-    if !stmt.executed.get() {
+    if !stmt.executed.get() || stmt.execute_incomplete.get() {
         return Ok(false);
     }
     if !dispatch_param_event(cx, stmt, PARAM_EVT_FETCH_PRE)? {
@@ -899,11 +897,30 @@ fn do_fetch_row(
                 }
             }
             Target::Object { obj, scope } => {
-                cx.host.reflect_set_prop(obj, scope, &name, val)?;
+                if let Err(t) = cx.host.reflect_set_prop(obj, scope, &name, val) {
+                    // php goes on with the other columns: their Errors have
+                    // this one as their previous. (It runs no user code
+                    // with an exception out: stop at one of the user's.)
+                    // zend_verify_property_type_error raises nothing then.
+                    let engine = matches!(t, Thrown::Error { .. });
+                    if cx.exception()
+                        && matches!(&t, Thrown::Error { class, .. } if *class == "TypeError")
+                    {
+                        idx += 1;
+                        continue;
+                    }
+                    cx.set_exception(t)?;
+                    if !engine {
+                        break;
+                    }
+                }
             }
             Target::Func(params) => params.push(val),
         }
         idx += 1;
+    }
+    if let Some(t) = cx.pending.take() {
+        return Err(t);
     }
 
     Ok(Some(match target {
@@ -1072,7 +1089,8 @@ pub(crate) fn setup_fetch_mode(
                         Value::Array(arr) => {
                             if !arr.is_empty() {
                                 if !has_ctor(cx.host, &cls) {
-                                    return Err(variadic_value_error(cx, 3, "must be empty when class provided in argument #2 ($class) does not have a constructor"));
+                                    let msg = format!("must be empty when class provided in argument #{arg1} ($class) does not have a constructor");
+                                    return Err(variadic_value_error(cx, ctor_arg, &msg));
                                 }
                                 new.ctor_args = Some(arr.clone());
                             }
@@ -1426,7 +1444,7 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
         "closeCursor" => {
             disallow_reentrant(&stmt)?;
             stmt.clear_err();
-            if !stmt.drv().close_cursor(&stmt) {
+            if !stmt.drv().close_cursor(cx, &stmt) {
                 handle_stmt_err(cx, &dbh, &stmt)?;
                 return Ok(b(false));
             }
@@ -1962,6 +1980,10 @@ impl IteratorFuncs for IterFuncs {
     }
     fn rewind(&self, _: &mut dyn Host) -> Result<(), Thrown> {
         Ok(())
+    }
+    /// pdo_stmt_iter_funcs has no rewind.
+    fn can_rewind(&self) -> bool {
+        false
     }
 }
 

@@ -6,12 +6,12 @@ to it.
 
 ## The reference php
 
-The reference is php 8.5.12, the Homebrew build on macOS (aarch64). Its
+The reference is php 8.5.14, the Homebrew build on macOS (aarch64). Its
 version and build values live in `crates/rhp-builtins/src/version.rs`;
 `tools/capture-ref-build.php` prints them, and
 `crates/rhp-cli/tests/ref_build.rs` checks that rhp reports the same and links
 the same library versions as the php on the machine. CI uses setup-php's
-8.5.12 on Ubuntu, whose libraries (libxml2, ICU, curl, OpenSSL, libzip,
+8.5.14 on Ubuntu, whose libraries (libxml2, ICU, curl, OpenSSL, libzip,
 PCRE2, …) are newer than the mac's. Every test and harness finds php
 through `rhp_difftest::php_bin` (`php` from `PATH`; `RHP_PHP` overrides it)
 and php-cgi through `rhp_difftest::php_cgi` (the `php-cgi` next to that
@@ -118,7 +118,8 @@ uncaught errors and shutdown order, `pcntl_fork`. Each
 `tests/cli/CASE/` directory holds a script and one or more runs: `RUN.cmd`
 (the command line, stdin and environment, in the CGI fixtures' directive
 format), `RUN.stdout`, `RUN.stderr` and `RUN.status` (php's, with the
-case's path replaced by `{DIR}`); a single run is named `expected`.
+case's path replaced by `{DIR}` and the engine's `PHP_VERSION` by
+`{PHP_VERSION}`); a single run is named `expected`.
 `crates/rhp-cli/tests/cli.rs` documents the format, runs every run under
 target's `rhp` and compares all three. It needs no php; `-- --check`
 also runs php and compares it with the committed files.
@@ -175,7 +176,9 @@ ones are listed in the phpt README). Once rhp optimizes, add a developer
 `ext/opcache/tests/opt`.
 
 **ASan**: CI's `asan` job builds rhp with AddressSanitizer
-(`-Zsanitizer=address` on a dated nightly pinned in ci.yml) and runs
+(`-Zsanitizer=address --cfg rhp_system_alloc` on a dated nightly pinned in
+ci.yml; the cfg turns off rhp's free lists, which would hide freed blocks
+from ASan) and runs
 `tests/asan/*.php` and the php-src tests in `tests/asan/phpts.txt`, the
 code that frees libxml2 trees. Bump the nightly on purpose. Add a
 script or a test there when you change how DOM, SimpleXML or XMLReader
@@ -237,7 +240,7 @@ the canonical way:
 
 `rhp-difftest golden --check` re-runs php that way on every fixture
 (subdirectories included) and compares with the committed `.out`;
-`--write` rewrites them, and only on the reference build (php 8.5.12 on
+`--write` rewrites them, and only on the reference build (php 8.5.14 on
 macOS); `--filter SUBSTR` narrows either to matching names. Run `--check`
 against the reference build after changing a fixture and at every php
 version bump.
@@ -246,7 +249,7 @@ Some goldens print facts of the reference build: its configuration, and
 the versions and features of the libraries it links.
 `tests/golden/reference-only.txt` lists them, with the reason for each.
 `golden --check --portable` skips them; CI's php job runs it against its
-php 8.5.12 (Ubuntu, setup-php's libraries). The list came from running
+php 8.5.14 (Ubuntu, setup-php's libraries). The list came from running
 every golden under Ubuntu's php 8.5 with CI's library versions, not from
 CI itself: if CI's step finds another fixture, list it with its reason.
 A new golden whose output depends on the build belongs in a live-php test

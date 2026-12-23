@@ -19,7 +19,6 @@ pub(super) struct Files {
     last_key: Option<Vec<u8>>,
     basedir: Vec<u8>,
     dirdepth: usize,
-    st_size: u64,
     filemode: u32,
     fd: Option<OwnedFd>,
 }
@@ -63,20 +62,22 @@ fn c_str(s: &[u8]) -> &[u8] {
     &s[..s.iter().position(|&c| c == 0).unwrap_or(s.len())]
 }
 
-/// `php_session_valid_key`: `[a-zA-Z0-9,-]`, 1 to 256 characters (as a C
-/// string).
+/// `php_session_valid_key_ex`: `[a-zA-Z0-9,-]`, 1 to 256 characters. The
+/// whole id counts, NUL bytes included.
 pub(super) fn valid_key(key: &[u8]) -> bool {
-    let key = c_str(key);
-    key.iter()
-        .all(|&c| c.is_ascii_alphanumeric() || c == b',' || c == b'-')
-        && !key.is_empty()
+    !key.is_empty()
         && key.len() <= super::MAX_SID_LENGTH
+        && key
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b',' || c == b'-')
 }
 
 impl Files {
-    /// ps_files_path_create.
+    /// ps_files_path_create: only a valid id names a file. (php checks the
+    /// id as a C string here, up to its first NUL.)
     fn path(&self, key: &[u8]) -> Option<Vec<u8>> {
         if key.len() <= self.dirdepth
+            || !valid_key(c_str(key))
             || MAXPATHLEN
                 < self.basedir.len() + 2 * self.dirdepth + key.len() + 5 + FILE_PREFIX.len() + 1
         {
@@ -170,13 +171,18 @@ impl Files {
             return Ok(false);
         };
         let raw = fd.as_raw_fd();
+        // SAFETY: `raw` is open.
+        if unsafe { libc::ftruncate(raw, 0) } != 0 {
+            let errno = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            let msg = format!(
+                "ftruncate() failed: {} ({errno})",
+                crate::main::streams::strerror(errno)
+            );
+            super::docref(host, fname, E_WARNING, &msg)?;
+            return Ok(false);
+        }
         // SAFETY: `raw` is open; the buffer outlives the call.
-        let n = unsafe {
-            if (val.len() as u64) < self.st_size {
-                libc::ftruncate(raw, 0);
-            }
-            libc::pwrite(raw, val.as_ptr().cast(), val.len(), 0)
-        };
+        let n = unsafe { libc::pwrite(raw, val.as_ptr().cast(), val.len(), 0) };
         if n as usize != val.len() || n < 0 {
             if n < 0 {
                 let errno = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
@@ -259,7 +265,6 @@ pub(super) fn open(
         last_key: None,
         basedir: argv[argv.len() - 1].to_vec(),
         dirdepth,
-        st_size: 0,
         filemode,
         fd: None,
     }))
@@ -287,7 +292,6 @@ pub(super) fn read(
     if unsafe { libc::fstat(raw, &mut st) } != 0 {
         return Ok(None);
     }
-    f.st_size = st.st_size as u64;
     if st.st_size == 0 {
         return Ok(Some(Vec::new()));
     }

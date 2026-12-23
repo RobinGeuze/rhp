@@ -260,7 +260,7 @@ fn php_mail(
             }
         }
         if log == b"syslog" {
-            crate::ext::standard::syslog::php_syslog_str(libc::LOG_NOTICE as i64, &logline);
+            crate::ext::standard::syslog::php_syslog(libc::LOG_NOTICE as i64, &logline);
         } else {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

@@ -1,0 +1,66 @@
+bool(false)
+int(0)
+string(49) "Failed to parse port of address "127.0.0.1:65536""
+stream_socket_client(): Unable to connect to tcp://127.0.0.1:65536 (Failed to parse port of address "127.0.0.1:65536")
+bool(false)
+int(0)
+string(49) "Failed to parse port of address "127.0.0.1:65536""
+stream_socket_server(): Unable to connect to tcp://127.0.0.1:65536 (Failed to parse port of address "127.0.0.1:65536")
+bool(false)
+int(0)
+string(49) "Failed to parse port of address "127.0.0.1:65536""
+stream_socket_client(): Unable to connect to udp://127.0.0.1:65536 (Failed to parse port of address "127.0.0.1:65536")
+bool(false)
+int(0)
+string(49) "Failed to parse port of address "127.0.0.1:65536""
+stream_socket_server(): Unable to connect to udp://127.0.0.1:65536 (Failed to parse port of address "127.0.0.1:65536")
+bool(false)
+int(0)
+string(50) "Failed to parse port of address "127.0.0.1:131153""
+stream_socket_client(): Unable to connect to tcp://127.0.0.1:131153 (Failed to parse port of address "127.0.0.1:131153")
+bool(false)
+int(0)
+string(50) "Failed to parse port of address "127.0.0.1:131153""
+stream_socket_server(): Unable to connect to tcp://127.0.0.1:131153 (Failed to parse port of address "127.0.0.1:131153")
+bool(false)
+int(0)
+string(50) "Failed to parse port of address "127.0.0.1:131153""
+stream_socket_client(): Unable to connect to udp://127.0.0.1:131153 (Failed to parse port of address "127.0.0.1:131153")
+bool(false)
+int(0)
+string(50) "Failed to parse port of address "127.0.0.1:131153""
+stream_socket_server(): Unable to connect to udp://127.0.0.1:131153 (Failed to parse port of address "127.0.0.1:131153")
+bool(false)
+int(0)
+string(46) "Failed to parse port of address "127.0.0.1:-1""
+stream_socket_client(): Unable to connect to tcp://127.0.0.1:-1 (Failed to parse port of address "127.0.0.1:-1")
+bool(false)
+int(0)
+string(46) "Failed to parse port of address "127.0.0.1:-1""
+stream_socket_server(): Unable to connect to tcp://127.0.0.1:-1 (Failed to parse port of address "127.0.0.1:-1")
+bool(false)
+int(0)
+string(46) "Failed to parse port of address "127.0.0.1:-1""
+stream_socket_client(): Unable to connect to udp://127.0.0.1:-1 (Failed to parse port of address "127.0.0.1:-1")
+bool(false)
+int(0)
+string(46) "Failed to parse port of address "127.0.0.1:-1""
+stream_socket_server(): Unable to connect to udp://127.0.0.1:-1 (Failed to parse port of address "127.0.0.1:-1")
+bool(false)
+int(0)
+string(45) "Failed to parse port of address "[::1]:65537""
+stream_socket_client(): Unable to connect to tcp://[::1]:65537 (Failed to parse port of address "[::1]:65537")
+bool(false)
+int(0)
+string(45) "Failed to parse port of address "[::1]:65537""
+stream_socket_server(): Unable to connect to tcp://[::1]:65537 (Failed to parse port of address "[::1]:65537")
+bool(false)
+int(0)
+string(45) "Failed to parse port of address "[::1]:65537""
+stream_socket_client(): Unable to connect to udp://[::1]:65537 (Failed to parse port of address "[::1]:65537")
+bool(false)
+int(0)
+string(45) "Failed to parse port of address "[::1]:65537""
+stream_socket_server(): Unable to connect to udp://[::1]:65537 (Failed to parse port of address "[::1]:65537")
+bool(false)
+stream_socket_sendto(): Failed to parse `127.0.0.1:65617' into a valid network address

@@ -57,6 +57,17 @@ thread_local! {
     static CLONE_WITH: RefCell<Option<(u32, Vec<PhpStr>)>> = const { RefCell::new(None) };
 }
 
+/// The property `name` (resolved to `res`) when the `__isset()` that just
+/// ran created it: its value is used, not `__get()`'s (GH-12695).
+fn made_by_isset(h: &ObjectHandle, res: &PropRes, name: &PhpStr) -> Option<Value> {
+    let h = h.borrow();
+    match res {
+        PropRes::Slot(k) => h.props().get(k).cloned(),
+        PropRes::Dynamic => h.props().get(name).cloned(),
+        PropRes::Denied(_) => None,
+    }
+}
+
 impl Vm {
     /// The object in register `r` of frame `top` and the slot of its
     /// declared property `name` that the frame's scope reaches, when the
@@ -745,6 +756,9 @@ impl Vm {
         if !self.truthy(&r)? {
             return Ok(true);
         }
+        if let Some(v) = made_by_isset(&h, &res, &pname) {
+            return Ok(!self.truthy(&deref(&v))?);
+        }
         match self.magic(&h, cls, b"__get", &pname) {
             Some(g) => {
                 let v = self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()])?;
@@ -819,6 +833,9 @@ impl Vm {
             let r = self.call_magic(&m, &h, cls, b"__isset", &pname, vec![nm()])?;
             if !self.truthy(&r)? {
                 return Ok(Value::Null);
+            }
+            if let Some(v) = made_by_isset(&h, &res, &pname) {
+                return Ok(deref(&v));
             }
         }
         // (No `__isset`, or inside this property's own `__isset`: `__get`.)

@@ -684,7 +684,7 @@ impl ProtoBuilder<'_> {
                     sel => {
                         self.check_method_name(sel)?;
                         let r = match self.compile_selector(sel)? {
-                            Sel::Dyn(r) => self.to_temp(r),
+                            Sel::Dyn(r) => self.own_temp(r),
                             Sel::Static(_) => unreachable!("identifier handled above"),
                         };
                         bound.push((&name_expr as *const Expression as usize, r));
@@ -852,10 +852,10 @@ impl ProtoBuilder<'_> {
     /// variable).
     fn compile_to_temp(&mut self, e: &Expression) -> Result<Reg, Thrown> {
         let r = self.compile_expr(e)?;
-        Ok(self.to_temp(r))
+        Ok(self.own_temp(r))
     }
 
-    fn to_temp(&mut self, src: Reg) -> Reg {
+    fn own_temp(&mut self, src: Reg) -> Reg {
         if src >= self.num_cvs {
             return src;
         }

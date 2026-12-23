@@ -11,7 +11,7 @@ Returning a value from a destructor is deprecated @25
 Returning null from Dep\B::__debugInfo() is deprecated, make the return type non-nullable and return an empty array instead @27
 Returning a value from a constructor is deprecated @29
 Declaring enum constant called 'namespace' is deprecated @30
-Returning null from Dep\A@anonymous\0compile_deprecations.inc:31$1::__debugInfo() is deprecated, make the return type non-nullable and return an empty array instead @31
+Returning null from Dep\A@anonymous\0compile_deprecations.inc:31$N::__debugInfo() is deprecated, make the return type non-nullable and return an empty array instead @31
 Calling a function "is" is deprecated since 8.6 @32
 Returning from a finally block is deprecated @36
 Returning from a finally block is deprecated @36

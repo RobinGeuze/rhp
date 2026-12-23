@@ -82,6 +82,8 @@ readfile(__DIR__, false, $silent);
 last('readfile');
 @stream_socket_client('unix:///' . str_repeat('x', 200), $no, $str, 1, STREAM_CLIENT_CONNECT, $silent);
 last('stream_socket_client');
+stream_socket_enable_crypto(fopen('php://memory', 'r', false, $silent), true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+last('stream_socket_enable_crypto');
 
 ini_set('error_include_args', 1);
 try {

@@ -31,6 +31,9 @@ fn stream_error_code(fname: &str, msg: &[u8]) -> Option<Code> {
     if starts("Cannot represent a stream of type ") {
         return Some(Code::CastNotSupported);
     }
+    if starts("This stream does not support SSL/crypto") {
+        return Some(Code::SslNotSupported);
+    }
     const DOCREF: [&str; 24] = [
         // file.c
         "Failed to seek to position ",

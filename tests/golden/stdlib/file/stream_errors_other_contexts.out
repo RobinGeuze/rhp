@@ -21,6 +21,7 @@ readdir:
 file: ReadFailed (plainfile, 8)
 readfile: ReadFailed (plainfile, 8)
 stream_socket_client: InvalidPath (stream, 8)
+stream_socket_enable_crypto: SslNotSupported (PHP, 2)
 finfo::__construct(0, '/nope'): Failed to open stream: No such file or directory
 fwrite: UserspaceInvalidReturn (user-space, 2)
 

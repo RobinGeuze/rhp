@@ -2439,9 +2439,10 @@ fn rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         // php_plain_files_rename: across devices a file is copied, the source
         // unlinked.
         Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
-            let mask = unsafe { libc::umask(0o077) };
+            // (the request's umask: other requests share the process's)
+            let mask = crate::zend::virtual_cwd::set_umask(0o077);
             let r = rename_by_copy(host, from_b, to_b);
-            unsafe { libc::umask(mask) };
+            crate::zend::virtual_cwd::set_umask(mask);
             r.map(Value::Bool)
         }
         Err(e) => plain_failed(host, "rename", Code::RenameFailed, os_text(&e)),

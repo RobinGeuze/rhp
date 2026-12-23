@@ -1,0 +1,15 @@
+bool(true)
+bool(false)
+string(8) "mode 644"
+644, umask 22
+bool(true)
+bool(false)
+string(8) "mode 751"
+751, umask 22
+bool(true)
+bool(false)
+string(8) "mode 400"
+400, umask 22
+644
+bool(false)
+bool(true)

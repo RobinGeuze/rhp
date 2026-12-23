@@ -25,6 +25,35 @@ ok
 20: ok
 21: ok
 22: ok
+23: 
+Deprecated: Creation of dynamic property E::$no is deprecated in unset_uninit_path.php on line 36
+object(E)#29 (2) {
+  ["u"]=>
+  NULL
+  ["no"]=>
+  NULL
+}
+ok
+24: object(Dyn)#29 (3) {
+  ["u"]=>
+  NULL
+  ["o"]=>
+  array(1) {
+    [0]=>
+    object(Dyn)#30 (3) {
+      ["u"]=>
+      NULL
+      ["o"]=>
+      NULL
+      ["q"]=>
+      NULL
+    }
+  }
+  ["no"]=>
+  NULL
+}
+ok
+25: Cannot create dynamic property Ro::$no
 object(C)#2 (1) {
   ["x"]=>
   uninitialized(D)

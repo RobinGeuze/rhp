@@ -399,20 +399,7 @@ impl Vm {
                         }
                         // (A built-in stand-in accessor is its class's own
                         // read_property handler: no check.)
-                        match absent_slot {
-                            Some(k)
-                                if !getter.proto.is_internal()
-                                    && self
-                                        .class(cls)
-                                        .props
-                                        .get(&k)
-                                        .is_some_and(|pe| pe.ty.is_some()) =>
-                            {
-                                let strict = getter.proto.strict_types;
-                                self.verify_magic_get(cls, &k, r, strict)?
-                            }
-                            _ => r,
-                        }
+                        self.check_magic_get(cls, &getter, absent_slot.as_ref(), r)?
                     }
                     None if denied.is_none() && self.lazy_slot(&h, absent_slot.as_ref()) => {
                         let inst = self.lazy_init(&h)?;
@@ -500,9 +487,9 @@ impl Vm {
                                 _ => return Err(self.indirect_modification_err(top, cls, &k)),
                             }
                         }
-                        // FETCH_OBJ_UNSET: an uninitialized property is null.
-                        if unset
-                            && pe.hooks.is_none()
+                        // An uninitialized property is null here (the slot
+                        // zend_std_get_property_ptr_ptr returns is undefined).
+                        if pe.hooks.is_none()
                             && pe.ty.is_some()
                             && !h.borrow().is_lazy()
                             && !h.borrow().props().contains_key(&k)
@@ -818,10 +805,12 @@ impl Vm {
             return Ok(deref(&v));
         }
         let has_isset = self.lookup_method(cls, b"__isset").is_some();
-        let lazy_fetch = |vm: &mut Self, pname: PhpStr| {
+        // The instance gets the guard only if one was looked at on `h`: a
+        // lazy slot goes to uninit_error before any magic method.
+        let lazy_fetch = |vm: &mut Self, pname: PhpStr, magic: bool| {
             let inst = vm.lazy_init(&h)?;
             let which: &'static [u8] = if has_isset { b"__isset" } else { b"__get" };
-            let guarded = vm.lookup_method(cls, which).is_some();
+            let guarded = magic && vm.lookup_method(cls, which).is_some();
             let n = pname.clone();
             vm.with_guard(&inst, guarded, which, &n, |vm| {
                 vm.prop_fetch_is(top, Value::Object(inst.clone()), pname)
@@ -829,7 +818,7 @@ impl Vm {
         };
         if let PropRes::Slot(k) = &res {
             if self.lazy_slot(&h, Some(k)) {
-                return lazy_fetch(self, pname);
+                return lazy_fetch(self, pname, false);
             }
             if self.uninit_typed(&h, k) {
                 return Ok(Value::Null);
@@ -851,9 +840,12 @@ impl Vm {
         }
         // (No `__isset`, or inside this property's own `__isset`: `__get`.)
         match self.magic(&h, cls, b"__get", &pname) {
-            Some(g) => self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()]),
+            Some(g) => {
+                let v = self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()])?;
+                self.check_magic_get(cls, &g, res.slot(), v)
+            }
             None if !matches!(res, PropRes::Slot(_)) && self.lazy_slot(&h, None) => {
-                lazy_fetch(self, pname)
+                lazy_fetch(self, pname, true)
             }
             None => Ok(Value::Null),
         }
@@ -1578,6 +1570,27 @@ impl Vm {
                 String::from_utf8_lossy(name),
                 self.prop_type_string(ty, decl, Some(cls))
             ))),
+        }
+    }
+
+    /// The value `r` that `getter` (`__get`) returned for a property,
+    /// checked against the type of the unset slot it stands for, if any.
+    fn check_magic_get(
+        &mut self,
+        cls: ClassId,
+        getter: &classes::ResolvedMethod,
+        slot: Option<&PhpStr>,
+        r: Value,
+    ) -> Result<Value, Thrown> {
+        let typed = |k: &&PhpStr| {
+            let pe = self.class(cls).props.get(*k);
+            pe.is_some_and(|pe| pe.ty.is_some())
+        };
+        match slot.filter(typed) {
+            Some(k) if !getter.proto.is_internal() => {
+                self.verify_magic_get(cls, k, r, getter.proto.strict_types)
+            }
+            _ => Ok(r),
         }
     }
 

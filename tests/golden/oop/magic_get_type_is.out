@@ -1,0 +1,121 @@
+o 0: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 1: false
+o 2: true
+o 3: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 4: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 5: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 6: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+i 0: Value of type string returned from M::__get() must be compatible with unset property M::$i of type int
+i 1: false
+i 2: true
+i 3: Value of type string returned from M::__get() must be compatible with unset property M::$i of type int
+i 4: Value of type string returned from M::__get() must be compatible with unset property M::$i of type int
+i 5: Value of type string returned from M::__get() must be compatible with unset property M::$i of type int
+i 6: Value of type string returned from M::__get() must be compatible with unset property M::$i of type int
+u 0: "str"
+u 1: false
+u 2: true
+u 3: "dd"
+u 4: true
+u 5: false
+u 6: "str"
+none 0: "str"
+none 1: false
+none 2: true
+none 3: "dd"
+none 4: true
+none 5: false
+none 6: "str"
+o 0: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 1: false
+o 2: true
+o 3: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 4: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 5: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 6: Value of type string returned from M::__get() must be compatible with unset property M::$o of type ?M
+i 0: 12
+i 1: false
+i 2: true
+i 3: "dd"
+i 4: true
+i 5: false
+i 6: 12
+u 0: "12"
+u 1: false
+u 2: true
+u 3: "dd"
+u 4: true
+u 5: false
+u 6: "12"
+none 0: "12"
+none 1: false
+none 2: true
+none 3: "dd"
+none 4: true
+none 5: false
+none 6: "12"
+o 0: "def"
+o 1: true
+o 2: true
+o 3: "dd"
+o 4: true
+o 5: false
+o 6: "k"
+i 0: Value of type null returned from M::__get() must be compatible with unset property M::$i of type int
+i 1: true
+i 2: true
+i 3: Value of type null returned from M::__get() must be compatible with unset property M::$i of type int
+i 4: Value of type null returned from M::__get() must be compatible with unset property M::$i of type int
+i 5: Value of type null returned from M::__get() must be compatible with unset property M::$i of type int
+i 6: Value of type null returned from M::__get() must be compatible with unset property M::$i of type int
+u 0: "def"
+u 1: true
+u 2: true
+u 3: "dd"
+u 4: true
+u 5: false
+u 6: "k"
+none 0: "def"
+none 1: true
+none 2: true
+none 3: "dd"
+none 4: true
+none 5: false
+none 6: "k"
+o 0: Value of type int returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 1: false
+o 2: true
+o 3: Value of type int returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 4: Value of type int returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 5: Value of type int returned from M::__get() must be compatible with unset property M::$o of type ?M
+o 6: Value of type int returned from M::__get() must be compatible with unset property M::$o of type ?M
+i 0: 5
+i 1: false
+i 2: true
+i 3: "dd"
+i 4: true
+i 5: false
+i 6: 5
+u 0: 5
+u 1: false
+u 2: true
+u 3: "dd"
+u 4: true
+u 5: false
+u 6: 5
+none 0: 5
+none 1: false
+none 2: true
+none 3: "dd"
+none 4: true
+none 5: false
+none 6: 5
+o 0: M
+o 1: false
+o 2: true
+
+Fatal error: Uncaught Error: Cannot use object of type M as array in /Users/robing/gits/rhp/.claude/worktrees/rest/w-vm/tests/golden/oop/magic_get_type_is.php:16
+Stack trace:
+#0 /Users/robing/gits/rhp/.claude/worktrees/rest/w-vm/tests/golden/oop/magic_get_type_is.php(20): {closure:/Users/robing/gits/rhp/.claude/worktrees/rest/w-vm/tests/golden/oop/magic_get_type_is.php:16}()
+#1 {main}
+  thrown in /Users/robing/gits/rhp/.claude/worktrees/rest/w-vm/tests/golden/oop/magic_get_type_is.php on line 16

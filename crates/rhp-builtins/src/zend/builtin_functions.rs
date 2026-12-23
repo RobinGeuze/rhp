@@ -663,9 +663,10 @@ fn fn_get_object_vars(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
             Ok(Value::Array(arr))
         }
         Value::Closure(_) => Ok(Value::Array(PhpArray::new())),
-        _ => Err(Thrown::type_error(
-            "get_object_vars(): Argument #1 must be of type object",
-        )),
+        v => Err(Thrown::type_error(format!(
+            "get_object_vars(): Argument #1 ($object) must be of type object, {} given",
+            crate::zval_type_name(host, &v)
+        ))),
     }
 }
 

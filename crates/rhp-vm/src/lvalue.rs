@@ -368,7 +368,25 @@ impl Vm {
             MagicSplit::Offset(i, h) => {
                 let key = aa_key(&steps[i]).unwrap_or(Value::Null);
                 if i + 1 == steps.len() {
-                    return Ok(deref(&self.aa_offset_get(&h, key)?));
+                    return match self.aa_offset_get(&h, key) {
+                        // zend_binary_assign_op_obj_dim: no element to work
+                        // on. (ArrayObject's read hands out a null.)
+                        Err(t)
+                            if !incdec && t.is_catchable() && self.spl_array_base(&h).is_none() =>
+                        {
+                            use rhp_builtins::Host;
+                            let cls = h.borrow().class;
+                            let e = Thrown::error(
+                                "Error",
+                                format!(
+                                    "Cannot use object of type {} as array",
+                                    self.class_name_lossy(cls)
+                                ),
+                            );
+                            Err(self.chain_thrown(e, t))
+                        }
+                        r => r.map(|v| deref(&v)),
+                    };
                 }
                 let cell = self.aa_fetch_w(&h, &steps[i], key, DimFetch::Rw)?;
                 let rest = &steps[i + 1..];
@@ -1235,6 +1253,41 @@ impl Vm {
         Ok(())
     }
 
+    /// `unset($o->p[k])` fetches `p` for the unset: an absent dynamic
+    /// property is created as null (zend_std_get_property_ptr_ptr).
+    fn cursor_unset_create(&mut self, top: usize, steps: &[CursorStep]) -> Result<(), Thrown> {
+        let scope = self.stack[top].defining_class;
+        let mut cur = deref(&self.cursor_root_value(top));
+        for step in &steps[..steps.len().saturating_sub(1)] {
+            let next = match (&cur, step) {
+                (Value::Array(a), CursorStep::Key(k)) => {
+                    ArrayKey::from_value(k).and_then(|key| a.get(&key).map(deref))
+                }
+                (Value::Object(h), CursorStep::Prop(name)) => {
+                    let cls = h.borrow().class;
+                    let (key, dynamic) =
+                        match classes::resolve_prop(&self.classes, cls, scope, name) {
+                            PropRes::Slot(k) => (k, false),
+                            PropRes::Dynamic => (name.clone(), true),
+                            PropRes::Denied(_) => return Ok(()),
+                        };
+                    let v = h.borrow().props().get(&key).map(deref);
+                    if v.is_none() && dynamic {
+                        self.check_dynamic_prop(top, cls, name)?;
+                        h.borrow_mut().props_mut().insert(key, Value::Null);
+                    }
+                    v
+                }
+                _ => None,
+            };
+            match next {
+                Some(v) => cur = v,
+                None => return Ok(()),
+            }
+        }
+        Ok(())
+    }
+
     /// Write `v` at the current cursor (root + steps).
     pub(crate) fn cursor_write(
         &mut self,
@@ -1799,6 +1852,7 @@ impl Vm {
                         return self.prop_unset(top, Value::Object(h), name.clone());
                     }
                 }
+                self.cursor_unset_create(top, steps)?;
             }
             MagicSplit::Lazy(i, h) => {
                 let cell = self.lazy_cursor_cell(&h)?;

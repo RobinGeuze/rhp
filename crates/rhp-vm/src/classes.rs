@@ -314,6 +314,15 @@ pub(crate) enum PropRes {
     Denied(Deny),
 }
 
+impl PropRes {
+    pub(crate) fn slot(&self) -> Option<&PhpStr> {
+        match self {
+            PropRes::Slot(k) => Some(k),
+            _ => None,
+        }
+    }
+}
+
 /// Why a property access was refused.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Deny {

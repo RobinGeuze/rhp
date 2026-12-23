@@ -29,5 +29,12 @@ $t=[
  function() { unset(C::$sa[0]->x[1]); },
  function() { $n='y'; unset(C::$$n[0]); unset(C::$$n->prop);},
 ];
+class E { public $u; }
+#[AllowDynamicProperties]
+class Dyn { public $u; public $o; }
+readonly class Ro { }
+$t[]=function() { $e=new E; unset($e->no[1]); var_dump($e); };
+$t[]=function() { $e=new Dyn; $e->o=[new Dyn]; unset($e->no[1][2], $e->u[1], $e->o[0]->q[1], $e->o[5]->q[1]); var_dump($e); };
+$t[]=function() { $e=new Ro; unset($e->no[1]); };
 foreach($t as $i=>$f) { echo "$i: "; try { $f(); echo "ok\n"; } catch (Error $e) { echo $e->getMessage(), "\n"; } }
 var_dump($c);

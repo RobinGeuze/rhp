@@ -605,6 +605,7 @@ pub fn register(m: &mut crate::Registry) {
             ("grapheme_str_split", grapheme::fn_str_split),
             ("grapheme_extract", grapheme::fn_extract),
             ("grapheme_levenshtein", grapheme::fn_levenshtein),
+            ("grapheme_strrev", grapheme::fn_strrev),
             ("normalizer_normalize", normalizer::fn_normalize),
             ("normalizer_is_normalized", normalizer::fn_is_normalized),
             (

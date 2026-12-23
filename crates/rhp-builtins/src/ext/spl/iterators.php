@@ -85,7 +85,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
         $h = $this->__hash($object); $this->__o[$h] = $object; $this->__v[$h] = $info;
     }
     public function offsetUnset($object): void { $h = $this->__hash($object); unset($this->__o[$h], $this->__v[$h]); }
-    public function getHash(object $object): string { return spl_object_hash($object); }
+    public function getHash(object $object): string { return sprintf('%016x%016x', spl_object_id($object), 0); }
     public function __serialize(): array {
         $s = [];
         foreach ($this->__o as $h => $o) { $s[] = $o; $s[] = $this->__v[$h]; }

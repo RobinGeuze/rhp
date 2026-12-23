@@ -3948,6 +3948,9 @@ fn fn_array_last(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(a.last().map(|(_, v)| v.clone()).unwrap_or(Value::Null))
 }
 
+/// The `SortDirection` enum.
+pub const PRELUDE_PHP: &str = include_str!("array/prelude.php");
+
 /// array.c's constants: `COUNT_*`, `SORT_*`, `CASE_*`, `ARRAY_FILTER_*`.
 pub(crate) fn constants() -> Vec<(&'static str, Value)> {
     vec![
@@ -3971,6 +3974,7 @@ pub(crate) fn constants() -> Vec<(&'static str, Value)> {
         ("SORT_FLAG_CASE", Value::Int(SORT_FLAG_CASE)),
         ("CASE_LOWER", Value::Int(0)),
         ("CASE_UPPER", Value::Int(1)),
+        ("ARRAY_FILTER_USE_VALUE", Value::Int(0)),
         ("ARRAY_FILTER_USE_KEY", Value::Int(2)),
         ("ARRAY_FILTER_USE_BOTH", Value::Int(1)),
     ]

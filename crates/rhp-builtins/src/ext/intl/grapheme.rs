@@ -967,6 +967,38 @@ impl Drop for Collator {
     }
 }
 
+pub(super) fn fn_strrev(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let f = "grapheme_strrev";
+    let s = str_arg(host, args, 0, f, "string")?;
+    if s.is_empty() {
+        return Ok(Value::str(""));
+    }
+    let mut status = sys::U_ZERO_ERROR;
+    let Some(ut) = Utf8Text::open(&s, &mut status) else {
+        super::error::set(host, f, status, "Error opening UTF-8 text")?;
+        return Ok(Value::Bool(false));
+    };
+    status = sys::U_ZERO_ERROR;
+    let Some(mut bi) = Bi::get(&mut status) else {
+        return Ok(Value::Bool(false));
+    };
+    bi.set_utext(&ut, &mut status);
+    let mut out = Vec::with_capacity(s.len());
+    if bi.last() != UBRK_DONE {
+        let mut end = s.len();
+        loop {
+            let pos = bi.previous();
+            if pos == UBRK_DONE {
+                break;
+            }
+            let pos = pos as usize;
+            out.extend_from_slice(&s[pos..end]);
+            end = pos;
+        }
+    }
+    Ok(Value::str(out))
+}
+
 pub(super) fn fn_levenshtein(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "grapheme_levenshtein";
     let mut s1 = str_arg(host, args, 0, f, "string1")?;

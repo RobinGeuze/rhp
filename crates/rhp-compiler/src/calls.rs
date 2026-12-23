@@ -2325,16 +2325,18 @@ pub(crate) fn compiled_inline(lcname: &[u8], argc: usize) -> bool {
     }
 }
 
-/// php 8.4's frameless internal calls (ZEND_FRAMELESS_FUNCTION, by arity):
+/// php's frameless internal calls (ZEND_FRAMELESS_FUNCTION, by arity):
 /// they get no execute_data, so what they run sees their caller's frame.
 pub(crate) fn frameless_icall(lcname: &[u8], argc: usize) -> bool {
     match lcname {
-        b"dechex" | b"is_numeric" => argc == 1,
-        b"class_exists" | b"dirname" | b"implode" | b"trim" => argc == 1 || argc == 2,
+        b"dechex" | b"is_numeric" | b"strtolower" | b"strtoupper" => argc == 1,
+        b"class_exists" | b"dirname" | b"implode" | b"ltrim" | b"rtrim" | b"trim" => {
+            argc == 1 || argc == 2
+        }
         b"in_array" | b"strpos" | b"strstr" | b"strtr" | b"substr" => argc == 2 || argc == 3,
         b"max" | b"min" | b"preg_match" | b"property_exists" | b"str_contains"
-        | b"str_starts_with" => argc == 2,
-        b"preg_replace" | b"str_replace" => argc == 3,
+        | b"str_ends_with" | b"str_starts_with" => argc == 2,
+        b"clamp" | b"preg_replace" | b"str_replace" => argc == 3,
         _ => false,
     }
 }

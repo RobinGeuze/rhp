@@ -167,14 +167,16 @@ fn constants() -> Vec<(&'static str, Value)> {
 }
 
 /// The module's PHP source: dir.c's `Directory` class, string.c's
-/// prelude functions and math.c's `RoundingMode` enum.
+/// prelude functions, basic_functions.c's `SortDirection` enum and math.c's
+/// `RoundingMode` enum.
 fn prelude() -> &'static str {
     static PRELUDE: OnceLock<String> = OnceLock::new();
     PRELUDE.get_or_init(|| {
         format!(
-            "{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}\n{}",
             dir::PRELUDE_PHP,
             string::PRELUDE_PHP,
+            array::PRELUDE_PHP,
             math::PRELUDE_PHP,
             user_filters::PRELUDE_PHP
         )

@@ -422,7 +422,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $this->name = $i['name'];
         $this->class = $i['class'];
     }
-    // Closure's own __invoke(), of no object: invoke() takes any closure.
+    // The __invoke() getMethod() and getMethods() give (its intern->obj is not set): invoke() takes any closure.
     public function __anyClosure(): void { $this->__i['anyClosure'] = true; }
     private static $__fromName = false;
     private static $__hookOf = null;
@@ -740,8 +740,13 @@ class ReflectionClass implements Reflector {
         if ($this->name === 'Closure' && strcasecmp($name, '__invoke') === 0) { return true; }
         return __reflect('fn', [$this->name, $name]) !== null;
     }
+    private function __closureInvoke(): ReflectionMethod {
+        $m = new ReflectionMethod($this->__o ?? static function () {}, '__invoke');
+        $m->__anyClosure();
+        return $m;
+    }
     public function getMethod(string $name): ReflectionMethod {
-        if ($this->__o instanceof Closure && strcasecmp($name, '__invoke') === 0) { return new ReflectionMethod($this->__o, '__invoke'); }
+        if ($this->name === 'Closure' && strcasecmp($name, '__invoke') === 0) { return $this->__closureInvoke(); }
         if (__reflect('fn', [$this->name, $name]) !== null) { return new ReflectionMethod($this->__o ?? $this->name, $name); }
         throw new ReflectionException('Method ' . $this->name . '::' . $name . '() does not exist');
     }
@@ -753,9 +758,7 @@ class ReflectionClass implements Reflector {
         }
         // The closure invoke handler (an empty one without an object).
         if ($this->name === 'Closure' && ($filter === null || ($filter & ReflectionMethod::IS_PUBLIC))) {
-            $m = new ReflectionMethod($this->__o ?? static function () {}, '__invoke');
-            if ($this->__o === null) { $m->__anyClosure(); }
-            $o[] = $m;
+            $o[] = $this->__closureInvoke();
         }
         return $o;
     }
@@ -1107,7 +1110,7 @@ class ReflectionProperty implements Reflector {
     }
     public function setRawValue(object $object, mixed $value): void {
         if (!($object instanceof $this->__c)) { __reflect('deprecated', 'Calling ReflectionProperty::setRawValue() with a given object that is not an instance of the class this property was declared in is deprecated'); }
-        if ($this->__i['static'] && $object instanceof $this->__c) { throw new ReflectionException('May not use setRawValue on static properties'); }
+        if ($this->__i['static'] && __reflect('static_in', $this->__c, $this->name, $object)) { throw new ReflectionException('May not use setRawValue on static properties'); }
         __reflect('raw_set', $object, $this->class, $this->name, $value);
     }
     public function setRawValueWithoutLazyInitialization(object $object, mixed $value): void {
@@ -1266,19 +1269,17 @@ class ReflectionConstant implements Reflector {
     public function inNamespace(): bool { return str_contains($this->name, '\\'); }
     public function getNamespaceName(): string { $p = strrpos($this->name, '\\'); return $p === false ? '' : substr($this->name, 0, $p); }
     public function getShortName(): string { $p = strrpos($this->name, '\\'); return $p === false ? $this->name : substr($this->name, $p + 1); }
-    public function getValue(): mixed { return constant($this->name); }
-    public function isDeprecated(): bool { return Reflection::__deprecated(__reflect('gconst_attrs', $this->name)); }
+    public function getValue(): mixed { return __reflect('gconst', $this->name)[0]; }
+    public function isDeprecated(): bool { return in_array('deprecated', __reflect('gconst', $this->name)[1], true); }
     public function getFileName(): string|false { return false; }
     public function getExtension(): ?ReflectionExtension { return null; }
     public function getExtensionName(): string|false { return false; }
     public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs(__reflect('gconst_attrs', $this->name), $name, $flags, static::class); }
     /** php_reflection.c _const_string. */
     public function __toString(): string {
-        $v = $this->getValue();
-        $fl = isset((get_defined_constants(true)['user'] ?? [])[$this->name]) ? [] : ['persistent'];
-        if ($this->isDeprecated()) { $fl[] = 'deprecated'; }
-        return 'Constant [ ' . ($fl ? '<' . implode(', ', $fl) . '> ' : '') . (is_object($v) ? 'object' : get_debug_type($v)) . ' ' . $this->name . ' ] { '
-            . (is_array($v) ? 'Array' : (is_bool($v) ? ($v ? 'true' : 'false') : (string) $v)) . " }\n";
+        [$v, $fl] = __reflect('gconst', $this->name);
+        return 'Constant [ ' . ($fl ? '<' . implode(', ', $fl) . '> ' : '') . (is_object($v) ? 'object' : (is_resource($v) || gettype($v) === 'resource (closed)' ? 'resource' : get_debug_type($v))) . ' ' . $this->name . ' ] { '
+            . (is_array($v) ? 'Array' : (is_bool($v) ? ($v ? 'true' : 'false') : (is_float($v) && is_nan($v) ? 'NAN' : (string) $v))) . " }\n";
     }
 }
 

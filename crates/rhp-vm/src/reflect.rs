@@ -348,6 +348,37 @@ impl Vm {
                     None => Value::Array(PhpArray::new()),
                 })
             }
+            // (name): a global constant's value and its flags as
+            // ReflectionConstant::__toString() names them.
+            b"gconst" => {
+                let name = arg_bytes(args, 0);
+                let key = rhp_builtins::zend::builtin_functions::const_key(&name).into_owned();
+                let user = self
+                    .user_const_order
+                    .iter()
+                    .any(|n| *rhp_builtins::zend::builtin_functions::const_key(n) == *key);
+                let mut flags = PhpArray::new();
+                // php-cli registers its streams per request.
+                if !user && !matches!(&key[..], b"STDIN" | b"STDOUT" | b"STDERR") {
+                    flags.push(s(b"persistent"));
+                    if key == b"PHP_SAPI" {
+                        flags.push(s(b"no_file_cache"));
+                    }
+                }
+                let attr = self.const_attrs.get(&key).is_some_and(|c| {
+                    c.attrs
+                        .iter()
+                        .any(|a| a.name.as_bytes().eq_ignore_ascii_case(b"deprecated"))
+                });
+                if attr || self.internal_const_deprecation(&key).is_some() {
+                    flags.push(s(b"deprecated"));
+                }
+                let v = rhp_builtins::Host::get_const(self, &name).unwrap_or(Value::Null);
+                let mut out = PhpArray::new();
+                out.push(v);
+                out.push(Value::Array(flags));
+                Ok(Value::Array(out))
+            }
             b"deprecated" => {
                 let msg = arg_bytes(args, 0);
                 self.raise_error(rhp_builtins::E_DEPRECATED, &msg);
@@ -591,6 +622,24 @@ impl Vm {
                 };
                 self.hook_bypass = saved;
                 r
+            }
+            // (class, name, object): whether the property in effect for the
+            // object (reflection_property_get_effective_prop) is static.
+            b"static_in" => {
+                let rcls = self.refl_class(args)?;
+                let name = PhpStr::from_bytes(arg_bytes(args, 1));
+                let mut prop = self.access_prop(rcls, &name);
+                let ocls = match arg(args, 2) {
+                    Value::Object(h) => Some(h.borrow().class),
+                    Value::Closure(_) => self.resolve_class_by_name(b"Closure").ok(),
+                    _ => None,
+                };
+                if let Some(o) = ocls {
+                    if o != rcls && !prop.as_ref().is_some_and(|p| p.vis == Visibility::Private) {
+                        prop = self.access_prop(o, &name);
+                    }
+                }
+                Ok(Value::Bool(prop.is_some_and(|p| p.is_static())))
             }
             b"readable" => self.prop_readable(args).map(Value::Bool),
             b"writable" => self.prop_writable(args).map(Value::Bool),
@@ -1245,13 +1294,19 @@ impl Vm {
             return Ok(None);
         }
         let name = arg_bytes(args, 3);
-        match rhp_builtins::Host::resolve_class_autoload(self, &name)? {
-            Some(c) => Ok(Some(c)),
-            None => Err(Thrown::error(
-                "Error",
-                format!("Class \"{}\" not found", String::from_utf8_lossy(&name)),
-            )),
+        let found = rhp_builtins::Host::resolve_class_autoload(self, &name);
+        if let Ok(Some(c)) = found {
+            return Ok(Some(c));
         }
+        let e = Thrown::error(
+            "Error",
+            format!("Class \"{}\" not found", String::from_utf8_lossy(&name)),
+        );
+        // What the autoloader threw becomes the previous exception.
+        Err(match found {
+            Err(t) => rhp_builtins::Host::chain_thrown(self, e, t),
+            Ok(_) => e,
+        })
     }
 
     /// php_reflection.c's check_visibility.
@@ -1337,8 +1392,9 @@ impl Vm {
         if let Some(h) = obj {
             if h.borrow().is_lazy_uninit() {
                 let inst = self.lazy_init(&h)?;
+                // Only `obj->properties`, the dynamic ones.
                 let found = inst.borrow().props().contains_key(name);
-                return Ok(found);
+                return Ok(found && self.decl_prop_key(cls, name).is_none());
             }
         }
         Ok(false)

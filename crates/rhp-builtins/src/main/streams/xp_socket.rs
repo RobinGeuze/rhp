@@ -22,6 +22,7 @@ use crate::ext::standard::streamsfuncs::{STREAM_SERVER_BIND, STREAM_SERVER_LISTE
 use crate::main::network::{connect_socket, deadline, getaddresses, now, parse_ip_address, Addr};
 use crate::main::streams::errno;
 use crate::main::streams::plain_wrapper::{FdStream, SockInfo};
+use crate::main::streams::stream_errors::{self, Code, StreamError};
 use crate::{Host, Thrown};
 
 pub(crate) fn strerror(e: i32) -> String {
@@ -114,12 +115,11 @@ fn unix_addr(
     let mut n = path.len();
     if n > max {
         n = max;
-        host.emit_diagnostic(
-            crate::E_NOTICE,
-            format!(
-                "{fname}(): socket path exceeded the maximum allowed length of {max} bytes and was truncated"
-            ).as_bytes(),
-        )?;
+        let m = format!(
+            "socket path exceeded the maximum allowed length of {max} bytes and was truncated"
+        );
+        let e = StreamError::notice(Code::InvalidPath, "stream", m);
+        stream_errors::add(host, fname, e)?;
     }
     let resolved = if abstract_ns {
         Cow::Borrowed(&path[..n])

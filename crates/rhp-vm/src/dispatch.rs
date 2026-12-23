@@ -1953,13 +1953,11 @@ impl Vm {
                         }
                         // (After a compound assignment's FetchLvalRw raised them
                         // already, `rw_null_keys` counts them.)
-                        if self.has_diag_key() {
-                            if self.w_key_diags(top)? {
-                                self.cursor_steps.clear();
-                                self.cursor_release();
-                                self.reg_set(top, dst, Value::Null);
-                                continue 'frame;
-                            }
+                        if self.has_diag_key() && self.w_key_diags(top)? {
+                            self.cursor_steps.clear();
+                            self.cursor_release();
+                            self.reg_set(top, dst, Value::Null);
+                            continue 'frame;
                         }
                         let mut steps = std::mem::take(&mut self.cursor_steps);
                         let undef_src =

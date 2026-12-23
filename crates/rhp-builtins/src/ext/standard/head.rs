@@ -188,6 +188,17 @@ fn php_setcookie(
             format!("{func}(): \"partitioned\" option cannot be used without \"secure\" option"),
         ));
     }
+    if o.samesite.as_deref().is_some_and(|s| {
+        !s.is_empty()
+            && ![&b"Strict"[..], b"Lax", b"None"]
+                .iter()
+                .any(|v| s.eq_ignore_ascii_case(v))
+    }) {
+        return Err(Thrown::error(
+            "ValueError",
+            format!("{func}(): \"samesite\" option must be \"Strict\", \"Lax\", \"None\", or \"\""),
+        ));
+    }
     let mut buf = b"Set-Cookie: ".to_vec();
     match value.filter(|v| !v.is_empty()) {
         None => {

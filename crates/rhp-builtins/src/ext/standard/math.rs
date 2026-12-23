@@ -458,6 +458,10 @@ fn base_to_value(host: &mut dyn Host, s: &[u8], base: i64) -> Result<Value, Thro
                 num = num * base + c;
                 continue;
             }
+            host.emit_diagnostic(
+                crate::E_NOTICE,
+                b"Input number is larger than PHP_INT_MAX, precision has been lost in conversion",
+            )?;
             fnum = num as f64;
             float_mode = true;
         }
@@ -782,6 +786,14 @@ pub(crate) fn fn_number_format(_: &mut dyn Host, args: &[Value]) -> Result<Value
     };
     let dec_point = sep(2, b".");
     let thousand_sep = sep(3, b",");
+    let Ok(dec_int) = i32::try_from(dec) else {
+        return Err(crate::zend::zpp::value_error(
+            "number_format",
+            2,
+            "decimals",
+            &format!("must be between {} and {}", i32::MIN, i32::MAX),
+        ));
+    };
     let out = match num {
         Value::Int(n) => number_format_long(n, dec, &dec_point, &thousand_sep),
         v => {
@@ -792,8 +804,7 @@ pub(crate) fn fn_number_format(_: &mut dyn Host, args: &[Value]) -> Result<Value
             {
                 number_format_long(d as i64, dec, &dec_point, &thousand_sep)
             } else {
-                let dec = dec.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-                number_format_double(d, dec, &dec_point, &thousand_sep)
+                number_format_double(d, dec_int, &dec_point, &thousand_sep)
             }
         }
     };

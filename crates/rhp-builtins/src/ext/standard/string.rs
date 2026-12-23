@@ -85,7 +85,7 @@ pub(crate) fn charmask(host: &mut dyn Host, chars: &[u8]) -> Result<[bool; 256],
 }
 
 /// Default trim charlist: " \t\n\r\0\x0B".
-const TRIM_DEFAULT: &[u8] = b" \t\n\r\0\x0B";
+const TRIM_DEFAULT: &[u8] = b" \x0C\t\n\r\0\x0B";
 
 // ---------------------------------------------------------------------------
 // substr
@@ -2145,7 +2145,7 @@ fn fn_explode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if delim.is_empty() {
         return Err(Thrown::error(
             "ValueError",
-            "explode(): Argument #1 ($separator) must not be empty",
+            "explode(): Argument #1 ($separator) must not be empty, use str_split() to split a string into characters",
         ));
     }
     let mut arr = PhpArray::new();
@@ -2589,14 +2589,52 @@ fn try_setlocale(host: &mut dyn Host, cat: i64, loc: &[u8]) -> Result<Option<Vec
 fn fn_setlocale(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let cat = conv::to_int(&deref(&args[0]));
     let strict = host.arg_uses_strict_types();
-    // zend_parse_arg_str(.., check_null) for each non-array argument first.
-    let mut strs: Vec<Option<Vec<u8>>> = Vec::with_capacity(args.len() - 1);
+    let mut strs: Vec<Vec<u8>> = Vec::with_capacity(args.len() - 1);
     for (i, a) in args[1..].iter().enumerate() {
         let v = deref(a);
-        if matches!(v, Value::Array(_)) {
-            strs.push(None);
-            continue;
+        let label = if i == 0 { " ($locales)" } else { "" };
+        let wrong_type = |host: &mut dyn Host| {
+            let expected = if i == 0 {
+                "array|string|null"
+            } else {
+                "?string"
+            };
+            Err(Thrown::type_error(format!(
+                "setlocale(): Argument #{}{label} must be of type {expected}, {} given",
+                i + 2,
+                crate::zend::zpp::zval_type_name(host, &v)
+            )))
+        };
+        if let Value::Array(arr) = &v {
+            if i != 0 {
+                return wrong_type(host);
+            }
+            if args.len() > 2 {
+                return Err(Thrown::error(
+                    "ArgumentCountError",
+                    format!(
+                        "setlocale() expects exactly 2 arguments when argument #2 ($locales) is an array, {} given",
+                        args.len()
+                    ),
+                ));
+            }
+            for e in arr.values() {
+                let s = crate::zend::zpp::zval_get_string(host, &deref(e))?;
+                if s.contains(&0) {
+                    return Err(crate::zend::zpp::value_error(
+                        "setlocale",
+                        2,
+                        "locales",
+                        "must not contain any null bytes",
+                    ));
+                }
+                if let Some(r) = try_setlocale(host, cat, &s)? {
+                    return Ok(Value::str(r));
+                }
+            }
+            return Ok(Value::Bool(false));
         }
+        // zend_parse_arg_path_str(.., check_null)
         let s = match &v {
             Value::Null => Some(Vec::new()),
             Value::Str(s) => Some(s.as_bytes().to_vec()),
@@ -2608,30 +2646,22 @@ fn fn_setlocale(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             _ => None,
         };
         let Some(s) = s else {
-            let label = if i == 0 { " ($locales)" } else { "" };
-            return Err(Thrown::type_error(format!(
-                "setlocale(): Argument #{}{label} must be of type array|string|null, {} given",
-                i + 2,
-                crate::zend::zpp::zval_type_name(host, &v)
-            )));
+            return wrong_type(host);
         };
-        strs.push(Some(s));
-    }
-    for (a, s) in args[1..].iter().zip(strs) {
-        if let Some(s) = s {
-            if let Some(r) = try_setlocale(host, cat, &s)? {
-                return Ok(Value::str(r));
-            }
-            continue;
+        if s.contains(&0) {
+            return Err(Thrown::error(
+                "ValueError",
+                format!(
+                    "setlocale(): Argument #{}{label} must not contain any null bytes",
+                    i + 2
+                ),
+            ));
         }
-        let Value::Array(arr) = deref(a) else {
-            continue;
-        };
-        for e in arr.values() {
-            let s = crate::zend::zpp::zval_get_string(host, &deref(e))?;
-            if let Some(r) = try_setlocale(host, cat, &s)? {
-                return Ok(Value::str(r));
-            }
+        strs.push(s);
+    }
+    for s in strs {
+        if let Some(r) = try_setlocale(host, cat, &s)? {
+            return Ok(Value::str(r));
         }
     }
     Ok(Value::Bool(false))
@@ -2709,7 +2739,7 @@ fn fn_strcoll(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_parse_str(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = str_param(host, args, 0, "parse_str", "string")?;
+    let s = crate::zend::zpp::path_param(host, args, 0, "parse_str", "string")?;
     let out = parse_query(host, s, "parse_str")?;
     if let Some(Value::Ref(r)) = args.get(1) {
         let old = std::mem::replace(&mut *r.borrow_mut(), Value::Array(out));
@@ -2793,6 +2823,13 @@ fn fn_pathinfo(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
     let path = path_arg(args, 0);
     let flags = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(ALL);
+    let bad_flags = |msg| Err(crate::zend::zpp::value_error("pathinfo", 2, "flags", msg));
+    if !(DIRNAME..=ALL).contains(&flags) {
+        return bad_flags("must be one of the PATHINFO_* constants");
+    }
+    if flags < ALL && flags & (flags - 1) != 0 {
+        return bad_flags("must be only one of the PATHINFO_* constants");
+    }
 
     // basename (php keeps trailing-slash handling consistent with basename()).
     let end = path
@@ -2815,7 +2852,11 @@ fn fn_pathinfo(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Some(dot) => (&basename[..dot], Some(&basename[dot + 1..])),
         };
 
-    let dirname = php_dirname(&path);
+    // php_dirname works on the C string.
+    let mut dirname = php_dirname(&path);
+    if let Some(n) = dirname.iter().position(|&b| b == 0) {
+        dirname.truncate(n);
+    }
 
     use rhp_values::{ArrayKey as K, PhpArray};
     let mut arr = PhpArray::new();

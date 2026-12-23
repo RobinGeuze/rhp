@@ -747,7 +747,7 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     let cwd: Option<Vec<u8>> = match args.get(3).map(deref) {
         None | Some(Value::Null) => None,
-        Some(v) => Some(conv::to_string_bytes(&v)),
+        Some(_) => Some(zpp_path(args, 3, "proc_open", "cwd")?),
     };
     let env: Option<Vec<Vec<u8>>> = match args.get(4).map(deref) {
         Some(Value::Array(a)) => {

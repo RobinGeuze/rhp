@@ -531,6 +531,43 @@ fn compiled_patterns_across_requests() {
     });
 }
 
+/// Only an LC_CTYPE (or LC_ALL) locale other than "C" gives a pattern a
+/// cache entry of its own; the entry found shows in its JIT state, as in
+/// `php -S`.
+#[test]
+fn pattern_cache_key_names_only_lc_ctype() {
+    if web("echo PCRE_JIT_SUPPORT ? 'yes' : 'no';") != "yes" {
+        return;
+    }
+    // 3: the entry compiled without the JIT; 6: one compiled with it.
+    let after = |call: &str| {
+        let code = format!(
+            "{call};
+             ini_set('pcre.backtrack_limit', '100000000');
+             ini_set('memory_limit', '512M');
+             preg_match('/^(foo)+$/', str_repeat('foo', 1024 * 8192));
+             echo preg_last_error();"
+        );
+        std::thread::spawn(move || {
+            let plain = code.split_once(';').unwrap().1;
+            let first = with_jit("0", plain);
+            first + &with_jit("1", &code) + &with_jit("1", plain)
+        })
+        .join()
+        .unwrap()
+    };
+    assert_eq!(after("setlocale(LC_NUMERIC, 'C')"), "333");
+    assert_eq!(after("setlocale(LC_TIME, 'C.UTF-8', 'en_US.UTF-8')"), "333");
+    assert_eq!(after("setlocale(LC_CTYPE, 'C')"), "333");
+    assert_eq!(after("setlocale(LC_CTYPE, '0')"), "333");
+    assert_eq!(after("setlocale(LC_CTYPE, 'no_SUCH')"), "333");
+    assert_eq!(
+        after("setlocale(LC_CTYPE, 'C.UTF-8', 'en_US.UTF-8')"),
+        "363"
+    );
+    assert_eq!(after("setlocale(LC_ALL, 'C.UTF-8', 'en_US.UTF-8')"), "363");
+}
+
 /// The cached patterns do not count as the request's memory.
 #[test]
 fn cached_patterns_are_outside_the_request_memory() {

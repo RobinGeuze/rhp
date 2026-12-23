@@ -192,24 +192,12 @@ pub(crate) fn ini_update(name: &[u8], value: &[u8]) {
 }
 
 /// The cache's key for a pattern: php's whole delimited pattern, with the
-/// LC_CTYPE locale before it when setlocale() left another than "C"
-/// (`BG(ctype_string)`).
+/// locale before it that setlocale() gave LC_CTYPE (`BG(ctype_string)`).
 fn cache_key(pattern: &[u8]) -> Cow<'_, [u8]> {
-    if !crate::ext::standard::string::locale_changed() {
-        return Cow::Borrowed(pattern);
-    }
-    // SAFETY: a query; the name is copied before the next setlocale call.
-    let locale = unsafe {
-        let l = libc::setlocale(libc::LC_CTYPE, ptr::null());
-        if l.is_null() {
-            return Cow::Borrowed(pattern);
-        }
-        std::ffi::CStr::from_ptr(l).to_bytes()
-    };
-    if locale == b"C" {
-        return Cow::Borrowed(pattern);
-    }
-    Cow::Owned([locale, pattern].concat())
+    crate::ext::standard::string::with_ctype_string(|locale| match locale {
+        None => Cow::Borrowed(pattern),
+        Some(l) => Cow::Owned([l, pattern].concat()),
+    })
 }
 
 /// The cached compiled form of `pattern`.

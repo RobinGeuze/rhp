@@ -66,7 +66,7 @@ fn lc(b: &[u8]) -> Vec<u8> {
 }
 
 /// zend_verify_enum_magic_methods' list, in php's order.
-const ENUM_FORBIDDEN_METHODS: [&str; 14] = [
+const ENUM_FORBIDDEN_METHODS: [&str; 13] = [
     "__construct",
     "__destruct",
     "__clone",
@@ -75,7 +75,6 @@ const ENUM_FORBIDDEN_METHODS: [&str; 14] = [
     "__unset",
     "__isset",
     "__toString",
-    "__debugInfo",
     "__serialize",
     "__unserialize",
     "__sleep",

@@ -187,10 +187,7 @@ fn debug_info(
     h: &rhp_values::ObjectHandle,
     class: u32,
 ) -> Result<rhp_values::PhpArray, Thrown> {
-    let mut cb = rhp_values::PhpArray::new();
-    cb.push(Value::Object(h.clone()));
-    cb.push(Value::str("__debugInfo"));
-    match deref(&host.call_callable(&Value::Array(cb), &[])?) {
+    match deref(&host.call_method(h, b"__debuginfo", Vec::new())?) {
         Value::Array(a) => Ok(a),
         Value::Null => {
             let cname = host.class_name(class).unwrap_or_default();
@@ -204,7 +201,7 @@ fn debug_info(
             Ok(rhp_values::PhpArray::new())
         }
         // zend_std_get_debug_info: E_ERROR, no exception.
-        _ => Err(host.fatal_error(b"__debuginfo() must return an array")),
+        _ => Err(host.fatal_error(b"__debugInfo() must return an array")),
     }
 }
 
@@ -535,26 +532,28 @@ impl Dumper<'_> {
                 .class_name(class)
                 .unwrap_or_else(|| b"class".to_vec()),
         );
-        if !self.zval && self.host.is_enum_class(class) {
-            let case = h
-                .borrow()
-                .props()
-                .get(&PhpStr::from("name"))
-                .map(conv::to_string_bytes)
-                .unwrap_or_default();
-            self.put(format!("{amp}enum(").as_bytes());
-            self.put(&cname);
-            self.put(b"::");
-            self.put(&case);
-            self.put(b")\n");
-            return Ok(());
+        // `E::A` of an enum case, for var_dump.
+        let case = (!self.zval && self.host.is_enum_class(class)).then(|| {
+            let name = self.host.class_name(class).unwrap_or_default();
+            let b = h.borrow();
+            let case = b.props().get(&PhpStr::from("name"));
+            let case = case.map(conv::to_string_bytes).unwrap_or_default();
+            [&name[..], b"::", &case].concat()
+        });
+        if let Some(case) = &case {
+            if !self.host.class_has_method(class, b"__debuginfo") {
+                self.put(format!("{amp}enum(").as_bytes());
+                self.put(case);
+                self.put(b")\n");
+                return Ok(());
+            }
         }
         if guard(|g| g.objects.contains(&id)) {
             self.put(b"*RECURSION*\n");
             return Ok(());
         }
         guard(|g| g.objects.push(id));
-        let res = self.object_body(h, v, class, id, &cname, amp, level);
+        let res = self.object_body(h, v, class, id, &cname, case.as_deref(), amp, level);
         guard(|g| g.objects.pop());
         res
     }
@@ -567,6 +566,7 @@ impl Dumper<'_> {
         class: u32,
         id: u32,
         cname: &[u8],
+        case: Option<&[u8]>,
         amp: &str,
         level: usize,
     ) -> Result<(), Thrown> {
@@ -618,9 +618,15 @@ impl Dumper<'_> {
             Some(t) => t.iter().map(|(k, v)| (k.clone(), v)).collect(),
             None => keys.into_iter().zip(held.0.iter()).collect(),
         };
-        self.put(format!("{amp}{}object(", lazy_prefix(h)).as_bytes());
-        self.put(cname);
-        self.put(format!(")#{id} ({}){refcount}{{\n", entries.len()).as_bytes());
+        if let Some(case) = case {
+            self.put(format!("{amp}enum(").as_bytes());
+            self.put(case);
+            self.put(format!(") ({}) {{\n", entries.len()).as_bytes());
+        } else {
+            self.put(format!("{amp}{}object(", lazy_prefix(h)).as_bytes());
+            self.put(cname);
+            self.put(format!(")#{id} ({}){refcount}{{\n", entries.len()).as_bytes());
+        }
         let res = self.entries(&entries, &uninit, level);
         drop(entries);
         held.release();

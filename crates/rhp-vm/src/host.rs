@@ -2830,6 +2830,16 @@ impl Host for Vm {
                 msg.extend_from_slice(self.classes[pe.declaring_class as usize].name.as_bytes());
                 msg.extend_from_slice(b"::$");
                 msg.extend_from_slice(key.split(|&b| b == 0).next().unwrap_or_default());
+                // object_properties_load (an internal class's __unserialize)
+                // throws.
+                let loading = self.stack.last().is_some_and(|f| {
+                    let name = f.proto.name.as_bytes();
+                    f.proto.is_internal() && matches!(name, b"__unserialize" | b"__loadMembers")
+                });
+                if loading {
+                    let msg = String::from_utf8_lossy(&msg["unserialize(): ".len()..]).into_owned();
+                    return Err(Thrown::error("Error", msg));
+                }
                 self.emit_diagnostic(builtins::E_WARNING, &msg)?;
                 return Ok(UnserProp::Fail);
             }

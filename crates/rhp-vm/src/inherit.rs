@@ -1088,7 +1088,7 @@ impl Vm {
     fn declaration(&self, f: &Sig, scope: ClassId) -> String {
         let mut s = String::new();
         if f.returns_ref {
-            s.push_str("& ");
+            s.push('&');
         }
         s.push_str(&lossy(cut_nul(self.class(f.class).name.as_bytes())));
         s.push_str("::");

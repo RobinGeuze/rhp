@@ -2798,7 +2798,7 @@ impl Vm {
                         Some(Thrown::error(
                             "ArgumentCountError",
                             format!(
-                                "{}() does not accept unknown named parameters",
+                                "Internal function {}() does not accept named variadic arguments",
                                 builtin.name
                             ),
                         )),

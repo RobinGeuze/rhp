@@ -3,6 +3,9 @@
 // get_defined_constants() lists.
 namespace Sub;
 
+// Messages without the file's path.
+\set_error_handler(function ($no, $msg, $file, $line) { echo "$no: $msg on line $line\n"; return true; });
+
 const PHP_EOL = 'sub eol';
 \define('Sub\E_ALL', 'sub e_all');
 \var_dump(PHP_EOL, \PHP_EOL, E_ALL, \E_ALL, PHP_INT_SIZE, \defined('Sub\PHP_EOL'), \defined('sub\PHP_EOL'), \defined('Sub\PHP_INT_SIZE'));
@@ -27,7 +30,6 @@ $all = \get_defined_constants(true);
 \var_dump(\is_resource($all['Core']['STDIN']), $all['Core']['STDIN'] === \STDIN);
 
 // Deprecated ones.
-\set_error_handler(function ($no, $msg) { echo "$no: $msg\n"; return true; });
 \var_dump(\ASSERT_ACTIVE, \constant('ASSERT_BAIL'), \E_STRICT, \MT_RAND_PHP, \DATE_RFC7231, \SUNFUNCS_RET_STRING);
 \var_dump(\FILTER_SANITIZE_STRING, \FILTER_SANITIZE_STRIPPED, \FILE_TEXT, \FILE_BINARY);
 \define('ASSERT_OTHER', 1);

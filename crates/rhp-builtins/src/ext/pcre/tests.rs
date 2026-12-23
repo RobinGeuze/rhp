@@ -108,12 +108,11 @@ fn settings_are_per_thread() {
 #[test]
 fn full_cache_drops_its_oldest_unused_eighth() {
     reset();
-    let held = Rc::new(compile("x", 0));
-    cache_put(b"/0/".to_vec(), held.clone());
+    let _held = cache_put(b"/0/", compile("x", 0));
     for i in 1..CACHE_SIZE {
-        cache_put(format!("/{i}/").into_bytes(), Rc::new(compile("x", 0)));
+        cache_put(format!("/{i}/").as_bytes(), compile("x", 0));
     }
-    cache_put(b"/new/".to_vec(), Rc::new(compile("x", 0)));
+    cache_put(b"/new/", compile("x", 0));
     assert!(cache_get(b"/0/").is_some(), "in use, so kept");
     assert!(cache_get(b"/1/").is_none());
     assert!(cache_get(b"/512/").is_none());
@@ -134,4 +133,17 @@ fn pattern_iterates_like_the_pcre2_crate() {
     let p = Pattern::new("^a.c$", DOTALL).unwrap();
     assert_eq!(p.is_match(b"a\nc"), Ok(true));
     assert!(Pattern::new("(", 0).is_err());
+}
+
+/// php_pcre.c: the cache lives as long as the thread, an entry with the
+/// JIT state it was compiled with; only the settings start over.
+#[test]
+fn the_cache_outlives_a_request() {
+    reset();
+    ini_update(b"pcre.jit", b"0");
+    let re = cache_put(b"/a+b/", compile("a+b", 0));
+    assert!(!re.jit);
+    reset();
+    assert!(Rc::ptr_eq(&re, &cache_get(b"/a+b/").unwrap()));
+    assert_eq!(compile("a+b", 0).jit, jit_supported());
 }

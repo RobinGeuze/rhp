@@ -200,7 +200,7 @@ fn construct(host: &mut dyn Host, this: &Value, args: &[Value]) -> Result<Value,
             fi
         }
     };
-    let eh = crate::diag::replace_error_handling_throw();
+    let eh = crate::diag::replace_error_handling_throw("Exception");
     drop(fi.0.borrow_mut().take());
     let r = open_magic(host, f, flags, file.as_deref());
     drop(eh);

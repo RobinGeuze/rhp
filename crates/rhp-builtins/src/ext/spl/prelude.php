@@ -462,6 +462,7 @@ class SplFixedArray implements IteratorAggregate, ArrayAccess, Countable, JsonSe
     public function offsetSet($index, mixed $value): void { __spl_fixedarray_set($this, $index, $value); }
     public function offsetUnset($index): void { __spl_fixedarray_unset($this, $index); }
     public function getIterator(): Iterator { return __spl_fixedarray_iterator($this); }
+    #[\Deprecated(since: '8.4', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {
         if (__spl_fixedarray_wakeup($this, __spl_user_props($this))) {
             foreach (array_keys(get_object_vars($this)) as $k) { unset($this->$k); }

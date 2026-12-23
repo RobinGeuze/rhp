@@ -2261,7 +2261,7 @@ impl Host for Vm {
         // EG(fake_scope) = the reflected class; an internal call, so
         // coercive typing.
         let scope = self.resolve_class_by_name(class).ok();
-        let top = self.stack.len() - 1;
+        let top = self.reflecting_frame();
         let pname = PhpStr::from_bytes(name);
         self.prop_store_as(top, deref(obj), pname, val, scope, scope, false)
     }

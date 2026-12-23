@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use rhp_builtins::main::streams::stream_errors::{self, Code, StreamError};
 use rhp_builtins::{self as builtins, Host};
 use rhp_bytecode::{FunctionProto, IncludeKind, Program, Reg};
 use rhp_values::{Thrown, Value};
@@ -267,6 +268,28 @@ impl Vm {
         ));
     }
 
+    /// php_stream_display_wrapper_errors for include `fname`: a stream
+    /// error, so an operation the include runs in reports it.
+    pub(crate) fn include_open_failed(
+        &mut self,
+        fname: &'static str,
+        label: &'static str,
+        reason: &str,
+    ) -> Result<(), Thrown> {
+        let label = if reason == builtins::NO_SUITABLE_WRAPPER {
+            stream_errors::NO_WRAPPER
+        } else {
+            label
+        };
+        let msg = format!("Failed to open stream: {reason}");
+        stream_errors::push(StreamError::warning(Code::OpenFailed, label, msg));
+        // (an include around the code that runs this one)
+        let outer = self.include_docref.take();
+        let r = stream_errors::end(self, fname);
+        self.include_docref = outer;
+        r
+    }
+
     /// An include's docref warning.
     pub(crate) fn include_warning(&mut self, msg: &[u8]) -> Result<(), Thrown> {
         let msg = self.docref_message(msg).into_owned();
@@ -384,7 +407,7 @@ impl Vm {
                 if builtins::main::fopen_wrappers::active()
                     && !builtins::main::fopen_wrappers::check_queued(&real, true) =>
             {
-                self.flush_stream_diags(kind.name());
+                self.flush_stream_diags(kind.name(), &[]);
                 None
             }
             // Not found: the plain opener still checks the name as given.
@@ -397,7 +420,7 @@ impl Vm {
                     true,
                 ) =>
             {
-                self.flush_stream_diags(kind.name());
+                self.flush_stream_diags(kind.name(), &[]);
                 None
             }
             f => f,
@@ -421,8 +444,8 @@ impl Vm {
                     })
                 };
                 if let Some(reason) = reason {
-                    let msg = format!("{fname}(): Failed to open stream: {reason}");
-                    self.include_warning(msg.as_bytes())?;
+                    let label = stream_errors::wrapper_label(self, &raw_path);
+                    self.include_open_failed(fname, label, &reason)?;
                 }
                 let shown = builtins::http_fopen_wrapper::strip_url_passwd(&raw_path);
                 if kind.is_require() {

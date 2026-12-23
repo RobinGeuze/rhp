@@ -65,7 +65,9 @@ impl Vm {
         let mut us = slot.take()?;
         let was = rec.no_fclose;
         rec.no_fclose |= guard;
+        let source = self.work_on_stream(id);
         let r = f(&mut us, self);
+        self.done_with_stream(source);
         self.user_put(id, us, was);
         Some(r)
     }
@@ -117,7 +119,8 @@ impl Vm {
         if dir {
             self.last_dir = Some(v.clone());
         }
-        if let Some(c) = ctx {
+        // (_php_stream_opendir attaches none)
+        if let Some(c) = ctx.filter(|_| !dir) {
             self.attach_context(&v, &c);
         }
         v
@@ -125,6 +128,10 @@ impl Vm {
 
     pub(crate) fn host_user_stream_take(&mut self, res: &Value) -> Option<Box<UserStream>> {
         let id = res_id(res)?;
+        if matches!(self.streams.get(&id), Some(StreamState::User(_))) {
+            // (until the builtin is done with it, which tells nobody)
+            self.work_on_stream(id);
+        }
         match &mut self.streams.record_mut(id)?.state {
             StreamState::User(slot) => slot.take(),
             _ => None,

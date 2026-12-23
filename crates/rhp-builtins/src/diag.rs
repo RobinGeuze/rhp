@@ -28,6 +28,9 @@ fn stream_error_code(fname: &str, msg: &[u8]) -> Option<Code> {
     if starts("Stream does not support seeking") {
         return Some(Code::SeekNotSupported);
     }
+    if starts("Cannot represent a stream of type ") {
+        return Some(Code::CastNotSupported);
+    }
     const DOCREF: [&str; 24] = [
         // file.c
         "Failed to seek to position ",
@@ -71,6 +74,69 @@ fn stream_error_code(fname: &str, msg: &[u8]) -> Option<Code> {
     (stream_errors::is_operation(fname) && !docref).then_some(Code::Generic)
 }
 
+/// The stream error in `msg`, a notice that a stream function (which
+/// `msg` names) raised with [`notice`] or [`Host::emit_diagnostic`]: a
+/// stopgap like [`stream_error_code`]. The inner `None` is a notice that
+/// php 8.6 lost: its call has no REPORT_ERRORS among its options.
+pub(crate) fn stream_notice(level: i64, msg: &[u8]) -> Option<(String, Option<StreamError>)> {
+    if level != E_NOTICE {
+        return None;
+    }
+    let at = msg.windows(4).position(|w| w == b"(): ")?;
+    let fname = std::str::from_utf8(&msg[..at]).ok()?;
+    if !stream_errors::is_operation(fname) {
+        return None;
+    }
+    let text = &msg[at + 4..];
+    const FAILED: &[u8] = b" bytes failed with errno=";
+    let failed = text.windows(FAILED.len()).any(|w| w == FAILED);
+    let e = if failed && text.starts_with(b"Read of ") {
+        StreamError::notice(Code::ReadFailed, OF_STREAM, text)
+    } else if failed && text.starts_with(b"Send of ") {
+        // (a warning now; the transport's stream has no wrapper)
+        StreamError::warning(Code::NetworkSendFailed, "stream", text)
+    } else if text.starts_with(b"Content-type not specified ") {
+        return Some((fname.to_string(), None));
+    } else {
+        return None;
+    };
+    Some((fname.to_string(), Some(e)))
+}
+
+/// Whether stream function `fname` raises php_error_docref warning `msg`
+/// outside its operation: before it begins or, mostly, after it ended.
+/// Another stopgap: a site that is converted calls [`stream_errors::end`]
+/// where php does and marks what follows with
+/// [`stream_errors::set_outside`].
+fn outside_operation(fname: &str, msg: &[u8]) -> bool {
+    const STARTS: [&str; 13] = [
+        // file.c
+        "Failed to seek to position ",
+        "Exclusive locks are not supported ",
+        "cannot close the provided stream",
+        "Unable to locate stream wrapper",
+        "Cannot rename a file across wrapper types",
+        "Can't fsync this stream!",
+        "Can't truncate this stream!",
+        // streamsfuncs.c
+        "Failed to create sockets: ",
+        "Failed to open stream from socketpair",
+        "Unable to connect to ",
+        "Failed to parse `",
+        "Unable to select ",
+        "You MUST recompile PHP ",
+    ];
+    const WITHIN: [&str; 2] = [
+        " wrapper does not support renaming",
+        " does not allow unlinking",
+    ];
+    stream_errors::is_operation(fname)
+        && (STARTS.iter().any(|t| msg.starts_with(t.as_bytes()))
+            || WITHIN
+                .iter()
+                .any(|t| msg.windows(t.len()).any(|w| w == t.as_bytes())))
+}
+
 /// `php_error_docref(NULL, E_WARNING, msg)` from builtin `fname`; a stream
 /// function's own warning is collected as a stream error (with code
 /// Generic where the text does not tell).
@@ -83,11 +149,31 @@ pub fn warn(
         let e = StreamError::warning(code, OF_STREAM, msg.as_ref());
         return stream_errors::add(host, fname, e);
     }
-    // what stream operations queued before it, in the order php raised them
+    // An exception that is pending already stays so: php's function goes on.
+    let mut pending = host.has_pending_throw();
+    let outside = outside_operation(fname, msg.as_ref());
     if stream_errors::pending() {
-        stream_errors::end(host, fname)?;
+        // php raised what is queued and no stream error before this one
+        stream_errors::flush_plain(host, fname);
+        if outside {
+            if let Err(t) = stream_errors::end(host, fname) {
+                host.set_pending_throw(t);
+                pending = true;
+            }
+        }
     }
-    host.emit_diagnostic(E_WARNING, &docref(fname, msg.as_ref()))
+    let was = outside.then(|| stream_errors::set_outside(true));
+    let r = host.emit_diagnostic(E_WARNING, &docref(fname, msg.as_ref()));
+    if let Some(was) = was {
+        stream_errors::set_outside(was);
+    }
+    match r {
+        Err(t) if pending => {
+            host.set_pending_throw(t);
+            Ok(())
+        }
+        r => r,
+    }
 }
 
 /// A step of builtin `fname` that may have queued stream errors is over:
@@ -321,7 +407,11 @@ pub(crate) fn eh_throwing() -> bool {
 
 /// php_error_cb under EH_THROW: what [`Host::emit_diagnostic`] does with a
 /// diagnostic instead of reporting it (`None`: report it).
-pub(crate) fn eh_throw(level: i64, message: &[u8]) -> Option<Result<(), Thrown>> {
+pub(crate) fn eh_throw<H: Host + ?Sized>(
+    host: &mut H,
+    level: i64,
+    message: &[u8],
+) -> Option<Result<(), Thrown>> {
     use crate::{E_COMPILE_WARNING, E_CORE_WARNING, E_USER_WARNING};
     if level & (E_WARNING | E_CORE_WARNING | E_COMPILE_WARNING | E_USER_WARNING) == 0 {
         return None;
@@ -332,7 +422,7 @@ pub(crate) fn eh_throw(level: i64, message: &[u8]) -> Option<Result<(), Thrown>>
             EH_THROW.with(|c| c.set(2));
             Some(Err(Thrown::error(
                 "Exception",
-                String::from_utf8_lossy(message).into_owned(),
+                String::from_utf8_lossy(&host.docref_text(message)).into_owned(),
             )))
         }
         _ => Some(Ok(())),

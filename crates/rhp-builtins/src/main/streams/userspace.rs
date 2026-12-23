@@ -243,10 +243,7 @@ fn call(host: &mut dyn Host, obj: &Value, name: &str, args: &[Value]) -> Call {
     if host.has_pending_throw() {
         return Call::Undef;
     }
-    stream_errors::enter(host);
-    let r = host.call_callable(&cb, args);
-    stream_errors::leave();
-    match r {
+    match host.call_callable(&cb, args) {
         Ok(v) => Call::Ret(rhp_values::ops::deref(&v)),
         Err(t) => {
             host.set_pending_throw(t);
@@ -435,14 +432,12 @@ fn create_object(host: &mut dyn Host, w: &UserWrapper, ctx: Option<&Value>) -> O
     }
     if let Some(cid) = host.resolve_class(&w.class) {
         if host.class_has_method(cid, b"__construct") {
-            stream_errors::enter(host);
             let r = host.reflect_invoke(
                 &obj,
                 &w.class,
                 b"__construct",
                 Value::Array(PhpArray::new()),
             );
-            stream_errors::leave();
             if let Err(t) = r {
                 host.set_pending_throw(t);
             }
@@ -531,7 +526,7 @@ fn open_inner(
         Value::Int(options),
         Value::Ref(opened.clone()),
     ];
-    match call(host, &obj, "stream_open", &args) {
+    let r = match call(host, &obj, "stream_open", &args) {
         Call::Missing => {
             log_error(
                 host,
@@ -549,7 +544,7 @@ fn open_inner(
                     _ => None,
                 };
                 Some(Opened {
-                    stream: Box::new(UserStream::new(obj, w.clone(), mode, false)),
+                    stream: Box::new(UserStream::new(obj.clone(), w.clone(), mode, false)),
                     opened_path,
                 })
             } else {
@@ -562,7 +557,11 @@ fn open_inner(
                 None
             }
         }
+    };
+    if r.is_none() {
+        host.release_object(obj);
     }
+    r
 }
 
 /// `user_wrapper_opendir`.
@@ -579,7 +578,7 @@ pub fn opendir(
     let r = (|| {
         let obj = create_object(host, w, ctx)?;
         let args = [Value::str(filename), Value::Int(options)];
-        match call(host, &obj, "dir_opendir", &args) {
+        let r = match call(host, &obj, "dir_opendir", &args) {
             Call::Missing => {
                 log_error(
                     host,
@@ -592,7 +591,7 @@ pub fn opendir(
             Call::Undef => None,
             Call::Ret(v) => {
                 if is_true(host, &v) {
-                    let mut s = UserStream::new(obj, w.clone(), b"r", true);
+                    let mut s = UserStream::new(obj.clone(), w.clone(), b"r", true);
                     s.no_buffer = true;
                     Some(Box::new(s))
                 } else {
@@ -605,7 +604,11 @@ pub fn opendir(
                     None
                 }
             }
+        };
+        if r.is_none() {
+            host.release_object(obj);
         }
+        r
     })();
     leave_open();
     r
@@ -623,7 +626,9 @@ fn url_op(
     let Some(obj) = create_object(host, w, ctx) else {
         return false;
     };
-    match call(host, &obj, method, args) {
+    let r = call(host, &obj, method, args);
+    host.release_object(obj);
+    match r {
         Call::Missing => {
             not_implemented(host, &w.class, method, " is not implemented!");
             false
@@ -698,7 +703,9 @@ pub fn url_stat(
 ) -> Option<StatInfo> {
     let obj = create_object(host, w, ctx)?;
     let args = [Value::str(url), Value::Int(flags)];
-    match call(host, &obj, "url_stat", &args) {
+    let r = call(host, &obj, "url_stat", &args);
+    host.release_object(obj);
+    match r {
         Call::Missing => {
             not_implemented(host, &w.class, "url_stat", " is not implemented!");
             None
@@ -1118,6 +1125,7 @@ impl UserStream {
             "stream_close"
         };
         let _ = call(host, &obj, name, &[]);
+        host.release_object(obj);
     }
 
     // --- the generic layer (main/streams/streams.c) ---

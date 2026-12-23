@@ -161,8 +161,34 @@ impl Host for Vm {
         self.unused_call_depth == self.stack.len()
     }
 
-    fn stream_error_context(&mut self) -> (Option<Value>, Option<&'static str>) {
+    fn stream_error_context(&mut self) -> Option<Value> {
         self.error_context()
+    }
+
+    fn stream_error_wrapper(&mut self) -> Option<&'static str> {
+        self.error_source(true).1
+    }
+
+    fn runs_stream_operation(&self, fname: &str) -> bool {
+        self.runs_operation(fname)
+    }
+
+    fn defers_stream_errors(&self, fname: &str) -> bool {
+        self.defers_errors(fname)
+    }
+
+    fn add_stream_error(&mut self, fname: &str, e: StreamError) -> Option<Result<(), Thrown>> {
+        Some(rhp_builtins::main::streams::stream_errors::add(
+            self, fname, e,
+        ))
+    }
+
+    fn release_object(&mut self, obj: Value) {
+        self.release_wrapper_object(obj);
+    }
+
+    fn docref_text(&mut self, msg: &[u8]) -> Vec<u8> {
+        self.docref_message(msg).into_owned()
     }
 
     fn is_stream_context(&self, v: &Value) -> bool {

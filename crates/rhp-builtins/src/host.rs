@@ -1030,13 +1030,45 @@ pub trait Host {
     fn is_stream_context(&self, _v: &Value) -> bool {
         true
     }
-    /// What a report of stream errors reads off the running builtin: the
-    /// context php passes to `php_stream_error_operation_end()` (the
-    /// `$context` argument, else that of the stream argument, else the
-    /// default context if there is one; it is never created for this), and
-    /// the label of the wrapper that opened the stream argument.
-    fn stream_error_context(&mut self) -> (Option<Value>, Option<&'static str>) {
-        (None, None)
+    /// The context a report of stream errors uses, read off the running
+    /// builtin: the one php passes to `php_stream_error_operation_end()`
+    /// (the `$context` argument, else that of the stream argument), else
+    /// that of the stream worked on, else the default context if there is
+    /// one; it is never created for this.
+    fn stream_error_context(&mut self) -> Option<Value> {
+        None
+    }
+    /// The label of the wrapper that opened the stream argument or the
+    /// stream worked on, or that serves the path argument.
+    fn stream_error_wrapper(&mut self) -> Option<&'static str> {
+        None
+    }
+    /// Whether `fname` is running as an operation of its own: called from
+    /// PHP code, not by an extension's method written in terms of it.
+    fn runs_stream_operation(&self, fname: &str) -> bool {
+        stream_errors::is_operation(fname)
+    }
+    /// Whether the stream errors `fname` collects are reported when it
+    /// returns.
+    fn defers_stream_errors(&self, fname: &str) -> bool {
+        stream_errors::is_operation(fname)
+    }
+    /// [`stream_errors::add`], for this trait's own bodies (`None`: a host
+    /// without stream errors).
+    fn add_stream_error(
+        &mut self,
+        _fname: &str,
+        _e: stream_errors::StreamError,
+    ) -> Option<Result<(), Thrown>> {
+        None
+    }
+    /// Let go of a stream wrapper's object: its destructor runs now if
+    /// nothing else holds it. What that throws is left pending.
+    fn release_object(&mut self, _obj: Value) {}
+    /// A docref message (`name(): text`) as it is shown, for one that
+    /// becomes an exception instead.
+    fn docref_text(&mut self, msg: &[u8]) -> Vec<u8> {
+        msg.to_vec()
     }
     /// `zend_set_local_var_str`: assign a variable of the running user
     /// code's scope (a compiled variable, or the symbol table where there
@@ -1203,19 +1235,16 @@ pub trait Host {
     /// handler threw (e.g. composer's `ErrorException`) so the builtin can
     /// stop right there with `?`.
     fn emit_diagnostic(&mut self, level: i64, message: &[u8]) -> Result<(), Thrown> {
-        if let Some(r) = crate::diag::eh_throw(level, message) {
+        if let Some(r) = crate::diag::eh_throw(self, level, message) {
             return r;
         }
-        // a handler may run stream functions: they don't report what this
-        // builtin collected
-        let nested = stream_errors::pending();
-        if nested {
-            stream_errors::enter_handler(&self.active_function_name());
+        if let Some((fname, e)) = crate::diag::stream_notice(level, message) {
+            let Some(e) = e else { return Ok(()) };
+            if let Some(r) = self.add_stream_error(&fname, e) {
+                return r;
+            }
         }
         self.raise_diagnostic(level, message);
-        if nested {
-            stream_errors::leave();
-        }
         match self.take_pending_throw() {
             Some(t) => Err(t),
             None => Ok(()),

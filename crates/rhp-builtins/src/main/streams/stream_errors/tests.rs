@@ -51,3 +51,44 @@ fn a_refused_operation_adds_to_its_parent() {
     assert_eq!(wait_messages(), [b"deep".to_vec()]);
     reset_state();
 }
+
+#[test]
+fn outside_its_operation_a_builtin_is_no_parent() {
+    reset_state();
+    let mut h = TestHost::new();
+    let was = set_outside(true);
+    enter(&mut h, Some("unlink"));
+    push(err("own"));
+    end(&mut h, "opendir").unwrap();
+    assert_eq!(h.diags, ["Warning: opendir(): own"]);
+    leave();
+    // what `enter` put aside is back
+    assert!(set_outside(was));
+    enter(&mut h, Some("unlink"));
+    push(err("joins"));
+    end(&mut h, "opendir").unwrap();
+    assert_eq!(h.diags.len(), 1);
+    leave();
+    assert_eq!(wait_messages(), [b"joins".to_vec()]);
+}
+
+#[test]
+fn what_is_no_stream_error_comes_first() {
+    reset_state();
+    let mut h = TestHost::new();
+    push(err("stream"));
+    push_kind(Kind::Docref, E_WARNING, b"docref".to_vec());
+    flush_plain(&mut h, "fopen");
+    assert_eq!(h.diags, ["Warning: fopen(): docref"]);
+    assert_eq!(wait_messages(), [b"stream".to_vec()]);
+}
+
+#[test]
+fn exit_hides_what_a_handler_would_get() {
+    reset_state();
+    let mut h = TestHost::new();
+    push(err("hidden"));
+    push(StreamError::notice(Code::Generic, NO_WRAPPER, "shown"));
+    end_at_exit(&mut h, "fopen", E_WARNING);
+    assert_eq!(h.diags, ["Notice: fopen(): shown"]);
+}

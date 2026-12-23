@@ -19,9 +19,10 @@
 //! its own, reported right away. [`add`] and [`settle`] see to that.
 //!
 //! PHP code that runs inside an operation (a user wrapper's method, a user
-//! filter, a notifier, an error handler) may run operations of its own.
-//! They nest, and never merge: code that calls into PHP from a stream
-//! operation wraps the call in [`enter`] / [`leave`].
+//! filter, a notifier, an error handler, a `__toString()`) may run
+//! operations of its own. They nest, and never merge. The VM sees to that
+//! wherever a builtin runs PHP code (`Vm::enter_php`, with [`enter`] and
+//! [`leave`]); a call site does nothing for it.
 //!
 //! # Adding an error
 //!
@@ -70,17 +71,21 @@
 //! when it just closed that stream), else the default context if the
 //! request has one ([`Host::stream_error_context`]). A new stream function
 //! needs nothing beyond its stub, and its name in [`is_operation`].
+//! Outside an operation (a stream closed by `unset()` or at shutdown, a
+//! `SplFileObject` method, `proc_open()`) it is the context of the stream
+//! the VM was working on.
 //!
 //! # Plain warnings
 //!
 //! `php_error_docref()` calls that php 8.6 left alone inside stream
 //! functions ("Unable to find the wrapper", "Failed to seek to position")
-//! stay [`crate::warn`]: they are printed at once in every mode, after the
+//! stay [`crate::warn`]: they are printed at once in every mode, before the
 //! errors collected so far.
 //!
 //! Until every site is written as [`add`], `warn` itself tells the two
 //! apart by function and text (`diag::stream_error_code`) and adds what is
-//! a stream error, mostly as [`Code::Generic`]. A converted site leaves
+//! a stream error, mostly as [`Code::Generic`]; notices are told by their
+//! text (`diag::stream_notice_code`). A converted site leaves
 //! that table alone; the table goes when no stream function calls `warn`
 //! for a stream error.
 
@@ -370,73 +375,72 @@ pub fn wrapper_label(host: &dyn Host, path: &[u8]) -> &'static str {
 
 /// Whether builtin `name` runs as an operation: the functions of
 /// ext/standard/file.c and streamsfuncs.c that call
-/// `php_stream_error_operation_begin()`, and their aliases.
+/// `php_stream_error_operation_begin()`, and their aliases. (By length:
+/// asked for each callback a builtin runs.)
 pub fn is_operation(name: &str) -> bool {
-    matches!(
-        name,
-        // file.c
-        "flock"
-            | "get_meta_tags"
-            | "file_get_contents"
-            | "file_put_contents"
-            | "file"
-            | "tmpfile"
-            | "fopen"
-            | "fclose"
-            | "popen"
-            | "pclose"
-            | "feof"
-            | "fgets"
-            | "fgetc"
-            | "fscanf"
-            | "fwrite"
-            | "fputs"
-            | "fflush"
-            | "rewind"
-            | "ftell"
-            | "fseek"
-            | "mkdir"
-            | "rmdir"
-            | "readfile"
-            | "fpassthru"
-            | "rename"
-            | "unlink"
-            | "fsync"
-            | "fdatasync"
-            | "ftruncate"
-            | "fstat"
-            | "copy"
-            | "fread"
-            | "fputcsv"
-            | "fgetcsv"
-            // streamsfuncs.c
-            | "stream_socket_pair"
-            | "stream_socket_client"
-            | "stream_socket_server"
-            | "stream_socket_accept"
-            | "stream_socket_get_name"
-            | "stream_socket_sendto"
-            | "stream_socket_recvfrom"
-            | "stream_get_contents"
-            | "stream_copy_to_stream"
-            | "stream_get_meta_data"
-            | "socket_get_status"
-            | "stream_select"
-            | "stream_get_line"
-            | "stream_set_blocking"
-            | "socket_set_blocking"
-            | "stream_set_timeout"
-            | "socket_set_timeout"
-            | "stream_set_write_buffer"
-            | "set_file_buffer"
-            | "stream_set_chunk_size"
-            | "stream_set_read_buffer"
-            | "stream_socket_enable_crypto"
-            | "stream_is_local"
-            | "stream_supports_lock"
-            | "stream_isatty"
-            | "stream_socket_shutdown"
-    )
+    match name.len() {
+        4 => matches!(name, "file" | "feof" | "copy"),
+        5 => matches!(
+            name,
+            "flock"
+                | "fopen"
+                | "popen"
+                | "fgets"
+                | "fgetc"
+                | "fputs"
+                | "ftell"
+                | "fseek"
+                | "mkdir"
+                | "rmdir"
+                | "fsync"
+                | "fstat"
+                | "fread"
+        ),
+        6 => matches!(
+            name,
+            "fclose" | "pclose" | "fscanf" | "fwrite" | "fflush" | "rewind" | "rename" | "unlink"
+        ),
+        7 => matches!(name, "tmpfile" | "fputcsv" | "fgetcsv"),
+        8 => matches!(name, "readfile"),
+        9 => matches!(name, "fpassthru" | "fdatasync" | "ftruncate"),
+        13 => matches!(name, "get_meta_tags" | "stream_select" | "stream_isatty"),
+        15 => matches!(
+            name,
+            "stream_get_line" | "set_file_buffer" | "stream_is_local"
+        ),
+        17 => matches!(
+            name,
+            "file_get_contents" | "file_put_contents" | "socket_get_status"
+        ),
+        18 => matches!(
+            name,
+            "stream_socket_pair" | "stream_set_timeout" | "socket_set_timeout"
+        ),
+        19 => matches!(
+            name,
+            "stream_get_contents" | "stream_set_blocking" | "socket_set_blocking"
+        ),
+        20 => matches!(
+            name,
+            "stream_socket_client"
+                | "stream_socket_server"
+                | "stream_socket_accept"
+                | "stream_socket_sendto"
+                | "stream_get_meta_data"
+                | "stream_supports_lock"
+        ),
+        21 => matches!(name, "stream_copy_to_stream" | "stream_set_chunk_size"),
+        22 => matches!(
+            name,
+            "stream_socket_get_name"
+                | "stream_socket_recvfrom"
+                | "stream_set_read_buffer"
+                | "stream_socket_shutdown"
+        ),
+        23 => matches!(name, "stream_set_write_buffer"),
+        27 => matches!(name, "stream_socket_enable_crypto"),
+        _ => false,
+    }
 }
 
 /// What was going on when PHP code was entered.
@@ -445,12 +449,17 @@ struct Level {
     errors: Vec<StreamError>,
     /// It is an operation (and was not refused).
     op: bool,
+    /// [`State::outside`] of the running builtin.
+    outside: bool,
 }
 
 /// `FG(stream_error_state)`.
 struct State {
     /// The running builtin's errors.
     errors: Vec<StreamError>,
+    /// The running builtin's operation has not begun (its arguments are
+    /// being converted) or is over (it is being reported).
+    outside: bool,
     /// The builtins around it, outermost first.
     levels: Vec<Level>,
     /// The operations among `levels` (`operation_depth`).
@@ -466,6 +475,7 @@ thread_local! {
     static STATE: RefCell<State> = const {
         RefCell::new(State {
             errors: Vec::new(),
+            outside: false,
             levels: Vec::new(),
             depth: 0,
             floor: 0,
@@ -482,6 +492,7 @@ pub(crate) fn reset_state() {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.errors.clear();
+        s.outside = false;
         s.levels.clear();
         s.stored.clear();
         s.depth = 0;
@@ -533,33 +544,34 @@ pub fn settle(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
     if !pending() {
         return Ok(());
     }
-    if is_operation(fname) && !crate::diag::eh_throwing() && host.active_function_name() == fname {
+    if !crate::diag::eh_throwing() && host.defers_stream_errors(fname) {
         return Ok(());
     }
     end(host, fname)
 }
 
-/// PHP code is about to run inside the running builtin: a stream function
-/// it calls is an operation of its own. Undone by [`leave`].
-pub fn enter(host: &mut dyn Host) {
-    let fname = host.active_function_name();
-    let mut op = is_operation(&fname);
+/// PHP code is about to run inside a builtin, `op` if that one is an
+/// operation: a stream function it calls is an operation of its own. Undone
+/// by [`leave`].
+pub fn enter(host: &mut dyn Host, op: Option<&str>) {
+    let op = op.filter(|_| !STATE.with(|s| s.borrow().outside));
     let depth = STATE.with(|s| s.borrow().depth);
-    if op && depth >= MAX_DEPTH {
+    if let Some(fname) = op.filter(|_| depth >= MAX_DEPTH) {
         // php refused to begin it: its errors go to the one around it
-        op = false;
         let m = format!(
             "{fname}(): Stream error operation depth exceeded ({depth}), possible infinite recursion"
         );
+        let was = set_outside(true);
         host.raise_diagnostic(E_WARNING, m.as_bytes());
+        set_outside(was);
     }
-    enter_level(op);
+    enter_level(op.is_some() && depth < MAX_DEPTH);
 }
 
-/// [`enter`] for a diagnostic an operation with collected errors raises:
-/// its handler may run.
-pub(crate) fn enter_handler(fname: &str) {
-    enter_level(is_operation(fname) && STATE.with(|s| s.borrow().depth) < MAX_DEPTH);
+/// Say whether the running builtin is outside its operation, for PHP code
+/// that runs meanwhile; returns what it was.
+pub fn set_outside(outside: bool) -> bool {
+    STATE.with(|s| std::mem::replace(&mut s.borrow_mut().outside, outside))
 }
 
 fn enter_level(op: bool) {
@@ -567,8 +579,13 @@ fn enter_level(op: bool) {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let errors = std::mem::take(&mut s.errors);
+        let outside = std::mem::take(&mut s.outside);
         s.depth += op as usize;
-        s.levels.push(Level { errors, op });
+        s.levels.push(Level {
+            errors,
+            op,
+            outside,
+        });
     });
 }
 
@@ -578,7 +595,8 @@ pub fn leave() {
         let mut s = s.borrow_mut();
         if let Some(mut l) = s.levels.pop() {
             s.depth -= l.op as usize;
-            // what no builtin reported (a stream freed by an assignment)
+            s.outside = l.outside;
+            // what no builtin reported
             l.errors.append(&mut s.errors);
             s.errors = l.errors;
         }
@@ -587,18 +605,58 @@ pub fn leave() {
     PENDING.with(|p| p.set(some));
 }
 
+/// Print the queued diagnostics of builtin `fname` that are no stream
+/// errors: php raises those at once.
+pub(crate) fn flush_plain(host: &mut dyn Host, fname: &str) {
+    let plain: Vec<StreamError> = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.errors.iter().all(|e| e.kind == Kind::Stream) {
+            return Vec::new();
+        }
+        let all = std::mem::take(&mut s.errors);
+        let (stream, plain) = all.into_iter().partition(|e| e.kind == Kind::Stream);
+        s.errors = stream;
+        PENDING.with(|p| p.set(!s.errors.is_empty()));
+        plain
+    });
+    for e in plain {
+        let origin = (e.kind == Kind::Docref).then_some(fname);
+        print(host, origin, e.severity, &e.message);
+    }
+}
+
 /// `php_stream_error_operation_end`: report what builtin `fname`
 /// collected. Throws the exception a report left pending (or one that was
 /// already).
 pub fn end(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
+    end_as(host, fname, None);
+    host.take_pending_throw().map_or(Ok(()), Err)
+}
+
+/// [`end`] while `exit` unwinds: errors of the levels in `hidden` (a user
+/// error handler would take them, and no PHP code runs any more) are not
+/// shown.
+pub fn end_at_exit(host: &mut dyn Host, fname: &str, hidden: i64) {
+    end_as(host, fname, Some(hidden));
+}
+
+fn end_as(host: &mut dyn Host, fname: &str, exiting: Option<i64>) {
+    flush_plain(host, fname);
     let mut errors = abort();
     if errors.is_empty() {
-        return Ok(());
+        return;
+    }
+    let operation = host.runs_stream_operation(fname);
+    if errors.iter().any(|e| e.wrapper == OF_STREAM) {
+        let label = host.stream_error_wrapper().unwrap_or("stream");
+        for e in errors.iter_mut().filter(|e| e.wrapper == OF_STREAM) {
+            e.wrapper = label;
+        }
     }
     let refused = STATE.with(|s| {
         let mut s = s.borrow_mut();
-        let refused = s.depth >= MAX_DEPTH;
-        if refused || !is_operation(fname) {
+        let refused = operation && s.depth >= MAX_DEPTH;
+        if refused || !operation {
             // no operation of its own: they are the outer one's
             let floor = s.floor;
             if let Some(l) = s.levels[floor..].iter_mut().rev().find(|l| l.op) {
@@ -607,10 +665,16 @@ pub fn end(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
         }
         refused
     });
-    if !errors.is_empty() && !refused {
-        report(host, fname, errors);
+    if errors.is_empty() || refused {
+        return;
     }
-    host.take_pending_throw().map_or(Ok(()), Err)
+    if operation {
+        return report(host, fname, errors, exiting);
+    }
+    // php_stream_wrapper_error_internal: each is an operation of its own
+    for e in errors {
+        report(host, fname, vec![e], exiting);
+    }
 }
 
 /// `StreamErrorStore`, with `Auto` decided.
@@ -652,12 +716,9 @@ fn enum_option(host: &mut dyn Host, opts: &PhpArray, name: &str, class: &str) ->
 
 /// The part of `_end()` after the operation was popped: report by the
 /// context's mode, call its handler, store.
-fn report(host: &mut dyn Host, fname: &str, mut errors: Vec<StreamError>) {
+fn report(host: &mut dyn Host, fname: &str, errors: Vec<StreamError>, exiting: Option<i64>) {
     // (the value holds the context while its handler runs)
-    let (ctx, label) = host.stream_error_context();
-    for e in errors.iter_mut().filter(|e| e.wrapper == OF_STREAM) {
-        e.wrapper = label.unwrap_or("stream");
-    }
+    let ctx = host.stream_error_context();
     let opts = match ctx.as_ref().map(|c| host.stream_context_options(c)) {
         Some(Value::Array(a)) => match a.get(&ArrayKey::from_bytes(b"stream")).map(deref) {
             Some(Value::Array(o)) => o,
@@ -685,23 +746,19 @@ fn report(host: &mut dyn Host, fname: &str, mut errors: Vec<StreamError>) {
     // The operation is over: what a handler runs is not nested in it, and
     // the operations around it are out of reach.
     enter_level(false);
+    set_outside(true);
     let floor = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let n = s.levels.len();
         std::mem::replace(&mut s.floor, n)
     });
-    for e in &errors {
-        match e.kind {
-            Kind::Plain => print(host, None, e.severity, &e.message),
-            Kind::Stream if mode != Mode::Error => {}
-            _ => print(host, Some(fname), e.severity, &e.message),
+    let hidden = exiting.unwrap_or(0);
+    for e in errors.iter().filter(|e| e.severity & hidden == 0) {
+        if mode == Mode::Error {
+            print(host, Some(fname), e.severity, &e.message);
         }
     }
-    let errors: Vec<StreamError> = errors
-        .into_iter()
-        .filter(|e| e.kind == Kind::Stream)
-        .collect();
-    if !errors.is_empty() {
+    if exiting.is_none() {
         if mode == Mode::Exception && errors.iter().any(|e| e.terminating) {
             throw(host, &errors);
         }
@@ -734,7 +791,7 @@ fn print(host: &mut dyn Host, fname: Option<&str>, level: i64, msg: &[u8]) {
         Some(f) => [f.as_bytes(), b"(): ", msg].concat(),
         None => msg.to_vec(),
     };
-    match crate::diag::eh_throw(level, &full) {
+    match crate::diag::eh_throw(host, level, &full) {
         Some(Err(t)) => host.set_pending_throw(t),
         Some(Ok(())) => {}
         // the host's own docref knows a method, an include and a shutdown

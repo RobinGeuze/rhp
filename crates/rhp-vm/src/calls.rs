@@ -3,6 +3,7 @@
 
 use std::rc::{Rc, Weak};
 
+use rhp_builtins::main::streams::stream_errors;
 use rhp_builtins::{self as builtins};
 use rhp_bytecode::{ClassRef, FunctionProto, NIdx, ParamDefault, Reg};
 use rhp_values::{
@@ -11,6 +12,7 @@ use rhp_values::{
 
 use crate::callables::{trampoline_name, Found};
 use crate::errors::UnwindResult;
+use crate::streams::PhpLevel;
 use crate::{classes, deref, Frame, UnitFn, UnitId, Vm};
 
 /// An internal function's minimum and maximum argument counts.
@@ -1148,8 +1150,24 @@ impl Vm {
             return Ok(self.make_generator(frame));
         }
         frame.capture = true;
-        let base = self.stack.len();
+        let level = self.enter_php(self.stack.len());
         self.stack.push(frame);
+        self.run_nested(level)
+    }
+
+    /// Run the frame just pushed to its end from Rust code (`level` is
+    /// [`Vm::enter_php`]'s); exceptions are handled within.
+    #[inline(always)]
+    fn run_nested(&mut self, level: Option<Box<PhpLevel>>) -> Result<Value, Thrown> {
+        let r = self.run_from(self.stack.len() - 1);
+        if let Some(level) = level {
+            self.leave_php(*level);
+        }
+        r
+    }
+
+    #[inline(always)]
+    fn run_from(&mut self, base: usize) -> Result<Value, Thrown> {
         self.check_stack_limit_entered()?;
         loop {
             match self.run_frames() {
@@ -1220,28 +1238,9 @@ impl Vm {
             return Ok(self.make_generator(frame));
         }
         frame.capture = true;
-        let base = self.stack.len();
+        let level = self.enter_php(self.stack.len());
         self.stack.push(frame);
-        self.check_stack_limit_entered()?;
-        loop {
-            match self.run_frames() {
-                Ok(v) => return Ok(v),
-                Err(thrown) => {
-                    if !thrown.is_catchable() {
-                        // php's unwind_exit pops the callback's frames, so
-                        // what the calling builtin raises next is its own.
-                        if matches!(thrown, Thrown::Exit(_)) {
-                            self.stack.truncate(base);
-                        }
-                        return Err(thrown);
-                    }
-                    match self.unwind(thrown, base)? {
-                        UnwindResult::Caught => {}
-                        UnwindResult::Escaped(t) => return Err(t),
-                    }
-                }
-            }
-        }
+        self.run_nested(level)
     }
 
     /// `lc` names a built-in static method of enum `cls`: `cases()`, and
@@ -2843,7 +2842,7 @@ impl Vm {
                 }
                 r => r,
             };
-            self.flush_stream_diags(builtin.name);
+            self.flush_stream_diags(builtin.name, &args);
             // (php's opcodes for these have no interrupt check: an
             // out-of-memory error waits for the next one.)
             return match self.pending_throw.take() {
@@ -2866,7 +2865,7 @@ impl Vm {
         };
         self.zpp_fcc = None;
         // What a stream operation queued without reaching a host.
-        self.flush_stream_diags(builtin.name);
+        self.flush_stream_diags(builtin.name, &args);
         let r = match r {
             Err(e @ Thrown::Error { .. }) => Err(self.materialize(e, None)),
             other => other,
@@ -2961,7 +2960,10 @@ impl Vm {
             named: &[] as *const [(PhpStr, Value)],
             method_of: None,
         });
+        // (a stream function's operation begins after its zpp)
+        let was = stream_errors::set_outside(true);
         let r = self.coerce_builtin_args(builtin.name, sig, args, true, strict, icall);
+        stream_errors::set_outside(was);
         self.native_calls.truncate(depth);
         // `snapshot` outlives the entry just removed.
         drop(snapshot);

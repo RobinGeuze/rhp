@@ -9,7 +9,7 @@ use rhp_builtins as builtins;
 use rhp_builtins::main::streams::filter::{
     Brigade, Filter, Status, PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC, PSFS_FLAG_NORMAL,
 };
-use rhp_builtins::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER, OF_STREAM};
+use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
 use rhp_values::{Thrown, Value};
 
 use crate::streams::{res_id, StreamState};
@@ -202,10 +202,7 @@ impl Vm {
             } else {
                 None
             };
-            // (a user filter runs PHP code)
-            stream_errors::enter(self);
             status = f.ops.filter(self, &stream, &inb, &outb, c, flags);
-            stream_errors::leave();
             if status != Status::PassOn {
                 break;
             }
@@ -925,9 +922,7 @@ impl Vm {
         if let Some(rid) = f.res.take() {
             self.native_resources.remove(&rid);
         }
-        stream_errors::enter(self);
         f.ops.dtor(self);
-        stream_errors::leave();
     }
 
     /// A value that only names stream `id` (a type name nothing tracks).

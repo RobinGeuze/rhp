@@ -2434,9 +2434,6 @@ impl Vm {
                     }
                     Instr::StoreProp { obj, name, src } => {
                         let val = self.reg_r(top, src)?;
-                        if self.release_pending() {
-                            self.note_prop_store(top, obj, &proto.names[name as usize]);
-                        }
                         let val = match self.prop_store_cached(
                             top,
                             obj,
@@ -2446,6 +2443,9 @@ impl Vm {
                             Ok(()) => continue 'frame,
                             Err(val) => val,
                         };
+                        if self.release_pending() {
+                            self.note_prop_store(top, obj, &proto.names[name as usize]);
+                        }
                         let o = self.reg_get(top, obj);
                         let pname = proto.names[name as usize].clone();
                         self.want_typed_result = true;
@@ -2597,17 +2597,11 @@ impl Vm {
                         let o = self.reg_get(top, obj);
                         let pname = proto.names[name as usize].clone();
                         self.prop_unset(top, o, pname)?;
-                        if self.release_pending() {
-                            self.dtor_check = true;
-                        }
                     }
                     Instr::UnsetPropDyn { obj, name } => {
                         let o = self.reg_get(top, obj);
                         let pname = self.dyn_prop_name(top, name)?;
                         self.prop_unset(top, o, pname)?;
-                        if self.release_pending() {
-                            self.dtor_check = true;
-                        }
                     }
                     Instr::FetchStaticProp {
                         dst, class, name, ..

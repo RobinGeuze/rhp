@@ -386,7 +386,20 @@ impl Vm {
         self.skip_false_dep = 0;
         self.typed_write_result = None;
         if matches!(self.cursor_root, CursorRoot::Cell(_)) {
-            self.cursor_root = CursorRoot::Cv(0);
+            let root = std::mem::replace(&mut self.cursor_root, CursorRoot::Cv(0));
+            self.note_root_drop(&root);
+        }
+    }
+
+    /// `root` is about to go: a cell nothing else holds (a temporary for
+    /// what `__get` or offsetGet returned, a variable gone meanwhile) goes
+    /// with it.
+    #[inline(always)]
+    fn note_root_drop(&mut self, root: &CursorRoot) {
+        if let CursorRoot::Cell(rc) = root {
+            if Rc::strong_count(rc) == 1 && self.release_pending() {
+                self.dtor_check = true;
+            }
         }
     }
 
@@ -944,7 +957,8 @@ impl Vm {
     ) -> T {
         let saved = std::mem::replace(&mut self.cursor_root, CursorRoot::Cell(cell));
         let r = f(self);
-        self.cursor_root = saved;
+        let cell = std::mem::replace(&mut self.cursor_root, saved);
+        self.note_root_drop(&cell);
         r
     }
 
@@ -1375,8 +1389,7 @@ impl Vm {
                 }
             }
         };
-        flush_deferred_writes();
-        flush_replaced();
+        self.note_replaced();
         let r = self.finish_typed_stop(top, r);
         if let (Some(b), Some(bv), true) = (bind, &bound, r.is_ok()) {
             self.finish_ref_bind(b, bv);
@@ -1384,11 +1397,6 @@ impl Vm {
         self.flush_path_diags()?;
         if STRING_OFFSET_OBJECT.with(|f| f.replace(false)) {
             return self.string_offset_object_write(top, steps, obj_val, r);
-        }
-        // The overwritten element may have held the last reference to an
-        // object: its destructor runs before the next statement, as in php.
-        if self.release_pending() {
-            self.dtor_check = true;
         }
         r
     }
@@ -1639,7 +1647,7 @@ impl Vm {
                 let strict = self.stack[top].proto.strict_types;
                 let (c, old) = self.assign_to_ref(&rc, v, strict)?;
                 self.typed_write_result = Some(c);
-                drop(old);
+                self.note_drop(&old);
                 Ok(())
             }
             TypedStop::RefInit(rc) => self.verify_ref_array_assignable(&rc),
@@ -1854,12 +1862,8 @@ impl Vm {
                 r
             }
         };
-        flush_replaced();
+        self.note_replaced();
         self.flush_path_diags()?;
-        // The removed element may have held the last reference to an object.
-        if self.release_pending() {
-            self.dtor_check = true;
-        }
         r
     }
 
@@ -1895,7 +1899,7 @@ impl Vm {
                 r
             }
         };
-        flush_deferred_writes();
+        self.note_replaced();
         // Keep only what the conversion's write adds after the offset.
         PATH_DIAGS.with(|d| {
             d.borrow_mut()
@@ -3057,11 +3061,7 @@ impl Vm {
 
     /// The end of an `AssignLval` that replaced `old` directly: release it,
     /// close the cursor, set the result (`None`: the source is the result)
-    /// and free a compound assignment's operands. Destructors are due before
-    /// the next instruction whatever `old` was, a scalar included, as on the
-    /// cursor path: an earlier instruction may have released an object
-    /// without asking for the check, such as a bound closure overwritten in
-    /// a variable.
+    /// and free a compound assignment's operands.
     #[inline(always)]
     fn assign_lval_done(
         &mut self,
@@ -3071,11 +3071,9 @@ impl Vm {
         res: Option<Value>,
         old: Value,
     ) {
+        self.note_drop(&old);
         rhp_values::gc::possible_root(&old);
         drop(old);
-        if self.release_pending() {
-            self.dtor_check = true;
-        }
         // (One or two steps: cheaper than clear()'s call.)
         while self.cursor_steps.pop().is_some() {}
         self.cursor_release();
@@ -3354,9 +3352,7 @@ fn flush_deferred_writes() {
     }
     let pending = DEFERRED_WRITE.with(|d| std::mem::take(&mut *d.borrow_mut()));
     for (rc, v) in pending {
-        let old = std::mem::replace(&mut *rc.borrow_mut(), v);
-        rhp_values::gc::possible_root(&old);
-        drop(old);
+        replaced(std::mem::replace(&mut *rc.borrow_mut(), v));
     }
 }
 
@@ -3373,18 +3369,27 @@ fn replaced(old: Value) {
     }
 }
 
-/// The values [`replaced`] kept: possible roots, then dropped.
-pub(crate) fn flush_replaced() {
-    let old = REPLACED.with(|r| {
-        let mut r = r.borrow_mut();
-        if r.is_empty() {
-            Vec::new()
-        } else {
-            std::mem::take(&mut *r)
+impl Vm {
+    /// The end of a path write or unset: store what it deferred, and
+    /// release the values [`replaced`] kept.
+    #[inline]
+    fn note_replaced(&mut self) {
+        flush_deferred_writes();
+        if self.filtered_streams > 0 {
+            self.dtor_check = true; // (a resource is not kept)
         }
-    });
-    for v in &old {
-        rhp_values::gc::possible_root(v);
+        if REPLACED.with(|r| r.borrow().is_empty()) {
+            return;
+        }
+        let old = REPLACED.with(|r| std::mem::take(&mut *r.borrow_mut()));
+        if let [v] = &old[..] {
+            self.note_drop(v);
+        } else if self.release_pending() {
+            self.note_drops(old.iter());
+        }
+        for v in &old {
+            rhp_values::gc::possible_root(v);
+        }
     }
 }
 
@@ -3771,7 +3776,9 @@ fn unset_path(slot: &mut Value, steps: &[CursorStep], cx: &PropCtx) -> Result<()
             };
             key_diags(&deref(k), !rest.is_empty());
             if rest.is_empty() {
-                arr.remove(&key);
+                if let Some(old) = arr.remove(&key) {
+                    replaced(old);
+                }
             } else if let Some(child) = arr.get_mut(&key) {
                 unset_path(child, rest, cx)?;
             }

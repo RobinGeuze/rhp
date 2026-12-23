@@ -230,6 +230,7 @@ impl Vm {
         if !self.prop_swap_cached(top, r, name, &mut val) {
             return Err(val);
         }
+        self.note_drop(&val);
         rhp_values::gc::possible_root(&val);
         Ok(())
     }
@@ -852,6 +853,9 @@ impl Vm {
         }
         if let Some(f) = self.class(cls).handlers.and_then(|t| t.unset_property) {
             f(self, &h, pname.as_bytes())?;
+            if self.release_pending() {
+                self.dtor_check = true;
+            }
         }
         let scope = self.stack[top].defining_class;
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
@@ -898,6 +902,7 @@ impl Vm {
             self.consume_reinit(&h, &key);
             let old = h.borrow_mut().remove_prop(&key);
             if let Some(old) = &old {
+                self.note_drop(old);
                 rhp_values::gc::possible_root(old);
             }
             drop(old);

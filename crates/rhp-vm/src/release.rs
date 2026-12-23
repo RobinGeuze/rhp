@@ -10,7 +10,7 @@
 //! destructs those before the next instruction ([`Vm::collect_due`]).
 //!
 //! Where the dropped values are not at hand (a builtin that changes an
-//! array in place, an lvalue write) or the walk can't see into one (native
+//! array in place) or the walk can't see into one (native
 //! state, a generator), `Vm::dtor_check` asks for a scan of the whole list
 //! instead. A debug build checks the walk: see [`Vm::debug_check_released`].
 
@@ -304,6 +304,42 @@ impl Vm {
             Value::Ref(rc) => Some(rc.try_borrow().ok()?.clone()),
             v => Some(v.clone()),
         }
+    }
+
+    /// Release `frame`'s values as [`Frame::release`] does, when that frees
+    /// none of them and leaves none to the destructor list: every value has
+    /// more handles than the frame can hold. False: nothing was done.
+    #[inline(always)]
+    pub(crate) fn release_frame_held(&mut self, frame: &mut Frame) -> bool {
+        if self.filtered_streams > 0
+            || !frame.pending.is_empty()
+            || frame.dyn_vars.0.is_some()
+            || !frame.extra_args.is_empty()
+            || frame.fe_live.is_some()
+            || frame.closure.is_some()
+        {
+            return false;
+        }
+        let (mut held, mut fewest) = (0, usize::MAX);
+        for v in &frame.regs {
+            let n = handles_of(v);
+            if n > 0 {
+                held += 1;
+                fewest = fewest.min(n);
+            }
+        }
+        // (The list's handle of an object is one more.)
+        if fewest <= held
+            || (fewest == held + 1
+                && frame.regs.iter().any(|v| {
+                    matches!(v, Value::Object(h) if Rc::strong_count(h) == fewest && self.listed(h))
+                }))
+        {
+            return false;
+        }
+        frame.release(self.gc, |_| {});
+        self.pay_scan();
+        true
     }
 
     /// Release `frame`'s values ([`Frame::release`], then its temporaries

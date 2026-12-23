@@ -1996,10 +1996,10 @@ impl Vm {
     /// register file for the next call.
     #[inline]
     pub(crate) fn recycle_frame(&mut self, mut frame: Frame) {
-        if self.release_pending() {
-            self.release_frame_noted(&mut frame);
-        } else {
+        if !self.release_pending() {
             frame.release(self.gc, |_| {});
+        } else if !self.release_frame_held(&mut frame) {
+            self.release_frame_noted(&mut frame);
         }
         let mut regs = std::mem::take(&mut frame.regs);
         // The temporaries go before the rest of the frame (field order).

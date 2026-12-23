@@ -1,0 +1,205 @@
+== none alive
+[e0] int key
+[ek] string key
+[ek2] unset
+[n1] nested
+[n2] nested unset
+[m1][m2] an array of them
+ still held
+[same] gone
+ itself
+ wrapped
+ unwrapped
+[self] gone
+ one copy written
+[cow] the other
+[ref] written through
+ alias left
+[ref unset] alias written
+[rebound] element rebound
+ the result holds it
+[result] gone
+ ??=
+[coalesce] gone
+[swap 1] list
+[swap 2] gone
+[u1] untyped
+[u2] unset
+[t1] typed
+[t2] null
+[union] converted value
+[a0] element
+[a1] element unset
+[ak] deeper
+[ak2] all
+[pu] property of a property
+[pt] unset below
+[pa] holder
+[ref prop] property reference
+[typed ref] typed reference
+[typed alias] through the alias
+[su] static
+[st] typed static
+[sa] static element
+[sa2] static element unset
+[by name] by name
+[by name elem] element by name
+[by name unset] unset by name
+[global] global
+[global elem] global element
+[global unset] global unset
+[magic] __set
+[magic 2] __unset
+[ref magic] &__get
+[ref magic 2] &__get unset
+[aa] offsetSet
+[aa2] offsetUnset
+[aa prop] property of an offset
+[ao] ArrayObject element
+[ao2] ArrayObject unset
+ read
+[made for list] then dropped
+[made for tmp] a temporary array written
+[bound] closure
+ writes
+[bound in array] closure element
+[bound in prop] closure property
+== one alive
+[e0] int key
+[ek] string key
+[ek2] unset
+[n1] nested
+[n2] nested unset
+[m1][m2] an array of them
+ still held
+[same] gone
+ itself
+ wrapped
+ unwrapped
+[self] gone
+ one copy written
+[cow] the other
+[ref] written through
+ alias left
+[ref unset] alias written
+[rebound] element rebound
+ the result holds it
+[result] gone
+ ??=
+[coalesce] gone
+[swap 1] list
+[swap 2] gone
+[u1] untyped
+[u2] unset
+[t1] typed
+[t2] null
+[union] converted value
+[a0] element
+[a1] element unset
+[ak] deeper
+[ak2] all
+[pu] property of a property
+[pt] unset below
+[pa] holder
+[ref prop] property reference
+[typed ref] typed reference
+[typed alias] through the alias
+[su] static
+[st] typed static
+[sa] static element
+[sa2] static element unset
+[by name] by name
+[by name elem] element by name
+[by name unset] unset by name
+[global] global
+[global elem] global element
+[global unset] global unset
+[magic] __set
+[magic 2] __unset
+[ref magic] &__get
+[ref magic 2] &__get unset
+[aa] offsetSet
+[aa2] offsetUnset
+[aa prop] property of an offset
+[ao] ArrayObject element
+[ao2] ArrayObject unset
+ read
+[made for list] then dropped
+[made for tmp] a temporary array written
+[bound] closure
+ writes
+[bound in array] closure element
+[bound in prop] closure property
+== 300 alive
+[e0] int key
+[ek] string key
+[ek2] unset
+[n1] nested
+[n2] nested unset
+[m1][m2] an array of them
+ still held
+[same] gone
+ itself
+ wrapped
+ unwrapped
+[self] gone
+ one copy written
+[cow] the other
+[ref] written through
+ alias left
+[ref unset] alias written
+[rebound] element rebound
+ the result holds it
+[result] gone
+ ??=
+[coalesce] gone
+[swap 1] list
+[swap 2] gone
+[u1] untyped
+[u2] unset
+[t1] typed
+[t2] null
+[union] converted value
+[a0] element
+[a1] element unset
+[ak] deeper
+[ak2] all
+[pu] property of a property
+[pt] unset below
+[pa] holder
+[ref prop] property reference
+[typed ref] typed reference
+[typed alias] through the alias
+[su] static
+[st] typed static
+[sa] static element
+[sa2] static element unset
+[by name] by name
+[by name elem] element by name
+[by name unset] unset by name
+[global] global
+[global elem] global element
+[global unset] global unset
+[magic] __set
+[magic 2] __unset
+[ref magic] &__get
+[ref magic 2] &__get unset
+[aa] offsetSet
+[aa2] offsetUnset
+[aa prop] property of an offset
+[ao] ArrayObject element
+[ao2] ArrayObject unset
+ read
+[made for list] then dropped
+[made for tmp] a temporary array written
+[bound] closure
+ writes
+[bound in array] closure element
+[bound in prop] closure property
+150
+300
+thrown 1
+thrown 1
+thrown 0
+end
+[one]

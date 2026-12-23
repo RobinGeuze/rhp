@@ -931,8 +931,12 @@ register borrow and `&mut self`.
 > destructor, so such an object is released when only that one is left. Code
 > that drops a value the program held calls `Vm::note_drop` first
 > (`release.rs`): it follows what the drop frees and queues the objects left to
-> the list, and their destructors run before the next instruction. Code that
-> can't see what it drops sets `Vm::dtor_check`, which scans the whole list.
+> the list, and their destructors run before the next instruction. A write or
+> unset by path keeps what it replaced until its borrows are over, then notes
+> it (`Vm::note_replaced`). A returning frame whose every value has more
+> handles than the frame could hold frees nothing and is not followed
+> (`Vm::release_frame_held`). Code that can't see what it drops sets
+> `Vm::dtor_check`, which scans the whole list.
 > With more than 256 objects on the list such scans are rationed; one that is
 > put off is owed (`Vm::scan_waits`) and runs after enough further calls and
 > releases, one for each 64 objects on the list. A check made in a callback is

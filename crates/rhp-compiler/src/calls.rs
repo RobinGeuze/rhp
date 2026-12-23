@@ -1145,12 +1145,19 @@ impl ProtoBuilder<'_> {
     /// a call's result (a container to reference), `Some(true)` for a
     /// temporary (writing to it fails), `None` when php sends it by value.
     fn func_arg_root(&self, e: &Expression) -> Option<bool> {
+        self.func_arg_root_via(e, false)
+    }
+
+    /// `via_prop`: a property is fetched through `e`, which may then be a
+    /// constant holding the object.
+    fn func_arg_root_via(&self, e: &Expression, via_prop: bool) -> Option<bool> {
         match e {
-            Expression::Parenthesized(p) => self.func_arg_root(p.expression),
+            Expression::Parenthesized(p) => self.func_arg_root_via(p.expression, via_prop),
             Expression::ArrayAccess(a) if is_globals_var(a.array) => None,
-            Expression::ArrayAccess(a) => self.func_arg_root(a.array),
-            Expression::ArrayAppend(a) => self.func_arg_root(a.array),
-            Expression::Access(Access::Property(p)) => self.func_arg_root(p.object),
+            Expression::ArrayAccess(a) => self.func_arg_root_via(a.array, via_prop),
+            Expression::ArrayAppend(a) => self.func_arg_root_via(a.array, via_prop),
+            Expression::Access(Access::Property(p)) => self.func_arg_root_via(p.object, true),
+            e if via_prop && crate::assign::is_constant(e) => Some(false),
             Expression::Variable(Variable::Direct(_)) => (!is_globals_var(e)).then_some(false),
             Expression::Variable(_) => None,
             Expression::Access(Access::StaticProperty(_)) => Some(false),

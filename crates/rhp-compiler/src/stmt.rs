@@ -453,6 +453,7 @@ impl ProtoBuilder<'_> {
             return Ok((src, RET_REF_IMPLICIT));
         };
         let bare = crate::util::unparen(e);
+        self.check_no_short_circuit(bare)?;
         Ok(if is_variable(bare) {
             (self.compile_ref_source(bare)?, RET_REF_VAR)
         } else if is_call(bare) {

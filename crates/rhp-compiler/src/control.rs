@@ -344,6 +344,8 @@ impl ProtoBuilder<'_> {
             // `FeFetchRef` derefs an `arr_cv` that holds a `Ref`).
             let arr_cv = match fe.expression {
                 Expression::Variable(Variable::Direct(sd)) => self.cv(strip_dollar(sd.name)),
+                // Not writable (`C['a']`, `(new A)->b`): iterated by value.
+                e if !crate::assign::can_write_to_variable(e) => self.compile_expr(e)?,
                 Expression::ArrayAccess(_)
                 | Expression::ArrayAppend(_)
                 | Expression::Access(Access::Property(_))

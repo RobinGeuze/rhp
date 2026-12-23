@@ -2183,6 +2183,10 @@ impl Vm {
         }
         if self.internal_classes > 0 {
             self.check_override(id)?;
+            // An error handler threw on an interface handler's warning.
+            if let Some(t) = self.pending_throw.take() {
+                return Err(t);
+            }
         }
         Ok(true)
     }

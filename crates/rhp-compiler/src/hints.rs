@@ -285,6 +285,19 @@ pub(crate) fn compile_type(cx: &FileCtx, h: &Hint, closure: bool) -> Option<Comp
     compile_type_ex(cx, h, closure, false).map(|(t, _)| t)
 }
 
+/// Where php's AST of a type starts: at its first name, not at a `?` or
+/// `(`.
+pub(crate) fn type_offset(h: &Hint) -> u32 {
+    use mago_span::HasSpan;
+    match h {
+        Hint::Nullable(n) => type_offset(n.hint),
+        Hint::Parenthesized(p) => type_offset(p.hint),
+        Hint::Union(u) => type_offset(u.left),
+        Hint::Intersection(i) => type_offset(i.left),
+        h => h.span().start.offset,
+    }
+}
+
 /// The lowered type of `h`, without raising its compile errors (the type
 /// itself is compiled, with its errors, elsewhere). `None` if it has one.
 pub(crate) fn type_hint(cx: &FileCtx, h: &Hint) -> Option<rhp_bytecode::TypeHint> {
@@ -806,6 +819,9 @@ fn check_type_name(cx: &FileCtx, id: &Identifier) -> bool {
         );
         cx.fatal(at, msg);
         return true;
+    }
+    if let Some(msg) = crate::checks::deprecated_class_name(&resolved, "a type name") {
+        cx.diag(rhp_values::E_DEPRECATED, at, msg);
     }
     false
 }

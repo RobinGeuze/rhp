@@ -116,31 +116,63 @@ impl ProtoBuilder<'_> {
     /// context (zend_try_compile_special_func with BP_VAR_W): no container
     /// to write to. Each builtin has its own shape; any other call returns
     /// a VAR that php separates.
+    /// So are `clone`, `f(...)` and a pipe into such a function.
     pub(crate) fn is_builtin_call(&self, e: &Expression) -> bool {
-        use crate::parse::cst::{Argument, Call, Identifier, Literal};
-        let Expression::Call(Call::Function(fc)) = e else {
-            return false;
-        };
-        let name: &[u8] = match fc.function {
+        use crate::parse::cst::{Argument, Call, PartialApplication as Pa};
+        match e {
+            Expression::Clone(_) | Expression::PartialApplication(_) => true,
+            Expression::Call(Call::Function(fc)) => {
+                let mut args = Vec::new();
+                for a in fc.argument_list.arguments.iter() {
+                    match a {
+                        Argument::Positional(p) if p.ellipsis.is_none() => args.push(p.value),
+                        _ => return false,
+                    }
+                }
+                self.is_builtin_shape(fc.function, &args)
+            }
+            Expression::Pipe(p) => match crate::util::unparen(p.callable) {
+                callable @ Expression::PartialApplication(Pa::Function(f))
+                    if crate::calls::pa_is_fcc(callable)
+                        && !crate::calls::names_assert(f.function) =>
+                {
+                    // The operand is a value already computed.
+                    let kw = crate::parse::cst::Keyword {
+                        span: mago_span::HasSpan::span(p.input),
+                        value: b"static",
+                    };
+                    self.is_builtin_shape(f.function, &[&Expression::Static(&kw)])
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// [`Self::is_builtin_call`] for `function` called with `args`.
+    fn is_builtin_shape(&self, function: &Expression, args: &[&Expression]) -> bool {
+        use crate::parse::cst::{Call, Identifier, Literal};
+        let name: &[u8] = match function {
             Expression::Identifier(Identifier::FullyQualified(f)) => &f.value[1..],
             Expression::Identifier(Identifier::Local(l)) if self.cx.cur_ns().is_empty() => l.value,
             _ => return false,
         };
-        let mut args = Vec::new();
-        for a in fc.argument_list.arguments.iter() {
-            match a {
-                Argument::Positional(p) if p.ellipsis.is_none() => args.push(p.value),
-                _ => return false,
-            }
+        let name = name.to_ascii_lowercase();
+        // Removed by disable_functions: undefined, or the script's own.
+        if crate::calls::builtin_sig(self.cx, &name).is_none() {
+            return false;
         }
         let n = args.len();
         let in_function = self.scope_kind != crate::builder::ScopeKind::Main;
         let lit = |e: &Expression| matches!(e, Expression::Literal(_));
-        match name.to_ascii_lowercase().as_slice() {
-            b"strlen" | b"is_null" | b"is_bool" | b"is_long" | b"is_int" | b"is_integer"
-            | b"is_float" | b"is_double" | b"is_string" | b"is_array" | b"is_object"
-            | b"is_resource" | b"is_scalar" | b"boolval" | b"intval" | b"floatval"
-            | b"doubleval" | b"strval" | b"count" | b"sizeof" | b"gettype" => n == 1,
+        // zend_compile_frameless_icall
+        if crate::calls::frameless_icall(&name, n) {
+            return true;
+        }
+        match name.as_slice() {
+            b"strlen" | b"is_null" | b"is_bool" | b"is_int" | b"is_float" | b"is_string"
+            | b"is_array" | b"is_object" | b"is_resource" | b"is_scalar" | b"boolval"
+            | b"intval" | b"floatval" | b"strval" | b"count" | b"sizeof" | b"gettype" => n == 1,
             b"defined" => {
                 n == 1
                     && match args[0] {
@@ -185,6 +217,13 @@ impl ProtoBuilder<'_> {
                 self.in_array_haystack_ok(args[1], strict)
             }
             b"sprintf" => n >= 1 && sprintf_is_rope(self.cx, args[0], n - 1),
+            b"printf" => {
+                n >= 1 && sprintf_is_rope(self.cx, args[0], n - 1)
+                    || n == 1
+                        && matches!(crate::fold::fold_const(self.cx, args[0]),
+                            Ok(rhp_values::Value::Str(f)) if !f.as_bytes().contains(&b'%'))
+            }
+            b"array_map" => n == 2 && crate::calls::array_map_is_loop(self.cx, args[0], args[1]),
             _ => false,
         }
     }
@@ -230,9 +269,15 @@ pub(crate) fn is_variable(e: &Expression) -> bool {
     )
 }
 
-/// zend_is_call.
+/// zend_is_call: `clone $x` and `f(...)` are ZEND_AST_CALLs too.
 pub(crate) fn is_call(e: &Expression) -> bool {
-    matches!(e, Expression::Call(_) | Expression::Pipe(_))
+    matches!(
+        e,
+        Expression::Call(_)
+            | Expression::Pipe(_)
+            | Expression::Clone(_)
+            | Expression::PartialApplication(_)
+    )
 }
 
 /// zend_ast_is_short_circuited: a nullsafe operator in the chain.
@@ -253,15 +298,40 @@ pub(crate) fn is_short_circuited(e: &Expression) -> bool {
 
 /// zend_can_write_to_variable.
 pub(crate) fn can_write_to_variable(mut e: &Expression) -> bool {
+    let mut via_prop = false;
     loop {
         match e {
             Expression::ArrayAccess(aa) => e = aa.array,
             Expression::ArrayAppend(ap) => e = ap.array,
-            Expression::Access(Access::Property(pa)) => e = pa.object,
+            Expression::Access(Access::Property(pa)) => {
+                via_prop = true;
+                e = pa.object;
+            }
+            Expression::Parenthesized(p) => e = p.expression,
             _ => break,
         }
     }
+    if via_prop && is_constant(e) {
+        return true;
+    }
     (is_variable(e) || is_call(e)) && !is_short_circuited(e)
+}
+
+/// A constant or class constant (ZEND_AST_CONST, ZEND_AST_CLASS_CONST; not
+/// `C::class`): the object one holds may be written through a property
+/// (zend_mark_const_object_fetch).
+pub(crate) fn is_constant(e: &Expression) -> bool {
+    use crate::parse::cst::{ClassLikeConstantSelector, Literal};
+    match e {
+        Expression::ConstantAccess(_)
+        | Expression::Identifier(_)
+        | Expression::Literal(Literal::True(_) | Literal::False(_) | Literal::Null(_)) => true,
+        Expression::Access(Access::ClassConstant(cc)) => !matches!(
+            &cc.constant,
+            ClassLikeConstantSelector::Identifier(l) if l.value.eq_ignore_ascii_case(b"class")
+        ),
+        _ => false,
+    }
 }
 
 /// If `e` is a `&$lvalue` reference-prefix expression, return the referenced
@@ -310,9 +380,21 @@ impl ProtoBuilder<'_> {
         unset: bool,
         line: u32,
     ) -> Result<(), Thrown> {
+        self.check_write_chain_via(e, unset, false, line)
+    }
+
+    /// `via_prop`: a property is written through `e`, so its root may be
+    /// a constant holding the object.
+    fn check_write_chain_via(
+        &self,
+        e: &Expression,
+        unset: bool,
+        mut via_prop: bool,
+        line: u32,
+    ) -> Result<(), Thrown> {
         let base = match e {
             Expression::Parenthesized(p) => {
-                return self.check_write_chain(p.expression, unset, line)
+                return self.check_write_chain_via(p.expression, unset, via_prop, line)
             }
             Expression::ArrayAccess(aa) => aa.array,
             Expression::ArrayAppend(ap) => {
@@ -321,19 +403,33 @@ impl ProtoBuilder<'_> {
                 }
                 ap.array
             }
-            Expression::Access(Access::Property(pa)) => pa.object,
+            Expression::Access(Access::Property(pa)) => {
+                via_prop = true;
+                pa.object
+            }
             _ => return Ok(()),
         };
-        self.check_write_base(base, unset, line)
+        self.check_write_base(base, unset, via_prop, line)
     }
 
-    fn check_write_base(&self, b: &Expression, unset: bool, line: u32) -> Result<(), Thrown> {
+    fn check_write_base(
+        &self,
+        b: &Expression,
+        unset: bool,
+        via_prop: bool,
+        line: u32,
+    ) -> Result<(), Thrown> {
         match b {
-            Expression::Parenthesized(p) => self.check_write_base(p.expression, unset, line),
+            Expression::Parenthesized(p) => {
+                self.check_write_base(p.expression, unset, via_prop, line)
+            }
             Expression::Variable(_) | Expression::Access(Access::StaticProperty(_)) => Ok(()),
             Expression::ArrayAccess(_)
             | Expression::ArrayAppend(_)
-            | Expression::Access(Access::Property(_)) => self.check_write_chain(b, unset, line),
+            | Expression::Access(Access::Property(_)) => {
+                self.check_write_chain_via(b, unset, via_prop, line)
+            }
+            b if via_prop && is_constant(b) => Ok(()),
             // Reported by ensure_writable on the whole target.
             Expression::Access(Access::NullSafeProperty(_)) => Ok(()),
             e if self.is_builtin_call(e) => Err(compile_error(
@@ -497,12 +593,7 @@ impl ProtoBuilder<'_> {
                 self.cur_line,
             ));
         }
-        if is_short_circuited(bare) {
-            return Err(compile_error(
-                "Cannot take reference of a nullsafe chain",
-                self.cur_line,
-            ));
-        }
+        self.check_no_short_circuit(bare)?;
         if is_call(bare) {
             return self.compile_expr(bare);
         }
@@ -569,6 +660,16 @@ impl ProtoBuilder<'_> {
         target: &Expression,
         steps: &mut Vec<CursorStep>,
     ) -> Result<LvalRoot, Thrown> {
+        self.lvalue_steps(target, steps, false)
+    }
+
+    /// `via_prop`: see [`Self::check_write_chain_via`].
+    fn lvalue_steps(
+        &mut self,
+        target: &Expression,
+        steps: &mut Vec<CursorStep>,
+        via_prop: bool,
+    ) -> Result<LvalRoot, Thrown> {
         match target {
             Expression::Variable(Variable::Direct(d)) => {
                 Ok(LvalRoot::Cv(self.cv(strip_dollar(d.name))))
@@ -578,18 +679,18 @@ impl ProtoBuilder<'_> {
                 Ok(LvalRoot::Global(name))
             }
             Expression::ArrayAccess(aa) => {
-                let root = self.collect_lvalue_steps(aa.array, steps)?;
+                let root = self.lvalue_steps(aa.array, steps, via_prop)?;
                 let key = self.compile_expr(aa.index)?;
                 steps.push(CursorStep::Key(key));
                 Ok(root)
             }
             Expression::ArrayAppend(ap) => {
-                let root = self.collect_lvalue_steps(ap.array, steps)?;
+                let root = self.lvalue_steps(ap.array, steps, via_prop)?;
                 steps.push(CursorStep::Append);
                 Ok(root)
             }
             Expression::Access(Access::Property(pa)) => {
-                let root = self.collect_lvalue_steps(pa.object, steps)?;
+                let root = self.lvalue_steps(pa.object, steps, true)?;
                 match self.compile_prop_selector(&pa.property)? {
                     Sel::Static(name) => steps.push(CursorStep::Prop(name)),
                     Sel::Dyn(r) => steps.push(CursorStep::PropDyn(r)),
@@ -605,7 +706,7 @@ impl ProtoBuilder<'_> {
                 })
             }
             Expression::Variable(v) => Ok(LvalRoot::VarVar(self.var_name_reg(v)?)),
-            Expression::Parenthesized(p) => self.collect_lvalue_steps(p.expression, steps),
+            Expression::Parenthesized(p) => self.lvalue_steps(p.expression, steps, via_prop),
             Expression::Access(Access::NullSafeProperty(_))
             | Expression::Call(crate::parse::cst::Call::NullSafeMethod(_)) => Err(Thrown::error(
                 "Error",
@@ -615,7 +716,11 @@ impl ProtoBuilder<'_> {
             // container (zend_delayed_compile_var on a call). The cursor roots
             // at the temporary; objects are handles, so writes through one land
             // in the shared object (an `ArrayAccess` root goes to `offsetSet`).
-            Expression::Call(_) => Ok(LvalRoot::Cv(self.compile_expr(target)?)),
+            Expression::Call(_) | Expression::Pipe(_) => {
+                Ok(LvalRoot::Cv(self.compile_expr(target)?))
+            }
+            // The object a constant holds, likewise.
+            e if via_prop && is_constant(e) => Ok(LvalRoot::Cv(self.compile_expr(e)?)),
             _ => Err(compile_error(
                 "Cannot use temporary expression in write context",
                 self.cur_line,
@@ -677,6 +782,45 @@ impl ProtoBuilder<'_> {
         Ok(r)
     }
 
+    /// zend_assert_not_short_circuited, for a variable or call.
+    pub(crate) fn check_no_short_circuit(&self, e: &Expression) -> Result<(), Thrown> {
+        if (is_variable(e) || is_call(e)) && is_short_circuited(e) {
+            return Err(compile_error(
+                "Cannot take reference of a nullsafe chain",
+                self.cur_line,
+            ));
+        }
+        Ok(())
+    }
+
+    /// zend_separate_if_call_and_write for a call that is no VAR.
+    pub(crate) fn check_no_builtin_result(&self, e: &Expression) -> Result<(), Thrown> {
+        if self.is_builtin_call(e) {
+            return Err(compile_error(
+                "Cannot use result of built-in function in write context",
+                self.cur_line,
+            ));
+        }
+        Ok(())
+    }
+
+    /// zend_ensure_writable_variable, for `&$v` as an array element.
+    pub(crate) fn check_ref_element(&self, e: &Expression) -> Result<(), Thrown> {
+        use crate::parse::cst::{Call, PartialApplication as Pa};
+        let msg = match crate::util::unparen(e) {
+            Expression::Call(Call::Function(_))
+            | Expression::PartialApplication(Pa::Function(_))
+            | Expression::Clone(_)
+            | Expression::Pipe(_) => "Can't use function return value in write context",
+            Expression::Call(_) | Expression::PartialApplication(_) => {
+                "Can't use method return value in write context"
+            }
+            e if is_short_circuited(e) => "Can't use nullsafe operator in write context",
+            _ => return Ok(()),
+        };
+        Err(compile_error(msg, self.cur_line))
+    }
+
     pub(crate) fn compile_ref_source(&mut self, src: &Expression) -> Result<Reg, Thrown> {
         if is_globals_var(src) {
             return Err(compile_error(
@@ -685,19 +829,11 @@ impl ProtoBuilder<'_> {
             ));
         }
         check_globals_write(src, self.cur_line)?;
+        self.check_no_short_circuit(src)?;
         if is_variable(src) {
-            if is_short_circuited(src) {
-                return Err(compile_error(
-                    "Cannot take reference of a nullsafe chain",
-                    self.cur_line,
-                ));
-            }
             self.check_write_chain(src, false, self.cur_line)?;
-        } else if self.is_builtin_call(src) {
-            return Err(compile_error(
-                "Cannot use result of built-in function in write context",
-                self.cur_line,
-            ));
+        } else {
+            self.check_no_builtin_result(src)?;
         }
         match src {
             Expression::Variable(Variable::Direct(v)) => {

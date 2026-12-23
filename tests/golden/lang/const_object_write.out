@@ -1,0 +1,91 @@
+string(1) "d"
+[Undefined property: stdClass::$nope] const_object_write.php:7
+NULL
+object(stdClass)#2 (19) {
+  ["r1"]=>
+  int(7)
+  ["r2"]=>
+  array(1) {
+    ["a"]=>
+    array(1) {
+      ["b"]=>
+      int(7)
+    }
+  }
+  ["st"]=>
+  int(2)
+  ["par"]=>
+  int(1)
+  ["fq"]=>
+  int(2)
+  ["dyn"]=>
+  int(4)
+  ["d2"]=>
+  int(5)
+  ["pp"]=>
+  int(6)
+  ["pp2"]=>
+  array(1) {
+    [0]=>
+    int(8)
+  }
+  ["it"]=>
+  int(2)
+  ["i1"]=>
+  int(3)
+  ["i2"]=>
+  int(4)
+  ["k"]=>
+  int(0)
+  ["s1"]=>
+  &int(2)
+  ["s2"]=>
+  int(1)
+  ["s3"]=>
+  &int(2)
+  ["s4"]=>
+  array(1) {
+    ["m"]=>
+    int(3)
+  }
+  ["o"]=>
+  &int(2)
+  ["fn"]=>
+  int(1)
+}
+bool(false)
+bool(true)
+bool(true)
+array(0) {
+}
+array(1) {
+  [0]=>
+  object(stdClass)#3 (0) {
+  }
+}
+array(2) {
+  [0]=>
+  int(8)
+  [1]=>
+  int(3)
+}
+array(1) {
+  [0]=>
+  string(1) "a"
+}
+Attempt to assign property "x" on null
+Attempt to modify property "x" on null
+Attempt to modify property "x" on null
+Attempt to assign property "x" on null
+Attempt to modify property "x" on null
+Undefined constant "NOPE"
+Undefined constant K::NOPE
+string(3) "ref"
+array(1) {
+  ["x"]=>
+  array(1) {
+    [0]=>
+    int(2)
+  }
+}
+int(5)

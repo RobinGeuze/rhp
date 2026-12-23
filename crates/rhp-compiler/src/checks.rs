@@ -51,6 +51,30 @@ pub(crate) fn is_reserved_class_name(name: &[u8]) -> bool {
         .any(|r| r.eq_ignore_ascii_case(tail))
 }
 
+/// zend_assert_valid_class_name's deprecations for `name` (which may be
+/// namespaced), used as `what` ("a class name", "a type name", ...). The
+/// tail of a namespaced name is compared by case, as in php.
+pub(crate) fn deprecated_class_name(name: &[u8], what: &str) -> Option<String> {
+    let is = |word: &[u8]| {
+        name.eq_ignore_ascii_case(word)
+            || name
+                .strip_suffix(word)
+                .is_some_and(|rest| rest.ends_with(b"\\"))
+    };
+    let (word, since) = if is(b"_") {
+        ("_", "8.4")
+    } else if is(b"let") {
+        ("let", "8.6")
+    } else if is(b"is") {
+        ("is", "8.6")
+    } else {
+        return None;
+    };
+    Some(format!(
+        "Using \"{word}\" as {what} is deprecated since {since}"
+    ))
+}
+
 /// What kind of class-like a declaration is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DeclKind {
@@ -64,8 +88,8 @@ pub(crate) enum DeclKind {
 /// The parts of a class-like declaration the checks look at.
 pub(crate) struct Decl<'a, 'arena> {
     pub kind: DeclKind,
-    /// The class name as php prints it (namespaced; an anonymous class's up
-    /// to its NUL byte).
+    /// The class name (namespaced; an anonymous class's whole, as `%pS`
+    /// prints it).
     pub name: &'a PhpStr,
     /// The declared (unqualified) name; none for an anonymous class.
     pub short: Option<&'a [u8]>,
@@ -77,13 +101,6 @@ pub(crate) struct Decl<'a, 'arena> {
     pub is_readonly: bool,
     pub backing: Option<&'a Hint<'arena>>,
     pub members: &'a Sequence<'arena, ClassLikeMember<'arena>>,
-}
-
-/// The class name as php's `%s` prints it (C strings stop at NUL).
-fn display_name(name: &PhpStr) -> String {
-    let b = name.as_bytes();
-    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).into_owned()
 }
 
 fn s(b: &[u8]) -> String {
@@ -114,7 +131,7 @@ pub(crate) fn check_decl(cx: &FileCtx, d: &Decl) {
 }
 
 fn check_decl_in_scope(cx: &FileCtx, d: &Decl) {
-    let cname = display_name(d.name);
+    let cname = s(d.name.as_bytes());
     // zend_assert_valid_class_name
     if let Some(short) = d.short {
         let what = match d.kind {
@@ -129,12 +146,8 @@ fn check_decl_in_scope(cx: &FileCtx, d: &Decl) {
                 format!("Cannot use \"{}\" as {what} as it is reserved", s(short)),
             );
         }
-        if short == b"_" {
-            cx.diag(
-                E_DEPRECATED,
-                d.at,
-                format!("Using \"_\" as {what} is deprecated since 8.4"),
-            );
+        if let Some(msg) = deprecated_class_name(short, what) {
+            cx.diag(E_DEPRECATED, d.at, msg);
         }
     }
     // Interfaces list their parents under `extends`, compiled like an
@@ -290,6 +303,7 @@ fn check_members(cx: &FileCtx, d: &Decl, cname: &str, backed: bool) {
                             "A class constant must not be called 'class'; it is reserved for class name fetching".into(),
                         );
                     }
+                    deprecated_const_name(cx, d.kind, n, at);
                     if !consts.insert(n.to_vec()) {
                         cx.fatal(
                             at,
@@ -323,6 +337,7 @@ fn check_members(cx: &FileCtx, d: &Decl, cname: &str, backed: bool) {
                         ),
                     );
                 }
+                deprecated_const_name(cx, d.kind, n, at);
                 if !consts.insert(n.to_vec()) {
                     cx.fatal(
                         at,
@@ -336,6 +351,25 @@ fn check_members(cx: &FileCtx, d: &Decl, cname: &str, backed: bool) {
             }
         }
     }
+}
+
+/// zend_declare_typed_class_constant: a constant (or case) `namespace`.
+fn deprecated_const_name(cx: &FileCtx, kind: DeclKind, name: &[u8], at: u32) {
+    if !name.eq_ignore_ascii_case(b"namespace") {
+        return;
+    }
+    // zend_get_object_type
+    let what = match kind {
+        DeclKind::Trait => "trait",
+        DeclKind::Interface => "interface",
+        DeclKind::Enum => "enum",
+        DeclKind::Class | DeclKind::Anon => "class",
+    };
+    cx.diag(
+        E_DEPRECATED,
+        at,
+        format!("Declaring {what} constant called 'namespace' is deprecated"),
+    );
 }
 
 /// zend_compile_prop_decl's checks.
@@ -361,10 +395,7 @@ fn check_property(cx: &FileCtx, d: &Decl, cname: &str, p: &Property, props: &mut
     let is_static = has_modifier(mods, |m| matches!(m, Modifier::Static(_)));
     let readonly = has_modifier(mods, |m| matches!(m, Modifier::Readonly(_))) || d.is_readonly;
     for item in items {
-        let (var, has_default) = match item {
-            PropertyItem::Concrete(c) => (&c.variable, true),
-            PropertyItem::Abstract(a) => (&a.variable, false),
-        };
+        let var = item.variable();
         let name = strip_dollar(var.name);
         let vat = var.span.start.offset;
         if !props.insert(name.to_vec()) {
@@ -375,14 +406,6 @@ fn check_property(cx: &FileCtx, d: &Decl, cname: &str, p: &Property, props: &mut
                 cx.fatal(
                     vat,
                     format!("Readonly property {cname}::${} must have type", s(name)),
-                );
-            } else if has_default {
-                cx.fatal(
-                    vat,
-                    format!(
-                        "Readonly property {cname}::${} cannot have default value",
-                        s(name)
-                    ),
                 );
             } else if is_static {
                 cx.fatal(
@@ -539,7 +562,7 @@ fn check_method(
     for msg in magic_method_errors(cx, cname, m, &lc) {
         match msg {
             Magic::Error(msg) => cx.fatal_line(m.span().end.offset, line, msg),
-            Magic::Warning(msg) => cx.compile_diags.borrow_mut().push((E_WARNING, msg, line)),
+            Magic::Warning(level, msg) => cx.compile_diags.borrow_mut().push((level, msg, line)),
         }
     }
 }
@@ -634,7 +657,8 @@ fn redefined_param<'a>(
 
 enum Magic {
     Error(String),
-    Warning(String),
+    /// A diagnostic of the given level.
+    Warning(i64, String),
 }
 
 /// php's MAY_BE_* bits for the magic method type checks.
@@ -732,9 +756,10 @@ fn magic_method_errors(cx: &FileCtx, cname: &str, m: &Method, lc: &[u8]) -> Vec<
         || (!is_static).then(|| Magic::Error(format!("Method {cname}::{mname}() must be static")));
     let public_ = || {
         (!public).then(|| {
-            Magic::Warning(format!(
-                "The magic method {cname}::{mname}() must have public visibility"
-            ))
+            Magic::Warning(
+                E_WARNING,
+                format!("The magic method {cname}::{mname}() must have public visibility"),
+            )
         })
     };
     let arg_type = |i: usize, want: u32, name: &str| -> Option<Magic> {
@@ -780,12 +805,23 @@ fn magic_method_errors(cx: &FileCtx, cname: &str, m: &Method, lc: &[u8]) -> Vec<
             })
             .or_else(nodiscard_err)
     };
+    let null_debug_info = || {
+        let (mask, _) = type_mask(ret.as_ref()?);
+        (mask & NULL != 0).then(|| {
+            Magic::Warning(
+                E_DEPRECATED,
+                format!(
+                    "Returning null from {cname}::__debugInfo() is deprecated, make the return type non-nullable and return an empty array instead"
+                ),
+            )
+        })
+    };
     // Each check raises in order; warnings do not stop the later checks.
-    let mut warning = None;
+    let mut warnings = Vec::new();
     let mut run = |r: Option<Magic>| -> Option<Magic> {
         match r {
-            Some(Magic::Warning(w)) => {
-                warning = Some(Magic::Warning(w));
+            Some(w @ Magic::Warning(..)) => {
+                warnings.push(w);
                 None
             }
             e => e,
@@ -835,7 +871,8 @@ fn magic_method_errors(cx: &FileCtx, cname: &str, m: &Method, lc: &[u8]) -> Vec<
         b"__debuginfo" => run(args(0))
             .or_else(|| run(non_static()))
             .or_else(|| run(public_()))
-            .or_else(|| run(ret_type(ARRAY | NULL, "?array"))),
+            .or_else(|| run(ret_type(ARRAY | NULL, "?array")))
+            .or_else(|| run(null_debug_info())),
         b"__serialize" => run(args(0))
             .or_else(|| run(non_static()))
             .or_else(|| run(public_()))
@@ -861,7 +898,7 @@ fn magic_method_errors(cx: &FileCtx, cname: &str, m: &Method, lc: &[u8]) -> Vec<
             .or_else(|| run(ret_type(VOID, "void"))),
         _ => None,
     };
-    warning.into_iter().chain(err).collect()
+    warnings.into_iter().chain(err).collect()
 }
 
 /// zend_type_to_string for a type declared in the file being compiled

@@ -342,14 +342,19 @@ impl ProtoBuilder<'_> {
             // simple variable uses its slot directly; a property / array-element /
             // static-property is promoted to a reference held in a temp (the VM's
             // `FeFetchRef` derefs an `arr_cv` that holds a `Ref`).
-            let arr_cv = match fe.expression {
+            let source = crate::util::unparen(fe.expression);
+            self.check_no_builtin_result(source)?;
+            let arr_cv = match source {
                 Expression::Variable(Variable::Direct(sd)) => self.cv(strip_dollar(sd.name)),
+                // Not writable (`C['a']`, `(new A)->b`): iterated by value.
+                e if !crate::assign::can_write_to_variable(e) => self.compile_expr(e)?,
                 Expression::ArrayAccess(_)
                 | Expression::ArrayAppend(_)
                 | Expression::Access(Access::Property(_))
                 | Expression::Access(Access::StaticProperty(_)) => {
+                    self.check_write_chain(source, false, self.cur_line)?;
                     let mut steps = Vec::new();
-                    let root = self.collect_lvalue_steps(fe.expression, &mut steps)?;
+                    let root = self.collect_lvalue_steps(source, &mut steps)?;
                     self.emit_cursor(root, &steps);
                     let r = self.alloc_temp();
                     self.emit(Instr::MakeRefLval { dst: r });
@@ -358,7 +363,7 @@ impl ProtoBuilder<'_> {
                 // Any other expression (a call, `new`, a literal …): php
                 // iterates the temporary itself (FE_RESET_RW on a TMP) — a
                 // by-ref generator / its elements are referenced in place.
-                _ => self.compile_expr(fe.expression)?,
+                _ => self.compile_expr(source)?,
             };
             // `&$v` binds the variable; any other target gets the element's
             // reference through a temporary.

@@ -1,0 +1,38 @@
+assert(false && "a{$b[0]} {$c} {$d->e}f {$g->h} {$i['k']} {$j['k']} \$ {$l}")
+assert(false && `ls {$x}`)
+assert(false && $o::$n && $o::{'a b'} && ${'a b'} && $ab && ${'q\'s\\'} && $o->{'x y'} && $o->x && $o->{1} && $o::$n() && $o->$n() && $o::{$n . 'x'}())
+assert(false && ($a ?? 'B')::f() && ($a->b)::$c && ($a . 'x')::D && ($a->b)::class && new ($a . 'x')(1) && $a instanceof ($b . 'c') && ($a->f)() && $a->f() && ($a['x'])() && (f())() && \str() && \A::b() && ([1, 2])() && (fn() => 1)() && new ($a->b)(1) && new ($a['x'])() && new \a() && new static())
+assert(false && [1000000000000000.0, 1.0E+100, 1.0E+22, 0.1, 100000000000000.0, 123456789.12345679, -0.0, 1.5E-7, INF, 2.0, 1000.5])
+assert(false && f(...) && A::m(...) && $a::m(...) && ($a->b)(...) && $a->m(...) && ($a->b)::m(...))
+assert(false && new class {
+    public $p {
+        get => 1;
+        set(int|string $v) {
+            $this->p = $v;
+        }
+    }
+    public abstract function x();
+
+})
+assert(false && new class extends D {
+    public $p {
+        #[X]
+        get {
+            return parent::$p::get();
+        }
+        set {
+            (parent::$p)::set($value);
+            parent::$p::set($value);
+        }
+    }
+})
+assert(false && printf('a%s', 1) && array_map(f(...), [1]) && "a {$b}\n{$c}")
+assert(false && "{$a}{$b}c{$d}" && "{$a[1]}{$b->c}[0]" && "\t{$x}\n" && $a?->{'b c'}?->d)
+assert(false && static::$a && self::${'x y'} && static::A && self::B && $x::{'class'} && U::A->name)
+assert(false && $f |> strlen(...) |> (fn($x) => $x) |> $g)
+Parameter #0 [ <optional> $a = 1.0E+100 ]
+Parameter #1 [ <optional> $b = \Q\R::F . 'x' ]
+Parameter #2 [ <optional> $c = new \stdClass(1.0) ]
+Parameter #3 [ <optional> $d = Q\PHP_INT_MAX . 'a$' ]
+Parameter #4 [ <optional> $e = Q\strlen(...) ]
+Parameter #5 [ <optional> $f = [1.5, 'a' => \Q\X::{'y z'}] ]

@@ -511,15 +511,12 @@ fn class_target<'a>(
     is_readonly: bool,
     at: u32,
 ) -> AttrTarget<'a> {
-    // An anonymous class's name is printed up to its NUL byte.
-    let n = name.as_bytes();
-    let n = &n[..n.iter().position(|&b| b == 0).unwrap_or(n.len())];
     AttrTarget {
         target: crate::attrs::TARGET_CLASS,
         promoted: 0,
         class: Some(crate::attrs::ClassInfo {
             kind,
-            name: n,
+            name: name.as_bytes(),
             is_abstract,
             is_readonly,
         }),
@@ -1316,7 +1313,9 @@ fn compile_member(
         }
         ClassLikeMember::Constant(c) => {
             let visibility = modifiers_visibility(&c.modifiers);
-            let compiled = c.hint.as_ref().and_then(|h| compile_type(cx, h, false));
+            let compiled = c.hint.as_ref().and_then(|h| {
+                cx.diags_at(crate::hints::type_offset(h), || compile_type(cx, h, false))
+            });
             let hint = compiled.as_ref().map(|t| t.hint.clone());
             let is_final = has_modifier(&c.modifiers, |m| matches!(m, Modifier::Final(_)));
             let (cstart, cend) = span_of(c);
@@ -1331,7 +1330,11 @@ fn compile_member(
                 Some(class_name),
                 &AttrTarget::new(crate::attrs::TARGET_CLASS_CONST, first),
             )?;
-            for item in c.items.iter() {
+            for (i, item) in c.items.iter().enumerate() {
+                if let Some(h) = c.hint.as_ref().filter(|_| i > 0) {
+                    // As for a property: once per constant.
+                    cx.diags_at(crate::hints::type_offset(h), || compile_type(cx, h, false));
+                }
                 let value = const_init_or_thunk(cx, item.value, Some(class_name))?;
                 // What php's constants_table holds after compiling it: the
                 // value when zend_eval_const_expr folds it.
@@ -1506,7 +1509,9 @@ fn compile_property(
         }
         is_abstract = true;
     }
-    let compiled = p.hint.and_then(|h| compile_type(cx, h, false));
+    let compiled = p
+        .hint
+        .and_then(|h| cx.diags_at(crate::hints::type_offset(h), || compile_type(cx, h, false)));
     let first = p
         .items
         .first()
@@ -1557,7 +1562,11 @@ fn compile_property_items(
         Some(class_name),
         &AttrTarget::new(crate::attrs::TARGET_PROPERTY, first),
     )?;
-    for item in p.items {
+    for (i, item) in p.items.iter().enumerate() {
+        if let Some(h) = p.hint.filter(|_| i > 0) {
+            // php compiles the type for each property, with its notices.
+            cx.diags_at(crate::hints::type_offset(h), || compile_type(cx, h, false));
+        }
         *cx.cur_property.borrow_mut() = Some(strip_dollar(item.variable().name).to_vec());
         let (var, default) = match item {
             PropertyItem::Concrete(c) => (

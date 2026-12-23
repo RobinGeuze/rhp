@@ -879,7 +879,7 @@ fn a_worker_request_has_its_own_session_and_uploads() {
     let dir = std::env::temp_dir().join(format!("rhp-worker-sess-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let code = format!(
-        "ini_set('session.save_path', '{}'); $files = []; \
+        "ini_set('session.save_path', '{}'); ini_set('session.use_strict_mode', '0'); $files = []; \
          while (frankenphp_handle_request(function () use (&$files) {{ \
             session_id('abc'); session_start(); $_SESSION['n'] = ($_SESSION['n'] ?? 0) + 1; \
             echo session_status(), ' ', $_SESSION['n'], ' ', count($_FILES); \

@@ -40,6 +40,7 @@ Kinds:
 | `main/fopen_wrappers.rs` | `BASEDIR`, `ACTIVE` (open_basedir, its entries expanded after an ini_set) | request | `fopen_wrappers::reset_state` |
 | `main/ini.rs` | `STARTUP_DIAGS` | request | `ini::reset_state` |
 | `main/ini.rs` | `GENERATION` (bumped on every ini change; opcache's directive memo) | thread, only grows | — (bumped by `ini::reset_state`) |
+| `registry.rs` | `TABLES` (the built-in constants by name, one table per SAPI kind; a request's own constants are in its `Vm`) | thread, as php's persistent constants | — |
 | `ext/opcache/mod.rs` | `ACCEL_LOG` (opcache's startup messages) | startup | emptied by `start_request` |
 | `main/streams/mod.rs` | `LAST_OS_ERR`, `WRAPPER_ERR` (the last failure's errno / wrapper message) | call | `streams::reset_state` |
 | `main/streams/plain_wrapper.rs` | `DIAGS`, `HAS_DIAGS` (warnings of host-less stream operations) | call | `plain_wrapper::reset_state` |
@@ -53,7 +54,7 @@ Kinds:
 | `ext/json/mod.rs` | `SERIALIZING` (objects whose `jsonSerialize()` runs: php's JSON guard) | call | emptied as each call returns |
 | `ext/filter/mod.rs` | `INPUT` (the raw GET/POST/COOKIE/SERVER/ENV arrays filter_input reads, set by the engine as it builds the superglobals) | request | `filter::reset_state` |
 | `ext/pcre/php_pcre.rs` | `LAST_ERROR` | request | `php_pcre::reset_state` |
-| `ext/pcre/mod.rs` | `STATE` (contexts, JIT stack, `pcre.*` settings, pattern cache) | request (settings, cache); thread (contexts) | `pcre::reset` via `php_pcre::reset_state` |
+| `ext/pcre/mod.rs` | `STATE` (contexts, JIT stack, `pcre.*` settings, pattern cache) | request (settings); thread (contexts; the cache, up to 4096 patterns, as php keeps it across requests: an entry keeps the JIT state it was compiled with, and its key names the locale `setlocale` gave LC_CTYPE, see `CTYPE_STRING`) | `pcre::reset` via `php_pcre::reset_state` (settings only) |
 | `ext/standard/string.rs` | `STRTOK` | request | `string::reset_state` |
 | `ext/random/mod.rs` | `MT` (mt_rand state) | request | `random::reset_state` |
 | `sapi/cli.rs` | `TITLE` (`cli_set_process_title`) | request | `cli::reset_state` (php-cli's `SapiDef` reset, run whatever the SAPI) |
@@ -62,6 +63,7 @@ Kinds:
 | `ext/standard/basic_functions.rs` | `ORIG_TZ` (the TZ `putenv` replaced in the process environment) | process, as in php | `basic_functions::reset_state` restores it |
 | `ext/standard/basic_functions.rs` | `ORIG_LOCALE_VARS` (the `LC_*`/`LANG`/`LANGUAGE` values `putenv` replaced in the process environment, for gettext) | process, as in php | `basic_functions::reset_state` restores them |
 | `ext/standard/string.rs` | `LOCALE_CHANGED` (the C library's locale, set by `setlocale`) | process, as in php | `string::reset_state` resets the locale |
+| `ext/standard/string.rs` | `CTYPE_STRING` (`BG(ctype_string)`: the locale `setlocale` gave LC_CTYPE, none for "C") | request | `string::reset_state` |
 | `ext/standard/url_scanner_ex.rs` | `STATE`, `SESSION_STATE` (the URL rewriters of `output_add_rewrite_var` and of trans-sid) | request | `url_scanner_ex::reset_state` |
 | `ext/standard/browscap.rs` | `DATA` (the parsed browscap file) | thread (php: process) | — |
 | `main/sapi.rs` | `SAPI_NAME`, `SAPI_DEF` (its `SapiDef` and bit), `SAPI_INI` | request | `sapi::reset_state`, then `set_sapi` in `Vm::new` |

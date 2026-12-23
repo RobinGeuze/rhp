@@ -9,11 +9,13 @@
 pub(crate) mod php_pcre;
 pub(crate) mod sys;
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::ptr;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
+use rhp_values::mem;
 use sys::*;
 
 /// `PCRE2_MAJOR` of the pcre2.h rhp was built against (php's
@@ -86,8 +88,10 @@ struct State {
     jit_stack: *mut pcre2_jit_stack_8,
     /// `PCRE_G(jit)`.
     jit: bool,
-    /// Compiled patterns keyed by the whole delimited pattern, oldest first.
-    cache: IndexMap<Vec<u8>, Rc<Regex>>,
+    /// Compiled patterns by [`cache_key`], oldest first. As php's, they
+    /// outlive the request (outside its memory), with the JIT state they
+    /// were compiled with.
+    cache: IndexMap<Vec<u8>, Rc<Regex>, rustc_hash::FxBuildHasher>,
 }
 
 impl State {
@@ -113,7 +117,7 @@ impl State {
             mctx,
             jit_stack,
             jit: false,
-            cache: IndexMap::new(),
+            cache: IndexMap::default(),
         };
         s.defaults();
         s
@@ -165,13 +169,10 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::new());
 }
 
-/// Back to php's startup state for a new request: ini defaults, empty cache.
+/// Back to the ini defaults for a new request. The cache stays, as php's
+/// lives as long as the process.
 pub(crate) fn reset() {
-    STATE.with(|s| {
-        let mut s = s.borrow_mut();
-        s.cache.clear();
-        s.defaults();
-    });
+    STATE.with(|s| s.borrow_mut().defaults());
 }
 
 /// A `pcre.*` directive changed (ini_set, ini_restore, `-d`): push the new
@@ -190,29 +191,44 @@ pub(crate) fn ini_update(name: &[u8], value: &[u8]) {
     });
 }
 
-/// A cached compiled pattern for `key` (php's whole delimited pattern).
-pub(crate) fn cache_get(key: &[u8]) -> Option<Rc<Regex>> {
-    STATE.with(|s| s.borrow().cache.get(key).cloned())
+/// The cache's key for a pattern: php's whole delimited pattern, with the
+/// locale before it that setlocale() gave LC_CTYPE (`BG(ctype_string)`).
+fn cache_key(pattern: &[u8]) -> Cow<'_, [u8]> {
+    crate::ext::standard::string::with_ctype_string(|locale| match locale {
+        None => Cow::Borrowed(pattern),
+        Some(l) => Cow::Owned([l, pattern].concat()),
+    })
+}
+
+/// The cached compiled form of `pattern`.
+pub(crate) fn cache_get(pattern: &[u8]) -> Option<Rc<Regex>> {
+    let key = cache_key(pattern);
+    STATE.with(|s| s.borrow().cache.get(&*key).cloned())
 }
 
 /// Cache a compiled pattern. A full cache first drops its oldest 1/8 that
 /// nothing is using (pcre_clean_cache).
-pub(crate) fn cache_put(key: Vec<u8>, re: Rc<Regex>) {
-    STATE.with(|s| {
-        let mut s = s.borrow_mut();
-        if s.cache.len() == CACHE_SIZE {
-            let mut n = CACHE_SIZE / 8;
-            s.cache.retain(|_, r| {
-                if n > 0 && Rc::strong_count(r) == 1 {
-                    n -= 1;
-                    false
-                } else {
-                    true
-                }
-            });
-        }
-        s.cache.insert(key, re);
-    });
+pub(crate) fn cache_put(pattern: &[u8], re: Regex) -> Rc<Regex> {
+    let key = cache_key(pattern);
+    mem::uncounted(|| {
+        let re = Rc::new(re);
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            if s.cache.len() == CACHE_SIZE {
+                let mut n = CACHE_SIZE / 8;
+                s.cache.retain(|_, r| {
+                    if n > 0 && Rc::strong_count(r) == 1 {
+                        n -= 1;
+                        false
+                    } else {
+                        true
+                    }
+                });
+            }
+            s.cache.insert(key.to_vec(), re.clone());
+        });
+        re
+    })
 }
 
 /// A compile failure: PCRE2's error code, offset and message.
@@ -264,6 +280,8 @@ pub struct Regex {
 impl Drop for Regex {
     fn drop(&mut self) {
         unsafe { pcre2_code_free_8(self.code) };
+        let names = std::mem::take(&mut self.names);
+        mem::uncounted(|| drop(names));
     }
 }
 
@@ -378,7 +396,8 @@ impl Regex {
             });
         }
         let ncaptures = pattern_info_u32(code, PCRE2_INFO_CAPTURECOUNT) as usize;
-        let names = read_name_table(code, ncaptures);
+        // (Cached beyond the request, so outside its memory.)
+        let names = mem::uncounted(|| read_name_table(code, ncaptures));
         Ok(Regex {
             code,
             ncaptures,

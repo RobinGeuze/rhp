@@ -264,13 +264,16 @@ pub(crate) fn constants() -> Vec<(&'static str, Value)> {
 
 /// The E_DEPRECATED for reading an `ASSERT_*` constant.
 pub(crate) fn constant_deprecation(name: &[u8]) -> Option<String> {
-    constants()
-        .iter()
-        .any(|(n, _)| n.as_bytes() == name)
-        .then(|| {
-            format!(
-                "Constant {} is deprecated since 8.3, as assert_options() is deprecated",
-                String::from_utf8_lossy(name)
-            )
-        })
+    // (Asked for every constant fetch: by name, not through `constants`.)
+    let short = name.strip_prefix(b"ASSERT_")?;
+    matches!(
+        short,
+        b"ACTIVE" | b"CALLBACK" | b"BAIL" | b"WARNING" | b"EXCEPTION"
+    )
+    .then(|| {
+        format!(
+            "Constant {} is deprecated since 8.3, as assert_options() is deprecated",
+            String::from_utf8_lossy(name)
+        )
+    })
 }

@@ -125,50 +125,10 @@ pub(crate) fn fopen_as(host: &mut dyn Host, fname: &str, args: &[Value]) -> Resu
         )?
         .unwrap_or(Value::Bool(false)));
     }
-    if no_opener(host, fname, &path)? {
-        return Ok(Value::Bool(false));
-    }
-    crate::main::streams::clear_errno();
     let ctx = args.get(3).map(deref).unwrap_or(Value::Null);
     let use_path = args.get(2).is_some_and(|v| conv::to_bool(&deref(v)));
-    if use_path {
-        // php_resolve_path() looks the wrapper up too
-        crate::locate_url(host, fname, &path)?;
-    }
-    let opened = if use_path && split_scheme(&path).0 == b"file" {
-        let resolved = include_path_target(host, &path);
-        let Some(target) = crate::locate_for_open(host, fname, &resolved)? else {
-            return Ok(Value::Bool(false));
-        };
-        host.stream_open_ctx(&target, &mode, &ctx)
-    } else {
-        let Some(target) = crate::locate_for_open(host, fname, &path)? else {
-            return Ok(Value::Bool(false));
-        };
-        host.stream_open_ctx(&target, &mode, &ctx)
-    };
-    match opened {
-        Some(v) => Ok(v),
-        None => {
-            if crate::main::streams::split_scheme(&path).0 == b"file"
-                && crate::main::streams::parse_fopen_mode(&mode).is_none()
-            {
-                crate::warn(
-                    host,
-                    fname,
-                    &[
-                        b"Failed to open stream: `".as_slice(),
-                        &mode,
-                        b"' is not a valid mode for fopen",
-                    ]
-                    .concat(),
-                )?;
-            } else {
-                crate::open_failed(host, fname, &path)?;
-            }
-            Ok(Value::Bool(false))
-        }
-    }
+    let opened = open_stream(host, fname, &path, &mode, &ctx, use_path)?;
+    Ok(opened.unwrap_or(Value::Bool(false)))
 }
 
 /// `php_stream_open_wrapper_ex(path, mode, [USE_PATH |] REPORT_ERRORS)`
@@ -198,7 +158,18 @@ pub(crate) fn open_stream(
     match host.stream_open_ctx(&target, mode, ctx) {
         Some(v) => Ok(Some(v)),
         None => {
-            crate::open_failed(host, fname, path)?;
+            if split_scheme(path).0 == b"file"
+                && crate::main::streams::parse_fopen_mode(mode).is_none()
+            {
+                let msg = [
+                    b"Failed to open stream: `".as_slice(),
+                    mode,
+                    b"' is not a valid mode for fopen",
+                ];
+                crate::warn(host, fname, &msg.concat())?;
+            } else {
+                crate::open_failed(host, fname, path)?;
+            }
             Ok(None)
         }
     }

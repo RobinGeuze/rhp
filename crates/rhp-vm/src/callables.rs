@@ -54,6 +54,13 @@ impl Vm {
         String::from_utf8_lossy(self.class(c).name.as_bytes()).into_owned()
     }
 
+    /// A class name as `%s` prints it: an anonymous class's stops at the
+    /// NUL. (Most messages use `%pS`, which prints the whole name; a
+    /// callable's error does not, nor does zend_zval_value_name.)
+    fn class_c_name(&self, c: ClassId) -> &[u8] {
+        crate::errors::c_name(self.class(c).name.as_bytes())
+    }
+
     pub(crate) fn instance_of(&self, c: ClassId, of: ClassId) -> bool {
         self.class(c).ancestors.contains(&of)
     }
@@ -448,9 +455,9 @@ impl Vm {
                 if !self.instance_of(org, calling) {
                     return Err([
                         b"class ",
-                        self.class(org).name.as_bytes(),
+                        self.class_c_name(org),
                         b" is not a subclass of ",
-                        self.class(calling).name.as_bytes(),
+                        self.class_c_name(calling),
                     ]
                     .concat());
                 }
@@ -560,7 +567,7 @@ impl Vm {
             return Err(match calling {
                 Some(c) => [
                     b"class ",
-                    self.class(c).name.as_bytes(),
+                    self.class_c_name(c),
                     b" does not have a method \"",
                     mname,
                     b"\"",
@@ -574,7 +581,7 @@ impl Vm {
                 let msg = |pre: &[u8], post: &[u8]| {
                     [
                         pre,
-                        self.class(c).name.as_bytes(),
+                        self.class_c_name(c),
                         b"::",
                         m.proto.name.as_bytes(),
                         post,

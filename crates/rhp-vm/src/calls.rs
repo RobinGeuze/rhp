@@ -117,7 +117,10 @@ pub(crate) struct NativeCall {
     pub(crate) named: *const [(PhpStr, Value)],
     /// A method of an internal class run without a frame (the `Generator`
     /// methods, `Closure::call`): its class and object.
-    pub(crate) method_of: Option<(&'static str, Value)>,
+    pub(crate) method_of: Option<(std::borrow::Cow<'static, str>, Value)>,
+    /// The name a trace shows instead of `name` (`$p::get`, a parent
+    /// property hook's trampoline).
+    pub(crate) hook: Option<PhpStr>,
 }
 
 impl Vm {
@@ -324,12 +327,8 @@ impl Vm {
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
                 self.bind_undef_args(top, base, argc, |_| false)?;
-                let mut arr = rhp_values::PhpArray::new();
-                for i in 0..argc {
-                    arr.push(self.reg_get(top, base + i));
-                }
-                let args = vec![Value::str(trampoline_name(mname)), Value::Array(arr)];
-                let r = self.call_sync(&magic, Some(h.clone()), cls, args)?;
+                let args = self.trampoline_args(top, mname, base, argc);
+                let r = self.call_sync(&magic, Some(h), cls, args)?;
                 self.reg_set(top, dst, r);
             }
             None if Some(cls) == self.incomplete_class => {
@@ -338,6 +337,18 @@ impl Vm {
             None => return Err(self.undefined_method(cls, mname)),
         }
         Ok(())
+    }
+
+    /// The arguments of `__call` / `__callStatic` for a call of `mname`
+    /// (zend_copy_parameters_array). They leave the caller's registers, so
+    /// that they are freed with the method's variables, before its `$this`.
+    fn trampoline_args(&mut self, top: usize, mname: &[u8], base: Reg, argc: u16) -> Vec<Value> {
+        let mut arr = rhp_values::PhpArray::new();
+        for i in 0..argc {
+            let v = std::mem::replace(&mut self.stack[top].regs[(base + i) as usize], Value::Null);
+            arr.push(deref(&v));
+        }
+        vec![Value::str(trampoline_name(mname)), Value::Array(arr)]
     }
 
     /// The common `C::m()`: an accessible method of a class that needs no
@@ -488,11 +499,7 @@ impl Vm {
             }
             StaticTarget::Magic(m, this, called) => {
                 self.bind_undef_args(top, base, argc, |_| false)?;
-                let mut arr = rhp_values::PhpArray::new();
-                for i in 0..argc {
-                    arr.push(self.reg_get(top, base + i));
-                }
-                let args = vec![Value::str(trampoline_name(mname)), Value::Array(arr)];
+                let args = self.trampoline_args(top, mname, base, argc);
                 let r = self.call_sync(&m, this, called, args)?;
                 self.reg_set(top, dst, r);
                 Ok(())
@@ -747,7 +754,7 @@ impl Vm {
             ),
             _ => String::new(),
         };
-        let fname = self.func_c_name(proto, scope);
+        let fname = self.func_display_name(proto, scope);
         self.check_sends_with(top, base, &fname, |i| param_is_ref(proto, i), label)
     }
 
@@ -1018,7 +1025,7 @@ impl Vm {
         };
         let name = self.func_display_name(proto, frame.defining_class);
         if proto.is_internal() {
-            let name = self.func_c_name(proto, frame.defining_class);
+            let name = self.func_display_name(proto, frame.defining_class);
             // A built-in implemented in the PHP prelude reports like an
             // internal function (zend_wrong_parameters_count_error).
             let which = if proto.params.iter().any(|p| p.variadic) {
@@ -1143,6 +1150,9 @@ impl Vm {
         frame.defining_class = defining_class;
         frame.called_class = called_class;
         self.bind_frame(&mut frame, Args::Slice(&args), caller)?;
+        // The frame holds the arguments now: what only it holds is freed
+        // before its `$this`.
+        drop(args);
         self.bind_superglobals(&mut frame);
         if proto.is_generator {
             return Ok(self.make_generator(frame));
@@ -1439,7 +1449,8 @@ impl Vm {
             caller: self.stack.len() - 1,
             frameless_icall: false,
             named: named as *const [(PhpStr, Value)],
-            method_of: Some(("Closure", closure.clone())),
+            method_of: Some(("Closure".into(), closure.clone())),
+            hook: None,
         });
         let r = match f(self) {
             // An engine error is created with the call still on the trace.
@@ -2794,7 +2805,7 @@ impl Vm {
                         Some(Thrown::error(
                             "ArgumentCountError",
                             format!(
-                                "{}() does not accept unknown named parameters",
+                                "Internal function {}() does not accept named variadic arguments",
                                 builtin.name
                             ),
                         )),
@@ -2859,6 +2870,7 @@ impl Vm {
             frameless_icall: icall,
             named: extra as *const [(PhpStr, Value)],
             method_of: None,
+            hook: None,
         });
         let r = match zpp_error {
             Some(e) => Err(e),
@@ -2960,6 +2972,7 @@ impl Vm {
             frameless_icall: icall,
             named: &[] as *const [(PhpStr, Value)],
             method_of: None,
+            hook: None,
         });
         let r = self.coerce_builtin_args(builtin.name, sig, args, true, strict, icall);
         self.native_calls.truncate(depth);
@@ -3051,23 +3064,29 @@ impl Vm {
                 ),
             ));
         }
-        if entry.name.as_bytes() == b"Closure" {
-            // zend_closure_new
-            return Err(Thrown::error(
+        // The get_constructor handlers run once the object exists.
+        let refused = if entry.name.as_bytes() == b"Closure" {
+            Err(Thrown::error(
                 "Error",
                 "Instantiation of class Closure is not allowed",
-            ));
-        }
-        if self.is_directory_class(cls) {
-            // php's Directory get_constructor handler.
-            return Err(Thrown::error(
+            ))
+        } else if self.is_directory_class(cls) {
+            Err(Thrown::error(
                 "Error",
                 "Cannot directly construct Directory, use dir() instead",
-            ));
-        }
-        self.check_ctor_access(top, cls)?;
+            ))
+        } else {
+            self.check_ctor_access(top, cls)
+        };
         self.update_class_constants(cls)?;
-        Ok(self.new_object(cls))
+        let obj = self.new_object(cls);
+        if let Err(e) = refused {
+            let e = self.materialize(e, None);
+            // zend_object_store_ctor_failed: no destructor.
+            self.destructibles.retain(|d| !Rc::ptr_eq(d, &obj));
+            return Err(e);
+        }
+        Ok(obj)
     }
 
     /// `New`: instantiate `class` into `dst` and push its constructor frame.

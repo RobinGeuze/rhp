@@ -259,7 +259,7 @@ impl Vm {
     ) -> Result<Got, Thrown> {
         use Zpp::*;
         match sp.kind {
-            Class => return self.zpp_class(name, sp, i, v),
+            Class => return self.zpp_class(name, sp, i, v, strict),
             Resource | Stream => return self.zpp_resource(name, sp, i, v),
             _ => {}
         }
@@ -385,8 +385,8 @@ impl Vm {
         })
     }
 
-    /// zend_parse_arg_class: null where the type allows it, else the value
-    /// as a string (try_convert_to_string, in either mode), which must name
+    /// zend_parse_arg_class: null where the type allows it, else a string
+    /// (a Stringable object in coercive mode), which must name
     /// a class (autoloaded) derived from the parameter's base class when
     /// it has one.
     #[cold]
@@ -396,41 +396,54 @@ impl Vm {
         sp: &ScalarParam,
         i: usize,
         v: &Value,
+        strict: bool,
     ) -> Result<Got, Thrown> {
         let base = rhp_bytecode::signatures::class_param_base(name, sp.name);
         if sp.nullable && matches!(v, Value::Null) {
             return Ok(Got::Keep);
         }
+        let or_null = if sp.nullable { " or null" } else { "" };
+        let fail = |want: &str, given: &str| {
+            Err(Thrown::type_error(format!(
+                "{name}(): Argument #{}{} must be {want}{or_null}, {given} given",
+                i + 1,
+                arg_label(sp)
+            )))
+        };
+        // Only a string or, in coercive mode, a Stringable object names a
+        // class.
         let s = match v {
-            Value::Closure(_) => {
-                return Err(Thrown::error(
-                    "Error",
-                    "Object of class Closure could not be converted to string",
-                ))
+            Value::Str(s) => s.as_bytes().to_vec(),
+            Value::Object(_) if !strict => match self.zpp_str_object(v)? {
+                Got::Set(s) => conv::to_string_bytes(&s),
+                _ => {
+                    return fail(
+                        "a valid class name",
+                        &rhp_builtins::zval_value_name(self, v),
+                    )
+                }
+            },
+            _ => {
+                return fail(
+                    "a valid class name",
+                    &rhp_builtins::zval_value_name(self, v),
+                )
             }
-            _ => self.to_string_vm(v)?,
         };
         let found = builtins::Host::resolve_class_autoload(self, &s)?;
-        let ok = match (found, base) {
-            (None, _) => false,
-            (Some(_), None) => true,
-            (Some(id), Some(base)) => {
+        if let Some(base) = base {
+            let derived = found.is_some_and(|id| {
                 let class = self.class(id).name.as_bytes().to_vec();
                 builtins::Host::reflect_is_a(self, &class, base.as_bytes())
+            });
+            if !derived {
+                let given = format!("\"{}\"", String::from_utf8_lossy(&s));
+                return fail(&format!("a class name derived from {base}"), &given);
             }
-        };
-        if !ok {
-            let or_null = if sp.nullable { " or null" } else { "" };
-            let want = match base {
-                Some(b) => format!("a class name derived from {b}{or_null}"),
-                None => format!("a valid class name{or_null}"),
-            };
-            return Err(Thrown::type_error(format!(
-                "{name}(): Argument #{}{} must be {want}, {} given",
-                i + 1,
-                arg_label(sp),
-                String::from_utf8_lossy(&s)
-            )));
+        } else if found.is_none() {
+            let shown = s.split(|&b| b == 0).next().unwrap_or_default();
+            let given = format!("\"{}\"", String::from_utf8_lossy(shown));
+            return fail("a valid class name", &given);
         }
         Ok(Got::Set(Value::str(s)))
     }

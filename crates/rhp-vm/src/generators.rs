@@ -649,7 +649,8 @@ impl Vm {
             caller: top,
             frameless_icall: false,
             named: named as *const [(PhpStr, Value)],
-            method_of: Some(("Generator", Value::Object(h))),
+            method_of: Some(("Generator".into(), Value::Object(h))),
+            hook: None,
         });
         let r = self
             .generator_method(id, name_lc, args)

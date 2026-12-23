@@ -580,6 +580,7 @@ impl Vm {
             frameless_icall: false,
             named: NO_NAMED as *const [(PhpStr, Value)],
             method_of: None,
+            hook: None,
         });
         let r = self.gc_destructor_fiber(me);
         self.native_calls.pop();

@@ -1,0 +1,126 @@
+C: int(2)
+int(7)
+object(C)#2 (1) {
+  ["d"]=>
+  int(7)
+}
+CN: Typed property CN::$d must not be accessed before initialization
+int(7)
+object(CN)#3 (1) {
+  ["d"]=>
+  int(7)
+}
+G1: get d
+int(5)
+int(7)
+object(G1)#2 (1) {
+  ["d"]=>
+  int(7)
+}
+G2: Typed property G2::$d must not be accessed before initialization
+int(7)
+object(G2)#4 (1) {
+  ["d"]=>
+  int(7)
+}
+G3: Typed property G3::$d must not be accessed before initialization
+int(8)
+object(G3)#5 (1) {
+  ["d"]=>
+  int(7)
+}
+G4: int(5)
+int(5)
+object(G4)#4 (1) {
+  ["d"]=>
+  int(7)
+}
+G5: Typed property G5::$d must not be accessed before initialization
+int(7)
+object(G5)#3 (1) {
+  ["d"]=>
+  int(7)
+}
+G6: Typed property G6::$d must not be accessed before initialization
+int(7)
+object(G6)#2 (1) {
+  ["d"]=>
+  int(7)
+}
+G7: Typed property G7::$d must not be accessed before initialization
+int(7)
+object(G7)#5 (1) {
+  ["d"]=>
+  int(7)
+}
+G8: get d
+int(5)
+int(7)
+object(G8)#2 (1) {
+  ["d"]=>
+  int(7)
+}
+G9: int(3)
+int(7)
+object(G9)#5 (1) {
+  ["d"]=>
+  int(7)
+}
+GA: Typed property GA::$d must not be accessed before initialization
+int(8)
+object(GA)#4 (1) {
+  ["d"]=>
+  int(7)
+}
+GB: Typed property GB::$d must not be accessed before initialization
+int(8)
+object(GB)#3 (1) {
+  ["d"]=>
+  int(7)
+}
+R: Typed property R::$d must not be accessed before initialization
+int(8)
+object(R)#2 (1) {
+  ["d"]=>
+  int(7)
+}
+S: Typed property S::$d must not be accessed before initialization
+int(8)
+object(S)#5 (1) {
+  ["d"]=>
+  int(7)
+}
+T: int(4)
+int(4)
+object(T)#2 (1) {
+  ["d"]=>
+  int(7)
+}
+U: int(4)
+int(4)
+object(U)#5 (1) {
+  ["d"]=>
+  int(7)
+}
+ArgumentCountErrorPP::$d::get() expects exactly 0 arguments, 1 given
+#0 parent_hook_default.php(25): PP->$d::get(3)
+#1 parent_hook_default.php(27): AA->$d::get()
+#2 parent_hook_default.php(27): {closure:parent_hook_default.php:27}()
+#3 {main}
+TypeErrorCannot assign string to property AA::$d of type int
+#0 parent_hook_default.php(25): PP->$d::set('x')
+#1 parent_hook_default.php(27): AA->$d::set(5)
+#2 parent_hook_default.php(27): {closure:parent_hook_default.php:27}()
+#3 {main}
+ArgumentCountErrorPP::$u::set() expects exactly 1 argument, 0 given
+#0 parent_hook_default.php(26): PP->$u::set()
+#1 parent_hook_default.php(27): AA->$u::set(1)
+#2 parent_hook_default.php(27): {closure:parent_hook_default.php:27}()
+#3 {main}
+NULL
+#0 parent_hook_default.php(29): BB->$d::set(4)
+int(4)
+
+Fatal error: Cannot redeclare class S (previously declared in parent_hook_default.php:19) in parent_hook_default.php on line 30
+Stack trace:
+#0 {main}

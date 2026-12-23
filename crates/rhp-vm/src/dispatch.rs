@@ -14,6 +14,7 @@ use rhp_values::{
 };
 
 use crate::calls::{dyn_method_name, param_is_ref, undefined_function, Args, CallTarget};
+use crate::closures::LambdaCache;
 use crate::errors::{FinallyCont, UnwindResult};
 use crate::lvalue::StaticOp;
 use crate::lvalue::{
@@ -1396,6 +1397,7 @@ impl Vm {
                         let cname = proto.names[name as usize].as_bytes();
                         let key = builtins::zend::builtin_functions::const_key(cname);
                         let v = self.reg_get(top, src);
+                        self.const_name_deprecation(&key);
                         if self.const_taken(&key) {
                             let msg =
                                 builtins::zend::builtin_functions::const_redefined_message(cname);
@@ -1404,11 +1406,15 @@ impl Vm {
                             self.const_insert(key.into_owned(), v);
                             self.user_const_order.push(cname.to_vec());
                         }
+                        if let Some(t) = self.pending_throw.take() {
+                            return Err(t);
+                        }
                     }
                     Instr::DeclareAttrConst { name, src, attrs } => {
                         let cname = proto.names[name as usize].as_bytes();
                         let key = builtins::zend::builtin_functions::const_key(cname);
                         let v = self.reg_get(top, src);
+                        self.const_name_deprecation(&key);
                         if self.const_taken(&key) {
                             let msg =
                                 builtins::zend::builtin_functions::const_redefined_message(cname);
@@ -1424,6 +1430,9 @@ impl Vm {
                             );
                             self.const_insert(key.into_owned(), v);
                             self.user_const_order.push(cname.to_vec());
+                        }
+                        if let Some(t) = self.pending_throw.take() {
+                            return Err(t);
                         }
                     }
                     Instr::MakeFcc {
@@ -3232,7 +3241,7 @@ impl Vm {
         let c = self.reg_get(top, callee);
         let (fname, variadic, flags, names) = match self.callable_proto(&c) {
             Some((p, scope)) if p.params.iter().any(|q| q.by_ref) => (
-                self.func_c_name(&p, scope).into_bytes(),
+                self.func_display_name(&p, scope).into_bytes(),
                 p.params.last().is_some_and(|q| q.variadic),
                 p.params.iter().map(|q| q.by_ref).collect::<Vec<_>>(),
                 p.params
@@ -4987,23 +4996,42 @@ impl Vm {
         let fnidx = self.unit_base(top).closures + fnidx;
         // A non-static closure binds the creating frame's `$this`
         // (zend_create_closure), whether or not it uses it.
-        let bound_this = if self.closures[fnidx as usize].proto.is_static {
+        let is_static = self.closures[fnidx as usize].proto.is_static;
+        let bound_this = if is_static {
             None
         } else {
             self.current_this(top)
         };
+        let slot = if is_static && ncaptures == 0 {
+            match self.lambda_cached(top, fnidx) {
+                LambdaCache::Hit(cd) => {
+                    self.reg_set(top, dst, Value::Closure(cd));
+                    return Ok(());
+                }
+                LambdaCache::Fill(key) => Some(key),
+                LambdaCache::Off => None,
+            }
+        } else {
+            None
+        };
+        let scope = self.stack[top].defining_class;
+        let statics = rhp_values::ClosureStatics::default();
+        statics.own_cache.set(self.closure_own_cache(fnidx, scope));
         let cd = Rc::new(rhp_values::ClosureData {
             fnidx,
             captures,
             bound_this,
-            bound_class: self.stack[top].defining_class,
+            bound_class: scope,
             bound_static: self.stack[top].called_class,
             wrapped: None,
             id: rhp_values::alloc_object_id(),
-            statics: Default::default(),
+            statics,
             weakly_referenced: Default::default(),
             gc_buffered: Default::default(),
         });
+        if let Some(key) = slot {
+            self.lambda_fill(key, &cd);
+        }
         self.reg_set(top, dst, Value::Closure(cd));
         Ok(())
     }
@@ -5021,6 +5049,7 @@ impl Vm {
         const_expr: bool,
         static_call: bool,
     ) -> Result<(), Thrown> {
+        let by_name = !const_expr && self.fcc_by_name(top, callee);
         // A callee built in a temporary (`[$o, 'm']`) is dead
         // after this: the closure owns it.
         let mut c = if callee >= proto.num_cvs {
@@ -5085,6 +5114,15 @@ impl Vm {
                         "Creating a callable for the magic __callStatic() method is not supported in constant expressions",
                     ));
                 }
+            }
+        }
+        // A function called by name: one Closure per function
+        // (EG(callable_convert_cache)), which has no scope.
+        if let (true, Value::Str(name)) = (by_name, &c) {
+            if !name.as_bytes().contains(&b':') {
+                let cd = self.fcc_shared(name.clone());
+                self.reg_set(top, dst, Value::Closure(cd));
+                return Ok(());
             }
         }
         // ZEND_CALLABLE_CONVERT keeps the call's object.

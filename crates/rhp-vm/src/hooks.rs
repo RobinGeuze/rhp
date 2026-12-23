@@ -101,7 +101,10 @@ impl Vm {
             )
         };
         match &hooks[HookKind::Get as usize] {
-            None if pe.virt => HookRoute::Fail(err(format!("Property {} is write-only", name()))),
+            None if pe.virt => HookRoute::Fail(err(format!(
+                "Cannot read from set-only virtual property {}",
+                name()
+            ))),
             None => HookRoute::Backing,
             Some(get) if self.should_call_hook(h, pe) => HookRoute::Call(get.clone()),
             Some(_) if pe.virt => HookRoute::Fail(err(format!(
@@ -131,7 +134,10 @@ impl Vm {
             )
         };
         match &hooks[HookKind::Set as usize] {
-            None if pe.virt => HookRoute::Fail(err(format!("Property {} is read-only", name()))),
+            None if pe.virt => HookRoute::Fail(err(format!(
+                "Cannot write to get-only virtual property {}",
+                name()
+            ))),
             None => HookRoute::Backing,
             Some(set) if self.should_call_hook(h, pe) => {
                 if let Err(e) = classes::set_access_ok(&self.classes, cls, scope, key) {
@@ -401,9 +407,44 @@ impl Vm {
                 argv
             }
         };
+        let decl = self.class_name_lossy(pe.declaring_class);
+        self.native_calls.push(crate::calls::NativeCall {
+            name: kind.name(),
+            args: argv.as_slice() as *const [Value],
+            shown_str: 0,
+            caller: top,
+            frameless_icall: false,
+            named: &[],
+            method_of: Some((decl.into(), Value::Object(obj.clone()))),
+            hook: Some(PhpStr::from(format!("${pn}::{}", kind.name()).as_str())),
+        });
+        let r = match self.parent_hook_trampoline(top, obj, pe.declaring_class, pname, kind, &argv)
+        {
+            Err(e @ Thrown::Error { .. }) => Err(self.materialize(e, None)),
+            r => r,
+        };
+        self.native_calls.pop();
+        drop(argv);
+        let v = r?;
+        if dst != Reg::MAX {
+            self.reg_set(top, dst, v);
+        }
+        Ok(())
+    }
+
+    /// zend_parent_hook_get_trampoline / zend_parent_hook_set_trampoline.
+    fn parent_hook_trampoline(
+        &mut self,
+        top: usize,
+        obj: ObjectHandle,
+        decl: ClassId,
+        pname: PhpStr,
+        kind: HookKind,
+        argv: &[Value],
+    ) -> Result<Value, Thrown> {
+        let pn = String::from_utf8_lossy(pname.as_bytes()).into_owned();
         let argc = argv.len();
-        let decl =
-            String::from_utf8_lossy(self.class(pe.declaring_class).name.as_bytes()).into_owned();
+        let decl = self.class_name_lossy(decl);
         let want = match kind {
             HookKind::Get => 0,
             HookKind::Set => 1,
@@ -428,11 +469,7 @@ impl Vm {
             }
         };
         self.hook_bypass = saved;
-        let v = r?;
-        if dst != Reg::MAX {
-            self.reg_set(top, dst, v);
-        }
-        Ok(())
+        r
     }
 
     /// Whether a class of the script's own among `cls` and its parents

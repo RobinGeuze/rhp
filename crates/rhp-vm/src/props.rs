@@ -57,6 +57,17 @@ thread_local! {
     static CLONE_WITH: RefCell<Option<(u32, Vec<PhpStr>)>> = const { RefCell::new(None) };
 }
 
+/// The property `name` (resolved to `res`) when the `__isset()` that just
+/// ran created it: its value is used, not `__get()`'s (GH-12695).
+fn made_by_isset(h: &ObjectHandle, res: &PropRes, name: &PhpStr) -> Option<Value> {
+    let h = h.borrow();
+    match res {
+        PropRes::Slot(k) => h.props().get(k).cloned(),
+        PropRes::Dynamic => h.props().get(name).cloned(),
+        PropRes::Denied(_) => None,
+    }
+}
+
 impl Vm {
     /// The object in register `r` of frame `top` and the slot of its
     /// declared property `name` that the frame's scope reaches, when the
@@ -388,20 +399,7 @@ impl Vm {
                         }
                         // (A built-in stand-in accessor is its class's own
                         // read_property handler: no check.)
-                        match absent_slot {
-                            Some(k)
-                                if !getter.proto.is_internal()
-                                    && self
-                                        .class(cls)
-                                        .props
-                                        .get(&k)
-                                        .is_some_and(|pe| pe.ty.is_some()) =>
-                            {
-                                let strict = getter.proto.strict_types;
-                                self.verify_magic_get(cls, &k, r, strict)?
-                            }
-                            _ => r,
-                        }
+                        self.check_magic_get(cls, &getter, absent_slot.as_ref(), r)?
                     }
                     None if denied.is_none() && self.lazy_slot(&h, absent_slot.as_ref()) => {
                         let inst = self.lazy_init(&h)?;
@@ -488,6 +486,17 @@ impl Vm {
                                 None if unset => return Ok(Value::Null),
                                 _ => return Err(self.indirect_modification_err(top, cls, &k)),
                             }
+                        }
+                        // An uninitialized property is null here (the slot
+                        // zend_std_get_property_ptr_ptr returns is undefined).
+                        if pe.hooks.is_none()
+                            && pe.ty.is_some()
+                            && !h.borrow().is_lazy()
+                            && !h.borrow().props().contains_key(&k)
+                            && (self.uninit_typed(h, &k)
+                                || self.lookup_method(cls, b"__get").is_none())
+                        {
+                            return Ok(Value::Null);
                         }
                     }
                 }
@@ -745,6 +754,9 @@ impl Vm {
         if !self.truthy(&r)? {
             return Ok(true);
         }
+        if let Some(v) = made_by_isset(&h, &res, &pname) {
+            return Ok(!self.truthy(&deref(&v))?);
+        }
         match self.magic(&h, cls, b"__get", &pname) {
             Some(g) => {
                 let v = self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()])?;
@@ -793,10 +805,12 @@ impl Vm {
             return Ok(deref(&v));
         }
         let has_isset = self.lookup_method(cls, b"__isset").is_some();
-        let lazy_fetch = |vm: &mut Self, pname: PhpStr| {
+        // The instance gets the guard only if one was looked at on `h`: a
+        // lazy slot goes to uninit_error before any magic method.
+        let lazy_fetch = |vm: &mut Self, pname: PhpStr, magic: bool| {
             let inst = vm.lazy_init(&h)?;
             let which: &'static [u8] = if has_isset { b"__isset" } else { b"__get" };
-            let guarded = vm.lookup_method(cls, which).is_some();
+            let guarded = magic && vm.lookup_method(cls, which).is_some();
             let n = pname.clone();
             vm.with_guard(&inst, guarded, which, &n, |vm| {
                 vm.prop_fetch_is(top, Value::Object(inst.clone()), pname)
@@ -804,7 +818,7 @@ impl Vm {
         };
         if let PropRes::Slot(k) = &res {
             if self.lazy_slot(&h, Some(k)) {
-                return lazy_fetch(self, pname);
+                return lazy_fetch(self, pname, false);
             }
             if self.uninit_typed(&h, k) {
                 return Ok(Value::Null);
@@ -820,12 +834,18 @@ impl Vm {
             if !self.truthy(&r)? {
                 return Ok(Value::Null);
             }
+            if let Some(v) = made_by_isset(&h, &res, &pname) {
+                return Ok(deref(&v));
+            }
         }
         // (No `__isset`, or inside this property's own `__isset`: `__get`.)
         match self.magic(&h, cls, b"__get", &pname) {
-            Some(g) => self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()]),
+            Some(g) => {
+                let v = self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()])?;
+                self.check_magic_get(cls, &g, res.slot(), v)
+            }
             None if !matches!(res, PropRes::Slot(_)) && self.lazy_slot(&h, None) => {
-                lazy_fetch(self, pname)
+                lazy_fetch(self, pname, true)
             }
             None => Ok(Value::Null),
         }
@@ -967,7 +987,7 @@ impl Vm {
             .classes
             .get(b.class as usize)
             .and_then(|e| e.props.get(key))
-            .is_some_and(|pe| pe.ty.is_some());
+            .is_some_and(|pe| pe.ty.is_some() && !pe.unset_slot);
         typed
             && !self
                 .unset_typed_props
@@ -1260,9 +1280,9 @@ impl Vm {
                             "Error",
                             format!(
                                 "Object was released while assigning to property {}::${}",
-                                String::from_utf8_lossy(crate::errors::c_name(
+                                String::from_utf8_lossy(
                                     self.class(pe.declaring_class).name.as_bytes()
-                                )),
+                                ),
                                 String::from_utf8_lossy(pe.name.as_bytes())
                             ),
                         ));
@@ -1325,7 +1345,7 @@ impl Vm {
         pname: &PhpStr,
     ) -> Result<(), Thrown> {
         let e = self.class(cls);
-        let cname = String::from_utf8_lossy(crate::errors::c_name(e.name.as_bytes())).into_owned();
+        let cname = String::from_utf8_lossy(e.name.as_bytes()).into_owned();
         let p = String::from_utf8_lossy(pname.as_bytes()).into_owned();
         // Engine-internal (prelude) code manages its own objects, except
         // that a stand-in `__set` writes on behalf of the user's code, and
@@ -1373,9 +1393,7 @@ impl Vm {
         self.check_dynamic_prop(top, cls, pname)?;
         if before > locals && Rc::strong_count(h) == locals {
             self.dtor_check = true;
-            let cname =
-                String::from_utf8_lossy(crate::errors::c_name(self.class(cls).name.as_bytes()))
-                    .into_owned();
+            let cname = String::from_utf8_lossy(self.class(cls).name.as_bytes()).into_owned();
             return Err(Thrown::error(
                 "Error",
                 format!(
@@ -1555,6 +1573,27 @@ impl Vm {
         }
     }
 
+    /// The value `r` that `getter` (`__get`) returned for a property,
+    /// checked against the type of the unset slot it stands for, if any.
+    fn check_magic_get(
+        &mut self,
+        cls: ClassId,
+        getter: &classes::ResolvedMethod,
+        slot: Option<&PhpStr>,
+        r: Value,
+    ) -> Result<Value, Thrown> {
+        let typed = |k: &&PhpStr| {
+            let pe = self.class(cls).props.get(*k);
+            pe.is_some_and(|pe| pe.ty.is_some())
+        };
+        match slot.filter(typed) {
+            Some(k) if !getter.proto.is_internal() => {
+                self.verify_magic_get(cls, k, r, getter.proto.strict_types)
+            }
+            _ => Ok(r),
+        }
+    }
+
     /// zend_verify_prop_assignable_by_ref_ex in the MAGIC_GET context: what
     /// `__get` returned for the unset typed slot `key`, coerced to its type.
     fn verify_magic_get(
@@ -1704,7 +1743,8 @@ impl Vm {
     }
 
     /// The readonly slot `key` of `obj` may be modified once more: `obj`
-    /// is a fresh clone whose `__clone` is running (IS_PROP_REINITABLE).
+    /// is a fresh clone whose `__clone` is running, or unserialize() runs
+    /// its `__unserialize` (IS_PROP_REINITABLE).
     fn reinitable(&self, obj: &ObjectHandle, key: &PhpStr) -> bool {
         if self.readonly_reinit.is_empty() {
             return false;
@@ -1714,7 +1754,8 @@ impl Vm {
             return false;
         };
         let alive = self.stack.get(*depth).is_some_and(|f| {
-            f.proto.name.as_bytes().eq_ignore_ascii_case(b"__clone")
+            let name = f.proto.name.as_bytes();
+            (name.eq_ignore_ascii_case(b"__clone") || name.eq_ignore_ascii_case(b"__unserialize"))
                 && f.proto.this_cv.is_some_and(|cv| {
                     matches!(f.regs.get(cv as usize), Some(Value::Object(o)) if Rc::ptr_eq(o, obj))
                 })
@@ -1740,8 +1781,8 @@ impl Vm {
         self.readonly_reinit.retain(|_, (d, _)| *d < depth);
     }
 
-    /// Open the `__clone` window of the clone `obj`, whose `__clone` frame
-    /// is about to be pushed at stack index `depth`: each initialized
+    /// Open the `__clone` window of the clone `obj` (or the `__unserialize`
+    /// one of an object unserialize() makes), whose `__clone` frame is about to be pushed at stack index `depth`: each initialized
     /// readonly property may be modified once.
     pub(crate) fn open_reinit(&mut self, obj: &ObjectHandle, depth: usize) {
         let b = obj.borrow();

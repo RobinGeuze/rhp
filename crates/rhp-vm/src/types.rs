@@ -333,7 +333,7 @@ impl Vm {
                         let null = if ty.nullable { " or null" } else { "" };
                         let e = Thrown::type_error(format!(
                             "{}(): Argument #{}{label} must be a valid callback{null}, {}",
-                            self.func_c_name(proto, ctx),
+                            self.func_display_name(proto, ctx),
                             i + 1,
                             String::from_utf8_lossy(&why)
                         ));
@@ -383,7 +383,7 @@ impl Vm {
             "TypeError",
             format!(
                 "{}(): Argument #{}{label} must be of type {}, {} given{}",
-                self.func_c_name(proto, ctx),
+                self.func_display_name(proto, ctx),
                 i + 1,
                 self.type_string_resolved(ty, ctx, frame.called_class),
                 rhp_builtins::zval_value_name(self, &deref(cur)),
@@ -509,7 +509,7 @@ impl Vm {
                 Ok(())
             }
             Err(()) => {
-                let fname = self.func_c_name(&proto, ctx);
+                let fname = self.func_display_name(&proto, ctx);
                 let pname = String::from_utf8_lossy(proto.names[p.name as usize].as_bytes());
                 let site = if from_user && !self.is_internal_frame(top - 1) {
                     format!(
@@ -552,7 +552,7 @@ impl Vm {
         let ctx = self.stack[top].defining_class;
         let msg = if ty.kinds.contains(&K::Never) {
             // zend_verify_never_error.
-            let fname = self.func_c_name(proto, ctx);
+            let fname = self.func_display_name(proto, ctx);
             let what = if ctx.is_some() { "method" } else { "function" };
             format!("{fname}(): never-returning {what} must not implicitly return")
         } else {
@@ -799,8 +799,11 @@ impl Vm {
         called: Option<ClassId>,
     ) -> String {
         use rhp_bytecode::TypeKind as K;
-        let cname =
-            |c: ClassId| String::from_utf8_lossy(self.class(c).name.as_bytes()).into_owned();
+        // resolve_class_name cuts an anonymous class's name at the NUL.
+        let cname = |c: ClassId| {
+            let name = crate::errors::c_name(self.class(c).name.as_bytes());
+            String::from_utf8_lossy(name).into_owned()
+        };
         let has = |k: &K| ty.kinds.contains(k);
         if has(&K::Mixed) {
             return "mixed".into();
@@ -823,7 +826,7 @@ impl Vm {
         interleave_groups(&mut parts, dnf_group_strings(ty), &ty.group_pos);
         if has(&K::StaticType) {
             let name = match (scope, called) {
-                (Some(_), Some(c)) => cname(c),
+                (Some(_), Some(c)) => self.class_name_lossy(c),
                 _ => "static".into(),
             };
             parts.push(name);

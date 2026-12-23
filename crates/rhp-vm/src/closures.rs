@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use rhp_bytecode::{FunctionProto, Instr};
 use rhp_values::ops::{copy_elem, deref};
-use rhp_values::{ClosureData, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
+use rhp_values::{ClassId, ClosureData, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
 
 use crate::Vm;
 
@@ -89,7 +89,160 @@ fn dup_cell(c: &rhp_values::PhpRef) -> Value {
     }
 }
 
+/// Closure objects php makes once: they live until the request ends
+/// (EG(lambda_cache), EG(callable_convert_cache)).
+#[derive(Default)]
+pub(crate) struct ClosureCache {
+    /// ZEND_DECLARE_LAMBDA_FUNCTION's cache slots.
+    lambdas: rustc_hash::FxHashMap<LambdaKey, LambdaSlot>,
+    /// By closure proto: the scope its first Closure object was made in,
+    /// which its shared run-time cache is for (the outer None: no Closure
+    /// yet).
+    scopes: Vec<Option<Option<ClassId>>>,
+    /// By lowercase name: the Closure of a function called by name.
+    functions: rustc_hash::FxHashMap<Vec<u8>, Rc<ClosureData>>,
+}
+
+/// Which run-time cache a slot is in: php has one per function, one per
+/// copy of a trait's method, and one of its own for a Closure object
+/// rebound to another scope.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct LambdaKey {
+    /// The closure proto declared there (one instruction makes it).
+    fnidx: u32,
+    /// The declaring function: a trait method and its aliases share the
+    /// closure proto, not the cache.
+    func: *const FunctionProto,
+    /// The declaring function's scope.
+    scope: Option<ClassId>,
+    /// The address of the declaring Closure object, when it has a run-time
+    /// cache of its own; else 0.
+    owner: usize,
+}
+
+struct LambdaSlot {
+    /// The closure and the called scope it is bound to: another called
+    /// scope gets a new Closure each time (GH-23911). None: not cached.
+    closure: Option<(Option<ClassId>, Rc<ClosureData>)>,
+    /// Keeps the address in [`LambdaKey::owner`] from being used again.
+    _owner: Option<std::rc::Weak<ClosureData>>,
+}
+
+/// What [`Vm::lambda_cached`] found.
+pub(crate) enum LambdaCache {
+    Hit(Rc<ClosureData>),
+    /// Make it, then [`Vm::lambda_fill`].
+    Fill(LambdaKey),
+    Off,
+}
+
 impl Vm {
+    /// ZEND_DECLARE_LAMBDA_FUNCTION's cache lookup for the static closure
+    /// `fnidx`, which captures nothing, declared by the running instruction
+    /// of frame `top`.
+    pub(crate) fn lambda_cached(&mut self, top: usize, fnidx: u32) -> LambdaCache {
+        let f = &self.stack[top];
+        let (scope, called) = (f.defining_class, f.called_class);
+        let owner = f.closure.as_ref();
+        let owner = owner.filter(|cd| cd.statics.own_cache.get()).cloned();
+        let key = LambdaKey {
+            fnidx,
+            func: Rc::as_ptr(&f.proto),
+            scope,
+            owner: owner.as_ref().map_or(0, |cd| Rc::as_ptr(cd) as usize),
+        };
+        if let Some(slot) = self.closure_cache.lambdas.get(&key) {
+            return match &slot.closure {
+                Some((c, cd)) if *c == called => LambdaCache::Hit(cd.clone()),
+                _ => LambdaCache::Off,
+            };
+        }
+        if self.lambda_cacheable(top, fnidx) {
+            return LambdaCache::Fill(key);
+        }
+        let slot = LambdaSlot {
+            closure: None,
+            _owner: owner.as_ref().map(Rc::downgrade),
+        };
+        self.closure_cache.lambdas.insert(key, slot);
+        LambdaCache::Off
+    }
+
+    /// Whether a Closure of proto `fnidx` declared in `scope` gets a
+    /// run-time cache of its own (zend_create_closure_ex): the first one
+    /// decides which scope the shared cache is for.
+    pub(crate) fn closure_own_cache(&mut self, fnidx: u32, scope: Option<ClassId>) -> bool {
+        let scopes = &mut self.closure_cache.scopes;
+        let at = fnidx as usize;
+        if scopes.len() <= at {
+            scopes.resize(self.closures.len().max(at + 1), None);
+        }
+        *scopes[at].get_or_insert(scope) != scope
+    }
+
+    /// Whether the compiler gives the declaration a cache slot
+    /// (zend_compile_func_decl_ex): not in a file's own code, not in a
+    /// constant expression, and not for a closure with static variables.
+    fn lambda_cacheable(&self, top: usize, fnidx: u32) -> bool {
+        use rhp_bytecode::ProtoFlags;
+        let f = &self.stack[top];
+        let flags = ProtoFlags::INTERNAL.union(ProtoFlags::CONST_EXPR);
+        if f.global_scope || f.include.is_some() || f.proto.flags.intersects(flags) {
+            return false;
+        }
+        // A parameter's default value is a constant expression.
+        let pc = f.pc - 1;
+        let in_default = f.proto.code[..pc]
+            .iter()
+            .any(|i| matches!(i, Instr::JmpIfArg { target, .. } if *target as usize > pc));
+        !in_default && declared_statics(&self.closures[fnidx as usize].proto).is_empty()
+    }
+
+    /// Keep the closure made for [`LambdaCache::Fill`].
+    pub(crate) fn lambda_fill(&mut self, key: LambdaKey, cd: &Rc<ClosureData>) {
+        let owner = match &self.stack[self.stack.len() - 1].closure {
+            Some(o) if key.owner != 0 => Some(Rc::downgrade(o)),
+            _ => None,
+        };
+        let slot = LambdaSlot {
+            closure: Some((cd.bound_static, cd.clone())),
+            _owner: owner,
+        };
+        self.closure_cache.lambdas.insert(key, slot);
+    }
+
+    /// Whether the `MakeFcc` that runs in frame `top` names its function in
+    /// the source (ZEND_INIT_FCALL and its by-name forms, not a dynamic
+    /// call): the compiler loads such a name right before it.
+    pub(crate) fn fcc_by_name(&self, top: usize, callee: rhp_bytecode::Reg) -> bool {
+        let f = &self.stack[top];
+        f.pc.checked_sub(2).is_some_and(
+            |at| matches!(f.proto.code[at], Instr::LoadConst { dst, .. } if dst == callee),
+        )
+    }
+
+    /// The one Closure of function `name` (ZEND_CALLABLE_CONVERT's cache).
+    pub(crate) fn fcc_shared(&mut self, name: PhpStr) -> Rc<ClosureData> {
+        let n = name.as_bytes();
+        let key = n.strip_prefix(b"\\").unwrap_or(n).to_ascii_lowercase();
+        let make = || {
+            Rc::new(ClosureData {
+                fnidx: u32::MAX,
+                captures: Vec::new(),
+                bound_this: None,
+                bound_class: None,
+                bound_static: None,
+                wrapped: Some(Box::new(Value::Str(name))),
+                id: rhp_values::alloc_object_id(),
+                statics: Default::default(),
+                weakly_referenced: Default::default(),
+                gc_buffered: Default::default(),
+            })
+        };
+        let cache = &mut self.closure_cache.functions;
+        cache.entry(key).or_insert_with(make).clone()
+    }
+
     /// zend_closure_get_debug_info: what `var_dump`/`print_r` show for a
     /// Closure.
     pub(crate) fn closure_debug_info(&self, cd: &ClosureData) -> PhpArray {
@@ -525,8 +678,11 @@ impl Vm {
         let (id, statics) = match mode {
             BindMode::Bind => (rhp_values::alloc_object_id(), cd.statics_copy()),
             // php's fake closure shares the static variables and has no handle.
-            BindMode::Call => (0, std::cell::RefCell::new(cd.statics.borrow().clone())),
+            BindMode::Call => (0, cd.statics.share()),
         };
+        if scope_cls != cd.bound_class {
+            statics.own_cache.set(true);
+        }
         // A nested arrow function's `$this` is captured: it follows the
         // new binding (gone when unbound).
         let mut captures: Vec<Value> = cd.captures.iter().map(Value::copy_slot).collect();

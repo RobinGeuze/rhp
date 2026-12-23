@@ -421,7 +421,9 @@ impl Vm {
     /// A builtin called from frame `i` is still running (so a frame above `i`
     /// was invoked by it, i.e. from `[internal function]`).
     pub(crate) fn native_active_from(&self, i: usize) -> bool {
-        self.native_calls.iter().any(|n| n.caller == i)
+        self.native_calls
+            .iter()
+            .any(|n| n.caller == i && n.hook.is_none())
     }
 
     /// Frame `i` runs a constant-expression thunk (a class constant,
@@ -494,17 +496,6 @@ impl Vm {
             ),
             None => f.into_owned(),
         }
-    }
-
-    /// php's get_function_or_method_name printed with `%s`: the joined
-    /// `Class::fn` cut at a NUL, so an anonymous class's method shows as
-    /// just `class@anonymous`.
-    pub(crate) fn func_c_name(&self, proto: &FunctionProto, scope: Option<ClassId>) -> String {
-        let mut s = self.func_display_name(proto, scope);
-        if let Some(i) = s.find('\0') {
-            s.truncate(i);
-        }
-        s
     }
 
     /// The trace `args` of frame `i`: the passed arguments' current values.
@@ -656,9 +647,13 @@ impl Vm {
                         e.insert(k(b"file"), file_of(i));
                         e.insert(k(b"line"), Value::Int(self.current_line(i) as i64));
                     }
-                    e.insert(k(b"function"), Value::str(n.name));
+                    let name = match &n.hook {
+                        Some(hook) => Value::Str(hook.clone()),
+                        None => Value::str(n.name),
+                    };
+                    e.insert(k(b"function"), name);
                     if let Some((class, this)) = &n.method_of {
-                        e.insert(k(b"class"), Value::str(*class));
+                        e.insert(k(b"class"), Value::str(class.as_bytes()));
                         if provide_object {
                             e.insert(k(b"object"), this.clone());
                         }
@@ -897,12 +892,13 @@ impl Vm {
         let Ok(cls) = self.resolve_class_by_name(class.as_bytes()) else {
             return thrown;
         };
-        let message = self.cut_anon_names(message.as_bytes());
         let obj = self.new_object(cls);
         {
             let mut b = obj.borrow_mut();
-            b.props_mut()
-                .insert(rhp_values::PhpStr::from("message"), Value::str(message));
+            b.props_mut().insert(
+                rhp_values::PhpStr::from("message"),
+                Value::str(message.as_bytes()),
+            );
             if let Some((file, line)) = at {
                 b.props_mut()
                     .insert(rhp_values::PhpStr::from("file"), Value::str(file));
@@ -911,44 +907,6 @@ impl Vm {
             }
         }
         Thrown::Object(obj)
-    }
-
-    /// An engine message with each anonymous class name cut at its NUL, as
-    /// php's `%s` prints `ZSTR_VAL(ce->name)`.
-    pub(crate) fn cut_anon_names(&self, msg: &[u8]) -> Vec<u8> {
-        const MARK: &[u8] = b"@anonymous\0";
-        if !msg.windows(MARK.len()).any(|w| w == MARK) {
-            return msg.to_vec();
-        }
-        // The `\0file:line$n` tails of the anonymous classes declared so far.
-        let tails: Vec<&[u8]> = self
-            .classes
-            .iter()
-            .filter_map(|c| {
-                let n = c.name.as_bytes();
-                let at = n.windows(MARK.len()).position(|w| w == MARK)?;
-                Some(&n[at + MARK.len() - 1..])
-            })
-            .collect();
-        let mut out = Vec::with_capacity(msg.len());
-        let mut i = 0;
-        while i < msg.len() {
-            if msg[i..].starts_with(MARK) {
-                out.extend_from_slice(&MARK[..MARK.len() - 1]);
-                i += MARK.len() - 1;
-                if let Some(t) = tails
-                    .iter()
-                    .filter(|t| msg[i..].starts_with(t))
-                    .max_by_key(|t| t.len())
-                {
-                    i += t.len();
-                }
-                continue;
-            }
-            out.push(msg[i]);
-            i += 1;
-        }
-        out
     }
 
     /// Give an uncaught throwable to the user exception handler, if one is set
@@ -1092,7 +1050,13 @@ impl Vm {
         }
         if log {
             let mut m = format!("PHP {label}:  ").into_bytes();
-            m.extend_from_slice(message);
+            // php_escape_nul_for_log
+            for &b in message {
+                match b {
+                    0 => m.extend_from_slice(b"\\0"),
+                    b => m.push(b),
+                }
+            }
             m.extend_from_slice(&tail);
             self.log_error(ty, &m);
         }
@@ -1211,7 +1175,7 @@ impl Vm {
             }
             Ok(_) => {
                 let name = self.class(cls).name.clone();
-                let mut m = String::from_utf8_lossy(c_name(name.as_bytes())).into_owned();
+                let mut m = String::from_utf8_lossy(name.as_bytes()).into_owned();
                 m.push_str("::__toString() must return a string");
                 self.raise_error(builtins::E_WARNING, &m);
             }
@@ -1713,6 +1677,15 @@ impl Vm {
 
     /// Raise a diagnostic from inside an instruction; an exception thrown by
     /// the user error handler is returned to be thrown at this point.
+    /// zend_register_constant's deprecated names; the constant is declared
+    /// all the same (an error handler's exception waits in
+    /// `pending_throw`).
+    pub(crate) fn const_name_deprecation(&mut self, key: &[u8]) {
+        if let Some(msg) = builtins::zend::builtin_functions::const_name_deprecation(key) {
+            self.raise_error(builtins::E_DEPRECATED, &msg);
+        }
+    }
+
     pub(crate) fn diag(
         &mut self,
         level: i64,

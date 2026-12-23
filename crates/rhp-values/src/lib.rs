@@ -172,7 +172,7 @@ pub struct ClosureData {
     /// The closure's own static variables, by name, once its body bound
     /// them (php copies a closure's static variables into each Closure
     /// object). Unbound ones still have their declared initial value.
-    pub statics: RefCell<Vec<(PhpStr, PhpRef)>>,
+    pub statics: ClosureStatics,
     /// php's IS_OBJ_WEAKLY_REFERENCED: a WeakReference or WeakMap holds
     /// this closure, so freeing it notifies them ([`set_weak_notify_hook`]).
     pub weakly_referenced: std::cell::Cell<bool>,
@@ -182,14 +182,46 @@ pub struct ClosureData {
     pub gc_buffered: std::cell::Cell<bool>,
 }
 
+/// What the op_array copy in each php Closure object has of its own: its
+/// static variables, and possibly its run-time cache.
+#[derive(Default)]
+pub struct ClosureStatics {
+    vars: RefCell<Vec<(PhpStr, PhpRef)>>,
+    /// php's ZEND_ACC_HEAP_RT_CACHE: the Closure does not use the run-time
+    /// cache shared by the closures of its declaration, because its scope
+    /// is another one than the cache is for (or was, before a rebind).
+    pub own_cache: std::cell::Cell<bool>,
+}
+
+impl std::ops::Deref for ClosureStatics {
+    type Target = RefCell<Vec<(PhpStr, PhpRef)>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.vars
+    }
+}
+
+impl ClosureStatics {
+    fn with_vars(&self, vars: Vec<(PhpStr, PhpRef)>) -> Self {
+        ClosureStatics {
+            vars: RefCell::new(vars),
+            own_cache: self.own_cache.clone(),
+        }
+    }
+
+    /// The same static variables (php's fake closure).
+    pub fn share(&self) -> Self {
+        self.with_vars(self.vars.borrow().clone())
+    }
+}
+
 impl ClosureData {
     /// A copy of the static variables' current values, for a new Closure
     /// made from this one (`bind`, `clone`: zend_array_dup).
-    pub fn statics_copy(&self) -> RefCell<Vec<(PhpStr, PhpRef)>> {
-        RefCell::new(
-            self.statics
-                .borrow()
-                .iter()
+    pub fn statics_copy(&self) -> ClosureStatics {
+        let vars = self.statics.borrow();
+        self.statics.with_vars(
+            vars.iter()
                 .map(|(k, v)| (k.clone(), Rc::new(RefCell::new(v.borrow().clone()))))
                 .collect(),
         )
@@ -209,7 +241,7 @@ impl Drop for ClosureData {
         self.captures.clear();
         self.bound_this = None;
         self.wrapped = None;
-        self.statics.get_mut().clear();
+        self.statics.vars.get_mut().clear();
         gc::object_freed(self.id);
         release_object_id(self.id);
     }

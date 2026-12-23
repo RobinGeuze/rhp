@@ -2496,7 +2496,14 @@ impl Host for Vm {
     ) -> Result<Value, Thrown> {
         let cls = obj.borrow().class;
         match self.lookup_method(cls, name) {
-            Some(m) => self.call_sync(&m, Some(obj.clone()), cls, args),
+            Some(m) => {
+                // var_destroy: a readonly property with a default may be
+                // written once by `__unserialize()`.
+                if name == b"__unserialize" {
+                    self.open_reinit(obj, self.stack.len());
+                }
+                self.call_sync(&m, Some(obj.clone()), cls, args)
+            }
             None => Ok(Value::Null),
         }
     }
@@ -2602,11 +2609,10 @@ impl Host for Vm {
             );
             return Err(self.fatal_compile_error(msg.as_bytes()));
         }
-        if key == b"_" {
-            self.raise_error(
-                rhp_values::E_DEPRECATED,
-                "Using \"_\" as a class alias is deprecated since 8.4",
-            );
+        if let Some((name, since)) = builtins::zend::builtin_functions::deprecated_identifier(&key)
+        {
+            let msg = format!("Using \"{name}\" as a class alias is deprecated since {since}");
+            self.raise_error(rhp_values::E_DEPRECATED, &msg);
         }
         if self.class_ids.contains_key(&key) {
             // zend_class_redeclaration_error_ex(E_WARNING, alias, ce)
@@ -2843,6 +2849,16 @@ impl Host for Vm {
                 msg.extend_from_slice(self.classes[pe.declaring_class as usize].name.as_bytes());
                 msg.extend_from_slice(b"::$");
                 msg.extend_from_slice(key.split(|&b| b == 0).next().unwrap_or_default());
+                // object_properties_load (an internal class's __unserialize)
+                // throws.
+                let loading = self.stack.last().is_some_and(|f| {
+                    let name = f.proto.name.as_bytes();
+                    f.proto.is_internal() && matches!(name, b"__unserialize" | b"__loadMembers")
+                });
+                if loading {
+                    let msg = String::from_utf8_lossy(&msg["unserialize(): ".len()..]).into_owned();
+                    return Err(Thrown::error("Error", msg));
+                }
                 self.emit_diagnostic(builtins::E_WARNING, &msg)?;
                 return Ok(UnserProp::Fail);
             }

@@ -116,6 +116,8 @@ pub struct Vm {
     /// `ClosureData::fnidx`: a unit's `MakeClosure`/`DeclareFunc` operand
     /// plus its [`UnitBase::closures`].
     closures: Vec<UnitFn>,
+    /// The Closure objects shared between evaluations (`closures`).
+    closure_cache: closures::ClosureCache,
     /// Flat table of user class declarations (a unit's `DeclareClass`
     /// operand plus its [`UnitBase::classes`]): each file's top-level
     /// class-likes then its nested ones.

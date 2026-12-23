@@ -500,14 +500,10 @@ impl Vm {
             V::Protected => 1,
             V::Private => 2,
         };
-        let cname = String::from_utf8_lossy(proto.name.as_bytes());
-        let cname = cname.split('\0').next().unwrap_or_default().to_string();
+        let cname = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
         let shown = |vm: &Vm, c: Option<ClassId>| match c {
             None => cname.clone(),
-            Some(id) => {
-                let n = String::from_utf8_lossy(vm.classes[id as usize].name.as_bytes());
-                n.split('\0').next().unwrap_or_default().to_string()
-            }
+            Some(id) => vm.class_name_lossy(id),
         };
         let check = |vm: &Vm, k: &[u8], child: Entry, p: Entry| -> Option<String> {
             let kn = String::from_utf8_lossy(k);

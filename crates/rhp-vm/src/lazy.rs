@@ -309,21 +309,7 @@ impl Vm {
             Ok(_) => None,
         };
         if let Some(e) = err {
-            // zend_lazy_object_revert_init.
-            let old = h.borrow_mut().replace_props(snapshot);
-            match unset_snapshot {
-                Some(ks) => {
-                    self.unset_typed_props.insert(id, ks);
-                }
-                None => {
-                    self.unset_typed_props.remove(&id);
-                }
-            }
-            if let Some(l) = h.borrow_mut().lazy_mut() {
-                l.lazy_props = lazy;
-                l.obj_flags |= LazyInfo::UNINIT;
-            }
-            drop(old);
+            self.lazy_revert_init(h, snapshot, unset_snapshot, lazy);
             return Err(e);
         }
         drop(snapshot);
@@ -332,29 +318,60 @@ impl Vm {
         Ok(h.clone())
     }
 
+    /// zend_lazy_object_revert_init: a failed initializer's changes to the
+    /// object are undone.
+    fn lazy_revert_init(
+        &mut self,
+        h: &ObjectHandle,
+        props: rhp_values::PropTable,
+        unset: Option<Vec<PhpStr>>,
+        lazy: Vec<PhpStr>,
+    ) {
+        let id = h.borrow().id;
+        let old = h.borrow_mut().replace_props(props);
+        match unset {
+            Some(ks) => {
+                self.unset_typed_props.insert(id, ks);
+            }
+            None => {
+                self.unset_typed_props.remove(&id);
+            }
+        }
+        if let Some(l) = h.borrow_mut().lazy_mut() {
+            l.lazy_props = lazy;
+            l.obj_flags |= LazyInfo::UNINIT;
+        }
+        drop(old);
+    }
+
     /// zend_lazy_object_init_proxy.
     fn lazy_init_proxy(&mut self, h: &ObjectHandle) -> Result<ObjectHandle, Thrown> {
-        let factory = {
+        let id = h.borrow().id;
+        let (factory, lazy) = {
             let mut b = h.borrow_mut();
             let l = b.lazy_mut().expect("lazy");
             l.obj_flags = 0;
-            l.call.clone().unwrap_or_else(|| l.initializer.clone())
+            let factory = l.call.clone().unwrap_or_else(|| l.initializer.clone());
+            (factory, l.lazy_props.clone())
         };
-        let restore = |h: &ObjectHandle| {
+        let snapshot = h.borrow().props().clone();
+        let unset_snapshot = self.unset_typed_props.get(&id).cloned();
+        let restore = |vm: &mut Vm, h: &ObjectHandle| {
             if let Some(l) = h.borrow_mut().lazy_mut() {
-                l.obj_flags = LazyInfo::UNINIT | LazyInfo::PROXY;
+                l.obj_flags = LazyInfo::PROXY;
             }
+            vm.lazy_revert_init(h, snapshot, unset_snapshot, lazy);
         };
         let r = match self.call_callable_value(&factory, vec![Value::Object(h.clone())]) {
             Ok(v) => deref(&v),
             Err(e) => {
-                restore(h);
+                restore(self, h);
                 return Err(e);
             }
         };
         let cls = h.borrow().class;
         let Value::Object(inst) = r else {
-            restore(h);
+            restore(self, h);
             return Err(Thrown::type_error(format!(
                 "Lazy proxy factory must return an instance of a class compatible with {}, {} returned",
                 cname(self, cls),
@@ -363,7 +380,7 @@ impl Vm {
         };
         let icls = inst.borrow().class;
         if !self.lazy_compatible(icls, cls) {
-            restore(h);
+            restore(self, h);
             return Err(Thrown::type_error(format!(
                 "The real instance class {} is not compatible with the proxy class {}. The proxy must be a instance of the same class as the real instance, or a sub-class with no additional properties, and no overrides of the __destructor or __clone methods.",
                 cname(self, icls),
@@ -371,7 +388,7 @@ impl Vm {
             )));
         }
         if Rc::ptr_eq(&inst, h) || inst.borrow().is_lazy() {
-            restore(h);
+            restore(self, h);
             return Err(Thrown::error(
                 "Error",
                 "Lazy proxy factory must return a non-lazy object",
@@ -389,7 +406,6 @@ impl Vm {
             let blank = self.blank_props(b.class);
             (old, b.replace_props(blank))
         };
-        let id = h.borrow().id;
         self.unset_typed_props.remove(&id);
         drop(old_props);
         rhp_values::LazyInfo::release_initializer(&old_init);
@@ -624,7 +640,7 @@ impl Vm {
             return Err(Thrown::error(
                 "ReflectionException",
                 format!(
-                    "Can not use {what} on static property {}::${n}",
+                    "Cannot use {what}() on static property {}::${n}",
                     cname(self, decl)
                 ),
             ));
@@ -633,7 +649,7 @@ impl Vm {
             return Err(Thrown::error(
                 "ReflectionException",
                 format!(
-                    "Can not use {what} on dynamic property {}::${n}",
+                    "Cannot use {what}() on dynamic property {}::${n}",
                     cname(self, rcls)
                 ),
             ));
@@ -642,7 +658,7 @@ impl Vm {
             return Err(Thrown::error(
                 "ReflectionException",
                 format!(
-                    "Can not use {what} on virtual property {}::${n}",
+                    "Cannot use {what}() on virtual property {}::${n}",
                     cname(self, pe.declaring_class)
                 ),
             ));

@@ -168,6 +168,9 @@ pub struct PropEntry {
     pub virt: bool,
     pub is_final: bool,
     pub is_abstract: bool,
+    /// Objects start with the slot as after an `unset()` (undefined, without
+    /// php's IS_PROP_UNINIT): reading it calls `__get()`.
+    pub unset_slot: bool,
 }
 
 /// A property's hooks, indexed by [`rhp_bytecode::HookKind`].
@@ -309,6 +312,15 @@ pub(crate) enum PropRes {
     Dynamic,
     /// Declared but inaccessible from the scope (or a name starting with NUL).
     Denied(Deny),
+}
+
+impl PropRes {
+    pub(crate) fn slot(&self) -> Option<&PhpStr> {
+        match self {
+            PropRes::Slot(k) => Some(k),
+            _ => None,
+        }
+    }
 }
 
 /// Why a property access was refused.
@@ -471,11 +483,9 @@ fn dynamic_or_bad(name: &PhpStr) -> PropRes {
     }
 }
 
-/// A class name as php's `%s` prints it (an anonymous one stops at NUL).
+/// A class name for a message (`%pS`: an anonymous one is printed whole).
 fn cname(classes: &[ClassEntry], id: ClassId) -> String {
-    let b = classes[id as usize].name.as_bytes();
-    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).into_owned()
+    String::from_utf8_lossy(classes[id as usize].name.as_bytes()).into_owned()
 }
 
 /// php's do_inherit_property for a property the class redeclares: the
@@ -510,7 +520,7 @@ fn inherit_prop(
     }
     let pname = String::from_utf8_lossy(pe.name.as_bytes());
     let cn = String::from_utf8_lossy(class_name.as_bytes());
-    let cn = cn.split('\0').next().unwrap_or_default();
+    let cn = &*cn;
     if pe.readonly != inh.readonly && !inh.is_abstract {
         let word = |r: bool| if r { "readonly" } else { "non-readonly" };
         return Err(format!(
@@ -564,6 +574,11 @@ fn inherit_prop(
     }
     if !inh.virt {
         // A backed parent keeps the child backed (its slot holds the value).
+        // The default is removed from a hooked parent's slot, which leaves
+        // it undefined but not "uninitialized" (do_inherit_property).
+        if pe.virt && inh.hooks.is_some() {
+            pe.unset_slot = inh.unset_slot || !inh.starts_uninit();
+        }
         pe.virt = false;
     }
     if inh.hooks.is_none() && pe.hooks.is_none() {
@@ -616,8 +631,7 @@ fn static_prop_errors(
     proto: &ClassProto,
     parent: &ClassEntry,
 ) -> Option<String> {
-    let cn = String::from_utf8_lossy(proto.name.as_bytes());
-    let cn = cn.split('\0').next().unwrap_or_default().to_string();
+    let cn = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
     let rank = |v: Visibility| match v {
         Visibility::Public => 0,
         Visibility::Protected => 1,
@@ -715,9 +729,9 @@ fn verify_hooked_props(
         }
         if pe.virt && pe.set_visibility.is_some() && (hooks[0].is_none() || hooks[1].is_none()) {
             let prefix = if hooks[0].is_none() {
-                "Write-only"
+                "set-only"
             } else {
-                "Read-only"
+                "get-only"
             };
             return Err(format!(
                 "{prefix} virtual property {cn}::${pn} must not specify asymmetric visibility"
@@ -1686,6 +1700,7 @@ impl Vm {
                         virt: false,
                         is_final: false,
                         is_abstract: false,
+                        unset_slot: false,
                     },
                 );
                 if let Err(e) = r {
@@ -1756,6 +1771,7 @@ impl Vm {
                     // private(set) properties are implicitly final.
                     is_final: pp.is_final || pp.set_visibility == Some(Visibility::Private),
                     is_abstract: pp.is_abstract,
+                    unset_slot: false,
                 },
             );
             if let Err(e) = r {
@@ -2176,6 +2192,10 @@ impl Vm {
         }
         if self.internal_classes > 0 {
             self.check_override(id)?;
+            // An error handler threw on an interface handler's warning.
+            if let Some(t) = self.pending_throw.take() {
+                return Err(t);
+            }
         }
         Ok(true)
     }

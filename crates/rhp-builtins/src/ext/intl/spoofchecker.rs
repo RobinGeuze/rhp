@@ -306,6 +306,6 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             }
             Ok(Value::Null)
         }
-        other => return Err(super::common::not_implemented("Spoofchecker", other)),
+        other => Err(super::common::not_implemented("Spoofchecker", other)),
     }
 }

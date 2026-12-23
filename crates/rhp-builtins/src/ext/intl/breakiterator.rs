@@ -585,12 +585,10 @@ pub(super) fn fn_cpbi_helper(_host: &mut dyn Host, args: &[Value]) -> Result<Val
         "getLastCodePoint" => Ok(Value::Int(
             unsafe { rhp_cpbi_last_code_point(bio.ptr()) } as i64
         )),
-        other => {
-            return Err(super::common::not_implemented(
-                "IntlCodePointBreakIterator",
-                other,
-            ))
-        }
+        other => Err(super::common::not_implemented(
+            "IntlCodePointBreakIterator",
+            other,
+        )),
     }
 }
 

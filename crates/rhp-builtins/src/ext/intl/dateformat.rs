@@ -610,7 +610,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             retval_utf8(host, &u)
         }
         "parse" | "parseToCalendar" | "localtime" => parse(host, &call, &dfo),
-        other => return Err(super::common::not_implemented("IntlDateFormatter", other)),
+        other => Err(super::common::not_implemented("IntlDateFormatter", other)),
     }
 }
 
@@ -1203,11 +1203,9 @@ pub(super) fn fn_dtpg_helper(host: &mut dyn Host, args: &[Value]) -> Result<Valu
                 }
             }
         }
-        other => {
-            return Err(super::common::not_implemented(
-                "IntlDatePatternGenerator",
-                other,
-            ))
-        }
+        other => Err(super::common::not_implemented(
+            "IntlDatePatternGenerator",
+            other,
+        )),
     }
 }

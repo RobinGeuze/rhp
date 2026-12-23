@@ -128,15 +128,15 @@ Cannot convert to resource type
 bool(true)
 bool(false)
 int(4)
-string(12) "Syntax error"
+string(30) "Syntax error near location 1:2"
 bool(false)
-string(28) "Maximum stack depth exceeded"
+string(46) "Maximum stack depth exceeded near location 1:1"
 bool(false)
 int(4)
 bool(true)
 int(0)
 bool(false)
-string(56) "Malformed UTF-8 characters, possibly incorrectly encoded"
+string(74) "Malformed UTF-8 characters, possibly incorrectly encoded near location 1:1"
 bool(true)
 json_validate(): Argument #2 ($depth) must be greater than 0
 json_validate(): Argument #3 ($flags) must be a valid flag (allowed flags: JSON_INVALID_UTF8_IGNORE)

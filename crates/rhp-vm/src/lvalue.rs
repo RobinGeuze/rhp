@@ -2003,6 +2003,64 @@ impl Vm {
             || self.class_implements(h.borrow().class, b"ArrayAccess")
     }
 
+    /// [`Instr::DimFetchW`] of a container that is no ArrayAccess object
+    /// (zend_fetch_dimension_address(BP_VAR_W)): a missing element is made,
+    /// null, without a word. As in [`Vm::dim_append_w`], only a variable
+    /// keeps it.
+    pub(crate) fn dim_fetch_w(
+        &mut self,
+        top: usize,
+        arr: Reg,
+        a: &Value,
+        key: &Value,
+    ) -> Result<Value, Thrown> {
+        match a {
+            Value::Array(arr) => {
+                if let Value::Int(_) | Value::Str(_) = key {
+                    let k = self.dim_key(key, false)?;
+                    if let Some(v) = k.and_then(|k| arr.get(&k)) {
+                        return Ok(deref(v));
+                    }
+                }
+            }
+            Value::Null | Value::Undef => {}
+            Value::Bool(false) => self.diag(builtins::E_DEPRECATED, FALSE_TO_ARRAY)?,
+            Value::Object(_) | Value::Closure(_) => return self.dim_read(a, key, DimMode::Read),
+            _ => {
+                return Err(Thrown::error(
+                    "Error",
+                    "Cannot use a scalar value as an array",
+                ))
+            }
+        }
+        let Some(k) = self.dim_key(key, false)? else {
+            return Err(Thrown::type_error(format!(
+                "Cannot access offset of type {} on array",
+                rhp_builtins::zval_type_name(self, key)
+            )));
+        };
+        if let Value::Array(arr) = a {
+            if let Some(v) = arr.get(&k) {
+                return Ok(deref(v));
+            }
+        }
+        if arr < self.stack[top].proto.num_cvs {
+            let make = |slot: &mut Value| {
+                if !matches!(slot, Value::Array(_)) {
+                    *slot = Value::Array(PhpArray::new());
+                }
+                if let Value::Array(a) = slot {
+                    a.insert(k, Value::Null);
+                }
+            };
+            match &mut self.stack[top].regs[arr as usize] {
+                Value::Ref(rc) => make(&mut rc.borrow_mut()),
+                slot => make(slot),
+            }
+        }
+        Ok(Value::Null)
+    }
+
     /// [`Instr::DimAppendW`]: FETCH_DIM_W with no dimension, as the object
     /// of a property write. Only a variable (a CV) keeps the element an
     /// array or null gets; a fetched container is read.
@@ -2368,6 +2426,7 @@ impl Vm {
         base: ClassId,
         k: &Value,
     ) -> Result<(), Thrown> {
+        self.spl_array_check_sorting(h, base)?;
         let akey = self.spl_array_key_in(h, k, SplKeyUse::Unset)?;
         let storage = self.spl_array_storage(h, base)?;
         if let Value::Array(a) = &mut *storage.borrow_mut() {
@@ -2478,6 +2537,25 @@ impl Vm {
         make_ref_path(&mut obj, &[CursorStep::Prop(PhpStr::from("__s"))], &cx)
     }
 
+    /// spl_array_object's nApplyCount (the prelude's `__n`): no write while
+    /// the array is being sorted.
+    fn spl_array_check_sorting(&mut self, h: &ObjectHandle, owner: ClassId) -> Result<(), Thrown> {
+        let k = classes::resolve_prop(
+            &self.classes,
+            h.borrow().class,
+            Some(owner),
+            &PhpStr::from("__n"),
+        );
+        let PropRes::Slot(k) = k else { return Ok(()) };
+        if matches!(h.borrow().props().get(&k).map(deref), Some(Value::Int(n)) if n > 0) {
+            return Err(Thrown::error(
+                "Error",
+                "Modification of ArrayObject during sorting is prohibited",
+            ));
+        }
+        Ok(())
+    }
+
     /// The object a built-in ArrayIterator is backed by (its `__o`).
     pub(crate) fn spl_array_backing(
         &mut self,
@@ -2551,6 +2629,9 @@ impl Vm {
         if matches!(step, CursorStep::Append) {
             self.indirect_overloaded_notice(h)?;
             return Ok(Some(Rc::new(RefCell::new(Value::Null))));
+        }
+        if !matches!(mode, DimFetch::Unset) {
+            self.spl_array_check_sorting(h, owner)?;
         }
         let storage = self.spl_array_storage(h, owner)?;
         let akey = match mode {

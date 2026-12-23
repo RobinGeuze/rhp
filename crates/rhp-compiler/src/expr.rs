@@ -495,6 +495,35 @@ impl ProtoBuilder<'_> {
         r
     }
 
+    /// Emit the instruction that takes `e`, compiled last: php's opline has
+    /// the line CG(zend_lineno) was left at, that of the last node compiled.
+    pub(crate) fn emit_after(&mut self, e: &Expression, instr: Instr) {
+        use mago_span::HasSpan;
+        let mut last = e;
+        loop {
+            last = match last {
+                Expression::Parenthesized(p) => p.expression,
+                Expression::Binary(b) => b.rhs,
+                Expression::UnaryPrefix(u) => u.operand,
+                Expression::CompositeString(cs) => match cs.parts().last() {
+                    Some(StringPart::Expression(e)) => e,
+                    Some(StringPart::BracedExpression(b)) => b.expression,
+                    _ => break,
+                },
+                _ => break,
+            };
+        }
+        let line = self.cx.line_of(last.span().start.offset);
+        // (A constant expression reports at the node's own line.)
+        let line = match self.scope_kind {
+            ScopeKind::Init => self.cur_line,
+            _ => line.max(self.cur_line),
+        };
+        let saved = std::mem::replace(&mut self.cur_line, line);
+        self.emit(instr);
+        self.cur_line = saved;
+    }
+
     fn compile_binary(&mut self, b: &crate::parse::cst::Binary) -> Result<Reg, Thrown> {
         use BinaryOperator as Op;
         // Short-circuit operators lower to branches.
@@ -587,7 +616,7 @@ impl ProtoBuilder<'_> {
                 unreachable!("handled above")
             }
         };
-        self.emit(instr);
+        self.emit_after(b.rhs, instr);
         Ok(dst)
     }
 
@@ -1054,7 +1083,12 @@ impl ProtoBuilder<'_> {
                 StringPart::Expression(e) => self.compile_expr(e)?,
                 StringPart::BracedExpression(b) => self.compile_expr(b.expression)?,
             };
-            self.emit(Instr::Concat { dst, a: dst, b: pr });
+            let instr = Instr::Concat { dst, a: dst, b: pr };
+            match part {
+                StringPart::Expression(e) => self.emit_after(e, instr),
+                StringPart::BracedExpression(b) => self.emit_after(b.expression, instr),
+                StringPart::Literal(_) => self.emit(instr),
+            }
         }
         Ok(dst)
     }

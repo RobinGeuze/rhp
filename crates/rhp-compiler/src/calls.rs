@@ -1211,12 +1211,20 @@ impl ProtoBuilder<'_> {
         let ns_name = self.intern_fallback(&ns_name);
         let dst = self.alloc_temp();
         let const_expr = self.in_const_expr();
+        // zend_compile_dynamic_call: a constant string is a name too; a
+        // parenthesized `(Q)` is a constant's value, not a function name.
+        let by_name = !const_expr
+            && matches!(pa, Pa::Function(f) if match f.function {
+                Expression::Identifier(_) | Expression::ConstantAccess(_) => true,
+                e => crate::fold::is_ct_const(self.cx, e),
+            });
         self.emit(Instr::MakeFcc {
             dst,
             callee,
             ns_name,
             const_expr,
             static_call,
+            by_name,
         });
         Ok(dst)
     }
@@ -1371,13 +1379,23 @@ impl ProtoBuilder<'_> {
                     Argument::Positional(p)
                         if p.ellipsis.is_some()
                             && known.is_none()
-                            && matches!(unparen(p.value), Expression::Variable(Variable::Direct(d))
-                                if !matches!(strip_dollar(d.name), b"GLOBALS" | b"this"))
+                            && !matches!(
+                                unparen(p.value),
+                                Expression::Array(_) | Expression::LegacyArray(_)
+                            )
                             && target.is_some_and(|t| !matches!(t, ArgRefTarget::Func(_))) =>
                     {
                         unpacked = true;
+                        // As above, only a plain variable is changed in place.
+                        let v = unparen(p.value);
+                        let src = if matches!(v, Expression::Variable(Variable::Direct(d))
+                            if !matches!(strip_dollar(d.name), b"GLOBALS" | b"this"))
+                        {
+                            self.compile_ref_source(v)?
+                        } else {
+                            self.compile_expr(p.value)?
+                        };
                         let callee = self.emit_callee_value(target.expect("checked"));
-                        let src = self.compile_ref_source(unparen(p.value))?;
                         self.emit(Instr::ArgSpreadRefDyn {
                             arr: dst,
                             src,
@@ -1541,7 +1559,7 @@ impl ProtoBuilder<'_> {
 
     /// How zend_compile_args sends argument `e` to a callee it does not
     /// know: `None` for a variable (by reference if the parameter is),
-    /// else SEND_VAR (a call result, `new`, a reference assignment) or
+    /// else SEND_VAR (a call result, a reference assignment) or
     /// SEND_VAL (any other temporary).
     pub(crate) fn send_kind(&self, e: &Expression) -> Option<u8> {
         use crate::assign::{is_call, is_short_circuited, is_variable};
@@ -1549,15 +1567,6 @@ impl ProtoBuilder<'_> {
         let b = unparen(e);
         if crate::assign::is_globals_var(b) {
             return Some(SEND_VAL);
-        }
-        // `@expr` keeps a call's (VAR) result; a silenced variable is a value
-        if let Expression::UnaryPrefix(u) = b {
-            if matches!(
-                u.operator,
-                crate::parse::cst::UnaryPrefixOperator::ErrorControl(_)
-            ) {
-                return Some(self.send_kind(u.operand).unwrap_or(SEND_VAL));
-            }
         }
         if is_call(b) {
             return Some(if self.is_builtin_call(b) {
@@ -2355,21 +2364,10 @@ pub(crate) fn is_parent_hook_call(
 use crate::util::unparen;
 
 /// An expression php compiles to a VAR result that may be a reference:
-/// `new`, `$a =& $b`, a destructuring that binds references.
+/// `$a =& $b`, a destructuring that binds references.
 pub(crate) fn produces_var(e: &Expression) -> bool {
     use crate::parse::cst::AssignmentOperator;
-    use crate::parse::cst::{CompositeString, Construct};
     match unparen(e) {
-        Expression::Instantiation(_) => true,
-        // INCLUDE_OR_EVAL, and a backtick's shell_exec() call
-        Expression::Construct(
-            Construct::Eval(_)
-            | Construct::Include(_)
-            | Construct::IncludeOnce(_)
-            | Construct::Require(_)
-            | Construct::RequireOnce(_),
-        ) => true,
-        Expression::CompositeString(CompositeString::ShellExecute(_)) => true,
         Expression::Assignment(a) if matches!(a.operator, AssignmentOperator::Assign(_)) => {
             crate::assign::as_reference(a.rhs).is_some()
                 || match a.lhs {

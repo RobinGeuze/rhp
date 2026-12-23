@@ -161,7 +161,7 @@ impl Vm {
                 } else if user && i < prefix {
                     self.zpp_arg(name, sp, i, &args[i], strict)?
                 } else if user {
-                    self.zpp_generic_arg(name, sp, i, &args[i])?
+                    self.zpp_generic_arg(name, sp, i, &args[i], strict)?
                 } else {
                     self.zpp_object_arg(sp, &args[i], false)?
                 };
@@ -437,7 +437,7 @@ impl Vm {
                 builtins::Host::reflect_is_a(self, &class, base.as_bytes())
             });
             if !derived {
-                let given = format!("\"{}\"", String::from_utf8_lossy(&s));
+                let given = format!("\"{}\"", String::from_utf8_lossy(crate::errors::c_name(&s)));
                 return fail(&format!("a class name derived from {base}"), &given);
             }
         } else if found.is_none() {
@@ -458,8 +458,11 @@ impl Vm {
         sp: &ScalarParam,
         i: usize,
         v: &Value,
+        strict: bool,
     ) -> Result<Got, Thrown> {
         Ok(match v {
+            Value::Null if !sp.nullable && strict => Got::Fail,
+            Value::Object(_) if strict && sp.has_str => Got::Fail,
             Value::Null if !sp.nullable => {
                 if sp.has_str || sp.ty != "array" {
                     let msg = format!(

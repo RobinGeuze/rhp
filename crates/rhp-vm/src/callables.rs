@@ -6,6 +6,7 @@ use rhp_values::{ArrayKey, ClassId, ClassKind, ObjectHandle, Thrown, Value, Visi
 
 use crate::calls::Callee;
 use crate::classes::ResolvedMethod;
+use crate::errors::c_name;
 use crate::{deref, Vm};
 
 /// What a method lookup found.
@@ -58,7 +59,7 @@ impl Vm {
     /// NUL. (Most messages use `%pS`, which prints the whole name; a
     /// callable's error does not, nor does zend_zval_value_name.)
     fn class_c_name(&self, c: ClassId) -> &[u8] {
-        crate::errors::c_name(self.class(c).name.as_bytes())
+        c_name(self.class(c).name.as_bytes())
     }
 
     pub(crate) fn instance_of(&self, c: ClassId, of: ClassId) -> bool {
@@ -386,7 +387,7 @@ impl Vm {
             }
             _ => {
                 let Ok(ce) = self.resolve_class_by_name(name) else {
-                    return Err([b"class \"", name, b"\" not found"].concat());
+                    return Err([b"class \"", c_name(name), b"\" not found"].concat());
                 };
                 fcc.calling = Some(ce);
                 match (frame.scope, &fcc.object) {
@@ -476,7 +477,7 @@ impl Vm {
         } else {
             return Err([
                 b"function \"",
-                callable,
+                c_name(callable),
                 b"\" not found or invalid function name",
             ]
             .concat());
@@ -569,11 +570,11 @@ impl Vm {
                     b"class ",
                     self.class_c_name(c),
                     b" does not have a method \"",
-                    mname,
+                    c_name(mname),
                     b"\"",
                 ]
                 .concat(),
-                None => [b"function ", mname, b"() does not exist"].concat(),
+                None => [b"function ", c_name(mname), b"() does not exist"].concat(),
             });
         };
         if let (Some(c), Found::Method(m)) = (calling, &fbc) {
@@ -655,7 +656,7 @@ impl Vm {
                     // zend_closure_get_method: a Closure's `__invoke`.
                     Value::Closure(cd) => {
                         return if m.as_bytes().eq_ignore_ascii_case(b"__invoke") {
-                            Ok(Callee::Closure(cd))
+                            Ok(Callee::ClosureMethod(cd, b"__invoke".to_vec()))
                         } else if let Some(c) = self.closure_std_method(cd, m.as_bytes()) {
                             Ok(c)
                         } else if let Some(pm) = self
@@ -674,7 +675,7 @@ impl Vm {
                         } else {
                             Err([
                                 &b"class Closure does not have a method \""[..],
-                                m.as_bytes(),
+                                c_name(m.as_bytes()),
                                 b"\"",
                             ]
                             .concat())
@@ -910,11 +911,10 @@ impl Vm {
         }
         self.try_autoload(name)?;
         self.resolve_class_by_name(name).map_err(|_| {
+            // (zend_throw_or_error formats a C string: a NUL ends it.)
             let n = name.strip_prefix(b"\\").unwrap_or(name);
-            Thrown::error(
-                "Error",
-                format!("Class \"{}\" not found", String::from_utf8_lossy(n)),
-            )
+            let msg = [b"Class \"", n, b"\" not found"].concat();
+            Thrown::error("Error", String::from_utf8_lossy(c_name(&msg)).into_owned())
         })
     }
 }

@@ -940,6 +940,35 @@ impl Vm {
                 _ => None,
             }
         };
+        // zend_is_class_subtype_of_type: equal names need no loaded class.
+        let shown = |vm: &Vm, n: &[u8], scope: ClassId| -> Option<Vec<u8>> {
+            let c = match n.to_ascii_lowercase().as_slice() {
+                b"self" => scope,
+                b"parent" => vm.class(scope).parent?,
+                lc => return Some(lc.strip_prefix(b"\\").unwrap_or(lc).to_vec()),
+            };
+            Some(vm.class(c).name.as_bytes().to_ascii_lowercase())
+        };
+        if let Some(an) = class_of(a).and_then(|n| shown(self, &n, a_scope)) {
+            let same = |n: &[u8]| shown(self, n, sup_scope).as_ref() == Some(&an);
+            let mut kinds = sup
+                .kinds
+                .iter()
+                .map(|k| class_of(k).is_some_and(|n| same(&n)));
+            let hit = if sup.intersection {
+                kinds.all(|x| x)
+            } else {
+                kinds.any(|x| x)
+            };
+            if hit
+                || sup
+                    .groups
+                    .iter()
+                    .any(|g| g.iter().all(|n| same(n.as_bytes())))
+            {
+                return true;
+            }
+        }
         let a_class = match class_of(a) {
             Some(n) => match self.type_class(&n, a_scope) {
                 Some(c) => Some(c),

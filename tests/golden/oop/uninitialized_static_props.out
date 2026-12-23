@@ -1,0 +1,18 @@
+A::$i; => Typed static property A::$i must not be accessed before initialization
+echo A::$i; => Typed static property A::$i must not be accessed before initialization
+A::$i++; => Typed static property A::$i must not be accessed before initialization
+A::$i += 1; => Typed static property A::$i must not be accessed before initialization
+A::$a[1]; => Typed static property A::$a must not be accessed before initialization
+A::$a[]=1; => ok
+A::$o->p; => Typed static property A::$o must not be accessed before initialization
+A::$o->p=1; => Attempt to assign property "p" on null
+A::$o?->p; => Typed static property A::$o must not be accessed before initialization
+A::$o->p->q=1; => Attempt to modify property "p" on null
+A::$o->p[1]=2; => Attempt to modify property "p" on null
+unset(A::$o->p); => ok
+isset(A::$i); => ok
+$x=A::$i ?? 5; => ok
+$n="i"; A::$$n++; => Typed static property A::$i must not be accessed before initialization
+$n="i"; $y=A::$$n; => Typed static property A::$i must not be accessed before initialization
+$r=&A::$a; => ok
+A::$i ??= 3; echo A::$i; => 3ok

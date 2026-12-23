@@ -52,7 +52,8 @@ pub(crate) fn compile_method(
 
     // Constructor property promotion: a param with a modifier declares a property.
     let mut promoted: Vec<PropProto> = Vec::new();
-    let mut promo_stores: Vec<(NIdx, Reg, bool)> = Vec::new(); // (prop name, param cv, by ref)
+    // (prop name, param cv, by ref, line)
+    let mut promo_stores: Vec<(NIdx, Reg, bool, u32)> = Vec::new();
 
     let display = format!(
         "{}::{}",
@@ -161,7 +162,17 @@ pub(crate) fn compile_method(
             is_abstract: false,
             is_final,
         });
-        promo_stores.push((c.intern_name(var), info.cv, p.ampersand.is_some()));
+        // The parameter node's line: its first child's (the type's, else the
+        // name's).
+        let at = p.hint.as_ref().map_or(p.variable.span.start.offset, |h| {
+            mago_span::HasSpan::span(h).start.offset
+        });
+        promo_stores.push((
+            c.intern_name(var),
+            info.cv,
+            p.ampersand.is_some(),
+            cx.line_of(at),
+        ));
     }
     if c.is_generator {
         // Raised after the parameters: at the line of the last promoted
@@ -201,7 +212,9 @@ pub(crate) fn compile_method(
 
     // Emit `$this->name = $name` for each promoted param, before the body.
     // (`$this->name = &$name` for a by-reference parameter.)
-    for &(prop_name, param_cv, by_ref) in &promo_stores {
+    let decl_line = c.cur_line;
+    for &(prop_name, param_cv, by_ref, line) in &promo_stores {
+        c.cur_line = line;
         if by_ref {
             let r = c.alloc_temp();
             c.emit(Instr::MakeRef {
@@ -220,6 +233,7 @@ pub(crate) fn compile_method(
             });
         }
     }
+    c.cur_line = decl_line;
 
     for s in body_stmts {
         c.compile_stmt(s)?;

@@ -43,8 +43,8 @@ impl ProtoBuilder<'_> {
     }
 
     /// zend_emit_tick after a statement compiled under `declare(ticks)`:
-    /// not for an empty statement, a statement list or a label, nor right
-    /// after another tick.
+    /// not for an empty statement, a statement list, a label or a plain or
+    /// reference assignment, nor right after another tick.
     fn emit_tick(&mut self, stmt: &Statement) {
         use mago_span::HasSpan;
         if matches!(
@@ -54,7 +54,8 @@ impl ProtoBuilder<'_> {
                 | Statement::Noop(_)
                 | Statement::Block(_)
                 | Statement::Label(_)
-        ) {
+        ) || is_plain_assignment(stmt)
+        {
             return;
         }
         self.tick_at(stmt.span().end.offset);
@@ -102,14 +103,14 @@ impl ProtoBuilder<'_> {
             Statement::Echo(e) => {
                 for v in e.values.iter() {
                     let r = self.compile_expr(v)?;
-                    self.emit(Instr::Echo { src: r });
+                    self.emit_after(v, Instr::Echo { src: r });
                     self.tick_item(v);
                 }
             }
             Statement::EchoTag(e) => {
                 for v in e.values.iter() {
                     let r = self.compile_expr(v)?;
-                    self.emit(Instr::Echo { src: r });
+                    self.emit_after(v, Instr::Echo { src: r });
                     self.tick_item(v);
                 }
             }
@@ -940,4 +941,16 @@ fn last_element(
         Some(ArrayElement::Variadic(v)) => last_compiled(cx, v.value),
         _ => at,
     }
+}
+
+/// `$a = v;` and `$a = &$b;` (ZEND_AST_ASSIGN and ZEND_AST_ASSIGN_REF).
+fn is_plain_assignment(stmt: &Statement) -> bool {
+    let Statement::Expression(e) = stmt else {
+        return false;
+    };
+    matches!(
+        crate::util::unparen(e.expression),
+        Expression::Assignment(a)
+            if matches!(a.operator, crate::parse::cst::AssignmentOperator::Assign(_))
+    )
 }

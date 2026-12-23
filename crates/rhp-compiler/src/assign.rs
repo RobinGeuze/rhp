@@ -269,7 +269,16 @@ pub(crate) fn is_variable(e: &Expression) -> bool {
     )
 }
 
-/// zend_is_call: `clone $x` and `f(...)` are ZEND_AST_CALLs too.
+/// `exit` / `die`, with or without arguments: a call of exit().
+pub(crate) fn is_exit(e: &Expression) -> bool {
+    use crate::parse::cst::Construct;
+    matches!(
+        e,
+        Expression::Construct(Construct::Exit(_) | Construct::Die(_))
+    )
+}
+
+/// zend_is_call: `clone $x`, `f(...)` and `exit` are ZEND_AST_CALLs too.
 pub(crate) fn is_call(e: &Expression) -> bool {
     matches!(
         e,
@@ -277,7 +286,7 @@ pub(crate) fn is_call(e: &Expression) -> bool {
             | Expression::Pipe(_)
             | Expression::Clone(_)
             | Expression::PartialApplication(_)
-    )
+    ) || is_exit(e)
 }
 
 /// zend_ast_is_short_circuited: a nullsafe operator in the chain.
@@ -352,6 +361,10 @@ impl ProtoBuilder<'_> {
         use crate::parse::cst::Call;
         match e {
             Expression::Call(Call::Function(_)) | Expression::Pipe(_) => Err(compile_error(
+                "Can't use function return value in write context",
+                line,
+            )),
+            e if is_exit(e) => Err(compile_error(
                 "Can't use function return value in write context",
                 line,
             )),
@@ -437,6 +450,7 @@ impl ProtoBuilder<'_> {
                 line,
             )),
             Expression::Call(_) | Expression::Pipe(_) => Ok(()),
+            e if is_exit(e) => Ok(()),
             _ => Err(compile_error(
                 "Cannot use temporary expression in write context",
                 line,
@@ -719,6 +733,7 @@ impl ProtoBuilder<'_> {
             Expression::Call(_) | Expression::Pipe(_) => {
                 Ok(LvalRoot::Cv(self.compile_expr(target)?))
             }
+            e if is_exit(e) => Ok(LvalRoot::Cv(self.compile_expr(e)?)),
             // The object a constant holds, likewise.
             e if via_prop && is_constant(e) => Ok(LvalRoot::Cv(self.compile_expr(e)?)),
             _ => Err(compile_error(
@@ -747,10 +762,16 @@ impl ProtoBuilder<'_> {
                 LvalMode::Unset => Instr::LvalCvUnset { cv },
             }),
             LvalRoot::Cv(cv) => self.emit(Instr::LvalCv { cv }),
-            LvalRoot::StaticProp(class, name) => self.emit(Instr::LvalStaticProp { class, name }),
-            LvalRoot::StaticPropDyn(class, name) => {
-                self.emit(Instr::LvalStaticPropDyn { class, name })
-            }
+            LvalRoot::StaticProp(class, name) => self.emit(Instr::LvalStaticProp {
+                class,
+                name,
+                rw: matches!(mode, LvalMode::Rw),
+            }),
+            LvalRoot::StaticPropDyn(class, name) => self.emit(Instr::LvalStaticPropDyn {
+                class,
+                name,
+                rw: matches!(mode, LvalMode::Rw),
+            }),
             LvalRoot::VarVar(name) => self.emit(match mode {
                 LvalMode::Rw => Instr::LvalVarVarRw { name },
                 _ => Instr::LvalVarVar { name },

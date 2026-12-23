@@ -1,0 +1,14 @@
+#0 [internal function]: {closure:closure_invoke_reflection_frame.php:4}(1)
+#1 [internal function]: Closure->__invoke(1)
+#2 closure_invoke_reflection_frame.php(6): ReflectionMethod->invoke(Object(Closure), 1)
+#3 {main}
+#0 [internal function]: {closure:closure_invoke_reflection_frame.php:4}(1)
+#1 [internal function]: Closure->__invoke(1)
+#2 closure_invoke_reflection_frame.php(7): ReflectionMethod->invokeArgs(Object(Closure), Array)
+#3 {main}
+#0 closure_invoke_reflection_frame.php(8): {closure:closure_invoke_reflection_frame.php:4}(1)
+#1 closure_invoke_reflection_frame.php(8): Closure->__invoke(1)
+#2 {main}
+#0 closure_invoke_reflection_frame.php(9): {closure:closure_invoke_reflection_frame.php:4}(1)
+#1 closure_invoke_reflection_frame.php(9): Closure->__invoke(1)
+#2 {main}

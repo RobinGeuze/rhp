@@ -1,0 +1,19 @@
+object(ST)#2 (2) {
+  ["a"]=>
+  NULL
+  ["st"]=>
+  int(5)
+}
+object(ST2)#2 (3) {
+  ["st"]=>
+  int(5)
+  ["pr":protected]=>
+  int(6)
+  ["pv":"ST2":private]=>
+  int(7)
+}
+Cannot create dynamic property ST3::$st
+Warning: unserialize(): Cannot unserialize value for virtual property V::$v in unserialize_static_names.php on line 11
+
+Warning: unserialize(): Error at offset 19 of 24 bytes in unserialize_static_names.php on line 11
+bool(false)

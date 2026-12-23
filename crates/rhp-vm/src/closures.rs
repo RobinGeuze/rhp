@@ -211,16 +211,6 @@ impl Vm {
         self.closure_cache.lambdas.insert(key, slot);
     }
 
-    /// Whether the `MakeFcc` that runs in frame `top` names its function in
-    /// the source (ZEND_INIT_FCALL and its by-name forms, not a dynamic
-    /// call): the compiler loads such a name right before it.
-    pub(crate) fn fcc_by_name(&self, top: usize, callee: rhp_bytecode::Reg) -> bool {
-        let f = &self.stack[top];
-        f.pc.checked_sub(2).is_some_and(
-            |at| matches!(f.proto.code[at], Instr::LoadConst { dst, .. } if dst == callee),
-        )
-    }
-
     /// The one Closure of function `name` (ZEND_CALLABLE_CONVERT's cache).
     pub(crate) fn fcc_shared(&mut self, name: PhpStr) -> Rc<ClosureData> {
         let n = name.as_bytes();
@@ -312,6 +302,13 @@ impl Vm {
         w: &Value,
         cd: &ClosureData,
     ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<ObjectHandle>)> {
+        // A method __call() or __callStatic() stands in for: the
+        // trampoline's one parameter is variadic.
+        if let Some((rm, this, _, name)) = self.callable_magic_in(w, cd) {
+            let cname = self.classes[rm.defining_class as usize].name.as_bytes();
+            let params = vec![(b"arguments".to_vec(), false, true)];
+            return Some(([cname, b"::", &name].concat(), params, this));
+        }
         let method = |cid: u32, m: &[u8], this: Option<ObjectHandle>| {
             let rm = self.lookup_method(cid, m)?;
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();

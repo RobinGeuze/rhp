@@ -346,6 +346,111 @@ fn fn_spl_object_hash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     }
 }
 
+/// SPL_LIST_CLASSES, in php's order.
+const SPL_CLASSES: &[&str] = &[
+    "AppendIterator",
+    "ArrayIterator",
+    "ArrayObject",
+    "BadFunctionCallException",
+    "BadMethodCallException",
+    "CachingIterator",
+    "CallbackFilterIterator",
+    "DirectoryIterator",
+    "DomainException",
+    "EmptyIterator",
+    "FilesystemIterator",
+    "FilterIterator",
+    "GlobIterator",
+    "InfiniteIterator",
+    "InvalidArgumentException",
+    "IteratorIterator",
+    "LengthException",
+    "LimitIterator",
+    "LogicException",
+    "MultipleIterator",
+    "NoRewindIterator",
+    "OuterIterator",
+    "OutOfBoundsException",
+    "OutOfRangeException",
+    "OverflowException",
+    "ParentIterator",
+    "RangeException",
+    "RecursiveArrayIterator",
+    "RecursiveCachingIterator",
+    "RecursiveCallbackFilterIterator",
+    "RecursiveDirectoryIterator",
+    "RecursiveFilterIterator",
+    "RecursiveIterator",
+    "RecursiveIteratorIterator",
+    "RecursiveRegexIterator",
+    "RecursiveTreeIterator",
+    "RegexIterator",
+    "RuntimeException",
+    "SeekableIterator",
+    "SplDoublyLinkedList",
+    "SplFileInfo",
+    "SplFileObject",
+    "SplFixedArray",
+    "SplHeap",
+    "SplMinHeap",
+    "SplMaxHeap",
+    "SplObjectStorage",
+    "SplObserver",
+    "SplPriorityQueue",
+    "SplQueue",
+    "SplStack",
+    "SplSubject",
+    "SplTempFileObject",
+    "UnderflowException",
+    "UnexpectedValueException",
+];
+
+/// `spl_classes(): array`: the names of SPL's classes and interfaces, by
+/// name.
+fn fn_spl_classes(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
+    let mut out = PhpArray::new();
+    for n in SPL_CLASSES {
+        out.insert(ArrayKey::Str(PhpStr::from(*n)), Value::str(*n));
+    }
+    Ok(Value::Array(out))
+}
+
+/// `__spl_class_arg($fn, $n, $name, $base, $nullable, $class)`: zpp's `C`
+/// for a prelude method: the name of the class (autoloaded), which derives
+/// from `$base` unless that is "".
+fn fn_spl_class_arg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let arg = |i: usize| conv::to_string_bytes(&deref(&args[i]));
+    let (base, class) = (arg(3), arg(5));
+    if let Some(id) = host.resolve_class_autoload(&class)? {
+        let name = host.class_name(id).unwrap_or_default();
+        if base.is_empty() || host.reflect_is_a(&name, &base) {
+            return Ok(Value::str(name));
+        }
+    }
+    let mut msg = arg(0);
+    msg.extend_from_slice(b"(): Argument #");
+    msg.extend_from_slice(&arg(1));
+    msg.extend_from_slice(b" ($");
+    msg.extend_from_slice(&arg(2));
+    msg.extend_from_slice(b") must be a ");
+    if base.is_empty() {
+        msg.extend_from_slice(b"valid class name");
+    } else {
+        msg.extend_from_slice(b"class name derived from ");
+        msg.extend_from_slice(&base);
+    }
+    if conv::to_bool(&deref(&args[4])) {
+        msg.extend_from_slice(b" or null");
+    }
+    msg.extend_from_slice(b", \"");
+    msg.extend_from_slice(&class);
+    msg.extend_from_slice(b"\" given");
+    Err(Thrown::Error {
+        class: "TypeError",
+        message: String::from_utf8_lossy(&msg).into_owned(),
+    })
+}
+
 pub fn register(m: &mut crate::Registry) {
     crate::register(
         m,
@@ -353,6 +458,7 @@ pub fn register(m: &mut crate::Registry) {
             ("spl_autoload_register", fn_spl_autoload_register),
             ("spl_autoload_unregister", fn_spl_autoload_unregister),
             ("spl_autoload_functions", fn_spl_autoload_functions),
+            ("spl_classes", fn_spl_classes),
             ("spl_autoload_call", fn_spl_autoload_call),
             ("spl_object_id", fn_spl_object_id),
             ("spl_object_hash", fn_spl_object_hash),
@@ -373,6 +479,7 @@ pub fn register(m: &mut crate::Registry) {
                 1,
                 Some(1),
             ),
+            ("__spl_class_arg", fn_spl_class_arg, 6, Some(6)),
             ("__spl_realpath", fn_spl_realpath, 1, Some(1)),
             ("__spl_fcc", fn_spl_fcc, 1, Some(1)),
             ("__spl_array_bind", fn_spl_array_bind, 2, Some(2)),
@@ -510,8 +617,15 @@ fn relation(
             )))
         }
     };
-    // php: Warning "Class X does not exist[ and could not be loaded]"
     let Some(id) = id else {
+        // spl_find_ce_by_name
+        let mut msg = format!("{func}(): Class ").into_bytes();
+        msg.extend_from_slice(&conv::to_string_bytes(&v));
+        msg.extend_from_slice(b" does not exist");
+        if autoload {
+            msg.extend_from_slice(b" and could not be loaded");
+        }
+        host.emit_diagnostic(crate::E_WARNING, &msg)?;
         return Ok(Value::Bool(false));
     };
     let Some(rel) = host.class_relations(id) else {

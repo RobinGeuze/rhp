@@ -17,24 +17,17 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
     #[\Deprecated(since: '8.5', message: "use method SplObjectStorage::offsetExists() instead")]
     public function contains(object $object): bool { return self::offsetExists($object); }
     public function addAll(SplObjectStorage $storage): int {
-        // spl_object_storage_attach for each: this storage's own hash.
-        foreach ($storage->__o as $h => $o) { $inf = $storage->__v[$h]; $k = $this->__hash($o); $this->__o[$k] = $o; $this->__v[$k] = $inf; }
+        foreach ($storage->__o as $h => $o) { self::offsetSet($o, $storage->__v[$h]); }
         return count($this->__o);
     }
     public function removeAll(SplObjectStorage $storage): int {
         // php stays on an element of $storage until its detach fails, so a
         // removed one is hashed twice.
-        foreach ($storage->__o as $o) {
-            while (array_key_exists($h = $this->__hash($o), $this->__o)) {
-                unset($this->__o[$h], $this->__v[$h]);
-                if ($storage === $this) { break; }
-            }
-        }
+        foreach ($storage->__o as $o) { while ($this->__detach($o) && $storage !== $this) {} }
         return count($this->__o);
     }
     public function removeAllExcept(SplObjectStorage $storage): int {
-        // spl_object_storage_detach: this storage's own hash.
-        foreach ($this->__o as $o) { if (!array_key_exists($storage->__hash($o), $storage->__o)) { $h = $this->__hash($o); unset($this->__o[$h], $this->__v[$h]); } }
+        foreach ($this->__o as $o) { if (!array_key_exists($storage->__hash($o), $storage->__o)) { $this->__detach($o); } }
         return count($this->__o);
     }
     // The storage's own position starts at the first element, as php's
@@ -65,26 +58,51 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
         while ($offset > $this->__p) { $this->__fwd(); $this->__p++; }
         while ($offset < $this->__p) { if ($this->__pos > 0) { $this->__pos--; } elseif ($this->__pos === 0) { $this->__pos = -1; } $this->__p--; }
     }
-    // spl_object_storage_get_hash: an overriding getHash() must return a string.
-    private function __hash(object $object): string {
-        $h = $this->getHash($object);
+    // Per class: whether it overrides getHash() (fptr_get_hash).
+    private static $__gh = [];
+    // spl_object_storage_get_hash_depth: how many overriding getHash()
+    // calls are running, in any storage.
+    private static $__depth = 0;
+    // spl_object_storage_is_mutating_within_get_hash_call
+    public static function __mutating(): void {
+        if (self::$__depth) { throw new Error('Modification of SplObjectStorage during getHash() is prohibited'); }
+    }
+    // spl_object_storage_get_hash: the object's handle, or what an
+    // overriding getHash() returns, which must be a string.
+    private function __hash(object $object): int|string {
+        if (!(self::$__gh[static::class] ??= (new ReflectionMethod(static::class, 'getHash'))->class !== 'SplObjectStorage')) { return spl_object_id($object); }
+        self::$__depth++;
+        try { $h = $this->getHash($object); } finally { self::$__depth--; }
         if (!is_string($h)) { throw new TypeError(static::class . '::getHash(): Return value must be of type string, ' . (is_bool($h) ? ($h ? 'true' : 'false') : get_debug_type($h)) . ' returned'); }
         return $h;
+    }
+    // spl_object_storage_detach: whether the object was there.
+    private function __detach(object $object): bool {
+        self::__mutating();
+        $h = $this->__hash($object);
+        if (!array_key_exists($h, $this->__o)) { return false; }
+        unset($this->__o[$h], $this->__v[$h]);
+        return true;
     }
     public function offsetExists($object): bool {
         $object = __zpp_arg('SplObjectStorage::offsetExists', 1, 'object', 'object', $object);
         return array_key_exists($this->__hash($object), $this->__o);
     }
     public function offsetGet($object): mixed {
+        $object = __zpp_arg('SplObjectStorage::offsetGet', 1, 'object', 'object', $object);
         $h = $this->__hash($object);
         if (!array_key_exists($h, $this->__o)) { throw new UnexpectedValueException('Object not found'); }
         return $this->__v[$h];
     }
+    // spl_object_storage_attach
     public function offsetSet(mixed $object, mixed $info = null): void {
         if (!is_object($object)) { throw new TypeError('SplObjectStorage::offsetSet(): Argument #1 ($object) must be of type object, ' . get_debug_type($object) . ' given'); }
+        self::__mutating();
         $h = $this->__hash($object); $this->__o[$h] = $object; $this->__v[$h] = $info;
     }
-    public function offsetUnset($object): void { $h = $this->__hash($object); unset($this->__o[$h], $this->__v[$h]); }
+    public function offsetUnset($object): void {
+        $this->__detach(__zpp_arg('SplObjectStorage::offsetUnset', 1, 'object', 'object', $object));
+    }
     public function getHash(object $object): string { return sprintf('%016x%016x', spl_object_id($object), 0); }
     public function __serialize(): array {
         $s = [];
@@ -99,7 +117,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
         $s = array_values($data[0]);
         for ($i = 0; $i < count($s); $i += 2) {
             if (!is_object($s[$i])) { throw new UnexpectedValueException('Non-object key'); }
-            $this->offsetSet($s[$i], $s[$i + 1]);
+            self::offsetSet($s[$i], $s[$i + 1]);
         }
         // object_properties_load: the members by mangled name.
         __object_properties_load($this, $data[1]);
@@ -143,7 +161,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
                 if (!$ok) { throw new UnexpectedValueException("Error at offset $p of $n bytes"); }
             }
             if (!is_object($obj)) { throw new UnexpectedValueException("Error at offset $p of $n bytes"); }
-            $this->offsetSet($obj, $inf);
+            self::offsetSet($obj, $inf);
         }
         if (($data[$p] ?? '') !== ';') { throw new UnexpectedValueException("Error at offset $p of $n bytes"); }
         $p++;
@@ -901,12 +919,12 @@ class RecursiveArrayIterator extends ArrayIterator implements RecursiveIterator 
     // php reads the element itself, not through an overriding current().
     public function hasChildren(): bool {
         $c = parent::current();
-        return is_array($c) || (is_object($c) && !($this->getFlags() & self::CHILD_ARRAYS_ONLY));
+        return is_array($c) || (is_object($c) && !($this->__arFlags() & self::CHILD_ARRAYS_ONLY));
     }
     public function getChildren(): ?RecursiveArrayIterator {
         $c = parent::current();
         if ($c instanceof static) { return $c; }
-        return new static($c, $this->getFlags());
+        return new static($c, $this->__arFlags());
     }
 }
 
@@ -962,13 +980,14 @@ class MultipleIterator implements Iterator {
     public function attachIterator(Iterator $iterator, string|int|null $info = null): void {
         $h = spl_object_id($iterator);
         if ($info !== null) {
-            foreach ($this->__infos as $oh => $i) {
-                if ($oh !== $h && $i === $info) { throw new InvalidArgumentException('Key duplication error'); }
+            foreach ($this->__infos as $i) {
+                if ($i === $info) { throw new InvalidArgumentException('Key duplication error'); }
             }
         }
+        SplObjectStorage::__mutating();
         $this->__its[$h] = $iterator; $this->__infos[$h] = $info;
     }
-    public function detachIterator(Iterator $iterator): void { $h = spl_object_id($iterator); unset($this->__its[$h], $this->__infos[$h]); }
+    public function detachIterator(Iterator $iterator): void { SplObjectStorage::__mutating(); $h = spl_object_id($iterator); unset($this->__its[$h], $this->__infos[$h]); }
     public function containsIterator(Iterator $iterator): bool { return isset($this->__its[spl_object_id($iterator)]); }
     public function countIterators(): int { return count($this->__its); }
     public function rewind(): void { foreach ($this->__its as $it) { $it->rewind(); } }
@@ -982,7 +1001,9 @@ class MultipleIterator implements Iterator {
         return $all;
     }
     public function next(): void { foreach ($this->__its as $it) { $it->next(); } }
+    // spl_multiple_iterator_get_all
     private function __collect(bool $cur): array {
+        if (!$this->__its) { throw new RuntimeException('Called ' . ($cur ? 'current' : 'key') . '() on an invalid iterator'); }
         $out = [];
         foreach ($this->__its as $h => $it) {
             if ($it->valid()) { $v = $cur ? $it->current() : $it->key(); }

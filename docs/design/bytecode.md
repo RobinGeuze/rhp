@@ -1072,8 +1072,11 @@ methods) all stay alive until the request ends.
 
 Two kinds of Closure are made once and kept in `Vm::closure_cache` until the
 request ends, as in php 8.6: a static closure without captures or static
-variables, declared inside a function (one per declaring function, scope and
-called scope), and `f(...)` for a function named in the source.
+variables, declared inside a function (one per run-time cache of the declaring
+function, for the first called scope), and `f(...)` for a function named in
+the source. A closure rebound to another scope has a run-time cache of its
+own, and so keeps its own inner closures (`ClosureStatics::own_cache`); the
+shared one is for the scope the proto's first Closure was made in.
 
 `run_frames` takes the running frame's proto (an `Rc` clone) only when a
 call or a return changes the top frame, not per instruction.

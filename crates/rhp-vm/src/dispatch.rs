@@ -5014,15 +5014,18 @@ impl Vm {
         } else {
             None
         };
+        let scope = self.stack[top].defining_class;
+        let statics = rhp_values::ClosureStatics::default();
+        statics.own_cache.set(self.closure_own_cache(fnidx, scope));
         let cd = Rc::new(rhp_values::ClosureData {
             fnidx,
             captures,
             bound_this,
-            bound_class: self.stack[top].defining_class,
+            bound_class: scope,
             bound_static: self.stack[top].called_class,
             wrapped: None,
             id: rhp_values::alloc_object_id(),
-            statics: Default::default(),
+            statics,
             weakly_referenced: Default::default(),
             gc_buffered: Default::default(),
         });

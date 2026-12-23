@@ -58,7 +58,7 @@ pub(crate) const INI_TABLE: &[IniRow] = &[
     ("core", "error_log", None, 7, None),
     ("core", "error_log_mode", Some("0644"), 7, Some("0644")),
     ("core", "error_prepend_string", None, 7, None),
-    ("core", "error_reporting", Some("22527"), 7, None),
+    ("core", "error_reporting", None, 7, None),
     ("exif", "exif.decode_jis_intel", Some("JIS"), 7, Some("JIS")),
     ("exif", "exif.decode_jis_motorola", Some("JIS"), 7, Some("JIS")),
     ("exif", "exif.decode_unicode_intel", Some("UCS-2LE"), 7, Some("UCS-2LE")),

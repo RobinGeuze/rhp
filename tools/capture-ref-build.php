@@ -20,9 +20,6 @@
 // tables`), which `rhp-difftest gen dumps` turns into main/ini_table.rs,
 // const_modules.rs and func_modules.rs.
 
-// MB_ONIGURUMA_VERSION is deprecated; the notice is no part of the output.
-error_reporting(E_ALL & ~E_DEPRECATED);
-
 function row(string $key, mixed $value): void
 {
     echo $key, ' = ', var_export($value, true), "\n";
@@ -93,6 +90,10 @@ if (($argv[1] ?? '') === 'tables') {
     row('DEFAULT_INCLUDE_PATH', DEFAULT_INCLUDE_PATH);
     exit;
 }
+
+// MB_ONIGURUMA_VERSION is deprecated; the notice is no part of the output.
+// (Not before the tables: they hold error_reporting's own default.)
+error_reporting(E_ALL & ~E_DEPRECATED);
 
 echo "# release\n";
 foreach (['PHP_VERSION', 'PHP_MAJOR_VERSION', 'PHP_MINOR_VERSION', 'PHP_RELEASE_VERSION',

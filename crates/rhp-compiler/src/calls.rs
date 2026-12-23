@@ -2312,7 +2312,7 @@ impl ProtoBuilder<'_> {
 }
 
 /// `parent::$prop::get` / `::set` (unparenthesized).
-fn is_parent_hook_call(
+pub(crate) fn is_parent_hook_call(
     class: &Expression,
     method: &crate::parse::cst::ClassLikeMemberSelector,
 ) -> bool {

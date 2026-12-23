@@ -2,11 +2,12 @@
 // Partial function application: what each kind of callee makes.
 function show(Closure $f): void {
     $s = (string) new ReflectionFunction($f);
-    echo preg_replace(['~@@ .*?(\S+\.php) ~', '~\{closure:pfa:.*?([^/]+\.php)~'], ['@@ $1 ', '{closure:pfa:$1'], $s);
+    echo preg_replace('~/\S*/~', '', $s);
 }
 function tr(Throwable $e): void {
     echo get_class($e), ': ', preg_replace('~/\S*/~', '', $e->getMessage()), "\n";
 }
+set_error_handler(function ($n, $m) { echo "$n: ", preg_replace('~/\S*/~', '', $m), "\n"; return true; });
 function f(int $a, ?string $b = null, float ...$rest): array { return func_get_args(); }
 function &r(array &$x, $k = PHP_INT_SIZE) { return $x; }
 #[Deprecated("old")] function dep($a, $b) { return $a . $b; }

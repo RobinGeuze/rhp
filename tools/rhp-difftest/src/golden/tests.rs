@@ -13,6 +13,7 @@ fn paths_of_one_machine_are_found() {
         Some("#0 /Users/some.one/rhp/a.php(1)")
     );
     assert!(find("/home/runner/work/a.php").is_some());
+    assert!(find(r#"{"file":"\/srv\/checkout\/a.php"}"#).is_some());
     // Paths that are the same everywhere, or made up by a fixture.
     for fine in [
         "/nonexistent-dir/x.txt",

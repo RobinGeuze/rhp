@@ -23,7 +23,7 @@ string(64) "90c460993242bf87e31fa77a21c9bfa0a7139aa4ab0c71b97d875a28b4bb3e90"
 string(64) "90c460993242bf87e31fa77a21c9bfa0a7139aa4ab0c71b97d875a28b4bb3e90"
 bool(true)
 
-Warning: hash_hmac_file(): Failed to open stream: No such file or directory in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/hash/hash_hmac_file.php on line 5
+Warning: hash_hmac_file(): Failed to open stream: No such file or directory in hash_hmac_file.php on line 6
 bool(false)
 Function [ <internal:hash> function hash_hmac_file ] {
 

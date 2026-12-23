@@ -1,5 +1,6 @@
 <?php
 // Deprecated methods of internal classes report their use.
+ob_start(fn($b) => str_replace(__DIR__ . '/', '', $b));
 class Q { private $a = 1; private function m(int $x, array $y, ?callable $z, self $s) { return 3; } }
 $m = new ReflectionMethod('Q','m'); $m->setAccessible(true); (new ReflectionProperty('Q','a'))->setAccessible(true);
 $p = $m->getParameters(); var_dump($p[0]->isArray(), $p[1]->isArray(), $p[2]->isCallable()); var_dump($p[3]->getClass());

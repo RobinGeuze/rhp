@@ -1,5 +1,6 @@
 <?php
 // A NUL in a file name is a ValueError; what an empty one is differs.
+ob_start(fn($b) => str_replace(__DIR__ . '/', '', $b));
 foreach (['unlink', 'rmdir', 'md5_file', 'sha1_file', 'opendir', 'dir', 'file', 'readfile', 'gzfile', 'readgzfile'] as $f) {
     foreach (["a\0b", ''] as $a) {
         echo $f, json_encode($a), ': ';

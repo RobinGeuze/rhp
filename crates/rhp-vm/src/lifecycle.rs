@@ -625,7 +625,7 @@ impl Vm {
         self.releases.checks = self.releases.checks.wrapping_add(1);
         loop {
             let more = self.drop_freed_generators();
-            if !self.destructibles.iter().any(|h| Rc::strong_count(h) == 1) {
+            if !crate::release::any_released(&self.destructibles) {
                 if more {
                     continue;
                 }

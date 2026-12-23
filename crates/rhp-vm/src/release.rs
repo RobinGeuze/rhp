@@ -57,6 +57,18 @@ const SCAN_FREE: usize = 1 << 20;
 /// scan; an instruction run while one is owed counts for 1.
 pub(crate) const SCAN_EVENT: usize = 32;
 
+/// Whether nothing but the list refers to one of `list`: the scan, four
+/// entries at a time, as nearly always none is.
+#[inline(never)]
+pub(crate) fn any_released(list: &[ObjectHandle]) -> bool {
+    let released = |h: &ObjectHandle| Rc::strong_count(h) == 1;
+    let (fours, rest) = list.as_chunks::<4>();
+    fours
+        .iter()
+        .any(|[a, b, c, d]| released(a) | released(b) | released(c) | released(d))
+        || rest.iter().any(released)
+}
+
 /// The handles of one shared value the walk has met.
 struct Seen {
     ptr: *const (),

@@ -259,7 +259,8 @@ pub fn run_tick_functions(host: &mut dyn Host) -> Result<(), Thrown> {
 }
 
 /// What zend_fcc_equals compares of a callable: the bound object (by
-/// identity) or closure, and the lowercased class and function names.
+/// identity) or closure, and the lowercased class and function names. A
+/// first-class callable counts as the function it wraps.
 #[derive(PartialEq)]
 enum CallableKey {
     Closure(usize),
@@ -273,9 +274,23 @@ fn callable_key(host: &dyn Host, v: &Value) -> Option<CallableKey> {
         b.to_ascii_lowercase()
     };
     match deref(v) {
-        Value::Closure(c) => Some(CallableKey::Closure(
-            std::rc::Rc::as_ptr(&c) as *const u8 as usize
-        )),
+        Value::Closure(c) => match &c.wrapped {
+            // `f(...)` equals the callable it was made from
+            // (zend_fcc_closure_equals_ex).
+            Some(w) => callable_key(host, w),
+            None => Some(CallableKey::Closure(
+                std::rc::Rc::as_ptr(&c) as *const u8 as usize
+            )),
+        },
+        Value::Object(o) => {
+            let class = host.object_class_name(&Value::Object(o.clone()))?;
+            let id = std::rc::Rc::as_ptr(&o) as *const u8 as usize;
+            Some(CallableKey::Method(
+                Some(id),
+                name(&class),
+                b"__invoke".to_vec(),
+            ))
+        }
         Value::Str(s) => {
             let s = s.as_bytes();
             match s.windows(2).position(|w| w == b"::") {
@@ -379,10 +394,10 @@ pub(crate) fn env_get(name: &[u8]) -> Option<Vec<u8>> {
 
 /// `$local_only` (arg 2) skips the SAPI's own environment. rhp's SAPIs
 /// keep the request environment in the process one, so both lookups agree.
-fn fn_getenv(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+fn fn_getenv(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     match args.first() {
         Some(v) if !matches!(deref(v), Value::Null) => {
-            let name = conv::to_string_bytes(&deref(v));
+            let name = crate::zend::zpp::path_param(host, args, 0, "getenv", "name")?;
             match env_get(&name) {
                 Some(val) => Ok(Value::str(val)),
                 None => Ok(Value::Bool(false)),
@@ -415,7 +430,7 @@ fn fn_getenv(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `putenv("NAME=value")` sets, `putenv("NAME")` unsets (in the request's
 /// environment overlay: `getenv` sees it; see [`env_overrides`]).
 fn fn_putenv(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let a = crate::zend::zpp::str_param(host, args, 0, "putenv", "assignment")?;
+    let a = crate::zend::zpp::path_param(host, args, 0, "putenv", "assignment")?;
     if a.is_empty() || a[0] == b'=' {
         return Err(Thrown::error(
             "ValueError",
@@ -426,9 +441,6 @@ fn fn_putenv(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(p) => (&a[..p], Some(&a[p + 1..])),
         None => (&a[..], None),
     };
-    if name.contains(&0) || value.is_some_and(|v| v.contains(&0)) {
-        return Ok(Value::Bool(false));
-    }
     if name == b"TZ" {
         set_process_tz(value);
     } else if is_locale_var(name) {
@@ -716,7 +728,6 @@ fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     if let Some(e) = &ext_lc {
         if !module_loaded(&String::from_utf8_lossy(e)) {
             let shown = ext.as_deref().unwrap_or_default();
-            let shown = &shown[..shown.iter().position(|&b| b == 0).unwrap_or(shown.len())];
             let msg = [b"Extension \"".as_slice(), shown, b"\" cannot be found"].concat();
             crate::warn(host, "ini_get_all", &msg)?;
             return Ok(Value::Bool(false));
@@ -742,6 +753,10 @@ fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
                 ini_opt_value(ini_default_value(e.1.as_bytes()).flatten()),
             );
             d.insert(ArrayKey::from_bytes(b"local_value"), ini_opt_value(cur));
+            d.insert(
+                ArrayKey::from_bytes(b"builtin_default_value"),
+                ini_opt_value(e.4.map(|v| v.as_bytes().to_vec())),
+            );
             d.insert(ArrayKey::from_bytes(b"access"), Value::Int(e.3 as i64));
             Value::Array(d)
         } else {
@@ -759,26 +774,54 @@ fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let msg = str_param(host, args, 0, "error_log", "message")?;
     let ty = int_param(host, args, 1, "error_log", "message_type", 0)?;
-    let dest = str_or_null_param(host, args, 2, "error_log", "destination")?;
-    let _headers = str_or_null_param(host, args, 3, "error_log", "additional_headers")?;
+    let dest = match args.get(2).map(deref) {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(crate::zend::zpp::path_param(
+            host,
+            args,
+            2,
+            "error_log",
+            "destination",
+        )?),
+    };
+    let headers = str_or_null_param(host, args, 3, "error_log", "additional_headers")?;
     match ty {
-        // Mail: no mailer configured.
-        1 => Ok(Value::Bool(false)),
-        3 => {
-            let Some(path) = dest else {
+        1 => {
+            let Some(to) = dest else {
                 return Ok(Value::Bool(false));
             };
-            if crate::main::streams::split_scheme(&path).0 == b"file"
-                && !crate::main::fopen_wrappers::check_open(
-                    host,
-                    "error_log",
-                    crate::main::streams::file_path(&path),
-                )?
-            {
-                return Ok(Value::Bool(false));
-            }
-            let ok = crate::zend::virtual_cwd::append_file(&path, &msg, 0o666).is_ok();
+            let ok = crate::ext::standard::mail::php_mail(
+                host,
+                "error_log",
+                &to,
+                b"PHP error_log message",
+                &msg,
+                headers.as_deref(),
+                None,
+            )?;
             Ok(Value::Bool(ok))
+        }
+        // The TCP/IP option.
+        2 => Err(Thrown::error(
+            "ValueError",
+            "TCP/IP option is not available for error logging",
+        )),
+        3 => {
+            let path = dest.unwrap_or_default();
+            if path.is_empty() {
+                return Err(Thrown::error("ValueError", "Path must not be empty"));
+            }
+            let Some(url) = crate::locate_for_open(host, "error_log", &path)? else {
+                return Ok(Value::Bool(false));
+            };
+            crate::main::streams::clear_errno();
+            let Some(res) = host.stream_open(&url, b"a") else {
+                crate::open_failed(host, "error_log", &path)?;
+                return Ok(Value::Bool(false));
+            };
+            let n = host.stream_write(&res, &msg);
+            host.stream_close(&res);
+            Ok(Value::Bool(n == Some(msg.len())))
         }
         // 0 / 4: php_log_err_with_severity. The error_log file when it
         // opens, else the SAPI's logger (the CLI's writes "msg\n" to
@@ -1109,7 +1152,7 @@ fn fn_get_include_path(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Throw
 }
 
 fn fn_set_include_path(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let p = str_param(host, args, 0, "set_include_path", "include_path")?;
+    let p = crate::zend::zpp::path_param(host, args, 0, "set_include_path", "include_path")?;
     if p.is_empty() {
         return Ok(Value::Bool(false));
     }
@@ -1161,10 +1204,10 @@ fn fn_inet_ntop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_usleep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let us = zpp_long(host, args, 0, "usleep", "microseconds")?;
-    if us < 0 {
+    if !(0..=u32::MAX as i64).contains(&us) {
         return Err(Thrown::error(
             "ValueError",
-            "usleep(): Argument #1 ($microseconds) must be greater than or equal to 0",
+            "usleep(): Argument #1 ($microseconds) must be between 0 and 4294967295",
         ));
     }
     // php calls usleep(3) once: a signal cuts the sleep short.
@@ -1174,14 +1217,40 @@ fn fn_usleep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_sleep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let s = zpp_long(host, args, 0, "sleep", "seconds")?;
-    if s < 0 {
+    if !(0..=u32::MAX as i64).contains(&s) {
         return Err(Thrown::error(
             "ValueError",
-            "sleep(): Argument #1 ($seconds) must be greater than or equal to 0",
+            "sleep(): Argument #1 ($seconds) must be between 0 and 4294967295",
         ));
     }
     // php's sleep(3): returns the unslept seconds when a signal interrupts.
     Ok(Value::Int(unsafe { libc::sleep(s as libc::c_uint) } as i64))
+}
+
+/// `ftok($filename, $project_id)`: ext/standard/ftok.c.
+fn fn_ftok(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = crate::zend::zpp::path_param(host, args, 0, "ftok", "filename")?;
+    let proj = str_param(host, args, 1, "ftok", "project_id")?;
+    let error = |n, p, msg| Err(crate::zend::zpp::value_error("ftok", n, p, msg));
+    if path.is_empty() {
+        return error(1, "filename", "must not be empty");
+    }
+    let [id] = proj[..] else {
+        return error(2, "project_id", "must be a single character");
+    };
+    if !crate::main::fopen_wrappers::check(host, "ftok", &path, true)? {
+        return Ok(Value::Int(-1));
+    }
+    let k = match crate::zend::virtual_cwd::c_path(&path) {
+        // SAFETY: the path is a C string.
+        Some(c) => unsafe { libc::ftok(c.as_ptr(), id as libc::c_char as libc::c_int) },
+        None => -1,
+    };
+    if k == -1 {
+        let e = crate::main::streams::strerror(crate::main::streams::errno());
+        crate::warn(host, "ftok", &format!("ftok() failed - {e}"))?;
+    }
+    Ok(Value::Int(k as i64))
 }
 
 /// `ini_parse_quantity($shorthand)`: zend_ini_parse_quantity, its
@@ -1831,6 +1900,7 @@ pub fn register(m: &mut crate::Registry) {
             ("inet_pton", fn_inet_pton),
             ("inet_ntop", fn_inet_ntop),
             ("usleep", fn_usleep),
+            ("ftok", fn_ftok),
             ("sleep", fn_sleep),
             ("ignore_user_abort", fn_ignore_user_abort),
             ("connection_status", fn_connection_status),

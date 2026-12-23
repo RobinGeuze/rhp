@@ -1,0 +1,41 @@
+sendmail got 1 argument(s): -zz
+To: a
+Subject: b
+X-A: a
+X-A: b
+ c
+Cc: d
+
+c
+end
+bool(true)
+sendmail got 1 argument(s): -zz
+To: a
+Subject: b
+
+c
+end
+bool(true)
+sendmail got 1 argument(s): -zz
+To: a
+Subject: b
+
+c
+end
+bool(true)
+sendmail got 0 argument(s): 
+To: me
+Subject: PHP error_log message
+
+hey
+end
+bool(true)
+sendmail got 0 argument(s): 
+To: me
+Subject: PHP error_log message
+X-B: y
+
+hey
+end
+bool(true)
+bool(false)

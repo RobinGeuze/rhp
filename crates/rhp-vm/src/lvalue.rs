@@ -12,7 +12,6 @@ use rhp_values::{
 };
 
 use crate::classes::PropRes;
-use crate::dispatch::is_scalar;
 use crate::{classes, deref, scope, Vm};
 
 /// The open cursor's steps: inline for the usual few, so an element
@@ -71,6 +70,9 @@ pub(crate) enum MagicSplit {
 
 /// A cursor rooted at a static property with a type or set visibility:
 /// entry `at` of class `cls`'s static properties, whose cell was at `cell`.
+/// The address is only compared with the open cursor's root. A cursor left
+/// open by an exception can leave this behind, but not past its cell: a cell
+/// is replaced by an lvalue instruction, which ends in `cursor_release`.
 #[derive(Clone, Copy)]
 pub(crate) struct StaticRoot {
     cell: *const RefCell<Value>,
@@ -1408,6 +1410,7 @@ impl Vm {
         cls: ClassId,
         name: &[u8],
     ) {
+        self.cursor_static = None;
         if !self.class(cls).checked_statics {
             return;
         }
@@ -2977,8 +2980,7 @@ impl Vm {
         if !self.prop_swap_cached(top, *cv, name, &mut v) {
             return false;
         }
-        let check = v.is_undef() || !(is_scalar(&v) || matches!(v, Value::Str(_)));
-        self.assign_lval_done(top, proto, dst, res, v, check);
+        self.assign_lval_done(top, proto, dst, res, v);
         true
     }
 
@@ -3015,10 +3017,7 @@ impl Vm {
         if done.is_none() {
             return false;
         }
-        // (Whatever the old value was, as on the cursor path: an earlier
-        // instruction may have released an object without asking for the
-        // check, such as a bound closure overwritten in a variable.)
-        self.assign_lval_done(top, proto, dst, res, val, true);
+        self.assign_lval_done(top, proto, dst, res, val);
         true
     }
 
@@ -3058,9 +3057,11 @@ impl Vm {
 
     /// The end of an `AssignLval` that replaced `old` directly: release it,
     /// close the cursor, set the result (`None`: the source is the result)
-    /// and free a compound assignment's operands. `check`: `old` may have
-    /// held the last reference to an object, whose destructor runs before
-    /// the next instruction.
+    /// and free a compound assignment's operands. Destructors are due before
+    /// the next instruction whatever `old` was, a scalar included, as on the
+    /// cursor path: an earlier instruction may have released an object
+    /// without asking for the check, such as a bound closure overwritten in
+    /// a variable.
     #[inline(always)]
     fn assign_lval_done(
         &mut self,
@@ -3069,11 +3070,10 @@ impl Vm {
         dst: Reg,
         res: Option<Value>,
         old: Value,
-        check: bool,
     ) {
         rhp_values::gc::possible_root(&old);
         drop(old);
-        if check && self.release_pending() {
+        if self.release_pending() {
             self.dtor_check = true;
         }
         // (One or two steps: cheaper than clear()'s call.)

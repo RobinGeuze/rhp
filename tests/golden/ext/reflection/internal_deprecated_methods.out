@@ -1,0 +1,32 @@
+
+Deprecated: Method ReflectionMethod::setAccessible() is deprecated since 8.5, as it has no effect since PHP 8.1 in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 4
+
+Deprecated: Method ReflectionProperty::setAccessible() is deprecated since 8.5, as it has no effect since PHP 8.1 in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 4
+
+Deprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 5
+
+Deprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 5
+
+Deprecated: Method ReflectionParameter::isCallable() is deprecated since 8.0, use ReflectionParameter::getType() instead in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 5
+bool(false)
+bool(true)
+bool(true)
+
+Deprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 5
+object(ReflectionClass)#6 (1) {
+  ["name"]=>
+  string(1) "Q"
+}
+
+Deprecated: Method ReflectionFunction::isDisabled() is deprecated since 8.0, as ReflectionFunction can no longer be constructed for disabled functions in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 6
+bool(false)
+
+Deprecated: Method SplFixedArray::__wakeup() is deprecated since 8.4, this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize() in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 7
+
+Deprecated: Method DateTime::__wakeup() is deprecated since 8.5, this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize() in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 8
+
+Fatal error: Uncaught Error: Invalid serialization data for DateTime object in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php:8
+Stack trace:
+#0 /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php(8): DateTime->__wakeup()
+#1 {main}
+  thrown in /Users/robing/gits/rhp/.claude/worktrees/rest/g-library/tests/golden/ext/reflection/internal_deprecated_methods.php on line 8

@@ -100,6 +100,30 @@ pub fn constant_deprecation(name: &[u8]) -> Option<String> {
     module_constant_deprecation(name)
 }
 
+/// [`constant_deprecation`] with the two names the VM's constant fetch
+/// knows itself.
+pub(crate) fn builtin_constant_deprecation(name: &[u8]) -> Option<String> {
+    match name {
+        b"E_STRICT" => Some(
+            "Constant E_STRICT is deprecated since 8.4, the error level was removed".into(),
+        ),
+        b"MT_RAND_PHP" => Some(
+            "Constant MT_RAND_PHP is deprecated since 8.3, as it uses a biased non-standard variant of Mt19937"
+                .into(),
+        ),
+        _ => constant_deprecation(name),
+    }
+}
+
+/// The module that registers built-in constant `name`.
+pub(crate) fn constant_module(name: &[u8]) -> Option<&'static str> {
+    modules()
+        .iter()
+        .filter(|md| loaded(md))
+        .find(|md| (md.constants)().iter().any(|(n, _)| n.as_bytes() == name))
+        .map(|md| md.name)
+}
+
 fn module_constant_deprecation(name: &[u8]) -> Option<String> {
     if name == b"SID" {
         return Some(
@@ -115,6 +139,12 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
     if name == b"SORT_LOCALE_STRING" {
         return Some(
             "Constant SORT_LOCALE_STRING is deprecated since 8.6, use one of the Collator::*sort*() methods instead"
+                .into(),
+        );
+    }
+    if name == b"MB_ONIGURUMA_VERSION" {
+        return Some(
+            "Constant MB_ONIGURUMA_VERSION is deprecated since 8.6, because the underlying library is no longer maintained"
                 .into(),
         );
     }

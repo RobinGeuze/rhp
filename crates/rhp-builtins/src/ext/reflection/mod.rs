@@ -95,9 +95,65 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 out.insert(rhp_values::ArrayKey::from_bytes(e.1.as_bytes()), v);
             }
         }
+        // The arguments of an internal function's or constant's
+        // `#[\Deprecated]`, in its stub's order.
+        b"deprecated_function" => {
+            let row = rhp_bytecode::signatures::function(name.as_bytes())
+                .and_then(rhp_bytecode::signatures::deprecation);
+            if let Some((since, message)) = row {
+                return Ok(deprecated_args(&name, since, message));
+            }
+        }
+        b"deprecated_constant" | b"deprecated_class_constant" => {
+            // "Constant X is deprecated since 8.4, the error level ..."
+            let text = match name.split_once("::") {
+                Some((class, c)) => {
+                    crate::registry::class_constant_deprecation(class.as_bytes(), c.as_bytes())
+                }
+                None => crate::registry::builtin_constant_deprecation(name.as_bytes()),
+            };
+            if let Some((_, rest)) = text.as_deref().and_then(|t| t.split_once(" since ")) {
+                let (since, message) = rest.split_once(", ").unwrap_or((rest, ""));
+                return Ok(deprecated_args(&name, since, message));
+            }
+        }
+        b"constant_module" => {
+            let key = crate::zend::builtin_functions::const_key(name.as_bytes()).into_owned();
+            let module = crate::registry::constant_module(&key);
+            if let Some(m) = module {
+                out.push(Value::str(m));
+            }
+        }
         _ => {}
     }
     Ok(Value::Array(out))
+}
+
+/// The stubs written for 8.6 name the message first.
+const MESSAGE_FIRST: &[&str] = &[
+    "SORT_LOCALE_STRING",
+    "doubleval",
+    "is_double",
+    "is_integer",
+    "is_long",
+    "spl_classes",
+    "spl_object_hash",
+    "strcoll",
+];
+
+fn deprecated_args(name: &str, since: &str, message: &str) -> Value {
+    let mut pairs = vec![("since", since), ("message", message)];
+    if MESSAGE_FIRST.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+        pairs.reverse();
+    }
+    let mut out = rhp_values::PhpArray::new();
+    for (k, v) in pairs.into_iter().filter(|(_, v)| !v.is_empty()) {
+        out.insert(
+            rhp_values::ArrayKey::from_bytes(k.as_bytes()),
+            Value::str(v),
+        );
+    }
+    Value::Array(out)
 }
 
 pub fn register(m: &mut crate::Registry) {

@@ -21,7 +21,7 @@ final class ReturnTypeWillChange { public function __construct() {} }
 final class AllowDynamicProperties { public function __construct() {} }
 #[Attribute(Attribute::TARGET_PARAMETER)]
 final class SensitiveParameter { public function __construct() {} }
-#[Attribute(Attribute::TARGET_METHOD|Attribute::TARGET_PROPERTY)]
+#[Attribute(Attribute::TARGET_METHOD|Attribute::TARGET_PROPERTY|Attribute::TARGET_CLASS_CONSTANT)]
 final class Override { public function __construct() {} }
 #[Attribute(Attribute::TARGET_METHOD|Attribute::TARGET_FUNCTION|Attribute::TARGET_CLASS_CONSTANT|Attribute::TARGET_CONSTANT|Attribute::TARGET_CLASS)]
 final class Deprecated {
@@ -61,6 +61,11 @@ class Reflection {
     public static function __deprecated($descs) {
         foreach ($descs as $d) { if (strcasecmp($d[0], 'Deprecated') === 0) { return true; } }
         return false;
+    }
+    // The #[\Deprecated] of an internal function or constant, whose
+    // arguments are in the engine's tables instead of an attribute's AST.
+    public static function __internal($args, $target) {
+        return $args ? [['Deprecated', $target, false, ['internal', $args], null]] : [];
     }
     public static function __attrs($descs, $name, $flags, $who) {
         if ($flags & ~2) {
@@ -186,7 +191,7 @@ class ReflectionAttribute implements Reflector {
     public function getShortName(): string { $n = $this->__d[0]; $p = strrpos($n, '\\'); return $p === false ? $n : substr($n, $p + 1); }
     public function getTarget(): int { return $this->__d[1]; }
     public function isRepeated(): bool { return $this->__d[2]; }
-    public function getArguments(): array { return __reflect('attr_args', $this->__d[3]); }
+    public function getArguments(): array { return $this->__d[3][0] === 'internal' ? $this->__d[3][1] : __reflect('attr_args', $this->__d[3]); }
     public function newInstance(): object {
         $cls = $this->__d[0];
         $c = __reflect('class', $cls, true);
@@ -216,6 +221,7 @@ class ReflectionAttribute implements Reflector {
         if (!$c['internal'] && !($flags & 128) && $this->__d[2]) {
             throw new Error('Attribute "' . $cls . '" must not be repeated');
         }
+        if ($this->__d[3][0] === 'internal') { return new $cls(...$this->__d[3][1]); }
         return __reflect('attr_new', $this->__d[3], $cls);
     }
     public static function __targets($f) {
@@ -226,7 +232,12 @@ class ReflectionAttribute implements Reflector {
     }
     public function __toString(): string {
         $s = 'Attribute [ ' . $this->__d[0] . ' ]';
-        $a = __reflect('attr_show', $this->__d[3]);
+        if ($this->__d[3][0] === 'internal') {
+            $a = [];
+            foreach ($this->__d[3][1] as $n => $v) { $a[] = [$n, false, $v]; }
+        } else {
+            $a = __reflect('attr_show', $this->__d[3]);
+        }
         if (!$a) { return $s . "\n"; }
         $s .= " {\n  - Arguments [" . count($a) . "] {\n";
         foreach ($a as $i => [$n, $ast, $v]) {
@@ -275,7 +286,11 @@ abstract class ReflectionFunctionAbstract implements Reflector {
     public function getReturnType(): ?ReflectionType { return Reflection::__type($this->__i['ret']); }
     public function hasTentativeReturnType(): bool { return ($this->__i['tentative'] ?? null) !== null; }
     public function getTentativeReturnType(): ?ReflectionType { return Reflection::__type($this->__i['tentative'] ?? null); }
-    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs($this->__i['attrs'], $name, $flags, 'ReflectionFunctionAbstract'); }
+    public function getAttributes(?string $name = null, int $flags = 0): array {
+        $d = $this->__i['attrs'];
+        if (!$d && $this->__i['internal'] && !isset($this->__i['class'])) { $d = Reflection::__internal(__reflect_ext('deprecated_function', $this->name), 2); }
+        return Reflection::__attrs($d, $name, $flags, 'ReflectionFunctionAbstract');
+    }
     /** php_reflection.c _function_string; $scope: the class it was looked up in. */
     public function __str($scope = null, $indent = '') {
         $i = $this->__i;
@@ -347,6 +362,7 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     }
     public function __toString(): string { return $this->__str(); }
     public function isAnonymous(): bool { return isset($this->__i['closure']) && str_starts_with($this->__i['name'], '{closure'); }
+    #[\Deprecated(since: '8.0', message: "as ReflectionFunction can no longer be constructed for disabled functions")]
     public function isDisabled(): bool { return false; }
     public function invoke(mixed ...$args): mixed { return call_user_func_array($this->__l, $args); }
     public function invokeArgs(array $args = []): mixed { return call_user_func_array($this->__l, $args); }
@@ -496,6 +512,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         return new ReflectionMethod($p, $this->name);
     }
     public function hasPrototype(): bool { return $this->__i['prototype'] !== null; }
+    #[\Deprecated(since: '8.5', message: "as it has no effect since PHP 8.1")]
     public function setAccessible(bool $accessible): void {}
 }
 
@@ -567,8 +584,8 @@ class ReflectionParameter implements Reflector {
         $s = $this->__f['scope'] ?? null;
         return $s === null ? null : Reflection::__class($s);
     }
+    #[\Deprecated(since: '8.0', message: "use ReflectionParameter::getType() instead")]
     public function getClass(): ?ReflectionClass {
-        __reflect('deprecated', 'Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead');
         $t = $this->__p['type'];
         // ZEND_TYPE_HAS_NAME: one class name, maybe beside builtin types.
         if ($t !== null && $t['kind'] === 'union') {
@@ -587,8 +604,10 @@ class ReflectionParameter implements Reflector {
     }
     public function hasType(): bool { return $this->__p['type'] !== null; }
     public function getType(): ?ReflectionType { return Reflection::__type($this->__p['type']); }
-    public function isArray(): bool { __reflect('deprecated', 'Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead'); $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'array'; }
-    public function isCallable(): bool { __reflect('deprecated', 'Method ReflectionParameter::isCallable() is deprecated since 8.0, use ReflectionParameter::getType() instead'); $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'callable'; }
+    #[\Deprecated(since: '8.0', message: "use ReflectionParameter::getType() instead")]
+    public function isArray(): bool { $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'array'; }
+    #[\Deprecated(since: '8.0', message: "use ReflectionParameter::getType() instead")]
+    public function isCallable(): bool { $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'callable'; }
     public function allowsNull(): bool { return $this->__p['type'] === null || $this->__p['type']['nullable']; }
     public function getPosition(): int { return $this->__p['pos']; }
     public function isOptional(): bool { return $this->__p['optional']; }
@@ -1150,6 +1169,7 @@ class ReflectionProperty implements Reflector {
     public function getModifiers(): int { return $this->__i['modifiers']; }
     public function getDeclaringClass(): ReflectionClass { return Reflection::__class($this->class); }
     public function getDocComment(): string|false { return $this->__i['doc']; }
+    #[\Deprecated(since: '8.5', message: "as it has no effect since PHP 8.1")]
     public function setAccessible(bool $accessible): void {}
     public function getType(): ?ReflectionType { return Reflection::__type($this->__i['type']); }
     public function getSettableType(): ?ReflectionType { return Reflection::__type($this->__i['type']); }
@@ -1234,9 +1254,10 @@ class ReflectionClassConstant implements Reflector {
     public function getModifiers(): int { return $this->__i['modifiers']; }
     public function getDeclaringClass(): ReflectionClass { return Reflection::__class($this->class); }
     public function getDocComment(): string|false { return $this->__i['doc']; }
-    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs($this->__i['attrs'], $name, $flags, 'ReflectionClassConstant'); }
+    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs($this->__deprecation(), $name, $flags, 'ReflectionClassConstant'); }
+    private function __deprecation(): array { return $this->__i['attrs'] ?: Reflection::__internal(__reflect_ext('deprecated_class_constant', $this->class . '::' . $this->name), 16); }
     public function isEnumCase(): bool { return $this->__i['case']; }
-    public function isDeprecated(): bool { return Reflection::__deprecated($this->__i['attrs']); }
+    public function isDeprecated(): bool { return Reflection::__deprecated($this->__deprecation()); }
     public function hasType(): bool { return $this->__i['type'] !== null; }
     public function getType(): ?ReflectionType { return Reflection::__type($this->__i['type']); }
 }
@@ -1272,9 +1293,9 @@ class ReflectionConstant implements Reflector {
     public function getValue(): mixed { return __reflect('gconst', $this->name)[0]; }
     public function isDeprecated(): bool { return in_array('deprecated', __reflect('gconst', $this->name)[1], true); }
     public function getFileName(): string|false { return false; }
-    public function getExtension(): ?ReflectionExtension { return null; }
-    public function getExtensionName(): string|false { return false; }
-    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs(__reflect('gconst_attrs', $this->name), $name, $flags, static::class); }
+    public function getExtension(): ?ReflectionExtension { $e = $this->getExtensionName(); return $e === false ? null : new ReflectionExtension($e); }
+    public function getExtensionName(): string|false { return __reflect_ext('constant_module', $this->name)[0] ?? false; }
+    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs(__reflect('gconst_attrs', $this->name) ?: Reflection::__internal(__reflect_ext('deprecated_constant', $this->name), 64), $name, $flags, static::class); }
     /** php_reflection.c _const_string. */
     public function __toString(): string {
         [$v, $fl] = __reflect('gconst', $this->name);

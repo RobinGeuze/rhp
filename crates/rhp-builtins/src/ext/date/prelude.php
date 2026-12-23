@@ -38,6 +38,7 @@ class DateTime implements DateTimeInterface {
     public function __construct(string $datetime = "now", ?DateTimeZone $timezone = null) { __date('construct', $this, $datetime, $timezone); }
     public function __serialize(): array { return __date('__serialize', $this); }
     public function __unserialize(array $data): void { __date('__unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('__wakeup', $this); }
     public static function __set_state(array $array) { return __date('__set_state', 'DateTime', $array); }
     public static function createFromImmutable(DateTimeImmutable $object) { return __date('createFrom', static::class, $object); }
@@ -66,6 +67,7 @@ class DateTimeImmutable implements DateTimeInterface {
     public function __construct(string $datetime = "now", ?DateTimeZone $timezone = null) { __date('construct', $this, $datetime, $timezone); }
     public function __serialize(): array { return __date('__serialize', $this); }
     public function __unserialize(array $data): void { __date('__unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('__wakeup', $this); }
     public static function __set_state(array $array) { return __date('__set_state', 'DateTimeImmutable', $array); }
     public static function createFromFormat(string $format, string $datetime, ?DateTimeZone $timezone = null) { return __date('createFromFormat', static::class, $format, $datetime, $timezone, 'DateTimeImmutable::createFromFormat'); }
@@ -123,6 +125,7 @@ class DateTimeZone {
     public static function listIdentifiers(int $timezoneGroup = DateTimeZone::ALL, ?string $countryCode = null) { return __date('tz_identifiers', $timezoneGroup, $countryCode); }
     public function __serialize(): array { return __date('tz_serialize', $this); }
     public function __unserialize(array $data): void { __date('tz_unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('tz_wakeup', $this); }
     public static function __set_state(array $array) { return __date('tz_set_state', $array); }
 }
@@ -133,6 +136,7 @@ class DateInterval {
     public function format(string $format) { return __date('iv_format', $this, $format); }
     public function __serialize(): array { return __date('iv_serialize', $this); }
     public function __unserialize(array $data): void { __date('iv_unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('iv_wakeup', $this); }
     public static function __set_state(array $array) { return __date('iv_set_state', $array); }
 }
@@ -148,6 +152,7 @@ class DatePeriod implements IteratorAggregate {
     public function getRecurrences() { return __date('dp_recurrences', $this); }
     public function __serialize(): array { return __date('dp_serialize', $this); }
     public function __unserialize(array $data): void { __date('dp_unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('dp_wakeup', $this); }
     public static function __set_state(array $array) { return __date('dp_set_state', $array); }
     public function getIterator(): Iterator { return __date('dp_iterator', $this); }

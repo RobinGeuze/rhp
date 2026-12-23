@@ -96,14 +96,6 @@ fn current_time_with_fraction() -> (i64, i64) {
     }
 }
 
-/// php's deprecation for the `#[\Deprecated]` `__wakeup()` methods.
-fn wakeup_deprecated(host: &mut dyn Host, class: &str) -> Result<(), Thrown> {
-    host.emit_diagnostic(
-        crate::E_DEPRECATED,
-        format!("Method {class}::__wakeup() is deprecated since 8.5, this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()").as_bytes(),
-    )
-}
-
 // --- DateTime / DateTimeImmutable ---------------------------------------------
 
 const INIT_CTOR: u8 = 1;
@@ -690,7 +682,6 @@ fn date_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<Valu
                     _ => PhpArray::new(),
                 }
             } else {
-                wakeup_deprecated(host, &base)?;
                 h.borrow()
                     .props()
                     .iter()
@@ -1134,7 +1125,6 @@ fn timezone_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
                     _ => PhpArray::new(),
                 }
             } else {
-                wakeup_deprecated(host, "DateTimeZone")?;
                 h.borrow()
                     .props()
                     .iter()
@@ -1494,7 +1484,6 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
                     _ => PhpArray::new(),
                 }
             } else {
-                wakeup_deprecated(host, "DateInterval")?;
                 h.borrow()
                     .props()
                     .iter()
@@ -2048,7 +2037,6 @@ fn period_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<Va
                     _ => PhpArray::new(),
                 }
             } else {
-                wakeup_deprecated(host, "DatePeriod")?;
                 h.borrow()
                     .props()
                     .iter()

@@ -283,10 +283,12 @@ pub fn dispatch(host: &mut dyn Host) -> Result<(), Thrown> {
     let Some(st) = state(host) else {
         return Ok(());
     };
+    // (Another thread may take a signal while a handler runs here: the
+    // dispatch that runs the handler re-arms the interrupt for it.)
+    INTERRUPT.store(false, Ordering::Relaxed);
     if st.processing {
         return Ok(());
     }
-    INTERRUPT.store(false, Ordering::Relaxed);
     let mut queue = std::mem::take(&mut st.backlog);
     drain_ring(&mut queue);
     if queue.is_empty() {

@@ -20,6 +20,18 @@ pub(crate) enum MemMode {
 
 /// The open stream resources by resource id, one [`Stream`] record each:
 /// closing a stream drops everything known about it.
+/// The label of the wrapper that function `name` takes for the path or URL
+/// it is given first.
+fn label_of_path(vm: &Vm, name: &str, args: &[Value]) -> Option<&'static str> {
+    let f = rhp_bytecode::signatures::function(name.as_bytes())?;
+    match (f.params.first()?.name, args.first().map(deref)) {
+        ("filename" | "directory" | "from", Some(Value::Str(path))) => {
+            Some(stream_errors::wrapper_label(vm, path.as_bytes()))
+        }
+        _ => None,
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct StreamTable(FxHashMap<u32, Stream>, Option<Closed>);
 
@@ -319,8 +331,7 @@ impl Vm {
             }
             Some(StreamState::User(s)) => {
                 self.filtered_streams = self.filtered_streams.saturating_sub(1);
-                self.close_user_state(s);
-                true
+                self.close_user_state(s)
             }
             Some(_) => true,
             None => false,
@@ -452,7 +463,7 @@ impl Vm {
         let (ctx, label) = match (first, &self.streams.1) {
             (Some(id), Some(c)) if c.id == id => (c.ctx.clone(), c.label),
             (Some(id), _) => self.stream_error_source(id),
-            _ => (None, None),
+            _ => (None, label_of_path(self, n.name, args)),
         };
         let ctx = match given {
             Some(c) if self.is_stream_context(&c) => Some(c),

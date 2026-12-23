@@ -148,15 +148,19 @@ fn parse_context_params(
 /// `decode_context_param` for a function's first argument.
 fn context_param(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value, Thrown> {
     let v = args.first().map(deref).unwrap_or(Value::Null);
+    let name = match fname {
+        "stream_context_get_options" => "stream_or_context",
+        _ => "context",
+    };
     if !matches!(v, Value::Resource(_)) {
         return Err(Thrown::type_error(format!(
-            "{fname}(): Argument #1 ($context) must be of type resource, {} given",
+            "{fname}(): Argument #1 (${name}) must be of type resource, {} given",
             crate::zend::zpp::zval_value_name(host, &v)
         )));
     }
     host.resolve_stream_context(&v).ok_or_else(|| {
         Thrown::type_error(format!(
-            "{fname}(): Argument #1 ($context) must be a valid stream/context"
+            "{fname}(): Argument #1 (${name}) must be a valid stream/context"
         ))
     })
 }

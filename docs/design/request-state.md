@@ -43,7 +43,7 @@ Kinds:
 | `registry.rs` | `TABLES` (the built-in constants by name, one table per SAPI kind; a request's own constants are in its `Vm`) | thread, as php's persistent constants | — |
 | `ext/opcache/mod.rs` | `ACCEL_LOG` (opcache's startup messages) | startup | emptied by `start_request` |
 | `main/streams/mod.rs` | `LAST_OS_ERR`, `WRAPPER_ERR` (the last failure's errno / wrapper message) | call | `streams::reset_state` |
-| `main/streams/plain_wrapper.rs` | `DIAGS`, `HAS_DIAGS` (warnings of host-less stream operations) | call | `plain_wrapper::reset_state` |
+| `main/streams/stream_errors.rs` | `STATE` (the errors running stream operations collected, call; the errors of the operations that ended, for `stream_last_errors()`, request), `PENDING` (whether there are any to report) | request | `stream_errors::reset_state` |
 | `ext/standard/var.rs` | `VIEWS` (`__debugInfo` / handler views while formatting) | call | `var::clear_views` |
 | `ext/standard/var.rs` | `DUMPING` (the arrays and objects `var_dump` / `debug_zval_dump` are inside of: php's recursion guards) | call | emptied as each dump returns |
 | `ext/standard/array.rs` | `OBJECT_POS` (objects' internal array pointers, by object id) | request | `array::reset_state` |

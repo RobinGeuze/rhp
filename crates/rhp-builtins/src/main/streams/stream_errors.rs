@@ -75,9 +75,14 @@
 //!
 //! `php_error_docref()` calls that php 8.6 left alone inside stream
 //! functions ("Unable to find the wrapper", "Failed to seek to position")
-//! stay [`crate::warn`]: they are printed at once in every mode. `warn`
-//! reports the errors queued so far first, because sites that still use it
-//! for a stream error depend on that order.
+//! stay [`crate::warn`]: they are printed at once in every mode, after the
+//! errors collected so far.
+//!
+//! Until every site is written as [`add`], `warn` itself tells the two
+//! apart by function and text (`diag::stream_error_code`) and adds what is
+//! a stream error, mostly as [`Code::Generic`]. A converted site leaves
+//! that table alone; the table goes when no stream function calls `warn`
+//! for a stream error.
 
 use std::cell::{Cell, RefCell};
 

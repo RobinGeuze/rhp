@@ -200,10 +200,8 @@ impl Vm {
     }
 
     /// Close a user stream whose record was removed from the table.
-    pub(crate) fn close_user_state(&mut self, s: Option<Box<UserStream>>) {
-        if let Some(mut s) = s {
-            s.close(self);
-        }
+    pub(crate) fn close_user_state(&mut self, s: Option<Box<UserStream>>) -> bool {
+        s.is_none_or(|mut s| s.close(self))
     }
 
     /// The `stream_get_meta_data` fields of a user stream.
@@ -301,7 +299,7 @@ impl Vm {
                     "{fname}(): {}:// wrapper is disabled in the server configuration by {off}=0",
                     String::from_utf8_lossy(&raw[..n])
                 );
-                self.diag(builtins::E_WARNING, &msg)?;
+                self.include_warning(msg.as_bytes())?;
                 return Ok(Some(UserInclude::Failed(Some(
                     "no suitable wrapper could be found".into(),
                 ))));

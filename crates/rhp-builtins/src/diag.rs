@@ -3,7 +3,7 @@
 //! given, never UTF-8-checked.
 
 use crate::main::streams;
-use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
+use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER, OF_STREAM};
 use crate::{Host, Thrown, E_DEPRECATED, E_NOTICE, E_WARNING};
 
 /// `fname(): msg`, php_error_docref's prefix.
@@ -15,12 +15,73 @@ fn docref(fname: &str, msg: &[u8]) -> Vec<u8> {
     m
 }
 
-/// `php_error_docref(NULL, E_WARNING, msg)` from builtin `fname`.
+/// The code of a stream warning that a stream function raises with
+/// [`warn`]: `None` for the ones php raises with php_error_docref.
+///
+/// A stopgap for the sites not yet written as [`stream_errors::add`] with
+/// their own code and wrapper; it goes when the last of them is.
+fn stream_error_code(fname: &str, msg: &[u8]) -> Option<Code> {
+    let starts = |t: &str| msg.starts_with(t.as_bytes());
+    if starts("Failed to open directory") || starts("Failed to open stream: ") {
+        return Some(Code::OpenFailed);
+    }
+    if starts("Stream does not support seeking") {
+        return Some(Code::SeekNotSupported);
+    }
+    const DOCREF: [&str; 23] = [
+        // file.c
+        "Failed to seek to position ",
+        "Exclusive locks ",
+        "content truncated from ",
+        "Only ",
+        "Failed to write ",
+        "cannot close the provided stream",
+        "Unable to locate stream wrapper",
+        "Cannot rename a file across wrapper types",
+        "Can't fsync this stream!",
+        "Can't truncate this stream!",
+        "The first argument to copy() ",
+        "The second argument to copy() ",
+        // streamsfuncs.c, network.c
+        "Failed to create sockets: ",
+        "Failed to open stream from socketpair",
+        "Failed to parse `",
+        "Unable to select ",
+        "Failed to resolve `",
+        "Failed to bind to ",
+        "Invalid IP Address: ",
+        "php_network_getaddresses: ",
+        // streams.c, filter.c
+        "Stream filter ",
+        "Unable to find the wrapper ",
+        "File name is longer than ",
+    ];
+    const DOCREF_WITHIN: [&str; 4] = [
+        " wrapper does not support renaming",
+        " does not allow unlinking",
+        " wrapper is disabled in the server configuration",
+        "open_basedir restriction in effect",
+    ];
+    let within = |t: &&str| msg.windows(t.len()).any(|w| w == t.as_bytes());
+    let docref = fname == "popen"
+        || (starts("Unable to connect to ") && fname.starts_with("stream_socket_"))
+        || DOCREF.iter().any(|t| starts(t))
+        || DOCREF_WITHIN.iter().any(within);
+    (stream_errors::is_operation(fname) && !docref).then_some(Code::Generic)
+}
+
+/// `php_error_docref(NULL, E_WARNING, msg)` from builtin `fname`; a stream
+/// function's own warning is collected as a stream error (with code
+/// Generic where the text does not tell).
 pub fn warn(
     host: &mut dyn Host,
     fname: &str,
     msg: &(impl AsRef<[u8]> + ?Sized),
 ) -> Result<(), Thrown> {
+    if let Some(code) = stream_error_code(fname, msg.as_ref()) {
+        let e = StreamError::warning(code, OF_STREAM, msg.as_ref());
+        return stream_errors::add(host, fname, e);
+    }
     // what stream operations queued before it, in the order php raised them
     if stream_errors::pending() {
         stream_errors::end(host, fname)?;

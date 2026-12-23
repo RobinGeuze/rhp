@@ -160,6 +160,22 @@ pub fn trace_to_string_ex(host: &dyn Host, trace: &Value, warn: &mut dyn FnMut(S
     out
 }
 
+/// `_build_trace_args` over a frame's `args`: `a, b, name: c`.
+pub fn trace_args(host: &dyn Host, args: &rhp_values::PhpArray, out: &mut Vec<u8>) {
+    let mut first = true;
+    for (k, a) in args.iter() {
+        if !first {
+            out.extend_from_slice(b", ");
+        }
+        first = false;
+        if let rhp_values::ArrayKey::Str(name) = k {
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(b": ");
+        }
+        trace_arg(host, a, out);
+    }
+}
+
 /// `_build_trace_string`: one frame. String values print up to a NUL (C
 /// strings), so an anonymous class shows as `class@anonymous`.
 fn build_trace_string(
@@ -211,18 +227,7 @@ fn build_trace_string(
     out.push(b'(');
     match f.get(&K::from_bytes(b"args")).map(deref) {
         Some(Value::Array(args)) => {
-            let mut first = true;
-            for (k, a) in args.iter() {
-                if !first {
-                    out.extend_from_slice(b", ");
-                }
-                first = false;
-                if let K::Str(name) = k {
-                    out.extend_from_slice(name.as_bytes());
-                    out.extend_from_slice(b": ");
-                }
-                trace_arg(host, a, out);
-            }
+            trace_args(host, &args, out);
         }
         Some(_) => warn("args element is not an array".into()),
         None => {}

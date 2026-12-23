@@ -784,11 +784,9 @@ impl UserStream {
         }
         let obj = self.obj.clone();
         let ret = match call(host, &obj, "stream_read", &[Value::Int(count as i64)]) {
-            Call::Undef => return (-1, Vec::new()),
-            Call::Missing => {
-                not_implemented(host, &self.class(), "stream_read", " is not implemented!");
-                return (-1, Vec::new());
-            }
+            // (php's "is not implemented!" is unreachable: a missing
+            // method leaves the return value undefined, checked first)
+            Call::Undef | Call::Missing => return (-1, Vec::new()),
             Call::Ret(v) => v,
         };
         if matches!(ret, Value::Bool(false)) {
@@ -1413,11 +1411,7 @@ impl UserStream {
             self.eof = false;
             return 0;
         }
-        let msg = "Stream does not support seeking";
-        error(
-            host,
-            StreamError::warning(Code::SeekNotSupported, LABEL, msg),
-        );
+        // (the caller warns that the stream does not support seeking)
         -1
     }
 
@@ -1510,11 +1504,11 @@ impl UserStream {
     }
 
     /// `php_stream_free`: flush what was written, then the close op.
-    pub fn close(&mut self, host: &mut dyn Host) {
-        if self.was_written {
-            self.flush(host);
-        }
+    /// False when the flush of what was written failed.
+    pub fn close(&mut self, host: &mut dyn Host) -> bool {
+        let flushed = !self.was_written || self.flush(host) == 0;
         self.op_close(host);
+        flushed
     }
 
     /// `php_userstreamop_readdir` through `_php_stream_readdir`.
@@ -1599,7 +1593,7 @@ fn fn_stream_wrapper_register(host: &mut dyn Host, args: &[Value]) -> Result<Val
         None => {
             return Err(Thrown::type_error(format!(
                 "{fname}(): Argument #2 ($class) must be a valid class name, \"{}\" given",
-                String::from_utf8_lossy(&class)
+                String::from_utf8_lossy(c_str(&class))
             )))
         }
     };
@@ -1674,16 +1668,17 @@ fn fn_stream_wrapper_restore(host: &mut dyn Host, args: &[Value]) -> Result<Valu
     let fname = "stream_wrapper_restore";
     let protocol = zpp::str_arg(host, args, 0, fname, "protocol")?;
     let mut m = c_str(&protocol).to_vec();
+    let label = stream_errors::wrapper_label(host, &[&protocol[..], b"://"].concat());
     Ok(Value::Bool(match host.stream_wrapper_restore(&protocol) {
         WrapperRestore::Restored => true,
-        WrapperRestore::Unchanged => {
+        WrapperRestore::Unchanged if label != LABEL => {
             m.extend_from_slice(b":// was never changed, nothing to restore");
-            let label = stream_errors::wrapper_label(host, &[&protocol[..], b"://"].concat());
             let e = StreamError::notice(Code::WrapperRestorationFailed, label, m);
             stream_errors::add(host, fname, e)?;
             true
         }
-        WrapperRestore::NeverExisted => {
+        // (a user wrapper has no original either)
+        WrapperRestore::Unchanged | WrapperRestore::NeverExisted => {
             m.extend_from_slice(b":// never existed, nothing to restore");
             let e = StreamError::warning(Code::WrapperNotFound, LABEL, m);
             stream_errors::add(host, fname, e)?;

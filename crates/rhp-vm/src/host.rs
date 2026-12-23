@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
 use rhp_builtins::zend::object_handlers::CastTarget;
 use rhp_builtins::{self as builtins, Host};
 use rhp_values::{
@@ -104,7 +105,7 @@ impl Host for Vm {
         if self.mem.attention() {
             return;
         }
-        let msg = self.docref_html(msg);
+        let msg = self.docref_message(msg);
         self.raise_error(level, &msg);
     }
 
@@ -1540,9 +1541,8 @@ impl Host for Vm {
         let has_origin = self.streams.record(id).is_some_and(|s| s.origin.is_some());
         // _php_stream_cast: a filtered stream fails before its cast op runs
         if self.has_filters(id) {
-            let func = self.native_calls.last().map_or("proc_open", |n| n.name);
-            let msg = format!("{func}(): Cannot cast a filtered stream on this system");
-            self.raise_error(builtins::E_WARNING, &msg);
+            let msg = "Cannot cast a filtered stream on this system";
+            self.stream_error(StreamError::warning(Code::CastNotSupported, OF_STREAM, msg));
             return Err("FILTERED");
         }
         if matches!(
@@ -1551,9 +1551,12 @@ impl Host for Vm {
         ) && !has_origin
             && !self.temp_stream_to_file(id)
         {
-            let func = self.native_calls.last().map_or("proc_open", |n| n.name);
-            let msg = format!("{func}(): Unable to create temporary file.");
-            self.raise_error(builtins::E_WARNING, &msg);
+            let msg = "Unable to create temporary file.";
+            self.stream_error(StreamError::warning(
+                Code::PermissionDenied,
+                NO_WRAPPER,
+                msg,
+            ));
             return Err("TEMP");
         }
         match self.streams.get_mut(&id).ok_or("Unknown")? {
@@ -1652,7 +1655,7 @@ impl Host for Vm {
             let msg = format!(
                 "{func}(): cannot close the provided stream, as it must not be manually closed"
             );
-            self.raise_error(builtins::E_WARNING, &msg);
+            self.raise_diagnostic(builtins::E_WARNING, msg.as_bytes());
             return false;
         }
         if self.last_dir.as_ref().and_then(res_id) == Some(id) {
@@ -3107,9 +3110,8 @@ impl Vm {
             if data.is_empty() {
                 return Some(0);
             }
-            let func = self.native_calls.last().map_or("fwrite", |n| n.name);
-            let msg = format!("{func}(): Stream is not writable");
-            self.raise_error(builtins::E_NOTICE, &msg);
+            let msg = "Stream is not writable";
+            self.stream_error(StreamError::notice(Code::NotWritable, OF_STREAM, msg));
             return None;
         }
         if !self.spill_temp_stream(id, data.len()) {
@@ -3132,15 +3134,14 @@ impl Vm {
                 let send_error = f.take_send_error();
                 self.deliver_stream_events(res);
                 if let Some(e) = send_error {
-                    // php_sockop_write's notice, under the calling builtin.
-                    let func = self.native_calls.last().map_or("fwrite", |n| n.name);
                     let msg = format!(
-                        "{func}(): Send of {} bytes failed with errno={} {}",
+                        "Send of {} bytes failed with errno={} {}",
                         e.count,
                         e.errno,
                         builtins::main::streams::strerror(e.errno)
                     );
-                    self.raise_error(builtins::E_NOTICE, &msg);
+                    let e = StreamError::warning(Code::NetworkSendFailed, OF_STREAM, msg);
+                    self.stream_error(e);
                 }
                 return r;
             }

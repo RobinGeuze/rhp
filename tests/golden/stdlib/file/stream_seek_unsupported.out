@@ -1,0 +1,52 @@
+bare 100 0
+
+Warning: fseek(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 27
+int(-1)
+bare 100 0
+
+Warning: fseek(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 27
+int(-1)
+bare 1 1
+int(0)
+bare -1 1
+
+Warning: fseek(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 27
+int(-1)
+bare 0 2
+
+Warning: fseek(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 27
+int(-1)
+
+Warning: rewind(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 29
+bool(false)
+
+Warning: rewind(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 31
+bool(false)
+string(2) "ca"
+
+Warning: file_get_contents(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 33
+
+Warning: file_get_contents(): Failed to seek to position 4 in the stream in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 33
+bool(false)
+int(3)
+refuse 100 0
+int(-1)
+refuse 100 0
+int(-1)
+refuse 1 1
+int(-1)
+refuse -1 1
+int(-1)
+refuse 0 2
+int(-1)
+bool(false)
+bool(false)
+
+Warning: stream_get_contents(): Failed to seek to position 5 in the stream in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 32
+bool(false)
+
+Warning: file_get_contents(): Failed to seek to position 4 in the stream in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 33
+bool(false)
+
+Warning: stream_copy_to_stream(): Failed to seek to position 9 in the stream in /Users/robing/gits/rhp/.claude/worktrees/rest/w-streams/tests/golden/stdlib/file/stream_seek_unsupported.php on line 34
+bool(false)

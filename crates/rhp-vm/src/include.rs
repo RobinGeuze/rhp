@@ -267,6 +267,12 @@ impl Vm {
         ));
     }
 
+    /// An include's docref warning.
+    pub(crate) fn include_warning(&mut self, msg: &[u8]) -> Result<(), Thrown> {
+        let msg = self.docref_message(msg).into_owned();
+        self.diag(builtins::E_WARNING, &msg)
+    }
+
     pub(crate) fn do_include(
         &mut self,
         top: usize,
@@ -347,11 +353,11 @@ impl Vm {
             };
             if let Some(off) = off {
                 let fname = kind.name();
-                self.diag(
-                    builtins::E_WARNING,
-                    &format!(
+                self.include_warning(
+                    format!(
                         "{fname}(): data:// wrapper is disabled in the server configuration by {off}=0"
-                    ),
+                    )
+                    .as_bytes(),
                 )?;
                 reason_override = Some("no suitable wrapper could be found".to_string());
                 None
@@ -416,25 +422,17 @@ impl Vm {
                 };
                 if let Some(reason) = reason {
                     let msg = format!("{fname}(): Failed to open stream: {reason}");
-                    let msg = self.docref_html(msg.as_bytes()).into_owned();
-                    self.diag(builtins::E_WARNING, &msg)?;
+                    self.include_warning(msg.as_bytes())?;
                 }
-                let path_str = String::from_utf8_lossy(
-                    &builtins::http_fopen_wrapper::strip_url_passwd(&raw_path),
-                )
-                .into_owned();
+                let shown = builtins::http_fopen_wrapper::strip_url_passwd(&raw_path);
                 if kind.is_require() {
+                    let path_str = String::from_utf8_lossy(&shown);
                     return Err(Thrown::error(
                         "Error",
                         format!("Failed opening required '{path_str}' (include_path='{ip}')"),
                     ));
                 }
-                self.diag(
-                    builtins::E_WARNING,
-                    &format!(
-                        "{fname}(): Failed opening '{path_str}' for inclusion (include_path='{ip}')"
-                    ),
-                )?;
+                self.failed_opening(fname, &shown, ip.as_bytes())?;
                 return Ok(Value::Bool(false));
             }
         };

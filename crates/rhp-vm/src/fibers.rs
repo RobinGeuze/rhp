@@ -76,7 +76,7 @@ pub(crate) struct ExecCtx {
     /// EG(error_reporting).
     error_reporting: i64,
     /// EG(stack_base), EG(stack_limit).
-    stack_bounds: (usize, usize),
+    stack_bounds: rhp_values::stack::Bounds,
 }
 
 /// A Fiber object's state: its payload.
@@ -400,7 +400,7 @@ impl Vm {
             unused_call_depth: usize::MAX,
             autoload_depths: Vec::new(),
             error_reporting,
-            stack_bounds: builtins::zend::call_stack::fiber_bounds(base, size),
+            stack_bounds: builtins::zend::call_stack::fiber_bounds(base, size, real),
         };
         let mut d = cell.borrow_mut();
         d.co = Some(co);

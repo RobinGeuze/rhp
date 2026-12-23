@@ -870,7 +870,20 @@ impl Vm {
     /// writes are visible to the caller and reads see the caller's current
     /// values — php's include/eval scope semantics. `$this` / class scope are
     /// forwarded too (an include inside a method can use `$this`).
+    ///
+    /// php runs it in the executor's own loop: a nested include takes no
+    /// native stack.
     fn run_included(
+        &mut self,
+        main: Rc<FunctionProto>,
+        unit: UnitId,
+        caller_top: usize,
+        kind: &'static str,
+    ) -> Result<Value, Thrown> {
+        rhp_values::stack::deep(|| self.run_included_here(main, unit, caller_top, kind))
+    }
+
+    fn run_included_here(
         &mut self,
         main: Rc<FunctionProto>,
         unit: UnitId,

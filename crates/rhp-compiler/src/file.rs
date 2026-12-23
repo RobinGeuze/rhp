@@ -13,6 +13,9 @@ use crate::fold::fold_const;
 use crate::names::{join_ns, NsContext};
 use crate::Builtins;
 
+/// A compile diagnostic: level, message, line.
+type Diag = (i64, String, u32);
+
 /// The file being compiled. Each compile builds one (the prelude its own) and
 /// every builder borrows it, so nothing outlives the compile or leaks into
 /// the next one on the thread.
@@ -100,7 +103,7 @@ pub(crate) struct FileCtx<'s> {
     /// Diagnostics php raises while compiling (`Program::compile_diags`),
     /// each with the source offset php's compiler has reached when it
     /// raises it: their order, which the line reported need not follow.
-    compile_diags: RefCell<Vec<(u32, (i64, String, u32))>>,
+    compile_diags: RefCell<Vec<(u32, Diag)>>,
     /// Diagnostics php's scanner raises (level, message, byte offset): the
     /// whole file is scanned before anything compiles, so they come first.
     pub(crate) scan_diags: RefCell<Vec<(i64, String, u32)>>,
@@ -536,7 +539,7 @@ fn tick_points(cx: &FileCtx, program: &AstProgram) -> Vec<(u32, u32)> {
                 }
             }
         }
-        node.visit_children(|ch| walk(ch, cx, out));
+        node.visit_children(|ch| crate::deep_node(ch, || walk(ch, cx, out)));
     }
     walk(Node::Program(program), cx, &mut decls);
     decls.sort_by_key(|d| d.0);

@@ -349,7 +349,7 @@ impl Drop for ArrayData {
         for v in self.values() {
             gc::possible_root(v);
         }
-        self.free_table();
+        crate::stack::deep(|| self.free_table());
     }
 }
 

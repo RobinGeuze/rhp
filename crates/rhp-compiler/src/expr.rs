@@ -17,6 +17,10 @@ use crate::util::{compile_error, dirname, strip_dollar};
 
 impl ProtoBuilder<'_> {
     pub(crate) fn compile_expr(&mut self, expr: &Expression) -> Result<Reg, Thrown> {
+        rhp_values::stack::deep(|| self.compile_expr_deep(expr))
+    }
+
+    fn compile_expr_deep(&mut self, expr: &Expression) -> Result<Reg, Thrown> {
         use mago_span::HasSpan;
         if self.scope_kind == ScopeKind::Init {
             // A constant expression reports at the line of the node being
@@ -1655,7 +1659,7 @@ fn node_has_yield(node: Node) -> bool {
         _ => {}
     }
     let mut found = false;
-    node.visit_children(|ch| found = found || node_has_yield(ch));
+    node.visit_children(|ch| found = found || crate::deep_node(ch, || node_has_yield(ch)));
     found
 }
 

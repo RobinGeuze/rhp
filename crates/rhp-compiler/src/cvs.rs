@@ -161,6 +161,10 @@ impl ProtoBuilder<'_> {
     }
 
     pub(crate) fn scan_expr_vars(&mut self, expr: &Expression) {
+        rhp_values::stack::deep(|| self.scan_expr_vars_deep(expr))
+    }
+
+    fn scan_expr_vars_deep(&mut self, expr: &Expression) {
         match expr {
             Expression::Variable(v) => self.scan_variable(v),
             Expression::Parenthesized(p) => self.scan_expr_vars(p.expression),
@@ -573,5 +577,5 @@ fn visit_vars(node: Node, arrows: bool, src: &[u8], f: &mut impl FnMut(&[u8])) {
         | Node::AttributeList(_) => return,
         _ => {}
     }
-    node.visit_children(|ch| visit_vars(ch, arrows, src, f));
+    node.visit_children(|ch| crate::deep_node(ch, || visit_vars(ch, arrows, src, f)));
 }

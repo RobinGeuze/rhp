@@ -2599,7 +2599,7 @@ fn later_arg_may_change(list: &[Argument], i: usize, name: &[u8]) -> bool {
             }
             _ => {}
         }
-        node.visit_children(|ch| scan(ch, name, mentions, writes));
+        node.visit_children(|ch| crate::deep_node(ch, || scan(ch, name, mentions, writes)));
     }
     later_arg_assigns(list, i, name)
         || list.iter().skip(i + 1).any(|a| {
@@ -2641,7 +2641,7 @@ fn later_arg_runs_code(list: &[Argument], i: usize) -> bool {
             {
                 *writes = true
             }
-            _ => node.visit_children(|ch| scan(ch, writes)),
+            _ => node.visit_children(|ch| crate::deep_node(ch, || scan(ch, writes))),
         }
     }
     list.iter()

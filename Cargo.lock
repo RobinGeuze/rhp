@@ -1048,6 +1048,7 @@ name = "rhp-values"
 version = "0.0.0"
 dependencies = [
  "bstr",
+ "corosensei",
  "indexmap",
  "libc",
  "rustc-hash",

@@ -18,6 +18,7 @@ pub mod mem;
 pub mod ops;
 mod phpstr;
 pub mod props;
+pub mod stack;
 pub mod thrown;
 
 pub use array::{ArrayData, PhpArray};
@@ -644,7 +645,7 @@ impl ObjectData {
             for v in self.properties.values() {
                 gc::possible_root(v);
             }
-            self.properties = PropTable::default();
+            stack::deep(|| self.properties = PropTable::default());
         }
         release_object_id(id);
     }

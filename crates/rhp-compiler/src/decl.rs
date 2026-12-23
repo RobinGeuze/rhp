@@ -807,7 +807,7 @@ pub(crate) fn assign_rtd_keys(
             }
             _ => {}
         }
-        node.visit_children(|ch| walk(ch, events));
+        node.visit_children(|ch| crate::deep_node(ch, || walk(ch, events)));
     }
     let uses_traits = |m: &crate::parse::cst::Sequence<ClassLikeMember>| {
         m.iter().any(|m| matches!(m, ClassLikeMember::TraitUse(_)))

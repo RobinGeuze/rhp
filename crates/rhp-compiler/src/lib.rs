@@ -297,3 +297,13 @@ fn compile_file(
     shrink_program(&mut prog);
     Ok(prog)
 }
+
+/// [`rhp_values::stack::deep`] for a tree walk, checked once per
+/// expression: only expressions nest without a bound.
+#[inline]
+fn deep_node<R>(node: mago_syntax::cst::node::Node, f: impl FnOnce() -> R) -> R {
+    if matches!(node, mago_syntax::cst::node::Node::Expression(_)) {
+        return rhp_values::stack::deep(f);
+    }
+    f()
+}

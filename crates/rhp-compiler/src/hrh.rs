@@ -254,13 +254,17 @@ impl Scan<'_> {
             }
         }
         let saved = std::mem::replace(&mut self.in_frameless, false);
-        body.visit_children(|ch| self.node(ch));
+        body.visit_children(|ch| crate::deep_node(ch, || self.node(ch)));
         self.in_frameless = saved;
         self.scopes.pop();
     }
 
     /// An expression compiled with `mode` for its outermost variable.
     fn expr(&mut self, e: &Expression, mode: Mode) {
+        rhp_values::stack::deep(|| self.expr_deep(e, mode))
+    }
+
+    fn expr_deep(&mut self, e: &Expression, mode: Mode) {
         if is_target(e) {
             self.var(e, mode);
             return;
@@ -466,7 +470,7 @@ impl Scan<'_> {
                 if is_target_indirect(iv) {
                     self.var_at(iv.dollar_left_brace.start.offset, Mode::Read);
                 } else {
-                    node.visit_children(|ch| self.node(ch));
+                    node.visit_children(|ch| crate::deep_node(ch, || self.node(ch)));
                 }
             }
             Node::Return(r) => {
@@ -484,7 +488,7 @@ impl Scan<'_> {
                     self.expr(p.key, Mode::Read);
                     self.returned(p.value);
                 }
-                Yield::From(_) => node.visit_children(|ch| self.node(ch)),
+                Yield::From(_) => node.visit_children(|ch| crate::deep_node(ch, || self.node(ch))),
             },
             Node::Unset(u) => {
                 for v in u.values.iter() {
@@ -608,7 +612,7 @@ impl Scan<'_> {
                     self.args(list, Callee::Unknown);
                 }
             }
-            _ => node.visit_children(|ch| self.node(ch)),
+            _ => node.visit_children(|ch| crate::deep_node(ch, || self.node(ch))),
         }
     }
 

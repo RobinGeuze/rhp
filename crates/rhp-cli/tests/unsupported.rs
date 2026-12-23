@@ -197,3 +197,48 @@ fn partial_application_placeholders_parse() {
         assert_eq!(code, Some(255), "{call}");
     }
 }
+
+/// Parameters php 8.6 added that rhp's signatures accept but its code does
+/// not implement yet: a value php would act on is a refusal, never ignored.
+/// (Move a case to a golden once its parameter works.)
+#[test]
+fn new_parameters_without_code_are_refused() {
+    let c = Case::new("new_params");
+    let key = "$k = openssl_pkey_new(['private_key_bits' => 2048]);\n\
+               $pub = openssl_pkey_get_details($k)['key'];\n\
+               $pss = OPENSSL_PKCS1_PSS_PADDING;\n";
+    for (f, call) in [
+        (
+            "openssl_sign() with $salt_length",
+            "openssl_sign('d', $s, $k, 'sha256', $pss, 20);",
+        ),
+        (
+            "openssl_verify() with $salt_length",
+            "openssl_sign('d', $s, $k, 'sha256', $pss);\
+             openssl_verify('d', $s, $pub, 'sha256', $pss, 20);",
+        ),
+        (
+            "socket_addrinfo_lookup() with $error_code",
+            "socket_addrinfo_lookup('no.such.invalid', null, [], $e);",
+        ),
+    ] {
+        let main = c.file("main.php", &format!("<?php\n{key}{call}\necho 'on';\n"));
+        let (out, err, _) = run(&main);
+        assert_eq!(out, "", "{call}");
+        assert!(
+            refusal(&err).starts_with(&format!("RHP_UNSUPPORTED: {f} is not supported")),
+            "{call}: {err}"
+        );
+    }
+    // The default, and a salt length no PSS padding uses, change nothing.
+    let main = c.file(
+        "main.php",
+        &format!(
+            "<?php\n{key}openssl_sign('d', $s, $k, 'sha256', $pss, -2);\n\
+             echo openssl_verify('d', $s, $pub, 'sha256', $pss, -2);\n\
+             openssl_sign('d', $s, $k, 'sha256', 0, 20);\n\
+             echo openssl_verify('d', $s, $pub, 'sha256', 0, 32);\n"
+        ),
+    );
+    assert_eq!(run(&main), ("11".into(), String::new(), Some(0)));
+}

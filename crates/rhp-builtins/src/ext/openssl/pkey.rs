@@ -1278,6 +1278,28 @@ fn digest_arg(
     }
 }
 
+/// `$salt_length` (php 8.6) is not implemented: refuse a value php would act
+/// on (`php_openssl_setup_rsa_pss_salt_length`, or its int range check)
+/// instead of signing or verifying with another salt length.
+fn refuse_salt_length(
+    host: &mut dyn Host,
+    args: &[Value],
+    f: &str,
+    padding: i64,
+) -> Result<(), Thrown> {
+    // RSA_PSS_SALTLEN_AUTO, the default: OpenSSL's own choice.
+    const AUTO: i64 = -2;
+    let salt = int_arg(host, args, 5, f, AUTO)?;
+    let used = padding == sys::RSA_PKCS1_PSS_PADDING as i64 || c_int::try_from(salt).is_err();
+    if salt != AUTO && used {
+        return Err(Thrown::unsupported(
+            format!("{f}() with $salt_length"),
+            "not implemented",
+        ));
+    }
+    Ok(())
+}
+
 fn fn_sign(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "openssl_sign";
     let data = str_arg(host, args, 0, f)?;
@@ -1292,6 +1314,7 @@ fn fn_sign(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     let (md, method_long) = digest_arg(host, args, 3, f)?;
     let padding = int_arg(host, args, 4, f, 0)?;
+    refuse_salt_length(host, args, f, padding).inspect_err(|_| release_md(md))?;
     if md.is_null() && method_long != 0 {
         warn(host, f, "Unknown digest algorithm")?;
         return Ok(Value::Bool(false));
@@ -1354,6 +1377,7 @@ fn fn_verify(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             return Err(e);
         }
     };
+    refuse_salt_length(host, args, f, padding).inspect_err(|_| release_md(md))?;
     if md.is_null() && method_long != 0 {
         warn(host, f, "Unknown digest algorithm")?;
         return Ok(Value::Bool(false));

@@ -1407,6 +1407,13 @@ pub(super) fn fn_socket_addrinfo_lookup(
         )
     };
     if r != 0 {
+        // php 8.6 stores getaddrinfo's code in $error_code.
+        if args.len() > 3 {
+            return Err(Thrown::unsupported(
+                format!("{f}() with $error_code"),
+                "not implemented",
+            ));
+        }
         return Ok(Value::Bool(false));
     }
     let mut out = PhpArray::new();

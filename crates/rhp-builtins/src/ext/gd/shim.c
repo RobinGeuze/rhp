@@ -64,6 +64,16 @@ int rhp_gd_features(void)
 	return RHP_GD_FORMATS;
 }
 
+/* imagetruecolortopalette. The method is libgd's default as in php's gd.c,
+ * unless rhp is built to match a php that selects one (build.rs). */
+int rhp_gd_to_palette(gdImagePtr im, int dither, int colors)
+{
+#if RHP_GD_QUANT
+	GD(gdImageTrueColorToPaletteSetMethod)(im, RHP_GD_QUANT, 0);
+#endif
+	return GD(gdImageTrueColorToPalette)(im, dither, colors);
+}
+
 gdImagePtr rhp_gd_from_xpm(const char *filename)
 {
 	return GD(gdImageCreateFromXpm)((char *) filename);

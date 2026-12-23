@@ -1658,7 +1658,7 @@ fn fn_imagetruecolortopalette(host: &mut dyn Host, args: &[Value]) -> Result<Val
         ));
     }
     let ok = gd(host, f, || unsafe {
-        sys::gdImageTrueColorToPalette(im, dither as c_int, n as c_int)
+        sys::rhp_gd_to_palette(im, dither as c_int, n as c_int)
     })?;
     if ok != 0 {
         Ok(Value::Bool(true))

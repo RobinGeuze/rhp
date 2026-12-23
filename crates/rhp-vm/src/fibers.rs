@@ -378,11 +378,8 @@ impl Vm {
                 }
             });
         // zend_fiber_execute: error_reporting starts from the ini value
-        // (not one an active `@` lowered).
-        let error_reporting = match self.silence_stack.first() {
-            Some(&(_, _, saved)) => saved,
-            None => builtins::zend::builtin_functions::error_reporting_level(self),
-        };
+        // (not one an active `@` lowered), which is 0 while it is null.
+        let error_reporting = builtins::main::ini::error_reporting_ini_long();
         let ctx = ExecCtx {
             stack: {
                 let mut s = crate::frame_stack::FrameStack::new_fiber(self.mem);
@@ -431,7 +428,7 @@ impl Vm {
         swap(&mut self.timeout_wait, &mut c.timeout_wait);
         swap(&mut self.unused_call_depth, &mut c.unused_call_depth);
         swap(&mut self.autoload_depths, &mut c.autoload_depths);
-        let cur = builtins::zend::builtin_functions::error_reporting_level(self);
+        let cur = builtins::zend::builtin_functions::error_reporting_level();
         if cur != c.error_reporting {
             self.set_error_reporting(c.error_reporting);
         }

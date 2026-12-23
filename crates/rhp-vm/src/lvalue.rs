@@ -905,6 +905,28 @@ impl Vm {
         Ok(Rc::new(RefCell::new(Value::Object(inst))))
     }
 
+    /// A read-modify-write of property `step` of `h`, which its fetch just
+    /// initialized: a readonly or private(set) slot is written through
+    /// write_property on `h` itself, and a proxy's own slot is not set.
+    fn lazy_leaf_check(
+        &mut self,
+        top: usize,
+        h: &ObjectHandle,
+        step: &CursorStep,
+    ) -> Result<(), Thrown> {
+        let CursorStep::Prop(name) = step else {
+            return Ok(());
+        };
+        let cls = h.borrow().class;
+        let scope = self.stack[top].defining_class;
+        let PropRes::Slot(key) = classes::resolve_prop(&self.classes, cls, scope, name) else {
+            return Ok(());
+        };
+        let present = h.borrow().props().contains_key(&key);
+        let called = self.stack[top].called_class;
+        self.check_readonly_write(h, &key, present, scope, called, "modify")
+    }
+
     /// zend_std_get_property_ptr_ptr's lazy_init: initialize `h` and run `f`
     /// on the instance's cell; a fetch the proxy's `__get` guard let through
     /// holds the same guard on the instance.
@@ -1138,7 +1160,7 @@ impl Vm {
                     else {
                         return Ok(Through::Plain);
                     };
-                    let val = h.borrow().props().get(&key).cloned();
+                    let mut val = h.borrow().props().get(&key).cloned();
                     let Some(pe) = self.class(cls).props.get(&key) else {
                         return Ok(Through::Plain);
                     };
@@ -1175,6 +1197,11 @@ impl Vm {
                         } else if ro
                             || classes::set_access_ok(&self.classes, cls, scope, &key).is_err()
                         {
+                            // The fetch initializes a lazy object first.
+                            if val.is_none() && h.borrow().is_lazy() {
+                                let inst = self.lazy_init(&h)?;
+                                val = inst.borrow().props().get(&key).cloned();
+                            }
                             match val.as_ref().map(deref) {
                                 Some(Value::Object(_)) if last => return Ok(Through::Copy),
                                 Some(Value::Object(_)) => {}
@@ -1303,7 +1330,12 @@ impl Vm {
             MagicSplit::Incomplete(h) => return Err(self.incomplete_error(&h, "modify a property")),
             MagicSplit::Plain => {
                 self.flush_deferred_undef(top)?;
-                self.cursor_dyn_check(top, steps, false)?;
+                if let Err(e) = self.cursor_dyn_check(top, steps, false) {
+                    if !std::mem::take(&mut self.dyn_prop_threw) {
+                        return Err(e);
+                    }
+                    return Err(self.go_on(e, |vm| vm.cursor_write(top, steps, v)));
+                }
                 // zend_assign_to_typed_prop / zend_binary_assign_op_typed_prop.
                 if steps.is_empty() && !matches!(v, Value::Ref(_)) && self.cursor_static.is_some() {
                     v = self.cursor_static_coerce(top, v)?;
@@ -1598,6 +1630,20 @@ impl Vm {
         }
         if ty.is_some() && op == StaticOp::Rw && undef {
             return Err(self.uninit_static_err(cls, name.as_bytes()));
+        }
+        // zend_fetch_static_property_address: a reference to it starts as
+        // null, which the type must allow.
+        if let (Some(ty), StaticOp::Fetch, true, true) = (&ty, op, direct, undef) {
+            if self.check_one(&Value::Null, ty, true, Some(decl)).is_err() {
+                return Err(Thrown::error(
+                    "Error",
+                    format!(
+                        "Cannot access uninitialized non-nullable property {}::${} by reference",
+                        String::from_utf8_lossy(self.class(decl).name.as_bytes()),
+                        String::from_utf8_lossy(name.as_bytes())
+                    ),
+                ));
+            }
         }
         Ok(v)
     }
@@ -2172,6 +2218,12 @@ impl Vm {
                             return Err(e);
                         }
                     };
+                    if i + 1 == steps.len() {
+                        if let Err(e) = self.lazy_leaf_check(top, &h, &steps[i]) {
+                            self.cursor_steps = steps;
+                            return Err(e);
+                        }
+                    }
                     self.cursor_root = CursorRoot::Cell(cell);
                     self.cursor_steps = CursorSteps::from(&steps[i..]);
                 }
@@ -2223,6 +2275,7 @@ impl Vm {
         }
         if let Some(i) = scope::named_cv(&self.stack[top].proto, name) {
             self.stack[top].regs[i as usize] = Value::Ref(cell);
+            self.sync_global_cv(top, i);
         } else if let Some(caller) = self.stack[top].include_caller() {
             self.var_var_bind(caller, name, cell);
         } else {

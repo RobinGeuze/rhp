@@ -1351,6 +1351,15 @@ fn compile_member(
                         .borrow_mut()
                         .insert(item.name.value.to_vec(), v);
                 }
+                // A builtin constant is known while compiling.
+                if let (Some(t), ConstInitProto::Thunk(_), Expression::ConstantAccess(ca)) =
+                    (&compiled, &value, crate::util::unparen(item.value))
+                {
+                    if let Some(v) = crate::fold::ct_constant(cx, &ca.name) {
+                        let v = ConstInitProto::Const(v);
+                        check_const_value(cx, &t.ty, v, class_name, item.name.value, cstart);
+                    }
+                }
                 let value = match &compiled {
                     Some(t) => {
                         check_const_value(cx, &t.ty, value, class_name, item.name.value, cstart)
@@ -1575,6 +1584,17 @@ fn compile_property_items(
             ),
             PropertyItem::Abstract(a) => (&a.variable, PropDefaultProto::None),
         };
+        // A builtin constant (`= PHP_VERSION`) is known while compiling.
+        if let (Some(t), PropDefaultProto::Init(_), PropertyItem::Concrete(c)) =
+            (compiled, &default, item)
+        {
+            if let Expression::ConstantAccess(ca) = crate::util::unparen(c.value) {
+                if let Some(v) = crate::fold::ct_constant(cx, &ca.name) {
+                    let v = PropDefaultProto::Const(v);
+                    check_prop_default(cx, &t.ty, v, class_name, var, pstart);
+                }
+            }
+        }
         let default = match compiled {
             Some(t) => check_prop_default(cx, &t.ty, default, class_name, var, pstart),
             None => default,

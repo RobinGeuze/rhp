@@ -1096,9 +1096,6 @@ impl ProtoBuilder<'_> {
             ));
         };
         let cv = self.cv(strip_dollar(d.name));
-        // A compound assignment's result register comes before its operand's
-        // temporaries: that tells the VM it is not `$x = $x <op> ...`
-        // (`Vm::free_bin_operands`).
         let dst = match a.operator {
             AssignmentOperator::Assign(_) => 0,
             _ => self.alloc_temp(),
@@ -1139,7 +1136,8 @@ impl ProtoBuilder<'_> {
                     AssignmentOperator::Assign(_) => unreachable!(),
                 };
                 self.emit(instr);
-                dst
+                self.emit(Instr::AssignOp { cv, src: dst });
+                return Ok(dst);
             }
         };
         self.emit(Instr::Assign { cv, src: value_reg });

@@ -1493,6 +1493,7 @@ impl Vm {
         unit: UnitId,
         early: bool,
     ) -> Result<bool, Thrown> {
+        let pending = self.pending_throw.is_some();
         self.check_link(proto)?;
         // zend_do_link_class: a `#[\Deprecated]` trait's use.
         for (i, tname) in proto.traits.iter().enumerate() {
@@ -2197,9 +2198,12 @@ impl Vm {
         }
         if self.internal_classes > 0 {
             self.check_override(id)?;
-            // An error handler threw on an interface handler's warning.
-            if let Some(t) = self.pending_throw.take() {
-                return Err(t);
+            // An error handler threw on an interface handler's warning (or,
+            // `pending`, on a compile diagnostic before the link).
+            if !pending {
+                if let Some(t) = self.pending_throw.take() {
+                    return Err(t);
+                }
             }
         }
         Ok(true)

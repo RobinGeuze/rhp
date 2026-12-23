@@ -97,9 +97,10 @@ pub(crate) struct FileCtx<'s> {
     /// The earliest compile error (source offset, line, message) recorded by
     /// [`FileCtx::fatal`].
     fatal: RefCell<Option<(u32, u32, String)>>,
-    /// Diagnostics php raises while compiling (level, message, line):
-    /// `Program::compile_diags`.
-    pub(crate) compile_diags: RefCell<Vec<(i64, String, u32)>>,
+    /// Diagnostics php raises while compiling (`Program::compile_diags`),
+    /// each with the source offset php's compiler has reached when it
+    /// raises it: their order, which the line reported need not follow.
+    compile_diags: RefCell<Vec<(u32, (i64, String, u32))>>,
     /// Diagnostics php's scanner raises (level, message, byte offset): the
     /// whole file is scanned before anything compiles, so they come first.
     pub(crate) scan_diags: RefCell<Vec<(i64, String, u32)>>,
@@ -276,7 +277,7 @@ impl<'s> FileCtx<'s> {
         let r = f();
         let line = self.line_of(offset);
         for d in self.compile_diags.borrow_mut().iter_mut().skip(n) {
-            d.2 = line;
+            *d = (offset, (d.1 .0, std::mem::take(&mut d.1 .1), line));
         }
         r
     }
@@ -301,8 +302,23 @@ impl<'s> FileCtx<'s> {
 
     /// Record a diagnostic php raises while compiling, at the line of `offset`.
     pub(crate) fn diag(&self, level: i64, offset: u32, message: String) {
-        let line = self.line_of(offset);
-        self.compile_diags.borrow_mut().push((level, message, line));
+        self.diag_line(level, offset, self.line_of(offset), message);
+    }
+
+    /// [`FileCtx::diag`] reported at `line`, ordered as if raised at source
+    /// `order` (php reports some at a declaration's first line only after
+    /// compiling its body).
+    pub(crate) fn diag_line(&self, level: i64, order: u32, line: u32, message: String) {
+        self.compile_diags
+            .borrow_mut()
+            .push((order, (level, message, line)));
+    }
+
+    /// [`FileCtx::diag`] at `line`, where only that is known: before what
+    /// the line itself raises.
+    pub(crate) fn diag_at_line(&self, level: i64, line: u32, message: String) {
+        let start = self.line_starts.get(line.saturating_sub(1) as usize);
+        self.diag_line(level, start.copied().unwrap_or(0), line, message);
     }
 
     /// A diagnostic of php's scanner at byte `offset`.
@@ -311,17 +327,17 @@ impl<'s> FileCtx<'s> {
     }
 
     /// All diagnostics in php's order: the scanner's in source order, then
-    /// the compiler's by line.
-    pub(crate) fn take_diags(&self, extra: Vec<(i64, String, u32)>) -> Vec<(i64, String, u32)> {
+    /// the compiler's.
+    pub(crate) fn take_diags(&self) -> Vec<(i64, String, u32)> {
         let mut scan = self.scan_diags.take();
         scan.sort_by_key(|d| d.2);
         // An expression compiled twice is still scanned once.
         scan.dedup();
-        let mut rest: Vec<_> = extra.into_iter().chain(self.compile_diags.take()).collect();
-        rest.sort_by_key(|d| d.2);
+        let mut rest = self.compile_diags.take();
+        rest.sort_by_key(|d| d.0);
         scan.into_iter()
             .map(|(l, m, o)| (l, m, self.line_of(o)))
-            .chain(rest)
+            .chain(rest.into_iter().map(|d| d.1))
             .collect()
     }
 

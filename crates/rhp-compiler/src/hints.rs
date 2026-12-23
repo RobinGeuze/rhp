@@ -736,10 +736,7 @@ fn confusable_warning(cx: &FileCtx, id: &Identifier, resolved: &[u8]) {
             "\"{name}\" is not a supported builtin type and will be interpreted as a class name. Write \"\\{class}\"{extra} to suppress this warning"
         ),
     };
-    let line = cx.line_of(id.span().start.offset);
-    cx.compile_diags
-        .borrow_mut()
-        .push((rhp_values::E_COMPILE_WARNING, msg, line));
+    cx.diag(rhp_values::E_COMPILE_WARNING, id.span().start.offset, msg);
 }
 /// zend_compile_single_typename's compile errors for a class-name type: a
 /// builtin type name written fully qualified (`\int`) or namespace-relative

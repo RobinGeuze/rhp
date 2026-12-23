@@ -521,7 +521,7 @@ fn report_errors(cx: &mut Cx, options: i64) -> bool {
         return false;
     }
     crate::ext::libxml::use_internal()
-        || (crate::zend::builtin_functions::error_reporting_level(cx.host)
+        || (crate::zend::builtin_functions::error_reporting_level()
             | cx.host.user_error_handler_mask())
             & crate::E_WARNING
             != 0

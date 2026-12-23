@@ -1261,6 +1261,12 @@ pub trait Host {
     fn fatal_error(&mut self, msg: &[u8]) -> Thrown {
         Thrown::error("Error", String::from_utf8_lossy(msg).into_owned())
     }
+    /// [`Host::fatal_error`] raised while the exception `pending` is thrown:
+    /// php reports that one first, as a warning.
+    fn fatal_error_after(&mut self, pending: Thrown, msg: &[u8]) -> Thrown {
+        let _ = pending;
+        self.fatal_error(msg)
+    }
     /// Whether php holds `s` as an interned string: a string literal of
     /// the compiled code (debug_zval_dump prints `interned`).
     fn is_interned_str(&self, _s: &rhp_values::PhpStr) -> bool {

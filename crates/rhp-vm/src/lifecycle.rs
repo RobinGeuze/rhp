@@ -78,7 +78,6 @@ impl Vm {
             units: Vec::new(),
             functions: Vec::new(),
             fn_names: Default::default(),
-            fn_gen: 1,
             call_sites: Default::default(),
             closures: Vec::new(),
             closure_cache: Default::default(),
@@ -167,6 +166,8 @@ impl Vm {
             incdec_write: false,
             cursor_static: None,
             deferred_undef_src: None,
+            hold_throw: false,
+            dyn_prop_threw: false,
             deferred_undef_key: None,
             skip_false_dep: 0,
             compound_free: None,
@@ -301,9 +302,14 @@ impl Vm {
     }
 
     /// After CV `cv` of frame `top` was overwritten as a slot (unset, `=&`),
-    /// keep the global symbol table in step when `top` runs in global scope.
+    /// keep the global symbol table in step when `top` runs in global scope,
+    /// and the including function's variables when `top` is an include.
     pub(crate) fn sync_global_cv(&mut self, top: usize, cv: Reg) {
         let f = &self.stack[top];
+        if !f.global_scope && f.include.is_some() {
+            self.sync_include_cv(top, cv);
+            return;
+        }
         if !f.global_scope || cv as usize >= f.proto.cv_var_names.len() {
             return;
         }
@@ -322,6 +328,40 @@ impl Vm {
             }
         };
         self.rebind_global(&name, cell);
+    }
+
+    /// [`Self::sync_global_cv`] for an include or eval that runs in a
+    /// function's scope: php has one symbol table for the function and every
+    /// file it includes, so the variable is re-pointed (or undefined) in all
+    /// of their frames at once.
+    #[inline(never)]
+    fn sync_include_cv(&mut self, top: usize, cv: Reg) {
+        let proto = self.stack[top].proto.clone();
+        let Some(name) = proto.cv_var_names.get(cv as usize) else {
+            return;
+        };
+        let name = name.as_bytes();
+        if name.is_empty() || name == b"this" || is_auto_global(name) {
+            return;
+        }
+        let cell = match &self.stack[top].regs[cv as usize] {
+            Value::Ref(rc) => rc.clone(),
+            v => Rc::new(RefCell::new(v.copy_slot())),
+        };
+        let owner = self.scope_owner(top);
+        for i in owner..=top {
+            if self.scope_owner(i) != owner {
+                continue;
+            }
+            match crate::scope::named_cv(&self.stack[i].proto, name) {
+                Some(r) => self.stack[i].regs[r as usize] = Value::Ref(cell.clone()),
+                None if i == owner => {
+                    let dyn_vars = &mut self.stack[i].dyn_vars;
+                    dyn_vars.insert(name.to_vec(), cell.clone());
+                }
+                None => {}
+            }
+        }
     }
 
     /// Make CV `cv` of frame `top` a reference to `rc` (a by-ref foreach
@@ -926,41 +966,20 @@ impl Vm {
                 self.pending_throw.get_or_insert(t);
             }
         }
-        self.emit_compile_diags(prog);
-        // Install (hoist) all declared functions, keyed case-insensitively.
-        let mut redeclared = None;
-        for (idx, proto) in prog.functions.iter().enumerate() {
+        // The prelude functions; the script's own are declared once it
+        // compiles ([`Self::declare_main`]).
+        for (idx, proto) in prog.functions[..prog.num_prelude_functions]
+            .iter()
+            .enumerate()
+        {
             // Engine helpers are builtins, not prelude functions, so a user
             // function may take any helper's name.
-            debug_assert!(
-                idx >= prog.num_prelude_functions
-                    || !crate::calls::is_helper_function(proto.name.as_bytes())
-            );
-            let lc = proto.name.as_bytes().to_ascii_lowercase();
-            // zend_begin_func_decl: a top-level function whose name the
-            // function table already has (an internal one) is a compile
-            // error at its declaration.
-            // Raised after auto_prepend_file, as php compiles the main
-            // script after running it.
-            // The compile stops there: later functions are never declared
-            // (and the function table keeps its indices).
-            if idx >= prog.num_prelude_functions && self.function_declared(&lc) {
-                let msg = self.redeclare_function_msg(&lc, &proto.name);
-                let line = proto.meta.start_line;
-                let file = proto.debug.file.as_bytes().to_vec();
-                let e = IncludeError::Compile {
-                    message: msg,
-                    line,
-                    diags: Vec::new(),
-                };
-                redeclared = Some((file, e));
-                break;
-            }
+            debug_assert!(!crate::calls::is_helper_function(proto.name.as_bytes()));
             self.functions.push(UnitFn {
                 proto: proto.clone(),
                 unit: 0,
             });
-            self.add_fn_name(lc, idx);
+            self.add_fn_name(proto.name.as_bytes().to_ascii_lowercase(), idx);
         }
         // The main script is unit 0: register its anonymous closure /
         // arrow-function protos (indexed by fnidx).
@@ -986,7 +1005,6 @@ impl Vm {
         let top = self.register_decl_classes(prog, unit);
         // Preloaded functions and classes exist before the script compiles.
         self.install_preload();
-        self.hoist_decl_classes(top)?;
         let mut main_frame = Frame::new(prog.main.clone(), unit, 0);
         self.bind_superglobals(&mut main_frame);
         // {main}'s variables are the global symbol table's entries.
@@ -1004,11 +1022,20 @@ impl Vm {
             Some(path) => self.run_auto_prepend(path),
             None => Ok(()),
         };
-        let compile_error = self.main_compile_error.take().or(redeclared);
-        let prepended = match compile_error {
-            Some((file, e)) => prepended.and_then(|_| Err(self.main_compile_failed(&file, e))),
-            None => prepended,
-        };
+        // php compiles the main script only now.
+        let prepended = prepended.and_then(|_| match self.main_compile_error.take() {
+            Some((file, e)) => Err(self.main_compile_failed(&file, e)),
+            None => {
+                // (No frame runs while it compiles.)
+                let mut main_frame = self.stack.pop().expect("{main}");
+                self.push_internal_main();
+                let r = self.declare_main(prog, top);
+                self.stack.pop();
+                self.bind_global_scope(&mut main_frame);
+                self.stack.push(main_frame);
+                r
+            }
+        });
         // zend_execute_script raises an out-of-memory error still pending
         // when the script ends.
         match prepended
@@ -1026,6 +1053,50 @@ impl Vm {
                 Ok(code)
             }
             Err(other) => Err(other),
+        }
+    }
+
+    /// What compiling the main script does to the request: its diagnostics,
+    /// its top-level functions and the classes bound early (`top`). An
+    /// exception a user error handler threw (auto_prepend_file may set one)
+    /// is returned: the script does not run.
+    fn declare_main(
+        &mut self,
+        prog: &Program,
+        top: crate::classes::DeclRanges,
+    ) -> Result<(), Thrown> {
+        self.report_compiled(prog, false);
+        for (idx, proto) in prog
+            .functions
+            .iter()
+            .enumerate()
+            .skip(prog.num_prelude_functions)
+        {
+            let lc = proto.name.as_bytes().to_ascii_lowercase();
+            // zend_begin_func_decl: a top-level function whose name the
+            // function table already has is a compile error at its
+            // declaration, and the compile stops there.
+            if self.function_declared(&lc) {
+                let file = proto.debug.file.as_bytes().to_vec();
+                let e = IncludeError::Compile {
+                    message: self.redeclare_function_msg(&lc, &proto.name),
+                    line: proto.meta.start_line,
+                    diags: Vec::new(),
+                };
+                return Err(self.main_compile_failed(&file, e));
+            }
+            let at = self.functions.len();
+            debug_assert!(at >= idx);
+            self.functions.push(UnitFn {
+                proto: proto.clone(),
+                unit: 0,
+            });
+            self.add_fn_name(lc, at);
+        }
+        self.hoist_decl_classes(top)?;
+        match self.pending_throw.take() {
+            Some(t) => Err(t),
+            None => Ok(()),
         }
     }
 

@@ -1032,15 +1032,7 @@ fn fn_debug_print_backtrace(host: &mut dyn Host, args: &[Value]) -> Result<Value
     Ok(Value::Null)
 }
 
-/// EG(error_reporting): the `error_reporting` directive, E_ALL while unset
-/// (`@` lowers it to the fatal types while it runs).
-pub fn error_reporting_level(host: &dyn Host) -> i64 {
-    match host.ini_get(b"error_reporting") {
-        // OnUpdateErrorReporting: atoi.
-        Some(v) if !v.is_empty() => i64::from(crate::c_atoi(&v)),
-        _ => crate::E_ALL,
-    }
-}
+pub use crate::main::ini::error_reporting_level;
 
 /// What `@` leaves of error_reporting (php 8): the fatal types.
 pub const SILENCE_MASK: i64 = crate::E_ERROR
@@ -1131,7 +1123,7 @@ fn fn_trigger_error(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 /// `error_reporting(?int $error_level = null): int`: the old level; sets a
 /// new one when given.
 fn fn_error_reporting(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let old = error_reporting_level(host);
+    let old = error_reporting_level();
     let new = crate::zend::zpp::int_or_null_param(host, args, 0, "error_reporting", "error_level")?;
     if let Some(n) = new {
         if n != old {

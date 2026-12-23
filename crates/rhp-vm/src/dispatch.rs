@@ -200,7 +200,14 @@ impl Vm {
         let undef = if self.stack[top].regs[cv as usize].is_undef() {
             let r = self.undef_cv(top, cv).err();
             self.cv_assign_raw(top, cv, Value::Null);
-            r
+            if let Some(e) = r {
+                return Err(self.go_on(e, |vm| {
+                    let v = vm.inc_dec_vm(&Value::Null, delta as i64)?;
+                    vm.cv_assign_raw(top, cv, v);
+                    Ok(())
+                }));
+            }
+            None
         } else {
             None
         };
@@ -376,7 +383,8 @@ impl Vm {
                 return;
             }
         }
-        if f.global_scope
+        // An include's variables are its caller's, which hold the cell too.
+        if (f.global_scope || f.include.is_some())
             && (cv as usize) < f.proto.cv_var_names.len()
             && matches!(f.regs[cv as usize], Value::Ref(_))
         {
@@ -860,7 +868,7 @@ impl Vm {
                         };
                         self.reg_set(top, dst, v);
                     }
-                    Instr::Assign { cv, src } => {
+                    Instr::Assign { cv, src } | Instr::AssignOp { cv, src } => {
                         let slot = reg!(cv);
                         if is_scalar(slot) {
                             if let Some(v) = plain_copy(reg!(src)) {
@@ -869,7 +877,15 @@ impl Vm {
                                 continue 'next;
                             }
                         }
-                        let v = self.reg_r_fast(top, src)?;
+                        let v = match self.reg_r_fast(top, src) {
+                            Ok(v) => v,
+                            // php assigns null all the same.
+                            Err(e) => {
+                                return Err(self.go_on(e, |vm| {
+                                    vm.assign_maybe_typed(top, cv, src, Value::Null)
+                                }))
+                            }
+                        };
                         if self.typed_refs.is_empty()
                             || !matches!(self.stack[top].regs[cv as usize], Value::Ref(_))
                         {
@@ -937,7 +953,13 @@ impl Vm {
                         }
                         self.inc_dec_slow(top, dst, cv, pre, delta)?;
                     }
-                    Instr::Cmp { dst, a, b, kind } => {
+                    Instr::Cmp {
+                        dst,
+                        a,
+                        b,
+                        kind,
+                        free,
+                    } => {
                         // (compare_values raises a waiting pending_throw.)
                         if self.pending_throw.is_none() {
                             let (x, y) = (&*reg!(a), &*reg!(b));
@@ -945,11 +967,18 @@ impl Vm {
                                 set!(dst, cmp_result(kind, x.cmp(&y)));
                             }
                             if let Some(r) = cmp_plain(kind, x, y) {
-                                set!(dst, r);
+                                if !free || !(holds_handle(x) || holds_handle(y)) {
+                                    set!(dst, r);
+                                }
                             }
                         }
                         let (x, y) = (self.reg_r(top, a)?, self.reg_r(top, b)?);
                         let r = self.eval_cmp(kind, &x, &y)?;
+                        if free {
+                            drop((x, y));
+                            self.free_tmp(top, proto.num_cvs, a);
+                            self.free_tmp(top, proto.num_cvs, b);
+                        }
                         self.reg_set(top, dst, r);
                     }
                     Instr::Jmp { target } => {
@@ -967,6 +996,8 @@ impl Vm {
                         if self.truthy(&c)? {
                             self.stack[top].pc = target as usize;
                         }
+                        drop(c);
+                        self.free_tmp(top, proto.num_cvs, cond);
                     }
                     Instr::JmpFalse { cond, target } => {
                         if let Some(c) = plain_truth(reg!(cond)) {
@@ -979,6 +1010,8 @@ impl Vm {
                         if !self.truthy(&c)? {
                             self.stack[top].pc = target as usize;
                         }
+                        drop(c);
+                        self.free_tmp(top, proto.num_cvs, cond);
                     }
                     Instr::JmpNull { src, target } => {
                         if is_null(reg!(src)) {
@@ -1080,6 +1113,8 @@ impl Vm {
                         }
                         let v = self.reg_r(top, a)?;
                         let b = self.truthy(&v)?;
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, a);
                         self.reg_set(top, dst, Value::Bool(!b));
                     }
 
@@ -1134,6 +1169,8 @@ impl Vm {
                     Instr::CastBool { dst, a } => {
                         let v = self.reg_r(top, a)?;
                         let b = self.truthy(&v)?;
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, a);
                         self.reg_set(top, dst, Value::Bool(b));
                     }
                     Instr::CastArray { dst, a } => {
@@ -1257,6 +1294,21 @@ impl Vm {
                         }
                     }
                     Instr::ArrSpread { arr, src } => {
+                        let undef = match &*reg!(src) {
+                            Value::Undef => true,
+                            Value::Ref(rc) => rc.borrow().is_undef(),
+                            _ => false,
+                        };
+                        if undef && src < proto.num_cvs {
+                            let e = Thrown::error(
+                                "Error",
+                                "Only arrays and Traversables can be unpacked, null given",
+                            );
+                            return Err(match self.undef_cv(top, src) {
+                                Ok(_) => e,
+                                Err(first) => self.go_on(first, |_| Err(e)),
+                            });
+                        }
                         let entries = self.unpack_entries(top, src, false, &mut |_, _| Ok(()))?;
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                             for (k, iv) in entries {
@@ -1492,7 +1544,14 @@ impl Vm {
                             }
                         }
                         let a = self.reg_r(top, arr)?;
-                        let k = self.reg_r(top, key)?;
+                        let k = match self.reg_r(top, key) {
+                            Ok(k) => k,
+                            Err(e) => {
+                                return Err(self.go_on(e, |vm| {
+                                    vm.dim_read(&a, &Value::Null, DimMode::Read).map(|_| ())
+                                }))
+                            }
+                        };
                         let r = self.dim_read(&a, &k, DimMode::Read)?;
                         drop(a);
                         self.free_tmp(top, proto.num_cvs, arr);
@@ -1729,8 +1788,11 @@ impl Vm {
                     }
                     Instr::LvalGlobal { name } => self.lval_global(top, name, false)?,
                     Instr::LvalGlobalRw { name } => self.lval_global(top, name, true)?,
-                    Instr::FetchGlobal { dst, name } => {
+                    Instr::FetchGlobal { dst, name, write } => {
                         let n = conv::to_string_bytes(&self.reg_r(top, name)?);
+                        if write {
+                            cell_define(&self.global_cell(&n));
+                        }
                         let v = match self.globals.get(&n[..]) {
                             Some(c) if !c.borrow().is_undef() => deref(&c.borrow()),
                             _ => {
@@ -1826,8 +1888,18 @@ impl Vm {
                             }
                             UndefSrc::Read => match self.reg_r(top, src) {
                                 Ok(v) => v,
+                                // php writes null all the same.
                                 Err(e) => {
-                                    self.cursor_steps = steps;
+                                    let e = self.go_on(e, |vm| {
+                                        let v = if vm.cursor_static.is_some() {
+                                            let op = StaticOp::Assign;
+                                            vm.cursor_static_check(top, &steps, op, Value::Null)?
+                                        } else {
+                                            Value::Null
+                                        };
+                                        vm.cursor_write(top, &steps, v)
+                                    });
+                                    self.cursor_release();
                                     return Err(e);
                                 }
                             },
@@ -2428,7 +2500,15 @@ impl Vm {
                     Instr::StorePropDyn { obj, name, src } => {
                         // ZEND_ASSIGN_OBJ reads the value before the name.
                         let o = self.reg_get(top, obj);
-                        let val = self.reg_r(top, src)?;
+                        let val = match self.reg_r(top, src) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                return Err(self.go_on(e, |vm| {
+                                    let pname = vm.dyn_prop_name(top, name)?;
+                                    vm.prop_store(top, o, pname, Value::Null)
+                                }))
+                            }
+                        };
                         let pname = self.dyn_prop_name(top, name)?;
                         self.prop_store(top, o, pname, val)?;
                         if self.release_pending() {
@@ -2465,7 +2545,20 @@ impl Vm {
                         self.invoke_method(top, h, cls, &mname, None, dst, base, argc)?;
                     }
                     Instr::StoreProp { obj, name, src } => {
-                        let val = self.reg_r(top, src)?;
+                        let val = match self.reg_r(top, src) {
+                            Ok(v) => v,
+                            // php stores null all the same.
+                            Err(e) => {
+                                let pname = proto.names[name as usize].clone();
+                                if self.release_pending() {
+                                    self.note_prop_store(top, obj, &pname);
+                                }
+                                let o = self.reg_get(top, obj);
+                                return Err(
+                                    self.go_on(e, |vm| vm.prop_store(top, o, pname, Value::Null))
+                                );
+                            }
+                        };
                         if self.release_pending() {
                             self.note_prop_store(top, obj, &proto.names[name as usize]);
                         }
@@ -2675,7 +2768,14 @@ impl Vm {
                         self.fetch_class_const(top, &proto, dst, class, n)?
                     }
                     Instr::FetchClassConstDyn { dst, class, name } => {
-                        let n = self.reg_r(top, name)?;
+                        let n = match self.reg_r(top, name) {
+                            Ok(n) => n,
+                            Err(e) => {
+                                return Err(self.go_on(e, |vm| {
+                                    vm.fetch_class_const(top, &proto, dst, class, Value::Null)
+                                }))
+                            }
+                        };
                         self.fetch_class_const(top, &proto, dst, class, n)?
                     }
                     Instr::FetchClassName {
@@ -3531,7 +3631,14 @@ impl Vm {
         if self.stack[top].regs[a as usize].is_undef() {
             return self.bin_operands_undef(top, dst, a, b);
         }
-        Ok((self.reg_r(top, a)?, self.reg_r(top, b)?))
+        let x = match self.reg_r(top, a) {
+            Ok(x) => x,
+            Err(e) => return Err(self.compound_undef(top, dst, a, b, e)),
+        };
+        match self.reg_r(top, b) {
+            Ok(y) => Ok((x, y)),
+            Err(e) => Err(self.compound_undef(top, dst, a, b, e)),
+        }
     }
 
     #[cold]
@@ -3544,16 +3651,92 @@ impl Vm {
         b: Reg,
     ) -> Result<(Value, Value), Thrown> {
         let f = &self.stack[top];
-        if a != b
-            && b < f.proto.num_cvs
-            && f.regs[b as usize].is_undef()
-            && matches!(f.proto.code.get(f.pc),
-                Some(Instr::Assign { cv, src }) if *cv == a && *src == dst)
-        {
-            self.undef_cv(top, b)?;
-            return Ok((self.reg_r(top, a)?, Value::Null));
+        let compound = matches!(f.proto.code.get(f.pc),
+            Some(Instr::AssignOp { cv, src }) if *cv == a && *src == dst);
+        let first = if compound && a != b { b } else { a };
+        let mut read = |r: Reg| match self.reg_r(top, r) {
+            Ok(v) => Ok(v),
+            Err(e) => Err(self.compound_undef(top, dst, a, b, e)),
+        };
+        let x = read(first)?;
+        let y = read(if first == a { b } else { a })?;
+        Ok(if first == a { (x, y) } else { (y, x) })
+    }
+
+    /// The error handler threw `e` on an undefined operand of `a <op> b`:
+    /// in a compound assignment php computes with null and assigns the
+    /// result all the same.
+    #[cold]
+    #[inline(never)]
+    fn compound_undef(&mut self, top: usize, dst: Reg, a: Reg, b: Reg, e: Thrown) -> Thrown {
+        let (pc, proto) = (self.stack[top].pc, self.stack[top].proto.clone());
+        let cv = match proto.code.get(pc) {
+            Some(Instr::AssignOp { cv, src }) if *cv == a && *src == dst => Some(*cv),
+            Some(Instr::AssignLval { src, dst: d }) if *src == dst && *d == dst => None,
+            _ => return e,
+        };
+        self.go_on(e, |vm| {
+            let (x, y) = (vm.reg_r(top, a)?, vm.reg_r(top, b)?);
+            let v = match proto.code[pc - 1] {
+                Instr::Add { .. } => vm.bin_slow(Op::Add, ops::add, &x, &y)?,
+                Instr::Sub { .. } => vm.bin_slow(Op::Sub, ops::sub, &x, &y)?,
+                Instr::Mul { .. } => vm.bin_slow(Op::Mul, ops::mul, &x, &y)?,
+                Instr::Div { .. } => vm.bin_slow(Op::Div, ops::div, &x, &y)?,
+                Instr::Mod { .. } => vm.long_op(Op::Mod, &x, &y)?,
+                Instr::BitAnd { .. } => vm.long_op(Op::BitAnd, &x, &y)?,
+                Instr::BitOr { .. } => vm.long_op(Op::BitOr, &x, &y)?,
+                Instr::BitXor { .. } => vm.long_op(Op::BitXor, &x, &y)?,
+                Instr::Shl { .. } => vm.long_op(Op::Shl, &x, &y)?,
+                Instr::Shr { .. } => vm.long_op(Op::Shr, &x, &y)?,
+                Instr::Pow { .. } => vm.pow_op(&x, &y)?,
+                _ => vm.concat_object(&x, &y)?,
+            };
+            if let Some(cv) = cv {
+                return vm.cv_assign(top, cv, v);
+            }
+            let steps = std::mem::take(&mut vm.cursor_steps);
+            let v = if vm.cursor_static.is_some() {
+                vm.cursor_static_check(top, &steps, StaticOp::Assign, v)?
+            } else {
+                v
+            };
+            let r = vm.cursor_write(top, &steps, v);
+            vm.cursor_release();
+            r
+        })
+    }
+
+    /// Finish an instruction whose diagnostic made the error handler throw
+    /// `e`, as php does with `EG(exception)` set: `f` does the rest, its
+    /// diagnostics reach no handler, no PHP code runs, and an error of its
+    /// own gets `e` as its previous one.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn go_on(
+        &mut self,
+        e: Thrown,
+        f: impl FnOnce(&mut Self) -> Result<(), Thrown>,
+    ) -> Thrown {
+        if !matches!(e, Thrown::Error { .. } | Thrown::Object(_)) {
+            return e;
         }
-        Ok((self.reg_r(top, a)?, self.reg_r(top, b)?))
+        let e = self.materialize(e, None);
+        let outer = self.pending_throw.replace(e.clone());
+        let held = std::mem::replace(&mut self.hold_throw, true);
+        let r = f(self);
+        self.hold_throw = held;
+        let left = std::mem::replace(&mut self.pending_throw, outer);
+        // What the store released goes before the exception unwinds.
+        if !held && (self.dtor_check || self.releases.any) && !self.destructibles.is_empty() {
+            if let Err(n) = self.collect_due() {
+                return rhp_builtins::Host::chain_thrown(self, n, e);
+            }
+        }
+        match (r, left) {
+            (Ok(()), _) => e,
+            (Err(n), Some(_)) => rhp_builtins::Host::chain_thrown(self, n, e),
+            (Err(n), None) => n,
+        }
     }
 
     /// `% << >> | & ^` past the int fast path: `long_op` (compare.rs).
@@ -3596,9 +3779,7 @@ impl Vm {
                     self.compound_free = Some((a, b));
                     return Ok(());
                 }
-                // (`$x = $x <op> ...` has the same shape, but its result
-                // register comes after the operand's.)
-                Some(Instr::Assign { cv, src }) if src == dst && cv == a && dst < b => {
+                Some(Instr::AssignOp { cv, src }) if src == dst && cv == a => {
                     self.reg_set(top, dst, v.clone());
                     self.stack[top].pc = pc + 1;
                     if self.typed_refs.is_empty()
@@ -4937,6 +5118,12 @@ fn cmp_plain(kind: CmpKind, x: &Value, y: &Value) -> Option<Value> {
     Some(Bool(same == matches!(kind, CmpKind::Identical)))
 }
 
+/// Whether dropping `v` may release an object ([`Vm::free_tmp`] acts).
+#[inline(always)]
+fn holds_handle(v: &Value) -> bool {
+    matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_))
+}
+
 /// Define an undefined variable cell as null (a write through it).
 pub(crate) fn cell_define(cell: &RefCell<Value>) {
     if let Ok(mut c) = cell.try_borrow_mut() {
@@ -5411,9 +5598,13 @@ impl Vm {
         let old = std::mem::replace(&mut self.stack[top].regs[cv as usize], v);
         rhp_values::gc::possible_root(&old);
         self.note_drop(&old);
-        if self.stack[top].global_scope && matches!(old, Value::Ref(_)) && self.release_pending() {
-            // The symbol table still holds the old cell: it goes with the
-            // table's entry (`sync_global_cv`).
+        let f = &self.stack[top];
+        if (f.global_scope || f.include.is_some())
+            && matches!(old, Value::Ref(_))
+            && self.release_pending()
+        {
+            // The symbol table (or the including scope) still holds the old
+            // cell: it goes with that entry (`sync_global_cv`).
             self.dtor_check = true;
         }
     }

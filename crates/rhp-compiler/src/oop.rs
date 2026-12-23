@@ -160,11 +160,12 @@ impl ProtoBuilder<'_> {
     ) -> Result<Sel, Thrown> {
         if let ClassLikeMemberSelector::Expression(e) = sel {
             if let Ok(Value::Array(_)) = crate::fold::fold_const(self.cx, e.expression) {
-                self.cx.compile_diags.borrow_mut().push((
+                self.cx.diag_line(
                     rhp_values::E_WARNING,
-                    "Array to string conversion".into(),
+                    mago_span::HasSpan::span(e.expression).start.offset,
                     self.cur_line,
-                ));
+                    "Array to string conversion".into(),
+                );
                 return Ok(Sel::Static(self.intern_name(b"Array")));
             }
         }
@@ -484,6 +485,14 @@ impl ProtoBuilder<'_> {
                 self.emit(Instr::DimFetchW { dst, arr, key });
                 return Ok(dst);
             }
+            let name = self.compile_expr(aa.index)?;
+            let dst = self.alloc_temp();
+            self.emit(Instr::FetchGlobal {
+                dst,
+                name,
+                write: true,
+            });
+            return Ok(dst);
         }
         if let Expression::Access(Access::StaticProperty(spa)) = e {
             return self.static_prop_object(spa);
@@ -546,6 +555,8 @@ impl ProtoBuilder<'_> {
                 Ok(dst)
             }
             Expression::Access(Access::StaticProperty(spa)) => self.static_prop_object(spa),
+            // (`$GLOBALS['x']`: BP_VAR_UNSET, no warning.)
+            Expression::ArrayAccess(_) => self.compile_quiet(e),
             _ => self.compile_expr(e),
         }
     }

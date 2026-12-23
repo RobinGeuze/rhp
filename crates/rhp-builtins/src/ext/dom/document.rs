@@ -584,28 +584,19 @@ pub fn valid_file_path(source: &[u8]) -> Option<Vec<u8>> {
 
 /// `EG(error_reporting) |= E_WARNING` for the duration of a recovering
 /// parse.
-struct ShowWarnings<'a> {
-    old: Option<Vec<u8>>,
-    host: *mut (dyn crate::Host + 'a),
+struct ShowWarnings {
+    old: i64,
 }
 
-impl<'a> ShowWarnings<'a> {
-    fn new(host: &mut (dyn crate::Host + 'a)) -> Self {
-        let old = host.ini_get(b"error_reporting");
-        if let Some(o) = &old {
-            let v = rhp_values::conv::to_int(&Value::str(o.clone()));
-            host.ini_set(
-                b"error_reporting",
-                (v | crate::E_WARNING).to_string().into_bytes(),
-            );
-        }
-        ShowWarnings { old, host }
+impl ShowWarnings {
+    fn new() -> Self {
+        let old = crate::main::ini::error_reporting_level();
+        crate::main::ini::set_error_reporting_level(old | crate::E_WARNING);
+        ShowWarnings { old }
     }
 
     fn restore(self) {
-        if let Some(o) = self.old {
-            unsafe { (*self.host).ini_set(b"error_reporting", o) };
-        }
+        crate::main::ini::set_error_reporting_level(self.old);
     }
 }
 
@@ -696,7 +687,7 @@ pub(super) fn document_parser(
         sys::rhp_xml_sanitize_parse_ctxt_options(ctxt);
         sys::xmlCtxtUseOptions(ctxt, options as c_int);
     }
-    let shown = recover.then(|| ShowWarnings::new(cx.host));
+    let shown = recover.then(|| ShowWarnings::new());
     let parsed = cx.with_libxml(|| unsafe { sys::xmlParseDocument(ctxt) });
     if let Some(s) = shown {
         s.restore();

@@ -33,6 +33,37 @@ thread_local! {
     pub(crate) static INI_STARTUP: RefCell<HashMap<String, Vec<u8>>> = RefCell::new(HashMap::new());
     /// Bumped whenever a directive's value may have changed.
     static GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// EG(error_reporting) where it is not what the directive says: `@` and
+    /// a fiber's start set the level and leave the directive alone.
+    static ERROR_REPORTING: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+
+/// EG(error_reporting): the `error_reporting` directive as
+/// OnUpdateErrorReporting reads it (atoi, E_ALL while null), or what
+/// [`set_error_reporting_level`] put there since.
+pub fn error_reporting_level() -> i64 {
+    ERROR_REPORTING
+        .get()
+        .unwrap_or_else(|| match ini_value(b"error_reporting").flatten() {
+            Some(v) => i64::from(c_atoi(&v)),
+            None => crate::E_ALL,
+        })
+}
+
+/// Set EG(error_reporting) without changing the directive.
+pub fn set_error_reporting_level(level: i64) {
+    ERROR_REPORTING.set(Some(level));
+}
+
+/// `zend_ini_long("error_reporting")`: the directive itself, 0 while null.
+pub fn error_reporting_ini_long() -> i64 {
+    ini_value(b"error_reporting")
+        .flatten()
+        .and_then(|v| std::ffi::CString::new(v).ok())
+        // SAFETY: a NUL-terminated string that lives through the call.
+        .map_or(0, |v| unsafe {
+            libc::strtol(v.as_ptr(), std::ptr::null_mut(), 0)
+        })
 }
 
 /// A number that changes whenever a directive's value may have: a caller
@@ -503,6 +534,7 @@ pub fn take_shutdown_diagnostics() -> Vec<(i64, String)> {
 /// Reset this module's per-request state (a new Vm).
 pub(crate) fn reset_state() {
     ini_changed();
+    ERROR_REPORTING.set(None);
     INI.with(|m| m.borrow_mut().clear());
     INI_STARTUP.with(|m| m.borrow_mut().clear());
     STARTUP_DIAGS.with(|d| *d.borrow_mut() = StartupDiags::default());
@@ -578,6 +610,9 @@ fn ini_default(e: &IniRow) -> Option<Vec<u8>> {
 pub(crate) fn ini_store(name: &[u8], v: Vec<u8>) {
     let key = String::from_utf8_lossy(name).into_owned();
     ini_changed();
+    if name == b"error_reporting" {
+        ERROR_REPORTING.set(None);
+    }
     INI.with(|m| m.borrow_mut().insert(key, Some(v)));
 }
 
@@ -957,6 +992,7 @@ pub(crate) fn ini_apply(name: &[u8], v: Option<&[u8]>) {
         b"zend.assertions" => crate::zend::set_assertions(v.map_or(1, ini_parse_quantity)),
         b"assert.active" | b"assert.bail" | b"assert.warning" | b"assert.exception"
         | b"assert.callback" => crate::ext::standard::assert::ini_update(name, v),
+        b"error_reporting" => ERROR_REPORTING.set(None),
         b"zend.enable_gc" => {
             rhp_values::gc::enable(v.is_none_or(ini_parse_bool));
         }

@@ -113,9 +113,23 @@ impl Host for Vm {
         self.fatal_error_here(builtins::E_ERROR, msg)
     }
 
+    fn fatal_error_after(&mut self, pending: Thrown, msg: &[u8]) -> Thrown {
+        self.pending_throw = Some(pending);
+        self.fatal_error(msg)
+    }
+
     fn shadow_holders(&self, v: &Value) -> usize {
         match v {
-            Value::Ref(r) => self.globals.values().filter(|g| Rc::ptr_eq(g, r)).count(),
+            // The symbol table holds each global; a global-scope frame's slot
+            // is the same variable.
+            Value::Ref(r) => self
+                .stack
+                .iter()
+                .chain(&self.finished_main)
+                .filter(|f| f.global_scope)
+                .flat_map(|f| f.regs.iter().take(f.proto.num_cvs as usize))
+                .filter(|v| matches!(v, Value::Ref(c) if Rc::ptr_eq(c, r)))
+                .count(),
             Value::Object(h) => {
                 let cls = h.borrow().class;
                 self.classes[cls as usize]

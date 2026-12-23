@@ -198,37 +198,20 @@ impl Vm {
             }
         }
         // Elements stringified inside the builtin (zval_get_string).
-        let elems: Option<(usize, bool)> = match name {
-            "implode" | "join" => Some((0, true)),
-            "sprintf" | "printf" => Some((1, false)),
-            "fprintf" => Some((2, false)),
-            "vsprintf" | "vprintf" => Some((1, true)),
-            "vfprintf" => Some((2, true)),
-            _ => None,
-        };
-        if let Some((from, arrays)) = elems {
-            for arg in args.iter_mut().skip(from) {
-                if arrays {
-                    let Value::Array(a) = &*arg else { continue };
-                    let hits: Vec<ArrayKey> = a
-                        .iter()
-                        .filter(|(_, v)| self.is_stringable(&deref(v)))
-                        .map(|(k, _)| k.clone())
-                        .collect();
-                    if hits.is_empty() {
-                        continue;
-                    }
-                    let mut a = a.clone();
-                    for k in hits {
-                        let v = deref(a.get(&k).unwrap_or(&Value::Null));
-                        let s = self.to_string_vm(&v)?;
-                        a.insert(k, Value::str(s));
-                    }
-                    *arg = Value::Array(a);
-                } else if self.is_stringable(arg) {
-                    let s = self.to_string_vm(arg)?;
-                    *arg = Value::str(s);
+        if let ("implode" | "join", Some(Value::Array(a))) = (name, args.first()) {
+            let hits: Vec<ArrayKey> = a
+                .iter()
+                .filter(|(_, v)| self.is_stringable(&deref(v)))
+                .map(|(k, _)| k.clone())
+                .collect();
+            if !hits.is_empty() {
+                let mut a = a.clone();
+                for k in hits {
+                    let v = deref(a.get(&k).unwrap_or(&Value::Null));
+                    let s = self.to_string_vm(&v)?;
+                    a.insert(k, Value::str(s));
                 }
+                args[0] = Value::Array(a);
             }
         }
         Ok(())

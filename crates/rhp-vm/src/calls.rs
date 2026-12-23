@@ -86,9 +86,6 @@ pub(crate) enum CallTarget {
 /// A call site's resolution (see [`Vm::call_target`]).
 pub(crate) struct CallSite {
     target: CallTarget,
-    /// The [`Vm::fn_gen`] it was resolved at, or 0 when no later function
-    /// declaration can change it.
-    gen: u32,
     /// Holds the proto's allocation, so that no other proto takes its
     /// address (half the key) while the entry exists.
     _proto: Weak<FunctionProto>,
@@ -145,10 +142,8 @@ impl Vm {
 
     /// What the call by name at `pc` of `proto`, run by frame `top`, calls.
     /// A call site keeps what it resolved to for the request (php's run-time
-    /// cache slot), unless a later function declaration could change it: a
-    /// call in a namespace that fell back to the global name, or a call that
-    /// reached a builtin (rhp lets a later declaration take a builtin's
-    /// name). An include's or eval's `{main}` is freed when it returns, so
+    /// cache slot), also when a function that a call in a namespace would
+    /// have found first is declared later. An include's or eval's `{main}` is freed when it returns, so
     /// its calls are resolved every time.
     #[inline]
     pub(crate) fn call_target(
@@ -162,9 +157,7 @@ impl Vm {
         if self.stack[top].include_kind().is_none() {
             let key = (Rc::as_ptr(proto) as usize, pc as u32);
             if let Some(site) = self.call_sites.get(&key) {
-                if site.gen == 0 || site.gen == self.fn_gen {
-                    return Ok(site.target);
-                }
+                return Ok(site.target);
             }
         }
         self.call_target_miss(top, proto, pc, name, fallback)
@@ -183,12 +176,11 @@ impl Vm {
         name: NIdx,
         fallback: NIdx,
     ) -> Result<CallTarget, Thrown> {
-        let (target, stable) = self.resolve_call(proto, name, fallback)?;
+        let target = self.resolve_call(proto, name, fallback)?;
         if self.stack[top].include_kind().is_none() && !matches!(target, CallTarget::Missing) {
             let key = (Rc::as_ptr(proto) as usize, pc as u32);
             let site = CallSite {
                 target,
-                gen: if stable { 0 } else { self.fn_gen },
                 _proto: Rc::downgrade(proto),
             };
             // Not counted: php allocates an op_array's run-time cache in one
@@ -202,23 +194,21 @@ impl Vm {
     /// [`Vm::call_target`] without the cache. Tries the (possibly
     /// namespaced) `name`, then `fallback` (the global name) if set, against
     /// user functions; a builtin is looked up under the last name tried.
-    /// The flag: the target is final for the request (a user function found
-    /// under `name` itself).
     fn resolve_call(
         &self,
         proto: &FunctionProto,
         name: NIdx,
         fallback: NIdx,
-    ) -> Result<(CallTarget, bool), Thrown> {
+    ) -> Result<CallTarget, Thrown> {
         let names = &proto.names;
         let primary = names[name as usize].as_bytes().to_ascii_lowercase();
-        let (user, fname, own) = match self.fn_names.get(&primary) {
-            Some(&i) => (Some(i), primary, true),
+        let (user, fname) = match self.fn_names.get(&primary) {
+            Some(&i) => (Some(i), primary),
             None if fallback != rhp_bytecode::NO_NAME => {
                 let global = names[fallback as usize].as_bytes().to_ascii_lowercase();
-                (self.fn_names.get(&global).copied(), global, false)
+                (self.fn_names.get(&global).copied(), global)
             }
-            None => (None, primary, false),
+            None => (None, primary),
         };
         let Ok(user) = Self::engine_helper_call(proto, user, &fname) else {
             return Err(undefined_function(&names[name as usize]));
@@ -228,13 +218,14 @@ impl Vm {
             return Err(Thrown::unsupported(format!("{shown}()"), reason));
         }
         if let Some(i) = user {
-            return Ok((CallTarget::User(i), own));
+            return Ok(CallTarget::User(i));
         }
-        let target = match builtins::lookup_lc(std::str::from_utf8(&fname).unwrap_or("")) {
-            Some(b) => CallTarget::Builtin(b, rhp_bytecode::signatures::function(&fname)),
-            None => CallTarget::Missing,
-        };
-        Ok((target, false))
+        Ok(
+            match builtins::lookup_lc(std::str::from_utf8(&fname).unwrap_or("")) {
+                Some(b) => CallTarget::Builtin(b, rhp_bytecode::signatures::function(&fname)),
+                None => CallTarget::Missing,
+            },
+        )
     }
 
     /// `name(...)` / `$name(...)` where `name` is an engine helper's: php
@@ -271,12 +262,9 @@ impl Vm {
         Err(undefined_function(ns.unwrap_or(name)))
     }
 
-    /// Name user function `idx` in php's function table. Call sites that
-    /// the new name can change are resolved again (see
-    /// [`Vm::call_target`]).
+    /// Name user function `idx` in php's function table.
     pub(crate) fn add_fn_name(&mut self, lc: Vec<u8>, idx: usize) {
         self.fn_names.insert(lc, idx);
-        self.fn_gen = self.fn_gen.wrapping_add(1).max(1);
     }
 
     /// The user function a direct call from `caller` to `name` (resolved by
@@ -1137,6 +1125,9 @@ impl Vm {
         caller: Option<bool>,
     ) -> Result<Value, Thrown> {
         let mode = std::mem::take(&mut self.pending_magic_fetch);
+        if self.hold_throw {
+            return Ok(Value::Null); // zend_call_function with an exception set
+        }
         let saved = std::mem::replace(&mut self.magic_fetch, (self.stack.len(), mode));
         let r = self.run_proto_frame(f, this, defining_class, called_class, args, caller);
         self.magic_fetch = saved;
@@ -1429,7 +1420,9 @@ impl Vm {
                 })?
             }
             b"call" if !named.is_empty() && !argv.is_empty() => {
-                let bound = self.closure_call_target(o, &argv[0])?;
+                let bound = self.in_closure_call("call", o, &argv, &named, |vm| {
+                    vm.closure_call_target(o, &argv[0])
+                })?;
                 if matches!(bound, Value::Null) {
                     Value::Null
                 } else {
@@ -1488,18 +1481,22 @@ impl Vm {
             b"bindto" => {
                 let new_this = args.first().cloned().unwrap_or(Value::Null);
                 let scope = args.get(1).cloned().unwrap_or_else(|| Value::str("static"));
-                self.bind_closure(
-                    "Closure::bindTo",
-                    1,
-                    closure,
-                    &new_this,
-                    Some(&scope),
-                    crate::closures::BindMode::Bind,
-                )
+                self.in_closure_call("bindTo", closure, &args, &[], |vm| {
+                    vm.bind_closure(
+                        "Closure::bindTo",
+                        1,
+                        closure,
+                        &new_this,
+                        Some(&scope),
+                        crate::closures::BindMode::Bind,
+                    )
+                })
             }
             b"call" => {
                 // Temporarily binds `$this` AND the scope to the new object.
-                let bound = self.closure_call_target(closure, &args[0])?;
+                let bound = self.in_closure_call("call", closure, &args, &[], |vm| {
+                    vm.closure_call_target(closure, &args[0])
+                })?;
                 if matches!(bound, Value::Null) {
                     return Ok(Value::Null);
                 }
@@ -2972,14 +2969,27 @@ impl Vm {
         frameless: bool,
         icall: bool,
     ) -> Result<u64, (Thrown, u64)> {
+        // (A user error handler a conversion's deprecation runs sees that
+        // frame too.)
+        let handler = !self.error_handlers.is_empty();
+        let shows = |i: usize, a: &Value| match a {
+            Value::Object(h) => self.may_call_to_string(h),
+            Value::Null | Value::Float(_) => handler,
+            Value::Str(_) | Value::Array(_) if handler => {
+                sig.and_then(|f| f.params.get(i)).is_some_and(|p| {
+                    matches!(
+                        p.ty,
+                        "int" | "?int" | "callable" | "?callable" | "array|int"
+                    )
+                })
+            }
+            _ => false,
+        };
         let framed = user
             && !frameless
-            && args.iter().any(|a| match a {
-                Value::Object(h) => self.may_call_to_string(h),
-                Value::Ref(r) => {
-                    matches!(&*r.borrow(), Value::Object(h) if self.may_call_to_string(h))
-                }
-                _ => false,
+            && args.iter().enumerate().any(|(i, a)| match a {
+                Value::Ref(r) => shows(i, &r.borrow()),
+                a => shows(i, a),
             });
         if !framed {
             return self.coerce_builtin_args(builtin.name, sig, args, user, strict, icall);

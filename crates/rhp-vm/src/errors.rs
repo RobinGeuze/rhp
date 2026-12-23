@@ -104,8 +104,25 @@ impl Vm {
         file: Vec<u8>,
         line: i64,
     ) -> Thrown {
+        // zend_error reports a pending exception first, as a warning; the
+        // fatal error itself then shows no backtrace.
+        let pending = match self.pending_throw.take() {
+            Some(t) if t.is_catchable() => {
+                self.report_uncaught_as(t, builtins::E_WARNING, "Warning");
+                true
+            }
+            t => {
+                self.pending_throw = t;
+                false
+            }
+        };
         self.last_error = Some((ty, msg.to_vec(), file.clone(), line));
-        let trace = self.fatal_trace();
+        let trace = if pending {
+            self.last_fatal_trace = None;
+            Vec::new()
+        } else {
+            self.fatal_trace()
+        };
         self.display_error_trace(ty, "Fatal error", msg, &file, line, &trace);
         self.mark_objects_destructed();
         Thrown::Exit(255)
@@ -266,16 +283,18 @@ impl Vm {
             ];
             // php's EG(user_error_handler) swap: while the handler runs there
             // is none (`false` marks php's UNDEF); it comes back afterwards
-            // only if the handler did not install another one.
+            // unless the handler left another one installed (a null one is
+            // none: UNDEF too).
             let idx = self.error_handlers.len() - 1;
             self.error_handlers[idx].0 = Value::Bool(false);
+            let mask = self.error_handlers[idx].1;
             // The diagnostic may come from the middle of an lvalue write:
             // the handler's own writes must not disturb that cursor.
             let r = self.with_saved_cursor(|vm| vm.call_callable_value(&h, args));
-            if self.error_handlers.len() == idx + 1
-                && matches!(self.error_handlers[idx].0, Value::Bool(false))
-            {
-                self.error_handlers[idx].0 = h;
+            match self.error_handlers.last_mut() {
+                Some(e) if matches!(e.0, Value::Null | Value::Bool(false)) => *e = (h, mask),
+                Some(_) => {}
+                None => self.error_handlers.push((h, mask)),
             }
             match r {
                 Ok(Value::Bool(false)) => {} // fall through to php_error_cb
@@ -825,21 +844,26 @@ impl Vm {
             let file = e.get(&k(b"file")).cloned();
             out.push(Value::Array(e));
             // A frame the engine called (an error handler, an autoloader)
-            // while its caller runs an include that has not started a frame
-            // yet: php adds the include as a frame of its own.
+            // while its caller runs an include or eval that has not started a
+            // frame yet: php adds the include as a frame of its own.
             if f.include_kind().is_none() && !self.is_internal_frame(caller) {
                 let cf = &self.stack[caller];
                 let at = cf.pc.checked_sub(1).and_then(|pc| cf.proto.code.get(pc));
-                if let Some(rhp_bytecode::Instr::Include { kind, .. }) = at {
+                let kind = match at {
+                    Some(rhp_bytecode::Instr::Include { kind, .. }) => Some(kind.name()),
+                    Some(rhp_bytecode::Instr::Eval { .. }) => Some("eval"),
+                    _ => None,
+                };
+                if let Some(kind) = kind {
                     let mut e = PhpArray::new();
                     e.insert(k(b"file"), file_of(caller));
                     e.insert(k(b"line"), Value::Int(self.current_line(caller) as i64));
-                    if let Some(file) = &include_file {
+                    if let Some(file) = include_file.as_ref().filter(|_| kind != "eval") {
                         let mut a = PhpArray::new();
                         a.push(file.clone());
                         e.insert(k(b"args"), Value::Array(a));
                     }
-                    e.insert(k(b"function"), Value::str(kind.name()));
+                    e.insert(k(b"function"), Value::str(kind));
                     out.push(Value::Array(e));
                 }
             }
@@ -1042,7 +1066,7 @@ impl Vm {
             // php_error_cb's bailout: a 200 becomes a 500 when nothing shows.
             self.fatal_status();
         }
-        if builtins::zend::builtin_functions::error_reporting_level(self) & ty == 0 {
+        if builtins::zend::builtin_functions::error_reporting_level() & ty == 0 {
             return;
         }
         let ini = |vm: &Self, n: &[u8]| vm.ini_get(n).unwrap_or_default();
@@ -1253,7 +1277,7 @@ impl Vm {
     /// ZEND_BEGIN_SILENCE: error_reporting drops to the fatal types (php
     /// keeps the old value to put back).
     pub(crate) fn begin_silence(&mut self) {
-        let saved = builtins::zend::builtin_functions::error_reporting_level(self);
+        let saved = builtins::zend::builtin_functions::error_reporting_level();
         self.silence_stack
             .push((self.stack.len(), self.silence, saved));
         self.silence += 1;
@@ -1270,14 +1294,14 @@ impl Vm {
             return;
         };
         self.silence = lvl;
-        let cur = builtins::zend::builtin_functions::error_reporting_level(self);
+        let cur = builtins::zend::builtin_functions::error_reporting_level();
         if cur & !SILENCE_KEEPS == 0 && saved & !SILENCE_KEEPS != 0 {
             self.set_error_reporting(saved);
         }
     }
 
     pub(crate) fn set_error_reporting(&mut self, v: i64) {
-        builtins::Host::ini_set(self, b"error_reporting", v.to_string().into_bytes());
+        builtins::main::ini::set_error_reporting_level(v);
     }
 
     /// Unwind a thrown exception through the exception table: find a matching
@@ -1712,6 +1736,9 @@ impl Vm {
         msg: &(impl AsRef<[u8]> + ?Sized),
     ) -> Result<(), Thrown> {
         self.raise_error(level, msg);
+        if self.hold_throw {
+            return Ok(());
+        }
         match self.pending_throw.take() {
             Some(t) => Err(t),
             None => Ok(()),

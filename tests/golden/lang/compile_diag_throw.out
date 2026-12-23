@@ -1,0 +1,23 @@
+Returning a value from a constructor is deprecated
+#handler compile_diag_throw.php 6
+#include compile_diag_throw.php 6
+Returning a value from a destructor is deprecated
+#handler compile_diag_throw.php 6
+#include compile_diag_throw.php 6
+RAN
+Calling a function "readonly" is deprecated since 8.6
+#handler compile_diag_throw.php 7
+#eval compile_diag_throw.php 7
+#g compile_diag_throw.php 9
+Returning a value from a constructor is deprecated
+#handler compile_diag_throw.php 7
+#eval compile_diag_throw.php 7
+#g compile_diag_throw.php 9
+--
+Returning a value from a constructor is deprecated compile_diag_throw.php:10 handler,include
+bool(true)
+bool(true)
+bool(true)
+Using "let" as a class name is deprecated since 8.6
+bool(true)
+Dq::f(): Implicitly marking parameter $x as nullable is deprecated, the explicit nullable type must be used instead

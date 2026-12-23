@@ -187,7 +187,16 @@ fn debug_info(
     h: &rhp_values::ObjectHandle,
     class: u32,
 ) -> Result<rhp_values::PhpArray, Thrown> {
-    match deref(&host.call_method(h, b"__debuginfo", Vec::new())?) {
+    let ret = match host.call_method(h, b"__debuginfo", Vec::new()) {
+        Ok(v) => v,
+        // php looks at the result alone: none, so the error below, which
+        // reports the exception first.
+        Err(t) if t.is_catchable() => {
+            return Err(host.fatal_error_after(t, b"__debugInfo() must return an array"));
+        }
+        Err(t) => return Err(t),
+    };
+    match deref(&ret) {
         Value::Array(a) => Ok(a),
         Value::Null => {
             let cname = host.class_name(class).unwrap_or_default();
@@ -782,11 +791,9 @@ fn print_r_value(
             ));
             if host.is_enum_class(class_id) {
                 out.extend_from_slice(b" Enum");
-                match entries
-                    .iter()
-                    .find(|(k, _)| k == b"value")
-                    .map(|(_, v)| deref(v))
-                {
+                // enum_backing_type (a __debugInfo() view may lack `value`)
+                let value = h.borrow().props().get(&PhpStr::from("value")).cloned();
+                match value {
                     Some(Value::Int(_)) => out.extend_from_slice(b":int"),
                     Some(Value::Str(_)) => out.extend_from_slice(b":string"),
                     _ => {}

@@ -256,7 +256,11 @@ impl ProtoBuilder<'_> {
             Expression::ArrayAccess(aa) if is_globals_var(aa.array) => {
                 let name = self.compile_expr(aa.index)?;
                 let dst = self.alloc_temp();
-                self.emit(Instr::FetchGlobal { dst, name });
+                self.emit(Instr::FetchGlobal {
+                    dst,
+                    name,
+                    write: false,
+                });
                 Ok(dst)
             }
             Expression::ArrayAccess(aa) => {
@@ -572,6 +576,7 @@ impl ProtoBuilder<'_> {
             a,
             b: r,
             kind: k,
+            free: a >= self.num_cvs || r >= self.num_cvs,
         };
         let instr = match &b.operator {
             Op::Addition(_) => Instr::Add { dst, a, b: r },
@@ -605,6 +610,7 @@ impl ProtoBuilder<'_> {
                     a: ta,
                     b: tb,
                     kind: CmpKind::NotIdentical,
+                    free: false,
                 }
             }
             Op::And(_)
@@ -818,6 +824,12 @@ impl ProtoBuilder<'_> {
         }
         let dst = self.alloc_temp();
         let cond = self.compile_expr(c.condition)?;
+        // Elvis: the condition is the value when truthy. The jump frees a
+        // temporary.
+        let early = c.then.is_none() && cond >= self.num_cvs;
+        if early {
+            self.emit(Instr::Mov { dst, src: cond });
+        }
         let jf = self.code.len();
         self.emit(Instr::Nop); // JmpFalse cond -> else
         match &c.then {
@@ -825,8 +837,8 @@ impl ProtoBuilder<'_> {
                 let t = self.compile_expr(then)?;
                 self.emit(Instr::Mov { dst, src: t });
             }
+            None if early => {}
             None => {
-                // Elvis: reuse the condition value when truthy.
                 self.emit(Instr::Mov { dst, src: cond });
             }
         }
@@ -1065,7 +1077,11 @@ impl ProtoBuilder<'_> {
                     self.emit(Instr::LoadConst { dst: key, k });
                     let r = self.alloc_temp();
                     if is_globals_var(aa.array) {
-                        self.emit(Instr::FetchGlobal { dst: r, name: key });
+                        self.emit(Instr::FetchGlobal {
+                            dst: r,
+                            name: key,
+                            write: false,
+                        });
                     } else {
                         let arr = self.compile_expr(aa.array)?;
                         self.emit(Instr::DimFetch { dst: r, arr, key });
@@ -1107,11 +1123,12 @@ impl ProtoBuilder<'_> {
         let Some(name) = name else {
             // zend_compile_encaps_list, at the list's line; the fetch runs
             // at the variable's own line.
-            self.cx.compile_diags.borrow_mut().push((
+            self.cx.diag_line(
                 rhp_values::E_DEPRECATED,
-                "Using ${expr} (variable variables) in strings is deprecated, use {${expr}} instead".into(),
+                at,
                 list_line,
-            ));
+                "Using ${expr} (variable variables) in strings is deprecated, use {${expr}} instead".into(),
+            );
             let saved = std::mem::replace(&mut self.cur_line, self.cx.line_of(at));
             let r = self.compile_variable(&Variable::Indirect(iv.clone()));
             self.cur_line = saved;

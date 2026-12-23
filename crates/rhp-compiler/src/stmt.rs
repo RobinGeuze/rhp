@@ -321,17 +321,17 @@ impl ProtoBuilder<'_> {
                     match r.value {
                         // By-ref function: `return $lval` yields a reference.
                         _ if self.returns_ref && !self.is_generator => {
-                            self.compile_return_ref(r.value, line)?
+                            self.compile_return_ref(r.value, line, r.span().start.offset)?
                         }
                         Some(e) => {
                             let src = self.compile_expr(e)?;
-                            self.return_deprecations(r.value);
+                            self.return_deprecations(r.value, r.span().start.offset);
                             self.check_return(r.value, line)?;
                             self.emit_loop_frees();
                             self.emit(Instr::Ret { src });
                         }
                         None => {
-                            self.return_deprecations(None);
+                            self.return_deprecations(None, r.span().start.offset);
                             self.check_return(None, line)?;
                             self.emit_loop_frees();
                             self.emit(Instr::RetNull)
@@ -341,7 +341,7 @@ impl ProtoBuilder<'_> {
                     // Route the return through the innermost enclosing finally.
                     if self.returns_ref && !self.is_generator {
                         let (src, kind) = self.return_ref_operand(r.value)?;
-                        self.return_deprecations(r.value);
+                        self.return_deprecations(r.value, r.span().start.offset);
                         self.check_return(r.value, line)?;
                         self.emit_loop_frees();
                         self.emit(Instr::SetPendingRetRef { src, kind });
@@ -354,7 +354,7 @@ impl ProtoBuilder<'_> {
                                 t
                             }
                         };
-                        self.return_deprecations(r.value);
+                        self.return_deprecations(r.value, r.span().start.offset);
                         self.check_return(r.value, line)?;
                         self.emit_loop_frees();
                         self.emit(Instr::SetPendingRet { src });
@@ -439,9 +439,14 @@ impl ProtoBuilder<'_> {
     /// zend_compile_return in a by-reference function: a variable is
     /// fetched for writing, anything else is returned with php's notice
     /// (ZEND_RETURNS_FUNCTION / ZEND_RETURNS_VALUE, checked when it runs).
-    fn compile_return_ref(&mut self, value: Option<&Expression>, line: u32) -> Result<(), Thrown> {
+    fn compile_return_ref(
+        &mut self,
+        value: Option<&Expression>,
+        line: u32,
+        at: u32,
+    ) -> Result<(), Thrown> {
         let (src, kind) = self.return_ref_operand(value)?;
-        self.return_deprecations(value);
+        self.return_deprecations(value, at);
         self.check_return(value, line)?;
         self.emit_loop_frees();
         self.emit(Instr::RetRef { src, kind });
@@ -472,7 +477,11 @@ impl ProtoBuilder<'_> {
     pub(crate) fn compile_arrow_return(&mut self, e: &Expression) -> Result<(), Thrown> {
         if self.returns_ref && !self.is_generator {
             let line = self.cur_line;
-            return self.compile_return_ref(Some(e), line);
+            return self.compile_return_ref(
+                Some(e),
+                line,
+                mago_span::HasSpan::span(e).start.offset,
+            );
         }
         let src = self.compile_expr(e)?;
         self.emit(Instr::Ret { src });
@@ -513,7 +522,7 @@ impl ProtoBuilder<'_> {
 
     /// zend_compile_return's deprecations, raised once the value is
     /// compiled: at the line of the expression php compiled last.
-    fn return_deprecations(&self, value: Option<&Expression>) {
+    fn return_deprecations(&self, value: Option<&Expression>, at: u32) {
         if self.cx.is_prelude {
             return;
         }
@@ -522,23 +531,13 @@ impl ProtoBuilder<'_> {
         if what.is_none() && !in_finally {
             return;
         }
-        let line = value.map_or(self.cur_line, |e| {
-            self.cx.line_of(last_compiled(self.cx, e))
-        });
-        let mut diags = self.cx.compile_diags.borrow_mut();
+        let at = value.map_or(at, |e| last_compiled(self.cx, e));
+        let raise = |msg: String| self.cx.diag(rhp_values::E_DEPRECATED, at, msg);
         if let Some(what) = what {
-            diags.push((
-                rhp_values::E_DEPRECATED,
-                format!("Returning a value from a {what} is deprecated"),
-                line,
-            ));
+            raise(format!("Returning a value from a {what} is deprecated"));
         }
         if in_finally {
-            diags.push((
-                rhp_values::E_DEPRECATED,
-                "Returning from a finally block is deprecated".into(),
-                line,
-            ));
+            raise("Returning from a finally block is deprecated".into());
         }
     }
 

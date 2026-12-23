@@ -1202,6 +1202,11 @@ impl Vm {
                             );
                         }
                     }
+                    // A readonly or private(set) slot refuses the write
+                    // before the object is initialized.
+                    if !is_dyn {
+                        self.check_readonly_write(&h, &key, false, scope, called, "modify")?;
+                    }
                     let has_set = self.lookup_method(cls, b"__set").is_some();
                     if !is_dyn || self.magic(&h, cls, b"__set", &pname).is_none() {
                         let inst = self.lazy_init(&h)?;
@@ -1247,7 +1252,16 @@ impl Vm {
                     ));
                 }
                 if is_dyn {
-                    self.check_dynamic_prop(top, cls, &pname)?;
+                    if let Err(e) = self.check_dynamic_prop(top, cls, &pname) {
+                        if !std::mem::take(&mut self.dyn_prop_threw) {
+                            return Err(e);
+                        }
+                        // The property is created all the same.
+                        return Err(self.go_on(e, |vm| {
+                            let o = Value::Object(h);
+                            vm.prop_store_as(top, o, pname, val, scope, called, strict)
+                        }));
+                    }
                 }
             }
             if is_dyn && present && self.class(cls).kind == ClassKind::Enum {
@@ -1371,10 +1385,12 @@ impl Vm {
         if e.flags.allow_dynamic || prelude {
             return Ok(());
         }
-        self.diag(
+        let r = self.diag(
             builtins::E_DEPRECATED,
             &format!("Creation of dynamic property {cname}::${p} is deprecated"),
-        )
+        );
+        self.dyn_prop_threw = r.is_err();
+        r
     }
 
     /// [`Vm::check_dynamic_prop`] for object `h`, which the caller holds
@@ -1562,6 +1578,10 @@ impl Vm {
             Ok(Some(c)) => {
                 self.coercion_diag(&val, &c)?;
                 Ok(c)
+            }
+            // zend_verify_property_type_error: not over a pending exception.
+            Err(()) if self.hold_throw && self.pending_throw.is_some() => {
+                Err(self.pending_throw.take().expect("checked"))
             }
             Err(()) => Err(Thrown::type_error(format!(
                 "Cannot assign {} to property {}::${} of type {}",
@@ -1930,7 +1950,11 @@ impl Vm {
             }
         }
         CLONE_WITH.set(saved);
-        r.map(|()| copy)
+        // (The exception is created while the copy still exists.)
+        match r {
+            Ok(()) => Ok(copy),
+            Err(e) => Err(self.materialize(e, None)),
+        }
     }
 
     /// "Trying to clone an uncloneable object of class C".

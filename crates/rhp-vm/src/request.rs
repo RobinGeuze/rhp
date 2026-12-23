@@ -254,7 +254,7 @@ impl Vm {
             }
             return;
         }
-        if builtins::zend::builtin_functions::error_reporting_level(self) & level == 0 {
+        if builtins::zend::builtin_functions::error_reporting_level() & level == 0 {
             return;
         }
         let mut msg = msg.as_bytes().to_vec();

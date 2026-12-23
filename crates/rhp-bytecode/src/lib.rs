@@ -132,6 +132,12 @@ pub enum Instr {
         cv: Reg,
         src: Reg,
     },
+    /// The store of a compound assignment `$cv <op>= …`, right after its
+    /// operator: an `Assign` that is not `$cv = $cv <op> …`.
+    AssignOp {
+        cv: Reg,
+        src: Reg,
+    },
 
     // -- arithmetic / bitwise / unary — route to ops:: --
     Add {
@@ -254,6 +260,9 @@ pub enum Instr {
         a: Reg,
         b: Reg,
         kind: CmpKind,
+        /// Free the operands that are temporaries (not a `switch` or
+        /// `match` subject, which the next case compares again).
+        free: bool,
     },
 
     // -- output --
@@ -1145,6 +1154,9 @@ pub enum Instr {
     FetchGlobal {
         dst: Reg,
         name: Reg,
+        /// The base of a property write (BP_VAR_W): created as null, no
+        /// warning.
+        write: bool,
     },
     /// Bare `$GLOBALS` read: a by-value copy of the global symbol table.
     FetchGlobals {

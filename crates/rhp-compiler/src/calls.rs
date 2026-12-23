@@ -1028,11 +1028,12 @@ impl ProtoBuilder<'_> {
         // zend_is_true's warning, raised while compiling, whether or not
         // the call then folds.
         if matches!(flag, Value::Float(f) if f.is_nan()) {
-            self.cx.compile_diags.borrow_mut().push((
+            self.cx.diag_line(
                 rhp_values::E_WARNING,
-                "unexpected NAN value was coerced to bool".into(),
+                arg(2)?.span().start.offset,
                 self.cur_line,
-            ));
+                "unexpected NAN value was coerced to bool".into(),
+            );
         }
         let strict = rhp_values::conv::to_bool(&flag);
         self.in_array_haystack_ok(arg(1)?, strict).then_some(strict)

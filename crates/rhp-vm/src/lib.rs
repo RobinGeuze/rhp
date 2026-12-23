@@ -108,8 +108,6 @@ pub struct Vm {
     units: Vec<UnitBase>,
     functions: Vec<UnitFn>,
     fn_names: rustc_hash::FxHashMap<Vec<u8>, usize>, // lowercase name -> index into `functions`
-    /// Bumped by every function declaration (see [`Vm::add_fn_name`]).
-    fn_gen: u32,
     /// Call sites by name already resolved, keyed by (proto address, pc):
     /// php's run-time cache slots. See [`Vm::call_target`].
     call_sites: rustc_hash::FxHashMap<(usize, u32), calls::CallSite>,
@@ -371,6 +369,11 @@ pub struct Vm {
     /// engine) raised a diagnostic: php's pending `EG(exception)`, thrown
     /// once the builtin returns.
     pending_throw: Option<Thrown>,
+    /// `pending_throw` waits for the end of the instruction ([`Vm::go_on`]).
+    hold_throw: bool,
+    /// [`Vm::check_dynamic_prop`]'s last error was thrown by the handler of
+    /// the deprecation.
+    dyn_prop_threw: bool,
     /// The include kind while an include opens its file (php's docref
     /// names the include then).
     include_docref: Option<&'static str>,

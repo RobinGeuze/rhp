@@ -80,6 +80,32 @@ impl Vm {
         }
     }
 
+    /// The diagnostics of `prog`, just compiled, before its declarations are
+    /// installed. php declares a file's functions while it compiles: one
+    /// whose name is taken stops the compile there, so only what was raised
+    /// before it shows, and for a file (not for `eval`) without the user
+    /// error handler, as the errors compile_file recorded are reported by
+    /// the fatal error.
+    pub(crate) fn report_compiled(&mut self, prog: &Program, eval: bool) {
+        if prog.compile_diags.is_empty() {
+            return;
+        }
+        let taken = prog
+            .functions
+            .iter()
+            .skip(prog.num_prelude_functions)
+            .find(|f| self.function_declared(&f.name.as_bytes().to_ascii_lowercase()))
+            .map(|f| f.meta.end_line);
+        let Some(line) = taken else {
+            self.emit_compile_diags(prog);
+            return;
+        };
+        let file = prog.main.debug.file.as_bytes().to_vec();
+        for (level, msg, l) in prog.compile_diags.iter().filter(|d| d.2 <= line) {
+            self.raise_error_at_ex(*level, msg.as_bytes(), file.clone(), *l as i64, eval);
+        }
+    }
+
     /// Install the SAPI's file-inclusion callback (parse + compile a path's
     /// source to a `Program`). Without it, `include`/`require` raise an error.
     pub fn set_includer(
@@ -127,10 +153,15 @@ impl Vm {
         // diagnostics even when the compile then fails.
         let compiled = compiled.map_err(|e| self.include_error(e, &file, true));
         let prog = Rc::new(compiled?);
-        self.emit_compile_diags(&prog);
+        self.report_compiled(&prog, true);
 
         // eval()'d declarations are preloaded too (recorded without a file).
         let (main, unit) = self.install_file(b"", &prog)?;
+        // An error handler threw on a diagnostic: the file's declarations
+        // stay, its code does not run.
+        if let Some(t) = self.pending_throw.take() {
+            return Err(t);
+        }
         self.run_included(main, unit, top, "eval")
     }
 
@@ -486,11 +517,11 @@ impl Vm {
             }
         }
         let prog = prog?;
-        self.emit_compile_diags(&prog);
+        self.report_compiled(&prog, false);
+        let (main, unit) = self.install_file(&realpath, &prog)?;
         if let Some(t) = self.pending_throw.take() {
             return Err(t);
         }
-        let (main, unit) = self.install_file(&realpath, &prog)?;
         let ret = if primary {
             self.run_as_primary(main, unit)?
         } else {

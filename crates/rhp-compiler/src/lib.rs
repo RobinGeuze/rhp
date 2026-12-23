@@ -173,7 +173,7 @@ fn compile_program(
             let d = p.compile_diags.clone();
             (Ok(p), d)
         }
-        Err(e) => (Err(e), cx.take_diags(Vec::new())),
+        Err(e) => (Err(e), cx.take_diags()),
     };
     let r = match cx.take_fatal() {
         Some((line, message)) if unwound.is_none_or(|l| line <= l) => {
@@ -190,7 +190,6 @@ fn compile_program(
         // The diagnostics raised before the error, for the SAPI to show.
         let line = compile_error_line();
         diags.retain(|d| d.2 <= line);
-        diags.sort_by_key(|d| d.2);
         COMPILE_ERROR_DIAGS.with(|d| *d.borrow_mut() = diags);
     }
     r
@@ -280,12 +279,10 @@ fn compile_file(
     let closures = cx.closures.take();
     classes.extend(cx.anon_classes.take().into_iter().map(Rc::new));
     let cond_classes = cx.cond_classes.take().into_iter().map(Rc::new).collect();
-    let compile_diags = cx.take_diags(
-        hrh::scan(flat, &|o| cx.line_of(o))
-            .into_iter()
-            .map(|line| (rhp_values::E_DEPRECATED, hrh::MESSAGE.to_string(), line))
-            .collect(),
-    );
+    for line in hrh::scan(flat, &|o| cx.line_of(o)) {
+        cx.diag_at_line(rhp_values::E_DEPRECATED, line, hrh::MESSAGE.to_string());
+    }
+    let compile_diags = cx.take_diags();
     let mut prog = Program {
         main: Rc::new(c.finish()?),
         functions,

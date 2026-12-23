@@ -562,7 +562,7 @@ fn check_method(
     for msg in magic_method_errors(cx, cname, m, &lc) {
         match msg {
             Magic::Error(msg) => cx.fatal_line(m.span().end.offset, line, msg),
-            Magic::Warning(level, msg) => cx.compile_diags.borrow_mut().push((level, msg, line)),
+            Magic::Warning(level, msg) => cx.diag_line(level, m.span().end.offset, line, msg),
         }
     }
 }

@@ -208,13 +208,32 @@ impl Vm {
         Ok(())
     }
 
+    /// Run `f` with the call being bound on the stack: an internal
+    /// function parses its arguments in its own frame, which a trace shows.
+    #[cold]
+    #[inline(never)]
+    fn in_callee<R>(
+        &mut self,
+        proto: &std::rc::Rc<FunctionProto>,
+        frame: &mut Frame,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let mut pushed = Frame::new(proto.clone(), frame.unit, rhp_bytecode::Reg::MAX);
+        std::mem::swap(&mut pushed, frame);
+        self.stack.push(pushed);
+        let r = f(self);
+        let mut popped = self.stack.pop().expect("pushed frame");
+        std::mem::swap(&mut popped, frame);
+        r
+    }
+
     /// Enforce declared parameter types on a just-bound frame (php's
     /// `strict_types` is the CALLER's; `ctx` resolves `self`/`static`/`parent`).
     /// `caller` is `Some(strict_types)` for a call from user code, `None` for
     /// a call made by a builtin (coercive, and the error has no call site).
     pub(crate) fn check_arg_types(
         &mut self,
-        proto: &FunctionProto,
+        proto: &std::rc::Rc<FunctionProto>,
         frame: &mut Frame,
         caller: Option<bool>,
         ctx: Option<ClassId>,
@@ -289,7 +308,12 @@ impl Vm {
                         (!proto.is_internal())
                             .then(|| (proto.debug.file.as_bytes().to_vec(), p.line as i64))
                     };
-                    if let Err(t) = self.coercion_diag_at(&cur, &coerced, at) {
+                    let raised = if proto.is_internal() {
+                        self.in_callee(proto, frame, |vm| vm.coercion_diag(&cur, &coerced))
+                    } else {
+                        self.coercion_diag_at(&cur, &coerced, at)
+                    };
+                    if let Err(t) = raised {
                         return Err((i, t));
                     }
                     match &frame.regs[p.cv as usize] {
@@ -314,7 +338,9 @@ impl Vm {
                         "{fname}(): Passing null to parameter #{} (${pname}) of type {tname} is deprecated",
                         i + 1
                     );
-                    if let Err(t) = self.diag(rhp_builtins::E_DEPRECATED, &msg) {
+                    let raised = self
+                        .in_callee(proto, frame, |vm| vm.diag(rhp_builtins::E_DEPRECATED, &msg));
+                    if let Err(t) = raised {
                         return Err((i, t));
                     }
                     frame.regs[p.cv as usize] = zero;

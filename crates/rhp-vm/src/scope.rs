@@ -44,7 +44,7 @@ impl Vm {
 
     /// The frame that owns `top`'s variables: an include or eval frame runs
     /// in its includer's scope.
-    fn scope_owner(&self, mut top: usize) -> usize {
+    pub(crate) fn scope_owner(&self, mut top: usize) -> usize {
         while !self.stack[top].global_scope {
             match self.stack[top].include_caller() {
                 Some(c) => top = c,

@@ -767,13 +767,14 @@ impl ProtoBuilder<'_> {
                     let pname = String::from_utf8_lossy(var);
                     forced_nullable = forced;
                     if forced {
-                        cx.compile_diags.borrow_mut().push((
+                        cx.diag_line(
                             rhp_values::E_DEPRECATED,
+                            at,
+                            line,
                             format!(
                                 "{display}(): Implicitly marking parameter ${pname} as nullable is deprecated, the explicit nullable type must be used instead"
                             ),
-                            line,
-                        ));
+                        );
                     }
                     for (bit, word) in [
                         (crate::hints::MAY_VOID, "void"),
@@ -810,15 +811,16 @@ impl ProtoBuilder<'_> {
                 if !forced_nullable {
                     let r = &list.parameters.iter().nth(last_required.unwrap_or(0));
                     let rname = r.map(|r| strip_dollar(r.variable.name)).unwrap_or_default();
-                    cx.compile_diags.borrow_mut().push((
+                    cx.diag_line(
                         rhp_values::E_DEPRECATED,
+                        at,
+                        line,
                         format!(
                             "{display}(): Optional parameter ${} declared before required parameter ${} is implicitly treated as a required parameter",
                             String::from_utf8_lossy(var),
                             String::from_utf8_lossy(rname)
                         ),
-                        line,
-                    ));
+                    );
                 }
                 folded = None;
                 dmeta = (None, None, None);

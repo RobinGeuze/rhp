@@ -230,7 +230,8 @@ impl Vm {
     ) -> bool {
         if a != dst && a < num_cvs {
             let assigns_back = matches!(code.get(pc + 1),
-                Some(Instr::Assign { cv, src }) if *cv == a && *src == dst);
+                Some(Instr::Assign { cv, src } | Instr::AssignOp { cv, src })
+                    if *cv == a && *src == dst);
             return assigns_back && dst != b && self.concat_assign_in_place(top, dst, a, b);
         }
         if a == b {

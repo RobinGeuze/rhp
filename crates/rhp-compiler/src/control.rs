@@ -236,6 +236,7 @@ impl ProtoBuilder<'_> {
                     a: subject,
                     b: cexpr,
                     kind: CmpKind::Eq,
+                    free: false,
                 });
                 let pos = self.code.len();
                 self.emit(Instr::Nop); // JmpTrue t -> case body
@@ -275,9 +276,35 @@ impl ProtoBuilder<'_> {
         // In a switch, continue (level 1) behaves like break.
         self.patch_all(ctx.break_jumps, end);
         self.patch_all(ctx.continue_jumps, end);
+        self.free_subject(sw.expression, subject);
 
         self.temp_floor = saved_floor;
         Ok(())
+    }
+
+    /// The FREE of a `switch` or `match` subject after its bodies, where it
+    /// may hold the last reference to an object.
+    fn free_subject(&mut self, e: &Expression, subject: Reg) {
+        let mut e = e;
+        while let Expression::Parenthesized(p) = e {
+            e = p.expression;
+        }
+        let may_own = matches!(
+            e,
+            Expression::Call(_)
+                | Expression::Instantiation(_)
+                | Expression::Assignment(_)
+                | Expression::Conditional(_)
+                | Expression::Match(_)
+                | Expression::Clone(_)
+                | Expression::Pipe(_)
+        );
+        if may_own && subject >= self.num_cvs {
+            self.emit(Instr::ClearTemps {
+                from: subject,
+                to: subject + 1,
+            });
+        }
     }
 
     pub(crate) fn compile_foreach(
@@ -1074,6 +1101,7 @@ impl ProtoBuilder<'_> {
                             a: subject,
                             b: c,
                             kind: CmpKind::Identical,
+                            free: false,
                         });
                         let pos = self.code.len();
                         self.emit(Instr::Nop); // JmpTrue t -> arm body
@@ -1115,6 +1143,7 @@ impl ProtoBuilder<'_> {
         for j in end_jumps {
             self.patch_jmp(j, end);
         }
+        self.free_subject(m.expression, subject);
         Ok(dst)
     }
 }

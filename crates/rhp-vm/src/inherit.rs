@@ -1538,6 +1538,9 @@ impl Vm {
         early: bool,
         trait_abstracts: &[(Vec<u8>, ResolvedMethod)],
     ) -> Result<bool, Thrown> {
+        // (An exception pending from before the link, thrown on a compile
+        // diagnostic, does not stop it.)
+        let pending = self.pending_throw.is_some();
         let outer = std::mem::take(&mut self.inherit.recorded);
         let r = self.inheritance_checks_inner(ce, early, trait_abstracts);
         let rec = std::mem::replace(&mut self.inherit.recorded, outer);
@@ -1546,8 +1549,10 @@ impl Vm {
                 let outer = std::mem::replace(&mut self.inherit.recorded, rec);
                 self.flush_recorded(true);
                 self.inherit.recorded = outer;
-                if let Some(t) = self.pending_throw.take() {
-                    return Err(t);
+                if !pending {
+                    if let Some(t) = self.pending_throw.take() {
+                        return Err(t);
+                    }
                 }
                 Ok(true)
             }

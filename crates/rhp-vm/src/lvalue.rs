@@ -339,8 +339,11 @@ impl Vm {
                 MagicSplit::Plain => {}
                 split => return self.cursor_read_split(top, steps, incdec, split),
             }
-            match self.cursor_rw_checks(top, steps, incdec)? {
-                None => return Ok(self.cursor_read_steps(top, steps)),
+            match self.cursor_rw_checks(top, steps, incdec, true)? {
+                None => {
+                    self.settle_cast_keys(top, steps);
+                    return Ok(self.cursor_read_steps(top, steps));
+                }
                 // (`++` works on the fetched element, an operator with the
                 // fetch of its own is dropped.)
                 Some(level) if incdec || level + 1 < steps.len() => {
@@ -377,7 +380,7 @@ impl Vm {
         match split {
             MagicSplit::Incomplete(h) => Err(self.incomplete_error(&h, "modify a property")),
             MagicSplit::Plain => {
-                if self.cursor_rw_checks(top, steps, incdec)?.is_some() {
+                if self.cursor_rw_checks(top, steps, incdec, false)?.is_some() {
                     self.rw_aborted = true;
                     return Ok(Value::Null);
                 }
@@ -481,11 +484,14 @@ impl Vm {
     /// initialization" Error for an uninitialized typed one. Containers the
     /// write itself rejects (scalars, strings, ArrayAccess) end the walk.
     /// `Some(level)`: an error handler dropped the array at that level.
+    /// `cast`: also what a float or resource as a key has to say (else the
+    /// write says it, see [`Vm::settle_cast_keys`]).
     fn cursor_rw_checks(
         &mut self,
         top: usize,
         steps: &[CursorStep],
         incdec: bool,
+        cast: bool,
     ) -> Result<Option<usize>, Thrown> {
         // `None`: the slot does not exist yet (the write creates it as null).
         let mut cur = Some(deref(&self.cursor_root_value(top)));
@@ -530,7 +536,7 @@ impl Vm {
                 }
                 (c @ (None | Some(Value::Null)), CursorStep::Key(k)) => {
                     let root = i == 0 && c.is_some();
-                    if self.rw_null_key(k, &mut warnings) && root {
+                    if self.rw_key_diag(k, cast, &mut warnings) && root {
                         holds.push((warnings.len() - 1, RwHold::RootNull));
                     }
                     match ArrayKey::from_value(&deref(k)) {
@@ -548,7 +554,7 @@ impl Vm {
                     None
                 }
                 (Some(Value::Array(a)), CursorStep::Key(k)) => {
-                    if self.rw_null_key(k, &mut warnings) {
+                    if self.rw_key_diag(k, cast, &mut warnings) {
                         holds.push((warnings.len() - 1, RwHold::Array(i, a.clone())));
                     }
                     let Some(key) = ArrayKey::from_value(&deref(k)) else {
@@ -614,12 +620,20 @@ impl Vm {
         }
         let mut holds = holds.into_iter().peekable();
         for (i, (level, w)) in warnings.into_iter().enumerate() {
+            let hold = holds.next_if(|(at, _)| *at == i);
+            let owners = match &hold {
+                Some((_, RwHold::Array(_, a))) => a.ref_count(),
+                _ => 0,
+            };
             self.diag(level, &w)?;
-            let Some((_, hold)) = holds.next_if(|(at, _)| *at == i) else {
+            let Some((_, hold)) = hold else {
                 continue;
             };
             let gone = match &hold {
-                RwHold::Array(level, a) => (*level, !self.path_holds(top, &steps[..*level], a)),
+                RwHold::Array(level, a) => (
+                    *level,
+                    a.ref_count() > owners || !self.path_holds(top, &steps[..*level], a),
+                ),
                 RwHold::RootNull => (
                     0,
                     !matches!(deref(&self.cursor_root_value(top)), Value::Null),
@@ -793,7 +807,16 @@ impl Vm {
             Value::Int(_) | Value::Float(_) | Value::Bool(true) | Value::Resource(_) => {}
             c => {
                 let cv = matches!(self.cursor_root, CursorRoot::Cv(_));
+                let owners = |c: &Value| match c {
+                    Value::Array(a) => a.ref_count(),
+                    _ => 0,
+                };
+                let before = owners(&c);
                 self.lval_undef_key(top, key)?;
+                // The handler copied it (GC_DELREF(ht) != 1).
+                if owners(&c) > before {
+                    return Ok(true);
+                }
                 // The handler replaced the variable: php's array is gone.
                 if cv
                     && matches!(self.cursor_root, CursorRoot::Cell(_))
@@ -913,22 +936,23 @@ impl Vm {
         Ok(HeldSrc::Write(None))
     }
 
-    /// The null keys of an assignment's path: php's write fetches convert
-    /// them (with the deprecation) before the assigned value is read; the
-    /// write then converts them quietly. True: the handler dropped the array
-    /// the element is for, nothing is written.
+    /// The null, float and resource keys of an assignment's path: php's
+    /// write fetches convert them (with the diagnostic) before the assigned
+    /// value is read; the write then converts them quietly. True: the handler
+    /// dropped the array the element is for, nothing is written.
     #[cold]
-    pub(crate) fn w_null_key_diags(&mut self, top: usize) -> Result<bool, Thrown> {
+    pub(crate) fn w_key_diags(&mut self, top: usize) -> Result<bool, Thrown> {
         let mut i = 0;
         while let Some(CursorStep::Key(k)) = self.cursor_steps.get(i) {
-            let null = matches!(k, Value::Null);
+            let k = k.clone();
             let path = CursorSteps::from(&self.cursor_steps[..i]);
             let mut c = deref(&self.cursor_read_steps(top, &path));
             if !matches!(c, Value::Array(_) | Value::Null) {
                 break;
             }
             i += 1;
-            if !null {
+            let msgs = key_diag_msgs(&k, true);
+            if msgs.is_empty() {
                 continue;
             }
             // A null variable is an array by now.
@@ -942,11 +966,21 @@ impl Vm {
                     self.cv_assign_raw(top, cv, c.clone());
                 }
             }
-            self.diag(builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION)?;
-            self.rw_null_keys += 1;
+            let owners = match &c {
+                Value::Array(a) => a.ref_count(),
+                _ => 0,
+            };
+            for (level, msg) in msgs {
+                self.diag(level, &msg)?;
+            }
+            match cast_key(&k) {
+                Some(n) => self.cursor_steps[i - 1] = CursorStep::Key(n),
+                None => self.rw_null_keys += 1,
+            }
             let Value::Array(a) = c else { continue };
-            if !self.path_holds(top, &path, &a) {
-                // slow_index_convert_w: the array went with the variable.
+            if a.ref_count() > owners || !self.path_holds(top, &path, &a) {
+                // slow_index_convert_w: the array went with the variable, or
+                // is shared now.
                 if i == self.cursor_steps.len() {
                     return Ok(true);
                 }
@@ -958,16 +992,44 @@ impl Vm {
         Ok(false)
     }
 
-    /// A null key on a read-modify-write path: php converts it (with the
-    /// deprecation) when it fetches the element, before the undefined-key
-    /// warning; the write then converts it quietly.
-    fn rw_null_key(&mut self, k: &Value, warnings: &mut Vec<(i64, String)>) -> bool {
-        let null = matches!(deref(k), Value::Null);
-        if null {
-            warnings.push((builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION.into()));
+    /// Whether [`Vm::w_key_diags`] has something to do.
+    pub(crate) fn has_diag_key(&self) -> bool {
+        self.rw_null_keys == 0
+            && (self.cursor_null_key || self.cursor_steps.iter().any(is_cast_key))
+    }
+
+    /// The diagnostics of a null, float or resource key on a
+    /// read-modify-write path: php converts it when it fetches the element,
+    /// before the undefined-key warning; the write then converts it quietly.
+    /// True: there are some.
+    fn rw_key_diag(&mut self, k: &Value, cast: bool, warnings: &mut Vec<(i64, String)>) -> bool {
+        let k = deref(k);
+        if let Value::Null = k {
             self.rw_null_keys += 1;
+        } else if !cast {
+            return false;
         }
-        null
+        let msgs = key_diag_msgs(&k, true);
+        let any = !msgs.is_empty();
+        warnings.extend(msgs);
+        any
+    }
+
+    /// The float and resource keys of arrays on the path, whose diagnostics
+    /// [`Vm::cursor_rw_checks`] raised, become ints.
+    fn settle_cast_keys(&self, top: usize, steps: &mut CursorSteps) {
+        if !steps.iter().any(is_cast_key) {
+            return;
+        }
+        for i in 0..steps.len() {
+            let c = deref(&self.cursor_read_steps(top, &steps[..i]));
+            let (Value::Array(_) | Value::Null, CursorStep::Key(k)) = (c, &steps[i]) else {
+                return;
+            };
+            if let Some(n) = cast_key(k) {
+                steps[i] = CursorStep::Key(n);
+            }
+        }
     }
 
     /// The cursor root's current value.
@@ -3839,21 +3901,42 @@ fn path_diag(level: i64, msg: impl Into<Vec<u8>>) {
 /// `k` (null, a float that isn't a whole int, a resource); `null_dep`:
 /// whether null is deprecated here (not for a final unset).
 fn key_diags(k: &Value, null_dep: bool) {
+    for (level, msg) in key_diag_msgs(k, null_dep) {
+        path_diag(level, msg);
+    }
+}
+
+fn key_diag_msgs(k: &Value, null_dep: bool) -> Vec<(i64, String)> {
     match k {
-        Value::Null if null_dep => path_diag(builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION),
-        Value::Float(f) => {
-            for (level, msg) in builtins::zend::operators::dval_to_lval_safe_msgs(*f) {
-                path_diag(level, msg);
-            }
-        }
-        Value::Resource(r) => path_diag(
+        Value::Null if null_dep => vec![(builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION.into())],
+        Value::Float(f) => builtins::zend::operators::dval_to_lval_safe_msgs(*f)
+            .into_iter()
+            .map(|(level, msg)| (level, String::from_utf8_lossy(&msg).into_owned()))
+            .collect(),
+        Value::Resource(r) => vec![(
             builtins::E_WARNING,
             format!(
                 "Resource ID#{} used as offset, casting to integer ({})",
                 r.id, r.id
             ),
-        ),
-        _ => {}
+        )],
+        _ => Vec::new(),
+    }
+}
+
+/// A key php casts to an int, with a diagnostic when that changes it.
+fn is_cast_key(step: &CursorStep) -> bool {
+    matches!(step, CursorStep::Key(Value::Float(_) | Value::Resource(_)))
+}
+
+/// The int a float or resource is as an array key.
+fn cast_key(k: &Value) -> Option<Value> {
+    match k {
+        Value::Float(_) | Value::Resource(_) => match ArrayKey::from_value(k)? {
+            ArrayKey::Int(n) => Some(Value::Int(n)),
+            ArrayKey::Str(_) => None,
+        },
+        _ => None,
     }
 }
 

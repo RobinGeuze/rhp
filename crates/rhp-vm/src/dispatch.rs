@@ -1953,8 +1953,8 @@ impl Vm {
                         }
                         // (After a compound assignment's FetchLvalRw raised them
                         // already, `rw_null_keys` counts them.)
-                        if self.cursor_null_key && self.rw_null_keys == 0 {
-                            if self.w_null_key_diags(top)? {
+                        if self.has_diag_key() {
+                            if self.w_key_diags(top)? {
                                 self.cursor_steps.clear();
                                 self.cursor_release();
                                 self.reg_set(top, dst, Value::Null);

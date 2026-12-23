@@ -417,7 +417,7 @@ as in php, each instruction decides how it fetches its operands.
   cursor (`with_saved_cursor`). When the handler gives the variable another
   value, php goes on writing to the container it had fetched, so the write
   is lost for the variable: under an undefined key (`lval_undef_key`), a null
-  key (`w_null_key_diags`, `cursor_rw_checks`), an undefined assigned value
+  or float key (`w_key_diags`, `cursor_rw_checks`), an undefined assigned value
   (`undef_src_held`), and between a compound assignment's or `++`'s fetch and
   its write (`hold_target` / `follow_target`: the cursor moves to the element's
   own reference, the object, or a null nothing sees).

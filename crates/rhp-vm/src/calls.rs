@@ -2146,6 +2146,9 @@ impl Vm {
             let caller = self.stack.len() - 1;
             if dst != Reg::MAX {
                 self.reg_set(caller, dst, gen);
+            } else {
+                // (`new C` drops what its constructor returns.)
+                self.note_drop(&gen);
             }
             return Ok(());
         }

@@ -20,7 +20,7 @@ use std::rc::Rc;
 use flate2::read::DeflateDecoder;
 use md5::Md5;
 use rhp_values::ops::deref;
-use rhp_values::{conv, Value};
+use rhp_values::{conv, ArrayKey, PhpArray, Value};
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 
@@ -44,6 +44,8 @@ struct Entry {
     usize_: usize,
     flags: u32,
     timestamp: u32,
+    crc32: u32,
+    meta: Vec<u8>,
 }
 
 /// Where an archive's bytes are. php keeps only the manifest in memory and
@@ -145,16 +147,82 @@ pub struct PharArchive {
     /// Filesystem path the archive was loaded from (for canonical `phar://` URLs).
     path: Vec<u8>,
     entries: HashMap<Vec<u8>, Entry>,
+    /// Manifest entries, directories included.
+    count: usize,
+    /// The API version nibbles, as in `1.1.1`.
+    version: u16,
+    /// The signature type and the signature itself.
+    signature: Option<(u32, Vec<u8>)>,
+    /// The compression of the whole file: a `COMPRESSED_*` flag or 0.
+    compression: u32,
+    /// The archive's metadata, still serialized.
+    meta: Vec<u8>,
+    /// The end of the stub.
+    halt_offset: usize,
 }
 
 const COMPRESSED_GZ: u32 = 0x1000;
 const COMPRESSED_BZ2: u32 = 0x2000;
 const SIG_PRESENT: u32 = 0x1_0000;
+/// PHAR_API_MIN_READ.
+const API_MIN_READ: u16 = 0x1000;
+
+/// phar_open_from_fp: a file that is gzip or bzip2 as a whole is
+/// decompressed first (php does so at most twice); its compression comes
+/// back with it. Tar and zip archives are not read here.
+fn decompress_archive(mut src: Source, path: &[u8]) -> Result<(Source, u32), String> {
+    use std::io::Read;
+    let name = || String::from_utf8_lossy(path).into_owned();
+    let mut compression = 0;
+    for left in (0..3).rev() {
+        let head = src
+            .read_at(0, src.len().min(512))
+            .map(|h| h.into_owned())
+            .unwrap_or_default();
+        let (kind, flag) = if head.starts_with(b"\x1f\x8b\x08") {
+            ("gzipped", COMPRESSED_GZ)
+        } else if head.starts_with(b"BZh") {
+            ("bzipped", COMPRESSED_BZ2)
+        } else {
+            if head.starts_with(b"PK\x03\x04") {
+                return Err(format!("zip-based phar \"{}\" is not supported", name()));
+            }
+            if head.get(257..262) == Some(b"ustar") {
+                return Err(format!("tar-based phar \"{}\" is not supported", name()));
+            }
+            break;
+        };
+        let packed = src.read_at(0, src.len()).unwrap_or_default();
+        let mut out = Vec::new();
+        let done = if flag == COMPRESSED_GZ {
+            flate2::read::GzDecoder::new(&packed[..]).read_to_end(&mut out)
+        } else {
+            bzip2::read::BzDecoder::new(&packed[..]).read_to_end(&mut out)
+        };
+        if done.is_err() {
+            return Err(format!(
+                "unable to decompress {kind} phar archive \"{}\" to temporary file",
+                name()
+            ));
+        }
+        if left == 0 {
+            return Err(format!(
+                "unable to decompress {kind} phar archive \"{}\"",
+                name()
+            ));
+        }
+        drop(packed);
+        src = Source::Mem(out);
+        compression = flag;
+    }
+    Ok((src, compression))
+}
 
 impl PharArchive {
     /// Parse a native phar, verifying the signature. Only the manifest is
     /// read into memory.
     fn parse(src: Source, path: &[u8]) -> Result<PharArchive, String> {
+        let (src, compression) = decompress_archive(src, path)?;
         // Manifest begins just after `__HALT_COMPILER` + optional `(); ?>` + newline.
         let manifest_start = halt_offset(&src).ok_or_else(|| {
             format!(
@@ -202,22 +270,56 @@ impl PharArchive {
             ));
         }
         pos += 4;
-        pos += 2; // API version (big-endian nibbles; not needed to read)
+        // API version, big-endian nibbles; the lowest one is unused
+        let version = data
+            .get(pos..pos + 2)
+            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+            .ok_or("truncated API version")?;
+        if version & 0xFFF0 < API_MIN_READ {
+            return Err(format!(
+                "phar \"{}\" is API version {}.{}.{}, and cannot be processed",
+                String::from_utf8_lossy(path),
+                version >> 12,
+                (version >> 8) & 0xF,
+                (version >> 4) & 0xF
+            ));
+        }
+        pos += 2;
         let global_flags = u32le(data, pos).ok_or("truncated global flags")?;
         pos += 4;
+        let signature = if global_flags & SIG_PRESENT != 0 {
+            Some(verify_signature(&src, path)?)
+        } else if crate::ini_value(b"phar.require_hash")
+            .flatten()
+            .is_some_and(|v| crate::ini_parse_bool(&v))
+        {
+            return Err(format!(
+                "phar \"{}\" does not have a signature",
+                String::from_utf8_lossy(path)
+            ));
+        } else {
+            None
+        };
         let alias_len = u32le(data, pos).ok_or("truncated alias length")? as usize;
         pos += 4;
         let alias = data
             .get(pos..pos + alias_len)
-            .ok_or("truncated alias")?
+            .ok_or_else(|| corrupt("buffer overrun"))?
             .to_vec();
         pos += alias_len;
-        let meta_len = u32le(data, pos).ok_or("truncated global metadata length")? as usize;
-        pos += 4 + meta_len; // skip global metadata (serialize())
-
-        if global_flags & SIG_PRESENT != 0 {
-            verify_signature(&src, path)?;
+        if manifest_len < 18 + alias_len {
+            return Err(corrupt("truncated manifest header"));
         }
+        if num_files > (manifest_len - 18 - alias_len) / (5 * 4 + 1) {
+            return Err(corrupt("too many manifest entries for size of manifest"));
+        }
+        let meta_len = u32le(data, pos).ok_or("truncated global metadata length")? as usize;
+        pos += 4;
+        let meta = data
+            .get(pos..pos + meta_len)
+            .ok_or_else(|| corrupt("trying to read past buffer end"))?
+            .to_vec();
+        pos += meta_len;
 
         let mut entries = HashMap::with_capacity(num_files);
         let mut cursor = data_start;
@@ -235,11 +337,22 @@ impl PharArchive {
             pos += 4;
             let csize = u32le(data, pos).ok_or("truncated csize")? as usize;
             pos += 4;
-            pos += 4; // crc32
+            let crc32 = u32le(data, pos).ok_or("truncated crc32")?;
+            pos += 4;
             let flags = u32le(data, pos).ok_or("truncated entry flags")?;
             pos += 4;
             let em_len = u32le(data, pos).ok_or("truncated entry metadata length")? as usize;
-            pos += 4 + em_len; // skip per-file metadata
+            pos += 4;
+            let meta = data
+                .get(pos..pos + em_len)
+                .ok_or_else(|| corrupt("truncated manifest entry"))?
+                .to_vec();
+            pos += em_len;
+            if flags & (COMPRESSED_GZ | COMPRESSED_BZ2) == 0 && usize_ != csize {
+                return Err(corrupt(
+                    "compressed and uncompressed size does not match for uncompressed entry",
+                ));
+            }
 
             // Directories (trailing '/') carry no data block.
             if !name.ends_with(b"/") {
@@ -251,6 +364,8 @@ impl PharArchive {
                         usize_,
                         flags,
                         timestamp,
+                        crc32,
+                        meta,
                     },
                 );
                 cursor += csize;
@@ -261,8 +376,14 @@ impl PharArchive {
         Ok(PharArchive {
             src,
             alias,
-            path: Vec::new(),
+            path: path.to_vec(),
             entries,
+            count: num_files,
+            version,
+            signature,
+            compression,
+            meta,
+            halt_offset: manifest_start,
         })
     }
 
@@ -437,15 +558,21 @@ fn halt_offset(src: &Source) -> Option<usize> {
 /// (composer uses SHA-512), all verified byte-for-byte. OpenSSL signatures
 /// (types 0x10/0x11/0x12: `[sig][siglen(4,LE)][type][GBMB]`, RSA over SHA-1 /
 /// SHA-256 / SHA-512) are verified against `<phar path>.pubkey`, as php does.
-fn verify_signature(src: &Source, path: &[u8]) -> Result<(), String> {
+fn verify_signature(src: &Source, path: &[u8]) -> Result<(u32, Vec<u8>), String> {
+    let broken = || {
+        format!(
+            "phar \"{}\" has a broken signature",
+            String::from_utf8_lossy(path)
+        )
+    };
     let n = src.len();
-    if n < 8 || src.read_at(n - 4, 4).as_deref() != Some(b"GBMB") {
-        return Err("missing GBMB signature trailer".into());
+    if n < 28 || src.read_at(n - 4, 4).as_deref() != Some(b"GBMB") {
+        return Err(broken());
     }
     let sig_type = src
         .read_at(n - 8, 4)
         .and_then(|b| u32le(&b, 0))
-        .ok_or("truncated signature type")?;
+        .ok_or_else(broken)?;
     // Each arm hashes `data[0 .. n-(hashlen+8)]` (everything before the stored
     // hash, the 4-byte type, and the `GBMB` magic) and compares to the stored hash.
     let (hashlen, algo) = match sig_type {
@@ -454,7 +581,12 @@ fn verify_signature(src: &Source, path: &[u8]) -> Result<(), String> {
         0x0002 => (20, "SHA1"),
         0x0001 => (16, "MD5"),
         0x0010..=0x0012 => return verify_openssl_signature(src, sig_type, path),
-        other => return Err(format!("unknown phar signature type {other}")),
+        _ => {
+            return Err(format!(
+                "phar \"{}\" has a broken or unsupported signature",
+                String::from_utf8_lossy(path)
+            ))
+        }
     };
     // A key says the archive is signed with openssl: a keyless hash instead is
     // a downgrade.
@@ -466,26 +598,28 @@ fn verify_signature(src: &Source, path: &[u8]) -> Result<(), String> {
             String::from_utf8_lossy(path)
         ));
     }
-    let body_len = n
-        .checked_sub(hashlen + 8)
-        .ok_or("truncated signature hash")?;
+    let body_len = n.checked_sub(hashlen + 8).ok_or_else(broken)?;
     let computed = match sig_type {
         0x0004 => digest_prefix::<Sha512>(src, body_len),
         0x0003 => digest_prefix::<Sha256>(src, body_len),
         0x0002 => digest_prefix::<Sha1>(src, body_len),
         _ => digest_prefix::<Md5>(src, body_len),
     }
-    .ok_or("truncated signature hash")?;
-    let stored = src
-        .read_at(body_len, hashlen)
-        .ok_or("truncated signature hash")?;
+    .ok_or_else(broken)?;
+    let stored = src.read_at(body_len, hashlen).ok_or_else(broken)?;
     if *stored != *computed {
         return Err(format!(
-            "phar \"{}\" {algo} signature could not be verified: broken signature",
-            String::from_utf8_lossy(path)
+            "phar \"{}\" {algo} signature could not be verified: {}",
+            String::from_utf8_lossy(path),
+            // (php's SHA512 arm has the openssl one's text)
+            if sig_type == 0x0004 {
+                "broken openssl signature"
+            } else {
+                "broken signature"
+            }
         ));
     }
-    Ok(())
+    Ok((sig_type, computed))
 }
 
 /// The `D` digest of the first `len` bytes of `src`.
@@ -498,7 +632,11 @@ fn digest_prefix<D: Digest>(src: &Source, len: usize) -> Option<Vec<u8>> {
 /// The OpenSSL signature arms of [`verify_signature`] (php-src
 /// `phar_verify_signature`): RSA verify of everything before the signature
 /// with the PEM public key in `<path>.pubkey`.
-fn verify_openssl_signature(src: &Source, sig_type: u32, path: &[u8]) -> Result<(), String> {
+fn verify_openssl_signature(
+    src: &Source,
+    sig_type: u32,
+    path: &[u8],
+) -> Result<(u32, Vec<u8>), String> {
     let n = src.len();
     let fname = String::from_utf8_lossy(path).into_owned();
     let len_at = n
@@ -529,7 +667,7 @@ fn verify_openssl_signature(src: &Source, sig_type: u32, path: &[u8]) -> Result<
         _ => "sha1",
     };
     match crate::ext::openssl::verify_with_pem(&pem, algo, &body, &sig) {
-        Some(true) => Ok(()),
+        Some(true) => Ok((sig_type, sig.into_owned())),
         Some(false) => Err(fail("broken openssl signature")),
         None => Err(fail("openssl signature could not be processed")),
     }
@@ -565,8 +703,13 @@ impl PharWrapper {
         }
     }
 
-    fn map_phar(&self, path: &[u8], alias: Option<&[u8]>, src: Source) -> Result<(), String> {
-        let mut arc = PharArchive::parse(src, path)?;
+    fn map_phar(
+        &self,
+        path: &[u8],
+        alias: Option<&[u8]>,
+        src: Source,
+    ) -> Result<Rc<PharArchive>, String> {
+        let arc = PharArchive::parse(src, path)?;
         // A stored (implicit) alias is enforced over an explicit one.
         if let Some(a) = alias {
             if !arc.alias.is_empty() && arc.alias != a {
@@ -578,9 +721,9 @@ impl PharWrapper {
                 ));
             }
         }
-        arc.path = path.to_vec();
-        self.install(path, alias, Rc::new(arc));
-        Ok(())
+        let arc = Rc::new(arc);
+        self.install(path, alias, arc.clone());
+        Ok(arc)
     }
 
     /// The canonical `phar://<real-path>/<entry>` URL for `url` (php reports the
@@ -815,18 +958,379 @@ fn fn_phar_mapphar(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
 
 /// `Phar::loadPhar($filename, $alias)`: load an external phar by path.
 fn fn_phar_loadphar(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let filename = conv::to_string_bytes(&deref(&args[0]));
-    let alias = args
-        .get(1)
-        .map(|v| conv::to_string_bytes(&deref(v)))
-        .filter(|a| !a.is_empty());
-    let src = open_source(host, &filename)
-        .ok_or_else(|| Thrown::error("PharException", "cannot read phar file"))?;
-    with_phar_wrapper(host, |pw| {
-        pw.map_phar(&filename, alias.as_deref(), src)
-            .map_err(|e| Thrown::error("PharException", &e))
+    let filename = crate::ext::standard::file::path_param(args, 0, "Phar::loadPhar", "filename")?;
+    let alias = alias_arg(args.get(1));
+    match open_existing(host, &filename, alias.as_deref()) {
+        Ok(Some(_)) => Ok(Value::Bool(true)),
+        Ok(None) => Err(Thrown::error(
+            "PharException",
+            format!(
+                "unable to open phar for reading \"{}\"",
+                String::from_utf8_lossy(&filename)
+            ),
+        )),
+        Err(e) => Err(Thrown::error("PharException", e)),
+    }
+}
+
+/// An optional alias argument; an empty one is none.
+fn alias_arg(v: Option<&Value>) -> Option<Vec<u8>> {
+    v.map(|v| conv::to_string_bytes(&deref(v)))
+        .filter(|a| !a.is_empty())
+}
+
+/// The archive in file `fname`, opened if this is its first use; `None`
+/// when the file cannot be opened, an error when it is not a sound phar.
+fn open_existing(
+    host: &mut dyn Host,
+    fname: &[u8],
+    alias: Option<&[u8]>,
+) -> Result<Option<Rc<PharArchive>>, String> {
+    // phar_open_parsed_phar: an archive already open is not read again
+    let real = crate::zend::virtual_cwd::expand_filepath(fname);
+    let known = with_phar_wrapper(host, |pw| {
+        let m = pw.archives.borrow();
+        Ok(m.get(fname).or_else(|| m.get(&real)).cloned())
+    })
+    .map_err(|_| "phar:// wrapper is not registered".to_string())?;
+    if let Some(arc) = known {
+        if alias.is_none_or(|a| a == &arc.alias[..]) {
+            return Ok(Some(arc));
+        }
+    }
+    let Some(src) = open_source(host, fname) else {
+        return Ok(None);
+    };
+    let mut out = Err(String::new());
+    let _ = with_phar_wrapper(host, |pw| {
+        out = pw.map_phar(&real, alias, src).map(Some);
+        Ok(())
+    });
+    out
+}
+
+/// phar_check_str and phar_analyze_path: whether the extension `ext` (up
+/// to `end` of `fname`) is one an archive may have, and the file it ends in
+/// exists (`for_create` 0) or could be made (1: and does not exist, 2:
+/// either).
+fn check_ext(fname: &[u8], ext: usize, end: usize, executable: u8, for_create: u8) -> bool {
+    if end - ext >= 50 {
+        return false;
+    }
+    let tail = &fname[ext..];
+    let at = |i: usize| tail.get(i).copied();
+    let phar = tail.windows(5).position(|w| w == b".phar");
+    let ends = |p: usize| matches!(at(p + 5), None | Some(b'/' | b'.'));
+    let slash_before = |p: usize| ext + p > 0 && fname[ext + p - 1] == b'/';
+    let ok = if executable == 1 {
+        phar.is_some_and(|p| !(p != 0 && slash_before(p)) && p + 5 <= end - ext && ends(p))
+    } else {
+        let is_phar = phar.is_some_and(|p| !slash_before(p) && ends(p));
+        !(executable == 0 && is_phar) && !matches!(at(1), None | Some(b'.' | b'/'))
+    };
+    if !ok {
+        return false;
+    }
+    let file = &fname[..end];
+    if let Some(st) = crate::main::streams::sys_stat(file, true) {
+        return !st.is_dir && for_create != 1;
+    }
+    if for_create == 0 {
+        return false;
+    }
+    let real = crate::zend::virtual_cwd::expand_filepath(file);
+    let dir = match real.iter().rposition(|&b| b == b'/') {
+        Some(0) => b"/",
+        Some(i) => &real[..i],
+        None => return false,
+    };
+    crate::main::streams::sys_stat(dir, true).is_some_and(|s| s.is_dir)
+}
+
+/// What phar_detect_phar_fname_ext finds in a file name.
+enum Detected {
+    /// The archive's name ends here.
+    Archive(usize),
+    /// The first segment, this long, is an alias.
+    Alias(usize),
+    Url,
+    None,
+}
+
+/// phar_detect_phar_fname_ext. `executable`: 0 for data archives, 1 for
+/// phars, 2 for either.
+fn detect_ext(
+    pw: &PharWrapper,
+    fname: &[u8],
+    executable: u8,
+    for_create: u8,
+    complete: bool,
+) -> Detected {
+    if fname.len() <= 1 {
+        return Detected::None;
+    }
+    let m = pw.archives.borrow();
+    if let Some(p) = fname.iter().position(|&b| b == b'/').filter(|&p| p > 0) {
+        if fname[p - 1] == b':' && fname.get(p + 1) == Some(&b'/') {
+            return Detected::Url;
+        }
+        if m.get(&fname[..p]).is_some_and(|a| a.path != fname[..p]) {
+            return Detected::Alias(p);
+        }
+    }
+    // the archives open already
+    let open = m
+        .iter()
+        .filter(|(k, a)| a.path == **k)
+        .find(|(k, _)| {
+            fname == &k[..]
+                || (!complete && fname.starts_with(k) && fname.get(k.len()) == Some(&b'/'))
+        })
+        .map(|(k, _)| k.len());
+    if let Some(len) = open {
+        return if executable == 0 {
+            Detected::None
+        } else {
+            Detected::Archive(len)
+        };
+    }
+    let mut from = 1;
+    while let Some(p) = fname[from..].iter().position(|&b| b == b'.') {
+        let dot = from + p;
+        from = dot + 1;
+        // a dot file is no extension
+        if fname[dot - 1] == b'/' {
+            continue;
+        }
+        let end = fname[dot..]
+            .iter()
+            .position(|&b| b == b'/')
+            .map(|i| dot + i);
+        if check_ext(
+            fname,
+            dot,
+            end.unwrap_or(fname.len()),
+            executable,
+            for_create,
+        ) {
+            return Detected::Archive(end.unwrap_or(fname.len()));
+        }
+        if end.is_none() {
+            return Detected::None;
+        }
+    }
+    Detected::None
+}
+
+/// phar_split_fname: a name (with or without `phar://`) as its archive and
+/// the entry in it, `/` when it has none.
+fn split_fname(
+    pw: &PharWrapper,
+    fname: &[u8],
+    executable: u8,
+    for_create: u8,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    let name = match fname.get(..7) {
+        Some(p) if p.eq_ignore_ascii_case(b"phar://") => &fname[7..],
+        _ => fname,
+    };
+    let (Detected::Archive(end) | Detected::Alias(end)) =
+        detect_ext(pw, name, executable, for_create, false)
+    else {
+        return None;
+    };
+    let mut entry = b"/".to_vec();
+    entry.extend_from_slice(&normalize(&name[end..]));
+    Some((name[..end].to_vec(), entry))
+}
+
+/// `__phar_open($filename, $alias)`: Phar::__construct's archive, opened
+/// and with its signature checked, as `[path, entry]`.
+fn fn_phar_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let mut fname =
+        crate::ext::standard::file::path_param(args, 0, "Phar::__construct", "filename")?;
+    let alias = alias_arg(args.get(1));
+    let refuse = |e: String| Thrown::error("UnexpectedValueException", e);
+    let mut entry = Vec::new();
+    let (split, found) = with_phar_wrapper(host, |pw| {
+        let split = split_fname(pw, &fname, 1, 2);
+        let name = split.as_ref().map_or(&fname, |(a, _)| a);
+        let found = match detect_ext(pw, name, 1, 0, true) {
+            Detected::Archive(_) => Detected::Archive(0),
+            _ => detect_ext(pw, name, 1, 1, true),
+        };
+        Ok((split, found))
     })?;
-    Ok(Value::Bool(true))
+    if let Some((arch, e)) = split {
+        fname = arch;
+        entry = e;
+    }
+    let shown = String::from_utf8_lossy(&fname).into_owned();
+    // (an alias names an archive that is open)
+    let alias_known = with_phar_wrapper(host, |pw| Ok(pw.archives.borrow().contains_key(&fname)))?;
+    match found {
+        Detected::Archive(_) => {}
+        _ if alias_known => {}
+        Detected::Url => {
+            return Err(refuse(format!(
+                "Cannot create a phar archive from a URL like \"{shown}\". Phar objects can only be created from local files"
+            )))
+        }
+        _ => {
+            return Err(refuse(format!(
+                "Cannot create phar '{shown}', file extension (or combination) not recognised or the directory does not exist"
+            )))
+        }
+    }
+    let Some(arc) = open_existing(host, &fname, alias.as_deref()).map_err(refuse)? else {
+        let readonly = crate::ini_value(b"phar.readonly")
+            .flatten()
+            .is_some_and(|v| crate::ini_parse_bool(&v));
+        return Err(refuse(if readonly {
+            format!("creating archive \"{shown}\" disabled by the php.ini setting phar.readonly")
+        } else {
+            format!("creating archive \"{shown}\" is not supported")
+        }));
+    };
+    let mut a = PhpArray::new();
+    a.push(Value::str(arc.path.clone()));
+    a.push(Value::str(entry));
+    Ok(Value::Array(a))
+}
+
+/// `__phar_info($path)`: what the Phar object's getters tell of an open
+/// archive.
+fn fn_phar_info(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = conv::to_string_bytes(&deref(&args[0]));
+    let arc = with_phar_wrapper(host, |pw| Ok(pw.archives.borrow().get(&path).cloned()))?;
+    let Some(arc) = arc else {
+        return Ok(Value::Null);
+    };
+    let mut a = PhpArray::new();
+    let mut put = |k: &str, v: Value| a.insert(ArrayKey::from_bytes(k.as_bytes()), v);
+    put(
+        "alias",
+        Value::str(if arc.alias.is_empty() {
+            arc.path.clone()
+        } else {
+            arc.alias.clone()
+        }),
+    );
+    put("count", Value::Int(arc.count as i64));
+    put(
+        "version",
+        Value::str(format!(
+            "{}.{}.{}",
+            arc.version >> 12,
+            (arc.version >> 8) & 0xF,
+            (arc.version >> 4) & 0xF
+        )),
+    );
+    put("compression", Value::Int(i64::from(arc.compression)));
+    put("meta", Value::str(arc.meta.clone()));
+    put("stub", Value::Int(arc.halt_offset as i64));
+    if let Some((kind, sig)) = &arc.signature {
+        let hex: String = sig.iter().map(|b| format!("{b:02X}")).collect();
+        put("hash", Value::str(hex));
+        put(
+            "hash_type",
+            Value::str(match kind {
+                0x0001 => "MD5",
+                0x0002 => "SHA-1",
+                0x0003 => "SHA-256",
+                0x0004 => "SHA-512",
+                0x0010 => "OpenSSL",
+                0x0011 => "OpenSSL_SHA256",
+                _ => "OpenSSL_SHA512",
+            }),
+        );
+    }
+    Ok(Value::Array(a))
+}
+
+/// `__phar_stub($path)`: the archive's stub.
+fn fn_phar_stub(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = conv::to_string_bytes(&deref(&args[0]));
+    let arc = with_phar_wrapper(host, |pw| Ok(pw.archives.borrow().get(&path).cloned()))?;
+    Ok(arc
+        .and_then(|a| {
+            a.src
+                .read_at(0, a.halt_offset)
+                .map(|s| Value::str(s.into_owned()))
+        })
+        .unwrap_or(Value::Bool(false)))
+}
+
+/// `__phar_entry($url)`: PharFileInfo's entry, `[archive, entry, null for a
+/// directory or [compressed size, crc32, flags, metadata, crc checked]]`.
+fn fn_phar_entry(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let url =
+        crate::ext::standard::file::path_param(args, 0, "PharFileInfo::__construct", "filename")?;
+    let shown = String::from_utf8_lossy(&url).into_owned();
+    let refuse = |e: String| Thrown::error("RuntimeException", e);
+    let split = if url.starts_with(b"phar://") {
+        with_phar_wrapper(host, |pw| Ok(split_fname(pw, &url, 2, 0)))?
+    } else {
+        None
+    };
+    let Some((arch, entry)) = split else {
+        return Err(refuse(format!(
+            "'{shown}' is not a valid phar archive URL (must have at least phar://filename.phar)"
+        )));
+    };
+    let arc = open_existing(host, &arch, None)
+        .and_then(|a| {
+            a.ok_or_else(|| {
+                format!(
+                    "unable to open phar for reading \"{}\"",
+                    String::from_utf8_lossy(&arch)
+                )
+            })
+        })
+        .map_err(|e| refuse(format!("Cannot open phar file '{shown}': {e}")))?;
+    let name = &entry[1..];
+    let info = match arc.entries.get(name) {
+        Some(e) => {
+            let mut a = PhpArray::new();
+            a.push(Value::Int(e.csize as i64));
+            a.push(Value::Int(i64::from(e.crc32)));
+            a.push(Value::Int(i64::from(e.flags)));
+            a.push(Value::str(e.meta.clone()));
+            a.push(Value::Bool(arc.signature.is_some()));
+            Value::Array(a)
+        }
+        None if !name.is_empty() && arc.has_dir(name) => Value::Null,
+        None => {
+            return Err(refuse(format!(
+                "Cannot access phar file entry '{}' in archive '{}'",
+                String::from_utf8_lossy(&entry),
+                String::from_utf8_lossy(&arch)
+            )))
+        }
+    };
+    let mut a = PhpArray::new();
+    a.push(Value::str(arc.path.clone()));
+    a.push(Value::str(name.to_vec()));
+    a.push(info);
+    Ok(Value::Array(a))
+}
+
+/// `Phar::isValidPharFilename($filename, $executable)`.
+fn fn_phar_valid_filename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let class = conv::to_string_bytes(&deref(&args[2]));
+    let fname = crate::ext::standard::file::path_param(
+        args,
+        0,
+        &format!("{}::isValidPharFilename", String::from_utf8_lossy(&class)),
+        "filename",
+    )?;
+    let executable = u8::from(conv::to_bool(&deref(&args[1])));
+    with_phar_wrapper(host, |pw| {
+        Ok(Value::Bool(matches!(
+            detect_ext(pw, &fname, executable, 2, true),
+            Detected::Archive(_)
+        )))
+    })
 }
 
 /// `Phar::running($retphar)`: when the currently executing file is inside a
@@ -858,6 +1362,11 @@ pub fn register(m: &mut crate::Registry) {
         &[
             ("__phar_mapphar", fn_phar_mapphar, 0, Some(2)),
             ("__phar_loadphar", fn_phar_loadphar, 1, Some(2)),
+            ("__phar_open", fn_phar_open, 2, Some(2)),
+            ("__phar_info", fn_phar_info, 1, Some(1)),
+            ("__phar_stub", fn_phar_stub, 1, Some(1)),
+            ("__phar_entry", fn_phar_entry, 1, Some(1)),
+            ("__phar_valid_filename", fn_phar_valid_filename, 3, Some(3)),
             ("__phar_running", fn_phar_running, 0, Some(1)),
             ("__phardata_load", tar::fn_load, 1, Some(1)),
             ("__phardata_save", tar::fn_save, 3, Some(3)),

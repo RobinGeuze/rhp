@@ -163,6 +163,15 @@ array with its values set by position (`Res::fetch_props` does the same for
 objects), and `Stats::batch` counts a row's statistics with the thread's
 counters looked up once.
 
+Fetching 100,000 rows of 6 columns again from a buffered result takes 2.3
+(`foreach`) to 4 (`fetch_object()`) times php's instructions; with the query
+and the storing of the result, a whole script takes 1.0 to 1.55 times.
+What is left is mostly not mysqlnd's: in a `fetch_assoc()` loop two thirds
+of the time are the VM's, for the call of the prelude's method and for
+freeing the row before, and `fetch_all()` spends most of its time making and
+freeing strings and arrays. Counting statistics without a dynamic call saves
+less than 1%.
+
 ## Tests
 
 `wireprotocol/tests.rs` parses broken packets; `tools/rhp-difftest/tests/mysqlnd.rs`

@@ -8,6 +8,7 @@ use std::rc::{Rc, Weak};
 
 use rhp_values::{mem, ArrayKey, PhpArray, PropTable, Value};
 
+use super::alloc::{self, Block, MndStr};
 use super::connection::ConnData;
 use super::enum_n_def::*;
 use super::ps::{send_cursor_fetch_command, StmtData, StmtState};
@@ -24,6 +25,7 @@ const FIELD_SIZE: usize = 152;
 /// `MYSQLND_RES_BUFFERED`.
 struct Buffered {
     row_buffers: Vec<RowBuffer>,
+    _block: Block,
     /// One behind the last after a fetch found no more.
     current_row: usize,
 }
@@ -44,6 +46,8 @@ struct Unbuffered {
     /// What a cursor needs of the `row_packet` before: `eof`,
     /// `warning_count`, `server_status`.
     packet: (bool, u32, u32),
+    /// `row_packet`
+    _block: Block,
 }
 
 /// `stored_data` or `unbuf`.
@@ -117,7 +121,9 @@ pub(crate) fn query_read_result_set_header(
             // Or the last value would be used (bug #53503).
             conn.field_count.set(0);
             conn.state.set(ConnState::SendingLoadData);
-            let r = super::loaddata::handle_local_infile(conn, cx, &header.info_or_local_file);
+            let file = header.info_or_local_file.as_deref();
+            let file = file.unwrap_or_default();
+            let r = super::loaddata::handle_local_infile(conn, cx, file);
             conn.state.set(match r {
                 Ok(()) | Err(true) => ConnState::Ready,
                 Err(false) => ConnState::QuitSent,
@@ -132,14 +138,15 @@ pub(crate) fn query_read_result_set_header(
             upsert.server_status.set(header.server_status);
             upsert.affected_rows.set(header.affected_rows);
             upsert.last_insert_id.set(header.last_insert_id);
-            *conn.last_message.borrow_mut() = header.info_or_local_file;
+            let info = header.info_or_local_file.as_ref();
+            *conn.last_message.borrow_mut() = info.map(|m| MndStr::pestrndup(&**m, false));
             // A result set can follow.
             conn.state.set(after_result(conn));
             conn.stats.inc(STAT_NON_RSET_QUERY);
             Ok(())
         }
         n => {
-            conn.last_message.borrow_mut().clear();
+            *conn.last_message.borrow_mut() = None;
             conn.stats.inc(STAT_RSET_QUERY);
             upsert.reset();
             upsert.set_affected_rows_to_error();
@@ -213,6 +220,25 @@ pub(crate) fn result_init(field_count: u32) -> Res {
         template: RefCell::default(),
         props_template: RefCell::default(),
     }
+}
+
+/// The calls with which `store_result_fetch_data` lets its array grow to
+/// `rows` rows, and gives back what it does not need.
+fn row_buffers_block(rows: usize) -> Block {
+    let mut block = Block::default();
+    if rows == 0 || !alloc::collect_memory_statistics() {
+        return block;
+    }
+    let mut allocated = 1;
+    block = Block::emalloc(alloc::SIZEOF_ROW_BUFFER);
+    while allocated < rows {
+        allocated += allocated.min(1024);
+        block.erealloc(allocated * alloc::SIZEOF_ROW_BUFFER);
+    }
+    if allocated > rows {
+        block.erealloc(rows * alloc::SIZEOF_ROW_BUFFER);
+    }
+    block
 }
 
 /// Decodes a row into `out` and keeps the lengths.
@@ -532,6 +558,7 @@ impl Res {
         *self.data.borrow_mut() = Data::Unbuffered(Unbuffered {
             stmt: stmt.map(Rc::downgrade),
             cursor: stmt.is_some_and(|s| s.cursor_exists.get()),
+            _block: Block::emalloc(alloc::SIZEOF_PACKET_ROW),
             ..Unbuffered::default()
         });
     }
@@ -560,8 +587,10 @@ impl Res {
         let r = self.store_result_fetch_data(conn, &mut diags, ps);
         diags.raise(cx);
         conn.raise_tls_errors(cx);
+        let (row_buffers, _block) = r?;
         *self.data.borrow_mut() = Data::Buffered(Buffered {
-            row_buffers: r?,
+            row_buffers,
+            _block,
             current_row: 0,
         });
         Ok(())
@@ -573,7 +602,7 @@ impl Res {
         conn: &ConnData,
         diags: &mut Diags,
         binary_protocol: bool,
-    ) -> Result<Vec<RowBuffer>, wire::PacketError> {
+    ) -> Result<(Vec<RowBuffer>, Block), wire::PacketError> {
         let mut rows = Vec::new();
         let mut header_size = 0;
         let pool = &mut *self.memory_pool.borrow_mut();
@@ -608,8 +637,9 @@ impl Res {
             rows.len() as u64,
         );
         rows.shrink_to_fit();
+        let block = row_buffers_block(rows.len());
         conn.state.set(after_result(conn));
-        ret.map(|()| rows)
+        ret.map(|()| (rows, block))
     }
 
     /// `mysqlnd_res::store_result`.

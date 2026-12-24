@@ -95,6 +95,7 @@ pub(super) fn mysqli_stmt_bind_param(cx: &mut Cx, args: &[Value], method: bool) 
             b'b' => MYSQL_TYPE_LONG_BLOB,
             b's' => MYSQL_TYPE_VAR_STRING,
             _ => {
+                stmt.param_bind_unused();
                 let msg = "must only contain the \"b\", \"d\", \"i\", \"s\" type specifiers";
                 return Err(arg_value_error(cx, method, 2, "types", msg));
             }

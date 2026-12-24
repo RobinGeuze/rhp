@@ -1,5 +1,6 @@
 //! Port of mysqlnd_commands.c: one function per command of the protocol.
 
+use super::alloc::MndStr;
 use super::auth;
 use super::charset::{find_charset_nr, MYSQLND_UTF8_MB3_DEFAULT_ID, MYSQLND_UTF8_MB4_DEFAULT_ID};
 use super::connection::ConnData;
@@ -50,7 +51,7 @@ pub(crate) fn ping(conn: &ConnData, cx: &mut Cx) -> Status {
 /// `mysqlnd_command::statistics`.
 pub(crate) fn statistics(conn: &ConnData, cx: &mut Cx) -> Result<Vec<u8>, Fail> {
     send_command(conn, cx, COM_STATISTICS, b"", false)?;
-    wire::stats_read(conn, cx)
+    Ok(wire::stats_read(conn, cx)?.to_vec())
 }
 
 /// `mysqlnd_command::process_kill`.
@@ -249,7 +250,10 @@ fn greet_and_authenticate(
     }
     conn.thread_id.set(u64::from(greet.thread_id));
     conn.protocol_version.set(u32::from(greet.protocol_version));
-    *conn.server_version.borrow_mut() = Some(greet.server_version.clone());
+    *conn.server_version.borrow_mut() = Some(MndStr::pestrdup(
+        greet.server_version.as_slice(),
+        conn.persistent,
+    ));
     let mut charset_no = u32::from(greet.charset_no);
     let mut charset = find_charset_nr(charset_no);
     if charset.is_none() {

@@ -2,6 +2,7 @@
 //! (mysql_native_password, mysql_clear_password, sha256_password and
 //! caching_sha2_password).
 
+use super::alloc::MndStr;
 use super::charset::{find_charset_name, find_charset_nr};
 use super::connection::ConnData;
 use super::enum_n_def::*;
@@ -93,9 +94,11 @@ pub(crate) fn run_authentication(
     is_change_user: bool,
 ) -> Status {
     let mut first_call = true;
-    let mut plugin_data = auth_plugin_data;
+    let size = auth_plugin_data.len() + 1;
+    let mut plugin_data = MndStr::pemalloc(auth_plugin_data, size, false);
+    let default_protocol = || MYSQLND_DEFAULT_AUTH_PROTOCOL.into();
     let mut requested_protocol =
-        auth_protocol.unwrap_or_else(|| MYSQLND_DEFAULT_AUTH_PROTOCOL.into());
+        MndStr::pestrdup(auth_protocol.unwrap_or_else(default_protocol), false);
     loop {
         let auth_plugin = AuthPlugin::by_name(&requested_protocol);
         if auth_plugin.is_none() {
@@ -105,16 +108,20 @@ pub(crate) fn run_authentication(
                     UNKNOWN_SQLSTATE,
                     [
                         b"The server requested authentication method unknown to the client [",
-                        requested_protocol.as_slice(),
+                        &*requested_protocol,
                         b"]",
                     ]
                     .concat(),
                 );
                 return Err(Fail);
             }
-            requested_protocol = MYSQLND_DEFAULT_AUTH_PROTOCOL.into();
+            requested_protocol = MndStr::pestrdup(default_protocol(), false);
         }
-        *conn.authentication_plugin_data.borrow_mut() = plugin_data.clone();
+        *conn.authentication_plugin_data.borrow_mut() = Some(MndStr::pemalloc(
+            &*plugin_data,
+            plugin_data.len(),
+            conn.persistent,
+        ));
         let scrambled_data = auth_plugin.map_or_else(Vec::new, |p| {
             p.get_auth_data(conn, cx, passwd, &plugin_data)
         });
@@ -146,12 +153,14 @@ pub(crate) fn run_authentication(
         };
         first_call = false;
         if ret.is_ok() {
-            conn.options.borrow_mut().auth_protocol = Some(requested_protocol);
+            let protocol = c_str(&requested_protocol);
+            conn.options.borrow_mut().auth_protocol =
+                Some(MndStr::pestrdup(protocol, conn.persistent));
             return Ok(());
         }
         match switch {
             Some(s) if !conn.error_info.has_error() => {
-                requested_protocol = c_str(&s.protocol).to_vec();
+                requested_protocol = s.protocol;
                 plugin_data = s.data;
             }
             _ => return Err(Fail),
@@ -245,14 +254,14 @@ fn auth_handshake(
     })?;
     let response = wire::auth_response_read(conn, cx)?;
     match response.response_code {
-        0xFE => match response.new_auth {
+        0xFE => match &response.new_auth {
             // The old authentication with a new server.
             None => conn.error_info.set_client_error(
                 CR_UNKNOWN_ERROR,
                 UNKNOWN_SQLSTATE,
                 MYSQLND_OLD_PASSWD,
             ),
-            new_auth => *round.switch = new_auth,
+            Some(new_auth) => *round.switch = Some(new_auth.copy()),
         },
         0xFF => {
             if let Some(e) = response.error {
@@ -261,7 +270,8 @@ fn auth_handshake(
             }
         }
         _ => {
-            *conn.last_message.borrow_mut() = response.message;
+            let message = response.message.as_ref();
+            *conn.last_message.borrow_mut() = message.map(|m| MndStr::pestrndup(&**m, false));
             return Ok(());
         }
     }
@@ -311,11 +321,11 @@ fn auth_change_user(
     }
     if response.response_code == 0xFE && !response.server_asked_323_auth {
         ret = Err(Fail);
-        match response.new_auth {
+        match &response.new_auth {
             None => {
                 error_info.set_client_error(CR_UNKNOWN_ERROR, UNKNOWN_SQLSTATE, MYSQLND_OLD_PASSWD)
             }
-            new_auth => *round.switch = new_auth,
+            Some(new_auth) => *round.switch = Some(new_auth.copy()),
         }
     }
     let version = conn.get_server_version();
@@ -327,7 +337,7 @@ fn auth_change_user(
         }
     }
     if ret.is_ok() {
-        conn.last_message.borrow_mut().clear();
+        *conn.last_message.borrow_mut() = None;
         conn.upsert_status.reset();
         if version < 50123 {
             // An old server does not take the charset with the command.
@@ -405,7 +415,8 @@ fn sha256_get_rsa_key(conn: &ConnData, cx: &mut Cx, caching_sha2: bool) -> Optio
         .protocol_frame_codec
         .borrow()
         .sha256_server_public_key
-        .clone())
+        .as_deref()
+        .map(<[u8]>::to_vec))
     .or_else(|| set(super::globals().sha256_server_public_key));
     if let Some(fname) = fname {
         return super::loaddata::read_file(cx, &fname);
@@ -426,7 +437,7 @@ fn sha256_get_rsa_key(conn: &ConnData, cx: &mut Cx, caching_sha2: bool) -> Optio
     if key.is_err() {
         failed(cx, "receiving public key");
     }
-    key.ok()
+    key.ok().map(|k| k.to_vec())
 }
 
 /// `is_secure_transport`.

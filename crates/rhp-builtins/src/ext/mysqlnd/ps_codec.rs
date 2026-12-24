@@ -4,6 +4,7 @@
 use rhp_values::ops::deref;
 use rhp_values::{conv, fmt, PhpStr, Value};
 
+use super::alloc::{self, collect_memory_statistics, Block};
 use super::enum_n_def::*;
 use super::ps::{ParamBind, StmtData};
 use super::structs::{Cx, Diags, Field};
@@ -294,6 +295,8 @@ pub(crate) fn ps_fetch(
 /// The parameters while a request is made. `copies` are the values that had
 /// to be converted: the script's variables stay as they are.
 struct Params {
+    /// The array of the C's copies, made for the first one.
+    copies_block: Option<Block>,
     binds: Vec<ParamBind>,
     copies: Vec<Option<Value>>,
 }
@@ -302,6 +305,25 @@ impl Params {
     /// The variable's value now.
     fn parameter(&self, i: usize) -> Value {
         self.binds[i].zv.as_ref().map_or(Value::Null, deref)
+    }
+
+    /// `mysqlnd_stmt_copy_it`, as far as it allocates.
+    fn copy_it(&mut self) {
+        self.copies_block
+            .get_or_insert_with(|| Block::ecalloc(alloc::SIZEOF_ZVAL));
+    }
+
+    /// Whether `calculate_param_values_size` of the C copies a value that is
+    /// not NULL: one bound twice, or not of the type it is bound as.
+    fn copied(&self, i: usize, v: &Value) -> bool {
+        let same = |b: &ParamBind| match (&b.zv, &self.binds[i].zv) {
+            (Some(Value::Ref(a)), Some(Value::Ref(b))) => std::rc::Rc::ptr_eq(a, b),
+            _ => false,
+        };
+        let type_ = self.binds[i].type_;
+        type_ == MYSQL_TYPE_DOUBLE && !matches!(v, Value::Float(_))
+            || type_ == MYSQL_TYPE_VAR_STRING && !matches!(v, Value::Str(_))
+            || self.binds[i + 1..].iter().any(same)
     }
 
     /// `copies && !Z_ISUNDEF(copies[i]) ? &copies[i] : parameter`.
@@ -328,6 +350,7 @@ impl Params {
             if matches!(parameter, Value::Null | Value::Int(_)) {
                 continue;
             }
+            self.copy_it();
             // An error handler's exception does not stop the C.
             let d = zval_get_double(cx.host, &parameter);
             let d = cx.hold(d).unwrap_or_else(|| conv::to_float(&parameter));
@@ -370,6 +393,10 @@ impl Params {
             if bind.type_ != MYSQL_TYPE_LONG_BLOB && matches!(v, Value::Null) {
                 continue;
             }
+            if collect_memory_statistics() && self.copied(i, &v) {
+                self.copy_it();
+            }
+            let bind = &self.binds[i];
             match bind.type_ {
                 MYSQL_TYPE_DOUBLE => data_size += 8,
                 MYSQL_TYPE_LONGLONG | MYSQL_TYPE_LONG => {
@@ -449,25 +476,49 @@ impl Params {
     }
 }
 
+/// `mysqlnd_stmt_execute_check_n_enlarge_buffer`: the buffer the C would
+/// have to allocate because the statement's own is too small.
+struct Buffer {
+    len: usize,
+    block: Block,
+}
+
+impl Buffer {
+    fn check_n_enlarge(&mut self, offset: usize, needed_bytes: usize) {
+        const OVERALLOC: usize = 5;
+        if self.len - offset < needed_bytes + OVERALLOC {
+            self.len = offset + needed_bytes + OVERALLOC;
+            self.block = Block::emalloc(self.len);
+        }
+    }
+}
+
 /// `mysqlnd_stmt_execute_generate_request`, with
-/// `mysqlnd_stmt_execute_store_params`.
+/// `mysqlnd_stmt_execute_store_params`. Returns what stands for the memory of
+/// a request that does not fit the statement's buffer.
 pub(super) fn execute_generate_request(
     stmt: &StmtData,
     cx: &mut Cx,
     request: &mut Vec<u8>,
-) -> Status {
+) -> Result<Block, Fail> {
     request.extend_from_slice(&stmt.stmt_id.get().to_le_bytes());
     request.push(stmt.flags.get() as u8);
     // The iteration count.
     request.extend_from_slice(&1u32.to_le_bytes());
+    let mut buffer = Buffer {
+        len: MYSQLND_NET_CMD_BUFFER_MIN_SIZE,
+        block: Block::default(),
+    };
     if stmt.param_count.get() == 0 {
-        return Ok(());
+        return Ok(buffer.block);
     }
     // Converting a parameter can run PHP code that binds others.
     let binds = stmt.param_bind.borrow().clone().ok_or(Fail)?;
     let null_byte_offset = request.len();
+    buffer.check_n_enlarge(null_byte_offset, binds.len().div_ceil(8));
     request.resize(null_byte_offset + binds.len().div_ceil(8), 0);
     let mut params = Params {
+        copies_block: None,
         copies: vec![None; binds.len()],
         binds,
     };
@@ -475,13 +526,15 @@ pub(super) fn execute_generate_request(
     let send_types = stmt.send_types_to_server.get();
     request.push(send_types.into());
     if send_types {
+        buffer.check_n_enlarge(request.len(), 2 * params.binds.len());
         params.store_types(request);
     }
     stmt.send_types_to_server.set(resend_types_next_time);
     let data_size = params.calculate_param_values_size(cx)?;
+    buffer.check_n_enlarge(request.len(), data_size);
     request.reserve_exact(data_size);
     params.store_param_values(stmt, cx, request, null_byte_offset);
-    Ok(())
+    Ok(buffer.block)
 }
 
 #[cfg(test)]

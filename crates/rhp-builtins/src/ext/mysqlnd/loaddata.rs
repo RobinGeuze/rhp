@@ -3,6 +3,7 @@
 
 use rhp_values::Value;
 
+use super::alloc::{self, Block};
 use super::connection::ConnData;
 use super::enum_n_def::*;
 use super::protocol_frame_codec::HEADER_SIZE;
@@ -57,7 +58,10 @@ fn refused(conn: &ConnData, cx: &mut Cx, filename: &[u8]) -> Option<&'static str
         let options = conn.options.borrow();
         (
             options.flags & CLIENT_LOCAL_FILES != 0,
-            options.local_infile_directory.clone(),
+            options
+                .local_infile_directory
+                .as_deref()
+                .map(<[u8]>::to_vec),
         )
     };
     let Some(dir) = dir else {
@@ -86,12 +90,18 @@ pub(super) fn handle_local_infile(
     let mut is_warning = false;
     let mut result = Err(Fail);
     let mut empty_packet = [0; HEADER_SIZE];
+    // The buffer and what the reader knows.
+    let mut blocks = <[Block; 2]>::default();
     if let Some(e) = refused(conn, cx, filename) {
         set(CR_LOAD_DATA_LOCAL_INFILE_REJECTED, e.as_bytes());
         // An empty packet ends the file that is not sent.
         let _ = conn.send(cx, &mut empty_packet);
         is_warning = true;
     } else {
+        blocks = [
+            Block::ecalloc(BUFLEN),
+            Block::ecalloc(alloc::SIZEOF_INFILE_INFO),
+        ];
         match local_infile_init(cx, filename) {
             Err((no, e)) => {
                 is_warning = true;
@@ -108,11 +118,14 @@ pub(super) fn handle_local_infile(
     if send_command_handle_response(conn, cx, PacketType::Ok, false, COM_QUERY, false).is_err() {
         result = Err(Fail);
     }
+    drop(blocks);
     result.map_err(|_| is_warning)
 }
 
+/// How much of the file goes into a packet, with its header.
+const BUFLEN: usize = 4096;
+
 fn send_file(conn: &ConnData, cx: &mut Cx, stream: &Value, is_warning: &mut bool) -> Status {
-    const BUFLEN: usize = 4096;
     let lost = |_: &Fail| {
         conn.error_info.set_client_error(
             CR_SERVER_LOST,

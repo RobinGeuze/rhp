@@ -8,6 +8,7 @@
 
 use rhp_values::{mem, PhpArray, PhpStr, Value};
 
+use super::alloc::{self, Block, MndStr};
 use super::connection::ConnData;
 use super::enum_n_def::*;
 use super::protocol_frame_codec::{uint3korr, Pfc, HEADER_SIZE};
@@ -126,7 +127,12 @@ pub(crate) fn net_store_length_size(length: u64) -> usize {
 }
 
 /// The error a packet carries.
-pub(crate) type PacketError = ErrorListElement;
+#[derive(Clone)]
+pub(crate) struct PacketError {
+    pub(crate) error: Vec<u8>,
+    pub(crate) sqlstate: [u8; MYSQLND_SQLSTATE_LENGTH],
+    pub(crate) error_no: u32,
+}
 
 /// `php_mysqlnd_read_error_from_line`: `buf` is what follows the marker.
 pub(crate) fn read_error_from_line(buf: &[u8]) -> PacketError {
@@ -225,8 +231,8 @@ impl<'a> Reader<'a> {
         let rest = self.rest();
         let n = memchr::memchr(0, rest).ok_or(Bad::Premature(line))?;
         Ok(AuthSwitch {
-            protocol: rest[..n].to_vec(),
-            data: rest[n + 1..].to_vec(),
+            protocol: MndStr::pestrndup(&rest[..n], false),
+            data: AuthSwitch::plugin_data(&rest[n + 1..]),
         })
     }
 }
@@ -256,6 +262,7 @@ fn read_header(
     // connection: https://dev.mysql.com/worklog/task/?id=12999
     if header.size > 0 {
         let mut buf = vec![0; header.size];
+        let _block = Block::emalloc(header.size);
         if pfc.receive(vio, &mut buf, stats, diags).is_ok() && buf[0] == ERROR_MARKER {
             let e = read_error_from_line(&buf[1..]);
             error_info.set(e.error_no, &e.sqlstate, &e.error);
@@ -356,10 +363,28 @@ fn premature(diags: &mut Diags, line: u32, name: &str) {
 }
 
 /// What a server names when it asks for another authentication method.
-#[derive(Clone, Default, Debug, PartialEq, Eq)]
+#[derive(Default, Debug, PartialEq)]
 pub(crate) struct AuthSwitch {
-    pub(crate) protocol: Vec<u8>,
-    pub(crate) data: Vec<u8>,
+    pub(crate) protocol: MndStr,
+    pub(crate) data: MndStr,
+}
+
+impl AuthSwitch {
+    /// Without data the C allocates nothing.
+    fn plugin_data(data: &[u8]) -> MndStr {
+        if data.is_empty() {
+            return MndStr::default();
+        }
+        MndStr::pemalloc(data, data.len(), false)
+    }
+
+    /// The callers of the packets take copies.
+    pub(crate) fn copy(&self) -> AuthSwitch {
+        AuthSwitch {
+            protocol: MndStr::pestrndup(&*self.protocol, false),
+            data: AuthSwitch::plugin_data(&self.data),
+        }
+    }
 }
 
 /// `MYSQLND_PACKET_GREET`.
@@ -551,7 +576,7 @@ pub(crate) struct AuthResponse {
     pub(crate) response_code: u8,
     pub(crate) error: Option<PacketError>,
     pub(crate) new_auth: Option<AuthSwitch>,
-    pub(crate) message: Vec<u8>,
+    pub(crate) message: Option<MndStr>,
     pub(crate) warning_count: u32,
     pub(crate) affected_rows: u64,
     pub(crate) last_insert_id: u64,
@@ -589,7 +614,7 @@ fn parse_auth_response(r: &mut Reader) -> Result<AuthResponse, Bad> {
                         .docref("OK packet message length is past the packet size");
                     return Err(Bad::Fail);
                 }
-                packet.message = r.take(net_len as usize)?.to_vec();
+                packet.message = alloc::message(r.take(net_len as usize)?);
             }
         }
     }
@@ -612,6 +637,8 @@ pub(crate) fn auth_response_read(conn: &ConnData, cx: &mut Cx) -> Result<AuthRes
 pub(crate) fn auth_data_write(conn: &ConnData, cx: &mut Cx, auth_data: &[u8]) -> Status {
     let mut buffer = vec![0; HEADER_SIZE];
     buffer.extend_from_slice(auth_data);
+    let too_long = conn.protocol_frame_codec.borrow().cmd_buffer.len() < buffer.len();
+    let _block = too_long.then(|| Block::emalloc(buffer.len()));
     conn.send(cx, &mut buffer)
 }
 
@@ -623,7 +650,7 @@ pub(crate) struct OkPacket {
     pub(crate) last_insert_id: u64,
     pub(crate) server_status: u32,
     pub(crate) warning_count: u32,
-    pub(crate) message: Vec<u8>,
+    pub(crate) message: Option<MndStr>,
     pub(crate) error: Option<PacketError>,
 }
 
@@ -649,7 +676,9 @@ fn parse_ok(r: &mut Reader) -> Result<OkPacket, Bad> {
         }
         // Bounded by the buffer and not by the packet, as in the C.
         let n = net_len.min((r.buf.len() - r.p) as u64) as usize;
-        packet.message = r.buf[r.p..r.p + n].to_vec();
+        if net_len != 0 {
+            packet.message = Some(MndStr::pestrndup(&r.buf[r.p..r.p + n], false));
+        }
     }
     Ok(packet)
 }
@@ -706,6 +735,7 @@ fn cmd_write(conn: &ConnData, cx: &mut Cx, command: u8, argument: &[u8]) -> Stat
     if own {
         buffer.resize(len, 0);
     }
+    let _block = (own && !argument.is_empty()).then(|| Block::emalloc(len));
     buffer[HEADER_SIZE] = command;
     buffer[HEADER_SIZE + 1..len].copy_from_slice(argument);
     let sent = conn.send(cx, &mut buffer[..len]);
@@ -726,7 +756,7 @@ pub(crate) struct RsetHeader {
     pub(crate) server_status: u32,
     pub(crate) affected_rows: u64,
     pub(crate) last_insert_id: u64,
-    pub(crate) info_or_local_file: Vec<u8>,
+    pub(crate) info_or_local_file: Option<MndStr>,
     pub(crate) error: Option<PacketError>,
 }
 
@@ -743,7 +773,10 @@ fn parse_rset_header(r: &mut Reader) -> Result<RsetHeader, Bad> {
     packet.field_count = r.field_length();
     match packet.field_count {
         MYSQLND_INVALID_NET_FIELD_LENGTH => return Err(Bad::Premature(1158)),
-        MYSQLND_NULL_LENGTH => packet.info_or_local_file = r.rest().to_vec(),
+        MYSQLND_NULL_LENGTH => {
+            let name = r.rest();
+            packet.info_or_local_file = Some(MndStr::pemalloc(name, r.size, false));
+        }
         0 => {
             packet.affected_rows = r.field_length_ll(1183)?;
             packet.last_insert_id = r.field_length_ll(1189)?;
@@ -760,7 +793,8 @@ fn parse_rset_header(r: &mut Reader) -> Result<RsetHeader, Bad> {
                     ));
                     return Err(Bad::Fail);
                 }
-                packet.info_or_local_file = r.take(len as usize)?.to_vec();
+                let info = r.take(len as usize)?;
+                packet.info_or_local_file = Some(MndStr::pemalloc(info, info.len() + 1, false));
             }
         }
         _ => {}
@@ -1236,8 +1270,11 @@ fn binary_type_statistic(t: u8) -> usize {
 }
 
 /// `php_mysqlnd_stats_read`: COM_STATISTICS' answer is only a text.
-pub(crate) fn stats_read(conn: &ConnData, cx: &mut Cx) -> Result<Vec<u8>, Fail> {
-    read_packet(conn, cx, PacketType::Stats, "", |r| Ok(r.packet().to_vec()))
+pub(crate) fn stats_read(conn: &ConnData, cx: &mut Cx) -> Result<MndStr, Fail> {
+    read_packet(conn, cx, PacketType::Stats, "", |r| {
+        let text = r.packet();
+        Ok(MndStr::pemalloc(text, text.len() + 1, false))
+    })
 }
 
 /// `MYSQLND_PACKET_PREPARE_RESPONSE`.
@@ -1344,7 +1381,7 @@ pub(crate) fn chg_user_read(conn: &ConnData, cx: &mut Cx) -> Result<ChgUserRespo
 pub(crate) fn sha256_pk_request_response_read(
     conn: &ConnData,
     cx: &mut Cx,
-) -> Result<Vec<u8>, Fail> {
+) -> Result<MndStr, Fail> {
     read_packet(
         conn,
         cx,
@@ -1354,7 +1391,8 @@ pub(crate) fn sha256_pk_request_response_read(
             r.need(1, 2123)?;
             r.p += 1;
             r.need(1, 2126)?;
-            Ok(r.rest().to_vec())
+            let key = r.rest();
+            Ok(MndStr::pemalloc(key, key.len() + 1, false))
         },
     )
 }
@@ -1464,7 +1502,8 @@ fn send_command_handle_ok(conn: &ConnData, cx: &mut Cx, ignore_upsert_status: bo
         upsert.set_affected_rows_to_error();
         return Err(Fail);
     }
-    *conn.last_message.borrow_mut() = ok.message;
+    let message = ok.message.as_ref();
+    *conn.last_message.borrow_mut() = message.map(|m| MndStr::pestrndup(&**m, false));
     if !ignore_upsert_status {
         upsert.warning_count.set(ok.warning_count);
         upsert.server_status.set(ok.server_status);

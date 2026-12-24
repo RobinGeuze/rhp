@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use rhp_values::Value;
 
+use super::alloc::{self, Block};
 use super::commands;
 use super::connection::ConnData;
 use super::enum_n_def::*;
@@ -89,16 +90,22 @@ pub(crate) struct StmtData {
     execute_count: Cell<u32>,
     /// The values of a row on their way to the variables.
     row_data: Cell<Vec<Value>>,
+    param_bind_block: Cell<Block>,
+    result_bind_block: Cell<Block>,
+    execute_cmd_buffer_block: Cell<Block>,
+    block: Cell<Block>,
 }
 
 /// `MYSQLND_STMT`.
 pub(crate) struct Stmt {
     data: RefCell<Rc<StmtData>>,
+    block: Cell<Block>,
 }
 
 /// `mysqlnd_conn_data::stmt_init`.
 pub(crate) fn mysqlnd_stmt_init(conn: &Rc<ConnData>) -> Stmt {
     Stmt {
+        block: Cell::new(Block::ecalloc(alloc::SIZEOF_STMT)),
         data: RefCell::new(Rc::new(get_prepared_statement(conn))),
     }
 }
@@ -126,6 +133,10 @@ fn get_prepared_statement(conn: &Rc<ConnData>) -> StmtData {
         execute_cmd_buffer: Cell::new(Vec::with_capacity(MYSQLND_NET_CMD_BUFFER_MIN_SIZE)),
         execute_count: Cell::new(0),
         row_data: Cell::default(),
+        param_bind_block: Cell::default(),
+        result_bind_block: Cell::default(),
+        block: Cell::new(Block::ecalloc(alloc::SIZEOF_STMT_DATA)),
+        execute_cmd_buffer_block: Cell::new(Block::emalloc(MYSQLND_NET_CMD_BUFFER_MIN_SIZE)),
     }
 }
 
@@ -157,9 +168,13 @@ impl Stmt {
         stmt.reset_errors(&conn);
         if stmt.state.get() > StmtState::Initted {
             // A new statement; the one before is closed.
+            let handle = Block::ecalloc(alloc::SIZEOF_STMT);
             let new = Rc::new(get_prepared_statement(&conn));
+            // tmp_swap
+            drop(Block::emalloc(alloc::SIZEOF_STMT));
             let old = self.data.replace(new.clone());
             let _ = old.dtor(cx, true);
+            drop(handle);
             stmt = new;
         }
         commands::stmt_prepare(&conn, cx, query)
@@ -188,7 +203,9 @@ impl Stmt {
 
     /// `mysqlnd_stmt::dtor`.
     pub(crate) fn close(&self, cx: &mut Cx, implicit: bool) -> Status {
-        self.data().dtor(cx, implicit)
+        let ret = self.data().dtor(cx, implicit);
+        drop(self.block.take());
+        ret
     }
 }
 
@@ -240,6 +257,9 @@ impl StmtData {
         *self.result.borrow_mut() = None;
         *self.param_bind.borrow_mut() = None;
         *self.result_bind.borrow_mut() = None;
+        drop(self.execute_cmd_buffer_block.take());
+        drop(self.param_bind_block.take());
+        drop(self.result_bind_block.take());
         cx.host.values_released();
         for n in [
             &self.stmt_id,
@@ -468,6 +488,9 @@ impl StmtData {
                 };
                 let new = (0..field_count).map(bind).collect();
                 *binds = Some(new);
+                let mut block = self.result_bind_block.take();
+                block.erealloc(field_count as usize * alloc::SIZEOF_RESULT_BIND);
+                self.result_bind_block.set(block);
             }
         }
         self.field_count.set(field_count);
@@ -541,7 +564,7 @@ impl StmtData {
         let mut request = self.execute_cmd_buffer.take();
         request.clear();
         let ret = match execute_generate_request(self, cx, &mut request) {
-            Ok(()) => commands::stmt_execute(&conn, cx, &request),
+            Ok(_block) => commands::stmt_execute(&conn, cx, &request),
             Err(Fail) => Err(self.client_error(
                 CR_UNKNOWN_ERROR,
                 "Couldn't generate the request. Possibly OOM.",
@@ -690,7 +713,9 @@ impl StmtData {
         {
             b.blob_used = true;
         }
-        let mut cmd_buf = Vec::with_capacity(MYSQLND_STMT_ID_LENGTH + 2 + data.len());
+        let packet_len = MYSQLND_STMT_ID_LENGTH + 2 + data.len();
+        let _block = Block::emalloc(packet_len);
+        let mut cmd_buf = Vec::with_capacity(packet_len);
         cmd_buf.extend_from_slice(&self.stmt_id.get().to_le_bytes());
         cmd_buf.extend_from_slice(&(param_no as u16).to_le_bytes());
         cmd_buf.extend_from_slice(data);
@@ -707,12 +732,25 @@ impl StmtData {
         Ok(conn)
     }
 
+    /// `mysqlnd_stmt::alloc_param_bind`: `bind_parameters` calls it for its
+    /// caller, who does only when it finds an error between the two.
+    fn alloc_param_bind(&self) -> Block {
+        Block::ecalloc(alloc::SIZEOF_PARAM_BIND)
+    }
+
+    /// The caller allocated the binds, but does not bind them.
+    pub(crate) fn param_bind_unused(&self) {
+        drop(self.alloc_param_bind());
+    }
+
     /// `mysqlnd_stmt::bind_parameters`: one for each parameter.
     pub(crate) fn bind_parameters(&self, cx: &mut Cx, param_bind: Vec<ParamBind>) -> Status {
+        let block = self.alloc_param_bind();
         let conn = self.check_prepared()?;
         self.reset_errors(&conn);
         if self.param_count.get() != 0 {
             let old = self.param_bind.replace(Some(param_bind));
+            self.param_bind_block.set(block);
             if old.is_some() {
                 drop(old);
                 cx.host.values_released();
@@ -739,6 +777,9 @@ impl StmtData {
         self.reset_errors(&conn);
         let old = {
             let mut binds = self.param_bind.borrow_mut();
+            if binds.is_none() {
+                self.param_bind_block.set(self.alloc_param_bind());
+            }
             let unbound = ParamBind {
                 zv: None,
                 type_: 0,
@@ -773,12 +814,14 @@ impl StmtData {
 
     /// `mysqlnd_stmt::bind_result`: one variable for each column.
     pub(crate) fn bind_result(&self, cx: &mut Cx, vars: Vec<Value>) -> Status {
+        let block = Block::ecalloc(alloc::SIZEOF_RESULT_BIND);
         let conn = self.check_prepared()?;
         self.reset_errors(&conn);
         if self.field_count.get() != 0 {
             self.separate_result_bind(cx);
             let binds = vars.into_iter().map(|v| RefCell::new(Some(v))).collect();
             *self.result_bind.borrow_mut() = Some(binds);
+            self.result_bind_block.set(block);
         }
         Ok(())
     }
@@ -793,6 +836,10 @@ impl StmtData {
             return Err(self.client_error(CR_INVALID_PARAMETER_NO, "Invalid parameter number"));
         }
         self.reset_errors(&conn);
+        if self.result_bind.borrow().is_none() {
+            let block = Block::ecalloc(alloc::SIZEOF_RESULT_BIND);
+            self.result_bind_block.set(block);
+        }
         let binds = self
             .result_bind
             .borrow_mut()
@@ -884,6 +931,7 @@ impl StmtData {
         let binds = self.result_bind.borrow_mut().take();
         if binds.is_some() {
             drop(binds);
+            drop(self.result_bind_block.take());
             cx.host.values_released();
         }
     }
@@ -903,6 +951,7 @@ impl StmtData {
         let binds = self.param_bind.borrow_mut().take();
         if binds.is_some() {
             drop(binds);
+            drop(self.param_bind_block.take());
             cx.host.values_released();
         }
         self.free_stmt_result(cx);
@@ -929,6 +978,7 @@ impl StmtData {
             1 => conn.stats.inc(STAT_PS_PREPARED_ONCE_USED),
             _ => {}
         }
+        drop(self.execute_cmd_buffer_block.take());
         // The statement's reference has to be the last one.
         drop(conn);
         self.free_stmt_content(cx);
@@ -943,6 +993,9 @@ impl StmtData {
         } else {
             STAT_STMT_CLOSE_EXPLICIT
         });
-        self.close_on_server(cx, implicit)
+        let ret = self.close_on_server(cx, implicit);
+        // The object of the script may still have the data, closed.
+        drop(self.block.take());
+        ret
     }
 }

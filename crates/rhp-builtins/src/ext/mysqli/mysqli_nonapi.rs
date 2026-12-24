@@ -163,7 +163,7 @@ pub(super) fn mysqli_common_connect(
                             &o.ssl_capath,
                             &o.ssl_cipher,
                         ]
-                        .map(Clone::clone)
+                        .map(|s| s.as_deref().map(<[u8]>::to_vec))
                     });
                     drop(vio);
                     drop(conn);

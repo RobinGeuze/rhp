@@ -4,6 +4,7 @@
 
 use flate2::{Decompress, FlushDecompress, Status as ZStatus};
 
+use super::alloc::{self, Block, MndStr};
 use super::enum_n_def::*;
 use super::statistics::Stats;
 use super::structs::{Diags, ErrorInfo, MYSQLND_SERVER_GONE};
@@ -21,16 +22,25 @@ pub(crate) struct Pfc {
     pub(crate) ssl: bool,
     /// `MYSQLND_PROTOCOL_FLAG_USE_COMPRESSION`.
     pub(crate) use_compression: bool,
-    pub(crate) sha256_server_public_key: Option<Vec<u8>>,
+    pub(crate) sha256_server_public_key: Option<MndStr>,
     /// The packets' numbers wrap at 255.
     pub(crate) packet_no: u8,
     pub(crate) compressed_envelope_packet_no: u8,
     /// `MYSQLND_READ_BUFFER`: a decompressed envelope and how much of it
     /// was read.
-    uncompressed_data: Option<(Vec<u8>, usize)>,
+    uncompressed_data: Option<ReadBuffer>,
     /// Commands are put together and responses read here, so it bounds a
     /// response's size (rows have their own memory).
     pub(crate) cmd_buffer: Vec<u8>,
+    cmd_buffer_block: Block,
+    persistent: bool,
+    _block: Block,
+}
+
+struct ReadBuffer {
+    data: Vec<u8>,
+    offset: usize,
+    _blocks: [Block; 2],
 }
 
 fn int3store(b: &mut [u8], v: usize) {
@@ -43,7 +53,7 @@ pub(crate) fn uint3korr(b: &[u8]) -> usize {
 
 impl Pfc {
     /// `mysqlnd_pfc::init`: `net_cmd_buffer_size` is the ini setting.
-    pub(crate) fn new(net_cmd_buffer_size: u32) -> Pfc {
+    pub(crate) fn new(net_cmd_buffer_size: u32, persistent: bool) -> Pfc {
         let mut pfc = Pfc {
             compressed: false,
             ssl: false,
@@ -53,6 +63,9 @@ impl Pfc {
             compressed_envelope_packet_no: 0,
             uncompressed_data: None,
             cmd_buffer: Vec::new(),
+            cmd_buffer_block: Block::default(),
+            persistent,
+            _block: Block::pecalloc(alloc::SIZEOF_PFC, persistent),
         };
         let _ = pfc.set_net_cmd_buffer_size(net_cmd_buffer_size);
         pfc
@@ -63,7 +76,13 @@ impl Pfc {
         if (size as usize) < MYSQLND_NET_CMD_BUFFER_MIN_SIZE {
             return Err(Fail);
         }
-        self.cmd_buffer.resize(size as usize, 0);
+        let size = size as usize;
+        if self.cmd_buffer.is_empty() {
+            self.cmd_buffer_block = Block::pemalloc(size, self.persistent);
+        } else {
+            self.cmd_buffer_block.perealloc(size, self.persistent);
+        }
+        self.cmd_buffer.resize(size, 0);
         Ok(())
     }
 
@@ -111,6 +130,10 @@ impl Pfc {
         error_info: &ErrorInfo,
     ) -> usize {
         let count = buffer.len() - HEADER_SIZE;
+        let _compress_buf = self.compressed.then(|| {
+            let headers = HEADER_SIZE + COMPRESSED_HEADER_SIZE + HEADER_SIZE;
+            Block::emalloc(headers + count.min(MYSQLND_MAX_PACKET_SIZE))
+        });
         let mut packets_sent = 1u64;
         let mut left = count;
         let mut p = 0;
@@ -174,12 +197,30 @@ impl Pfc {
         let decompressed_size = uint3korr(&comp_header);
         // Both sizes are 3 bytes: at most 16 MB each.
         let mut data = vec![0; net_payload_size];
+        // The C reads what is not compressed into the read buffer itself.
+        let compressed_data = (decompressed_size != 0).then(|| Block::emalloc(net_payload_size));
+        let size = match decompressed_size {
+            0 => net_payload_size,
+            n => n,
+        };
+        let read_buffer = || {
+            [
+                Block::emalloc(alloc::SIZEOF_READ_BUFFER),
+                Block::emalloc(size),
+            ]
+        };
+        let mut blocks = compressed_data.is_none().then(read_buffer);
         vio.network_read(&mut data, stats)?;
+        let _blocks = blocks.take().unwrap_or_else(read_buffer);
         // 0: the data is not compressed
         if decompressed_size != 0 {
             data = decode(&data, decompressed_size)?;
         }
-        self.uncompressed_data = Some((data, 0));
+        self.uncompressed_data = Some(ReadBuffer {
+            data,
+            offset: 0,
+            _blocks,
+        });
         Ok(())
     }
 
@@ -200,7 +241,7 @@ impl Pfc {
         }
         let mut done = 0;
         loop {
-            if let Some((data, offset)) = &mut self.uncompressed_data {
+            if let Some(ReadBuffer { data, offset, .. }) = &mut self.uncompressed_data {
                 let n = (data.len() - *offset).min(buffer.len() - done);
                 buffer[done..done + n].copy_from_slice(&data[*offset..*offset + n]);
                 *offset += n;

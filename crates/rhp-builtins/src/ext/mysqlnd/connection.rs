@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use rhp_values::{ArrayKey, PhpArray, PhpStr, Value};
 
+use super::alloc::{self, Block, MndStr};
 use super::charset::{cset_escape_quotes, cset_escape_slashes, find_charset_name, Charset};
 use super::commands;
 use super::enum_n_def::*;
@@ -25,21 +26,21 @@ use super::vio::{self, Vio};
 pub(crate) struct ConnData {
     pub(crate) protocol_frame_codec: RefCell<Pfc>,
     pub(crate) vio: RefCell<Vio>,
-    pub(crate) scheme: RefCell<Vec<u8>>,
-    pub(crate) host_info: RefCell<Option<Vec<u8>>>,
+    pub(crate) scheme: RefCell<Option<MndStr>>,
+    pub(crate) host_info: RefCell<Option<MndStr>>,
     pub(crate) port: Cell<u32>,
     pub(crate) thread_id: Cell<u64>,
-    pub(crate) server_version: RefCell<Option<Vec<u8>>>,
+    pub(crate) server_version: RefCell<Option<MndStr>>,
     pub(crate) protocol_version: Cell<u32>,
     pub(crate) server_capabilities: Cell<u32>,
-    pub(crate) authentication_plugin_data: RefCell<Vec<u8>>,
+    pub(crate) authentication_plugin_data: RefCell<Option<MndStr>>,
     pub(crate) charset: Cell<Option<&'static Charset>>,
     pub(crate) greet_charset: Cell<Option<&'static Charset>>,
     pub(crate) upsert_status: UpsertStatus,
     pub(crate) error_info: ErrorInfo,
     pub(crate) state: Cell<ConnState>,
     pub(crate) last_query_type: Cell<QueryType>,
-    pub(crate) last_message: RefCell<Vec<u8>>,
+    pub(crate) last_message: RefCell<Option<MndStr>>,
     pub(crate) field_count: Cell<u32>,
     /// A result whose header was read, before use_result() or
     /// store_result() take it.
@@ -49,11 +50,14 @@ pub(crate) struct ConnData {
     pub(crate) stats: Stats,
     #[allow(dead_code)] // for the port of pdo_mysql
     client_api_capabilities: Cell<u32>,
+    /// The struct and its payload decoder factory.
+    _blocks: [Block; 2],
 }
 
 /// `MYSQLND`.
 pub(crate) struct Mysqlnd {
     pub(crate) data: Rc<ConnData>,
+    _block: Block,
 }
 
 /// What `set_client_option` takes as a pointer.
@@ -78,9 +82,14 @@ pub(crate) struct ConnectArgs<'a> {
 /// `mysqlnd_connection_init`.
 pub(crate) fn mysqlnd_connection_init(client_flags: u32, persistent: bool) -> Mysqlnd {
     let g = super::globals();
+    let _block = Block::pecalloc(alloc::SIZEOF_MYSQLND, persistent);
     let data = ConnData {
-        protocol_frame_codec: RefCell::new(Pfc::new(g.net_cmd_buffer_size)),
-        vio: RefCell::new(Vio::new(g.net_read_buffer_size, g.net_read_timeout)),
+        protocol_frame_codec: RefCell::new(Pfc::new(g.net_cmd_buffer_size, persistent)),
+        vio: RefCell::new(Vio::new(
+            g.net_read_buffer_size,
+            g.net_read_timeout,
+            persistent,
+        )),
         scheme: RefCell::default(),
         host_info: RefCell::default(),
         port: Cell::default(),
@@ -102,10 +111,15 @@ pub(crate) fn mysqlnd_connection_init(client_flags: u32, persistent: bool) -> My
         options: RefCell::default(),
         stats: Stats::new(),
         client_api_capabilities: Cell::new(client_flags),
+        _blocks: [
+            Block::pecalloc(alloc::SIZEOF_CONN_DATA, persistent),
+            Block::pecalloc(alloc::SIZEOF_PAYLOAD_DECODER_FACTORY, persistent),
+        ],
     };
     data.upsert_status.set_affected_rows_to_error();
     Mysqlnd {
         data: Rc::new(data),
+        _block,
     }
 }
 
@@ -177,11 +191,11 @@ impl ConnData {
         self.free_current_result(cx);
         self.protocol_frame_codec.borrow_mut().free_contents();
         self.vio.borrow_mut().free_contents();
-        self.scheme.borrow_mut().clear();
+        *self.scheme.borrow_mut() = None;
         *self.server_version.borrow_mut() = None;
         *self.host_info.borrow_mut() = None;
-        self.authentication_plugin_data.borrow_mut().clear();
-        self.last_message.borrow_mut().clear();
+        *self.authentication_plugin_data.borrow_mut() = None;
+        *self.last_message.borrow_mut() = None;
         self.charset.set(None);
         self.greet_charset.set(None);
     }
@@ -203,18 +217,21 @@ impl ConnData {
     pub(crate) fn restart_psession(&self) {
         self.stats.inc(STAT_CONNECT_REUSED);
         *self.current_result.borrow_mut() = None;
-        self.last_message.borrow_mut().clear();
+        *self.last_message.borrow_mut() = None;
     }
 
     /// `mysqlnd_conn_data::end_psession`: what the next script must not see.
     pub(crate) fn end_psession(&self, cx: &mut Cx) {
         self.free_current_result(cx);
-        self.last_message.borrow_mut().clear();
+        *self.last_message.borrow_mut() = None;
     }
 
     /// `mysqlnd_conn_data::execute_init_commands`.
     fn execute_init_commands(self: &Rc<Self>, cx: &mut Cx) -> Status {
-        let commands = self.options.borrow().init_commands.clone();
+        let commands: Vec<Vec<u8>> = {
+            let options = self.options.borrow();
+            options.init_commands.iter().map(|c| c.to_vec()).collect()
+        };
         for command in commands {
             self.stats.inc(STAT_INIT_COMMAND_EXECUTED_COUNT);
             self.query(cx, &command).inspect_err(|_| {
@@ -329,13 +346,15 @@ impl ConnData {
                 self.state.set(ConnState::Ready);
                 self.protocol_frame_codec.borrow_mut().compressed =
                     mysql_flags & CLIENT_COMPRESS != 0;
-                *self.scheme.borrow_mut() = transport.clone();
+                *self.scheme.borrow_mut() =
+                    Some(MndStr::pestrndup(transport.as_slice(), self.persistent));
                 self.port.set(args.port);
-                *self.host_info.borrow_mut() = Some(if unix_socket {
+                let host_info = if unix_socket {
                     b"Localhost via UNIX socket".to_vec()
                 } else {
                     [hostname, b" via TCP/IP"].concat()
-                });
+                };
+                *self.host_info.borrow_mut() = Some(MndStr::pestrdup(host_info, self.persistent));
                 self.error_info.reset();
                 self.execute_init_commands(cx)
             });
@@ -524,7 +543,11 @@ impl ConnData {
 
     /// `mysqlnd_conn_data::info`: `None` for no message.
     pub(crate) fn info(&self) -> Option<Vec<u8>> {
-        Some(self.last_message.borrow().clone()).filter(|m| !m.is_empty())
+        let message = self.last_message.borrow();
+        message
+            .as_deref()
+            .filter(|m| !m.is_empty())
+            .map(<[u8]>::to_vec)
     }
 
     /// `mysqlnd_conn_data::charset_name`.
@@ -537,7 +560,7 @@ impl ConnData {
         let v = self.server_version.borrow();
         let Some(v) = v.as_ref() else { return 0 };
         // strtol three times, one byte skipped in between.
-        let mut rest = v.as_slice();
+        let mut rest: &[u8] = v;
         let mut next = || {
             let n = rest.iter().take_while(|c| c.is_ascii_digit()).count();
             let v = rest[..n].iter().fold(0u64, |v, c| {
@@ -588,8 +611,16 @@ impl ConnData {
     ) -> Status {
         self.error_info.reset();
         self.upsert_status.set_affected_rows_to_error();
-        let plugin_data = self.authentication_plugin_data.borrow().clone();
-        let protocol = self.options.borrow().auth_protocol.clone();
+        let plugin_data = {
+            let data = self.authentication_plugin_data.borrow();
+            data.as_deref().unwrap_or_default().to_vec()
+        };
+        let protocol = self
+            .options
+            .borrow()
+            .auth_protocol
+            .as_deref()
+            .map(<[u8]>::to_vec);
         super::auth::run_authentication(
             self,
             cx,
@@ -615,6 +646,8 @@ impl ConnData {
             OptionValue::Str(s) => s.map(|s| c_str(s).to_vec()),
             OptionValue::Int(_) => None,
         };
+        let pers = self.persistent;
+        let dup = |s: Option<Vec<u8>>| s.map(|s| MndStr::pestrdup(s, pers));
         let flag = |options: &mut SessionOptions, flag: u32| {
             if int != 0 {
                 options.flags |= flag;
@@ -629,11 +662,11 @@ impl ConnData {
             MYSQL_OPT_READ_TIMEOUT => v.options.timeout_read = int,
             MYSQL_OPT_CONNECT_TIMEOUT => v.options.timeout_connect = int,
             MYSQLND_OPT_NET_READ_BUFFER_SIZE => v.options.net_read_buffer_size = int,
-            MYSQLND_OPT_SSL_KEY => v.options.ssl_key = string,
-            MYSQLND_OPT_SSL_CERT => v.options.ssl_cert = string,
-            MYSQLND_OPT_SSL_CA => v.options.ssl_ca = string,
-            MYSQLND_OPT_SSL_CAPATH => v.options.ssl_capath = string,
-            MYSQLND_OPT_SSL_CIPHER => v.options.ssl_cipher = string,
+            MYSQLND_OPT_SSL_KEY => v.options.ssl_key = dup(string),
+            MYSQLND_OPT_SSL_CERT => v.options.ssl_cert = dup(string),
+            MYSQLND_OPT_SSL_CA => v.options.ssl_ca = dup(string),
+            MYSQLND_OPT_SSL_CAPATH => v.options.ssl_capath = dup(string),
+            MYSQLND_OPT_SSL_CIPHER => v.options.ssl_cipher = dup(string),
             // `enum mysqlnd_ssl_peer`
             MYSQL_OPT_SSL_VERIFY_SERVER_CERT => {
                 v.options.ssl_verify_peer = Some(match int {
@@ -652,14 +685,18 @@ impl ConnData {
             MYSQL_SERVER_PUBLIC_KEY => {
                 self.protocol_frame_codec
                     .borrow_mut()
-                    .sha256_server_public_key = string
+                    .sha256_server_public_key = dup(string)
             }
             MYSQLND_OPT_INT_AND_FLOAT_NATIVE => options.int_and_float_native = int != 0,
             MYSQL_OPT_LOCAL_INFILE => flag(options, CLIENT_LOCAL_FILES),
             MYSQL_OPT_LOAD_DATA_LOCAL_DIR => {
-                options.local_infile_directory = string.filter(|s| !s.is_empty())
+                options.local_infile_directory = dup(string.filter(|s| !s.is_empty()))
             }
-            MYSQL_INIT_COMMAND => options.init_commands.extend(string),
+            MYSQL_INIT_COMMAND => {
+                let size = (options.init_commands.len() + 1) * size_of::<usize>();
+                options.init_commands_block.perealloc(size, pers);
+                options.init_commands.extend(dup(string));
+            }
             MYSQL_READ_DEFAULT_FILE | MYSQL_READ_DEFAULT_GROUP => {}
             MYSQL_SET_CHARSET_NAME => {
                 let Some(name) = string.filter(|s| find_charset_name(s).is_some()) else {
@@ -670,7 +707,7 @@ impl ConnData {
                     );
                     return Err(Fail);
                 };
-                options.charset_name = Some(name);
+                options.charset_name = dup(Some(name));
             }
             // MYSQL_PROTOCOL_PIPE
             MYSQL_OPT_NAMED_PIPE => options.protocol = 3,
@@ -685,7 +722,7 @@ impl ConnData {
                     options.max_allowed_packet = int;
                 }
             }
-            MYSQLND_OPT_AUTH_PROTOCOL => options.auth_protocol = string,
+            MYSQLND_OPT_AUTH_PROTOCOL => options.auth_protocol = dup(string),
             MYSQL_OPT_CAN_HANDLE_EXPIRED_PASSWORDS => {
                 flag(options, CLIENT_CAN_HANDLE_EXPIRED_PASSWORDS)
             }
@@ -709,8 +746,11 @@ impl ConnData {
         if option != MYSQL_OPT_CONNECT_ATTR_ADD {
             return Err(Fail);
         }
-        self.options
-            .borrow_mut()
+        let options = &mut *self.options.borrow_mut();
+        if options.connect_attr.is_none() {
+            options.connect_attr_block = Block::pemalloc(alloc::SIZEOF_HASHTABLE, self.persistent);
+        }
+        options
             .connect_attr
             .get_or_insert_with(PhpArray::new)
             .insert(
@@ -785,6 +825,7 @@ impl ConnData {
         flags: u32,
         name: Option<&[u8]>,
     ) -> Status {
+        let _name = tx_name_block(name);
         let name = tx_name_comment(cx, name);
         let what: &[u8] = if commit { b"COMMIT" } else { b"ROLLBACK" };
         let options = tx_cor_options_to_string(flags);
@@ -802,6 +843,7 @@ impl ConnData {
         } else if mode & TRANS_START_READ_ONLY != 0 {
             options.push("READ ONLY");
         }
+        let _name = tx_name_block(name);
         let name = tx_name_comment(cx, name);
         let query = [
             b"START TRANSACTION",
@@ -899,6 +941,11 @@ fn tx_cor_options_to_string(mode: u32) -> String {
         out.push("NO RELEASE");
     }
     out.join(" ")
+}
+
+/// The memory of [`tx_name_comment`].
+fn tx_name_block(name: Option<&[u8]>) -> Option<Block> {
+    name.map(|n| Block::emalloc(c_str(n).len() + 6))
 }
 
 /// `mysqlnd_escape_string_for_tx_name_in_comment`.
@@ -1052,7 +1099,7 @@ mod tests {
             ("", 0),
             ("5.7", 50700),
         ] {
-            *c.data.server_version.borrow_mut() = Some(v.into());
+            *c.data.server_version.borrow_mut() = Some(MndStr::pestrdup(v, false));
             assert_eq!(c.data.get_server_version(), n, "{v}");
         }
     }

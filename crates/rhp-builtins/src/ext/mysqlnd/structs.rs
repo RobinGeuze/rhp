@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 
 use rhp_values::{PhpArray, PhpStr, Value};
 
+use super::alloc::{Block, MndStr};
 use super::enum_n_def::*;
 use crate::{Host, Thrown};
 
@@ -95,9 +96,8 @@ impl Diags {
 }
 
 /// `MYSQLND_ERROR_LIST_ELEMENT`.
-#[derive(Clone)]
 pub(crate) struct ErrorListElement {
-    pub(crate) error: Vec<u8>,
+    pub(crate) error: MndStr,
     pub(crate) sqlstate: [u8; MYSQLND_SQLSTATE_LENGTH],
     pub(crate) error_no: u32,
 }
@@ -143,7 +143,7 @@ impl ErrorInfo {
         let error = c_str(error.as_ref());
         self.set(err_no, sqlstate, error);
         self.error_list.borrow_mut().push(ErrorListElement {
-            error: error.to_vec(),
+            error: MndStr::pestrdup(error, true),
             sqlstate: *sqlstate,
             error_no: err_no,
         });
@@ -163,14 +163,14 @@ impl ErrorInfo {
         self.set_client_error(from.error_no.get(), &from.sqlstate.get(), error);
     }
 
-    /// A copy with its list: the C keeps the struct over a call that would
-    /// reset it, and puts it back ([`Self::restore`]).
+    /// A copy that takes the list along: the C keeps the struct over a call
+    /// that would reset it, and puts it back ([`Self::restore`]).
     pub(crate) fn save(&self) -> ErrorInfo {
         ErrorInfo {
             error: self.error.clone(),
             sqlstate: self.sqlstate.clone(),
             error_no: self.error_no.clone(),
-            error_list: self.error_list.clone(),
+            error_list: RefCell::new(self.error_list.take()),
         }
     }
 
@@ -254,15 +254,18 @@ pub(crate) struct Field {
 #[derive(Default)]
 pub(crate) struct SessionOptions {
     pub(crate) flags: u32,
-    pub(crate) init_commands: Vec<Vec<u8>>,
-    pub(crate) auth_protocol: Option<Vec<u8>>,
+    pub(crate) init_commands: Vec<MndStr>,
+    /// The array of the pointers to them.
+    pub(super) init_commands_block: Block,
+    pub(crate) auth_protocol: Option<MndStr>,
     /// Kept in php's order: name to string.
     pub(crate) connect_attr: Option<PhpArray>,
+    pub(super) connect_attr_block: Block,
     pub(crate) protocol: u32,
-    pub(crate) charset_name: Option<Vec<u8>>,
+    pub(crate) charset_name: Option<MndStr>,
     pub(crate) max_allowed_packet: u32,
     pub(crate) int_and_float_native: bool,
-    pub(crate) local_infile_directory: Option<Vec<u8>>,
+    pub(crate) local_infile_directory: Option<MndStr>,
 }
 
 /// `MYSQLND_PACKET_HEADER`.

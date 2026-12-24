@@ -2,6 +2,7 @@
 //! protocol for ext/mysqli and ext/pdo_mysql and has no functions of its
 //! own. One file per C file; docs/design/mysql.md is the map.
 
+mod alloc;
 pub(crate) mod auth;
 pub(crate) mod charset;
 pub(crate) mod commands;
@@ -62,6 +63,9 @@ fn read_globals() -> Globals {
     let value = |name: &str| ini_value(name.as_bytes()).flatten().unwrap_or_default();
     let int = |name: &str| ini_parse_quantity(&value(name));
     statistics::set_collect_statistics(ini_parse_bool(&value("mysqlnd.collect_statistics")));
+    alloc::set_collect_memory_statistics(ini_parse_bool(&value(
+        "mysqlnd.collect_memory_statistics",
+    )));
     Globals {
         net_cmd_buffer_size: c_atol(&value("mysqlnd.net_cmd_buffer_size")) as u32,
         net_read_buffer_size: int("mysqlnd.net_read_buffer_size") as u32,

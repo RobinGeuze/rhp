@@ -128,7 +128,7 @@ pub(super) fn error_list(error_info: &ErrorInfo) -> Value {
         let mut add = |k: &[u8], v| one.insert(ArrayKey::from_bytes(k), v);
         add(b"errno", Value::Int(i64::from(e.error_no)));
         add(b"sqlstate", Value::str(e.sqlstate));
-        add(b"error", Value::str(&e.error));
+        add(b"error", Value::str(&*e.error));
         out.push(Value::Array(one));
     }
     Value::Array(out)
@@ -181,7 +181,7 @@ fn link_read(
         return Err(object_error(host, h, "not fully initialized"));
     };
     let int = |n: u64| Value::Int(n as i64);
-    let string = |s: Option<&Vec<u8>>| s.map_or(Value::str(""), Value::str);
+    let string = |s: Option<&[u8]>| s.map_or(Value::str(""), Value::str);
     let upsert = &conn.upsert_status;
     Ok(match name {
         "affected_rows" => affected_rows(upsert.affected_rows.get()),
@@ -189,10 +189,10 @@ fn link_read(
         "errno" => int(conn.error_info.error_no.get().into()),
         "error" => Value::str(&*conn.error_info.error.borrow()),
         "field_count" => int(conn.field_count.get().into()),
-        "host_info" => string(conn.host_info.borrow().as_ref()),
+        "host_info" => string(conn.host_info.borrow().as_deref()),
         "info" => conn.info().map_or(Value::Null, Value::str),
         "insert_id" => long_or_string(upsert.last_insert_id.get()),
-        "server_info" => string(conn.server_version.borrow().as_ref()),
+        "server_info" => string(conn.server_version.borrow().as_deref()),
         "server_version" => int(conn.get_server_version()),
         "sqlstate" => Value::str(conn.error_info.sqlstate_or_null()),
         "protocol_version" => int(conn.protocol_version.get().into()),

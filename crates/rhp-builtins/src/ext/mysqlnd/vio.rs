@@ -7,6 +7,7 @@ use std::os::fd::RawFd;
 
 use rhp_values::Value;
 
+use super::alloc::{self, Block, MndStr};
 use super::enum_n_def::*;
 use super::statistics::Stats;
 use super::structs::{Cx, ErrorInfo};
@@ -21,12 +22,12 @@ pub(crate) struct VioOptions {
     pub(crate) timeout_connect: u32,
     pub(crate) timeout_read: u32,
     pub(crate) net_read_buffer_size: u32,
-    pub(crate) ssl_key: Option<Vec<u8>>,
-    pub(crate) ssl_cert: Option<Vec<u8>>,
-    pub(crate) ssl_ca: Option<Vec<u8>>,
-    pub(crate) ssl_capath: Option<Vec<u8>>,
-    pub(crate) ssl_cipher: Option<Vec<u8>>,
-    pub(crate) ssl_passphrase: Option<Vec<u8>>,
+    pub(crate) ssl_key: Option<MndStr>,
+    pub(crate) ssl_cert: Option<MndStr>,
+    pub(crate) ssl_ca: Option<MndStr>,
+    pub(crate) ssl_capath: Option<MndStr>,
+    pub(crate) ssl_cipher: Option<MndStr>,
+    pub(crate) ssl_passphrase: Option<MndStr>,
     pub(crate) ssl_verify_peer: Option<SslPeer>,
 }
 
@@ -39,11 +40,12 @@ pub(crate) struct Vio {
     rpos: usize,
     pub(crate) ssl: bool,
     pub(crate) options: VioOptions,
+    _block: Block,
 }
 
 impl Vio {
     /// `mysqlnd_vio::init`, with the two ini settings.
-    pub(crate) fn new(net_read_buffer_size: u32, net_read_timeout: u32) -> Vio {
+    pub(crate) fn new(net_read_buffer_size: u32, net_read_timeout: u32, persistent: bool) -> Vio {
         Vio {
             stream: None,
             rbuf: Vec::new(),
@@ -54,6 +56,7 @@ impl Vio {
                 net_read_buffer_size,
                 ..VioOptions::default()
             },
+            _block: Block::pecalloc(alloc::SIZEOF_VIO, persistent),
         }
     }
 
@@ -179,9 +182,9 @@ impl Vio {
         let o = &mut self.options;
         let mut any_flag = false;
         let mut opts = xp_ssl::Opts::default();
-        let mut set = |name: &str, v: &Option<Vec<u8>>| {
+        let mut set = |name: &str, v: &Option<MndStr>| {
             if let Some(v) = v {
-                opts = std::mem::take(&mut opts).with(name, Value::str(v.as_slice()));
+                opts = std::mem::take(&mut opts).with(name, Value::str(&**v));
                 any_flag = true;
             }
         };

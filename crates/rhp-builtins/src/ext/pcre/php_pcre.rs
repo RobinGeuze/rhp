@@ -1137,8 +1137,7 @@ fn fn_preg_grep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mut out = PhpArray::new();
     for (k, v) in input.iter() {
         let b = entry_bytes(host, v)?;
-        // A match error stops the scan; the entries kept so far are the
-        // result (php_pcre_grep_impl).
+        // A match error stops the scan (php_pcre_grep_impl).
         let Ok(found) = find_at(&re, &b, 0) else {
             break;
         };
@@ -1146,6 +1145,10 @@ fn fn_preg_grep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         if matched != invert {
             out.insert(k.clone(), v.clone());
         }
+    }
+    // An error, also one of a preg call in an entry's __toString().
+    if LAST_ERROR.with(|c| c.get()) != PREG_NO_ERROR {
+        return Ok(Value::Bool(false));
     }
     Ok(Value::Array(out))
 }

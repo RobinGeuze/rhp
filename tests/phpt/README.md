@@ -192,6 +192,20 @@ PHP_SRC=../php-src .github/scripts/linux-ci.sh phpt --filter ext/standard/tests/
 .github/scripts/linux-ci.sh shell
 ```
 
+### Not on the list because of CI's php
+
+These match next to Homebrew's php but cannot in CI, because of the php there
+and not of rhp. Leave them out when you regenerate the list on macOS:
+
+- `ext/date/tests/timezone_version_get.phpt` and
+  `timezone_version_get_basic1.phpt`: Debian's php reads the system's tzdata and
+  its version is `0.system`, which the tests' own patterns do not accept.
+- `ext/standard/tests/general_functions/phpinfo.phpt`: Debian's php has no
+  `Configure Command` line, which the test's pattern wants.
+- `ext/libxml/tests/bug79191.phpt` (`--EXTENSIONS-- soap`), and the other tests
+  of extensions that CI's php does not load: they are skipped there, and a
+  listed test must run.
+
 ## The ignore list
 
 `ignored.txt` lists tests whose expected output rhp can never print. One test

@@ -10,7 +10,7 @@ Error: Cannot use object of type DOMNodeList as array
 Error: Cannot use object of type DOMNodeList as array
 Error: Cannot use object of type DOMNodeList as array
 
-Deprecated: Creation of dynamic property El::$foo is deprecated in private_set_properties.php on line 22
+Deprecated: Creation of dynamic property El::$foo is deprecated in private_set_properties.php on line 23
 NULL
 string(2) "1x"
 Error: Cannot modify private(set) property DOMNode::$nodeType from global scope

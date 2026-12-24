@@ -8,4 +8,6 @@ $p=popen('echo abc','r'); stream_filter_append($p,'ns',STREAM_FILTER_READ); var_
 $f=tmpfile(); fwrite($f,'0123456789'); rewind($f); stream_filter_append($f,'ns',STREAM_FILTER_READ); var_dump(fread($f,2), fseek($f,1), rewind($f), ftell($f), fseek($f,0,SEEK_END), fread($f,3));
 $f=tmpfile(); fwrite($f,'0123456789'); rewind($f); stream_filter_append($f,'string.rot13',STREAM_FILTER_READ); var_dump(fread($f,2), fseek($f,5), rewind($f), ftell($f), fread($f,3));
 $f=tmpfile(); fwrite($f,'0123456789'); rewind($f); stream_filter_append($f,'convert.base64-encode',STREAM_FILTER_READ); var_dump(fread($f,2), fseek($f,5), rewind($f), ftell($f), fread($f,3));
-$z=fopen('php://filter/read=ns/resource=php://stdin','r'); var_dump(fseek($z,1));
+// (Not php://stdin: /dev/null can seek on Linux and cannot on macOS.)
+$q=sys_get_temp_dir().'/rhp_filter_seek.fifo'; posix_mkfifo($q,0600); $w=fopen($q,'r+');
+$z=fopen("php://filter/read=ns/resource=$q",'r'); var_dump(fseek($z,1)); unlink($q);

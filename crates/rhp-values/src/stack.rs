@@ -67,6 +67,25 @@ pub fn deep<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// Run `f`, on a fresh stack when this one is at (or near) the limit: for
+/// what php runs in C, which checks no limit, and rhp runs as a PHP frame,
+/// which does (a throwable's own `__toString()`). There is room even when
+/// `zend.max_allowed_stack_size` leaves none.
+pub fn with_room<R>(f: impl FnOnce() -> R) -> R {
+    let lim = bounds().limit;
+    if lim != 0 && position() < lim.saturating_add(RED_ZONE) {
+        return on_fresh(|| {
+            let b = bounds();
+            set_bounds(Bounds {
+                limit: b.limit.min(b.base - 2 * RED_ZONE),
+                ..b
+            });
+            f()
+        });
+    }
+    f()
+}
+
 #[cold]
 #[inline(never)]
 fn on_fresh<R>(f: impl FnOnce() -> R) -> R {
@@ -91,10 +110,20 @@ fn on_fresh<R>(f: impl FnOnce() -> R) -> R {
     };
     let base = stack.base().get();
     let _restore = Restore(old);
-    set_bounds(Bounds {
+    let mut new = Bounds {
         base,
-        limit: if old.limit == 0 { 0 } else { base - allowed },
+        limit: 0,
         low: low_mark(base, size),
-    });
+    };
+    if old.limit != 0 {
+        new.limit = base - allowed;
+        // As on the old stack, `deep` code moves on well before the limit:
+        // the PHP functions it calls (`__debugInfo()`) check it.
+        let ahead = old.low.saturating_sub(old.limit).min(allowed / 2);
+        if ahead > 0 {
+            new.low = new.low.max(new.limit + ahead);
+        }
+    }
+    set_bounds(new);
     corosensei::on_stack(stack, f)
 }

@@ -1575,7 +1575,14 @@ impl Ctx {
 
     /// `php -n <ini> <script> <args>` with the test's environment.
     fn php_cmd(&self, inv: &Invocation, extra_ini: &[String], script: &Path) -> Command {
-        let mut cmd = Command::new(php_bin());
+        // By path: a bare name would be looked up in the test's own PATH
+        // (ext/filter/tests/bug71063.phpt sets one).
+        let php = php_bin();
+        let mut cmd = Command::new(if php.contains('/') {
+            PathBuf::from(php)
+        } else {
+            which(&php)
+        });
         cmd.arg("-n")
             .current_dir(inv.dir)
             .envs(self.base_env.iter().cloned())

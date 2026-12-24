@@ -117,7 +117,7 @@ bool(false)
 php_strip_whitespace:   [2 php_strip_whitespace(): Failed to open stream: operation failed]
 string(0) ""
 simplexml_load_file:   [2 simplexml_load_file(): Failed to open stream: operation failed]
-  [2 simplexml_load_file(): I/O warning : failed to load external entity "php://nope"]
+  [2 simplexml_load_file(): I/O warning : failed to load "php://nope": No such file or directory]
 bool(false)
 copy:   [2 copy(): Failed to open stream: operation failed]
 bool(false)

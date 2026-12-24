@@ -244,7 +244,7 @@ class Work(console.Work):
     def setup(self):
         self.db.fresh()
         super().setup()
-        self.sql, self.text = self.db.dump(), self.db.text()
+        self.sql, self.setup_text = self.db.dump(), self.db.text()
         self.recorder.take()
 
     def begin(self, cmd):
@@ -256,7 +256,7 @@ class Work(console.Work):
     def effects(self, cmd, mask):
         """`@db`: the lines the command added to and removed from the
         database's text; `@wire`: the commands it sent."""
-        before = [] if cmd.get("fresh") else self.text.splitlines()
+        before = [] if cmd.get("fresh") else self.setup_text.splitlines()
         after = self.db.text().splitlines()
         lines = console.difflib.unified_diff(before, after, n=0, lineterm="")
         # (The first two lines name the files; @@ lines count.)

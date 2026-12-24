@@ -294,6 +294,7 @@ class Work:
                 shutil.copy2(self.run_dir / rel, dst, follow_symlinks=False)
         self.index = {rel: key(st) for rel, st in self.tree.walk().items()}
         self.pindex = self.ptree.walk()
+        self.setup_times = None  # see all_setup_times
 
     def stamp(self, s):
         p = self.src / s
@@ -342,6 +343,9 @@ class Work:
 
     def begin(self, cmd):
         """Before a command runs under an engine."""
+
+    # What setup made besides files (mysql_apps.py: the database).
+    setup_text = ""
 
     def effects(self, cmd, mask):
         """What the command did besides its output and files, by name: compared
@@ -421,7 +425,21 @@ def setup_times(work, rel, masks):
     if st is None or not stat.S_ISREG(st.st_mode):
         return frozenset()
     text = file_text(work.pristine / rel, st)
+    return times(text, masks)
+
+
+def times(text, masks):
     return frozenset(x.group(0) for m in masks if "timed" in m for x in m["re"].finditer(text))
+
+
+def all_setup_times(work, masks):
+    """setup_times of every file of the pristine copy and of work.setup_text,
+    for stdout, stderr and work.effects: a command may print any of them
+    (WordPress's `option list` has a time six months after setup)."""
+    if work.setup_times is None:
+        files = (setup_times(work, rel, masks) for rel in work.pindex)
+        work.setup_times = times(work.setup_text, masks).union(*files)
+    return work.setup_times
 
 
 def run_one(work, engine, cmd, binaries):
@@ -453,9 +471,10 @@ def run_one(work, engine, cmd, binaries):
             text = f"<mode {stat.S_IMODE(st.st_mode):04o}>\n{text}"
         files.setdefault(name, []).append(text)
     work.restore(changed)
-    for name, text in work.effects(cmd, lambda t: masked(t, "files", cid, masks, binaries, window)).items():
+    keep = all_setup_times(work, masks)
+    for name, text in work.effects(cmd, lambda t: masked(t, "files", cid, masks, binaries, window, keep)).items():
         files[name] = [text]
-    dec = lambda b, where: masked(b.decode("utf-8", "replace"), where, cid, masks, binaries, window)
+    dec = lambda b, where: masked(b.decode("utf-8", "replace"), where, cid, masks, binaries, window, keep)
     return {
         "code": code,
         "stdout": dec(out, "stdout"),

@@ -19,8 +19,7 @@ fn packet(sequence: u8, payload: &[u8]) -> Vec<u8> {
 fn greeting() -> Vec<u8> {
     let mut p = b"\x0a8.4.13\0\x07\0\0\0abcdefgh\0".to_vec();
     // Capabilities without TLS and compression, utf8mb4, autocommit.
-    p.extend_from_slice(&[0xFF, 0xF7 & !0x08, 0x2D, 2, 0, 0x08, 0, 21]);
-    p[24] &= !0x20;
+    p.extend_from_slice(&[0xDF, 0xF7, 0x2D, 2, 0, 0x08, 0, 21]);
     p.extend_from_slice(&[0; 10]);
     p.extend_from_slice(b"ijklmnopqrst\0mysql_native_password\0");
     packet(0, &p)

@@ -150,6 +150,27 @@ name the line of the C whose check failed ("Premature end of data
 one packet of 16 MB at a time, and never by a number the server claims.
 There is no `unsafe` in the protocol code.
 
+Two hostile packets end differently than in php: a row packet without a
+payload (php looks at a byte nothing wrote; rhp takes it for a row) and a
+result set of 2^32 - 1 columns (php allocates for them and dies of
+`memory_limit`; rhp reads until the columns stop coming).
+
+## Fetching
+
+The keys of a result's rows are the same in every row, so
+`Res::row_template` puts them into an array once. A row is a copy of that
+array with its values set by position (`Res::fetch_props` does the same for
+objects), and `Stats::batch` counts a row's statistics with the thread's
+counters looked up once.
+
+## Tests
+
+`wireprotocol/tests.rs` parses broken packets; `tools/rhp-difftest/tests/mysqlnd.rs`
+plays the server itself and compares php and rhp on whole and broken
+conversations; `tests/golden/ext/mysqli` is what needs no server. php's own
+tests need one: `MYSQL_TEST_HOST`, `MYSQL_TEST_PORT`, `MYSQL_TEST_USER`,
+`MYSQL_TEST_PASSWD` and `MYSQL_TEST_DB` say where it is.
+
 ## Persistent connections
 
 A `p:` host in mysqli and PDO::ATTR_PERSISTENT use connections that outlive

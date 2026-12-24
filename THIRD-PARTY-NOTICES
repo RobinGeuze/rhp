@@ -303,6 +303,8 @@ ext/pcre/php_pcre.c, main/output.c (rhp-vm, rhp-builtins), sapi/cgi/cgi_main.c
 and main/getopt.c (rhp-sapi), Zend/zend_language_scanner.l (the tokenizer),
 zend_compare() of Zend/zend_operators.c (rhp_values::ops) and run-tests.php's
 $ini_overwrites (tools/rhp-difftest). Each ported file names its source.
+ext/mysqlnd, ext/mysqli and ext/pdo_mysql (rhp-builtins) are ported from php
+8.6.1, whole and under its Modified BSD License.
 
 From php 8.6 on, all of php-src is under the Modified BSD License
 (BSD-3-Clause). Code taken from php 8.6 or later is under that licence. Up to

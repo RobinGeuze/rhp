@@ -1,0 +1,406 @@
+{
+    "MYSQLI_ASSOC": 1,
+    "MYSQLI_ASYNC": 8,
+    "MYSQLI_AUTO_INCREMENT_FLAG": 512,
+    "MYSQLI_BINARY_FLAG": 128,
+    "MYSQLI_BLOB_FLAG": 16,
+    "MYSQLI_BOTH": 3,
+    "MYSQLI_CLIENT_CAN_HANDLE_EXPIRED_PASSWORDS": 4194304,
+    "MYSQLI_CLIENT_COMPRESS": 32,
+    "MYSQLI_CLIENT_FOUND_ROWS": 2,
+    "MYSQLI_CLIENT_IGNORE_SPACE": 256,
+    "MYSQLI_CLIENT_INTERACTIVE": 1024,
+    "MYSQLI_CLIENT_NO_SCHEMA": 16,
+    "MYSQLI_CLIENT_SSL": 2048,
+    "MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT": 64,
+    "MYSQLI_CLIENT_SSL_VERIFY_SERVER_CERT": 1073741824,
+    "MYSQLI_CURSOR_TYPE_NO_CURSOR": 0,
+    "MYSQLI_CURSOR_TYPE_READ_ONLY": 1,
+    "MYSQLI_DATA_TRUNCATED": 101,
+    "MYSQLI_DEBUG_TRACE_ENABLED": 0,
+    "MYSQLI_ENUM_FLAG": 256,
+    "MYSQLI_GROUP_FLAG": 32768,
+    "MYSQLI_INIT_COMMAND": 3,
+    "MYSQLI_MULTIPLE_KEY_FLAG": 8,
+    "MYSQLI_NOT_NULL_FLAG": 1,
+    "MYSQLI_NO_DATA": 100,
+    "MYSQLI_NO_DEFAULT_VALUE_FLAG": 4096,
+    "MYSQLI_NUM": 2,
+    "MYSQLI_NUM_FLAG": 32768,
+    "MYSQLI_ON_UPDATE_NOW_FLAG": 8192,
+    "MYSQLI_OPT_CAN_HANDLE_EXPIRED_PASSWORDS": 37,
+    "MYSQLI_OPT_COMPRESS": 1,
+    "MYSQLI_OPT_CONNECT_TIMEOUT": 0,
+    "MYSQLI_OPT_INT_AND_FLOAT_NATIVE": 201,
+    "MYSQLI_OPT_LOAD_DATA_LOCAL_DIR": 43,
+    "MYSQLI_OPT_LOCAL_INFILE": 8,
+    "MYSQLI_OPT_NET_CMD_BUFFER_SIZE": 202,
+    "MYSQLI_OPT_NET_READ_BUFFER_SIZE": 203,
+    "MYSQLI_OPT_READ_TIMEOUT": 11,
+    "MYSQLI_OPT_SSL_VERIFY_SERVER_CERT": 21,
+    "MYSQLI_PART_KEY_FLAG": 16384,
+    "MYSQLI_PRI_KEY_FLAG": 2,
+    "MYSQLI_READ_DEFAULT_FILE": 4,
+    "MYSQLI_READ_DEFAULT_GROUP": 5,
+    "MYSQLI_REFRESH_BACKUP_LOG": 2097152,
+    "MYSQLI_REFRESH_GRANT": 1,
+    "MYSQLI_REFRESH_HOSTS": 8,
+    "MYSQLI_REFRESH_LOG": 2,
+    "MYSQLI_REFRESH_MASTER": 128,
+    "MYSQLI_REFRESH_REPLICA": 64,
+    "MYSQLI_REFRESH_SLAVE": 64,
+    "MYSQLI_REFRESH_STATUS": 16,
+    "MYSQLI_REFRESH_TABLES": 4,
+    "MYSQLI_REFRESH_THREADS": 32,
+    "MYSQLI_REPORT_ALL": 255,
+    "MYSQLI_REPORT_ERROR": 1,
+    "MYSQLI_REPORT_INDEX": 4,
+    "MYSQLI_REPORT_OFF": 0,
+    "MYSQLI_REPORT_STRICT": 2,
+    "MYSQLI_SERVER_PS_OUT_PARAMS": 4096,
+    "MYSQLI_SERVER_PUBLIC_KEY": 35,
+    "MYSQLI_SERVER_QUERY_NO_GOOD_INDEX_USED": 16,
+    "MYSQLI_SERVER_QUERY_NO_INDEX_USED": 32,
+    "MYSQLI_SERVER_QUERY_WAS_SLOW": 2048,
+    "MYSQLI_SET_CHARSET_NAME": 7,
+    "MYSQLI_SET_FLAG": 2048,
+    "MYSQLI_STMT_ATTR_CURSOR_TYPE": 1,
+    "MYSQLI_STMT_ATTR_UPDATE_MAX_LENGTH": 0,
+    "MYSQLI_STORE_RESULT": 0,
+    "MYSQLI_STORE_RESULT_COPY_DATA": 16,
+    "MYSQLI_TIMESTAMP_FLAG": 1024,
+    "MYSQLI_TRANS_COR_AND_CHAIN": 1,
+    "MYSQLI_TRANS_COR_AND_NO_CHAIN": 2,
+    "MYSQLI_TRANS_COR_NO_RELEASE": 8,
+    "MYSQLI_TRANS_COR_RELEASE": 4,
+    "MYSQLI_TRANS_START_READ_ONLY": 4,
+    "MYSQLI_TRANS_START_READ_WRITE": 2,
+    "MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT": 1,
+    "MYSQLI_TYPE_BIT": 16,
+    "MYSQLI_TYPE_BLOB": 252,
+    "MYSQLI_TYPE_CHAR": 1,
+    "MYSQLI_TYPE_DATE": 10,
+    "MYSQLI_TYPE_DATETIME": 12,
+    "MYSQLI_TYPE_DECIMAL": 0,
+    "MYSQLI_TYPE_DOUBLE": 5,
+    "MYSQLI_TYPE_ENUM": 247,
+    "MYSQLI_TYPE_FLOAT": 4,
+    "MYSQLI_TYPE_GEOMETRY": 255,
+    "MYSQLI_TYPE_INT24": 9,
+    "MYSQLI_TYPE_JSON": 245,
+    "MYSQLI_TYPE_LONG": 3,
+    "MYSQLI_TYPE_LONGLONG": 8,
+    "MYSQLI_TYPE_LONG_BLOB": 251,
+    "MYSQLI_TYPE_MEDIUM_BLOB": 250,
+    "MYSQLI_TYPE_NEWDATE": 14,
+    "MYSQLI_TYPE_NEWDECIMAL": 246,
+    "MYSQLI_TYPE_NULL": 6,
+    "MYSQLI_TYPE_SET": 248,
+    "MYSQLI_TYPE_SHORT": 2,
+    "MYSQLI_TYPE_STRING": 254,
+    "MYSQLI_TYPE_TIME": 11,
+    "MYSQLI_TYPE_TIMESTAMP": 7,
+    "MYSQLI_TYPE_TINY": 1,
+    "MYSQLI_TYPE_TINY_BLOB": 249,
+    "MYSQLI_TYPE_VAR_STRING": 253,
+    "MYSQLI_TYPE_VECTOR": 242,
+    "MYSQLI_TYPE_YEAR": 13,
+    "MYSQLI_UNIQUE_KEY_FLAG": 4,
+    "MYSQLI_UNSIGNED_FLAG": 32,
+    "MYSQLI_USE_RESULT": 1,
+    "MYSQLI_ZEROFILL_FLAG": 64
+}
+mysqli_driver final parent=false implements=
+  public string $client_info
+  public int $client_version
+  public int $driver_version
+  public int $report_mode
+mysqli parent=false implements=
+  public string|int $affected_rows
+  public string $client_info
+  public int $client_version
+  public int $connect_errno
+  public ?string $connect_error
+  public int $errno
+  public string $error
+  public array $error_list
+  public int $field_count
+  public string $host_info
+  public ?string $info
+  public string|int $insert_id
+  public string $server_info
+  public int $server_version
+  public string $sqlstate
+  public int $protocol_version
+  public int $thread_id
+  public int $warning_count
+  __construct(?string $hostname, ?string $username, ?string $password, ?string $database, ?int $port, ?string $socket)
+  autocommit(bool $enable)
+  begin_transaction(int $flags, ?string $name)
+  change_user(string $username, string $password, ?string $database)
+  character_set_name()
+  close()
+  commit(int $flags, ?string $name)
+  connect(?string $hostname, ?string $username, ?string $password, ?string $database, ?int $port, ?string $socket)
+  dump_debug_info()
+  debug(string $options)
+  get_charset()
+  execute_query(string $query, ?array $params)
+  get_client_info()
+  get_connection_stats()
+  get_server_info()
+  get_warnings()
+  init()
+  kill(int $process_id)
+  multi_query(string $query)
+  more_results()
+  next_result()
+  ping()
+  poll(?array $read, ?array $error, array $reject, int $seconds, int $microseconds)
+  prepare(string $query)
+  query(string $query, int $result_mode)
+  real_connect(?string $hostname, ?string $username, ?string $password, ?string $database, ?int $port, ?string $socket, int $flags)
+  real_escape_string(string $string)
+  quote_string(string $string)
+  reap_async_query()
+  escape_string(string $string)
+  real_query(string $query)
+  release_savepoint(string $name)
+  rollback(int $flags, ?string $name)
+  savepoint(string $name)
+  select_db(string $database)
+  set_charset(string $charset)
+  options(int $option,  $value)
+  set_opt(int $option,  $value)
+  ssl_set(?string $key, ?string $certificate, ?string $ca_certificate, ?string $ca_path, ?string $cipher_algos)
+  stat()
+  stmt_init()
+  store_result(int $mode)
+  thread_safe()
+  use_result()
+  refresh(int $flags)
+mysqli_warning final parent=false implements=
+  public string $message
+  public string $sqlstate
+  public int $errno
+  __construct()
+  next()
+mysqli_result parent=false implements=IteratorAggregate,Traversable
+  public int $current_field
+  public int $field_count
+  public ?array $lengths
+  public string|int $num_rows
+  public int $type
+  __construct(mysqli $mysql, int $result_mode)
+  close()
+  free()
+  data_seek(int $offset)
+  fetch_field()
+  fetch_fields()
+  fetch_field_direct(int $index)
+  fetch_all(int $mode)
+  fetch_array(int $mode)
+  fetch_assoc()
+  fetch_object(string $class, array $constructor_args)
+  fetch_row()
+  fetch_column(int $column)
+  field_seek(int $index)
+  free_result()
+  getIterator()
+mysqli_stmt parent=false implements=
+  public string|int $affected_rows
+  public string|int $insert_id
+  public string|int $num_rows
+  public int $param_count
+  public int $field_count
+  public int $errno
+  public string $error
+  public array $error_list
+  public string $sqlstate
+  public int $id
+  __construct(mysqli $mysql, ?string $query)
+  attr_get(int $attribute)
+  attr_set(int $attribute, int $value)
+  bind_param(string $types, mixed $vars)
+  bind_result(mixed $vars)
+  close()
+  data_seek(int $offset)
+  execute(?array $params)
+  fetch()
+  get_warnings()
+  result_metadata()
+  more_results()
+  next_result()
+  num_rows()
+  send_long_data(int $param_num, string $data)
+  free_result()
+  reset()
+  prepare(string $query)
+  store_result()
+  get_result()
+mysqli_sql_exception final parent='RuntimeException' implements=Stringable,Throwable
+  protected  $message
+  protected  $code
+  protected string $file
+  protected int $line
+  protected string $sqlstate
+  getSqlState()
+  __construct(string $message, int $code, ?Throwable $previous)
+  __wakeup()
+  getMessage()
+  getCode()
+  getFile()
+  getLine()
+  getTrace()
+  getPrevious()
+  getTraceAsString()
+  __toString()
+mysqli_affected_rows 1
+mysqli_autocommit 2
+mysqli_begin_transaction 1
+mysqli_change_user 4
+mysqli_character_set_name 1
+mysqli_close 1
+mysqli_commit 1
+mysqli_connect 0
+mysqli_connect_errno 0
+mysqli_connect_error 0
+mysqli_data_seek 2
+mysqli_dump_debug_info 1
+mysqli_debug 1
+mysqli_errno 1
+mysqli_error 1
+mysqli_error_list 1
+mysqli_stmt_execute 1
+mysqli_execute 1
+mysqli_execute_query 2
+mysqli_fetch_field 1
+mysqli_fetch_fields 1
+mysqli_fetch_field_direct 2
+mysqli_fetch_lengths 1
+mysqli_fetch_all 1
+mysqli_fetch_array 1
+mysqli_fetch_assoc 1
+mysqli_fetch_object 1
+mysqli_fetch_row 1
+mysqli_fetch_column 1
+mysqli_field_count 1
+mysqli_field_seek 2
+mysqli_field_tell 1
+mysqli_free_result 1
+mysqli_get_connection_stats 1
+mysqli_get_client_stats 0
+mysqli_get_charset 1
+mysqli_get_client_info 0
+mysqli_get_client_version 0
+mysqli_get_links_stats 0
+mysqli_get_host_info 1
+mysqli_get_proto_info 1
+mysqli_get_server_info 1
+mysqli_get_server_version 1
+mysqli_get_warnings 1
+mysqli_init 0
+mysqli_info 1
+mysqli_insert_id 1
+mysqli_kill 2
+mysqli_more_results 1
+mysqli_multi_query 2
+mysqli_next_result 1
+mysqli_num_fields 1
+mysqli_num_rows 1
+mysqli_options 3
+mysqli_set_opt 3
+mysqli_ping 1
+mysqli_poll 4
+mysqli_prepare 2
+mysqli_report 1
+mysqli_query 2
+mysqli_real_connect 1
+mysqli_real_escape_string 2
+mysqli_escape_string 2
+mysqli_quote_string 2
+mysqli_real_query 2
+mysqli_reap_async_query 1
+mysqli_release_savepoint 2
+mysqli_rollback 1
+mysqli_savepoint 2
+mysqli_select_db 2
+mysqli_set_charset 2
+mysqli_stmt_affected_rows 1
+mysqli_stmt_attr_get 2
+mysqli_stmt_attr_set 3
+mysqli_stmt_bind_param 2
+mysqli_stmt_bind_result 1
+mysqli_stmt_close 1
+mysqli_stmt_data_seek 2
+mysqli_stmt_errno 1
+mysqli_stmt_error 1
+mysqli_stmt_error_list 1
+mysqli_stmt_fetch 1
+mysqli_stmt_field_count 1
+mysqli_stmt_free_result 1
+mysqli_stmt_get_result 1
+mysqli_stmt_get_warnings 1
+mysqli_stmt_init 1
+mysqli_stmt_insert_id 1
+mysqli_stmt_more_results 1
+mysqli_stmt_next_result 1
+mysqli_stmt_num_rows 1
+mysqli_stmt_param_count 1
+mysqli_stmt_prepare 2
+mysqli_stmt_reset 1
+mysqli_stmt_result_metadata 1
+mysqli_stmt_send_long_data 3
+mysqli_stmt_store_result 1
+mysqli_stmt_sqlstate 1
+mysqli_sqlstate 1
+mysqli_ssl_set 6
+mysqli_stat 1
+mysqli_store_result 1
+mysqli_thread_id 1
+mysqli_thread_safe 0
+mysqli_use_result 1
+mysqli_warning_count 1
+mysqli_refresh 2
+query: Error: mysqli object is not fully initialized
+query(): Error: mysqli object is not fully initialized
+close: bool(true)
+closed: Error: mysqli object is already closed
+host_info: Error: mysqli object is already closed
+connect_errno: int(0)
+[2] Undefined property: mysqli::$nothing
+unknown property: NULL
+wrong object: TypeError: mysqli_close(): Argument #1 ($mysql) must be of type mysqli, stdClass given
+no object: TypeError: mysqli_query(): Argument #1 ($mysql) must be of type mysqli, null given
+result: Error: mysqli object is not fully initialized
+warning: ReflectionException: Class mysqli_warning is an internal class marked as final that cannot be instantiated without invoking its constructor
+serialize: string(17) "O:6:"mysqli":0:{}"
+clone: Error: Trying to clone an uncloneable object of class mysqli
+report mode: bool(true)
+driver: int(-1)
+poll: ValueError: No stream arrays were passed
+escape: Error: mysqli object is not fully initialized
+options: ValueError: mysqli::options(): Argument #1 ($option) must be MYSQLI_INIT_COMMAND, MYSQLI_SET_CHARSET_NAME, MYSQLI_SERVER_PUBLIC_KEY, or one of the MYSQLI_OPT_* constants
+timeout: bool(true)
+[2] mysqli_connect(): (HY000/2002): No such file or directory
+no socket: bool(false)
+2002 No such file or directory
+no socket, strict: mysqli_sql_exception: No such file or directory
+sqlstate: array(2) {
+  [0]=>
+  int(2002)
+  [1]=>
+  string(5) "HY000"
+}
+bool(true)
+bool(true)
+Array
+(
+    [bytes_sent] => 0
+    [bytes_received] => 0
+    [packets_sent] => 0
+    [packets_received] => 0
+)
+int(163)
+bool(true)
+bool(false)

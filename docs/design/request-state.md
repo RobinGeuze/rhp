@@ -91,6 +91,9 @@ Kinds:
 | `ext/openssl` | `PENDING` (an exception thrown mid-call) | call | `openssl::reset_state` |
 | `ext/openssl` | `CALLBACK_PANIC` | call | — |
 | `ext/openssl` | `CUSTOM_LIBCTX` | thread | — |
+| `ext/mysqli/mod.rs` | `GLOBALS` (php's `MyG()`) | request (the last connect error, the report mode, the class of `fetch_object`); thread, as php's persistent list (the free persistent links and the link counts) | `mysqli::reset_state`; links that are not persistent close with their objects |
+| `ext/mysqlnd/mod.rs` | `GLOBALS` (the `mysqlnd.*` settings as last read, with `ini_generation()`) | thread | — (read again when a setting changed) |
+| `ext/mysqlnd/statistics.rs` | `GLOBAL_STATS` (`mysqlnd_global_stats`), `COLLECT` (`mysqlnd.collect_statistics`, from `GLOBALS`) | thread (php: process) | — |
 | `ext/sockets` | `LAST_ERROR` (`socket_last_error`) | request (php: per worker) | `sockets::reset_state` |
 | `ext/session` | `PS` (php's `PS()` globals: status, id, save handler and its open file, user handler callables, `$_SESSION`'s reference; set up on first use, as RINIT would have) | request | `session::reset_state` (RSHUTDOWN, `session::rshutdown`, writes the session first) |
 | `ext/session` | `FRAMES` (session calls in progress: the origin their diagnostics name, the exception they hold) | call | emptied as each call returns |

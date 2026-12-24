@@ -162,6 +162,7 @@ One directory per php-src extension, `ext/<name>/`:
 | `ext/session/` | ext/session: session.c, mod_user.c and mod_user_class.c (`mod.rs`, SessionHandler in `prelude.php`), mod_files.c (`mod_files.rs`); trans-sid goes through `ext/standard/url_scanner_ex.rs` |
 | `ext/spl/` | ext/spl: php_spl.c, spl_iterators.c's `iterator_to_array`, the prelude classes |
 | `ext/date/` | ext/date: php_date.c over timelib |
+| `ext/mysqlnd/`, `ext/mysqli/`, `ext/pdo_mysql/` | ext/mysqlnd, ext/mysqli and ext/pdo_mysql, ported file by file; [`mysql.md`](./mysql.md) maps the files |
 
 The library-backed extensions (bcmath, bz2, ctype, curl, dom, gmp, hash,
 iconv, intl, libxml, mbstring, openssl, pcntl, pdo, pdo_sqlite, phar, posix,

@@ -1242,6 +1242,10 @@ pub trait Host {
     }
     /// Hold `t` as php's EG(exception), thrown once the builtin returns.
     fn set_pending_throw(&mut self, _t: Thrown) {}
+    /// `CG(unclean_shutdown)`: a fatal error ended the script.
+    fn unclean_shutdown(&self) -> bool {
+        false
+    }
     /// Whether an exception is held (EG(exception)).
     fn has_pending_throw(&self) -> bool {
         false

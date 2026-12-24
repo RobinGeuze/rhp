@@ -1,0 +1,12 @@
+filter 1 false
+end
+filter 1 true
+H f1
+close wst://1
+H wst://1
+onClose 3
+H c3
+filter 2 true
+H f2
+onClose 2
+H c2

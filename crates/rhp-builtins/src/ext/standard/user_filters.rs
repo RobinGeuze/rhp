@@ -234,7 +234,7 @@ impl UserFilter {
             filter::filter_warning(host, crate::E_WARNING, msg);
         };
         // zend_call_function does nothing while an exception is pending.
-        if host.has_pending_throw() {
+        if host.unclean_shutdown() || host.has_pending_throw() {
             return Status::ErrFatal;
         }
         if !matches!(self.obj, Value::Object(_)) {

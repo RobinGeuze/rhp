@@ -1382,7 +1382,9 @@ impl Vm {
                 if let Err(t) = self.free_stream(id) {
                     r = r.and(Err(t));
                 }
-                // a fatal error in one close leaves the others to close
+                // zend_close_rsrc_list: a bailout in one close leaves the
+                // others to close (see `Vm::closing_call_done`).
+                self.hold_throw = false;
                 if let Some(Thrown::Exit(_)) = self.pending_throw {
                     self.pending_throw = None;
                 }

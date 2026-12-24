@@ -1232,6 +1232,10 @@ impl Host for Vm {
         }
     }
 
+    fn unclean_shutdown(&self) -> bool {
+        self.unclean_shutdown
+    }
+
     fn has_pending_throw(&self) -> bool {
         self.pending_throw.is_some()
     }

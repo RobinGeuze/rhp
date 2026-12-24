@@ -401,6 +401,12 @@ pub struct Vm {
     /// The end-of-request resource list close is running: filters see a
     /// null stream.
     closing_resources: bool,
+    /// The exit status an exception, a fatal error or `exit` in PHP code
+    /// run by that close left behind.
+    closing_status: Option<i32>,
+    /// `CG(unclean_shutdown)`: a fatal error bailed out. User filters no
+    /// longer run.
+    unclean_shutdown: bool,
     /// Open streams with a filter layer, plus user wrapper streams (their
     /// release is checked at once: php frees a resource on its last
     /// reference, and their close runs PHP code).

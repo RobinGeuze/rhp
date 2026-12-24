@@ -234,6 +234,8 @@ impl Vm {
             held_streams: Vec::new(),
             open_options: 0,
             closing_resources: false,
+            closing_status: None,
+            unclean_shutdown: false,
             filtered_streams: 0,
             native_resources: HashMap::new(),
             stdin_reader: None,
@@ -609,6 +611,7 @@ impl Vm {
     /// zend_objects_store_mark_destructed): no object alive now runs its
     /// destructor. Objects created later (by shutdown functions) still do.
     pub(crate) fn mark_objects_destructed(&mut self) {
+        self.unclean_shutdown = true;
         let marked = std::mem::take(&mut self.destructibles);
         self.marked_destructed.extend(marked);
     }
@@ -865,7 +868,10 @@ impl Vm {
         // filters run them a last time.
         self.enter_shutdown_scope();
         let r = self.close_filtered_streams();
-        // A filter throwing there is reported as uncaught.
+        // (What PHP code threw there has been reported.)
+        if let Some(c) = self.closing_status.take() {
+            status = c;
+        }
         if let Some(t) = r.err().or_else(|| self.pending_throw.take()) {
             self.enter_shutdown_scope();
             if let Some(c) = on_throw(self, t)? {

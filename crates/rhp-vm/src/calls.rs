@@ -1174,7 +1174,37 @@ impl Vm {
         let saved = std::mem::replace(&mut self.magic_fetch, (self.stack.len(), mode));
         let r = self.run_proto_frame(f, this, defining_class, called_class, args, caller);
         self.magic_fetch = saved;
+        if self.closing_resources && self.stack.len() <= 1 {
+            return self.closing_call_done(r);
+        }
         r
+    }
+
+    /// A call the closing resource list made has ended. No code is running
+    /// that could catch its exception, so zend_call_function reports it at
+    /// once (zend_throw_exception_internal). Unless the exception handler
+    /// takes it that bails out, and nothing more runs for this resource.
+    #[cold]
+    #[inline(never)]
+    fn closing_call_done(&mut self, r: Result<Value, Thrown>) -> Result<Value, Thrown> {
+        let Some(t) = r
+            .as_ref()
+            .err()
+            .cloned()
+            .or_else(|| self.pending_throw.take())
+        else {
+            return r;
+        };
+        self.closing_resources = false;
+        let ended = self.top_level_throw(t);
+        self.closing_resources = true;
+        self.enter_shutdown_scope();
+        if let Some(status) = ended? {
+            self.closing_status = Some(status);
+            self.unclean_shutdown = true;
+            self.hold_throw = true;
+        }
+        Ok(Value::Null)
     }
 
     fn run_proto_frame(

@@ -288,6 +288,7 @@ class Work:
                 shutil.copy2(self.run_dir / rel, dst, follow_symlinks=False)
         self.index = {rel: key(st) for rel, st in self.tree.walk().items()}
         self.pindex = self.ptree.walk()
+        self.setup_times = None  # see all_setup_times
 
     def stamp(self, s):
         p = self.src / s
@@ -407,7 +408,20 @@ def setup_times(work, rel, masks):
     if st is None or not stat.S_ISREG(st.st_mode):
         return frozenset()
     text = file_text(work.pristine / rel, st)
+    return times(text, masks)
+
+
+def times(text, masks):
     return frozenset(x.group(0) for m in masks if "timed" in m for x in m["re"].finditer(text))
+
+
+def all_setup_times(work, masks):
+    """setup_times of every file of the pristine copy, for stdout and stderr:
+    a command may print any of them (WordPress's `option list` has a time six
+    months after setup)."""
+    if work.setup_times is None:
+        work.setup_times = frozenset().union(*(setup_times(work, rel, masks) for rel in work.pindex))
+    return work.setup_times
 
 
 def run_one(work, engine, cmd, binaries):
@@ -438,7 +452,8 @@ def run_one(work, engine, cmd, binaries):
             text = f"<mode {stat.S_IMODE(st.st_mode):04o}>\n{text}"
         files.setdefault(name, []).append(text)
     work.restore(changed)
-    dec = lambda b, where: masked(b.decode("utf-8", "replace"), where, cid, masks, binaries, window)
+    keep = all_setup_times(work, masks)
+    dec = lambda b, where: masked(b.decode("utf-8", "replace"), where, cid, masks, binaries, window, keep)
     return {
         "code": code,
         "stdout": dec(out, "stdout"),

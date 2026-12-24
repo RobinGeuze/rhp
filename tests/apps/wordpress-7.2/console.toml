@@ -242,6 +242,10 @@ args = "eval-file console/feed.php"
 id = "e-i18n"
 args = "eval-file console/i18n.php"
 
+# Prints function_exists('mysqli_connect'), so it is off the known-passing list
+# until rhp has mysqli: Homebrew's php has it, CI's does not (there the command
+# is reported as newly SAME, which is a hint and no failure). Once rhp has
+# mysqli, CI's php must load it too, and the command goes on the list.
 [[command]]
 id = "e-misc"
 args = "eval-file console/misc.php"

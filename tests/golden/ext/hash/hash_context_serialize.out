@@ -516,3 +516,16 @@ murmur3c f5499e135c8aaa60d752053ab60bf4dd f5499e135c8aaa60d752053ab60bf4dd f5499
 murmur3f 9508c2572507763a62b8892a2f48a870 9508c2572507763a62b8892a2f48a870 9508c2572507763a62b8892a2f48a870
 murmur3a 2ff93e87 2ff93e87 2ff93e87
 xxh128 3e11ff2d6bd8a361914e65aa2c938268 3e11ff2d6bd8a361914e65aa2c938268 3e11ff2d6bd8a361914e65aa2c938268
+string(2) "12"
+string(2) "-3"
+string(3) "012"
+string(1) "r"
+;a:4:{s:2:"12";i:1;s:2:"-3";i:2;s:3:"012";i:3;s:1:"r";i:7;}}
+int(1)
+int(2)
+int(7)
+int(8)
+string(2) "12"
+string(2) "-3"
+string(3) "012"
+string(1) "r"

@@ -6,11 +6,11 @@ final class HashContext {
     private function __construct() {}
     public function __serialize(): array {
         if ($this->__o & HASH_HMAC) { throw new Exception('HashContext with HASH_HMAC option cannot be serialized'); }
-        $s = __hash_context_serialize($this->__algo, $this->__c);
-        if ($s === null) { throw new Exception("HashContext for algorithm \"{$this->__algo}\" cannot be serialized"); }
         $members = get_object_vars($this);
         unset($members['__algo'], $members['__c'], $members['__d'], $members['__k'], $members['__o'], $members['__init']);
-        return [$this->__algo, $this->__o, $s[0], $s[1], $members];
+        $s = __hash_context_serialize($this->__algo, $this->__c, $members);
+        if ($s === null) { throw new Exception("HashContext for algorithm \"{$this->__algo}\" cannot be serialized"); }
+        return [$this->__algo, $this->__o, $s[0], $s[1], $s[2]];
     }
     public function __unserialize(array $data): void {
         if ($this->__c !== null || $this->__d !== null) { throw new Exception('HashContext::__unserialize called on initialized object'); }

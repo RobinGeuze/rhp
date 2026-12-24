@@ -638,8 +638,9 @@ fn fn_hash_hmac_key(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::str(key))
 }
 
-/// `__hash_context_serialize($algo, $context)`: `[state, magic]`, or null
-/// for an algorithm (or a finalized context) php does not serialize.
+/// `__hash_context_serialize($algo, $context, $vars)`: `[state, magic,
+/// members]`, or null for an algorithm (or a finalized context) php does not
+/// serialize.
 fn fn_hash_context_serialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some(Value::Str(image)) = args.get(1).map(crate::deref) else {
         return Ok(Value::Null);
@@ -650,7 +651,23 @@ fn fn_hash_context_serialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, 
     let mut out = rhp_values::PhpArray::new();
     out.push(Value::Array(state));
     out.push(Value::Int(magic));
+    out.push(Value::Array(string_keyed(args.get(2))));
     Ok(Value::Array(out))
+}
+
+/// Members as the property table keys them: a numeric name is a string there.
+fn string_keyed(vars: Option<&Value>) -> rhp_values::PhpArray {
+    let mut out = rhp_values::PhpArray::new();
+    if let Some(Value::Array(vars)) = vars.map(crate::deref) {
+        for (k, v) in vars.iter() {
+            let k = match k {
+                rhp_values::ArrayKey::Int(n) => rhp_values::PhpStr::from(n.to_string().as_str()),
+                rhp_values::ArrayKey::Str(s) => s.clone(),
+            };
+            out.insert(rhp_values::ArrayKey::Str(k), v.clone());
+        }
+    }
+    out
 }
 
 /// `__hash_context_unserialize($algo, $magic, $state)`: the context, or
@@ -1016,8 +1033,8 @@ pub fn register(m: &mut crate::Registry) {
             (
                 "__hash_context_serialize",
                 fn_hash_context_serialize,
-                2,
-                Some(2),
+                3,
+                Some(3),
             ),
             (
                 "__hash_context_unserialize",

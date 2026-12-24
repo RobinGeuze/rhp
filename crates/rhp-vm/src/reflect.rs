@@ -313,7 +313,11 @@ impl Vm {
                                 },
                                 _ => None,
                             };
-                            if let (Some(o), false) = (this, m.is_static) {
+                            let hidden = cd
+                                .wrapped
+                                .as_deref()
+                                .is_some_and(|w| self.hidden_method_name(w).is_some());
+                            if let (Some(o), true) = (this, !m.is_static || hidden) {
                                 a.insert(ArrayKey::from_bytes(b"this"), o);
                             }
                         }
@@ -1431,6 +1435,24 @@ impl Vm {
         Ok(false)
     }
 
+    /// The public name of the hidden method a callable pair names
+    /// ([`Vm::public_method_name`]).
+    fn hidden_method_name(&self, callable: &Value) -> Option<Value> {
+        let Value::Array(a) = callable else {
+            return None;
+        };
+        let (Some(o), Some(n)) = (a.get(&ArrayKey::Int(0)), a.get(&ArrayKey::Int(1))) else {
+            return None;
+        };
+        let (Value::Object(h), Value::Str(n)) = (deref(o), deref(n)) else {
+            return None;
+        };
+        let m = self.lookup_method(h.borrow().class, n.as_bytes())?;
+        let name = m.proto.name.as_bytes();
+        let public = self.public_method_name(m.defining_class, name);
+        (public != name).then(|| Value::str(public))
+    }
+
     /// ReflectionProperty::isWritable: `(class, name, object, scope)`.
     fn prop_writable(&mut self, args: &[Value]) -> Result<bool, Thrown> {
         let t = self.access_target(args)?;
@@ -2145,8 +2167,12 @@ impl Vm {
                     if let Some(inner) = rhp_builtins::zend::closures::closure_invoke_of(&w) {
                         w = inner;
                     }
+                    let public = self.hidden_method_name(&w);
                     // `self::m(...)`: the class the closure was made in.
                     if let Value::Array(a) = &mut w {
+                        if let Some(name) = public {
+                            a.insert(ArrayKey::Int(1), name);
+                        }
                         let named = match a.get(&ArrayKey::Int(0)) {
                             Some(Value::Str(n)) => {
                                 match n.as_bytes().to_ascii_lowercase().as_slice() {

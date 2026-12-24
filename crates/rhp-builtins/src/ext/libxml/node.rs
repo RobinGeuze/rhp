@@ -356,9 +356,9 @@ unsafe fn own_namespaces(node: *mut XmlNode) {
     }
 }
 
-/// `xmlUnlinkNode` for a node that may come from a tree without a document
-/// (the DOM refuses most changes to such a tree, and those need no more
-/// than libxml2's function).
+/// `xmlUnlinkNode` for a node that may come from a tree without a document.
+/// (insertBefore() and its kind refuse to change such a tree, so they need
+/// no more than libxml2's function.)
 ///
 /// # Safety
 /// `node` is a live node.

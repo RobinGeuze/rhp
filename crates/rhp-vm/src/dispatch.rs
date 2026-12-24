@@ -2031,7 +2031,16 @@ impl Vm {
                             ) {
                                 self.cursor_release();
                                 let key = crate::lvalue::aa_key_opt(&steps[i]);
-                                (d.read)(self, &h, key.as_ref(), DimType::W)?;
+                                let slot = (d.read)(self, &h, key.as_ref(), DimType::W)?;
+                                if !matches!(slot, Some(Value::Ref(_))) {
+                                    if !matches!(slot, Some(Value::Object(_))) {
+                                        self.indirect_overloaded_notice(&h)?;
+                                    }
+                                    return Err(Thrown::error(
+                                        "Error",
+                                        "Cannot assign by reference to an array dimension of an object",
+                                    ));
+                                }
                                 (d.write)(self, &h, key.as_ref(), v)?;
                                 if !self.destructibles.is_empty() {
                                     self.dtor_check = true;

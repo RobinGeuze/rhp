@@ -235,7 +235,7 @@ pub fn node_list_unlink(mut node: *mut XmlNode) {
         while !node.is_null() {
             let next = (*node).next;
             if lxn::object_of_node(node).is_some() {
-                sys::xmlUnlinkNode(node);
+                lxn::unlink_node(node);
             } else if (*node).type_ != sys::XML_ENTITY_REF_NODE {
                 node_list_unlink((*node).children);
                 match (*node).type_ {
@@ -308,7 +308,7 @@ fn merge_adjacent_text_nodes(node: *mut XmlNode) {
             if !(*nextp).content.is_null() {
                 sys::xmlNodeAddContent(node, (*nextp).content);
             }
-            sys::xmlUnlinkNode(nextp);
+            lxn::unlink_node(nextp);
             free_unwrapped(nextp);
             nextp = newnext;
         }
@@ -344,7 +344,7 @@ fn normalize_legacy_rec(nodep: *mut XmlNode, deep: &mut bool) {
                     merge_adjacent_text_nodes(child);
                     if is_empty_node(child) {
                         let next = (*child).next;
-                        sys::xmlUnlinkNode(child);
+                        lxn::unlink_node(child);
                         free_unwrapped(child);
                         child = next;
                         continue;

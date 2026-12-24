@@ -5,6 +5,7 @@ use std::ptr;
 
 use rhp_values::{conv, ArrayKey, Value};
 
+use super::element::breaks_attribute_list;
 use super::util::*;
 use super::{
     arg, boolean, bytes, create_object, get_obj, intern_of, opt_bytes, throw, throw_msg, xs, Cx,
@@ -128,13 +129,7 @@ pub fn insert_before(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
         let (_, r) = get_obj(cx, &refv)?;
         refp = r;
         unsafe {
-            // (A fragment before an attribute: php puts its nodes in the
-            // attribute list, and frees them as attributes.)
-            if (*refp).parent != parentp
-                || ((*refp).type_ == sys::XML_ATTRIBUTE_NODE
-                    && (*child).type_ == sys::XML_DOCUMENT_FRAG_NODE
-                    && !(*child).children.is_null())
-            {
+            if (*refp).parent != parentp || breaks_attribute_list(child, refp) {
                 throw(cx, NOT_FOUND_ERR, strict)?;
                 return Ok(Value::Bool(false));
             }

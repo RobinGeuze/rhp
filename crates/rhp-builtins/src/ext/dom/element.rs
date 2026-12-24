@@ -191,6 +191,22 @@ fn create_attribute(nodep: *mut XmlNode, name: &[u8], value: &[u8]) -> *mut XmlN
         if name == b"xmlns" {
             sys::xmlNewNs(nodep, cv.as_ptr(), ptr::null()).cast()
         } else {
+            // xmlSetProp() frees the old value of the attribute it finds,
+            // which may be another than php's callers looked for (one
+            // named "xmlns:p" that declares nothing).
+            let mut ns = ptr::null_mut();
+            let mut local = None;
+            if let Some((l, p)) = split_qname2(name) {
+                ns = sys::xmlSearchNs((*nodep).doc, nodep, c(&p).as_ptr());
+                local = Some(c(&l));
+            }
+            let old = match &local {
+                Some(l) if !ns.is_null() => sys::xmlHasNsProp(nodep, l.as_ptr(), (*ns).href),
+                _ => sys::xmlHasNsProp(nodep, cn.as_ptr(), ptr::null()),
+            };
+            if !old.is_null() && (*old).type_ != sys::XML_ATTRIBUTE_DECL {
+                node_list_unlink((*old).children);
+            }
             sys::xmlSetProp(nodep, cn.as_ptr(), cv.as_ptr()).cast()
         }
     }
@@ -1011,17 +1027,17 @@ fn fragment_common_check(cx: &mut Cx, node: *mut XmlNode) -> Result<Option<bool>
     Ok(Some(seen))
 }
 
-/// Whether `node` would be freed wrongly as an attribute. An attribute has
-/// no parent in the specification; php inserts before one all the same,
-/// which puts `node` in the attribute list, unless `attr` is its head.
-unsafe fn breaks_attribute_list(node: *const XmlNode, attr: *const XmlNode) -> bool {
+/// Whether `node` may not go before `attr`. An attribute has no parent in
+/// the specification; php inserts before one all the same, which puts
+/// `node` in the attribute list, where it is freed as an attribute, or
+/// before the list's head, where nothing holds it and its parent dangles.
+pub(super) unsafe fn breaks_attribute_list(node: *const XmlNode, attr: *const XmlNode) -> bool {
     unsafe {
         (*attr).type_ == sys::XML_ATTRIBUTE_NODE
-            && !(*attr).prev.is_null()
             && match (*node).type_ {
-                sys::XML_TEXT_NODE | sys::XML_COMMENT_NODE | sys::XML_ENTITY_REF_NODE => true,
+                sys::XML_ATTRIBUTE_NODE => false,
                 sys::XML_DOCUMENT_FRAG_NODE => !(*node).children.is_null(),
-                _ => false,
+                _ => true,
             }
     }
 }

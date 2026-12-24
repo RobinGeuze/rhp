@@ -1,9 +1,9 @@
-one one one
-one one one
+4 processes: one
+4 processes: one
 bool(true)
-two two two
+4 processes: two
 restarts 1 1 1
-two two two
+4 processes: two
 bool(true)
-three three three
+4 processes: three
 restarts 1 1 1

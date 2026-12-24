@@ -37,10 +37,14 @@ function ask(string $script, int $n = 1): array {
     }
     return $out;
 }
+/** What every process of the server has for lib.php: the server and its three workers. */
 function slow(): void {
     global $pids;
-    $pids = [];
-    echo implode(' ', ask('slow', 3)), count($pids) > 1 ? '' : ' (one process)', "\n";
+    $pids = $seen = [];
+    for ($i = 0; $i < 50 && count($pids) < 4; $i++) {
+        $seen += array_flip(ask('slow', 4));
+    }
+    echo count($pids), ' processes: ', implode(' ', array_keys($seen)), "\n";
 }
 file_put_contents("$doc/lib.php", '<?php return "one";');
 slow();

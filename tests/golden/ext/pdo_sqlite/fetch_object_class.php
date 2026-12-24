@@ -13,3 +13,16 @@ foreach ([[], [null], [1], [1.5], [true], [''], ['Nope'], ["C\0x"], ['\C'], ['c'
     }
 }
 echo new ReflectionMethod('PDOStatement', 'fetchObject');
+// An index is a C int; FETCH_INTO takes any object.
+foreach ([PHP_INT_MAX, 2 ** 32, 2 ** 31, 1] as $i) {
+    try {
+        var_dump($db->query("select 7 a")->fetchColumn($i));
+    } catch (Throwable $e) {
+        echo $e::class, ": ", $e->getMessage(), "\n";
+    }
+}
+try {
+    $db->query("select 1 a", PDO::FETCH_INTO, fn() => 1)->fetch();
+} catch (Throwable $e) {
+    echo $e::class, ": ", $e->getMessage(), "\n";
+}

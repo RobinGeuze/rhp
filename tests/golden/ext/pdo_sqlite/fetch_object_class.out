@@ -24,3 +24,8 @@ Method [ <internal:PDO> public method fetchObject ] {
   }
   - Tentative return [ object|false ]
 }
+ValueError: Column index must be greater than or equal to 0
+int(7)
+ValueError: Column index must be greater than or equal to 0
+ValueError: Invalid column index
+Error: Cannot create dynamic property Closure::$a

@@ -501,6 +501,7 @@ fn fetch_value(
     colno: i64,
     type_override: Option<i64>,
 ) -> Result<Value, Thrown> {
+    let colno = colno as i32 as i64; // (php's parameter is an int)
     if colno < 0 {
         return Err(Thrown::error(
             "ValueError",
@@ -1110,7 +1111,7 @@ pub(crate) fn setup_fetch_mode(
                 return Err(count_error(cx, "exactly", arg1));
             }
             let a = deref(&args[0]);
-            if !matches!(a, Value::Object(_)) {
+            if !matches!(a, Value::Object(_) | Value::Closure(_)) {
                 let msg = format!("must be of type object, {} given", cx.value_name(&a));
                 return Err(variadic_type_error(cx, arg1, &msg));
             }

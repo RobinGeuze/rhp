@@ -110,18 +110,13 @@ fn status_line(out: &mut Vec<u8>, protocol_version: i32, code: i64) {
     );
 }
 
-/// `append_essential_headers`: `Host` as the client sent it, `Date`
-/// unless the script set one, `Connection: close`.
-fn essential_headers(out: &mut Vec<u8>, host: Option<&[u8]>, headers: Option<&[Vec<u8>]>) {
+/// `append_essential_headers`: `Date` unless the script set one,
+/// `Connection: close`.
+fn essential_headers(out: &mut Vec<u8>, headers: Option<&[Vec<u8>]>) {
     let has_date = headers.is_some_and(|hs| {
         hs.iter()
             .any(|h| h.len() > 5 && h[..5].eq_ignore_ascii_case(b"Date:"))
     });
-    if let Some(host) = host {
-        out.extend_from_slice(b"Host: ");
-        out.extend_from_slice(host);
-        out.extend_from_slice(b"\r\n");
-    }
     if !has_date {
         let _ = write!(out, "Date: {} GMT\r\n", http_date());
     }
@@ -359,6 +354,10 @@ struct Client {
     addr_str: String,
     parser: HttpParser,
     request_read: bool,
+    /// The body is over `post_max_size`: a 413 instead of the script.
+    too_large_post: bool,
+    /// `Expect: 100-continue` came and was not answered yet.
+    expect_continue: bool,
     current_header_name: Vec<u8>,
     current_header_value: Vec<u8>,
     last_header_element: HeaderElement,
@@ -375,6 +374,8 @@ impl Client {
             addr_str,
             parser: HttpParser::new(),
             request_read: false,
+            too_large_post: false,
+            expect_continue: false,
             current_header_name: Vec::new(),
             current_header_value: Vec::new(),
             last_header_element: HeaderElement::None,
@@ -404,8 +405,16 @@ impl Client {
         upsert(&mut r.headers_original_case, name, value);
     }
 
+    /// The request is refused with a 413 (`too_large_post`).
+    fn refuse_post(&mut self, version: i32) -> bool {
+        self.request.protocol_version = version;
+        self.too_large_post = true;
+        self.request_read = true;
+        false
+    }
+
     /// One parser callback; false is an error.
-    fn on_event(&mut self, ev: Event<'_>, document_root: &[u8]) -> bool {
+    fn on_event(&mut self, ev: Event<'_>, document_root: &[u8], post_max_size: i64) -> bool {
         match ev {
             // A pipelined request is not read into the one before it.
             Event::MessageBegin => return !self.request_read,
@@ -449,7 +458,10 @@ impl Client {
                 }
                 self.last_header_element = HeaderElement::Value;
             }
-            Event::HeadersComplete => {
+            Event::HeadersComplete {
+                content_length,
+                version,
+            } => {
                 match self.last_header_element {
                     HeaderElement::None => {}
                     HeaderElement::Field => {
@@ -459,12 +471,28 @@ impl Client {
                     HeaderElement::Value => self.save_header(),
                 }
                 self.last_header_element = HeaderElement::None;
+                if post_max_size > 0 && content_length > post_max_size {
+                    return self.refuse_post(version);
+                }
+                if version == 101
+                    && self
+                        .request
+                        .header(b"expect")
+                        .is_some_and(|v| v.eq_ignore_ascii_case(b"100-continue"))
+                {
+                    self.expect_continue = true;
+                }
             }
-            Event::Body(at) => self
-                .request
-                .content
-                .get_or_insert_with(Vec::new)
-                .extend_from_slice(at),
+            Event::Body(at, version) => {
+                let len = self.request.content.as_ref().map_or(0, Vec::len) + at.len();
+                if post_max_size > 0 && len as u64 > post_max_size as u64 {
+                    return self.refuse_post(version);
+                }
+                self.request
+                    .content
+                    .get_or_insert_with(Vec::new)
+                    .extend_from_slice(at);
+            }
             Event::MessageComplete(version) => {
                 self.request.protocol_version = version;
                 if let Some(vpath) = &mut self.request.vpath {
@@ -572,7 +600,6 @@ struct Dispatch {
 struct ServerSapi {
     sock: i32,
     protocol_version: i32,
-    host: Option<Vec<u8>>,
     st: Rc<RefCell<Dispatch>>,
     /// The socket failed: later writes report the abort at once.
     closed: bool,
@@ -587,34 +614,36 @@ const SERVER_INI_DEFAULTS: &[(&str, &str)] = &[
     ("max_execution_time", "30"),
 ];
 
-impl ServerSapi {
-    /// `php_cli_server_client_send_through`: the whole buffer, waiting up to
-    /// 10 seconds whenever the socket is full. False: the client is gone.
-    fn send_through(&mut self, mut data: &[u8]) -> bool {
-        if self.closed {
+/// `php_cli_server_client_send_through`: the whole buffer, waiting up to
+/// 10 seconds whenever the socket is full. False (and errno): the client is
+/// gone.
+fn send_through(sock: i32, mut data: &[u8]) -> bool {
+    while !data.is_empty() {
+        // SAFETY: sends from a live slice.
+        let n = unsafe { libc::send(sock, data.as_ptr().cast(), data.len(), 0) };
+        if n < 0 {
+            if errno() == libc::EAGAIN {
+                let mut p = libc::pollfd {
+                    fd: sock,
+                    events: libc::POLLOUT,
+                    revents: 0,
+                };
+                // SAFETY: one live pollfd.
+                if unsafe { libc::poll(&mut p, 1, 10_000) } > 0 {
+                    continue;
+                }
+            }
             return false;
         }
-        while !data.is_empty() {
-            // SAFETY: sends from a live slice.
-            let n = unsafe { libc::send(self.sock, data.as_ptr().cast(), data.len(), 0) };
-            if n < 0 {
-                if errno() == libc::EAGAIN {
-                    let mut p = libc::pollfd {
-                        fd: self.sock,
-                        events: libc::POLLOUT,
-                        revents: 0,
-                    };
-                    // SAFETY: one live pollfd.
-                    if unsafe { libc::poll(&mut p, 1, 10_000) } > 0 {
-                        continue;
-                    }
-                }
-                self.closed = true;
-                return false;
-            }
-            data = &data[n as usize..];
-        }
-        true
+        data = &data[n as usize..];
+    }
+    true
+}
+
+impl ServerSapi {
+    fn send_through(&mut self, data: &[u8]) -> bool {
+        self.closed = self.closed || !send_through(self.sock, data);
+        !self.closed
     }
 }
 
@@ -658,7 +687,7 @@ impl Sapi for ServerSapi {
             }
             None => status_line(&mut out, self.protocol_version, r.code),
         }
-        essential_headers(&mut out, self.host.as_deref(), Some(&r.headers));
+        essential_headers(&mut out, Some(&r.headers));
         for h in r.headers.iter().filter(|h| !h.is_empty()) {
             out.extend_from_slice(h);
             out.extend_from_slice(b"\r\n");
@@ -735,6 +764,8 @@ struct Server {
     rfds: BTreeSet<i32>,
     wfds: BTreeSet<i32>,
     mime: HashMap<&'static [u8], &'static [u8]>,
+    /// `SG(post_max_size)`: no request can change it.
+    post_max_size: i64,
     settings: Settings,
 }
 
@@ -972,6 +1003,7 @@ impl Server {
             400 => Some(format!("<h1>{status_string}</h1><p>Your browser sent a request that this server could not understand.</p>")),
             404 => None,
             405 => Some(format!("<h1>{status_string}</h1><p>Requested method not allowed.</p>")),
+            413 => Some(format!("<h1>{status_string}</h1><p>The request body exceeds the configured <code>post_max_size</code> of {} bytes.</p>", self.post_max_size)),
             500 => Some(format!("<h1>{status_string}</h1><p>The server is temporarily unavailable.</p>")),
             _ => Some(format!("<h1>{status_string}</h1><p>Request method not supported.</p>")),
         };
@@ -997,7 +1029,7 @@ impl Server {
         }
         let mut head = Vec::new();
         status_line(&mut head, c.request.protocol_version, status);
-        essential_headers(&mut head, c.request.header(b"host"), None);
+        essential_headers(&mut head, None);
         let _ = write!(
             head,
             "X-Powered-By: PHP/{}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: {}\r\n",
@@ -1062,7 +1094,7 @@ impl Server {
         let ext = c.request.ext.to_ascii_lowercase();
         let mut head = Vec::new();
         status_line(&mut head, c.request.protocol_version, 200);
-        essential_headers(&mut head, c.request.header(b"host"), None);
+        essential_headers(&mut head, None);
         if let Some(mime) = self.mime.get(&ext[..]) {
             head.extend_from_slice(b"Content-Type: ");
             head.extend_from_slice(mime);
@@ -1105,7 +1137,6 @@ impl Server {
         let sapi = ServerSapi {
             sock: fd,
             protocol_version: r.protocol_version,
-            host: r.header(b"host").map(<[u8]>::to_vec),
             st: st.clone(),
             closed: false,
         };
@@ -1265,7 +1296,7 @@ impl Server {
 
     /// `php_cli_server_recv_event_read_request`.
     fn read_request(&mut self, fd: i32) {
-        let doc_root = self.document_root.clone();
+        let (doc_root, max) = (self.document_root.clone(), self.post_max_size);
         let Some(c) = self.clients.get_mut(&fd) else {
             return;
         };
@@ -1287,14 +1318,22 @@ impl Server {
             } else {
                 let data = &buf[..n as usize];
                 let mut parser = std::mem::take(&mut c.parser);
-                let consumed = parser.execute(data, &mut |ev| c.on_event(ev, &doc_root));
+                let consumed = parser.execute(data, &mut |ev| c.on_event(ev, &doc_root, max));
                 c.parser = parser;
-                if consumed != data.len() {
+                if consumed != data.len() && !c.too_large_post {
                     Err(if data[0] & 0x80 != 0 || data[0] == 0x16 {
                         "Unsupported SSL request".to_string()
                     } else {
                         "Malformed HTTP request".to_string()
                     })
+                } else if c.expect_continue && !c.request_read {
+                    // The client waits for this before it sends the body.
+                    c.expect_continue = false;
+                    if send_through(fd, b"HTTP/1.1 100 Continue\r\n\r\n") {
+                        Ok(false)
+                    } else {
+                        Err(strerror(errno()))
+                    }
                 } else {
                     Ok(c.request_read)
                 }
@@ -1318,6 +1357,10 @@ impl Server {
             Ok(true) => {
                 if c.request.method == method::NOT_IMPLEMENTED {
                     self.send_error_page(fd, 501, &strerror(errno()));
+                    return;
+                }
+                if c.too_large_post {
+                    self.send_error_page(fd, 413, &strerror(errno()));
                     return;
                 }
                 self.rfds.remove(&fd);
@@ -1508,6 +1551,7 @@ fn startup_workers() -> Vec<libc::pid_t> {
         eprintln!("number of workers must be larger than 1");
         return Vec::new();
     }
+    rhp_vm::share_opcache_with_workers();
     // SAFETY: getpid has no preconditions.
     let master = unsafe { libc::getpid() };
     let mut pids = Vec::new();
@@ -1546,13 +1590,16 @@ pub(crate) fn main(
     let sapi = ServerSapi {
         sock: -1,
         protocol_version: 0,
-        host: None,
         st: Rc::default(),
         closed: true,
     };
-    if !crate::module_startup(Box::new(sapi), &ini, &ini_files) {
+    let Some(startup) = crate::module_startup(Box::new(sapi), &ini, &ini_files) else {
         return 1;
-    }
+    };
+    let ini_value = |name: &[u8]| rhp_builtins::Host::ini_get(&startup, name).unwrap_or_default();
+    let post_max_size = rhp_builtins::ini_parse_quantity(&ini_value(b"post_max_size"));
+    let color = rhp_builtins::ini_parse_bool(&ini_value(b"cli_server.color"));
+    drop(startup);
     let mut addr = String::new();
     let mut document_root: Option<String> = None;
     let mut g = PhpGetopt::new(args, crate::cli::OPTIONS);
@@ -1615,11 +1662,6 @@ pub(crate) fn main(
         return 1;
     }
     let workers = startup_workers();
-    let color = ini
-        .iter()
-        .rev()
-        .find(|(k, _)| k == "cli_server.color")
-        .is_some_and(|(_, v)| rhp_builtins::ini_parse_bool(v.as_bytes()));
     COLOR.with(|c| c.set(color));
     let mut server = Server {
         sock,
@@ -1631,6 +1673,7 @@ pub(crate) fn main(
         rfds: BTreeSet::new(),
         wfds: BTreeSet::new(),
         mime: rhp_csrc::cli_server::mime_types().collect(),
+        post_max_size,
         settings: Settings {
             ini,
             ini_files,

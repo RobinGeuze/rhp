@@ -909,6 +909,52 @@ impl Vm {
         self.wrappers.get(scheme)
     }
 
+    /// php_stream_url_wrap_php's end for a descriptor it dup()ed
+    /// (`php://stdin`, `php://fd/3`): a socket becomes a socket stream
+    /// (php_stream_sock_open_from_socket), the rest a STDIO one.
+    pub(crate) fn php_fd_stream(
+        &mut self,
+        fd: std::os::fd::OwnedFd,
+        uri: &[u8],
+        mode: &[u8],
+    ) -> Value {
+        use builtins::main::streams::plain_wrapper::{FdStream, SockInfo};
+        use std::os::fd::AsRawFd;
+        let socket = builtins::main::streams::sys_fstat(fd.as_raw_fd())
+            .is_some_and(|s| s.mode & 0o170000 == 0o140000);
+        let stream = if socket {
+            let ini = builtins::Host::ini_get(self, b"default_socket_timeout");
+            let timeout = builtins::c_atol(&ini.unwrap_or_default());
+            let mut info = SockInfo::new("tcp_socket", (timeout >= 0).then_some((timeout, 0)));
+            info.wrapper = Some("PHP");
+            info.uri = Some(uri.to_vec());
+            FdStream::new_socket(fd, info)
+        } else {
+            FdStream::new(fd)
+        };
+        let v = self.make_stream(StreamState::Fd(stream), "stream");
+        if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
+            s.fd_name = Some((uri.to_vec(), mode.to_vec()));
+        }
+        v
+    }
+
+    /// `fclose()` of `STDIN`, `STDOUT` or `STDERR` closes the descriptor
+    /// (php_stdiop_close), where it is the script's.
+    pub(crate) fn close_std_fd(&mut self, fd: std::os::fd::RawFd) {
+        if fd == 0 {
+            self.stdin_reader = None;
+        }
+        if self.sapi.sapi.owns_std_fds() {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+            // SAFETY: one of the three standard descriptors, which the
+            // script closes for good; everything that uses them goes through
+            // write(2) and dup(2), which report EBADF.
+            unsafe { libc::close(fd) };
+        }
+    }
+
     /// The `STDIN` reader (a dup of fd 0), created on first use.
     pub(crate) fn stdin_stream(
         &mut self,

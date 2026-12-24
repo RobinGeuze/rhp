@@ -944,22 +944,24 @@ impl Host for Vm {
         } else {
             Vec::new()
         };
+        let std_fd = match &php[..] {
+            b"php://stdin" => Some(0),
+            // Where descriptors 1 and 2 belong to a host, writes to them
+            // go through its SAPI.
+            b"php://stdout" if self.sapi.sapi.owns_std_fds() => Some(1),
+            b"php://stderr" if self.sapi.sapi.owns_std_fds() => Some(2),
+            _ => None,
+        };
+        if let Some(fd) = std_fd {
+            // php opens it on a dup(): its own buffer, and open for as long
+            // as the stream is, whatever becomes of the descriptor.
+            let fd = builtins::main::streams::plain_wrapper::dup_raw(fd)?;
+            return Some(self.php_fd_stream(fd, path, mode));
+        }
         let state = if php == b"php://stdout" {
             StreamState::Stdout
         } else if php == b"php://stderr" {
             StreamState::Stderr
-        } else if php == b"php://stdin" {
-            // php opens php://stdin on a dup() of fd 0: its own buffer.
-            let v = self.make_stream(
-                StreamState::Fd(builtins::main::streams::plain_wrapper::FdStream::new(
-                    builtins::main::streams::plain_wrapper::dup_raw(0)?,
-                )),
-                "stream",
-            );
-            if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
-                s.fd_name = Some((path.to_vec(), mode.to_vec()));
-            }
-            return Some(v);
         } else if php == b"php://input" {
             // php-cli has no request body stream until the first open
             // creates an empty php://temp (a temp and a memory stream).
@@ -1031,14 +1033,7 @@ impl Host for Vm {
         } else if php.starts_with(b"php://fd/") {
             // php_stream_url_wrap_php's fd/: a dup() of the descriptor
             let fd = builtins::main::streams::plain_wrapper::open_php_fd(&path[9..])?;
-            let v = self.make_stream(
-                StreamState::Fd(builtins::main::streams::plain_wrapper::FdStream::new(fd)),
-                "stream",
-            );
-            if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
-                s.fd_name = Some((path.to_vec(), mode.to_vec()));
-            }
-            return Some(v);
+            return Some(self.php_fd_stream(fd, path, mode));
         } else if php.starts_with(b"php://filter/") {
             return self.open_php_filter(&path[6..], mode, options, ctx);
         } else if !php.is_empty() {
@@ -1784,14 +1779,24 @@ impl Host for Vm {
         if self.last_dir.as_ref().and_then(res_id) == Some(id) {
             self.last_dir = None;
         }
-        match self.free_stream(id) {
+        let std_fd = match self.streams.get(&id) {
+            Some(StreamState::Stdin) => Some(0),
+            Some(StreamState::Stdout) => Some(1),
+            Some(StreamState::Stderr) => Some(2),
+            _ => None,
+        };
+        let closed = match self.free_stream(id) {
             Ok(closed) => closed,
             // php's EG(exception): thrown once the builtin returns.
             Err(t) => {
                 self.pending_throw.get_or_insert(t);
                 true
             }
+        };
+        if let Some(fd) = std_fd {
+            self.close_std_fd(fd);
         }
+        closed
     }
 
     fn stream_flush(&mut self, res: &Value) -> bool {

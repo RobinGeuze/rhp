@@ -74,6 +74,7 @@ use streams::StreamTable;
 pub use cli_modes::CliMode;
 pub use include::IncludeError;
 pub use link_cache::link_cache_stats;
+pub use opcache::share_with_workers as share_opcache_with_workers;
 
 /// [`Vm`]'s `recv_init_cache` key: proto address, parameter, scope.
 type RecvInitKey = (usize, u16, Option<ClassId>);

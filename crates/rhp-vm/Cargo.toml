@@ -15,6 +15,7 @@ rhp-values = { path = "../rhp-values" }
 rhp-bytecode = { path = "../rhp-bytecode" }
 rhp-builtins = { path = "../rhp-builtins" }
 indexmap = { workspace = true }
+libc = "0.2"
 rustc-hash = { workspace = true }
 smallvec = { workspace = true }
 # Fiber stack switching (fibers.rs), as php uses boost.context.

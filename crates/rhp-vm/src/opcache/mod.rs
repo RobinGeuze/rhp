@@ -12,7 +12,8 @@
 //! request served on a thread shares it, as php-fpm's workers share their
 //! shared-memory segment. Once compiled bytecode is `Arc`-based, [`Cache`]
 //! can move behind a process-wide lock; nothing outside this module
-//! touches it directly.
+//! touches it directly. The worker processes of `rhp -S` share restarts
+//! and invalidations (`shared.rs`).
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -115,9 +116,14 @@ pub(crate) struct Cache {
     preload: Option<Rc<Preload>>,
     /// Whether `opcache.preload` succeeded, once it ran on this thread.
     preload_result: Option<bool>,
+    /// The restarts and invalidations of all workers this cache follows.
+    seen: shared::Seen,
 }
 
 mod preload;
+mod shared;
+
+pub use shared::share_with_workers;
 
 use preload::{cache_preloaded, preload_report};
 pub(crate) use preload::{Preload, PreloadRec};
@@ -596,31 +602,40 @@ impl Vm {
                 });
                 c.start_time = request_time;
             }
-            if let Some(reason) = c.restart_pending.take() {
+            let shared = shared::get();
+            let mut reason = c.restart_pending.take();
+            if let Some(shared) = shared {
+                let seen = shared.seen();
+                if shared.restart(request_time) {
+                    c.log.push((LOG_DEBUG, "Restarting!".into()));
+                }
+                if seen.scheduled != c.seen.scheduled {
+                    reason = Some(Restart::User);
+                } else if seen.invalidated != c.seen.invalidated {
+                    c.empty(request_time);
+                }
+                c.seen = seen;
+            }
+            if let Some(reason) = reason {
                 match reason {
                     Restart::Oom => c.oom_restarts += 1,
                     Restart::Hash => c.hash_restarts += 1,
                     Restart::User => c.manual_restarts += 1,
                 }
-                c.log.push((LOG_DEBUG, "Restarting!".into()));
+                if shared.is_none() || reason != Restart::User {
+                    c.log.push((LOG_DEBUG, "Restarting!".into()));
+                    c.last_restart_time = request_time.max(c.last_restart_time + 1);
+                }
                 // zend_reset_cache_vars, then preload_restart.
-                c.scripts.clear();
-                c.keys.clear();
-                c.used = 0;
-                c.wasted = 0;
                 c.hits = 0;
                 c.misses = 0;
                 c.blacklist_misses = 0;
-                c.memory_exhausted = false;
                 c.disabled = false;
-                if let Some(pre) = c.preload.clone() {
-                    cache_preloaded(c, &pre, None, request_time);
-                }
-                c.last_restart_time = if c.last_restart_time < request_time {
-                    request_time
-                } else {
-                    c.last_restart_time + 1
-                };
+                c.empty(request_time);
+            }
+            if let Some((manual, last)) = shared.map(shared::Shared::restarts) {
+                c.manual_restarts = manual;
+                c.last_restart_time = c.last_restart_time.max(last);
             }
             !c.disabled
         })
@@ -734,7 +749,7 @@ impl Vm {
         // A miss (opcache_compile_file + cache_script_in_shared_memory).
         let full = with_cache(|c| {
             c.misses += 1;
-            c.memory_exhausted || c.restart_pending.is_some()
+            c.memory_exhausted || c.restarting()
         });
         let src = source();
         let cacheable = if full {
@@ -1098,6 +1113,10 @@ impl Vm {
                 }
                 found = true;
             }
+            // Another worker may have it cached even when this one has not.
+            if let Some(shared) = shared::get().filter(|_| force || !validate) {
+                shared.invalidate(&mut c.seen);
+            }
         });
         found
     }
@@ -1109,7 +1128,7 @@ impl Vm {
         // php: ZCG(enabled), and the shared cache not already restarting.
         if !self.opcache_request().started
             || !ini_flag(&self.ini(b"opcache.enable"))
-            || with_cache(|c| c.disabled)
+            || with_cache(|c| c.disabled || c.restarting())
         {
             return false;
         }
@@ -1158,7 +1177,7 @@ impl Vm {
             out.insert(s(b"cache_full"), Value::Bool(c.memory_exhausted));
             out.insert(
                 s(b"restart_pending"),
-                Value::Bool(c.restart_pending.is_some()),
+                Value::Bool(c.restarting()),
             );
             out.insert(s(b"restart_in_progress"), Value::Bool(false));
             let mut mem = PhpArray::new();
@@ -1303,8 +1322,28 @@ fn parse_jit_num(s: &str) -> Option<(bool, i64, i64, i64)> {
 }
 
 impl Cache {
+    /// Drop every script but the preloaded ones.
+    fn empty(&mut self, request_time: i64) {
+        self.scripts.clear();
+        self.keys.clear();
+        self.used = 0;
+        self.wasted = 0;
+        self.memory_exhausted = false;
+        if let Some(pre) = self.preload.clone() {
+            cache_preloaded(self, &pre, None, request_time);
+        }
+    }
+
+    /// `ZCSG(restart_pending)`, scheduled here or by another worker.
+    fn restarting(&self) -> bool {
+        self.restart_pending.is_some() || shared::get().is_some_and(shared::Shared::pending)
+    }
+
     fn schedule_restart(&mut self, reason: Restart) {
         if self.restart_pending.is_none() {
+            if let Some(shared) = shared::get().filter(|_| reason == Restart::User) {
+                shared.schedule();
+            }
             self.restart_pending = Some(reason);
             self.disabled = true;
             let why = match reason {

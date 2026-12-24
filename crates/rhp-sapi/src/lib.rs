@@ -39,6 +39,7 @@ pub use rhp_vm::IncludeError;
 
 pub use rhp_builtins::main::sapi::{RequestInfo, Response, Sapi};
 /// The `-v` banner (`PHP 8.5.x (cli) (built: …)`) for a SAPI name.
+pub use rhp_builtins::save_ps_args;
 pub use rhp_builtins::version::banner as version_banner;
 /// The global allocator a binary that runs requests must install, for
 /// `memory_get_usage()` and `memory_limit`:
@@ -203,6 +204,10 @@ impl Sapi for CliSapi {
     }
 
     fn exits_on_hard_limit(&self) -> bool {
+        true
+    }
+
+    fn owns_std_fds(&self) -> bool {
         true
     }
 }
@@ -617,18 +622,19 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
 }
 
 /// Module startup for a server SAPI, before its first request
-/// ([`Vm::module_startup`]).
+/// ([`Vm::module_startup`]): the engine it ran on, for the settings, or
+/// `None` when startup failed.
 pub(crate) fn module_startup(
     sapi: Box<dyn Sapi>,
     ini: &[(String, String)],
     files: &IniFiles,
-) -> bool {
+) -> Option<Vm> {
     let mut vm = Vm::new(sapi);
     load_ini_files(&mut vm, files);
     for (k, v) in ini {
         vm.set_ini(k.as_bytes(), v.as_bytes());
     }
-    vm.module_startup()
+    vm.module_startup().then_some(vm)
 }
 
 /// php_init_config: the php.ini, then the scanned `.ini` files, into the

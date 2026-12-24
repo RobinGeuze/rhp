@@ -14,6 +14,12 @@ Status: policy (Phase L). It replaces the "pure-Rust by default" stance of
   `crates/rhp-csrc` (see [Compiled from source](#compiled-from-source-rhp-csrc)).
   LGPL C (libmbfl) goes in a crate of its own, `crates/rhp-mbfl-sys` (see
   [Licences](#licences)).
+- **mysqlnd is ported, not compiled.** php's MySQL client library is its own
+  C as well, but it is written on the Zend engine (zvals, streams, the
+  memory manager, resources) and parses what a server sends, so it is Rust:
+  [`mysql.md`](./mysql.md). rhp links no MySQL library. mysqlnd's TLS and RSA
+  go through ext/openssl's libssl and libcrypto and its compression through
+  zlib, as in php.
 - **Where php-src owns the data** (stubs, entity tables, Bison tables), rhp
   generates it from php-src.
 - A pure-Rust crate replaces library behaviour only with evidence: it is

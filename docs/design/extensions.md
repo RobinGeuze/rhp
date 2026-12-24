@@ -16,6 +16,14 @@ version is in `crates/rhp-builtins/src/version.rs`). Written against 8.5.8 / PCR
 > lines) are from the time of writing; [`builtins-layout.md`](./builtins-layout.md)
 > maps today's files.
 
+> **MySQL (2026-12-24).** ext/mysqlnd is php's own client library, not a
+> system library, so the decision below applies to it: it is ported from C to
+> Rust, with mysqli and pdo_mysql on top ([`mysql.md`](./mysql.md)).
+> libmysqlclient is not linked: php's own mysqli works with mysqlnd only, and
+> another client's error texts, statistics and type conversions are not
+> mysqlnd's, a Rust driver's included. The port was checked like every extension: php-src's tests
+> and broken servers, under php and rhp.
+
 This doc distinguishes three very different things that all get called
 "extensions", gives a verdict on each, then proposes a concrete
 **native-backed builtin** architecture that fits the existing
@@ -28,7 +36,8 @@ This doc distinguishes three very different things that all get called
 > `php` binary with a differential-test framework** (`tools/rhp-difftest`,
 > documented in §10). Pure-Rust crates are used where a faithful 1:1 exists; a
 > C system library (e.g. libmysqlclient, libpq) is permitted only where no 1:1
-> Rust alternative exists. The first extension reimplemented this way is `hash`
+> Rust alternative exists (MySQL needs none, see above). The first extension
+> reimplemented this way is `hash`
 > (§10).
 
 ---

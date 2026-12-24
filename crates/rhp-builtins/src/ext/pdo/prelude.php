@@ -125,7 +125,7 @@ class PDOStatement implements IteratorAggregate
     public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0) { return __pdo_stmt('fetch', $this, $mode, $cursorOrientation, $cursorOffset); }
     public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args) { return __pdo_stmt('fetchAll', $this, func_num_args(), $mode, ...$args); }
     public function fetchColumn(int $column = 0) { return __pdo_stmt('fetchColumn', $this, $column); }
-    public function fetchObject(?string $class = "stdClass", array $constructorArgs = []) { return __pdo_stmt('fetchObject', $this, $class, $constructorArgs); }
+    public function fetchObject($class = "stdClass", array $constructorArgs = []) { if ($class !== null) { $class = __spl_class_arg('PDOStatement::fetchObject', 1, 'class', '', true, $class); } return __pdo_stmt('fetchObject', $this, $class, $constructorArgs); }
     public function getAttribute(int $name) { return __pdo_stmt('getAttribute', $this, $name); }
     public function getColumnMeta(int $column) { return __pdo_stmt('getColumnMeta', $this, $column); }
     public function nextRowset() { return __pdo_stmt('nextRowset', $this); }

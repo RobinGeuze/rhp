@@ -1248,22 +1248,8 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
             stmt.clear_err();
             let cls = match arg(a, 0) {
                 Value::Null => b"stdClass".to_vec(),
-                v => {
-                    let name = conv::to_string_bytes(&v);
-                    match lookup_class(cx, &name)? {
-                        Some(c) => c,
-                        None => {
-                            return Err(cx.type_error_arg(
-                                1,
-                                "class",
-                                &format!(
-                                    "must be a valid class name, {} given",
-                                    String::from_utf8_lossy(&name)
-                                ),
-                            ))
-                        }
-                    }
-                }
+                // The prelude method has looked the class up (zpp's `C`).
+                v => conv::to_string_bytes(&v),
             };
             let ctor = match arg(a, 1) {
                 Value::Array(x) => Some(x),

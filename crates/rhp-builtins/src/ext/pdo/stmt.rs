@@ -381,9 +381,7 @@ fn rewrite_name_to_position(
 ) -> Result<bool, Thrown> {
     let undefined = (|| {
         let map = stmt.bound_param_map.borrow();
-        let Some(map) = map.as_ref() else {
-            return None;
-        };
+        let map = map.as_ref()?;
         let Some(name) = &param.name else {
             // do the reverse; map the parameter number to the name
             let name = usize::try_from(param.paramno).ok().and_then(|n| map.get(n));

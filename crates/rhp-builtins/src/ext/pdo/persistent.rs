@@ -24,15 +24,15 @@ pub(super) fn hash_key(
 ) -> Vec<u8> {
     let mut key = b"PDO:DBH:DSN=".to_vec();
     key.extend_from_slice(c_str(dsn));
-    for part in [
-        Some(username.unwrap_or_default()),
-        Some(password.unwrap_or_default()),
-        user_key,
-    ] {
-        if let Some(part) = part {
-            key.push(b':');
-            key.extend_from_slice(c_str(part));
-        }
+    let part = |s: Option<&[u8]>| Some(c_str(s.unwrap_or_default()).to_vec());
+    let parts = [
+        part(username),
+        part(password),
+        user_key.and_then(|k| part(Some(k))),
+    ];
+    for part in parts.into_iter().flatten() {
+        key.push(b':');
+        key.extend(part);
     }
     key
 }

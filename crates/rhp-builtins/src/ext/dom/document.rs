@@ -464,7 +464,12 @@ fn fixup_name_and_content_outer(src_doc: *mut XmlDoc, dst_doc: *mut XmlDoc, node
             }
         }
         let t = (*node).type_;
-        if t == sys::XML_ELEMENT_NODE || t == sys::XML_ATTRIBUTE_NODE {
+        // (php leaves out a fragment, whose nodes then keep strings of the
+        // old document.)
+        if t == sys::XML_ELEMENT_NODE
+            || t == sys::XML_ATTRIBUTE_NODE
+            || t == sys::XML_DOCUMENT_FRAG_NODE
+        {
             let mut ch = (*node).children;
             while !ch.is_null() {
                 fixup_name_and_content_outer(src_doc, dst_doc, ch);
@@ -485,26 +490,35 @@ pub fn adopt_node_impl(
         lxn::invalidate_node_list_cache_from_doc(old_doc);
         if old_doc != new_document {
             lxn::invalidate_node_list_cache(new_doc_obj.document());
-            // libxml2 gives up at a DTD below `nodep` (legacy DOM lets one
-            // be appended to an element), with half of the tree adopted.
-            let mut cur = (*nodep).children;
-            while !cur.is_null() && (*nodep).type_ != sys::XML_ENTITY_REF_NODE {
-                if (*cur).type_ == sys::XML_DTD_NODE {
-                    sys::xmlUnlinkNode(nodep);
+            if super::modern::is_modern(new_doc_obj) {
+                sys::xmlUnlinkNode(nodep);
+                sys::xmlSetTreeDoc(nodep, new_document);
+                super::nscompat::reconcile_modern(super::modern::mapper(new_doc_obj), nodep);
+            } else {
+                // libxml2 gives up at a doctype or an entity below `nodep` (legacy DOM lets one
+                // be appended to an element), with half of the tree adopted.
+                let mut cur = (*nodep).children;
+                while !cur.is_null() && (*nodep).type_ != sys::XML_ENTITY_REF_NODE {
+                    if matches!(
+                        (*cur).type_,
+                        sys::XML_DTD_NODE | sys::XML_ENTITY_DECL | sys::XML_NOTATION_NODE
+                    ) {
+                        sys::xmlUnlinkNode(nodep);
+                        return false;
+                    }
+                    cur = next_in_tree_order(cur, nodep);
+                }
+                let ret = sys::xmlDOMWrapAdoptNode(
+                    ptr::null_mut(),
+                    old_doc,
+                    nodep,
+                    new_document,
+                    ptr::null_mut(),
+                    0,
+                );
+                if ret != 0 {
                     return false;
                 }
-                cur = next_in_tree_order(cur, nodep);
-            }
-            let ret = sys::xmlDOMWrapAdoptNode(
-                ptr::null_mut(),
-                old_doc,
-                nodep,
-                new_document,
-                ptr::null_mut(),
-                0,
-            );
-            if ret != 0 {
-                return false;
             }
             if crate::ext::libxml::header_version() < 21300 {
                 fixup_name_and_content_outer(old_doc, new_document, nodep);

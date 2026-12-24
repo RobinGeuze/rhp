@@ -1011,6 +1011,21 @@ fn fragment_common_check(cx: &mut Cx, node: *mut XmlNode) -> Result<Option<bool>
     Ok(Some(seen))
 }
 
+/// Whether `node` would be freed wrongly as an attribute. An attribute has
+/// no parent in the specification; php inserts before one all the same,
+/// which puts `node` in the attribute list, unless `attr` is its head.
+unsafe fn breaks_attribute_list(node: *const XmlNode, attr: *const XmlNode) -> bool {
+    unsafe {
+        (*attr).type_ == sys::XML_ATTRIBUTE_NODE
+            && !(*attr).prev.is_null()
+            && match (*node).type_ {
+                sys::XML_TEXT_NODE | sys::XML_COMMENT_NODE | sys::XML_ENTITY_REF_NODE => true,
+                sys::XML_DOCUMENT_FRAG_NODE => !(*node).children.is_null(),
+                _ => false,
+            }
+    }
+}
+
 /// dom_is_pre_insert_valid_without_step_1
 fn pre_insert_valid(
     cx: &mut Cx,
@@ -1031,7 +1046,7 @@ fn pre_insert_valid(
             throw(cx, WRONG_DOCUMENT_ERR, strict)?;
             return Ok(false);
         }
-        if !child.is_null() && (*child).parent != parent {
+        if !child.is_null() && ((*child).parent != parent || breaks_attribute_list(node, child)) {
             throw(cx, NOT_FOUND_ERR, strict)?;
             return Ok(false);
         }
@@ -1139,10 +1154,15 @@ pub fn replace_validity_checks(
         if is_parent_invalid(parent) || !hierarchy_ok(parent, node) {
             return fail(cx, HIERARCHY_REQUEST_ERR);
         }
-        if (*child).parent != parent {
+        let t = (*node).type_;
+        // (A fragment for an attribute: as breaks_attribute_list.)
+        if (*child).parent != parent
+            || ((*child).type_ == sys::XML_ATTRIBUTE_NODE
+                && t == sys::XML_DOCUMENT_FRAG_NODE
+                && !(*node).children.is_null())
+        {
             return fail(cx, NOT_FOUND_ERR);
         }
-        let t = (*node).type_;
         if !matches!(
             t,
             sys::XML_DOCUMENT_FRAG_NODE
@@ -1446,8 +1466,11 @@ fn insert_unchecked(
                     reconcile_ns_list((*parent).doc, newchild, last);
                 }
                 if !(*parent).doc.is_null() && (*newchild).type_ == sys::XML_DTD_NODE {
+                    // php also makes the document its parent. Legacy DOM
+                    // takes a doctype below an element, whose first child
+                    // then unlinks from the wrong list and stays in this
+                    // one after it was freed.
                     (*(*parent).doc).intSubset = newchild.cast();
-                    (*newchild).parent = (*parent).doc.cast();
                 }
             }
             if (*node)._private.is_null() {
@@ -1465,7 +1488,6 @@ fn insert_unchecked(
             (*node).parent = parent;
             if !(*parent).doc.is_null() && (*node).type_ == sys::XML_DTD_NODE {
                 (*(*parent).doc).intSubset = node.cast();
-                (*node).parent = (*parent).doc.cast();
             } else if !modern {
                 reconcile_ns((*parent).doc, node);
             }

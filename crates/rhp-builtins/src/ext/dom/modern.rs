@@ -909,32 +909,7 @@ pub fn impl_create_html_document(cx: &mut Cx, _: &Value, args: &[Value]) -> Resu
 
 /// php_dom_adopt_node
 pub fn adopt(intern: &DomObject, nodep: *mut XmlNode, new_document: *mut XmlDoc) -> bool {
-    unsafe {
-        let old_doc = (*nodep).doc;
-        lxn::invalidate_node_list_cache_from_doc(old_doc);
-        if old_doc != new_document {
-            lxn::invalidate_node_list_cache(intern.document());
-            if is_modern(intern) {
-                sys::xmlUnlinkNode(nodep);
-                sys::xmlSetTreeDoc(nodep, new_document);
-                nscompat::reconcile_modern(mapper(intern), nodep);
-            } else if sys::xmlDOMWrapAdoptNode(
-                ptr::null_mut(),
-                old_doc,
-                nodep,
-                new_document,
-                ptr::null_mut(),
-                0,
-            ) != 0
-            {
-                return false;
-            }
-            super::document::transfer_document_ref(nodep, intern.document());
-        } else {
-            sys::xmlUnlinkNode(nodep);
-        }
-    }
-    true
+    super::document::adopt_node_impl(nodep, intern, new_document)
 }
 
 pub fn doc_create_element(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
@@ -1600,7 +1575,11 @@ pub fn replace_child(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
             let replacedoctype = int_subset.cast::<XmlNode>() == oldchild;
             sys::xmlReplaceNode(oldchild, newchild);
             if replacedoctype {
-                (*(*nodep).doc).intSubset = newchild.cast();
+                (*(*nodep).doc).intSubset = if (*newchild).type_ == sys::XML_DTD_NODE {
+                    newchild.cast()
+                } else {
+                    ptr::null_mut()
+                };
             }
         }
     }

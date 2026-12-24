@@ -276,10 +276,10 @@ unsafe fn unregister_node(nodep: *mut XmlNode) {
 
 /// php_libxml_unlink_entity_decl: libxml2 unlinks an entity from its DTD
 /// only when the DTD is in a document.
-unsafe fn unlink_entity_decl(entity: *mut XmlEntity) {
+pub(super) unsafe fn unlink_entity_decl(entity: *mut XmlEntity) {
     unsafe {
         let dtd = (*entity).parent;
-        if dtd.is_null() {
+        if dtd.is_null() || (*dtd).type_ != sys::XML_DTD_NODE {
             return;
         }
         let name = (*entity).name;
@@ -387,9 +387,6 @@ pub unsafe fn node_free_list(node: *mut XmlNode) {
             let node = curnode;
             if matches!((*node).type_, sys::XML_DTD_NODE | sys::XML_ENTITY_DECL) {
                 curnode = (*node).next;
-                if (*node).type_ == sys::XML_ENTITY_DECL {
-                    unlink_entity_decl(node.cast());
-                }
                 sys::xmlUnlinkNode(node);
                 if !park(node) {
                     if (*node).type_ == sys::XML_DTD_NODE {
@@ -646,9 +643,6 @@ unsafe fn park(node: *mut XmlNode) -> bool {
                 while !cur.is_null() {
                     let next = (*cur).next;
                     if !(*cur)._private.is_null() {
-                        if (*cur).type_ == sys::XML_ENTITY_DECL {
-                            unlink_entity_decl(cur.cast());
-                        }
                         sys::xmlUnlinkNode(cur);
                     }
                     cur = next;

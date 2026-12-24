@@ -128,7 +128,13 @@ pub fn insert_before(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
         let (_, r) = get_obj(cx, &refv)?;
         refp = r;
         unsafe {
-            if (*refp).parent != parentp {
+            // (A fragment before an attribute: php puts its nodes in the
+            // attribute list, and frees them as attributes.)
+            if (*refp).parent != parentp
+                || ((*refp).type_ == sys::XML_ATTRIBUTE_NODE
+                    && (*child).type_ == sys::XML_DOCUMENT_FRAG_NODE
+                    && !(*child).children.is_null())
+            {
                 throw(cx, NOT_FOUND_ERR, strict)?;
                 return Ok(Value::Bool(false));
             }
@@ -296,7 +302,12 @@ pub fn replace_child(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
             sys::xmlReplaceNode(oldchild, newchild);
             reconcile_ns((*nodep).doc, newchild);
             if replacedoctype {
-                (*(*nodep).doc).intSubset = newchild.cast();
+                // (php takes an element for the subset too.)
+                (*(*nodep).doc).intSubset = if (*newchild).type_ == sys::XML_DTD_NODE {
+                    newchild.cast()
+                } else {
+                    ptr::null_mut()
+                };
             }
         }
     }
@@ -1329,6 +1340,14 @@ fn create_detached(
 /// node's is the one its object keeps, NULL once that was freed.
 pub fn parent_of(d: &DomObject, node: *const XmlNode) -> *mut XmlNode {
     unsafe {
+        if (*node).type_ == sys::XML_DTD_NODE
+            && !(*node).doc.is_null()
+            && (*(*node).doc).intSubset == node.cast_mut().cast()
+        {
+            // Below an element php calls the document its parent
+            // (dom_insert_node_list_unchecked).
+            return (*node).doc.cast();
+        }
         if (*node).type_ != sys::XML_NAMESPACE_DECL {
             return (*node).parent;
         }

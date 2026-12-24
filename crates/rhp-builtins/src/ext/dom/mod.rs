@@ -939,10 +939,14 @@ fn fn_dom_prop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// php_libxml_import_node), and its document reference.
 pub(crate) fn export_node(v: &Value) -> Option<(*mut XmlNode, *mut lxn::RefObj)> {
     let d = intern_of(v)?;
-    if !matches!(d.kind, Kind::Node) {
+    if !matches!(d.kind, Kind::Node | Kind::Detached(_)) {
         return None;
     }
     let n = d.node();
+    // (Namespace nodes have a class of their own, without an export.)
+    if !n.is_null() && unsafe { (*n).type_ } == sys::XML_NAMESPACE_DECL {
+        return None;
+    }
     (!n.is_null()).then(|| (n, d.document()))
 }
 

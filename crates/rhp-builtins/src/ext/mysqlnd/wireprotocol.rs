@@ -563,11 +563,19 @@ fn parse_auth_response(r: &mut Reader) -> Result<AuthResponse, Bad> {
     let mut packet = AuthResponse::default();
     r.need(1, 737)?;
     packet.response_code = r.u8()?;
+    if packet.response_code == 0xFE {
+        // Authentication Switch Response. The caller looks at the code even
+        // when the rest is malformed.
+        match r.need(1, 742).and_then(|()| r.auth_switch(757)) {
+            Ok(switch) => packet.new_auth = Some(switch),
+            Err(Bad::Premature(line)) => premature(r.diags, line, "AUTH_RESPONSE"),
+            Err(bad) => return Err(bad),
+        }
+        return Ok(packet);
+    }
     r.need(1, 742)?;
     match packet.response_code {
         ERROR_MARKER => packet.error = Some(r.error()),
-        // Authentication Switch Response
-        0xFE => packet.new_auth = Some(r.auth_switch(757)?),
         _ => {
             packet.affected_rows = r.field_length_ll(778)?;
             packet.last_insert_id = r.field_length_ll(784)?;
@@ -1285,7 +1293,14 @@ fn parse_chg_user(r: &mut Reader, server_capabilities: u32) -> Result<ChgUserRes
     }
     r.need(1, 2032)?;
     if packet.response_code == 0xFE {
-        packet.new_auth = Some(r.auth_switch(2037)?);
+        // The caller looks at the code even when the rest is malformed.
+        match r.auth_switch(2037) {
+            Ok(switch) => packet.new_auth = Some(switch),
+            Err(_) => {
+                premature(r.diags, 2037, "CHANGE_USER");
+                packet.failed = true;
+            }
+        }
     }
     Ok(packet)
 }

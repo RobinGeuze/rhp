@@ -158,7 +158,7 @@ pub(crate) fn register(m: &mut crate::Registry) {
         "mysqli_refresh" => mysqli_api::mysqli_refresh,
     }
     methods! { m;
-        "__mysqli_sql_exception__getSqlState" "mysqli_sql_exception::getSqlState" => mysqli_exception::get_sql_state,
+        "__mysqli_sql_exception__getsqlstate" "mysqli_sql_exception::getSqlState" => mysqli_exception::get_sql_state,
         "__mysqli__construct" "mysqli::__construct" => mysqli_nonapi::mysqli_construct,
         "__mysqli__autocommit" "mysqli::autocommit" => mysqli_api::mysqli_autocommit,
         "__mysqli__begin_transaction" "mysqli::begin_transaction" => mysqli_nonapi::mysqli_begin_transaction,
@@ -221,7 +221,7 @@ pub(crate) fn register(m: &mut crate::Registry) {
         "__mysqli_result__fetch_column" "mysqli_result::fetch_column" => mysqli_nonapi::mysqli_fetch_column,
         "__mysqli_result__field_seek" "mysqli_result::field_seek" => mysqli_api::mysqli_field_seek,
         "__mysqli_result__free_result" "mysqli_result::free_result" => mysqli_api::mysqli_free_result,
-        "__mysqli_result__getIterator" "mysqli_result::getIterator" => mysqli_result_get_iterator,
+        "__mysqli_result__getiterator" "mysqli_result::getIterator" => mysqli_result_get_iterator,
         "__mysqli_stmt__construct" "mysqli_stmt::__construct" => mysqli_stmt_construct,
         "__mysqli_stmt__attr_get" "mysqli_stmt::attr_get" => mysqli_api::mysqli_stmt_function,
         "__mysqli_stmt__attr_set" "mysqli_stmt::attr_set" => mysqli_api::mysqli_stmt_function,

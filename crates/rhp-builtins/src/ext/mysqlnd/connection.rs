@@ -962,23 +962,31 @@ pub(crate) fn mysqlnd_poll(
         let state = r_array[i].state.get();
         state <= ConnState::Ready || state == ConnState::QuitSent
     });
-    let mut fds = Vec::new();
-    let mut who = Vec::new();
-    let read = poll.read.iter().map(|&i| (i, &r_array[i], libc::POLLIN));
-    let except = e_array
-        .iter()
-        .enumerate()
-        .map(|(i, c)| (i, c, libc::POLLPRI));
-    for (i, c, events) in read.chain(except) {
-        if let Some(fd) = c.vio.borrow().fd() {
-            fds.push(libc::pollfd {
-                fd,
-                events,
-                revents: 0,
+    // One entry for each descriptor: a connection may be in both arrays.
+    let mut fds: Vec<libc::pollfd> = Vec::new();
+    let fds_of = |fds: &mut Vec<libc::pollfd>, conns: &[Rc<ConnData>], which: &[usize], events| {
+        let mut out = Vec::new();
+        for &i in which {
+            let Some(fd) = conns[i].vio.borrow().fd() else {
+                continue;
+            };
+            let n = fds.iter().position(|p| p.fd == fd).unwrap_or_else(|| {
+                fds.push(libc::pollfd {
+                    fd,
+                    events: 0,
+                    revents: 0,
+                });
+                fds.len() - 1
             });
-            who.push((i, events));
+            fds[n].events |= events;
+            out.push((i, n));
         }
-    }
+        out
+    };
+    let which: &[usize] = &poll.read;
+    let read = fds_of(&mut fds, r_array, which, libc::POLLIN);
+    let which: &[usize] = &poll.except;
+    let except = fds_of(&mut fds, e_array, which, libc::POLLPRI);
     if fds.is_empty() {
         cx.warn(if poll.dont_poll.is_empty() {
             "No stream arrays were passed"
@@ -988,7 +996,7 @@ pub(crate) fn mysqlnd_poll(
         return (poll, Err(Fail));
     }
     let max_fd = fds.iter().map(|p| p.fd).max().unwrap_or(0);
-    let ms = sec.saturating_mul(1000).saturating_add(usec / 1000);
+    let ms = sec.saturating_mul(1000).saturating_add(usec.saturating_add(999) / 1000);
     if let Err(e) = crate::main::streams::plain_wrapper::poll_fds(&mut fds, ms) {
         cx.warn(format!(
             "Unable to select [{e}]: {} (max_fd={max_fd})",
@@ -996,15 +1004,21 @@ pub(crate) fn mysqlnd_poll(
         ));
         return (poll, Err(Fail));
     }
-    let ready = |events| {
-        fds.iter()
-            .zip(&who)
-            .filter(|(p, w)| p.revents != 0 && w.1 == events)
-            .map(|(_, w)| w.0)
+    let ready = |fds: &[libc::pollfd], of: &[(usize, usize)], events: libc::c_short| {
+        of.iter()
+            .filter(|(_, n)| fds[*n].revents & events != 0)
+            .map(|(i, _)| *i)
             .collect::<Vec<_>>()
     };
-    poll.read = ready(libc::POLLIN);
-    poll.except = ready(libc::POLLPRI);
+    poll.read = ready(&fds, &read, libc::POLLIN | libc::POLLHUP | libc::POLLERR);
+    // Out-of-band data only, as in an exception set: macOS reports the end
+    // of a connection as POLLPRI too.
+    for p in &mut fds {
+        if p.revents & libc::POLLHUP != 0 {
+            p.revents = 0;
+        }
+    }
+    poll.except = ready(&fds, &except, libc::POLLPRI);
     poll.desc_num = (poll.read.len() + poll.except.len()) as i64;
     (poll, Ok(()))
 }

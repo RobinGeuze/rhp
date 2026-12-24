@@ -1,32 +1,32 @@
 final class mysqli_sql_exception extends RuntimeException {
     protected string $sqlstate = "00000";
-    public function getSqlState(): string { return __mysqli_sql_exception__getSqlState($this); }
+    public function getSqlState(): string { return __mysqli_sql_exception__getsqlstate($this); }
 }
 final class mysqli_driver {
-    public string $client_info { get => __mysqli_read_property($this, 'client_info'); set(mixed $value) { __mysqli_write_property($this, 'client_info', $value); } }
-    public int $client_version { get => __mysqli_read_property($this, 'client_version'); set(mixed $value) { __mysqli_write_property($this, 'client_version', $value); } }
-    public int $driver_version { get => __mysqli_read_property($this, 'driver_version'); set(mixed $value) { __mysqli_write_property($this, 'driver_version', $value); } }
-    public int $report_mode { get => __mysqli_read_property($this, 'report_mode'); set { __mysqli_write_property($this, 'report_mode', $value); } }
+    public string $client_info { get { return __mysqli_read_property($this, 'client_info'); return $this->client_info; } set(mixed $value) { __mysqli_write_property($this, 'client_info', $value); } }
+    public int $client_version { get { return __mysqli_read_property($this, 'client_version'); return $this->client_version; } set(mixed $value) { __mysqli_write_property($this, 'client_version', $value); } }
+    public int $driver_version { get { return __mysqli_read_property($this, 'driver_version'); return $this->driver_version; } set(mixed $value) { __mysqli_write_property($this, 'driver_version', $value); } }
+    public int $report_mode = 0 { get { return __mysqli_read_property($this, 'report_mode'); return $this->report_mode; } set(mixed $value) { __mysqli_write_property($this, 'report_mode', $value); } }
 }
 class mysqli {
-    public int|string $affected_rows { get => __mysqli_read_property($this, 'affected_rows'); set(mixed $value) { __mysqli_write_property($this, 'affected_rows', $value); } }
-    public string $client_info { get => __mysqli_read_property($this, 'client_info'); set(mixed $value) { __mysqli_write_property($this, 'client_info', $value); } }
-    public int $client_version { get => __mysqli_read_property($this, 'client_version'); set(mixed $value) { __mysqli_write_property($this, 'client_version', $value); } }
-    public int $connect_errno { get => __mysqli_read_property($this, 'connect_errno'); set(mixed $value) { __mysqli_write_property($this, 'connect_errno', $value); } }
-    public ?string $connect_error { get => __mysqli_read_property($this, 'connect_error'); set(mixed $value) { __mysqli_write_property($this, 'connect_error', $value); } }
-    public int $errno { get => __mysqli_read_property($this, 'errno'); set(mixed $value) { __mysqli_write_property($this, 'errno', $value); } }
-    public string $error { get => __mysqli_read_property($this, 'error'); set(mixed $value) { __mysqli_write_property($this, 'error', $value); } }
-    public array $error_list { get => __mysqli_read_property($this, 'error_list'); set(mixed $value) { __mysqli_write_property($this, 'error_list', $value); } }
-    public int $field_count { get => __mysqli_read_property($this, 'field_count'); set(mixed $value) { __mysqli_write_property($this, 'field_count', $value); } }
-    public string $host_info { get => __mysqli_read_property($this, 'host_info'); set(mixed $value) { __mysqli_write_property($this, 'host_info', $value); } }
-    public ?string $info { get => __mysqli_read_property($this, 'info'); set(mixed $value) { __mysqli_write_property($this, 'info', $value); } }
-    public int|string $insert_id { get => __mysqli_read_property($this, 'insert_id'); set(mixed $value) { __mysqli_write_property($this, 'insert_id', $value); } }
-    public string $server_info { get => __mysqli_read_property($this, 'server_info'); set(mixed $value) { __mysqli_write_property($this, 'server_info', $value); } }
-    public int $server_version { get => __mysqli_read_property($this, 'server_version'); set(mixed $value) { __mysqli_write_property($this, 'server_version', $value); } }
-    public string $sqlstate { get => __mysqli_read_property($this, 'sqlstate'); set(mixed $value) { __mysqli_write_property($this, 'sqlstate', $value); } }
-    public int $protocol_version { get => __mysqli_read_property($this, 'protocol_version'); set(mixed $value) { __mysqli_write_property($this, 'protocol_version', $value); } }
-    public int $thread_id { get => __mysqli_read_property($this, 'thread_id'); set(mixed $value) { __mysqli_write_property($this, 'thread_id', $value); } }
-    public int $warning_count { get => __mysqli_read_property($this, 'warning_count'); set(mixed $value) { __mysqli_write_property($this, 'warning_count', $value); } }
+    public int|string $affected_rows { get { return __mysqli_read_property($this, 'affected_rows'); return $this->affected_rows; } set(mixed $value) { __mysqli_write_property($this, 'affected_rows', $value); } }
+    public string $client_info { get { return __mysqli_read_property($this, 'client_info'); return $this->client_info; } set(mixed $value) { __mysqli_write_property($this, 'client_info', $value); } }
+    public int $client_version { get { return __mysqli_read_property($this, 'client_version'); return $this->client_version; } set(mixed $value) { __mysqli_write_property($this, 'client_version', $value); } }
+    public int $connect_errno { get { return __mysqli_read_property($this, 'connect_errno'); return $this->connect_errno; } set(mixed $value) { __mysqli_write_property($this, 'connect_errno', $value); } }
+    public ?string $connect_error { get { return __mysqli_read_property($this, 'connect_error'); return $this->connect_error; } set(mixed $value) { __mysqli_write_property($this, 'connect_error', $value); } }
+    public int $errno { get { return __mysqli_read_property($this, 'errno'); return $this->errno; } set(mixed $value) { __mysqli_write_property($this, 'errno', $value); } }
+    public string $error { get { return __mysqli_read_property($this, 'error'); return $this->error; } set(mixed $value) { __mysqli_write_property($this, 'error', $value); } }
+    public array $error_list { get { return __mysqli_read_property($this, 'error_list'); return $this->error_list; } set(mixed $value) { __mysqli_write_property($this, 'error_list', $value); } }
+    public int $field_count { get { return __mysqli_read_property($this, 'field_count'); return $this->field_count; } set(mixed $value) { __mysqli_write_property($this, 'field_count', $value); } }
+    public string $host_info { get { return __mysqli_read_property($this, 'host_info'); return $this->host_info; } set(mixed $value) { __mysqli_write_property($this, 'host_info', $value); } }
+    public ?string $info { get { return __mysqli_read_property($this, 'info'); return $this->info; } set(mixed $value) { __mysqli_write_property($this, 'info', $value); } }
+    public int|string $insert_id { get { return __mysqli_read_property($this, 'insert_id'); return $this->insert_id; } set(mixed $value) { __mysqli_write_property($this, 'insert_id', $value); } }
+    public string $server_info { get { return __mysqli_read_property($this, 'server_info'); return $this->server_info; } set(mixed $value) { __mysqli_write_property($this, 'server_info', $value); } }
+    public int $server_version { get { return __mysqli_read_property($this, 'server_version'); return $this->server_version; } set(mixed $value) { __mysqli_write_property($this, 'server_version', $value); } }
+    public string $sqlstate { get { return __mysqli_read_property($this, 'sqlstate'); return $this->sqlstate; } set(mixed $value) { __mysqli_write_property($this, 'sqlstate', $value); } }
+    public int $protocol_version { get { return __mysqli_read_property($this, 'protocol_version'); return $this->protocol_version; } set(mixed $value) { __mysqli_write_property($this, 'protocol_version', $value); } }
+    public int $thread_id { get { return __mysqli_read_property($this, 'thread_id'); return $this->thread_id; } set(mixed $value) { __mysqli_write_property($this, 'thread_id', $value); } }
+    public int $warning_count { get { return __mysqli_read_property($this, 'warning_count'); return $this->warning_count; } set(mixed $value) { __mysqli_write_property($this, 'warning_count', $value); } }
     public function __construct(?string $hostname = null, ?string $username = null, #[\SensitiveParameter] ?string $password = null, ?string $database = null, ?int $port = null, ?string $socket = null) { __mysqli__construct($this, func_num_args(), $hostname, $username, $password, $database, $port, $socket); }
     public function autocommit(bool $enable): bool { return __mysqli__autocommit($this, $enable); }
     public function begin_transaction(int $flags = 0, ?string $name = null): bool { return __mysqli__begin_transaction($this, $flags, $name); }
@@ -81,18 +81,18 @@ class mysqli {
     public function refresh(int $flags): bool { return __mysqli__refresh($this, $flags); }
 }
 final class mysqli_warning {
-    public string $message { get => __mysqli_read_property($this, 'message'); set(mixed $value) { __mysqli_write_property($this, 'message', $value); } }
-    public string $sqlstate { get => __mysqli_read_property($this, 'sqlstate'); set(mixed $value) { __mysqli_write_property($this, 'sqlstate', $value); } }
-    public int $errno { get => __mysqli_read_property($this, 'errno'); set(mixed $value) { __mysqli_write_property($this, 'errno', $value); } }
+    public string $message { get { return __mysqli_read_property($this, 'message'); return $this->message; } set(mixed $value) { __mysqli_write_property($this, 'message', $value); } }
+    public string $sqlstate { get { return __mysqli_read_property($this, 'sqlstate'); return $this->sqlstate; } set(mixed $value) { __mysqli_write_property($this, 'sqlstate', $value); } }
+    public int $errno { get { return __mysqli_read_property($this, 'errno'); return $this->errno; } set(mixed $value) { __mysqli_write_property($this, 'errno', $value); } }
     private function __construct() { __mysqli_warning__construct($this); }
     public function next(): bool { return __mysqli_warning__next($this); }
 }
 class mysqli_result implements IteratorAggregate {
-    public int $current_field { get => __mysqli_read_property($this, 'current_field'); set(mixed $value) { __mysqli_write_property($this, 'current_field', $value); } }
-    public int $field_count { get => __mysqli_read_property($this, 'field_count'); set(mixed $value) { __mysqli_write_property($this, 'field_count', $value); } }
-    public ?array $lengths { get => __mysqli_read_property($this, 'lengths'); set(mixed $value) { __mysqli_write_property($this, 'lengths', $value); } }
-    public int|string $num_rows { get => __mysqli_read_property($this, 'num_rows'); set(mixed $value) { __mysqli_write_property($this, 'num_rows', $value); } }
-    public int $type { get => __mysqli_read_property($this, 'type'); set(mixed $value) { __mysqli_write_property($this, 'type', $value); } }
+    public int $current_field { get { return __mysqli_read_property($this, 'current_field'); return $this->current_field; } set(mixed $value) { __mysqli_write_property($this, 'current_field', $value); } }
+    public int $field_count { get { return __mysqli_read_property($this, 'field_count'); return $this->field_count; } set(mixed $value) { __mysqli_write_property($this, 'field_count', $value); } }
+    public ?array $lengths { get { return __mysqli_read_property($this, 'lengths'); return $this->lengths; } set(mixed $value) { __mysqli_write_property($this, 'lengths', $value); } }
+    public int|string $num_rows { get { return __mysqli_read_property($this, 'num_rows'); return $this->num_rows; } set(mixed $value) { __mysqli_write_property($this, 'num_rows', $value); } }
+    public int $type { get { return __mysqli_read_property($this, 'type'); return $this->type; } set(mixed $value) { __mysqli_write_property($this, 'type', $value); } }
     public function __construct(mysqli $mysql, int $result_mode = MYSQLI_STORE_RESULT) { __mysqli_result__construct($this, $mysql, $result_mode); }
     public function close(): void { __mysqli_result__close($this); }
     public function free(): void { __mysqli_result__free($this); }
@@ -103,24 +103,24 @@ class mysqli_result implements IteratorAggregate {
     public function fetch_all(int $mode = MYSQLI_NUM): array { return __mysqli_result__fetch_all($this, $mode); }
     public function fetch_array(int $mode = MYSQLI_BOTH): array|null|false { return __mysqli_result__fetch_array($this, $mode); }
     public function fetch_assoc(): array|null|false { return __mysqli_result__fetch_assoc($this); }
-    public function fetch_object(string $class = "stdClass", array $constructor_args = []): object|null|false { return __mysqli_result__fetch_object($this, $class, $constructor_args); }
+    public function fetch_object($class = "stdClass", $constructor_args = []): object|null|false { return __mysqli_result__fetch_object($this, $class, $constructor_args); }
     public function fetch_row(): array|null|false { return __mysqli_result__fetch_row($this); }
     public function fetch_column(int $column = 0): null|int|float|string|false { return __mysqli_result__fetch_column($this, $column); }
     public function field_seek(int $index): true { return __mysqli_result__field_seek($this, $index); }
     public function free_result(): void { __mysqli_result__free_result($this); }
-    public function getIterator(): Iterator { return __mysqli_result__getIterator($this); }
+    public function getIterator(): Iterator { return __mysqli_result__getiterator($this); }
 }
 class mysqli_stmt {
-    public int|string $affected_rows { get => __mysqli_read_property($this, 'affected_rows'); set(mixed $value) { __mysqli_write_property($this, 'affected_rows', $value); } }
-    public int|string $insert_id { get => __mysqli_read_property($this, 'insert_id'); set(mixed $value) { __mysqli_write_property($this, 'insert_id', $value); } }
-    public int|string $num_rows { get => __mysqli_read_property($this, 'num_rows'); set(mixed $value) { __mysqli_write_property($this, 'num_rows', $value); } }
-    public int $param_count { get => __mysqli_read_property($this, 'param_count'); set(mixed $value) { __mysqli_write_property($this, 'param_count', $value); } }
-    public int $field_count { get => __mysqli_read_property($this, 'field_count'); set(mixed $value) { __mysqli_write_property($this, 'field_count', $value); } }
-    public int $errno { get => __mysqli_read_property($this, 'errno'); set(mixed $value) { __mysqli_write_property($this, 'errno', $value); } }
-    public string $error { get => __mysqli_read_property($this, 'error'); set(mixed $value) { __mysqli_write_property($this, 'error', $value); } }
-    public array $error_list { get => __mysqli_read_property($this, 'error_list'); set(mixed $value) { __mysqli_write_property($this, 'error_list', $value); } }
-    public string $sqlstate { get => __mysqli_read_property($this, 'sqlstate'); set(mixed $value) { __mysqli_write_property($this, 'sqlstate', $value); } }
-    public int $id { get => __mysqli_read_property($this, 'id'); set(mixed $value) { __mysqli_write_property($this, 'id', $value); } }
+    public int|string $affected_rows { get { return __mysqli_read_property($this, 'affected_rows'); return $this->affected_rows; } set(mixed $value) { __mysqli_write_property($this, 'affected_rows', $value); } }
+    public int|string $insert_id { get { return __mysqli_read_property($this, 'insert_id'); return $this->insert_id; } set(mixed $value) { __mysqli_write_property($this, 'insert_id', $value); } }
+    public int|string $num_rows { get { return __mysqli_read_property($this, 'num_rows'); return $this->num_rows; } set(mixed $value) { __mysqli_write_property($this, 'num_rows', $value); } }
+    public int $param_count { get { return __mysqli_read_property($this, 'param_count'); return $this->param_count; } set(mixed $value) { __mysqli_write_property($this, 'param_count', $value); } }
+    public int $field_count { get { return __mysqli_read_property($this, 'field_count'); return $this->field_count; } set(mixed $value) { __mysqli_write_property($this, 'field_count', $value); } }
+    public int $errno { get { return __mysqli_read_property($this, 'errno'); return $this->errno; } set(mixed $value) { __mysqli_write_property($this, 'errno', $value); } }
+    public string $error { get { return __mysqli_read_property($this, 'error'); return $this->error; } set(mixed $value) { __mysqli_write_property($this, 'error', $value); } }
+    public array $error_list { get { return __mysqli_read_property($this, 'error_list'); return $this->error_list; } set(mixed $value) { __mysqli_write_property($this, 'error_list', $value); } }
+    public string $sqlstate { get { return __mysqli_read_property($this, 'sqlstate'); return $this->sqlstate; } set(mixed $value) { __mysqli_write_property($this, 'sqlstate', $value); } }
+    public int $id { get { return __mysqli_read_property($this, 'id'); return $this->id; } set(mixed $value) { __mysqli_write_property($this, 'id', $value); } }
     public function __construct(mysqli $mysql, ?string $query = null) { __mysqli_stmt__construct($this, $mysql, $query); }
     public function attr_get(int $attribute): int { return __mysqli_stmt__attr_get($this, $attribute); }
     public function attr_set(int $attribute, int $value): bool { return __mysqli_stmt__attr_set($this, $attribute, $value); }

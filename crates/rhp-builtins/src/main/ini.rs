@@ -974,6 +974,15 @@ fn ini_validate(name: &[u8], v: &[u8]) -> Result<(), ()> {
             Err(())
         }
         b"date.timezone" if !tz_valid(v) => Err(()),
+        // OnUpdateDefaultPort, OnUpdateStringUnempty, and mysqlnd's
+        // OnUpdateNetCmdBufferSize.
+        b"mysqli.default_port" if !(0..=65535).contains(&c_atol(v)) => Err(()),
+        b"mysqli.default_socket" if v.is_empty() => Err(()),
+        b"mysqlnd.net_cmd_buffer_size"
+            if !crate::ext::mysqlnd::net_cmd_buffer_size_allowed(v) =>
+        {
+            Err(())
+        }
         _ => Ok(()),
     }
 }

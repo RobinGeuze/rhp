@@ -358,9 +358,17 @@ pub(super) fn mysqli_fetch_object(cx: &mut Cx, args: &[Value], method: bool) -> 
         None => None,
     }
     .unwrap_or_else(|| b"stdClass".to_vec());
-    let params = match arg(args, 2) {
-        Value::Array(a) => a,
-        _ => PhpArray::new(),
+    let params = match args.get(2).map(deref) {
+        Some(Value::Array(a)) => a,
+        None => PhpArray::new(),
+        Some(v) => {
+            return Err(Thrown::type_error(format!(
+                "{}(): Argument #{} ($constructor_args) must be of type array, {} given",
+                cx.fname,
+                n(3),
+                zpp::zval_value_name(&*cx.host, &v)
+            )))
+        }
     };
     let id = cx.host.resolve_class(&class);
     let shown = String::from_utf8_lossy(&class).into_owned();
@@ -395,9 +403,20 @@ pub(super) fn mysqli_fetch_object(cx: &mut Cx, args: &[Value], method: bool) -> 
         return Ok(cx.host.make_object(props));
     }
     let obj = cx.host.reflect_new_instance(&class, Vec::new(), false)?;
-    for (k, v) in row.iter() {
-        cx.host
-            .reflect_set_prop(&obj, &class, &key_bytes(&k), v.clone())?;
+    match object_handlers::object_of(&obj) {
+        // `properties = prop_table`: no class has a say in them.
+        Some(h) if my_g(|g| g.fetch_class_is_plain.get()) => {
+            for (k, v) in row.iter() {
+                let key = PhpStr::from_vec(key_bytes(&k));
+                cx.host.prop_store(&h, &key, Some(v.clone()));
+            }
+        }
+        _ => {
+            for (k, v) in row.iter() {
+                cx.host
+                    .reflect_set_prop(&obj, &class, &key_bytes(&k), v.clone())?;
+            }
+        }
     }
     if has_ctor {
         cx.host
@@ -425,7 +444,18 @@ fn can_instantiate(cx: &mut Cx, id: Option<u32>, class: &[u8]) -> Result<bool, T
     ) {
         return Ok(false);
     }
-    my_g(|g| g.fetch_class.set(id));
+    // `!ce->default_properties_count && !ce->__set`
+    let props = cx.host.reflect_op(b"props", &[Value::str(class)])?;
+    let is_static = |p: &Value| match p {
+        Value::Array(p) => matches!(p.get(&ArrayKey::Int(2)), Some(Value::Bool(true))),
+        _ => false,
+    };
+    let plain = matches!(&props, Value::Array(a) if a.iter().all(|(_, p)| is_static(&p)))
+        && !id.is_some_and(|id| cx.host.class_has_method(id, b"__set"));
+    my_g(|g| {
+        g.fetch_class.set(id);
+        g.fetch_class_is_plain.set(plain);
+    });
     Ok(true)
 }
 

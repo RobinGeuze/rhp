@@ -267,7 +267,21 @@ pub(super) fn mysqli_write_property(host: &mut dyn Host, args: &[Value]) -> Resu
         return Ok(Value::Null);
     };
     if name == "report_mode" {
-        mysqli_driver::driver_report_write(&deref(&args[2]));
+        let v = deref(&args[2]);
+        // zend_verify_property_type, which php runs before the handler.
+        let strict = host.arg_uses_strict_types();
+        let n = match &v {
+            Value::Int(n) => Ok(*n),
+            _ if strict => Err(Thrown::type_error("")),
+            _ => crate::zend::zpp::long_value(host, &v, 1, "", "", "int"),
+        };
+        let n = n.map_err(|_| {
+            Thrown::type_error(format!(
+                "Cannot assign {} to property mysqli_driver::$report_mode of type int",
+                crate::zend::zpp::zval_value_name(host, &v)
+            ))
+        })?;
+        mysqli_driver::driver_report_write(n);
         return Ok(Value::Null);
     }
     let class = h.borrow().class;

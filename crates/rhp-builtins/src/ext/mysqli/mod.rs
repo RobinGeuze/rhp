@@ -83,6 +83,8 @@ struct Globals {
     free_links: RefCell<Vec<(Vec<u8>, Vec<Mysqlnd>)>>,
     /// The class fetch_object() made its last object of.
     fetch_class: Cell<Option<u32>>,
+    /// That class has no properties and no `__set`.
+    fetch_class_is_plain: Cell<bool>,
 }
 
 thread_local! {
@@ -96,6 +98,7 @@ thread_local! {
             report_mode: Cell::new(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT),
             free_links: RefCell::new(Vec::new()),
             fetch_class: Cell::new(None),
+            fetch_class_is_plain: Cell::new(false),
         }
     };
 }
@@ -370,11 +373,17 @@ fn get_properties_for(
     h: &ObjectHandle,
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
-    if purpose != PropPurpose::Debug {
-        return Ok(None);
-    }
     let obj = mysqli_object(host, h);
     let mut out = PhpArray::new();
+    if purpose != PropPurpose::Debug {
+        // The slots, which the handlers never write: only the driver's
+        // report_mode has a default value.
+        if obj.prop_handler != mysqli_prop::Class::Driver {
+            return Ok(None);
+        }
+        out.insert(rhp_values::ArrayKey::from_bytes(b"report_mode"), Value::Int(0));
+        return Ok(Some(out));
+    }
     for name in obj.prop_handler.properties() {
         if let Some(v) = mysqli_prop::read(host, h, &obj, name, true)? {
             out.insert(

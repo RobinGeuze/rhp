@@ -445,7 +445,9 @@ pub(super) fn guard<R>(default: R, f: impl FnOnce() -> R) -> R {
 /// its callbacks caught.
 pub(super) fn with_callbacks<R>(f: impl FnOnce() -> R) -> R {
     let r = f();
-    if let Some(p) = CALLBACK_PANIC.with(|s| s.borrow_mut().take()) {
+    // A stream that outlives its request (a persistent mysqli connection) may
+    // be freed while the thread's locals are.
+    if let Ok(Some(p)) = CALLBACK_PANIC.try_with(|s| s.borrow_mut().take()) {
         std::panic::resume_unwind(p);
     }
     r

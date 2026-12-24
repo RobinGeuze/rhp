@@ -1,6 +1,6 @@
 //! Port of mysqli_driver.c: the properties of `mysqli_driver`.
 
-use rhp_values::{conv, Value};
+use rhp_values::Value;
 
 use super::{my_g, report_mode};
 use crate::ext::mysqlnd::connection::{mysqlnd_get_client_info, mysqlnd_get_client_version};
@@ -33,6 +33,6 @@ pub(super) fn read(host: &mut dyn Host, name: &str, quiet: bool) -> Result<Optio
 }
 
 /// `driver_report_write`
-pub(super) fn driver_report_write(v: &Value) {
-    my_g(|g| g.report_mode.set(conv::to_int(v)));
+pub(super) fn driver_report_write(v: i64) {
+    my_g(|g| g.report_mode.set(v));
 }

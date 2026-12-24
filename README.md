@@ -53,13 +53,13 @@ on the list, and in these counts, until rhp prints the new output.
 | tests | 868 | 910 | 95.4% | php-src's tests of the language, functions, classes and output |
 | sapi/cli | 107 | 131 | 81.7% | tests that spawn the php binary run rhp, the `-S` server tests included |
 | sapi/cgi | 25 | 26 | 96.2% | `rhp --cgi` against php-cgi |
-| ext/standard | 3,568 | 4,111 | 86.8% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
+| ext/standard | 3,567 | 4,111 | 86.8% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
 | ext/bcmath | 65 | 171 | 38.0% | the `bc*` functions; no `BcMath\Number` |
 | ext/bz2 | 32 | 36 | 88.9% | libbz2 1.0.8, linked statically |
 | ext/calendar | 49 | 55 | 89.1% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
 | ext/ctype | 38 | 49 | 77.6% | |
 | ext/curl | 174 | 206 | 84.5% | on libcurl |
-| ext/date | 696 | 748 | 93.0% | on timelib, compiled in (rhp-csrc) |
+| ext/date | 694 | 748 | 92.8% | on timelib, compiled in (rhp-csrc) |
 | ext/dom | 909 | 928 | 98.0% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
 | ext/exif | 106 | 107 | 99.1% | a port of exif.c, reading through the stream layer |
 | ext/fileinfo | 63 | 68 | 92.6% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 5 others skip |
@@ -71,7 +71,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/iconv | 82 | 84 | 97.6% | the system iconv |
 | ext/intl | 489 | 571 | 85.6% | on ICU: every class and function, reported as loaded |
 | ext/json | 111 | 111 | 100.0% | |
-| ext/libxml | 25 | 32 | 78.1% | on libxml2 |
+| ext/libxml | 24 | 32 | 75.0% | on libxml2 |
 | ext/mbstring | 326 | 458 | 71.2% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
 | ext/opcache | 955 | 1,037 | 92.1% | the compiled-script cache only; no optimizer, JIT or file cache |
 | ext/openssl | 244 | 291 | 83.8% | on OpenSSL |
@@ -98,7 +98,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/zlib | 160 | 172 | 93.0% | system zlib |
 | other ext/ | 1 | 3,198 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **18,183** | **24,006** | **75.7%** | |
+| **total** | **18,179** | **24,006** | **75.7%** | |
 
 Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, mysqli, odbc, pdo_dblib, pdo_firebird, pdo_mysql, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->

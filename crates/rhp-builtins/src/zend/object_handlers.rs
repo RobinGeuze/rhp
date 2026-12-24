@@ -180,6 +180,9 @@ pub struct ObjectHandlers {
     /// pass right after `__destruct` (in its place when there is none),
     /// unless the destructor kept a reference to the object.
     pub free_obj_host: Option<DtorFn>,
+    /// `free_obj_host` runs only for the objects that `Host::track_object`
+    /// names (a PDO statement whose driver has to talk to a server).
+    pub free_on_request: bool,
     /// Native dimension access (WeakMap); `None` goes through the
     /// class's `ArrayAccess` methods.
     pub dimension: Option<&'static DimensionHandlers>,
@@ -217,6 +220,7 @@ impl ObjectHandlers {
         cast_object: None,
         dtor_obj: None,
         free_obj_host: None,
+        free_on_request: false,
         dimension: None,
         get_iterator: None,
         get_gc: None,

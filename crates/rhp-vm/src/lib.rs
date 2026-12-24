@@ -408,6 +408,8 @@ pub struct Vm {
     // (zend_objects_store_mark_destructed): kept, never destructed, until
     // shutdown ends.
     marked_destructed: Vec<ObjectHandle>,
+    // Objects whose `free_obj_host` runs when the shutdown is over.
+    free_at_end: Vec<ObjectHandle>,
     // `__PHP_Incomplete_Class`, once linked: its objects take
     // incomplete_class.c's property and method handlers.
     incomplete_class: Option<ClassId>,

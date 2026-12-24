@@ -1,8 +1,7 @@
 <?php
 // An exception thrown by a curl callback is held until the curl function that
-// drove the transfer returns: the transfer completes, every finished transfer
-// of the same curl_multi_exec is still delivered and reported, later callbacks
-// are skipped.
+// drove the transfer returns. It aborts its transfer; later callbacks are
+// skipped, which aborts theirs; a transfer without callbacks completes.
 $dir = sys_get_temp_dir() . '/rhp_curl_cbex_' . getmypid();
 @mkdir($dir);
 file_put_contents("$dir/a.txt", "hello world");

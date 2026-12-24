@@ -281,8 +281,10 @@ impl Vm {
             f -= 1;
         }
         let fr = &self.stack[f];
-        let class = self.class(fr.defining_class?).name.as_bytes();
-        let method = fr.proto.name.as_bytes();
+        let cls = fr.defining_class?;
+        let class = self.class(cls).name.as_bytes();
+        // (`XMLReader::__open()` is `open()` on an instance.)
+        let method = self.public_method_name(cls, fr.proto.name.as_bytes());
         let name = [class, b"::", method].concat();
         Some(String::from_utf8_lossy(&name).into_owned())
     }

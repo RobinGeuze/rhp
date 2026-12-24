@@ -204,47 +204,6 @@ fn no_opener(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Thro
     Ok(none)
 }
 
-/// Whether the php:// wrapper refuses to open `path` for an include
-/// (STREAM_OPEN_FOR_INCLUDE): the request body, standard input and other
-/// descriptors need allow_url_include, and so does a URL that
-/// `php://filter/.../resource=` names.
-pub fn include_refused(host: &dyn Host, path: &[u8]) -> bool {
-    use crate::main::streams::userspace as us;
-    let is_php = |p: &[u8]| p.len() >= 6 && p[..6].eq_ignore_ascii_case(b"php://");
-    let url_include = us::ini_on(host, b"allow_url_include");
-    let mut path = path;
-    let mut inner = false;
-    loop {
-        let is_url = match us::locate(host, path) {
-            Some((w, _)) => return inner && w.is_url && !(url_include && fopen_url_on(host)),
-            None => builtin_http(host, path) || crate::main::streams::is_data_url(path),
-        };
-        if is_url {
-            return inner && !(url_include && fopen_url_on(host));
-        }
-        if !is_php(path) {
-            return false;
-        }
-        let rest = &path[6..];
-        if !crate::main::streams::is_filter_url(path) {
-            let fd = rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"fd/");
-            return !url_include
-                && (fd
-                    || rest.eq_ignore_ascii_case(b"stdin")
-                    || rest.eq_ignore_ascii_case(b"input"));
-        }
-        let Some(at) = crate::main::streams::find(rest, b"/resource=") else {
-            return false;
-        };
-        path = &rest[at + 10..];
-        inner = true;
-    }
-}
-
-fn fopen_url_on(host: &dyn Host) -> bool {
-    crate::main::streams::userspace::ini_on(host, b"allow_url_fopen")
-}
-
 /// `php_stream_open_for_zend_ex` and `zend_stream_fixup` for builtin
 /// `fname`: the contents of a file that is opened as an include is (URL
 /// wrappers need allow_url_include), or `None` after the warnings.
@@ -276,7 +235,7 @@ pub(crate) fn read_for_zend(
             return Ok(None);
         }
     }
-    if user.is_none() && include_refused(host, &target) {
+    if user.is_none() && us::include_refused(host, &target) {
         crate::locate_url(host, fname, &target)?;
         crate::main::streams::note_wrapper_error("operation failed");
         crate::open_failed(host, fname, &target)?;

@@ -249,19 +249,6 @@ icu! {
         f: *const UNumberFormat, n: f64, buf: *mut UChar, cap: i32, pos: *mut UFieldPosition,
         status: *mut UErrorCode,
     ) -> i32;
-    pub fn unum_formatDoubleCurrency(
-        f: *const UNumberFormat, n: f64, currency: *mut UChar, buf: *mut UChar, cap: i32,
-        pos: *mut UFieldPosition, status: *mut UErrorCode,
-    ) -> i32;
-    pub fn unum_parse(
-        f: *const UNumberFormat, text: *const UChar, len: i32, pos: *mut i32, status: *mut UErrorCode,
-    ) -> i32;
-    pub fn unum_parseInt64(
-        f: *const UNumberFormat, text: *const UChar, len: i32, pos: *mut i32, status: *mut UErrorCode,
-    ) -> i64;
-    pub fn unum_parseDouble(
-        f: *const UNumberFormat, text: *const UChar, len: i32, pos: *mut i32, status: *mut UErrorCode,
-    ) -> f64;
     pub fn unum_getAttribute(f: *const UNumberFormat, attr: i32) -> i32;
     pub fn unum_setAttribute(f: *mut UNumberFormat, attr: i32, value: i32);
     pub fn unum_getDoubleAttribute(f: *const UNumberFormat, attr: i32) -> f64;

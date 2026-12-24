@@ -770,8 +770,10 @@ fn free_obj(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
 
 /// `php_converter_default_callback`: `toUCallback()`/`fromUCallback()`.
 fn default_callback(host: &mut dyn Host, call: &Call, co: &ConvObj) -> Result<Value, Thrown> {
-    let reason = call.long(0, 0) as i32;
-    if !matches!(reason, UCNV_UNASSIGNED | UCNV_ILLEGAL | UCNV_IRREGULAR) {
+    let reason = call.long(0, 0);
+    if ![UCNV_UNASSIGNED, UCNV_ILLEGAL, UCNV_IRREGULAR]
+        .contains(&i32::try_from(reason).unwrap_or(-1))
+    {
         return Ok(Value::Null);
     }
     let err = call.reference(3);
@@ -815,7 +817,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     match call.name {
         "reasonText" => {
             error::error_reset();
-            let name = match call.long(0, 0) as i32 {
+            let name = match i32::try_from(call.long(0, 0)).unwrap_or(-1) {
                 UCNV_UNASSIGNED => "REASON_UNASSIGNED",
                 UCNV_ILLEGAL => "REASON_ILLEGAL",
                 UCNV_IRREGULAR => "REASON_IRREGULAR",

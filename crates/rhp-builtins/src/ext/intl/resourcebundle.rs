@@ -245,7 +245,7 @@ fn fetch(
             // SAFETY: a live bundle; `child` is reused or NULL.
             let c = unsafe { sys::ures_getByKey(rb.me(), ck.as_ptr(), rb.child(), &mut status) };
             rb.child.set(c as usize);
-            format!("'{}'", String::from_utf8_lossy(k))
+            format!("'{}'", String::from_utf8_lossy(ck.as_bytes()))
         }
         Offset::Index(i) => {
             if *i < i32::MIN as i64 || *i > i32::MAX as i64 {

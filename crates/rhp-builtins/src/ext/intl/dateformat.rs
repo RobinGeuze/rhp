@@ -326,13 +326,7 @@ fn ctor(host: &mut dyn Host, call: &Call, dfo: &DateFmtObj) -> Result<bool, Thro
     // SAFETY: a C locale.
     let iso3 = unsafe { cpp::rhp_locale_iso3_len(final_locale.as_ptr()) };
     if iso3 < 0 || (locale_len == 1 && locale_str[0] != b'C') || (locale_len > 1 && iso3 == 0) {
-        return Err(Thrown::error(
-            "ValueError",
-            format!(
-                "{f}(): Argument #1 ($locale) \"{}\" is invalid",
-                String::from_utf8_lossy(loc_c.as_bytes())
-            ),
-        ));
+        return Err(error::invalid_locale(host, &f, 1, &loc_c));
     }
     let Some((cal, cal_type, cal_owned)) =
         process_calendar_arg(host, &cal, &final_locale, &dfo.err, &f)?
@@ -753,6 +747,7 @@ fn parse(host: &mut dyn Host, call: &Call, dfo: &DateFmtObj) -> Result<Value, Th
         Err(st) => {
             dfo.err.borrow_mut().code = st;
             error::check_status(host, &dfo.err, &f, "Error converting timezone to UTF-16")?;
+            assign_pos(host, &r, parse_pos)?;
             return Ok(Value::Bool(false));
         }
     };
@@ -760,6 +755,7 @@ fn parse(host: &mut dyn Host, call: &Call, dfo: &DateFmtObj) -> Result<Value, Th
         if !utf8_offset_to_utf16(&text, p) {
             dfo.err.borrow_mut().code = sys::U_INVALID_CHAR_FOUND;
             error::check_status(host, &dfo.err, &f, "Invalid UTF-8 offset")?;
+            assign_pos(host, &r, parse_pos)?;
             return Ok(Value::Bool(false));
         }
     }
@@ -884,7 +880,7 @@ fn format_object(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
     let f = call.fname.clone();
     let obj = call.arg(0).unwrap_or(Value::Null);
     if !matches!(obj, Value::Object(_)) {
-        let given = crate::zend::zpp::zval_type_name(host, &obj);
+        let given = crate::zend::zpp::zval_value_name(host, &obj);
         return Err(call.type_error(0, &format!("must be of type object, {given} given")));
     }
     let format = call.arg(1);

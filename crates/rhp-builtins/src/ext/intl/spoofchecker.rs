@@ -142,6 +142,15 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let co = common::state_of::<SpoofObj>(&this).expect("an object");
     co.err.borrow_mut().reset();
     if call.name == "__construct" {
+        if call.argc > 0 {
+            return Err(Thrown::error(
+                "ArgumentCountError",
+                format!(
+                    "Spoofchecker::__construct() expects exactly 0 arguments, {} given",
+                    call.argc
+                ),
+            ));
+        }
         if !co.uspoof().is_null() {
             return Err(Thrown::error(
                 "Error",

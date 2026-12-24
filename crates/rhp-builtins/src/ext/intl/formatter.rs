@@ -270,15 +270,9 @@ fn ctor(host: &mut dyn Host, fname: &str, this: &Value, args: &[Value]) -> Resul
         locale
     };
     let loc = super::c_string(&locale);
-    // SAFETY: a NUL-terminated locale name; ICU returns a static string.
-    let iso3 = super::c_bytes(unsafe { sys::uloc_getISO3Language(loc.as_ptr()) });
-    if iso3.is_empty() {
-        return Err(zpp::value_error(
-            fname,
-            1,
-            "locale",
-            &format!("\"{}\" is invalid", String::from_utf8_lossy(loc.as_bytes())),
-        ));
+    // SAFETY: a NUL-terminated locale name.
+    if unsafe { cpp::rhp_locale_iso3_len(loc.as_ptr()) } <= 0 {
+        return Err(error::invalid_locale(host, fname, 1, &loc));
     }
     let canon = super::canonicalize_locale_string(&loc);
     let final_loc = canon.as_deref().unwrap_or(&loc);
@@ -368,7 +362,7 @@ fn dispatch(
         "formatCurrency" => {
             let amount = super::double_param(host, args.first(), call.arg_num(0), f, "amount")?;
             let currency = call.str(host, args, 1, "currency")?;
-            let mut cur = match utf16_z(&currency) {
+            let currency = match utf16_z(&currency) {
                 Ok(c) => c,
                 Err(st) => {
                     nf.set_code(st);
@@ -376,24 +370,30 @@ fn dispatch(
                     return Ok(Value::Bool(false));
                 }
             };
+            let (mut len, mut st) = (0, sys::U_ZERO_ERROR);
             // SAFETY: a live formatter, a NUL-terminated currency.
-            let out = format_with(&nf, |b, n, st| unsafe {
-                sys::unum_formatDoubleCurrency(
-                    u,
-                    amount,
-                    cur.as_mut_ptr(),
-                    b,
-                    n,
-                    std::ptr::null_mut(),
-                    st,
-                )
-            });
-            if sys::failure(nf.code()) {
-                error::error_set_code(nf.code());
+            let p = unsafe {
+                cpp::rhp_numfmt_format_currency(u, amount, currency.as_ptr(), &mut len, &mut st)
+            };
+            nf.set_code(st);
+            if sys::failure(st) {
+                // Only the object's code is set, as in php.
                 error::errors_set_custom_msg(host, &nf.err, f, "Number formatting failed")?;
                 return Ok(Value::Bool(false));
             }
-            retval_utf8(host, &nf, f, &out)
+            // ICU's warnings stay.
+            let out = cpp::take_ustr(p, len).unwrap_or_default();
+            match utf16_to_utf8(&out) {
+                Ok(s) => {
+                    error::error_set_code(st);
+                    Ok(Value::str(s))
+                }
+                Err(st) => {
+                    nf.set_code(st);
+                    error::check_status(host, &nf.err, f, "Error converting result to UTF-8")?;
+                    Ok(Value::Bool(false))
+                }
+            }
         }
         "parse" => parse(host, &nf, &call, u, args),
         "parseCurrency" => parse_currency(host, &nf, &call, u, args),
@@ -709,16 +709,17 @@ fn utf16_offset_to_utf8(s: &[UChar], mut pos: i32) -> i32 {
     n
 }
 
-/// The `z!` position argument: `None` for null.
+/// The `z!` position argument: `None` when it was not passed. A variable
+/// holding null arrives as a reference, and counts as 0.
 fn position_arg(
     host: &mut dyn Host,
     call: &Call,
     r: &Option<Value>,
 ) -> Result<Option<i32>, Thrown> {
-    let v = match r.as_ref().map(deref) {
-        None | Some(Value::Null) => return Ok(None),
-        Some(v) => zpp::zval_get_long(host, &v)?,
+    let Some(v) = r.as_ref().map(deref) else {
+        return Ok(None);
     };
+    let v = zpp::zval_get_long(host, &v)?;
     i32::try_from(v).map(Some).map_err(|_| {
         zpp::value_error(
             call.fname,
@@ -760,26 +761,8 @@ fn parse(
             return Ok(Value::Bool(false));
         }
     }
-    let pp: *mut i32 = if pos_in.is_some() {
-        &mut position
-    } else {
-        std::ptr::null_mut()
-    };
-    let start = position;
-    let mut st = sys::U_ZERO_ERROR;
-    let ret = match ty {
-        // SAFETY: a live formatter over a UTF-16 slice.
-        TYPE_INT32 => {
-            Value::Int(
-                unsafe { sys::unum_parse(u, us.as_ptr(), us.len() as i32, pp, &mut st) } as i64,
-            )
-        }
-        TYPE_INT64 => Value::Int(unsafe {
-            sys::unum_parseInt64(u, us.as_ptr(), us.len() as i32, pp, &mut st)
-        }),
-        TYPE_DOUBLE => Value::Float(unsafe {
-            sys::unum_parseDouble(u, us.as_ptr(), us.len() as i32, pp, &mut st)
-        }),
+    match ty {
+        TYPE_INT32 | TYPE_INT64 | TYPE_DOUBLE => {}
         TYPE_CURRENCY => {
             return Err(if call.method {
                 zpp::value_error(
@@ -805,12 +788,22 @@ fn parse(
                 "must be a NumberFormatter::TYPE_* constant",
             ))
         }
+    }
+    let (mut i, mut d, mut st) = (0i64, 0f64, sys::U_ZERO_ERROR);
+    // SAFETY: a live formatter over a UTF-16 slice.
+    unsafe {
+        cpp::rhp_numfmt_parse(
+            u,
+            us.as_ptr(),
+            us.len() as i32,
+            &mut position,
+            ty as i32,
+            &mut i,
+            &mut d,
+            &mut st,
+        )
     };
     nf.set_code(st);
-    if st == sys::U_PARSE_ERROR {
-        // ICU's C function gives the error's index; php keeps the offset.
-        position = start;
-    }
     if let (Some(r), Some(_)) = (&zpos, pos_in) {
         let p = utf16_offset_to_utf8(&us, position);
         zpp::try_assign_ref(host, std::slice::from_ref(r), 0, Value::Int(p as i64))?;
@@ -818,7 +811,11 @@ fn parse(
     if error::check_status(host, &nf.err, f, "Number parsing failed")? {
         return Ok(Value::Bool(false));
     }
-    Ok(ret)
+    Ok(if ty == TYPE_DOUBLE {
+        Value::Float(d)
+    } else {
+        Value::Int(i)
+    })
 }
 
 /// `numfmt_parse_currency`.

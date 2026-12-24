@@ -107,7 +107,7 @@ pub(crate) fn set_custom_msg(
         host.emit_diagnostic(level, &prefixed)?;
     }
     if use_exceptions() {
-        let t = intl_exception(host, &prefixed)?;
+        let t = error_bytes(host, "IntlException", &prefixed);
         host.set_pending_throw(t);
     }
     ERR.with(|e| e.borrow_mut().msg = Some(prefixed));
@@ -118,21 +118,29 @@ fn prefix(fname: &str, msg: &[u8]) -> Vec<u8> {
     [fname.as_bytes(), b"(): ", msg].concat()
 }
 
-/// An IntlException with message `msg`, which may be any bytes (a
-/// formatter's argument echoed back).
-fn intl_exception(host: &mut dyn Host, msg: &[u8]) -> Result<Thrown, Thrown> {
+/// `class` with message `msg`, which may be any bytes (an argument echoed
+/// back): a [`Thrown::Error`] holds only UTF-8, so other text is given to a
+/// new object.
+pub(super) fn error_bytes(host: &mut dyn Host, class: &'static str, msg: &[u8]) -> Thrown {
     if let Ok(m) = std::str::from_utf8(msg) {
-        return Ok(Thrown::error("IntlException", m));
+        return Thrown::error(class, m);
     }
     match host.reflect_new_instance(
-        b"IntlException",
+        class.as_bytes(),
         vec![rhp_values::Value::str(msg.to_vec())],
         true,
     ) {
-        Ok(rhp_values::Value::Object(h)) => Ok(Thrown::Object(h)),
-        Ok(_) => Ok(Thrown::error("IntlException", String::from_utf8_lossy(msg))),
-        Err(t) => Err(t),
+        Ok(rhp_values::Value::Object(h)) => Thrown::Object(h),
+        Ok(_) => Thrown::error(class, String::from_utf8_lossy(msg)),
+        Err(t) => t,
     }
+}
+
+/// `zend_argument_value_error(n, "\"%s\" is invalid", locale)`.
+pub(super) fn invalid_locale(host: &mut dyn Host, fname: &str, n: usize, locale: &CStr) -> Thrown {
+    let head = format!("{fname}(): Argument #{n} ($locale) \"");
+    let msg = [head.as_bytes(), locale.to_bytes(), b"\" is invalid"].concat();
+    error_bytes(host, "ValueError", &msg)
 }
 
 /// `intl_error_set(NULL, code, msg)`.

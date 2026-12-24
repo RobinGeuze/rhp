@@ -701,14 +701,15 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         }
         _ => {}
     }
-    error::error_reset();
     let this = call.this.clone().expect("an object");
     let mfo = common::state_of::<MsgObj>(&this).expect("an object");
+    // These two keep the global error.
     match call.name {
         "getErrorCode" => return Ok(Value::Int(mfo.err.borrow().code as i64)),
         "getErrorMessage" => return Ok(Value::str(mfo.err.borrow().message())),
         _ => {}
     }
+    error::error_reset();
     mfo.err.borrow_mut().reset();
     if mfo.fmt().is_null() {
         return Err(Thrown::error(

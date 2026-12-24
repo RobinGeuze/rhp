@@ -123,15 +123,14 @@ fn this_and_args<'a>(
     }
 }
 
-/// `collator_check_initialized`.
-fn check_initialized(host: &mut dyn Host, co: &CollatorObj, call: &Call) -> Result<(), Thrown> {
-    if co.ucoll().is_null() {
-        let code = co.err.borrow().code;
-        error::error_set_code(code);
-        error::errors_set_custom_msg(host, &co.err, call.fname, "Object not initialized")?;
-        return Err(Thrown::error("Error", "Object not initialized"));
-    }
-    Ok(())
+/// `collator_check_initialized`'s failure: the Error is thrown on top of
+/// the IntlException intl.use_exceptions gives.
+fn not_constructed(host: &mut dyn Host, co: &CollatorObj, call: &Call) -> Result<Value, Thrown> {
+    let code = co.err.borrow().code;
+    error::error_set_code(code);
+    error::errors_set_custom_msg(host, &co.err, call.fname, "Object not initialized")?;
+    host.set_pending_throw(Thrown::error("Error", "Object not initialized"));
+    Ok(Value::Bool(false))
 }
 
 /// The fetch every method starts with: global and object errors reset.
@@ -228,8 +227,8 @@ fn dispatch(
         if co.ucoll().is_null() {
             return Err(Thrown::error("Error", "Object not initialized"));
         }
-    } else {
-        check_initialized(host, &co, &call)?;
+    } else if co.ucoll().is_null() {
+        return not_constructed(host, &co, &call);
     }
     let c = co.ucoll();
     match name {

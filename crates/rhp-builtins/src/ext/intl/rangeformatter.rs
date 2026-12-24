@@ -85,15 +85,9 @@ fn create(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
     } else {
         given
     });
-    // SAFETY: a NUL-terminated locale; ICU returns a static string.
-    if super::c_bytes(unsafe { sys::uloc_getISO3Language(locale.as_ptr()) }).is_empty() {
-        return Err(call.value_error(
-            1,
-            &format!(
-                "\"{}\" is invalid",
-                String::from_utf8_lossy(locale.as_bytes())
-            ),
-        ));
+    // SAFETY: a NUL-terminated locale.
+    if unsafe { cpp::rhp_locale_iso3_len(locale.as_ptr()) } <= 0 {
+        return Err(error::invalid_locale(host, &call.fname, 2, &locale));
     }
     let one_of = |names: [&str; 4], v: i64| names.iter().any(|n| class_int(CLASS, n) == v);
     if !one_of(

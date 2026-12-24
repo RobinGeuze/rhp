@@ -746,6 +746,41 @@ UNumberFormat *rhp_numfmt_create(int64_t style, const UChar *pattern, int32_t pa
 	return (UNumberFormat *) nf;
 }
 
+/* `numfmt_parse`'s parsing, from `*pos`: `*i` for an integer type, `*d` for
+ * a double. A failure to parse keeps the position. */
+void rhp_numfmt_parse(const UNumberFormat *nf, const UChar *text, int32_t len, int32_t *pos,
+		int32_t type, int64_t *i, double *d, UErrorCode *status) {
+	Formattable result;
+	icu::ParsePosition pp(*pos);
+	((const NumberFormat *) nf)->parse(UnicodeString(text, len), result, pp);
+	if (pp.getErrorIndex() >= 0) {
+		*status = U_PARSE_ERROR;
+		return;
+	}
+	*pos = pp.getIndex();
+	switch (type) {
+		case 1: *i = result.getLong(*status); break;
+		case 2: *i = result.getInt64(*status); break;
+		default: *d = result.getDouble(*status); break;
+	}
+}
+
+/* `numfmt_format_currency`'s formatting; NULL after a failure. */
+UChar *rhp_numfmt_format_currency(const UNumberFormat *nf, double number, const UChar *currency,
+		int32_t *len, UErrorCode *status) {
+	icu::CurrencyAmount *amount = new icu::CurrencyAmount(number, currency, *status);
+	if (U_FAILURE(*status)) {
+		delete amount;
+		return NULL;
+	}
+	Formattable fmt;
+	fmt.adoptObject(amount);
+	UnicodeString result;
+	icu::FieldPosition pos;
+	((const NumberFormat *) nf)->format(fmt, result, pos, *status);
+	return U_FAILURE(*status) ? NULL : copy_ustr(result, len);
+}
+
 /* `numfmt_parse_currency`'s parsing, from `*pos`. ICU's
  * unum_parseDoubleCurrency reads the amount without looking whether there
  * is one (a position at the end of the text gives none and no error). */

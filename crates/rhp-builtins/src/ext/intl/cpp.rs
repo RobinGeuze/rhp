@@ -263,6 +263,23 @@ unsafe extern "C" {
 }
 
 unsafe extern "C" {
+    pub fn rhp_numfmt_parse(
+        nf: *const UNumberFormat,
+        text: *const UChar,
+        len: i32,
+        pos: *mut i32,
+        ty: i32,
+        i: *mut i64,
+        d: *mut f64,
+        status: *mut UErrorCode,
+    );
+    pub fn rhp_numfmt_format_currency(
+        nf: *const UNumberFormat,
+        number: f64,
+        currency: *const UChar,
+        len: *mut i32,
+        status: *mut UErrorCode,
+    ) -> *mut UChar;
     pub fn rhp_locale_iso3_len(name: *const c_char) -> i32;
     pub fn rhp_datefmt_new_calendar(
         traditional: i32,

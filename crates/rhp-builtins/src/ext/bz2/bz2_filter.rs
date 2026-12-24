@@ -6,8 +6,10 @@ use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, Value};
 
 use crate::main::streams::filter::{
-    filter_warning, Brigade, FilterOps, Status, PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC,
+    filter_warning, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status,
+    PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC,
 };
+use crate::zend::zpp;
 use crate::Host;
 
 const BUF_LEN: usize = 2048;
@@ -27,9 +29,22 @@ struct BzDecompress {
 struct BzCompress {
     strm: Compress,
     flushed: bool,
+    /// The options, to start over with.
+    blocks: u32,
+    work: u32,
 }
 
 impl FilterOps for BzDecompress {
+    fn label(&self) -> &'static str {
+        "bzip2.decompress"
+    }
+
+    /// php_bz2_decompress_seek: the next data starts a new stream.
+    fn seek(&mut self, _: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.state = DState::Uninit;
+        true
+    }
+
     fn filter(
         &mut self,
         host: &mut dyn Host,
@@ -109,6 +124,17 @@ impl FilterOps for BzDecompress {
 }
 
 impl FilterOps for BzCompress {
+    fn label(&self) -> &'static str {
+        "bzip2.compress"
+    }
+
+    /// php_bz2_compress_seek.
+    fn seek(&mut self, _: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.strm = Compress::new(Compression::new(self.blocks), self.work);
+        self.flushed = true;
+        true
+    }
+
     fn filter(
         &mut self,
         _host: &mut dyn Host,
@@ -192,61 +218,150 @@ fn param(params: &Value, key: &str) -> Option<Value> {
     }
 }
 
-/// php_bz2_filter_create.
-pub(crate) fn create(
+/// php_error_docref("filters.compression", ...).
+fn warn(host: &mut dyn Host, msg: String) {
+    filter_warning(host, crate::E_WARNING, &msg);
+}
+
+/// An object as filter parameters: deprecated. False when the handler threw.
+fn object_params(host: &mut dyn Host, params: &Value, filter: &str) -> bool {
+    if !matches!(params, Value::Object(_) | Value::Closure(_)) {
+        return true;
+    }
+    let msg = format!(
+        "Passing an object for filter parameters for {filter} is deprecated, \
+         call get_object_vars() first instead"
+    );
+    filter_warning(host, crate::E_DEPRECATED, &msg);
+    !host.has_pending_throw()
+}
+
+/// An int of `params` within `range`; `Err` after a warning. `what` names
+/// it in the type and in the range warning.
+fn int_param(
     host: &mut dyn Host,
-    name: &[u8],
-    params: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+    params: &Value,
+    key: &str,
+    range: std::ops::RangeInclusive<i64>,
+    what: (&str, &str),
+) -> Result<Option<u32>, ()> {
+    let Some(v) = param(params, key) else {
+        return Ok(None);
+    };
+    let n = zpp::try_get_long(host, &v).unwrap_or_else(|t| {
+        host.set_pending_throw(t);
+        None
+    });
+    match n {
+        None => {
+            let given = zpp::zval_type_name(host, &v);
+            warn(
+                host,
+                format!("{} parameter must be of type int, {given} given", what.0),
+            );
+            Err(())
+        }
+        Some(n) if !range.contains(&n) => {
+            let (lo, hi) = (range.start(), range.end());
+            warn(
+                host,
+                format!("{} must be between {lo} and {hi}, {n} given", what.1),
+            );
+            Err(())
+        }
+        Some(n) => Ok(Some(n as u32)),
+    }
+}
+
+/// php_bz2_decompress_filter_create.
+fn create_decompress(host: &mut dyn Host, params: Option<&Value>) -> Option<Filter> {
+    let (mut small, mut concatenated) = (false, false);
+    let mut write_seekable = Seekable::Always;
+    match params {
+        None => {}
+        Some(Value::Bool(b)) => small = *b,
+        Some(p @ (Value::Array(_) | Value::Object(_) | Value::Closure(_))) => {
+            if !object_params(host, p, "bzip2.decompress") {
+                return None;
+            }
+            write_seekable = write_seek_mode(host, params)?;
+            if let Some(v) = param(p, "concatenated") {
+                concatenated = conv::to_bool(&v);
+            }
+            if let Some(v) = param(p, "small") {
+                small = conv::to_bool(&v);
+            }
+        }
+        Some(v) => {
+            let given = zpp::zval_type_name(host, v);
+            warn(
+                host,
+                format!(
+                    "Filter parameters for bzip2.decompress filter must be of type \
+                     array|object|bool, {given} given"
+                ),
+            );
+            return None;
+        }
+    }
+    let ops = BzDecompress {
+        state: DState::Uninit,
+        small,
+        concatenated,
+    };
+    Some(Filter::new(ops, Seekable::Start, write_seekable))
+}
+
+/// php_bz2_compress_filter_create.
+fn create_compress(host: &mut dyn Host, params: Option<&Value>) -> Option<Filter> {
+    // PHP_BZ2_FILTER_DEFAULT_BLOCKSIZE / _WORKFACTOR
+    let (mut blocks, mut work) = (4u32, 0u32);
+    let mut write_seekable = Seekable::Always;
+    match params {
+        None => {}
+        Some(p @ (Value::Array(_) | Value::Object(_) | Value::Closure(_))) => {
+            if !object_params(host, p, "bzip2.compress") {
+                return None;
+            }
+            write_seekable = write_seek_mode(host, params)?;
+            let what = ("Number of blocks", "Number of blocks to allocate");
+            if let Some(n) = int_param(host, p, "blocks", 1..=9, what).ok()? {
+                blocks = n;
+            }
+            let what = ("Work factor", "Work factor");
+            if let Some(n) = int_param(host, p, "work", 0..=250, what).ok()? {
+                work = n;
+            }
+        }
+        Some(v) => {
+            let given = zpp::zval_type_name(host, v);
+            warn(
+                host,
+                format!(
+                    "Filter parameters for bzip2.compress filter must be of type \
+                     array|object, {given} given"
+                ),
+            );
+            return None;
+        }
+    }
+    let ops = BzCompress {
+        strm: Compress::new(Compression::new(blocks), work),
+        flushed: true,
+        blocks,
+        work,
+    };
+    Some(Filter::new(ops, Seekable::Start, write_seekable))
+}
+
+/// php_bz2_filter_create.
+pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -> Option<Filter> {
     let params = params.map(deref);
     if name.eq_ignore_ascii_case(b"bzip2.decompress") {
-        let (mut small, mut concatenated) = (false, false);
-        match &params {
-            None => {}
-            Some(p @ (Value::Array(_) | Value::Object(_))) => {
-                if let Some(v) = param(p, "concatenated") {
-                    concatenated = conv::to_bool(&v);
-                }
-                if let Some(v) = param(p, "small") {
-                    small = conv::to_bool(&v);
-                }
-            }
-            Some(v) => small = conv::to_bool(v),
-        }
-        return Some(Box::new(BzDecompress {
-            state: DState::Uninit,
-            small,
-            concatenated,
-        }));
+        create_decompress(host, params.as_ref())
+    } else if name.eq_ignore_ascii_case(b"bzip2.compress") {
+        create_compress(host, params.as_ref())
+    } else {
+        None
     }
-    if name.eq_ignore_ascii_case(b"bzip2.compress") {
-        // PHP_BZ2_FILTER_DEFAULT_BLOCKSIZE / _WORKFACTOR
-        let (mut blocks, mut work) = (4u32, 0u32);
-        if let Some(p @ (Value::Array(_) | Value::Object(_))) = &params {
-            if let Some(v) = param(p, "blocks") {
-                let b = conv::to_int(&v);
-                if !(1..=9).contains(&b) {
-                    let m =
-                        format!("Invalid parameter given for number of blocks to allocate ({b})");
-                    filter_warning(host, crate::E_WARNING, &m);
-                } else {
-                    blocks = b as u32;
-                }
-            }
-            if let Some(v) = param(p, "work") {
-                let w = conv::to_int(&v);
-                if !(0..=250).contains(&w) {
-                    let m = format!("Invalid parameter given for work factor ({w})");
-                    filter_warning(host, crate::E_WARNING, &m);
-                } else {
-                    work = w as u32;
-                }
-            }
-        }
-        return Some(Box::new(BzCompress {
-            strm: Compress::new(Compression::new(blocks), work),
-            flushed: true,
-        }));
-    }
-    None
 }

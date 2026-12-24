@@ -6,7 +6,9 @@ use rhp_values::Value;
 
 use super::sys::{errno, Cd, Locale, FAILED};
 use super::CSNMAXLEN;
-use crate::main::streams::filter::{filter_warning, Brigade, FilterOps, Status, PSFS_FLAG_NORMAL};
+use crate::main::streams::filter::{
+    filter_warning, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status, PSFS_FLAG_NORMAL,
+};
 use crate::Host;
 
 struct IconvFilter {
@@ -128,6 +130,35 @@ impl IconvFilter {
 }
 
 impl FilterOps for IconvFilter {
+    fn label(&self) -> &'static str {
+        "convert.iconv.*"
+    }
+
+    /// php_iconv_stream_filter_seek.
+    fn seek(&mut self, host: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.stub.clear();
+        let cd = match (
+            CString::new(self.to.as_bytes()),
+            CString::new(self.from.as_bytes()),
+        ) {
+            (Ok(to), Ok(from)) => {
+                let _loc = Locale::enter();
+                Cd::open(&to, &from)
+            }
+            _ => None,
+        };
+        match cd {
+            Some(cd) => {
+                self.cd = cd;
+                true
+            }
+            None => {
+                self.warn(host, Fail::Warn("failed to reset conversion state"));
+                false
+            }
+        }
+    }
+
     fn filter(
         &mut self,
         host: &mut dyn Host,
@@ -160,11 +191,8 @@ impl FilterOps for IconvFilter {
 
 /// php_iconv_stream_filter_factory_create: "convert.iconv.FROM/TO" (or
 /// "FROM.TO").
-pub(crate) fn create(
-    _host: &mut dyn Host,
-    name: &[u8],
-    _params: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -> Option<Filter> {
+    let write_seekable = write_seek_mode(host, params)?;
     let first = name.iter().position(|&c| c == b'.')? + 1;
     let from_start = name[first..].iter().position(|&c| c == b'.')? + first + 1;
     let rest = &name[from_start..];
@@ -177,10 +205,11 @@ pub(crate) fn create(
     let cto = CString::new(to).ok()?;
     let _loc = Locale::enter();
     let cd = Cd::open(&cto, &cfrom)?;
-    Some(Box::new(IconvFilter {
+    let ops = IconvFilter {
         cd,
         from: String::from_utf8_lossy(from).into_owned(),
         to: String::from_utf8_lossy(to).into_owned(),
         stub: Vec::new(),
-    }))
+    };
+    Some(Filter::new(ops, Seekable::Start, write_seekable))
 }

@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
-use rhp_values::Value;
+use rhp_values::{ArrayKey, Value};
 
 use crate::Host;
 
@@ -34,6 +34,23 @@ impl Status {
 }
 
 type BucketList = RefCell<Vec<BucketRef>>;
+
+/// `php_stream_filter_seekable_t`: when the stream under a filter may seek.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Seekable {
+    /// Never.
+    Never,
+    /// Only to position 0, where [`FilterOps::seek`] resets the filter.
+    Start,
+    /// Anywhere [`FilterOps::seek`] agrees to.
+    Check,
+    /// Anywhere; the filter keeps its state and is not asked.
+    Always,
+}
+
+/// `PHP_STREAM_FILTER_READ` / `PHP_STREAM_FILTER_WRITE`.
+pub const PHP_STREAM_FILTER_READ: i64 = 1;
+pub const PHP_STREAM_FILTER_WRITE: i64 = 2;
 
 /// `php_stream_bucket`: a piece of data, on at most one brigade.
 pub struct Bucket {
@@ -143,6 +160,23 @@ pub trait FilterOps {
         flags: i32,
     ) -> Status;
 
+    /// `fops->label`.
+    fn label(&self) -> &'static str;
+
+    /// `fops->seek`: the stream moved to `offset` from `whence`. `chain` is
+    /// the chain the filter is on (`PHP_STREAM_FILTER_*`). False when the
+    /// filter can't follow. Only called as [`Seekable`] says.
+    fn seek(
+        &mut self,
+        _host: &mut dyn Host,
+        _stream: &Value,
+        _offset: i64,
+        _whence: i32,
+        _chain: i64,
+    ) -> bool {
+        true
+    }
+
     /// The filter's dtor (a user filter's `onClose`).
     fn dtor(&mut self, _host: &mut dyn Host) {}
 }
@@ -150,13 +184,62 @@ pub trait FilterOps {
 /// `php_stream_filter`: an instance on a stream's chain.
 pub struct Filter {
     pub ops: Box<dyn FilterOps>,
+    /// Whether the stream may seek with the filter on its read chain.
+    pub read_seekable: Seekable,
+    /// The same for the write chain.
+    pub write_seekable: Seekable,
     /// Its `stream filter` resource id, if it got one.
     pub res: Option<u32>,
 }
 
+impl Filter {
+    /// `php_stream_filter_alloc`.
+    pub fn new(
+        ops: impl FilterOps + 'static,
+        read_seekable: Seekable,
+        write_seekable: Seekable,
+    ) -> Filter {
+        Filter {
+            ops: Box::new(ops),
+            read_seekable,
+            write_seekable,
+            res: None,
+        }
+    }
+}
+
+/// `php_stream_filter_parse_write_seek_mode`: the `write_seek_mode` entry of
+/// a filter's parameter array. `None` after the warning about a bad one.
+pub fn write_seek_mode(host: &mut dyn Host, params: Option<&Value>) -> Option<Seekable> {
+    let Some(Value::Array(a)) = params else {
+        return Some(Seekable::Always);
+    };
+    let Some(mode) = a.get(&ArrayKey::from_bytes(b"write_seek_mode")) else {
+        return Some(Seekable::Always);
+    };
+    let mode = crate::zend::zpp::zval_get_string(host, mode).unwrap_or_else(|t| {
+        host.set_pending_throw(t);
+        Vec::new()
+    });
+    match mode.as_slice() {
+        b"preserve" => Some(Seekable::Always),
+        b"reset" => Some(Seekable::Start),
+        b"strict" => Some(Seekable::Never),
+        _ => {
+            filter_warning(
+                host,
+                crate::E_WARNING,
+                "\"write_seek_mode\" filter parameter must be one of \
+                 \"preserve\", \"reset\", or \"strict\"",
+            );
+            None
+        }
+    }
+}
+
 /// A filter factory's `create_filter`: `None` when the filter can't be made
 /// (bad parameters, a user filter's `onCreate` returning false).
-pub type Factory = fn(&mut dyn Host, &[u8], Option<&Value>) -> Option<Box<dyn FilterOps>>;
+pub type Factory = fn(&mut dyn Host, &[u8], Option<&Value>) -> Option<Filter>;
 
 /// The filters php registers at startup, in registration order
 /// (`stream_get_filters` lists them so).
@@ -236,25 +319,25 @@ pub fn wildcards(name: &[u8]) -> Vec<Vec<u8>> {
 /// returns `None` when no factory makes the filter.
 pub fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -> Option<Filter> {
     let mut found = false;
-    let mut ops = None;
+    let mut filter = None;
     if let Some(f) = lookup(name) {
         found = true;
-        ops = f(host, name, params);
+        filter = f(host, name, params);
     } else {
         // php's message depends on the last pattern looked up
         for w in wildcards(name) {
             let f = lookup(&w);
             found = f.is_some();
             if let Some(f) = f {
-                ops = f(host, name, params);
-                if ops.is_some() {
+                filter = f(host, name, params);
+                if filter.is_some() {
                     break;
                 }
             }
         }
     }
-    match ops {
-        Some(ops) => Some(Filter { ops, res: None }),
+    match filter {
+        Some(f) => Some(f),
         None => {
             let what = if found {
                 "Unable to create or locate filter"

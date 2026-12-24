@@ -6,16 +6,29 @@ use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use crate::main::streams::filter::{
-    filter_warning, Brigade, FilterOps, Status, PSFS_FLAG_FLUSH_CLOSE,
+    filter_warning, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status,
+    PSFS_FLAG_FLUSH_CLOSE,
 };
 use crate::main::streams::plain_wrapper::Dechunk;
 use crate::Host;
 
 // --- string.* ---------------------------------------------------------------
 
-struct StrFilter(fn(u8) -> u8);
+struct StrFilter {
+    label: &'static str,
+    map: fn(u8) -> u8,
+}
+
+fn str_filter(label: &'static str, map: fn(u8) -> u8) -> Filter {
+    let ops = StrFilter { label, map };
+    Filter::new(ops, Seekable::Always, Seekable::Always)
+}
 
 impl FilterOps for StrFilter {
+    fn label(&self) -> &'static str {
+        self.label
+    }
+
     fn filter(
         &mut self,
         _host: &mut dyn Host,
@@ -30,7 +43,7 @@ impl FilterOps for StrFilter {
             {
                 let mut bm = b.borrow_mut();
                 for c in bm.buf.iter_mut() {
-                    *c = (self.0)(*c);
+                    *c = (self.map)(*c);
                 }
                 n += bm.buf.len();
             }
@@ -51,28 +64,16 @@ fn rot13(c: u8) -> u8 {
     }
 }
 
-pub(crate) fn create_rot13(
-    _: &mut dyn Host,
-    _: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
-    Some(Box::new(StrFilter(rot13)))
+pub(crate) fn create_rot13(_: &mut dyn Host, _: &[u8], _: Option<&Value>) -> Option<Filter> {
+    Some(str_filter("string.rot13", rot13))
 }
 
-pub(crate) fn create_toupper(
-    _: &mut dyn Host,
-    _: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
-    Some(Box::new(StrFilter(|c| c.to_ascii_uppercase())))
+pub(crate) fn create_toupper(_: &mut dyn Host, _: &[u8], _: Option<&Value>) -> Option<Filter> {
+    Some(str_filter("string.toupper", |c| c.to_ascii_uppercase()))
 }
 
-pub(crate) fn create_tolower(
-    _: &mut dyn Host,
-    _: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
-    Some(Box::new(StrFilter(|c| c.to_ascii_lowercase())))
+pub(crate) fn create_tolower(_: &mut dyn Host, _: &[u8], _: Option<&Value>) -> Option<Filter> {
+    Some(str_filter("string.tolower", |c| c.to_ascii_lowercase()))
 }
 
 // --- php_conv -----------------------------------------------------------------
@@ -110,6 +111,8 @@ type In<'a, 'b> = Option<(&'a [u8], &'b mut usize)>;
 
 trait Conv {
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr;
+    /// `php_conv_reset`: forget the state, keep the options.
+    fn reset(&mut self);
 }
 
 const B64_ENC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -176,6 +179,11 @@ impl Base64Encode {
 }
 
 impl Conv for Base64Encode {
+    fn reset(&mut self) {
+        self.erem_len = 0;
+        self.line_ccnt = self.line_len;
+    }
+
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr {
         let Some((buf, pos)) = input else {
             return self.flush(out);
@@ -277,6 +285,10 @@ fn bmask(a: u32) -> u32 {
 }
 
 impl Conv for Base64Decode {
+    fn reset(&mut self) {
+        *self = Base64Decode::default();
+    }
+
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr {
         let Some((buf, pos)) = input else {
             return if self.eos || self.urem_nbits == 0 {
@@ -368,6 +380,12 @@ struct QprintEncode {
 }
 
 impl Conv for QprintEncode {
+    fn reset(&mut self) {
+        self.line_ccnt = self.line_len;
+        self.lb_ptr = 0;
+        self.lb_cnt = 0;
+    }
+
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr {
         const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
         let Some((buf, pos)) = input else {
@@ -524,6 +542,13 @@ struct QprintDecode {
 }
 
 impl Conv for QprintDecode {
+    fn reset(&mut self) {
+        self.scan_stat = 0;
+        self.next_char = 0;
+        self.lb_ptr = 0;
+        self.lb_cnt = 0;
+    }
+
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr {
         let Some((buf, pos)) = input else {
             return if self.scan_stat != 0 {
@@ -745,6 +770,15 @@ impl ConvertFilter {
 }
 
 impl FilterOps for ConvertFilter {
+    fn label(&self) -> &'static str {
+        "convert.*"
+    }
+
+    fn seek(&mut self, _: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.cd.reset();
+        true
+    }
+
     fn filter(
         &mut self,
         host: &mut dyn Host,
@@ -806,7 +840,7 @@ pub(crate) fn create_convert(
     host: &mut dyn Host,
     name: &[u8],
     params: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+) -> Option<Filter> {
     let filtername = String::from_utf8_lossy(name).into_owned();
     let params = params.map(deref);
     let arr = match &params {
@@ -819,6 +853,7 @@ pub(crate) fn create_convert(
         }
     };
     let dot = name.iter().position(|&c| c == b'.')?;
+    let write_seekable = write_seek_mode(host, params.as_ref())?;
     let mode = name[dot + 1..].to_ascii_lowercase();
     let opts = Opts(arr.as_ref());
     let cd: Box<dyn Conv> = match mode.as_slice() {
@@ -864,7 +899,11 @@ pub(crate) fn create_convert(
         }),
         _ => return None,
     };
-    Some(Box::new(ConvertFilter { cd, filtername }))
+    Some(Filter::new(
+        ConvertFilter { cd, filtername },
+        Seekable::Start,
+        write_seekable,
+    ))
 }
 
 // --- consumed ---------------------------------------------------------------
@@ -875,6 +914,16 @@ struct Consumed {
 }
 
 impl FilterOps for Consumed {
+    fn label(&self) -> &'static str {
+        "consumed"
+    }
+
+    fn seek(&mut self, _: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.consumed = 0;
+        self.offset = None;
+        true
+    }
+
     fn filter(
         &mut self,
         host: &mut dyn Host,
@@ -904,18 +953,15 @@ impl FilterOps for Consumed {
     }
 }
 
-pub(crate) fn create_consumed(
-    _: &mut dyn Host,
-    name: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+pub(crate) fn create_consumed(_: &mut dyn Host, name: &[u8], _: Option<&Value>) -> Option<Filter> {
     if !name.eq_ignore_ascii_case(b"consumed") {
         return None;
     }
-    Some(Box::new(Consumed {
+    let ops = Consumed {
         consumed: 0,
         offset: None,
-    }))
+    };
+    Some(Filter::new(ops, Seekable::Start, Seekable::Always))
 }
 
 // --- dechunk ----------------------------------------------------------------
@@ -923,6 +969,15 @@ pub(crate) fn create_consumed(
 struct DechunkFilter(Dechunk);
 
 impl FilterOps for DechunkFilter {
+    fn label(&self) -> &'static str {
+        "dechunk"
+    }
+
+    fn seek(&mut self, _: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.0 = Dechunk::default();
+        true
+    }
+
     fn filter(
         &mut self,
         _host: &mut dyn Host,
@@ -946,13 +1001,10 @@ impl FilterOps for DechunkFilter {
     }
 }
 
-pub(crate) fn create_dechunk(
-    _: &mut dyn Host,
-    name: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+pub(crate) fn create_dechunk(_: &mut dyn Host, name: &[u8], _: Option<&Value>) -> Option<Filter> {
     if !name.eq_ignore_ascii_case(b"dechunk") {
         return None;
     }
-    Some(Box::new(DechunkFilter(Dechunk::default())))
+    let ops = DechunkFilter(Dechunk::default());
+    Some(Filter::new(ops, Seekable::Start, Seekable::Always))
 }

@@ -7,10 +7,12 @@
 
 use rhp_builtins as builtins;
 use rhp_builtins::main::streams::filter::{
-    Brigade, Filter, Status, PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC, PSFS_FLAG_NORMAL,
+    filter_warning, Brigade, Filter, Seekable, Status, PHP_STREAM_FILTER_READ,
+    PHP_STREAM_FILTER_WRITE, PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC, PSFS_FLAG_NORMAL,
 };
 use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
-use rhp_values::{Thrown, Value};
+use rhp_values::ops::deref;
+use rhp_values::{ArrayKey, Thrown, Value};
 
 use crate::streams::{res_id, StreamState};
 use crate::Vm;
@@ -47,6 +49,36 @@ pub(crate) struct FilterLayer {
     /// PHP_STREAM_FLAG_NO_WRITE_FILTER_REMOVE: the chain is being run.
     no_remove_read: bool,
     no_remove_write: bool,
+    /// The labels and seek rules of a chain that is being run, and so is
+    /// not in `read` or `write`.
+    running_read: SeekRules,
+    running_write: SeekRules,
+}
+
+type SeekRules = Vec<(&'static str, Seekable)>;
+
+/// php's `max_filter_count_default`.
+const MAX_FILTER_COUNT: usize = 16;
+
+/// A chain taken off its layer to be run, for [`Vm::put_chain`].
+struct TakenChain {
+    filters: Vec<Filter>,
+    no_remove: bool,
+    running: SeekRules,
+}
+
+fn seek_rules(
+    chain: &[Filter],
+    write: bool,
+) -> impl Iterator<Item = (&'static str, Seekable)> + '_ {
+    chain.iter().map(move |f| {
+        let rule = if write {
+            f.write_seekable
+        } else {
+            f.read_seekable
+        };
+        (f.ops.label(), rule)
+    })
 }
 
 impl FilterLayer {
@@ -71,6 +103,40 @@ impl FilterLayer {
         } else {
             &mut self.no_remove_read
         }
+    }
+
+    fn chain(&mut self, write: bool) -> &mut Vec<Filter> {
+        if write {
+            &mut self.write
+        } else {
+            &mut self.read
+        }
+    }
+
+    fn running(&mut self, write: bool) -> &mut SeekRules {
+        if write {
+            &mut self.running_write
+        } else {
+            &mut self.running_read
+        }
+    }
+
+    /// `php_stream_are_filters_seekable`: the warning about the first filter
+    /// of a chain that forbids the seek.
+    fn seek_refusal(&self, write: bool, to_start: bool) -> Option<String> {
+        let (running, chain) = if write {
+            (&self.running_write, &self.write)
+        } else {
+            (&self.running_read, &self.read)
+        };
+        let mut rules = running.iter().copied().chain(seek_rules(chain, write));
+        rules.find_map(|(label, rule)| match rule {
+            Seekable::Never => Some(format!("Stream filter {label} is never seekable")),
+            Seekable::Start if !to_start => Some(format!(
+                "Stream filter {label} is seekable only to start position"
+            )),
+            _ => None,
+        })
     }
 
     fn push_data(&mut self, data: &[u8]) {
@@ -180,21 +246,12 @@ impl Vm {
         mut consumed: Option<&mut usize>,
     ) -> (Status, Brigade) {
         let stream = self.filter_stream_value(id);
-        let Some(rec) = self.streams.record_mut(id) else {
+        let Some(mut chain) = self.take_chain(id, write) else {
             return (Status::ErrFatal, Brigade::new());
         };
-        let Some(layer) = rec.filters.as_deref_mut() else {
-            return (Status::ErrFatal, Brigade::new());
-        };
-        let mut chain = std::mem::take(if write {
-            &mut layer.write
-        } else {
-            &mut layer.read
-        });
-        let orig_no_remove = std::mem::replace(layer.no_remove(write), true);
         let mut inb = inb;
         let mut status = Status::PassOn;
-        for (i, f) in chain.iter_mut().enumerate().skip(start) {
+        for (i, f) in chain.filters.iter_mut().enumerate().skip(start) {
             let outb = Brigade::new();
             let flags = if i == start { flags_first } else { flags_rest };
             let c = if i == start {
@@ -208,29 +265,119 @@ impl Vm {
             }
             inb = outb;
         }
+        self.put_chain(id, write, chain);
+        (status, inb)
+    }
+
+    /// Take a chain off the stream while its filters run (they get the VM).
+    fn take_chain(&mut self, id: u32, write: bool) -> Option<TakenChain> {
+        let layer = self.layer_mut(id)?;
+        let filters = std::mem::take(layer.chain(write));
+        let rules = seek_rules(&filters, write).collect();
+        Some(TakenChain {
+            filters,
+            no_remove: std::mem::replace(layer.no_remove(write), true),
+            running: std::mem::replace(layer.running(write), rules),
+        })
+    }
+
+    fn put_chain(&mut self, id: u32, write: bool, mut chain: TakenChain) {
         match self.streams.record_mut(id) {
             Some(rec) => {
                 if let Some(layer) = rec.filters.as_deref_mut() {
-                    *layer.no_remove(write) = orig_no_remove;
-                    let slot = if write {
-                        &mut layer.write
-                    } else {
-                        &mut layer.read
-                    };
+                    *layer.no_remove(write) = chain.no_remove;
+                    *layer.running(write) = chain.running;
                     // Filters added by the callbacks go after the chain.
-                    let added = std::mem::take(slot);
-                    chain.extend(added);
-                    *slot = chain;
+                    let slot = layer.chain(write);
+                    chain.filters.append(slot);
+                    *slot = chain.filters;
                 }
             }
             // An error handler closed the stream.
             None => {
-                for f in chain {
+                for f in chain.filters {
                     self.free_filter(f);
                 }
             }
         }
-        (status, inb)
+    }
+
+    /// `php_stream_filters_seek` on the write (else read) chain. False after
+    /// the warning about a filter that could not follow.
+    fn filters_seek(
+        &mut self,
+        id: u32,
+        write: bool,
+        to_start: bool,
+        offset: i64,
+        whence: i32,
+    ) -> bool {
+        let asks = |rule| rule == Seekable::Check || (rule == Seekable::Start && to_start);
+        // Most chains have no filter to ask.
+        if !self.layer_mut(id).is_some_and(|l| {
+            let chain = l.chain(write);
+            seek_rules(chain, write).any(|(_, rule)| asks(rule))
+        }) {
+            return true;
+        }
+        let stream = self.filter_stream_value(id);
+        let Some(mut chain) = self.take_chain(id, write) else {
+            return true;
+        };
+        let chain_type = if write {
+            PHP_STREAM_FILTER_WRITE
+        } else {
+            PHP_STREAM_FILTER_READ
+        };
+        let mut ok = true;
+        for f in &mut chain.filters {
+            let rule = if write {
+                f.write_seekable
+            } else {
+                f.read_seekable
+            };
+            if asks(rule) && !f.ops.seek(self, &stream, offset, whence, chain_type) {
+                let msg = format!("Stream filter seeking for {} failed", f.ops.label());
+                filter_warning(self, builtins::E_WARNING, &msg);
+                ok = false;
+                break;
+            }
+        }
+        self.put_chain(id, write, chain);
+        ok
+    }
+
+    /// `php_stream_filters_seek_all`.
+    fn filters_seek_all(&mut self, id: u32, to_start: bool, offset: i64, whence: i32) -> bool {
+        self.filters_seek(id, true, to_start, offset, whence)
+            && self.filters_seek(id, false, to_start, offset, whence)
+    }
+
+    /// Whether the backing stream has a seek op and no
+    /// PHP_STREAM_FLAG_NO_SEEK.
+    fn raw_can_seek(&self, id: u32) -> bool {
+        match self.streams.get(&id) {
+            Some(StreamState::Fd(f)) => f.is_seekable(),
+            Some(StreamState::Ops(s)) => s.seekable(),
+            Some(StreamState::User(Some(s))) => !s.no_seek,
+            Some(StreamState::Stdin) => self.stdin_reader.as_ref().is_none_or(|f| f.is_seekable()),
+            Some(StreamState::Stdout | StreamState::Stderr) => false,
+            _ => true,
+        }
+    }
+
+    /// `php_stream_write_buffer`'s first step: written data goes to php's
+    /// position, so what was read ahead is dropped.
+    fn drop_read_ahead(&mut self, res: &Value, id: u32) {
+        if !self.raw_can_seek(id) {
+            return;
+        }
+        let Some(l) = self.layer_mut(id).filter(|l| l.avail() > 0) else {
+            return;
+        };
+        l.clear_buf();
+        let pos = l.position;
+        self.stream_seek_unfiltered(res, pos, SEEK_SET);
     }
 
     /// php's `stream->eof` of the backing stream after a read.
@@ -613,6 +760,7 @@ impl Vm {
                 let mut failed = false;
                 for b in out.take_all() {
                     let data = std::mem::take(&mut b.borrow_mut().buf);
+                    self.drop_read_ahead(res, id);
                     if self.raw_write_counted(res, id, &data).is_none() {
                         failed = true;
                     }
@@ -650,21 +798,13 @@ impl Vm {
         if !layered {
             return self.stream_write_unfiltered(res, data);
         }
-        let l = self.layer(id)?;
         if data.is_empty() {
             return Some(0);
-        }
-        // Writing at php's position: drop what was read ahead.
-        if l.avail() > 0 {
-            let pos = l.position;
-            if let Some(l) = self.layer_mut(id) {
-                l.clear_buf();
-            }
-            self.stream_seek_unfiltered(res, pos, SEEK_SET);
         }
         if self.layer(id).is_some_and(|l| !l.write.is_empty()) {
             self.write_filtered(res, id, Some(data), PSFS_FLAG_NORMAL)
         } else {
+            self.drop_read_ahead(res, id);
             self.raw_write_counted(res, id, data)
         }
     }
@@ -693,13 +833,34 @@ impl Vm {
         self.stream_flush_unfiltered(res)
     }
 
+    /// `php_stream_seek` on a stream with a filter layer.
     pub(crate) fn stream_seek_filtered(&mut self, res: &Value, offset: i64, whence: i32) -> bool {
         let Some(id) = res_id(res) else { return false };
         if let Some(r) = self.streams.record_mut(id) {
             r.mem_buffered = None;
         }
-        let Some(l) = self.layer_mut(id) else {
+        if self.layer(id).is_none() {
             return self.stream_seek_unfiltered(res, offset, whence);
+        }
+        let to_start = whence == SEEK_SET && offset == 0;
+        // php flushes a stream with write filters, its flush op included.
+        if self.layer(id).is_some_and(|l| !l.write.is_empty()) {
+            self.flush_write_chain(res, id, false);
+            if matches!(self.streams.get(&id), Some(StreamState::User(_))) {
+                self.stream_flush_unfiltered(res);
+            }
+        }
+        // The rules of a chain that is being run count too (`consumed` seeks
+        // its stream), but its filters are busy and not asked to follow.
+        for write in [true, false] {
+            if let Some(msg) = self.layer(id).and_then(|l| l.seek_refusal(write, to_start)) {
+                filter_warning(self, builtins::E_WARNING, &msg);
+                return false;
+            }
+        }
+        // A filter or an error handler may have closed the stream.
+        let Some(l) = self.layer_mut(id) else {
+            return false;
         };
         // Within the read buffer.
         let avail = l.avail() as i64;
@@ -715,14 +876,11 @@ impl Vm {
             l.position += n;
             l.eof = false;
             l.fatal = false;
-            return true;
+            return self.filters_seek_all(id, to_start, offset, whence);
         }
         let position = l.position;
-        // php flushes a stream with write filters, its flush op included.
-        let writes = self.layer(id).is_some_and(|l| !l.write.is_empty());
-        self.flush_write_chain(res, id, false);
-        if writes && matches!(self.streams.get(&id), Some(StreamState::User(_))) {
-            self.stream_flush_unfiltered(res);
+        if !self.raw_can_seek(id) {
+            return self.emulate_seek(res, id, offset, whence);
         }
         let target = match whence {
             SEEK_CUR => position.saturating_add(offset),
@@ -735,6 +893,10 @@ impl Vm {
             SEEK_SET
         };
         let ok = self.stream_seek_unfiltered(res, target, w);
+        if !ok && !self.raw_can_seek(id) {
+            // the stream has decided that it can't support seeking after all
+            return self.emulate_seek(res, id, target, w);
+        }
         let tell = self.stream_tell_unfiltered(res);
         if let Some(l) = self.layer_mut(id) {
             l.clear_buf();
@@ -746,7 +908,27 @@ impl Vm {
                 }
             }
         }
-        ok
+        self.filters_seek_all(id, to_start, target, w) && ok
+    }
+
+    /// The end of `php_stream_seek`: a forward seek of a stream that can't
+    /// is a read. (The caller warns about any other.)
+    fn emulate_seek(&mut self, res: &Value, id: u32, offset: i64, whence: i32) -> bool {
+        if whence != SEEK_CUR || offset < 0 {
+            return false;
+        }
+        let mut left = offset as usize;
+        while left > 0 {
+            match self.read_layered(res, id, left.min(1024)) {
+                Some(d) if !d.is_empty() => left -= d.len(),
+                _ => return false,
+            }
+        }
+        if let Some(l) = self.layer_mut(id) {
+            l.eof = false;
+            l.fatal = false;
+        }
+        true
     }
 
     pub(crate) fn stream_tell_filtered(&mut self, res: &Value) -> Option<i64> {
@@ -1145,6 +1327,8 @@ impl Vm {
         } else {
             pathdup[..at].to_vec()
         };
+        let limit = self.max_filter_count(ctx);
+        let mut within_limit = true;
         for tok in spec.split(|&c| c == b'/').filter(|t| !t.is_empty()) {
             let (list, read, write) = if tok.len() >= 5 && tok[..5].eq_ignore_ascii_case(b"read=") {
                 (&tok[5..], true, false)
@@ -1153,26 +1337,9 @@ impl Vm {
             } else {
                 (tok, mode_rw & 1 != 0, mode_rw & 2 != 0)
             };
-            for name in list.split(|&c| c == b'|').filter(|t| !t.is_empty()) {
-                let name = builtins::main::php_variables::url_decode(name);
-                for (on, write) in [(read, false), (write, true)] {
-                    if !on {
-                        continue;
-                    }
-                    match builtins::main::streams::filter::create(self, &name, None) {
-                        Some(f) => {
-                            self.host_stream_filter_add(&res, f, write, true, false);
-                        }
-                        None => {
-                            let msg = [b"Unable to create filter (", &name[..], b")"].concat();
-                            builtins::main::streams::filter::raise_stream_error(
-                                self,
-                                StreamError::warning(Code::CreateFailed, NO_WRAPPER, msg)
-                                    .non_terminating(),
-                            );
-                        }
-                    }
-                }
+            within_limit = self.apply_filter_list(&res, list, (read, write), limit);
+            if !within_limit {
+                break;
             }
         }
         if self.pending_throw.is_some() {
@@ -1181,7 +1348,88 @@ impl Vm {
             }
             return None;
         }
+        if !within_limit {
+            builtins::main::streams::note_wrapper_error("too many filters");
+            if let Some(id) = res_id(&res) {
+                if let Err(t) = self.free_stream(id) {
+                    self.pending_throw.get_or_insert(t);
+                }
+            }
+            return None;
+        }
         Some(res)
+    }
+
+    /// The context option `max_filter_count` of "filter", if it is set.
+    fn max_filter_count(&mut self, ctx: &Value) -> Option<i64> {
+        let options = builtins::Host::stream_context_options(self, ctx);
+        let Value::Array(options) = options else {
+            return None;
+        };
+        let Value::Array(filter) = deref(options.get(&ArrayKey::from_bytes(b"filter"))?) else {
+            return None;
+        };
+        let count = filter.get(&ArrayKey::from_bytes(b"max_filter_count"))?;
+        Some(
+            builtins::zend::operators::zval_get_long(self, count).unwrap_or_else(|t| {
+                self.pending_throw.get_or_insert(t);
+                0
+            }),
+        )
+    }
+
+    /// `php_stream_apply_filter_list`: append the `|`-separated filters to
+    /// the read and write chains. False when that would pass `limit`; past
+    /// php's default one is only deprecated.
+    fn apply_filter_list(
+        &mut self,
+        res: &Value,
+        list: &[u8],
+        (read, write): (bool, bool),
+        limit: Option<i64>,
+    ) -> bool {
+        let max = limit.unwrap_or(MAX_FILTER_COUNT as i64);
+        for name in list.split(|&c| c == b'|').filter(|t| !t.is_empty()) {
+            let (reads, writes) = res_id(res)
+                .and_then(|id| self.layer(id))
+                .map_or((0, 0), |l| (l.read.len(), l.write.len()));
+            let count = |on: bool, n: usize| if on { n as i64 } else { 0 };
+            if count(read, reads) == max || count(write, writes) == max {
+                if limit.is_some() {
+                    return false;
+                }
+                let msg = format!(
+                    "Using more than {MAX_FILTER_COUNT} filters in a php://filter URL is \
+                     deprecated, set this limit using the stream context option \
+                     max_filter_count, or use stream_filter_append"
+                );
+                builtins::main::streams::filter::raise(
+                    self,
+                    builtins::E_DEPRECATED,
+                    msg.as_bytes(),
+                );
+            }
+            let name = builtins::main::php_variables::url_decode(name);
+            for (on, write) in [(read, false), (write, true)] {
+                if !on {
+                    continue;
+                }
+                match builtins::main::streams::filter::create(self, &name, None) {
+                    Some(f) => {
+                        self.host_stream_filter_add(res, f, write, true, false);
+                    }
+                    None => {
+                        let msg = [b"Unable to create filter (", &name[..], b")"].concat();
+                        builtins::main::streams::filter::raise_stream_error(
+                            self,
+                            StreamError::warning(Code::CreateFailed, NO_WRAPPER, msg)
+                                .non_terminating(),
+                        );
+                    }
+                }
+            }
+        }
+        true
     }
 }
 

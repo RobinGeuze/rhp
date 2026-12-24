@@ -5,11 +5,13 @@ use std::os::raw::{c_int, c_uint};
 
 use libz_sys as z;
 use rhp_values::ops::deref;
-use rhp_values::{conv, ArrayKey, Value};
+use rhp_values::{ArrayKey, Value};
 
 use crate::main::streams::filter::{
-    filter_warning, Brigade, FilterOps, Status, PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC,
+    filter_warning, raise, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status,
+    PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC,
 };
+use crate::zend::zpp;
 use crate::Host;
 
 const BUF_LEN: usize = 0x8000;
@@ -21,6 +23,17 @@ struct ZFilter {
     outbuf: Vec<u8>,
     finished: bool,
     inflate: bool,
+    /// inflate's, to start over with.
+    window: c_int,
+}
+
+/// inflateInit2.
+///
+/// # Safety
+/// `strm` must hold no zlib state.
+unsafe fn inflate_init2(strm: &mut z::z_stream, window: c_int) -> c_int {
+    let size = std::mem::size_of::<z::z_stream>() as c_int;
+    z::inflateInit2_(strm, window, z::zlibVersion(), size)
 }
 
 impl ZFilter {
@@ -38,6 +51,46 @@ impl ZFilter {
 }
 
 impl FilterOps for ZFilter {
+    fn label(&self) -> &'static str {
+        if self.inflate {
+            "zlib.inflate"
+        } else {
+            "zlib.deflate"
+        }
+    }
+
+    /// php_zlib_inflate_seek and php_zlib_deflate_seek.
+    fn seek(&mut self, host: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        // SAFETY: the stream is initialised, but for an inflate stream that
+        // ended (`finished`), whose state inflateEnd freed.
+        let (status, what) = unsafe {
+            match (self.inflate, self.finished) {
+                (true, true) => (
+                    inflate_init2(&mut self.strm, self.window),
+                    "zlib.inflate: failed to reinitialize inflation state",
+                ),
+                (true, false) => (
+                    z::inflateReset(&mut *self.strm),
+                    "zlib.inflate: failed to reset inflation state",
+                ),
+                (false, _) => (
+                    z::deflateReset(&mut *self.strm),
+                    "zlib.deflate: failed to reset deflation state",
+                ),
+            }
+        };
+        if status != z::Z_OK {
+            filter_warning(host, crate::E_WARNING, what);
+            return false;
+        }
+        self.strm.next_in = std::ptr::null_mut();
+        self.strm.avail_in = 0;
+        self.strm.next_out = self.outbuf.as_mut_ptr();
+        self.strm.avail_out = BUF_LEN as c_uint;
+        self.finished = !self.inflate;
+        true
+    }
+
     fn filter(
         &mut self,
         host: &mut dyn Host,
@@ -169,31 +222,47 @@ fn param(params: &Value, key: &str) -> Option<Value> {
     }
 }
 
+/// `zval_get_long`, an exception staying pending.
+fn get_long(host: &mut dyn Host, v: &Value) -> i64 {
+    zpp::zval_get_long(host, v).unwrap_or_else(|t| {
+        host.set_pending_throw(t);
+        0
+    })
+}
+
 /// php_zlib_filter_create.
-pub(crate) fn create(
-    host: &mut dyn Host,
-    name: &[u8],
-    params: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -> Option<Filter> {
     let params = params.map(deref);
+    if let Some(Value::Object(_) | Value::Closure(_)) = &params {
+        let mut msg = format!(
+            "{}(): Passing an object for filter parameters for ",
+            host.active_function_name()
+        )
+        .into_bytes();
+        msg.extend(name.iter().take_while(|&&b| b != 0));
+        msg.extend_from_slice(b" is deprecated, call get_object_vars() first instead");
+        raise(host, crate::E_DEPRECATED, &msg);
+        if host.has_pending_throw() {
+            return None;
+        }
+    }
+    let write_seekable = write_seek_mode(host, params.as_ref())?;
     let warn = |host: &mut dyn Host, msg: String| filter_warning(host, crate::E_WARNING, &msg);
     let mut f = ZFilter {
         strm: Box::new(super::zraw::new_stream()),
         outbuf: vec![0u8; BUF_LEN],
         finished: false,
         inflate: true,
+        window: 0,
     };
     f.strm.avail_out = BUF_LEN as c_uint;
     f.strm.next_out = f.outbuf.as_mut_ptr();
     f.strm.data_type = z::Z_ASCII;
-    // SAFETY: returns a static string.
-    let version = unsafe { z::zlibVersion() };
-    let size = std::mem::size_of::<z::z_stream>() as c_int;
     let status;
     if name.eq_ignore_ascii_case(b"zlib.inflate") {
         let mut window: i64 = -15;
         if let Some(t) = params.as_ref().and_then(|p| param(p, "window")) {
-            let t = conv::to_int(&t);
+            let t = get_long(host, &t);
             if !(-15..=15 + 32).contains(&t) {
                 warn(
                     host,
@@ -204,7 +273,8 @@ pub(crate) fn create(
             }
         }
         // SAFETY: a fresh boxed stream.
-        status = unsafe { z::inflateInit2_(&mut *f.strm, window as c_int, version, size) };
+        status = unsafe { inflate_init2(&mut f.strm, window as c_int) };
+        f.window = window as c_int;
     } else if name.eq_ignore_ascii_case(b"zlib.deflate") {
         let mut level: i64 = -1;
         let mut window: i64 = -15;
@@ -220,7 +290,7 @@ pub(crate) fn create(
             None => {}
             Some(p @ (Value::Array(_) | Value::Object(_))) => {
                 if let Some(t) = param(p, "memory") {
-                    let t = conv::to_int(&t);
+                    let t = get_long(host, &t);
                     if !(1..=9).contains(&t) {
                         warn(
                             host,
@@ -231,7 +301,7 @@ pub(crate) fn create(
                     }
                 }
                 if let Some(t) = param(p, "window") {
-                    let t = conv::to_int(&t);
+                    let t = get_long(host, &t);
                     if !(-15..=15 + 16).contains(&t) {
                         warn(
                             host,
@@ -242,11 +312,13 @@ pub(crate) fn create(
                     }
                 }
                 if let Some(t) = param(p, "level") {
-                    set_level(host, conv::to_int(&t));
+                    let t = get_long(host, &t);
+                    set_level(host, t);
                 }
             }
             Some(v @ (Value::Str(_) | Value::Float(_) | Value::Int(_))) => {
-                set_level(host, conv::to_int(v))
+                let t = get_long(host, v);
+                set_level(host, t);
             }
             Some(_) => warn(host, "Invalid filter parameter, ignored".to_string()),
         }
@@ -260,8 +332,8 @@ pub(crate) fn create(
                 window as c_int,
                 mem as c_int,
                 0,
-                version,
-                size,
+                z::zlibVersion(),
+                std::mem::size_of::<z::z_stream>() as c_int,
             )
         };
         f.finished = true;
@@ -272,5 +344,5 @@ pub(crate) fn create(
     if status != z::Z_OK {
         return None;
     }
-    Some(Box::new(f))
+    Some(Filter::new(f, Seekable::Start, write_seekable))
 }

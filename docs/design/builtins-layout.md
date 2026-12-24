@@ -175,6 +175,7 @@ keep their php-src directory name; libraries.md describes their files.
 |---|---|
 | `sapi/mod.rs` | `SapiDef`: what a SAPI brings besides its callbacks |
 | `sapi/cli.rs` | sapi/cli: php-cli's `SapiDef`, php_cli_process_title.c |
+| `sapi/ps_title.rs` | sapi/cli/ps_title.c: the title `ps` shows |
 | `sapi/cgi.rs` | sapi/cgi/cgi_main.c: php-cgi's `SapiDef` and its `cgi-fcgi` module's `apache_request_headers`, `apache_response_headers`, `apache_child_terminate` |
 
 Each SAPI supplies its own functions: a `SapiDef` names the SAPI, its

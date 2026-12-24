@@ -356,8 +356,16 @@ pub fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -> Optio
 
 /// A warning from inside a filter, under the running function.
 pub fn filter_warning(host: &mut dyn Host, level: i64, msg: &str) {
-    let m = format!("{}(): {msg}", host.active_function_name());
-    raise(host, level, m.as_bytes());
+    if handler_skipped(host, level) {
+        return;
+    }
+    let held = host.take_pending_throw();
+    if let Err(t) = host.docref_diagnostic(level, msg.as_bytes()) {
+        host.set_pending_throw(t);
+    }
+    if let Some(t) = held {
+        host.set_pending_throw(t);
+    }
 }
 
 /// [`raise`] for a stream error (`php_stream_warn`).

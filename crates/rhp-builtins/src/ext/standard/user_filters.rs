@@ -161,6 +161,38 @@ impl FilterOps for UserFilter {
     }
 }
 
+/// `zval_get_long`, an exception staying pending.
+fn get_long(host: &mut dyn Host, v: &Value) -> i64 {
+    zpp::zval_get_long(host, v).unwrap_or_else(|t| {
+        host.set_pending_throw(t);
+        0
+    })
+}
+
+/// `call_user_function(NULL, obj, "filter", ...)`: a class need not have the
+/// method, nor let everybody call it. With no code running (the stream closes
+/// at the end of the request) the error is a fatal one.
+fn call_filter(host: &mut dyn Host, callable: &Value, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(why) = host.check_callable(callable)? {
+        let class = match callable {
+            Value::Array(a) => a
+                .get(&rhp_values::ArrayKey::Int(0))
+                .and_then(|o| host.object_class_name(o))
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let msg = format!(
+            "Invalid callback {}::filter, {why}",
+            String::from_utf8_lossy(&class)
+        );
+        return Err(match host.executing_line() {
+            0 => host.fatal_error(msg.as_bytes()),
+            _ => Thrown::error("Error", msg),
+        });
+    }
+    host.call_callable(callable, args)
+}
+
 impl UserFilter {
     /// userfilter_assign_stream: give the object a hook back to the stream.
     /// Whether it has the property to unset again afterwards.
@@ -237,12 +269,21 @@ impl UserFilter {
             Value::Bool(flags & PSFS_FLAG_FLUSH_CLOSE != 0),
         ];
         let mut ret = Status::ErrFatal;
-        match host.call_callable(&Value::Array(pair), &args) {
-            Ok(v) => ret = Status::from_long(conv::to_int(&deref(&v))),
+        match call_filter(host, &Value::Array(pair), &args) {
+            Ok(v) => {
+                ret = Status::from_long(get_long(host, &v));
+            }
+            Err(t) if !t.is_catchable() => {
+                // zend_error_noreturn: nothing more runs.
+                host.set_pending_throw(t);
+                inb.clear();
+                return ret;
+            }
             Err(t) => host.set_pending_throw(t),
         }
         if let Some(c) = consumed {
-            *c = conv::to_int(&consumed_ref.borrow()) as usize;
+            let v = consumed_ref.borrow().clone();
+            *c = get_long(host, &v) as usize;
         }
         if !inb.is_empty() {
             if ret == Status::FeedMe && flags & PSFS_FLAG_FLUSH_CLOSE == 0 {
@@ -285,9 +326,20 @@ pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -
             return None;
         }
     };
+    let scope = host
+        .caller_scope()
+        .and_then(|c| host.class_name(c))
+        .unwrap_or_default();
     let params = params.map(deref).unwrap_or(Value::Null);
     for (prop, val) in [(&b"filtername"[..], Value::str(name)), (b"params", params)] {
-        if let Err(t) = host.reflect_set_prop(&obj, &class, prop, val) {
+        // add_property_*: written from the calling scope.
+        // An exception of the first must not stop the second.
+        let held = host.take_pending_throw();
+        let written = host.reflect_set_prop(&obj, &scope, prop, val);
+        if let Some(t) = held {
+            host.set_pending_throw(t);
+        }
+        if let Err(t) = written {
             host.set_pending_throw(t);
         }
     }

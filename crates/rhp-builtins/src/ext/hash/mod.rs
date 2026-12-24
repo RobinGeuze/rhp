@@ -189,7 +189,7 @@ fn hash_options(
                             "Passing a secret of a type other than string is deprecated because it implicitly converts to a string, potentially hiding bugs",
                         )?;
                     }
-                    let mut k = conv::to_string_bytes(&k);
+                    let mut k = crate::zend::zpp::zval_get_string(host, &k)?;
                     // XXH3_SECRET_SIZE_MIN; php keeps a 256-byte buffer.
                     if k.len() < 136 {
                         return Err(Thrown::error(

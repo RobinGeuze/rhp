@@ -39,6 +39,7 @@ mod lvalue;
 mod memory;
 mod opcache;
 mod output;
+mod partial;
 mod props;
 mod reflect;
 mod refsrc;
@@ -117,6 +118,8 @@ pub struct Vm {
     closures: Vec<UnitFn>,
     /// The Closure objects shared between evaluations (`closures`).
     closure_cache: closures::ClosureCache,
+    /// The bodies compiled for partial applications.
+    partials: partial::PartialCache,
     /// Flat table of user class declarations (a unit's `DeclareClass`
     /// operand plus its [`UnitBase::classes`]): each file's top-level
     /// class-likes then its nested ones.
@@ -252,6 +255,9 @@ pub struct Vm {
     /// Set with `cuf_caller` when php binds the callback at compile time
     /// (`CallFlags::CT_BOUND`): its call is a direct one.
     cuf_direct: bool,
+    /// Set with `cuf_caller` when the callback was checked already
+    /// (`CallFlags::CHECKED`): its deprecations were raised.
+    cuf_checked: bool,
     /// The stack depth of the builtin call whose result is unused
     /// (`CallFlags::RESULT_UNUSED`), else `usize::MAX`.
     unused_call_depth: usize,

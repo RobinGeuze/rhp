@@ -1,6 +1,7 @@
 //! Object expressions: class references, member names, property access and `new`.
 
 use crate::parse::cst::{Access, ClassLikeMemberSelector, Expression, Variable};
+use mago_span::HasSpan;
 use rhp_bytecode::{ClassRef, Instr, NIdx, Reg};
 use rhp_values::{Thrown, Value};
 
@@ -178,6 +179,10 @@ impl ProtoBuilder<'_> {
         &mut self,
         sel: &crate::parse::cst::ClassLikeMemberSelector,
     ) -> Result<Sel, Thrown> {
+        // The name is compiled as an expression.
+        if self.scope_kind != crate::builder::ScopeKind::Init {
+            self.cur_line = self.cx.line_of(mago_span::HasSpan::span(sel).start.offset);
+        }
         match sel {
             ClassLikeMemberSelector::Identifier(li) => Ok(Sel::Static(self.intern_name(li.value))),
             ClassLikeMemberSelector::Variable(Variable::Direct(d)) => {
@@ -204,6 +209,9 @@ impl ProtoBuilder<'_> {
 
     /// The name of `C::$name` (static) or `C::${expr}` / `C::$$x` (runtime).
     pub(crate) fn static_prop_sel(&mut self, v: &Variable) -> Result<Sel, Thrown> {
+        if self.scope_kind != crate::builder::ScopeKind::Init {
+            self.cur_line = self.cx.line_of(mago_span::HasSpan::span(v).start.offset);
+        }
         match v {
             Variable::Direct(d) => Ok(Sel::Static(self.intern_name(strip_dollar(d.name)))),
             other => Ok(Sel::Dyn(self.var_name_reg(other)?)),
@@ -368,6 +376,9 @@ impl ProtoBuilder<'_> {
         let dst = self.alloc_temp();
         let start = self.code.len() as rhp_bytecode::Pc;
         self.emit(Instr::NewObj { dst, class });
+        let at = inst.span().start.offset;
+        self.known_callee =
+            self.spans_lines(list) && self.knows_static(inst.class, b"__construct", at);
         if has_spread(list) || has_named(list) {
             // The object exists: its constructor is asked.
             let ctor = self.intern_name(b"__construct");

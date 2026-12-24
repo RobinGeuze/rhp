@@ -1,0 +1,26 @@
+[Callables of the form ["C", "parent::f"] are deprecated @7]
+e1
+P1
+[Callables of the form ["C", "parent::f"] are deprecated @8]
+e1
+P1
+[Use of "parent" in callables is deprecated @10]
+e1
+S1
+[Use of "self" in callables is deprecated @11]
+e1
+CS1
+[Use of "static" in callables is deprecated @12]
+CS1
+[Callables of the form ["C", "parent::nope"] are deprecated @13]
+call_user_func(): Argument #1 ($callback) must be a valid callback, class P does not have a method "nope"13
+Callables of the form ["C", "parent::f"] are deprecated 718
+ExceptionCallables of the form ["D", "parent::f"] are deprecated 2018
+ExceptionCallables of the form ["D", "parent::f"] are deprecated 2018
+TypeErrorcall_user_func(): Argument #1 ($callback) must be a valid callback, (null)20
+ExceptionUse of "static" in callables is deprecated 2018
+TypeErrorcall_user_func_array(): Argument #1 ($callback) must be a valid callback, (null)20
+ExceptionUse of "static" in callables is deprecated 2018
+ExceptionCallables of the form ["D", "parent::f"] are deprecated 2018
+TypeErrorcall_user_func(): Argument #1 ($callback) must be a valid callback, (null)20
+ExceptionUse of "static" in callables is deprecated 2018

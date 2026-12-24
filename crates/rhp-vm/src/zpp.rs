@@ -74,6 +74,7 @@ impl Vm {
         i: usize,
         v: &Value,
     ) -> Result<(), Thrown> {
+        let suppress = std::mem::take(&mut self.cuf_checked);
         match deref(v) {
             Value::Null if sp.nullable => return Ok(()),
             // A Closure is callable as is (no lookup, no deprecation).
@@ -83,7 +84,7 @@ impl Vm {
         self.callable_dep_thrown = false;
         // An error handler run by a deprecation would consume it.
         let cuf = (self.cuf_caller, self.cuf_direct);
-        let checked = self.check_callable_ex(v, false);
+        let checked = self.check_callable_ex(v, suppress);
         (self.cuf_caller, self.cuf_direct) = cuf;
         let why = match checked {
             Ok(Ok(callee)) => {

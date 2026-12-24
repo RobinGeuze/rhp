@@ -31,6 +31,8 @@ impl ProtoBuilder<'_> {
             self.cur_line = saved;
             return r;
         }
+        // zend_compile_expr sets CG(zend_lineno), and leaves it so.
+        self.cur_line = self.cx.line_of(crate::stmt::ast_offset(expr));
         self.compile_expr_at(expr)
     }
 
@@ -291,6 +293,11 @@ impl ProtoBuilder<'_> {
                 // ZEND_AST_NEW takes its class name's line.
                 self.call_lines
                     .push(self.cx.line_of(inst.class.span().start.offset));
+                if let Some(at) = inst.argument_list.as_ref().and_then(refused_placeholder) {
+                    let line = self.call_lines[self.call_lines.len() - 1];
+                    let msg = "Cannot create Closure for new expression".into();
+                    self.cx.fatal_line(at, line, msg);
+                }
                 let r = self.compile_new(inst);
                 self.call_lines.pop();
                 r
@@ -339,6 +346,24 @@ impl ProtoBuilder<'_> {
                     Call::StaticMethod(smc) => &smc.argument_list,
                 };
                 self.check_arg_order(args);
+                if let Some(at) = refused_placeholder(args) {
+                    // The line of what was compiled last: a bound argument,
+                    // or the method's name.
+                    let bound = args.arguments.iter().rev().find_map(|a| match a {
+                        Argument::Positional(p) if p.ellipsis.is_some() => None,
+                        _ if matches!(a.value(), Expression::Error(_)) => None,
+                        _ => Some(crate::stmt::ast_offset(a.value())),
+                    });
+                    let last = bound.unwrap_or_else(|| match call {
+                        Call::NullSafeMethod(mc) => mc.method.span().start.offset,
+                        _ => at,
+                    });
+                    self.cx.fatal_line(
+                        at,
+                        self.cx.line_of(last),
+                        "Cannot combine nullsafe operator with Closure creation".into(),
+                    );
+                }
                 self.call_lines.push(self.cx.line_of(at.start.offset));
                 let r = self.compile_call(call);
                 self.call_lines.pop();
@@ -439,9 +464,13 @@ impl ProtoBuilder<'_> {
 
     /// `__FUNCTION__`: "" at top level, the function/method name, or a closure's
     /// generated `{closure:…}` name.
-    fn magic_function_name(&self) -> Vec<u8> {
+    pub(crate) fn magic_function_name(&self) -> Vec<u8> {
         match self.scope_kind {
-            ScopeKind::Main | ScopeKind::Init => Vec::new(),
+            ScopeKind::Main => Vec::new(),
+            ScopeKind::Init => {
+                let names = self.init_names.as_ref();
+                names.map(|n| n.0.clone()).unwrap_or_default()
+            }
             ScopeKind::Function | ScopeKind::Method => self.name.as_bytes().to_vec(),
             ScopeKind::Closure => self
                 .magic_fn_name
@@ -453,7 +482,7 @@ impl ProtoBuilder<'_> {
 
     /// `__METHOD__`: "Class::method" in a method, the function name in a free
     /// function, the closure name in a closure, "" at top level.
-    fn magic_method_name(&self) -> Vec<u8> {
+    pub(crate) fn magic_method_name(&self) -> Vec<u8> {
         match self.scope_kind {
             ScopeKind::Method => {
                 let mut v = self
@@ -466,7 +495,11 @@ impl ProtoBuilder<'_> {
                 v
             }
             ScopeKind::Function | ScopeKind::Closure => self.magic_function_name(),
-            ScopeKind::Main | ScopeKind::Init => Vec::new(),
+            ScopeKind::Main => Vec::new(),
+            ScopeKind::Init => {
+                let names = self.init_names.as_ref();
+                names.map(|n| n.1.clone()).unwrap_or_default()
+            }
         }
     }
 
@@ -549,6 +582,7 @@ impl ProtoBuilder<'_> {
             _ => {}
         }
 
+        let mark = self.next_temp;
         let (mut a, mut r) = (self.compile_expr(b.lhs)?, self.compile_expr(b.rhs)?);
         if let Op::StringConcat(_) = &b.operator {
             a = self.concat_const_array_cast(b.lhs, a);
@@ -627,7 +661,7 @@ impl ProtoBuilder<'_> {
             }
         };
         self.emit_after(b.rhs, instr);
-        Ok(dst)
+        Ok(self.reclaim_temps_but(mark, dst))
     }
 
     /// `&&`/`and` (is_and=true) or `||`/`or` lowered to short-circuit branches,
@@ -937,7 +971,9 @@ impl ProtoBuilder<'_> {
         // ZEND_INIT_ARRAY's size: the number of elements.
         let cap = els.clone().count() as u32;
         self.emit(Instr::NewArray { dst, cap });
+        let mark = self.next_temp;
         for el in els {
+            self.reclaim_temps(mark);
             match el {
                 ArrayElement::KeyValue(kv) => {
                     let key = self.compile_expr(kv.key)?;
@@ -1054,9 +1090,11 @@ impl ProtoBuilder<'_> {
         let dst = self.alloc_temp();
         let empty = self.intern_const(Value::str(""));
         self.emit(Instr::LoadConst { dst, k: empty });
+        let mark = self.next_temp;
         use crate::parse::cst::DocumentKind;
         let escapes = !matches!(cs, CompositeString::Document(d) if d.kind == DocumentKind::Nowdoc);
         for part in parts.iter() {
+            self.reclaim_temps(mark);
             let pr = match part {
                 StringPart::Literal(l) => {
                     if escapes {
@@ -1714,7 +1752,7 @@ fn literal_bool(e: &Expression) -> Option<bool> {
                 BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => false,
                 _ => return None,
             };
-            match literal_bool(b.lhs)? {
+            match rhp_values::stack::deep(|| literal_bool(b.lhs))? {
                 v if v != is_and => Some(v),
                 _ => literal_bool(b.rhs),
             }
@@ -1733,4 +1771,13 @@ fn literal_bool(e: &Expression) -> Option<bool> {
         }
         _ => None,
     }
+}
+
+/// The offset of the first placeholder in the argument list of a call that
+/// can't be partially applied.
+pub(crate) fn refused_placeholder(args: &crate::parse::cst::ArgumentList) -> Option<u32> {
+    args.arguments.iter().find_map(|a| match a.value() {
+        Expression::Error(span) => Some(span.start.offset),
+        _ => None,
+    })
 }

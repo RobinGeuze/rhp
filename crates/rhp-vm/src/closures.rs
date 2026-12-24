@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use rhp_bytecode::{FunctionProto, Instr};
 use rhp_values::ops::{copy_elem, deref};
-use rhp_values::{ClassId, ClosureData, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
+use rhp_values::{ClassId, ClosureData, PhpArray, PhpStr, Thrown, Value};
 
 use crate::Vm;
 
@@ -237,7 +237,7 @@ impl Vm {
     /// Closure.
     pub(crate) fn closure_debug_info(&self, cd: &ClosureData) -> PhpArray {
         let mut a = PhpArray::new();
-        let mut this = cd.bound_this.clone();
+        let mut this = cd.bound_this.clone().map(Value::Object);
         let params = match &cd.wrapped {
             Some(w) => {
                 let (name, params, fcc_this) = self.fcc_debug_target(w, cd).unwrap_or_default();
@@ -261,13 +261,11 @@ impl Vm {
                 put(&mut a, "line", Value::Int(p.meta.start_line as i64));
                 // `$this` captured like a variable.
                 if this.is_none() {
-                    if let Some(Value::Object(h)) = p
+                    this = p
                         .this_cv
                         .and_then(|r| cd.captures.get(r as usize))
                         .map(deref)
-                    {
-                        this = Some(h);
-                    }
+                        .filter(|v| matches!(v, Value::Object(_) | Value::Closure(_)));
                 }
                 let st = self.closure_statics(cd);
                 if !st.is_empty() {
@@ -276,8 +274,8 @@ impl Vm {
                 proto_params(p)
             }
         };
-        if let Some(h) = this {
-            put(&mut a, "this", Value::Object(h));
+        if let Some(v) = this {
+            put(&mut a, "this", v);
         }
         if !params.is_empty() {
             let mut ps = PhpArray::new();
@@ -301,15 +299,16 @@ impl Vm {
         &self,
         w: &Value,
         cd: &ClosureData,
-    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<ObjectHandle>)> {
+    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<Value>)> {
         // A method __call() or __callStatic() stands in for: the
         // trampoline's one parameter is variadic.
         if let Some((rm, this, _, name)) = self.callable_magic_in(w, cd) {
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();
             let params = vec![(b"arguments".to_vec(), false, true)];
-            return Some(([cname, b"::", &name].concat(), params, this));
+            let name = [cname, b"::", &name].concat();
+            return Some((name, params, this.map(Value::Object)));
         }
-        let method = |cid: u32, m: &[u8], this: Option<ObjectHandle>| {
+        let method = |cid: u32, m: &[u8], this: Option<Value>| {
             let rm = self.lookup_method(cid, m)?;
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();
             let name = [cname, b"::", rm.proto.name.as_bytes()].concat();
@@ -347,10 +346,14 @@ impl Vm {
                 match target {
                     Value::Object(h) => {
                         let cid = h.borrow().class;
-                        method(cid, &m, Some(h.clone()))
+                        method(cid, &m, Some(target.clone()))
                     }
                     Value::Closure(c) if m.eq_ignore_ascii_case(b"__invoke") => {
                         self.closure_invoke_target(c)
+                    }
+                    Value::Closure(_) => {
+                        let cid = self.scoped_class(b"Closure", cd)?;
+                        method(cid, &m, Some(target.clone()))
                     }
                     other => {
                         let n = rhp_values::conv::to_string_bytes(other);
@@ -361,7 +364,7 @@ impl Vm {
             }
             Value::Object(h) => {
                 let cid = h.borrow().class;
-                method(cid, b"__invoke", Some(h.clone()))
+                method(cid, b"__invoke", Some(Value::Object(h)))
             }
             Value::Closure(c) => self.closure_invoke_target(&c),
             _ => None,
@@ -452,7 +455,7 @@ impl Vm {
     fn closure_invoke_target(
         &self,
         c: &Rc<ClosureData>,
-    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<ObjectHandle>)> {
+    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<Value>)> {
         let params = match &c.wrapped {
             Some(w) => self.fcc_debug_target(w, c)?.1,
             None => proto_params(&self.closures.get(c.fnidx as usize)?.proto),
@@ -587,18 +590,26 @@ impl Vm {
                 }
             },
         };
-        // zend_valid_closure_binding
+        // zend_valid_closure_binding: a partial application binds like the
+        // first-class callable of its function.
+        use rhp_bytecode::ProtoFlags;
         let has_this = cd.bound_this.is_some();
-        let uses_this = cd.wrapped.is_none()
-            && self
+        let body = match &cd.wrapped {
+            None => self
                 .closures
                 .get(cd.fnidx as usize)
-                .is_some_and(|f| f.proto.flags.contains(rhp_bytecode::ProtoFlags::USES_THIS));
+                .map(|f| f.proto.clone()),
+            Some(_) => None,
+        };
+        let flag = |f: ProtoFlags| body.as_ref().is_some_and(|p| p.flags.contains(f));
+        let uses_this = flag(ProtoFlags::USES_THIS);
+        let partial_of_closure = flag(ProtoFlags::PARTIAL_OF_CLOSURE);
+        let is_fake = fake.is_some() || flag(ProtoFlags::PARTIAL);
         let refuse = if let Some(nt) = &new_this_h {
             let nt_cls = nt.borrow().class;
             if func_static {
                 Some("Cannot bind an instance to a static closure".to_string())
-            } else if let (Some(_), Some(s)) = (&fake, func_scope) {
+            } else if let (true, Some(s)) = (is_fake, func_scope) {
                 (nt_cls != s && !self.class(nt_cls).ancestors.contains(&s)).then(|| {
                     format!(
                         "Cannot bind method {}::{}() to object of class {}",
@@ -606,7 +617,9 @@ impl Vm {
                         String::from_utf8_lossy(
                             fake.as_ref()
                                 .and_then(|m| m.as_ref())
-                                .map_or(&b""[..], |m| m.proto.name.as_bytes())
+                                .map(|m| &m.proto)
+                                .or(body.as_ref())
+                                .map_or(&b""[..], |p| p.name.as_bytes())
                         ),
                         self.class_name_str(nt_cls)
                     )
@@ -614,9 +627,9 @@ impl Vm {
             } else {
                 None
             }
-        } else if fake.is_some() && func_scope.is_some() && !func_static {
+        } else if is_fake && func_scope.is_some() && !func_static {
             Some("Cannot unbind $this of method".to_string())
-        } else if fake.is_none() && has_this && uses_this {
+        } else if !is_fake && has_this && uses_this {
             Some("Cannot unbind $this of closure using $this".to_string())
         } else {
             None
@@ -629,7 +642,7 @@ impl Vm {
             _ => None,
         });
         let refuse = refuse.or_else(|| {
-            (fake.is_some() && scope_cls != func_scope).then(|| {
+            (is_fake && scope_cls != func_scope).then(|| {
                 if func_scope.is_none() {
                     "Cannot rebind scope of closure created from function".to_string()
                 } else {
@@ -683,6 +696,12 @@ impl Vm {
         // A nested arrow function's `$this` is captured: it follows the
         // new binding (gone when unbound).
         let mut captures: Vec<Value> = cd.captures.iter().map(Value::copy_slot).collect();
+        // do_closure_bind: the Closure a partial application calls follows.
+        if let (true, BindMode::Bind, Some(inner)) =
+            (partial_of_closure, mode, captures.first_mut())
+        {
+            *inner = self.bind_closure(func, first, inner, new_this, scope, mode)?;
+        }
         if cd.wrapped.is_none() {
             let this_cv = self
                 .closures

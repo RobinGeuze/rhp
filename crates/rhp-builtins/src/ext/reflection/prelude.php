@@ -617,6 +617,7 @@ class ReflectionParameter implements Reflector {
     public function isCallable(): bool { $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'callable'; }
     public function allowsNull(): bool { return $this->__p['type'] === null || $this->__p['type']['nullable']; }
     public function getPosition(): int { return $this->__p['pos']; }
+    public function getDocComment(): string|false { return $this->__p['doc'] ?? false; }
     public function isOptional(): bool { return $this->__p['optional']; }
     public function isDefaultValueAvailable(): bool { return $this->__p['hasDefault']; }
     public function getDefaultValue(): mixed {

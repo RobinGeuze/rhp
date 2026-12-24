@@ -1,0 +1,32 @@
+4 Undefined variable $u
+string(4) "null"
+7 Undefined variable $u
+int(2)
+11 Undefined variable $u
+int(2)
+13 Undefined variable $u
+15 Undefined variable $u
+int(2)
+18 Undefined variable $u
+19 Undefined variable $u
+bool(true)
+bool(false)
+22 Undefined variable $u
+23 Undefined variable $u
+23 Undefined variable $u
+25 Undefined variable $v
+26 Undefined variable $u
+bool(true)
+string(1) "x"
+array(2) {
+  [0]=>
+  NULL
+  [1]=>
+  int(3)
+}
+NULL
+bool(true)
+28 Undefined variable $u
+29 Undefined variable $u
+33 Undefined variable $u
+35 Undefined variable $u

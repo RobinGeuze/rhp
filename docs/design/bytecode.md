@@ -414,9 +414,13 @@ as in php, each instruction decides how it fetches its operands.
   dynamic call (`$f($x)`) to a function, builtin or method by name does the
   same once it has resolved the callee (`settle_dyn_undef_args`).
 - A user error handler run in the middle of an lvalue write keeps the open
-  cursor (`with_saved_cursor`); when the handler replaces the variable under
-  an undefined key, the write goes to the container php had fetched
-  (`lval_undef_key`).
+  cursor (`with_saved_cursor`). When the handler gives the variable another
+  value, php goes on writing to the container it had fetched, so the write
+  is lost for the variable: under an undefined key (`lval_undef_key`), a null
+  or float key (`w_key_diags`, `cursor_rw_checks`), an undefined assigned value
+  (`undef_src_held`), and between a compound assignment's or `++`'s fetch and
+  its write (`hold_target` / `follow_target`: the cursor moves to the element's
+  own reference, the object, or a null nothing sees).
 - `CheckCv` warns once where php reads once but rhp fetches several times
   (a `list()` source, a `match` subject php puts in a jump table, the
   operand of a `?->` guard).
@@ -791,6 +795,50 @@ else the namespaced one. In a constant expression (`const_expr`) a
 syntax: `C::m(...)` or a `'C::m'` literal) `self`/`parent`/`static` name
 the scope's classes and an instance method of `$this`'s class binds
 `$this`; an array callable such as `['C', 'm']` gets neither.
+
+Partial function application (`f(?, 2)`, Zend/zend_partial.c):
+```
+InitPartial    { dst, callee, ns_name, .. }  the call's INIT_*: resolve the callee, raise its errors; dst = a handle-less Closure around it
+InitMethodPair { obj, name }                 the checks of INIT_METHOD_CALL (also for `$o->m(...)`)
+SendPartial    { func, args, desc, idx }     argument idx is refused now, because a later one runs code
+NamedArgIsRef  { dst, callee, name }         is that named parameter by reference (ValueArgIsRef for a position)
+MakePartial    { dst, func, args, desc }     ZEND_CALLABLE_CONVERT_PARTIAL: args holds the bound values, desc says what each argument is
+PartialDefault { dst, idx }                  in the body: a user function's default value that is a constant expression
+```
+`Vm::make_partial` (`partial.rs`) writes the closure php would build as an
+AST, as source, and compiles it with the SAPI's includer. The bound values
+are its captures and are checked against the parameters' types first. The
+compiled body is kept per instruction and function called in `Vm::partials`,
+so it is shared by the Closures of one place and never touches bytecode that
+opcache shares. Classes that use one trait share a body too, so
+`PartialDefault` runs in the class of the closure in the frame. php finds a
+method behind `__call` by the address of its trampoline, which the next one
+reuses, and so may call the first name again (`$o->$name(?)` in a loop); rhp
+does not copy that. Neither does it copy that php checks a bound argument
+against the caller's `self` where the type kept the name (a trait's or
+anonymous class's method, a closure). The body is marked `ProtoFlags::PARTIAL` (a fake closure for
+`Closure::bind`). php's optimizer turns constant arguments into constants
+of the body; rhp does so when opcache would optimize the script
+(`Vm::opcache_optimizes`), as reflection shows the difference. The pipe
+and `array_map` call a partial application directly, with its placeholder
+replaced (`partial_apply`), and make no Closure.
+
+`InitUserCall { callee, name }` is INIT_USER_CALL: `call_user_func` refuses
+its callback before the other arguments run.
+
+The line of an instruction is php's CG(zend_lineno): compiling an
+expression sets `ProtoBuilder::cur_line` to its AST node's line and leaves
+it there, so an instruction has the line of what was compiled last. An
+assignment to an element or property has its target's, made first. A plain
+variable as an argument is read on its own line if php's compiler knows the
+function (`known.rs` for methods), else on that of the first argument. A
+frameless call and `array_key_exists` read theirs last, on their own line.
+
+An expression of more than `MANY_TEMPS` temporaries uses those of finished
+operands again, and more than `MANY_ARGS` arguments travel in an array. A
+function with more variables than registers (65,535) is a fatal error. The parser (`vendor/mago-syntax`) and the compiler's tree
+walks go on with a fresh native stack when little is left
+(`rhp_values::stack::deep`).
 
 ---
 

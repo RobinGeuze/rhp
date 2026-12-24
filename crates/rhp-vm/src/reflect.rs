@@ -63,7 +63,7 @@ pub(crate) const T_CONST: i64 = 64;
 
 /// A resolved function-like reflection subject.
 #[derive(Clone)]
-enum FnSubject {
+pub(crate) enum FnSubject {
     /// A user (or prelude) function.
     Func(UnitFn),
     /// A builtin (native) function.
@@ -306,7 +306,7 @@ impl Vm {
                                 (Some(h), _) => Some(Value::Object(h.clone())),
                                 (None, Some(Value::Array(w))) => match w.get(&ArrayKey::Int(0)) {
                                     Some(v) => match deref(v) {
-                                        o @ Value::Object(_) => Some(o),
+                                        o @ (Value::Object(_) | Value::Closure(_)) => Some(o),
                                         _ => None,
                                     },
                                     None => None,
@@ -1024,7 +1024,7 @@ impl Vm {
     }
 
     /// The engine-provided static methods of an enum.
-    fn enum_builtin_names(&self, cid: ClassId) -> Vec<&'static str> {
+    pub(crate) fn enum_builtin_names(&self, cid: ClassId) -> Vec<&'static str> {
         let e = &self.classes[cid as usize];
         if e.kind != ClassKind::Enum {
             return Vec::new();
@@ -2106,7 +2106,7 @@ impl Vm {
 
     /// Resolve a function locator: a function name, a Closure, or a
     /// `[class|object, method]` pair.
-    fn fn_subject(&mut self, loc: &Value) -> Result<Option<FnSubject>, Thrown> {
+    pub(crate) fn fn_subject(&mut self, loc: &Value) -> Result<Option<FnSubject>, Thrown> {
         Ok(match loc {
             // A `Class::method` string (a Closure::fromCallable() target).
             Value::Str(n) if n.as_bytes().windows(2).any(|w| w == b"::") => {
@@ -2264,7 +2264,7 @@ impl Vm {
         })
     }
 
-    fn subject_proto(&self, sub: &FnSubject) -> Option<Rc<FunctionProto>> {
+    pub(crate) fn subject_proto(&self, sub: &FnSubject) -> Option<Rc<FunctionProto>> {
         match sub {
             FnSubject::Func(f) => Some(f.proto.clone()),
             FnSubject::Method { m, .. } => Some(m.proto.clone()),
@@ -2277,7 +2277,7 @@ impl Vm {
 
     /// The unit a user function's nested thunks (parameter defaults,
     /// attribute arguments) run in.
-    fn subject_unit(&self, sub: &FnSubject) -> UnitId {
+    pub(crate) fn subject_unit(&self, sub: &FnSubject) -> UnitId {
         match sub {
             FnSubject::Func(f) => f.unit,
             FnSubject::Method { m, .. } => m.unit,
@@ -2290,7 +2290,7 @@ impl Vm {
 
     /// The stub row of an internal function (native or prelude) or of a
     /// built-in class's method.
-    fn subject_stub_sig(&self, sub: &FnSubject) -> Option<StubSig> {
+    pub(crate) fn subject_stub_sig(&self, sub: &FnSubject) -> Option<StubSig> {
         match sub {
             FnSubject::Builtin(name) => sigs::function(name.as_bytes()).map(StubSig::of_fn),
             FnSubject::Func(f) if f.proto.is_internal() => {
@@ -2401,22 +2401,7 @@ impl Vm {
         };
         // `self` / `parent` in a method's types resolve at compile time when
         // the scope is known (not a trait method, closure or anonymous class).
-        let scope_ctx = match sub {
-            FnSubject::Method { m, .. } => {
-                let dc = m.defining_class;
-                let own = self.classes[dc as usize]
-                    .proto
-                    .methods
-                    .iter()
-                    .any(|mp| Rc::ptr_eq(&mp.proto, &m.proto));
-                if own {
-                    self.known_scope(dc)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        };
+        let scope_ctx = self.type_scope(sub);
         put(&mut a, "name", s(&name));
         put(&mut a, "short", s(&short));
         put(&mut a, "ns", s(&ns));
@@ -2544,7 +2529,9 @@ impl Vm {
                             match proto.this_cv {
                                 Some(r) if (r as usize) < cd.captures.len() => {
                                     match deref(&cd.captures[r as usize]) {
-                                        o @ Value::Object(_) => o,
+                                        // (A partially applied method of a
+                                        // Closure has that as `$this`.)
+                                        o @ (Value::Object(_) | Value::Closure(_)) => o,
                                         _ => Value::Null,
                                     }
                                 }
@@ -2632,6 +2619,7 @@ impl Vm {
             put(&mut d, "variadic", Value::Bool(p.variadic));
             put(&mut d, "byref", Value::Bool(p.by_ref));
             put(&mut d, "promoted", Value::Bool(p.promoted));
+            put(&mut d, "doc", opt_str(&p.doc_comment));
             let has_default = p.default.is_some();
             put(&mut d, "hasDefault", Value::Bool(has_default));
             put(
@@ -3079,8 +3067,6 @@ impl Vm {
         Value::Array(d)
     }
 
-    /// A Reflection type descriptor (`kind` = named / union / intersection)
-    /// following php's `reflection_type_factory` rules.
     /// `cid` when php resolves `self`/`parent` types against it at compile
     /// time (a class or interface or enum, not a trait / anonymous class).
     fn known_scope(&self, cid: ClassId) -> Option<ClassId> {
@@ -3089,6 +3075,21 @@ impl Vm {
         (e.kind != ClassKind::Trait && !anon).then_some(cid)
     }
 
+    /// The class `self` and `parent` in a function's types were resolved
+    /// against when it was compiled, if they were.
+    pub(crate) fn type_scope(&self, sub: &FnSubject) -> Option<ClassId> {
+        let FnSubject::Method { m, .. } = sub else {
+            return None;
+        };
+        let own = &self.classes[m.defining_class as usize].proto.methods;
+        own.iter()
+            .any(|mp| Rc::ptr_eq(&mp.proto, &m.proto))
+            .then(|| self.known_scope(m.defining_class))
+            .flatten()
+    }
+
+    /// A Reflection type descriptor (`kind` = named / union / intersection)
+    /// following php's `reflection_type_factory` rules.
     pub(crate) fn type_desc(&self, ty: &TypeHint, ctx: Option<ClassId>) -> Value {
         use TypeKind as K;
         let has = |k: &K| ty.kinds.contains(k);
@@ -3209,11 +3210,11 @@ impl Vm {
 }
 
 /// What Reflection takes from a stub row.
-struct StubSig {
-    ret: &'static str,
+pub(crate) struct StubSig {
+    pub(crate) ret: &'static str,
     tentative: bool,
     deprecated: bool,
-    params: &'static [sigs::Param],
+    pub(crate) params: &'static [sigs::Param],
 }
 
 impl StubSig {

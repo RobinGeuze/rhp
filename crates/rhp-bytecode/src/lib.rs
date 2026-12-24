@@ -63,6 +63,8 @@ impl CallFlags {
     /// (zend_try_compile_ct_bound_init_user_func), so the callee's call is
     /// not dynamic.
     pub const CT_BOUND: CallFlags = CallFlags(16);
+    /// A `USER_CALL` whose callback [`Instr::InitUserCall`] checked.
+    pub const CHECKED: CallFlags = CallFlags(32);
 
     pub const fn contains(self, other: CallFlags) -> bool {
         self.0 & other.0 == other.0

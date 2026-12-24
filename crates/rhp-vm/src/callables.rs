@@ -751,7 +751,9 @@ impl Vm {
         let r = self.resolve_callable_ex(callable, suppress, &mut deps);
         for d in deps {
             if let Err(t) = self.diag(rhp_builtins::E_DEPRECATED, &d) {
-                self.callable_dep_thrown = true;
+                // zend_is_callable_check_class stops there, the check of
+                // a method named `parent::m` in an array goes on.
+                self.callable_dep_thrown = d.starts_with("Use of ");
                 return Err(t);
             }
         }

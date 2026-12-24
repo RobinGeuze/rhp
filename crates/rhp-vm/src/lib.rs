@@ -255,6 +255,9 @@ pub struct Vm {
     /// Set with `cuf_caller` when php binds the callback at compile time
     /// (`CallFlags::CT_BOUND`): its call is a direct one.
     cuf_direct: bool,
+    /// Set with `cuf_caller` when the callback was checked already
+    /// (`CallFlags::CHECKED`): its deprecations were raised.
+    cuf_checked: bool,
     /// The stack depth of the builtin call whose result is unused
     /// (`CallFlags::RESULT_UNUSED`), else `usize::MAX`.
     unused_call_depth: usize,

@@ -608,6 +608,9 @@ impl ProtoBuilder<'_> {
         if flags.contains(CallFlags::USER_CALL) && ct_bound_callee(self.cx, &fc.argument_list) {
             flags.insert(CallFlags::CT_BOUND);
         }
+        if user_call {
+            flags.insert(CallFlags::CHECKED);
+        }
         if result_unused {
             flags.insert(CallFlags::RESULT_UNUSED);
         }

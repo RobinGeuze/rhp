@@ -1466,6 +1466,7 @@ impl Vm {
                                 .contains(CallFlags::USER_CALL)
                                 .then(|| self.caller_strict());
                             self.cuf_direct = flags.contains(CallFlags::CT_BOUND);
+                            self.cuf_checked = flags.contains(CallFlags::CHECKED);
                             if flags.contains(CallFlags::RESULT_UNUSED) {
                                 self.unused_call_depth = self.stack.len();
                             }
@@ -1473,6 +1474,7 @@ impl Vm {
                                 self.call_builtin(top, builtin, sig, base, argc, inline, icall);
                             self.cuf_caller = None;
                             self.cuf_direct = false;
+                            self.cuf_checked = false;
                             self.unused_call_depth = usize::MAX;
                             let out = out?;
                             self.reg_set(top, dst, out);

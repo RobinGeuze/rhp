@@ -131,6 +131,7 @@ impl Vm {
             pending_named: None,
             cuf_caller: None,
             cuf_direct: false,
+            cuf_checked: false,
             unused_call_depth: usize::MAX,
             dyn_call: false,
             dyn_raw_args: false,

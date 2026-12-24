@@ -632,14 +632,20 @@ impl Vm {
         if matches!(callee, Value::Closure(_)) {
             return Ok(());
         }
-        self.autoload_callable_class(callee)?;
-        // (Deprecations are raised by the call.)
-        match rhp_builtins::Host::callable_error(self, callee) {
-            None => Ok(()),
-            Some(why) => Err(Thrown::type_error(format!(
+        let error = |why: &str| {
+            Thrown::type_error(format!(
                 "{}(): Argument #1 ($callback) must be a valid callback, {why}",
                 lossy(name.as_bytes())
-            ))),
+            ))
+        };
+        self.callable_dep_thrown = false;
+        match self.check_callable_ex(callee, false) {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(why)) => Err(error(&why)),
+            Err(t) if std::mem::take(&mut self.callable_dep_thrown) => {
+                Err(rhp_builtins::Host::chain_thrown(self, error("(null)"), t))
+            }
+            Err(t) => Err(t),
         }
     }
 

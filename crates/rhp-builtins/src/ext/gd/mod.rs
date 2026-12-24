@@ -1157,7 +1157,7 @@ fn create_from(
     }
     let ignore_warning = crate::ini_value(b"gd.jpeg_ignore_warning")
         .flatten()
-        .map_or(0, |v| crate::c_atol(&v)) as c_int;
+        .is_some_and(|v| crate::ini_parse_bool(&v)) as c_int;
     let xpm_path = CString::new(crate::zend::virtual_cwd::absolute(&file)).unwrap_or_default();
     let im = gd(host, f, || unsafe {
         match kind {
@@ -1360,7 +1360,7 @@ fn fn_imagegif(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some(mut out) = output_context(host, &file_arg(args, 1), f, 2)? else {
         return Ok(Value::Bool(false));
     };
-    write_image(host, f, &mut out, |c| unsafe { sys::gdImageGifCtx(im, c) })?;
+    write_image(host, f, &mut out, |c| unsafe { sys::rhp_gd_gif_ctx(im, c) })?;
     Ok(Value::Bool(true))
 }
 
@@ -1636,7 +1636,22 @@ fn fn_imagesetstyle(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
     let mut v = Vec::with_capacity(styles.len());
     for (_, item) in styles.iter() {
-        v.push(elem_long(host, item)? as c_int);
+        let item = deref(item);
+        let Some(n) = zpp::try_get_long(host, &item)? else {
+            return Err(Thrown::type_error(format!(
+                "{f}(): Argument #2 ($style) must only have elements of type int, {} given",
+                zpp::zval_value_name(host, &item)
+            )));
+        };
+        let Ok(n) = c_int::try_from(n) else {
+            return Err(verr(
+                f,
+                2,
+                "style",
+                &format!("elements must be between {} and {}", i32::MIN, i32::MAX),
+            ));
+        };
+        v.push(n);
     }
     gd(host, f, || unsafe {
         sys::gdImageSetStyle(im, v.as_mut_ptr(), v.len() as c_int)
@@ -2486,19 +2501,17 @@ fn ttftext(host: &mut dyn Host, args: &[Value], f: &str, draw: bool) -> Result<V
         Some(_) => Some(arr(host, args, rest + 2, f)?),
         None => None,
     };
-    // gd.c names argument 2 for both forms: `$angle` for imageftbbox.
-    let arg2 = if draw { "size" } else { "angle" };
-    let lim = (i64::MIN as f64 / 64.0, i64::MAX as f64 / 64.0);
-    if ptsize < lim.0 || ptsize > lim.1 {
+    // FT_F26Dot6 is a signed long.
+    if ptsize < i64::MIN as f64 / 64.0 || ptsize >= i64::MAX as f64 / 64.0 {
         return Err(verr(
             f,
-            2,
-            arg2,
-            &format!("must be between {} and {}", lim.0 as i64, lim.1 as i64),
+            base + 1,
+            "size",
+            &format!("must be between {} and {}", i64::MIN / 64, i64::MAX / 64),
         ));
     }
     if !ptsize.is_finite() {
-        return Err(verr(f, 2, arg2, "must be finite"));
+        return Err(verr(f, base + 1, "size", "must be finite"));
     }
     angle *= std::f64::consts::PI / 180.0;
     let mut linespace = None;
@@ -2657,16 +2670,10 @@ fn unname(e: Thrown, _f: &str, _i: usize) -> Thrown {
 }
 
 const IMAGE_FILTER_MAX: i64 = 12;
-const IMAGE_FILTER_MAX_ARGS: usize = 6;
 
 fn fn_imagefilter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "imagefilter";
-    if args.len() < 2 || args.len() > IMAGE_FILTER_MAX_ARGS {
-        return Err(Thrown::error(
-            "ArgumentCountError",
-            format!("Wrong parameter count for {f}()"),
-        ));
-    }
+    between(f, args.len(), 2, usize::MAX)?;
     let im = img(host, args, 0, f, "image")?;
     let kind = lng(host, args, 1, f, "filter")?;
     if !(0..=IMAGE_FILTER_MAX).contains(&kind) {
@@ -2762,7 +2769,17 @@ fn fn_imagefilter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
                 Some(c) => {
                     let mut v = Vec::with_capacity(c.len());
                     for (_, x) in c.iter() {
-                        v.push(elem_long(host, x)? as c_int);
+                        let x = deref(x);
+                        let Some(n) = zpp::try_get_long(host, &x)? else {
+                            return Err(filter_type(host, &x, 4, f, "int"));
+                        };
+                        if !(0..=INT_MAX).contains(&n) {
+                            return Err(Thrown::error(
+                                "ValueError",
+                                format!("{f}(): Argument #5 value must be between 0 and {INT_MAX}"),
+                            ));
+                        }
+                        v.push(n as c_int);
                     }
                     gd(host, f, || unsafe {
                         sys::gdImageScatterColor(
@@ -2904,7 +2921,31 @@ fn fn_imageantialias(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     Ok(Value::Bool(true))
 }
 
+/// php_gd_zval_try_get_c_int, for imagecrop's `$rectangle`.
+fn try_get_c_int(host: &mut dyn Host, v: &Value, f: &str, key: &str) -> Result<c_int, Thrown> {
+    let v = deref(v);
+    let Some(n) = zpp::try_get_long(host, &v)? else {
+        return Err(Thrown::type_error(format!(
+            "{f}(): Argument #2 ($rectangle) \"{key}\" key must be of type int, {} given",
+            zpp::zval_value_name(host, &v)
+        )));
+    };
+    c_int::try_from(n).map_err(|_| {
+        verr(
+            f,
+            2,
+            "rectangle",
+            &format!(
+                "\"{key}\" key must be between {} and {}",
+                i32::MIN,
+                i32::MAX
+            ),
+        )
+    })
+}
+
 /// The `x`, `y`, `width` and `height` keys of a rectangle argument.
+/// imagecrop checks their type and range; imageaffine's clip converts.
 fn rect_arg(
     host: &mut dyn Host,
     r: &PhpArray,
@@ -2918,6 +2959,7 @@ fn rect_arg(
         .enumerate()
     {
         match r.get(&akey(key)) {
+            Some(v) if n == 2 => out[k] = try_get_c_int(host, v, f, key)?,
             Some(v) => out[k] = elem_long(host, v)? as c_int,
             None => {
                 return Err(verr(f, n, p, &format!("must have {article} \"{key}\" key")));
@@ -3120,11 +3162,27 @@ fn fn_imageaffine(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 fn fn_imageaffinematrixget(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "imageaffinematrixget";
     let kind = lng(host, args, 0, f, "type")?;
+    // PHP_GD_Z_PARAM_ARRAY_HT_OR_DOUBLE
     let options = arg(args, 1);
+    let mut angle = 0.0;
+    let options = match options {
+        Value::Array(o) => Some(o),
+        // The VM's zpp has reported it as deprecated.
+        Value::Null if !host.caller_strict_types() => None,
+        v => {
+            angle = zpp::double_value(host, &v, 2, f, "options").map_err(|_| {
+                Thrown::type_error(format!(
+                    "{f}(): Argument #2 ($options) must be of type array|float, {} given",
+                    zpp::zval_value_name(host, &v)
+                ))
+            })?;
+            None
+        }
+    };
     let mut affine = [0f64; 6];
     let res = match kind {
         0 | 1 => {
-            let Value::Array(o) = &options else {
+            let Some(o) = &options else {
                 return Err(Thrown::type_error(format!(
                     "{f}(): Argument #2 ($options) must be of type array when using translate or scale"
                 )));
@@ -3146,7 +3204,12 @@ fn fn_imageaffinematrixget(host: &mut dyn Host, args: &[Value]) -> Result<Value,
             }
         }
         2..=4 => {
-            let a = elem_double(host, &options)?;
+            if options.is_some() {
+                return Err(Thrown::type_error(format!(
+                    "{f}(): Argument #2 ($options) must be of type float when using rotate or shear"
+                )));
+            }
+            let a = angle;
             unsafe {
                 match kind {
                     3 => sys::gdAffineShearHorizontal(affine.as_mut_ptr(), a),

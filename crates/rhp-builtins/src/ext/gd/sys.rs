@@ -68,6 +68,7 @@ extern "C" {
     pub fn rhp_gd_features() -> c_int;
     pub fn rhp_gd_from_xpm(filename: *const c_char) -> Im;
     pub fn rhp_gd_to_palette(im: Im, dither: c_int, colors: c_int) -> c_int;
+    pub fn rhp_gd_gif_ctx(im: Im, out: *mut GdIoCtx);
     #[cfg(test)]
     pub fn rhp_gd_layout(which: c_int) -> usize;
     pub fn rhp_gd_level(which: c_int) -> c_int;
@@ -252,7 +253,6 @@ libgd! {
     ) -> Im;
 
     pub fn gdImageXbmCtx(im: Im, file_name: *mut c_char, fg: c_int, out: *mut GdIoCtx);
-    pub fn gdImageGifCtx(im: Im, out: *mut GdIoCtx);
     pub fn gdImageBmpCtx(im: Im, out: *mut GdIoCtx, compression: c_int);
     pub fn gdImagePngCtxEx(im: Im, out: *mut GdIoCtx, level: c_int);
     pub fn gdImageWBMPCtx(im: Im, fg: c_int, out: *mut GdIoCtx);

@@ -276,44 +276,63 @@ fn read_header(
     Err(Fail)
 }
 
-/// `mysqlnd_read_packet_header_and_body`, into the command buffer.
+/// Where the reading of a packet stopped.
+enum ReadFail {
+    Header,
+    BufferSize,
+    Body,
+    Parse,
+}
+
+/// `mysqlnd_read_packet_header_and_body`, into the command buffer. What a
+/// failure does to the connection is [`read_failed`]'s, after the warnings.
 fn read_packet_header_and_body(
     conn: &ConnData,
     packet_type: PacketType,
     diags: &mut Diags,
-) -> Result<PacketHeader, Fail> {
+) -> Result<PacketHeader, ReadFail> {
     let pfc = &mut *conn.protocol_frame_codec.borrow_mut();
     let vio = &mut *conn.vio.borrow_mut();
     let (stats, error_info) = (&conn.stats, &conn.error_info);
-    let gone =
-        || error_info.set_client_error(CR_SERVER_GONE_ERROR, UNKNOWN_SQLSTATE, MYSQLND_SERVER_GONE);
-    let header = read_header(pfc, vio, stats, error_info, diags).inspect_err(|_| {
-        conn.state.set(ConnState::QuitSent);
-        if !error_info.has_error() {
-            gone();
-        }
-    })?;
+    let header = read_header(pfc, vio, stats, error_info, diags).map_err(|_| ReadFail::Header)?;
     if pfc.cmd_buffer.len() < header.size {
-        error_info.set_client_error(
-            CR_INVALID_BUFFER_USE,
-            UNKNOWN_SQLSTATE,
-            "Packet buffer wasn't big enough; as a workaround consider increasing value of net_cmd_buffer_size",
-        );
-        return Err(Fail);
+        return Err(ReadFail::BufferSize);
     }
     let mut buf = std::mem::take(&mut pfc.cmd_buffer);
     let r = pfc.receive(vio, &mut buf[..header.size], stats, diags);
     pfc.cmd_buffer = buf;
-    r.inspect_err(|_| {
-        conn.state.set(ConnState::QuitSent);
-        gone();
-    })?;
+    r.map_err(|_| ReadFail::Body)?;
     stats.inc_by(
         packet_type_to_statistic_byte_count(packet_type),
         (HEADER_SIZE + header.size) as u64,
     );
     stats.inc(packet_type_to_statistic_packet_count(packet_type));
     Ok(header)
+}
+
+/// The state and the error after a failure. An error handler that ran for its
+/// warning may have used the connection before.
+fn read_failed(conn: &ConnData, fail: ReadFail) -> Fail {
+    let error_info = &conn.error_info;
+    match fail {
+        ReadFail::Header | ReadFail::Body => {
+            conn.state.set(ConnState::QuitSent);
+            if matches!(fail, ReadFail::Body) || !error_info.has_error() {
+                error_info.set_client_error(
+                    CR_SERVER_GONE_ERROR,
+                    UNKNOWN_SQLSTATE,
+                    MYSQLND_SERVER_GONE,
+                );
+            }
+        }
+        ReadFail::BufferSize => error_info.set_client_error(
+            CR_INVALID_BUFFER_USE,
+            UNKNOWN_SQLSTATE,
+            "Packet buffer wasn't big enough; as a workaround consider increasing value of net_cmd_buffer_size",
+        ),
+        ReadFail::Parse => {}
+    }
+    Fail
 }
 
 /// `PACKET_READ`: reads a packet, parses it, and raises the warnings of both.
@@ -328,10 +347,11 @@ fn read_packet<T>(
     let r = read_packet_header_and_body(conn, packet_type, &mut diags).and_then(|header| {
         let pfc = conn.protocol_frame_codec.borrow();
         parse_packet(&pfc.cmd_buffer, header.size, name, &mut diags, parse)
+            .map_err(|_| ReadFail::Parse)
     });
     diags.raise(cx);
     conn.raise_tls_errors(cx);
-    r
+    r.map_err(|fail| read_failed(conn, fail))
 }
 
 fn parse_packet<T>(
@@ -968,10 +988,9 @@ impl MemoryPool {
 /// `MYSQLND_PACKET_ROW`: what one read of a row gave.
 pub(crate) enum RowPacket {
     Row(RowBuffer),
-    Eof {
-        warning_count: u32,
-        server_status: u32,
-    },
+    /// The warnings and the server's status, or nothing in a packet too
+    /// short for them: the C's packet then keeps those it had.
+    Eof(Option<(u32, u32)>),
 }
 
 /// `php_mysqlnd_read_row_ex`.
@@ -1052,14 +1071,8 @@ pub(crate) fn rowp_read(
         // An error as part of the result set (bug #27876).
         Some(&ERROR_MARKER) => Err(read_error_from_line(&p[1..])),
         Some(&EODATA_MARKER) if p.len() < 8 => {
-            let (warning_count, server_status) = match p.len() {
-                5.. => (uint2korr(&p[1..]), uint2korr(&p[3..])),
-                _ => (0, 0),
-            };
-            Ok(RowPacket::Eof {
-                warning_count,
-                server_status,
-            })
+            let status = (p.len() >= 5).then(|| (uint2korr(&p[1..]), uint2korr(&p[3..])));
+            Ok(RowPacket::Eof(status))
         }
         _ => {
             conn.stats.inc(if binary_protocol {
@@ -1328,35 +1341,26 @@ pub(crate) struct ChgUserResponse {
     pub(crate) response_code: u8,
     pub(crate) error: Option<PacketError>,
     pub(crate) new_auth: Option<AuthSwitch>,
-    /// The authentication of 3.23, which is not supported.
-    pub(crate) server_asked_323_auth: bool,
     /// The reader failed, but the C's caller looks at the packet all the
     /// same.
     pub(crate) failed: bool,
 }
 
 /// `php_mysqlnd_chg_user_read`.
-fn parse_chg_user(r: &mut Reader, server_capabilities: u32) -> Result<ChgUserResponse, Bad> {
+fn parse_chg_user(r: &mut Reader) -> Result<ChgUserResponse, Bad> {
     let mut packet = ChgUserResponse::default();
     r.need(1, 2007)?;
     packet.response_code = r.u8()?;
-    if r.size == 1
-        && packet.response_code == EODATA_MARKER
-        && server_capabilities & CLIENT_SECURE_CONNECTION != 0
-    {
-        packet.server_asked_323_auth = true;
+    // (The C's test for server_asked_323_auth looks at capabilities that
+    // nobody sets in this packet.)
+    if packet.response_code == ERROR_MARKER {
+        packet.error = Some(r.error());
+    }
+    if r.size == 1 {
+        premature(r.diags, 2032, "CHANGE_USER");
         packet.failed = true;
         return Ok(packet);
     }
-    if packet.response_code == ERROR_MARKER {
-        packet.error = Some(r.error());
-        if r.size == 1 {
-            premature(r.diags, 2032, "CHANGE_USER");
-            packet.failed = true;
-        }
-        return Ok(packet);
-    }
-    r.need(1, 2032)?;
     if packet.response_code == 0xFE {
         // The caller looks at the code even when the rest is malformed.
         match r.auth_switch(2037) {
@@ -1371,10 +1375,13 @@ fn parse_chg_user(r: &mut Reader, server_capabilities: u32) -> Result<ChgUserRes
 }
 
 pub(crate) fn chg_user_read(conn: &ConnData, cx: &mut Cx) -> Result<ChgUserResponse, Fail> {
-    let caps = conn.server_capabilities.get();
-    read_packet(conn, cx, PacketType::ChgUserResp, "CHANGE_USER", |r| {
-        parse_chg_user(r, caps)
-    })
+    read_packet(
+        conn,
+        cx,
+        PacketType::ChgUserResp,
+        "CHANGE_USER",
+        parse_chg_user,
+    )
 }
 
 /// `php_mysqlnd_sha256_pk_request_response_read`: the server's public key.

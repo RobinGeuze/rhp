@@ -214,7 +214,7 @@ fn random_packets_never_panic() {
         parse(&b, |r| parse_rset_field(r, false));
         parse(&b, |r| parse_rset_field(r, true));
         parse(&b, parse_prepare);
-        parse(&b, |r| parse_chg_user(r, CLIENT_SECURE_CONNECTION));
+        parse(&b, parse_chg_user);
         parse(&b, parse_cached_sha2_result);
         read_error_from_line(&b);
         let fields: Vec<Field> = (0..random(&mut s) % 12)

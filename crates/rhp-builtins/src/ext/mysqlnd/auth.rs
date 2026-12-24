@@ -319,7 +319,7 @@ fn auth_change_user(
         Some(e) => error_info.set_client_error(e.error_no, &e.sqlstate, &e.error),
         None => error_info.reset(),
     }
-    if response.response_code == 0xFE && !response.server_asked_323_auth {
+    if response.response_code == 0xFE {
         ret = Err(Fail);
         match &response.new_auth {
             None => {
@@ -343,8 +343,6 @@ fn auth_change_user(
             // An old server does not take the charset with the command.
             return conn.set_charset(cx, old_cs.map_or("", |c| c.name).as_bytes());
         }
-    } else if response.server_asked_323_auth {
-        error_info.set_client_error(CR_UNKNOWN_ERROR, UNKNOWN_SQLSTATE, MYSQLND_OLD_PASSWD);
     }
     ret
 }

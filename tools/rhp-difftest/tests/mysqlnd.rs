@@ -970,6 +970,101 @@ fn a_persistent_connection_in_a_cycle_quits() {
     }
 }
 
+/// The answer to a change of the user asks for the authentication of 3.23, or
+/// is cut short.
+#[test]
+fn answers_to_change_user() {
+    let client = r#"<?php
+mysqli_report(MYSQLI_REPORT_OFF);
+$m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+set_error_handler(fn ($n, $text) => print "$text\n");
+var_dump($m->change_user('user', 'secret', 'db'), $m->errno, $m->error);
+var_dump($m->query('SELECT'), $m->errno, $m->error);
+"#;
+    let cases = [
+        &b"\xFE"[..],
+        b"\xFF",
+        b"\0",
+        b"\xFEno_nul",
+        b"\xFEunknown\0abc",
+    ]
+    .map(|answer| vec![greeting(), ok(2), packet(1, answer), result()]);
+    for case in cases {
+        check("answers_to_change_user", client, vec![case]);
+    }
+}
+
+/// An EOF packet too short for the warnings and the status leaves those of the
+/// packet before, also of the row before when a cursor gives one at a time.
+#[test]
+fn a_short_eof_of_a_cursor() {
+    let client = r#"<?php
+mysqli_report(MYSQLI_REPORT_OFF);
+$m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+$s = $m->prepare('SELECT ?');
+$s->attr_set(MYSQLI_STMT_ATTR_CURSOR_TYPE, MYSQLI_CURSOR_TYPE_READ_ONLY);
+$v = 1;
+$s->bind_param('i', $v);
+var_dump($s->execute());
+$row = array_fill(0, $s->field_count, null);
+$s->bind_result(...$row);
+for ($i = 0; $i < 3; $i++) {
+    var_dump($s->fetch(), $m->warning_count, $m->more_results());
+}
+"#;
+    let mut columns = vec![vec![COLUMNS.len() as u8]];
+    columns.extend(COLUMNS.iter().map(|t| field_payload(&[b'a' + t % 26], *t)));
+    // SERVER_STATUS_CURSOR_EXISTS
+    columns.push(vec![0xFE, 0, 0, 0x42, 0]);
+    let row = rows_of_a_statement()[0].clone();
+    let mut cases = Vec::new();
+    for short in [&b"\xFE"[..], b"\xFE\0\0\x82", b"\xFE\0\0\x82\0"] {
+        let fetched = numbered(&[row.clone(), vec![0xFE, 3, 0, 0x42, 0]]);
+        cases.push(vec![
+            greeting(),
+            ok(2),
+            prepared(),
+            numbered(&columns),
+            fetched,
+            numbered(&[short.to_vec()]),
+        ]);
+    }
+    for case in cases {
+        check("a_short_eof_of_a_cursor", client, vec![case]);
+    }
+}
+
+/// The handler of a warning about a packet uses the connection: the failure
+/// sets the error after it.
+#[test]
+fn a_handler_that_uses_the_connection() {
+    let client = r#"<?php
+mysqli_report(MYSQLI_REPORT_OFF);
+$m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+set_error_handler(function ($n, $text) use ($m) {
+    static $deep = false;
+    echo preg_replace('/PID=\d+/', 'PID', $text), "\n";
+    if (!$deep) {
+        $deep = true;
+        var_dump($m->query('AGAIN'), $m->errno, $m->next_result(), $m->errno);
+        $deep = false;
+    }
+    return true;
+});
+var_dump($m->query('SELECT'), $m->errno, $m->error, count($m->error_list));
+var_dump($m->query('SELECT'), $m->errno, $m->error, count($m->error_list));
+"#;
+    let cases = [
+        packet(9, b"\x02"),
+        packet(1, b"\x02\x03"),
+        packet(1, b"\0\x01"),
+    ]
+    .map(|broken| vec![greeting(), ok(2), broken, result(), result()]);
+    for case in cases {
+        check("a_handler_that_uses_the_connection", client, vec![case]);
+    }
+}
+
 /// The server asks for a file without a name; and the numbers of resources
 /// that connections use up, one that is refused too.
 #[test]

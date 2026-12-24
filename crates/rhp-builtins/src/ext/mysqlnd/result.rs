@@ -429,10 +429,8 @@ impl Res {
                 set.row_count += 1;
                 Ok(true)
             }
-            Ok(RowPacket::Eof {
-                warning_count,
-                server_status,
-            }) => {
+            Ok(RowPacket::Eof(status)) => {
+                let (warning_count, server_status) = status.unwrap_or_default();
                 set.eof_reached = true;
                 conn.upsert_status.reset();
                 conn.upsert_status.warning_count.set(warning_count);
@@ -510,11 +508,11 @@ impl Res {
                     set.packet.0 = false;
                     Ok(Some(row))
                 }
-                Ok(RowPacket::Eof {
-                    warning_count,
-                    server_status,
-                }) => {
-                    set.packet = (true, warning_count, server_status);
+                Ok(RowPacket::Eof(status)) => {
+                    set.packet.0 = true;
+                    if let Some((warning_count, server_status)) = status {
+                        (set.packet.1, set.packet.2) = (warning_count, server_status);
+                    }
                     Ok(None)
                 }
                 Err(_) => Err(Fail),
@@ -614,10 +612,8 @@ impl Res {
         let ret = mem::hard_limited(|| loop {
             match wire::rowp_read(conn, pool, &mut header_size, binary_protocol, diags) {
                 Ok(RowPacket::Row(row)) => rows.push(row),
-                Ok(RowPacket::Eof {
-                    warning_count,
-                    server_status,
-                }) => {
+                Ok(RowPacket::Eof(status)) => {
+                    let (warning_count, server_status) = status.unwrap_or_default();
                     conn.upsert_status.reset();
                     conn.upsert_status.warning_count.set(warning_count);
                     conn.upsert_status.server_status.set(server_status);

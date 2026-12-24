@@ -89,7 +89,10 @@ jobs:
           # setup-php's 8.6 patch isn't the one rhp reports.
           strip out/passing-all.txt > out/passing.txt || true
           strip tests/phpt/known-passing.txt > out/known.txt
-          comm -13 out/known.txt out/passing.txt > out/newly-passing.txt
+          # The MySQL tests have their own list; without a server here, some of
+          # them run (they play it themselves) and the rest skip.
+          strip tests/phpt/known-passing-mysql.txt > out/known-mysql.txt
+          comm -13 out/known.txt out/passing.txt | comm -23 - out/known-mysql.txt > out/newly-passing.txt
           comm -23 out/known.txt out/passing.txt > out/no-longer-passing.txt
           {
             echo "## phpt nightly (php-src ${{ steps.ref.outputs.sha }})"

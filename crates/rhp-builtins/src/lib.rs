@@ -38,6 +38,7 @@ pub use ext::pcre;
 pub use ext::readline::cli::{
     shell_output as readline_shell_output, shell_run as readline_shell_run,
 };
+pub use ext::standard::basic_functions::highlight_stdin;
 pub use ext::standard::ftp_fopen_wrapper::strtol;
 pub use ext::standard::http_fopen_wrapper;
 pub use ext::standard::php_fopen_wrapper::output_stream;

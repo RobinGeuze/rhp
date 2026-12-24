@@ -1750,11 +1750,23 @@ fn fn_parse_ini_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     })
 }
 
+/// The SAPI runs `-s` or `-w` on standard input, which these functions may
+/// read then: it is the primary script, not an include.
+static STDIN_IS_SCRIPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For a SAPI: see [`STDIN_IS_SCRIPT`].
+pub fn highlight_stdin() {
+    STDIN_IS_SCRIPT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The source behind `path` for highlighting / stripping
 /// (php_stream_open_for_zend: include_path, open errors reported).
 fn read_source(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Vec<u8>>, Thrown> {
     if path.is_empty() {
         return Err(Thrown::error("ValueError", "Path must not be empty"));
+    }
+    if path == b"php://stdin" && STDIN_IS_SCRIPT.load(std::sync::atomic::Ordering::Relaxed) {
+        return ext::standard::md5::read_file_for_hash(host, fname, path);
     }
     ext::standard::file::read_for_zend(host, fname, path)
 }

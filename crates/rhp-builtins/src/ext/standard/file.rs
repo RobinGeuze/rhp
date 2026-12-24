@@ -98,7 +98,7 @@ pub(crate) fn touch_ctx(host: &mut dyn Host, args: &[Value], idx: usize) {
 
 /// An http(s) or ftp(s) URL a built-in wrapper serves (no user wrapper
 /// replaced it).
-pub(crate) fn builtin_http(host: &dyn Host, path: &[u8]) -> bool {
+pub fn builtin_http(host: &dyn Host, path: &[u8]) -> bool {
     crate::ext::standard::http_fopen_wrapper::is_url_stream(path)
         && !(host.has_user_wrappers()
             && crate::main::streams::userspace::locate(host, path).is_some())
@@ -290,7 +290,10 @@ pub(crate) fn read_for_zend(
             }
             Ok(data)
         }
-        Some(_) => {
+        Some(url) => {
+            if let Some(data) = host.stream_include_contents(&url) {
+                return Ok(Some(data));
+            }
             let Some(s) = open_wrapper(host, fname, &target, b"rb", &Value::Null)? else {
                 return Ok(None);
             };

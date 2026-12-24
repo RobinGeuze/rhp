@@ -59,6 +59,32 @@ pub(crate) fn write_failed(count: usize, err: i32) {
     stream_errors::push(StreamError::notice(Code::WriteFailed, OF_STREAM, msg));
 }
 
+/// `_php_stream_write_buffer` over `php_stdiop_write`: `write(2)` until all
+/// of `data` is out, a full non-blocking descriptor takes no more or a
+/// write fails (with php's notice; false). The bytes written count either
+/// way.
+pub(crate) fn write_all(fd: RawFd, data: &[u8]) -> (usize, bool) {
+    let mut done = 0;
+    while done < data.len() {
+        let rest = &data[done..];
+        let n = unsafe { libc::write(fd, rest.as_ptr() as *const libc::c_void, rest.len()) };
+        if n > 0 {
+            done += n as usize;
+            continue;
+        }
+        let err = errno();
+        if n < 0 && err == libc::EINTR {
+            continue;
+        }
+        if n == 0 || err == libc::EAGAIN || err == libc::EWOULDBLOCK {
+            break;
+        }
+        write_failed(rest.len(), err);
+        return (done, false);
+    }
+    (done, true)
+}
+
 /// [`write_failed`] on a descriptor opened for reading.
 pub fn write_refused(count: usize) {
     write_failed(count, libc::EBADF);
@@ -241,6 +267,14 @@ fn detect_is_seekable(st: &libc::stat) -> bool {
         #[cfg(not(target_os = "linux"))]
         libc::S_IFCHR => false,
         _ => true,
+    }
+}
+
+/// Whether php would seek a file it opened as `fd`.
+pub(crate) fn fd_is_seekable(fd: &OwnedFd) -> bool {
+    unsafe {
+        let mut st: libc::stat = std::mem::zeroed();
+        libc::fstat(fd.as_raw_fd(), &mut st) != 0 || detect_is_seekable(&st)
     }
 }
 
@@ -686,26 +720,9 @@ impl FdStream {
                 self.position = r as i64;
             }
         }
-        let mut done = 0usize;
-        while done < data.len() {
-            let rest = &data[done..];
-            let n = unsafe { libc::write(raw, rest.as_ptr() as *const libc::c_void, rest.len()) };
-            if n > 0 {
-                done += n as usize;
-                self.position += n as i64;
-                continue;
-            }
-            let err = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
-            if n < 0 && err == libc::EINTR {
-                continue;
-            }
-            if n == 0 || err == libc::EAGAIN || err == libc::EWOULDBLOCK {
-                return Some(done);
-            }
-            write_failed(rest.len(), err);
-            return if done == 0 { None } else { Some(done) };
-        }
-        Some(done)
+        let (n, ok) = write_all(raw, data);
+        self.position += n as i64;
+        (ok || n > 0).then_some(n)
     }
 
     /// `_php_stream_write_buffer` over `php_sockop_write`: `send` until all

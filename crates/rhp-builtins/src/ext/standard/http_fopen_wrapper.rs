@@ -5,6 +5,7 @@
 //! response headers as its wrapper data and php's "dechunk" filter for a
 //! chunked body.
 
+pub use super::file::builtin_http;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use super::http::set_last_http_headers;
@@ -1339,7 +1340,7 @@ pub fn open(
 }
 
 /// [`open`] for another wrapper's opener: without REPORT_ERRORS.
-pub(crate) fn open_quietly(
+pub fn open_quietly(
     host: &mut dyn Host,
     fname: &str,
     url: &[u8],

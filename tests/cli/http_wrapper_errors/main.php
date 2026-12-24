@@ -37,6 +37,12 @@ show('from', function () use ($url) {
     ini_set('from', "me@a.test\r\nX-Injected: 1");
     return file_get_contents($url);
 });
+show('php://filter', function () use ($url) {
+    return [
+        file_get_contents("php://filter/read=string.toupper/resource=$url"),
+        file_get_contents("php://filter/read=string.toupper/resource={$url}missing"),
+    ];
+});
 show('user_agent', function () use ($url) {
     ini_set('from', "\nX-Injected: 1");
     ini_set('user_agent', "agent\nX-Injected: 2");

@@ -343,6 +343,12 @@ pub trait StreamWrapper: Any {
     fn canonical(&self, _url: &[u8]) -> Option<Vec<u8>> {
         None
     }
+    /// What an include (or `highlight_file()` and its like) of `url` reads
+    /// when that is not [`StreamWrapper::get_contents`], and the name the
+    /// file goes by: `phar://x.phar` is the archive's stub.
+    fn include_contents(&self, _url: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+        None
+    }
     /// Whether [`StreamWrapper::open_stream`] is the wrapper's opener, so
     /// whole-file readers open a stream (with the call's context) instead
     /// of [`StreamWrapper::get_contents`].
@@ -681,6 +687,9 @@ pub struct LocalFile {
     /// The last read failed (php's read op returned -1).
     failed: bool,
     writable: bool,
+    /// php's `is_seekable`: not a FIFO nor a device. The position of one
+    /// that isn't starts at -1.
+    seekable: bool,
     /// The mode string as passed to `fopen` (for `stream_get_meta_data`).
     pub mode: Vec<u8>,
     /// The URI as passed to `fopen`.
@@ -747,15 +756,17 @@ impl LocalFile {
                 return None;
             }
         };
+        let seekable = plain_wrapper::fd_is_seekable(&fd);
         Some(LocalFile {
             file: std::fs::File::from(fd),
             eol: Eol::for_new_stream(),
             rbuf: Vec::new(),
             rpos: 0,
-            pos: 0,
+            pos: if seekable { 0 } else { -1 },
             eof: false,
             failed: false,
             writable,
+            seekable,
             mode: mode.to_vec(),
             uri: path.to_vec(),
         })
@@ -904,6 +915,9 @@ impl LocalFile {
 
     /// Drop any read-ahead, re-syncing the descriptor to the logical position.
     fn sync(&mut self) {
+        if !self.seekable {
+            return;
+        }
         if self.rpos < self.rbuf.len() {
             unsafe {
                 libc::lseek(self.fd(), self.pos as libc::off_t, libc::SEEK_SET);
@@ -913,27 +927,12 @@ impl LocalFile {
         self.rpos = 0;
     }
 
-    /// `fwrite`: `None` when not writable / the write fails.
+    /// `fwrite`: the bytes written, `None` when the first write failed.
     pub fn write(&mut self, data: &[u8]) -> Option<usize> {
-        use std::io::Write;
         self.sync();
-        if data.is_empty() {
-            return Some(0);
-        }
-        match self.file.write_all(data) {
-            Ok(()) => {
-                self.pos += data.len() as i64;
-                Some(data.len())
-            }
-            Err(e) => {
-                // php_stdiop_write's notice
-                let err = e.raw_os_error().unwrap_or(0);
-                if err != libc::EAGAIN && err != libc::EWOULDBLOCK {
-                    plain_wrapper::write_failed(data.len(), err);
-                }
-                None
-            }
-        }
+        let (n, ok) = plain_wrapper::write_all(self.fd(), data);
+        self.pos += n as i64;
+        (ok || n > 0).then_some(n)
     }
 
     /// `fseek`: true on success (php returns 0 / -1). A negative SEEK_SET
@@ -943,6 +942,9 @@ impl LocalFile {
     /// descriptor was (the end of the buffered data) while `ftell` keeps the
     /// old position.
     pub fn seek(&mut self, offset: i64, whence: i32) -> bool {
+        if !self.seekable {
+            return self.skip(offset, whence);
+        }
         let (off, wh) = match whence {
             libc::SEEK_CUR => (self.pos.saturating_add(offset), libc::SEEK_SET),
             libc::SEEK_SET if offset < 0 => return false,
@@ -957,6 +959,35 @@ impl LocalFile {
         self.pos = r as i64;
         self.eof = false;
         true
+    }
+
+    /// `_php_stream_seek` where the descriptor can't: within the read
+    /// buffer, or forward by reading.
+    fn skip(&mut self, offset: i64, whence: i32) -> bool {
+        let left = match whence {
+            libc::SEEK_CUR if offset >= 0 => offset,
+            libc::SEEK_SET if offset > self.pos => {
+                let n = offset - self.pos;
+                if n > self.unread() as i64 {
+                    return false;
+                }
+                n
+            }
+            _ => return false,
+        };
+        let mut left = left as usize;
+        while left > 0 {
+            match self.read_once(left.min(1024)) {
+                Some(v) if !v.is_empty() => left -= v.len(),
+                _ => return false,
+            }
+        }
+        self.eof = false;
+        true
+    }
+
+    pub fn is_seekable(&self) -> bool {
+        self.seekable
     }
 
     pub fn tell(&self) -> i64 {

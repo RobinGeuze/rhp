@@ -4,6 +4,17 @@
 From: me@a.test
 Connection: close
 '
+== php://filter
+[2] file_get_contents(): Header From value contains newline characters and has been truncated
+[2] file_get_contents(): Header From value contains newline characters and has been truncated
+[2] file_get_contents(): Failed to open stream: operation failed
+array (
+  0 => 'GET / HTTP/1.1
+FROM: ME@A.TEST
+CONNECTION: CLOSE
+',
+  1 => false,
+)
 == user_agent
 [2] file_get_contents(): Header From value contains newline characters and has been truncated
 [2] file_get_contents(): Header User-Agent value contains newline characters and has been truncated

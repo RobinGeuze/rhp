@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256, Sha512};
 mod tar;
 
 use crate::main::streams::ops::{OpsStream, StreamOps};
-use crate::main::streams::stream_errors::{self, Code, StreamError};
+use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::main::streams::{StatInfo, StreamWrapper, WrapperReg};
 use crate::{Host, Thrown};
 
@@ -820,7 +820,7 @@ impl PharWrapper {
     /// Resolve `phar://<archive>/<entry>` to the archive and the normalized
     /// entry path, by longest registered-key prefix match.
     fn resolve(&self, url: &[u8]) -> Option<(Rc<PharArchive>, Vec<u8>)> {
-        let rest = url.strip_prefix(b"phar://")?;
+        let rest = after_scheme(url)?;
         if !self.has_archive_for(rest) {
             self.open_from_path(rest);
         }
@@ -1005,6 +1005,12 @@ impl PharWrapper {
     }
 }
 
+/// What follows `phar://` in `url`.
+fn after_scheme(url: &[u8]) -> Option<&[u8]> {
+    let (scheme, rest) = url.split_at_checked(7)?;
+    scheme.eq_ignore_ascii_case(b"phar://").then_some(rest)
+}
+
 /// Whether phar_wrapper_open_url opens an entry with `mode` for writing;
 /// any other mode reads one that exists.
 fn writes(mode: &[u8]) -> bool {
@@ -1148,7 +1154,7 @@ impl PharWrapper {
     /// when it names the phar file itself; a bare *alias* cannot be stat'd or
     /// opened (only `phar://<alias>/` is the root).
     fn is_bare_archive(&self, url: &[u8]) -> bool {
-        url.strip_prefix(b"phar://").is_some_and(|rest| {
+        after_scheme(url).is_some_and(|rest| {
             self.archives.borrow().contains_key(rest)
                 && !crate::main::streams::sys_stat(rest, false).is_some_and(|s| s.is_regular)
         })
@@ -1176,11 +1182,22 @@ impl StreamWrapper for PharWrapper {
         }
         data
     }
+    fn include_contents(&self, url: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+        let (arc, entry) = self.resolve(url)?;
+        if !entry.is_empty() {
+            return None;
+        }
+        // (a tar archive's stub is the entry .phar/stub.php)
+        let stub = match arc.tar {
+            Some(_) => arc.read(b".phar/stub.php")?,
+            None => arc.src.read_at(0, arc.halt_offset)?.into_owned(),
+        };
+        Some((arc.path.clone(), stub))
+    }
     fn has_stream_opener(&self) -> bool {
         true
     }
-    /// phar_wrapper_open_url's refusals; an entry opened for reading is
-    /// left to [`StreamWrapper::get_contents`].
+    /// phar_wrapper_open_url
     fn open_stream(
         &self,
         _host: &mut dyn Host,
@@ -1191,16 +1208,15 @@ impl StreamWrapper for PharWrapper {
     ) -> Result<Option<Option<OpsStream>>, Thrown> {
         if mode.first() != Some(&b'a') && !writes(mode) {
             if let Some((arc, entry)) = self.resolve(url) {
-                let whole = before_query(&entry).len() == entry.len();
                 let entry = before_query(&entry);
                 if arc.entries.contains_key(entry) {
-                    // (the VM would stat the URL with the query)
-                    if whole && matches!(mode, b"r" | b"rb" | b"rt") {
-                        return Ok(None);
-                    }
-                    let stat = arc.entry_stat(entry);
                     return Ok(Some(arc.read(entry).map(|data| {
-                        let ops = EntryStream { data, pos: 0, stat };
+                        let ops = EntryStream {
+                            data,
+                            pos: 0,
+                            stat: arc.entry_stat(entry),
+                            names: Box::new((entry.to_vec(), arc.path.clone())),
+                        };
                         let mut s = OpsStream::new(Box::new(ops), mode, url.to_vec());
                         s.wrapper_label = Some("phar");
                         s
@@ -1250,12 +1266,13 @@ impl StreamWrapper for PharWrapper {
     }
 }
 
-/// stream.c's phar_ops on an entry opened for reading with a mode that
-/// says otherwise (`x`, `c`, `rb+`), or with a query in its URL.
+/// stream.c's phar_ops on an entry opened for reading.
 struct EntryStream {
     data: Vec<u8>,
     pos: usize,
     stat: Option<StatInfo>,
+    /// The entry's name and its archive's.
+    names: Box<(Vec<u8>, Vec<u8>)>,
 }
 
 impl StreamOps for EntryStream {
@@ -1273,7 +1290,22 @@ impl StreamOps for EntryStream {
     }
 
     /// phar_stream_write: the archive is open for reading.
-    fn write(&mut self, _: &[u8]) -> isize {
+    fn write(&mut self, data: &[u8]) -> isize {
+        let (entry, archive) = &*self.names;
+        crate::main::streams::plain_wrapper::write_refused(data.len());
+        let msg = [
+            format!(
+                "phar error: Could not write {} characters to \"",
+                data.len()
+            )
+            .as_bytes(),
+            entry,
+            b"\" in phar \"",
+            archive,
+            b"\"",
+        ]
+        .concat();
+        stream_errors::push(StreamError::warning(Code::WriteFailed, OF_STREAM, msg));
         -1
     }
 
@@ -1294,10 +1326,7 @@ impl StreamOps for EntryStream {
                 *newoffs = to as i64;
                 0
             }
-            _ => {
-                *newoffs = self.pos as i64;
-                -1
-            }
+            _ => -1,
         }
     }
 

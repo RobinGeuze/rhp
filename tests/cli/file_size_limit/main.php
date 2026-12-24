@@ -44,6 +44,11 @@ foreach (['compress.zlib', 'compress.bzip2'] as $scheme) {
     }
     echo "$scheme writes ", json_encode($r), ' ', json_encode(fflush($f)), ' ', json_encode(fclose($f)), "\n";
 }
+$f = fopen($dst, 'w');
+for ($r = [], $i = 0; $i < 6; $i++) {
+    $r[] = [fwrite($f, substr($data, $i * 20000, 20000)), ftell($f)];
+}
+echo 'plain writes ', json_encode($r), ' ', json_encode(fclose($f)), ' ', md5_file($dst) === md5(substr($data, 0, 50000)) ? 'kept' : 'lost', "\n";
 $f = gzopen($dst, 'w');
 stream_filter_append($f, 'string.rot13', STREAM_FILTER_WRITE);
 echo 'filtered ', json_encode([gzwrite($f, $data), fflush($f), fclose($f)]), "\n";

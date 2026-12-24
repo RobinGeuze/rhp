@@ -517,7 +517,6 @@ impl Vm {
         if raw_path.is_empty() && !kind.is_once() {
             return Err(Thrown::error("ValueError", "Path must not be empty"));
         }
-        let path_str = String::from_utf8_lossy(&raw_path).into_owned();
         builtins::main::streams::clear_errno();
         // php looks a script up in opcache by the name it was asked for
         // before opening anything ([`Vm::opcache_lookup_name`]): a cached
@@ -533,6 +532,15 @@ impl Vm {
         } else {
             self.user_include(&raw_path, kind)?
         };
+        // (a user wrapper's was looked up there)
+        let raw_path = match &user {
+            None => self.resolve_in_wrapper(top, &raw_path).unwrap_or(raw_path),
+            Some(_) => raw_path,
+        };
+        if let Some(t) = self.pending_throw.take() {
+            return Err(t);
+        }
+        let path_str = String::from_utf8_lossy(&raw_path).into_owned();
         let found = if let Some(u) = user {
             match u {
                 crate::user_streams::UserInclude::Opened { key, data, stream } => {
@@ -866,8 +874,15 @@ impl Vm {
         // returned key (→ `__FILE__`/`__DIR__`/`_once`) is the normalized URL.
         let (scheme, _) = builtins::main::streams::split_scheme(path.as_bytes());
         if scheme != b"file" {
-            let url = path.as_bytes();
+            let url = &[
+                &scheme.to_ascii_lowercase()[..],
+                &path.as_bytes()[scheme.len()..],
+            ]
+            .concat();
             let w = self.wrapper_for(url)?;
+            if let Some((name, src)) = w.include_contents(url) {
+                return Some((name, IncludeSource::Bytes(src)));
+            }
             let src = w.get_contents(url)?;
             let key = w.canonical(url).unwrap_or_else(|| normalize_url(url));
             return Some((key, IncludeSource::Bytes(src)));
@@ -898,6 +913,27 @@ impl Vm {
             return f.map(|f| (real, IncludeSource::File(f)));
         }
         None
+    }
+
+    /// php_resolve_path of a name that include_path, or the directory of
+    /// the running file, may have in a wrapper (`phar://`): the URL, when
+    /// that is where it is.
+    fn resolve_in_wrapper(&mut self, top: usize, name: &[u8]) -> Option<Vec<u8>> {
+        use builtins::main::streams::userspace::{protocol_len, resolve_path};
+        if matches!(name.first(), None | Some(b'/'))
+            || name.starts_with(b"./")
+            || name.starts_with(b"../")
+        {
+            return None;
+        }
+        let in_wrapper = |s: &[u8]| s.windows(3).any(|w| w == b"://");
+        if !in_wrapper(&self.ini_get(b"include_path").unwrap_or_default())
+            && protocol_len(self.stack[top].proto.debug.file.as_bytes()).is_none()
+            || protocol_len(name).is_some()
+        {
+            return None;
+        }
+        resolve_path(self, name).filter(|r| protocol_len(r).is_some())
     }
 
     /// The paths an include of `path` (no scheme) tries, in

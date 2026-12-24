@@ -417,6 +417,7 @@ impl Vm {
     fn raw_can_seek(&self, id: u32) -> bool {
         match self.streams.get(&id) {
             Some(StreamState::Fd(f)) => f.is_seekable(),
+            Some(StreamState::File(f)) => f.is_seekable(),
             Some(StreamState::Ops(s)) => s.seekable(),
             Some(StreamState::User(Some(s))) => !s.no_seek,
             Some(StreamState::Stdin) => self.stdin_reader.as_ref().is_none_or(|f| f.is_seekable()),
@@ -1499,14 +1500,32 @@ impl Vm {
             return None;
         };
         let url = &pathdup[at + 10..];
+        if url.is_empty() {
+            self.pending_throw
+                .get_or_insert_with(|| Thrown::error("ValueError", "Path must not be empty"));
+            return None;
+        }
+        let http = builtins::http_fopen_wrapper::builtin_http(self, url);
         let refused = self.include_docref.is_some() && !self.may_include_url(url)
-            || builtins::main::streams::is_data_url(url)
+            || (http || builtins::main::streams::is_data_url(url))
                 && builtins::main::streams::userspace::locate(self, url).is_none()
                 && !crate::ini_bool(
                     &builtins::Host::ini_get(self, b"allow_url_fopen").unwrap_or_default(),
                 );
         let opened = if refused {
             None
+        } else if http {
+            let func = builtins::Host::active_function_name(self);
+            let ctx = match ctx {
+                Value::Null => builtins::Host::default_stream_context(self),
+                ctx => ctx.clone(),
+            };
+            builtins::http_fopen_wrapper::open_quietly(self, &func, url, mode, &ctx).unwrap_or_else(
+                |t| {
+                    self.pending_throw.get_or_insert(t);
+                    None
+                },
+            )
         } else {
             builtins::Host::stream_open_ctx(self, url, mode, ctx)
         };

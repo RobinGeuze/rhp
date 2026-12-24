@@ -9,6 +9,11 @@ small true small
   fwrite(): Write of 30000 bytes failed with errno=27 File too large
 compress.zlib writes [30000,30000,false,false,false,false] false false
 compress.bzip2 writes [30000,30000,30000,30000,30000,30000] true false
+  fwrite(): Write of 10000 bytes failed with errno=27 File too large
+  fwrite(): Write of 20000 bytes failed with errno=27 File too large
+  fwrite(): Write of 20000 bytes failed with errno=27 File too large
+  fwrite(): Write of 20000 bytes failed with errno=27 File too large
+plain writes [[20000,20000],[20000,40000],[10000,50000],[false,50000],[false,50000],[false,50000]] true kept
 filtered   gzwrite(): Write of 400000 bytes failed with errno=27 File too large
 [false,false,false]
 rename [false,"rename(): File too large",400000]

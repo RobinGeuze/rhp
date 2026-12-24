@@ -748,6 +748,11 @@ pub trait Host {
     /// Whole-file read through the stream layer (`file_get_contents`, include).
     fn stream_get_contents(&self, url: &[u8]) -> Option<Vec<u8>>;
 
+    /// [`crate::main::streams::StreamWrapper::include_contents`].
+    fn stream_include_contents(&self, _url: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+
     /// Existence through the stream layer (`file_exists`).
     fn stream_exists(&self, url: &[u8]) -> bool;
 

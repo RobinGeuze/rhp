@@ -604,6 +604,10 @@ impl Host for Vm {
             .unwrap_or(false)
     }
 
+    fn stream_include_contents(&self, url: &[u8]) -> Option<Vec<u8>> {
+        Some(self.wrapper_for(url)?.include_contents(url)?.1)
+    }
+
     fn stream_stat(&self, url: &[u8]) -> Option<builtins::StatInfo> {
         self.wrapper_for(url)?.stat(url)
     }
@@ -1709,6 +1713,9 @@ impl Host for Vm {
             Some(StreamState::Stderr) => {
                 builtins::main::streams::plain_wrapper::set_fd_blocking(2, blocking)
             }
+            Some(StreamState::File(f)) => {
+                builtins::main::streams::plain_wrapper::set_fd_blocking(f.fd(), blocking)
+            }
             Some(_) => true,
             None => false,
         }
@@ -1980,7 +1987,7 @@ impl Host for Vm {
                     uri: s.uri.clone(),
                     unread_bytes: s.unread() as i64,
                     seekable: s.seekable(),
-                    eof: s.eof_flag(),
+                    eof: s.eof(),
                     blocked: true,
                     timed_out: false,
                     crypto: None,
@@ -2016,7 +2023,7 @@ impl Host for Vm {
                     mode: f.mode.clone(),
                     uri: f.uri.clone(),
                     unread_bytes: f.unread() as i64,
-                    seekable: true,
+                    seekable: f.is_seekable(),
                     eof: f.eof(),
                     blocked: true,
                     timed_out: false,
@@ -3560,7 +3567,7 @@ impl Vm {
             return Some(r);
         }
         match self.streams.get(&res_id(res)?)? {
-            StreamState::File(f) => Some(f.tell()),
+            StreamState::File(f) => Some(f.tell()).filter(|&p| p != -1),
             // php's ftell(): false while the stream position is -1.
             StreamState::Fd(f) => Some(f.tell()).filter(|&p| p != -1),
             StreamState::Ops(s) => Some(s.tell()).filter(|&p| p != -1),

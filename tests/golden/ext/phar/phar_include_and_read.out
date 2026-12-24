@@ -1,0 +1,65 @@
+== include_path
+/a.phar/rhp_i.php
+/a.phar
+int(3)
+bool(true)
+string(18) "phar one
+phar two
+"
+/a.phar/rhp_i.php
+/a.phar
+int(3)
+bool(true)
+string(18) "phar one
+phar two
+"
+  [2] include(): Failed to open stream: No such file or directory
+  [2] include(): Failed opening 'rhp_i.php' for inclusion (include_path='phar://DIR/a.phar/d')
+  [2] include_once(): Failed to open stream: No such file or directory
+  [2] include_once(): Failed opening 'rhp_i.php' for inclusion (include_path='phar://DIR/a.phar/d')
+bool(false)
+bool(false)
+string(4) "deep"
+/a.phar/rhp_i.php
+/a.phar
+int(3)
+bool(true)
+string(18) "phar one
+phar two
+"
+== the phar itself
+stub a.phar 1
+stub a.phar 1
+stub a.phar 1
+int(5)
+int(5)
+int(5)
+bool(true)
+bool(true)
+string(32) "feceb53b1da9c98ad297aa7e762e44bb"
+string(94) "<?php echo 'stub ', basename(__FILE__), ' ', __LINE__, "\n"; return 5; __HALT_COMPILER(); ?>
+"
+== entries are read only here
+  [8] fwrite(): Write of 6 bytes failed with errno=9 Bad file descriptor
+  [2] fwrite(): phar error: Could not write 6 characters to "one.txt" in phar "DIR/a.phar"
+bool(false)
+int(0)
+string(18) "phar one
+phar two
+"
+bool(true)
+int(-1)
+int(18)
+int(-1)
+int(18)
+int(-1)
+int(0)
+int(14)
+string(4) "two
+"
+bool(true)
+int(18)
+  [2] file_get_contents(): Failed to seek to position 100 in the stream
+string(4) "one
+"
+bool(false)

@@ -288,7 +288,7 @@ pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -
         };
         match &params {
             None => {}
-            Some(p @ (Value::Array(_) | Value::Object(_))) => {
+            Some(p @ (Value::Array(_) | Value::Object(_) | Value::Closure(_))) => {
                 if let Some(t) = param(p, "memory") {
                     let t = get_long(host, &t);
                     if !(1..=9).contains(&t) {

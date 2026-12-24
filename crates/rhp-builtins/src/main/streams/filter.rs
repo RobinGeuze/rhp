@@ -362,6 +362,9 @@ pub fn filter_warning(host: &mut dyn Host, level: i64, msg: &str) {
 
 /// [`raise`] for a stream error (`php_stream_warn`).
 pub fn raise_stream_error(host: &mut dyn Host, e: super::stream_errors::StreamError) {
+    if handler_skipped(host, crate::E_WARNING) {
+        return;
+    }
     let held = host.take_pending_throw();
     let fname = host.active_function_name();
     if let Err(t) = super::stream_errors::add(host, &fname, e) {
@@ -372,9 +375,18 @@ pub fn raise_stream_error(host: &mut dyn Host, e: super::stream_errors::StreamEr
     }
 }
 
+/// A user error handler takes errors of `level`, but php calls nothing while
+/// an exception is pending: the error is lost.
+fn handler_skipped(host: &dyn Host, level: i64) -> bool {
+    host.has_pending_throw() && host.user_error_handler_mask() & level != 0
+}
+
 /// php_error_docref from filter code: shown even while an exception is
 /// pending (php's C carries on with EG(exception) set).
 pub fn raise(host: &mut dyn Host, level: i64, msg: &[u8]) {
+    if handler_skipped(host, level) {
+        return;
+    }
     let held = host.take_pending_throw();
     host.raise_diagnostic(level, msg);
     if let Some(t) = held {

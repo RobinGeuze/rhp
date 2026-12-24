@@ -80,6 +80,20 @@ pub fn decompress(data: &[u8], small: bool) -> Result<Vec<u8>, i64> {
     }
 }
 
+/// libbz2 counts in `unsigned int`.
+fn length_check(fname: &str, len: usize) -> Result<(), Thrown> {
+    if len <= u32::MAX as usize {
+        return Ok(());
+    }
+    Err(Thrown::error(
+        "ValueError",
+        format!(
+            "{fname}(): Argument #1 ($data) must have a length less than or equal to {}",
+            u32::MAX
+        ),
+    ))
+}
+
 fn fn_bzcompress(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let data = conv::to_string_bytes(&deref(&args[0]));
     let block = int_arg(args, 1, 4);
@@ -96,6 +110,8 @@ fn fn_bzcompress(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "bzcompress(): Argument #3 ($work_factor) must be between 0 and 250",
         ));
     }
+    // the size libbz2 may need for incompressible data
+    length_check("bzcompress", data.len() + data.len() / 100 + 600)?;
     Ok(Value::str(compress(&data, block as u32, work as u32)))
 }
 
@@ -105,6 +121,7 @@ fn fn_bzdecompress(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         .get(1)
         .map(|v| conv::to_bool(&deref(v)))
         .unwrap_or(false);
+    length_check("bzdecompress", data.len())?;
     Ok(match decompress(&data, small) {
         Ok(out) => Value::str(out),
         Err(code) => Value::Int(code),
@@ -281,14 +298,36 @@ fn fn_bzclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_bzflush(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Bool(true))
 }
-fn fn_bzerrno(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::Int(bz_errno(args)))
+
+/// php_bz2_error: the libbz2 error of a bz2 stream (one of the wrapper's, or
+/// one whose first read failed).
+fn bz2_error(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<i64, Thrown> {
+    let bz = args.first().map(deref).unwrap_or(Value::Null);
+    crate::ext::standard::file::stream_param(host, args, 0, fname, "bz")?;
+    let failed =
+        matches!(&bz, Value::Resource(r) if BZ_ERRORS.with(|t| t.borrow().contains_key(&r.id)));
+    let is_bz2 = host.stream_meta(&bz).is_some_and(|m| {
+        m.stream_type == "BZip2"
+            || m.uri
+                .get(..SCHEME_PREFIX.len())
+                .is_some_and(|p| p.eq_ignore_ascii_case(SCHEME_PREFIX))
+    });
+    if !failed && !is_bz2 {
+        return Err(Thrown::type_error(format!(
+            "{fname}(): Argument #1 ($bz) must be a bz2 stream"
+        )));
+    }
+    Ok(bz_errno(args))
 }
-fn fn_bzerrstr(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::str(bz_errstr(bz_errno(args))))
+
+fn fn_bzerrno(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    Ok(Value::Int(bz2_error(host, args, "bzerrno")?))
 }
-fn fn_bzerror(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let code = bz_errno(args);
+fn fn_bzerrstr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    Ok(Value::str(bz_errstr(bz2_error(host, args, "bzerrstr")?)))
+}
+fn fn_bzerror(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let code = bz2_error(host, args, "bzerror")?;
     let mut a = rhp_values::PhpArray::new();
     a.insert(rhp_values::ArrayKey::from_bytes(b"errno"), Value::Int(code));
     a.insert(

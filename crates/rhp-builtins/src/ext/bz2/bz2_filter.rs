@@ -273,6 +273,16 @@ fn int_param(
     }
 }
 
+/// `zend_is_true`, which warns about NAN.
+fn is_true(host: &mut dyn Host, v: &Value) -> bool {
+    if matches!(v, Value::Float(f) if f.is_nan()) {
+        if let Err(t) = crate::zend::operators::nan_coerced(host, "bool") {
+            host.set_pending_throw(t);
+        }
+    }
+    conv::to_bool(v)
+}
+
 /// php_bz2_decompress_filter_create.
 fn create_decompress(host: &mut dyn Host, params: Option<&Value>) -> Option<Filter> {
     let (mut small, mut concatenated) = (false, false);
@@ -286,10 +296,10 @@ fn create_decompress(host: &mut dyn Host, params: Option<&Value>) -> Option<Filt
             }
             write_seekable = write_seek_mode(host, params)?;
             if let Some(v) = param(p, "concatenated") {
-                concatenated = conv::to_bool(&v);
+                concatenated = is_true(host, &v);
             }
             if let Some(v) = param(p, "small") {
-                small = conv::to_bool(&v);
+                small = is_true(host, &v);
             }
         }
         Some(v) => {

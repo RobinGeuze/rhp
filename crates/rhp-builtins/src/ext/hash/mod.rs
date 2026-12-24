@@ -9,17 +9,21 @@
 //! Where a faithful pure-Rust crate exists we use it (RustCrypto's `md2`, `md4`,
 //! `md-5`, `sha1`, `sha2`, `sha3`, `ripemd`, `whirlpool`, `gost94`;
 //! `xxhash-rust`); crc32b and adler32 go through the linked zlib. The oddballs
-//! with no 1:1 implementation are hand-rolled: the crc32/crc32c, FNV, joaat and
-//! murmur variants below, and the table-heavy `snefru`, `haval` and `tiger`
-//! (3- and 4-pass, one N-pass implementation) in their own files.
+//! with no 1:1 implementation are hand-rolled: the crc32/crc32c, FNV and joaat
+//! variants below, `murmur`, and the table-heavy `snefru`, `haval` and `tiger`
+//! (3- and 4-pass, one N-pass implementation) in their own files. `context`
+//! holds the incremental contexts and their serialized form.
 
 use digest::Digest;
 use rhp_values::ops::deref;
 use rhp_values::{conv, Value};
 
+mod context;
 mod haval;
+mod murmur;
 mod snefru;
 mod tiger;
+mod xxhash;
 
 use crate::ext::standard::file::path_param;
 use crate::ext::standard::string::to_hex;
@@ -76,19 +80,14 @@ pub(crate) fn digest(algo: &[u8], data: &[u8]) -> Option<Vec<u8>> {
         b"tiger128,4" => tiger::tiger(data, 4, 16),
         b"tiger160,4" => tiger::tiger(data, 4, 20),
         b"tiger192,4" => tiger::tiger(data, 4, 24),
-        b"snefru" | b"snefru256" => snefru::snefru256(data).to_vec(),
+        b"snefru" | b"snefru256" => snefru::snefru256(data),
         b"gost" => dg::<gost94::Gost94Test>(data),
         b"gost-crypto" => dg::<gost94::Gost94CryptoPro>(data),
         b"adler32" => zlib::adler32(data).to_be_bytes().to_vec(),
-        // PHP emits the non-reflected "crc32" little-endian (unlike crc32b/crc32c)
-        b"crc32" => crc32_msb(data).to_le_bytes().to_vec(),
         b"crc32b" => zlib::crc32(data).to_be_bytes().to_vec(),
-        b"crc32c" => crc32c(data).to_be_bytes().to_vec(),
-        b"fnv132" => fnv1_32(data).to_be_bytes().to_vec(),
-        b"fnv1a32" => fnv1a_32(data).to_be_bytes().to_vec(),
-        b"fnv164" => fnv1_64(data).to_be_bytes().to_vec(),
-        b"fnv1a64" => fnv1a_64(data).to_be_bytes().to_vec(),
-        b"joaat" => joaat(data).to_be_bytes().to_vec(),
+        b"crc32" | b"crc32c" | b"fnv132" | b"fnv1a32" | b"fnv164" | b"fnv1a64" | b"joaat" => {
+            return stream(algo, data, 0)
+        }
         b"murmur3a" | b"murmur3c" | b"murmur3f" | b"xxh32" | b"xxh64" | b"xxh3" | b"xxh128" => {
             return seeded(algo, data, &Init::Seed(0))
         }
@@ -120,9 +119,7 @@ fn seeded(algo: &[u8], data: &[u8], init: &Init) -> Option<Vec<u8>> {
     Some(match (algo, init) {
         (b"xxh3", Init::Secret(k)) => xxh3::xxh3_64_with_secret(data, k).to_be_bytes().to_vec(),
         (b"xxh128", Init::Secret(k)) => xxh3::xxh3_128_with_secret(data, k).to_be_bytes().to_vec(),
-        (b"murmur3a", _) => murmur3a(data, seed as u32).to_be_bytes().to_vec(),
-        (b"murmur3c", _) => murmur3c(data, seed as u32),
-        (b"murmur3f", _) => murmur3f(data, seed as u64),
+        (b"murmur3a" | b"murmur3c" | b"murmur3f", _) => return stream(algo, data, seed),
         (b"xxh32", _) => xxh32::xxh32(data, seed as u32).to_be_bytes().to_vec(),
         (b"xxh64", _) => xxh64::xxh64(data, seed as u64).to_be_bytes().to_vec(),
         (b"xxh3", _) => xxh3::xxh3_64_with_seed(data, seed as u64)
@@ -221,6 +218,13 @@ fn hash_options(
 }
 
 /// [`digest`] started from `init`.
+/// The digest of `data` through `algo`'s incremental context.
+fn stream(algo: &[u8], data: &[u8], seed: i64) -> Option<Vec<u8>> {
+    let mut c = context::new(algo, seed)?;
+    c.update(data);
+    Some(c.finish())
+}
+
 fn digest_init(algo: &[u8], data: &[u8], init: Option<&Init>) -> Option<Vec<u8>> {
     match init {
         Some(i) => seeded(algo, data, i),
@@ -270,13 +274,14 @@ fn parse_haval(algo: &[u8]) -> Option<(usize, usize)> {
 }
 
 // ---------------------------------------------------------------------------
-// CRC-32 variants zlib doesn't have (crc32b and adler32 go through zlib)
+// The checksums whose state is one word, from a state over more data.
 //   crc32  = MSB-first, poly 0x04C11DB7 (PHP's "crc32", non-reflected)
 //   crc32c = reflected Castagnoli, poly 0x82F63B78
+// (crc32b and adler32 go through zlib)
 // ---------------------------------------------------------------------------
 
-fn crc32_msb(data: &[u8]) -> u32 {
-    let mut crc: u32 = 0xFFFF_FFFF;
+fn crc32_msb(state: u64, data: &[u8]) -> u64 {
+    let mut crc = state as u32;
     for &byte in data {
         crc ^= (byte as u32) << 24;
         for _ in 0..8 {
@@ -287,11 +292,11 @@ fn crc32_msb(data: &[u8]) -> u32 {
             }
         }
     }
-    !crc
+    crc.into()
 }
 
-fn crc32c(data: &[u8]) -> u32 {
-    let mut crc: u32 = 0xFFFF_FFFF;
+fn crc32c(state: u64, data: &[u8]) -> u64 {
+    let mut crc = state as u32;
     for &byte in data {
         crc ^= byte as u32;
         for _ in 0..8 {
@@ -299,349 +304,49 @@ fn crc32c(data: &[u8]) -> u32 {
             crc = (crc >> 1) ^ (0x82F6_3B78 & mask);
         }
     }
-    !crc
+    crc.into()
 }
 
-// ---------------------------------------------------------------------------
-// FNV-1 / FNV-1a (32- and 64-bit)
-// ---------------------------------------------------------------------------
+/// The FNV-1 / FNV-1a offset bases.
+const FNV32: u64 = 0x811c_9dc5;
+const FNV64: u64 = 0xcbf2_9ce4_8422_2325;
 
-fn fnv1_32(data: &[u8]) -> u32 {
-    let mut h: u32 = 0x811c_9dc5;
-    for &b in data {
-        h = h.wrapping_mul(0x0100_0193);
-        h ^= b as u32;
-    }
-    h
+fn fnv1_32(state: u64, data: &[u8]) -> u64 {
+    let step = |h: u32, &b| h.wrapping_mul(0x0100_0193) ^ u32::from(b);
+    data.iter().fold(state as u32, step).into()
 }
 
-fn fnv1a_32(data: &[u8]) -> u32 {
-    let mut h: u32 = 0x811c_9dc5;
-    for &b in data {
-        h ^= b as u32;
-        h = h.wrapping_mul(0x0100_0193);
-    }
-    h
+fn fnv1a_32(state: u64, data: &[u8]) -> u64 {
+    let step = |h: u32, &b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    data.iter().fold(state as u32, step).into()
 }
 
-fn fnv1_64(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in data {
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        h ^= b as u64;
-    }
-    h
+fn fnv1_64(state: u64, data: &[u8]) -> u64 {
+    let step = |h: u64, &b| h.wrapping_mul(0x0000_0100_0000_01b3) ^ u64::from(b);
+    data.iter().fold(state, step)
 }
 
-fn fnv1a_64(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in data {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h
+fn fnv1a_64(state: u64, data: &[u8]) -> u64 {
+    let step = |h: u64, &b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+    data.iter().fold(state, step)
 }
 
-// ---------------------------------------------------------------------------
-// Jenkins one-at-a-time (joaat), seed 0
-// ---------------------------------------------------------------------------
-
-fn joaat(data: &[u8]) -> u32 {
-    let mut h: u32 = 0;
+/// Jenkins one-at-a-time.
+fn joaat(state: u64, data: &[u8]) -> u64 {
+    let mut h = state as u32;
     for &b in data {
         h = h.wrapping_add(b as u32);
         h = h.wrapping_add(h << 10);
         h ^= h >> 6;
     }
+    h.into()
+}
+
+fn joaat_final(state: u64) -> u64 {
+    let mut h = state as u32;
     h = h.wrapping_add(h << 3);
     h ^= h >> 11;
-    h = h.wrapping_add(h << 15);
-    h
-}
-
-// ---------------------------------------------------------------------------
-// MurmurHash3: murmur3a = x86_32, murmur3c = x86_128, murmur3f = x64_128
-// PHP emits each hash word big-endian.
-// ---------------------------------------------------------------------------
-
-fn murmur3a(data: &[u8], seed: u32) -> u32 {
-    const C1: u32 = 0xcc9e_2d51;
-    const C2: u32 = 0x1b87_3593;
-    let mut h: u32 = seed;
-    let nblocks = data.len() / 4;
-    for i in 0..nblocks {
-        let mut k = u32::from_le_bytes([
-            data[i * 4],
-            data[i * 4 + 1],
-            data[i * 4 + 2],
-            data[i * 4 + 3],
-        ]);
-        k = k.wrapping_mul(C1);
-        k = k.rotate_left(15);
-        k = k.wrapping_mul(C2);
-        h ^= k;
-        h = h.rotate_left(13);
-        h = h.wrapping_mul(5).wrapping_add(0xe654_6b64);
-    }
-    let tail = &data[nblocks * 4..];
-    let mut k: u32 = 0;
-    for (i, &b) in tail.iter().enumerate() {
-        k ^= (b as u32) << (8 * i);
-    }
-    if !tail.is_empty() {
-        k = k.wrapping_mul(C1);
-        k = k.rotate_left(15);
-        k = k.wrapping_mul(C2);
-        h ^= k;
-    }
-    h ^= data.len() as u32;
-    fmix32(h)
-}
-
-fn fmix32(mut h: u32) -> u32 {
-    h ^= h >> 16;
-    h = h.wrapping_mul(0x85eb_ca6b);
-    h ^= h >> 13;
-    h = h.wrapping_mul(0xc2b2_ae35);
-    h ^= h >> 16;
-    h
-}
-
-fn fmix64(mut k: u64) -> u64 {
-    k ^= k >> 33;
-    k = k.wrapping_mul(0xff51_afd7_ed55_8ccd);
-    k ^= k >> 33;
-    k = k.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
-    k ^= k >> 33;
-    k
-}
-
-fn murmur3c(data: &[u8], seed: u32) -> Vec<u8> {
-    const C1: u32 = 0x239b_961b;
-    const C2: u32 = 0xab0e_9789;
-    const C3: u32 = 0x38b3_4ae5;
-    const C4: u32 = 0xa1e3_8b93;
-    let (mut h1, mut h2, mut h3, mut h4) = (seed, seed, seed, seed);
-    let nblocks = data.len() / 16;
-    for i in 0..nblocks {
-        let base = i * 16;
-        let rd = |o: usize| {
-            u32::from_le_bytes([
-                data[base + o],
-                data[base + o + 1],
-                data[base + o + 2],
-                data[base + o + 3],
-            ])
-        };
-        let (mut k1, mut k2, mut k3, mut k4) = (rd(0), rd(4), rd(8), rd(12));
-        k1 = k1.wrapping_mul(C1).rotate_left(15).wrapping_mul(C2);
-        h1 ^= k1;
-        h1 = h1
-            .rotate_left(19)
-            .wrapping_add(h2)
-            .wrapping_mul(5)
-            .wrapping_add(0x561c_cd1b);
-        k2 = k2.wrapping_mul(C2).rotate_left(16).wrapping_mul(C3);
-        h2 ^= k2;
-        h2 = h2
-            .rotate_left(17)
-            .wrapping_add(h3)
-            .wrapping_mul(5)
-            .wrapping_add(0x0bca_a747);
-        k3 = k3.wrapping_mul(C3).rotate_left(17).wrapping_mul(C4);
-        h3 ^= k3;
-        h3 = h3
-            .rotate_left(15)
-            .wrapping_add(h4)
-            .wrapping_mul(5)
-            .wrapping_add(0x96cd_1c35);
-        k4 = k4.wrapping_mul(C4).rotate_left(18).wrapping_mul(C1);
-        h4 ^= k4;
-        h4 = h4
-            .rotate_left(13)
-            .wrapping_add(h1)
-            .wrapping_mul(5)
-            .wrapping_add(0x32ac_3b17);
-    }
-    let tail = &data[nblocks * 16..];
-    let (mut k1, mut k2, mut k3, mut k4) = (0u32, 0u32, 0u32, 0u32);
-    let get = |n: usize| *tail.get(n).unwrap_or(&0) as u32;
-    let l = tail.len();
-    if l >= 15 {
-        k4 ^= get(14) << 16;
-    }
-    if l >= 14 {
-        k4 ^= get(13) << 8;
-    }
-    if l >= 13 {
-        k4 ^= get(12);
-        k4 = k4.wrapping_mul(C4).rotate_left(18).wrapping_mul(C1);
-        h4 ^= k4;
-    }
-    if l >= 12 {
-        k3 ^= get(11) << 24;
-    }
-    if l >= 11 {
-        k3 ^= get(10) << 16;
-    }
-    if l >= 10 {
-        k3 ^= get(9) << 8;
-    }
-    if l >= 9 {
-        k3 ^= get(8);
-        k3 = k3.wrapping_mul(C3).rotate_left(17).wrapping_mul(C4);
-        h3 ^= k3;
-    }
-    if l >= 8 {
-        k2 ^= get(7) << 24;
-    }
-    if l >= 7 {
-        k2 ^= get(6) << 16;
-    }
-    if l >= 6 {
-        k2 ^= get(5) << 8;
-    }
-    if l >= 5 {
-        k2 ^= get(4);
-        k2 = k2.wrapping_mul(C2).rotate_left(16).wrapping_mul(C3);
-        h2 ^= k2;
-    }
-    if l >= 4 {
-        k1 ^= get(3) << 24;
-    }
-    if l >= 3 {
-        k1 ^= get(2) << 16;
-    }
-    if l >= 2 {
-        k1 ^= get(1) << 8;
-    }
-    if l >= 1 {
-        k1 ^= get(0);
-        k1 = k1.wrapping_mul(C1).rotate_left(15).wrapping_mul(C2);
-        h1 ^= k1;
-    }
-
-    let len = data.len() as u32;
-    h1 ^= len;
-    h2 ^= len;
-    h3 ^= len;
-    h4 ^= len;
-    h1 = h1.wrapping_add(h2).wrapping_add(h3).wrapping_add(h4);
-    h2 = h2.wrapping_add(h1);
-    h3 = h3.wrapping_add(h1);
-    h4 = h4.wrapping_add(h1);
-    h1 = fmix32(h1);
-    h2 = fmix32(h2);
-    h3 = fmix32(h3);
-    h4 = fmix32(h4);
-    h1 = h1.wrapping_add(h2).wrapping_add(h3).wrapping_add(h4);
-    h2 = h2.wrapping_add(h1);
-    h3 = h3.wrapping_add(h1);
-    h4 = h4.wrapping_add(h1);
-
-    let mut out = Vec::with_capacity(16);
-    for h in [h1, h2, h3, h4] {
-        out.extend_from_slice(&h.to_be_bytes());
-    }
-    out
-}
-
-fn murmur3f(data: &[u8], seed: u64) -> Vec<u8> {
-    const C1: u64 = 0x87c3_7b91_1142_53d5;
-    const C2: u64 = 0x4cf5_ad43_2745_937f;
-    let (mut h1, mut h2) = (seed, seed);
-    let nblocks = data.len() / 16;
-    for i in 0..nblocks {
-        let base = i * 16;
-        let rd = |o: usize| {
-            let mut b = [0u8; 8];
-            b.copy_from_slice(&data[base + o..base + o + 8]);
-            u64::from_le_bytes(b)
-        };
-        let (mut k1, mut k2) = (rd(0), rd(8));
-        k1 = k1.wrapping_mul(C1).rotate_left(31).wrapping_mul(C2);
-        h1 ^= k1;
-        h1 = h1
-            .rotate_left(27)
-            .wrapping_add(h2)
-            .wrapping_mul(5)
-            .wrapping_add(0x52dc_e729);
-        k2 = k2.wrapping_mul(C2).rotate_left(33).wrapping_mul(C1);
-        h2 ^= k2;
-        h2 = h2
-            .rotate_left(31)
-            .wrapping_add(h1)
-            .wrapping_mul(5)
-            .wrapping_add(0x3849_5ab5);
-    }
-    let tail = &data[nblocks * 16..];
-    let (mut k1, mut k2) = (0u64, 0u64);
-    let get = |n: usize| *tail.get(n).unwrap_or(&0) as u64;
-    let l = tail.len();
-    if l >= 15 {
-        k2 ^= get(14) << 48;
-    }
-    if l >= 14 {
-        k2 ^= get(13) << 40;
-    }
-    if l >= 13 {
-        k2 ^= get(12) << 32;
-    }
-    if l >= 12 {
-        k2 ^= get(11) << 24;
-    }
-    if l >= 11 {
-        k2 ^= get(10) << 16;
-    }
-    if l >= 10 {
-        k2 ^= get(9) << 8;
-    }
-    if l >= 9 {
-        k2 ^= get(8);
-        k2 = k2.wrapping_mul(C2).rotate_left(33).wrapping_mul(C1);
-        h2 ^= k2;
-    }
-    if l >= 8 {
-        k1 ^= get(7) << 56;
-    }
-    if l >= 7 {
-        k1 ^= get(6) << 48;
-    }
-    if l >= 6 {
-        k1 ^= get(5) << 40;
-    }
-    if l >= 5 {
-        k1 ^= get(4) << 32;
-    }
-    if l >= 4 {
-        k1 ^= get(3) << 24;
-    }
-    if l >= 3 {
-        k1 ^= get(2) << 16;
-    }
-    if l >= 2 {
-        k1 ^= get(1) << 8;
-    }
-    if l >= 1 {
-        k1 ^= get(0);
-        k1 = k1.wrapping_mul(C1).rotate_left(31).wrapping_mul(C2);
-        h1 ^= k1;
-    }
-
-    let len = data.len() as u64;
-    h1 ^= len;
-    h2 ^= len;
-    h1 = h1.wrapping_add(h2);
-    h2 = h2.wrapping_add(h1);
-    h1 = fmix64(h1);
-    h2 = fmix64(h2);
-    h1 = h1.wrapping_add(h2);
-    h2 = h2.wrapping_add(h1);
-
-    let mut out = Vec::with_capacity(16);
-    out.extend_from_slice(&h1.to_be_bytes());
-    out.extend_from_slice(&h2.to_be_bytes());
-    out
+    h.wrapping_add(h << 15).into()
 }
 
 // ---------------------------------------------------------------------------
@@ -868,19 +573,95 @@ fn fn_hash_init_options(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     })
 }
 
-/// `__hash_digest($algo, $data, $binary, $init)`: a HashContext's digest,
-/// `$init` from `__hash_init_options`.
+/// `__hash_digest($algo, $data, $init)`: the digest of an xxh3 or xxh128
+/// context, which keeps its data; `$init` from `__hash_init_options`.
 fn fn_hash_digest(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let data = conv::to_string_bytes(&args[1]);
-    let binary = as_bool(args.get(2));
-    let init = match args.get(3).map(crate::deref) {
+    let init = match args.get(2).map(crate::deref) {
         Some(Value::Int(n)) => Some(Init::Seed(n)),
         Some(Value::Str(k)) => Some(Init::Secret(k.as_bytes().to_vec())),
         _ => None,
     };
+    let (algo, data) = (bytes(args, 0), bytes(args, 1));
     let raw = digest_init(&algo, &data, init.as_ref()).ok_or_else(|| invalid_algo("hash_final"))?;
-    Ok(Value::str(if binary { raw } else { to_hex(&raw) }))
+    Ok(Value::str(raw))
+}
+
+fn bytes(args: &[Value], i: usize) -> Vec<u8> {
+    args.get(i).map(conv::to_string_bytes).unwrap_or_default()
+}
+
+/// `__hash_context_new($algo, $seed)`: the context struct after hash_init.
+fn fn_hash_context_new(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let seed = args.get(1).map_or(0, as_int);
+    let c = context::new(&bytes(args, 0), seed).ok_or_else(|| invalid_algo("hash_init"))?;
+    Ok(Value::str(c.image()))
+}
+
+/// `__hash_context_update($algo, $context, $data)`: the context after `$data`.
+fn fn_hash_context_update(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let mut c = context::from_image(&bytes(args, 0), &bytes(args, 1))
+        .ok_or_else(|| invalid_algo("hash_update"))?;
+    match args.get(2).map(crate::deref) {
+        Some(Value::Str(s)) => c.update(s.as_bytes()),
+        _ => c.update(&bytes(args, 2)),
+    }
+    Ok(Value::str(c.image()))
+}
+
+/// `__hash_context_final($algo, $context, $key)`: the raw digest; `$key` is
+/// HMAC's key block over the inner pad, or null.
+fn fn_hash_context_final(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let algo = bytes(args, 0);
+    let fail = || invalid_algo("hash_final");
+    let mut c = context::from_image(&algo, &bytes(args, 1)).ok_or_else(fail)?;
+    let mut raw = c.finish();
+    if let Some(Value::Str(key)) = args.get(2).map(crate::deref) {
+        // K to opad: 0x6A = 0x36 ^ 0x5C
+        let opad: Vec<u8> = key.as_bytes().iter().map(|b| b ^ 0x6a).collect();
+        let mut outer = context::new(&algo, 0).ok_or_else(fail)?;
+        outer.update(&opad);
+        outer.update(&raw);
+        raw = outer.finish();
+    }
+    Ok(Value::str(raw))
+}
+
+/// `__hash_hmac_key($algo, $key)`: the key as one block over HMAC's inner pad.
+fn fn_hash_hmac_key(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let (algo, mut key) = (bytes(args, 0), bytes(args, 1));
+    let block = hmac_block_size(&algo).ok_or_else(|| invalid_algo("hash_init"))?;
+    if key.len() > block {
+        key = digest(&algo, &key).unwrap_or_default();
+    }
+    key.resize(block, 0);
+    key.iter_mut().for_each(|b| *b ^= 0x36);
+    Ok(Value::str(key))
+}
+
+/// `__hash_context_serialize($algo, $context)`: `[state, magic]`, or null
+/// for an algorithm (or a finalized context) php does not serialize.
+fn fn_hash_context_serialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let Some(Value::Str(image)) = args.get(1).map(crate::deref) else {
+        return Ok(Value::Null);
+    };
+    let Some((state, magic)) = context::serialize(&bytes(args, 0), image.as_bytes()) else {
+        return Ok(Value::Null);
+    };
+    let mut out = rhp_values::PhpArray::new();
+    out.push(Value::Array(state));
+    out.push(Value::Int(magic));
+    Ok(Value::Array(out))
+}
+
+/// `__hash_context_unserialize($algo, $magic, $state)`: the context, or
+/// php's `hash_spec_result` when the state is not one.
+fn fn_hash_context_unserialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let state = args.get(2).map(crate::deref).unwrap_or(Value::Null);
+    let magic = args.get(1).map_or(0, as_int);
+    Ok(match context::unserialize(&bytes(args, 0), magic, &state) {
+        Ok(image) => Value::str(image),
+        Err(code) => Value::Int(code),
+    })
 }
 
 fn fn_hash_hmac(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1227,7 +1008,23 @@ pub fn register(m: &mut crate::Registry) {
         m,
         &[
             ("__hash_init_options", fn_hash_init_options, 2, Some(2)),
-            ("__hash_digest", fn_hash_digest, 4, Some(4)),
+            ("__hash_digest", fn_hash_digest, 3, Some(3)),
+            ("__hash_context_new", fn_hash_context_new, 2, Some(2)),
+            ("__hash_context_update", fn_hash_context_update, 3, Some(3)),
+            ("__hash_context_final", fn_hash_context_final, 3, Some(3)),
+            ("__hash_hmac_key", fn_hash_hmac_key, 2, Some(2)),
+            (
+                "__hash_context_serialize",
+                fn_hash_context_serialize,
+                2,
+                Some(2),
+            ),
+            (
+                "__hash_context_unserialize",
+                fn_hash_context_unserialize,
+                3,
+                Some(3),
+            ),
         ],
     );
 }

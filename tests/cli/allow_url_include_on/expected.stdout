@@ -1,0 +1,304 @@
+
+Deprecated: Directive 'allow_url_include' is deprecated in Unknown on line 0
+compress.zlib://a.gz i
+RAN a.gz rhp_inc3
+int(5)
+compress.zlib://a.gz io
+bool(true)
+compress.zlib://a.gz io
+bool(true)
+compress.bzip2://a.bz2 i
+RAN a.bz2 rhp_inc3
+int(5)
+compress.bzip2://a.bz2 io
+bool(true)
+compress.bzip2://a.bz2 io
+bool(true)
+zip://a.zip#f.php i
+RAN a.zip#f.php rhp_inc3
+int(5)
+zip://a.zip#f.php io
+bool(true)
+zip://a.zip#f.php io
+bool(true)
+php://filter/read=convert.base64-encode/resource=a.php i
+PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7int(1)
+php://filter/read=convert.base64-encode/resource=a.php io
+bool(true)
+php://filter/read=convert.base64-encode/resource=a.php io
+bool(true)
+php://filter/read=zlib.inflate/resource=a.php i
+  [include(): zlib: data error]
+  [include(): Failed opening 'php://filter/read=zlib.inflate/resource=a.php' for inclusion (include_path='.')]
+bool(false)
+php://filter/read=zlib.inflate/resource=a.php io
+bool(true)
+php://filter/read=zlib.inflate/resource=a.php io
+bool(true)
+php://filter/resource=compress.zlib://a.gz i
+  [include(): Unable to locate filter "resource=compress.zlib:"]
+  [include(): Unable to create filter (resource=compress.zlib:)]
+  [include(): Unable to locate filter "a.gz"]
+  [include(): Unable to create filter (a.gz)]
+RAN a.gz rhp_inc3
+int(5)
+php://filter/resource=compress.zlib://a.gz io
+  [include_once(): Unable to locate filter "resource=compress.zlib:"]
+  [include_once(): Unable to create filter (resource=compress.zlib:)]
+  [include_once(): Unable to locate filter "a.gz"]
+  [include_once(): Unable to create filter (a.gz)]
+bool(true)
+php://filter/resource=compress.zlib://a.gz io
+  [include_once(): Unable to locate filter "resource=compress.zlib:"]
+  [include_once(): Unable to create filter (resource=compress.zlib:)]
+  [include_once(): Unable to locate filter "a.gz"]
+  [include_once(): Unable to create filter (a.gz)]
+bool(true)
+compress.zlib://php://filter/read=string.rot13/resource=a.gz i
+  [include(): Cannot cast a filtered stream on this system]
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'compress.zlib://php://filter/read=string.rot13/resource=a.gz' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://php://filter/read=string.rot13/resource=a.gz io
+  [include_once(): Cannot cast a filtered stream on this system]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://php://filter/read=string.rot13/resource=a.gz' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://php://filter/read=string.rot13/resource=a.gz io
+  [include_once(): Cannot cast a filtered stream on this system]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://php://filter/read=string.rot13/resource=a.gz' for inclusion (include_path='.')]
+bool(false)
+data:,<?php echo "RAN ", basename(__FILE__), " ", basename(_ i
+RAN data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5; rhp_inc3
+int(5)
+data:,<?php echo "RAN ", basename(__FILE__), " ", basename(_ io
+bool(true)
+data:,<?php echo "RAN ", basename(__FILE__), " ", basename(_ io
+bool(true)
+data:text/plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lK i
+RAN plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7 data:text
+int(5)
+data:text/plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lK io
+bool(true)
+data:text/plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lK io
+bool(true)
+php://filter/resource=data:text/plain;base64,PD9waHAgZWNobyA i
+  [include(): Unable to locate filter "resource=data:text"]
+  [include(): Unable to create filter (resource=data:text)]
+  [include(): Unable to locate filter "plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7"]
+  [include(): Unable to create filter (plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7)]
+RAN plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7 resource=data:text
+int(5)
+php://filter/resource=data:text/plain;base64,PD9waHAgZWNobyA io
+  [include_once(): Unable to locate filter "resource=data:text"]
+  [include_once(): Unable to create filter (resource=data:text)]
+  [include_once(): Unable to locate filter "plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7"]
+  [include_once(): Unable to create filter (plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7)]
+bool(true)
+php://filter/resource=data:text/plain;base64,PD9waHAgZWNobyA io
+  [include_once(): Unable to locate filter "resource=data:text"]
+  [include_once(): Unable to create filter (resource=data:text)]
+  [include_once(): Unable to locate filter "plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7"]
+  [include_once(): Unable to create filter (plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7)]
+bool(true)
+compress.zlib://data:,<?php echo "RAN ", basename(__FILE__), i
+RAN data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5; compress.zlib:
+int(5)
+compress.zlib://data:,<?php echo "RAN ", basename(__FILE__), io
+bool(true)
+compress.zlib://data:,<?php echo "RAN ", basename(__FILE__), io
+bool(true)
+compress.zlib://compress.zlib://data:,<?php echo "RAN ", bas i
+  [include(): Cannot represent a stream of type ZLIB as a File Descriptor]
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'compress.zlib://compress.zlib://data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://compress.zlib://data:,<?php echo "RAN ", bas io
+  [include_once(): Cannot represent a stream of type ZLIB as a File Descriptor]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://compress.zlib://data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://compress.zlib://data:,<?php echo "RAN ", bas io
+  [include_once(): Cannot represent a stream of type ZLIB as a File Descriptor]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://compress.zlib://data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;' for inclusion (include_path='.')]
+bool(false)
+compress.bzip2://data:,<?php echo "RAN ", basename(__FILE__) i
+  [include(): Failed opening 'compress.bzip2://data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;' for inclusion (include_path='.')]
+bool(false)
+compress.bzip2://data:,<?php echo "RAN ", basename(__FILE__) io
+  [include_once(): Failed opening 'compress.bzip2://data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;' for inclusion (include_path='.')]
+bool(false)
+compress.bzip2://data:,<?php echo "RAN ", basename(__FILE__) io
+bool(true)
+COMPRESS.ZLIB://data:,<?php echo "RAN ", basename(__FILE__), i
+RAN data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5; COMPRESS.ZLIB:
+int(5)
+COMPRESS.ZLIB://data:,<?php echo "RAN ", basename(__FILE__), io
+bool(true)
+COMPRESS.ZLIB://data:,<?php echo "RAN ", basename(__FILE__), io
+bool(true)
+php://filter/read=string.toupper/resource=compress.zlib://da i
+RAN data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5; resource=compress.zlib:\Nint(5)
+php://filter/read=string.toupper/resource=compress.zlib://da io
+bool(true)
+php://filter/read=string.toupper/resource=compress.zlib://da io
+bool(true)
+compress.zlib://php://filter/read=string.toupper/resource=da i
+  [include(): Cannot cast a filtered stream on this system]
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'compress.zlib://php://filter/read=string.toupper/resource=data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://php://filter/read=string.toupper/resource=da io
+  [include_once(): Cannot cast a filtered stream on this system]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://php://filter/read=string.toupper/resource=data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://php://filter/read=string.toupper/resource=da io
+  [include_once(): Cannot cast a filtered stream on this system]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://php://filter/read=string.toupper/resource=data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://php://stdin i
+int(1)
+compress.zlib://php://stdin io
+bool(true)
+compress.zlib://php://stdin io
+bool(true)
+compress.zlib://php://memory i
+  [include(): Cannot represent a stream of type MEMORY as a File Descriptor]
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'compress.zlib://php://memory' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://php://memory io
+  [include_once(): Cannot represent a stream of type MEMORY as a File Descriptor]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://php://memory' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://php://memory io
+  [include_once(): Cannot represent a stream of type MEMORY as a File Descriptor]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://php://memory' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://http://127.0.0.1:1/ i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'compress.zlib://http://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://http://127.0.0.1:1/ io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://http://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://http://127.0.0.1:1/ io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://http://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+http://127.0.0.1:1/ i
+  [include(): Failed to open stream: Connection refused]
+  [include(): Failed opening 'http://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+http://127.0.0.1:1/ io
+  [include_once(): Failed to open stream: Connection refused]
+  [include_once(): Failed opening 'http://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+http://127.0.0.1:1/ io
+  [include_once(): Failed to open stream: Connection refused]
+  [include_once(): Failed opening 'http://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+HTTP://127.0.0.1:1/ i
+  [include(): Failed to open stream: Connection refused]
+  [include(): Failed opening 'HTTP://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+HTTP://127.0.0.1:1/ io
+  [include_once(): Failed to open stream: Connection refused]
+  [include_once(): Failed opening 'HTTP://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+HTTP://127.0.0.1:1/ io
+  [include_once(): Failed to open stream: Connection refused]
+  [include_once(): Failed opening 'HTTP://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+https://127.0.0.1:1/ i
+  [include(): Failed to open stream: Connection refused]
+  [include(): Failed opening 'https://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+https://127.0.0.1:1/ io
+  [include_once(): Failed to open stream: Connection refused]
+  [include_once(): Failed opening 'https://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+https://127.0.0.1:1/ io
+  [include_once(): Failed to open stream: Connection refused]
+  [include_once(): Failed opening 'https://127.0.0.1:1/' for inclusion (include_path='.')]
+bool(false)
+php://filter/resource=. i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://filter/resource=.' for inclusion (include_path='.')]
+bool(false)
+php://filter/resource=. io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=.' for inclusion (include_path='.')]
+bool(false)
+php://filter/resource=. io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=.' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://. i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'compress.zlib://.' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://. io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://.' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://. io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://.' for inclusion (include_path='.')]
+bool(false)
+compress.bzip2://. i
+  [include(): Failed opening 'compress.bzip2://.' for inclusion (include_path='.')]
+bool(false)
+compress.bzip2://. io
+  [include_once(): Failed opening 'compress.bzip2://.' for inclusion (include_path='.')]
+bool(false)
+compress.bzip2://. io
+bool(true)
+zip://a.zip#nope i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'zip://a.zip#nope' for inclusion (include_path='.')]
+bool(false)
+zip://a.zip#nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'zip://a.zip#nope' for inclusion (include_path='.')]
+bool(false)
+zip://a.zip#nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'zip://a.zip#nope' for inclusion (include_path='.')]
+bool(false)
+DATA:,x i
+  [include(): Failed to open stream: No such file or directory]
+  [include(): Failed opening 'DATA:,x' for inclusion (include_path='.')]
+bool(false)
+DATA:,x io
+  [include_once(): Failed to open stream: No such file or directory]
+  [include_once(): Failed opening 'DATA:,x' for inclusion (include_path='.')]
+bool(false)
+DATA:,x io
+  [include_once(): Failed to open stream: No such file or directory]
+  [include_once(): Failed opening 'DATA:,x' for inclusion (include_path='.')]
+bool(false)
+Array
+(
+    [0] => main.php
+    [1] => a.gz
+    [2] => a.bz2
+    [3] => a.zip#f.php
+    [4] => a.php
+    [5] => data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;
+    [6] => plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7
+    [7] => plain;base64,PD9waHAgZWNobyAiUkFOICIsIGJhc2VuYW1lKF9fRklMRV9fKSwgIiAiLCBiYXNlbmFtZShfX0RJUl9fKSwgIlxuIjsgcmV0dXJuIDU7
+    [8] => data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;
+    [9] => data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;
+    [10] => data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;
+    [11] => data:,<?php echo "RAN ", basename(__FILE__), " ", basename(__DIR__), "\n"; return 5;
+    [12] => stdin
+    [13] => .
+)

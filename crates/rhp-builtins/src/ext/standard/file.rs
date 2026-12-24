@@ -172,7 +172,7 @@ pub(crate) fn open_stream(
             Ok(Some(v))
         }
         None => {
-            if split_scheme(path).0 == b"file"
+            if split_scheme(&target).0 == b"file"
                 && crate::main::streams::parse_fopen_mode(mode).is_none()
             {
                 let msg = [
@@ -225,13 +225,7 @@ pub(crate) fn read_for_zend(
             .into_iter()
             .find(|k| !us::ini_on(host, k.as_bytes()));
         if let Some(off) = off {
-            let n = target.iter().position(|&b| b == b':').unwrap_or(0);
-            let scheme = String::from_utf8_lossy(&target[..n]).into_owned();
-            let msg =
-                format!("{scheme}:// wrapper is disabled in the server configuration by {off}=0");
-            crate::warn(host, fname, &msg)?;
-            crate::main::streams::note_wrapper_error(crate::NO_SUITABLE_WRAPPER);
-            crate::open_failed(host, fname, &target)?;
+            crate::url_refused(host, fname, &target, off)?;
             return Ok(None);
         }
     }
@@ -296,7 +290,15 @@ pub(crate) fn read_for_zend(
             let Some(s) = open_wrapper(host, fname, &target, b"rb", &Value::Null)? else {
                 return Ok(None);
             };
-            let data = host.stream_read(&s, -1);
+            // zend_stream_fixup: a failed read fails the file
+            let mut data = Some(Vec::new());
+            while let Some(d) = &mut data {
+                match host.stream_read(&s, 8192) {
+                    Some(b) if b.is_empty() => break,
+                    Some(b) => d.extend_from_slice(&b),
+                    None => data = None,
+                }
+            }
             host.stream_close(&s);
             Ok(data)
         }
@@ -496,6 +498,7 @@ fn fn_fstat(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_flock(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, _) = stream_param(host, args, 0, "flock", "stream")?;
+    let h = host.stream_locked(&h);
     let op = int_arg(args, 1, 0);
     let act = op & 3;
     if !(1..=3).contains(&act) {
@@ -552,6 +555,7 @@ fn fn_flock(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `php_stream_supports_lock`.
 pub(crate) fn supports_lock(host: &mut dyn Host, h: &Value) -> bool {
     use crate::main::streams::userspace as us;
+    let h = &host.stream_locked(h);
     match us::set_option(host, h, us::OPTION_LOCKING, 0, Some(0)) {
         Some(r) => r == us::OPTION_RETURN_OK,
         None => plain_fd(host, h).is_some(),
@@ -561,27 +565,11 @@ pub(crate) fn supports_lock(host: &mut dyn Host, h: &Value) -> bool {
 /// `php_stream_lock(stream, LOCK_EX) == 0`.
 fn lock_exclusive(host: &mut dyn Host, h: &Value) -> bool {
     use crate::main::streams::userspace as us;
+    let h = &host.stream_locked(h);
     match us::set_option(host, h, us::OPTION_LOCKING, libc::LOCK_EX as i64, None) {
         Some(r) => r == us::OPTION_RETURN_OK,
         None => plain_fd(host, h).is_some_and(|fd| unsafe { libc::flock(fd, libc::LOCK_EX) } == 0),
     }
-}
-
-/// An exclusive lock on local file `path`, created if need be; it ends with
-/// the returned descriptor. `None` for any other path.
-fn lock_plain_file(host: &dyn Host, path: &[u8]) -> Option<std::os::fd::OwnedFd> {
-    use std::os::fd::AsRawFd;
-    let plain = split_scheme(path).0 == b"file"
-        && crate::main::streams::userspace::locate(host, path).is_none();
-    if !plain
-        || crate::main::fopen_wrappers::refusal(crate::main::streams::file_path(path)).is_some()
-    {
-        return None;
-    }
-    let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_CLOEXEC;
-    let path = crate::main::streams::file_path(path);
-    let fd = crate::zend::virtual_cwd::open(path, flags, 0o666).ok()?;
-    (unsafe { libc::flock(fd.as_raw_fd(), libc::LOCK_EX) } == 0).then_some(fd)
 }
 
 fn fn_ftruncate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1341,7 +1329,10 @@ fn fn_readfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         host.write_out(&data);
         return Ok(Value::Int(data.len() as i64));
     }
-    if host.has_user_wrappers() && crate::main::streams::userspace::locate(host, &path).is_some() {
+    if path.eq_ignore_ascii_case(b"php://output")
+        || host.has_user_wrappers()
+            && crate::main::streams::userspace::locate(host, &path).is_some()
+    {
         // _php_stream_passthru: 8 KiB reads, each written out
         let ctx = args.get(2).map(deref).unwrap_or(Value::Null);
         let Some(res) = open_stream(host, "readfile", &path, b"rb", &ctx, false)? else {
@@ -2117,6 +2108,7 @@ pub(crate) fn read_via_opener(
 ) -> Result<Option<Option<Vec<u8>>>, Thrown> {
     let scheme = crate::main::streams::split_scheme(url).0.to_vec();
     if !crate::main::streams::is_filter_url(url)
+        && !url.eq_ignore_ascii_case(b"php://output")
         && !host
             .stream_wrapper(&scheme)
             .is_some_and(|w| w.has_stream_opener())
@@ -2265,16 +2257,6 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         }
         return Ok(Value::Bool(false));
     }
-    // (rhp's zlib stream keeps no file open: it reads the old contents when it
-    // opens and writes when it closes, so the lock is held around both)
-    let gz_lock = match path.strip_prefix(b"compress.zlib://") {
-        Some(file)
-            if flags & LOCK_EX != 0 && crate::diag::wrapper_registered(host, b"compress.zlib") =>
-        {
-            lock_plain_file(host, file)
-        }
-        _ => None,
-    };
     let stream = if ftp::is_ftp(&path) {
         crate::ext::standard::http_fopen_wrapper::open_arg(
             host,
@@ -2289,18 +2271,14 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let Some(stream) = stream else {
         return Ok(Value::Bool(false));
     };
-    if flags & LOCK_EX != 0 {
-        let locked =
-            gz_lock.is_some() || supports_lock(host, &stream) && lock_exclusive(host, &stream);
-        if !locked {
-            host.stream_close(&stream);
-            crate::warn(
-                host,
-                "file_put_contents",
-                "Exclusive locks are not supported for this stream",
-            )?;
-            return Ok(Value::Bool(false));
-        }
+    if flags & LOCK_EX != 0 && !(supports_lock(host, &stream) && lock_exclusive(host, &stream)) {
+        host.stream_close(&stream);
+        crate::warn(
+            host,
+            "file_put_contents",
+            "Exclusive locks are not supported for this stream",
+        )?;
+        return Ok(Value::Bool(false));
     }
     if mode[0] == b'c' {
         host.stream_truncate(&stream, 0);

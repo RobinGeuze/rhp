@@ -63,6 +63,30 @@ impl From<Thrown> for IncludeError {
     }
 }
 
+/// The wrapper of a URL an include reads as a stream.
+enum IncludeUrl {
+    /// http(s):// and ftp(s)://, which need allow_url_include.
+    Remote(Vec<u8>),
+    /// Any other, by its URL.
+    Stream(Vec<u8>),
+    /// None by that name.
+    Unknown(Vec<u8>),
+}
+
+/// What came of an include through a stream wrapper.
+enum StreamInclude {
+    /// The file's name (`opened_path`) and contents.
+    Opened(Vec<u8>, Vec<u8>),
+    /// The open failed for that reason, or the failure is reported already.
+    Failed(Option<String>),
+    AlreadyIncluded,
+}
+
+/// What a wrapper logged about a failed open.
+fn wrapper_reason() -> String {
+    builtins::main::streams::take_wrapper_error().unwrap_or_else(|| "operation failed".to_string())
+}
+
 impl Vm {
     /// The diagnostics php's compiler raised for a file just loaded: once
     /// per compile, or on every load from opcache with
@@ -327,6 +351,156 @@ impl Vm {
         self.diag(builtins::E_WARNING, &msg)
     }
 
+    /// How an include opens `path` when that is a URL of a wrapper whose
+    /// streams it reads (not phar://, whose files opcache may have, nor
+    /// data:). `path` may name no wrapper there is.
+    fn stream_include_kind(&self, path: &[u8]) -> Option<IncludeUrl> {
+        use builtins::main::streams;
+        let schemes = builtins::Host::stream_wrapper_schemes(self);
+        let known = |s: &[u8]| schemes.iter().any(|k| k == s);
+        Some(match streams::locate_url_wrapper(path, known) {
+            streams::Located::Unknown(name) => IncludeUrl::Unknown(name),
+            streams::Located::Wrapper(url) => {
+                let scheme = streams::split_scheme(&url).0;
+                if streams::is_data_url(&url) || scheme == b"phar" {
+                    return None;
+                }
+                if matches!(scheme, b"http" | b"https" | b"ftp" | b"ftps") {
+                    IncludeUrl::Remote(url)
+                } else {
+                    IncludeUrl::Stream(url)
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    /// php_stream_locate_url_wrapper's warning about a URL wrapper while ini
+    /// setting `off` is.
+    fn include_url_refused(
+        &mut self,
+        kind: IncludeKind,
+        path: &[u8],
+        off: &str,
+    ) -> Result<(), Thrown> {
+        let n = path.iter().position(|&b| b == b':').unwrap_or(0);
+        let msg = [
+            kind.name().as_bytes(),
+            b"(): ",
+            &path[..n],
+            b":// wrapper is disabled in the server configuration by ",
+            off.as_bytes(),
+            b"=0",
+        ];
+        self.include_warning(&msg.concat())
+    }
+
+    /// The stream layer's open of an include's `url`, whose errors name the
+    /// include.
+    fn open_for_include(&mut self, kind: IncludeKind, url: &[u8]) -> Option<Value> {
+        self.include_docref = Some(kind.name());
+        self.include_docref_depth = self.stack.len();
+        let res = builtins::Host::stream_open_ctx(self, url, b"rb", &Value::Null);
+        self.include_docref = None;
+        res
+    }
+
+    /// php_stream_open_for_zend_ex on a URL and zend_stream_fixup's read.
+    fn stream_include(
+        &mut self,
+        kind: IncludeKind,
+        path: &[u8],
+        how: IncludeUrl,
+    ) -> Result<StreamInclude, Thrown> {
+        use builtins::main::streams;
+        let fname = kind.name();
+        let opened = match &how {
+            IncludeUrl::Unknown(name) => {
+                // (the _once forms resolve the name first)
+                let msg = [
+                    fname.as_bytes(),
+                    b"(): Unable to find the wrapper \"",
+                    name,
+                    b"\" - did you forget to enable it when you configured PHP?",
+                ]
+                .concat();
+                for _ in 0..if kind.is_once() { 3 } else { 2 } {
+                    self.include_warning(&msg)?;
+                }
+                return Ok(StreamInclude::Failed(Some(streams::strerror(2)))); // ENOENT
+            }
+            IncludeUrl::Remote(url) => {
+                let off = ["allow_url_fopen", "allow_url_include"]
+                    .into_iter()
+                    .find(|n| !crate::ini_bool(&self.ini_get(n.as_bytes()).unwrap_or_default()));
+                if let Some(off) = off {
+                    self.include_url_refused(kind, path, off)?;
+                    let reason = builtins::NO_SUITABLE_WRAPPER.to_string();
+                    return Ok(StreamInclude::Failed(Some(reason)));
+                }
+                self.include_docref = Some(fname);
+                self.include_docref_depth = self.stack.len();
+                let ctx = builtins::Host::default_stream_context(self);
+                let r = builtins::http_fopen_wrapper::open(self, fname, url, b"rb", &ctx, false);
+                self.include_docref = None;
+                match r? {
+                    Some(res) => Some(res),
+                    None => return Ok(StreamInclude::Failed(None)),
+                }
+            }
+            // (STREAM_OPEN_FOR_INCLUDE: the plain files opener takes nothing
+            // but regular files; the bzip2 wrapper opens a file itself)
+            IncludeUrl::Stream(url)
+                if streams::plain_under(url).is_some_and(|f| {
+                    let by = url[..url.len() - f.len()].to_ascii_lowercase();
+                    !by.ends_with(b"compress.bzip2://")
+                        && streams::sys_stat(streams::file_path(f), false)
+                            .is_some_and(|s| !s.is_regular)
+                }) =>
+            {
+                // (opened and closed again)
+                self.next_resource_id += 1;
+                None
+            }
+            IncludeUrl::Stream(url) => self.open_for_include(kind, url),
+        };
+        if let Some(t) = self.pending_throw.take() {
+            return Err(t);
+        }
+        let Some(res) = opened else {
+            return Ok(StreamInclude::Failed(Some(wrapper_reason())));
+        };
+        let key = streams::opened_path(path).unwrap_or_else(|| path.to_vec());
+        let known = kind.is_once()
+            && (self.included_files.contains(&key)
+                || self.main_included_path().as_ref() == Some(&key));
+        self.include_docref = Some(fname);
+        self.include_docref_depth = self.stack.len();
+        let data = if known {
+            None
+        } else {
+            self.stream_read_all_for_include(&res)
+        };
+        builtins::Host::stream_close(self, &res);
+        self.flush_stream_diags(fname, &[]);
+        self.include_docref = None;
+        if let Some(t) = self.pending_throw.take() {
+            return Err(t);
+        }
+        Ok(match data {
+            _ if known => StreamInclude::AlreadyIncluded,
+            Some(data) => StreamInclude::Opened(key, data),
+            None => {
+                // a failed read fails the include without a reason; the
+                // _once forms have listed the file by then
+                if kind.is_once() {
+                    self.included_files.insert(key);
+                }
+                StreamInclude::Failed(None)
+            }
+        })
+    }
+
     pub(crate) fn do_include(
         &mut self,
         top: usize,
@@ -376,31 +550,16 @@ impl Vm {
             // the php:// wrapper's STREAM_OPEN_FOR_INCLUDE checks
             reason_override = Some("operation failed".to_string());
             None
-        } else if builtins::main::streams::is_filter_url(&raw_path) {
-            // php://filter: opened and read through the stream layer.
-            self.include_docref = Some(kind.name());
-            self.include_docref_depth = self.stack.len();
-            let data = match builtins::Host::stream_open_ctx(self, &raw_path, b"rb", &Value::Null) {
-                Some(res) => {
-                    let d = self.stream_read_all_for_include(&res);
-                    builtins::Host::stream_close(self, &res);
-                    // a failed read fails the include without a reason
-                    quiet_open = d.is_none();
-                    d
-                }
-                None => {
-                    reason_override = Some(
-                        builtins::main::streams::take_wrapper_error()
-                            .unwrap_or_else(|| "operation failed".to_string()),
-                    );
+        } else if let Some(how) = self.stream_include_kind(&raw_path) {
+            match self.stream_include(kind, &raw_path, how)? {
+                StreamInclude::Opened(key, data) => Some((key, IncludeSource::Streamed(data))),
+                StreamInclude::Failed(reason) => {
+                    quiet_open = reason.is_none();
+                    reason_override = reason;
                     None
                 }
-            };
-            self.include_docref = None;
-            if let Some(t) = self.pending_throw.take() {
-                return Err(t);
+                StreamInclude::AlreadyIncluded => return Ok(Value::Bool(true)),
             }
-            data.map(|d| (raw_path.clone(), IncludeSource::Streamed(d)))
         } else if builtins::main::streams::is_data_url(&raw_path) {
             let on = |vm: &Self, n: &[u8]| crate::ini_bool(&vm.ini_get(n).unwrap_or_default());
             let off = if !on(self, b"allow_url_fopen") {
@@ -411,13 +570,7 @@ impl Vm {
                 None
             };
             if let Some(off) = off {
-                let fname = kind.name();
-                self.include_warning(
-                    format!(
-                        "{fname}(): data:// wrapper is disabled in the server configuration by {off}=0"
-                    )
-                    .as_bytes(),
-                )?;
+                self.include_url_refused(kind, &raw_path, off)?;
                 reason_override = Some("no suitable wrapper could be found".to_string());
                 None
             } else {
@@ -432,10 +585,18 @@ impl Vm {
         } else if let Some(real) = self.opcache_lookup_name(top, &raw_path) {
             Some((real, IncludeSource::Cached))
         } else {
-            self.resolve_include_file(top, &path_str).or_else(|| {
+            let found = self.resolve_include_file(top, &path_str).or_else(|| {
                 self.opcache_cached_name(&raw_path)
                     .map(|real| (real, IncludeSource::Cached))
-            })
+            });
+            if found.is_none() && builtins::main::streams::split_scheme(&raw_path).0 != b"file" {
+                // what phar:// has to say about it
+                if let Some(res) = self.open_for_include(kind, &raw_path) {
+                    builtins::Host::stream_close(self, &res);
+                }
+                reason_override = Some(wrapper_reason());
+            }
+            found
         };
         // The plain-files opener's open_basedir check of the resolved path.
         let found = match found {

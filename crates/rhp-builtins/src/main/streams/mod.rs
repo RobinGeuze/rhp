@@ -351,16 +351,17 @@ pub trait StreamWrapper: Any {
     }
     /// php's `wops->stream_opener` for a wrapper whose streams run on their
     /// own ops (zip entries) instead of a whole-file buffer: `None` when the
-    /// wrapper has none, else the stream or the failure. `options` are the
-    /// stream context's options; diagnostics go to `diags`.
+    /// wrapper has none, else the stream or the failure. `ctx` is the
+    /// stream context; php_error_docref()'s go to `diags`.
     fn open_stream(
         &self,
+        _host: &mut dyn crate::Host,
         _url: &[u8],
         _mode: &[u8],
-        _options: &rhp_values::Value,
+        _ctx: &rhp_values::Value,
         _diags: &mut Vec<(i64, String)>,
-    ) -> Option<Option<ops::OpsStream>> {
-        None
+    ) -> Result<Option<Option<ops::OpsStream>>, crate::Thrown> {
+        Ok(None)
     }
     /// For wrapper-specific control ops (e.g. `Phar::mapPhar` reaching its own
     /// archive table). Implementors return `self`.
@@ -480,6 +481,52 @@ pub fn file_path(url: &[u8]) -> &[u8] {
         }
     }
     &url[p - 1..]
+}
+
+/// The local file that the `php://filter` or `compress.*` URL `url` opens,
+/// if it ends in one.
+pub fn plain_under(url: &[u8]) -> Option<&[u8]> {
+    let mut path = url;
+    loop {
+        let inner = if is_filter_url(path) {
+            path.get(find(path, b"/resource=")? + 10..)
+        } else {
+            compressed_url(path)
+        };
+        match inner {
+            Some(p) => path = p,
+            None => break,
+        }
+    }
+    (path != url && !is_data_url(path) && split_scheme(path).0 == b"file").then_some(path)
+}
+
+/// The `opened_path` the opener of `url` hands out: the file under a
+/// `php://filter` or `compress.*` URL, and what follows `zip://`.
+pub fn opened_path(url: &[u8]) -> Option<Vec<u8>> {
+    if url
+        .get(..6)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"zip://"))
+    {
+        return Some(url[6..].to_vec());
+    }
+    let path = plain_under(url)?;
+    if find(&url.to_ascii_lowercase(), b"compress.bzip2://").is_some() {
+        // (fopen()ed under the name it was given)
+        return Some(path.to_vec());
+    }
+    crate::zend::virtual_cwd::realpath(file_path(path))
+}
+
+/// What the `compress.zlib://` or `compress.bzip2://` URL `url` compresses.
+pub fn compressed_url(url: &[u8]) -> Option<&[u8]> {
+    [&b"compress.zlib://"[..], b"compress.bzip2://"]
+        .into_iter()
+        .find(|p| {
+            url.get(..p.len())
+                .is_some_and(|u| u.eq_ignore_ascii_case(p))
+        })
+        .map(|p| &url[p.len()..])
 }
 
 /// The default local-filesystem wrapper.
@@ -822,7 +869,8 @@ impl LocalFile {
                     break;
                 }
             }
-            if self.rpos >= self.rbuf.len() && self.fill() == 0 {
+            // (_php_stream_get_line asks no more once at the end)
+            if self.rpos >= self.rbuf.len() && (self.eof || self.fill() == 0) {
                 break;
             }
             let avail = &self.rbuf[self.rpos..];
@@ -888,14 +936,16 @@ impl LocalFile {
         }
     }
 
-    /// `fseek`: true on success (php returns 0 / -1). Bug-compatible with
-    /// php: the read buffer is discarded even when the seek fails, without
+    /// `fseek`: true on success (php returns 0 / -1). A negative SEEK_SET
+    /// is refused before anything changes. Else bug-compatible with php: the
+    /// read buffer is discarded even when the seek fails, without
     /// re-syncing the descriptor, so a later read continues from wherever the
     /// descriptor was (the end of the buffered data) while `ftell` keeps the
     /// old position.
     pub fn seek(&mut self, offset: i64, whence: i32) -> bool {
         let (off, wh) = match whence {
-            libc::SEEK_CUR => (self.pos + offset, libc::SEEK_SET),
+            libc::SEEK_CUR => (self.pos.saturating_add(offset), libc::SEEK_SET),
+            libc::SEEK_SET if offset < 0 => return false,
             w => (offset, w),
         };
         self.rbuf.clear();

@@ -228,6 +228,14 @@ pub fn locate_for_open(
     path: &[u8],
 ) -> Result<Option<Vec<u8>>, Thrown> {
     let located = locate_url(host, fname, path)?;
+    if matches!(located, streams::Located::Wrapper(_))
+        && streams::is_data_url(path)
+        && streams::userspace::locate(host, path).is_none()
+        && !streams::userspace::ini_on(host, b"allow_url_fopen")
+    {
+        url_refused(host, fname, path, "allow_url_fopen")?;
+        return Ok(None);
+    }
     if matches!(
         located,
         streams::Located::Plain(_) | streams::Located::Unknown(_)
@@ -258,8 +266,11 @@ pub fn locate_for_open(
     Ok(match located {
         // the stream layer takes a file:// prefix off itself
         streams::Located::Plain(_) => Some(path.to_vec()),
-        // php://input keeps the uri as given.
-        streams::Located::Wrapper(_) if path.eq_ignore_ascii_case(b"php://input") => {
+        // php://input and php://output keep the uri as given.
+        streams::Located::Wrapper(_)
+            if path.eq_ignore_ascii_case(b"php://input")
+                || path.eq_ignore_ascii_case(b"php://output") =>
+        {
             Some(path.to_vec())
         }
         streams::Located::Wrapper(p) => Some(p),
@@ -276,6 +287,25 @@ pub fn locate_for_open(
             None
         }
     })
+}
+
+/// php_stream_locate_url_wrapper's refusal of a URL wrapper (is_url) while
+/// ini setting `off` is, and the failed open.
+pub(crate) fn url_refused(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+    off: &str,
+) -> Result<(), Thrown> {
+    let n = path.iter().position(|&b| b == b':').unwrap_or(0);
+    let msg = [
+        &path[..n],
+        b":// wrapper is disabled in the server configuration by ",
+        off.as_bytes(),
+        b"=0",
+    ];
+    warn(host, fname, &msg.concat())?;
+    no_wrapper(host, fname)
 }
 
 /// No wrapper opens the path: php_stream_open_wrapper_ex's error for it.
@@ -326,14 +356,16 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
     } else {
         "operation failed".to_string()
     };
+    // (the error has the code of what the wrapper logged)
+    let code = if scheme == b"glob" && label != NO_WRAPPER {
+        Code::NoOpener
+    } else {
+        Code::OpenFailed
+    };
     stream_errors::add(
         host,
         fname,
-        StreamError::warning(
-            Code::OpenFailed,
-            label,
-            format!("Failed to open stream: {reason}"),
-        ),
+        StreamError::warning(code, label, format!("Failed to open stream: {reason}")),
     )
 }
 

@@ -1,0 +1,31 @@
+bool(true)
+string(31) "<?xml version="1.0"?>
+<a>1</a>
+"
+string(1) "2"
+bool(true)
+bool(true)
+string(1) "a"
+  [DOMDocument::load(): Failed to open stream: rfc2397: no comma in URL]
+  [DOMDocument::load(): I/O warning : failed to load external entity "data:nocomma"]
+bool(false)
+  [simplexml_load_file(): php://output:1: parser error : Document is empty]
+  [simplexml_load_file(): ]
+  [simplexml_load_file(): ^]
+bool(false)
+  [getimagesize(): could not make seekable - php://output]
+  [getimagesize(): Read of 8192 bytes failed with errno=21 Is a directory]
+  [getimagesize(): Error reading from .!]
+  [get_meta_tags(): Read of 8192 bytes failed with errno=21 Is a directory]
+bool(false)
+bool(false)
+array(2) {
+  ["a_b"]=>
+  string(3) "c d"
+  ["x"]=>
+  string(1) "y"
+}
+array(0) {
+}
+array(0) {
+}

@@ -11,7 +11,7 @@ use super::http::set_last_http_headers;
 use crate::ext::openssl::xp_ssl;
 use crate::ext::standard::string::php_trim;
 use crate::main::streams::plain_wrapper::FdStream;
-use crate::main::streams::stream_errors::{self, Code, Kind, StreamError, NO_WRAPPER};
+use crate::main::streams::stream_errors::{self, Code, Kind, StreamError};
 use crate::main::streams::xp_socket::{xport_client, Opened};
 use crate::{Host, Thrown};
 
@@ -1331,8 +1331,44 @@ pub fn open(
     ctx: &Value,
     only_headers: bool,
 ) -> Result<Option<Value>, Thrown> {
+    let r = open_logged(host, fname, url, mode, ctx, only_headers)?;
+    if let Err((wrapper, errors)) = &r {
+        display_errors(host, fname, wrapper, "Failed to open stream", errors)?;
+    }
+    Ok(r.ok())
+}
+
+/// [`open`] for another wrapper's opener: without REPORT_ERRORS.
+pub(crate) fn open_quietly(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+) -> Result<Option<Value>, Thrown> {
+    Ok(open_logged(host, fname, url, mode, ctx, false)?.ok())
+}
+
+/// The opened stream, or the label of the wrapper that failed with the
+/// errors it logged.
+type Logged = Result<Value, (&'static str, Vec<Vec<u8>>)>;
+
+fn open_logged(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+    only_headers: bool,
+) -> Result<Logged, Thrown> {
     if super::ftp_fopen_wrapper::is_ftp(url) {
-        return super::ftp_fopen_wrapper::open(host, fname, url, mode, ctx);
+        let r = super::ftp_fopen_wrapper::open_logged(host, fname, url, mode, ctx)?;
+        return Ok(r
+            .and_then(|s| {
+                let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
+                host.stream_insert_fd(s, ctx).ok_or_else(Vec::new)
+            })
+            .map_err(|errors| ("ftp", errors)));
     }
     let mut cx = Cx {
         host,
@@ -1361,15 +1397,16 @@ pub fn open(
     }
     let stream = r?;
     let Some(mut s) = stream else {
-        display_errors(host, fname, "http", "Failed to open stream", &errors)?;
-        return Ok(None);
+        return Ok(Err(("http", errors)));
     };
     if let Some(sock) = s.sock_mut() {
         sock.wrapper = Some("http");
         sock.uri = Some(url.to_vec());
     }
     let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
-    Ok(host.stream_insert_fd(s, ctx))
+    Ok(host
+        .stream_insert_fd(s, ctx)
+        .ok_or_else(|| ("http", Vec::new())))
 }
 
 /// `fopen`-style open from builtin `fname`: the context argument (the
@@ -1389,18 +1426,7 @@ pub fn open_arg(
         .ini_get(b"allow_url_fopen")
         .is_none_or(|v| conv::to_bool(&Value::str(v)));
     if !allowed {
-        let scheme = crate::main::streams::split_scheme(url).0.to_vec();
-        crate::warn(
-            host,
-            fname,
-            &format!(
-                "{}:// wrapper is disabled in the server configuration by allow_url_fopen=0",
-                String::from_utf8_lossy(&scheme)
-            ),
-        )?;
-        let msg = "Failed to open stream: no suitable wrapper could be found";
-        let e = StreamError::warning(Code::OpenFailed, NO_WRAPPER, msg);
-        stream_errors::add(host, fname, e)?;
+        crate::url_refused(host, fname, url, "allow_url_fopen")?;
         return Ok(None);
     }
     open(host, fname, url, mode, &ctx, false)

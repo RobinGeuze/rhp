@@ -9,38 +9,57 @@ use std::os::fd::{AsRawFd, BorrowedFd, IntoRawFd, OwnedFd};
 
 use libz_sys as z;
 use rhp_values::ops::deref;
-use rhp_values::{conv, ArrayKey, Value};
+use rhp_values::{ArrayKey, Value};
 
-use crate::ext::standard::file;
+use crate::ext::standard::{file, http_fopen_wrapper as http};
 use crate::main::streams::ops::StreamOps;
 use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER, OF_STREAM};
 use crate::main::streams::{self, strerror, userspace as us};
+use crate::zend::zpp::try_get_long;
 use crate::{Host, Thrown};
+
+/// How `gzopen` & co. and the `compress.*` wrappers open the stream they
+/// work on.
+#[derive(Clone, Copy)]
+pub(crate) struct InnerOptions {
+    /// REPORT_ERRORS: an opener gets none, and its caller only says
+    /// "operation failed".
+    pub report: bool,
+    /// STREAM_MUST_SEEK.
+    pub must_seek: bool,
+}
 
 /// Opens `path` through the stream wrappers (php_stream_open_wrapper_ex)
 /// and casts the stream to a descriptor (PHP_STREAM_AS_FD), reporting what
-/// fails. `must_seek` is STREAM_MUST_SEEK.
+/// fails.
 pub(crate) fn open_inner(
     host: &mut dyn Host,
     fname: &str,
     path: &[u8],
     mode: &[u8],
-    must_seek: bool,
+    ctx: &Value,
+    options: InnerOptions,
 ) -> Result<Option<(Value, OwnedFd)>, Thrown> {
-    let scheme = streams::split_scheme(path).0.to_ascii_lowercase();
-    let bad_mode = scheme == b"file" && streams::parse_fopen_mode(mode).is_none();
-    let opened = if bad_mode || matches!(&scheme[..], b"http" | b"https") {
+    let bad_mode = streams::split_scheme(path).0 == b"file"
+        && !streams::is_data_url(path)
+        && streams::parse_fopen_mode(mode).is_none();
+    let opened = if !options.report {
+        if bad_mode {
+            return Ok(None);
+        }
+        open_quietly(host, fname, path, mode, ctx)?
+    } else if bad_mode || http::is_url_stream(path) {
         let args = [Value::str(path), Value::str(mode)];
         Some(file::fopen_as(host, fname, &args)?)
     } else {
-        file::open_stream(host, fname, path, mode, &Value::Null, false)?
+        file::open_stream(host, fname, path, mode, ctx, false)?
     };
     let Some(res @ Value::Resource(_)) = opened else {
         return Ok(None);
     };
     let output = path.eq_ignore_ascii_case(b"php://output");
-    let fd = if must_seek && (output || lacks_seek(host, &res)) {
-        make_seekable(host, &res, path, mode)
+    let fd = if options.must_seek && (output || lacks_seek(host, &res)) {
+        make_seekable(host, &res, path, mode, options.report)
     } else if streams::is_filter_url(path) {
         cast_failed("Cannot cast a filtered stream on this system".into());
         None
@@ -52,6 +71,54 @@ pub(crate) fn open_inner(
         host.stream_close(&res);
     }
     Ok(fd.map(|fd| (res, fd)))
+}
+
+/// php_stream_open_wrapper_ex without REPORT_ERRORS. (The warning about an
+/// unknown wrapper is given all the same.)
+fn open_quietly(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+) -> Result<Option<Value>, Thrown> {
+    let user = us::locate(host, path).is_some();
+    let located = if user {
+        streams::Located::Wrapper(path.to_vec())
+    } else {
+        crate::locate_url(host, fname, path)?
+    };
+    let is_url = !user && (http::is_url_stream(path) || streams::is_data_url(path));
+    let r = if is_url && !us::ini_on(host, b"allow_url_fopen") {
+        Ok(None)
+    } else if is_url && http::is_url_stream(path) {
+        let ctx = match ctx {
+            Value::Resource(_) => ctx.clone(),
+            _ => host.default_stream_context(),
+        };
+        http::open_quietly(host, fname, path, mode, &ctx)
+    } else {
+        let plain = matches!(
+            located,
+            streams::Located::Plain(_) | streams::Located::Unknown(_)
+        );
+        let target = match located {
+            streams::Located::Plain(_) => Some(path.to_vec()),
+            streams::Located::Wrapper(p) => Some(p),
+            streams::Located::Unknown(_) => Some(crate::zend::virtual_cwd::expand_local(path)),
+            streams::Located::RemoteHost => None,
+        };
+        let allowed = |t: &Vec<u8>| {
+            !plain || crate::main::fopen_wrappers::check_queued(streams::file_path(t), true)
+        };
+        Ok(target
+            .filter(allowed)
+            .and_then(|t| host.stream_open_ctx(&t, mode, ctx)))
+    };
+    // (what the inner wrapper logged is not shown)
+    streams::take_wrapper_error();
+    streams::clear_errno();
+    r
 }
 
 fn cast_failed(msg: String) {
@@ -69,18 +136,46 @@ fn lacks_seek(host: &dyn Host, res: &Value) -> bool {
 }
 
 /// `_php_stream_make_seekable`: the rest of the stream in a temporary file.
-fn make_seekable(host: &mut dyn Host, res: &Value, path: &[u8], mode: &[u8]) -> Option<OwnedFd> {
+fn make_seekable(
+    host: &mut dyn Host,
+    res: &Value,
+    path: &[u8],
+    mode: &[u8],
+    report: bool,
+) -> Option<OwnedFd> {
     if mode.first() == Some(&b'r') {
-        let data = host.stream_read(res, -1).unwrap_or_default();
-        return temp_file(&data);
+        if let Some(fd) = rest_in_temp_file(host, res) {
+            return Some(fd);
+        }
+    } else {
+        host.consume_resource_ids(1);
     }
-    let msg = [b"could not make seekable - ", path].concat();
-    stream_errors::push(StreamError::warning(
-        Code::MakeSeekableFailed,
-        NO_WRAPPER,
-        msg,
-    ));
+    if report {
+        let msg = [b"could not make seekable - ", path].concat();
+        stream_errors::push(StreamError::warning(
+            Code::MakeSeekableFailed,
+            NO_WRAPPER,
+            msg,
+        ));
+    }
     None
+}
+
+/// What is left of the stream, in a temporary file (whose stream takes a
+/// resource id in php).
+fn rest_in_temp_file(host: &mut dyn Host, res: &Value) -> Option<OwnedFd> {
+    host.consume_resource_ids(1);
+    let mut data = Vec::new();
+    loop {
+        match host.stream_read(res, 8192) {
+            Some(b) if b.is_empty() => break,
+            Some(b) => data.extend_from_slice(&b),
+            // (_php_stream_copy_to_stream_ex: only a failed first read fails)
+            None if data.is_empty() => return None,
+            None => break,
+        }
+    }
+    temp_file(&data)
 }
 
 /// `_php_stream_cast` to a descriptor, duplicated. A user stream leads to
@@ -113,8 +208,7 @@ pub(crate) fn cast_to_fd(host: &mut dyn Host, res: &Value) -> Option<OwnedFd> {
     }
     let label = host.stream_meta(res)?.stream_type;
     if matches!(label, "TEMP" | "RFC2397") {
-        let data = host.stream_read(res, -1).unwrap_or_default();
-        return temp_file(&data);
+        return rest_in_temp_file(host, res);
     }
     cast_failed(format!(
         "Cannot represent a stream of type {label} as a File Descriptor"
@@ -122,27 +216,8 @@ pub(crate) fn cast_to_fd(host: &mut dyn Host, res: &Value) -> Option<OwnedFd> {
     None
 }
 
-/// The descriptor of a URL that opens without the host, for the wrappers'
-/// openers: `data:` and the standard streams.
-pub(crate) fn hostless_fd(path: &[u8], reads: bool) -> Option<OwnedFd> {
-    if streams::is_data_url(path) {
-        let data = streams::parse_data_url(path).ok()?.0;
-        return reads.then(|| temp_file(&data)).flatten();
-    }
-    let n = match &path.to_ascii_lowercase()[..] {
-        b"php://stdin" => 0,
-        b"php://stdout" => 1,
-        b"php://stderr" => 2,
-        _ => return None,
-    };
-    // SAFETY: borrowed for the duplication only.
-    unsafe { BorrowedFd::borrow_raw(n) }
-        .try_clone_to_owned()
-        .ok()
-}
-
 /// An unnamed temporary file holding `data`, at its start.
-pub(crate) fn temp_file(data: &[u8]) -> Option<OwnedFd> {
+fn temp_file(data: &[u8]) -> Option<OwnedFd> {
     // SAFETY: tmpfile's FILE is closed once its descriptor is duplicated.
     let mut f = unsafe {
         let fp = libc::tmpfile();
@@ -161,9 +236,9 @@ pub(crate) fn temp_file(data: &[u8]) -> Option<OwnedFd> {
 /// `php_gz_stream_data_t`
 pub(crate) struct GzStream {
     gz: z::gzFile,
-    /// The stream `gzopen` opened, closed with this one.
+    /// The stream `php_stream_gzopen` opened, closed with this one. (php
+    /// asks it for locks whether the script closed it or not.)
     inner: Option<Value>,
-    written: bool,
 }
 
 impl GzStream {
@@ -177,30 +252,26 @@ impl GzStream {
             return None;
         }
         let _ = fd.into_raw_fd();
-        Some(GzStream {
-            gz,
-            inner,
-            written: false,
-        })
+        Some(GzStream { gz, inner })
     }
 
     /// The context's `zlib` `level` option.
-    pub(crate) fn set_level(&mut self, options: &Value) {
+    pub(crate) fn set_level(&mut self, host: &mut dyn Host, options: &Value) -> Result<(), Thrown> {
         let Some(level) = level_option(options) else {
-            return;
+            return Ok(());
         };
-        let (code, msg) = match try_get_long(&level) {
+        let (code, msg) = match try_get_long(host, &level)? {
             None => (
                 Code::InvalidParam,
                 format!(
                     "zlib \"level\" context option must be of type int, {} given",
-                    crate::zend::zpp::zval_type_name_by(&level, |_| None)
+                    crate::zval_type_name(host, &level)
                 ),
             ),
             Some(n) => {
                 let r = unsafe { z::gzsetparams(self.gz, n as c_int, z::Z_DEFAULT_STRATEGY) };
                 if r == z::Z_OK {
-                    return;
+                    return Ok(());
                 }
                 (
                     Code::Generic,
@@ -209,6 +280,7 @@ impl GzStream {
             }
         };
         stream_errors::push(StreamError::warning(code, "ZLIB", msg).non_terminating());
+        Ok(())
     }
 
     fn error(&self) -> c_int {
@@ -218,64 +290,36 @@ impl GzStream {
     }
 
     /// php_gziop_report_errors
-    fn io_error(&self, count: usize, verb: &str) -> Option<String> {
+    fn report_errors(&self, count: usize, verb: &str) {
         let errno = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
-        (self.error() == z::Z_ERRNO).then(|| {
-            format!(
+        if self.error() == z::Z_ERRNO {
+            let msg = format!(
                 "{verb} of {count} bytes failed with errno={errno} {}",
                 strerror(errno)
-            )
-        })
-    }
-
-    /// Everything that is left, read by 8192 bytes; what a failed read says
-    /// goes to `errors`. None when the first read failed.
-    pub(crate) fn read_all(&mut self, errors: &mut Vec<(i64, String)>) -> Option<Vec<u8>> {
-        let mut out = Vec::new();
-        let mut buf = vec![0; 8192];
-        let mut eof = false;
-        while !eof {
-            match self.read(&mut buf, &mut eof, errors) {
-                0 => break,
-                n if n < 0 => return (!out.is_empty()).then_some(out),
-                n => out.extend_from_slice(&buf[..n as usize]),
-            }
+            );
+            // (the code is ReadFailed for a write, too)
+            stream_errors::push(StreamError::notice(Code::ReadFailed, OF_STREAM, msg));
         }
-        Some(out)
     }
 
     /// `gzclose`, and whether it succeeded.
     fn finish(&mut self) -> bool {
-        let mut ok = false;
-        if !self.gz.is_null() {
-            unsafe {
-                if self.written {
-                    z::gzflush(self.gz, z::Z_SYNC_FLUSH);
-                }
-                ok = z::gzclose(self.gz) == z::Z_OK;
-            }
-            self.gz = std::ptr::null_mut();
+        if self.gz.is_null() {
+            return false;
         }
-        ok
+        let gz = std::mem::replace(&mut self.gz, std::ptr::null_mut());
+        // SAFETY: closed once, as the pointer is gone from here on.
+        unsafe { z::gzclose(gz) == z::Z_OK }
     }
 }
 
 /// php_stream_context_get_option(context, "zlib", "level")
-pub(crate) fn level_option(options: &Value) -> Option<Value> {
+fn level_option(options: &Value) -> Option<Value> {
     let get = |v: &Value, k: &[u8]| match v {
         Value::Array(a) => a.get(&ArrayKey::from_bytes(k)).map(deref),
         _ => None,
     };
     get(&get(options, b"zlib")?, b"level")
-}
-
-/// zval_try_get_long, for the types that have a number.
-fn try_get_long(v: &Value) -> Option<i64> {
-    match v {
-        Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) => Some(conv::to_int(v)),
-        Value::Str(s) => conv::numeric_string(s.as_bytes()).map(|_| conv::to_int(v)),
-        _ => None,
-    }
 }
 
 impl StreamOps for GzStream {
@@ -284,19 +328,26 @@ impl StreamOps for GzStream {
     }
 
     /// php_gziop_read
-    fn read(&mut self, buf: &mut [u8], eof: &mut bool, diags: &mut Vec<(i64, String)>) -> isize {
+    fn read(&mut self, buf: &mut [u8], eof: &mut bool, _: &mut Vec<(i64, String)>) -> isize {
         if self.gz.is_null() {
             return -1;
         }
-        let n = unsafe { z::gzread(self.gz, buf.as_mut_ptr().cast(), buf.len() as c_uint) };
-        if n < 0 {
-            let error = self.io_error(buf.len(), "Read");
-            diags.extend(error.map(|m| (crate::E_NOTICE, m)));
+        let mut total = 0;
+        for chunk in buf.chunks_mut(c_int::MAX as usize) {
+            let n = unsafe { z::gzread(self.gz, chunk.as_mut_ptr().cast(), chunk.len() as c_uint) };
+            if unsafe { z::gzeof(self.gz) } != 0 {
+                *eof = true;
+            }
+            if n < 0 {
+                self.report_errors(chunk.len(), "Read");
+                return n as isize;
+            }
+            total += n as isize;
+            if *eof {
+                break;
+            }
         }
-        if unsafe { z::gzeof(self.gz) } != 0 {
-            *eof = true;
-        }
-        n as isize
+        total
     }
 
     /// php_gziop_write
@@ -304,15 +355,12 @@ impl StreamOps for GzStream {
         if self.gz.is_null() {
             return -1;
         }
-        self.written = true;
         let mut total = 0;
         for chunk in data.chunks(c_int::MAX as usize) {
             let n = unsafe { z::gzwrite(self.gz, chunk.as_ptr().cast(), chunk.len() as c_uint) };
             if n <= 0 {
                 if total == 0 && self.error() != z::Z_OK {
-                    if let Some(msg) = self.io_error(chunk.len(), "Write") {
-                        stream_errors::push(StreamError::notice(Code::WriteFailed, OF_STREAM, msg));
-                    }
+                    self.report_errors(chunk.len(), "Write");
                     return -1;
                 }
                 break;
@@ -322,21 +370,36 @@ impl StreamOps for GzStream {
         total
     }
 
+    /// php_gziop_flush
+    fn flush(&mut self) -> i32 {
+        unsafe { z::gzflush(self.gz, z::Z_SYNC_FLUSH) }
+    }
+
     fn can_seek(&self) -> bool {
         true
     }
 
     /// php_gziop_seek
-    fn seek(&mut self, offset: i64, whence: i32) -> (i32, i64) {
+    fn seek(&mut self, offset: i64, whence: i32, newoffs: &mut i64) -> i32 {
         if whence == libc::SEEK_END {
-            super::seek_end_unsupported();
-            return (-1, unsafe { z::gztell(self.gz) } as i64);
+            stream_errors::push(StreamError::warning(
+                Code::SeekNotSupported,
+                NO_WRAPPER,
+                "SEEK_END is not supported",
+            ));
+            return -1;
         }
         let at = unsafe { z::gzseek(self.gz, offset as z::z_off_t, whence) } as i64;
         if at < 0 {
-            return (-1, unsafe { z::gztell(self.gz) } as i64);
+            return -1;
         }
-        (0, at)
+        *newoffs = at;
+        0
+    }
+
+    /// php_gziop_set_option
+    fn inner(&self) -> Option<&Value> {
+        self.inner.as_ref()
     }
 
     /// php_gziop_close

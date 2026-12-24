@@ -1089,11 +1089,12 @@ impl StreamWrapper for PharWrapper {
     /// left to [`StreamWrapper::get_contents`].
     fn open_stream(
         &self,
+        _host: &mut dyn Host,
         url: &[u8],
         mode: &[u8],
-        _options: &Value,
+        _ctx: &Value,
         _diags: &mut Vec<(i64, String)>,
-    ) -> Option<Option<OpsStream>> {
+    ) -> Result<Option<Option<OpsStream>>, Thrown> {
         if mode.first() != Some(&b'a') && !writes(mode) {
             if let Some((arc, entry)) = self.resolve(url) {
                 let whole = before_query(&entry).len() == entry.len();
@@ -1101,20 +1102,20 @@ impl StreamWrapper for PharWrapper {
                 if arc.entries.contains_key(entry) {
                     // (the VM would stat the URL with the query)
                     if whole && matches!(mode, b"r" | b"rb" | b"rt") {
-                        return None;
+                        return Ok(None);
                     }
                     let stat = arc.entry_stat(entry);
-                    return Some(arc.read(entry).map(|data| {
+                    return Ok(Some(arc.read(entry).map(|data| {
                         let ops = EntryStream { data, pos: 0, stat };
                         let mut s = OpsStream::new(Box::new(ops), mode, url.to_vec());
                         s.wrapper_label = Some("phar");
                         s
-                    }));
+                    })));
                 }
             }
         }
         self.note_refusal(url, mode);
-        Some(None)
+        Ok(Some(None))
     }
     fn stat(&self, url: &[u8]) -> Option<StatInfo> {
         if self.is_bare_archive(url) {
@@ -1176,7 +1177,7 @@ impl StreamOps for EntryStream {
     }
 
     /// phar_stream_seek
-    fn seek(&mut self, offset: i64, whence: i32) -> (i32, i64) {
+    fn seek(&mut self, offset: i64, whence: i32, newoffs: &mut i64) -> i32 {
         let from = match whence {
             libc::SEEK_END => self.data.len(),
             libc::SEEK_CUR => self.pos,
@@ -1185,9 +1186,13 @@ impl StreamOps for EntryStream {
         match usize::try_from((from as i64).wrapping_add(offset)) {
             Ok(to) if to <= self.data.len() => {
                 self.pos = to;
-                (0, to as i64)
+                *newoffs = to as i64;
+                0
             }
-            _ => (-1, self.pos as i64),
+            _ => {
+                *newoffs = self.pos as i64;
+                -1
+            }
         }
     }
 

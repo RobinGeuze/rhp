@@ -184,6 +184,12 @@ impl Vm {
             .is_some_and(|l| !l.read.is_empty() || !l.write.is_empty())
     }
 
+    /// Whether the stream's write (or read) chain has a filter.
+    pub(crate) fn has_filters_on(&self, id: u32, write: bool) -> bool {
+        self.layer(id)
+            .is_some_and(|l| !if write { &l.write } else { &l.read }.is_empty())
+    }
+
     /// Whether `res` is a user wrapper's stream with a filter layer.
     pub(crate) fn user_layered(&self, res: &Value) -> bool {
         res_id(res).is_some_and(|id| {
@@ -980,7 +986,10 @@ impl Vm {
         // php flushes a stream with write filters, its flush op included.
         if self.layer(id).is_some_and(|l| !l.write.is_empty()) {
             self.flush_write_chain(res, id, false);
-            if matches!(self.streams.get(&id), Some(StreamState::User(_))) {
+            if matches!(
+                self.streams.get(&id),
+                Some(StreamState::User(_) | StreamState::Ops(_))
+            ) {
                 self.stream_flush_unfiltered(res);
             }
         }
@@ -995,6 +1004,7 @@ impl Vm {
         let unbuffered = match self.streams.get(&id) {
             Some(StreamState::Mem { .. }) => true,
             Some(StreamState::User(Some(s))) => s.no_buffer,
+            Some(StreamState::Ops(s)) => s.no_buffer,
             _ => false,
         };
         let Some(l) = self.layer_mut(id) else {
@@ -1156,6 +1166,7 @@ impl Vm {
             Some(StreamState::File(f)) => f.take_buffered(),
             Some(StreamState::Fd(f)) => f.take_buffered(),
             Some(StreamState::User(Some(s))) => s.take_buffered(),
+            Some(StreamState::Ops(s)) => s.take_buffered(),
             Some(StreamState::Mem { buf, pos, .. }) => match mem_end {
                 Some(end) if end > *pos && end <= buf.len() => {
                     let b = buf[*pos..end].to_vec();
@@ -1483,7 +1494,13 @@ impl Vm {
             return None;
         };
         let url = &pathdup[at + 10..];
-        let opened = if self.include_docref.is_some() && !self.may_include_url(url) {
+        let refused = self.include_docref.is_some() && !self.may_include_url(url)
+            || builtins::main::streams::is_data_url(url)
+                && builtins::main::streams::userspace::locate(self, url).is_none()
+                && !crate::ini_bool(
+                    &builtins::Host::ini_get(self, b"allow_url_fopen").unwrap_or_default(),
+                );
+        let opened = if refused {
             None
         } else {
             builtins::Host::stream_open_ctx(self, url, mode, ctx)
@@ -1641,10 +1658,38 @@ impl Vm {
     pub(crate) fn stream_read_all_for_include(&mut self, res: &Value) -> Option<Vec<u8>> {
         let id = res_id(res)?;
         if self.layer(id).is_some() {
-            self.read_all_layered(res, id)
-        } else {
-            self.stream_read_unfiltered(res, -1)
+            return self.read_all_layered(res, id);
         }
+        // PHP_STREAM_BUFFER_NONE, and reads of what fstat says is there
+        if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
+            s.no_buffer = true;
+        }
+        let size = builtins::Host::stream_fstat(self, res).map_or(0, |s| s.size as usize);
+        if matches!(
+            self.streams.get(&id),
+            Some(StreamState::Stdout | StreamState::Stderr)
+        ) {
+            builtins::main::streams::plain_wrapper::read_refused(if size > 0 {
+                size
+            } else {
+                4096
+            });
+            return None;
+        }
+        let mut data = Vec::new();
+        let mut remain = if size > 0 { size } else { 4096 };
+        while remain > 0 {
+            let b = self.stream_read_unfiltered(res, remain as i64)?;
+            if b.is_empty() {
+                break;
+            }
+            remain -= b.len();
+            data.extend_from_slice(&b);
+            if remain == 0 && size == 0 {
+                remain = data.len();
+            }
+        }
+        Some(data)
     }
 }
 

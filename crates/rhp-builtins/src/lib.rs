@@ -28,6 +28,7 @@ pub(crate) mod registry;
 pub mod version;
 pub mod zend;
 
+pub(crate) use diag::url_refused;
 pub use diag::{
     deprecated, deprecated_function, flush_stream_diags, locate_for_open, locate_url, notice,
     open_failed, warn, NO_SUITABLE_WRAPPER,
@@ -39,6 +40,7 @@ pub use ext::readline::cli::{
 };
 pub use ext::standard::ftp_fopen_wrapper::strtol;
 pub use ext::standard::http_fopen_wrapper;
+pub use ext::standard::php_fopen_wrapper::output_stream;
 pub use ext::standard::streamsfuncs::chunk_size as stream_chunk_size;
 /// `error_log = syslog` (main/php_syslog.c).
 pub use ext::standard::syslog::{error_priority as syslog_error_priority, php_syslog};

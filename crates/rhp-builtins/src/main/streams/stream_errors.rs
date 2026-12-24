@@ -516,7 +516,7 @@ pub fn push(e: StreamError) {
 
 /// Queue a diagnostic of `level` that has no code yet, or is no stream
 /// error.
-pub(crate) fn push_kind(kind: Kind, severity: i64, message: Vec<u8>) {
+pub fn push_kind(kind: Kind, severity: i64, message: Vec<u8>) {
     push(StreamError {
         kind,
         severity,

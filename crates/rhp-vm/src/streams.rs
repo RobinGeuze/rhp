@@ -4,7 +4,7 @@
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
 
-use rhp_builtins::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER, OF_STREAM};
+use rhp_builtins::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use rhp_builtins::{self as builtins, Host};
 use rhp_values::{Thrown, Value};
 
@@ -180,7 +180,7 @@ impl StreamTable {
 
 /// The backing state of an open stream resource.
 pub(crate) enum StreamState {
-    /// Standard output / `php://output` — writes to the VM output sink.
+    /// Standard output, written as is.
     Stdout,
     /// Standard error — writes to the process stderr.
     Stderr,
@@ -333,7 +333,8 @@ impl Vm {
             Some(r) => (Some(r.state), r.filters, r.temp_name),
             None => (None, None, None),
         };
-        let r = self.free_stream_state(state);
+        let write_filters = layer.as_ref().is_some_and(|l| !l.write.is_empty());
+        let r = self.free_stream_state(state, write_filters);
         // php_stdiop_close: a temporary file goes with its stream.
         if let Some(n) = temp_name {
             builtins::main::php_open_temporary_file::remove(&n);
@@ -356,13 +357,18 @@ impl Vm {
         r
     }
 
-    fn free_stream_state(&mut self, state: Option<StreamState>) -> Result<bool, Thrown> {
+    /// Close a stream's backing state; `write_filters`: it had some.
+    fn free_stream_state(
+        &mut self,
+        state: Option<StreamState>,
+        write_filters: bool,
+    ) -> Result<bool, Thrown> {
         Ok(match state {
             Some(StreamState::FileWrite { buf, url }) => self
                 .wrapper_for(&url)
                 .and_then(|w| w.put_contents(&url, &buf))
                 .is_some(),
-            Some(StreamState::Ops(mut s)) => s.close(self)?,
+            Some(StreamState::Ops(mut s)) => s.close(self, write_filters)?,
             Some(StreamState::User(s)) => {
                 self.filtered_streams = self.filtered_streams.saturating_sub(1);
                 self.close_user_state(s)
@@ -845,15 +851,23 @@ impl Vm {
             Value::Resource(_) => ctx.clone(),
             _ => self.default_stream_context(),
         };
-        let options = self.stream_context_options(&ctx);
         let mut diags = Vec::new();
-        let opened = w.open_stream(path, mode, &options, &mut diags)?;
+        let opened = match w.open_stream(self, path, mode, &ctx, &mut diags) {
+            Ok(opened) => opened?,
+            Err(t) => {
+                self.set_pending_throw(t);
+                None
+            }
+        };
         self.raise_ops_diags(diags);
-        Some(opened.map(|s| self.make_stream(StreamState::Ops(Box::new(s)), "stream")))
+        Some(opened.map(|mut s| {
+            s.opened_for_append();
+            self.make_stream(StreamState::Ops(Box::new(s)), "stream")
+        }))
     }
 
-    /// Report the diagnostics an ops stream's last operation raised, under
-    /// the running builtin.
+    /// Report what an ops stream's last operation raised, under the running
+    /// builtin.
     pub(crate) fn raise_ops_stream_diags(&mut self, id: u32) {
         if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
             let diags = s.take_diags();
@@ -862,16 +876,12 @@ impl Vm {
     }
 
     fn raise_ops_diags(&mut self, diags: Vec<(i64, String)>) {
-        if diags.is_empty() {
-            return;
-        }
         for (level, msg) in diags {
-            stream_errors::push(StreamError {
-                severity: level,
-                ..StreamError::warning(Code::Generic, OF_STREAM, msg).non_terminating()
-            });
+            stream_errors::push_kind(stream_errors::Kind::Docref, level, msg.into_bytes());
         }
-        self.settle_stream_errors();
+        if stream_errors::pending() {
+            self.settle_stream_errors();
+        }
     }
 
     /// Raise a stream error from the running function; what its report

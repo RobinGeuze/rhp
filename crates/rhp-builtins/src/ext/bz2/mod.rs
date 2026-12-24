@@ -15,6 +15,7 @@ use rhp_values::{conv, Value};
 
 use bz_stream::BzStream;
 
+use crate::ext::zlib::gz_stream::InnerOptions;
 use crate::ext::zlib::{alias_as, gz_stream};
 use crate::main::streams;
 use crate::main::streams::ops::OpsStream;
@@ -165,46 +166,50 @@ impl StreamWrapper for Bzip2Wrapper {
     /// _php_stream_bz2open
     fn open_stream(
         &self,
+        host: &mut dyn Host,
         url: &[u8],
         mode: &[u8],
-        _options: &Value,
+        ctx: &Value,
         _diags: &mut Vec<(i64, String)>,
-    ) -> Option<Option<OpsStream>> {
-        Some(open_bz(inner(url), mode))
-    }
-    fn put_contents(&self, url: &[u8], data: &[u8]) -> Option<usize> {
-        // php's bzip2 stream: BZ2_bzWriteOpen(blockSize100k 9, workFactor 0).
-        streams::default_put_contents(inner(url), &compress(data, 9, 0)).map(|_| data.len())
+    ) -> Result<Option<Option<OpsStream>>, Thrown> {
+        open_bz(host, inner(url), mode, ctx).map(Some)
     }
     fn as_any(&self) -> &dyn Any {
         self
     }
 }
 
-fn open_bz(path: &[u8], mode: &[u8]) -> Option<OpsStream> {
+fn open_bz(
+    host: &mut dyn Host,
+    path: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+) -> Result<Option<OpsStream>, Thrown> {
     if !matches!(mode, [b'w' | b'r', ..] | [_]) {
-        return None;
+        return Ok(None);
     }
     if !crate::main::fopen_wrappers::check_queued(path, true) {
-        return None;
+        return Ok(None);
     }
-    let fd = match bz_stream::open_direct(path, mode) {
-        Some(fd) => fd,
-        None if streams::split_scheme(path).0 == b"file" && !streams::is_data_url(path) => {
-            let (flags, _, _) = streams::parse_fopen_mode(mode)?;
-            let file = streams::file_path(path);
-            crate::zend::virtual_cwd::open(file, flags | libc::O_CLOEXEC, 0o666).ok()?
+    // the file itself first, then the wrappers
+    let bz = match bz_stream::open_direct(path, mode) {
+        Some(fd) => BzStream::new(fd, mode, None),
+        None => {
+            let options = InnerOptions {
+                report: false,
+                must_seek: false,
+            };
+            let fname = host.active_function_name();
+            match gz_stream::open_inner(host, &fname, path, mode, ctx, options)? {
+                Some((_, fd)) if !bz_stream::fits(&fd, mode) => return Ok(None),
+                Some((res, fd)) => BzStream::new(fd, mode, Some(res)),
+                None => return Ok(None),
+            }
         }
-        // (another wrapper's stream cannot be opened from here)
-        None => gz_stream::hostless_fd(path, mode[0] == b'r')?,
     };
-    if !bz_stream::fits(&fd, mode) {
-        return None;
-    }
-    let bz = BzStream::new(fd, mode, None);
     let mut s = OpsStream::new(Box::new(bz), mode, [SCHEME_PREFIX, path].concat());
     s.wrapper_label = Some("BZip2");
-    Some(s)
+    Ok(Some(s))
 }
 
 pub fn wrappers() -> Vec<WrapperReg> {
@@ -251,10 +256,16 @@ fn fn_bzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     let bz = match bz_stream::open_direct(path, &mode) {
         Some(fd) => BzStream::new(fd, &mode, None),
-        None => match gz_stream::open_inner(host, "bzopen", path, &mode, false)? {
-            Some((res, fd)) => BzStream::new(fd, &mode, Some(res)),
-            None => return Ok(Value::Bool(false)),
-        },
+        None => {
+            let options = InnerOptions {
+                report: true,
+                must_seek: false,
+            };
+            match gz_stream::open_inner(host, "bzopen", path, &mode, &Value::Null, options)? {
+                Some((res, fd)) => BzStream::new(fd, &mode, Some(res)),
+                None => return Ok(Value::Bool(false)),
+            }
+        }
     };
     Ok(bz_resource(host, bz, &mode))
 }

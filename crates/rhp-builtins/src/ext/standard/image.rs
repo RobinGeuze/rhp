@@ -7,6 +7,7 @@
 use rhp_values::ops::deref;
 use rhp_values::{conv, PhpArray, Value};
 
+use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::{Host, Thrown};
 
 const GIF: i64 = 1;
@@ -993,13 +994,25 @@ fn read_path(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Vec
             .stream_wrapper(&scheme)
             .is_some_and(|w| w.has_stream_opener());
     if !via_stream {
-        return crate::ext::standard::md5::read_file_for_hash(host, fname, path);
+        let read = crate::ext::standard::md5::read_file(host, fname, path)?;
+        return Ok(read.map(|(data, _)| data));
     }
     let Some(res) = host.stream_open_ctx(path, b"rb", &Value::Null) else {
         crate::open_failed(host, fname, path)?;
         return Ok(None);
     };
-    let data = host.stream_read(&res, -1).unwrap_or_default();
+    let first = host.stream_read(&res, 8192);
+    if first.is_none() && host.stream_meta(&res).is_some_and(|m| !m.seekable) {
+        // (STREAM_MUST_SEEK: the copy to a temporary stream failed)
+        host.stream_close(&res);
+        let msg = [b"could not make seekable - ", path].concat();
+        let e = StreamError::warning(Code::MakeSeekableFailed, NO_WRAPPER, msg);
+        stream_errors::add(host, fname, e)?;
+        return Ok(None);
+    }
+    let mut data = first.unwrap_or_default();
+    data.extend(host.stream_read(&res, -1).unwrap_or_default());
+    crate::flush_stream_diags(host, fname)?;
     host.stream_close(&res);
     Ok(Some(data))
 }

@@ -51,12 +51,22 @@ pub fn read_failed(count: usize, err: i32) {
 }
 
 /// php_stdiop_write's notice for a failed `write(2)` of `count` bytes.
-pub fn write_failed(count: usize, err: i32) {
+pub(crate) fn write_failed(count: usize, err: i32) {
     let msg = format!(
         "Write of {count} bytes failed with errno={err} {}",
         super::strerror(err)
     );
     stream_errors::push(StreamError::notice(Code::WriteFailed, OF_STREAM, msg));
+}
+
+/// [`write_failed`] on a descriptor opened for reading.
+pub fn write_refused(count: usize) {
+    write_failed(count, libc::EBADF);
+}
+
+/// [`read_failed`] on a descriptor opened for writing.
+pub fn read_refused(count: usize) {
+    read_failed(count, libc::EBADF);
 }
 
 /// Whether diagnostics are queued (cheaper than [`take_diags`]).

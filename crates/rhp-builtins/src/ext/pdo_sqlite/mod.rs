@@ -381,6 +381,36 @@ struct BlobStream {
     _conn: std::rc::Rc<sqlite_driver::Handle>,
 }
 
+impl BlobStream {
+    /// The seek op: its result and the stream's new position.
+    fn seek_to(&mut self, offset: i64, whence: i32) -> (i32, i64) {
+        match whence {
+            libc::SEEK_SET => {
+                if offset < 0 || self.size < offset as usize {
+                    self.position = self.size;
+                    (-1, -1)
+                } else {
+                    self.position = offset as usize;
+                    (0, offset)
+                }
+            }
+            libc::SEEK_END => {
+                if offset > 0 {
+                    self.position = self.size;
+                    (-1, -1)
+                } else if self.size < (-offset) as usize {
+                    self.position = 0;
+                    (-1, -1)
+                } else {
+                    self.position = self.size - (-offset) as usize;
+                    (0, self.position as i64)
+                }
+            }
+            _ => (-1, self.position as i64),
+        }
+    }
+}
+
 impl StreamOps for BlobStream {
     fn label(&self) -> &'static str {
         "PDOSQLite"
@@ -450,33 +480,11 @@ impl StreamOps for BlobStream {
         true
     }
 
-    fn seek(&mut self, offset: i64, whence: i32) -> (i32, i64) {
-        match whence {
-            libc::SEEK_SET => {
-                if offset < 0 || self.size < offset as usize {
-                    self.position = self.size;
-                    (-1, -1)
-                } else {
-                    self.position = offset as usize;
-                    (0, offset)
-                }
-            }
-            libc::SEEK_END => {
-                if offset > 0 {
-                    self.position = self.size;
-                    (-1, -1)
-                } else if self.size < (-offset) as usize {
-                    self.position = 0;
-                    (-1, -1)
-                } else {
-                    self.position = self.size - (-offset) as usize;
-                    (0, self.position as i64)
-                }
-            }
-            _ => (-1, self.position as i64),
-        }
+    fn seek(&mut self, offset: i64, whence: i32, newoffs: &mut i64) -> i32 {
+        let (ret, at) = self.seek_to(offset, whence);
+        *newoffs = at;
+        ret
     }
-
     fn stat(&mut self) -> Option<StatInfo> {
         Some(StatInfo {
             size: self.size as u64,

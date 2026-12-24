@@ -59,13 +59,15 @@ impl StreamOps for ZipStream {
     }
 
     /// php_zip_ops_seek
-    fn seek(&mut self, offset: i64, whence: i32) -> (i32, i64) {
+    fn seek(&mut self, offset: i64, whence: i32, newoffs: &mut i64) -> i32 {
         if self.zf.is_null() {
-            return (-1, -1);
+            *newoffs = -1;
+            return -1;
         }
         unsafe {
             let ret = sys::zip_fseek(self.zf, offset, whence as c_int) as i32;
-            (ret, sys::zip_ftell(self.zf))
+            *newoffs = sys::zip_ftell(self.zf);
+            ret
         }
     }
 
@@ -277,12 +279,14 @@ impl StreamWrapper for ZipWrapper {
 
     fn open_stream(
         &self,
+        host: &mut dyn Host,
         url: &[u8],
         mode: &[u8],
-        options: &Value,
+        ctx: &Value,
         diags: &mut Vec<(i64, String)>,
-    ) -> Option<Option<OpsStream>> {
-        Some(self.opener(url, mode, options, diags))
+    ) -> Result<Option<Option<OpsStream>>, Thrown> {
+        let options = host.stream_context_options(ctx);
+        Ok(Some(self.opener(url, mode, &options, diags)))
     }
 
     fn as_any(&self) -> &dyn Any {

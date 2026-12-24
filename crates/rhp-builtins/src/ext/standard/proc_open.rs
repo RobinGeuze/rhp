@@ -693,13 +693,13 @@ fn stream_as_fd(host: &mut dyn Host, stream: &Value) -> Result<Option<OwnedFd>, 
         // php_stream_cast's REPORT_ERRORS warning (the types rhp can name)
         Err(label) => {
             match label {
-                "MEMORY" | "TEMP" => warn_cast(host, OF_STREAM, label)?,
                 "Unknown" => {
                     if let Some(ty) = host.stream_meta(&item).map(|m| m.stream_type) {
                         warn_cast(host, OF_STREAM, ty)?;
                     }
                 }
-                _ => {}
+                "STDIO" | "FILTERED" => {}
+                _ => warn_cast(host, OF_STREAM, label)?,
             }
             for _ in 0..casts {
                 warn_user_cast(host)?;

@@ -1199,6 +1199,30 @@ struct BlobStream {
     _conn: Rc<Db>,
 }
 
+impl BlobStream {
+    /// The seek op: its result and the stream's new position.
+    fn seek_to(&mut self, offset: i64, whence: i32) -> (i32, i64) {
+        let size = self.size as i64;
+        let pos = self.position as i64;
+        let target = match whence {
+            libc::SEEK_CUR => pos + offset,
+            libc::SEEK_SET => offset,
+            libc::SEEK_END => size + offset,
+            _ => return (-1, pos),
+        };
+        if target < 0 {
+            self.position = 0;
+            (-1, -1)
+        } else if target > size {
+            self.position = self.size;
+            (-1, -1)
+        } else {
+            self.position = target as usize;
+            (0, target)
+        }
+    }
+}
+
 impl StreamOps for BlobStream {
     fn label(&self) -> &'static str {
         "SQLite3"
@@ -1268,27 +1292,11 @@ impl StreamOps for BlobStream {
         true
     }
 
-    fn seek(&mut self, offset: i64, whence: i32) -> (i32, i64) {
-        let size = self.size as i64;
-        let pos = self.position as i64;
-        let target = match whence {
-            libc::SEEK_CUR => pos + offset,
-            libc::SEEK_SET => offset,
-            libc::SEEK_END => size + offset,
-            _ => return (-1, pos),
-        };
-        if target < 0 {
-            self.position = 0;
-            (-1, -1)
-        } else if target > size {
-            self.position = self.size;
-            (-1, -1)
-        } else {
-            self.position = target as usize;
-            (0, target)
-        }
+    fn seek(&mut self, offset: i64, whence: i32, newoffs: &mut i64) -> i32 {
+        let (ret, at) = self.seek_to(offset, whence);
+        *newoffs = at;
+        ret
     }
-
     fn stat(&mut self) -> Option<StatInfo> {
         Some(StatInfo {
             size: self.size as u64,

@@ -45,13 +45,14 @@ impl StreamWrapper for GlobWrapper {
     }
     fn open_stream(
         &self,
+        _host: &mut dyn crate::Host,
         _url: &[u8],
         _mode: &[u8],
-        _options: &rhp_values::Value,
+        _ctx: &rhp_values::Value,
         _diags: &mut Vec<(i64, String)>,
-    ) -> Option<Option<super::ops::OpsStream>> {
+    ) -> Result<Option<Option<super::ops::OpsStream>>, crate::Thrown> {
         super::note_wrapper_error("wrapper does not support stream open");
-        Some(None)
+        Ok(Some(None))
     }
     fn as_any(&self) -> &dyn Any {
         self

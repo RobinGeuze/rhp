@@ -432,30 +432,15 @@ fn strtoul(s: &[u8]) -> (u64, usize) {
     (v, i + n)
 }
 
-/// `php_stream_url_wrap_ftp`: the data stream, its control connection
-/// attached, as a resource; `None` after php's "Failed to open stream".
-pub fn open(
+/// `php_stream_url_wrap_ftp` from builtin `fname`: the opened stream, or
+/// the errors the wrapper logged.
+pub(super) fn open_logged(
     host: &mut dyn Host,
     fname: &str,
     url: &[u8],
     mode: &[u8],
     ctx: &Value,
-) -> Result<Option<Value>, Thrown> {
-    let Some(s) = open_stream(host, fname, url, mode, ctx)? else {
-        return Ok(None);
-    };
-    let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
-    Ok(host.stream_insert_fd(s, ctx))
-}
-
-/// [`open`] without the resource: an http redirect ends in the stream too.
-pub(super) fn open_stream(
-    host: &mut dyn Host,
-    fname: &str,
-    url: &[u8],
-    mode: &[u8],
-    ctx: &Value,
-) -> Result<Option<FdStream>, Thrown> {
+) -> Result<Result<FdStream, Vec<Vec<u8>>>, Thrown> {
     let mut op = Op {
         host,
         fname,
@@ -464,10 +449,25 @@ pub(super) fn open_stream(
         report: true,
     };
     let stream = wrap(&mut op, url, mode)?;
-    if stream.is_none() {
-        display_errors(op.host, fname, "ftp", "Failed to open stream", &op.errors)?;
+    Ok(stream.ok_or(op.errors))
+}
+
+/// [`open_logged`] with the errors reported: an http redirect ends in the
+/// stream too.
+pub(super) fn open_stream(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+) -> Result<Option<FdStream>, Thrown> {
+    match open_logged(host, fname, url, mode, ctx)? {
+        Ok(s) => Ok(Some(s)),
+        Err(errors) => {
+            display_errors(host, fname, "ftp", "Failed to open stream", &errors)?;
+            Ok(None)
+        }
     }
-    Ok(stream)
 }
 
 fn wrap(op: &mut Op, url: &[u8], mode: &[u8]) -> Result<Option<FdStream>, Thrown> {

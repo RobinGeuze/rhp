@@ -166,7 +166,7 @@ pub fn in_user_include() -> bool {
 /// Whether the php:// wrapper refuses to open `path` for an include
 /// (STREAM_OPEN_FOR_INCLUDE): the request body, standard input and other
 /// descriptors need allow_url_include, and so does a URL that
-/// `php://filter/.../resource=` names.
+/// `php://filter/.../resource=` or a `compress.*` URL names.
 pub fn include_refused(host: &dyn Host, path: &[u8]) -> bool {
     let is_php = |p: &[u8]| p.len() >= 6 && p[..6].eq_ignore_ascii_case(b"php://");
     let url_include = ini_on(host, b"allow_url_include");
@@ -181,6 +181,11 @@ pub fn include_refused(host: &dyn Host, path: &[u8]) -> bool {
         };
         if is_url {
             return inner && !(url_include && fopen_url_on(host));
+        }
+        if let Some(rest) = super::compressed_url(path) {
+            path = rest;
+            inner = true;
+            continue;
         }
         if !is_php(path) {
             return false;

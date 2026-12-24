@@ -921,8 +921,9 @@ impl Host for Vm {
             .iter()
             .any(|&b| matches!(b, b'w' | b'a' | b'x' | b'c' | b'+'));
         let append = mode.first() == Some(&b'a');
-        if path == b"php://output" {
-            let v = self.make_stream(StreamState::Stdout, "stream");
+        if path.eq_ignore_ascii_case(b"php://output") {
+            let s = builtins::output_stream(path);
+            let v = self.make_stream(StreamState::Ops(Box::new(s)), "stream");
             if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
                 s.output = true;
             }
@@ -973,7 +974,10 @@ impl Host for Vm {
             let is_temp = temp.is_some();
             if is_temp && crate::streams::temp_max_memory(path) < 0 {
                 // zend_argument_value_error(2)
-                let func = self.native_calls.last().map_or("fopen", |n| n.name);
+                let func = match self.include_docref {
+                    Some(_) => "main",
+                    None => self.native_calls.last().map_or("fopen", |n| n.name),
+                };
                 let param = rhp_bytecode::signatures::function(func.as_bytes())
                     .and_then(|s| s.params.get(1))
                     .map_or(String::new(), |p| format!(" (${})", p.name));
@@ -1065,21 +1069,6 @@ impl Host for Vm {
             return opened;
         } else if writable {
             let origin = (path.to_vec(), mode.to_vec());
-            let zlib = builtins::main::streams::split_scheme(path).0 == b"compress.zlib";
-            if zlib {
-                // The zlib wrapper opens (creating / truncating) the inner
-                // plain file right away: a resource of its own.
-                let inner = &path[b"compress.zlib://".len()..];
-                if !inner.windows(3).any(|w| w == b"://") {
-                    if !builtins::main::fopen_wrappers::check_queued(inner, true) {
-                        return None;
-                    }
-                    let fmode: &[u8] = if append { b"ab" } else { b"wb" };
-                    let (flags, _, _) = builtins::main::streams::parse_fopen_mode(fmode)?;
-                    builtins::zend::virtual_cwd::open(inner, flags, 0o666).ok()?;
-                }
-                self.next_resource_id += 1;
-            }
             let buf = if append {
                 self.wrapper_for(path)
                     .and_then(|w| w.get_contents(path))
@@ -1100,9 +1089,6 @@ impl Host for Vm {
             return Some(v);
         } else {
             let data = self.wrapper_for(path).and_then(|w| w.get_contents(path))?;
-            if builtins::main::streams::split_scheme(path).0 == b"compress.zlib" {
-                self.next_resource_id += 1; // the inner plain-file stream
-            }
             let v = self.make_stream(
                 StreamState::Mem {
                     buf: data,
@@ -1138,6 +1124,20 @@ impl Host for Vm {
         match self.streams.get(&res_id(res)?)? {
             StreamState::Ops(s) => s.error(),
             _ => None,
+        }
+    }
+
+    fn stream_filtered(&self, res: &Value, write: bool) -> bool {
+        res_id(res).is_some_and(|id| self.has_filters_on(id, write))
+    }
+
+    fn stream_locked(&self, res: &Value) -> Value {
+        match res_id(res).and_then(|id| self.streams.get(&id)) {
+            Some(StreamState::Ops(s)) => match s.inner() {
+                Some(inner) => self.stream_locked(inner),
+                None => res.clone(),
+            },
+            _ => res.clone(),
         }
     }
 
@@ -1646,6 +1646,7 @@ impl Host for Vm {
             return Err("TEMP");
         }
         match self.streams.get_mut(&id).ok_or("Unknown")? {
+            StreamState::Ops(s) => Err(s.label()),
             StreamState::Stdin => fail(dup_raw(0)),
             StreamState::Stdout => fail(dup_raw(1)),
             StreamState::Stderr => fail(dup_raw(2)),
@@ -1819,13 +1820,16 @@ impl Host for Vm {
         }) {
             return r;
         }
-        match self.streams.get_mut(&res_id(res)?)? {
+        let id = res_id(res)?;
+        // (the memory stream of a data: URL is not read-only)
+        let is_data = self.streams.record(id)?.data_url.is_some();
+        match self.streams.get_mut(&id)? {
             StreamState::File(f) => Some(f.truncate(size)),
             // A read-only memory stream refuses (TEMP_STREAM_READONLY).
             StreamState::Mem {
                 mode: MemMode::ReadOnly,
                 ..
-            } => Some(false),
+            } if !is_data => Some(false),
             StreamState::Mem { buf, pos, skew, .. } => {
                 // php_stream_memory_set_option(TRUNCATE_SET_SIZE): shrinking
                 // pulls the buffer offset back to the new end; php's stream
@@ -1867,6 +1871,7 @@ impl Host for Vm {
         if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
             return s.stat();
         }
+        let is_data = self.streams.record(id)?.data_url.is_some();
         match self.streams.get(&id)? {
             StreamState::File(f) => f.stat(),
             // php_stream_http_stream_stat fails rather than stat the socket
@@ -1880,7 +1885,7 @@ impl Host for Vm {
                 is_regular: true,
                 size: buf.len() as u64,
                 mode: match mode {
-                    MemMode::ReadOnly => 0o100444,
+                    MemMode::ReadOnly if !is_data => 0o100444,
                     _ => 0o100666,
                 },
                 nlink: 1,
@@ -1932,7 +1937,6 @@ impl Host for Vm {
                 let (scheme, _) = builtins::main::streams::split_scheme(uri);
                 let (wrapper_type, stream_type) = match scheme {
                     b"phar" => ("phar", "phar stream"),
-                    b"compress.zlib" => ("ZLIB", "ZLIB"),
                     _ => ("user-space", "user-space"),
                 };
                 let (unread, eof) = match self.streams.get(&id)? {
@@ -3272,6 +3276,10 @@ impl Vm {
         if !self.spill_temp_stream(id, data.len()) {
             return Some(0);
         }
+        if self.streams.record(id).is_some_and(|s| s.output) {
+            // php_stream_output_write
+            self.write_out(data);
+        }
         enum Act {
             Out,
             Err,
@@ -3300,10 +3308,16 @@ impl Vm {
                 }
                 return r;
             }
-            StreamState::Stdin | StreamState::Dir { .. } | StreamState::User(_) => Act::No,
+            StreamState::Stdin => {
+                // (opened for reading: php_stdiop_write's error)
+                if !data.is_empty() {
+                    builtins::main::streams::plain_wrapper::write_refused(data.len());
+                }
+                return data.is_empty().then_some(0);
+            }
+            StreamState::Dir { .. } | StreamState::User(_) => Act::No,
         };
         match act {
-            Act::Out if self.streams.record(id).is_some_and(|s| s.output) => self.write_out(data),
             Act::Out => return Some(self.emit_raw_stdout(data)),
             Act::Err => return Some(self.sapi.sapi.write_stderr_stream(data)),
             Act::Buf => match self.streams.get_mut(&id)? {
@@ -3416,14 +3430,17 @@ impl Vm {
                     f.read(len as usize)
                 }
             }
+            StreamState::Stdout | StreamState::Stderr => {
+                builtins::main::streams::plain_wrapper::read_refused(8192);
+                None
+            }
             _ => Some(Vec::new()),
         }
     }
 
     pub(crate) fn stream_eof_unfiltered(&self, res: &Value) -> bool {
         match res_id(res).and_then(|id| self.streams.get(&id)) {
-            // Wrapper-backed buffers (phar://, compress.zlib://, …) are
-            // buffered streams in php: eof once everything has been consumed.
+            // Wrapper-backed buffers (phar://) are buffered streams in php: eof once everything has been consumed.
             Some(StreamState::Mem { buf, pos, .. })
                 if res_id(res)
                     .and_then(|id| self.streams.record(id))
@@ -3494,6 +3511,13 @@ impl Vm {
                         }
                         t
                     }
+                    // (past PTRDIFF_MAX the position is negative)
+                    2 if offset > 0 => {
+                        *pos = (buf.len() as i64).wrapping_add(offset) as usize;
+                        *skew = 0;
+                        *eof = false;
+                        return true;
+                    }
                     2 => (buf.len() as i64).saturating_add(offset),
                     _ => {
                         *skew = 0;
@@ -3541,7 +3565,7 @@ impl Vm {
             StreamState::Mem { pos, skew, .. } => {
                 // ftell() is false while php's position is -1 (failed seek).
                 let t = *pos as i64 + *skew;
-                (t >= 0).then_some(t)
+                (t != -1).then_some(t)
             }
             StreamState::FileWrite { buf, .. } => Some(buf.len() as i64),
             // php reads a `php_stream_dirent` (char[MAXPATHLEN] + d_type) per
@@ -3583,8 +3607,11 @@ impl Vm {
             let (buf, url) = (buf.clone(), url.clone());
             return self
                 .wrapper_for(&url)
-                .map(|w| w.put_contents(&url, &buf))
+                .and_then(|w| w.put_contents(&url, &buf))
                 .is_some();
+        }
+        if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
+            return s.flush();
         }
         true
     }

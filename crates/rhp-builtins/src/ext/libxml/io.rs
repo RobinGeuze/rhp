@@ -112,7 +112,8 @@ fn open_wrapper(
     // php_stream_locate_url_wrapper: a file:// URL opens as a plain path.
     let (scheme, _) = crate::main::streams::split_scheme(&resolved);
     let is_url = resolved.len() > scheme.len() && resolved[scheme.len()..].starts_with(b"://");
-    let plain = !is_url || scheme.eq_ignore_ascii_case(b"file");
+    let plain = !crate::main::streams::is_data_url(&resolved) && !is_url
+        || is_url && scheme.eq_ignore_ascii_case(b"file");
     let path: Vec<u8> = if is_url && scheme.eq_ignore_ascii_case(b"file") {
         let localhost =
             resolved.len() >= 17 && resolved[..17].eq_ignore_ascii_case(b"file://localhost/");
@@ -156,7 +157,12 @@ fn open_wrapper(
     if matches!(ctx, Value::Null) {
         h.default_stream_context();
     }
-    let opened = if crate::ext::standard::http_fopen_wrapper::is_url_stream(&path) {
+    let is_data = crate::main::streams::is_data_url(&path)
+        && crate::main::streams::userspace::locate(h, &path).is_none();
+    let opened = if is_data && !crate::main::streams::userspace::ini_on(h, b"allow_url_fopen") {
+        crate::url_refused(h, &fname, &path, "allow_url_fopen")?;
+        None
+    } else if crate::ext::standard::http_fopen_wrapper::is_url_stream(&path) {
         crate::ext::standard::http_fopen_wrapper::open(h, &fname, &path, mode, &ctx, false)?
     } else {
         crate::main::streams::clear_errno();

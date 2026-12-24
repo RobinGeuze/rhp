@@ -405,6 +405,8 @@ fn copies_by_fd(host: &mut dyn Host, src: &Value, dst: &Value) -> bool {
     for s in [src, dst] {
         // (php://output has no descriptor, a popen() stream is a FILE*)
         if !matches!(host.stream_select_fd(s), Some((_, false)))
+            || host.stream_filtered(s, true)
+            || host.stream_filtered(s, false)
             || super::file::is_popen_stream(host, s)
             || host.stream_fd_mut(s).is_some_and(|f| f.tls_active())
             || host
@@ -874,6 +876,13 @@ fn fn_stream_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     let (Some(_), Some(fd)) = (host.stream_sock_info(&s), host.stream_fd(&s)) else {
         return Ok(Value::Int(-1));
     };
+    // php_stream_xport_sendto
+    if (flags & STREAM_OOB != 0 || addr.is_some()) && host.stream_filtered(&s, true) {
+        let msg = "Cannot write OOB data, or data to a targeted address on a filtered stream";
+        let e = StreamError::warning(Code::FilterFailed, OF_STREAM, msg);
+        stream_errors::add(host, fname, e)?;
+        return Ok(Value::Int(-1));
+    }
     let f = if flags & STREAM_OOB != 0 {
         libc::MSG_OOB
     } else {

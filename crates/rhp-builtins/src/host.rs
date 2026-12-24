@@ -1037,6 +1037,15 @@ pub trait Host {
         stream: plain_wrapper::FdStream,
         ctx: Option<Value>,
     ) -> Option<Value>;
+    /// Whether the stream has a filter on its write (or read) side.
+    fn stream_filtered(&self, _res: &Value, _write: bool) -> bool {
+        false
+    }
+    /// The stream that answers for `res`'s locks: the file under a gz
+    /// stream, `res` itself for others.
+    fn stream_locked(&self, res: &Value) -> Value {
+        res.clone()
+    }
     /// The context a stream was opened with (`PHP_STREAM_CONTEXT`).
     fn stream_context_of(&self, res: &Value) -> Option<Value>;
     /// Whether `v` is a `stream-context` resource (not a stream with one).

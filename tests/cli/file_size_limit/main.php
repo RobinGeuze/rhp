@@ -35,6 +35,19 @@ echo 'fclose ', json_encode(@fclose($f)), "\n";
 $f = fopen("compress.zlib://$dst", 'w');
 fwrite($f, 'small');
 echo 'small ', json_encode(fclose($f)), ' ', file_get_contents("compress.zlib://$dst"), "\n";
+// each write, flush and close says what it could do
+set_error_handler(function ($n, $m) { echo "  $m\n"; return true; });
+foreach (['compress.zlib', 'compress.bzip2'] as $scheme) {
+    $f = fopen("$scheme://$dst", 'w');
+    for ($r = [], $i = 0; $i < 6; $i++) {
+        $r[] = fwrite($f, substr($data, $i * 30000, 30000));
+    }
+    echo "$scheme writes ", json_encode($r), ' ', json_encode(fflush($f)), ' ', json_encode(fclose($f)), "\n";
+}
+$f = gzopen($dst, 'w');
+stream_filter_append($f, 'string.rot13', STREAM_FILTER_WRITE);
+echo 'filtered ', json_encode([gzwrite($f, $data), fflush($f), fclose($f)]), "\n";
+restore_error_handler();
 error_clear_last();
 if (is_dir($there) && is_writable($there) && stat($there)['dev'] !== stat($src)['dev']) {
     $r = [@rename($src, $other), error_get_last()['message'], filesize($src)];

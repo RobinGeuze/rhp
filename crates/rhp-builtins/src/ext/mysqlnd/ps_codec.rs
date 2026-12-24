@@ -192,15 +192,44 @@ fn uint_at(b: &[u8], at: usize, n: usize) -> u32 {
     }
 }
 
-/// `.%0*u` of the microseconds, for a column that has a fraction.
-fn fraction(decimals: u32, second_part: u32) -> String {
-    match decimals {
-        1..=6 => {
-            // sint4korr, then a double: a negative one has no unsigned value.
-            let v = f64::from(second_part as i32) / 10f64.powi(6 - decimals as i32);
-            format!(".{:0w$}", v as u32, w = decimals as usize)
+/// `%0*u`
+fn pad(out: &mut Vec<u8>, v: u32, width: usize) {
+    let start = out.len();
+    out.resize(start + width, b'0');
+    let (mut v, mut at) = (v, out.len());
+    while v != 0 {
+        if at == start {
+            out.insert(start, b'0');
+            at += 1;
         }
-        _ => String::new(),
+        at -= 1;
+        out[at] = b'0' + (v % 10) as u8;
+        v /= 10;
+    }
+}
+
+/// `%04u-%02u-%02u`
+fn date(out: &mut Vec<u8>, b: &[u8]) {
+    pad(out, uint_at(b, 0, 2), 4);
+    out.push(b'-');
+    pad(out, uint_at(b, 2, 1), 2);
+    out.push(b'-');
+    pad(out, uint_at(b, 3, 1), 2);
+}
+
+/// `%02u:%02u:%02u`, and `.%0*u` of the microseconds for a column that has a
+/// fraction.
+fn time(out: &mut Vec<u8>, [hour, minute, second]: [u32; 3], decimals: u32, second_part: u32) {
+    pad(out, hour, 2);
+    out.push(b':');
+    pad(out, minute, 2);
+    out.push(b':');
+    pad(out, second, 2);
+    if (1..=6).contains(&decimals) {
+        // sint4korr, then a double: a negative one has no unsigned value.
+        let v = f64::from(second_part as i32) / 10f64.powi(6 - decimals as i32);
+        out.push(b'.');
+        pad(out, v as u32, decimals as usize);
     }
 }
 
@@ -230,50 +259,36 @@ pub(crate) fn ps_fetch(
             enough(b, 8, diags)?;
             let days = uint_at(b, 1, 4);
             let hour = uint_at(b, 5, 1).wrapping_add(days.wrapping_mul(24));
-            let neg = if b.first().is_some_and(|n| *n != 0) {
-                "-"
-            } else {
-                ""
-            };
             let us = if b.len() >= 12 { uint_at(b, 8, 4) } else { 0 };
-            Value::str(format!(
-                "{neg}{hour:02}:{:02}:{:02}{}",
-                uint_at(b, 6, 1),
-                uint_at(b, 7, 1),
-                fraction(field.decimals, us)
-            ))
+            let mut out = Vec::with_capacity(32);
+            if b.first().is_some_and(|n| *n != 0) {
+                out.push(b'-');
+            }
+            let hms = [hour, uint_at(b, 6, 1), uint_at(b, 7, 1)];
+            time(&mut out, hms, field.decimals, us);
+            Value::str(out)
         }
         FetchFunc::Date => {
             let b = take_with_length(row, p, diags)?;
             enough(b, 4, diags)?;
-            Value::str(date(b))
+            let mut out = Vec::with_capacity(16);
+            date(&mut out, b);
+            Value::str(out)
         }
         FetchFunc::Datetime => {
             let b = take_with_length(row, p, diags)?;
             enough(b, 4, diags)?;
             let at = |n: usize| if b.len() >= 7 { uint_at(b, n, 1) } else { 0 };
             let us = if b.len() >= 11 { uint_at(b, 7, 4) } else { 0 };
-            Value::str(format!(
-                "{} {:02}:{:02}:{:02}{}",
-                date(b),
-                at(4),
-                at(5),
-                at(6),
-                fraction(field.decimals, us)
-            ))
+            let mut out = Vec::with_capacity(32);
+            date(&mut out, b);
+            out.push(b' ');
+            time(&mut out, [at(4), at(5), at(6)], field.decimals, us);
+            Value::str(out)
         }
         FetchFunc::String => Value::Str(PhpStr::from_slice(take_with_length(row, p, diags)?)),
         FetchFunc::Bit => ps_fetch_from_1_to_8_bytes(field, take_with_length(row, p, diags)?),
     })
-}
-
-fn date(b: &[u8]) -> String {
-    format!(
-        "{:04}-{:02}-{:02}",
-        uint_at(b, 0, 2),
-        uint_at(b, 2, 1),
-        uint_at(b, 3, 1)
-    )
 }
 
 /// The parameters while a request is made. `copies` are the values that had
@@ -467,4 +482,26 @@ pub(super) fn execute_generate_request(
     request.reserve_exact(data_size);
     params.store_param_values(stmt, cx, request, null_byte_offset);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pads_like_printf() {
+        for (v, width) in [
+            (0, 2),
+            (7, 2),
+            (59, 2),
+            (838, 2),
+            (u32::MAX, 2),
+            (0, 6),
+            (12, 4),
+        ] {
+            let mut out = b"x".to_vec();
+            pad(&mut out, v, width);
+            assert_eq!(out, format!("x{v:0width$}").into_bytes());
+        }
+    }
 }

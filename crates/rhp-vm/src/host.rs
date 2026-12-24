@@ -1130,6 +1130,13 @@ impl Host for Vm {
         Some(self.make_stream(StreamState::Ops(Box::new(s)), "stream"))
     }
 
+    fn stream_ops_error(&self, res: &Value) -> Option<i64> {
+        match self.streams.get(&res_id(res)?)? {
+            StreamState::Ops(s) => s.error(),
+            _ => None,
+        }
+    }
+
     fn stream_filter_add(
         &mut self,
         res: &Value,

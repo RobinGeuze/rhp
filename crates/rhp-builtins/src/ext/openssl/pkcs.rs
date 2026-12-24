@@ -10,8 +10,8 @@ use super::backend::{
 };
 use super::pkey::path_arg;
 use super::{
-    arg, bio_bytes, check_path, cstring, mem_bio, obj_or_str, set_ref, store_errors, str_arg, sys,
-    type_error, Own, CERT_CLASS,
+    arg, bio_bytes, check_path, cstring, mem_bio, obj_or_str, store_errors, str_arg, sys,
+    try_assign_ref, type_error, Own, CERT_CLASS,
 };
 use crate::zend::zpp::deref;
 use crate::{warn, Host, Thrown};
@@ -143,7 +143,7 @@ fn fn_export(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     let bio = mem_bio();
     if !bio.is_null() && unsafe { sys::i2d_PKCS12_bio(bio.p, p12.p) } != 0 {
-        set_ref(args, 1, Value::str(bio_bytes(bio.p)));
+        try_assign_ref(host, args, 1, Value::str(bio_bytes(bio.p)))?;
         return Ok(Value::Bool(true));
     }
     store_errors();
@@ -227,6 +227,6 @@ fn fn_read(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         }
         out.insert(key("extracerts"), Value::Array(extra));
     }
-    set_ref(args, 1, Value::Array(out));
+    try_assign_ref(host, args, 1, Value::Array(out))?;
     Ok(Value::Bool(true))
 }

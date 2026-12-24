@@ -938,6 +938,10 @@ pub trait Host {
     fn stream_attach_context(&mut self, _stream: &Value, _ctx: &Value) {}
     /// A `stream` resource over an extension's stream ops.
     fn stream_from_ops(&mut self, s: ops::OpsStream) -> Option<Value>;
+    /// [`ops::StreamOps::error`] of such a stream; none for any other.
+    fn stream_ops_error(&self, _stream: &Value) -> Option<i64> {
+        None
+    }
     /// `fwrite`/`fputs` → bytes written.
     fn stream_write(&mut self, res: &Value, data: &[u8]) -> Option<usize>;
     /// `fread($res, $len)` (len < 0 = read all remaining).

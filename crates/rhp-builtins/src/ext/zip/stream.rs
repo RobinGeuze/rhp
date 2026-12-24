@@ -87,7 +87,7 @@ impl StreamOps for ZipStream {
         let dirname = expand_filepath(dirname).unwrap_or_else(|| dirname.to_vec());
         let d = CString::new(dirname).ok()?;
         let mut err: c_int = 0;
-        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_CREATE, &mut err) };
+        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_RDONLY, &mut err) };
         if za.is_null() {
             return None;
         }
@@ -116,8 +116,9 @@ impl StreamOps for ZipStream {
         })
     }
 
-    /// php_zip_ops_close: the archive reference goes with the stream.
-    fn close(&mut self, host: &mut dyn Host) -> Result<(), Thrown> {
+    /// php_zip_ops_close: the archive reference goes with the stream; it
+    /// always returns EOF.
+    fn close(&mut self, host: &mut dyn Host) -> Result<bool, Thrown> {
         unsafe {
             if !self.zf.is_null() {
                 sys::zip_fclose(self.zf);
@@ -128,10 +129,10 @@ impl StreamOps for ZipStream {
                 self.za = ptr::null_mut();
             }
         }
-        match self.archive.take() {
-            Some(a) => super::release(host, None, a),
-            None => Ok(()),
+        if let Some(a) = self.archive.take() {
+            super::release(host, None, a)?;
         }
+        Ok(false)
     }
 }
 
@@ -210,7 +211,7 @@ impl ZipWrapper {
         let dirname = expand_filepath(dirname).unwrap_or_else(|| dirname.to_vec());
         let d = CString::new(dirname).ok()?;
         let mut err: c_int = 0;
-        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_CREATE, &mut err) };
+        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_RDONLY, &mut err) };
         if za.is_null() {
             return None;
         }

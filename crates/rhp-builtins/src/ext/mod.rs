@@ -238,7 +238,7 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             constants: no_constants,
             prelude_php: "",
             wrappers: bz2::wrappers,
-            reset: bz2::reset_state,
+            reset: no_state,
             object_freed: None,
         },
         ModuleDef {

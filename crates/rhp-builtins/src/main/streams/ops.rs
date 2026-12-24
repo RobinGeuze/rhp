@@ -33,8 +33,14 @@ pub trait StreamOps {
         None
     }
     /// `ops->close(stream, 1)`. It may reach PHP (a zip archive closing
-    /// runs its callbacks); an exception from there is returned.
-    fn close(&mut self, host: &mut dyn Host) -> Result<(), Thrown>;
+    /// runs its callbacks); an exception from there is returned. Else whether
+    /// it returned 0, which is what `fclose` answers.
+    fn close(&mut self, host: &mut dyn Host) -> Result<bool, Thrown>;
+    /// The library's last error, of a stream with functions that ask for it
+    /// (`bzerrno`).
+    fn error(&self) -> Option<i64> {
+        None
+    }
 }
 
 /// A `php_stream` over [`StreamOps`].
@@ -282,8 +288,13 @@ impl OpsStream {
     }
 
     /// `php_stream_free`'s `ops->close(stream, 1)`.
-    pub fn close(&mut self, host: &mut dyn Host) -> Result<(), Thrown> {
+    pub fn close(&mut self, host: &mut dyn Host) -> Result<bool, Thrown> {
         self.ops.close(host)
+    }
+
+    /// The library's last error ([`StreamOps::error`]).
+    pub fn error(&self) -> Option<i64> {
+        self.ops.error()
     }
 
     /// Take the diagnostics the last operation raised.

@@ -1,0 +1,61 @@
+int(0)
+bool(false)
+array(2) {
+  ["errno"]=>
+  int(-5)
+  ["errstr"]=>
+  string(16) "DATA_ERROR_MAGIC"
+}
+bool(false)
+string(14) "SEQUENCE_ERROR"
+bool(true)
+bool(false)
+bzerrno(): Argument #1 ($bz) must be an open stream resource
+int(0)
+bool(false)
+array(2) {
+  ["errno"]=>
+  int(-5)
+  ["errstr"]=>
+  string(16) "DATA_ERROR_MAGIC"
+}
+bool(false)
+string(14) "SEQUENCE_ERROR"
+bool(true)
+bool(false)
+bzerrno(): Argument #1 ($bz) must be an open stream resource
+int(0)
+bool(false)
+array(2) {
+  ["errno"]=>
+  int(-5)
+  ["errstr"]=>
+  string(16) "DATA_ERROR_MAGIC"
+}
+bool(false)
+string(14) "SEQUENCE_ERROR"
+bool(true)
+bool(false)
+bzerrno(): Argument #1 ($bz) must be an open stream resource
+string(3) "one"
+int(0)
+string(4) " two"
+int(0)
+bool(true)
+bool(false)
+bool(false)
+int(3)
+bool(true)
+bool(false)
+string(14) "SEQUENCE_ERROR"
+bool(false)
+bool(false)
+bool(true)
+int(1)
+ValueError: bzopen(): Argument #1 ($file) must not be empty
+TypeError: bzopen(): Argument #1 ($file) must not contain null bytes
+TypeError: bzread(): Argument #1 ($bz) must be an open stream resource
+TypeError: bzread(): Argument #1 ($bz) must be of type resource, int given
+TypeError: bzopen(): Argument #1 ($file) must be of type string or file-resource, int given
+bool(false)
+bool(false)

@@ -484,12 +484,12 @@ impl StreamOps for BlobStream {
         })
     }
 
-    fn close(&mut self, _host: &mut dyn Host) -> Result<(), Thrown> {
+    fn close(&mut self, _host: &mut dyn Host) -> Result<bool, Thrown> {
         if !self.blob.is_null() {
             unsafe { sys::sqlite3_blob_close(self.blob) };
             self.blob = ptr::null_mut();
         }
-        Ok(())
+        Ok(true)
     }
 }
 

@@ -362,10 +362,7 @@ impl Vm {
                 .wrapper_for(&url)
                 .and_then(|w| w.put_contents(&url, &buf))
                 .is_some(),
-            Some(StreamState::Ops(mut s)) => {
-                s.close(self)?;
-                true
-            }
+            Some(StreamState::Ops(mut s)) => s.close(self)?,
             Some(StreamState::User(s)) => {
                 self.filtered_streams = self.filtered_streams.saturating_sub(1);
                 self.close_user_state(s)

@@ -4,16 +4,20 @@
 //! stream aliases.
 
 pub(crate) mod bz2_filter;
+mod bz_stream;
 
 use std::any::Any;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use bzip2::{Action, Compress, Compression, Decompress, Status};
 use rhp_values::ops::deref;
 use rhp_values::{conv, Value};
 
+use bz_stream::BzStream;
+
+use crate::ext::zlib::{alias_as, gz_stream};
 use crate::main::streams;
+use crate::main::streams::ops::OpsStream;
 use crate::main::streams::{StatInfo, StreamWrapper, WrapperReg};
 use crate::{Host, Thrown};
 
@@ -132,23 +136,41 @@ fn fn_bzdecompress(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 const SCHEME_PREFIX: &[u8] = b"compress.bzip2://";
 
+/// _php_stream_bz2open's path: without the scheme, in any case.
 fn inner(url: &[u8]) -> &[u8] {
-    url.strip_prefix(SCHEME_PREFIX).unwrap_or(url)
+    match url.get(..SCHEME_PREFIX.len()) {
+        Some(p) if p.eq_ignore_ascii_case(SCHEME_PREFIX) => &url[p.len()..],
+        _ => url,
+    }
 }
 
 pub struct Bzip2Wrapper;
 
 impl StreamWrapper for Bzip2Wrapper {
-    fn exists(&self, url: &[u8]) -> bool {
-        streams::default_exists(inner(url))
+    /// (the wrapper has no `url_stat`)
+    fn exists(&self, _url: &[u8]) -> bool {
+        false
     }
     fn get_contents(&self, url: &[u8]) -> Option<Vec<u8>> {
         let raw = streams::default_get_contents(inner(url))?;
         // php's bzip2 stream reads the first bzip2 stream only.
         decompress(&raw, false).ok()
     }
-    fn stat(&self, url: &[u8]) -> Option<StatInfo> {
-        streams::default_stat(inner(url))
+    fn stat(&self, _url: &[u8]) -> Option<StatInfo> {
+        None
+    }
+    fn has_stream_opener(&self) -> bool {
+        true
+    }
+    /// _php_stream_bz2open
+    fn open_stream(
+        &self,
+        url: &[u8],
+        mode: &[u8],
+        _options: &Value,
+        _diags: &mut Vec<(i64, String)>,
+    ) -> Option<Option<OpsStream>> {
+        Some(open_bz(inner(url), mode))
     }
     fn put_contents(&self, url: &[u8], data: &[u8]) -> Option<usize> {
         // php's bzip2 stream: BZ2_bzWriteOpen(blockSize100k 9, workFactor 0).
@@ -157,6 +179,32 @@ impl StreamWrapper for Bzip2Wrapper {
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+fn open_bz(path: &[u8], mode: &[u8]) -> Option<OpsStream> {
+    if !matches!(mode, [b'w' | b'r', ..] | [_]) {
+        return None;
+    }
+    if !crate::main::fopen_wrappers::check_queued(path, true) {
+        return None;
+    }
+    let fd = match bz_stream::open_direct(path, mode) {
+        Some(fd) => fd,
+        None if streams::split_scheme(path).0 == b"file" && !streams::is_data_url(path) => {
+            let (flags, _, _) = streams::parse_fopen_mode(mode)?;
+            let file = streams::file_path(path);
+            crate::zend::virtual_cwd::open(file, flags | libc::O_CLOEXEC, 0o666).ok()?
+        }
+        // (another wrapper's stream cannot be opened from here)
+        None => gz_stream::hostless_fd(path, mode[0] == b'r')?,
+    };
+    if !bz_stream::fits(&fd, mode) {
+        return None;
+    }
+    let bz = BzStream::new(fd, mode, None);
+    let mut s = OpsStream::new(Box::new(bz), mode, [SCHEME_PREFIX, path].concat());
+    s.wrapper_label = Some("BZip2");
+    Some(s)
 }
 
 pub fn wrappers() -> Vec<WrapperReg> {
@@ -176,8 +224,7 @@ fn fn_bzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         ));
     }
     if let Value::Resource(_) = file {
-        // Wrapping an already-open stream is not supported here.
-        return Ok(Value::Bool(false));
+        return bzopen_stream(host, &file, &mode);
     }
     if !matches!(file, Value::Str(_)) {
         return Err(Thrown::type_error(format!(
@@ -186,64 +233,78 @@ fn fn_bzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )));
     }
     let path = conv::to_string_bytes(&file);
-    if path.contains(&0) {
-        return Err(Thrown::type_error(
-            "bzopen(): Argument #1 ($file) must not contain null bytes",
-        ));
-    }
     if path.is_empty() {
         return Err(Thrown::error(
             "ValueError",
             "bzopen(): Argument #1 ($file) must not be empty",
         ));
     }
-    let mut url = SCHEME_PREFIX.to_vec();
-    url.extend_from_slice(&path);
-    let fmode: &[u8] = if mode == b"r" { b"rb" } else { b"wb" };
-    let rel = inner(&path).to_vec();
-    // _php_stream_bz2open's open_basedir check (no open warning after it)
-    if !rel.windows(3).any(|w| w == b"://")
-        && !crate::main::fopen_wrappers::check(host, "bzopen", &rel, true)?
-    {
+    if path.contains(&0) {
+        return Err(Thrown::type_error(
+            "bzopen(): Argument #1 ($file) must not contain null bytes",
+        ));
+    }
+    // _php_stream_bz2open: the file itself first, then the wrappers
+    let path = inner(&path);
+    if !crate::main::fopen_wrappers::check(host, "bzopen", path, true)? {
         return Ok(Value::Bool(false));
     }
-    if mode == b"r" && !rel.windows(3).any(|w| w == b"://") {
-        // libbz2 opens lazily: a readable file that isn't bzip2 still opens,
-        // and the first read fails with BZ_DATA_ERROR_MAGIC.
-        if let Ok(raw) = std::fs::read(crate::zend::virtual_cwd::os_path(&rel)) {
-            if let Err(code) = decompress(&raw, false) {
-                if let Some(res) = host.stream_open(b"php://memory", b"rb") {
-                    if let Value::Resource(r) = &res {
-                        BZ_ERRORS.with(|t| t.borrow_mut().insert(r.id, code));
-                    }
-                    return Ok(res);
-                }
-            }
+    let bz = match bz_stream::open_direct(path, &mode) {
+        Some(fd) => BzStream::new(fd, &mode, None),
+        None => match gz_stream::open_inner(host, "bzopen", path, &mode, false)? {
+            Some((res, fd)) => BzStream::new(fd, &mode, Some(res)),
+            None => return Ok(Value::Bool(false)),
+        },
+    };
+    Ok(bz_resource(host, bz, &mode))
+}
+
+/// `bzopen` on an open stream.
+fn bzopen_stream(host: &mut dyn Host, file: &Value, mode: &[u8]) -> Result<Value, Thrown> {
+    let Some(inner_mode) = host.stream_meta(file).map(|m| m.mode) else {
+        return Err(Thrown::type_error(
+            "bzopen(): supplied resource is not a valid stream resource",
+        ));
+    };
+    // one of "r", "w", "a", "x" (and "c"), with an optional "b"
+    let primary = match inner_mode[..] {
+        [c] | [c, b'b'] | [b'b', c] => Some(c),
+        _ => None,
+    };
+    let error = match primary {
+        None => [b"Cannot use stream opened in mode '", &inner_mode[..], b"'"].concat(),
+        Some(c) if mode == b"r" && c != b'r' => {
+            b"Cannot read from a stream opened in write only mode".to_vec()
         }
-    }
-    Ok(match host.stream_open(&url, fmode) {
-        Some(v) => v,
-        None => {
-            crate::ext::zlib::warn_open_failed(host, "bzopen", &rel, fmode);
-            Value::Bool(false)
+        Some(c) if mode == b"w" && !b"wax".contains(&c) => {
+            b"cannot write to a stream opened in read only mode".to_vec()
         }
-    })
+        _ => {
+            let fd = gz_stream::cast_to_fd(host, file);
+            crate::flush_stream_diags(host, "bzopen")?;
+            return Ok(match fd {
+                Some(fd) => bz_resource(host, BzStream::new(fd, mode, Some(file.clone())), mode),
+                None => Value::Bool(false),
+            });
+        }
+    };
+    crate::warn(host, "bzopen", &error)?;
+    Ok(Value::Bool(false))
 }
 
-thread_local! {
-    /// The libbz2 error state of bzip2 streams whose read failed, by resource id.
-    static BZ_ERRORS: std::cell::RefCell<HashMap<u32, i64>> = std::cell::RefCell::new(HashMap::new());
+fn bz_resource(host: &mut dyn Host, bz: BzStream, mode: &[u8]) -> Value {
+    host.stream_from_ops(OpsStream::new(Box::new(bz), mode, Vec::new()))
+        .unwrap_or(Value::Bool(false))
 }
 
-/// Forget stream error states (a new request: resource ids restart).
-pub(crate) fn reset_state() {
-    BZ_ERRORS.with(|e| e.borrow_mut().clear());
-}
-
-fn bz_errno(args: &[Value]) -> i64 {
-    match args.first().map(deref) {
-        Some(Value::Resource(r)) => BZ_ERRORS.with(|t| t.borrow().get(&r.id).copied().unwrap_or(0)),
-        _ => 0,
+/// php_bz2_error's argument and `BZ2_bzerror`'s number.
+fn bz_errno(host: &dyn Host, args: &[Value], fname: &str) -> Result<i64, Thrown> {
+    let (v, _) = crate::ext::standard::file::stream_param(host, args, 0, fname, "bz")?;
+    match host.stream_ops_error(&v) {
+        Some(err) => Ok(err.min(0)),
+        None => Err(Thrown::type_error(format!(
+            "{fname}(): Argument #1 ($bz) must be a bz2 stream"
+        ))),
     }
 }
 
@@ -264,15 +325,9 @@ fn bz_errstr(code: i64) -> &'static str {
     NAMES.get((-code).max(0) as usize).copied().unwrap_or("???")
 }
 
-fn alias(host: &mut dyn Host, target: &str, args: &[Value]) -> Result<Value, Thrown> {
-    match crate::lookup(target) {
-        Some(b) => (b.func)(host, args),
-        None => Ok(Value::Bool(false)),
-    }
-}
-
 fn fn_bzread(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let len = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(1024);
+    let len = int_arg(args, 1, 1024);
+    crate::ext::standard::file::stream_param(host, args, 0, "bzread", "bz")?;
     if len < 0 {
         return Err(Thrown::error(
             "ValueError",
@@ -280,93 +335,27 @@ fn fn_bzread(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         ));
     }
     if len == 0 {
-        return Ok(Value::str(""));
+        return Ok(Value::str(b""));
     }
-    if wrong_direction(host, args, b'w') || bz_errno(args) < 0 {
-        return Ok(Value::Bool(false));
-    }
-    alias(host, "fread", &[args[0].clone(), Value::Int(len)])
+    alias_as(host, "fread", "bzread", &[args[0].clone(), Value::Int(len)])
 }
-
 fn fn_bzwrite(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let nothing = args
-        .get(1)
-        .is_some_and(|v| conv::to_string_bytes(&deref(v)).is_empty())
-        || matches!(args.get(2).map(deref), Some(Value::Int(n)) if n <= 0);
-    if !nothing && wrong_direction(host, args, b'r') {
-        return Ok(Value::Bool(false));
-    }
-    alias(host, "fwrite", args)
+    alias_as(host, "fwrite", "bzwrite", args)
 }
-
-/// Whether the argument is a bz2 stream opened for `mode` only, which libbz2
-/// answers with BZ_SEQUENCE_ERROR when it is used the other way.
-fn wrong_direction(host: &dyn Host, args: &[Value], mode: u8) -> bool {
-    let Some(bz) = args.first().map(deref) else {
-        return false;
-    };
-    let wrong = is_bz2(host, &bz)
-        && host
-            .stream_meta(&bz)
-            .is_some_and(|m| m.mode.first() == Some(&mode));
-    if let Value::Resource(r) = &bz {
-        BZ_ERRORS.with(|t| {
-            let mut t = t.borrow_mut();
-            if wrong {
-                t.insert(r.id, BZ_SEQUENCE_ERROR);
-            } else if t.get(&r.id) == Some(&BZ_SEQUENCE_ERROR) {
-                t.insert(r.id, 0);
-            }
-        });
-    }
-    wrong
-}
-
 fn fn_bzclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let bz2 = args.first().map(deref).is_some_and(|v| is_bz2(host, &v));
-    let closed = alias(host, "fclose", args)?;
-    // php_bz2iop_close answers EOF whatever happened.
-    Ok(if bz2 { Value::Bool(false) } else { closed })
+    alias_as(host, "fclose", "bzclose", args)
 }
-
-fn fn_bzflush(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::Bool(true))
+fn fn_bzflush(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    alias_as(host, "fflush", "bzflush", args)
 }
-
-/// `php_stream_is(stream, PHP_STREAM_IS_BZIP2)`: one of the wrapper's streams,
-/// or one libbz2 failed on.
-fn is_bz2(host: &dyn Host, bz: &Value) -> bool {
-    let Value::Resource(r) = bz else {
-        return false;
-    };
-    BZ_ERRORS.with(|t| t.borrow().contains_key(&r.id))
-        || host.stream_meta(bz).is_some_and(|m| {
-            m.uri
-                .get(..SCHEME_PREFIX.len())
-                .is_some_and(|p| p.eq_ignore_ascii_case(SCHEME_PREFIX))
-        })
-}
-
-/// php_bz2_error: the libbz2 error of a bz2 stream.
-fn bz2_error(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<i64, Thrown> {
-    let bz = args.first().map(deref).unwrap_or(Value::Null);
-    crate::ext::standard::file::stream_param(host, args, 0, fname, "bz")?;
-    if !is_bz2(host, &bz) {
-        return Err(Thrown::type_error(format!(
-            "{fname}(): Argument #1 ($bz) must be a bz2 stream"
-        )));
-    }
-    Ok(bz_errno(args))
-}
-
 fn fn_bzerrno(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::Int(bz2_error(host, args, "bzerrno")?))
+    bz_errno(host, args, "bzerrno").map(Value::Int)
 }
 fn fn_bzerrstr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::str(bz_errstr(bz2_error(host, args, "bzerrstr")?)))
+    Ok(Value::str(bz_errstr(bz_errno(host, args, "bzerrstr")?)))
 }
 fn fn_bzerror(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let code = bz2_error(host, args, "bzerror")?;
+    let code = bz_errno(host, args, "bzerror")?;
     let mut a = rhp_values::PhpArray::new();
     a.insert(rhp_values::ArrayKey::from_bytes(b"errno"), Value::Int(code));
     a.insert(

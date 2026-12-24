@@ -723,7 +723,7 @@ pub(super) fn value_error(fname: &str, i: usize, msg: &str) -> Thrown {
     crate::zend::zpp::value_error(fname, i + 1, pname, msg)
 }
 
-pub(super) use crate::zend::zpp::set_ref;
+pub(super) use crate::zend::zpp::try_assign_ref;
 
 /// php_openssl_check_path_ex: the absolute path (`expand_filepath`) of
 /// `path` (after `file://` when `file_protocol`). `Ok(None)` after a
@@ -755,6 +755,9 @@ pub(super) fn check_path(
         // expand_filepath fails on a path of MAXPATHLEN or more
         let real = crate::zend::virtual_cwd::expand_filepath(fs);
         if fs.len() < libc::PATH_MAX as usize && real.len() < libc::PATH_MAX as usize {
+            if !crate::main::fopen_wrappers::check(host, fname, &real, true)? {
+                return Ok(None);
+            }
             return Ok(Some(CString::new(real).unwrap_or_default()));
         }
         ("must be a valid file path", false)
@@ -862,6 +865,7 @@ pub fn register(m: &mut crate::Registry) {
     cipher::register(m);
     pkcs::register(m);
     smime::register(m);
+    xp_ssl::register(m);
     crate::register(
         m,
         &[
@@ -921,6 +925,13 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         i("OPENSSL_NO_PADDING", 3),
         i("OPENSSL_PKCS1_OAEP_PADDING", 4),
         i("OPENSSL_PKCS1_PSS_PADDING", 6),
+        i("OPENSSL_RSA_PSS_SALTLEN_DIGEST", -1),
+        i("OPENSSL_RSA_PSS_SALTLEN_AUTO", -2),
+        i("OPENSSL_RSA_PSS_SALTLEN_MAX", -3),
+        // (ext/standard's, of the function xp_ssl implements)
+        i("STREAM_CRYPTO_STATUS_NONE", xp_ssl::STATUS_NONE),
+        i("STREAM_CRYPTO_STATUS_WANT_READ", xp_ssl::STATUS_WANT_READ),
+        i("STREAM_CRYPTO_STATUS_WANT_WRITE", xp_ssl::STATUS_WANT_WRITE),
         (
             "OPENSSL_DEFAULT_STREAM_CIPHERS",
             Value::str(DEFAULT_STREAM_CIPHERS),

@@ -1282,6 +1282,24 @@ impl ProtoBuilder<'_> {
                 self.alloc_temp()
             }
             Pa::StaticMethod(s) => {
+                let special = match s.class {
+                    Expression::Self_(_) => Some(ClassRef::SelfClass),
+                    Expression::Static(_) => Some(ClassRef::StaticClass),
+                    Expression::Parent(_) => Some(ClassRef::ParentClass),
+                    _ => None,
+                };
+                if let Some(class) = special.filter(|_| self.class_name.is_none()) {
+                    // zend_fetch_class without a scope throws, before the
+                    // arguments (the answer is not used).
+                    let dst = self.alloc_temp();
+                    let name = self.intern_name(b"");
+                    self.emit(Instr::StaticArgIsRef {
+                        dst,
+                        class,
+                        name,
+                        idx: 0,
+                    });
+                }
                 let class = match s.class {
                     Expression::Identifier(id) => {
                         let n = self.cx.resolve_class_name(id);
@@ -2335,6 +2353,11 @@ impl ProtoBuilder<'_> {
     /// [`ProtoBuilder::push_func_arg`] sends by asking the callee.
     fn needs_ref_target(&self, list: &crate::parse::cst::ArgumentList) -> bool {
         let v: Vec<Argument> = list.arguments.iter().cloned().collect();
+        let named_var =
+            |a: &Argument| matches!(a, Argument::Named(n) if send_var_ex_name(n.value).is_some());
+        if v.iter().any(named_var) {
+            return true;
+        }
         v.iter()
             .enumerate()
             .take_while(|(_, a)| matches!(a, Argument::Positional(p) if p.ellipsis.is_none()))

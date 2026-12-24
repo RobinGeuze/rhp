@@ -445,7 +445,19 @@ impl<'s> Ex<'s> {
     }
 
     fn arg(&mut self, a: &Argument, priority: u32, indent: usize) {
+        // (a placeholder that `new` or `?->` refuses)
+        let placeholder = match a.value() {
+            Expression::Error(at) => Some(at.end.offset - at.start.offset),
+            _ => None,
+        };
         match a {
+            Argument::Positional(_) if placeholder.is_some() => {
+                self.s(if placeholder == Some(1) { "?" } else { "..." })
+            }
+            Argument::Named(n) if placeholder.is_some() => {
+                self.b(n.name.value);
+                self.s(": ?");
+            }
             Argument::Positional(p) => {
                 if p.ellipsis.is_some() {
                     self.s("...");

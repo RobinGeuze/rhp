@@ -1126,16 +1126,7 @@ impl ProtoBuilder<'_> {
             AssignmentOperator::Assign(_) => 0,
             _ => self.alloc_temp(),
         };
-        let mut rhs = self.compile_expr(a.rhs)?;
-        // The value of the expression is a copy: a variable is read once.
-        if !result_unused
-            && rhs < self.num_cvs
-            && matches!(a.operator, AssignmentOperator::Assign(_))
-        {
-            let t = self.alloc_temp();
-            self.emit(Instr::Mov { dst: t, src: rhs });
-            rhs = t;
-        }
+        let rhs = self.compile_expr(a.rhs)?;
 
         let value_reg = match &a.operator {
             AssignmentOperator::Assign(_) => rhs,
@@ -1177,6 +1168,13 @@ impl ProtoBuilder<'_> {
         };
         self.cur_line = self.cx.line_of(d.span.start.offset);
         self.emit(Instr::Assign { cv, src: value_reg });
+        // The value of the expression is a copy: a variable is read (and
+        // warns) once.
+        if !result_unused && value_reg < self.num_cvs {
+            let dst = self.alloc_temp();
+            self.emit(Instr::MovIs { dst, src: cv });
+            return Ok(dst);
+        }
         Ok(value_reg)
     }
 

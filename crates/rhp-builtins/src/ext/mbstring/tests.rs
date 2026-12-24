@@ -407,6 +407,17 @@ fn internal_encoding_roundtrip() {
     assert!(super::settings::fn_mb_internal_encoding(&mut TestHost::new(), &[s("bogus")]).is_err());
 }
 
+/// rfc1867.c detects a part's encoding without telling mb_http_input().
+#[test]
+fn multipart_detection_is_not_the_http_input() {
+    st(|s| s.http_input_list = vec![Encoding::by_name(b"SJIS").unwrap()]);
+    assert!(super::gpc_detect(b"Content-Disposition: form-data").is_some());
+    for args in [vec![], vec![s("P")]] {
+        let r = call(super::settings::fn_mb_http_input, &args);
+        assert!(matches!(r, Value::Bool(false)));
+    }
+}
+
 #[test]
 fn oniguruma_is_linked_statically() {
     // MB_ONIGURUMA_VERSION is the linked oniguruma.h's, as php's.

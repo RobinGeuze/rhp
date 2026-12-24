@@ -1402,38 +1402,43 @@ fn basename(path: &[u8]) -> Vec<u8> {
 /// plain-files wrapper: each missing directory, warning with the error
 /// when `report`.
 fn mkdir_recursive(cx: &mut Cx<'_>, path: &[u8], report: bool) -> Result<bool, Thrown> {
-    let Some(full) = expand_filepath(path) else {
+    use crate::zend::virtual_cwd;
+    // (expanded lexically: symlinks stay)
+    let full = virtual_cwd::expand_path(path);
+    if path.is_empty() || full.len() >= MAXPATHLEN - 1 {
         if report {
             cx.warn("Invalid path")?;
         }
         return Ok(false);
-    };
+    }
     if !cx.allowed(&full)? {
         return Ok(false);
     }
-    let mut prefixes: Vec<&[u8]> = Vec::new();
-    for (i, &b) in full.iter().enumerate() {
-        if b == b'/' && i > 0 && full[i - 1] != b'/' {
-            prefixes.push(&full[..i]);
+    // The deepest directory that is there already: what follows is created.
+    let mut from = full.len();
+    while let Some(i) = full[..from].iter().rposition(|&b| b == b'/') {
+        from = i;
+        if i == 0 || crate::main::streams::sys_stat(&full[..i], false).is_some() {
+            break;
         }
     }
-    prefixes.push(&full);
-    let first_missing = prefixes
-        .iter()
-        .rposition(|p| crate::main::streams::sys_stat(p, false).is_some())
-        .map_or(0, |i| i + 1);
-    for p in &prefixes[first_missing..] {
-        if p.contains(&0) {
+    let ends = (from + 1..full.len())
+        .filter(|&i| full[i] == b'/')
+        .chain([full.len()]);
+    for end in ends {
+        let dir = &full[..end];
+        if dir.contains(&0) {
             return Ok(false);
         }
-        if let Err(e) = crate::zend::virtual_cwd::mkdir(p, 0o777) {
+        if let Err(e) = virtual_cwd::mkdir(dir, 0o777) {
             let e = e.raw_os_error().unwrap_or(0);
-            if e != libc::EEXIST {
-                if report {
-                    cx.warn(&crate::main::streams::strerror(e))?;
-                }
-                return Ok(false);
+            if e == libc::EEXIST && end < full.len() {
+                continue;
             }
+            if report {
+                cx.warn(&crate::main::streams::strerror(e))?;
+            }
+            return Ok(false);
         }
     }
     Ok(true)

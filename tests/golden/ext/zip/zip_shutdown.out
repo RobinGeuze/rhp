@@ -1,0 +1,9 @@
+end
+cancel?
+handler: Exception: no
+[2] PHP Request Shutdown: Cannot destroy the zip context: Operation cancelled
+[2] PHP Request Shutdown: Cannot destroy the zip context: Operation cancelled
+handler: TypeError: Return value of callback provided to ZipArchive::registerCancelCallback() must be of type int, array returned
+D
+[2] PHP Request Shutdown: Cannot destroy the zip context: Operation cancelled
+handler: TypeError: Return value of callback provided to ZipArchive::registerCancelCallback() must be of type int, array returned

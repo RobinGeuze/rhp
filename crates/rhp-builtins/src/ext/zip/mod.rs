@@ -444,12 +444,48 @@ fn no_code_running(host: &dyn Host) -> bool {
 /// zip_close, and noted when php bails out of it.
 fn run_callback<R>(a: &Archive, f: impl FnOnce(&mut dyn Host) -> Result<R, Thrown>) -> Option<R> {
     ffi::call_host(|h| {
-        f(h).inspect_err(|_| {
-            if no_code_running(h) {
-                a.bailout_callback.set(true);
+        let t = match f(h) {
+            Ok(r) => return Ok(Some(r)),
+            Err(t) => t,
+        };
+        if !no_code_running(h) {
+            return Err(t);
+        }
+        // zend_throw_exception_internal with no frame running: a user
+        // exception handler takes it, else php reports it and bails out.
+        // None is set while the handler runs, nor after it threw.
+        let handler = h.set_exception_handler(Value::Null);
+        let r = if matches!(handler, Value::Null) {
+            Err(t)
+        } else {
+            h.set_pending_throw(t);
+            match h.take_pending_throw() {
+                Some(Thrown::Object(o)) => {
+                    h.call_callable(&handler, &[Value::Object(o)]).map(|_| None)
+                }
+                Some(t) => Err(t),
+                None => Ok(None),
             }
-        })
+        };
+        if r.is_ok() {
+            h.restore_exception_handler();
+        }
+        a.bailout_callback.set(r.is_err());
+        r
     })
+    .flatten()
+}
+
+/// The bailout leaks `v`: the objects in it are never destructed.
+fn leak(host: &mut dyn Host, v: &Value) {
+    let mut left = vec![v.clone()];
+    while let Some(v) = left.pop() {
+        match v {
+            Value::Object(o) => host.mark_destructor_called(&o),
+            Value::Array(a) => left.extend(a.values().cloned()),
+            _ => {}
+        }
+    }
 }
 
 /// php_zip_progress_callback
@@ -489,23 +525,25 @@ unsafe extern "C" fn cancel_callback(_za: *mut sys::zip_t, ud: *mut c_void) -> c
         let Some(cb) = a.cancel.borrow().clone() else {
             return 0;
         };
-        run_callback(a, |h| {
-            let r = deref(&h.call_callable(&cb, &[])?);
-            let n = crate::zend::zpp::try_get_long(h, &r);
-            if let (Value::Object(o), true) = (&r, no_code_running(h)) {
-                // The bailout leaks the value.
-                h.mark_destructor_called(o);
-            }
-            match n? {
+        let mut ret = Value::Null;
+        let n = run_callback(a, |h| {
+            ret = deref(&h.call_callable(&cb, &[])?);
+            match crate::zend::zpp::try_get_long(h, &ret)? {
                 Some(n) => Ok(n as c_int),
                 None => Err(Thrown::type_error(format!(
                     "Return value of callback provided to ZipArchive::registerCancelCallback() \
                      must be of type int, {} returned",
-                    crate::zend::zpp::zval_value_name(h, &r)
+                    crate::zend::zpp::zval_value_name(h, &ret)
                 ))),
             }
-        })
-        .unwrap_or(-1)
+        });
+        if a.bailout_callback.get() {
+            ffi::call_host(|h| {
+                leak(h, &ret);
+                Ok(())
+            });
+        }
+        n.unwrap_or(-1)
     })
 }
 

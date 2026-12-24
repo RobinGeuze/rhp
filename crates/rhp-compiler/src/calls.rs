@@ -349,10 +349,8 @@ impl ProtoBuilder<'_> {
             && frameless_icall(global, argc)
             && !(self.in_frameless && fallback.is_some());
         // Neither does ZEND_ARRAY_KEY_EXISTS send its operands.
-        let key_exists = name_lc == b"array_key_exists"
-            && builtin.is_some()
-            && fallback.is_none()
-            && argc == 2;
+        let key_exists =
+            name_lc == b"array_key_exists" && builtin.is_some() && fallback.is_none() && argc == 2;
         let saved_frameless = self.in_frameless;
         self.in_frameless |= frameless && fallback.is_some();
         // The line a plain variable is read at, unless that is its own: the

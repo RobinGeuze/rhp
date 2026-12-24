@@ -455,7 +455,7 @@ impl<'c> ProtoBuilder<'c> {
     /// this.)
     pub(crate) fn out_of_registers(&self) {
         let e = "Expression too complex, try splitting it";
-        let at = (0, self.cur_line, e.to_string());
+        let at = (0, self.cur_line.max(1), e.to_string());
         self.cx.fatal.borrow_mut().get_or_insert(at);
     }
 

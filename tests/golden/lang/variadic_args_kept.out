@@ -1,0 +1,128 @@
+f [1,"b"]
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  string(1) "b"
+}
+f [1,"b"]
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  string(1) "b"
+}
+int(2)
+f []
+array(0) {
+}
+f []
+array(0) {
+}
+int(0)
+g [1,2,3]
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+}
+g {"0":1,"x":2}
+array(1) {
+  [0]=>
+  int(1)
+}
+g {"0":1,"1":2,"x":2}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+g2 {"0":1,"1":2,"x":2}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+g2 [1]
+array(1) {
+  [0]=>
+  int(1)
+}
+g2 []
+array(0) {
+}
+h ["c",null]
+array(2) {
+  [0]=>
+  string(1) "c"
+  [1]=>
+  NULL
+}
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(3)
+}
+ii ["1",2,3]
+array(3) {
+  [0]=>
+  string(1) "1"
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+}
+array(2) {
+  [0]=>
+  string(1) "s"
+  [1]=>
+  string(1) "5"
+}
+ss ["s","5"]
+ii(): Argument #3 must be of type int, string given, called in /Users/robing/gits/rhp/.claude/worktrees/rest/w3-sapi/tests/golden/lang/variadic_args_kept.php on line 16
+ii[1,2,"x"]
+th[1,2]
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+gen [1,2]
+array(1) {
+  [0]=>
+  int(1)
+}
+array(1) {
+  [0]=>
+  &int(1)
+}
+sens [1,{},{}]
+g {"0":1,"1":2,"2":3,"k":4}
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+}
+__invoke [1,2]
+array_map [{},[1],[2]]
+__callStatic ["foo",[]]
+rec [3]
+rec [2,3]
+rec [1,2,3]
+ref2 [1,2]
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(3)
+}

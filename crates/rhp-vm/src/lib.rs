@@ -276,8 +276,10 @@ pub struct Vm {
     builtin_dynamic: bool,
     /// The running builtin's call is a ZEND_FRAMELESS_ICALL.
     builtin_frameless: bool,
-    /// A callable check's deprecation threw (see `Vm::check_callable_ex`).
-    callable_dep_thrown: bool,
+    /// A callable check's deprecation threw, and the value is no callable
+    /// either: php's reason, which is null when the check stopped at the
+    /// exception (see `Vm::check_callable_ex`).
+    callable_refused: Option<Option<String>>,
     /// The callable argument the running builtin's zpp resolved, by its
     /// address in the builtin's argument vector (alive and unmodified for
     /// the call), so calling it needs no second lookup. Cleared before
@@ -542,6 +544,11 @@ struct Frame {
     /// Arguments passed beyond the declared parameters (non-variadic callee):
     /// kept for `func_get_args()` and exception-trace `args`.
     extra_args: Vec<Value>,
+    /// What a variadic parameter collected, as bound: php copies those
+    /// arguments into the parameter's array and keeps them in the frame
+    /// until it goes, so `func_get_args()` and traces show them and their
+    /// objects live whatever the function does to the parameter.
+    variadic_args: Option<rhp_values::PhpArray>,
     /// `include`/`require`/`eval` frame: the construct name shown in
     /// traces, and the frame whose variable scope it runs in.
     include: Option<(&'static str, usize)>,
@@ -721,6 +728,7 @@ impl Frame {
             argc: 0,
             holes: 0,
             extra_args: Vec::new(),
+            variadic_args: None,
             include: None,
             dyn_vars: DynVars::default(),
             global_scope: false,

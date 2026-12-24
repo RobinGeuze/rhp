@@ -480,6 +480,16 @@ pub trait Host {
     /// exception propagates).
     fn check_callable(&mut self, callable: &Value) -> Result<Option<String>, Thrown>;
 
+    /// [`Host::check_callable`], and whether the value is no callable when
+    /// the handler of one of its deprecations threw: php's reason, null when
+    /// the check stopped at the exception.
+    fn check_callable_noted(
+        &mut self,
+        callable: &Value,
+    ) -> (Result<Option<String>, Thrown>, Option<Option<String>>) {
+        (self.check_callable(callable), None)
+    }
+
     /// Resolve a class-like name to its opaque class id (for `class_exists`,
     /// `method_exists`/`property_exists` on a class-name string).
     fn resolve_class(&self, name: &[u8]) -> Option<u32>;

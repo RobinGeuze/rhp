@@ -1193,6 +1193,21 @@ fn weak_scalar_coerce(d: &Value, ty: &rhp_bytecode::TypeHint) -> Option<Value> {
     None
 }
 
+/// What zend_verify_weak_scalar_type_hint makes of IS_UNDEF (the result of
+/// an operator that threw): the zero of an int or float type. Its string
+/// and bool conversions fail while an exception is pending.
+pub(crate) fn undef_coerced(ty: &rhp_bytecode::TypeHint) -> Option<Value> {
+    use rhp_bytecode::TypeKind as K;
+    let has = |want: fn(&K) -> bool| ty.kinds.iter().any(want);
+    if has(|k| matches!(k, K::Int | K::Mixed)) {
+        Some(Value::Int(0))
+    } else if has(|k| matches!(k, K::Float)) {
+        Some(Value::Float(0.0))
+    } else {
+        None
+    }
+}
+
 /// The `(A&B)` members of a DNF type, as php prints them.
 fn dnf_group_strings(ty: &rhp_bytecode::TypeHint) -> Vec<String> {
     ty.groups

@@ -575,7 +575,7 @@ impl Vm {
         };
         for (k, p) in f.proto.params.iter().enumerate() {
             if p.variadic {
-                if let Value::Array(a) = deref(&f.regs[p.cv as usize]) {
+                if let Some(a) = f.collected(p.cv) {
                     for (key, v) in a.iter() {
                         match key {
                             ArrayKey::Int(_) => args.push(shown(k, deref(v))),

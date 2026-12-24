@@ -344,6 +344,7 @@ impl Vm {
             || !frame.pending.is_empty()
             || frame.dyn_vars.0.is_some()
             || !frame.extra_args.is_empty()
+            || frame.variadic_args.is_some()
             || frame.fe_live.is_some()
             || frame.closure.is_some()
         {
@@ -393,6 +394,9 @@ impl Vm {
         }
         for v in std::mem::take(&mut frame.extra_args) {
             self.note_drop(&v);
+        }
+        if let Some(a) = frame.variadic_args.take() {
+            self.note_drop(&Value::Array(a));
         }
         self.pay_scan();
     }

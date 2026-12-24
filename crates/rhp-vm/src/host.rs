@@ -833,10 +833,9 @@ impl Host for Vm {
             if out.len() == f.argc {
                 break;
             }
-            let v = deref(&f.regs[p.cv as usize]);
             if !p.variadic {
-                out.push(v);
-            } else if let Value::Array(a) = &v {
+                out.push(deref(&f.regs[p.cv as usize]));
+            } else if let Some(a) = f.collected(p.cv) {
                 // The variadic array's positional entries (named extras
                 // are not counted).
                 for (k, v) in a.iter() {
@@ -3248,6 +3247,15 @@ impl Host for Vm {
 
     fn check_callable(&mut self, callable: &Value) -> Result<Option<String>, Thrown> {
         Ok(self.check_callable_ex(callable, false)?.err())
+    }
+
+    fn check_callable_noted(
+        &mut self,
+        callable: &Value,
+    ) -> (Result<Option<String>, Thrown>, Option<Option<String>>) {
+        self.callable_refused = None;
+        let r = rhp_builtins::Host::check_callable(self, callable);
+        (r, self.callable_refused.take())
     }
 
     fn wrap_callable(&self, callable: Value) -> Value {

@@ -81,7 +81,7 @@ impl Vm {
             Value::Closure(_) => return Ok(()),
             _ => {}
         }
-        self.callable_dep_thrown = false;
+        self.callable_refused = None;
         // An error handler run by a deprecation would consume it.
         let cuf = (self.cuf_caller, self.cuf_direct);
         let checked = self.check_callable_ex(v, suppress);
@@ -95,18 +95,21 @@ impl Vm {
             Ok(Err(why)) => why,
             // A user error handler threw from a deprecation. zpp keeps
             // just that exception; `call_user_func[_array]` compiled as
-            // ZEND_INIT_USER_CALL still raises its TypeError (with no
-            // reason), chained to it.
-            Err(t) if std::mem::take(&mut self.callable_dep_thrown) && cuf.0.is_some() => {
+            // ZEND_INIT_USER_CALL still raises its TypeError when the check
+            // failed, chained to it.
+            Err(t) => {
+                let Some(why) = self.callable_refused.take().filter(|_| cuf.0.is_some()) else {
+                    return Err(t);
+                };
                 let e = Thrown::type_error(format!(
-                    "{name}(): Argument #{}{} must be a valid callback{}, (null)",
+                    "{name}(): Argument #{}{} must be a valid callback{}, {}",
                     i + 1,
                     arg_label(sp),
-                    if sp.nullable { " or null" } else { "" }
+                    if sp.nullable { " or null" } else { "" },
+                    why.as_deref().unwrap_or("(null)")
                 ));
                 return Err(rhp_builtins::Host::chain_thrown(self, e, t));
             }
-            Err(t) => return Err(t),
         };
         Err(Thrown::type_error(format!(
             "{name}(): Argument #{}{} must be a valid callback{}, {why}",

@@ -186,7 +186,7 @@ impl Vm {
             call_direct: false,
             builtin_dynamic: false,
             builtin_frameless: false,
-            callable_dep_thrown: false,
+            callable_refused: None,
             zpp_fcc: None,
             wrappers,
             wrappers_off: HashMap::new(),

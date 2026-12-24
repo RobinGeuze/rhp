@@ -1142,7 +1142,10 @@ impl Vm {
                     Instr::Div { dst, a, b } => self.bin(top, dst, a, b, Op::Div, ops::div)?,
                     Instr::Pow { dst, a, b } => {
                         let (x, y) = self.bin_operands(top, dst, a, b)?;
-                        let v = self.pow_op(&x, &y)?;
+                        let v = match self.pow_op(&x, &y) {
+                            Ok(v) => v,
+                            Err(e) => return Err(self.compound_failed(top, dst, a, e)),
+                        };
                         self.reg_set(top, dst, v);
                     }
                     Instr::Concat { dst, a, b } => {
@@ -1164,7 +1167,10 @@ impl Vm {
                         };
                         if slow(&x) || slow(&y) {
                             // (`$a[k] .= $o`: __toString may write too.)
-                            let v = self.with_saved_cursor(|vm| vm.concat_object(&x, &y))?;
+                            let v = match self.with_saved_cursor(|vm| vm.concat_object(&x, &y)) {
+                                Ok(v) => v,
+                                Err(e) => return Err(self.compound_failed(top, dst, a, e)),
+                            };
                             drop((x, y));
                             self.free_bin_operands(top, dst, a, b, v)?;
                         } else {
@@ -3663,11 +3669,17 @@ impl Vm {
         if matches!(x, Value::Int(_) | Value::Float(_))
             && matches!(y, Value::Int(_) | Value::Float(_))
         {
-            let v = f(&x, &y)?;
+            let v = match f(&x, &y) {
+                Ok(v) => v,
+                Err(e) => return Err(self.compound_failed(top, dst, a, e)),
+            };
             self.reg_set(top, dst, v);
             Ok(())
         } else {
-            let v = self.bin_slow(op, f, &x, &y)?;
+            let v = match self.bin_slow(op, f, &x, &y) {
+                Ok(v) => v,
+                Err(e) => return Err(self.compound_failed(top, dst, a, e)),
+            };
             drop((x, y));
             self.free_bin_operands(top, dst, a, b, v)
         }
@@ -3734,18 +3746,22 @@ impl Vm {
         self.go_on(e, |vm| {
             let (x, y) = (vm.reg_r(top, a)?, vm.reg_r(top, b)?);
             let v = match proto.code[pc - 1] {
-                Instr::Add { .. } => vm.bin_slow(Op::Add, ops::add, &x, &y)?,
-                Instr::Sub { .. } => vm.bin_slow(Op::Sub, ops::sub, &x, &y)?,
-                Instr::Mul { .. } => vm.bin_slow(Op::Mul, ops::mul, &x, &y)?,
-                Instr::Div { .. } => vm.bin_slow(Op::Div, ops::div, &x, &y)?,
-                Instr::Mod { .. } => vm.long_op(Op::Mod, &x, &y)?,
-                Instr::BitAnd { .. } => vm.long_op(Op::BitAnd, &x, &y)?,
-                Instr::BitOr { .. } => vm.long_op(Op::BitOr, &x, &y)?,
-                Instr::BitXor { .. } => vm.long_op(Op::BitXor, &x, &y)?,
-                Instr::Shl { .. } => vm.long_op(Op::Shl, &x, &y)?,
-                Instr::Shr { .. } => vm.long_op(Op::Shr, &x, &y)?,
-                Instr::Pow { .. } => vm.pow_op(&x, &y)?,
-                _ => vm.concat_object(&x, &y)?,
+                Instr::Add { .. } => vm.bin_slow(Op::Add, ops::add, &x, &y),
+                Instr::Sub { .. } => vm.bin_slow(Op::Sub, ops::sub, &x, &y),
+                Instr::Mul { .. } => vm.bin_slow(Op::Mul, ops::mul, &x, &y),
+                Instr::Div { .. } => vm.bin_slow(Op::Div, ops::div, &x, &y),
+                Instr::Mod { .. } => vm.long_op(Op::Mod, &x, &y),
+                Instr::BitAnd { .. } => vm.long_op(Op::BitAnd, &x, &y),
+                Instr::BitOr { .. } => vm.long_op(Op::BitOr, &x, &y),
+                Instr::BitXor { .. } => vm.long_op(Op::BitXor, &x, &y),
+                Instr::Shl { .. } => vm.long_op(Op::Shl, &x, &y),
+                Instr::Shr { .. } => vm.long_op(Op::Shr, &x, &y),
+                Instr::Pow { .. } => vm.pow_op(&x, &y),
+                _ => vm.concat_object(&x, &y),
+            };
+            let v = match v {
+                Ok(v) => v,
+                Err(n) => return Err(vm.compound_failed(top, dst, a, n)),
             };
             if let Some(cv) = cv {
                 return vm.cv_assign(top, cv, v);
@@ -3760,6 +3776,30 @@ impl Vm {
             vm.cursor_release();
             r
         })
+    }
+
+    /// The operator of `dst = a <op> b` threw `e`: a compound assignment to
+    /// a typed property or reference stores "no value" all the same
+    /// ([`Vm::store_failed_op`]).
+    #[cold]
+    #[inline(never)]
+    fn compound_failed(&mut self, top: usize, dst: Reg, a: Reg, e: Thrown) -> Thrown {
+        let f = &self.stack[top];
+        let cv = match f.proto.code.get(f.pc) {
+            Some(Instr::AssignOp { cv, src }) if *cv == a && *src == dst => Some(*cv),
+            Some(Instr::AssignLval { src, dst: d }) if *src == dst && *d == dst => None,
+            _ => return e,
+        };
+        // (`.=` on a string works in place, which leaves it as it is.)
+        if matches!(f.proto.code[f.pc - 1], Instr::Concat { .. })
+            && matches!(deref(&f.regs[a as usize]), Value::Str(_))
+        {
+            return e;
+        }
+        match self.failed_op_target(top, cv) {
+            Some(t) => self.go_on(e, |vm| vm.store_failed_op(top, t)),
+            None => e,
+        }
     }
 
     /// `$cv = $src` where the error handler threw `e` on the undefined
@@ -3808,7 +3848,10 @@ impl Vm {
     #[inline(never)]
     fn bin_inf(&mut self, top: usize, dst: Reg, a: Reg, b: Reg, op: Op) -> Result<(), Thrown> {
         let (x, y) = self.bin_operands(top, dst, a, b)?;
-        let v = self.long_op(op, &x, &y)?;
+        let v = match self.long_op(op, &x, &y) {
+            Ok(v) => v,
+            Err(e) => return Err(self.compound_failed(top, dst, a, e)),
+        };
         drop((x, y));
         self.free_bin_operands(top, dst, a, b, v)
     }

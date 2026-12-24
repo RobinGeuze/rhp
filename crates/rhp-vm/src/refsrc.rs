@@ -14,8 +14,10 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use rhp_values::ops::{deref, strict_eq};
-use rhp_values::{ClassId, ObjectData, ObjectHandle, PhpStr, Value};
+use rhp_values::{ArrayKey, ClassId, ObjectData, ObjectHandle, PhpStr, Value};
 
+use crate::classes::PropRes;
+use crate::lvalue::{CursorRoot, CursorStep};
 use crate::{Thrown, Vm};
 
 /// One typed property slot holding a reference.
@@ -146,6 +148,13 @@ pub(crate) struct SrcInfo {
     pub(crate) decl: ClassId,
     pub(crate) cls: ClassId,
     pub(crate) name: PhpStr,
+}
+
+/// Where a compound assignment writes ([`Vm::failed_op_target`]).
+pub(crate) enum FailedOpTarget {
+    Ref(Rc<RefCell<Value>>),
+    Prop(ObjectHandle, PhpStr, SrcInfo),
+    Static(Rc<RefCell<Value>>, Rc<rhp_bytecode::TypeHint>),
 }
 
 /// What a value is to one source type (i_zend_verify_type_assignable_zval
@@ -357,6 +366,121 @@ impl Vm {
         };
         let old = std::mem::replace(&mut *rc.borrow_mut(), v.clone());
         Ok((v, old))
+    }
+
+    /// The typed property or reference the compound assignment being run
+    /// writes to (variable `cv`, else the open cursor), unless php would go
+    /// through its magic or refuse the write.
+    #[cold]
+    pub(crate) fn failed_op_target(
+        &mut self,
+        top: usize,
+        cv: Option<rhp_bytecode::Reg>,
+    ) -> Option<FailedOpTarget> {
+        let typed_ref = |vm: &Self, v: &Value| match v {
+            Value::Ref(rc) if vm.typed_refs.has(rc) => Some(FailedOpTarget::Ref(rc.clone())),
+            _ => None,
+        };
+        if let Some(cv) = cv {
+            return typed_ref(self, &self.stack[top].regs[cv as usize]);
+        }
+        let steps = std::mem::take(&mut self.cursor_steps);
+        let refused = self.cursor_readonly_leaf_err(top, &steps).is_some();
+        let plain = matches!(
+            self.cursor_magic_split(top, &steps),
+            crate::lvalue::MagicSplit::Plain
+        );
+        let target = if refused || !plain {
+            None
+        } else if let Some((last, prefix)) = steps.split_last() {
+            match (deref(&self.cursor_read_steps(top, prefix)), last) {
+                (Value::Object(h), CursorStep::Prop(name)) => {
+                    let (cls, scope) = (h.borrow().class, self.stack[top].defining_class);
+                    match crate::classes::resolve_prop(&self.classes, cls, scope, name) {
+                        PropRes::Slot(key) => {
+                            let slot = h.borrow().props().get(&key).cloned();
+                            match slot {
+                                Some(v @ Value::Ref(_)) => typed_ref(self, &v),
+                                Some(_) => self
+                                    .prop_src_info(cls, &key)
+                                    .map(|s| FailedOpTarget::Prop(h, key, s)),
+                                None => None,
+                            }
+                        }
+                        PropRes::Dynamic => {
+                            let slot = h.borrow().props().get(name).cloned();
+                            slot.and_then(|v| typed_ref(self, &v))
+                        }
+                        PropRes::Denied(_) => None,
+                    }
+                }
+                (Value::Array(a), CursorStep::Key(k)) => ArrayKey::from_value(k)
+                    .and_then(|k| a.get(&k).cloned())
+                    .and_then(|v| typed_ref(self, &v)),
+                _ => None,
+            }
+        } else if let CursorRoot::Cell(rc) = &self.cursor_root {
+            let rc = rc.clone();
+            typed_ref(self, &Value::Ref(rc.clone())).or_else(|| {
+                let p = self.cursor_static_prop()?;
+                Some(FailedOpTarget::Static(rc, p.ty?))
+            })
+        } else {
+            None
+        };
+        self.cursor_steps = steps;
+        target
+    }
+
+    /// The store of a compound assignment whose operator threw. The result
+    /// is IS_UNDEF, which zend_binary_assign_op_typed_prop and `_typed_ref`
+    /// check like any value: in weak mode an int or float type makes it 0 or
+    /// 0.0. Another type keeps the old value; a reference's also throws.
+    #[cold]
+    pub(crate) fn store_failed_op(
+        &mut self,
+        top: usize,
+        target: FailedOpTarget,
+    ) -> Result<(), Thrown> {
+        let strict = self.stack[top].proto.strict_types;
+        let zero = |ty: &rhp_bytecode::TypeHint| {
+            if strict {
+                None
+            } else {
+                crate::types::undef_coerced(ty)
+            }
+        };
+        let old = match target {
+            FailedOpTarget::Ref(rc) => {
+                let srcs = self.ref_sources(&rc);
+                let mut first: Option<(&SrcInfo, Value)> = None;
+                for s in &srcs {
+                    let Some(v) = zero(&s.ty) else {
+                        return Err(self.ref_type_error(s, &Value::Null));
+                    };
+                    match &first {
+                        None => first = Some((s, v)),
+                        Some((f, w)) if !strict_eq(w, &v) => {
+                            return Err(self.conflicting_coercion_error(f, s, &Value::Null));
+                        }
+                        Some(_) => {}
+                    }
+                }
+                let Some((_, v)) = first else { return Ok(()) };
+                rc.replace(v)
+            }
+            FailedOpTarget::Prop(h, key, s) => {
+                let Some(v) = zero(&s.ty) else { return Ok(()) };
+                let old = h.borrow_mut().props_mut().insert(key, v);
+                old.unwrap_or(Value::Null)
+            }
+            FailedOpTarget::Static(rc, ty) => {
+                let Some(v) = zero(&ty) else { return Ok(()) };
+                rc.replace(v)
+            }
+        };
+        self.note_drop(&old);
+        Ok(())
     }
 
     /// zend_verify_ref_array_assignable: auto-vivifying an array inside a

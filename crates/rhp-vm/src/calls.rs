@@ -710,6 +710,13 @@ impl Vm {
             }
         };
         let Some((idx, err)) = failed else {
+            if let Some(p) = proto.params.last().filter(|p| p.variadic) {
+                if let Value::Array(a) = &frame.regs[p.cv as usize] {
+                    if !a.is_empty() {
+                        frame.variadic_args = Some(a.clone());
+                    }
+                }
+            }
             return Ok(());
         };
         // A prelude callee has no file of its own: like an internal function,

@@ -40,6 +40,7 @@ $tests = [
     'flush of a removed write filter' => function ($h) use ($W) { $x = stream_filter_append($h, 'zlib.deflate', $W); fgets($h); fwrite($h, 'abc'); stream_filter_remove($x); var_dump(ftell($h), fgets($h)); },
     'write between reads' => function ($h) { stream_filter_append($h, 'string.toupper'); var_dump(fread($h, 3), fwrite($h, 'xy'), feof($h), fread($h, 10), feof($h)); },
     'read past the end' => function ($h) use ($R) { stream_filter_append($h, 'string.rot13', $R); fseek($h, 50); var_dump(ftell($h), fread($h, 3)); },
+    'seek before the start' => function ($h) use ($R) { stream_filter_append($h, 'string.rot13', $R); fread($h, 5); var_dump(fseek($h, -8, SEEK_CUR), ftell($h), fseek($h, -100, SEEK_END), ftell($h), rewind($h), fread($h, 3)); },
     'eof and a shorter read' => function ($h) use ($R) { $x = stream_filter_append($h, 'string.toupper', $R); stream_get_contents($h); var_dump(feof($h)); fwrite($h, 'more'); stream_filter_remove($x); var_dump(feof($h)); rewind($h); var_dump(fread($h, 4), feof($h)); },
     'write in filter()' => function ($h) use ($W) { Inner::$todo = [fn ($s) => fwrite($s, 'log')]; stream_filter_append($h, 'inner', $W); var_dump(fwrite($h, 'abc')); },
     'read in filter()' => function ($h) use ($R) { Inner::$todo = [function ($s) { var_dump(fread($s, 4)); }]; stream_filter_append($h, 'inner', $R); stream_set_chunk_size($h, 10); var_dump(fread($h, 20), fread($h, 20)); },

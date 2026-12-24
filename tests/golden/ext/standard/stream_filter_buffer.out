@@ -97,6 +97,28 @@ string(0) ""
 -- read past the end, memory
 int(50)
 string(0) ""
+-- seek before the start, file
+int(-1)
+int(5)
+int(-1)
+int(5)
+bool(true)
+string(3) "yva"
+29 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- seek before the start, temp
+int(-1)
+int(29)
+int(-1)
+bool(false)
+bool(true)
+string(3) "yva"
+-- seek before the start, memory
+int(-1)
+bool(false)
+int(-1)
+bool(false)
+bool(true)
+string(3) "yva"
 -- eof and a shorter read, file
 bool(true)
 bool(true)

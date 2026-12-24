@@ -58,3 +58,9 @@ bool(true)
 bool(true)
 bool(true)
 7092 0 436b940924781af0b3fad706a259cc8a
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+string(9) "some data"
+bool(true)

@@ -1042,15 +1042,34 @@ impl Vm {
             SEEK_SET
         };
         let ok = self.stream_seek_unfiltered(res, target, w);
+        if target < 0
+            && w == SEEK_SET
+            && matches!(
+                self.streams.get(&id),
+                Some(StreamState::Mem { temp: None, .. })
+            )
+        {
+            // php_stream_memory_seek goes to the start and answers -1
+            self.stream_seek_unfiltered(res, 0, SEEK_SET);
+            if let Some(l) = self.layer_mut(id) {
+                l.clear_buf();
+                l.position = -1;
+            }
+            return self.filters_seek_all(id, to_start, target, w) && ok;
+        }
         if !ok && !self.raw_can_seek(id) {
             // the stream has decided that it can't support seeking after all
             return self.emulate_seek(res, id, target, w);
         }
         let tell = self.stream_tell_unfiltered(res);
+        let memory = matches!(self.streams.get(&id), Some(StreamState::Mem { .. }));
         if let Some(l) = self.layer_mut(id) {
             l.clear_buf();
-            if let Some(t) = tell.filter(|_| ok) {
-                l.position = t;
+            if ok {
+                l.position = tell.unwrap_or(l.position);
+            } else if memory {
+                // its seek op sets the position on a failure, too: -1
+                l.position = tell.unwrap_or(-1);
             }
         }
         if ok {
@@ -1078,7 +1097,7 @@ impl Vm {
 
     pub(crate) fn stream_tell_filtered(&mut self, res: &Value) -> Option<i64> {
         match res_id(res).and_then(|id| self.layer(id)) {
-            Some(l) => Some(l.position),
+            Some(l) => Some(l.position).filter(|&p| p != -1),
             None => self.stream_tell_unfiltered(res),
         }
     }

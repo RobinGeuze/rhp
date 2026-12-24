@@ -31,6 +31,9 @@ struct BzDecompress {
 
 struct BzCompress {
     strm: Compress,
+    /// As in [`BzDecompress`]. Input that ends the stream at once is such an
+    /// error to php.
+    pending: Vec<u8>,
     flushed: bool,
     /// The options, to start over with.
     blocks: u32,
@@ -137,6 +140,20 @@ impl FilterOps for BzDecompress {
     }
 }
 
+impl BzCompress {
+    /// `BZ2_bzCompress` into what is left of the output buffer.
+    fn compress(&mut self, input: &[u8], action: Action) -> Result<BzStatus, bzip2::Error> {
+        let mut out = [0u8; BUF_LEN];
+        let before = self.strm.total_out();
+        let status = self
+            .strm
+            .compress(input, &mut out[self.pending.len()..], action);
+        let produced = (self.strm.total_out() - before) as usize;
+        self.pending.extend_from_slice(&out[..produced]);
+        status
+    }
+}
+
 impl FilterOps for BzCompress {
     fn label(&self) -> &'static str {
         "bzip2.compress"
@@ -145,6 +162,7 @@ impl FilterOps for BzCompress {
     /// php_bz2_compress_seek.
     fn seek(&mut self, _: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
         self.strm = Compress::new(Compression::new(self.blocks), self.work);
+        self.pending.clear();
         self.flushed = true;
         true
     }
@@ -160,7 +178,6 @@ impl FilterOps for BzCompress {
     ) -> Status {
         let mut exit = Status::FeedMe;
         let mut n = 0usize;
-        let mut out = [0u8; BUF_LEN];
         let close = flags & PSFS_FLAG_FLUSH_CLOSE != 0;
         while let Some(b) = inb.pop() {
             let buf = std::mem::take(&mut b.borrow_mut().buf);
@@ -175,20 +192,16 @@ impl FilterOps for BzCompress {
                     Action::Run
                 };
                 self.flushed = action != Action::Run;
-                let (in0, out0) = (self.strm.total_in(), self.strm.total_out());
-                match self
-                    .strm
-                    .compress(&buf[bin..bin + desired], &mut out, action)
-                {
+                let in0 = self.strm.total_in();
+                match self.compress(&buf[bin..bin + desired], action) {
                     Ok(BzStatus::RunOk | BzStatus::FlushOk | BzStatus::FinishOk) => {}
                     _ => return Status::ErrFatal,
                 }
                 let used = (self.strm.total_in() - in0) as usize;
-                let produced = (self.strm.total_out() - out0) as usize;
                 n += used;
                 bin += used;
-                if produced > 0 {
-                    outb.append_data(out[..produced].to_vec());
+                if !self.pending.is_empty() {
+                    outb.append_data(std::mem::take(&mut self.pending));
                     exit = Status::PassOn;
                 }
             }
@@ -200,12 +213,10 @@ impl FilterOps for BzCompress {
                 (Action::Flush, BzStatus::FlushOk)
             };
             loop {
-                let out0 = self.strm.total_out();
-                let status = self.strm.compress(&[], &mut out, action);
+                let status = self.compress(&[], action);
                 self.flushed = true;
-                let produced = (self.strm.total_out() - out0) as usize;
-                if produced > 0 {
-                    outb.append_data(out[..produced].to_vec());
+                if !self.pending.is_empty() {
+                    outb.append_data(std::mem::take(&mut self.pending));
                     exit = Status::PassOn;
                 }
                 if status.ok() != Some(again) {
@@ -360,6 +371,7 @@ fn create_compress(host: &mut dyn Host, params: Option<&Value>) -> Option<Filter
     }
     let ops = BzCompress {
         strm: Compress::new(Compression::new(blocks), work),
+        pending: Vec::new(),
         flushed: true,
         blocks,
         work,

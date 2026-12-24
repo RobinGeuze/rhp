@@ -495,8 +495,8 @@ pub fn adopt_node_impl(
                 sys::xmlSetTreeDoc(nodep, new_document);
                 super::nscompat::reconcile_modern(super::modern::mapper(new_doc_obj), nodep);
             } else {
-                // libxml2 gives up at a doctype or an entity below `nodep` (legacy DOM lets one
-                // be appended to an element), with half of the tree adopted.
+                // libxml2 gives up at a doctype or an entity below `nodep` (legacy
+                // DOM takes one there), with half of the tree adopted.
                 let mut cur = (*nodep).children;
                 while !cur.is_null() && (*nodep).type_ != sys::XML_ENTITY_REF_NODE {
                     if matches!(

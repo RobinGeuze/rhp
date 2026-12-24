@@ -42,7 +42,7 @@ impl Cx<'_> {
         zip_object(&*self.host, &self.this).expect("checked ZipArchive")
     }
     /// ZIP_FROM_OBJECT
-    fn from_object(&self) -> Result<*mut zip_t, Thrown> {
+    fn zip_from_object(&self) -> Result<*mut zip_t, Thrown> {
         let za = self.obj().za();
         if za.is_null() {
             return Err(Thrown::error(
@@ -54,7 +54,7 @@ impl Cx<'_> {
     }
     /// ZIP_FROM_OBJECT and the php_zipobj_closing check after it.
     fn za(&self) -> Result<*mut zip_t, Thrown> {
-        let za = self.from_object()?;
+        let za = self.zip_from_object()?;
         self.closing()?;
         Ok(za)
     }
@@ -682,7 +682,7 @@ fn close(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
 }
 
 fn close_string(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
-    cx.from_object()?;
+    cx.zip_from_object()?;
     let o = cx.obj();
     if o.archive().is_some_and(|a| a.out_str.is_none()) {
         return Err(Thrown::error(

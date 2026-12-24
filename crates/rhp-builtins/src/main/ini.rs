@@ -237,6 +237,40 @@ pub(crate) struct StartupDiags {
     /// Directives `ini_set` changed this request, in order
     /// (`EG(modified_ini_directives)`).
     pub(crate) changed: Vec<String>,
+    /// ini_get_all() or phpinfo() ran, which sorts php's directive table
+    /// for good (`zend_ini_sort_entries`).
+    pub(crate) sorted: bool,
+}
+
+/// zend_ini_sort_entries.
+pub(crate) fn ini_sort_entries() {
+    STARTUP_DIAGS.with(|d| d.borrow_mut().sorted = true);
+}
+
+/// The directives of `module` (lowercased) in php's table order: as
+/// registered, until something sorts them.
+pub(crate) fn module_directives(module: &str) -> Vec<&'static str> {
+    let mut names: Vec<&str> = crate::main::ini_table::INI_TABLE
+        .iter()
+        .filter(|e| e.0 == module)
+        .map(|e| e.1)
+        .collect();
+    if STARTUP_DIAGS.with(|d| d.borrow().sorted) {
+        // (Case-insensitively: `SMTP`.)
+        names.sort_by_key(|n| n.to_ascii_lowercase());
+    } else {
+        let order = crate::main::ini_order::INI_ORDER
+            .iter()
+            .find(|(m, _)| *m == module)
+            .map_or("", |(_, names)| names);
+        names.sort_by_cached_key(|n| order.split(' ').position(|o| o == *n).unwrap_or(usize::MAX));
+    }
+    names
+}
+
+/// `ini_entry->modified`.
+pub(crate) fn ini_modified(name: &str) -> bool {
+    STARTUP_DIAGS.with(|d| d.borrow().changed.iter().any(|c| c == name))
 }
 
 thread_local! {

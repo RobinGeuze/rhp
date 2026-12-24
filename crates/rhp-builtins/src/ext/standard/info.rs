@@ -484,6 +484,7 @@ fn print_info(host: &mut dyn Host, flag: i64) -> Vec<u8> {
         ));
         o.box_end();
     }
+    crate::main::ini::ini_sort_entries();
     if flag & INFO_CONFIGURATION != 0 {
         o.hr();
         if o.1 {

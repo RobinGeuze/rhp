@@ -9,6 +9,7 @@ use crate::{Host, Thrown};
 pub mod fopen_wrappers;
 pub mod ini;
 #[rustfmt::skip]
+pub mod ini_order;
 pub mod ini_table;
 pub mod network;
 pub mod output;

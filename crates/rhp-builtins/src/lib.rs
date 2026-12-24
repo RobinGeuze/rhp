@@ -52,10 +52,10 @@ pub use host::{
 pub use main::streams::{StatInfo, StreamWrapper, WrapperReg};
 pub use registry::{
     before_failed_zpp, before_zpp, builtin_constant_deprecation, class_constant_deprecation,
-    constant_deprecation, constant_table, constants, ct_constant, functions, is_refused, lookup,
-    lookup_lc, native_function, native_resource_dtor, object_freed, prelude, prelude_flags,
-    registry, reset_request_state, sapi_function_module, stream_wrappers, Builtin, ConstantTable,
-    NativeFn,
+    class_rank, constant_deprecation, constant_table, constants, ct_constant, functions,
+    is_refused, lookup, lookup_lc, native_function, native_resource_dtor, object_freed, prelude,
+    prelude_flags, registry, reset_request_state, sapi_function_module, stream_wrappers, Builtin,
+    ConstantTable, NativeFn,
 };
 pub(crate) use registry::{register, register_helpers, Registry};
 /// php-cli's informational modes (`-m`, `--ri`, `--ini`, `--ini=diff`).
@@ -69,6 +69,8 @@ pub use ext::pcntl::{dispatch as pcntl_dispatch, interrupt_pending as pcntl_inte
 pub use ext::standard::basic_functions::run_tick_functions;
 pub use ext::zlib::output::request_startup as zlib_request_startup;
 
+#[rustfmt::skip]
+mod class_modules;
 #[rustfmt::skip]
 mod const_modules;
 #[rustfmt::skip]

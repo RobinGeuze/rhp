@@ -1414,14 +1414,13 @@ class ReflectionExtension implements Reflector {
             foreach ($deps as $d => $kind) { $s .= '    Dependency [ ' . $d . ' (' . $kind . ") ]\n"; }
             $s .= "  }\n";
         }
-        if ($ini = __reflect_ext('ini', $n)) {
-            $all = ini_get_all(null, true);
+        if ($ini = __reflect_ext('ini_rows', $n)) {
             $s .= "\n  - INI {\n";
-            foreach ($ini as $k => $_) {
-                ['global_value' => $global, 'local_value' => $local, 'access' => $access] = $all[$k];
+            foreach ($ini as $k => $row) {
+                $access = $row[0];
                 $may = $access === INI_ALL ? 'ALL' : implode(',', array_filter([$access & INI_USER ? 'USER' : '', $access & INI_PERDIR ? 'PERDIR' : '', $access & INI_SYSTEM ? 'SYSTEM' : '']));
-                $s .= '    Entry [ ' . $k . ' <' . $may . "> ]\n      Current = '" . $local . "'\n";
-                if ($global !== $local) { $s .= "      Default = '" . $global . "'\n"; }
+                $s .= '    Entry [ ' . $k . ' <' . $may . "> ]\n      Current = '" . $row[1] . "'\n";
+                if (isset($row[2])) { $s .= "      Default = '" . $row[2] . "'\n"; }
                 $s .= "    }\n";
             }
             $s .= "  }\n";

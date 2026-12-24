@@ -11,8 +11,8 @@ $x = 1;
 $f->start($x);
 var_dump($x);
 restore_error_handler();
-// The stack limit (a stack below the reserve: hit at once) is raised in
-// the frame entered, before its first instruction: its trace shows that
+// The stack limit (a stack below the reserve: hit at once) is raised
+// before the fiber's function is entered: the trace does not show its
 // frame, and no catch in it applies.
 ini_set('fiber.stack_size', '32K');
 $f = new Fiber(function () { try { echo "never\n"; } catch (Error $e) { echo "never caught\n"; } });

@@ -513,6 +513,11 @@ impl Vm {
             )
         };
         let r = match &callable {
+            // zend_call_function's own check, before the callee's frame is
+            // pushed: a fiber stack below the reserve ends here.
+            _ if builtins::zend::call_stack::overflowed() => {
+                Err(builtins::zend::call_stack::size_error())
+            }
             // A closure runs straight from here, so what this frame holds
             // is all the fiber's stack holds besides its frames.
             Value::Closure(cd) if cd.wrapped.is_none() && named.is_empty() => {

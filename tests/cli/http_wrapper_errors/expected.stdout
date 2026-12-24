@@ -1,0 +1,53 @@
+== from
+[2] file_get_contents(): Header From value contains newline characters and has been truncated
+'GET / HTTP/1.1
+From: me@a.test
+Connection: close
+'
+== user_agent
+[2] file_get_contents(): Header From value contains newline characters and has been truncated
+[2] file_get_contents(): Header User-Agent value contains newline characters and has been truncated
+'GET / HTTP/1.1
+From: 
+Connection: close
+User-Agent: agent
+'
+== nul
+'GET / HTTP/1.1
+From: a\\0b
+Connection: close
+User-Agent: c\\0d
+'
+== context user_agent
+[2] file_get_contents(): Header User-Agent value contains newline characters and has been truncated
+'GET / HTTP/1.1
+From: 
+Connection: close
+User-Agent: x
+'
+== content without a type
+'POST / HTTP/1.1
+From: 
+Connection: close
+User-Agent: c\\0d
+Content-Length: 3
+Content-Type: application/x-www-form-urlencoded
+'
+== failure after it
+[2] file_get_contents(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+false
+== codes
+Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+  OpenFailed http Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+Failed to open stream: HTTP wrapper does not support writeable connections
+  OpenFailed http Failed to open stream: HTTP wrapper does not support writeable connections
+Failed to open stream: operation failed
+  OpenFailed http Failed to open stream: operation failed
+Failed to open stream: Connection refused
+  OpenFailed http Failed to open stream: Connection refused
+NULL
+== get_headers
+'HTTP/1.0 404 Not Found'

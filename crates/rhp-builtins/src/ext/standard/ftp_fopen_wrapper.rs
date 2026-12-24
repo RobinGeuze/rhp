@@ -6,11 +6,12 @@
 use rhp_values::{conv, Value};
 
 use super::http_fopen_wrapper::{
-    c_str, notify, progress_init, NOTIFY_AUTH_REQUIRED, NOTIFY_AUTH_RESULT, NOTIFY_CONNECT,
-    NOTIFY_FAILURE, NOTIFY_FILE_SIZE_IS,
+    c_str, display_errors, notify, progress_init, NOTIFY_AUTH_REQUIRED, NOTIFY_AUTH_RESULT,
+    NOTIFY_CONNECT, NOTIFY_FAILURE, NOTIFY_FILE_SIZE_IS,
 };
 use crate::ext::openssl::xp_ssl;
 use crate::main::streams::plain_wrapper::FdStream;
+use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::main::streams::xp_socket::{default_socket_timeout, xport_client, Opened};
 use crate::{Host, Thrown};
 
@@ -40,36 +41,38 @@ impl Drop for Control {
             let mut line = Vec::new();
             let result = get_result(&mut self.stream, &mut line);
             if result != 226 && result != 250 {
-                crate::main::streams::plain_wrapper::push_diag(
-                    2,
-                    true,
-                    format!(
-                        "FTP server error {result}:{}",
-                        String::from_utf8_lossy(&line)
-                    ),
-                );
+                let mut msg = format!("FTP server error {result}:").into_bytes();
+                msg.extend_from_slice(&line);
+                stream_errors::push(StreamError::warning(Code::ProtocolError, "ftp", msg));
             }
         }
         self.stream.write(b"QUIT\r\n");
     }
 }
 
-/// One wrapper operation: the context and php_stream_wrapper_log_error's
-/// list.
+/// One wrapper operation: the context and php_stream_wrapper_log_warn's
+/// list (the codes of its entries are lost: only the openers log).
 struct Op<'a> {
     host: &'a mut dyn Host,
     fname: &'a str,
     ctx: Value,
-    errors: Vec<String>,
+    errors: Vec<Vec<u8>>,
     /// REPORT_ERRORS: log the errors (the stat/mkdir/… openers pass 0).
     report: bool,
 }
 
 impl Op<'_> {
-    fn log_error(&mut self, msg: impl Into<String>) {
+    fn log_error(&mut self, msg: impl Into<Vec<u8>>) {
         if self.report {
             self.errors.push(msg.into());
         }
+    }
+
+    /// `php_stream_wrapper_warn(wrapper, context, options, code, ...)`:
+    /// `text` and `arg`.
+    fn warn(&mut self, code: Code, text: &str, arg: &[u8]) -> Result<(), Thrown> {
+        let e = StreamError::warning(code, "ftp", [text.as_bytes(), arg].concat());
+        stream_errors::add(self.host, self.fname, e)
     }
 
     fn opt(&self, name: &str) -> Option<Value> {
@@ -115,7 +118,9 @@ impl Op<'_> {
                     Some(e) => *e = text,
                     None => {
                         let t = text.as_deref().unwrap_or("Unspecified error");
-                        crate::warn(self.host, self.fname, &format!("connect() failed: {t}"))?;
+                        let msg = format!("connect() failed: {t}");
+                        let e = StreamError::warning(Code::ConnectFailed, NO_WRAPPER, msg);
+                        stream_errors::add(self.host, self.fname, e)?;
                     }
                 }
                 Ok(None)
@@ -293,7 +298,7 @@ fn fopen_connect(op: &mut Op, path: &[u8]) -> Result<Option<Connected>, Thrown> 
             let d = crate::main::php_variables::raw_url_decode(u);
             let u = c_str(&d).to_vec();
             if has_cntrl(&d) {
-                op.log_error(format!("Invalid login {}", String::from_utf8_lossy(&u)));
+                op.log_error([b"Invalid login ".as_slice(), &u].concat());
                 return Ok(None);
             }
             let mut cmd = b"USER ".to_vec();
@@ -312,12 +317,12 @@ fn fopen_connect(op: &mut Op, path: &[u8]) -> Result<Option<Connected>, Thrown> 
                 let d = crate::main::php_variables::raw_url_decode(p);
                 let p = c_str(&d).to_vec();
                 if has_cntrl(&d) {
-                    op.log_error(format!("Invalid password {}", String::from_utf8_lossy(&p)));
+                    op.log_error([b"Invalid password ".as_slice(), &p].concat());
                     return Ok(None);
                 }
                 cmd.extend_from_slice(&p);
             }
-            None => match op.host.ini_get(b"from").filter(|v| !v.is_empty()) {
+            None => match crate::main::ini::ini_value(b"from").flatten() {
                 Some(from) => cmd.extend_from_slice(&from),
                 None => cmd.extend_from_slice(b"anonymous"),
             },
@@ -427,20 +432,6 @@ fn strtoul(s: &[u8]) -> (u64, usize) {
     (v, i + n)
 }
 
-/// php_stream_display_wrapper_errors: "fname(): caption: errors".
-fn display_errors(op: &mut Op, caption: &str) -> Result<(), Thrown> {
-    let msg = if op.errors.is_empty() {
-        "operation failed".to_string()
-    } else {
-        let html = op
-            .host
-            .ini_get(b"html_errors")
-            .is_some_and(|v| conv::to_bool(&Value::str(v)));
-        op.errors.join(if html { "<br />\n" } else { "\n" })
-    };
-    crate::warn(op.host, op.fname, &format!("{caption}: {msg}"))
-}
-
 /// `php_stream_url_wrap_ftp`: the data stream, its control connection
 /// attached, as a resource; `None` after php's "Failed to open stream".
 pub fn open(
@@ -459,7 +450,7 @@ pub fn open(
     };
     let stream = wrap(&mut op, url, mode)?;
     let Some(s) = stream else {
-        display_errors(&mut op, "Failed to open stream")?;
+        display_errors(op.host, fname, "ftp", "Failed to open stream", &op.errors)?;
         return Ok(None);
     };
     let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
@@ -512,10 +503,7 @@ fn wrap(op: &mut Op, url: &[u8], mode: &[u8]) -> Result<Option<FdStream>, Thrown
      -> Result<Option<FdStream>, Thrown> {
         op.notify(NOTIFY_FAILURE, SEVERITY_ERR, Some(line), result)?;
         if !line.is_empty() {
-            op.log_error(format!(
-                "FTP server reports {}",
-                String::from_utf8_lossy(line)
-            ));
+            op.log_error([b"FTP server reports ".as_slice(), line].concat());
         }
         if let Some(e) = error_message {
             op.log_error(format!("Failed to set up data channel: {e}"));
@@ -647,7 +635,13 @@ pub fn opendir(
     };
     let r = opendir_ex(&mut op, url)?;
     if r.is_none() {
-        display_errors(&mut op, "Failed to open directory")?;
+        display_errors(
+            op.host,
+            fname,
+            "ftp",
+            "Failed to open directory",
+            &op.errors,
+        )?;
     }
     Ok(r)
 }
@@ -712,10 +706,7 @@ fn opendir_ex(op: &mut Op, url: &[u8]) -> Result<Option<Vec<Vec<u8>>>, Thrown> {
     op.notify(NOTIFY_FAILURE, SEVERITY_ERR, Some(&ln), result)?;
     drop(stream);
     if !line.is_empty() {
-        op.log_error(format!(
-            "FTP server reports {}",
-            String::from_utf8_lossy(&line)
-        ));
+        op.log_error([b"FTP server reports ".as_slice(), &line].concat());
     }
     Ok(None)
 }
@@ -854,11 +845,7 @@ fn op_connect(
 ) -> Result<Option<(FdStream, Vec<u8>)>, Thrown> {
     let Some(c) = fopen_connect(op, url)? else {
         if report {
-            crate::warn(
-                op.host,
-                op.fname,
-                &format!("Unable to connect to {}", String::from_utf8_lossy(url)),
-            )?;
+            op.warn(Code::AuthFailed, "Unable to connect to ", url)?;
         }
         return Ok(None);
     };
@@ -877,11 +864,7 @@ pub fn unlink(host: &mut dyn Host, fname: &str, url: &[u8], ctx: &Value) -> Resu
     let mut line = Vec::new();
     let result = get_result(&mut stream, &mut line);
     if !(200..=299).contains(&result) {
-        crate::warn(
-            op.host,
-            fname,
-            &format!("Error Deleting file: {}", String::from_utf8_lossy(&line)),
-        )?;
+        op.warn(Code::UnlinkFailed, "Error Deleting file: ", &line)?;
         return Ok(false);
     }
     Ok(true)
@@ -911,13 +894,10 @@ pub fn rename(
         return Ok(false);
     }
     let Some(c) = fopen_connect(&mut op, from)? else {
-        crate::warn(
-            op.host,
-            fname,
-            &format!(
-                "Unable to connect to {}",
-                String::from_utf8_lossy(c_str(rf.host.as_deref().unwrap_or_default()))
-            ),
+        op.warn(
+            Code::AuthFailed,
+            "Unable to connect to ",
+            c_str(rf.host.as_deref().unwrap_or_default()),
         )?;
         return Ok(false);
     };
@@ -934,11 +914,7 @@ pub fn rename(
     );
     let result = get_result(&mut stream, &mut line);
     if !(300..=399).contains(&result) {
-        crate::warn(
-            op.host,
-            fname,
-            &format!("Error Renaming file: {}", String::from_utf8_lossy(&line)),
-        )?;
+        op.warn(Code::RenameFailed, "Error Renaming file: ", &line)?;
         return Ok(false);
     }
     send(
@@ -952,11 +928,7 @@ pub fn rename(
     );
     let result = get_result(&mut stream, &mut line);
     if !(200..=299).contains(&result) {
-        crate::warn(
-            op.host,
-            fname,
-            &format!("Error Renaming file: {}", String::from_utf8_lossy(&line)),
-        )?;
+        op.warn(Code::RenameFailed, "Error Renaming file: ", &line)?;
         return Ok(false);
     }
     Ok(true)
@@ -1011,7 +983,7 @@ pub fn mkdir(
                     send(&mut stream, &[b"MKD ", &cur[..], b"\r\n"].concat());
                     result = get_result(&mut stream, &mut line);
                     if !(200..=299).contains(&result) {
-                        crate::warn(op.host, fname, &line[..])?;
+                        op.warn(Code::MkdirFailed, "", &line)?;
                         break;
                     }
                 }
@@ -1032,7 +1004,7 @@ pub fn rmdir(host: &mut dyn Host, fname: &str, url: &[u8], ctx: &Value) -> Resul
     let mut line = Vec::new();
     let result = get_result(&mut stream, &mut line);
     if !(200..=299).contains(&result) {
-        crate::warn(op.host, fname, &line[..])?;
+        op.warn(Code::RmdirFailed, "", &line)?;
         return Ok(false);
     }
     Ok(true)

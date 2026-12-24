@@ -223,3 +223,23 @@ string(32) "0bcb33bde34320ba434fe6429ee9d765"
 bool(true)
 int(16)
 8,16,8,0 128,136,128,0 248,16,248,0 72,208,72,0 56,80,56,0 104,176,104,0 200,80,200,0 184,208,184,0 24,48,24,0 232,48,232,0 88,240,88,0 40,112,40,0 216,112,216,0 168,240,168,0 152,176,152,0 128,152,128,0
+
+Deprecated: imagefontwidth(): Passing null to parameter #1 ($font) of type GdFont|int is deprecated in gd_arguments.php on line 44
+int(5)
+
+Deprecated: imagestring(): Passing null to parameter #2 ($font) of type GdFont|int is deprecated in gd_arguments.php on line 45
+bool(true)
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in gd_arguments.php on line 44
+int(5)
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in gd_arguments.php on line 45
+bool(true)
+int(7)
+bool(true)
+TypeError: imagefontwidth(): Argument #1 ($font) must be of type GdFont|int, string given
+TypeError: imagestring(): Argument #2 ($font) must be of type GdFont|int, string given
+int(5)
+bool(true)
+TypeError: imagefontwidth(): Argument #1 ($font) must be of type GdFont|int, ArrayObject given
+TypeError: imagestring(): Argument #2 ($font) must be of type GdFont|int, ArrayObject given

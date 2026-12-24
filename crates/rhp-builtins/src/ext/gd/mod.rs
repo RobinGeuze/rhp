@@ -895,7 +895,17 @@ fn font_arg(
     }
     let n = match &v {
         Value::Int(n) => *n,
-        Value::Null if !host.caller_strict_types() => 0,
+        Value::Null if !host.caller_strict_types() => {
+            host.emit_diagnostic(
+                crate::E_DEPRECATED,
+                format!(
+                    "{f}(): Passing null to parameter #{} ($font) of type GdFont|int is deprecated",
+                    i + 1
+                )
+                .as_bytes(),
+            )?;
+            0
+        }
         _ => zpp::long_value(host, &v, i + 1, f, "font", "GdFont|int")?,
     };
     let n = match n {

@@ -39,3 +39,8 @@ $gif = imagecreatefromstring(ob_get_clean());
 var_dump(imagecolorstotal($gif), md5(serialize(array_map(fn($i) => imagecolorsforindex($gif, $i), range(0, imagecolorstotal($gif) - 1)))));
 var_dump(imagetruecolortopalette($im, false, 16), imagecolorstotal($im));
 echo implode(' ', array_map(fn($i) => implode(',', imagecolorsforindex($im, $i)), range(0, imagecolorstotal($im) - 1))), "\n";
+// $font is GdFont|int.
+foreach ([null, 1.5, '3', 'x', true, new ArrayObject] as $font) {
+    t(fn() => imagefontwidth($font));
+    t(fn() => imagestring($im, $font, 0, 0, 'a', 1));
+}

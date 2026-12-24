@@ -180,6 +180,28 @@ impl Easy {
         }
     }
 
+    /// The values [`super::curl_get_gc`] reports.
+    pub(super) fn gc_values(&self, out: &mut Vec<Value>) {
+        out.extend(self.postfields.iter().cloned());
+        for h in [&self.read, &self.write, &self.write_header] {
+            super::gc_add_fcc(&h.fcc, out);
+            out.extend(h.stream.iter().cloned());
+        }
+        for fcc in [
+            &self.seek,
+            &self.progress,
+            &self.xferinfo,
+            &self.fnmatch,
+            &self.debug,
+            &self.prereq,
+            &self.sshhostkey,
+        ] {
+            super::gc_add_fcc(fcc, out);
+        }
+        out.extend(self.std_err.iter().cloned());
+        out.extend(self.private.iter().cloned());
+    }
+
     /// `_php_curl_cleanup_handle`: forget the last transfer's results.
     pub(super) fn cleanup_handle(&mut self) {
         self.buf = None;
@@ -408,7 +430,9 @@ fn call(cell: &RefCell<Easy>, fcc: Value, args: Vec<Value>) -> Option<Value> {
 /// `php_curl_get_long(&retval)`.
 fn after_call(cell: &RefCell<Easy>, retval: &Value) -> i64 {
     verify_only(cell);
-    ffi::call_host(|h| zval_get_long(h, retval)).unwrap_or(0)
+    // An object counts as 1 also when the warning about it was thrown.
+    let object = matches!(deref(retval), Value::Object(_) | Value::Closure(_));
+    ffi::call_host(|h| zval_get_long(h, retval)).unwrap_or(object as i64)
 }
 
 fn verify_only(cell: &RefCell<Easy>) {
@@ -620,7 +644,8 @@ unsafe extern "C" fn read_cb(
                     return abort;
                 };
                 verify_only(cell);
-                match deref(&r) {
+                // (a reference, from a function returning one, is neither)
+                match r {
                     Value::Str(s) => out(s.as_bytes()),
                     Value::Int(n)
                         if n == 0
@@ -1639,10 +1664,19 @@ fn logged<R: Copy + Default>(
 }
 
 /// A callable as php's FCC keeps it: resolved in the scope that set it, so
-/// `[$this, 'privateMethod']` set inside the class can be called later.
+/// `[$this, 'privateMethod']` set inside the class can be called later. The
+/// fcc does not hold the array, so a copy is kept: the script's own may be
+/// a root of the cycle collector, which php would not count.
 pub(super) fn bind_callable(host: &dyn Host, v: &Value) -> Value {
     match v {
         Value::Closure(_) | Value::Object(_) => v.clone(),
+        Value::Array(a) => {
+            let mut copy = PhpArray::new();
+            for (k, v) in a.iter() {
+                copy.insert(k.clone(), deref(v));
+            }
+            host.keep_callable(Value::Array(copy))
+        }
         other => host.keep_callable(other.clone()),
     }
 }

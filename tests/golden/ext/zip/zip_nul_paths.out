@@ -1,0 +1,30 @@
+statName closed: ValueError: ZipArchive::statName(): Argument #1 ($name) must not contain any null bytes
+statName closed 2: ValueError: Invalid or uninitialized Zip object
+pattern "": false
+pattern "p\/": ["p//xa.txt"]
+pattern "p\u0000q": ["p/xa.txt"]
+pattern "\u0000p": false
+pattern ".\/p": ["./p/xa.txt"]
+pattern "nodir": [2] ZipArchive::addPattern(): Failed to open directory: No such file or directory
+false
+pattern nul long: [2] ZipArchive::addPattern(): add_path string too long (max: 1023, 5009 given)
+true
+cancel 1.5: TypeError: Return value of callback provided to ZipArchive::registerCancelCallback() must be of type int, float returned
+ErrorException: Implicit conversion from float 1.5 to int loses precision
+cancel "1.5": TypeError: Return value of callback provided to ZipArchive::registerCancelCallback() must be of type int, string returned
+ErrorException: Implicit conversion from float-string "1.5" to int loses precision
+cancel "0x": TypeError: Return value of callback provided to ZipArchive::registerCancelCallback() must be of type int, string returned
+ErrorException: A non-numeric value encountered
+cancel "x": TypeError: Return value of callback provided to ZipArchive::registerCancelCallback() must be of type int, string returned
+cancel null: true
+cancel 0: true
+extract ../: [2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP/) is not within the allowed path(s): (TOP/w)
+false
+extract ..: [2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP) is not within the allowed path(s): (TOP/w)
+false
+extract ../n: [2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP/n) is not within the allowed path(s): (TOP/w)
+false
+extract ../n/: [2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP/n/) is not within the allowed path(s): (TOP/w)
+false
+extract ../n//: [2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP/n/) is not within the allowed path(s): (TOP/w)
+false

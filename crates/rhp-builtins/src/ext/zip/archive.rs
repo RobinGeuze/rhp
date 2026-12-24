@@ -410,8 +410,8 @@ pub(super) fn fn_zip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
             b(unsafe { sys::zip_delete(za, sb.index) } == 0)
         }
         "statName" => {
+            cx.path(0, "name")?;
             let za = cx.za()?;
-            let _ = cx.path(0, "name")?;
             let flags = cx.int(1);
             match stat_path(&cx, za, 0, flags)? {
                 Some(sb) => stat_array(&sb),
@@ -1100,7 +1100,14 @@ fn scandir(cx: &mut Cx<'_>, path: &[u8]) -> Result<Option<Vec<Vec<u8>>>, Thrown>
 
 /// php_zip_pcre: the regular files in `path` whose name matches.
 fn zip_pcre(cx: &mut Cx<'_>, regexp: &[u8], path: &[u8]) -> Result<Found, Thrown> {
+    // A C string, but the length check below counts what follows a NUL.
+    let path_len = path.len();
+    let path = &path[..path.iter().position(|&c| c == 0).unwrap_or(path_len)];
     if !cx.allowed(path)? {
+        return Ok(Err(()));
+    }
+    // php_stream_opendir fails on an empty path without a message.
+    if path.is_empty() {
         return Ok(Err(()));
     }
     let Some(mut names) = scandir(cx, path)? else {
@@ -1119,11 +1126,11 @@ fn zip_pcre(cx: &mut Cx<'_>, regexp: &[u8], path: &[u8]) -> Result<Found, Thrown
         if name == b"." || name == b".." {
             continue;
         }
-        if path.len() + name.len() + 1 >= MAXPATHLEN {
+        if path_len + name.len() + 1 >= MAXPATHLEN {
             cx.warn(&format!(
                 "add_path string too long (max: {}, {} given)",
                 MAXPATHLEN - 1,
-                path.len() + name.len() + 1
+                path_len + name.len() + 1
             ))?;
             break;
         }
@@ -1301,7 +1308,9 @@ fn extract_file(
     if file_c.is_empty() {
         return Ok(false);
     }
-    let expanded = cwd_expand(file_c);
+    let Some(expanded) = cwd_expand(file_c) else {
+        return Ok(false);
+    };
     let Some(cleaned) = make_relative_path(&expanded) else {
         return Ok(false);
     };
@@ -1411,7 +1420,12 @@ fn mkdir_recursive(cx: &mut Cx<'_>, path: &[u8], report: bool) -> Result<bool, T
         }
         return Ok(false);
     }
-    if !cx.allowed(&full)? {
+    // (php's expansion keeps a trailing slash, which the warning shows)
+    let shown = match path.ends_with(b"/") && full != b"/" {
+        true => [&full[..], b"/"].concat(),
+        false => full.clone(),
+    };
+    if !cx.allowed(&shown)? {
         return Ok(false);
     }
     // The deepest directory that is there already: what follows is created.
@@ -1444,14 +1458,94 @@ fn mkdir_recursive(cx: &mut Cx<'_>, path: &[u8], report: bool) -> Result<bool, T
     Ok(true)
 }
 
-/// virtual_file_ex(CWD_EXPAND) from an empty cwd: [`crate::zend::virtual_cwd::normalize`],
-/// keeping a trailing slash.
-fn cwd_expand(path: &[u8]) -> Vec<u8> {
-    let mut out = crate::zend::virtual_cwd::normalize(path);
-    if path.ends_with(b"/") && out != b"/" {
-        out.push(b'/');
+/// virtual_file_ex(CWD_EXPAND) from an empty cwd; `None` where it fails.
+/// A relative path stays relative, with its leading `..`.
+fn cwd_expand(path: &[u8]) -> Option<Vec<u8>> {
+    if path.is_empty() || path.len() >= MAXPATHLEN - 1 {
+        return None;
     }
-    out
+    // (longer than C's MAXPATHLEN: a `..` is put back past the end)
+    let mut buf = vec![0u8; MAXPATHLEN + 8];
+    buf[..path.len()].copy_from_slice(path);
+    let start = (path[0] == b'/') as usize;
+    let mut len = realpath_expand(&mut buf, start, path.len())?;
+    if start == 0 && len == 0 {
+        buf[0] = b'.';
+        len = 1;
+    }
+    if path.ends_with(b"/") && len > 0 && buf[len - 1] != b'/' {
+        if len >= MAXPATHLEN - 1 {
+            return None;
+        }
+        buf[len] = b'/';
+        len += 1;
+    }
+    buf.truncate(len);
+    Some(buf)
+}
+
+/// tsrm_realpath_r with CWD_EXPAND: folds `path[..len]` in place and
+/// returns its new length.
+fn realpath_expand(path: &mut [u8], start: usize, mut len: usize) -> Option<usize> {
+    let i = loop {
+        if len <= start {
+            return Some(start);
+        }
+        let i = path[start..len]
+            .iter()
+            .rposition(|&b| b == b'/')
+            .map_or(start, |p| start + p + 1);
+        if i == len || &path[i..len] == b"." {
+            // remove double slashes and '.'
+            len = i.saturating_sub(1);
+            continue;
+        }
+        break i;
+    };
+    if &path[i..len] == b".." {
+        // remove '..' and previous directory
+        if i <= start + 1 {
+            return Some(if start != 0 { start } else { len });
+        }
+        let mut j = realpath_expand(path, start, i - 1)?;
+        if j > start {
+            j -= 1;
+            while j > start && path[j] != b'/' {
+                j -= 1;
+            }
+            if start == 0 {
+                // leading '..' must not be removed in case of relative path
+                if j == 0 && path.starts_with(b"../") {
+                    path[3..6].copy_from_slice(b"../");
+                    j = 5;
+                } else if j > 0 && &path[j + 1..j + 4] == b"../" {
+                    j += 4;
+                    path[j..j + 3].copy_from_slice(b"../");
+                    j += 2;
+                }
+            }
+        } else if start == 0 && j == 0 {
+            path[..3].copy_from_slice(b"../");
+            j = 2;
+        }
+        return Some(j);
+    }
+    path[len] = 0;
+    let name = path[i..len].to_vec();
+    let mut j = start;
+    if i > start + 1 {
+        j = realpath_expand(path, start, i - 1)?;
+        if j > start {
+            path[j] = b'/';
+            j += 1;
+        }
+    }
+    if j + len >= MAXPATHLEN - 1 + i {
+        return None;
+    }
+    path[j..j + name.len()].copy_from_slice(&name);
+    path[j + name.len()] = 0;
+    Some(j + name.len())
 }
 
 /// php_zip_make_relative_path
@@ -1574,16 +1668,26 @@ fn get_from(cx: &mut Cx<'_>, by_name: bool) -> Result<Value, Thrown> {
     if zf.is_null() {
         return Ok(Value::Bool(false));
     }
-    let mut buf = vec![0u8; len.max(0) as usize];
+    // zend_string_safe_alloc(1, len, 0): the size is the archive's claim.
+    // Past php's hard limit, or what a request may allocate, it stops here.
+    let len = len.max(0) as usize;
+    let mut buf: Vec<u8> = Vec::new();
+    if !rhp_values::mem::alloc_check(rhp_values::mem::zstr_size(len))
+        || buf.try_reserve_exact(len).is_err()
+    {
+        unsafe { sys::zip_fclose(zf) };
+        return Ok(Value::Bool(false));
+    }
     // zip_fread() may return short reads; a truncated entry must not pass
     // for a complete one.
     let mut n: i64 = 0;
-    while (n as usize) < buf.len() {
+    while (n as usize) < len {
+        // SAFETY: `len` bytes are reserved.
         let rd = unsafe {
             sys::zip_fread(
                 zf,
                 buf.as_mut_ptr().add(n as usize).cast(),
-                (buf.len() - n as usize) as u64,
+                (len - n as usize) as u64,
             )
         };
         if rd < 0 {
@@ -1609,7 +1713,8 @@ fn get_from(cx: &mut Cx<'_>, by_name: bool) -> Result<Value, Thrown> {
         return Ok(Value::Bool(false));
     }
     unsafe { sys::zip_fclose(zf) };
-    buf.truncate(n as usize);
+    // SAFETY: libzip wrote the first `n` of the reserved bytes.
+    unsafe { buf.set_len(n as usize) };
     Ok(Value::str(buf))
 }
 

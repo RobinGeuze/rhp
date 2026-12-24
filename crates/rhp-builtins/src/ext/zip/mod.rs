@@ -528,14 +528,22 @@ unsafe extern "C" fn cancel_callback(_za: *mut sys::zip_t, ud: *mut c_void) -> c
         let mut ret = Value::Null;
         let n = run_callback(a, |h| {
             ret = deref(&h.call_callable(&cb, &[])?);
-            match crate::zend::zpp::try_get_long(h, &ret)? {
-                Some(n) => Ok(n as c_int),
-                None => Err(Thrown::type_error(format!(
-                    "Return value of callback provided to ZipArchive::registerCancelCallback() \
-                     must be of type int, {} returned",
-                    crate::zend::zpp::zval_value_name(h, &ret)
-                ))),
-            }
+            let previous = match crate::zend::zpp::try_get_long(h, &ret) {
+                Ok(Some(n)) => return Ok(n as c_int),
+                Ok(None) => None,
+                // The conversion's diagnostic was thrown: that fails it too.
+                Err(t) if t.is_catchable() => Some(t),
+                Err(t) => return Err(t),
+            };
+            let e = Thrown::type_error(format!(
+                "Return value of callback provided to ZipArchive::registerCancelCallback() \
+                 must be of type int, {} returned",
+                crate::zend::zpp::zval_value_name(h, &ret)
+            ));
+            Err(match previous {
+                Some(p) => h.chain_thrown(e, p),
+                None => e,
+            })
         });
         if a.bailout_callback.get() {
             ffi::call_host(|h| {

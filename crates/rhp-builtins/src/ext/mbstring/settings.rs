@@ -30,11 +30,11 @@ pub(super) struct State {
     pub(super) http_input_list: Vec<Enc>,
     /// `http_input_identify`: the encoding the last input parsed was in.
     pub(super) http_input_identify: Option<Enc>,
-    /// `http_input_identify_{get,post,cookie}`. php's `_string` is only set
-    /// by the SAPI's PARSE_STRING, which nothing uses with mbstring.
+    /// `http_input_identify_{get,post,cookie,string}`.
     pub(super) identify_get: Option<Enc>,
     pub(super) identify_post: Option<Enc>,
     pub(super) identify_cookie: Option<Enc>,
+    pub(super) identify_string: Option<Enc>,
     /// `all_encodings_list`: the array `mb_list_encodings()` returns, kept
     /// so passing it back can be recognised.
     pub(super) all_encodings: Option<PhpArray>,
@@ -75,6 +75,7 @@ impl State {
             identify_get: None,
             identify_post: None,
             identify_cookie: None,
+            identify_string: None,
             all_encodings: None,
             ini_internal: encodings::utf8(),
             internal_encoding_set: false,
@@ -563,7 +564,7 @@ pub(super) fn fn_mb_http_input(host: &mut dyn Host, args: &[Value]) -> Result<Va
         Some(b"G" | b"g") => st(|s| s.identify_get),
         Some(b"P" | b"p") => st(|s| s.identify_post),
         Some(b"C" | b"c") => st(|s| s.identify_cookie),
-        Some(b"S" | b"s") => None,
+        Some(b"S" | b"s") => st(|s| s.identify_string),
         Some(b"I" | b"i") => return Ok(names(&st(|s| s.http_input_list.clone()))),
         Some(b"L" | b"l") => {
             let list: Vec<&[u8]> = st(|s| {

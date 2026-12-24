@@ -35,6 +35,12 @@ strstr: array (
 )
 mb_stristr(): Argument #4 ($encoding) must be a valid encoding, "nope" given
 mb_strrichr(): Argument #4 ($encoding) must be a valid encoding, "nope" given
+
+Warning: mb_convert_variables(): Argument #4 must be of type string|array|object or only contain entries of type string|array|object, int given in mb_strstr_variants.php on line 11
+
+Warning: mb_convert_variables(): Argument #4 must be of type string|array|object or only contain entries of type string|array|object, null given in mb_strstr_variants.php on line 11
+
+Deprecated: mb_convert_variables(): Passing an object for argument #5 $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead in mb_strstr_variants.php on line 11
 cv: 'UTF-8'
 vals: array (
   0 => '616263',

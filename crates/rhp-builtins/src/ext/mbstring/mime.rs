@@ -239,6 +239,31 @@ fn is_special(c: u32) -> bool {
     c == b'=' as u32 || c == b'?' as u32 || c == b'_' as u32
 }
 
+/// An argument declared `?string` that php parses as a string
+/// (`Z_PARAM_STR`): null is an empty string, deprecated, or a TypeError
+/// under strict_types. None when it was not passed.
+fn str_not_null(
+    host: &mut dyn Host,
+    args: &[Value],
+    i: usize,
+    f: &str,
+) -> Result<Option<Vec<u8>>, Thrown> {
+    match args.get(i).map(deref) {
+        None => return Ok(None),
+        Some(Value::Null) => {}
+        Some(_) => return opt_str_arg(host, args, i, f),
+    }
+    let (n, name) = (i + 1, pname(f, i));
+    if host.caller_strict_types() {
+        return Err(Thrown::type_error(format!(
+            "{f}(): Argument #{n} (${name}) must be of type string, null given"
+        )));
+    }
+    let msg = format!("Passing null to parameter #{n} (${name}) of type ?string is deprecated");
+    deprecated(host, f, &msg)?;
+    Ok(Some(Vec::new()))
+}
+
 /// `mb_encode_mimeheader(string $string, ?string $charset = null, ?string $transfer_encoding = null, string $newline = "\r\n", int $indent = 0)`.
 pub(super) fn fn_mb_encode_mimeheader(
     host: &mut dyn Host,
@@ -246,8 +271,8 @@ pub(super) fn fn_mb_encode_mimeheader(
 ) -> Result<Value, Thrown> {
     let f = "mb_encode_mimeheader";
     let s = str_arg(host, args, 0, f)?;
-    let charset_name = opt_str_arg(host, args, 1, f)?;
-    let transenc = opt_str_arg(host, args, 2, f)?;
+    let charset_name = str_not_null(host, args, 1, f)?;
+    let transenc = str_not_null(host, args, 2, f)?;
     let newline = if args.len() > 3 {
         str_arg(host, args, 3, f)?.to_vec()
     } else {

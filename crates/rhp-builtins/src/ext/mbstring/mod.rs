@@ -1915,7 +1915,7 @@ fn walk_id(v: &Value) -> Option<*const ()> {
 }
 
 /// `mb_recursive_find_strings`: every string inside `v`, in php's order.
-fn find_strings(v: &Value, out: &mut Vec<PhpStr>) -> Result<(), Stopped> {
+fn find_strings(host: &dyn Host, v: &Value, out: &mut Vec<PhpStr>) -> Result<(), Stopped> {
     // The containers on the current path, each with its next child.
     let mut stack: Vec<(Value, usize)> = Vec::new();
     let mut path: HashSet<*const ()> = HashSet::new();
@@ -1945,7 +1945,14 @@ fn find_strings(v: &Value, out: &mut Vec<PhpStr>) -> Result<(), Stopped> {
                 *pos = p + 1;
                 c.clone()
             }),
-            Value::Object(h) => h.borrow().props().get_index(i).map(|(_, c)| c.clone()),
+            Value::Object(h) => {
+                let b = h.borrow();
+                match b.props().get_index(i) {
+                    // What the engine keeps on the object is no property.
+                    Some((k, _)) if host.is_internal_slot(b.class, k) => Some(Value::Undef),
+                    p => p.map(|(_, c)| c.clone()),
+                }
+            }
             Value::Ref(r) => (i == 0).then(|| r.borrow().clone()),
             _ => None,
         };
@@ -1970,7 +1977,7 @@ enum Frame {
 
 impl Frame {
     /// The next child, taken out of its slot.
-    fn next_child(&mut self) -> Option<Value> {
+    fn next_child(&mut self, host: &dyn Host) -> Option<Value> {
         let take = |v: &mut Value| std::mem::replace(v, Value::Null);
         match self {
             Frame::Array(a, pos) => {
@@ -1983,9 +1990,11 @@ impl Frame {
                 loop {
                     let i = *pos;
                     *pos += 1;
-                    let (_, v) = b.props_mut().get_index_mut(i)?;
-                    // (An empty declared slot is no property.)
-                    if !v.is_undef() {
+                    let class_id = b.class;
+                    let (k, v) = b.props_mut().get_index_mut(i)?;
+                    // (An empty declared slot is no property, nor is what
+                    // the engine keeps on the object.)
+                    if !v.is_undef() && !host.is_internal_slot(class_id, k) {
                         return Some(take(v));
                     }
                 }
@@ -2136,7 +2145,7 @@ fn convert_variable(
             let Some(top) = stack.last_mut() else {
                 return Ok(());
             };
-            if let Some(c) = top.next_child() {
+            if let Some(c) = top.next_child(host) {
                 next = Some(c);
                 break;
             }
@@ -2182,7 +2191,7 @@ fn fn_mb_convert_variables(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     } else {
         let mut strs = Vec::new();
         for v in &args[2..] {
-            if let Err(why) = find_strings(v, &mut strs) {
+            if let Err(why) = find_strings(host, v, &mut strs) {
                 return stopped(host, why);
             }
         }

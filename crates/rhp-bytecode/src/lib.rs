@@ -623,6 +623,12 @@ pub enum Instr {
         desc: CIdx,
         idx: u16,
     },
+    /// ZEND_INIT_METHOD_CALL's checks for a first-class callable or partial
+    /// application `$obj->$name(...)`.
+    InitMethodPair {
+        obj: Reg,
+        name: Reg,
+    },
     /// ZEND_INIT_USER_CALL: the callback of `name` (call_user_func or
     /// call_user_func_array) is checked before the arguments run.
     InitUserCall {

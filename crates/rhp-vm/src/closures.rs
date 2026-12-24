@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use rhp_bytecode::{FunctionProto, Instr};
 use rhp_values::ops::{copy_elem, deref};
-use rhp_values::{ClassId, ClosureData, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
+use rhp_values::{ClassId, ClosureData, PhpArray, PhpStr, Thrown, Value};
 
 use crate::Vm;
 
@@ -247,7 +247,7 @@ impl Vm {
                     put(&mut a, "static", Value::Array(st));
                 }
                 if this.is_none() {
-                    this = fcc_this.map(Value::Object);
+                    this = fcc_this;
                 }
                 params
             }
@@ -299,15 +299,16 @@ impl Vm {
         &self,
         w: &Value,
         cd: &ClosureData,
-    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<ObjectHandle>)> {
+    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<Value>)> {
         // A method __call() or __callStatic() stands in for: the
         // trampoline's one parameter is variadic.
         if let Some((rm, this, _, name)) = self.callable_magic_in(w, cd) {
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();
             let params = vec![(b"arguments".to_vec(), false, true)];
-            return Some(([cname, b"::", &name].concat(), params, this));
+            let name = [cname, b"::", &name].concat();
+            return Some((name, params, this.map(Value::Object)));
         }
-        let method = |cid: u32, m: &[u8], this: Option<ObjectHandle>| {
+        let method = |cid: u32, m: &[u8], this: Option<Value>| {
             let rm = self.lookup_method(cid, m)?;
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();
             let name = [cname, b"::", rm.proto.name.as_bytes()].concat();
@@ -345,10 +346,14 @@ impl Vm {
                 match target {
                     Value::Object(h) => {
                         let cid = h.borrow().class;
-                        method(cid, &m, Some(h.clone()))
+                        method(cid, &m, Some(target.clone()))
                     }
                     Value::Closure(c) if m.eq_ignore_ascii_case(b"__invoke") => {
                         self.closure_invoke_target(c)
+                    }
+                    Value::Closure(_) => {
+                        let cid = self.scoped_class(b"Closure", cd)?;
+                        method(cid, &m, Some(target.clone()))
                     }
                     other => {
                         let n = rhp_values::conv::to_string_bytes(other);
@@ -359,7 +364,7 @@ impl Vm {
             }
             Value::Object(h) => {
                 let cid = h.borrow().class;
-                method(cid, b"__invoke", Some(h.clone()))
+                method(cid, b"__invoke", Some(Value::Object(h)))
             }
             Value::Closure(c) => self.closure_invoke_target(&c),
             _ => None,
@@ -450,7 +455,7 @@ impl Vm {
     fn closure_invoke_target(
         &self,
         c: &Rc<ClosureData>,
-    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<ObjectHandle>)> {
+    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<Value>)> {
         let params = match &c.wrapped {
             Some(w) => self.fcc_debug_target(w, c)?.1,
             None => proto_params(&self.closures.get(c.fnidx as usize)?.proto),

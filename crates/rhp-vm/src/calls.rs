@@ -2643,6 +2643,10 @@ impl Vm {
     #[inline(never)]
     pub(crate) fn builtin_callable_arg_is_ref(&self, c: &Value, idx: u16) -> bool {
         use rhp_bytecode::signatures::Signature;
+        if let Value::Closure(cd) = c {
+            let w = cd.wrapped.as_deref();
+            return w.is_some_and(|w| self.builtin_callable_arg_is_ref(w, idx));
+        }
         match self.resolve_callable(c) {
             Ok(Callee::Builtin(n)) => rhp_bytecode::signatures::function(n.as_bytes())
                 .is_some_and(|s| s.by_ref(idx as usize)),

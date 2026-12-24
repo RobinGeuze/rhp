@@ -34,7 +34,11 @@ impl ProtoBuilder<'_> {
         let base = self.alloc_temps(1);
         let k = self.intern_const(Value::str(msg));
         self.emit(Instr::LoadConst { dst: base, k });
-        self.emit_throw_new(b"Error", base)
+        // (Not on the line of a call this is an argument of.)
+        self.call_lines.push(self.cur_line);
+        let dst = self.emit_throw_new(b"Error", base);
+        self.call_lines.pop();
+        dst
     }
 
     /// `throw new $class($message)`, the message in `base`.
@@ -344,6 +348,11 @@ impl ProtoBuilder<'_> {
             && extra.is_none()
             && frameless_icall(global, argc)
             && !(self.in_frameless && fallback.is_some());
+        // Neither does ZEND_ARRAY_KEY_EXISTS send its operands.
+        let key_exists = name_lc == b"array_key_exists"
+            && builtin.is_some()
+            && fallback.is_none()
+            && argc == 2;
         let saved_frameless = self.in_frameless;
         self.in_frameless |= frameless && fallback.is_some();
         // The line a plain variable is read at, unless that is its own: the
@@ -548,7 +557,7 @@ impl ProtoBuilder<'_> {
                     slots.push(ArgSlot::Value(callee));
                     continue;
                 }
-                let r = if frameless {
+                let r = if frameless || key_exists {
                     r
                 } else {
                     let writes = later_arg_may_write_list(&fc.argument_list, i);
@@ -570,6 +579,9 @@ impl ProtoBuilder<'_> {
             self.pending_sends = Some((base, kinds));
         }
         let last_line = self.cur_line;
+        if key_exists {
+            lines.clear();
+        }
         for (i, slot) in slots.into_iter().enumerate() {
             self.cur_line = lines.get(i).copied().unwrap_or(last_line);
             let dst = base + i as Reg;
@@ -1242,7 +1254,23 @@ impl ProtoBuilder<'_> {
                     ));
                 }
                 let obj = self.compile_expr(m.object)?;
-                self.build_pair_sel(obj, &m.method)?
+                let (name, fixed) = match &m.method {
+                    crate::parse::cst::ClassLikeMemberSelector::Identifier(id) => {
+                        (self.load_string_const(id.value), true)
+                    }
+                    sel => match self.compile_selector(sel)? {
+                        Sel::Dyn(r) => (r, false),
+                        Sel::Static(_) => unreachable!("identifier handled above"),
+                    },
+                };
+                if !(fixed && crate::util::is_this(m.object)) {
+                    self.emit(Instr::InitMethodPair { obj, name });
+                }
+                let arr = self.alloc_temp();
+                self.emit(Instr::NewArray { dst: arr, cap: 2 });
+                self.emit(Instr::ArrPush { arr, val: obj });
+                self.emit(Instr::ArrPush { arr, val: name });
+                arr
             }
             Pa::StaticMethod(s) if is_parent_hook_call(s.class, &s.method) => {
                 use mago_span::HasSpan;

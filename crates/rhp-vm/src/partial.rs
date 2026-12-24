@@ -396,6 +396,21 @@ enum Mark {
 struct Source {
     text: Vec<u8>,
     markers: Vec<Mark>,
+    /// The default value of an internal function that was used names a
+    /// constant: compiling that sets php's CG(zend_lineno) to 1, the line
+    /// the body has then (zend_compile_const_expr_const).
+    first_line: bool,
+}
+
+/// Whether the source of a default value names a constant that is not a
+/// class's. (`null`, `true` and `false` alone are not compiled.)
+fn names_constant(text: &str) -> bool {
+    if text.starts_with(['"', '\'']) || matches!(text, "null" | "true" | "false") {
+        return false;
+    }
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '\\' | ':');
+    let mut words = text.split(|c| !word(c));
+    words.any(|w| w.starts_with(|c: char| c.is_alphabetic() || c == '_') && !w.contains("::"))
 }
 
 impl Source {
@@ -417,7 +432,10 @@ impl Source {
                     "must be passed explicitly, because the default value is not known",
                 ))
             }
-            Dflt::Text(s) => self.s(s),
+            Dflt::Text(s) => {
+                self.first_line |= names_constant(s);
+                self.s(s)
+            }
             Dflt::Value(v) => self.marker(Mark::Value(v.clone())),
             Dflt::Thunk(f) => self.marker(Mark::Thunk(f.clone())),
         }
@@ -583,6 +601,30 @@ impl Vm {
             a.insert(key, v);
         }
         Ok(())
+    }
+
+    /// `InitMethodPair`: the checks of `$obj->$name(...)` that an array
+    /// callable words differently.
+    #[inline(never)]
+    pub(crate) fn init_method_pair(
+        &mut self,
+        top: usize,
+        obj: Reg,
+        name: Reg,
+    ) -> Result<(), Thrown> {
+        let name = self.reg_r(top, name)?;
+        let name = crate::calls::dyn_method_name(&name)?;
+        match self.reg_r(top, obj)? {
+            Value::Object(_) | Value::Closure(_) => Ok(()),
+            v => Err(Thrown::error(
+                "Error",
+                format!(
+                    "Call to a member function {}() on {}",
+                    lossy(&name),
+                    rhp_builtins::zval_value_name(self, &v)
+                ),
+            )),
+        }
     }
 
     /// `InitUserCall`: call_user_func's callback, before its arguments run.
@@ -1104,6 +1146,7 @@ impl Vm {
         src.s("\n};");
 
         let (types, body) = self.compile_partial_source(top, &src.text)?;
+        let first_line = src.first_line;
         let mut markers = src.markers;
         for m in &mut markers {
             if let Mark::Burned(i) = *m {
@@ -1113,7 +1156,11 @@ impl Vm {
                 *m = Mark::Value(self.check_partial_arg(t, &types, i, v.clone())?);
             }
         }
-        let line = self.current_line(top);
+        let line = if first_line {
+            1
+        } else {
+            self.current_line(top)
+        };
         let file = self.stack[top].proto.debug.file.clone();
         let params: Vec<usize> = placeholders.iter().map(|&(_, i)| i).collect();
         let body = self.finish_partial(t, body, &markers, &params, (pfa_name, file, line));

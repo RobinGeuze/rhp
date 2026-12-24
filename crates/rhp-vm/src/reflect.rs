@@ -306,7 +306,7 @@ impl Vm {
                                 (Some(h), _) => Some(Value::Object(h.clone())),
                                 (None, Some(Value::Array(w))) => match w.get(&ArrayKey::Int(0)) {
                                     Some(v) => match deref(v) {
-                                        o @ Value::Object(_) => Some(o),
+                                        o @ (Value::Object(_) | Value::Closure(_)) => Some(o),
                                         _ => None,
                                     },
                                     None => None,

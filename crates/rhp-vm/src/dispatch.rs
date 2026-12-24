@@ -1633,6 +1633,9 @@ impl Vm {
                     } => {
                         self.send_partial(top, &proto, (func, args), desc, idx)?;
                     }
+                    Instr::InitMethodPair { obj, name } => {
+                        self.init_method_pair(top, obj, name)?;
+                    }
                     Instr::InitUserCall { callee, name } => {
                         let c = self.reg_get(top, callee);
                         self.init_user_call(&c, &proto.names[name as usize])?;

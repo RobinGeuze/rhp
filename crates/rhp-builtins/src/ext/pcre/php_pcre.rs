@@ -126,7 +126,7 @@ pub(crate) fn compile_warn(
     let re = compile_inner(pattern, &mut jit_issue);
     // A JIT failure also sets PREG_INTERNAL_ERROR in php, but every preg_*
     // caller resets the code before matching.
-    warnings.extend(jit_issue.map(jit_warning));
+    warnings.extend(jit_issue.map(|i| jit_warning(i).into_bytes()));
     let re = match re {
         Ok(re) => Some(pcre::cache_put(pattern, re)),
         Err(m) => {
@@ -229,14 +229,21 @@ pub(crate) fn fixed_pattern_matches(
     Ok(matches!(re.find_at(subject, 0), Ok(Some(_))))
 }
 
-fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Regex, String> {
+/// The error is a warning's text; it names a byte of the pattern as it is.
+fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Regex, Vec<u8>> {
+    let naming = |before: &str, b: u8, after: &str| {
+        let mut m = before.as_bytes().to_vec();
+        m.push(b);
+        m.extend_from_slice(after.as_bytes());
+        m
+    };
     // Leading whitespace is skipped; the next byte is the delimiter.
     let start = pattern
         .iter()
         .position(|b| !b" \t\n\r\x0b\x0c".contains(b))
-        .ok_or_else(|| "Empty regular expression".to_string())?;
+        .ok_or_else(|| b"Empty regular expression".to_vec())?;
     let delim = pattern[start];
-    if delim.is_ascii_alphanumeric() || delim == b'\\' || delim == 0 {
+    if crate::ext::ctype::is_alnum(delim) || delim == b'\\' || delim == 0 {
         return Err("Delimiter must not be alphanumeric, backslash, or NUL byte".into());
     }
     let close = match delim {
@@ -253,9 +260,9 @@ fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Reg
     let close_pos = loop {
         if i >= pattern.len() {
             return Err(if bracketed {
-                format!("No ending matching delimiter '{}' found", close as char)
+                naming("No ending matching delimiter '", close, "' found")
             } else {
-                format!("No ending delimiter '{}' found", close as char)
+                naming("No ending delimiter '", close, "' found")
             });
         }
         let b = pattern[i];
@@ -299,14 +306,14 @@ fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Reg
             // php accepts these for backward compatibility; both are no-ops here.
             b'S' | b'X' | b' ' | b'\n' | b'\r' => {}
             0 => return Err("NUL byte is not a valid modifier".into()),
-            c => return Err(format!("Unknown modifier '{}'", c as char)),
+            c => return Err(naming("Unknown modifier '", c, "'")),
         }
     }
 
     Regex::compile(body, options, extra, jit_issue).map_err(|e| {
         // \C under an in-pattern (*UTF): php's own check, without an offset.
         if e.code == pcre::PCRE2_ERROR_INTERNAL {
-            return format!("Compilation failed: {}", e.message);
+            return format!("Compilation failed: {}", e.message).into_bytes();
         }
         // php 8.5.10+ (GH-21134) words the \C-under-`u` error itself.
         let msg = if e.code == PCRE2_ERROR_BACKSLASH_C_CALLER_DISABLED {
@@ -314,7 +321,7 @@ fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Reg
         } else {
             e.message
         };
-        format!("Compilation failed: {msg} at offset {}", e.offset)
+        format!("Compilation failed: {msg} at offset {}", e.offset).into_bytes()
     })
 }
 

@@ -60,7 +60,12 @@ use. `method` is `getThis() != NULL`: `arg_value_error` numbers the arguments
 by it (`ERROR_ARG_POS`). A property is a hook in the prelude that calls
 `__mysqli_read_property` or `__mysqli_write_property`; the hooks end in a
 read of the property itself, which never runs, so that the property is not
-virtual (`get_class_vars()` and Reflection show it as php's).
+virtual (`get_class_vars()` and Reflection show it as php's). mysqli has its
+own `read_property`, `write_property` and `has_property` in php, but the
+standard `get_property_ptr_ptr` and `unset_property`: a reference, a
+compound assignment and an unset act on the declared slot, which is
+uninitialized and which no read shows (`hooks_leave_slot` of the class's
+`ObjectHandlers`).
 
 ### `ext/pdo_mysql/`
 

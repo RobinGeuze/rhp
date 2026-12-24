@@ -194,6 +194,11 @@ pub struct ObjectHandlers {
     pub write_property: Option<PropCheckFn>,
     /// Checks before a property unset (`unset_property`).
     pub unset_property: Option<PropCheckFn>,
+    /// php has its own `read_property` and `write_property` here, but the
+    /// standard `get_property_ptr_ptr` and `unset_property`: a reference, a
+    /// compound assignment and an unset reach the declared slot, which no
+    /// read shows (mysqli).
+    pub hooks_leave_slot: bool,
     /// php's `has_property` for a prelude-hooked property under `isset()`
     /// / `empty()` / `??`: `Some(false)` says unset without running the
     /// get hook.
@@ -223,6 +228,7 @@ impl ObjectHandlers {
         count_elements: None,
         write_property: None,
         unset_property: None,
+        hooks_leave_slot: false,
         has_property: None,
         get_method: &[],
     };

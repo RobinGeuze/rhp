@@ -565,8 +565,6 @@ impl Vm {
         }
     }
 
-    /// `isset($o->name)`: a set, non-null property reachable from the scope,
-    /// else `__isset`, else false.
     /// The class's `has_property` handler says a hooked property is not
     /// set (DatePeriod made without its constructor).
     fn handler_says_unset(
@@ -581,6 +579,8 @@ impl Vm {
         }
     }
 
+    /// `isset($o->name)`: a set, non-null property reachable from the scope,
+    /// else `__isset`, else false.
     pub(crate) fn prop_isset(
         &mut self,
         top: usize,
@@ -715,6 +715,9 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
+                if self.handler_says_unset(&h, cls, k)? {
+                    return Ok(true);
+                }
                 match self.hooked_read(&h, cls, k) {
                     Some(r) => return Ok(!self.truthy(&deref(&r?))?),
                     None => h.borrow().props().get(k).cloned(),
@@ -881,7 +884,9 @@ impl Vm {
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
         if let PropRes::Slot(k) = &res {
             if let Some(pe) = self.hooked_entry(cls, k) {
-                return Err(self.hooked_unset_err(cls, pe));
+                if !self.hooks_leave_slot(pe) {
+                    return Err(self.hooked_unset_err(cls, pe));
+                }
             }
         } else if matches!(res, PropRes::Dynamic) {
             self.static_as_instance_notice(cls, scope, &pname, b"__unset")?;

@@ -310,6 +310,7 @@ pub(super) fn mysqli_write_property(host: &mut dyn Host, args: &[Value]) -> Resu
         let strict = host.arg_uses_strict_types();
         let n = match &v {
             Value::Int(n) => Ok(*n),
+            Value::Null => Err(Thrown::type_error("")),
             _ if strict => Err(Thrown::type_error("")),
             _ => crate::zend::zpp::long_value(host, &v, 1, "", "", "int"),
         };

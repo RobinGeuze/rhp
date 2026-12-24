@@ -141,7 +141,9 @@ Notes:
   `unset_property` check refuses an unset; a write fetch of one (`&$e->p`,
   a by-ref argument, `$e->p[] = …`) works on a copy of the read value
   without php's hooked-property Error, as php's NULL
-  `get_property_ptr_ptr` does; Reflection
+  `get_property_ptr_ptr` does; mysqli's properties are hooks as well, but
+  php's standard `get_property_ptr_ptr` and `unset_property` see the slot
+  behind them (`hooks_leave_slot`); Reflection
   shows those properties as php's (virtual, no hooks) and traces leave the
   hook frames out. Two things make those stand-ins behave like php's
   handlers:

@@ -563,7 +563,8 @@ fn links_of(cx: &Cx, v: &Value) -> Result<Option<Links>, Thrown> {
     let (mut values, mut conns) = (Vec::new(), Vec::new());
     for (i, (_, v)) in a.iter().enumerate() {
         let elem = deref(v);
-        if !is_a(&*cx.host, &elem, mysqli_prop::Class::Link) {
+        // The C does not look behind a reference.
+        if matches!(v, Value::Ref(_)) || !is_a(&*cx.host, &elem, mysqli_prop::Class::Link) {
             // The argument the position of the element names.
             const NAMES: [&str; 5] = ["read", "error", "reject", "seconds", "microseconds"];
             let name = NAMES.get(i).map_or(String::new(), |n| format!(" (${n})"));

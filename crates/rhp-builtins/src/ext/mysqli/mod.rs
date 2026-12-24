@@ -494,6 +494,7 @@ fn has_property(
 const HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
     hooks_replace_properties: true,
+    hooks_leave_slot: true,
     has_property: Some(has_property),
     clone_obj: CloneObj::None,
     free_obj_host: Some(free_storage),

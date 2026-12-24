@@ -319,9 +319,19 @@ impl Vm {
             return false;
         };
         match self.hooked_entry(cls, &k) {
+            Some(pe) if self.hooks_leave_slot(pe) => false,
             Some(pe) => pe.virt || self.should_call_hook(h, pe),
             None => false,
         }
+    }
+
+    /// Whether the prelude's hooks of `pe` stand for handlers that leave
+    /// references and unsets to the slot
+    /// ([`rhp_builtins::zend::object_handlers::ObjectHandlers::hooks_leave_slot`]).
+    pub(crate) fn hooks_leave_slot(&self, pe: &PropEntry) -> bool {
+        self.class(pe.declaring_class)
+            .handlers
+            .is_some_and(|t| t.hooks_leave_slot)
     }
 
     /// `parent::$prop::get()` / `::set()` (INIT_PARENT_PROPERTY_HOOK_CALL):

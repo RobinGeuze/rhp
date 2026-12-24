@@ -1953,8 +1953,21 @@ fn run_test_file(
         }
     }
     std::thread::sleep(ctx.skew);
-    // The test (or its CLEAN) may have rewritten or deleted the script.
-    let _ = fs::write(&script, &file);
+    // A SKIPIF may set up what CLEAN removes, outside the directory (the
+    // users of ext/mysqli's tests): rhp's run gets its own, as php's had.
+    let set_up = || {
+        if let (Some(skipif), Some(_)) = (phpt.section("SKIPIF"), phpt.section("CLEAN")) {
+            let skip_script = root.join(format!("{stem}.skip.php"));
+            if fs::write(&skip_script, skipif).is_ok() {
+                let _ = ctx.php_skipif(&inv, &skip_script);
+                let _ = fs::remove_file(&skip_script);
+            }
+            restore(&dir, &pristine);
+        }
+        // The test (or its CLEAN) may have rewritten or deleted the script.
+        let _ = fs::write(&script, &file);
+    };
+    set_up();
     let rhp_out = ctx.rhp_script(&inv);
     let mut v = classify(&php_out, &rhp_out);
     // run-tests retries a failing flaky test once; so does a pair of runs
@@ -1962,10 +1975,10 @@ fn run_test_file(
     let (php_out, rhp_out) = if v.status != Status::Match
         && (flaky || is_flaky_output(&php_out.out) || is_flaky_output(&rhp_out.out))
     {
-        let _ = fs::write(&script, &file);
+        set_up();
         let php_again = ctx.php_script(&inv);
         std::thread::sleep(ctx.skew);
-        let _ = fs::write(&script, &file);
+        set_up();
         let rhp_again = ctx.rhp_script(&inv);
         v = classify(&php_again, &rhp_again);
         (php_again, rhp_again)

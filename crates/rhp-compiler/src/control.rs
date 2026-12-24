@@ -240,6 +240,7 @@ impl ProtoBuilder<'_> {
                     kind: CmpKind::Eq,
                     free: false,
                 });
+                self.free_subject(c.expression, cexpr);
                 let pos = self.code.len();
                 self.emit(Instr::Nop); // JmpTrue t -> case body
                 self.cur_line = saved_line;
@@ -284,7 +285,8 @@ impl ProtoBuilder<'_> {
         Ok(())
     }
 
-    /// The FREE of a `switch` or `match` subject after its bodies, where it
+    /// The FREE of a `switch` or `match` subject after its bodies, or of a
+    /// case's value after its comparison, where it
     /// may hold the last reference to an object.
     fn free_subject(&mut self, e: &Expression, subject: Reg) {
         let mut e = e;
@@ -1130,6 +1132,7 @@ impl ProtoBuilder<'_> {
                             kind: CmpKind::Identical,
                             free: false,
                         });
+                        self.free_subject(cond, c);
                         let pos = self.code.len();
                         self.emit(Instr::Nop); // JmpTrue t -> arm body
                         dispatch.push((idx, pos, t));

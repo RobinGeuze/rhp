@@ -1,0 +1,23 @@
+1:  2: Undefined variable $u
+NULL
+bool(false)
+2:  2: Undefined variable $u1
+  2: Undefined variable $u2
+  2: Undefined variable $u3
+  2: Undefined variable $u4
+  2: Undefined variable $u5
+  2: Undefined variable $u6
+  2: Undefined variable $u7
+  8192: strlen(): Passing null to parameter #1 ($string) of type string is deprecated
+  2: Undefined variable $u8
+  2: Undefined variable $arr
+  2: Trying to access array offset on null
+  2: Undefined property: O::$nope
+array(3) {
+  [0]=>
+  string(1) "o"
+  [1]=>
+  string(1) "n"
+  [2]=>
+  string(1) "c"
+}

@@ -2999,6 +2999,12 @@ impl Vm {
                 }
             }
         }
+        self.promote_storage(top, cv)
+    }
+
+    /// The cell that holds variable `cv` from now on. A global is not a PHP
+    /// reference for it: the callee may take the argument by value.
+    pub(crate) fn promote_storage(&mut self, top: usize, cv: Reg) -> Rc<RefCell<Value>> {
         let slot = &mut self.stack[top].regs[cv as usize];
         match slot {
             Value::Ref(rc) => rc.clone(),

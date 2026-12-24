@@ -573,6 +573,11 @@ impl ProtoBuilder<'_> {
             Op::Or(_) | Op::LowOr(_) => return self.compile_logical(b, false),
             Op::NullCoalesce(_) => return self.compile_coalesce(b),
             Op::Instanceof(_) => {
+                // zend_compile_instanceof: a constant is no instance, and
+                // the class is not looked at.
+                if crate::fold::fold_const(self.cx, b.lhs).is_ok() {
+                    return Ok(self.load_const(Value::Bool(false)));
+                }
                 let val = self.compile_expr(b.lhs)?;
                 let class = self.class_ref(b.rhs)?;
                 let dst = self.alloc_temp();

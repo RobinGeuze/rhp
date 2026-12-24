@@ -1439,7 +1439,14 @@ impl Vm {
     /// `NamedArgIsRef`: whether the parameter `name` of `callee` (or the
     /// variadic one) is by reference.
     pub(crate) fn named_arg_is_ref(&self, callee: &Value, name: &[u8]) -> bool {
-        if let Some((p, _)) = self.callable_proto(callee) {
+        let proto = match callee {
+            // (what `ResolveFunc` found)
+            Value::Int(i) => usize::try_from(*i)
+                .ok()
+                .map(|i| self.functions[i].proto.clone()),
+            c => self.callable_proto(c).map(|(p, _)| p),
+        };
+        if let Some(p) = proto {
             let named = |q: &&rhp_bytecode::ParamInfo| {
                 !q.variadic && p.names[q.name as usize].as_bytes() == name
             };
@@ -1448,11 +1455,12 @@ impl Vm {
                 .or_else(|| p.params.last().filter(|q| q.variadic))
                 .is_some_and(|q| q.by_ref);
         }
-        let Value::Closure(cd) = callee else {
-            return false;
+        let wrapped = match callee {
+            Value::Closure(cd) => cd.wrapped.as_deref(),
+            Value::Int(_) => None,
+            c => Some(c),
         };
-        let Some(Ok(Callee::Builtin(n))) = cd.wrapped.as_ref().map(|w| self.resolve_callable(w))
-        else {
+        let Some(Ok(Callee::Builtin(n))) = wrapped.map(|w| self.resolve_callable(w)) else {
             return false;
         };
         sigs::function(n.as_bytes()).is_some_and(|f| {

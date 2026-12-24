@@ -665,7 +665,7 @@ impl ProtoBuilder<'_> {
         dst
     }
 
-    fn load_const(&mut self, v: Value) -> Reg {
+    pub(crate) fn load_const(&mut self, v: Value) -> Reg {
         let k = self.intern_const(v);
         let dst = self.alloc_temp();
         self.emit(Instr::LoadConst { dst, k });
@@ -1657,7 +1657,11 @@ impl ProtoBuilder<'_> {
                 // A later argument may change a variable sent now: an
                 // unknown callee is asked at once whether it takes it by
                 // reference (SEND_VAR_EX sends before that argument runs).
-                let late = known.is_none() && later_arg_may_write(list, ai);
+                // (And a global becomes a PHP reference only for one.)
+                let late = known.is_none()
+                    && (later_arg_may_write(list, ai)
+                        || (target.is_some()
+                            && self.scope_kind == crate::builder::ScopeKind::Main));
                 match arg {
                     // A repeated name: zend_handle_named_arg finds the slot
                     // taken when the second one is sent.
@@ -1767,7 +1771,16 @@ impl ProtoBuilder<'_> {
                         // After an unpack php no longer knows the callee.
                         let known = known.filter(|_| !unpacked);
                         let idx = known.and_then(|k| k.param(None, Some(n.name.value)));
-                        let by_ref = self.compile_known_ref_arg(n.value, known, idx, late)?;
+                        let var = send_var_ex_name(n.value).filter(|_| known.is_none());
+                        let by_ref = match (var, target) {
+                            (Some(var), Some(t)) => {
+                                if unknown {
+                                    self.cur_line = line;
+                                }
+                                Some(self.send_named_var_ex(var, t, n.name.value, late))
+                            }
+                            _ => self.compile_known_ref_arg(n.value, known, idx, late)?,
+                        };
                         let r = match by_ref {
                             Some(r) => r,
                             None => self.compile_expr(n.value)?,
@@ -1791,6 +1804,13 @@ impl ProtoBuilder<'_> {
                                 val: r,
                             });
                             self.emit(Instr::ArgSpread { arr: dst, src: one });
+                            if by_ref.is_some() {
+                                self.emit(Instr::ArrSetRef {
+                                    arr: dst,
+                                    key,
+                                    val: r,
+                                });
+                            }
                         } else if by_ref.is_some() {
                             self.emit(Instr::ArrSetRef {
                                 arr: dst,
@@ -2161,6 +2181,50 @@ impl ProtoBuilder<'_> {
         self.emit(Instr::Mov { dst: t, src: cv });
         let end = self.here();
         self.code[jend] = Instr::Jmp { target: end };
+        t
+    }
+
+    /// SEND_VAR_EX of variable `var` for the parameter `name` of `target`. A
+    /// variable that has a value travels as a reference, which a by-value
+    /// parameter dereferences; the callee is asked only about another one,
+    /// or when a later argument may change it (`late`).
+    fn send_named_var_ex(
+        &mut self,
+        var: &[u8],
+        target: ArgRefTarget,
+        name: &[u8],
+        late: bool,
+    ) -> Reg {
+        let cv = self.cv(var);
+        let t = self.alloc_temp();
+        let mut set = None;
+        if !late {
+            self.emit(Instr::MovIs { dst: t, src: cv });
+            set = Some(self.code.len());
+            self.emit(Instr::Nop); // JmpNotNull t -> by reference
+        }
+        let callee = self.emit_callee_value(target);
+        let flag = self.alloc_temp();
+        let name = self.intern_name(name);
+        self.emit(Instr::NamedArgIsRef {
+            dst: flag,
+            callee,
+            name,
+        });
+        let jf = self.code.len();
+        self.emit(Instr::Nop); // JmpFalse flag -> by value
+        if let Some(at) = set {
+            let target = self.here();
+            self.code[at] = Instr::JmpNotNull { src: t, target };
+        }
+        self.emit(Instr::MakeRef { dst: t, cv });
+        let jend = self.code.len();
+        self.emit(Instr::Nop); // Jmp -> end
+        let target = self.here();
+        self.code[jf] = Instr::JmpFalse { cond: flag, target };
+        self.emit(Instr::Mov { dst: t, src: cv });
+        let target = self.here();
+        self.code[jend] = Instr::Jmp { target };
         t
     }
 

@@ -1297,6 +1297,8 @@ impl Vm {
                         let v = self.reg_r(top, src)?;
                         let bytes = self.to_string_vm(&v)?;
                         self.echo_out(&bytes)?;
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, src);
                     }
                     Instr::EchoConst { k } => {
                         let bytes = conv::to_string_bytes(&proto.consts[k as usize]);
@@ -1306,6 +1308,8 @@ impl Vm {
                         let v = self.reg_r(top, src)?;
                         let bytes = self.to_string_vm(&v)?;
                         self.echo_out(&bytes)?;
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, src);
                         self.reg_set(top, dst, Value::Int(1));
                     }
 
@@ -2982,6 +2986,18 @@ impl Vm {
                         self.do_call_static(top, class, &mname, None, dst, base, argc, false)?;
                     }
                     Instr::InstanceOf { dst, val, class } => {
+                        // ZEND_FETCH_CLASS comes first.
+                        if let ClassRef::Dynamic(r) = class {
+                            if !matches!(
+                                self.reg_r(top, r)?,
+                                Value::Str(_) | Value::Object(_) | Value::Closure(_)
+                            ) {
+                                return Err(Thrown::error(
+                                    "Error",
+                                    "Class name must be a valid object or a string",
+                                ));
+                            }
+                        }
                         let v = self.reg_r(top, val)?;
                         // Closures / arrow fns / first-class callables are
                         // objects of the built-in `Closure` class.
@@ -3006,6 +3022,8 @@ impl Vm {
                             },
                             None => false,
                         };
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, val);
                         self.reg_set(top, dst, Value::Bool(result));
                     }
                     Instr::CloneObj { dst, src } => self.exec_clone(top, dst, src)?,
@@ -3085,7 +3103,7 @@ impl Vm {
                         self.stack[top].regs[dst as usize] = Value::Ref(rc);
                     }
                     Instr::MakeArgRef { dst, cv } => {
-                        let rc = self.promote_slot(top, cv);
+                        let rc = self.promote_storage(top, cv);
                         self.stack[top].regs[dst as usize] = Value::Ref(rc);
                     }
                     Instr::MakeRefVal { dst, src } => {

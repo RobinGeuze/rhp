@@ -1051,7 +1051,12 @@ impl ProtoBuilder<'_> {
                 let obj = self.compile_write_object(pa.object)?;
                 let sel = self.compile_prop_selector(&pa.property)?;
                 let at = self.cur_line;
-                let rhs = self.compile_expr(a.rhs)?;
+                let mut rhs = self.compile_expr(a.rhs)?;
+                if !result_unused && rhs < self.num_cvs {
+                    let t = self.alloc_temp();
+                    self.emit(Instr::Mov { dst: t, src: rhs });
+                    rhs = t;
+                }
                 let after = std::mem::replace(&mut self.cur_line, at);
                 match sel {
                     Sel::Dyn(name) => self.emit(Instr::StorePropDyn {
@@ -1121,7 +1126,16 @@ impl ProtoBuilder<'_> {
             AssignmentOperator::Assign(_) => 0,
             _ => self.alloc_temp(),
         };
-        let rhs = self.compile_expr(a.rhs)?;
+        let mut rhs = self.compile_expr(a.rhs)?;
+        // The value of the expression is a copy: a variable is read once.
+        if !result_unused
+            && rhs < self.num_cvs
+            && matches!(a.operator, AssignmentOperator::Assign(_))
+        {
+            let t = self.alloc_temp();
+            self.emit(Instr::Mov { dst: t, src: rhs });
+            rhs = t;
+        }
 
         let value_reg = match &a.operator {
             AssignmentOperator::Assign(_) => rhs,

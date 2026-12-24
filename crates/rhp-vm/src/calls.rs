@@ -825,6 +825,16 @@ impl Vm {
         argc: u16,
         by_ref: impl Fn(u16) -> bool,
     ) -> Result<(), Thrown> {
+        if self.stack[top].global_scope {
+            for i in 0..argc {
+                if let Value::Ref(rc) = &self.stack[top].regs[(base + i) as usize] {
+                    if by_ref(i) {
+                        let rc = rc.clone();
+                        self.note_sent_global(top, &rc);
+                    }
+                }
+            }
+        }
         let w = &self.stack[top].regs[base as usize..(base + argc) as usize];
         if !w.iter().any(|v| v.is_undef()) {
             return Ok(());
@@ -849,6 +859,20 @@ impl Vm {
             }
         }
         Ok(())
+    }
+
+    /// The global variable of frame `top` whose cell a by-reference
+    /// parameter takes is a PHP reference from now on (`ref_globals`).
+    #[cold]
+    fn note_sent_global(&mut self, top: usize, rc: &Rc<std::cell::RefCell<Value>>) {
+        let f = &self.stack[top];
+        let cv = f.regs[..f.proto.num_cvs as usize]
+            .iter()
+            .position(|v| matches!(v, Value::Ref(c) if Rc::ptr_eq(c, rc)));
+        if let Some(n) = cv.and_then(|cv| f.proto.cv_var_names.get(cv)) {
+            let n = n.as_bytes().to_vec();
+            self.ref_globals.insert(n);
+        }
     }
 
     /// [`Vm::undef_cv`] for a variable sent with [`Instr::MakeArgRef`], at
@@ -1821,7 +1845,8 @@ impl Vm {
         callee: &Callee,
         args: Vec<Value>,
     ) -> Result<Vec<Value>, Thrown> {
-        if !args.iter().any(|a| a.is_undef()) {
+        let global = self.stack.last().is_some_and(|f| f.global_scope);
+        if !global && !args.iter().any(|a| a.is_undef()) {
             return Ok(args);
         }
         match callee {
@@ -1861,6 +1886,9 @@ impl Vm {
         };
         for (i, a) in args.iter_mut().enumerate() {
             let Value::Ref(rc) = a else { continue };
+            if self.stack[top].global_scope && by_ref(i) {
+                self.note_sent_global(top, rc);
+            }
             if !matches!(*rc.borrow(), Value::Undef) {
                 continue;
             }

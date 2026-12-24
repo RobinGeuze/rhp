@@ -75,6 +75,8 @@ t('attribute list', function() { $o = []; foreach ([0, 1] as $i) foreach (['crea
 // 10: two doctypes, and a doctype read by SimpleXML
 t('two doctypes', function() use ($dtd) { foreach ([0, 1, 2, 3] as $k) { $d = new DOMDocument; $d->loadXML($dtd); $a = $d->doctype; $b = $d->implementation->createDocumentType('z', 'p', 's'); $d->insertBefore($b, $a); match ($k) { 0 => $d->replaceChild($b, $a), 1 => $d->replaceChild($a, $b), 2 => $d->replaceChild($d->createComment('c'), $a), 3 => $d->replaceChild($d->createComment('c'), $b) }; $x = $d->saveXML(); unset($a, $b); $x .= $d->saveXML() . $d->doctype?->name; unset($d); }
   $d = new DOMDocument; $d->loadXML(str_replace('<r id="1">a', '<r id="1"><a/>', $dtd)); $e = $d->documentElement->firstChild; $e->appendChild($d->doctype); $s = simplexml_import_dom($d->documentElement); $x = json_encode($s) . print_r($s, true) . json_encode((array)$s->a) . $s->asXML(); foreach ($s->a->children() as $c) $x .= $c->getName(); $i = simplexml_load_string('<r><a id="1"/></r>')->a['id']; $z = @$i->addChild('p:zz', 'v', 'urn:p'); return $x; });
+// 11: an iterator goes on in the document of its items, not of the list's node
+t('iterator document', function() { $o = []; foreach (['attributes', 'childNodes'] as $p) foreach ([0, 1] as $k) { $d = new DOMDocument; $d->loadXML('<t><r a="1" b="2" c="3"><x/><y/><z/></r></t>'); $r = $d->documentElement->firstChild; $it = $r->$p->getIterator(); if ($k) { $e = new DOMDocument; $f = $it->current(); $p == 'attributes' ? $r->removeAttributeNode($f) : $r->removeChild($f); $e->adoptNode($r); } else $r->__construct('new'); $it->next(); $n = $it->current(); unset($it); $o[] = touch_node($n); unset($n, $r, $f, $e); $o[] = $d->saveXML(); } return $o; });
 unlink($inc);
 $out = ob_get_clean();
-echo substr_count($out, "\n") === 25 ? "ok\n" : $out;
+echo substr_count($out, "\n") === 26 ? "ok\n" : $out;

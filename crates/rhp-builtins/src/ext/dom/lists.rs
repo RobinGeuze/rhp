@@ -804,8 +804,13 @@ fn next_item(cx: &mut Cx, d: &Rc<DomObject>, cur: &Value, index: i64) -> Result<
         if nn.is_null() {
             return Ok(Value::Null);
         }
-        let base = cell.borrow().base.clone();
-        return create_object(cx, nn, base.as_deref());
+        // The list's node may have moved on to another document, or to none
+        // (a second __construct()), and `nn` must hold its own.
+        let base = cell.borrow().base.clone().filter(|b| {
+            let doc = unsafe { b.document().as_ref() };
+            doc.map_or(std::ptr::null_mut(), |d| d.ptr) == unsafe { (*nn).doc }
+        });
+        return create_object(cx, nn, Some(base.as_deref().unwrap_or(&ci)));
     }
     get_item(cx, d, index)
 }

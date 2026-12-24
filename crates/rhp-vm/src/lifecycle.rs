@@ -846,7 +846,21 @@ impl Vm {
         // 7. the shutdown functions and 8. the autoloaders go, with what only
         // their closures hold.
         drop(registered);
-        drop(std::mem::take(&mut self.autoloaders));
+        for autoloaders in [false, true] {
+            if autoloaders {
+                self.autoloaders.clear();
+            }
+            self.enter_shutdown_scope();
+            let r = self
+                .collect_released_now()
+                .and_then(|()| self.reap_dropped_streams());
+            if let Some(t) = r.err().or_else(|| self.pending_throw.take()) {
+                self.enter_shutdown_scope();
+                if let Some(c) = on_throw(self, t)? {
+                    status = c;
+                }
+            }
+        }
         // zend_deactivate closes the resource list: streams still open with
         // filters run them a last time.
         self.enter_shutdown_scope();

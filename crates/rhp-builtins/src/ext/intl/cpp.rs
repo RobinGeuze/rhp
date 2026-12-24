@@ -6,7 +6,7 @@
 
 use std::ffi::{c_char, c_void};
 
-use super::sys::{UChar, UEnumeration, UErrorCode, UNumberFormat};
+use super::sys::{UChar, UEnumeration, UErrorCode, UNumberFormat, USpoofChecker};
 
 #[repr(C)]
 pub struct MsgType {
@@ -280,6 +280,24 @@ unsafe extern "C" {
         len: *mut i32,
         status: *mut UErrorCode,
     ) -> *mut UChar;
+    pub fn rhp_spoof_bidi_skeleton(
+        c: *const USpoofChecker,
+        direction: i32,
+        id: *const c_char,
+        len: i32,
+        dest: *mut c_char,
+        cap: i32,
+        status: *mut UErrorCode,
+    ) -> i32;
+    pub fn rhp_spoof_bidi_confusable(
+        c: *const USpoofChecker,
+        direction: i32,
+        id1: *const c_char,
+        len1: i32,
+        id2: *const c_char,
+        len2: i32,
+        status: *mut UErrorCode,
+    ) -> i32;
     pub fn rhp_locale_iso3_len(name: *const c_char) -> i32;
     pub fn rhp_datefmt_new_calendar(
         traditional: i32,

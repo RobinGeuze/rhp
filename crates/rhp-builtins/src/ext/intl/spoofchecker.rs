@@ -10,7 +10,7 @@ use rhp_values::Value;
 use super::common::{self, Call};
 use super::error::{self, IntlError};
 use super::sys::{self, USpoofCheckResult, USpoofChecker};
-use super::{class_int, u_error_name};
+use super::{class_int, cpp, u_error_name};
 use crate::zend::object_handlers::{self, CloneObj, ObjectHandlers};
 use crate::{Host, Thrown};
 use rhp_values::ObjectHandle;
@@ -88,7 +88,8 @@ fn warn_status(host: &mut dyn Host, f: &str, code: sys::UErrorCode) -> Result<()
 /// The text direction argument (`UBiDiDirection`).
 fn direction(call: &Call) -> Result<i32, Thrown> {
     let d = call.long(0, 0);
-    if d != class_int("Spoofchecker", "LTR") && d != class_int("Spoofchecker", "RTL") {
+    // UBIDI_LTR and UBIDI_RTL (no class constants with an ICU before 74).
+    if !matches!(d, 0 | 1) {
         return Err(call.value_error(0, "must be either Spoofchecker::LTR or Spoofchecker::RTL"));
     }
     Ok(d as i32)
@@ -240,7 +241,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             let s = call.bytes(1);
             // SAFETY: a live checker; the text's bytes.
             skeleton(host, &call.fname, &co, &s, |dest, cap, status| unsafe {
-                sys::uspoof_getBidiSkeletonUTF8(
+                cpp::rhp_spoof_bidi_skeleton(
                     c,
                     dir,
                     s.as_ptr().cast(),
@@ -263,7 +264,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             } else if bidi {
                 // SAFETY: a live checker; both strings' bytes.
                 ret = unsafe {
-                    sys::uspoof_areBidiConfusableUTF8(
+                    cpp::rhp_spoof_bidi_confusable(
                         c,
                         dir,
                         s1.as_ptr().cast(),

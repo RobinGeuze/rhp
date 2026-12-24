@@ -41,6 +41,7 @@
 #include <unicode/uenum.h>
 #include <unicode/umsg.h>
 #include <unicode/unum.h>
+#include <unicode/uspoof.h>
 #include <unicode/ustring.h>
 
 U_NAMESPACE_BEGIN
@@ -838,6 +839,29 @@ UChar *rhp_rangefmt_format(const void *f, const rhp_range_number *start, const r
 		->formatFormattableRange(range_number(start), range_number(end), *status)
 		.toString(*status);
 	return U_FAILURE(*status) ? NULL : copy_ustr(result, len);
+}
+
+/* --- Spoofchecker (spoofchecker/) ------------------------------------- */
+
+/* uspoof's functions for bidirectional text, which came with ICU 74 (php
+ * leaves the methods out with an older one). */
+int32_t rhp_spoof_bidi_skeleton(const USpoofChecker *c, int32_t direction, const char *id, int32_t len,
+		char *dest, int32_t cap, UErrorCode *status) {
+#if U_ICU_VERSION_MAJOR_NUM >= 74
+	return uspoof_getBidiSkeletonUTF8(c, (UBiDiDirection) direction, id, len, dest, cap, status);
+#else
+	*status = U_UNSUPPORTED_ERROR;
+	return 0;
+#endif
+}
+int32_t rhp_spoof_bidi_confusable(const USpoofChecker *c, int32_t direction, const char *id1, int32_t len1,
+		const char *id2, int32_t len2, UErrorCode *status) {
+#if U_ICU_VERSION_MAJOR_NUM >= 74
+	return uspoof_areBidiConfusableUTF8(c, (UBiDiDirection) direction, id1, len1, id2, len2, status);
+#else
+	*status = U_UNSUPPORTED_ERROR;
+	return 0;
+#endif
 }
 
 /* --- IntlChar (uchar/) ------------------------------------------------ */

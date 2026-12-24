@@ -339,14 +339,6 @@ icu! {
         c: *const USpoofChecker, ty: u32, id: *const c_char, len: i32, dest: *mut c_char, cap: i32,
         status: *mut UErrorCode,
     ) -> i32;
-    pub fn uspoof_getBidiSkeletonUTF8(
-        c: *const USpoofChecker, direction: i32, id: *const c_char, len: i32, dest: *mut c_char, cap: i32,
-        status: *mut UErrorCode,
-    ) -> i32;
-    pub fn uspoof_areBidiConfusableUTF8(
-        c: *const USpoofChecker, direction: i32, id1: *const c_char, len1: i32, id2: *const c_char,
-        len2: i32, status: *mut UErrorCode,
-    ) -> i32;
     pub fn uspoof_setAllowedLocales(c: *mut USpoofChecker, locales: *const c_char, status: *mut UErrorCode);
     pub fn uspoof_setChecks(c: *mut USpoofChecker, checks: i32, status: *mut UErrorCode);
     pub fn uspoof_setAllowedChars(c: *mut USpoofChecker, set: *const USet, status: *mut UErrorCode);

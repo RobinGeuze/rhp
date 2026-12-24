@@ -1210,6 +1210,15 @@ impl Host for Vm {
         Some(self.get_record_layered(id, maxlen, delim))
     }
 
+    fn global_slots(&self, cell: &Rc<std::cell::RefCell<Value>>) -> usize {
+        self.stack
+            .iter()
+            .filter(|f| f.global_scope)
+            .flat_map(|f| &f.regs[..f.proto.num_cvs as usize])
+            .filter(|v| matches!(v, Value::Ref(c) if Rc::ptr_eq(c, cell)))
+            .count()
+    }
+
     fn active_function_name(&self) -> String {
         self.docref_function()
     }

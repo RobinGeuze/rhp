@@ -942,6 +942,11 @@ pub trait Host {
         self.stream_attach_context(&stream, ctx);
         Some(stream)
     }
+    /// How many handles to `cell` are variables of the global scope: php has
+    /// one with the symbol table's, where rhp counts both.
+    fn global_slots(&self, _cell: &std::rc::Rc<std::cell::RefCell<Value>>) -> usize {
+        0
+    }
     /// The `$options` the next stream open gives its wrapper's opener (a
     /// user wrapper's `stream_open` sees them), instead of those set
     /// before, which are returned. An open takes them.

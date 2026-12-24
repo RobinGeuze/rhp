@@ -4019,6 +4019,9 @@ impl Vm {
                     let st = self.hooked_iter_state(&obj, scope);
                     self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, st);
+                } else if let Some(t) = self.foreach_table(&obj)? {
+                    self.reg_set(top, arr_reg, Value::Array(t));
+                    self.reg_set(top, pos_reg, Value::Int(0));
                 } else {
                     // A plain object iterates its live property table
                     // through a HashTable iterator (FE_RESET_R).
@@ -4046,6 +4049,25 @@ impl Vm {
             }
         }
         Ok(())
+    }
+
+    /// The table foreach walks for an object whose `get_properties` handler
+    /// makes one ([`ObjectHandlers::foreach_properties`]).
+    ///
+    /// [`ObjectHandlers::foreach_properties`]: builtins::zend::object_handlers::ObjectHandlers::foreach_properties
+    fn foreach_table(
+        &mut self,
+        obj: &rhp_values::ObjectHandle,
+    ) -> Result<Option<PhpArray>, Thrown> {
+        use builtins::zend::object_handlers::PropPurpose;
+        let handlers = self.class(obj.borrow().class).handlers;
+        match handlers
+            .filter(|h| h.foreach_properties)
+            .and_then(|h| h.get_properties_for)
+        {
+            Some(f) => f(self, obj, PropPurpose::GetObjectVars),
+            None => Ok(None),
+        }
     }
 
     /// ZEND_FE_RESET_R/RW on something that is neither an array nor an object.

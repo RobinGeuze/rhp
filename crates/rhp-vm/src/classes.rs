@@ -1886,7 +1886,8 @@ impl Vm {
         // zend_compile_prop_decl sets get_iterator for the class compiling
         // the hook; zend_do_inheritance copies the parent's. A trait's
         // properties are bound without it (except on Windows).
-        let hooked_iter = proto.props.iter().any(|p| p.has_hooks())
+        // An extension's virtual properties are no hooks.
+        let hooked_iter = (self.internal_classes > 0 && proto.props.iter().any(|p| p.has_hooks()))
             || parent.is_some_and(|p| self.classes[p as usize].hooked_iter);
 
         // Static properties (inherited slots alias; redeclared get a fresh cell).

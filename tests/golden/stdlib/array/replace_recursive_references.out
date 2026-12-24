@@ -1,0 +1,31 @@
+{"x":{"y":{"z":{"w":1}}}}
+{"x":{"y":{"z":{"w":1},"q":1}}}
+Recursion detected
+{"k":[1,[2]]}
+Recursion detected
+{"k":[5,[6,7]]}
+Recursion detected
+Recursion detected
+{"l":{"m":{"n":1},"l":{"m":{"n":1}}}}
+{"l":{"l":{"m":{"n":1}}},"m":{"l":{"m":{"n":1}}}}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  array(1) {
+    [0]=>
+    int(2)
+  }
+}
+array(1) {
+  ["k"]=>
+  &array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    array(1) {
+      [0]=>
+      int(2)
+    }
+  }
+}

@@ -2323,6 +2323,7 @@ fn fn_array_intersect_assoc(host: &mut dyn Host, args: &[Value]) -> Result<Value
 /// php_array_replace_recursive. `guard` holds the arrays (either side)
 /// being replaced further up (Z_PROTECT_RECURSION).
 fn replace_recursive_into(
+    host: &dyn Host,
     dest: &mut PhpArray,
     src: &PhpArray,
     guard: &mut Vec<usize>,
@@ -2340,16 +2341,21 @@ fn replace_recursive_into(
         let (Value::Array(cur), Value::Array(sa)) = (deref(&dest_entry), src_val) else {
             unreachable!("both arrays")
         };
-        let same_ref = matches!((&dest_entry, src_entry), (Value::Ref(a), Value::Ref(b)) if std::rc::Rc::ptr_eq(a, b));
+        // (an odd count without the handle taken here)
+        let same_ref = matches!((&dest_entry, src_entry), (Value::Ref(a), Value::Ref(b))
+            if std::rc::Rc::ptr_eq(a, b)
+                && (std::rc::Rc::strong_count(a) - host.global_slots(a)) % 2 == 0);
         if guard.contains(&cur.data_ptr()) || guard.contains(&sa.data_ptr()) || same_ref {
             return Err(recursion_detected());
         }
-        let (dp, sp) = (cur.data_ptr(), sa.data_ptr());
-        // SEPARATE_ZVAL: a reference gives up its value.
+        // SEPARATE_ZVAL: a reference gives up its value, and an array the
+        // references that only it holds.
         let mut cur = cur;
+        cur.make_mut();
+        let (dp, sp) = (cur.data_ptr(), sa.data_ptr());
         guard.push(dp);
         guard.push(sp);
-        let r = replace_recursive_into(&mut cur, &sa, guard);
+        let r = replace_recursive_into(host, &mut cur, &sa, guard);
         guard.truncate(guard.len() - 2);
         r?;
         dest.insert(k.clone(), Value::Array(cur));
@@ -2366,7 +2372,7 @@ fn fn_array_replace_recursive(host: &mut dyn Host, args: &[Value]) -> Result<Val
     out.make_mut();
     let mut guard = Vec::new();
     for a in &arrays[1..] {
-        replace_recursive_into(&mut out, a, &mut guard)?;
+        replace_recursive_into(host, &mut out, a, &mut guard)?;
     }
     Ok(Value::Array(out))
 }
@@ -3193,7 +3199,13 @@ enum PtrOp {
 /// An internal-pointer function on an object's property table
 /// (php_array_iter_seek_current: an uninitialized slot is skipped in the
 /// direction of travel, moving the pointer).
-fn object_ptr(host: &mut dyn Host, h: &rhp_values::ObjectHandle, op: PtrOp) -> Value {
+fn object_ptr(
+    host: &mut dyn Host,
+    h: &rhp_values::ObjectHandle,
+    op: PtrOp,
+) -> Result<Value, Thrown> {
+    // (its properties: a lazy object initializes)
+    let h = &host.lazy_props_object(h)?;
     let table = object_table(host, h);
     let n = table.len();
     let id = h.borrow().id;
@@ -3202,7 +3214,7 @@ fn object_ptr(host: &mut dyn Host, h: &rhp_values::ObjectHandle, op: PtrOp) -> V
         .min(n);
     let moves = matches!(op, PtrOp::Reset | PtrOp::End | PtrOp::Next | PtrOp::Prev);
     if moves && n == 0 {
-        return Value::Bool(false);
+        return Ok(Value::Bool(false));
     }
     // zend_hash_move_backwards: from the first slot to past the end.
     let back = |p: usize| if p == 0 || p >= n { n } else { p - 1 };
@@ -3218,12 +3230,12 @@ fn object_ptr(host: &mut dyn Host, h: &rhp_values::ObjectHandle, op: PtrOp) -> V
         pos = if forward { pos + 1 } else { back(pos) };
     }
     OBJECT_POS.with(|m| m.borrow_mut().insert(id, pos));
-    match (op, table.get(pos)) {
+    Ok(match (op, table.get(pos)) {
         (PtrOp::Key, Some((k, _))) => k.clone(),
         (PtrOp::Key, None) => Value::Null,
         (_, Some((_, Some(v)))) => v.clone(),
         (_, _) => Value::Bool(false),
-    }
+    })
 }
 
 fn elem_at(d: &rhp_values::ArrayData) -> Value {
@@ -3234,7 +3246,7 @@ fn elem_at(d: &rhp_values::ArrayData) -> Value {
 
 fn fn_reset(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "reset", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Reset));
+        return object_ptr(host, &h, PtrOp::Reset);
     }
     Ok(with_array_data(&args[0], |d| {
         d.ptr_reset();
@@ -3245,7 +3257,7 @@ fn fn_reset(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_end(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "end", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::End));
+        return object_ptr(host, &h, PtrOp::End);
     }
     Ok(with_array_data(&args[0], |d| {
         d.ptr_end();
@@ -3256,7 +3268,7 @@ fn fn_end(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_next(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "next", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Next));
+        return object_ptr(host, &h, PtrOp::Next);
     }
     Ok(with_array_data(&args[0], |d| {
         d.ptr_next();
@@ -3267,7 +3279,7 @@ fn fn_next(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_prev(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "prev", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Prev));
+        return object_ptr(host, &h, PtrOp::Prev);
     }
     Ok(with_array_data(&args[0], |d| {
         d.ptr_prev();
@@ -3287,7 +3299,7 @@ fn fn_pos(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn current_of(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, fname, &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Current));
+        return object_ptr(host, &h, PtrOp::Current);
     }
     Ok(with_array_read(&args[0], |a| {
         a.current()
@@ -3299,7 +3311,7 @@ fn current_of(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value,
 
 fn fn_key(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "key", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Key));
+        return object_ptr(host, &h, PtrOp::Key);
     }
     Ok(with_array_read(&args[0], |a| {
         a.current()

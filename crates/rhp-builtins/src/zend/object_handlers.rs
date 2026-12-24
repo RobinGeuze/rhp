@@ -166,6 +166,9 @@ pub struct ObjectHandlers {
     /// with hooked properties shows zend_std_get_properties_for's hooked
     /// table to `get_object_vars`, `json_encode` and `var_export`.
     pub hooks_replace_properties: bool,
+    /// Its table is php's `get_properties` and more than the declared
+    /// properties: foreach walks it too.
+    pub foreach_properties: bool,
     /// Whether that table is a copy each time: json_encode() guards the
     /// table against recursion, so a cycle through such an object only ends
     /// at the depth limit.
@@ -215,6 +218,7 @@ impl ObjectHandlers {
     pub const STD: ObjectHandlers = ObjectHandlers {
         get_properties_for: None,
         hooks_replace_properties: false,
+        foreach_properties: false,
         properties_copied: false,
         accessors_are_handlers: false,
         clone_obj: CloneObj::Std,

@@ -21,11 +21,59 @@ type ShutdownThrow<'a> = dyn FnMut(&mut Vm, Thrown) -> Result<Option<i32>, Throw
 /// thread-locals when the engine is dropped, after its own values: an idle
 /// thread holds nothing of its last request (descriptors, handles, the
 /// `putenv` overlay). The next `Vm::new` resets it again.
-pub(crate) struct RequestStateReset;
+///
+/// `left` is what the engine's own tables held: cycles they led to are
+/// broken here (`gc::free_all`), as php drops the request's heap.
+pub(crate) struct RequestStateReset {
+    left: Vec<Value>,
+    /// More requests may follow: a php-cli process ends with its only one
+    /// and leaves the memory to the system.
+    more: bool,
+}
+
+impl RequestStateReset {
+    fn new() -> Self {
+        RequestStateReset {
+            left: Vec::new(),
+            more: builtins::main::sapi::sapi_name() != "cli",
+        }
+    }
+}
 
 impl Drop for RequestStateReset {
     fn drop(&mut self) {
+        if self.more {
+            rhp_values::gc::free_all(std::mem::take(&mut self.left));
+        }
         reset_request_state();
+    }
+}
+
+impl Drop for Vm {
+    fn drop(&mut self) {
+        if !self._request_state.more {
+            return;
+        }
+        let left = &mut self._request_state.left;
+        let mut cell = |c: &Rc<RefCell<Value>>| {
+            if c.try_borrow()
+                .map_or(true, |v| rhp_values::gc::may_hold(&v))
+            {
+                left.push(Value::Ref(c.clone()));
+            }
+        };
+        self.globals.values().for_each(&mut cell);
+        self.statics.values().for_each(&mut cell);
+        self.include_statics.values().for_each(&mut cell);
+        for sp in self.classes.iter().flat_map(|c| c.static_props.values()) {
+            cell(&sp.cell);
+        }
+        left.append(&mut self.exception_handlers);
+        left.extend(self.error_handlers.drain(..).map(|(h, _)| h));
+        left.extend(self.stream_contexts.drain().map(|(_, v)| v));
+        left.extend(self.stream_notifiers.drain().map(|(_, v)| v));
+        left.extend(self.destructibles.drain(..).map(Value::Object));
+        left.extend(self.marked_destructed.drain(..).map(Value::Object));
     }
 }
 
@@ -212,7 +260,7 @@ impl Vm {
             interrupt: builtins::zend::timeout::interrupt_flag(),
             interrupt_is_process: builtins::main::sapi::is_command_line(),
             delayed_oom: None,
-            _request_state: RequestStateReset,
+            _request_state: RequestStateReset::new(),
         }
     }
 
@@ -773,8 +821,7 @@ impl Vm {
                 status = c;
             }
         }
-        self.destructibles.clear();
-        self.marked_destructed.clear();
+        self.forget_destructibles();
         // 3. php_output_end_all: finalize each buffer into the one below it
         // (an exception from a handler is fatal here).
         self.enter_shutdown_scope();
@@ -810,6 +857,16 @@ impl Vm {
         self.shutdown_functions.clear();
         self.stack.clear();
         Ok(status)
+    }
+
+    /// The destructor list lets go of its objects; what other garbage holds
+    /// goes with the engine.
+    fn forget_destructibles(&mut self) {
+        let listed = std::mem::take(&mut self.destructibles);
+        let marked = std::mem::take(&mut self.marked_destructed);
+        let left = &mut self._request_state.left;
+        let held = listed.into_iter().chain(marked).map(Value::Object);
+        left.extend(held.filter(|v| matches!(v, Value::Object(h) if Rc::strong_count(h) > 1)));
     }
 
     /// The stack shutdown code runs on: just {main}'s frame (so `global`
@@ -920,7 +977,11 @@ impl Vm {
             let batch = std::mem::take(&mut self.destructibles);
             let mut it = batch.into_iter();
             while let Some(h) = it.next() {
-                if let Err(e) = self.call_destructor(h) {
+                let weak = Rc::downgrade(&h);
+                let r = self.call_destructor(h);
+                let left = weak.upgrade().map(Value::Object);
+                self._request_state.left.extend(left);
+                if let Err(e) = r {
                     let rest: Vec<_> = it.collect();
                     self.destructibles.splice(0..0, rest);
                     return Err(e);

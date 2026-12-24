@@ -948,6 +948,121 @@ pub fn add_times(collector: u64, dtor: u64, free: u64) {
     })
 }
 
+/// The engine is gone and its request over: what is still alive are cycles
+/// (php frees the whole request heap). `left` is what the engine held at
+/// the end and the buffer has the rest: every cycle was left by a release
+/// that made it a possible root. Nothing here is needed any more, so each
+/// value is emptied, not checked.
+pub fn free_all(left: Vec<Value>) {
+    // no run may become due any more
+    with(|st| {
+        st.active.set(true);
+        st.due.set(false);
+    });
+    let mut todo = left;
+    // (kept, so that no address is used twice)
+    let mut seen: FxHashMap<usize, Value> = FxHashMap::default();
+    loop {
+        while let Some(v) = todo.pop() {
+            free_one(v, &mut seen, &mut todo);
+        }
+        seen.clear();
+        for s in take_nodes() {
+            todo.extend(s.upgrade());
+        }
+        if todo.is_empty() {
+            break;
+        }
+    }
+}
+
+/// Whether `v` may be part of a cycle.
+pub fn may_hold(v: &Value) -> bool {
+    match v {
+        Value::Object(_) | Value::Closure(_) | Value::Ref(_) => true,
+        Value::Array(a) => !a.0.is_empty(),
+        _ => false,
+    }
+}
+
+/// Every buffered value; the buffer is empty after.
+fn take_nodes() -> Vec<Node> {
+    with(|st| {
+        let Ok(mut b) = st.buf.try_borrow_mut() else {
+            return Vec::new();
+        };
+        let slots = std::mem::take(&mut b.slots);
+        let deferred = std::mem::take(&mut b.deferred);
+        b.unused.clear();
+        b.first_unused = FIRST_ROOT;
+        b.num_roots = 0;
+        b.by_handle.clear();
+        b.by_addr.clear();
+        drop(b);
+        counted(st, || {
+            st.arrays.set(0);
+            st.handles.set(0);
+        });
+        st.last.set(0);
+        let nodes: Vec<Node> = slots
+            .iter()
+            .filter_map(|s| s.node().cloned())
+            .chain(deferred.into_iter().map(|(n, _)| n))
+            .collect();
+        for n in &nodes {
+            n.set_buffered(false);
+        }
+        nodes
+    })
+}
+
+/// Empty `v` unless this was its last holder, whose going frees it.
+fn free_one(v: Value, seen: &mut FxHashMap<usize, Value>, todo: &mut Vec<Value>) {
+    let addr = match &v {
+        Value::Object(h) if Rc::strong_count(h) > 1 => {
+            // (what it held is freed or buffered)
+            crate::gc_free_object(h);
+            return;
+        }
+        Value::Ref(r) => {
+            if let Ok(mut inner) = r.try_borrow_mut() {
+                let inner = std::mem::replace(&mut *inner, Value::Null);
+                if may_hold(&inner) {
+                    todo.push(inner);
+                }
+            }
+            return;
+        }
+        Value::Closure(c) if Rc::strong_count(c) > 1 => Rc::as_ptr(c) as usize,
+        Value::Array(a) if Rc::strong_count(&a.0) > 1 => Rc::as_ptr(&a.0) as usize,
+        _ => {
+            drop(v);
+            return;
+        }
+    };
+    if seen.contains_key(&addr) {
+        return;
+    }
+    let mut add = |x: &Value| {
+        if may_hold(x) {
+            todo.push(x.clone());
+        }
+    };
+    match &v {
+        Value::Closure(c) => {
+            crate::gc_free_closure(c);
+            c.captures.iter().for_each(&mut add);
+            c.wrapped.iter().for_each(|w| add(w));
+            if let Some(t) = &c.bound_this {
+                add(&Value::Object(t.clone()));
+            }
+        }
+        Value::Array(a) => a.values().for_each(&mut add),
+        _ => {}
+    }
+    seen.insert(addr, v);
+}
+
 /// gc_reset and the start of a request: an empty buffer, php's defaults.
 /// The slots' `Weak`s are dropped here, outside any request accounting.
 pub fn reset() {

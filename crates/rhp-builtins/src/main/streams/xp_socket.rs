@@ -289,6 +289,114 @@ fn client_stream(
     Ok(Opened::Ok(Box::new(s)))
 }
 
+#[cfg(target_vendor = "apple")]
+const SO_LINGER_SEC: i32 = libc::SO_LINGER_SEC;
+#[cfg(not(target_vendor = "apple"))]
+const SO_LINGER_SEC: i32 = libc::SO_LINGER;
+#[cfg(target_vendor = "apple")]
+const TCP_KEEPIDLE: i32 = libc::TCP_KEEPALIVE;
+#[cfg(not(target_vendor = "apple"))]
+const TCP_KEEPIDLE: i32 = libc::TCP_KEEPIDLE;
+
+/// The `php_sockvals` and the option bits a client and a server share.
+#[derive(Default)]
+struct SockVals {
+    rcvbuf: Option<i32>,
+    sndbuf: Option<i32>,
+    broadcast: bool,
+    linger: Option<i32>,
+    keepalive: bool,
+    keepidle: Option<i32>,
+    keepintvl: Option<i32>,
+    keepcnt: Option<i32>,
+}
+
+impl SockVals {
+    /// `php_sockop_parse_buffer_sizes` and the options that follow it; `Err`
+    /// is the error text.
+    fn parse(host: &dyn Host, ctx: &Value, proto: Proto) -> Result<SockVals, String> {
+        let size = |name: &str| match ctx_socket_opt(host, ctx, name) {
+            None => Ok(None),
+            Some(v) => match i32::try_from(conv::to_int(&v)) {
+                Ok(n) if n >= 1 => Ok(Some(n)),
+                _ => Err(format!(
+                    "{name} context option must be between 1 and {}",
+                    i32::MAX
+                )),
+            },
+        };
+        let on = |name: &str| ctx_socket_opt(host, ctx, name).is_some_and(|v| conv::to_bool(&v));
+        let int = |name: &str| ctx_socket_opt(host, ctx, name).map(|v| conv::to_int(&v) as i32);
+        let (rcvbuf, sndbuf) = (size("so_rcvbuf")?, size("so_sndbuf")?);
+        let vals = SockVals {
+            rcvbuf,
+            sndbuf,
+            broadcast: proto == Proto::Udp && on("so_broadcast"),
+            ..SockVals::default()
+        };
+        if proto != Proto::Tcp {
+            return Ok(vals);
+        }
+        Ok(SockVals {
+            linger: int("so_linger"),
+            keepalive: on("so_keepalive"),
+            keepidle: int("tcp_keepidle"),
+            keepintvl: int("tcp_keepintvl"),
+            keepcnt: int("tcp_keepcnt"),
+            ..vals
+        })
+    }
+
+    /// Set them on a new socket (before a server's bind, after a client's).
+    fn apply(&self, fd: RawFd) {
+        let set = |level: i32, name: i32, val: Option<i32>| {
+            if let Some(v) = val {
+                setsockopt_int(fd, level, name, v);
+            }
+        };
+        let flag = |on: bool| on.then_some(1);
+        set(libc::SOL_SOCKET, libc::SO_BROADCAST, flag(self.broadcast));
+        set(libc::SOL_SOCKET, libc::SO_KEEPALIVE, flag(self.keepalive));
+        if let Some(secs) = self.linger {
+            let val = libc::linger {
+                l_onoff: (secs > 0) as i32,
+                l_linger: secs.clamp(0, u16::MAX as i32),
+            };
+            unsafe {
+                libc::setsockopt(
+                    fd,
+                    libc::SOL_SOCKET,
+                    SO_LINGER_SEC,
+                    &val as *const libc::linger as *const libc::c_void,
+                    std::mem::size_of::<libc::linger>() as libc::socklen_t,
+                );
+            }
+        }
+        set(libc::IPPROTO_TCP, TCP_KEEPIDLE, self.keepidle);
+        set(libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, self.keepintvl);
+        set(libc::IPPROTO_TCP, libc::TCP_KEEPCNT, self.keepcnt);
+        set(libc::SOL_SOCKET, libc::SO_RCVBUF, self.rcvbuf);
+        set(libc::SOL_SOCKET, libc::SO_SNDBUF, self.sndbuf);
+    }
+}
+
+/// What `php_tcp_sockop_accept` sets on the accepted socket from the
+/// server's context: macOS does not inherit TCP_KEEPALIVE.
+pub(crate) fn set_accepted_options(host: &dyn Host, ctx: Option<&Value>, fd: RawFd) {
+    let Some(ctx) = ctx else {
+        return;
+    };
+    if ctx_socket_opt(host, ctx, "tcp_nodelay").is_some_and(|v| conv::to_bool(&v)) {
+        setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
+    }
+    if cfg!(target_vendor = "apple") {
+        if let Some(v) = ctx_socket_opt(host, ctx, "tcp_keepidle") {
+            let secs = conv::to_int(&v) as i32;
+            setsockopt_int(fd, libc::IPPROTO_TCP, TCP_KEEPIDLE, secs);
+        }
+    }
+}
+
 /// `_php_stream_xport_create` for a client. `timeout` is php's timeval (a
 /// negative one waits forever); `ctx` is Null for a stream without a context.
 pub(crate) fn xport_client(
@@ -342,6 +450,10 @@ pub(crate) fn xport_client(
         Ok(v) => v,
         Err(t) => return Ok(fail(0, Some(t))),
     };
+    let vals = match SockVals::parse(host, ctx, proto) {
+        Ok(v) => v,
+        Err(t) => return Ok(fail(0, Some(t))),
+    };
     let mut bindto: Option<(Vec<u8>, i32)> = None;
     if let Some(b) = ctx_socket_opt(host, ctx, "bindto") {
         match b {
@@ -357,8 +469,6 @@ pub(crate) fn xport_client(
     }
     let nodelay = proto == Proto::Tcp
         && ctx_socket_opt(host, ctx, "tcp_nodelay").is_some_and(|v| conv::to_bool(&v));
-    let broadcast = proto == Proto::Udp
-        && ctx_socket_opt(host, ctx, "so_broadcast").is_some_and(|v| conv::to_bool(&v));
     let addrs = match getaddresses(host, fname, &hostname, proto.socktype()) {
         Ok(a) => a,
         Err((t, w)) => {
@@ -393,12 +503,10 @@ pub(crate) fn xport_client(
         if let Some((b, bport)) = &bindto {
             bind_local(host, fname, fd.as_raw_fd(), fam, b, *bport)?;
         }
-        if broadcast {
-            setsockopt_int(fd.as_raw_fd(), libc::SOL_SOCKET, libc::SO_BROADCAST, 1);
-        }
         if nodelay {
             setsockopt_int(fd.as_raw_fd(), libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
         }
+        vals.apply(fd.as_raw_fd());
         match connect_socket(fd.as_raw_fd(), &a, asynchronous, working) {
             Ok(_) => return client_stream(host, fname, fd, proto, tls, name, timeout, ctx),
             Err(e) => last = (e, Some(strerror(e))),
@@ -511,7 +619,11 @@ pub(crate) fn xport_server(
             let e = errno();
             return Ok(fail(Some(format!(
                 "Failed to create unix{} socket {}",
-                if proto == Proto::Unix { "" } else { "datagram" },
+                if proto == Proto::Unix {
+                    ""
+                } else {
+                    " datagram"
+                },
                 strerror(e)
             ))));
         };
@@ -529,11 +641,15 @@ pub(crate) fn xport_server(
             Ok(v) => v,
             Err(t) => return Ok(fail(Some(t))),
         };
+        let vals = match SockVals::parse(host, ctx, proto) {
+            Ok(v) => v,
+            Err(t) => return Ok(fail(Some(t))),
+        };
         let v6only = ctx_socket_opt(host, ctx, "ipv6_v6only").filter(|v| !matches!(v, Value::Null));
         let reuseport =
             ctx_socket_opt(host, ctx, "so_reuseport").is_some_and(|v| conv::to_bool(&v));
-        let broadcast = proto == Proto::Udp
-            && ctx_socket_opt(host, ctx, "so_broadcast").is_some_and(|v| conv::to_bool(&v));
+        // on unless set to false
+        let reuseaddr = ctx_socket_opt(host, ctx, "so_reuseaddr").is_none_or(|v| conv::to_bool(&v));
         let addrs = match getaddresses(host, fname, &hostname, proto.socktype()) {
             Ok(a) => a,
             Err((t, w)) => {
@@ -553,7 +669,9 @@ pub(crate) fn xport_server(
                 continue;
             };
             let raw = fd.as_raw_fd();
-            setsockopt_int(raw, libc::SOL_SOCKET, libc::SO_REUSEADDR, 1);
+            if reuseaddr {
+                setsockopt_int(raw, libc::SOL_SOCKET, libc::SO_REUSEADDR, 1);
+            }
             if let Some(v) = &v6only {
                 if fam == libc::AF_INET6 {
                     setsockopt_int(
@@ -567,9 +685,7 @@ pub(crate) fn xport_server(
             if reuseport {
                 setsockopt_int(raw, libc::SOL_SOCKET, libc::SO_REUSEPORT, 1);
             }
-            if broadcast {
-                setsockopt_int(raw, libc::SOL_SOCKET, libc::SO_BROADCAST, 1);
-            }
+            vals.apply(raw);
             if unsafe { libc::bind(raw, a.ptr(), a.len) } == 0 {
                 bound = Some(fd);
                 break;

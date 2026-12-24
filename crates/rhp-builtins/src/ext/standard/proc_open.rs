@@ -10,9 +10,6 @@
 //! php's ZTS build starts it in its virtual one, and with the request's
 //! umask: when that differs from the process's, which posix_spawn can't
 //! change, the child is forked and set up by hand instead.
-//!
-//! (php's warnings — e.g. "posix_spawn() failed: …" — are not emitted: this
-//! engine has no diagnostics channel yet; the return values match.)
 
 use std::ffi::{CStr, CString};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -20,7 +17,9 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
+use crate::ext::standard::file::open_wrapper;
 use crate::main::streams::errno;
+use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::zend::zpp::zpp_long;
 use crate::{Host, Thrown};
 
@@ -609,35 +608,9 @@ fn fn_proc_terminate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     Ok(Value::Bool(unsafe { libc::kill(h.pid, sig as i32) } == 0))
 }
 
-/// Open a `['file', $path, $mode]` descriptor target with fopen-mode flags.
-/// Open a `file` descriptor's path, or the reason for the "Failed to open
-/// stream" warning.
-fn open_for_mode(path: &[u8], mode: &[u8]) -> Result<OwnedFd, String> {
-    let bad_mode = || {
-        format!(
-            "`{}' is not a valid mode for fopen",
-            String::from_utf8_lossy(mode)
-        )
-    };
-    let plus = mode.contains(&b'+');
-    let acc = if plus {
-        libc::O_RDWR
-    } else if mode.first() == Some(&b'r') {
-        libc::O_RDONLY
-    } else {
-        libc::O_WRONLY
-    };
-    let extra = match mode.first().ok_or_else(bad_mode)? {
-        b'r' => 0,
-        b'w' => libc::O_CREAT | libc::O_TRUNC,
-        b'a' => libc::O_CREAT | libc::O_APPEND,
-        b'x' => libc::O_CREAT | libc::O_EXCL,
-        b'c' => libc::O_CREAT,
-        _ => return Err(bad_mode()),
-    };
-    let p = cstr(path.strip_prefix(b"file://").unwrap_or(path));
-    crate::zend::virtual_cwd::open(p.as_bytes(), acc | extra, 0o666)
-        .map_err(|e| crate::main::streams::strerror(e.raw_os_error().unwrap_or(0)))
+/// What a C string of `s` holds.
+fn c_bytes(s: &[u8]) -> &[u8] {
+    s.split(|&b| b == 0).next().unwrap_or_default()
 }
 
 /// Element `i` of a descriptor array as a string, or the php ValueError.
@@ -687,11 +660,53 @@ fn cast_user_stream(host: &mut dyn Host, v: &Value) -> Result<Option<(Value, usi
 }
 
 fn warn_user_cast(host: &mut dyn Host) -> Result<(), Thrown> {
-    crate::warn(
-        host,
-        "proc_open",
-        "Cannot represent a stream of type user-space as a File Descriptor",
-    )
+    warn_cast(host, "user-space", "user-space")
+}
+
+fn warn_cast(host: &mut dyn Host, wrapper: &'static str, ty: &str) -> Result<(), Thrown> {
+    let msg = format!("Cannot represent a stream of type {ty} as a File Descriptor");
+    let e = StreamError::warning(Code::CastNotSupported, wrapper, msg);
+    stream_errors::add(host, "proc_open", e)
+}
+
+/// `php_stream_cast(PHP_STREAM_AS_FD)` and a dup: `None` after the warnings
+/// of a stream that has no descriptor.
+fn stream_as_fd(host: &mut dyn Host, stream: &Value) -> Result<Option<OwnedFd>, Thrown> {
+    let Some((item, casts)) = cast_user_stream(host, stream)? else {
+        return Ok(None);
+    };
+    // _php_stream_cast: a seekable stream seeks back to its position; an
+    // unseekable one's read-ahead is lost
+    let lost = host
+        .stream_meta(&item)
+        .filter(|m| !m.seekable)
+        .map_or(0, |m| m.unread_bytes);
+    if lost > 0 {
+        let msg = format!("{lost} bytes of buffered data lost during stream conversion!");
+        crate::warn(host, "proc_open", &msg)?;
+    }
+    match host.stream_dup_fd(&item) {
+        Ok(fd) => {
+            set_cloexec_raw(fd.as_raw_fd());
+            Ok(Some(fd))
+        }
+        // php_stream_cast's REPORT_ERRORS warning (the types rhp can name)
+        Err(label) => {
+            match label {
+                "MEMORY" | "TEMP" => warn_cast(host, OF_STREAM, label)?,
+                "Unknown" => {
+                    if let Some(ty) = host.stream_meta(&item).map(|m| m.stream_type) {
+                        warn_cast(host, OF_STREAM, ty)?;
+                    }
+                }
+                _ => {}
+            }
+            for _ in 0..casts {
+                warn_user_cast(host)?;
+            }
+            Ok(None)
+        }
+    }
 }
 
 fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -799,46 +814,10 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                         "proc_open(): supplied resource is not a valid stream resource",
                     ));
                 }
-                let (item, casts) = match cast_user_stream(host, &item)? {
-                    Some(v) => v,
-                    None => return Ok(Value::Bool(false)),
+                let Some(fd) = stream_as_fd(host, &item)? else {
+                    return Ok(Value::Bool(false));
                 };
-                // _php_stream_cast: a seekable stream seeks back to its
-                // position; an unseekable one's read-ahead is lost
-                let lost = host
-                    .stream_meta(&item)
-                    .filter(|m| !m.seekable)
-                    .map_or(0, |m| m.unread_bytes);
-                if lost > 0 {
-                    crate::warn(
-                        host,
-                        "proc_open",
-                        &format!("{lost} bytes of buffered data lost during stream conversion!"),
-                    )?;
-                }
-                match host.stream_dup_fd(&item) {
-                    Ok(fd) => {
-                        set_cloexec_raw(fd.as_raw_fd());
-                        (fd, None, DescKind::Std)
-                    }
-                    // php_stream_cast's REPORT_ERRORS warning (the stream
-                    // types rhp can name)
-                    Err(label) => {
-                        if matches!(label, "MEMORY" | "TEMP") {
-                            crate::warn(
-                                host,
-                                "proc_open",
-                                &format!(
-                                    "Cannot represent a stream of type {label} as a File Descriptor"
-                                ),
-                            )?;
-                        }
-                        for _ in 0..casts {
-                            warn_user_cast(host)?;
-                        }
-                        return Ok(Value::Bool(false));
-                    }
-                }
+                (fd, None, DescKind::Std)
             }
             Value::Array(ht) => {
                 let ty = desc_string(ht, 0, "handle qualifier")?;
@@ -864,20 +843,20 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     b"file" => {
                         let path = desc_string(ht, 1, "file name parameter for 'file'")?;
                         let mode = desc_string(ht, 2, "mode parameter for 'file'")?;
-                        let fd = match open_for_mode(&path, &mode) {
-                            Ok(fd) => fd,
-                            Err(why) => {
-                                crate::warn(
-                                    host,
-                                    "proc_open",
-                                    &format!("Failed to open stream: {why}"),
-                                )?;
-                                return Ok(Value::Bool(false));
-                            }
+                        // (C strings to php_stream_open_wrapper)
+                        let (path, mode) = (c_bytes(&path), c_bytes(&mode));
+                        if path.is_empty() {
+                            return Err(Thrown::error("ValueError", "Path must not be empty"));
+                        }
+                        let opened = open_wrapper(host, "proc_open", path, mode, &Value::Null)?;
+                        let Some(stream) = opened else {
+                            return Ok(Value::Bool(false));
                         };
-                        // php opens this through a (transient) stream resource,
-                        // which consumes a resource id.
-                        consume_stream_id(host, &fd);
+                        let fd = stream_as_fd(host, &stream)?;
+                        host.stream_close(&stream);
+                        let Some(fd) = fd else {
+                            return Ok(Value::Bool(false));
+                        };
                         (fd, None, DescKind::Std)
                     }
                     b"redirect" => {
@@ -994,8 +973,11 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     let pid = match spawn(cmd, &descs, cwd.as_deref(), env.as_deref()) {
         Ok(p) => p,
-        // php: "posix_spawn() failed: <strerror>"
-        Err(_) => return Ok(Value::Bool(false)),
+        Err(e) => {
+            let why = crate::main::streams::strerror(e);
+            crate::warn(host, "proc_open", &format!("posix_spawn() failed: {why}"))?;
+            return Ok(Value::Bool(false));
+        }
     };
 
     // --- parent side: close child ends, wrap parent ends as streams ----------

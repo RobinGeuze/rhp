@@ -1,0 +1,6 @@
+copy [false,false,false,false]
+file_put_contents [false,false,false]
+gzclose false
+fclose false
+small true small
+rename [false,"rename(): File too large",400000]

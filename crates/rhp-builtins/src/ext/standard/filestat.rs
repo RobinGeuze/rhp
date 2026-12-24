@@ -7,7 +7,10 @@ use std::ffi::CString;
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
-use crate::ext::standard::file::{os_text, path_param, str_arg};
+use crate::ext::standard::file::{
+    os_text, path_param, plain_failed, served_by, str_arg, strip_file_scheme, Served,
+};
+use crate::main::streams::stream_errors::Code;
 use crate::main::streams::{Located, StatInfo};
 use crate::{Host, Thrown};
 
@@ -376,18 +379,29 @@ fn do_chown(
 ) -> Result<Value, Thrown> {
     let path = path_param(args, 0, fname, "filename")?;
     let who = args.get(1).map(deref).unwrap_or(Value::Null);
-    if !link {
-        if let Some((w, _)) = crate::main::streams::userspace::locate(host, &path) {
-            use crate::main::streams::userspace as us;
-            let (opt, v) = match (&who, group) {
-                (Value::Str(_), false) => (us::META_OWNER_NAME, who.clone()),
-                (Value::Str(_), true) => (us::META_GROUP_NAME, who.clone()),
-                (_, false) => (us::META_OWNER, Value::Int(conv::to_int(&who))),
-                (_, true) => (us::META_GROUP, Value::Int(conv::to_int(&who))),
-            };
-            return Ok(Value::Bool(us::metadata(host, &w, &path, opt, v)));
-        }
+    if !matches!(who, Value::Int(_) | Value::Str(_)) {
+        let what = if group { "group" } else { "user" };
+        return Err(Thrown::type_error(format!(
+            "{fname}(): Argument #2 (${what}) must be of type string|int, {} given",
+            crate::zend::zpp::zval_value_name(host, &who)
+        )));
     }
+    let local = match served_by(host, fname, &path)? {
+        Served::User(w) => {
+            use crate::main::streams::userspace as us;
+            let opt = match (&who, group) {
+                (Value::Str(_), false) => us::META_OWNER_NAME,
+                (Value::Str(_), true) => us::META_GROUP_NAME,
+                (_, false) => us::META_OWNER,
+                (_, true) => us::META_GROUP,
+            };
+            return Ok(Value::Bool(us::metadata(host, &w, &path, opt, who)));
+        }
+        Served::Plain => strip_file_scheme(&path),
+        // (lchown() names chown() here)
+        _ => return non_standard(host, fname, if group { "chgrp" } else { "chown" }),
+    };
+    let by_wrapper = local.len() != path.len();
     let id: u32 = match &who {
         Value::Int(n) => *n as u32,
         Value::Str(s) => {
@@ -407,36 +421,19 @@ fn do_chown(
                 Some(id) => id,
                 None => {
                     let what = if group { "gid" } else { "uid" };
-                    crate::warn(
-                        host,
-                        fname,
-                        &[
-                            format!("Unable to find {what} for ").as_bytes(),
-                            s.as_bytes(),
-                        ]
-                        .concat(),
-                    )?;
-                    return Ok(Value::Bool(false));
+                    // (the wrapper's own message ends at a NUL)
+                    let shown = if by_wrapper { name } else { s.as_bytes() };
+                    let msg = [format!("Unable to find {what} for ").as_bytes(), shown].concat();
+                    return meta_failed(host, fname, by_wrapper, Code::MetaFailed, msg);
                 }
             }
         }
-        other => {
-            let what = if group { "group" } else { "user" };
-            return Err(Thrown::type_error(format!(
-                "{fname}(): Argument #2 (${what}) must be of type string|int, {} given",
-                crate::zend::zpp::zval_value_name(host, other)
-            )));
-        }
+        _ => unreachable!("checked above"),
     };
-    if !crate::main::fopen_wrappers::check(
-        host,
-        fname,
-        crate::main::streams::file_path(&path),
-        true,
-    )? {
+    if !crate::main::fopen_wrappers::check(host, fname, local, true)? {
         return Ok(Value::Bool(false));
     }
-    let Some(c) = crate::zend::virtual_cwd::c_path(crate::main::streams::file_path(&path)) else {
+    let Some(c) = crate::zend::virtual_cwd::c_path(local) else {
         return Ok(Value::Bool(false));
     };
     let (uid, gid) = if group {
@@ -452,15 +449,49 @@ fn do_chown(
         }
     };
     if r != 0 {
-        let e = std::io::Error::last_os_error();
-        crate::warn(
-            host,
-            fname,
-            &crate::main::streams::strerror(e.raw_os_error().unwrap_or(0)),
-        )?;
-        return Ok(Value::Bool(false));
+        let e = os_text(&std::io::Error::last_os_error());
+        return operation_failed(host, fname, by_wrapper, e);
     }
+    crate::main::streams::userspace::clear_stat_cache();
     Ok(Value::Bool(true))
+}
+
+/// touch(), chmod(), ... of a path whose wrapper has no `stream_metadata`.
+fn non_standard(host: &mut dyn Host, fname: &str, called: &str) -> Result<Value, Thrown> {
+    let msg = format!("Cannot call {called}() for a non-standard stream");
+    crate::warn(host, fname, &msg)?;
+    Ok(Value::Bool(false))
+}
+
+/// A failure the function itself reports with php_error_docref, or (for a
+/// `file://` URL) `php_plain_files_metadata` as a stream error.
+fn meta_failed(
+    host: &mut dyn Host,
+    fname: &str,
+    by_wrapper: bool,
+    code: Code,
+    msg: Vec<u8>,
+) -> Result<Value, Thrown> {
+    if by_wrapper {
+        return plain_failed(host, fname, code, msg);
+    }
+    crate::warn(host, fname, &msg)?;
+    Ok(Value::Bool(false))
+}
+
+/// [`meta_failed`] for the system call `err` tells about.
+fn operation_failed(
+    host: &mut dyn Host,
+    fname: &str,
+    by_wrapper: bool,
+    err: String,
+) -> Result<Value, Thrown> {
+    let msg = if by_wrapper {
+        format!("Operation failed: {err}")
+    } else {
+        err
+    };
+    meta_failed(host, fname, by_wrapper, Code::MetaFailed, msg.into_bytes())
 }
 
 fn fn_chown(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -518,47 +549,54 @@ fn fn_touch(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "cannot be null when argument #3 ($atime) is an integer",
         ));
     }
-    if let Some((w, _)) = crate::main::streams::userspace::locate(host, &path) {
-        let mut times = PhpArray::new();
-        if !null_at(1) || !null_at(2) {
-            let m = args.get(1).map(deref).map_or(0, |v| conv::to_int(&v));
-            let a = match args.get(2).map(deref) {
-                Some(v) if !matches!(v, Value::Null) => conv::to_int(&v),
-                _ => m,
-            };
-            times.push(Value::Int(m));
-            times.push(Value::Int(a));
+    let local = match served_by(host, "touch", &path)? {
+        Served::User(w) => {
+            let mut times = PhpArray::new();
+            if !null_at(1) || !null_at(2) {
+                let m = args.get(1).map(deref).map_or(0, |v| conv::to_int(&v));
+                let a = match args.get(2).map(deref) {
+                    Some(v) if !matches!(v, Value::Null) => conv::to_int(&v),
+                    _ => m,
+                };
+                times.push(Value::Int(m));
+                times.push(Value::Int(a));
+            }
+            let us = crate::main::streams::userspace::META_TOUCH;
+            return Ok(Value::Bool(crate::main::streams::userspace::metadata(
+                host,
+                &w,
+                &path,
+                us,
+                Value::Array(times),
+            )));
         }
-        let us = crate::main::streams::userspace::META_TOUCH;
-        return Ok(Value::Bool(crate::main::streams::userspace::metadata(
-            host,
-            &w,
-            &path,
-            us,
-            Value::Array(times),
-        )));
-    }
-    if !crate::main::fopen_wrappers::check(
-        host,
-        "touch",
-        crate::main::streams::file_path(&path),
-        true,
-    )? {
+        Served::Plain => strip_file_scheme(&path),
+        _ if !null_at(1) || !null_at(2) => return non_standard(host, "touch", "touch"),
+        _ => {
+            let s = super::file::open_wrapper(host, "touch", &path, b"c", &Value::Null)?;
+            if let Some(s) = &s {
+                host.stream_close(s);
+            }
+            return Ok(Value::Bool(s.is_some()));
+        }
+    };
+    let by_wrapper = local.len() != path.len();
+    if !crate::main::fopen_wrappers::check(host, "touch", local, true)? {
         return Ok(Value::Bool(false));
     }
+    let c = crate::zend::virtual_cwd::c_path(local).unwrap_or_default();
     // Create the file if absent (php's touch creates an empty file).
-    if !crate::zend::virtual_cwd::os_path(&path).exists() {
+    if unsafe { libc::access(c.as_ptr(), libc::F_OK) } != 0 {
         let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_APPEND | libc::O_CLOEXEC;
-        if let Err(e) = crate::zend::virtual_cwd::open(&path, flags, 0o666) {
+        if let Err(e) = crate::zend::virtual_cwd::open(local, flags, 0o666) {
             let msg = [
                 b"Unable to create file ",
-                &path[..],
+                local,
                 b" because ",
                 os_text(&e).as_bytes(),
             ]
             .concat();
-            crate::warn(host, "touch", &msg)?;
-            return Ok(Value::Bool(false));
+            return meta_failed(host, "touch", by_wrapper, Code::PermissionDenied, msg);
         }
     }
     // No times given: utimes(NULL), the kernel's now (php's newtime = NULL).
@@ -582,18 +620,15 @@ fn fn_touch(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             },
         ]
     });
-    let ok = match crate::zend::virtual_cwd::c_path(&path) {
-        Some(c) => {
-            let tp = times.as_ref().map_or(std::ptr::null(), |t| t.as_ptr());
-            unsafe { libc::utimes(c.as_ptr(), tp) == 0 }
-        }
-        None => false,
-    };
-    if !ok {
-        let e = std::io::Error::last_os_error();
-        crate::warn(host, "touch", &format!("Utime failed: {}", os_text(&e)))?;
+    let tp = times.as_ref().map_or(std::ptr::null(), |t| t.as_ptr());
+    if unsafe { libc::utimes(c.as_ptr(), tp) } != 0 {
+        let e = os_text(&std::io::Error::last_os_error());
+        let what = if by_wrapper { "Operation" } else { "Utime" };
+        let msg = format!("{what} failed: {e}").into_bytes();
+        return meta_failed(host, "touch", by_wrapper, Code::MetaFailed, msg);
     }
-    Ok(Value::Bool(ok))
+    crate::main::streams::userspace::clear_stat_cache();
+    Ok(Value::Bool(true))
 }
 
 /// `clearstatcache($clear_realpath_cache, $filename)`: rhp keeps no stat
@@ -640,31 +675,28 @@ fn fn_realpath_cache_get(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thr
 
 fn fn_chmod(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_param(args, 0, "chmod", "filename")?;
-    if let Some((w, _)) = crate::main::streams::userspace::locate(host, &path) {
-        let us = crate::main::streams::userspace::META_ACCESS;
-        let mode = Value::Int(conv::to_int(&deref(&args[1])));
-        return Ok(Value::Bool(crate::main::streams::userspace::metadata(
-            host, &w, &path, us, mode,
-        )));
-    }
+    let local = match served_by(host, "chmod", &path)? {
+        Served::User(w) => {
+            let us = crate::main::streams::userspace::META_ACCESS;
+            let mode = Value::Int(conv::to_int(&deref(&args[1])));
+            return Ok(Value::Bool(crate::main::streams::userspace::metadata(
+                host, &w, &path, us, mode,
+            )));
+        }
+        Served::Plain => strip_file_scheme(&path),
+        _ => return non_standard(host, "chmod", "chmod"),
+    };
     let mode = conv::to_int(&deref(&args[1])) as libc::mode_t;
-    if !crate::main::fopen_wrappers::check(
-        host,
-        "chmod",
-        crate::main::streams::file_path(&path),
-        true,
-    )? {
+    if !crate::main::fopen_wrappers::check(host, "chmod", local, true)? {
         return Ok(Value::Bool(false));
     }
-    let ok = match crate::zend::virtual_cwd::c_path(&path) {
-        Some(c) => unsafe { libc::chmod(c.as_ptr(), mode) == 0 },
-        None => false,
-    };
-    if !ok {
-        let e = std::io::Error::last_os_error();
-        crate::warn(host, "chmod", &os_text(&e))?;
+    let c = crate::zend::virtual_cwd::c_path(local).unwrap_or_default();
+    if unsafe { libc::chmod(c.as_ptr(), mode) } != 0 {
+        let e = os_text(&std::io::Error::last_os_error());
+        return operation_failed(host, "chmod", local.len() != path.len(), e);
     }
-    Ok(Value::Bool(ok))
+    crate::main::streams::userspace::clear_stat_cache();
+    Ok(Value::Bool(true))
 }
 
 fn statvfs_of(path: &[u8]) -> Option<libc::statvfs> {

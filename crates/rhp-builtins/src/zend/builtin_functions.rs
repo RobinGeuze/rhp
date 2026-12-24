@@ -723,11 +723,14 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "json",
     "standard",
     "SPL",
+    "mysqlnd",
+    "mysqli",
     // Built in but disabled (php's CLI default; the CGI harness runs php
     // with opcache.enable=0): the functions exist and report "not started".
     "Zend OPcache",
     "pcntl",
     "PDO",
+    "pdo_mysql",
     "pdo_sqlite",
     "Phar",
     "posix",

@@ -9,7 +9,14 @@ use super::vio;
 use super::wireprotocol::{self as wire, send_command, send_command_handle_response};
 
 /// Sends a command and reads the packet that answers it.
-fn run(conn: &ConnData, cx: &mut Cx, command: u8, arg: &[u8], ok: PacketType, silent: bool) -> Status {
+fn run(
+    conn: &ConnData,
+    cx: &mut Cx,
+    command: u8,
+    arg: &[u8],
+    ok: PacketType,
+    silent: bool,
+) -> Status {
     send_command(conn, cx, command, arg, silent)?;
     send_command_handle_response(conn, cx, ok, silent, command, true)
 }
@@ -61,7 +68,7 @@ pub(crate) fn process_kill(
     }
     send_command(conn, cx, COM_PROCESS_KILL, &arg, false)?;
     conn.state.set(ConnState::QuitSent);
-    conn.send_close(cx);
+    let _ = conn.send_close(cx);
     Ok(())
 }
 
@@ -147,11 +154,10 @@ pub(crate) fn enable_ssl(
         charset_no,
         ..wire::Auth::default()
     };
-    if server_capabilities & CLIENT_SSL == 0
-        || wire::auth_write(conn, cx, &packet, false).is_err()
+    if server_capabilities & CLIENT_SSL == 0 || wire::auth_write(conn, cx, &packet, false).is_err()
     {
         conn.state.set(ConnState::QuitSent);
-        conn.send_close(cx);
+        let _ = conn.send_close(cx);
         conn.error_info.set_client_error(
             CR_SERVER_GONE_ERROR,
             UNKNOWN_SQLSTATE,

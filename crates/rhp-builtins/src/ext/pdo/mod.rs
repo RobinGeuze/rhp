@@ -92,11 +92,18 @@ pub(crate) struct DriverEntry {
 
 /// pdo_driver_hash, in registration order.
 pub(crate) fn drivers() -> &'static [DriverEntry] {
-    static DRIVERS: [DriverEntry; 1] = [DriverEntry {
-        name: "sqlite",
-        factory: crate::ext::pdo_sqlite::sqlite_driver::handle_factory,
-        class: "Pdo\\Sqlite",
-    }];
+    static DRIVERS: [DriverEntry; 2] = [
+        DriverEntry {
+            name: "mysql",
+            factory: crate::ext::pdo_mysql::mysql_driver::handle_factory,
+            class: "Pdo\\Mysql",
+        },
+        DriverEntry {
+            name: "sqlite",
+            factory: crate::ext::pdo_sqlite::sqlite_driver::handle_factory,
+            class: "Pdo\\Sqlite",
+        },
+    ];
     &DRIVERS
 }
 
@@ -478,15 +485,18 @@ pub fn register(m: &mut crate::Registry) {
     );
 }
 
-/// The E_DEPRECATED of the `PDO::SQLITE_*` constants pdo_sqlite declares
+/// The E_DEPRECATED of the `PDO::MYSQL_*` and `PDO::SQLITE_*` constants the drivers declare
 /// on PDO (REGISTER_PDO_CLASS_CONST_LONG_DEPRECATED_ALIAS_85).
 pub(crate) fn class_constant_deprecation(class: &[u8], name: &[u8]) -> Option<String> {
     if !class.eq_ignore_ascii_case(b"PDO") {
         return None;
     }
-    let base = name.strip_prefix(b"SQLITE_")?;
+    let (prefix, class, base) = match name.strip_prefix(b"SQLITE_") {
+        Some(base) => ("SQLITE", "Sqlite", base),
+        None => ("MYSQL", "Mysql", name.strip_prefix(b"MYSQL_")?),
+    };
     let base = String::from_utf8_lossy(base);
     Some(format!(
-        "Constant PDO::SQLITE_{base} is deprecated since 8.5, use Pdo\\Sqlite::{base} instead"
+        "Constant PDO::{prefix}_{base} is deprecated since 8.5, use Pdo\\{class}::{base} instead"
     ))
 }

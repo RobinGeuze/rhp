@@ -228,8 +228,7 @@ impl Pfc {
                 ));
                 return Err(Fail);
             }
-            self.compressed_envelope_packet_no =
-                self.compressed_envelope_packet_no.wrapping_add(1);
+            self.compressed_envelope_packet_no = self.compressed_envelope_packet_no.wrapping_add(1);
             self.read_compressed_packet(vio, net_payload_size, stats)?;
         }
     }

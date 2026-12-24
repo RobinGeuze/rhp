@@ -70,3 +70,42 @@ fn read_globals() -> Globals {
 pub(crate) fn net_cmd_buffer_size_allowed(v: &[u8]) -> bool {
     ini_parse_quantity(v) >= enum_n_def::MYSQLND_NET_CMD_BUFFER_MIN_SIZE as i64
 }
+
+/// PHP_MINFO_FUNCTION(mysqlnd)
+pub(crate) fn info_rows() -> Vec<(&'static str, String)> {
+    let on = |v: bool| if v { "Yes" } else { "No" };
+    let value = |name: &str| ini_value(name.as_bytes()).flatten().unwrap_or_default();
+    let int = |name: &str| ini_parse_quantity(&value(name)).to_string();
+    vec![
+        ("mysqlnd", "enabled".into()),
+        ("Version", connection::mysqlnd_get_client_info()),
+        ("Compression", "supported".into()),
+        ("core SSL", "supported".into()),
+        ("extended SSL", "supported".into()),
+        ("Command buffer size", int("mysqlnd.net_cmd_buffer_size")),
+        ("Read buffer size", int("mysqlnd.net_read_buffer_size")),
+        ("Read timeout", int("mysqlnd.net_read_timeout")),
+        (
+            "Collecting statistics",
+            on(ini_parse_bool(&value("mysqlnd.collect_statistics"))).into(),
+        ),
+        (
+            "Collecting memory statistics",
+            on(ini_parse_bool(&value("mysqlnd.collect_memory_statistics"))).into(),
+        ),
+        ("Tracing", "n/a".into()),
+        ("Loaded plugins", LOADED_PLUGINS.join(",")),
+        ("API Extensions", "mysqli,pdo_mysql".into()),
+    ]
+}
+
+/// The plugins of `mysqlnd_register_builtin_authentication_plugins` and the
+/// two of mysqlnd_library_init.
+const LOADED_PLUGINS: [&str; 6] = [
+    "mysqlnd",
+    "debug_trace",
+    "auth_plugin_mysql_native_password",
+    "auth_plugin_mysql_clear_password",
+    "auth_plugin_caching_sha2_password",
+    "auth_plugin_sha256_password",
+];

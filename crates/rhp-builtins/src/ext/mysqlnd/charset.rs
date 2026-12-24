@@ -81,11 +81,7 @@ fn check_mb_utf8mb3_sequence(s: &[u8]) -> usize {
         0..=0x7f => 1,
         0x80..=0xc1 => 0,
         0xc2..=0xdf if s.len() >= 2 && tail(s[1]) => 2,
-        0xe0..=0xef
-            if s.len() >= 3 && tail(s[1]) && tail(s[2]) && (c >= 0xe1 || s[1] >= 0xa0) =>
-        {
-            3
-        }
+        0xe0..=0xef if s.len() >= 3 && tail(s[1]) && tail(s[2]) && (c >= 0xe1 || s[1] >= 0xa0) => 3,
         _ => 0,
     }
 }
@@ -138,11 +134,9 @@ fn mbvalid(encoding: Valid, s: &[u8]) -> usize {
     let (c, d) = (at(s, 0), at(s, 1));
     match encoding {
         Valid::Null => 0,
-        Valid::MbBig5 => two(
-            within(c, 0xa1, 0xf9)
-                && s.len() > 1
-                && (within(d, 0x40, 0x7e) || within(d, 0xa1, 0xfe)),
-        ),
+        Valid::MbBig5 => two(within(c, 0xa1, 0xf9)
+            && s.len() > 1
+            && (within(d, 0x40, 0x7e) || within(d, 0xa1, 0xfe))),
         Valid::MbUjis => {
             if c < 0x80 {
                 0
@@ -158,14 +152,10 @@ fn mbvalid(encoding: Valid, s: &[u8]) -> usize {
             two(valid_sjis_head(c) && s.len() > 1 && valid_sjis_tail(d))
         }
         Valid::MbEuckr => two(s.len() > 1 && c >= 0x80 && within(d, 0xa1, 0xfe)),
-        Valid::MbGb2312 => {
-            two(within(c, 0xa1, 0xf7) && s.len() > 1 && within(d, 0xa1, 0xfe))
-        }
-        Valid::MbGbk => two(
-            within(c, 0x81, 0xfe)
-                && s.len() > 1
-                && (within(d, 0x40, 0x7e) || within(d, 0x80, 0xfe)),
-        ),
+        Valid::MbGb2312 => two(within(c, 0xa1, 0xf7) && s.len() > 1 && within(d, 0xa1, 0xfe)),
+        Valid::MbGbk => two(within(c, 0x81, 0xfe)
+            && s.len() > 1
+            && (within(d, 0x40, 0x7e) || within(d, 0x80, 0xfe))),
         Valid::MbUtf8mb3Valid => match check_mb_utf8mb3_sequence(s) {
             1 => 0,
             n => n,

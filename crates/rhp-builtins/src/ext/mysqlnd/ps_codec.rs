@@ -165,11 +165,7 @@ fn take<'a>(row: &'a [u8], p: &mut usize, n: u64, diags: &mut Diags) -> Result<&
 }
 
 /// A value with its length in front.
-fn take_with_length<'a>(
-    row: &'a [u8],
-    p: &mut usize,
-    diags: &mut Diags,
-) -> Result<&'a [u8], Fail> {
+fn take_with_length<'a>(row: &'a [u8], p: &mut usize, diags: &mut Diags) -> Result<&'a [u8], Fail> {
     let length = net_field_length(row, p);
     take(row, p, length, diags)
 }
@@ -214,9 +210,7 @@ pub(crate) fn ps_fetch(
 ) -> Result<Value, Fail> {
     Ok(match perm_bind(field.type_).func {
         FetchFunc::None | FetchFunc::Null => Value::Null,
-        FetchFunc::Int(n) => {
-            ps_fetch_from_1_to_8_bytes(field, take(row, p, u64::from(n), diags)?)
-        }
+        FetchFunc::Int(n) => ps_fetch_from_1_to_8_bytes(field, take(row, p, u64::from(n), diags)?),
         FetchFunc::Float => {
             const NOT_FIXED_DEC: u32 = 31;
             let b = take(row, p, 4, diags)?;
@@ -233,7 +227,11 @@ pub(crate) fn ps_fetch(
             enough(b, 8, diags)?;
             let days = uint_at(b, 1, 4);
             let hour = uint_at(b, 5, 1).wrapping_add(days.wrapping_mul(24));
-            let neg = if b.first().is_some_and(|n| *n != 0) { "-" } else { "" };
+            let neg = if b.first().is_some_and(|n| *n != 0) {
+                "-"
+            } else {
+                ""
+            };
             let us = if b.len() >= 12 { uint_at(b, 8, 4) } else { 0 };
             Value::str(format!(
                 "{neg}{hour:02}:{:02}:{:02}{}",

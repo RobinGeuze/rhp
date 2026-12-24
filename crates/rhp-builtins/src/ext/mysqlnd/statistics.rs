@@ -67,7 +67,10 @@ impl Stats {
     pub(crate) fn fill_hash(&self) -> PhpArray {
         let mut a = PhpArray::new();
         for (name, v) in STATS_VALUES_NAMES.iter().zip(&self.values) {
-            a.insert(ArrayKey::from_bytes(name.as_bytes()), Value::str(v.get().to_string()));
+            a.insert(
+                ArrayKey::from_bytes(name.as_bytes()),
+                Value::str(v.get().to_string()),
+            );
         }
         a
     }

@@ -24,12 +24,14 @@ pub mod json;
 pub mod libxml;
 #[cfg(feature = "mbstring-libmbfl")]
 pub mod mbstring;
+pub(crate) mod mysqli;
 pub(crate) mod mysqlnd;
 pub mod opcache;
 pub mod openssl;
 pub mod pcntl;
 pub mod pcre;
 pub mod pdo;
+pub(crate) mod pdo_mysql;
 pub mod pdo_sqlite;
 pub mod phar;
 pub mod posix;
@@ -71,6 +73,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         intl::CLASSES,
         pdo::CLASSES,
         sqlite3::CLASSES,
+        mysqli::CLASSES,
         date::CLASSES,
     ]
     .into_iter()
@@ -358,6 +361,37 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             functions: pdo::register,
             constants: no_constants,
             prelude_php: pdo::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        // ext/mysqlnd: the protocol, which only mysqli and pdo_mysql call.
+        ModuleDef {
+            name: "mysqlnd",
+            cli_only: false,
+            functions: |_| {},
+            constants: no_constants,
+            prelude_php: "",
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "mysqli",
+            cli_only: false,
+            functions: mysqli::register,
+            constants: mysqli::constants,
+            prelude_php: mysqli::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: mysqli::reset_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "pdo_mysql",
+            cli_only: false,
+            functions: pdo_mysql::register,
+            constants: no_constants,
+            prelude_php: pdo_mysql::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
             object_freed: None,

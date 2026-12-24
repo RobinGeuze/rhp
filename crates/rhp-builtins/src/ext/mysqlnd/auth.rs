@@ -312,11 +312,9 @@ fn auth_change_user(
     if response.response_code == 0xFE && !response.server_asked_323_auth {
         ret = Err(Fail);
         match response.new_auth {
-            None => error_info.set_client_error(
-                CR_UNKNOWN_ERROR,
-                UNKNOWN_SQLSTATE,
-                MYSQLND_OLD_PASSWD,
-            ),
+            None => {
+                error_info.set_client_error(CR_UNKNOWN_ERROR, UNKNOWN_SQLSTATE, MYSQLND_OLD_PASSWD)
+            }
             new_auth => *round.switch = new_auth,
         }
     }
@@ -388,8 +386,11 @@ fn sha256_public_encrypt(
     }
     let key = crate::ext::openssl::pkey::RsaPublicKey::from_pem(pem)?;
     if key.size() <= passwd.len() + 41 {
-        conn.error_info
-            .set_client_error(CR_UNKNOWN_ERROR, UNKNOWN_SQLSTATE, "password is too long");
+        conn.error_info.set_client_error(
+            CR_UNKNOWN_ERROR,
+            UNKNOWN_SQLSTATE,
+            "password is too long",
+        );
         return None;
     }
     key.encrypt_oaep(&xor_str)

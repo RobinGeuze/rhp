@@ -11,8 +11,7 @@ use super::enum_n_def::*;
 use crate::{Host, Thrown};
 
 pub(crate) const MYSQLND_SERVER_GONE: &str = "MySQL server has gone away";
-pub(crate) const MYSQLND_OUT_OF_SYNC: &str =
-    "Commands out of sync; you can't run this command now";
+pub(crate) const MYSQLND_OUT_OF_SYNC: &str = "Commands out of sync; you can't run this command now";
 
 /// What the C reaches through globals: the engine, and the function whose
 /// name `php_error_docref` puts in front of a warning.
@@ -152,12 +151,7 @@ impl ErrorInfo {
 
     /// `set_packet_error`, and what the C writes into the fields itself:
     /// nothing goes to the list.
-    pub(crate) fn set(
-        &self,
-        err_no: u32,
-        sqlstate: &[u8; MYSQLND_SQLSTATE_LENGTH],
-        error: &[u8],
-    ) {
+    pub(crate) fn set(&self, err_no: u32, sqlstate: &[u8; MYSQLND_SQLSTATE_LENGTH], error: &[u8]) {
         self.error_no.set(err_no);
         self.sqlstate.set(*sqlstate);
         *self.error.borrow_mut() = error[..error.len().min(MYSQLND_ERRMSG_SIZE)].to_vec();
@@ -167,6 +161,24 @@ impl ErrorInfo {
     pub(crate) fn copy_from(&self, from: &ErrorInfo) {
         let error = from.error.borrow().clone();
         self.set_client_error(from.error_no.get(), &from.sqlstate.get(), error);
+    }
+
+    /// A copy with its list: the C keeps the struct over a call that would
+    /// reset it, and puts it back ([`Self::restore`]).
+    pub(crate) fn save(&self) -> ErrorInfo {
+        ErrorInfo {
+            error: self.error.clone(),
+            sqlstate: self.sqlstate.clone(),
+            error_no: self.error_no.clone(),
+            error_list: self.error_list.clone(),
+        }
+    }
+
+    pub(crate) fn restore(&self, saved: ErrorInfo) {
+        self.error.replace(saved.error.into_inner());
+        self.sqlstate.set(saved.sqlstate.get());
+        self.error_no.set(saved.error_no.get());
+        self.error_list.replace(saved.error_list.into_inner());
     }
 
     /// `sqlstate[0] ? sqlstate : MYSQLND_SQLSTATE_NULL`.

@@ -53,10 +53,12 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/libxml", "libxml"),
     ("ext/mbstring", "mbstring"),
     ("ext/opcache", "Zend OPcache"),
+    ("ext/mysqli", "mysqli"),
     ("ext/openssl", "openssl"),
     ("ext/pcntl", "pcntl"),
     ("ext/pcre", "pcre"),
     ("ext/pdo", "PDO"),
+    ("ext/pdo_mysql/pdo_mysql.stub.php", "pdo_mysql"),
     // Not sqlite_driver.stub.php: PDO_SQLite_Ext only carries the arginfo of
     // the deprecated driver methods php adds to PDO objects.
     ("ext/pdo_sqlite/pdo_sqlite.stub.php", "pdo_sqlite"),

@@ -114,9 +114,7 @@ impl Mysqlnd {
     /// `mysqlnd_connection_connect` with `mysqlnd_conn::connect`.
     pub(crate) fn connect(&self, cx: &mut Cx, args: &ConnectArgs) -> Status {
         let conn = &*self.data;
-        let add = |k: &[u8], v: &[u8]| {
-            conn.set_client_option_2d(MYSQL_OPT_CONNECT_ATTR_ADD, k, v)
-        };
+        let add = |k: &[u8], v: &[u8]| conn.set_client_option_2d(MYSQL_OPT_CONNECT_ATTR_ADD, k, v);
         add(b"_client_name", b"mysqlnd")?;
         if let Some(h) = args.host.filter(|h| !h.is_empty()) {
             add(b"_server_host", h)?;
@@ -246,9 +244,15 @@ impl ConnData {
         }
         let vio = self.vio.borrow();
         let o = &vio.options;
-        if [&o.ssl_key, &o.ssl_cert, &o.ssl_ca, &o.ssl_capath, &o.ssl_cipher]
-            .iter()
-            .any(|v| v.is_some())
+        if [
+            &o.ssl_key,
+            &o.ssl_cert,
+            &o.ssl_ca,
+            &o.ssl_capath,
+            &o.ssl_cipher,
+        ]
+        .iter()
+        .any(|v| v.is_some())
         {
             flags |= CLIENT_SSL;
         }
@@ -274,8 +278,7 @@ impl ConnData {
             Vio::valid_scheme(scheme, &self.error_info)?;
             v.options.timeout_connect
         };
-        let stream =
-            vio::open_tcp_or_unix(cx, scheme, timeout, &self.error_info).ok_or(Fail)?;
+        let stream = vio::open_tcp_or_unix(cx, scheme, timeout, &self.error_info).ok_or(Fail)?;
         self.vio.borrow_mut().set_stream(stream, scheme);
         self.protocol_frame_codec.borrow_mut().reset();
         commands::handshake(self, cx, user, passwd, db, mysql_flags)
@@ -414,11 +417,7 @@ impl ConnData {
 
     /// `mysqlnd_conn_data::escape_string`.
     pub(crate) fn escape_string(&self, s: &[u8]) -> Vec<u8> {
-        let Some(cs) = self
-            .charset
-            .get()
-            .or_else(|| find_charset_name(b"latin1"))
-        else {
+        let Some(cs) = self.charset.get().or_else(|| find_charset_name(b"latin1")) else {
             return s.to_vec();
         };
         if self.server_status() & SERVER_STATUS_NO_BACKSLASH_ESCAPES != 0 {
@@ -542,9 +541,9 @@ impl ConnData {
         let mut rest = v.as_slice();
         let mut next = || {
             let n = rest.iter().take_while(|c| c.is_ascii_digit()).count();
-            let v = rest[..n]
-                .iter()
-                .fold(0u64, |v, c| v.wrapping_mul(10).wrapping_add(u64::from(c - b'0')));
+            let v = rest[..n].iter().fold(0u64, |v, c| {
+                v.wrapping_mul(10).wrapping_add(u64::from(c - b'0'))
+            });
             rest = rest.get(n + 1..).unwrap_or_default();
             v
         };
@@ -930,58 +929,55 @@ pub(crate) fn mysqlnd_old_escape_string(s: &[u8]) -> Vec<u8> {
     find_charset_name(b"latin1").map_or_else(|| s.to_vec(), |cs| cset_escape_slashes(cs, s))
 }
 
-/// `mysqlnd_poll`: waits until one of the connections can be read. Each
-/// array keeps those that are ready; the returned ones cannot be polled
-/// (`dont_poll`).
+/// What [`mysqlnd_poll`] leaves in the arrays it got, as positions in them.
+#[derive(Default)]
 pub(crate) struct Poll {
+    /// `dont_poll`: nothing was sent on them.
     pub(crate) dont_poll: Vec<usize>,
     pub(crate) read: Vec<usize>,
     pub(crate) except: Vec<usize>,
+    /// How many are ready.
     pub(crate) desc_num: i64,
 }
 
-/// `mysqlnd_poll`, over `poll(2)`: it has no limit on the descriptors'
-/// numbers. The results are positions in the two lists.
+/// `mysqlnd_poll`: waits until one of the connections can be read. It is
+/// `poll(2)`, not `select(2)`: the descriptors' numbers have no limit.
 pub(crate) fn mysqlnd_poll(
     cx: &mut Cx,
-    r_array: Option<&[Rc<ConnData>]>,
-    e_array: Option<&[Rc<ConnData>]>,
+    r_array: &[Rc<ConnData>],
+    e_array: &[Rc<ConnData>],
     sec: i64,
     usec: i64,
-) -> Result<Poll, Fail> {
+) -> (Poll, Status) {
+    let mut poll = Poll {
+        read: (0..r_array.len()).collect(),
+        except: (0..e_array.len()).collect(),
+        ..Poll::default()
+    };
     if sec < 0 || usec < 0 {
         cx.warn("Negative values passed for sec and/or usec");
-        return Err(Fail);
+        return (poll, Err(Fail));
     }
-    let mut poll = Poll {
-        dont_poll: Vec::new(),
-        read: Vec::new(),
-        except: Vec::new(),
-        desc_num: 0,
-    };
+    (poll.dont_poll, poll.read) = (0..r_array.len()).partition(|&i| {
+        let state = r_array[i].state.get();
+        state <= ConnState::Ready || state == ConnState::QuitSent
+    });
     let mut fds = Vec::new();
     let mut who = Vec::new();
-    let mut add = |c: &ConnData, i: usize, read: bool| {
+    let read = poll.read.iter().map(|&i| (i, &r_array[i], libc::POLLIN));
+    let except = e_array
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (i, c, libc::POLLPRI));
+    for (i, c, events) in read.chain(except) {
         if let Some(fd) = c.vio.borrow().fd() {
-            let events = if read { libc::POLLIN } else { libc::POLLPRI };
             fds.push(libc::pollfd {
                 fd,
                 events,
                 revents: 0,
             });
-            who.push((i, read));
+            who.push((i, events));
         }
-    };
-    for (i, c) in r_array.unwrap_or_default().iter().enumerate() {
-        let state = c.state.get();
-        if state <= ConnState::Ready || state == ConnState::QuitSent {
-            poll.dont_poll.push(i);
-        } else {
-            add(c, i, true);
-        }
-    }
-    for (i, c) in e_array.unwrap_or_default().iter().enumerate() {
-        add(c, i, false);
     }
     if fds.is_empty() {
         cx.warn(if poll.dont_poll.is_empty() {
@@ -989,29 +985,28 @@ pub(crate) fn mysqlnd_poll(
         } else {
             "All arrays passed are clear"
         });
-        return Err(Fail);
+        return (poll, Err(Fail));
     }
     let max_fd = fds.iter().map(|p| p.fd).max().unwrap_or(0);
-    let timeout = sec.saturating_mul(1000).saturating_add(usec / 1000);
-    if let Err(e) = crate::main::streams::plain_wrapper::poll_fds(&mut fds, timeout) {
+    let ms = sec.saturating_mul(1000).saturating_add(usec / 1000);
+    if let Err(e) = crate::main::streams::plain_wrapper::poll_fds(&mut fds, ms) {
         cx.warn(format!(
-            "Unable to select [{}]: {} (max_fd={max_fd})",
-            e,
+            "Unable to select [{e}]: {} (max_fd={max_fd})",
             crate::main::streams::strerror(e)
         ));
-        return Err(Fail);
+        return (poll, Err(Fail));
     }
-    for (p, (i, read)) in fds.iter().zip(who) {
-        if p.revents != 0 {
-            poll.desc_num += 1;
-            if read {
-                poll.read.push(i);
-            } else {
-                poll.except.push(i);
-            }
-        }
-    }
-    Ok(poll)
+    let ready = |events| {
+        fds.iter()
+            .zip(&who)
+            .filter(|(p, w)| p.revents != 0 && w.1 == events)
+            .map(|(_, w)| w.0)
+            .collect::<Vec<_>>()
+    };
+    poll.read = ready(libc::POLLIN);
+    poll.except = ready(libc::POLLPRI);
+    poll.desc_num = (poll.read.len() + poll.except.len()) as i64;
+    (poll, Ok(()))
 }
 
 #[cfg(test)]
@@ -1024,7 +1019,10 @@ mod tests {
             let (t, unix) = get_scheme(h.as_bytes(), sock.map(str::as_bytes), port);
             (String::from_utf8(t).unwrap(), unix)
         };
-        assert_eq!(s("localhost", None, 1), ("unix:///tmp/mysql.sock".into(), true));
+        assert_eq!(
+            s("localhost", None, 1),
+            ("unix:///tmp/mysql.sock".into(), true)
+        );
         assert_eq!(s("LocalHost", Some("/a"), 1), ("unix:///a".into(), true));
         assert_eq!(s("db", None, 0), ("tcp://db:3306".into(), false));
         assert_eq!(s("db:33", None, 5), ("tcp://db:33".into(), false));

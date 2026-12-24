@@ -1,0 +1,282 @@
+//! Port of mysqli_prop.c: the properties of the classes, which are read
+//! from the connection, the result or the statement each time.
+
+use rhp_values::ops::deref;
+use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
+
+use super::*;
+use crate::ext::mysqlnd::structs::ErrorInfo;
+
+/// Which `*_property_entries` a class has.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Class {
+    Link,
+    Result,
+    Stmt,
+    Driver,
+    Warning,
+}
+
+const LINK: &[&str] = &[
+    "affected_rows",
+    "client_info",
+    "client_version",
+    "connect_errno",
+    "connect_error",
+    "errno",
+    "error",
+    "error_list",
+    "field_count",
+    "host_info",
+    "info",
+    "insert_id",
+    "server_info",
+    "server_version",
+    "sqlstate",
+    "protocol_version",
+    "thread_id",
+    "warning_count",
+];
+const RESULT: &[&str] = &[
+    "current_field",
+    "field_count",
+    "lengths",
+    "num_rows",
+    "type",
+];
+const STMT: &[&str] = &[
+    "affected_rows",
+    "insert_id",
+    "num_rows",
+    "param_count",
+    "field_count",
+    "errno",
+    "error",
+    "error_list",
+    "sqlstate",
+    "id",
+];
+
+impl Class {
+    /// The class an object's class `is_a`.
+    pub(super) fn of(is_a: impl Fn(&[u8]) -> bool) -> Class {
+        if is_a(b"mysqli") {
+            Class::Link
+        } else if is_a(b"mysqli_result") {
+            Class::Result
+        } else if is_a(b"mysqli_stmt") {
+            Class::Stmt
+        } else if is_a(b"mysqli_driver") {
+            Class::Driver
+        } else {
+            Class::Warning
+        }
+    }
+
+    pub(super) fn properties(self) -> &'static [&'static str] {
+        match self {
+            Class::Link => LINK,
+            Class::Result => RESULT,
+            Class::Stmt => STMT,
+            Class::Driver => mysqli_driver::PROPERTIES,
+            Class::Warning => mysqli_warning::PROPERTIES,
+        }
+    }
+
+    pub(super) fn find(self, name: &[u8]) -> Option<&'static str> {
+        self.properties()
+            .iter()
+            .find(|p| p.as_bytes() == name)
+            .copied()
+    }
+}
+
+/// `CHECK_STATUS`
+fn not_allowed() -> Thrown {
+    Thrown::error("Error", "Property access is not allowed yet")
+}
+
+/// A `read_func`: `Ok(None)` is its FAILURE when it is `quiet`.
+pub(super) fn read(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    obj: &MysqliObject,
+    name: &str,
+    quiet: bool,
+) -> Result<Option<Value>, Thrown> {
+    let r = match obj.prop_handler {
+        Class::Driver => return mysqli_driver::read(host, name, quiet),
+        Class::Warning => mysqli_warning::read(host, h, obj, name),
+        Class::Link => link_read(host, h, obj, name),
+        Class::Result => result_read(host, h, obj, name),
+        // The statements' own properties come with the port of mysqlnd_ps.c.
+        Class::Stmt => match name {
+            "affected_rows" | "error_list" | "id" => Err(not_allowed()),
+            _ => Err(object_error(host, h, "already closed")),
+        },
+    };
+    match r {
+        Err(_) if quiet => Ok(None),
+        r => r.map(Some),
+    }
+}
+
+/// `add_assoc_*` for each of an `error_list`.
+pub(super) fn error_list(error_info: &ErrorInfo) -> Value {
+    let mut out = PhpArray::new();
+    for e in error_info.error_list.borrow().iter() {
+        let mut one = PhpArray::new();
+        let mut add = |k: &[u8], v| one.insert(ArrayKey::from_bytes(k), v);
+        add(b"errno", Value::Int(i64::from(e.error_no)));
+        add(b"sqlstate", Value::str(e.sqlstate));
+        add(b"error", Value::str(&e.error));
+        out.push(Value::Array(one));
+    }
+    Value::Array(out)
+}
+
+/// `mysql_affected_rows` as a value.
+pub(super) fn affected_rows(n: u64) -> Value {
+    if n == u64::MAX {
+        return Value::Int(-1);
+    }
+    long_or_string(n)
+}
+
+fn link_read(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    obj: &MysqliObject,
+    name: &str,
+) -> Result<Value, Thrown> {
+    match name {
+        "client_version" => return Ok(Value::Int(connection::mysqlnd_get_client_version())),
+        "client_info" => return Ok(Value::str(connection::mysqlnd_get_client_info())),
+        "connect_errno" => return Ok(Value::Int(my_g(|g| g.error_no.get()))),
+        "connect_error" => {
+            return Ok(my_g(|g| {
+                let e = g.error_msg.borrow();
+                e.as_ref().map_or(Value::Null, Value::str)
+            }))
+        }
+        _ => {}
+    }
+    // affected_rows and error_list only check the status.
+    let quick = matches!(name, "affected_rows" | "error_list");
+    let ptr = obj.ptr.borrow().clone();
+    let Some((Ptr::Link(mysql), status)) = ptr else {
+        return Err(if quick {
+            not_allowed()
+        } else {
+            object_error(host, h, "already closed")
+        });
+    };
+    let needs = match name {
+        "errno" | "error" => ObjStatus::Initialized,
+        _ => ObjStatus::Valid,
+    };
+    if status < needs {
+        return Err(not_allowed());
+    }
+    let Some(conn) = mysql.conn() else {
+        return Err(object_error(host, h, "not fully initialized"));
+    };
+    let int = |n: u64| Value::Int(n as i64);
+    let string = |s: Option<&Vec<u8>>| s.map_or(Value::str(""), Value::str);
+    let upsert = &conn.upsert_status;
+    Ok(match name {
+        "affected_rows" => affected_rows(upsert.affected_rows.get()),
+        "error_list" => error_list(&conn.error_info),
+        "errno" => int(conn.error_info.error_no.get().into()),
+        "error" => Value::str(&*conn.error_info.error.borrow()),
+        "field_count" => int(conn.field_count.get().into()),
+        "host_info" => string(conn.host_info.borrow().as_ref()),
+        "info" => conn.info().map_or(Value::Null, Value::str),
+        "insert_id" => long_or_string(upsert.last_insert_id.get()),
+        "server_info" => string(conn.server_version.borrow().as_ref()),
+        "server_version" => int(conn.get_server_version()),
+        "sqlstate" => Value::str(conn.error_info.sqlstate_or_null()),
+        "protocol_version" => int(conn.protocol_version.get().into()),
+        "thread_id" => int(conn.thread_id.get()),
+        _ => int(upsert.warning_count.get().into()),
+    })
+}
+
+fn result_read(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    obj: &MysqliObject,
+    name: &str,
+) -> Result<Value, Thrown> {
+    let ptr = obj.ptr.borrow().clone();
+    let Some((Ptr::Result(p), _)) = ptr else {
+        return Err(if matches!(name, "type" | "lengths") {
+            not_allowed()
+        } else {
+            object_error(host, h, "already closed")
+        });
+    };
+    Ok(match name {
+        "current_field" => {
+            let meta = p.meta.borrow();
+            Value::Int(meta.as_ref().map_or(0, |m| m.field_tell().into()))
+        }
+        "field_count" => Value::Int(p.field_count.into()),
+        "num_rows" => long_or_string(p.num_rows()),
+        "type" => Value::Int(if p.is_buffered() {
+            MYSQLI_STORE_RESULT
+        } else {
+            MYSQLI_USE_RESULT
+        }),
+        _ => p.fetch_lengths().map_or(Value::Null, lengths),
+    })
+}
+
+/// The lengths of a row as an array.
+pub(super) fn lengths(l: Vec<usize>) -> Value {
+    let mut a = PhpArray::with_capacity(l.len());
+    for n in l {
+        a.push(Value::Int(n as i64));
+    }
+    Value::Array(a)
+}
+
+/// The class's entry of the property a hook asks for.
+fn property(
+    host: &dyn Host,
+    args: &[Value],
+) -> Option<(ObjectHandle, Rc<MysqliObject>, &'static str)> {
+    let h = object_handlers::object_of(&deref(&args[0]))?;
+    let obj = mysqli_object(host, &h);
+    let name = obj.prop_handler.find(&arg_bytes(args, 1))?;
+    Some((h, obj, name))
+}
+
+/// `mysqli_read_property`
+pub(super) fn mysqli_read_property(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let Some((h, obj, name)) = property(host, args) else {
+        return Ok(Value::Null);
+    };
+    Ok(read(host, &h, &obj, name, false)?.unwrap_or(Value::Null))
+}
+
+/// `mysqli_write_property`: only `mysqli_driver::$report_mode` has a
+/// `write_func`.
+pub(super) fn mysqli_write_property(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let Some((h, _, name)) = property(host, args) else {
+        return Ok(Value::Null);
+    };
+    if name == "report_mode" {
+        mysqli_driver::driver_report_write(&deref(&args[2]));
+        return Ok(Value::Null);
+    }
+    let class = h.borrow().class;
+    let class = host.class_name(class).unwrap_or_default();
+    Err(Thrown::error(
+        "Error",
+        format!(
+            "Cannot write read-only property {}::${name}",
+            String::from_utf8_lossy(&class)
+        ),
+    ))
+}

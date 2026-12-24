@@ -229,7 +229,11 @@ impl Res {
 
     /// `mysqlnd_res::fetch_row`: hands each value of the next row to `out`.
     /// `Ok(false)`: there is none.
-    pub(crate) fn fetch_row(&self, cx: &mut Cx, out: impl FnMut(usize, Value)) -> Result<bool, Fail> {
+    pub(crate) fn fetch_row(
+        &self,
+        cx: &mut Cx,
+        out: impl FnMut(usize, Value),
+    ) -> Result<bool, Fail> {
         self.fetch(cx, Some(out))
     }
 
@@ -317,7 +321,15 @@ impl Res {
                     let meta = self.meta.borrow();
                     let fields = meta.as_ref().map_or(&[][..], |m| &m.fields);
                     let lengths = &mut self.lengths.borrow_mut();
-                    decode(conn, pool.row(row), fields, self.is_ps(), lengths, diags, out)?;
+                    decode(
+                        conn,
+                        pool.row(row),
+                        fields,
+                        self.is_ps(),
+                        lengths,
+                        diags,
+                        out,
+                    )?;
                 }
                 set.row_count += 1;
                 Ok(true)
@@ -407,7 +419,8 @@ impl Res {
     /// `mysqlnd_res::store_result`.
     pub(super) fn store_result(&self, cx: &mut Cx, conn: &Rc<ConnData>, ps: bool) -> Status {
         *self.conn.borrow_mut() = Some(conn.clone());
-        self.type_.set(if ps { ResType::PsBuf } else { ResType::Normal });
+        self.type_
+            .set(if ps { ResType::PsBuf } else { ResType::Normal });
         conn.state.set(ConnState::FetchingData);
         let mut diags = Diags::default();
         let r = self.store_result_fetch_data(conn, &mut diags, ps);

@@ -243,8 +243,15 @@ pub(crate) fn open_tcp_or_unix(
         0 => (xp_socket::default_socket_timeout(cx.host), 0),
         t => (i64::from(t), 0),
     };
-    let opened =
-        xp_socket::xport_client(cx.host, cx.fname, scheme, true, false, timeout, &Value::Null);
+    let opened = xp_socket::xport_client(
+        cx.host,
+        cx.fname,
+        scheme,
+        true,
+        false,
+        timeout,
+        &Value::Null,
+    );
     let errstr = match cx.hold(opened) {
         Some(Opened::Ok(stream)) => {
             // The stream was a resource for a moment, and had its number.
@@ -257,7 +264,9 @@ pub(crate) fn open_tcp_or_unix(
     error_info.set_client_error(
         CR_CONNECTION_ERROR,
         UNKNOWN_SQLSTATE,
-        errstr.as_deref().unwrap_or("Unknown error while connecting"),
+        errstr
+            .as_deref()
+            .unwrap_or("Unknown error while connecting"),
     );
     None
 }

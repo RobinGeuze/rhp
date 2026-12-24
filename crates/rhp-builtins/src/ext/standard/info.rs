@@ -673,6 +673,43 @@ fn print_module(o: &mut Info, e: &str) {
             &["sqlite3.defensive", "sqlite3.extension_dir"],
             &["sqlite3.defensive"],
         );
+    } else if e == "mysqlnd" || e == "mysqli" || e == "pdo_mysql" {
+        let rows = match e {
+            "mysqlnd" => crate::ext::mysqlnd::info_rows(),
+            "mysqli" => crate::ext::mysqli::info_rows(),
+            _ => crate::ext::pdo_mysql::info_rows(),
+        };
+        for (k, v) in rows {
+            o.row(&[k, &v]);
+        }
+        if e == "mysqli" {
+            o.table_end();
+            print_ini_links(
+                o,
+                &[
+                    "mysqli.allow_local_infile",
+                    "mysqli.allow_persistent",
+                    "mysqli.default_host",
+                    "mysqli.default_port",
+                    "mysqli.default_pw",
+                    "mysqli.default_socket",
+                    "mysqli.default_user",
+                    "mysqli.local_infile_directory",
+                    "mysqli.max_links",
+                    "mysqli.max_persistent",
+                    "mysqli.rollback_on_cached_plink",
+                ],
+                &[
+                    "mysqli.allow_local_infile",
+                    "mysqli.allow_persistent",
+                    "mysqli.rollback_on_cached_plink",
+                ],
+                &["mysqli.max_links", "mysqli.max_persistent"],
+            );
+        } else if e == "pdo_mysql" {
+            o.table_end();
+            print_ini(o, &["pdo_mysql.default_socket"], &[]);
+        }
     } else if e == "fileinfo" {
         o.row(&["fileinfo support", "enabled"]);
         o.row(&["libmagic", &crate::ext::fileinfo::libmagic_version()]);
@@ -864,6 +901,12 @@ fn static_minfo(e: &str) -> Option<Vec<(&'static str, String)>> {
 /// DISPLAY_INI_ENTRIES for `names` (php_ini_boolean_displayer_cb for
 /// `bools`), after a module's rows.
 fn print_ini(o: &mut Info, names: &[&str], bools: &[&str]) {
+    print_ini_links(o, names, bools, &[]);
+}
+
+/// [`print_ini`], with the entries that count links (`display_link_numbers`:
+/// -1 is no limit).
+fn print_ini_links(o: &mut Info, names: &[&str], bools: &[&str], links: &[&str]) {
     o.table_start();
     o.header(&["Directive", "Local Value", "Master Value"]);
     for name in names {
@@ -873,6 +916,7 @@ fn print_ini(o: &mut Info, names: &[&str], bools: &[&str]) {
                 let on = v.as_deref().is_some_and(crate::main::ini::ini_parse_bool);
                 (if on { "On" } else { "Off" }).to_string()
             }
+            Some(v) if v == b"-1" && links.contains(name) => "Unlimited".to_string(),
             Some(v) if !v.is_empty() => String::from_utf8_lossy(&v).into_owned(),
             _ => "no value".to_string(),
         };

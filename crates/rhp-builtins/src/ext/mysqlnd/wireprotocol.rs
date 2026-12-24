@@ -10,8 +10,8 @@ use rhp_values::{PhpArray, PhpStr, Value};
 
 use super::connection::ConnData;
 use super::enum_n_def::*;
-use super::ps_codec::{ps_fetch, ps_fetch_from_1_to_8_bytes, perm_bind, PhpType};
 use super::protocol_frame_codec::{uint3korr, Pfc, HEADER_SIZE};
+use super::ps_codec::{perm_bind, ps_fetch, ps_fetch_from_1_to_8_bytes, PhpType};
 use super::statistics::Stats;
 use super::structs::*;
 use super::tables::*;
@@ -278,9 +278,8 @@ fn read_packet_header_and_body(
     let pfc = &mut *conn.protocol_frame_codec.borrow_mut();
     let vio = &mut *conn.vio.borrow_mut();
     let (stats, error_info) = (&conn.stats, &conn.error_info);
-    let gone = || {
-        error_info.set_client_error(CR_SERVER_GONE_ERROR, UNKNOWN_SQLSTATE, MYSQLND_SERVER_GONE)
-    };
+    let gone =
+        || error_info.set_client_error(CR_SERVER_GONE_ERROR, UNKNOWN_SQLSTATE, MYSQLND_SERVER_GONE);
     let header = read_header(pfc, vio, stats, error_info, diags).inspect_err(|_| {
         conn.state.set(ConnState::QuitSent);
         if !error_info.has_error() {
@@ -462,8 +461,12 @@ pub(crate) struct Auth<'a> {
     pub(crate) connect_attr: Option<PhpArray>,
 }
 
-const AUTH_WRITE_BUFFER_LEN: usize =
-    HEADER_SIZE + MYSQLND_MAX_ALLOWED_USER_LEN + SCRAMBLE_LENGTH + MYSQLND_MAX_ALLOWED_DB_LEN + 1 + 4096;
+const AUTH_WRITE_BUFFER_LEN: usize = HEADER_SIZE
+    + MYSQLND_MAX_ALLOWED_USER_LEN
+    + SCRAMBLE_LENGTH
+    + MYSQLND_MAX_ALLOWED_DB_LEN
+    + 1
+    + 4096;
 
 /// The first part of `php_mysqlnd_auth_write`: the packet, with the room for
 /// a header in front. `Err(true)`: the authentication data is too long.
@@ -587,7 +590,13 @@ fn parse_auth_response(r: &mut Reader) -> Result<AuthResponse, Bad> {
 
 pub(crate) fn auth_response_read(conn: &ConnData, cx: &mut Cx) -> Result<AuthResponse, Fail> {
     // The C passes PROT_OK_PACKET to the reader.
-    read_packet(conn, cx, PacketType::Ok, "AUTH_RESPONSE", parse_auth_response)
+    read_packet(
+        conn,
+        cx,
+        PacketType::Ok,
+        "AUTH_RESPONSE",
+        parse_auth_response,
+    )
 }
 
 /// `php_mysqlnd_change_auth_response_write`, and the other packets of the
@@ -836,13 +845,9 @@ pub(crate) fn rset_field_read(
     cx: &mut Cx,
     skip_parsing: bool,
 ) -> Result<ResField, Fail> {
-    read_packet(
-        conn,
-        cx,
-        PacketType::RsetFld,
-        "Result set field",
-        |r| parse_rset_field(r, skip_parsing),
-    )
+    read_packet(conn, cx, PacketType::RsetFld, "Result set field", |r| {
+        parse_rset_field(r, skip_parsing)
+    })
 }
 
 /// `MYSQLND_MEMORY_POOL`: rows of a result set, in chunks of at least
@@ -930,8 +935,7 @@ fn read_row_ex(
             error_no: CR_SERVER_GONE_ERROR,
         }
     };
-    let mut header =
-        read_header(pfc, vio, stats, &error_info, diags).map_err(|_| gone())?;
+    let mut header = read_header(pfc, vio, stats, &error_info, diags).map_err(|_| gone())?;
     let mut buf = Vec::new();
     while header.size >= MYSQLND_MAX_PACKET_SIZE {
         let at = buf.len();
@@ -1145,12 +1149,18 @@ fn text_type_statistic(t: u8) -> usize {
         MYSQL_TYPE_TIME => STAT_TEXT_TYPE_FETCHED_TIME,
         MYSQL_TYPE_DATETIME => STAT_TEXT_TYPE_FETCHED_DATETIME,
         MYSQL_TYPE_YEAR => STAT_TEXT_TYPE_FETCHED_YEAR,
-        MYSQL_TYPE_VARCHAR | MYSQL_TYPE_VAR_STRING | MYSQL_TYPE_STRING => STAT_TEXT_TYPE_FETCHED_STRING,
+        MYSQL_TYPE_VARCHAR | MYSQL_TYPE_VAR_STRING | MYSQL_TYPE_STRING => {
+            STAT_TEXT_TYPE_FETCHED_STRING
+        }
         MYSQL_TYPE_BIT => STAT_TEXT_TYPE_FETCHED_BIT,
         MYSQL_TYPE_ENUM => STAT_TEXT_TYPE_FETCHED_ENUM,
         MYSQL_TYPE_SET => STAT_TEXT_TYPE_FETCHED_SET,
         MYSQL_TYPE_JSON => STAT_TEXT_TYPE_FETCHED_JSON,
-        MYSQL_TYPE_TINY_BLOB | MYSQL_TYPE_MEDIUM_BLOB | MYSQL_TYPE_LONG_BLOB | MYSQL_TYPE_BLOB | MYSQL_TYPE_VECTOR => STAT_TEXT_TYPE_FETCHED_BLOB,
+        MYSQL_TYPE_TINY_BLOB
+        | MYSQL_TYPE_MEDIUM_BLOB
+        | MYSQL_TYPE_LONG_BLOB
+        | MYSQL_TYPE_BLOB
+        | MYSQL_TYPE_VECTOR => STAT_TEXT_TYPE_FETCHED_BLOB,
         MYSQL_TYPE_GEOMETRY => STAT_TEXT_TYPE_FETCHED_GEOMETRY,
         _ => STAT_TEXT_TYPE_FETCHED_OTHER,
     }
@@ -1173,11 +1183,17 @@ fn binary_type_statistic(t: u8) -> usize {
         MYSQL_TYPE_TIME => STAT_BINARY_TYPE_FETCHED_TIME,
         MYSQL_TYPE_DATETIME => STAT_BINARY_TYPE_FETCHED_DATETIME,
         MYSQL_TYPE_YEAR => STAT_BINARY_TYPE_FETCHED_YEAR,
-        MYSQL_TYPE_VARCHAR | MYSQL_TYPE_VAR_STRING | MYSQL_TYPE_STRING => STAT_BINARY_TYPE_FETCHED_STRING,
+        MYSQL_TYPE_VARCHAR | MYSQL_TYPE_VAR_STRING | MYSQL_TYPE_STRING => {
+            STAT_BINARY_TYPE_FETCHED_STRING
+        }
         MYSQL_TYPE_BIT => STAT_BINARY_TYPE_FETCHED_BIT,
         MYSQL_TYPE_ENUM => STAT_BINARY_TYPE_FETCHED_ENUM,
         MYSQL_TYPE_SET => STAT_BINARY_TYPE_FETCHED_SET,
-        MYSQL_TYPE_TINY_BLOB | MYSQL_TYPE_MEDIUM_BLOB | MYSQL_TYPE_LONG_BLOB | MYSQL_TYPE_BLOB | MYSQL_TYPE_VECTOR => STAT_BINARY_TYPE_FETCHED_BLOB,
+        MYSQL_TYPE_TINY_BLOB
+        | MYSQL_TYPE_MEDIUM_BLOB
+        | MYSQL_TYPE_LONG_BLOB
+        | MYSQL_TYPE_BLOB
+        | MYSQL_TYPE_VECTOR => STAT_BINARY_TYPE_FETCHED_BLOB,
         MYSQL_TYPE_GEOMETRY => STAT_BINARY_TYPE_FETCHED_GEOMETRY,
         _ => STAT_BINARY_TYPE_FETCHED_OTHER,
     }
@@ -1185,9 +1201,7 @@ fn binary_type_statistic(t: u8) -> usize {
 
 /// `php_mysqlnd_stats_read`: COM_STATISTICS' answer is only a text.
 pub(crate) fn stats_read(conn: &ConnData, cx: &mut Cx) -> Result<Vec<u8>, Fail> {
-    read_packet(conn, cx, PacketType::Stats, "", |r| {
-        Ok(r.packet().to_vec())
-    })
+    read_packet(conn, cx, PacketType::Stats, "", |r| Ok(r.packet().to_vec()))
 }
 
 /// `MYSQLND_PACKET_PREPARE_RESPONSE`.
@@ -1383,7 +1397,7 @@ pub(crate) fn send_command(
             );
         }
         conn.state.set(ConnState::QuitSent);
-        conn.send_close(cx);
+        let _ = conn.send_close(cx);
         return Err(Fail);
     }
     Ok(())
@@ -1421,9 +1435,8 @@ fn send_command_handle_ok(conn: &ConnData, cx: &mut Cx, ignore_upsert_status: bo
 /// only in the error info.
 fn send_command_handle_eof(conn: &ConnData, cx: &mut Cx) -> Status {
     let error_info = &conn.error_info;
-    let malformed = || {
-        error_info.set_client_error(CR_MALFORMED_PACKET, UNKNOWN_SQLSTATE, "Malformed packet")
-    };
+    let malformed =
+        || error_info.set_client_error(CR_MALFORMED_PACKET, UNKNOWN_SQLSTATE, "Malformed packet");
     let response = eof_read(conn, cx).inspect_err(|_| malformed())?;
     if let Some(e) = &response.error {
         error_info.set_client_error(e.error_no, &e.sqlstate, &e.error);

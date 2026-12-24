@@ -1,6 +1,6 @@
-//! ext/mysqlnd under ext/mysqli against php, with a server that this test
-//! plays: no MySQL is needed. A server is not trusted, so most replies are
-//! broken ones. Skips without a `php` that has mysqli built in.
+//! ext/mysqlnd under ext/mysqli and ext/pdo_mysql against php, with a server
+//! that this test plays: no MySQL is needed. A server is not trusted, so most
+//! replies are broken ones. Skips without a `php` that has both built in.
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -237,6 +237,53 @@ for ($i = 0; $i < {CASES}; $i++) {
 }
 "#;
 
+/// PDO, where the query has its values (`{EMULATE}`) or the server has them.
+const PDO_CLIENT: &str = r#"<?php
+error_reporting(E_ALL);
+set_error_handler(function ($no, $str) {
+    echo "W[$no]: ", preg_replace('/PID=\d+/', 'PID', $str), "\n";
+    return true;
+});
+function attempt($f) {
+    try {
+        echo bin2hex(serialize($r = $f())), "\n";
+        return $r;
+    } catch (Throwable $e) {
+        do {
+            echo get_class($e), ' ', bin2hex($e->getMessage()), ' ', bin2hex($e->getCode()), "\n";
+        } while ($e = $e->getPrevious());
+    }
+}
+for ($i = 0; $i < {CASES}; $i++) {
+    echo "case $i\n";
+    $db = $st = null;
+    attempt(function () use (&$db, $i) {
+        $db = new PDO('mysql:host=127.0.0.1;port={PORT}', 'user', 'secret', [
+            PDO::ATTR_EMULATE_PREPARES => {EMULATE},
+            PDO::ATTR_ERRMODE => $i % 3,
+            PDO::ATTR_STRINGIFY_FETCHES => $i % 5 == 0,
+            Pdo\Mysql::ATTR_USE_BUFFERED_QUERY => $i % 2,
+        ]);
+    });
+    if (!$db) {
+        continue;
+    }
+    attempt(function () use ($db, &$st) { $st = $db->prepare('SELECT ?'); });
+    if ($st) {
+        attempt(fn () => $st->execute(['x']));
+        attempt(fn () => [$st->columnCount(), $st->rowCount()]);
+        for ($n = 0; $n < min(20, $st->columnCount()); $n++) {
+            attempt(fn () => $st->getColumnMeta($n));
+        }
+        for ($n = 0; $n < 10 && attempt(fn () => $st->fetch(PDO::FETCH_NUM)); $n++);
+        attempt(fn () => $st->nextRowset());
+        attempt(fn () => $st->errorInfo());
+        $i % 4 or attempt(fn () => $st->closeCursor());
+    }
+    attempt(fn () => $db->errorInfo());
+}
+"#;
+
 /// A server with one of `cases` per connection, and the client's script.
 fn start(client: &str, cases: Vec<Replies>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
@@ -265,9 +312,13 @@ fn check(name: &str, client: &str, cases: Vec<Replies>) {
 
 fn check_script(name: &str, src: &str) {
     if !php_available()
-        || run_php(b"<?php echo (int) extension_loaded('mysqli');").as_deref() != Ok(b"1")
+        || run_php(
+            b"<?php echo (int) (extension_loaded('mysqli') && extension_loaded('pdo_mysql'));",
+        )
+        .as_deref()
+            != Ok(b"1")
     {
-        eprintln!("[{name}] no php with mysqli built in, skipping");
+        eprintln!("[{name}] no php with mysqli and pdo_mysql built in, skipping");
         return;
     }
     if let Some(why) = diff_source(src.as_bytes()).failure() {
@@ -602,6 +653,95 @@ fn a_statement_used_by_its_callbacks() {
     assert_eq!(out.matches("called").count(), count);
 }
 
+fn pdo(emulate: &str) -> String {
+    PDO_CLIENT.replace("{EMULATE}", emulate)
+}
+
+#[test]
+fn pdo_whole_results() {
+    let query = vec![greeting(), ok(2), result()];
+    check("pdo_query", &pdo("true"), vec![query; 12]);
+    check("pdo_statement", &pdo("false"), vec![statement(); 12]);
+}
+
+/// More results than one, with the replies that a statement's are.
+#[test]
+fn pdo_results_in_a_row() {
+    let more = |r: Vec<u8>| {
+        let mut r = r;
+        let status = r.len() - 2;
+        r[status] |= 8;
+        r
+    };
+    let mut results = more(result());
+    // The packets of the second result begin at 1 again.
+    results.extend(result());
+    let query = vec![greeting(), ok(2), results];
+    check("pdo_query_results", &pdo("true"), vec![query; 12]);
+    let mut results = more(executed(rows_of_a_statement()));
+    results.extend(executed(rows_of_a_statement()));
+    let good = [&statement()[..3], &[results]].concat();
+    check("pdo_statement_results", &pdo("false"), vec![good; 12]);
+}
+
+#[test]
+fn pdo_odd_packets() {
+    let odd: [&[u8]; 8] = [
+        b"\xFF\x28\x04#42000You have an error \xE9",
+        b"\xFF\x0F\x05#HY000not in the prepared statement protocol",
+        b"\xFF",
+        b"\x00\x03\x05\x02\x00\x00\x00",
+        b"\x00\x00\x00\x02\x00\x00\x00\xF0abc",
+        b"\xFC\xFF\xFF",
+        b"\xFB/etc/hosts",
+        b"\x05",
+    ];
+    let query = vec![greeting(), ok(2), result()];
+    let mut cases = Vec::new();
+    for good in [&query, &query, &statement()] {
+        for p in odd {
+            for _ in 0..2 {
+                cases.push([&good[..2], &[packet(1, p)]].concat());
+            }
+        }
+    }
+    check("pdo_odd_packets_to_a_query", &pdo("true"), cases.clone());
+    // What cannot be prepared goes as a query.
+    for replies in &mut cases {
+        replies.push(result());
+    }
+    check("pdo_odd_packets_to_a_prepare", &pdo("false"), cases);
+    let mut cases = Vec::new();
+    for p in odd {
+        for _ in 0..3 {
+            cases.push([&statement()[..3], &[packet(1, p)]].concat());
+        }
+    }
+    check("pdo_odd_packets_to_an_execute", &pdo("false"), cases);
+}
+
+#[test]
+fn pdo_changed_bytes() {
+    let query = vec![greeting(), ok(2), result()];
+    changed("pdo_query_bytes", &pdo("true"), 5, 400, &query, |_| (2, 0));
+    let name = "pdo_statement_bytes";
+    changed(name, &pdo("false"), 6, 400, &statement(), |r| {
+        [(2, 0), (3, rows_at())][r.below(2)]
+    });
+}
+
+#[test]
+fn pdo_survives_any_server() {
+    let query = vec![greeting(), ok(2), result()];
+    for (emulate, good) in [("true", query), ("false", statement())] {
+        let cases = changes(7, 600, &good, |r| (r.below(good.len()), 0));
+        let count = cases.len();
+        let out = run_rhp(start(&pdo(emulate), cases).as_bytes()).expect("no crash");
+        let out = String::from_utf8_lossy(&out);
+        assert_eq!(out.matches("case ").count(), count);
+    }
+}
+
 /// php's hard memory limit ends the process: what `run` says of it.
 fn hard_limit(name: &str, ended: Result<Vec<u8>, String>) -> String {
     let e = match ended {
@@ -661,7 +801,11 @@ fn more_than_the_memory_limit() {
             "[{name}] {rhp}"
         );
         if php_available()
-            && run_php(b"<?php echo (int) extension_loaded('mysqli');").as_deref() == Ok(b"1")
+            && run_php(
+                b"<?php echo (int) (extension_loaded('mysqli') && extension_loaded('pdo_mysql'));",
+            )
+            .as_deref()
+                == Ok(b"1")
         {
             let php = hard_limit(&format!("{name}, php"), run_php(src.as_bytes()));
             assert_eq!(rhp, php, "[{name}]");

@@ -1,4 +1,5 @@
 <?php
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out));
 // `$$name` as an argument: by reference where the parameter is, also when the
 // callee is known only at run time.
 class A {

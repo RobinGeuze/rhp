@@ -1,4 +1,5 @@
 <?php
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out));
 // The object a method is called on, or the closure called, is freed when the call
 // returns, not at the end of the statement.
 class D{public $n; function __construct($n){$this->n=$n;} function __destruct(){echo "[~{$this->n}]";} function m($x=0){return $x+1;} function __invoke($x=0){return $x*2;} function me(){return $this;} function thr(){throw new Exception('x');} function f(){return fn($x)=>$x;}

@@ -1,4 +1,5 @@
 <?php
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out));
 // $GLOBALS[...] as an argument of a call whose callee is known only at run time.
 class A {
     public $p = 5;

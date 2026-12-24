@@ -164,6 +164,10 @@ pub struct PropEntry {
     /// The `get` / `set` hooks (php's `prop_info->hooks`); `None` for a
     /// property without hooks.
     pub hooks: Option<Rc<PropHooks>>,
+    /// The hooks a user class declared for a property an internal class
+    /// serves with its own handlers: Reflection shows them, nothing runs
+    /// them ([`PropEntry::declared_hooks`]).
+    pub shadowed: Option<Rc<PropHooks>>,
     /// A virtual (unbacked) hooked property: objects have no slot for it.
     pub virt: bool,
     pub is_final: bool,
@@ -177,6 +181,25 @@ pub struct PropEntry {
 pub type PropHooks = [Option<ResolvedMethod>; 2];
 
 impl PropEntry {
+    /// A prelude class's hooks stand in for php's read_property and
+    /// write_property handlers, which come before the hooks a subclass
+    /// declares.
+    pub fn has_handlers(&self) -> bool {
+        self.hooks
+            .iter()
+            .flat_map(|h| h.iter().flatten())
+            .any(|h| h.proto.is_internal())
+    }
+
+    /// The hooks in php's `prop_info->hooks`.
+    pub fn declared_hooks(&self) -> Option<&Rc<PropHooks>> {
+        if self.has_handlers() {
+            self.shadowed.as_ref()
+        } else {
+            self.hooks.as_ref()
+        }
+    }
+
     /// A typed property without a default starts uninitialized.
     pub fn starts_uninit(&self) -> bool {
         self.ty.is_some() && self.no_default && self.init.is_none()
@@ -584,9 +607,10 @@ fn inherit_prop(
     if inh.hooks.is_none() && pe.hooks.is_none() {
         return Ok(());
     }
+    let inh_hooks = inh.declared_hooks();
     let mut hooks: PropHooks = pe.hooks.as_deref().cloned().unwrap_or_default();
     for kind in 0..2 {
-        let Some(parent) = inh.hooks.as_ref().and_then(|h| h[kind].as_ref()) else {
+        let Some(parent) = inh_hooks.and_then(|h| h[kind].as_ref()) else {
             continue;
         };
         match &hooks[kind] {
@@ -609,7 +633,12 @@ fn inherit_prop(
             Some(_) => {}
         }
     }
-    pe.hooks = hooks.iter().any(Option::is_some).then(|| Rc::new(hooks));
+    let hooks = hooks.iter().any(Option::is_some).then(|| Rc::new(hooks));
+    if inh.has_handlers() {
+        (pe.hooks, pe.shadowed) = (inh.hooks.clone(), hooks);
+    } else {
+        pe.hooks = hooks;
+    }
     Ok(())
 }
 
@@ -1707,6 +1736,7 @@ impl Vm {
                         is_final: false,
                         is_abstract: false,
                         unset_slot: false,
+                        shadowed: None,
                     },
                 );
                 if let Err(e) = r {
@@ -1778,6 +1808,7 @@ impl Vm {
                     is_final: pp.is_final || pp.set_visibility == Some(Visibility::Private),
                     is_abstract: pp.is_abstract,
                     unset_slot: false,
+                    shadowed: None,
                 },
             );
             if let Err(e) = r {

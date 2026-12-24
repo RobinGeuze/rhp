@@ -131,6 +131,9 @@ impl Vm {
     /// A fatal error of type `ty` at the innermost user frame, with the
     /// backtrace; the request bails out.
     pub(crate) fn fatal_error_here(&mut self, ty: i64, msg: &[u8]) -> Thrown {
+        if self.no_code_running() {
+            return self.fatal_error_at(ty, msg, b"Unknown".to_vec(), 0);
+        }
         let (file, line) = match (0..self.stack.len())
             .rev()
             .find(|&i| !self.stack[i].proto.is_internal())

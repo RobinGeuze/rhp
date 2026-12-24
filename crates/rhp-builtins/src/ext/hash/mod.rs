@@ -222,6 +222,34 @@ fn stream(algo: &[u8], data: &[u8], seed: i64) -> Option<Vec<u8>> {
     Some(c.finish())
 }
 
+/// `php_hashcontext_handlers`.
+pub(crate) static CONTEXT_HANDLERS: crate::zend::object_handlers::ObjectHandlers =
+    crate::zend::object_handlers::ObjectHandlers {
+        clone_obj: crate::zend::object_handlers::CloneObj::Custom(clone_context),
+        ..crate::zend::object_handlers::ObjectHandlers::STD
+    };
+
+/// `php_hashcontext_clone`: the state is in the properties, copied already.
+fn clone_context(
+    _: &mut dyn Host,
+    src: &rhp_values::ObjectHandle,
+    _: &rhp_values::ObjectHandle,
+) -> Result<(), Thrown> {
+    let src = src.borrow();
+    let gone = |name: &[u8]| {
+        src.props()
+            .iter()
+            .all(|(k, v)| !k.as_bytes().ends_with(name) || matches!(v, Value::Null))
+    };
+    if gone(b"\0__c") && gone(b"\0__d") {
+        return Err(Thrown::error(
+            "ValueError",
+            "Cannot clone a finalized HashContext",
+        ));
+    }
+    Ok(())
+}
+
 fn digest_init(algo: &[u8], data: &[u8], init: Option<&Init>) -> Option<Vec<u8>> {
     match init {
         Some(i) => seeded(algo, data, i),

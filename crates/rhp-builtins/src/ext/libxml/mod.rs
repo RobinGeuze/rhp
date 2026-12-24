@@ -9,6 +9,7 @@
 //! SimpleXML and XMLReader.
 
 pub mod ffi;
+pub(crate) mod image_svg;
 pub mod io;
 pub mod mime_sniff;
 pub(crate) mod node;

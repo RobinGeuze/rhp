@@ -762,7 +762,9 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
             let ok = xp_ssl::crypto_on_connect(host, &mut cs, srv_ctx.as_ref(), method)?;
             crate::flush_stream_diags(host, fname)?;
             if !ok {
-                crate::warn(host, fname, "Failed to enable crypto")?;
+                let msg = "Failed to enable crypto";
+                let e = StreamError::warning(Code::ProtocolError, OF_STREAM, msg);
+                stream_errors::add(host, fname, e)?;
                 // php allocated the client stream before closing it
                 host.consume_resource_ids(1);
                 accept_failed(host, fname, "Cannot enable crypto")?;

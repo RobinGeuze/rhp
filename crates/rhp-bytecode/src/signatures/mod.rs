@@ -512,6 +512,7 @@ const ZPP_KIND: &[(&str, &str, Zpp)] = &[
     ("simplexml_import_dom", "class_name", Zpp::Class),
     ("simplexml_load_file", "class_name", Zpp::Class),
     ("simplexml_load_string", "class_name", Zpp::Class),
+    ("stream_filter_register", "class", Zpp::Class),
 ];
 
 /// The class a [`Zpp::Class`] parameter's class must derive from, if any.

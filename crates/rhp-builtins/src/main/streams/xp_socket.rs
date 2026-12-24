@@ -22,7 +22,7 @@ use crate::ext::standard::streamsfuncs::{STREAM_SERVER_BIND, STREAM_SERVER_LISTE
 use crate::main::network::{connect_socket, deadline, getaddresses, now, parse_ip_address, Addr};
 use crate::main::streams::errno;
 use crate::main::streams::plain_wrapper::{FdStream, SockInfo};
-use crate::main::streams::stream_errors::{self, Code, StreamError};
+use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::{Host, Thrown};
 
 pub(crate) fn strerror(e: i32) -> String {
@@ -277,7 +277,9 @@ fn client_stream(
             let ok = xp_ssl::crypto_on_connect(host, &mut s, ctx, method)?;
             crate::flush_stream_diags(host, fname)?;
             if !ok {
-                crate::warn(host, fname, "Failed to enable crypto")?;
+                let msg = "Failed to enable crypto";
+                let e = StreamError::warning(Code::ProtocolError, OF_STREAM, msg);
+                stream_errors::add(host, fname, e)?;
                 return Ok(Opened::Fail {
                     code: 0,
                     text: None,

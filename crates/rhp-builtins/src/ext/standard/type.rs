@@ -380,7 +380,7 @@ fn fn_settype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Value::Null => Value::Array(PhpArray::new()),
             Value::Object(h) => {
                 let h = rhp_values::lazy_target(h);
-                Value::Array(host.object_props_mangled(&h))
+                Value::Array(host.object_props_dup(&h))
             }
             other => {
                 let mut a = PhpArray::new();

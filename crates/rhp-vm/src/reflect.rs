@@ -641,7 +641,8 @@ impl Vm {
                     _ => cid,
                 };
                 let handler = self.decl_prop_key(ocls, &name).is_some_and(|k| {
-                    self.is_internal_class(self.classes[ocls as usize].props[&k].declaring_class)
+                    let pe = &self.classes[ocls as usize].props[&k];
+                    pe.has_handlers() || self.is_internal_class(pe.declaring_class)
                 });
                 let saved = std::mem::replace(&mut self.hook_bypass, !handler);
                 let r = if op == b"raw_get" {
@@ -692,7 +693,7 @@ impl Vm {
                 if key
                     .as_ref()
                     .and_then(|k| self.classes[cid as usize].props.get(k))
-                    .is_some_and(|pe| pe.virt)
+                    .is_some_and(|pe| pe.virt || pe.has_handlers())
                 {
                     return Ok(Value::Bool(true));
                 }
@@ -1216,13 +1217,9 @@ impl Vm {
         let e = &self.classes[cid as usize];
         let found = if let Some(key) = self.decl_prop_key(cid, name) {
             let pe = &e.props[&key];
-            // A prelude class's hooks stand in for php's handlers.
-            let hooks = match &pe.hooks {
-                Some(h) if !self.is_internal_class(pe.declaring_class) => {
-                    Some((h[0].is_some(), h[1].is_some()))
-                }
-                _ => None,
-            };
+            let hooks = pe
+                .declared_hooks()
+                .map(|h| (h[0].is_some(), h[1].is_some()));
             AccessProp {
                 key: Some(key),
                 decl: pe.declaring_class,
@@ -1653,19 +1650,20 @@ impl Vm {
             if pe.is_final {
                 mods |= 32;
             }
-            // A prelude class's hooks stand in for php's property
-            // handlers (DatePeriod): php's property has none.
-            let stand_in = self.is_internal_class(pe.declaring_class);
-            for (kind, h) in pe.hooks.iter().flat_map(|h| h.iter().enumerate()) {
-                if h.is_some() && !stand_in {
+            for (kind, h) in pe
+                .declared_hooks()
+                .iter()
+                .flat_map(|h| h.iter().enumerate())
+            {
+                if h.is_some() {
                     hooks.push(s(if kind == 0 { b"get" } else { b"set" }));
                 }
             }
-            match pe.hooks.as_deref() {
-                Some([_, Some(set)]) if !stand_in => {
+            match pe.declared_hooks().map(|h| &**h) {
+                Some([_, Some(set)]) => {
                     settable = Some(set.proto.params.first().and_then(|p| p.type_hint.clone()));
                 }
-                Some([_, None]) if pe.virt && !stand_in => {
+                Some([_, None]) if pe.virt => {
                     settable = Some(Some(TypeHint {
                         nullable: false,
                         intersection: false,
@@ -2234,7 +2232,7 @@ impl Vm {
                 let kind = usize::from(rhp_values::conv::to_string_bytes(&v[2]) == b"set");
                 self.decl_prop_key(cid, &pname)
                     .and_then(|k| self.classes[cid as usize].props.get(&k))
-                    .and_then(|pe| pe.hooks.as_ref())
+                    .and_then(|pe| pe.declared_hooks())
                     .and_then(|h| h[kind].clone())
                     .map(|m| FnSubject::Method {
                         class: m.defining_class,
@@ -2268,7 +2266,7 @@ impl Vm {
                     return Ok(self
                         .decl_prop_key(cid, &pname)
                         .and_then(|k| self.classes[cid as usize].props.get(&k))
-                        .and_then(|pe| pe.hooks.as_ref())
+                        .and_then(|pe| pe.declared_hooks())
                         .and_then(|h| h[kind].clone())
                         .map(|m| FnSubject::Method {
                             class: m.defining_class,

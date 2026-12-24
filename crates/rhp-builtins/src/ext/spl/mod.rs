@@ -254,7 +254,10 @@ fn fn_spl_array_debug_info(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     let mut a = PhpArray::new();
     for (k, v) in b.props().iter() {
         if !host.is_internal_slot(b.class, k) {
-            a.insert(ArrayKey::Str(host.mangled_prop_name(b.class, k)), v.clone());
+            a.insert(
+                ArrayKey::Str(host.mangled_prop_name(b.class, k)),
+                rhp_values::ops::copy_elem(v),
+            );
         }
     }
     for base in ["ArrayObject", "ArrayIterator"] {
@@ -475,7 +478,7 @@ fn fn_spl_user_props(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         Value::Object(h) => {
             // A property table's keys are all strings ("7" too).
             let mut a = rhp_values::PhpArray::new();
-            for (k, v) in host.object_props_mangled(&h).iter() {
+            for (k, v) in host.object_props_dup(&h).iter() {
                 let k = match k {
                     ArrayKey::Int(n) => PhpStr::from(n.to_string().as_str()),
                     ArrayKey::Str(s) => s.clone(),

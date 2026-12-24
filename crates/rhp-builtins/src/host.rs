@@ -732,6 +732,12 @@ pub trait Host {
     /// see.
     fn object_props_mangled(&self, obj: &rhp_values::ObjectHandle) -> PhpArray;
 
+    /// [`Host::object_props_mangled`] copied as zend_array_dup and
+    /// zval_add_ref do: a reference that something else holds stays one.
+    fn object_props_dup(&self, obj: &ObjectHandle) -> PhpArray {
+        self.object_props_mangled(obj)
+    }
+
     /// Build a `stdClass` object from named properties (for `json_decode`
     /// without `$associative`, `(object)` cast helpers, etc.).
     fn make_object(&mut self, props: Vec<(Vec<u8>, Value)>) -> Value;

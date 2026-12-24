@@ -564,7 +564,7 @@ fn get_properties_for(
         return Ok(None);
     }
     let st = state(host, h)?;
-    let props = host.object_props_mangled(h);
+    let props = host.object_props_dup(h);
     if props.is_empty() && st.elements.borrow().is_empty() {
         return Ok(None);
     }
@@ -792,7 +792,7 @@ fn fn_wakeup(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_serialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, st) = this(host, args)?;
     let mut a = to_array(&st);
-    for (k, v) in host.object_props_mangled(&h).iter() {
+    for (k, v) in host.object_props_dup(&h).iter() {
         if matches!(k, ArrayKey::Str(_)) {
             a.insert(k, v.clone());
         }

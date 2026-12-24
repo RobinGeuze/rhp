@@ -346,7 +346,7 @@ const CORE: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "HashContext",
-        handlers: &ObjectHandlers::STD,
+        handlers: &crate::ext::hash::CONTEXT_HANDLERS,
         create_object: true,
     },
 ];

@@ -244,6 +244,15 @@ fn getsockopt_raw<T>(fd: i32, level: i32, name: i32, val: &mut T) -> Result<(), 
     }
 }
 
+/// SO_LINGER, and macOS's SO_LINGER_SEC (SO_LINGER counts in ticks there).
+fn is_linger(opt: libc::c_int) -> bool {
+    #[cfg(target_os = "macos")]
+    if opt == libc::SO_LINGER_SEC {
+        return true;
+    }
+    opt == libc::SO_LINGER
+}
+
 fn fn_socket_get_option(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let fname = "socket_get_option";
     let sock = socket_arg(host, args, 0, fname, false)?;
@@ -256,7 +265,7 @@ fn fn_socket_get_option(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         Ok(Value::Bool(false))
     };
     if level == libc::SOL_SOCKET {
-        if opt == libc::SO_LINGER {
+        if is_linger(opt) {
             let mut l: libc::linger = unsafe { std::mem::zeroed() };
             if let Err(e) = getsockopt_raw(fd, level, opt, &mut l) {
                 return fail(host, e);
@@ -348,7 +357,7 @@ fn fn_socket_set_option(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     // that IPPROTO_IP / IPPROTO_IPV6 options go to the multicast handlers,
     // which hand everything they do not know to the plain int case.
     let by_name = level != libc::IPPROTO_IP as i64 && level != libc::IPPROTO_IPV6 as i64;
-    let r = if by_name && opt == libc::SO_LINGER as i64 {
+    let r = if by_name && libc::c_int::try_from(opt).is_ok_and(is_linger) {
         let Some(a) = option_table(host, &value)? else {
             return Err(Thrown::type_error(format!(
                 "{fname}(): Argument #4 ($value) must be of type array when argument #3 ($option) is SO_LINGER, {} given",

@@ -65,14 +65,14 @@ pub(crate) fn constants() -> Vec<(&'static str, Value)> {
 
 /// A php_stream over the image's bytes: reads stop at the end, seeks may go
 /// past it (as on a file or memory stream), `eof` is set by a short read.
-struct Stream<'a> {
+pub(crate) struct Stream<'a> {
     d: &'a [u8],
     pos: usize,
     eof: bool,
 }
 
 impl<'a> Stream<'a> {
-    fn read(&mut self, n: usize) -> &'a [u8] {
+    pub(crate) fn read(&mut self, n: usize) -> &'a [u8] {
         let start = self.pos.min(self.d.len());
         let end = start.saturating_add(n).min(self.d.len());
         if end - start < n {
@@ -89,7 +89,7 @@ impl<'a> Stream<'a> {
         got.len() == buf.len()
     }
 
-    fn getc(&mut self) -> i32 {
+    pub(crate) fn getc(&mut self) -> i32 {
         match self.read(1) {
             [c] => *c as i32,
             _ => -1,
@@ -113,7 +113,7 @@ impl<'a> Stream<'a> {
         self.seek_cur(off)
     }
 
-    fn rewind(&mut self) {
+    pub(crate) fn rewind(&mut self) {
         self.seek_set(0);
     }
 
@@ -155,11 +155,29 @@ impl rhp_csrc::avifinfo::AvifStream for Stream<'_> {
 
 /// `struct php_gfxinfo`.
 #[derive(Default)]
-struct GfxInfo {
-    width: u32,
-    height: u32,
-    bits: u32,
-    channels: u32,
+pub(crate) struct GfxInfo {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) bits: u32,
+    pub(crate) channels: u32,
+    pub(crate) width_unit: Option<Vec<u8>>,
+    pub(crate) height_unit: Option<Vec<u8>>,
+}
+
+/// `struct php_image_handler`: an image type another extension adds.
+pub(crate) struct ImageHandler {
+    pub(crate) mime_type: &'static str,
+    pub(crate) extension: &'static str,
+    pub(crate) identify: fn(&mut Stream) -> bool,
+    pub(crate) get_info: fn(&mut Stream) -> Option<GfxInfo>,
+}
+
+/// `php_image_handlers`, by type (php_image_register_handler).
+static HANDLERS: &[(i64, &ImageHandler)] =
+    &[(SVG, &crate::ext::libxml::image_svg::SVG_IMAGE_HANDLER)];
+
+fn handler(itype: i64) -> Option<&'static ImageHandler> {
+    HANDLERS.iter().find(|(t, _)| *t == itype).map(|(_, h)| *h)
 }
 
 fn gif(s: &mut Stream) -> Option<GfxInfo> {
@@ -176,6 +194,7 @@ fn gif(s: &mut Stream) -> Option<GfxInfo> {
             0
         },
         channels: 3,
+        ..Default::default()
     })
 }
 
@@ -203,6 +222,7 @@ fn bmp(s: &mut Stream) -> Option<GfxInfo> {
             height: u16::from_le_bytes([d[6], d[7]]) as u32,
             bits: d[11] as u32,
             channels: 0,
+            ..Default::default()
         })
     } else if size > 12 && (size <= 64 || size == 108 || size == 124) {
         Some(GfxInfo {
@@ -210,6 +230,7 @@ fn bmp(s: &mut Stream) -> Option<GfxInfo> {
             height: i32::from_le_bytes([d[8], d[9], d[10], d[11]]).unsigned_abs(),
             bits: u16::from_le_bytes([d[14], d[15]]) as u32,
             channels: 0,
+            ..Default::default()
         })
     } else {
         None
@@ -319,6 +340,7 @@ fn png(s: &mut Stream) -> Option<GfxInfo> {
         height: u32::from_be_bytes([d[4], d[5], d[6], d[7]]),
         bits: d[8] as u32,
         channels: 0,
+        ..Default::default()
     })
 }
 
@@ -409,6 +431,7 @@ fn jpeg(
                         height,
                         bits,
                         channels,
+                        ..Default::default()
                     });
                     if info.is_none() || length < 8 {
                         return Ok(result);
@@ -472,6 +495,7 @@ fn jpc(host: &mut dyn Host, fname: &str, s: &mut Stream) -> Result<Option<GfxInf
         height,
         bits: highest as u32,
         channels,
+        ..Default::default()
     }))
 }
 
@@ -602,6 +626,7 @@ fn iff(s: &mut Stream) -> Option<GfxInfo> {
                     height: height as u32,
                     bits: bits as u32,
                     channels: 0,
+                    ..Default::default()
                 });
             }
         } else if !s.seek_cur(size as i64) {
@@ -765,6 +790,7 @@ fn webp(s: &mut Stream) -> Option<GfxInfo> {
         height,
         bits: 8,
         channels: 0,
+        ..Default::default()
     })
 }
 
@@ -775,6 +801,7 @@ fn avif(s: &mut Stream) -> Option<GfxInfo> {
         height: f.height,
         bits: f.bit_depth,
         channels: f.num_channels,
+        ..Default::default()
     })
 }
 
@@ -857,7 +884,10 @@ fn image_type(
     if get_xbm(s).is_some() {
         return Ok(XBM);
     }
-    Ok(0)
+    Ok(HANDLERS
+        .iter()
+        .find(|(_, h)| (h.identify)(s))
+        .map_or(0, |(t, _)| *t))
 }
 
 /// php_getimagetype over a file's bytes (exif_imagetype).
@@ -919,7 +949,7 @@ fn from_stream(
             s.rewind();
             avif(s)
         }
-        _ => None,
+        _ => handler(itype).and_then(|h| (h.get_info)(s)),
     };
     let Some(r) = result else {
         return Ok(Value::Bool(false));
@@ -930,13 +960,16 @@ fn from_stream(
     a.push(Value::Int(r.height as i64));
     a.push(Value::Int(itype));
     // snprintf's %d of the unsigned fields.
-    a.push(Value::str(
-        format!(
-            "width=\"{}\" height=\"{}\"",
-            r.width as i32, r.height as i32
-        )
-        .into_bytes(),
-    ));
+    let pixels = |unit: &Option<Vec<u8>>| unit.as_ref().is_none_or(|u| u == b"px");
+    if pixels(&r.width_unit) && pixels(&r.height_unit) {
+        a.push(Value::str(
+            format!(
+                "width=\"{}\" height=\"{}\"",
+                r.width as i32, r.height as i32
+            )
+            .into_bytes(),
+        ));
+    }
     let mut set = |k: &str, v: Value| a.insert(rhp_values::ArrayKey::from_bytes(k.as_bytes()), v);
     if r.bits != 0 {
         set("bits", Value::Int(r.bits as i64));
@@ -945,8 +978,9 @@ fn from_stream(
         set("channels", Value::Int(r.channels as i64));
     }
     set("mime", Value::str(mime_type(itype).as_bytes()));
-    set("width_unit", Value::str(b"px"));
-    set("height_unit", Value::str(b"px"));
+    let unit = |u: Option<Vec<u8>>| Value::str(u.unwrap_or_else(|| b"px".to_vec()));
+    set("width_unit", unit(r.width_unit));
+    set("height_unit", unit(r.height_unit));
     Ok(Value::Array(a))
 }
 
@@ -1044,8 +1078,7 @@ pub(crate) fn mime_type(t: i64) -> &'static str {
         WEBP => "image/webp",
         AVIF => "image/avif",
         HEIF => "image/heif",
-        SVG => "image/svg+xml",
-        _ => "application/octet-stream",
+        _ => handler(t).map_or("application/octet-stream", |h| h.mime_type),
     }
 }
 
@@ -1075,8 +1108,10 @@ fn fn_image_type_to_extension(_: &mut dyn Host, args: &[Value]) -> Result<Value,
         WEBP => ".webp",
         AVIF => ".avif",
         HEIF => ".heif",
-        SVG => ".svg",
-        _ => return Ok(Value::Bool(false)),
+        _ => match handler(t) {
+            Some(h) => h.extension,
+            None => return Ok(Value::Bool(false)),
+        },
     };
     let ext = if inc_dot { ext } else { &ext[1..] };
     Ok(Value::str(ext.as_bytes()))

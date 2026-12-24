@@ -2042,7 +2042,8 @@ impl Vm {
         if let Some(rhp_builtins::zend::object_handlers::CloneObj::Custom(f)) =
             self.class(cls).handlers.map(|t| t.clone_obj)
         {
-            f(self, h, &new_obj)?;
+            // (the copy lives until the error object exists: their ids)
+            f(self, h, &new_obj).map_err(|t| self.materialize(t, None))?;
         }
         Ok(new_obj)
     }

@@ -3094,6 +3094,13 @@ impl Host for Vm {
         }
     }
 
+    fn object_props_dup(&self, obj: &ObjectHandle) -> PhpArray {
+        match self.object_cast_array(obj) {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        }
+    }
+
     fn reflect_invoke(
         &mut self,
         obj: &Value,

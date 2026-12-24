@@ -1313,6 +1313,11 @@ impl ProtoBuilder<'_> {
                 // unknown callee is asked at once whether it takes it by
                 // reference (SEND_VAR_EX sends before that argument runs).
                 let late = known.is_none() && later_arg_may_write(list, ai);
+                // The argument before is in the array, or the registers of
+                // very many would run out.
+                if list.len() > MAX_WINDOW {
+                    self.next_temp = dst + 1;
+                }
                 match arg {
                     // A repeated name: zend_handle_named_arg finds the slot
                     // taken when the second one is sent.
@@ -2458,10 +2463,18 @@ pub(crate) fn has_named(list: &crate::parse::cst::ArgumentList) -> bool {
         .any(|a| matches!(a, Argument::Named(_)))
 }
 
+/// More written-out arguments than this travel in an array, as those of a
+/// call with an unpack do: a window of registers would not hold them.
+const MAX_WINDOW: usize = 4096;
+
+/// Whether the arguments are collected in an array: one is unpacked, or
+/// there are very many.
 pub(crate) fn has_spread(list: &crate::parse::cst::ArgumentList) -> bool {
-    list.arguments
-        .iter()
-        .any(|a| matches!(a, Argument::Positional(p) if p.ellipsis.is_some()))
+    list.arguments.len() > MAX_WINDOW
+        || list
+            .arguments
+            .iter()
+            .any(|a| matches!(a, Argument::Positional(p) if p.ellipsis.is_some()))
 }
 
 /// A known callee's parameters (see `ProtoBuilder::known_params`).

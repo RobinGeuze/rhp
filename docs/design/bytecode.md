@@ -626,7 +626,8 @@ of the main script (a global), and one the file may alias
 knows (`$o->m(...$a)`, `new $c(...$a)`) asks it the same way
 (`ArgSpreadRefDyn`), so its by-reference parameters write back into the
 array. An anonymous class's constructor arguments are sent like a named
-class's.
+class's. More than 4096 written-out arguments (`MAX_WINDOW`) travel in
+an array, as unpacked ones do: a frame has 65535 registers.
 
 **Exceptions (phase 3+/5)** — see §3.4–3.5. `try` *entry* needs no opcode (the
 `exception_table` describes protected ranges); only these are explicit:

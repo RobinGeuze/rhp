@@ -929,11 +929,17 @@ impl Host for Vm {
             }
             return Some(v);
         }
-        let state = if path == b"php://stdout" {
+        // (php_stream_url_wrap_php compares without case)
+        let php = if builtins::main::streams::is_php_url(path) {
+            path.to_ascii_lowercase()
+        } else {
+            Vec::new()
+        };
+        let state = if php == b"php://stdout" {
             StreamState::Stdout
-        } else if path == b"php://stderr" {
+        } else if php == b"php://stderr" {
             StreamState::Stderr
-        } else if path == b"php://stdin" {
+        } else if php == b"php://stdin" {
             // php opens php://stdin on a dup() of fd 0: its own buffer.
             let v = self.make_stream(
                 StreamState::Fd(builtins::main::streams::plain_wrapper::FdStream::new(
@@ -945,7 +951,7 @@ impl Host for Vm {
                 s.fd_name = Some((path.to_vec(), mode.to_vec()));
             }
             return Some(v);
-        } else if path.eq_ignore_ascii_case(b"php://input") {
+        } else if php == b"php://input" {
             // php-cli has no request body stream until the first open
             // creates an empty php://temp (a temp and a memory stream).
             if !std::mem::replace(&mut self.input_body, true)
@@ -969,8 +975,8 @@ impl Host for Vm {
                 s.input = Some(path.to_vec());
             }
             return Some(v);
-        } else if path == b"php://memory" || path.starts_with(b"php://temp") {
-            let temp = path.starts_with(b"php://temp").then(|| path.to_vec());
+        } else if php == b"php://memory" || php.starts_with(b"php://temp") {
+            let temp = php.starts_with(b"php://temp").then(|| path.to_vec());
             let is_temp = temp.is_some();
             if is_temp && crate::streams::temp_max_memory(path) < 0 {
                 // zend_argument_value_error(2)
@@ -1013,7 +1019,7 @@ impl Host for Vm {
                 self.next_resource_id += 1;
             }
             return Some(v);
-        } else if path.len() >= 9 && path[..9].eq_ignore_ascii_case(b"php://fd/") {
+        } else if php.starts_with(b"php://fd/") {
             // php_stream_url_wrap_php's fd/: a dup() of the descriptor
             let fd = builtins::main::streams::plain_wrapper::open_php_fd(&path[9..])?;
             let v = self.make_stream(
@@ -1024,9 +1030,9 @@ impl Host for Vm {
                 s.fd_name = Some((path.to_vec(), mode.to_vec()));
             }
             return Some(v);
-        } else if path.len() >= 13 && path[..13].eq_ignore_ascii_case(b"php://filter/") {
+        } else if php.starts_with(b"php://filter/") {
             return self.open_php_filter(&path[6..], mode, ctx);
-        } else if path.starts_with(b"php://") {
+        } else if !php.is_empty() {
             return None; // other php:// streams unsupported
         } else if builtins::main::streams::is_data_url(path) {
             // php_stream_url_wrap_rfc2397: a TEMP stream over a MEMORY one

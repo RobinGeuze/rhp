@@ -8,6 +8,7 @@ use std::ffi::CString;
 use rhp_values::ops::deref;
 use rhp_values::{conv, PhpArray, Value};
 
+use crate::ext::phar::{self, WriteOp};
 use crate::ext::standard::filestat::arr_from_stat;
 use crate::ext::standard::ftp_fopen_wrapper as ftp;
 use crate::ext::standard::proc_open::{zpp_path, SPAWN_LOCK};
@@ -276,6 +277,7 @@ pub(crate) fn read_for_zend(
             if crate::main::streams::sys_stat(crate::main::streams::file_path(&t), false)
                 .is_some_and(|s| s.is_dir)
             {
+                host.consume_resource_ids(1);
                 crate::main::streams::set_errno(libc::ENOENT);
                 crate::open_failed(host, fname, &target)?;
                 return Ok(None);
@@ -283,6 +285,8 @@ pub(crate) fn read_for_zend(
             let data = host.stream_get_contents(&t);
             if data.is_none() {
                 crate::open_failed(host, fname, &target)?;
+            } else {
+                host.consume_resource_ids(1);
             }
             Ok(data)
         }
@@ -828,7 +832,7 @@ fn fn_mkdir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 host, "mkdir", &path, recursive, &ctx,
             )?))
         }
-        Served::Phar => phar_readonly(host, "mkdir", "cannot create directory", &path),
+        Served::Phar => phar::write_refused(host, "mkdir", WriteOp::Mkdir, &path),
         Served::Other(_) | Served::Nothing => Ok(Value::Bool(false)),
         Served::Plain => plain_mkdir(host, strip_file_scheme(&path), mode, recursive),
     }
@@ -958,28 +962,6 @@ pub(crate) fn plain_failed(
     msg: impl Into<Vec<u8>>,
 ) -> Result<Value, Thrown> {
     stream_errors::add(host, fname, StreamError::warning(code, "plainfile", msg))?;
-    Ok(Value::Bool(false))
-}
-
-/// A write to an archive while phar.readonly is on (rhp's phar:// only
-/// reads).
-fn phar_readonly(
-    host: &mut dyn Host,
-    fname: &str,
-    what: &str,
-    path: &[u8],
-) -> Result<Value, Thrown> {
-    let msg = [
-        format!("phar error: {what} \"").as_bytes(),
-        path,
-        b"\", write operations disabled",
-    ]
-    .concat();
-    stream_errors::add(
-        host,
-        fname,
-        StreamError::warning(Code::Readonly, "phar", msg),
-    )?;
     Ok(Value::Bool(false))
 }
 
@@ -1329,7 +1311,7 @@ fn fn_readfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         host.write_out(&data);
         return Ok(Value::Int(data.len() as i64));
     }
-    if path.eq_ignore_ascii_case(b"php://output")
+    if crate::main::streams::is_php_url(&path)
         || host.has_user_wrappers()
             && crate::main::streams::userspace::locate(host, &path).is_some()
     {
@@ -1388,7 +1370,7 @@ fn fn_readfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         crate::open_failed(host, "readfile", &path)?;
         return Ok(Value::Bool(false));
     };
-    host.consume_resource_ids(1);
+    host.consume_resource_ids(crate::main::streams::open_resource_ids(&path));
     host.write_out(&data);
     Ok(Value::Int(data.len() as i64))
 }
@@ -1914,9 +1896,7 @@ fn fn_file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     }
     let scheme = crate::main::streams::split_scheme(&url).0.to_vec();
     // php://input too: opening it takes resource ids, as in php.
-    if crate::main::streams::is_filter_url(&url)
-        || url.eq_ignore_ascii_case(b"php://input")
-        || url.eq_ignore_ascii_case(b"php://output")
+    if crate::main::streams::is_php_url(&url)
         || host
             .stream_wrapper(&scheme)
             .is_some_and(|w| w.has_stream_opener())
@@ -2107,8 +2087,7 @@ pub(crate) fn read_via_opener(
     ctx: Option<&Value>,
 ) -> Result<Option<Option<Vec<u8>>>, Thrown> {
     let scheme = crate::main::streams::split_scheme(url).0.to_vec();
-    if !crate::main::streams::is_filter_url(url)
-        && !url.eq_ignore_ascii_case(b"php://output")
+    if !crate::main::streams::is_php_url(url)
         && !host
             .stream_wrapper(&scheme)
             .is_some_and(|w| w.has_stream_opener())
@@ -2381,10 +2360,7 @@ fn fn_unlink(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             return Ok(Value::Bool(ftp::unlink(host, "unlink", &path, &ctx)?));
         }
         Served::Phar => {
-            let msg = "phar error: write operations disabled by the php.ini setting phar.readonly";
-            let e = StreamError::warning(Code::Readonly, "phar", msg);
-            stream_errors::add(host, "unlink", e)?;
-            return Ok(Value::Bool(false));
+            return phar::write_refused(host, "unlink", WriteOp::Unlink, &path);
         }
         Served::Other(label) => {
             crate::warn(host, "unlink", &format!("{label} does not allow unlinking"))?;
@@ -2441,7 +2417,7 @@ fn fn_rmdir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             let ctx = ctx_or_default(host, args, 1);
             return Ok(Value::Bool(ftp::rmdir(host, "rmdir", &path, &ctx)?));
         }
-        Served::Phar => return phar_readonly(host, "rmdir", "cannot rmdir directory", &path),
+        Served::Phar => return phar::write_refused(host, "rmdir", WriteOp::Rmdir, &path),
         Served::Other(_) | Served::Nothing => return Ok(Value::Bool(false)),
         Served::Plain => {}
     }
@@ -2487,10 +2463,7 @@ fn fn_rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             )?));
         }
         Served::Phar => {
-            let msg = "phar error: Write operations disabled by the php.ini setting phar.readonly";
-            let e = StreamError::warning(Code::Readonly, "phar", msg);
-            stream_errors::add(host, "rename", e)?;
-            return Ok(Value::Bool(false));
+            return phar::write_refused(host, "rename", WriteOp::Rename(&to_b), &from_b);
         }
         _ => {}
     }

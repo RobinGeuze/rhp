@@ -1037,7 +1037,8 @@ fn read_path(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Vec
     };
     let first = host.stream_read(&res, 8192);
     if first.is_none() && host.stream_meta(&res).is_some_and(|m| !m.seekable) {
-        // (STREAM_MUST_SEEK: the copy to a temporary stream failed)
+        // (STREAM_MUST_SEEK: the copy to a temporary stream, two ids, failed)
+        host.consume_resource_ids(2);
         host.stream_close(&res);
         let msg = [b"could not make seekable - ", path].concat();
         let e = StreamError::warning(Code::MakeSeekableFailed, NO_WRAPPER, msg);

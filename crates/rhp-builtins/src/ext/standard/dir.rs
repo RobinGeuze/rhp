@@ -83,9 +83,10 @@ fn open_dir(
                 failed(host, fname, Code::NoOpener, label, why)?;
                 return Ok(None);
             }
+            streams::take_wrapper_error();
             let entries = host.stream_opendir(&url);
             if entries.is_none() {
-                let reason = streams::last_errno().map_or(FAILED.into(), streams::strerror);
+                let reason = streams::take_wrapper_error().unwrap_or_else(|| FAILED.into());
                 failed(host, fname, Code::OpenFailed, label, Some(&reason))?;
             }
             entries
@@ -337,7 +338,14 @@ pub(crate) fn scandir_names(
             // of its search for a php.ini.
             let e = crate::main::streams::last_errno().unwrap_or(libc::ENOENT);
             let text = crate::main::streams::strerror(e);
-            let warned = crate::warn(host, fname, &format!("(errno {e}): {text}"));
+            // (with an exception thrown, a user error handler is not called)
+            let handled =
+                thrown.is_some() && host.user_error_handler_mask() & crate::E_WARNING != 0;
+            let warned = if handled {
+                Ok(())
+            } else {
+                crate::warn(host, fname, &format!("(errno {e}): {text}"))
+            };
             return match thrown {
                 Some(t) => Err(t),
                 None => warned.map(|_| None),

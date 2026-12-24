@@ -1002,6 +1002,11 @@ impl LocalFile {
     }
 }
 
+/// A URL of the php:// wrapper.
+pub fn is_php_url(url: &[u8]) -> bool {
+    url.len() >= 6 && url[..6].eq_ignore_ascii_case(b"php://")
+}
+
 /// A `php://filter/` URL (read through a stream, not whole by path).
 pub fn is_filter_url(url: &[u8]) -> bool {
     url.len() >= 13 && url[..13].eq_ignore_ascii_case(b"php://filter/")

@@ -28,6 +28,7 @@ use sha2::{Digest, Sha256, Sha512};
 mod tar;
 
 use crate::main::streams::ops::{OpsStream, StreamOps};
+use crate::main::streams::stream_errors::{self, Code, StreamError};
 use crate::main::streams::{StatInfo, StreamWrapper, WrapperReg};
 use crate::{Host, Thrown};
 
@@ -855,6 +856,99 @@ impl PharWrapper {
         }
     }
 
+    /// phar_parse_url's error for reading `url`, if there is one; an empty
+    /// text where php logs none.
+    fn parse_url_error(&self, url: &[u8]) -> Option<(Code, Vec<u8>)> {
+        let Some((arch, _)) = split_fname(self, url, 2, 0) else {
+            let name = url.get(7..).unwrap_or_default();
+            return Some(if has_extension(name) {
+                let msg = [
+                    b"phar error: invalid url or non-existent phar \"",
+                    url,
+                    b"\"",
+                ];
+                (Code::InvalidUrl, msg.concat())
+            } else {
+                let msg = [
+                    b"phar error: no directory in \"",
+                    url,
+                    b"\", must have at least phar://",
+                    name,
+                    b"/ for root directory (always use full path to a new phar)",
+                ];
+                (Code::InvalidPath, msg.concat())
+            });
+        };
+        if self.resolve(url).is_some() {
+            return None;
+        }
+        // phar_open_from_filename: why the archive is not sound
+        let actual = crate::zend::virtual_cwd::expand_filepath(&arch);
+        let why = Source::open(&arch).and_then(|src| PharArchive::parse(src, &actual).err());
+        Some((Code::NotFound, why.unwrap_or_default().into_bytes()))
+    }
+
+    /// Why `op` fails. (rhp's phar:// only reads: where php would write an
+    /// archive, with phar.readonly off, the text is the one for a
+    /// read-only one.)
+    fn write_errors(&self, op: WriteOp, url: &[u8]) -> Vec<(Code, Vec<u8>)> {
+        let quoted = |before: &str, after: &str| {
+            [before.as_bytes(), b" \"", url, b"\"", after.as_bytes()].concat()
+        };
+        let readonly = |m: &str| {
+            let msg =
+                format!("phar error: {m} operations disabled by the php.ini setting phar.readonly");
+            (Code::Readonly, msg.into_bytes())
+        };
+        match op {
+            WriteOp::Unlink => match self.parse_url_error(url) {
+                Some(why) => vec![
+                    why,
+                    (Code::UnlinkFailed, b"phar error: unlink failed".to_vec()),
+                ],
+                None => vec![readonly("write")],
+            },
+            // (phar_parse_url "wb", which refuses a read-only archive)
+            WriteOp::Rename(to) => {
+                let data = split_fname(self, url, 2, 2).is_some()
+                    && self.resolve(url).is_some_and(|(a, _)| a.tar == Some(false));
+                if data {
+                    return vec![readonly("Write")];
+                }
+                let msg = [
+                    b"phar error: cannot rename \"".as_slice(),
+                    url,
+                    b"\" to \"",
+                    to,
+                    b"\": invalid or non-writable url \"",
+                    url,
+                    b"\"",
+                ];
+                vec![(Code::InvalidUrl, msg.concat())]
+            }
+            WriteOp::Mkdir | WriteOp::Rmdir if split_fname(self, url, 2, 2).is_none() => {
+                let msg = match op {
+                    WriteOp::Mkdir => quoted(
+                        "phar error: cannot create directory",
+                        ", no phar archive specified",
+                    ),
+                    _ => quoted(
+                        "phar error: cannot remove directory",
+                        ", no phar archive specified, or phar archive does not exist",
+                    ),
+                };
+                vec![(Code::NotFound, msg)]
+            }
+            WriteOp::Mkdir | WriteOp::Rmdir => {
+                let what = match op {
+                    WriteOp::Mkdir => "phar error: cannot create directory",
+                    _ => "phar error: cannot rmdir directory",
+                };
+                vec![(Code::Readonly, quoted(what, ", write operations disabled"))]
+            }
+        }
+    }
+
     /// phar_parse_url's and phar_wrapper_open_url's errors. Archives are
     /// only read here: where php would write one (`phar.readonly` off), the
     /// open fails too, saying so.
@@ -1131,6 +1225,17 @@ impl StreamWrapper for PharWrapper {
         }
     }
     fn opendir(&self, url: &[u8]) -> Option<Vec<Vec<u8>>> {
+        if let Some((_, why)) = self.parse_url_error(url) {
+            let mut msg = why;
+            if !msg.is_empty() {
+                msg.push(b'\n');
+            }
+            msg.extend_from_slice(b"phar url \"");
+            msg.extend_from_slice(url);
+            msg.extend_from_slice(b"\" is unknown");
+            crate::main::streams::note_wrapper_error(String::from_utf8_lossy(&msg));
+            return None;
+        }
         if self.is_bare_archive(url) {
             return None;
         }
@@ -1218,6 +1323,33 @@ fn with_phar_wrapper<R>(
         .downcast_ref::<PharWrapper>()
         .ok_or_else(|| Thrown::error("PharException", "phar:// wrapper has the wrong type"))?;
     f(pw)
+}
+
+/// An operation of the phar:// wrapper that writes.
+#[derive(Clone, Copy)]
+pub(crate) enum WriteOp<'a> {
+    Unlink,
+    /// to this URL
+    Rename(&'a [u8]),
+    Mkdir,
+    Rmdir,
+}
+
+/// The warnings of phar_wrapper_unlink, _rename, _mkdir and _rmdir, and
+/// false.
+pub(crate) fn write_refused(
+    host: &mut dyn Host,
+    fname: &str,
+    op: WriteOp,
+    url: &[u8],
+) -> Result<Value, Thrown> {
+    for (code, msg) in with_phar_wrapper(host, |pw| Ok(pw.write_errors(op, url)))? {
+        if !msg.is_empty() {
+            stream_errors::push(StreamError::warning(code, "phar", msg));
+        }
+    }
+    stream_errors::settle(host, fname)?;
+    Ok(Value::Bool(false))
 }
 
 // --- native builtins behind the Phar class ----------------------------------

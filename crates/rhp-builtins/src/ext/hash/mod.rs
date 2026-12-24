@@ -641,7 +641,7 @@ fn fn_hash_hmac_key(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `__hash_context_serialize($algo, $context, $object)`: `[state, magic,
 /// members]`, or null for an algorithm (or a finalized context) php does not
 /// serialize.
-fn fn_hash_context_serialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+fn fn_hash_context_serialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some(Value::Str(image)) = args.get(1).map(crate::deref) else {
         return Ok(Value::Null);
     };
@@ -651,7 +651,7 @@ fn fn_hash_context_serialize(host: &mut dyn Host, args: &[Value]) -> Result<Valu
     let mut out = PhpArray::new();
     out.push(Value::Array(state));
     out.push(Value::Int(magic));
-    out.push(Value::Array(members(host, args.get(2))));
+    out.push(Value::Array(members(args.get(2))));
     Ok(Value::Array(out))
 }
 
@@ -668,18 +668,14 @@ const INTERNAL: [&[u8]; 6] = [
 
 /// `zend_std_get_properties` of a context, as the property table keys them:
 /// a numeric name is a string there.
-fn members(host: &dyn Host, object: Option<&Value>) -> PhpArray {
+fn members(object: Option<&Value>) -> PhpArray {
     let mut out = PhpArray::new();
     let Some(Value::Object(h)) = object.map(crate::deref) else {
         return out;
     };
-    for (k, v) in host.object_props_mangled(&h).iter() {
-        let k = match k {
-            ArrayKey::Int(n) => PhpStr::from(n.to_string().as_str()),
-            ArrayKey::Str(s) => s.clone(),
-        };
-        if !INTERNAL.contains(&k.as_bytes()) {
-            out.insert(ArrayKey::Str(k), v.clone());
+    for (k, v) in h.borrow().props().iter() {
+        if !INTERNAL.contains(&k.as_bytes()) && !matches!(v, Value::Undef) {
+            out.insert(ArrayKey::Str(k.clone()), rhp_values::ops::copy_elem(v));
         }
     }
     out

@@ -1433,7 +1433,12 @@ impl Vm {
             return Err(bad());
         };
         let res = self.filter_stream_value(stream);
+        // (also while the flushed data is written)
+        *self.layer_mut(stream).ok_or_else(bad)?.no_remove(write) = true;
         let flushed = self.filter_flush(&res, stream, write, filter);
+        if let Some(l) = self.layer_mut(stream) {
+            *l.no_remove(write) = false;
+        }
         if !flushed {
             let msg = format!(
                 "{}(): Unable to flush filter, not removing",

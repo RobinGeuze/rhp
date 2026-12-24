@@ -388,6 +388,8 @@ fn fn_gzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(host.stream_from_ops(s).unwrap_or(Value::Bool(false)))
 }
 
+type GzContents = (GzStream, Option<Vec<u8>>);
+
 /// The stream `gzfile` and `readgzfile` read, to be closed after use, and
 /// its contents: none when the file does not open, no contents when the
 /// first read fails.
@@ -395,7 +397,7 @@ fn gz_contents(
     host: &mut dyn Host,
     fname: &str,
     args: &[Value],
-) -> Result<Option<(GzStream, Option<Vec<u8>>)>, Thrown> {
+) -> Result<Option<GzContents>, Thrown> {
     let path = path_param(args, 0, fname, "filename")?;
     non_empty(&path)?;
     let path = include_path_arg(host, args, 1, path);

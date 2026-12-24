@@ -4,7 +4,7 @@ use crate::parse::cst::{
     Access, Expression, ForBody, ForeachBody, ForeachTarget, IfBody, Literal, Match, MatchArm,
     Statement, SwitchBody, SwitchCase, UnaryPrefixOperator, Variable, WhileBody,
 };
-use rhp_bytecode::{CmpKind, Instr, Pc, Reg, NO_PC};
+use rhp_bytecode::{ClassRef, CmpKind, Instr, Pc, Reg, NO_PC};
 use rhp_values::{Thrown, Value};
 
 use crate::assign::{check_globals_write, globals_index};
@@ -238,6 +238,7 @@ impl ProtoBuilder<'_> {
                     kind: CmpKind::Eq,
                     free: false,
                 });
+                self.free_operand(c.expression, cexpr);
                 let pos = self.code.len();
                 self.emit(Instr::Nop); // JmpTrue t -> case body
                 self.cur_line = saved_line;
@@ -276,34 +277,25 @@ impl ProtoBuilder<'_> {
         // In a switch, continue (level 1) behaves like break.
         self.patch_all(ctx.break_jumps, end);
         self.patch_all(ctx.continue_jumps, end);
-        self.free_subject(sw.expression, subject);
+        self.free_operand(sw.expression, subject);
 
         self.temp_floor = saved_floor;
         Ok(())
     }
 
-    /// The FREE of a `switch` or `match` subject after its bodies, where it
-    /// may hold the last reference to an object.
-    fn free_subject(&mut self, e: &Expression, subject: Reg) {
-        let mut e = e;
-        while let Expression::Parenthesized(p) = e {
-            e = p.expression;
+    /// The FREE of a temporary its only reader is done with, where it may
+    /// hold the last handle of an object: a `switch` or `match` subject after
+    /// the bodies, the operand of `instanceof` or `clone`, a class operand.
+    pub(crate) fn free_operand(&mut self, e: &Expression, r: Reg) {
+        if may_own(e) {
+            self.free_receiver(e, r);
         }
-        let may_own = matches!(
-            e,
-            Expression::Call(_)
-                | Expression::Instantiation(_)
-                | Expression::Assignment(_)
-                | Expression::Conditional(_)
-                | Expression::Match(_)
-                | Expression::Clone(_)
-                | Expression::Pipe(_)
-        );
-        if may_own && subject >= self.num_cvs {
-            self.emit(Instr::ClearTemps {
-                from: subject,
-                to: subject + 1,
-            });
+    }
+
+    /// [`ProtoBuilder::free_operand`] for the operand of `expr::`.
+    pub(crate) fn free_class_operand(&mut self, e: &Expression, class: ClassRef) {
+        if let ClassRef::Dynamic(r) = class {
+            self.free_operand(e, r);
         }
     }
 
@@ -1103,6 +1095,7 @@ impl ProtoBuilder<'_> {
                             kind: CmpKind::Identical,
                             free: false,
                         });
+                        self.free_operand(cond, c);
                         let pos = self.code.len();
                         self.emit(Instr::Nop); // JmpTrue t -> arm body
                         dispatch.push((idx, pos, t));
@@ -1143,7 +1136,22 @@ impl ProtoBuilder<'_> {
         for j in end_jumps {
             self.patch_jmp(j, end);
         }
-        self.free_subject(m.expression, subject);
+        self.free_operand(m.expression, subject);
         Ok(dst)
     }
+}
+
+/// Whether the value of `e` can be a handle nothing else holds.
+pub(crate) fn may_own(e: &Expression) -> bool {
+    matches!(
+        crate::util::unparen(e),
+        Expression::Call(_)
+            | Expression::Instantiation(_)
+            | Expression::AnonymousClass(_)
+            | Expression::Assignment(_)
+            | Expression::Conditional(_)
+            | Expression::Match(_)
+            | Expression::Clone(_)
+            | Expression::Pipe(_)
+    )
 }

@@ -461,7 +461,8 @@ impl ProtoBuilder<'_> {
             } else if sig.is_none() && builtin.is_none() && self.sends_func_arg(p.value) {
                 // SEND_FUNC_ARG for an element or property of a variable
                 let func = self.resolve_callee(&mut callee, &name_bytes, &fallback);
-                let t = self.compile_func_arg(p.value, ArgRefTarget::Func(func), i as u16)?;
+                let t =
+                    self.compile_func_arg(p.value, ArgRefTarget::Func(func), ArgAt::Pos(i as u16))?;
                 slots.push(ArgSlot::Pass(t));
             } else {
                 // A variable's value is taken when its argument is evaluated
@@ -1326,7 +1327,7 @@ impl ProtoBuilder<'_> {
                         let idx = known.and_then(|k| k.param(Some(pos), None));
                         pos += 1;
                         if let (None, Some(t)) = (known, target) {
-                            if self.push_func_arg(dst, p.value, t, pos - 1, late)? {
+                            if self.push_func_arg(dst, None, p.value, t, pos - 1, late)? {
                                 continue;
                             }
                         }
@@ -1416,6 +1417,12 @@ impl ProtoBuilder<'_> {
                         names.push(n.name.value);
                         // After an unpack php no longer knows the callee.
                         let known = known.filter(|_| !unpacked);
+                        if let (None, Some(t), false) = (known, target, unpacked) {
+                            let name = Some(n.name.value);
+                            if self.push_func_arg(dst, name, n.value, t, 0, late)? {
+                                continue;
+                            }
+                        }
                         let idx = known.and_then(|k| k.param(None, Some(n.name.value)));
                         let by_ref = self.compile_known_ref_arg(n.value, known, idx, late)?;
                         let r = match by_ref {
@@ -1709,7 +1716,7 @@ impl ProtoBuilder<'_> {
                             later_arg_may_change(list, i, d.name)
                                 || (self.var_may_alias(d.name) && later_arg_runs_code(list, i)),
                         ) {
-                            let r = self.send_var_ex_now(cv, t, i as u16);
+                            let r = self.send_var_ex_now(cv, t, ArgAt::Pos(i as u16));
                             slots.push(Slot::Ref(r));
                             continue;
                         }
@@ -1721,7 +1728,7 @@ impl ProtoBuilder<'_> {
                     if self.sends_func_arg(p.value) {
                         // The temp moves into the window (as the function
                         // path's PassArg), so it holds nothing after the call.
-                        let r = self.compile_func_arg(p.value, t, i as u16)?;
+                        let r = self.compile_func_arg(p.value, t, ArgAt::Pos(i as u16))?;
                         slots.push(Slot::Pass(r));
                         continue;
                     }
@@ -1770,8 +1777,8 @@ impl ProtoBuilder<'_> {
 
     /// A variable sent by SEND_VAR_EX at this point: a reference when the
     /// callee's parameter `idx` is by reference, else a copy of its value.
-    fn send_var_ex_now(&mut self, cv: Reg, target: ArgRefTarget, idx: u16) -> Reg {
-        let flag = self.emit_arg_is_ref(target, idx);
+    fn send_var_ex_now(&mut self, cv: Reg, target: ArgRefTarget, at: ArgAt) -> Reg {
+        let flag = self.emit_arg_is_ref(target, at);
         let t = self.alloc_temp();
         let jf = self.code.len();
         self.emit(Instr::Nop); // JmpFalse flag -> by_value
@@ -1796,9 +1803,9 @@ impl ProtoBuilder<'_> {
         &mut self,
         e: &Expression,
         target: ArgRefTarget,
-        idx: u16,
+        at: ArgAt,
     ) -> Result<Reg, Thrown> {
-        let flag = self.emit_arg_is_ref(target, idx);
+        let flag = self.emit_arg_is_ref(target, at);
         let t = self.alloc_temp();
         let jf = self.code.len();
         self.emit(Instr::Nop); // JmpFalse flag -> by_value
@@ -1836,29 +1843,45 @@ impl ProtoBuilder<'_> {
         Ok(t)
     }
 
-    /// A positional argument at `idx` of a spread / named call to a callee
-    /// known only at run time, pushed onto `arr` as php sends it: an
+    /// An argument of a spread / named call to a callee known only at run
+    /// time, positional at `idx` or named `name`, added to `arr` as php sends it: an
     /// element / property by SEND_FUNC_ARG, a variable a later argument
     /// may change by SEND_VAR_EX (asked now). False when it is neither.
     fn push_func_arg(
         &mut self,
         arr: Reg,
+        name: Option<&[u8]>,
         e: &Expression,
         target: ArgRefTarget,
         idx: usize,
         late: bool,
     ) -> Result<bool, Thrown> {
-        let Ok(idx) = u16::try_from(idx) else {
-            return Ok(false);
+        let at = match (name, u16::try_from(idx)) {
+            (Some(n), _) => ArgAt::Name(self.intern_name(n)),
+            (None, Ok(i)) if i != rhp_bytecode::NAMED_ARG => ArgAt::Pos(i),
+            (None, _) => return Ok(false),
+        };
+        // The array's key of a named argument.
+        let key = |b: &mut Self| {
+            name.map(|n| {
+                let k = b.intern_const(Value::str(n));
+                let key = b.alloc_temp();
+                b.emit(Instr::LoadConst { dst: key, k });
+                key
+            })
         };
         if let (true, Some(var)) = (late, send_var_ex_name(e)) {
             let cv = self.cv(var);
-            let flag = self.emit_arg_is_ref(target, idx);
+            let key = key(self);
+            let flag = self.emit_arg_is_ref(target, at);
             let jf = self.code.len();
             self.emit(Instr::Nop); // JmpFalse flag -> by_value
             let t = self.alloc_temp();
             self.emit(Instr::MakeRef { dst: t, cv });
-            self.emit(Instr::ArrPushRef { arr, val: t });
+            self.emit(match key {
+                Some(key) => Instr::ArrSetRef { arr, key, val: t },
+                None => Instr::ArrPushRef { arr, val: t },
+            });
             let jend = self.code.len();
             self.emit(Instr::Nop); // Jmp -> end
             let by_value = self.here();
@@ -1867,14 +1890,23 @@ impl ProtoBuilder<'_> {
                 target: by_value,
             };
             let r = self.compile_expr(e)?;
-            self.emit(Instr::ArrPush { arr, val: r });
+            self.emit(match key {
+                Some(key) => Instr::ArrSet { arr, key, val: r },
+                None => Instr::ArrPush { arr, val: r },
+            });
             let end = self.here();
             self.code[jend] = Instr::Jmp { target: end };
             return Ok(true);
         }
         if self.sends_func_arg(e) {
-            let t = self.compile_func_arg(e, target, idx)?;
-            self.emit(Instr::ArrPushRef { arr, val: t });
+            let t = self.compile_func_arg(e, target, at)?;
+            let key = key(self);
+            self.emit(match key {
+                Some(key) => Instr::ArrSetRef { arr, key, val: t },
+                None => Instr::ArrPushRef { arr, val: t },
+            });
+            // (The reference is the array's now.)
+            self.emit(Instr::ClearTemps { from: t, to: t + 1 });
             return Ok(true);
         }
         Ok(false)
@@ -1886,19 +1918,21 @@ impl ProtoBuilder<'_> {
         let v: Vec<Argument> = list.arguments.iter().cloned().collect();
         v.iter()
             .enumerate()
-            .take_while(|(_, a)| matches!(a, Argument::Positional(p) if p.ellipsis.is_none()))
+            .take_while(|(_, a)| !matches!(a, Argument::Positional(p) if p.ellipsis.is_some()))
             .any(|(i, a)| {
-                let Argument::Positional(p) = a else {
-                    return false;
-                };
-                (send_var_ex_name(p.value).is_some() && later_arg_may_write(&v, i))
-                    || (self.sends_func_arg(p.value))
+                let e = arg_value(a);
+                (send_var_ex_name(e).is_some() && later_arg_may_write(&v, i))
+                    || self.sends_func_arg(e)
             })
     }
 
-    /// Whether parameter `idx` of `target` is by reference, into a new
+    /// Whether the parameter `at` of `target` is by reference, into a new
     /// register.
-    fn emit_arg_is_ref(&mut self, target: ArgRefTarget, idx: u16) -> Reg {
+    fn emit_arg_is_ref(&mut self, target: ArgRefTarget, at: ArgAt) -> Reg {
+        let idx = match at {
+            ArgAt::Pos(i) => i,
+            ArgAt::Name(_) => rhp_bytecode::NAMED_ARG,
+        };
         let flag = self.alloc_temp();
         match target {
             ArgRefTarget::Method(obj, name) => self.emit(Instr::MethodArgIsRef {
@@ -1908,6 +1942,12 @@ impl ProtoBuilder<'_> {
                 idx,
             }),
             ArgRefTarget::Static(class, name) => self.emit(Instr::StaticArgIsRef {
+                dst: flag,
+                class,
+                name,
+                idx,
+            }),
+            ArgRefTarget::StaticDyn(class, name) => self.emit(Instr::StaticDynArgIsRef {
                 dst: flag,
                 class,
                 name,
@@ -1951,6 +1991,9 @@ impl ProtoBuilder<'_> {
                     idx,
                 });
             }
+        }
+        if let ArgAt::Name(name) = at {
+            self.emit(Instr::ArgName { name });
         }
         flag
     }
@@ -2009,14 +2052,23 @@ impl ProtoBuilder<'_> {
                 let n = name_reg(self, name);
                 pair(self, cls, n)
             }
-            ArgRefTarget::Static(class, name) => {
+            ArgRefTarget::StaticDyn(ClassRef::Dynamic(c), name) => {
+                let cls = self.alloc_temp();
+                self.emit(Instr::Mov { dst: cls, src: c });
+                pair(self, cls, name)
+            }
+            ArgRefTarget::Static(class, _) | ArgRefTarget::StaticDyn(class, _) => {
                 let cls = self.alloc_temp();
                 self.emit(Instr::FetchClassName {
                     dst: cls,
                     class,
                     const_expr: false,
                 });
-                let n = name_reg(self, name);
+                let n = match target {
+                    ArgRefTarget::Static(_, name) => name_reg(self, name),
+                    ArgRefTarget::StaticDyn(_, name) => name,
+                    _ => unreachable!("a static target"),
+                };
                 pair(self, cls, n)
             }
             ArgRefTarget::Func(f) => f,
@@ -2167,7 +2219,7 @@ impl ProtoBuilder<'_> {
     /// the call: when a temporary held the last handle, php destructs it
     /// before the next opcode (OBJ_RELEASE in zend_leave_helper), not at the
     /// end of the statement.
-    fn free_receiver(&mut self, object: &Expression, obj: Reg) {
+    pub(crate) fn free_receiver(&mut self, object: &Expression, obj: Reg) {
         if obj < self.num_cvs
             || matches!(unparen(object), Expression::Literal(_))
             || crate::util::is_this(object)
@@ -2209,7 +2261,15 @@ impl ProtoBuilder<'_> {
         }
         let class = self.class_ref(smc.class)?;
         self.check_method_name(&smc.method)?;
-        match self.compile_selector(&smc.method)? {
+        let sel = self.compile_selector(&smc.method)?;
+        // ZEND_INIT_STATIC_METHOD_CALL frees its class operand before the
+        // arguments run.
+        if let (ClassRef::Dynamic(reg), true) = (class, crate::control::may_own(smc.class)) {
+            if reg >= self.num_cvs {
+                self.emit(Instr::ClassOfTemp { reg });
+            }
+        }
+        match sel {
             Sel::Static(name) => {
                 if has_spread(&smc.argument_list) || has_named(&smc.argument_list) {
                     let args = self.build_args_array(
@@ -2244,7 +2304,10 @@ impl ProtoBuilder<'_> {
             }
             Sel::Dyn(name) => {
                 if has_spread(&smc.argument_list) || has_named(&smc.argument_list) {
-                    let args = self.build_args_array(Some(&smc.argument_list), None)?;
+                    let args = self.build_args_array(
+                        Some(&smc.argument_list),
+                        Some(ArgRefTarget::StaticDyn(class, name)),
+                    )?;
                     let dst = self.alloc_temp();
                     self.emit(Instr::CallStaticDynV {
                         dst,
@@ -2254,8 +2317,12 @@ impl ProtoBuilder<'_> {
                     });
                     return Ok(dst);
                 }
-                let (base, argc) =
-                    self.compile_arg_window_ex(Some(&smc.argument_list), &[], true)?;
+                let (base, argc) = self.compile_arg_window_t(
+                    Some(&smc.argument_list),
+                    &[],
+                    true,
+                    Some(ArgRefTarget::StaticDyn(class, name)),
+                )?;
                 let dst = self.alloc_temp();
                 self.emit(Instr::CallStaticDyn {
                     dst,
@@ -2527,6 +2594,15 @@ pub(crate) enum ArgRefTarget {
     Value(Reg),
     /// A method named at run time (`$o->$m(...)`).
     MethodDyn(Reg, Reg),
+    /// A static method named at run time (`C::$m(...)`).
+    StaticDyn(ClassRef, Reg),
+}
+
+/// The parameter an argument goes to: by position, or by name.
+#[derive(Clone, Copy)]
+pub(crate) enum ArgAt {
+    Pos(u16),
+    Name(NIdx),
 }
 
 /// The variable name (without `$`) of a plain-variable argument php sends

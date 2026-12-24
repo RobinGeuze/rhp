@@ -121,6 +121,7 @@ impl ProtoBuilder<'_> {
             class,
             const_expr,
         });
+        self.free_class_operand(e, class);
         Ok(dst)
     }
 
@@ -621,6 +622,7 @@ impl ProtoBuilder<'_> {
                         write: false,
                     }),
                 }
+                self.free_class_operand(spa.class, class);
                 Ok(dst)
             }
             Access::ClassConstant(cca) => {
@@ -643,12 +645,14 @@ impl ProtoBuilder<'_> {
                         let name = self.compile_expr(e.expression)?;
                         let dst = self.alloc_temp();
                         self.emit(Instr::FetchClassConstDyn { dst, class, name });
+                        self.free_class_operand(cca.class, class);
                         return Ok(dst);
                     }
                     _ => return Err(Thrown::unsupported("dynamic class constant", "deferred")),
                 };
                 let dst = self.alloc_temp();
                 self.emit(Instr::FetchClassConst { dst, class, name });
+                self.free_class_operand(cca.class, class);
                 Ok(dst)
             }
         }

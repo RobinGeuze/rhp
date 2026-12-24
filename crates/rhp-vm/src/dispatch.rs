@@ -13,7 +13,7 @@ use rhp_values::{
     conv, ArrayKey, ClassId, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown, Value,
 };
 
-use crate::calls::{dyn_method_name, param_is_ref, undefined_function, Args, CallTarget};
+use crate::calls::{dyn_method_name, undefined_function, Args, CallTarget};
 use crate::closures::LambdaCache;
 use crate::errors::{FinallyCont, UnwindResult};
 use crate::lvalue::StaticOp;
@@ -2779,7 +2779,7 @@ impl Vm {
                                 // (zend_std_get_method's trampoline): by value.
                                 let scope = self.stack[top].defining_class;
                                 m.is_some_and(|m| {
-                                    param_is_ref(&m.proto, idx)
+                                    self.arg_is_ref(top, &m.proto, idx)
                                         && (self.method_accessible(&m, scope)
                                             || self.lookup_method(cls, b"__call").is_none())
                                 })
@@ -2809,9 +2809,12 @@ impl Vm {
                     Instr::ValueArgIsRef { dst, callee, idx } => {
                         let c = self.reg_get(top, callee);
                         let r = match self.callable_proto(&c) {
-                            Some((p, _)) => crate::calls::param_is_ref(&p, idx),
+                            Some((p, _)) => self.arg_is_ref(top, &p, idx),
                             // A builtin's by-reference positions (its stub).
-                            None => self.builtin_callable_arg_is_ref(&c, idx),
+                            None => {
+                                let name = self.asked_arg_name(top, idx);
+                                self.builtin_callable_arg_is_ref(&c, idx, name)
+                            }
                         };
                         self.reg_set(top, dst, Value::Bool(r));
                     }
@@ -2835,8 +2838,30 @@ impl Vm {
                     } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let m = self.lookup_method_str(cls, &proto.names[name as usize]);
-                        let r = m.is_some_and(|m| param_is_ref(&m.proto, idx));
+                        let r = m.is_some_and(|m| self.arg_is_ref(top, &m.proto, idx));
                         self.reg_set(top, dst, Value::Bool(r));
+                    }
+                    Instr::StaticDynArgIsRef {
+                        dst,
+                        class,
+                        name,
+                        idx,
+                    } => {
+                        // As CallStaticDyn: the class, then the method's name.
+                        self.check_class_operand(top, class)?;
+                        let mname = dyn_method_name(&self.reg_r(top, name)?)?;
+                        let cls = self.resolve_class_autoload(top, class)?;
+                        let m = self.lookup_method(cls, &mname);
+                        let r = m.is_some_and(|m| self.arg_is_ref(top, &m.proto, idx));
+                        self.reg_set(top, dst, Value::Bool(r));
+                    }
+                    Instr::ArgName { .. } => {}
+                    Instr::ClassOfTemp { reg } => {
+                        if let Value::Object(h) = self.reg_get(top, reg) {
+                            let name = self.class(h.borrow().class).name.clone();
+                            drop(h);
+                            self.reg_set(top, reg, Value::Str(name));
+                        }
                     }
                     Instr::CallStatic {
                         dst,
@@ -2873,18 +2898,7 @@ impl Vm {
                         base,
                         argc,
                     } => {
-                        // ZEND_INIT_STATIC_METHOD_CALL checks the class first.
-                        if let ClassRef::Dynamic(r) = class {
-                            if !matches!(
-                                self.reg_r(top, r)?,
-                                Value::Str(_) | Value::Object(_) | Value::Closure(_)
-                            ) {
-                                return Err(Thrown::error(
-                                    "Error",
-                                    "Class name must be a valid object or a string",
-                                ));
-                            }
-                        }
+                        self.check_class_operand(top, class)?;
                         let mname = dyn_method_name(&self.reg_r(top, name)?)?;
                         self.do_call_static(top, class, &mname, None, dst, base, argc, false)?;
                     }
@@ -3299,6 +3313,22 @@ impl Vm {
             .collect();
         let names: Vec<Vec<u8>> = list(&sig[3]).iter().map(conv::to_string_bytes).collect();
         self.spread_by_ref(top, arr, src, &fname, variadic, &flags, &names)
+    }
+
+    /// ZEND_INIT_STATIC_METHOD_CALL checks the class operand first.
+    fn check_class_operand(&mut self, top: usize, class: ClassRef) -> Result<(), Thrown> {
+        if let ClassRef::Dynamic(r) = class {
+            if !matches!(
+                self.reg_r(top, r)?,
+                Value::Str(_) | Value::Object(_) | Value::Closure(_)
+            ) {
+                return Err(Thrown::error(
+                    "Error",
+                    "Class name must be a valid object or a string",
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// [`Instr::ArgSpreadRefDyn`]: the callee's parameters, asked now.

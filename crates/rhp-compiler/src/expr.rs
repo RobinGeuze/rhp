@@ -319,6 +319,7 @@ impl ProtoBuilder<'_> {
                 let src = self.compile_expr(cl.object)?;
                 let dst = self.alloc_temp();
                 self.emit(Instr::CloneObj { dst, src });
+                self.free_operand(cl.object, src);
                 Ok(dst)
             }
             Expression::Throw(t) => {
@@ -555,6 +556,8 @@ impl ProtoBuilder<'_> {
                 let class = self.class_ref(b.rhs)?;
                 let dst = self.alloc_temp();
                 self.emit(Instr::InstanceOf { dst, val, class });
+                self.free_operand(b.lhs, val);
+                self.free_class_operand(b.rhs, class);
                 return Ok(dst);
             }
             _ => {}
@@ -759,6 +762,12 @@ impl ProtoBuilder<'_> {
             return Ok(dst);
         }
         self.emit(instr);
+        if matches!(
+            u.operator,
+            Op::ArrayCast(..) | Op::ObjectCast(..) | Op::StringCast(..)
+        ) {
+            self.free_operand(u.operand, a);
+        }
         Ok(dst)
     }
 

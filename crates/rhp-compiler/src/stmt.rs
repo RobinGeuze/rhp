@@ -104,6 +104,7 @@ impl ProtoBuilder<'_> {
                 for v in e.values.iter() {
                     let r = self.compile_expr(v)?;
                     self.emit_after(v, Instr::Echo { src: r });
+                    self.free_operand(v, r);
                     self.tick_item(v);
                 }
             }
@@ -111,6 +112,7 @@ impl ProtoBuilder<'_> {
                 for v in e.values.iter() {
                     let r = self.compile_expr(v)?;
                     self.emit_after(v, Instr::Echo { src: r });
+                    self.free_operand(v, r);
                     self.tick_item(v);
                 }
             }

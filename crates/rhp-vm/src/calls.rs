@@ -135,8 +135,36 @@ impl Vm {
     /// register `func` is by reference.
     pub(crate) fn resolved_param_is_ref(&self, top: usize, func: Reg, idx: u16) -> bool {
         match self.stack[top].regs[func as usize] {
-            Value::Int(f) if f >= 0 => param_is_ref(&self.functions[f as usize].proto, idx),
+            Value::Int(f) if f >= 0 => self.arg_is_ref(top, &self.functions[f as usize].proto, idx),
             _ => false,
+        }
+    }
+
+    /// Whether the argument an `*ArgIsRef` of frame `top` asks about binds to
+    /// a by-reference parameter of `p`: the one at `idx`, or the one named
+    /// by the [`Instr::ArgName`] that follows (zend_get_arg_num: an unknown
+    /// name is the variadic's; without one the call throws, later).
+    pub(crate) fn arg_is_ref(&self, top: usize, p: &FunctionProto, idx: u16) -> bool {
+        let Some(name) = self.asked_arg_name(top, idx) else {
+            return param_is_ref(p, idx);
+        };
+        p.params
+            .iter()
+            .find(|q| !q.variadic && p.names[q.name as usize].as_bytes() == name.as_bytes())
+            .or_else(|| p.params.last().filter(|q| q.variadic))
+            .is_some_and(|q| q.by_ref)
+    }
+
+    /// The name an `*ArgIsRef` with `idx` [`rhp_bytecode::NAMED_ARG`] asks
+    /// about: the next instruction's.
+    pub(crate) fn asked_arg_name(&self, top: usize, idx: u16) -> Option<&PhpStr> {
+        if idx != rhp_bytecode::NAMED_ARG {
+            return None;
+        }
+        let f = &self.stack[top];
+        match f.proto.code.get(f.pc) {
+            Some(rhp_bytecode::Instr::ArgName { name }) => Some(&f.proto.names[*name as usize]),
+            _ => None,
         }
     }
 
@@ -1652,7 +1680,7 @@ impl Vm {
                     let refs: Vec<bool> = (0..args.len() as u16)
                         .map(|i| match &proto {
                             Some(p) => param_is_ref(p, i),
-                            None => self.builtin_callable_arg_is_ref(&w, i),
+                            None => self.builtin_callable_arg_is_ref(&w, i, None),
                         })
                         .collect();
                     let is_ref = |i: usize| refs.get(i).copied().unwrap_or(false);
@@ -2623,19 +2651,35 @@ impl Vm {
         self.call_callable_value_mode(c, args, caller)
     }
 
-    /// The user-code proto a callable value would run (for named-argument
-    /// placement before a dynamic call), with its scope class.
-    /// Whether the builtin callable `c` takes argument `idx` by reference.
+    /// Whether the builtin callable `c` takes the argument by reference
+    /// (see [`Vm::arg_is_ref`]).
     #[inline(never)]
-    pub(crate) fn builtin_callable_arg_is_ref(&self, c: &Value, idx: u16) -> bool {
+    pub(crate) fn builtin_callable_arg_is_ref(
+        &self,
+        c: &Value,
+        idx: u16,
+        name: Option<&PhpStr>,
+    ) -> bool {
         use rhp_bytecode::signatures::Signature;
-        match self.resolve_callable(c) {
-            Ok(Callee::Builtin(n)) => rhp_bytecode::signatures::function(n.as_bytes())
-                .is_some_and(|s| s.by_ref(idx as usize)),
-            _ => false,
+        let Ok(Callee::Builtin(n)) = self.resolve_callable(c) else {
+            return false;
+        };
+        let Some(s) = rhp_bytecode::signatures::function(n.as_bytes()) else {
+            return false;
+        };
+        match name {
+            None => s.by_ref(idx as usize),
+            Some(name) => s
+                .params
+                .iter()
+                .find(|q| !q.variadic() && q.name.as_bytes() == name.as_bytes())
+                .or_else(|| s.params.last().filter(|q| q.variadic()))
+                .is_some_and(|q| q.by_ref()),
         }
     }
 
+    /// The user-code proto a callable value would run (for named-argument
+    /// placement before a dynamic call), with its scope class.
     pub(crate) fn callable_proto(&self, c: &Value) -> Option<(Rc<FunctionProto>, Option<ClassId>)> {
         if let Value::Closure(cd) = deref(c) {
             return match &cd.wrapped {

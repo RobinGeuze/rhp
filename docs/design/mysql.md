@@ -189,7 +189,10 @@ Hostile packets that end differently than in php:
   php ends with "Hard memory limit" (exit 137), rhp with "Allowed memory
   size" (255);
 - an error handler that closes or changes the connection while a packet is
-  read for a result: where php uses freed memory, rhp's calls fail.
+  read for a result: where php uses freed memory, rhp's calls fail. The
+  warning comes when the read is over (see the rule above), so a
+  `closeCursor()` in the handler finds the broken connection and fails; php
+  goes on reading the packets behind the broken one there.
 
 Two php bugs are not repeated: `bind_param('i')` without a variable, which
 crashes php, returns the count error; and

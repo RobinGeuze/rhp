@@ -21,6 +21,8 @@ pub type NIdx = u32; // index into FunctionProto.names (interned identifier byte
 /// on namespaced unqualified function/const references (see `Call`/`FetchConst`).
 pub const NO_NAME: NIdx = u32::MAX;
 pub type Pc = u32; // instruction index into FunctionProto.code (NOT a byte offset)
+/// The `idx` of an `*ArgIsRef` that asks by name (see [`Instr::ArgName`]).
+pub const NAMED_ARG: u16 = u16::MAX;
 /// No instruction (see [`Instr::FeFree`]).
 pub const NO_PC: Pc = Pc::MAX;
 
@@ -906,6 +908,25 @@ pub enum Instr {
         class: ClassRef,
         name: NIdx,
         idx: u16,
+    },
+    /// [`Instr::StaticArgIsRef`] for a method named at run time
+    /// (`C::$m(...)`).
+    StaticDynArgIsRef {
+        dst: Reg,
+        class: ClassRef,
+        name: Reg,
+        idx: u16,
+    },
+    /// An object in the temporary `reg` gives way to its class's name: the
+    /// class operand of a static call, which php frees before the arguments
+    /// run.
+    ClassOfTemp {
+        reg: Reg,
+    },
+    /// The parameter's name for the `*ArgIsRef` before it, whose `idx` is
+    /// [`NAMED_ARG`] (php's op2 of ZEND_CHECK_FUNC_ARG). Does nothing itself.
+    ArgName {
+        name: NIdx,
     },
     /// `$o->m(args)`.
     CallMethod {

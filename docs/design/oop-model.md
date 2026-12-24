@@ -761,6 +761,8 @@ UnsetStaticProp  { class, name: Reg }                     unset(C::$p): resolve 
 ConstExprProp    { obj, name: Reg }                       -> in a constant expression: enums only
 ConstExprDim     { arr }                                  [] in a constant expression: "Cannot use [] on objects in constant expression"
 ValueArgIsRef    { dst, callee, idx }                     is parameter idx of what $f calls by reference (SEND_FUNC_ARG)
+ClassOfTemp      { reg }                                  mk()::m(..): the object in reg becomes its class's name, before the arguments
+ArgName          { name }                                 the parameter's name for the *ArgIsRef before it (idx = NAMED_ARG)
 InstanceOf   { dst, obj, class: NIdx|ClassId }            Bool via interfaces set + parent chain
 ```
 
@@ -770,7 +772,7 @@ bind `$this` (instance) and set `Frame.{defining_class, called_class}` per §3.
 the end of the chain's outermost link (property, method, static member or
 dimension), whose result is set to null there (zend_short_circuiting_commit).
 SEND_FUNC_ARG for a runtime callee asks `MethodArgIsRef`, `StaticArgIsRef`,
-`FuncArgIsRef` or, for a callable value, `ValueArgIsRef`; the reference or
+`StaticDynArgIsRef` (`C::$m()`), `FuncArgIsRef` or, for a callable value, `ValueArgIsRef`; the reference or
 value it fetched moves into the window (`PassArg`), so its temporary holds
 nothing once the call returns. `self`/`static`/`parent` as the `class`
 operand are resolved from the current frame, not interned names.

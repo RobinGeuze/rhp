@@ -439,11 +439,24 @@ fn fixup_name_and_content(src_doc: *mut XmlDoc, dst_doc: *mut XmlDoc, node: *mut
     }
     unsafe {
         if (*node).type_ == sys::XML_ENTITY_REF_NODE {
+            // Both are the old document's entity's. (php leaves the content,
+            // which libxml2 prints for an entity the document lacks.)
             (*node).children = ptr::null_mut();
+            (*node).last = ptr::null_mut();
+            if !(*node).content.is_null() {
+                (*node).content = if (*dst_doc).dict.is_null() {
+                    ptr::null_mut()
+                } else {
+                    sys::xmlDictLookup((*dst_doc).dict, (*node).content, -1) as *mut u8
+                };
+            }
         }
         if !src_doc.is_null() && !(*src_doc).dict.is_null() {
             (*node).name = copy((*src_doc).dict, (*dst_doc).dict, (*node).name);
-            (*node).content = copy((*src_doc).dict, ptr::null_mut(), (*node).content) as *mut u8;
+            if (*node).type_ != sys::XML_ENTITY_REF_NODE {
+                (*node).content =
+                    copy((*src_doc).dict, ptr::null_mut(), (*node).content) as *mut u8;
+            }
         }
     }
 }

@@ -65,7 +65,9 @@ impl Vio {
         while done < count {
             if self.rpos == self.rbuf.len() {
                 let chunk = self.options.net_read_buffer_size as usize;
-                match self.stream.as_mut().and_then(|s| s.read(chunk.max(1))) {
+                // A buffer of no bytes reads nothing, in the C too.
+                let stream = self.stream.as_mut().filter(|_| chunk != 0);
+                match stream.and_then(|s| s.read(chunk)) {
                     Some(data) if !data.is_empty() => {
                         self.rbuf = data;
                         self.rpos = 0;

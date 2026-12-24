@@ -255,6 +255,12 @@ const QUANTITY_DIRECTIVES: &[&str] = &[
     "zlib.output_compression_level",
     "mbstring.regex_stack_limit",
     "mbstring.regex_retry_limit",
+    "mysqli.max_links",
+    "mysqli.max_persistent",
+    "mysqlnd.log_mask",
+    "mysqlnd.mempool_default_size",
+    "mysqlnd.net_read_buffer_size",
+    "mysqlnd.net_read_timeout",
 ];
 
 /// The warnings a directive's OnModify handler raises for `v`, and the
@@ -268,6 +274,14 @@ fn on_modify_check(name: &[u8], v: &[u8]) -> (Vec<String>, Option<Vec<u8>>) {
         return memory_limit_modify(v);
     }
     if crate::ext::iconv::ini_refuses(name, v) || (v.is_empty() && STRING_UNEMPTY.contains(&name)) {
+        return (Vec::new(), None);
+    }
+    // Their handlers refuse a value without a word.
+    if matches!(
+        name,
+        b"mysqli.default_port" | b"mysqlnd.net_cmd_buffer_size"
+    ) && ini_validate(name, v).is_err()
+    {
         return (Vec::new(), None);
     }
     let mut warnings = Vec::new();
@@ -649,6 +663,15 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
         b"assert.callback",
         b"assert.exception",
     ];
+    // ext/mysqlnd comes before ext/mysqli; the ones that can warn.
+    const MYSQL_ORDER: [&[u8]; 6] = [
+        b"mysqlnd.net_read_buffer_size",
+        b"mysqlnd.net_read_timeout",
+        b"mysqlnd.log_mask",
+        b"mysqlnd.mempool_default_size",
+        b"mysqli.max_links",
+        b"mysqli.max_persistent",
+    ];
     // url_scanner_ex's session.trans_sid_* come with the standard module,
     // after ext/session's directives.
     let pos = if name.starts_with(b"session.trans_sid_") {
@@ -659,13 +682,16 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
     } else {
         pos
     };
-    let pos = match ASSERT_ORDER.iter().position(|n| *n == name) {
-        Some(rank) => INI_TABLE
-            .iter()
-            .position(|e| e.1 == "assert.active")
-            .map_or(pos, |base| base + rank),
-        None => pos,
-    };
+    let mut pos = pos;
+    for (order, first) in [
+        (&ASSERT_ORDER[..], "assert.active"),
+        (&MYSQL_ORDER[..], "mysqli.allow_local_infile"),
+    ] {
+        if let Some(rank) = order.iter().position(|n| *n == name) {
+            let base = INI_TABLE.iter().position(|e| e.1 == first);
+            pos = base.map_or(pos, |base| base + rank);
+        }
+    }
     let key = String::from_utf8_lossy(name).into_owned();
     let mut level = crate::E_WARNING;
     // ext/session's handlers: each diagnostic with its own level.

@@ -144,3 +144,45 @@ fn bcmath_scale_matches_php() {
         );
     }
 }
+
+/// ext/mysqlnd's and ext/mysqli's handlers: a quantity that is none warns, a
+/// value that is refused leaves the default.
+#[test]
+fn mysql_settings_match_php() {
+    let script = r#"foreach (['net_cmd_buffer_size', 'net_read_buffer_size', 'net_read_timeout', 'log_mask', 'mempool_default_size'] as $n) {
+        var_dump(ini_get("mysqlnd.$n"), ini_set("mysqlnd.$n", '5000zz'), ini_get("mysqlnd.$n"));
+    }
+    foreach (['default_port', 'max_links', 'max_persistent'] as $n) {
+        var_dump(ini_get("mysqli.$n"), ini_set("mysqli.$n", '5zz'));
+    }"#;
+    let has_mysqli = Command::new(php_bin())
+        .args(["-n", "-r", "echo extension_loaded('mysqli') ? 1 : 0;"])
+        .output()
+        .is_ok_and(|o| o.stdout == b"1");
+    if !has_mysqli || !same_release() {
+        eprintln!("skipping: no php of rhp's release with mysqli");
+        return;
+    }
+    for ini in [
+        &[
+            "mysqlnd.net_cmd_buffer_size=1",
+            "mysqlnd.net_read_buffer_size=x",
+            "mysqlnd.net_read_timeout=x",
+            "mysqli.default_port=70000",
+            "mysqli.max_links=q",
+        ][..],
+        &[
+            "mysqlnd.net_cmd_buffer_size=5000",
+            "mysqlnd.log_mask=z",
+            "mysqlnd.mempool_default_size=1K",
+            "mysqli.default_port=-1",
+            "mysqli.max_persistent=1q",
+        ],
+    ] {
+        assert_eq!(
+            run_script(&php_bin(), ini, script),
+            run_script(RHP, ini, script),
+            "-d {ini:?}"
+        );
+    }
+}

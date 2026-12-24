@@ -1,7 +1,7 @@
 # MySQL: mysqlnd, mysqli and pdo_mysql
 
-Status: mysqlnd and mysqli are ported except prepared statements;
-pdo_mysql is registered, its driver is not ported yet.
+Status: mysqlnd and mysqli are ported; pdo_mysql is registered, its driver
+is not ported yet.
 
 rhp ports php's own client library, `ext/mysqlnd`, from C to Rust, and
 mysqli and pdo_mysql on top of it, keeping the C's structure, names and
@@ -25,13 +25,13 @@ carried over by finding the function of the same name.
 | `protocol_frame_codec.rs` | mysqlnd_protocol_frame_codec.c | `Pfc`: packet headers, splitting at 16 MB, compression |
 | `vio.rs` | mysqlnd_vio.c | `Vio`: the stream, its read buffer, TLS |
 | `wireprotocol.rs` | mysqlnd_wireprotocol.c | one struct and one read or write function for each packet; the row parser of the text protocol |
-| `ps_codec.rs` | mysqlnd_ps_codec.c (decoding) | the values of the binary protocol |
+| `ps_codec.rs` | mysqlnd_ps_codec.c | the values of the binary protocol, the request that executes a statement |
 | `commands.rs` | mysqlnd_commands.c | the commands, the handshake, the switch to TLS |
 | `auth.rs` | mysqlnd_auth.c | the authentication methods |
 | `connection.rs` | mysqlnd_connection.c, mysqlnd_driver.c | `Mysqlnd`, `ConnData`, `mysqlnd_poll` |
 | `result.rs`, `result_meta.rs` | mysqlnd_result.c, mysqlnd_result_meta.c | `Res`, `ResMetadata` |
 | `loaddata.rs` | mysqlnd_loaddata.c | LOAD DATA LOCAL INFILE |
-| `ps.rs` (to come) | mysqlnd_ps.c, mysqlnd_ps_codec.c (encoding) | prepared statements |
+| `ps.rs` | mysqlnd_ps.c | `Stmt`, `StmtData`: prepared statements. The fetch functions of its results are in `result.rs` |
 
 Not ported: mysqlnd_debug.c (a release build has no trace; `mysqli_debug()`
 returns true and writes nothing), mysqlnd_alloc.c (see *Memory*),
@@ -43,7 +43,7 @@ wireprotocol.rs stands for it), PAM and the Windows code.
 
 | Rust | C |
 |---|---|
-| `mod.rs` | mysqli.c, mysqli_priv.h, php_mysqli_structs.h: the handlers, `fetch_resource`, `fetch_link`, `fetch_result` (the `MYSQLI_FETCH_RESOURCE*` macros), `php_mysqli_fetch_into_hash` |
+| `mod.rs` | mysqli.c, mysqli_priv.h, php_mysqli_structs.h: the handlers, `fetch_resource`, `fetch_link`, `fetch_result`, `fetch_stmt` (the `MYSQLI_FETCH_RESOURCE*` macros), `php_mysqli_fetch_into_hash` |
 | `register.rs` | mysqli_arginfo.h: every function and method with its implementation, the constants |
 | `mysqli_api.rs`, `mysqli_nonapi.rs` | the same files |
 | `mysqli_prop.rs`, `mysqli_driver.rs`, `mysqli_report.rs`, `mysqli_exception.rs`, `mysqli_warning.rs`, `mysqli_result_iterator.rs` | the same files |
@@ -62,11 +62,6 @@ by it (`ERROR_ARG_POS`). A property is a hook in the prelude that calls
 read of the property itself, which never runs, so that the property is not
 virtual (`get_class_vars()` and Reflection show it as php's).
 
-The statement functions are registered with `mysqli_stmt_function`, which
-reports them as unsupported. Porting one means writing it in mysqli_api.rs
-and changing its lines in register.rs. `Ptr::Stmt` and `MyStmt` are where
-its state goes.
-
 ### `ext/pdo_mysql/`
 
 `mod.rs` is pdo_mysql.c, `mysql_driver.rs` mysql_driver.c;
@@ -80,6 +75,8 @@ driver implements ext/pdo's `DbhDriver`, as pdo_sqlite does.
 | `Mysqlnd` | `MYSQLND` | the link object (`MyMysql::mysql`), the PDO handle, or the thread's list of free persistent connections. `close(self)` takes it |
 | `Rc<ConnData>` | `MYSQLND_CONN_DATA`, its refcount the `Rc`'s | the `Mysqlnd`, and every result that still has rows to read from it |
 | `Rc<Res>` | `MYSQLND_RES` | the `mysqli_result` object |
+| `Stmt` | `MYSQLND_STMT` | the `mysqli_stmt` object (`MyStmt`). A second `prepare` puts a new `StmtData` into it |
+| `Rc<StmtData>` | `MYSQLND_STMT_DATA` | the `Stmt`, and whoever is in a call on it. It owns its result and a reference to the `ConnData`, given back by `close`. Its unbuffered result has a `Weak` back |
 | `Vio`, `Pfc` | `MYSQLND_VIO`, `MYSQLND_PFC` | the `ConnData` |
 | `Stats` | `MYSQLND_STATS` | the `ConnData`; the global ones the thread |
 
@@ -157,8 +154,15 @@ limit (twice that). So does the port, or a server could fill the machine:
 sizes before the first one is read. Such a failure sets no client error; the
 VM ends the script when the call returns.
 
-One hostile packet ends differently than in php: a row packet without a
-payload, where php looks at a byte nothing wrote; rhp takes it for a row.
+Hostile packets that end differently than in php:
+
+- a row packet without a payload: php looks at a byte nothing wrote; rhp
+  takes it for a row;
+- a broken packet behind the columns of an executed statement: php zeroes
+  the statement and crashes on its null pointers; rhp's reports the
+  connection's error and can only be closed;
+- broken rows of a statement that asked for a cursor and got none, read by
+  `fetch()`: php crashes, rhp's `fetch()` fails.
 
 ## Fetching
 
@@ -167,6 +171,11 @@ The keys of a result's rows are the same in every row, so
 array with its values set by position (`Res::fetch_props` does the same for
 objects), and `Stats::batch` counts a row's statistics with the thread's
 counters looked up once.
+
+In the binary protocol a value is decoded straight to its type. Per row of
+an int column, mysqlnd and mysqli take 550 instructions where php's take
+480; the call around them takes 3,200 (a method of the prelude 3,300) where
+php's takes 630 (250), which is the VM's.
 
 Fetching 100,000 rows of 6 columns again from a buffered result takes 2.3
 (`foreach`) to 4 (`fetch_object()`) times php's instructions; with the query
@@ -239,19 +248,33 @@ mysql.close(cx, CloseType::Explicit);
   `field_tell`), `fetch_lengths`, `data_seek`, `num_rows`, `is_buffered`,
   `is_unbuffered_pending`.
 
-### What a statement needs
+### Statements
 
-mysqlnd_ps.c is shared by mysqli and pdo_mysql, so `ps.rs` comes first.
-What it calls exists:
+mysqlnd_ps.c is shared by mysqli and pdo_mysql.
 
-- `commands::stmt_prepare`, `stmt_execute`, `stmt_fetch`, `stmt_reset`,
-  `stmt_send_long_data`, `stmt_close`;
-- `wire::prepare_read`, the prepare response;
-- `ps_codec::ps_fetch` and `perm_bind`, used by the row parser when a row is
-  binary (`wire::rowp_read(…, binary, …)`);
-- `result_init` and `read_metadata`; `query_read_result_set_header` says at
-  its head what changes when a statement calls it.
+```rust
+let stmt = mysqlnd_stmt_init(&conn);          // Stmt
+stmt.prepare(cx, b"SELECT * FROM t WHERE id = ?")?;
+let data = stmt.data();                       // Rc<StmtData>: what follows
+data.bind_parameters(cx, vec![ParamBind::new(variable, MYSQL_TYPE_LONGLONG)])?;
+data.execute(cx)?;
+data.bind_result(cx, variables)?;             // references
+data.mysqlnd_stmt_store_result(cx)?;          // or nothing: rows are read as fetched
+while data.fetch(cx)? { /* the variables have the row */ }
+let res = data.get_result(cx);                // or a buffered Res of its own
+stmt.close(cx, false)?;
+```
 
-What is missing: `MYSQLND_STMT` and its methods, the encoding of the
-parameters (`mysqlnd_stmt_execute_generate_request`), and the fetch
-functions for cursors.
+- Take `stmt.data()` again after `prepare`.
+- `bind_one_parameter`, `refresh_bind_param`, `bind_one_result` and
+  `bound_value` are pdo_mysql's: `bind_one_result(n)` has `fetch` keep the
+  column's value, `bound_value(n)` reads it.
+- `result_metadata`, `more_results`, `next_result`, `attr_set`, `attr_get`,
+  `send_long_data`, `reset`, `free_result`, `data_seek`, `num_rows`;
+  `error_info`, `upsert_status`, `field_count`, `param_count`, `stmt_id`.
+- A parameter is converted when the statement is executed, on a copy
+  (`Params::copies`), which can run PHP code (`__toString`, an error
+  handler) that binds, closes or executes. So nothing of the statement is
+  borrowed meanwhile, and the request is made from a copy of the binds.
+- A row is decoded only if a variable is bound. `fetch` assigns the values
+  when the row is complete.

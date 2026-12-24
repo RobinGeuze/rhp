@@ -91,7 +91,8 @@ pub(super) fn mysqli_common_connect(
     flags |= CLIENT_MULTI_RESULTS;
     let socket = set(string(5)).or_else(|| ini_string("mysqli.default_socket"));
     let port = match arg_int(args, 4) {
-        0 => ini_long("mysqli.default_port"),
+        // ZEND_ATOL: no multipliers.
+        0 => crate::main::ini::c_atol(&ini_string("mysqli.default_port").unwrap_or_default()),
         port => port,
     };
     let passwd = arg_bytes_or_null(args, 2).or_else(|| ini_string("mysqli.default_pw"));

@@ -25,7 +25,7 @@ pub(crate) mod wireprotocol;
 
 use std::cell::RefCell;
 
-use crate::main::ini::{ini_generation, ini_parse_bool, ini_parse_quantity, ini_value};
+use crate::main::ini::{c_atol, ini_generation, ini_parse_bool, ini_parse_quantity, ini_value};
 
 /// `ZEND_BEGIN_MODULE_GLOBALS(mysqlnd)`: the ini settings the driver reads.
 #[derive(Clone, Default)]
@@ -63,7 +63,7 @@ fn read_globals() -> Globals {
     let int = |name: &str| ini_parse_quantity(&value(name));
     statistics::set_collect_statistics(ini_parse_bool(&value("mysqlnd.collect_statistics")));
     Globals {
-        net_cmd_buffer_size: int("mysqlnd.net_cmd_buffer_size") as u32,
+        net_cmd_buffer_size: c_atol(&value("mysqlnd.net_cmd_buffer_size")) as u32,
         net_read_buffer_size: int("mysqlnd.net_read_buffer_size") as u32,
         net_read_timeout: int("mysqlnd.net_read_timeout") as u32,
         mempool_default_size: int("mysqlnd.mempool_default_size").clamp(0, 1 << 30) as usize,
@@ -73,7 +73,7 @@ fn read_globals() -> Globals {
 
 /// OnUpdateNetCmdBufferSize: whether the directive takes the value.
 pub(crate) fn net_cmd_buffer_size_allowed(v: &[u8]) -> bool {
-    ini_parse_quantity(v) >= enum_n_def::MYSQLND_NET_CMD_BUFFER_MIN_SIZE as i64
+    c_atol(v) >= enum_n_def::MYSQLND_NET_CMD_BUFFER_MIN_SIZE as i64
 }
 
 /// PHP_MINFO_FUNCTION(mysqlnd)

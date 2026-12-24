@@ -815,7 +815,7 @@ impl ProtoBuilder<'_> {
             // An optional parameter before a required one is required: it
             // loses its default (php compiles it to RECV).
             let mut dmeta = {
-                let names = (self.magic_function_name(), self.magic_method_name());
+                let names = || (self.magic_function_name(), self.magic_method_name());
                 param_default_meta(cx, p, class_name, names)
             };
             if folded.is_some() && last_required.is_some_and(|r| idx < r) {

@@ -606,7 +606,7 @@ pub(crate) fn param_default_meta(
     cx: &FileCtx,
     p: &crate::parse::cst::FunctionLikeParameter,
     class_name: Option<&PhpStr>,
-    fn_names: (Vec<u8>, Vec<u8>),
+    fn_names: impl Fn() -> (Vec<u8>, Vec<u8>),
 ) -> (Option<Rc<FunctionProto>>, Option<PhpStr>, Option<PhpStr>) {
     let Some(dv) = &p.default_value else {
         return (None, None, None);
@@ -649,7 +649,7 @@ pub(crate) fn param_default_meta(
         class_name,
         subst: false,
     };
-    let thunk = compile_const_thunk_in(cx, e, class_name, Some(fn_names)).ok();
+    let thunk = compile_const_thunk_in(cx, e, class_name, Some(fn_names())).ok();
     // Built only from parts php evaluates at compile time (`[1, 2][0]`,
     // `true ? 1 : 2`): php keeps the value, which the thunk gives.
     if folds_whole(&names, e) {
@@ -1331,8 +1331,7 @@ fn compile_member(
                 let fixed = has_modifier(&m.modifiers, |m| {
                     matches!(m, Modifier::Private(_) | Modifier::Final(_))
                 });
-                let name = m.name.value.to_ascii_lowercase();
-                scope.methods.borrow_mut().push((name, fixed));
+                scope.methods.borrow_mut().push((m.name.span, fixed));
             }
             let (mp, promoted) = compile_method(cx, m, class_name)?;
             out.methods.push(mp);

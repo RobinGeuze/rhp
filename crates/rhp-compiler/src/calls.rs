@@ -164,18 +164,18 @@ impl ProtoBuilder<'_> {
         // gives up on unpacking and named arguments), so no CallFlags.
         // A file function not compiled yet is called by name: php checks
         // its arguments when the call runs (SEND_FUNC_ARG).
-        let late = {
+        let is_late = |cx: &FileCtx, fallback: Option<&Vec<u8>>| {
             let at = fc.span().start.offset;
-            [Some(name_bytes.to_ascii_lowercase()), fallback.clone()]
+            [Some(&name_bytes), fallback]
                 .into_iter()
                 .flatten()
-                .find_map(|n| self.cx.sig_ends.get(&n.to_ascii_lowercase()))
+                .find_map(|n| cx.sig_ends.get(&n.to_ascii_lowercase()))
                 .is_some_and(|end| *end > at)
         };
         if has_spread(&fc.argument_list) || has_named(&fc.argument_list) {
             let mut known = self.known_params(&name_bytes, &fallback);
             if let Some(k) = &mut known {
-                k.by_name = late || fallback.is_some();
+                k.by_name = fallback.is_some() || is_late(self.cx, None);
             }
             // An unknown function asked about by-reference parameters:
             // resolved (INIT_FCALL_BY_NAME) before the arguments run.
@@ -333,7 +333,7 @@ impl ProtoBuilder<'_> {
         let mut callee: Option<Reg> = None;
         let mut slots = Vec::new();
         let mut kinds = Vec::new();
-        let late = late && builtin.is_none();
+        let late = builtin.is_none() && is_late(self.cx, fallback.as_ref());
         let argc = fc.argument_list.arguments.len();
         // The line of each argument's send, set when its slot is made.
         let mut lines = Vec::new();
@@ -366,7 +366,7 @@ impl ProtoBuilder<'_> {
             && matches!(&name_lc[..], b"call_user_func" | b"call_user_func_array")
             && compiled_inline(&name_lc, argc)
             && !ct_bound_callee(self.cx, &fc.argument_list)
-            && (args_run_code(&fc.argument_list)
+            && (args_run_code(fc.argument_list.arguments.iter().skip(1))
                 || self
                     .cx
                     .line_of(fc.argument_list.right_parenthesis.start.offset)
@@ -1165,7 +1165,7 @@ impl ProtoBuilder<'_> {
         let callee = self.snapshot_callee(&fc.argument_list, fc.function, callee);
         // INIT_DYNAMIC_CALL resolves the callee before the arguments run;
         // only an argument that can be seen running needs that done apart.
-        if args_run_code(&fc.argument_list) {
+        if args_run_code(fc.argument_list.arguments.iter()) {
             self.emit(Instr::InitDynCall { callee });
         }
 
@@ -2473,7 +2473,8 @@ impl ProtoBuilder<'_> {
         {
             match self.compile_selector(selector)? {
                 Sel::Static(name) => {
-                    self.known_callee = self.knows_method(object, selector);
+                    self.known_callee =
+                        self.spans_lines(args) && self.knows_method(object, selector);
                     if has_spread(args) || has_named(args) {
                         let args = self
                             .build_args_array(Some(args), Some(ArgRefTarget::Method(obj, name)))?;
@@ -2576,7 +2577,8 @@ impl ProtoBuilder<'_> {
         self.check_method_name(&smc.method)?;
         match self.compile_selector(&smc.method)? {
             Sel::Static(name) => {
-                self.known_callee = self.knows_static_call(smc.class, &smc.method);
+                self.known_callee = self.spans_lines(&smc.argument_list)
+                    && self.knows_static_call(smc.class, &smc.method);
                 if has_spread(&smc.argument_list) || has_named(&smc.argument_list) {
                     let args = self.build_args_array(
                         Some(&smc.argument_list),
@@ -3064,8 +3066,8 @@ fn arg_value<'a>(a: &Argument<'a>) -> &'a Expression<'a> {
 
 /// Whether running the arguments can be seen (anything but literals and
 /// plain variables): the callee must be looked up before them.
-fn args_run_code(list: &crate::parse::cst::ArgumentList) -> bool {
-    list.arguments.iter().any(|a| {
+fn args_run_code<'a>(mut args: impl Iterator<Item = &'a Argument<'a>>) -> bool {
+    args.any(|a| {
         !matches!(
             arg_value(a),
             Expression::Literal(_) | Expression::Variable(Variable::Direct(_))

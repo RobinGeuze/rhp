@@ -10,14 +10,15 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use mago_span::HasSpan;
+use mago_span::{HasSpan, Span};
 use rhp_bytecode::signatures as sigs;
 
 use crate::builder::ProtoBuilder;
 use crate::decl::has_modifier;
 use crate::names::{join_ns, resolve_in, NameKind, NsContext};
 use crate::parse::cst::{
-    ClassLikeMember, ClassLikeMemberSelector, Expression, Method, Modifier, Statement, Variable,
+    ArgumentList, ClassLikeMember, ClassLikeMemberSelector, Expression, Method, Modifier,
+    Statement, Variable,
 };
 
 /// A class of the file php binds while compiling it.
@@ -26,8 +27,8 @@ pub(crate) struct EarlyClass {
     end: u32,
     /// Lowercase.
     parent: Option<Vec<u8>>,
-    /// The public methods, lowercase.
-    methods: Vec<Vec<u8>>,
+    /// Where the names of the public methods are.
+    methods: Vec<Span>,
 }
 
 /// The classes at the top level of a file that php links while compiling
@@ -68,10 +69,7 @@ pub(crate) fn early_classes(flat: &[(Rc<NsContext>, &Statement)]) -> HashMap<Vec
             .or_insert(EarlyClass {
                 end: c.span().end.offset,
                 parent,
-                methods: methods()
-                    .filter(public)
-                    .map(|m| m.name.value.to_ascii_lowercase())
-                    .collect(),
+                methods: methods().filter(public).map(|m| m.name.span).collect(),
             });
     }
     out
@@ -90,6 +88,19 @@ fn internal_method(class: &[u8], method: &[u8]) -> bool {
 }
 
 impl ProtoBuilder<'_> {
+    /// Whether the source at `at` is `method`.
+    fn names(&self, at: Span, method: &[u8]) -> bool {
+        let at = at.start.offset as usize..at.end.offset as usize;
+        self.cx.src[at].eq_ignore_ascii_case(method)
+    }
+
+    /// Whether a call's argument list is on more than one line, so that
+    /// knowing the function can make a difference.
+    pub(crate) fn spans_lines(&self, list: &ArgumentList) -> bool {
+        let line = |s: Span| self.cx.line_of(s.start.offset);
+        line(list.left_parenthesis) != line(list.right_parenthesis)
+    }
+
     /// Whether `class::method()` (or `new class`, with `__construct`)
     /// written at `at` calls a method php's compiler knows.
     pub(crate) fn knows_static(&self, class: &Expression, method: &[u8], at: u32) -> bool {
@@ -97,9 +108,12 @@ impl ProtoBuilder<'_> {
         let scope = self.cx.class_scope.borrow().clone();
         // The class being compiled has the methods compiled so far.
         let active = || {
-            scope
-                .as_ref()
-                .is_some_and(|s| s.methods.borrow().iter().any(|(n, _)| *n == method))
+            scope.as_ref().is_some_and(|s| {
+                s.methods
+                    .borrow()
+                    .iter()
+                    .any(|(n, _)| self.names(*n, &method))
+            })
         };
         match class {
             Expression::Self_(_) => self.scope_known() && active(),
@@ -120,7 +134,7 @@ impl ProtoBuilder<'_> {
                             .is_some_and(|s| s.name.eq_ignore_ascii_case(&name))
                             && active();
                     }
-                    if k.methods.contains(&method) {
+                    if k.methods.iter().any(|n| self.names(*n, &method)) {
                         return true;
                     }
                     match &k.parent {
@@ -165,7 +179,7 @@ impl ProtoBuilder<'_> {
                 s.methods
                     .borrow()
                     .iter()
-                    .any(|(n, fixed)| *fixed && n.eq_ignore_ascii_case(m.value))
+                    .any(|(n, fixed)| *fixed && self.names(*n, m.value))
             })
     }
 }

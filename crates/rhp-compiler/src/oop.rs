@@ -377,7 +377,8 @@ impl ProtoBuilder<'_> {
         let start = self.code.len() as rhp_bytecode::Pc;
         self.emit(Instr::NewObj { dst, class });
         let at = inst.span().start.offset;
-        self.known_callee = self.knows_static(inst.class, b"__construct", at);
+        self.known_callee =
+            self.spans_lines(list) && self.knows_static(inst.class, b"__construct", at);
         if has_spread(list) || has_named(list) {
             // The object exists: its constructor is asked.
             let ctor = self.intern_name(b"__construct");

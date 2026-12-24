@@ -133,9 +133,9 @@ pub(crate) struct ClassScope {
     /// (php's active class's constants_table, which
     /// zend_try_ct_eval_class_const substitutes).
     pub(crate) consts: RefCell<HashMap<Vec<u8>, Value>>,
-    /// The methods compiled so far, the current one included: the lowercase
-    /// name, and whether it is private or final.
-    pub(crate) methods: RefCell<Vec<(Vec<u8>, bool)>>,
+    /// The methods compiled so far, the current one included: where the name
+    /// is, and whether it is private or final.
+    pub(crate) methods: RefCell<Vec<(mago_span::Span, bool)>>,
 }
 
 impl<'s> FileCtx<'s> {

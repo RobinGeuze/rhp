@@ -254,6 +254,48 @@ fn mysqli_object(host: &dyn Host, h: &ObjectHandle) -> Rc<MysqliObject> {
     o
 }
 
+/// Whether `v` is an object of the class `of` or one derived from it.
+fn is_a(host: &dyn Host, v: &Value, of: mysqli_prop::Class) -> bool {
+    let Some(h) = object_handlers::object_of(v) else {
+        return false;
+    };
+    match object_handlers::payload_of::<MysqliObject>(&h) {
+        Some(o) => o.prop_handler == of,
+        None => {
+            let class = h.borrow().class;
+            let class = host.class_name(class).unwrap_or_default();
+            host.reflect_is_a(&class, of.name().as_bytes())
+        }
+    }
+}
+
+/// The `O` of a function's zpp: its first argument is an object of `class`
+/// (or null, where that is allowed).
+fn check_object(
+    host: &dyn Host,
+    fname: &str,
+    args: &[Value],
+    class: mysqli_prop::Class,
+) -> Result<(), Thrown> {
+    match args.first() {
+        None => Ok(()),
+        Some(v) if is_a(host, v, class) => Ok(()),
+        Some(v) => {
+            let param = rhp_bytecode::signatures::function(fname.as_bytes())
+                .and_then(|f| f.params.first());
+            if param.is_some_and(|p| p.ty.starts_with('?')) && matches!(deref(v), Value::Null) {
+                return Ok(());
+            }
+            Err(Thrown::type_error(format!(
+                "{fname}(): Argument #1 (${}) must be of type {}, {} given",
+                param.map_or("", |p| p.name),
+                param.map_or("", |p| p.ty),
+                crate::zend::zpp::zval_value_name(host, v)
+            )))
+        }
+    }
+}
+
 /// `zend_throw_error(NULL, "%pS …", ce->name)`.
 fn object_error(host: &dyn Host, h: &ObjectHandle, what: &str) -> Thrown {
     let class = h.borrow().class;

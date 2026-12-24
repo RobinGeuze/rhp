@@ -58,19 +58,22 @@ const STMT: &[&str] = &[
 ];
 
 impl Class {
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Class::Link => "mysqli",
+            Class::Result => "mysqli_result",
+            Class::Stmt => "mysqli_stmt",
+            Class::Driver => "mysqli_driver",
+            Class::Warning => "mysqli_warning",
+        }
+    }
+
     /// The class an object's class `is_a`.
     pub(super) fn of(is_a: impl Fn(&[u8]) -> bool) -> Class {
-        if is_a(b"mysqli") {
-            Class::Link
-        } else if is_a(b"mysqli_result") {
-            Class::Result
-        } else if is_a(b"mysqli_stmt") {
-            Class::Stmt
-        } else if is_a(b"mysqli_driver") {
-            Class::Driver
-        } else {
-            Class::Warning
-        }
+        [Class::Link, Class::Result, Class::Stmt, Class::Driver]
+            .into_iter()
+            .find(|c| is_a(c.name().as_bytes()))
+            .unwrap_or(Class::Warning)
     }
 
     pub(super) fn properties(self) -> &'static [&'static str] {

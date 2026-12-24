@@ -214,6 +214,10 @@ impl Vio {
     /// The end of `mysqlnd_vio::enable_ssl`.
     pub(crate) fn ssl_enabled(&mut self) {
         self.ssl = true;
+        // Whatever was sent in the clear behind the greeting is not the
+        // answer to anything.
+        self.rbuf = Vec::new();
+        self.rpos = 0;
         let timeout = i64::from(self.options.timeout_read);
         if let Some(s) = self.stream.as_mut().filter(|_| timeout != 0) {
             s.set_timeout(Some((timeout, 0)));

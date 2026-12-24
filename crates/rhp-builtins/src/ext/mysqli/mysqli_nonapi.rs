@@ -545,9 +545,7 @@ fn links_of(cx: &Cx, v: &Value) -> Result<Option<(Vec<Value>, Vec<Rc<ConnData>>)
     let (mut values, mut conns) = (Vec::new(), Vec::new());
     for (i, (_, v)) in a.iter().enumerate() {
         let elem = deref(v);
-        let is_link = object_handlers::object_of(&elem)
-            .is_some_and(|h| mysqli_object(&*cx.host, &h).prop_handler == mysqli_prop::Class::Link);
-        if !is_link {
+        if !is_a(&*cx.host, &elem, mysqli_prop::Class::Link) {
             // The argument the position of the element names.
             const NAMES: [&str; 5] = ["read", "error", "reject", "seconds", "microseconds"];
             let name = NAMES.get(i).map_or(String::new(), |n| format!(" (${n})"));

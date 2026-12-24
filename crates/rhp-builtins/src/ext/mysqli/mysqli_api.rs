@@ -40,8 +40,10 @@ pub(super) fn no_statements(cx: &Cx) -> Thrown {
     Thrown::unsupported(cx.fname, "prepared statements are not ported yet")
 }
 
-/// Stands for every function of a statement.
-pub(super) fn mysqli_stmt_function(cx: &mut Cx, _: &[Value], _: bool) -> R {
+/// Stands for every function of a statement: the object is checked first, as
+/// each of them does.
+pub(super) fn mysqli_stmt_function(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    fetch_resource(cx, &arg(args, 0), ObjStatus::Valid)?;
     Err(no_statements(cx))
 }
 

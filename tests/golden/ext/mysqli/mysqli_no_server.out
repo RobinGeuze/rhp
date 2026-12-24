@@ -364,6 +364,11 @@ mysqli_warning_count 1
 mysqli_refresh 2
 query: Error: mysqli object is not fully initialized
 query(): Error: mysqli object is not fully initialized
+prepare: Error: mysqli object is not fully initialized
+[8192] Function mysqli_stmt_init() is deprecated since 8.6, use mysqli_prepare() instead
+stmt_init(): Error: mysqli object is not fully initialized
+execute: Error: mysqli_stmt object is already closed
+close statement: Error: mysqli_stmt object is already closed
 close: bool(true)
 closed: Error: mysqli object is already closed
 host_info: Error: mysqli object is already closed

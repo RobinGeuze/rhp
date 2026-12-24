@@ -36,6 +36,11 @@ foreach (get_extension_funcs('mysqli') as $f) {
 $m = mysqli_init();
 t('query', fn () => $m->query('SELECT 1'));
 t('query()', fn () => mysqli_query($m, 'SELECT 1'));
+t('prepare', fn () => $m->prepare('SELECT 1'));
+t('stmt_init()', fn () => mysqli_stmt_init($m));
+$stmt = (new ReflectionClass('mysqli_stmt'))->newInstanceWithoutConstructor();
+t('execute', fn () => $stmt->execute());
+t('close statement', fn () => mysqli_stmt_close($stmt));
 t('close', fn () => $m->close());
 t('closed', fn () => $m->close());
 t('host_info', fn () => $m->host_info);

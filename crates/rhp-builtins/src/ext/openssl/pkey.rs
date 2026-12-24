@@ -329,7 +329,7 @@ fn init_ec(
                         fname,
                         &format!(
                             "Unknown elliptic curve (short) name {}",
-                            c.to_string_lossy()
+                            String::from_utf8_lossy(&curve)
                         ),
                     )?;
                     break 'done;

@@ -61,3 +61,16 @@ try {
 } catch (TypeError $e) {
     echo $e->getMessage(), "\n";
 }
+
+// a name with a NUL byte is shown whole
+$ec = ['private_key_type' => OPENSSL_KEYTYPE_EC];
+foreach (["no\0pe", "prime\0"] as $curve) {
+    var_dump(openssl_pkey_new($ec + ['curve_name' => $curve]));
+    var_dump(openssl_pkey_new(['ec' => ['curve_name' => $curve]]));
+}
+$conf = tempnam(sys_get_temp_dir(), 'cnf');
+file_put_contents($conf, "[req]\ndistinguished_name=dn\n[dn]\n");
+$o = ['config' => $conf];
+var_dump(openssl_csr_new(["no\0pe" => 'x', 'CN' => 'a'], $key, $o) instanceof OpenSSLCertificateSigningRequest);
+var_dump(openssl_csr_new(['CN' => 'a'], $key, $o, ["bad\0x" => 'q']) instanceof OpenSSLCertificateSigningRequest);
+unlink($conf);

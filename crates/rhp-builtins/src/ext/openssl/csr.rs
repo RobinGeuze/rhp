@@ -332,7 +332,7 @@ fn add_subj_entry(
             f,
             &format!(
                 "dn: add_entry_by_NID {nid} -> {} (failed; check error queue and value of string_mask OpenSSL option if illegal characters are reported)",
-                c.to_string_lossy()
+                String::from_utf8_lossy(&s)
             ),
         )?;
         return Ok(false);
@@ -480,7 +480,7 @@ fn csr_make(
                         f,
                         &format!(
                             "attributes: add_attr_by_NID {nid} -> {} (failed)",
-                            cstring(&s).to_string_lossy()
+                            String::from_utf8_lossy(&s)
                         ),
                     )?;
                     return Ok(false);
@@ -491,7 +491,7 @@ fn csr_make(
                     f,
                     &format!(
                         "attributes: {} is not a recognized attribute name",
-                        cname.to_string_lossy()
+                        String::from_utf8_lossy(name.as_bytes())
                     ),
                 )?;
             }

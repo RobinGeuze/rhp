@@ -13,6 +13,13 @@ identical after the masks. When php is another patch release than rhp
 reports, a command that differs only in PHP_VERSION is SAME too, and says so
 (version_gap.py).
 
+A command that differs is run again under both engines, up to RETRIES times,
+each run started right after a full second: WordPress groups its scheduled
+tasks by the second they were added in, so a clock that ticks in the middle of
+one engine's run changes the count. When a retry is SAME, the line says so and
+the first diff stays in `out/<id>.first.diff`: a command that needs this often
+hides something else.
+
 Without --write-known the run checks the app's ratchet (`known_console` in
 apps.toml, default known-passing-console.txt): it fails only when a listed
 command is not SAME. Commands newly SAME are printed as hints.
@@ -84,6 +91,7 @@ from version_gap import VersionGap  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
+RETRIES = 2  # of a command that differs, see above
 TIMEOUT = 300
 # A time "of the run" is within SLACK seconds of the command's start and end,
 # or after it: by up to SHORT seconds (a short TTL; tagged without its value,
@@ -483,6 +491,27 @@ def run_one(work, engine, cmd, binaries):
     }
 
 
+def compare(run, same, retries, align):
+    """(php's result, the candidate's, retries used, the first differing pair or
+    None). `run(which)` runs the command; `align()` waits for a full second."""
+    first = None
+    for n in range(retries + 1):
+        if n:
+            align()
+        ref = run("php")
+        if n:
+            align()
+        cand = run("candidate")
+        if same(ref, cand):
+            return ref, cand, n, first
+        first = first or (ref, cand)
+    return *first, 0, None
+
+
+def next_second():
+    time.sleep(1 - time.time() % 1)
+
+
 def describe_diff(ref, cand):
     parts = []
     if ref["code"] != cand["code"]:
@@ -561,8 +590,12 @@ def battery(app, candidate, only, quiet, write, network=False):
     gap = VersionGap.between(php, candidate)
     same_ids = []
     for c in cmds:
-        ref = run_one(work, php, c, binaries)
-        cand = run_one(work, candidate, c, binaries)
+        engines = {"php": php, "candidate": candidate}
+        ref, cand, retries, first = compare(
+            lambda which: run_one(work, engines[which], c, binaries),
+            lambda a, b: a == b or gap.only(a, b), RETRIES, next_second)
+        if first:
+            (work.out / f"{c['id']}.first.diff").write_text(describe_diff(*first))
         for who, r in (("php", ref), ("cand", cand)):
             files = "".join(f"--file {k}--\n" + "\n--\n".join(v) for k, v in sorted(r["files"].items()))
             (work.out / f"{c['id']}.{who}.txt").write_text(f"exit {r['code']}\n--stdout--\n{r['stdout']}--stderr--\n{r['stderr']}{files}")
@@ -572,7 +605,7 @@ def battery(app, candidate, only, quiet, write, network=False):
         if same:
             same_ids.append(c["id"])
         what = " ".join(([c["script"]] if "script" in c else []) + c["argv"])
-        print(f"{'SAME' if same else 'DIFF'}  php={ref['code']} rhp={cand['code']}  {c['id']:<16} {what[:80]}{gap.note() if only_version else ''}", flush=True)
+        print(f"{'SAME' if same else 'DIFF'}  php={ref['code']} rhp={cand['code']}  {c['id']:<16} {what[:80]}{gap.note() if only_version else ''}{f'  (on retry {retries}: see .first.diff)' if retries else ''}", flush=True)
         if not exact:
             d = describe_diff(ref, cand)
             (work.out / f"{c['id']}.diff").write_text(d)

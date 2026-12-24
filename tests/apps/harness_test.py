@@ -224,6 +224,23 @@ class ConsoleTimeMasks(unittest.TestCase):
         self.assertEqual(self.mask("1800000002", None), "1800000002")
 
 
+class Retries(unittest.TestCase):
+    def compare(self, php, cand):
+        runs, waits = {"php": iter(php), "candidate": iter(cand)}, []
+        got = console.compare(lambda w: next(runs[w]), lambda a, b: a == b, 2, lambda: waits.append(1))
+        return got, len(waits)
+
+    def test_same_at_once(self):
+        self.assertEqual(self.compare("a", "a"), (("a", "a", 0, None), 0))
+
+    def test_a_tick_in_one_run(self):
+        self.assertEqual(self.compare("ba", "aa"), (("a", "a", 1, ("b", "a")), 2))
+
+    def test_a_real_difference_stays(self):
+        # Reported with the first pair, after every retry.
+        self.assertEqual(self.compare("abc", "xyz"), (("a", "x", 0, None), 4))
+
+
 class Versions(unittest.TestCase):
     GAP = VersionGap("8.5.14", "8.5.12")
 

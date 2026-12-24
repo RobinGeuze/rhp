@@ -140,8 +140,8 @@ The tests of ext/mysqli and ext/pdo_mysql, and those of ext/pdo that
 pdo_mysql's `--REDIRECTTEST--` runs, need a server. The ones rhp matches php
 on are in `known-passing-mysql.txt`, recorded against MySQL 8.4 with the
 settings in `mysql.cnf`. Those that play the server themselves
-(`fake_server.inc`) or need none are listed there too, so that the list is
-all of the two extensions.
+(`fake_server.inc`) or need none are in `known-passing.txt`: they pass without
+the variables below, in CI's setup too.
 
 ```sh
 docker run -d --name rhp-mysql -p 127.0.0.1:33306:3306 --memory 1600m \
@@ -166,7 +166,8 @@ target/release/rhp-difftest phpt --php-src ../php-src --timeout 60 --jobs 1 --no
   127.0.0.1:3306.
 - To record the list again, replace the last line by
   `--filter ext/mysqli/ --filter ext/pdo_mysql/ --write-known FILE` (and drop
-  `--no-skipif`), and run `rhp-difftest gen readme` afterwards.
+  `--no-skipif`), take out what `known-passing.txt` has (a test is on one
+  list only), and run `rhp-difftest gen readme` afterwards.
 - CI's `phpt-mysql` job runs the list against a `mysql:8.4` service.
 
 ## Checking on Linux

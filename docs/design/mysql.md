@@ -232,8 +232,9 @@ less than 1%.
 plays the server itself and compares php and rhp on whole and broken
 conversations; `tests/cli/mysql_fake_server` does so in PHP, without php, and
 prints the client's requests; `tests/golden/ext/mysqli` and `ext/pdo_mysql` are
-what happens before a connection. php's own tests need a server:
-`tests/phpt/known-passing-mysql.txt` lists them, and
+what happens before a connection. Most of php's own tests need a server:
+`tests/phpt/known-passing-mysql.txt` lists them (`known-passing.txt` has those
+that do not), and
 [`tests/phpt/README.md`](../../tests/phpt/README.md#mysql) says how to run
 them. WordPress, Laravel and Symfony with Doctrine run on a server through
 [`tests/apps/mysql_apps.py`](../../tests/apps/README.md#apps-on-mysql-mysql_appspy).

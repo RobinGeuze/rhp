@@ -508,6 +508,7 @@ const ZPP_OWN: &[(&str, &str)] = &[
 /// parameters php parses as a class name (`C`).
 const ZPP_KIND: &[(&str, &str, Zpp)] = &[
     ("get_class_vars", "class", Zpp::Class),
+    ("mysqli_fetch_object", "class", Zpp::Class),
     ("number_format", "num", Zpp::Number),
     ("simplexml_import_dom", "class_name", Zpp::Class),
     ("simplexml_load_file", "class_name", Zpp::Class),

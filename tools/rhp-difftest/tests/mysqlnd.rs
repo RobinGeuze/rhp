@@ -282,6 +282,38 @@ fn a_whole_result() {
     check("a_whole_result", CLIENT, out);
 }
 
+/// Arguments the C narrows or parses itself, and an option that is too late.
+#[test]
+fn arguments_of_an_open_result() {
+    let client = r#"<?php
+$m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+// The size of the buffer is taken when the connection opens.
+var_dump($m->options(MYSQLI_OPT_NET_READ_BUFFER_SIZE, 0));
+$r = $m->query('SELECT');
+foreach ([1, 4294967296, 4294967297, 99, -1] as $n) {
+    foreach (['field_seek', 'fetch_field_direct'] as $f) {
+        try {
+            echo $n, ' ', json_encode($r->$f($n)), ' ', $r->current_field, "\n";
+        } catch (ValueError $e) {
+            echo $n, ' ', $e->getMessage(), "\n";
+        }
+    }
+}
+foreach ([[], 'Nope', 'Iterator'] as $class) {
+    try {
+        mysqli_fetch_object($r, $class);
+    } catch (Error $e) {
+        echo get_class($e), ' ', $e->getMessage(), "\n";
+    }
+}
+var_dump($r->fetch_row());
+$r->free();
+$m->close();
+"#;
+    let case = vec![greeting(), ok(2), result()];
+    check("arguments_of_an_open_result", client, vec![case]);
+}
+
 #[test]
 fn replies_cut_short() {
     let mut cases = Vec::new();

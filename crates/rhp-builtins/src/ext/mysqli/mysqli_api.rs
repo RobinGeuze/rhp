@@ -407,14 +407,25 @@ pub(super) fn mysqli_fetch_fields(cx: &mut Cx, args: &[Value], _: bool) -> R {
     Ok(Value::Array(out))
 }
 
-/// The argument that names a column.
-fn field_offset(cx: &Cx, args: &[Value], method: bool) -> Result<(Rc<Res>, u32), Thrown> {
+/// The argument that names a column. `field_seek` compares its lower 32 bits
+/// (`(uint32_t)fieldnr`).
+fn field_offset(
+    cx: &Cx,
+    args: &[Value],
+    method: bool,
+    truncate: bool,
+) -> Result<(Rc<Res>, u32), Thrown> {
     let err = |msg| Err(arg_value_error(cx, method, 2, "index", msg));
     let offset = arg_int(args, 1);
     if offset < 0 {
         return err("must be greater than or equal to 0");
     }
     let result = fetch_result(cx, &arg(args, 0))?;
+    let offset = if truncate {
+        i64::from(offset as u32)
+    } else {
+        offset
+    };
     match u32::try_from(offset) {
         Ok(n) if n < result.field_count => Ok((result, n)),
         _ => err("must be less than the number of fields for this result set"),
@@ -422,7 +433,7 @@ fn field_offset(cx: &Cx, args: &[Value], method: bool) -> Result<(Rc<Res>, u32),
 }
 
 pub(super) fn mysqli_fetch_field_direct(cx: &mut Cx, args: &[Value], method: bool) -> R {
-    let (result, offset) = field_offset(cx, args, method)?;
+    let (result, offset) = field_offset(cx, args, method, false)?;
     let fields = result.fields();
     let field = fields.as_ref().and_then(|f| f.get(offset as usize));
     Ok(field.map_or(FALSE, |f| field_object(cx, f)))
@@ -442,7 +453,7 @@ pub(super) fn mysqli_field_count(cx: &mut Cx, args: &[Value], _: bool) -> R {
 }
 
 pub(super) fn mysqli_field_seek(cx: &mut Cx, args: &[Value], method: bool) -> R {
-    let (result, offset) = field_offset(cx, args, method)?;
+    let (result, offset) = field_offset(cx, args, method, true)?;
     if let Some(m) = &*result.meta.borrow() {
         m.field_seek(offset);
     }

@@ -24,3 +24,5 @@ foreach (["\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1\x08\2\0\0\0", 'GIF89a',
     $h = fopen('nostat://x', 'r');
     var_dump(mime_content_type($h));
 }
+// A directory's stream can be neither sniffed nor stated.
+var_dump(mime_content_type(opendir(__DIR__)));

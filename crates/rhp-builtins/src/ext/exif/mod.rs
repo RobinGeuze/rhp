@@ -3136,7 +3136,7 @@ pub(crate) fn ini_refused(name: &[u8], v: &[u8]) -> Option<Vec<String>> {
         Some(vec![
             format!(
                 "INI setting contains invalid encoding \"{}\"",
-                String::from_utf8_lossy(&item)
+                String::from_utf8_lossy(cstr(&item))
             ),
             format!("Illegal encoding ignored: '{}'", String::from_utf8_lossy(v)),
         ])

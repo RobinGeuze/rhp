@@ -14,3 +14,4 @@ foreach ([[0x010E, 2, 0x7FFFFFFF], [0x010E, 2, 0x80000000], [0x010E, 2, 0xFFFFFF
     var_dump(is_array($r) ? array_diff_key($r, ['FileName' => 1, 'FileDateTime' => 1]) : $r);
 }
 unlink($f);
+var_dump(ini_set('exif.encode_unicode', "UTF-8,no\0pe"));

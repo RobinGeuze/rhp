@@ -1124,7 +1124,7 @@ impl ProtoBuilder<'_> {
                 MatchArm::Default(a) => a.expression,
             };
             let r = self.compile_expr(e)?;
-            self.emit(Instr::Mov { dst, src: r });
+            self.mov_branch(dst, r);
             end_jumps.push(self.code.len());
             self.emit(Instr::Nop); // Jmp -> end
         }

@@ -5164,8 +5164,12 @@ impl Vm {
         // `Value::Ref` (from MakeRef) and must stay a Ref so writes
         // inside the closure reach the outer variable; by-value
         // captures were already deref'd into the window by Mov.
-        let captures: Vec<Value> = (0..ncaptures)
-            .map(|i| self.stack[top].regs[(base + i) as usize].copy_slot())
+        // They move out of the window: what the closure held is free when
+        // the closure is.
+        let window = base as usize..(base + ncaptures) as usize;
+        let captures: Vec<Value> = self.stack[top].regs[window]
+            .iter_mut()
+            .map(|slot| std::mem::replace(slot, Value::Null))
             .collect();
         // Bind the defining/static class scope so the closure body can
         // reach private members and resolve `self::`/`static::`.

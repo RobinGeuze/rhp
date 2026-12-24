@@ -211,6 +211,17 @@ impl ProtoBuilder<'_> {
         Ok(Some(cur))
     }
 
+    /// The value of a branch goes to the expression's register; a temporary
+    /// that held it does not hold it any longer (php's QM_ASSIGN).
+    pub(crate) fn mov_branch(&mut self, dst: Reg, src: Reg) {
+        let used_again = self.expr_regs.iter().any(|&(_, r)| r == src);
+        self.emit(if src < self.num_cvs || used_again {
+            Instr::Mov { dst, src }
+        } else {
+            Instr::MovTake { dst, src }
+        });
+    }
+
     /// A nullsafe guard on `src` for the open chain.
     pub(crate) fn nullsafe_guard(&mut self, src: Reg) {
         // JMP_NULL reads its operand (an undefined variable warns).
@@ -682,7 +693,7 @@ impl ProtoBuilder<'_> {
         let jnn = self.code.len();
         self.emit(Instr::Nop); // JmpNotNull dst -> end
         let r = self.compile_expr(b.rhs)?;
-        self.emit(Instr::Mov { dst, src: r });
+        self.mov_branch(dst, r);
         let end = self.code.len() as u32;
         self.code[jnn] = Instr::JmpNotNull {
             src: dst,
@@ -719,7 +730,7 @@ impl ProtoBuilder<'_> {
                 self.emit(Instr::BeginSilence);
                 let a = self.compile_expr(u.operand)?;
                 let dst = self.alloc_temp();
-                self.emit(Instr::Mov { dst, src: a });
+                self.mov_branch(dst, a);
                 self.emit(Instr::EndSilence);
                 return Ok(dst);
             }
@@ -839,7 +850,7 @@ impl ProtoBuilder<'_> {
         match &c.then {
             Some(then) => {
                 let t = self.compile_expr(then)?;
-                self.emit(Instr::Mov { dst, src: t });
+                self.mov_branch(dst, t);
             }
             None if early => {}
             None => {
@@ -850,7 +861,7 @@ impl ProtoBuilder<'_> {
         self.emit(Instr::Nop); // Jmp end
         let else_label = self.code.len() as u32;
         let e = self.compile_expr(c.r#else)?;
-        self.emit(Instr::Mov { dst, src: e });
+        self.mov_branch(dst, e);
         let end = self.code.len() as u32;
         self.code[jf] = Instr::JmpFalse {
             cond,

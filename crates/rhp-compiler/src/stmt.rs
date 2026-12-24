@@ -725,6 +725,12 @@ impl ProtoBuilder<'_> {
                 at = self.code.len() - 3;
             }
         }
+        // (A method's call is followed by the release of its object.)
+        if let (Some(Instr::ClearTemps { .. }), Some(before)) =
+            (self.code.get(at), at.checked_sub(1))
+        {
+            at = before;
+        }
         let dst = match self.code.get(at) {
             Some(
                 Instr::Call { dst, .. }

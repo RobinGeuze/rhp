@@ -380,6 +380,7 @@ impl ProtoBuilder<'_> {
                     | Expression::ArrayAppend(_)
                     | Expression::Access(Access::Property(_))
                     | Expression::Access(Access::StaticProperty(_))
+                    | Expression::Variable(Variable::Indirect(_) | Variable::Nested(_))
                         if send.is_none() =>
                     {
                         slots.push(ArgSlot::RefLval(value))
@@ -457,17 +458,7 @@ impl ProtoBuilder<'_> {
                     });
                     slots.push(ArgSlot::Pass(t));
                 }
-            } else if sig.is_none()
-                && builtin.is_none()
-                && matches!(
-                    p.value,
-                    Expression::ArrayAccess(_)
-                        | Expression::ArrayAppend(_)
-                        | Expression::Access(Access::Property(_))
-                        | Expression::Access(Access::StaticProperty(_))
-                )
-                && self.func_arg_root(p.value).is_some()
-            {
+            } else if sig.is_none() && builtin.is_none() && self.sends_func_arg(p.value) {
                 // SEND_FUNC_ARG for an element or property of a variable
                 let func = self.resolve_callee(&mut callee, &name_bytes, &fallback);
                 let t = self.compile_func_arg(p.value, ArgRefTarget::Func(func), i as u16)?;
@@ -1096,6 +1087,7 @@ impl ProtoBuilder<'_> {
                 self.build_args_array(Some(&fc.argument_list), Some(ArgRefTarget::Value(callee)))?;
             let dst = self.alloc_temp();
             self.emit(Instr::CallDynV { dst, callee, args });
+            self.free_receiver(fc.function, callee);
             return Ok(dst);
         }
 
@@ -1115,6 +1107,7 @@ impl ProtoBuilder<'_> {
             base,
             argc,
         });
+        self.free_receiver(fc.function, callee);
         Ok(dst)
     }
 
@@ -1504,6 +1497,7 @@ impl ProtoBuilder<'_> {
             | Expression::ArrayAppend(_)
             | Expression::Access(Access::Property(_))
             | Expression::Access(Access::StaticProperty(_))
+            | Expression::Variable(Variable::Indirect(_) | Variable::Nested(_))
                 if send.is_none() =>
             {
                 let mut steps = Vec::new();
@@ -1534,6 +1528,19 @@ impl ProtoBuilder<'_> {
         Ok(Some(dst))
     }
 
+    /// Whether `e` goes to a callee known only at run time by SEND_FUNC_ARG:
+    /// an element, a property or a variable by name (`$$x`).
+    /// [`ProtoBuilder::compile_func_arg`] compiles it.
+    fn sends_func_arg(&self, e: &Expression) -> bool {
+        matches!(
+            unparen(e),
+            Expression::ArrayAccess(_)
+                | Expression::ArrayAppend(_)
+                | Expression::Access(Access::Property(_) | Access::StaticProperty(_))
+                | Expression::Variable(Variable::Indirect(_) | Variable::Nested(_))
+        ) && self.func_arg_root(e).is_some()
+    }
+
     /// The root of an element / property chain sent to a callee known only
     /// at run time (php's FETCH_*_FUNC_ARG): `Some(false)` for a variable or
     /// a call's result (a container to reference), `Some(true)` for a
@@ -1547,13 +1554,14 @@ impl ProtoBuilder<'_> {
     fn func_arg_root_via(&self, e: &Expression, via_prop: bool) -> Option<bool> {
         match e {
             Expression::Parenthesized(p) => self.func_arg_root_via(p.expression, via_prop),
-            Expression::ArrayAccess(a) if is_globals_var(a.array) => None,
+            // (A global variable by name.)
+            Expression::ArrayAccess(a) if is_globals_var(a.array) => Some(false),
             Expression::ArrayAccess(a) => self.func_arg_root_via(a.array, via_prop),
             Expression::ArrayAppend(a) => self.func_arg_root_via(a.array, via_prop),
             Expression::Access(Access::Property(p)) => self.func_arg_root_via(p.object, true),
             e if via_prop && crate::assign::is_constant(e) => Some(false),
             Expression::Variable(Variable::Direct(_)) => (!is_globals_var(e)).then_some(false),
-            Expression::Variable(_) => None,
+            Expression::Variable(_) => Some(false),
             Expression::Access(Access::StaticProperty(_)) => Some(false),
             Expression::Access(Access::NullSafeProperty(_)) => None,
             Expression::Call(crate::parse::cst::Call::NullSafeMethod(_)) => None,
@@ -1710,14 +1718,7 @@ impl ProtoBuilder<'_> {
                     }
                 }
                 if let Some(t) = target {
-                    if matches!(
-                        p.value,
-                        Expression::ArrayAccess(_)
-                            | Expression::ArrayAppend(_)
-                            | Expression::Access(Access::Property(_))
-                            | Expression::Access(Access::StaticProperty(_))
-                    ) && self.func_arg_root(p.value).is_some()
-                    {
+                    if self.sends_func_arg(p.value) {
                         // The temp moves into the window (as the function
                         // path's PassArg), so it holds nothing after the call.
                         let r = self.compile_func_arg(p.value, t, i as u16)?;
@@ -1871,14 +1872,7 @@ impl ProtoBuilder<'_> {
             self.code[jend] = Instr::Jmp { target: end };
             return Ok(true);
         }
-        if matches!(
-            e,
-            Expression::ArrayAccess(_)
-                | Expression::ArrayAppend(_)
-                | Expression::Access(Access::Property(_))
-                | Expression::Access(Access::StaticProperty(_))
-        ) && self.func_arg_root(e).is_some()
-        {
+        if self.sends_func_arg(e) {
             let t = self.compile_func_arg(e, target, idx)?;
             self.emit(Instr::ArrPushRef { arr, val: t });
             return Ok(true);
@@ -1898,13 +1892,7 @@ impl ProtoBuilder<'_> {
                     return false;
                 };
                 (send_var_ex_name(p.value).is_some() && later_arg_may_write(&v, i))
-                    || (matches!(
-                        p.value,
-                        Expression::ArrayAccess(_)
-                            | Expression::ArrayAppend(_)
-                            | Expression::Access(Access::Property(_))
-                            | Expression::Access(Access::StaticProperty(_))
-                    ) && self.func_arg_root(p.value).is_some())
+                    || (self.sends_func_arg(p.value))
             })
     }
 
@@ -2105,6 +2093,7 @@ impl ProtoBuilder<'_> {
                             name,
                             args,
                         });
+                        self.free_receiver(object, obj);
                         return Ok(dst);
                     }
                     let mask = self.name_ref_mask(name);
@@ -2122,6 +2111,7 @@ impl ProtoBuilder<'_> {
                         base,
                         argc,
                     });
+                    self.free_receiver(object, obj);
                     Ok(dst)
                 }
                 Sel::Dyn(name) => {
@@ -2149,6 +2139,7 @@ impl ProtoBuilder<'_> {
                             name,
                             args,
                         });
+                        self.free_receiver(object, obj);
                         return Ok(dst);
                     }
                     let (base, argc) = self.compile_arg_window_t(
@@ -2165,10 +2156,33 @@ impl ProtoBuilder<'_> {
                         base,
                         argc,
                     });
+                    self.free_receiver(object, obj);
                     Ok(dst)
                 }
             }
         }
+    }
+
+    /// The object a method was called on, or the closure called, goes with
+    /// the call: when a temporary held the last handle, php destructs it
+    /// before the next opcode (OBJ_RELEASE in zend_leave_helper), not at the
+    /// end of the statement.
+    fn free_receiver(&mut self, object: &Expression, obj: Reg) {
+        if obj < self.num_cvs
+            || matches!(unparen(object), Expression::Literal(_))
+            || crate::util::is_this(object)
+            // (Used again: the function of an array_map() loop.)
+            || self.expr_regs.iter().any(|&(_, r)| r == obj)
+        {
+            return;
+        }
+        let line = self.lines.last().map_or(self.cur_line, |&(_, l)| l);
+        let saved = std::mem::replace(&mut self.cur_line, line);
+        self.emit(Instr::ClearTemps {
+            from: obj,
+            to: obj + 1,
+        });
+        self.cur_line = saved;
     }
 
     /// zend_compile_method_call: a constant method name must be a string.

@@ -3,7 +3,8 @@
 // also below php://filter.
 $code = '<?php echo "RAN\n";';
 $d = 'data:text/plain,' . urlencode($code);
-$local = tempnam(sys_get_temp_dir(), 'inc');
+chdir(sys_get_temp_dir());
+$local = basename(tempnam('.', 'inc'));
 file_put_contents($local, $code);
 set_error_handler(function ($n, $m) use ($local) { echo '  ', str_replace([$local, get_include_path()], ['LOCAL', 'PATH'], $m), "\n"; return true; });
 $urls = [
@@ -27,7 +28,12 @@ $urls = [
 foreach ($urls as $name => $u) {
     foreach (['include', 'include_once'] as $kind) {
         echo "$name, $kind\n";
-        var_dump($kind === 'include' ? include $u : include_once $u);
+        try {
+            var_dump($kind === 'include' ? include $u : include_once $u);
+        } catch (Error $e) {
+            echo '  ', get_class($e), ': ', $e->getMessage(), "\n";
+        }
     }
 }
 unlink($local);
+echo count($urls), " addresses done\n";

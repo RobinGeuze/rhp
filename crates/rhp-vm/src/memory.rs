@@ -9,7 +9,7 @@
 //! Raising unwinds like `exit` (no `finally`, no destructors afterwards).
 
 use rhp_builtins::Host;
-use rhp_bytecode::{Instr, Reg};
+use rhp_bytecode::{FunctionProto, Instr, Reg};
 use rhp_values::mem::{self, Oom};
 use rhp_values::{ArrayKey, PhpArray, PhpStr, StrMut, Thrown, Value};
 
@@ -24,6 +24,33 @@ pub(crate) struct DelayedOom {
     /// `(depth, pc + 1)` unless control flow jumped, entered or left a
     /// function.
     at: (usize, usize),
+}
+
+/// `$x . ''` of strings: php's ZEND_CONCAT hands on the other operand of an empty
+/// string, unless that one is a constant: then it allocates the result,
+/// also one of a single byte. (`dst` is `a` in an interpolated string,
+/// which php does not start from a constant.)
+#[inline]
+pub(crate) fn note_own_char(proto: &FunctionProto, pc: usize, regs: [Reg; 3], v: &Value) {
+    if let Value::Str(s) = v {
+        if s.len() == 1 && regs[0] != regs[1] && has_const_empty(proto, pc, regs) {
+            s.mark_own_char();
+        }
+    }
+}
+
+/// Whether the instruction before `pc` loads a constant `''` for `a` or `b`.
+/// `$x .= ''` leaves `$x` as it is.
+#[cold]
+fn has_const_empty(proto: &FunctionProto, pc: usize, [dst, a, b]: [Reg; 3]) -> bool {
+    if matches!(proto.code.get(pc + 1), Some(Instr::AssignOp { cv, src }) if (*cv, *src) == (a, dst))
+    {
+        return false;
+    }
+    let before = pc.checked_sub(1).and_then(|i| proto.code.get(i));
+    matches!(before, Some(Instr::LoadConst { dst, k })
+        if (*dst == a || *dst == b)
+            && matches!(proto.consts.get(*k as usize), Some(Value::Str(c)) if c.is_empty()))
 }
 
 impl Vm {

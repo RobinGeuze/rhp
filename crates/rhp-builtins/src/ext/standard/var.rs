@@ -416,7 +416,7 @@ impl Dumper<'_> {
                 self.put(s.as_bytes());
                 if !self.zval {
                     self.put(b"\"\n");
-                } else if s.len() <= 1 || self.host.is_interned_str(s) {
+                } else if s.len() <= 1 && !s.is_own_char() || self.host.is_interned_str(s) {
                     self.put(b"\" interned\n");
                 } else {
                     let rc = self.rc(v);

@@ -1112,6 +1112,9 @@ impl Vm {
                             (&*reg!(a), &*reg!(b))
                         {
                             let v = ops::concat(reg!(a), reg!(b));
+                            if matches!((&*reg!(a), &*reg!(b)), (Value::Str(_), Value::Str(_))) {
+                                crate::memory::note_own_char(&proto, pc, [dst, a, b], &v);
+                            }
                             self.reg_set(top, dst, v);
                             continue 'frame;
                         }
@@ -1127,7 +1130,11 @@ impl Vm {
                             drop((x, y));
                             self.free_bin_operands(top, dst, a, b, v)?;
                         } else {
-                            self.reg_set(top, dst, ops::concat(&x, &y));
+                            let v = ops::concat(&x, &y);
+                            if matches!((&x, &y), (Value::Str(_), Value::Str(_))) {
+                                crate::memory::note_own_char(&proto, pc, [dst, a, b], &v);
+                            }
+                            self.reg_set(top, dst, v);
                         }
                     }
 

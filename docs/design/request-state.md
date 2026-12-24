@@ -57,7 +57,7 @@ Kinds:
 | `ext/pcre/mod.rs` | `STATE` (contexts, JIT stack, `pcre.*` settings, pattern cache) | request (settings); thread (contexts; the cache, up to 4096 patterns, as php keeps it across requests: an entry keeps the JIT state it was compiled with, and its key names the locale `setlocale` gave LC_CTYPE, see `CTYPE_STRING`) | `pcre::reset` via `php_pcre::reset_state` (settings only) |
 | `ext/standard/string.rs` | `STRTOK` | request | `string::reset_state` |
 | `ext/random/mod.rs` | `MT` (mt_rand state) | request | `random::reset_state` |
-| `sapi/cli.rs` | `TITLE` (`cli_set_process_title`) | request | `cli::reset_state` (php-cli's `SapiDef` reset, run whatever the SAPI) |
+| `sapi/cli.rs` | `TITLE` (`cli_set_process_title` in a host's process; the `rhp` command writes to its argument area, `sapi/ps_title.rs`) | request | `cli::reset_state` (php-cli's `SapiDef` reset, run whatever the SAPI) |
 | `ext/standard/basic_functions.rs` | `ENV_OVERLAY` (`putenv` changes) | request | `basic_functions::reset_state` |
 | `ext/standard/basic_functions.rs` | `TICK_FUNCS` (`register_tick_function`) | request | `basic_functions::reset_state` |
 | `ext/standard/basic_functions.rs` | `ORIG_TZ` (the TZ `putenv` replaced in the process environment) | process, as in php | `basic_functions::reset_state` restores it |

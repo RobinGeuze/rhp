@@ -11,6 +11,7 @@ use crate::NativeFn;
 pub mod cgi;
 pub mod cli;
 pub mod cli_server;
+pub(crate) mod ps_title;
 pub mod server;
 
 /// A SAPI module's contribution: php's `sapi_module.additional_functions`

@@ -32,3 +32,9 @@ try {
     echo $e->getMessage(), "\n";
 }
 var_dump(mb_ereg_search_getpos(), mb_ereg_search_setpos(5), mb_ereg_search_pos());
+
+echo "-- an encoding directive ends at its first NUL\n";
+ini_set('internal_encoding', "SJIS\0x");
+var_dump(mb_internal_encoding());
+ini_set('input_encoding', "SJIS\0x");
+var_dump(mb_http_input('L'));

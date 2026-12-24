@@ -176,11 +176,12 @@ pub(super) fn encoding_translation() -> bool {
 
 /// php_get_internal_encoding / php_get_input_encoding /
 /// php_get_output_encoding (main.c): the directive, else default_charset,
-/// else UTF-8.
+/// else UTF-8. C strings: they end at the first NUL.
 fn php_encoding(name: &[u8]) -> Vec<u8> {
     [ini(name), ini(b"default_charset")]
         .into_iter()
         .flatten()
+        .map(|v| c_str(&v).to_vec())
         .find(|v| !v.is_empty())
         .unwrap_or_else(|| b"UTF-8".to_vec())
 }

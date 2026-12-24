@@ -21,3 +21,6 @@ array(2) {
   [1]=>
   int(1)
 }
+-- an encoding directive ends at its first NUL
+string(4) "SJIS"
+string(4) "SJIS"

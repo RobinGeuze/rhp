@@ -2,6 +2,7 @@
 //! `uspoof`.
 
 use std::cell::{Cell, RefCell};
+use std::ffi::c_char;
 use std::rc::Rc;
 
 use rhp_values::Value;
@@ -84,6 +85,55 @@ fn warn_status(host: &mut dyn Host, f: &str, code: sys::UErrorCode) -> Result<()
     )
 }
 
+/// The text direction argument (`UBiDiDirection`).
+fn direction(call: &Call) -> Result<i32, Thrown> {
+    let d = call.long(0, 0);
+    if d != class_int("Spoofchecker", "LTR") && d != class_int("Spoofchecker", "RTL") {
+        return Err(call.value_error(0, "must be either Spoofchecker::LTR or Spoofchecker::RTL"));
+    }
+    Ok(d as i32)
+}
+
+/// `spoofchecker_skeleton`: runs an ICU skeleton function over a UTF-8
+/// string, first for the size of its result.
+fn skeleton(
+    host: &mut dyn Host,
+    f: &str,
+    co: &SpoofObj,
+    s: &[u8],
+    get: impl Fn(*mut c_char, i32, *mut sys::UErrorCode) -> i32,
+) -> Result<Value, Thrown> {
+    let utf16 = if s.len() > i32::MAX as usize {
+        Err(sys::U_BUFFER_OVERFLOW_ERROR)
+    } else {
+        super::utf8_to_utf16(s).map(drop)
+    };
+    if let Err(st) = utf16 {
+        error::errors_set(
+            host,
+            &co.err,
+            f,
+            st,
+            "Failed to convert input string to UTF-16",
+        )?;
+        return Ok(Value::Bool(false));
+    }
+    let mut status = sys::U_ZERO_ERROR;
+    let mut len = get(std::ptr::null_mut(), 0, &mut status);
+    let mut out = Vec::new();
+    if !sys::failure(status) || status == sys::U_BUFFER_OVERFLOW_ERROR {
+        out = vec![0u8; len.max(0) as usize + 1];
+        status = sys::U_ZERO_ERROR;
+        len = get(out.as_mut_ptr().cast(), out.len() as i32, &mut status);
+    }
+    if sys::failure(status) {
+        error::errors_set(host, &co.err, f, status, "Failed to generate skeleton")?;
+        return Ok(Value::Bool(false));
+    }
+    out.truncate(len.max(0) as usize);
+    Ok(Value::str(out))
+}
+
 /// `__spoof(method, argc, $this, ...args)`.
 pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let call = Call::new("Spoofchecker", args, &[]);
@@ -140,6 +190,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             };
             if sys::failure(status) {
                 co.err.borrow_mut().code = status;
+                error::error_set_code(status);
                 warn_status(host, &call.fname, status)?;
                 // SAFETY: the live result.
                 let errmask = unsafe { sys::uspoof_getCheckResultChecks(co.res(), &mut status) };
@@ -160,14 +211,61 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             }
             Ok(Value::Bool(ret != 0))
         }
-        "areConfusable" => {
-            let s1 = call.bytes(0);
-            let s2 = call.bytes(1);
+        "getSkeleton" => {
+            let s = call.bytes(0);
+            // SAFETY: a live checker; the text's bytes.
+            skeleton(host, &call.fname, &co, &s, |dest, cap, status| unsafe {
+                sys::uspoof_getSkeletonUTF8(
+                    c,
+                    0,
+                    s.as_ptr().cast(),
+                    s.len() as i32,
+                    dest,
+                    cap,
+                    status,
+                )
+            })
+        }
+        "getBidiSkeleton" => {
+            let dir = direction(&call)?;
+            let s = call.bytes(1);
+            // SAFETY: a live checker; the text's bytes.
+            skeleton(host, &call.fname, &co, &s, |dest, cap, status| unsafe {
+                sys::uspoof_getBidiSkeletonUTF8(
+                    c,
+                    dir,
+                    s.as_ptr().cast(),
+                    s.len() as i32,
+                    dest,
+                    cap,
+                    status,
+                )
+            })
+        }
+        "areConfusable" | "areBidiConfusable" => {
+            let bidi = call.name == "areBidiConfusable";
+            let dir = if bidi { direction(&call)? } else { 0 };
+            let first = bidi as usize;
+            let s1 = call.bytes(first);
+            let s2 = call.bytes(first + 1);
             let mut ret = 0;
             if s1.len() > i32::MAX as usize || s2.len() > i32::MAX as usize {
                 status = sys::U_BUFFER_OVERFLOW_ERROR;
-            } else {
+            } else if bidi {
                 // SAFETY: a live checker; both strings' bytes.
+                ret = unsafe {
+                    sys::uspoof_areBidiConfusableUTF8(
+                        c,
+                        dir,
+                        s1.as_ptr().cast(),
+                        s1.len() as i32,
+                        s2.as_ptr().cast(),
+                        s2.len() as i32,
+                        &mut status,
+                    )
+                };
+            } else {
+                // SAFETY: as above.
                 ret = unsafe {
                     sys::uspoof_areConfusableUTF8(
                         c,
@@ -181,10 +279,11 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             }
             if sys::failure(status) {
                 co.err.borrow_mut().code = status;
+                error::error_set_code(status);
                 warn_status(host, &call.fname, status)?;
                 return Ok(Value::Bool(true));
             }
-            if let Some(r) = call.reference(2) {
+            if let Some(r) = call.reference(first + 2) {
                 common::assign_ref(host, &r, Value::Int(ret as i64))?;
             }
             Ok(Value::Bool(ret != 0))
@@ -195,6 +294,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             unsafe { sys::uspoof_setAllowedLocales(c, locales.as_ptr(), &mut status) };
             if sys::failure(status) {
                 co.err.borrow_mut().code = status;
+                error::error_set_code(status);
                 warn_status(host, &call.fname, status)?;
             }
             Ok(Value::Null)
@@ -205,6 +305,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             unsafe { sys::uspoof_setChecks(c, checks as i32, &mut status) };
             if sys::failure(status) {
                 co.err.borrow_mut().code = status;
+                error::error_set_code(status);
                 warn_status(host, &call.fname, status)?;
             }
             Ok(Value::Null)
@@ -302,6 +403,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             }
             if sys::failure(status) {
                 co.err.borrow_mut().code = status;
+                error::error_set_code(status);
                 warn_status(host, &call.fname, status)?;
             }
             Ok(Value::Null)

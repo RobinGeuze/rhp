@@ -198,6 +198,7 @@ fn process_calendar_arg(
     let mut status = sys::U_ZERO_ERROR;
     let greg = class_int("IntlDateFormatter", "GREGORIAN");
     let trad = class_int("IntlDateFormatter", "TRADITIONAL");
+    let proleptic = class_int("IntlDateFormatter", "PROLEPTIC_GREGORIAN");
     let (cal, ty, owned) = match arg {
         CalArg::Null => (
             // SAFETY: a C locale.
@@ -206,20 +207,25 @@ fn process_calendar_arg(
             true,
         ),
         CalArg::Long(v) => {
-            if *v != trad && *v != greg {
+            if *v != trad && *v != greg && *v != proleptic {
                 error::errors_set(
                     host,
                     err,
                     f,
                     sys::U_ILLEGAL_ARGUMENT_ERROR,
-                    "Invalid value for calendar type; it must be one of IntlDateFormatter::TRADITIONAL (locale's default calendar) or IntlDateFormatter::GREGORIAN. Alternatively, it can be an IntlCalendar object",
+                    "Invalid value for calendar type; it must be one of IntlDateFormatter::TRADITIONAL (locale's default calendar) or IntlDateFormatter::GREGORIAN or IntlDateFormatter::PROLEPTIC_GREGORIAN. Alternatively, it can be an IntlCalendar object",
                 )?;
                 return Ok(None);
             }
-            // SAFETY: a C locale.
-            let c = unsafe {
-                cpp::rhp_datefmt_new_calendar((*v == trad) as i32, locale.as_ptr(), &mut status)
+            let kind = if *v == trad {
+                1
+            } else if *v == proleptic {
+                2
+            } else {
+                0
             };
+            // SAFETY: a C locale.
+            let c = unsafe { cpp::rhp_datefmt_new_calendar(kind, locale.as_ptr(), &mut status) };
             (c, *v, true)
         }
         CalArg::Obj(o) => {
@@ -342,7 +348,8 @@ fn ctor(host: &mut dyn Host, call: &Call, dfo: &DateFmtObj) -> Result<bool, Thro
     let explicit_tz = !matches!(tz_arg, None | Some(Value::Null));
     let mut tz: Option<Zone> = None;
     if explicit_tz || cal_owned {
-        match timezone::process_argument(host, tz_arg.as_ref(), Some(&dfo.err), &f) {
+        match timezone::process_argument(host, tz_arg.as_ref(), Some(&dfo.err), &f, (4, "timezone"))
+        {
             Ok(Some(z)) => tz = Some(z),
             Ok(None) => {
                 delete_cal(cal);
@@ -543,7 +550,13 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             timezone::construct(host, z)
         }
         "setTimeZone" => {
-            match timezone::process_argument(host, call.arg(0).as_ref(), Some(&dfo.err), &f)? {
+            match timezone::process_argument(
+                host,
+                call.arg(0).as_ref(),
+                Some(&dfo.err),
+                &f,
+                (call.argno(0), "timezone"),
+            )? {
                 Some(z) => {
                     unsafe { cpp::rhp_datefmt_adopt_tz(df, z.into_raw()) };
                     Ok(Value::Bool(true))
@@ -709,18 +722,17 @@ fn parse(host: &mut dyn Host, call: &Call, dfo: &DateFmtObj) -> Result<Value, Th
     let pos_arg = r.as_ref().map(deref);
     let mut parse_pos: Option<i32> = None;
     if let Some(v) = &pos_arg {
-        let n = if call.name == "parseToCalendar" {
-            match crate::zend::zpp::try_get_long(host, v)? {
-                Some(n) => n,
-                None => {
-                    return Err(Thrown::type_error(format!(
-                        "{f}(): Argument #2 ($offset) must be of type int, {} given",
+        let n = match crate::zend::zpp::try_get_long(host, v)? {
+            Some(n) => n,
+            None => {
+                return Err(call.type_error(
+                    1,
+                    &format!(
+                        "must be of type int, {} given",
                         crate::zend::zpp::zval_value_name(host, v)
-                    )))
-                }
+                    ),
+                ))
             }
-        } else {
-            crate::zend::zpp::zval_get_long(host, v)?
         };
         if n > i32::MAX as i64 || n < i32::MIN as i64 {
             error::error_set_code(sys::U_ILLEGAL_ARGUMENT_ERROR);
@@ -1133,6 +1145,56 @@ fn dtpg_ctor(host: &mut dyn Host, call: &Call, o: &DtpgObj) -> Result<bool, Thro
     Ok(true)
 }
 
+type SkeletonFn = unsafe extern "C" fn(
+    *mut c_void,
+    *const UChar,
+    i32,
+    *mut UChar,
+    i32,
+    *mut sys::UErrorCode,
+) -> i32;
+
+/// `dtpg_get_skeleton`: the static skeleton functions, which need no
+/// generator.
+fn static_skeleton(
+    host: &mut dyn Host,
+    call: &Call,
+    get: SkeletonFn,
+    errmsg: &str,
+) -> Result<Value, Thrown> {
+    let f = &call.fname;
+    error::error_reset();
+    let pattern = match super::utf8_to_utf16(&call.bytes(0)) {
+        Ok(u) => u,
+        Err(st) => {
+            error::check_global(host, st, f, "Pattern is not a valid UTF-8 string")?;
+            return Ok(Value::Bool(false));
+        }
+    };
+    let mut status = sys::U_ZERO_ERROR;
+    // SAFETY: ICU ignores the generator; the pattern's units.
+    let skeleton = super::icu_uchars(pattern.len() + 8, &mut status, |buf, cap, st| unsafe {
+        get(
+            std::ptr::null_mut(),
+            pattern.as_ptr(),
+            pattern.len() as i32,
+            buf,
+            cap,
+            st,
+        )
+    });
+    if error::check_global(host, status, f, errmsg)? {
+        return Ok(Value::Bool(false));
+    }
+    match super::utf16_to_utf8(&skeleton) {
+        Ok(s) => Ok(Value::str(s)),
+        Err(st) => {
+            error::check_global(host, st, f, "Error converting result to UTF-8")?;
+            Ok(Value::Bool(false))
+        }
+    }
+}
+
 /// `__datepatgen(method, argc, $this, ...args)`.
 pub(super) fn fn_dtpg_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let call = Call::new("IntlDatePatternGenerator", args, &[]);
@@ -1155,6 +1217,18 @@ pub(super) fn fn_dtpg_helper(host: &mut dyn Host, args: &[Value]) -> Result<Valu
                 Value::Null
             })
         }
+        "getSkeleton" => static_skeleton(
+            host,
+            &call,
+            sys::udatpg_getSkeleton,
+            "Error getting skeleton",
+        ),
+        "getBaseSkeleton" => static_skeleton(
+            host,
+            &call,
+            sys::udatpg_getBaseSkeleton,
+            "Error getting base skeleton",
+        ),
         "getBestPattern" => {
             error::error_reset();
             let this = call.this.clone().expect("$this");

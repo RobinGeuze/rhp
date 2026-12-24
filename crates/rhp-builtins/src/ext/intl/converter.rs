@@ -1066,15 +1066,15 @@ fn transcode(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
                 .get(&rhp_values::ArrayKey::from_bytes(key.as_bytes()))
                 .map(deref)
             {
+                // php_converter_set_subst_chars
+                if v.len() > i8::MAX as usize {
+                    error = sys::U_ILLEGAL_ARGUMENT_ERROR;
+                    continue;
+                }
                 error = sys::U_ZERO_ERROR;
                 // SAFETY: a live converter; at most 127 bytes.
                 unsafe {
-                    ucnv_setSubstChars(
-                        cnv,
-                        v.as_bytes().as_ptr().cast(),
-                        (v.len() & 0x7f) as i8,
-                        &mut error,
-                    )
+                    ucnv_setSubstChars(cnv, v.as_bytes().as_ptr().cast(), v.len() as i8, &mut error)
                 };
             }
         }

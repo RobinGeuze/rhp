@@ -253,7 +253,9 @@ fn set_timezone(host: &mut dyn Host, mfo: &MsgObj, f: &str) -> Result<(), Thrown
         )?;
     }
     if has > 0 && !sys::failure(mfo.err.borrow().code) {
-        if let Some(z) = super::timezone::process_argument(host, None, Some(&mfo.err), f)? {
+        if let Some(z) =
+            super::timezone::process_argument(host, None, Some(&mfo.err), f, (1, "timezone"))?
+        {
             // SAFETY: a live formatter and zone (cloned into each subformat).
             unsafe { cpp::rhp_msgfmt_set_timezone(mfo.fmt(), z.as_ptr()) };
         }
@@ -559,13 +561,7 @@ fn do_parse(host: &mut dyn Host, mfo: &MsgObj, f: &str, source: &[u8]) -> Result
                 cpp::K_DATE => Value::Float(e.d / 1000.0),
                 cpp::K_DOUBLE => Value::Float(e.d),
                 cpp::K_LONG => Value::Int(e.i),
-                cpp::K_INT64 => {
-                    if e.i < -i64::MAX {
-                        Value::Float(e.i as f64)
-                    } else {
-                        Value::Int(e.i)
-                    }
-                }
+                cpp::K_INT64 => Value::Int(e.i),
                 cpp::K_STRING => {
                     let s = cpp::take_ustr(e.s, e.s_len).unwrap_or_default();
                     match super::utf16_to_utf8(&s) {

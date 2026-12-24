@@ -72,6 +72,8 @@ class Locale
     public static function getDisplayName(string $locale, ?string $displayLocale = null): string|false { return __locale('getDisplayName', $locale, $displayLocale); }
     public static function getDisplayLanguage(string $locale, ?string $displayLocale = null): string|false { return __locale('getDisplayLanguage', $locale, $displayLocale); }
     public static function getDisplayVariant(string $locale, ?string $displayLocale = null): string|false { return __locale('getDisplayVariant', $locale, $displayLocale); }
+    public static function getDisplayKeyword(string $keyword, ?string $displayLocale = null): string|false { return __locale('getDisplayKeyword', $keyword, $displayLocale); }
+    public static function getDisplayKeywordValue(string $locale, string $keyword, ?string $displayLocale = null): string|false { return __locale('getDisplayKeywordValue', $locale, $keyword, $displayLocale); }
     public static function composeLocale(array $subtags): string|false { return __locale('composeLocale', $subtags); }
     public static function parseLocale(string $locale): ?array { return __locale('parseLocale', $locale); }
     public static function getAllVariants(string $locale): ?array { return __locale('getAllVariants', $locale); }

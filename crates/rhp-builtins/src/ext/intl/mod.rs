@@ -43,6 +43,7 @@ mod listformatter;
 mod locale;
 mod msgformat;
 mod normalizer;
+mod rangeformatter;
 mod resourcebundle;
 mod spoofchecker;
 mod sys;
@@ -630,6 +631,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__translit", transliterator::fn_helper, 3, None),
             ("__intlchar", uchar::fn_helper, 3, None),
             ("__listfmt", listformatter::fn_helper, 3, None),
+            ("__rangefmt", rangeformatter::fn_helper, 3, None),
             ("__uconv", converter::fn_helper, 3, None),
             ("__spoof", spoofchecker::fn_helper, 3, None),
             ("__msgfmt", msgformat::fn_helper, 3, None),
@@ -662,6 +664,11 @@ pub(crate) static CLASSES: &[crate::zend::object_handlers::ClassHandlers] = &[
     crate::zend::object_handlers::ClassHandlers {
         class: "IntlListFormatter",
         handlers: &listformatter::HANDLERS,
+        create_object: true,
+    },
+    crate::zend::object_handlers::ClassHandlers {
+        class: "IntlNumberRangeFormatter",
+        handlers: &rangeformatter::HANDLERS,
         create_object: true,
     },
     crate::zend::object_handlers::ClassHandlers {
@@ -794,7 +801,10 @@ pub fn prelude() -> &'static str {
         for (marker, list) in [
             (
                 "// %CLASSES AFTER NumberFormatter%\n",
-                &[(&listformatter::SPEC, &[][..])][..],
+                &[
+                    (&listformatter::SPEC, &[][..]),
+                    (&rangeformatter::SPEC, &[][..]),
+                ][..],
             ),
             ("// %CLASSES BEFORE IntlException%\n", CLASSES_BEFORE),
             ("// %CLASSES AFTER IntlException%", CLASSES_AFTER),

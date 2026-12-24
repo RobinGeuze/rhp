@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 use rhp_values::{ArrayKey, ObjectHandle, Value};
 
+use super::cpp;
 use super::error::{self, IntlError};
 use super::sys::{self, UChar, UErrorCode, UNumberFormat};
 use super::{class_int, utf16_to_utf8, utf8_to_utf16};
@@ -282,19 +283,13 @@ fn ctor(host: &mut dyn Host, fname: &str, this: &Value, args: &[Value]) -> Resul
     let canon = super::canonicalize_locale_string(&loc);
     let final_loc = canon.as_deref().unwrap_or(&loc);
     let mut status = sys::U_ZERO_ERROR;
-    let pat = if spattern.is_empty() {
-        std::ptr::null()
-    } else {
-        spattern.as_ptr()
-    };
-    // SAFETY: the pattern (or null) and a NUL-terminated locale.
+    // SAFETY: the pattern's units and a NUL-terminated locale.
     let f = unsafe {
-        sys::unum_open(
-            style as i32,
-            pat,
+        cpp::rhp_numfmt_create(
+            style,
+            spattern.as_ptr(),
             spattern.len() as i32,
             final_loc.as_ptr(),
-            std::ptr::null_mut(),
             &mut status,
         )
     };
@@ -715,11 +710,23 @@ fn utf16_offset_to_utf8(s: &[UChar], mut pos: i32) -> i32 {
 }
 
 /// The `z!` position argument: `None` for null.
-fn position_arg(host: &mut dyn Host, r: &Option<Value>) -> Result<Option<i32>, Thrown> {
-    match r.as_ref().map(deref) {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => Ok(Some(zpp::zval_get_long(host, &v)? as i32)),
-    }
+fn position_arg(
+    host: &mut dyn Host,
+    call: &Call,
+    r: &Option<Value>,
+) -> Result<Option<i32>, Thrown> {
+    let v = match r.as_ref().map(deref) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(v) => zpp::zval_get_long(host, &v)?,
+    };
+    i32::try_from(v).map(Some).map_err(|_| {
+        zpp::value_error(
+            call.fname,
+            call.arg_num(2),
+            "offset",
+            &format!("must be between {} and {}", i32::MIN, i32::MAX),
+        )
+    })
 }
 
 /// `numfmt_parse`.
@@ -734,7 +741,7 @@ fn parse(
     let s = call.str(host, args, 0, "string")?;
     let ty = call.long(host, args, 1, "type", TYPE_DOUBLE)?;
     let zpos = ref_arg(args.get(2));
-    let pos_in = position_arg(host, &zpos)?;
+    let pos_in = position_arg(host, call, &zpos)?;
     let us = match utf8_to_utf16(&s) {
         Ok(v) => v,
         Err(st) => {
@@ -758,6 +765,7 @@ fn parse(
     } else {
         std::ptr::null_mut()
     };
+    let start = position;
     let mut st = sys::U_ZERO_ERROR;
     let ret = match ty {
         // SAFETY: a live formatter over a UTF-16 slice.
@@ -799,6 +807,10 @@ fn parse(
         }
     };
     nf.set_code(st);
+    if st == sys::U_PARSE_ERROR {
+        // ICU's C function gives the error's index; php keeps the offset.
+        position = start;
+    }
     if let (Some(r), Some(_)) = (&zpos, pos_in) {
         let p = utf16_offset_to_utf8(&us, position);
         zpp::try_assign_ref(host, std::slice::from_ref(r), 0, Value::Int(p as i64))?;
@@ -829,7 +841,7 @@ fn parse_currency(
             return Ok(Value::Bool(false));
         }
     };
-    let pos_in = position_arg(host, &zpos)?;
+    let pos_in = position_arg(host, call, &zpos)?;
     let mut position = pos_in.unwrap_or(0);
     if pos_in.is_some() {
         let mut st = sys::U_ZERO_ERROR;
@@ -840,34 +852,28 @@ fn parse_currency(
             return Ok(Value::Bool(false));
         }
     }
-    let pp: *mut i32 = if pos_in.is_some() {
-        &mut position
-    } else {
-        std::ptr::null_mut()
-    };
-    let mut currency: [UChar; 5] = [0; 5];
+    let mut currency: [UChar; 4] = [0; 4];
     let mut st = sys::U_ZERO_ERROR;
-    // SAFETY: a live formatter over a UTF-16 slice; ICU writes at most
-    // four units and a NUL.
+    // SAFETY: a live formatter, a UTF-16 slice, four units.
     let number = unsafe {
-        sys::unum_parseDoubleCurrency(
+        cpp::rhp_numfmt_parse_currency(
             u,
             us.as_ptr(),
             us.len() as i32,
-            pp,
+            &mut position,
             currency.as_mut_ptr(),
             &mut st,
         )
     };
     nf.set_code(st);
+    if error::check_status(host, &nf.err, f, "Number parsing failed")? {
+        return Ok(Value::Bool(false));
+    }
     if let (Some(r), Some(_)) = (&zpos, pos_in) {
         let p = utf16_offset_to_utf8(&us, position);
         zpp::try_assign_ref(host, std::slice::from_ref(r), 0, Value::Int(p as i64))?;
     }
-    if error::check_status(host, &nf.err, f, "Number parsing failed")? {
-        return Ok(Value::Bool(false));
-    }
-    let len = currency.iter().position(|&c| c == 0).unwrap_or(5);
+    let len = currency.iter().position(|&c| c == 0).unwrap_or(4);
     let cur = match utf16_to_utf8(&currency[..len]) {
         Ok(c) => c,
         Err(st) => {

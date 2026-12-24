@@ -8,7 +8,7 @@ use std::rc::Rc;
 use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 
 use super::error::{self, IntlError};
-use super::sys::{self, UChar, UCollator};
+use super::sys::{self, UChar, UCollator, UErrorCode};
 use super::{utf16_to_utf8, utf8_to_utf16};
 use crate::zend::object_handlers::{self, CloneObj, ObjectHandlers};
 use crate::zend::zpp::{self, deref};
@@ -573,41 +573,34 @@ fn num_value(n: Numeric) -> Value {
     }
 }
 
-/// `intl_convert_utf8_to_utf16` with php's warning-and-empty fallback
-/// (collator_convert_zstr_utf8_to_utf16).
-fn to_u16_warn(host: &mut dyn Host, s: &[u8], what: &str) -> Result<Vec<UChar>, Thrown> {
-    match utf8_to_utf16(s) {
-        Ok(u) => Ok(u),
-        Err(_) => {
-            host.emit_diagnostic(
-                crate::E_WARNING,
-                format!("Error casting object to string in {what}()").as_bytes(),
-            )?;
-            Ok(Vec::new())
-        }
+/// Why a comparison stopped the sort: an exception, or a string that did
+/// not convert (`collator_set_conversion_error`).
+enum Stop {
+    Thrown(Thrown),
+    Conversion(UErrorCode, &'static str),
+}
+
+impl From<Thrown> for Stop {
+    fn from(t: Thrown) -> Stop {
+        Stop::Thrown(t)
     }
 }
 
 /// `collator_convert_zstr_utf16_to_utf8`.
-fn u16_to_value(host: &mut dyn Host, u: &[UChar]) -> Result<Value, Thrown> {
-    match utf16_to_utf8(u) {
-        Ok(s) => Ok(Value::str(s)),
-        Err(_) => {
-            host.emit_diagnostic(
-                crate::E_WARNING,
-                b"Error converting utf16 to utf8 in collator_convert_zval_utf16_to_utf8()",
-            )?;
-            Ok(Value::str(""))
-        }
-    }
+fn u16_to_value(u: &[UChar]) -> Result<Value, Stop> {
+    utf16_to_utf8(u)
+        .map(Value::str)
+        .map_err(|st| Stop::Conversion(st, "Error converting string from UTF-16 to UTF-8"))
 }
 
 /// `collator_convert_object_to_string`: an object with a string cast as
 /// UTF-16; anything else as it is.
-fn object_to_string(host: &mut dyn Host, it: &Item) -> Result<Item, Thrown> {
+fn object_to_string(host: &mut dyn Host, it: &Item) -> Result<Item, Stop> {
     if let Item::Other(v @ Value::Object(_)) = it {
         if let Some(s) = object_handlers::to_string(host, v)? {
-            let u = to_u16_warn(host, &s, "collator_convert_object_to_string")?;
+            let u = utf8_to_utf16(&s).map_err(|st| {
+                Stop::Conversion(st, "Error converting object string from UTF-8 to UTF-16")
+            })?;
             return Ok(Item::U16(Rc::new(u)));
         }
     }
@@ -616,11 +609,11 @@ fn object_to_string(host: &mut dyn Host, it: &Item) -> Result<Item, Thrown> {
 
 /// `collator_normalize_sort_argument`: a UTF-16 string as a number when
 /// numeric, else as UTF-8; anything else as it is.
-fn normalize_arg(host: &mut dyn Host, it: &Item) -> Result<Value, Thrown> {
+fn normalize_arg(it: &Item) -> Result<Value, Stop> {
     match it {
         Item::U16(u) => match is_numeric(u) {
             Some(n) => Ok(num_value(n)),
-            None => u16_to_value(host, u),
+            None => u16_to_value(u),
         },
         Item::Other(v) => Ok(v.clone()),
     }
@@ -636,7 +629,7 @@ fn regular_compare(
     c: *const UCollator,
     a: &Item,
     b: &Item,
-) -> Result<i32, Thrown> {
+) -> Result<i32, Stop> {
     let s1 = object_to_string(host, a)?;
     let s2 = object_to_string(host, b)?;
     if let (Item::U16(u1), Item::U16(u2)) = (&s1, &s2) {
@@ -650,8 +643,8 @@ fn regular_compare(
             _ => Ok(strcoll(c, u1, u2)),
         }
     } else {
-        let n1 = normalize_arg(host, &s1)?;
-        let n2 = normalize_arg(host, &s2)?;
+        let n1 = normalize_arg(&s1)?;
+        let n2 = normalize_arg(&s2)?;
         Ok(ord(crate::host::host_compare(host, &n1, &n2)?))
     }
 }
@@ -677,27 +670,20 @@ fn numeric_compare(a: &Item, b: &Item) -> i32 {
 }
 
 /// `collator_zval_to_string`: strings are UTF-16 already.
-fn zval_to_u16(host: &mut dyn Host, it: &Item) -> Result<Rc<Vec<UChar>>, Thrown> {
+fn zval_to_u16(host: &mut dyn Host, it: &Item) -> Result<Rc<Vec<UChar>>, Stop> {
     match it {
         Item::U16(u) => Ok(u.clone()),
         Item::Other(v) => {
             let s = zpp::zval_get_string(host, &deref(v))?;
-            Ok(Rc::new(to_u16_warn(
-                host,
-                &s,
-                "collator_convert_zstr_utf8_to_utf16",
-            )?))
+            utf8_to_utf16(&s)
+                .map(Rc::new)
+                .map_err(|st| Stop::Conversion(st, "Error converting string from UTF-8 to UTF-16"))
         }
     }
 }
 
 /// `collator_icu_compare_function`.
-fn icu_compare(
-    host: &mut dyn Host,
-    c: *const UCollator,
-    a: &Item,
-    b: &Item,
-) -> Result<i32, Thrown> {
+fn icu_compare(host: &mut dyn Host, c: *const UCollator, a: &Item, b: &Item) -> Result<i32, Stop> {
     let u1 = zval_to_u16(host, a)?;
     let u2 = zval_to_u16(host, b)?;
     Ok(strcoll(c, &u1, &u2))
@@ -742,9 +728,10 @@ fn sort_internal(
     }
     drop(arr);
     let c = co.ucoll() as *const UCollator;
-    let mut thrown: Option<Thrown> = None;
+    // Every comparison after a failure answers 0, without calling anything.
+    let mut stop: Option<Stop> = None;
     let mut cmp = |host: &mut dyn Host, a: &Item, b: &Item| -> i32 {
-        if thrown.is_some() {
+        if stop.is_some() {
             return 0;
         }
         let r = match flags {
@@ -754,21 +741,31 @@ fn sort_internal(
         };
         match r {
             Ok(r) => r.signum(),
-            Err(t) => {
-                thrown = Some(t);
+            Err(s) => {
+                stop = Some(s);
                 0
             }
         }
     };
     crate::ext::standard::array::zend_sort(&mut items, &mut |x, y| cmp(host, &x.1, &y.1));
-    if let Some(t) = thrown {
-        return Err(t);
+    match stop {
+        None => {}
+        Some(Stop::Thrown(t)) => return Err(t),
+        Some(Stop::Conversion(st, msg)) => {
+            // collator_report_sort_error
+            error::errors_set(host, &co.err, f, st, msg)?;
+            return Ok(Value::Bool(false));
+        }
     }
     let mut out = PhpArray::new();
+    let mut converted = false;
     for (k, it) in items {
         let v = match it {
             Item::U16(u) => match utf16_to_utf8(&u) {
-                Ok(s) => Value::str(s),
+                Ok(s) => {
+                    converted = true;
+                    Value::str(s)
+                }
                 Err(st) => {
                     co.err.borrow_mut().code = st;
                     error::check_status(
@@ -792,8 +789,19 @@ fn sort_internal(
         out.to_hash();
         out.make_mut().set_next_free(next_free);
     }
-    co.err.borrow_mut().code = sys::U_ZERO_ERROR;
-    error::error_set_code(sys::U_ZERO_ERROR);
+    if converted {
+        co.err.borrow_mut().code = sys::U_ZERO_ERROR;
+    }
+    // Without a string to convert, the code is what a comparison's own use
+    // of this collator left.
+    if error::check_status(
+        host,
+        &co.err,
+        f,
+        "Error converting hash from UTF-16 to UTF-8",
+    )? {
+        return Ok(Value::Bool(false));
+    }
     store_ref(&r, Value::Array(out));
     Ok(Value::Bool(true))
 }

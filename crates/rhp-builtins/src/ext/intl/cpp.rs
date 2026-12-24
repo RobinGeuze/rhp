@@ -6,7 +6,7 @@
 
 use std::ffi::{c_char, c_void};
 
-use super::sys::{UChar, UEnumeration, UErrorCode};
+use super::sys::{UChar, UEnumeration, UErrorCode, UNumberFormat};
 
 #[repr(C)]
 pub struct MsgType {
@@ -36,6 +36,14 @@ pub struct MsgParsed {
     pub s_len: i32,
 }
 
+/// A number for `rhp_rangefmt_format`.
+#[repr(C)]
+pub struct RangeNumber {
+    pub is_double: i32,
+    pub d: f64,
+    pub i: i64,
+}
+
 /// `Formattable::Type`.
 pub const K_DATE: i32 = 0;
 pub const K_DOUBLE: i32 = 1;
@@ -46,6 +54,40 @@ pub const K_INT64: i32 = 5;
 pub const K_OBJECT: i32 = 6;
 
 unsafe extern "C" {
+    pub fn rhp_numfmt_create(
+        style: i64,
+        pattern: *const UChar,
+        pattern_len: i32,
+        locale: *const c_char,
+        status: *mut UErrorCode,
+    ) -> *mut UNumberFormat;
+    /// `currency` holds four units.
+    pub fn rhp_numfmt_parse_currency(
+        f: *const UNumberFormat,
+        text: *const UChar,
+        len: i32,
+        pos: *mut i32,
+        currency: *mut UChar,
+        status: *mut UErrorCode,
+    ) -> f64;
+    /// A `LocalizedNumberRangeFormatter *`; NULL when the skeleton is bad.
+    pub fn rhp_rangefmt_create(
+        skeleton: *const c_char,
+        skeleton_len: i32,
+        locale: *const c_char,
+        collapse: i32,
+        identity_fallback: i32,
+        status: *mut UErrorCode,
+    ) -> *mut c_void;
+    pub fn rhp_rangefmt_delete(f: *mut c_void);
+    pub fn rhp_rangefmt_format(
+        f: *const c_void,
+        start: *const RangeNumber,
+        end: *const RangeNumber,
+        len: *mut i32,
+        status: *mut UErrorCode,
+    ) -> *mut UChar;
+
     pub fn rhp_intl_free(p: *mut c_void);
 
     pub fn rhp_msgfmt_uses_named(fmt: *const c_void) -> i32;

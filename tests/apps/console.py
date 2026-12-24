@@ -94,11 +94,17 @@ HORIZON = 400 * 86400
 SHORT = 300
 
 
+def app_dir(app):
+    """Where the app's files are: tests/apps/<name>, or its `dir`
+    (mysql_apps.py)."""
+    return Path(app.get("dir") or HERE / app["name"])
+
+
 # --- the console list -------------------------------------------------------
 
 
 def load(app):
-    path = HERE / app["name"] / app.get("console_list", "console.toml")
+    path = app_dir(app) / app.get("console_list", "console.toml")
     with open(path, "rb") as f:
         spec = tomllib.load(f)
     ids = [c["id"] for c in spec.get("command", [])]
@@ -231,10 +237,10 @@ def clone(src, dst):
 
 
 class Work:
-    def __init__(self, app, spec, php):
+    def __init__(self, app, spec, php, into="apps-console"):
         self.app, self.spec, self.php = app, spec, php
-        self.src = HERE / app["name"]
-        self.dir = Path(os.environ.get("RHP_APPS_WORK") or REPO / "target" / "apps-console") / app["name"]
+        self.src = app_dir(app)
+        self.dir = Path(os.environ.get("RHP_APPS_WORK") or REPO / "target" / into) / app["name"]
         self.run_dir = self.dir / "run"
         self.pristine = self.dir / "pristine"
         self.out = self.dir / "out"
@@ -334,6 +340,14 @@ class Work:
         if set(self.index) != set(self.pindex):
             sys.exit(f"[{self.app['name']}] restoring run/ failed: {sorted(set(self.index) ^ set(self.pindex))[:5]}")
 
+    def begin(self, cmd):
+        """Before a command runs under an engine."""
+
+    def effects(self, cmd, mask):
+        """What the command did besides its output and files, by name: compared
+        like files (mysql_apps.py)."""
+        return {}
+
     def fresh_home(self):
         for d in ("home", "tmp"):
             remove(self.dir / d)
@@ -416,6 +430,7 @@ def run_one(work, engine, cmd, binaries):
     entry = [cmd["script"]] if "script" in cmd else [work.app["console"]]
     argv = [engine, "-n", *ini_args(spec), *entry, *cmd["argv"]]
     work.fresh_home()
+    work.begin(cmd)
     start = time.time()
     try:
         p = subprocess.run(argv, cwd=work.run_dir, env=work.env(), capture_output=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
@@ -438,6 +453,8 @@ def run_one(work, engine, cmd, binaries):
             text = f"<mode {stat.S_IMODE(st.st_mode):04o}>\n{text}"
         files.setdefault(name, []).append(text)
     work.restore(changed)
+    for name, text in work.effects(cmd, lambda t: masked(t, "files", cid, masks, binaries, window)).items():
+        files[name] = [text]
     dec = lambda b, where: masked(b.decode("utf-8", "replace"), where, cid, masks, binaries, window)
     return {
         "code": code,
@@ -474,7 +491,7 @@ def describe_diff(ref, cand):
 
 
 def known_path(app):
-    return HERE / app["name"] / app.get("known_console", "known-passing-console.txt")
+    return Path(app.get("known_dir") or app_dir(app)) / app.get("known_console", "known-passing-console.txt")
 
 
 def read_known(path):
@@ -486,7 +503,7 @@ def read_known(path):
 def write_known(path, app, ids):
     head = (
         f"# Console commands of {app['name']} that answer under rhp exactly as under php\n"
-        "# (`python3 tests/apps/apps.py console`). Regenerate with --write-known.\n"
+        f"# (`python3 tests/apps/{'mysql_apps' if 'dir' in app else 'apps'}.py console`). Regenerate with --write-known.\n"
     )
     path.write_text(head + "".join(f"{i}\n" for i in sorted(ids)))
 
@@ -518,7 +535,7 @@ def battery(app, candidate, only, quiet, write, network=False):
         if stale:
             print(f"[{name}] {known_path(app).name} lists unknown command(s): {', '.join(sorted(stale))}")
             return False
-    work = Work(app, spec, php)
+    work = app.get("work", Work)(app, spec, php)
     work.setup()
     remove(work.out)
     work.out.mkdir(parents=True)

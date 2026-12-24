@@ -4,7 +4,9 @@
     python3 tests/apps/harness_test.py
 """
 
+import struct
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -12,6 +14,7 @@ sys.dont_write_bytecode = True  # no __pycache__ in the tree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import composer_diff  # noqa: E402
 import console  # noqa: E402
+import mysql_apps  # noqa: E402
 import tools  # noqa: E402
 from version_gap import VersionGap  # noqa: E402
 
@@ -232,6 +235,28 @@ class Versions(unittest.TestCase):
         self.assertEqual(gap.report(), "")
         self.assertIn("8.5.14 / 8.5.12", gap.note())
         self.assertIn("1 result(s) differ only in PHP_VERSION", gap.report())
+
+
+class MysqlWire(unittest.TestCase):
+    """The lines of `@wire` (mysql_apps.py)."""
+
+    def test_login_has_no_scramble(self):
+        p = struct.pack("<IIB", 0x1BA28D, 0xC0000000, 45) + bytes(23) + b"rhp_app\0" + b"\x05\1\2\3\4\5" + b"db\0plugin\0"
+        line = mysql_apps.describe_login(p)
+        self.assertEqual(line, "LOGIN cap=001ba28d max=3221225472 charset=45 user=rhp_app auth=5 bytes, rest=b'db\\x00plugin\\x00'")
+
+    def test_change_user_has_no_scramble(self):
+        self.assertEqual(mysql_apps.describe(b"\x11me\0\x03abcdb\0"), "CHANGE_USER me\\0<SCRAMBLE 3>db\\0")
+
+    def test_epochs(self):
+        now = int(time.time())
+        for t, masked in ((now, True), (now + 3652 * 86400, True), (now - 3 * 86400, False), (7, False)):
+            got = mysql_apps.mask_epochs(b"x" + struct.pack("<Q", t) + b"y")
+            self.assertEqual(got == b"x<EPOCH>y", masked, t)
+
+    def test_commands(self):
+        self.assertEqual(mysql_apps.describe(b"\x03SELECT 1"), "QUERY SELECT 1")
+        self.assertEqual(mysql_apps.describe(b"\x19\1\0\0\0"), "STMT_CLOSE \x01\\0\\0\\0")
 
 
 if __name__ == "__main__":

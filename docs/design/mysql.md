@@ -235,7 +235,8 @@ prints the client's requests; `tests/golden/ext/mysqli` and `ext/pdo_mysql` are
 what happens before a connection. php's own tests need a server:
 `tests/phpt/known-passing-mysql.txt` lists them, and
 [`tests/phpt/README.md`](../../tests/phpt/README.md#mysql) says how to run
-them.
+them. WordPress, Laravel and Symfony with Doctrine run on a server through
+[`tests/apps/mysql_apps.py`](../../tests/apps/README.md#apps-on-mysql-mysql_appspy).
 
 ## Persistent connections
 

@@ -486,6 +486,50 @@ jobs:
       - name: Known console commands still match php
         run: python3 tests/apps/apps.py console ${{ matrix.app }}
 
+  # The fixture apps on a MySQL server (tests/apps/mysql_apps.py): WordPress on
+  # mysqli, Laravel and Doctrine on pdo_mysql. Their console batteries, with
+  # what each command leaves in the database and sends to the server.
+  apps-mysql:
+    name: app ${{ matrix.app }} on MySQL
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [wordpress-7.2, laravel-13, symfony-8.1]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -proot"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      RHP_MYSQL_CLIENT: docker exec -i ${{ job.services.mysql.id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-php
+        with:
+          php-version: '8.6'
+      - uses: ./.github/actions/native-deps
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/rhp-apps
+            ~/.cache/composer
+          key: apps-mysql-${{ matrix.app }}-${{ hashFiles('tests/apps/apps.toml', 'tests/apps/laravel-13/composer.lock', 'tests/apps/mysql/*/composer.lock') }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: tar -xf release.tar
+      - name: Install the app and its database user
+        run: python3 tests/apps/mysql_apps.py setup ${{ matrix.app }}
+      - name: Known console commands still match php
+        run: python3 tests/apps/mysql_apps.py console ${{ matrix.app }}
+
   # The suite runner's own tests (TeamCity reader, comparison, manifest).
   # The suites themselves run nightly (suites-nightly.yml).
   suites-selftest:

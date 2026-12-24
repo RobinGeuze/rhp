@@ -204,7 +204,9 @@ own nodes.
 
 **Apps** (`tests/apps/README.md`) are pinned Symfony and Laravel projects:
 a compile-only lint ratchet and a request diff of `rhp --cgi` against
-php-cgi.
+php-cgi. `tests/apps/mysql_apps.py` runs the console batteries of WordPress,
+Laravel and Symfony with Doctrine on a MySQL server, and compares the
+database and the commands on the wire as well.
 
 **Suites** (`tests/suites/README.md`) run laravel/framework's, the
 Symfony components' and wordpress-develop's own PHPUnit suites under php

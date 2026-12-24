@@ -45,6 +45,8 @@ line differs):
   `composer.json` says `"MIT"` like upstream's (Flex's create-project had set
   `"proprietary"`). `symfony-8.1` leaves out the skeleton's `AGENTS.md` and
   `.env.dev`, as `symfony-7.4` has no `.env.dev`.
+- `mysql/symfony-8.1`: also the files of the recipes of Doctrine and
+  Messenger (`config/packages/`, `config/bundles.php`), MIT.
 - `wordpress-7.2`: no WordPress code is committed. WordPress itself and the
   SQLite Database Integration plugin are GPL-2.0-or-later, wp-cli is MIT;
   `apps.py setup` downloads all three (see "WordPress" below) into
@@ -344,6 +346,36 @@ under rhp; CI's `apps-lint` job fails only when a listed one is not.
 Commands that newly match are printed as hints; regenerate the list with
 `--write-known` (run it twice). Outputs and diffs of the last run are in
 `target/apps-console/<app>/out/`.
+
+## Apps on MySQL (`mysql_apps.py`)
+
+```sh
+docker run -d --name rhp-mysql -e MYSQL_ROOT_PASSWORD=root -p 33306:3306 mysql:8.4
+export RHP_MYSQL_PORT=33306 RHP_MYSQL_CLIENT="docker exec -i rhp-mysql"
+python3 tests/apps/mysql_apps.py setup
+python3 tests/apps/mysql_apps.py console [APP] [--write-known] [-- OPTIONS]
+```
+
+`mysql/apps.toml` lists three of the apps above with a MySQL database:
+WordPress without the SQLite drop-in (mysqli), Laravel with sessions, cache
+and queue in the database (pdo_mysql, native and emulated prepares), and
+Symfony with Doctrine and Messenger (pdo_mysql, and mysqli through DBAL).
+`mysql/<app>/` holds only the files that differ. `setup` puts base and
+difference together in `target/apps-mysql/<app>/`; edit the sources, not
+those copies. `mysql/<app>/console.toml` is appended to the base's list, so
+the base's commands run on MySQL too.
+
+It is the console battery with a server: every command starts from the same
+dump, and two more things are compared like written files. `@db` is what
+changed in `mysqldump`'s text of the database. `@wire` is what the command
+sent: the apps connect to a fixed port where the harness listens, records
+each login, query, prepare, execute and close in order, and passes it on. So
+a statement closed at another moment, or a flag missing in the login, is a
+difference even when the page is the same. Scrambles and times are masked.
+
+Not listed as passing: WordPress's `e-fmt` and `dbquery`, which print object
+ids that depend on when the cycle collector ran. The request corpora do not
+run on MySQL, and neither do the commands that start `mysql` or `mysqldump`.
 
 ## Adding a framework version
 

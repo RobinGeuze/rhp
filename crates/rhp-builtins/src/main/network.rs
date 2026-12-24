@@ -429,7 +429,12 @@ pub(crate) fn fd_setsize_warning(
     fname: &str,
     max_fd: i32,
 ) -> Result<(), Thrown> {
-    let msg = format!(
+    crate::warn(host, fname, &fd_setsize_message(max_fd))
+}
+
+/// The text of [`fd_setsize_warning`].
+pub(crate) fn fd_setsize_message(max_fd: i32) -> String {
+    format!(
         "You MUST recompile PHP with a larger value of FD_SETSIZE.\n\
          It is set to {}, but you have descriptors numbered at least as high as {}.\n \
          --enable-fd-setsize={} is recommended, but you may want to set it\n\
@@ -438,6 +443,5 @@ pub(crate) fn fd_setsize_warning(
         libc::FD_SETSIZE,
         max_fd,
         (max_fd + 1024) & !1023
-    );
-    crate::warn(host, fname, &msg)
+    )
 }

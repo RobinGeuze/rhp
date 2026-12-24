@@ -983,7 +983,7 @@ pub(crate) struct Poll {
 }
 
 /// `mysqlnd_poll`: waits until one of the connections can be read. It is
-/// `poll(2)`, not `select(2)`: the descriptors' numbers have no limit.
+/// `poll(2)`, but refuses the descriptors php's `select(2)` cannot take.
 pub(crate) fn mysqlnd_poll(
     cx: &mut Cx,
     r_array: &[Rc<ConnData>],
@@ -1038,6 +1038,11 @@ pub(crate) fn mysqlnd_poll(
         return (poll, Err(Fail));
     }
     let max_fd = fds.iter().map(|p| p.fd).max().unwrap_or(0);
+    // PHP_SAFE_MAX_FD
+    if usize::try_from(max_fd).is_ok_and(|fd| fd >= libc::FD_SETSIZE) {
+        cx.warn(crate::main::network::fd_setsize_message(max_fd));
+        return (poll, Err(Fail));
+    }
     let ms = sec
         .saturating_mul(1000)
         .saturating_add(usec.saturating_add(999) / 1000);

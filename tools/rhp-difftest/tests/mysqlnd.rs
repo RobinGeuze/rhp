@@ -314,6 +314,30 @@ $m->close();
     check("arguments_of_an_open_result", client, vec![case]);
 }
 
+/// ext/mysqli/tests/gh9590.phpt, which skips where the limit on open files
+/// cannot be set (php refuses to raise it on macOS).
+#[test]
+fn a_poll_beyond_fd_setsize() {
+    let client = r#"<?php
+for ($i = 0; $i < 1030; $i++) {
+    $fds[] = @fopen(PHP_BINARY, 'r');
+}
+if (!end($fds)) {
+    exit("not enough open files\n");
+}
+$m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+var_dump($m->query('SELECT', MYSQLI_ASYNC));
+$read = [$m];
+$error = $reject = [];
+set_error_handler(function ($no, $str) {
+    echo preg_replace('/high as \d+/', 'high as N', $str), "\n";
+});
+var_dump(mysqli_poll($read, $error, $reject, 0, 1000), count($read));
+"#;
+    let case = vec![greeting(), ok(2), result()];
+    check("a_poll_beyond_fd_setsize", client, vec![case]);
+}
+
 #[test]
 fn replies_cut_short() {
     let mut cases = Vec::new();

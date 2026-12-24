@@ -441,6 +441,21 @@ pub fn open(
     mode: &[u8],
     ctx: &Value,
 ) -> Result<Option<Value>, Thrown> {
+    let Some(s) = open_stream(host, fname, url, mode, ctx)? else {
+        return Ok(None);
+    };
+    let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
+    Ok(host.stream_insert_fd(s, ctx))
+}
+
+/// [`open`] without the resource: an http redirect ends in the stream too.
+pub(super) fn open_stream(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+) -> Result<Option<FdStream>, Thrown> {
     let mut op = Op {
         host,
         fname,
@@ -449,12 +464,10 @@ pub fn open(
         report: true,
     };
     let stream = wrap(&mut op, url, mode)?;
-    let Some(s) = stream else {
+    if stream.is_none() {
         display_errors(op.host, fname, "ftp", "Failed to open stream", &op.errors)?;
-        return Ok(None);
-    };
-    let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
-    Ok(op.host.stream_insert_fd(s, ctx))
+    }
+    Ok(stream)
 }
 
 fn wrap(op: &mut Op, url: &[u8], mode: &[u8]) -> Result<Option<FdStream>, Thrown> {

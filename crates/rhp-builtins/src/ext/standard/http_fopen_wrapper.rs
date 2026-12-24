@@ -650,6 +650,10 @@ fn wrap_http_ex(
     if !is_http {
         let Some(p) = proxy else {
             // a redirect to another scheme: that wrapper opens it
+            if super::ftp_fopen_wrapper::is_ftp(path) {
+                let (mode, ctx) = (cx.mode, cx.ctx.clone());
+                return super::ftp_fopen_wrapper::open_stream(cx.host, cx.fname, path, mode, &ctx);
+            }
             crate::open_failed(cx.host, cx.fname, path)?;
             return Ok(None);
         };

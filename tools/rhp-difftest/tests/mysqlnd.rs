@@ -33,17 +33,18 @@ fn ok(sequence: u8) -> Vec<u8> {
     packet(sequence, &[0, 0, 0, 2, 0, 0, 0])
 }
 
+fn field(sequence: u8, name: &[u8], charset: u8, type_: u8) -> Vec<u8> {
+    let mut p = b"\x03def\x02db\x01t\x01t".to_vec();
+    for _ in 0..2 {
+        p.push(name.len() as u8);
+        p.extend_from_slice(name);
+    }
+    p.extend_from_slice(&[12, charset, 0, 11, 0, 0, 0, type_, 1, 0, 0, 0, 0]);
+    packet(sequence, &p)
+}
+
 /// A result of an int and a string column: three rows.
 fn result() -> Vec<u8> {
-    let field = |sequence, name: &[u8], charset: u8, type_: u8| {
-        let mut p = b"\x03def\x02db\x01t\x01t".to_vec();
-        for _ in 0..2 {
-            p.push(name.len() as u8);
-            p.extend_from_slice(name);
-        }
-        p.extend_from_slice(&[12, charset, 0, 11, 0, 0, 0, type_, 1, 0, 0, 0, 0]);
-        packet(sequence, &p)
-    };
     [
         packet(1, &[2]),
         field(2, b"id", 63, 3),
@@ -55,6 +56,73 @@ fn result() -> Vec<u8> {
         packet(8, &[0xFE, 0, 0, 2, 0]),
     ]
     .concat()
+}
+
+/// Packets in a row, numbered from 1.
+fn numbered(payloads: &[Vec<u8>]) -> Vec<u8> {
+    let packets = payloads.iter().enumerate();
+    let packets = packets.map(|(n, p)| packet((n + 1) as u8, p));
+    packets.collect::<Vec<_>>().concat()
+}
+
+fn field_payload(name: &[u8], type_: u8) -> Vec<u8> {
+    field(0, name, 63, type_)[4..].to_vec()
+}
+
+const EOF: [u8; 5] = [0xFE, 0, 0, 2, 0];
+
+/// The types of the columns of [`rows_of_a_statement`]: every form a binary value has.
+const COLUMNS: [u8; 14] = [1, 2, 3, 8, 9, 13, 4, 5, 10, 11, 12, 16, 246, 253];
+
+/// The answer to a prepare: one parameter, [`COLUMNS`].
+fn prepared() -> Vec<u8> {
+    let columns = COLUMNS.len() as u8;
+    let ok = [0, 7, 0, 0, 0, columns, 0, 1, 0, 0, 0, 0].to_vec();
+    let mut p = vec![ok, field_payload(b"?", 253), EOF.to_vec()];
+    p.extend(COLUMNS.iter().map(|t| field_payload(&[b'a' + t % 26], *t)));
+    p.push(EOF.to_vec());
+    numbered(&p)
+}
+
+/// Two rows of values, and one of NULLs between them.
+fn rows_of_a_statement() -> Vec<Vec<u8>> {
+    let mut values = vec![
+        vec![0x81],
+        vec![0x39, 0x30],
+        vec![0xFF, 0xFF, 0xFF, 0xFF],
+        vec![1, 2, 3, 4, 5, 6, 7, 8],
+        vec![1, 0, 0, 0],
+        vec![0xE8, 7],
+        1.1f32.to_le_bytes().to_vec(),
+        (-0.1f64).to_le_bytes().to_vec(),
+        vec![4, 0xE8, 7, 2, 29],
+        vec![12, 1, 2, 0, 0, 0, 3, 4, 5, 6, 0, 0, 0],
+        vec![11, 0xE8, 7, 2, 29, 1, 2, 3, 0x40, 0xE2, 1, 0],
+        vec![2, 1, 0xFF],
+        b"\x051.250".to_vec(),
+        b"\x03abc".to_vec(),
+    ];
+    let row = |bitmap: [u8; 2], values: &[Vec<u8>]| {
+        [vec![0, bitmap[0], bitmap[1]], values.concat()].concat()
+    };
+    let first = row([0, 0], &values);
+    // Dates and times without what is zero.
+    (values[8], values[9], values[10]) = (
+        vec![0],
+        vec![8, 0, 0, 0, 0, 0, 1, 2, 3],
+        vec![7, 0xE8, 7, 1, 1, 0, 0, 1],
+    );
+    vec![first, row([0xFC, 0xFF], &[]), row([0, 0], &values)]
+}
+
+/// The answer to an execute, with `rows`.
+fn executed(rows: Vec<Vec<u8>>) -> Vec<u8> {
+    let mut p = vec![vec![COLUMNS.len() as u8]];
+    p.extend(COLUMNS.iter().map(|t| field_payload(&[b'a' + t % 26], *t)));
+    p.push(EOF.to_vec());
+    p.extend(rows);
+    p.push(EOF.to_vec());
+    numbered(&p)
 }
 
 /// Reads one packet of the client; `false` when it has none to send.
@@ -117,12 +185,65 @@ for ($i = 0; $i < {CASES}; $i++) {
 }
 "#;
 
+/// The same with a statement, whose rows are read in each of the ways.
+const STATEMENT_CLIENT: &str = r#"<?php
+error_reporting(E_ALL);
+set_error_handler(function ($no, $str) {
+    echo "W[$no]: ", preg_replace('/PID=\d+/', 'PID', $str), "\n";
+    return true;
+});
+mysqli_report(MYSQLI_REPORT_OFF);
+function state($s) {
+    echo json_encode([$s->errno, bin2hex($s->error), $s->sqlstate, $s->affected_rows, $s->num_rows, $s->field_count, $s->param_count, $s->id]), "\n";
+}
+for ($i = 0; $i < {CASES}; $i++) {
+    echo "case $i\n";
+    $m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+    if (!$m) {
+        continue;
+    }
+    // With 4, php reads through a null pointer when the rows cannot be stored.
+    $way = $i % {WAYS};
+    if ($s = $m->prepare('SELECT')) {
+        state($s);
+        $s->attr_set(MYSQLI_STMT_ATTR_CURSOR_TYPE, $way > 2 ? MYSQLI_CURSOR_TYPE_READ_ONLY : 0);
+        if ($s->param_count == 1) {
+            $v = 'x';
+            $s->bind_param('s', $v);
+        }
+        var_dump($s->execute());
+        state($s);
+        if ($way % 3 == 0) {
+            if ($r = $s->get_result()) {
+                while ($row = $r->fetch_row()) {
+                    echo bin2hex(serialize($row)), "\n";
+                }
+            }
+        } elseif ($s->field_count > 0 && $s->field_count < 1000) {
+            if ($way == 1) {
+                var_dump($s->store_result());
+            }
+            $row = array_fill(0, $s->field_count, null);
+            $s->bind_result(...$row);
+            for ($n = 0; $n < 10 && $s->fetch(); $n++) {
+                echo bin2hex(serialize(array_map(fn ($v) => $v, $row))), "\n";
+            }
+        }
+        state($s);
+        var_dump($s->close());
+    }
+    echo json_encode([$m->errno, bin2hex($m->error), $m->sqlstate, $m->affected_rows, $m->warning_count]), "\n";
+    $m->close();
+}
+"#;
+
 /// A server with one of `cases` per connection, and the client's script.
-fn start(cases: Vec<Replies>) -> String {
+fn start(client: &str, cases: Vec<Replies>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("bound").port();
-    let src = CLIENT
+    let src = client
         .replace("{CASES}", &cases.len().to_string())
+        .replace("{WAYS}", "4")
         .replace("{PORT}", &port.to_string());
     // Ends with the test process.
     std::thread::spawn(move || {
@@ -138,14 +259,18 @@ fn start(cases: Vec<Replies>) -> String {
 }
 
 /// php, then rhp, meet each of `cases`.
-fn check(name: &str, cases: Vec<Replies>) {
+fn check(name: &str, client: &str, cases: Vec<Replies>) {
+    check_script(name, &start(client, cases));
+}
+
+fn check_script(name: &str, src: &str) {
     if !php_available()
         || run_php(b"<?php echo (int) extension_loaded('mysqli');").as_deref() != Ok(b"1")
     {
         eprintln!("[{name}] no php with mysqli built in, skipping");
         return;
     }
-    if let Some(why) = diff_source(start(cases).as_bytes()).failure() {
+    if let Some(why) = diff_source(src.as_bytes()).failure() {
         panic!("[{name}] {why}");
     }
 }
@@ -154,7 +279,7 @@ fn check(name: &str, cases: Vec<Replies>) {
 fn a_whole_result() {
     let case = vec![greeting(), ok(2), result()];
     let out = vec![case; 6];
-    check("a_whole_result", out);
+    check("a_whole_result", CLIENT, out);
 }
 
 #[test]
@@ -170,7 +295,7 @@ fn replies_cut_short() {
     for cut in (0..result.len()).step_by(3) {
         cases.push(vec![greeting.clone(), ok.clone(), result[..cut].to_vec()]);
     }
-    check("replies_cut_short", cases);
+    check("replies_cut_short", CLIENT, cases);
 }
 
 #[test]
@@ -217,7 +342,7 @@ fn errors_and_odd_packets() {
         let reply = [&r[..at], &packet(5, row)].concat();
         cases.push(vec![greeting(), ok(2), reply]);
     }
-    check("errors_and_odd_packets", cases);
+    check("errors_and_odd_packets", CLIENT, cases);
 }
 
 /// Whether a packet has no payload. For a row, php then looks at a byte that
@@ -234,13 +359,31 @@ fn has_empty_packet(mut packets: &[u8]) -> bool {
 }
 
 /// One byte of a good conversation changed.
-fn changed(name: &str, seed: u64, count: usize, which: impl Fn(&mut Rng) -> usize) {
+fn changed(
+    name: &str,
+    client: &str,
+    seed: u64,
+    count: usize,
+    good: &Replies,
+    which: impl Fn(&mut Rng) -> (usize, usize),
+) {
+    check(name, client, changes(seed, count, good, which));
+}
+
+/// `which` picks the reply and the first byte that may change.
+fn changes(
+    seed: u64,
+    count: usize,
+    good: &Replies,
+    which: impl Fn(&mut Rng) -> (usize, usize),
+) -> Vec<Replies> {
     let mut rng = Rng::new(seed);
     let mut cases = Vec::new();
     for _ in 0..count {
-        let mut replies = vec![greeting(), ok(2), result()];
-        let reply = &mut replies[which(&mut rng)];
-        let at = rng.below(reply.len());
+        let mut replies = good.clone();
+        let (n, from) = which(&mut rng);
+        let reply = &mut replies[n];
+        let at = from + rng.below(reply.len() - from);
         reply[at] = match rng.below(3) {
             0 => rng.next_u64() as u8,
             1 => reply[at].wrapping_add(1),
@@ -250,17 +393,151 @@ fn changed(name: &str, seed: u64, count: usize, which: impl Fn(&mut Rng) -> usiz
             cases.push(replies);
         }
     }
-    check(name, cases);
+    cases
 }
 
 #[test]
 fn changed_bytes_in_the_result() {
-    changed("changed_bytes_in_the_result", 1, 400, |_| 2);
+    let good = vec![greeting(), ok(2), result()];
+    changed("changed_bytes_in_the_result", CLIENT, 1, 400, &good, |_| {
+        (2, 0)
+    });
 }
 
 #[test]
 fn changed_bytes_before_the_result() {
-    changed("changed_bytes_before_the_result", 2, 100, |r| r.below(2));
+    let good = vec![greeting(), ok(2), result()];
+    let name = "changed_bytes_before_the_result";
+    changed(name, CLIENT, 2, 100, &good, |r| (r.below(2), 0));
+}
+
+/// Connects, prepares and executes; the close gets no answer.
+fn statement() -> Replies {
+    vec![
+        greeting(),
+        ok(2),
+        prepared(),
+        executed(rows_of_a_statement()),
+    ]
+}
+
+#[test]
+fn a_statement() {
+    check("a_statement", STATEMENT_CLIENT, vec![statement(); 15]);
+}
+
+/// Where the rows begin in [`executed`]. When php cannot read the packet in
+/// front of them it zeroes the statement, and reads through its null pointers.
+fn rows_at() -> usize {
+    executed(Vec::new()).len() - packet(0, &EOF).len()
+}
+
+#[test]
+fn a_statement_cut_short() {
+    let good = statement();
+    let mut cases = Vec::new();
+    for (n, from) in [(2, 0), (3, rows_at())] {
+        for cut in (from..good[n].len()).step_by(5) {
+            cases.push([&good[..n], &[good[n][..cut].to_vec()]].concat());
+        }
+    }
+    check("a_statement_cut_short", STATEMENT_CLIENT, cases);
+}
+
+/// Rows whose values end behind the packet, whole packets that are wrong.
+#[test]
+fn a_statement_with_odd_packets() {
+    let mut cases: Vec<Replies> = Vec::new();
+    let first = &rows_of_a_statement()[0];
+    for cut in 3..first.len() {
+        for _ in 0..4 {
+            let reply = executed(vec![first[..cut].to_vec()]);
+            cases.push([&statement()[..3], &[reply]].concat());
+        }
+    }
+    let odd: [&[u8]; 7] = [
+        b"\xFF\x28\x04#42000You have an error",
+        b"\xFF",
+        b"\x00\x03\x05\x02\x00\x00\x00",
+        b"\x00\x07\x00\x00\x00\xFF\xFF\xFF\xFF\x00\x00\x00",
+        b"\x00\x07\x00\x00",
+        b"\xFB/etc/hosts",
+        b"\x05",
+    ];
+    for n in [2, 3] {
+        for p in odd {
+            for _ in 0..4 {
+                cases.push([&statement()[..n], &[packet(1, p)]].concat());
+            }
+        }
+    }
+    check("a_statement_with_odd_packets", STATEMENT_CLIENT, cases);
+}
+
+#[test]
+fn changed_bytes_in_a_statement() {
+    let name = "changed_bytes_in_a_statement";
+    changed(name, STATEMENT_CLIENT, 3, 600, &statement(), |r| {
+        [(2, 0), (3, rows_at())][r.below(2)]
+    });
+}
+
+/// A cursor: a fetch asks for one row, get_result for all of them.
+#[test]
+fn a_cursor() {
+    const CURSOR_EXISTS: u8 = 0x40;
+    const LAST_ROW_SENT: u8 = 0x80;
+    let eof = |status| [0xFE, 0, 0, 2 | status, 0].to_vec();
+    let columns = executed(Vec::new());
+    let mut open = columns[..rows_at()].to_vec();
+    let status = open.len() - 2;
+    open[status] |= CURSOR_EXISTS;
+    let good = [&statement()[..3], &[open]].concat();
+
+    let mut one_by_one = good.clone();
+    one_by_one.extend(
+        rows_of_a_statement()
+            .into_iter()
+            .map(|r| numbered(&[r, eof(CURSOR_EXISTS)])),
+    );
+    one_by_one.push(numbered(&[eof(LAST_ROW_SENT)]));
+    let mut at_once = rows_of_a_statement();
+    at_once.push(eof(LAST_ROW_SENT));
+    let at_once = [&good[..], &[numbered(&at_once)]].concat();
+    // An error, a row without its end, nothing at all.
+    let mut odd = Vec::new();
+    for reply in [
+        packet(1, b"\xFF\x28\x04#42000You have an error"),
+        packet(1, &rows_of_a_statement()[0]),
+        packet(1, &[0, 0]),
+        Vec::new(),
+    ] {
+        odd.push([&one_by_one[..5], &[reply]].concat());
+    }
+    // The fifth of the ways reads through the cursor, the fourth stores.
+    let mut cases = vec![one_by_one.clone(); 3];
+    cases.extend([at_once, one_by_one.clone()]);
+    for replies in odd {
+        cases.extend(vec![one_by_one.clone(); 4]);
+        cases.push(replies);
+    }
+    let src = start(STATEMENT_CLIENT, cases).replace("$i % 4", "$i % 5");
+    check_script("a_cursor", &src);
+}
+
+/// The replies that php cannot take: rhp has to come to the end of them all.
+#[test]
+fn a_statement_survives_any_server() {
+    let good = statement();
+    let mut cases = changes(4, 600, &good, |r| (r.below(4), 0));
+    for cut in 0..good[3].len() {
+        cases.push([&good[..3], &[good[3][..cut].to_vec()]].concat());
+    }
+    let count = cases.len();
+    let src = start(STATEMENT_CLIENT, cases).replace("$i % 4", "$i % 5");
+    let out = run_rhp(src.as_bytes()).expect("no crash");
+    let out = String::from_utf8_lossy(&out);
+    assert_eq!(out.matches("case ").count(), count);
 }
 
 /// php's hard memory limit ends the process: what `run` says of it.
@@ -284,18 +561,38 @@ fn more_than_the_memory_limit() {
     for n in 0..4000u32 {
         rows.extend(packet((8 + n) as u8, &row));
     }
-    for (name, reply) in [
+    let query = vec![greeting(), ok(2), whole.clone()];
+    let mut row = rows_of_a_statement()[0].clone();
+    row.truncate(row.len() - 4);
+    row.extend([&[0xFC, 0, 0x10][..], &[b'1'; 0x1000]].concat());
+    let columns = packet(1, b"\xFE\xFF\xFF\xFF\xFF\x00\x00\x00\x00");
+    for (name, client, good, reply) in [
+        ("2^32 - 1 columns", CLIENT, &query, columns.clone()),
         (
-            "2^32 - 1 columns",
-            packet(1, b"\xFE\xFF\xFF\xFF\xFF\x00\x00\x00\x00"),
+            "2^24 - 1 columns",
+            CLIENT,
+            &query,
+            packet(1, b"\xFD\xFF\xFF\xFF"),
         ),
-        ("2^24 - 1 columns", packet(1, b"\xFD\xFF\xFF\xFF")),
-        ("rows", rows),
+        ("rows", CLIENT, &query, rows),
+        (
+            "2^32 - 1 columns of a statement",
+            STATEMENT_CLIENT,
+            &statement(),
+            columns,
+        ),
+        (
+            "rows of a statement",
+            STATEMENT_CLIENT,
+            &statement(),
+            executed(vec![row; 4000]),
+        ),
     ] {
         // The client stores the result of its second connection.
-        let cases = [whole.clone(), reply].map(|r| vec![greeting(), ok(2), r]);
+        let last = good.len() - 1;
+        let cases = [good.clone(), [&good[..last], &[reply]].concat()];
         let set = "<?php\nini_set('memory_limit', '4M'); ini_set('log_errors', '1');";
-        let src = start(cases.to_vec()).replacen("<?php", set, 1);
+        let src = start(client, cases.to_vec()).replacen("<?php", set, 1);
         let rhp = hard_limit(&format!("{name}, rhp"), run_rhp(src.as_bytes()));
         assert!(
             rhp.starts_with("Hard memory limit of 8388608 bytes"),

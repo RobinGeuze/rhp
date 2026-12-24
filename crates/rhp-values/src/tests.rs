@@ -183,6 +183,12 @@ fn with_room_leaves_a_stack_at_its_limit() {
     let (over, limit) = with_room(|| (overflowed(), bounds().limit));
     assert!(!over && limit != 0 && limit != here + 4096);
     assert_eq!(bounds().limit, here + 4096);
+    // No stack is allowed at all.
+    set_bounds(Bounds {
+        base: here,
+        ..bounds()
+    });
+    assert!(!with_room(overflowed));
     set_bounds(Bounds {
         limit: 0,
         ..bounds()

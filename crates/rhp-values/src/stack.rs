@@ -69,11 +69,19 @@ pub fn deep<R>(f: impl FnOnce() -> R) -> R {
 
 /// Run `f`, on a fresh stack when this one is at (or near) the limit: for
 /// what php runs in C, which checks no limit, and rhp runs as a PHP frame,
-/// which does (a throwable's own `__toString()`).
+/// which does (a throwable's own `__toString()`). There is room even when
+/// `zend.max_allowed_stack_size` leaves none.
 pub fn with_room<R>(f: impl FnOnce() -> R) -> R {
     let lim = bounds().limit;
     if lim != 0 && position() < lim.saturating_add(RED_ZONE) {
-        return on_fresh(f);
+        return on_fresh(|| {
+            let b = bounds();
+            set_bounds(Bounds {
+                limit: b.limit.min(b.base - 2 * RED_ZONE),
+                ..b
+            });
+            f()
+        });
     }
     f()
 }

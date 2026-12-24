@@ -387,8 +387,8 @@ pub struct Vm {
     /// The include kind while an include opens its file (php's docref
     /// names the include then).
     include_docref: Option<&'static str>,
-    /// The frame depth a user-wrapper include runs its stream at: php's
-    /// docref names the include there.
+    /// The frame depth an include reads its stream at: php's docref names
+    /// the include there.
     include_docref_depth: usize,
     /// Streams of includes a fatal error cut short: php closes them with
     /// the resource list at shutdown.

@@ -375,6 +375,7 @@ impl Vm {
         } else if builtins::main::streams::is_filter_url(&raw_path) {
             // php://filter: opened and read through the stream layer.
             self.include_docref = Some(kind.name());
+            self.include_docref_depth = self.stack.len();
             let data = match builtins::Host::stream_open_ctx(self, &raw_path, b"rb", &Value::Null) {
                 Some(res) => {
                     let d = self.stream_read_all_for_include(&res);

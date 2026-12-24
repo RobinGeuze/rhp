@@ -269,7 +269,8 @@ fn identify_failed(host: &mut dyn Host, fname: &str, magic: &Magic) -> Result<()
 }
 
 /// php_fileinfo_from_path: "directory" for a directory, else the stream's
-/// type. `None`: the open, stat or identification failed.
+/// type (without a stat it is sniffed too). `None`: the open or the
+/// identification failed.
 // mode_t is u16 on macOS, u32 on Linux.
 #[allow(clippy::unnecessary_cast)]
 fn from_path(
@@ -289,11 +290,12 @@ fn from_path(
         // php tests the S_IFDIR bit alone.
         if st.mode & libc::S_IFDIR as u32 != 0 {
             out = Some(b"directory".to_vec());
-        } else {
-            out = magic_stream(host, fname, magic, &res)?;
-            if out.is_none() {
-                r = identify_failed(host, fname, magic);
-            }
+        }
+    }
+    if out.is_none() {
+        out = magic_stream(host, fname, magic, &res)?;
+        if out.is_none() {
+            r = identify_failed(host, fname, magic);
         }
     }
     host.stream_close(&res);

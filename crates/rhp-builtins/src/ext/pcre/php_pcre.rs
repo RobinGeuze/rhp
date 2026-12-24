@@ -777,11 +777,19 @@ impl Pending {
     }
 
     /// `zval_try_get_tmp_string`. While an exception is pending an object's
-    /// __toString() is not called, and an array has no string.
+    /// __toString() is not called, and an array has no string; its warning
+    /// is printed, unless a user handler takes it: zend_call_function calls
+    /// nothing then, and zend_error leaves it at that.
     fn try_get_string(&mut self, host: &mut dyn Host, v: &Value) -> Option<Vec<u8>> {
         let v = deref(v);
         let was = self.0.is_some();
         if was && matches!(v, Value::Object(_) | Value::Closure(_)) {
+            return None;
+        }
+        if was
+            && matches!(v, Value::Array(_))
+            && host.user_error_handler_mask() & crate::E_WARNING != 0
+        {
             return None;
         }
         match entry_bytes(host, &v) {

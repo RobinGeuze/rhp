@@ -1,0 +1,58 @@
+data, include
+  include(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+  include(data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B): Failed to open stream: no suitable wrapper could be found
+  include(): Failed opening 'data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+data, include_once
+  include_once(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+  include_once(data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B): Failed to open stream: no suitable wrapper could be found
+  include_once(): Failed opening 'data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+data://, include
+  include(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+  include(data://text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B): Failed to open stream: no suitable wrapper could be found
+  include(): Failed opening 'data://text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+data://, include_once
+  include_once(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+  include_once(data://text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B): Failed to open stream: no suitable wrapper could be found
+  include_once(): Failed opening 'data://text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter, data, include
+  include(php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter, data, include_once
+  include_once(php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter, data://, include
+  include(php://filter/resource=data://text/plain;base64,PD9waHAgZWNobyAiUkFOXG4iOw==): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/resource=data://text/plain;base64,PD9waHAgZWNobyAiUkFOXG4iOw==' for inclusion (include_path='PATH')
+bool(false)
+filter, data://, include_once
+  include_once(php://filter/resource=data://text/plain;base64,PD9waHAgZWNobyAiUkFOXG4iOw==): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/resource=data://text/plain;base64,PD9waHAgZWNobyAiUkFOXG4iOw==' for inclusion (include_path='PATH')
+bool(false)
+filter with rot13, data, include
+  include(php://filter/read=string.rot13/resource=data:text/plain,%3C%3Fcuc+rpub+%22ENA%5Ca%22%3B): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/read=string.rot13/resource=data:text/plain,%3C%3Fcuc+rpub+%22ENA%5Ca%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter with rot13, data, include_once
+  include_once(php://filter/read=string.rot13/resource=data:text/plain,%3C%3Fcuc+rpub+%22ENA%5Ca%22%3B): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/read=string.rot13/resource=data:text/plain,%3C%3Fcuc+rpub+%22ENA%5Ca%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter in filter, include
+  include(php://filter/read=string.toupper/resource=php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/read=string.toupper/resource=php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter in filter, include_once
+  include_once(php://filter/read=string.toupper/resource=php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/read=string.toupper/resource=php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+upper case, include
+
+Fatal error: Uncaught Error: No URL resource specified in /Users/robing/gits/rhp/.claude/worktrees/rest/incfix/tests/golden/lang/include_url_refused.php:30
+Stack trace:
+#0 {main}
+  thrown in /Users/robing/gits/rhp/.claude/worktrees/rest/incfix/tests/golden/lang/include_url_refused.php on line 30

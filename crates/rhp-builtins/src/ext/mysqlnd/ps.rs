@@ -761,7 +761,6 @@ impl StmtData {
     }
 
     /// `mysqlnd_stmt::bind_one_parameter`.
-    #[allow(dead_code)] // for the port of pdo_mysql
     pub(crate) fn bind_one_parameter(
         &self,
         cx: &mut Cx,
@@ -801,17 +800,6 @@ impl StmtData {
         Ok(())
     }
 
-    /// `mysqlnd_stmt::refresh_bind_param`.
-    #[allow(dead_code)] // for the port of pdo_mysql
-    pub(crate) fn refresh_bind_param(&self) -> Status {
-        let conn = self.check_prepared()?;
-        self.reset_errors(&conn);
-        if self.param_count.get() != 0 {
-            self.send_types_to_server.set(true);
-        }
-        Ok(())
-    }
-
     /// `mysqlnd_stmt::bind_result`: one variable for each column.
     pub(crate) fn bind_result(&self, cx: &mut Cx, vars: Vec<Value>) -> Status {
         let block = Block::ecalloc(alloc::SIZEOF_RESULT_BIND);
@@ -828,7 +816,6 @@ impl StmtData {
 
     /// `mysqlnd_stmt::bind_one_result`: `fetch` keeps the column's value for
     /// [`Self::bound_value`].
-    #[allow(dead_code)] // for the port of pdo_mysql
     pub(crate) fn bind_one_result(&self, param_no: u32) -> Status {
         let conn = self.check_prepared()?;
         let field_count = self.field_count.get();
@@ -850,7 +837,6 @@ impl StmtData {
     }
 
     /// `stmt->data->result_bind[n].zv`.
-    #[allow(dead_code)] // for the port of pdo_mysql
     pub(crate) fn bound_value(&self, n: usize) -> Option<Value> {
         let binds = self.result_bind.borrow();
         let v = binds.as_ref()?.get(n)?.borrow().clone();

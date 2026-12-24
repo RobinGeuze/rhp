@@ -418,6 +418,10 @@ pub trait Host {
         Ok(())
     }
 
+    /// The new object `obj` has a `free_obj_host` to run when it goes
+    /// (`ObjectHandlers::free_on_request`).
+    fn track_object(&mut self, _obj: &ObjectHandle) {}
+
     /// Run the destructors of objects nothing references any more, now: php
     /// destructs when the refcount reaches zero, rhp before the next statement.
     fn run_released_destructors(&mut self) -> Result<(), Thrown>;

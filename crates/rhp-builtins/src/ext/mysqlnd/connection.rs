@@ -48,7 +48,7 @@ pub(crate) struct ConnData {
     pub(crate) persistent: bool,
     pub(crate) options: RefCell<SessionOptions>,
     pub(crate) stats: Stats,
-    #[allow(dead_code)] // for the port of pdo_mysql
+    #[allow(dead_code)] // for extensions that take a connection by the reverse API
     client_api_capabilities: Cell<u32>,
     /// The struct and its payload decoder factory.
     _blocks: [Block; 2],
@@ -875,7 +875,7 @@ impl ConnData {
     }
 
     /// `mysqlnd_conn_data::negotiate_client_api_capabilities`.
-    #[allow(dead_code)] // for the port of pdo_mysql
+    #[allow(dead_code)] // for extensions that take a connection by the reverse API
     pub(crate) fn negotiate_client_api_capabilities(&self, flags: u32) -> u32 {
         self.client_api_capabilities.replace(flags)
     }

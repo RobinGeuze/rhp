@@ -256,7 +256,7 @@ pub(crate) fn open_tcp_or_unix(
         0 => (xp_socket::default_socket_timeout(cx.host), 0),
         t => (i64::from(t), 0),
     };
-    let opened = xp_socket::xport_client(
+    let opened = xp_socket::xport_client_held(
         cx.host,
         cx.fname,
         scheme,

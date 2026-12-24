@@ -188,6 +188,7 @@ impl Vm {
             stdin_reader: None,
             destructibles: Vec::new(),
             marked_destructed: Vec::new(),
+            free_at_end: Vec::new(),
             incomplete_class: None,
             throwable_class: None,
             dtor_check: false,
@@ -563,15 +564,22 @@ impl Vm {
     }
 
     /// Remember a new object whose class defines `__destruct` or has a
-    /// native `dtor_obj` / `free_obj_host`.
+    /// native `dtor_obj` / `free_obj_host` (that is not `free_on_request`).
     pub(crate) fn track_destructible(&mut self, h: &ObjectHandle) {
         let cls = h.borrow().class;
-        let native = self
-            .class(cls)
-            .handlers
-            .is_some_and(|t| t.dtor_obj.is_some() || t.free_obj_host.is_some());
+        let native = self.class(cls).handlers.is_some_and(|t| {
+            t.dtor_obj.is_some() || (t.free_obj_host.is_some() && !t.free_on_request)
+        });
         if native || self.lookup_method(cls, b"__destruct").is_some() {
-            rhp_values::gc::set_flag(h.borrow().id, rhp_values::gc::TRACKED, true);
+            self.track(h);
+        }
+    }
+
+    /// Puts `h` on the destructor list, once.
+    pub(crate) fn track(&mut self, h: &ObjectHandle) {
+        let id = h.borrow().id;
+        if rhp_values::gc::flags(id) & rhp_values::gc::TRACKED == 0 {
+            rhp_values::gc::set_flag(id, rhp_values::gc::TRACKED, true);
             self.destructibles.push(h.clone());
         }
     }
@@ -581,6 +589,40 @@ impl Vm {
     /// (zend_objects_destroy_object), then `free_obj_host` unless the
     /// destructor kept a reference.
     pub(crate) fn call_destructor(&mut self, h: ObjectHandle) -> Result<(), Thrown> {
+        self.destroy_object(h, false)
+    }
+
+    /// Whether objects of class `cls` are only tracked for their
+    /// `free_obj_host`: php runs no destructor for them.
+    pub(crate) fn only_freed(&self, cls: rhp_values::ClassId) -> bool {
+        self.class(cls)
+            .handlers
+            .is_some_and(|t| t.dtor_obj.is_none() && t.free_obj_host.is_some())
+            && self.lookup_method(cls, b"__destruct").is_none()
+    }
+
+    /// The object's `free_obj_host`.
+    pub(crate) fn free_object_host(&mut self, h: &ObjectHandle) -> Result<(), Thrown> {
+        let cls = h.borrow().class;
+        match self.class(cls).handlers.and_then(|t| t.free_obj_host) {
+            Some(f) => f(self, h),
+            None => Ok(()),
+        }
+    }
+
+    /// zend_objects_store_free_object_storage: `free_obj_host` of the
+    /// objects that outlived the destructors. Until here the shutdown code
+    /// (a session handler) can use them.
+    fn free_object_storage(&mut self) -> Result<(), Thrown> {
+        for h in std::mem::take(&mut self.free_at_end) {
+            self.free_object_host(&h)?;
+        }
+        Ok(())
+    }
+
+    /// [`Vm::call_destructor`]; at the end of the request (`at_end`) an
+    /// object that is still referenced is only freed after the shutdown.
+    fn destroy_object(&mut self, h: ObjectHandle, at_end: bool) -> Result<(), Thrown> {
         let (cls, id) = {
             let o = h.borrow();
             (o.class, o.id)
@@ -639,6 +681,10 @@ impl Vm {
             kept = Rc::strong_count(&h) > before;
         }
         let freed = match handlers.and_then(|t| t.free_obj_host) {
+            Some(_) if at_end && Rc::strong_count(&h) > 1 => {
+                self.free_at_end.push(h);
+                Ok(())
+            }
             Some(f) if !kept => f(self, &h),
             _ => Ok(()),
         };
@@ -771,8 +817,18 @@ impl Vm {
                 status = c;
             }
         }
-        self.destructibles.clear();
-        self.marked_destructed.clear();
+        // What a bailout or an exception left is not destructed any more.
+        let left = std::mem::take(&mut self.marked_destructed);
+        let left = left
+            .into_iter()
+            .chain(std::mem::take(&mut self.destructibles));
+        for h in left {
+            let cls = h.borrow().class;
+            let t = self.class(cls).handlers;
+            if t.is_some_and(|t| t.free_obj_host.is_some()) {
+                self.free_at_end.push(h);
+            }
+        }
         // 3. php_output_end_all: finalize each buffer into the one below it
         // (an exception from a handler is fatal here).
         self.enter_shutdown_scope();
@@ -796,7 +852,9 @@ impl Vm {
         // zend_deactivate closes the resource list: streams still open with
         // filters run them a last time.
         self.enter_shutdown_scope();
-        let r = self.close_filtered_streams();
+        let r = self
+            .close_filtered_streams()
+            .and_then(|()| self.free_object_storage());
         // A filter throwing there is reported as uncaught.
         if let Some(t) = r.err().or_else(|| self.pending_throw.take()) {
             self.enter_shutdown_scope();
@@ -918,7 +976,7 @@ impl Vm {
             let batch = std::mem::take(&mut self.destructibles);
             let mut it = batch.into_iter();
             while let Some(h) = it.next() {
-                if let Err(e) = self.call_destructor(h) {
+                if let Err(e) = self.destroy_object(h, true) {
                     let rest: Vec<_> = it.collect();
                     self.destructibles.splice(0..0, rest);
                     return Err(e);

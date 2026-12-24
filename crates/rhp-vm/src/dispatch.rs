@@ -5620,11 +5620,13 @@ impl Vm {
     fn holds_destructible(&self, top: usize, r: Reg) -> bool {
         match &self.stack[top].regs[r as usize] {
             Value::Object(h) => {
-                let cls = h.borrow().class;
-                self.class(cls)
-                    .handlers
-                    .is_some_and(|t| t.dtor_obj.is_some() || t.free_obj_host.is_some())
-                    || self.lookup_method(cls, b"__destruct").is_some()
+                let o = h.borrow();
+                let cls = o.class;
+                let tracked = rhp_values::gc::flags(o.id) & rhp_values::gc::TRACKED != 0;
+                self.class(cls).handlers.is_some_and(|t| {
+                    t.dtor_obj.is_some()
+                        || (t.free_obj_host.is_some() && (!t.free_on_request || tracked))
+                }) || self.lookup_method(cls, b"__destruct").is_some()
             }
             _ => false,
         }

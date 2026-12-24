@@ -2603,6 +2603,10 @@ impl Host for Vm {
         }
     }
 
+    fn track_object(&mut self, obj: &ObjectHandle) {
+        self.track(obj);
+    }
+
     fn run_released_destructors(&mut self) -> Result<(), Thrown> {
         self.collect_released_now()
     }

@@ -438,7 +438,7 @@ impl Vm {
         drop(o);
         // On the destructor list and not destructed yet.
         if tracked.contains(&(Rc::as_ptr(h) as usize)) && gc::flags(id) & gc::TRACKED != 0 {
-            return true;
+            return !self.only_freed(cls);
         }
         self.is_generator_class(cls) && self.gen_has_frame(id)
     }
@@ -629,6 +629,7 @@ impl Vm {
         // goes and its handle returns to the free list.
         let t = Instant::now();
         let mut holds = Vec::new();
+        let mut freed = FxHashSet::default();
         for idx in FIRST_ROOT..end {
             let Slot::Garbage(n) = gc::slot(idx) else {
                 continue;
@@ -643,6 +644,16 @@ impl Vm {
                         if self.is_generator_class(cls) {
                             drop(self.gen_gc_free(id));
                         }
+                        if gc::flags(id) & gc::TRACKED != 0 && self.only_freed(cls) {
+                            gc::set_flag(id, gc::TRACKED, false);
+                            freed.insert(Rc::as_ptr(h) as usize);
+                            if let Err(e) = self.free_object_host(h) {
+                                if !e.is_catchable() {
+                                    return Err(e);
+                                }
+                                self.gc_dtor_threw(e);
+                            }
+                        }
                         rhp_values::gc_free_object(h);
                     }
                     Value::Closure(c) => rhp_values::gc_free_closure(c),
@@ -651,6 +662,10 @@ impl Vm {
                 holds.push(v);
             }
             drop(gc::remove_slot(idx));
+        }
+        if !freed.is_empty() {
+            self.destructibles
+                .retain(|h| !freed.contains(&(Rc::as_ptr(h) as usize)));
         }
         // Garbage references go with what holds them (php frees them as
         // the arrays and objects holding them are destroyed).

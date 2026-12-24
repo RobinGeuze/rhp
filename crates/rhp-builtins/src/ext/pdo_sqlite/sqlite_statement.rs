@@ -5,14 +5,14 @@ use std::cell::Cell;
 use std::ffi::c_int;
 use std::rc::Rc;
 
-use rhp_values::{ArrayKey, PhpArray, Value};
+use rhp_values::{ArrayKey, PhpArray, PhpStr, Value};
 
 use super::sqlite_driver::{
     c_string, Handle, ATTR_BUSY_STATEMENT, ATTR_EXPLAIN_STATEMENT, ATTR_READONLY_STATEMENT,
 };
 use super::sys;
 use crate::ext::pdo::driver::*;
-use crate::ext::pdo::stmt::BoundParam;
+use crate::ext::pdo::stmt::{copy_to_mem, BoundParam, Column};
 use crate::ext::pdo::{raise_impl_error, Cx, Stmt};
 use crate::Thrown;
 
@@ -90,9 +90,8 @@ impl SqliteStmt {
     }
 }
 
-impl Drop for SqliteStmt {
-    /// pdo_sqlite_stmt_dtor
-    fn drop(&mut self) {
+impl SqliteStmt {
+    fn finalize(&self) {
         let s = self.stmt.replace(std::ptr::null_mut());
         if !s.is_null() {
             unsafe { sys::sqlite3_finalize(s) };
@@ -100,7 +99,22 @@ impl Drop for SqliteStmt {
     }
 }
 
+impl Drop for SqliteStmt {
+    fn drop(&mut self) {
+        self.finalize();
+    }
+}
+
 impl StmtDriver for SqliteStmt {
+    /// pdo_sqlite_stmt_dtor
+    fn dtor(&self, _cx: &mut Cx, _stmt: &Stmt) {
+        self.finalize();
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     /// pdo_sqlite_stmt_execute
     fn execute(&self, cx: &mut Cx, stmt: &Stmt) -> bool {
         let s = self.s();
@@ -169,13 +183,14 @@ impl StmtDriver for SqliteStmt {
     }
 
     /// pdo_sqlite_stmt_describe
-    fn describe(&self, _cx: &mut Cx, stmt: &Stmt, col: i32) -> Option<Vec<u8>> {
+    fn describe(&self, _cx: &mut Cx, stmt: &Stmt, col: i32) -> Option<Column> {
         let s = self.s();
         if col >= unsafe { sys::sqlite3_column_count(s) } {
             self.error(stmt);
             return None;
         }
-        Some(unsafe { sys::cstr(sys::sqlite3_column_name(s, col)) }.to_vec())
+        let name = unsafe { sys::cstr(sys::sqlite3_column_name(s, col)) };
+        Some(Column::new(PhpStr::from_slice(name), -1, 0))
     }
 
     /// pdo_sqlite_stmt_get_col
@@ -280,24 +295,12 @@ impl StmtDriver for SqliteStmt {
                 let v = param.value();
                 let data = match &v {
                     Value::Resource(_) => {
-                        if !cx.host.stream_is_open(&v) {
+                        let Some(all) = copy_to_mem(cx, &v) else {
                             let dbh = stmt.dbh();
-                            raise_impl_error(
-                                cx,
-                                &dbh,
-                                Some(stmt),
-                                "HY105",
-                                Some("Expected a stream resource"),
-                            )?;
+                            let msg = "Expected a stream resource";
+                            raise_impl_error(cx, &dbh, Some(stmt), "HY105", Some(msg))?;
                             return Ok(false);
-                        }
-                        let mut all = Vec::new();
-                        while let Some(chunk) = cx.host.stream_read(&v, 8192) {
-                            if chunk.is_empty() {
-                                break;
-                            }
-                            all.extend_from_slice(&chunk);
-                        }
+                        };
                         param.set_value(Value::str(all.clone()));
                         all
                     }
@@ -332,6 +335,10 @@ impl StmtDriver for SqliteStmt {
             }
             _ => self.bind_text(cx, stmt, param),
         }
+    }
+
+    fn has_attributes(&self) -> bool {
+        true
     }
 
     /// pdo_sqlite_stmt_set_attribute

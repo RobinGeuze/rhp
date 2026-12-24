@@ -540,6 +540,68 @@ fn a_statement_survives_any_server() {
     assert_eq!(out.matches("case ").count(), count);
 }
 
+/// PHP code that runs in the middle of an execute or a fetch and uses the
+/// same statement. php crashes on some of these; rhp has to go on.
+const CALLBACK_CLIENT: &str = r#"<?php
+mysqli_report(MYSQLI_REPORT_OFF);
+class T { function __construct(public $f) {} function __toString(): string { ($this->f)(); return 'v'; } }
+class D { function __construct(public $f) {} function __destruct() { ($this->f)(); } }
+$actions = [
+    fn ($m, $s) => $s->close(),
+    fn ($m, $s) => $s->execute(),
+    fn ($m, $s) => $s->prepare('SELECT'),
+    fn ($m, $s) => $s->reset(),
+    fn ($m, $s) => $s->bind_param('s', $m),
+    fn ($m, $s) => $s->free_result(),
+    fn ($m, $s) => $s->fetch(),
+    fn ($m, $s) => $m->close(),
+    fn ($m, $s) => $m->query('SELECT 1'),
+    fn ($m, $s) => throw new Exception('thrown'),
+];
+for ($i = 0; $i < {CASES}; $i++) {
+    echo "case $i\n";
+    $m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+    $s = $m->prepare('SELECT');
+    $n = 0;
+    $f = function () use ($m, $s, $actions, $i, &$n) {
+        if (!$n++) {
+            echo "called\n";
+            $actions[intdiv($i, 3)]($m, $s);
+        }
+    };
+    try {
+        $v = $i % 3 == 0 ? new T($f) : 'x';
+        $s->bind_param('s', $v);
+        $s->execute();
+        if ($i % 3 == 1) {
+            $s->store_result();
+        }
+        $row = array_fill(0, 14, $i % 3 ? new D($f) : 0);
+        $s->bind_result(...$row);
+        while ($s->fetch());
+        $s->close();
+    } catch (Throwable $e) {
+        echo get_class($e), "\n";
+    }
+    // The closures keep both alive, and the server waits for the end.
+    try {
+        $m->close();
+    } catch (Error) {
+    }
+}
+"#;
+
+#[test]
+fn a_statement_used_by_its_callbacks() {
+    let count = 30;
+    let mut replies = statement();
+    replies.extend(vec![prepared(), executed(rows_of_a_statement())]);
+    let out = run_rhp(start(CALLBACK_CLIENT, vec![replies; count]).as_bytes()).expect("no crash");
+    let out = String::from_utf8_lossy(&out);
+    assert_eq!(out.matches("case ").count(), count);
+    assert_eq!(out.matches("called").count(), count);
+}
+
 /// php's hard memory limit ends the process: what `run` says of it.
 fn hard_limit(name: &str, ended: Result<Vec<u8>, String>) -> String {
     let e = match ended {

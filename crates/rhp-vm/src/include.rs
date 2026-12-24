@@ -527,13 +527,18 @@ impl Vm {
         // data: URLs (php's rfc2397 wrapper, a URL wrapper): only with
         // allow_url_fopen and allow_url_include.
         let mut reason_override = None;
-        let mut quiet_open = false;
+        // zend_include_or_eval opens no name with a NUL.
+        let nul = raw_path.iter().position(|&b| b == 0);
+        let mut quiet_open = nul.is_some();
         let mut user_stream = None;
-        let resolved = self.resolve_in_wrapper(top, &raw_path);
+        let resolved = match nul {
+            Some(_) => None,
+            None => self.resolve_in_wrapper(top, &raw_path),
+        };
         if let Some(t) = self.pending_throw.take() {
             return Err(t);
         }
-        let user = if self.user_wrappers.is_empty() {
+        let user = if self.user_wrappers.is_empty() || nul.is_some() {
             None
         } else {
             self.user_include(&raw_path, resolved.as_deref(), kind)?
@@ -557,6 +562,8 @@ impl Vm {
                 }
                 crate::user_streams::UserInclude::AlreadyIncluded => return Ok(Value::Bool(true)),
             }
+        } else if nul.is_some() {
+            None
         } else if let builtins::main::streams::Located::RemoteHost =
             builtins::main::streams::locate_url_wrapper(&raw_path, |_| true)
         {
@@ -631,6 +638,7 @@ impl Vm {
             }
             // Not found: the plain opener still checks the name as given.
             None if reason_override.is_none()
+                && nul.is_none()
                 && !path_str.is_empty()
                 && builtins::main::fopen_wrappers::active()
                 && builtins::main::streams::split_scheme(&raw_path).0 == b"file"
@@ -666,7 +674,8 @@ impl Vm {
                     let label = stream_errors::wrapper_label(self, &raw_path);
                     self.include_open_failed(fname, label, &reason)?;
                 }
-                let shown = builtins::http_fopen_wrapper::strip_url_passwd(&raw_path);
+                let shown = &raw_path[..nul.unwrap_or(raw_path.len())];
+                let shown = builtins::http_fopen_wrapper::strip_url_passwd(shown);
                 if kind.is_require() {
                     let path_str = String::from_utf8_lossy(&shown);
                     return Err(Thrown::error(

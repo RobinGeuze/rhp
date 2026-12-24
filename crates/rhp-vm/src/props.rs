@@ -469,6 +469,9 @@ impl Vm {
         let o = deref(&o);
         match &o {
             Value::Object(h) => {
+                if self.cursor_hooked(top, h, &pname) {
+                    return Ok(deref(&self.hook_write_fetch(top, h, &pname)?));
+                }
                 let cls = h.borrow().class;
                 let scope = self.stack[top].defining_class;
                 // A readonly / set-restricted property (zend_std_read_property

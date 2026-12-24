@@ -552,15 +552,19 @@ impl Vm {
                         out.insert(ArrayKey::from_php_str(&shown), v.unwrap_or(Value::Null));
                         continue;
                     }
-                    let mut v = self.prop_fetch_as(
-                        Value::Object(h.clone()),
-                        pe.name.clone(),
-                        Some(pe.declaring_class),
-                    )?;
-                    if let Value::Ref(rc) = v {
-                        v = rc.borrow().clone();
+                    let read = match self.hooked_read(h, cls, &key) {
+                        Some(r) => r?,
+                        None => self.prop_fetch_as(
+                            Value::Object(h.clone()),
+                            pe.name.clone(),
+                            Some(pe.declaring_class),
+                        )?,
+                    };
+                    match read {
+                        // (a by-reference get hook's reference is kept)
+                        Value::Ref(rc) if Rc::strong_count(&rc) == 1 => rc.borrow().clone(),
+                        v => v,
                     }
-                    v
                 }
                 None => match h.borrow().props().get(&key) {
                     Some(Value::Ref(rc)) if Rc::strong_count(rc) == 1 => rc.borrow().clone(),

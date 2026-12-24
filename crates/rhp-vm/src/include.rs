@@ -372,6 +372,10 @@ impl Vm {
                 }
                 crate::user_streams::UserInclude::AlreadyIncluded => return Ok(Value::Bool(true)),
             }
+        } else if builtins::main::streams::userspace::include_refused(self, &raw_path) {
+            // the php:// wrapper's STREAM_OPEN_FOR_INCLUDE checks
+            reason_override = Some("operation failed".to_string());
+            None
         } else if builtins::main::streams::is_filter_url(&raw_path) {
             // php://filter: opened and read through the stream layer.
             self.include_docref = Some(kind.name());

@@ -380,7 +380,7 @@ pub fn split_scheme(path: &[u8]) -> (&[u8], &[u8]) {
     // find "://"
     if let Some(pos) = find(path, b"://") {
         let scheme = &path[..pos];
-        if !scheme.is_empty()
+        if scheme.len() > 1
             && scheme[0].is_ascii_alphabetic()
             && scheme
                 .iter()

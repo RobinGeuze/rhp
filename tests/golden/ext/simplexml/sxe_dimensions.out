@@ -1,0 +1,228 @@
+string(1) "1"
+bool(true)
+bool(true)
+bool(false)
+NULL
+string(2) "dd"
+string(84) "<?xml version="1.0"?>
+<r a="5z" b="" q="w" n="5"><c>one</c><c n="2">two</c><d/></r>
+"
+string(84) "<?xml version="1.0"?>
+<r a="5z" b="" q="w" n="5"><c>one</c><c n="2">two</c><d/></r>
+"
+string(93) "<?xml version="1.0"?>
+<r a="5z" b="" q="w" n="5" new="nv"><c>one</c><c n="2">two</c><d/></r>
+"
+string(86) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c>one</c><c n="2">two</c><d/></r>
+"
+string(116) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c z="zz">one</c><c n="2">two</c><d/><c>three</c><c>four</c></r>
+"
+[2] {closure}(): Cannot add element c number 9 when only 4 such elements exist
+string(126) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c z="zz">one</c><c n="2">two</c><d/><c>three</c><c>four</c><c>ten</c></r>
+"
+[2] {closure}(): Cannot add element c number -1 when only 5 such elements exist
+NULL
+[2] {closure}(): Cannot add element c number 7 when only 5 such elements exist
+string(147) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c z="zz">one</c><c n="2">two</c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+string(172) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c z="zz">one</c><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+string(155) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+string(155) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+ValueError: Cannot append to an attribute list
+Error: Cannot create unnamed attribute
+ValueError: Cannot create attribute with an empty name
+ValueError: Cannot create attribute with an empty name
+NULL
+TypeError: It's not possible to assign a complex type to attributes, array given
+TypeError: It's not possible to assign a complex type to attributes, stdClass given
+string(160) "<?xml version="1.0"?>
+<r b="" q="" n="5" new="nv"  ="x"><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+[2] Array to string conversion
+NULL
+Error: Object of class stdClass could not be converted to string
+[2] Array to string conversion
+bool(false)
+Error: Object of class stdClass could not be converted to string
+NULL
+NULL
+NULL
+bool(false)
+array(5) {
+  [0]=>
+  string(0) ""
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  NULL
+  [4]=>
+  string(0) ""
+}
+Error: Cannot append to an attribute list
+Error: Cannot create unnamed attribute
+string(162) "<?xml version="1.0"?>
+<r q="" n="5" new="nv"  ="x" xx="x"><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+string(162) "<?xml version="1.0"?>
+<r q="" n="5" new="nv"  ="x" xx="x"><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+Error: Cannot create duplicate attribute
+NULL
+[8] Indirect modification of overloaded element of SimpleXMLElement has no effect
+NULL
+array(2) {
+  [0]=>
+  string(3) "two"
+  [1]=>
+  string(5) "three"
+}
+string(0) ""
+TypeError: array_key_exists(): Argument #2 ($array) must be of type array, SimpleXMLElement given
+bool(false)
+int(6)
+array(5) {
+  [0]=>
+  string(10) "Stringable"
+  [1]=>
+  string(9) "Countable"
+  [2]=>
+  string(17) "RecursiveIterator"
+  [3]=>
+  string(11) "Traversable"
+  [4]=>
+  string(8) "Iterator"
+}
+TypeError: {closure:{closure:sxe_dimensions.php:54}:54}(): Argument #1 ($x) must be of type ArrayAccess, SimpleXMLElement given, called in sxe_dimensions.php on line 54
+Error: Call to undefined method SimpleXMLElement::offsetGet()
+string(5) "array"
+string(1) "1"
+bool(true)
+bool(true)
+bool(false)
+NULL
+string(2) "dd"
+string(84) "<?xml version="1.0"?>
+<r a="5z" b="" q="w" n="5"><c>one</c><c n="2">two</c><d/></r>
+"
+string(84) "<?xml version="1.0"?>
+<r a="5z" b="" q="w" n="5"><c>one</c><c n="2">two</c><d/></r>
+"
+string(93) "<?xml version="1.0"?>
+<r a="5z" b="" q="w" n="5" new="nv"><c>one</c><c n="2">two</c><d/></r>
+"
+string(86) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c>one</c><c n="2">two</c><d/></r>
+"
+string(116) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c z="zz">one</c><c n="2">two</c><d/><c>three</c><c>four</c></r>
+"
+[2] {closure}(): Cannot add element c number 9 when only 4 such elements exist
+string(126) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c z="zz">one</c><c n="2">two</c><d/><c>three</c><c>four</c><c>ten</c></r>
+"
+[2] {closure}(): Cannot add element c number -1 when only 5 such elements exist
+NULL
+[2] {closure}(): Cannot add element c number 7 when only 5 such elements exist
+string(147) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c z="zz">one</c><c n="2">two</c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+string(172) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c z="zz">one</c><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+string(155) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+string(155) "<?xml version="1.0"?>
+<r b="" q="w" n="5" new="nv"><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+ValueError: Cannot append to an attribute list
+Error: Cannot create unnamed attribute
+ValueError: Cannot create attribute with an empty name
+ValueError: Cannot create attribute with an empty name
+NULL
+TypeError: It's not possible to assign a complex type to attributes, array given
+TypeError: It's not possible to assign a complex type to attributes, stdClass given
+TypeError: It's not possible to assign a complex type to attributes, SA given
+[2] Array to string conversion
+NULL
+Error: Object of class stdClass could not be converted to string
+[2] Array to string conversion
+bool(false)
+Error: Object of class stdClass could not be converted to string
+NULL
+NULL
+NULL
+bool(false)
+array(5) {
+  [0]=>
+  string(0) ""
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  NULL
+  [4]=>
+  string(1) "w"
+}
+Error: Cannot append to an attribute list
+Error: Cannot create unnamed attribute
+string(163) "<?xml version="1.0"?>
+<r q="w" n="5" new="nv"  ="x" xx="x"><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+string(163) "<?xml version="1.0"?>
+<r q="w" n="5" new="nv"  ="x" xx="x"><c n="2">two<foo><bar>neg</bar></foo></c><d/><c>three</c><c>four</c><c>ten</c><c><foo>neg</foo></c></r>
+"
+Error: Cannot create duplicate attribute
+NULL
+[8] Indirect modification of overloaded element of SA has no effect
+NULL
+array(2) {
+  [0]=>
+  string(3) "two"
+  [1]=>
+  string(5) "three"
+}
+string(1) "w"
+TypeError: array_key_exists(): Argument #2 ($array) must be of type array, SA given
+bool(true)
+int(6)
+array(6) {
+  [0]=>
+  string(10) "Stringable"
+  [1]=>
+  string(9) "Countable"
+  [2]=>
+  string(17) "RecursiveIterator"
+  [3]=>
+  string(11) "Traversable"
+  [4]=>
+  string(8) "Iterator"
+  [5]=>
+  string(11) "ArrayAccess"
+}
+string(2) "ok"
+og
+int(1)
+string(5) "array"
+ValueError: SimpleXMLElement::__construct(): Argument #1 ($data) must not contain any null bytes
+ValueError: SimpleXMLElement::__construct(): Argument #1 ($data) must not contain any null bytes
+Error: SimpleXMLElement is not properly initialized
+Error: SimpleXMLElement is not properly initialized
+TypeError: simplexml_load_string(): Argument #2 ($class_name) must be a class name derived from SimpleXMLElement or null, "Nope" given
+TypeError: simplexml_load_string(): Argument #2 ($class_name) must be a valid class name or null, array given
+TypeError: simplexml_load_string(): Argument #2 ($class_name) must be a valid class name or null, int given
+TypeError: simplexml_import_dom(): Argument #2 ($class_name) must be a class name derived from SimpleXMLElement or null, "stdClass" given
+TypeError: simplexml_import_dom(): Argument #2 ($class_name) must be a valid class name or null, stdClass given

@@ -27,6 +27,16 @@ use crate::{classes, deref, Frame, StaticKey, UnitBase, Vm};
 /// flag's is due.
 static CHECKS_DUE: AtomicBool = AtomicBool::new(true);
 
+/// What the callee of `f(...)` or `f(?)` resolved to.
+struct FccTarget {
+    /// The callable to keep.
+    keep: Value,
+    /// The same with the class and object it means.
+    checked: Value,
+    /// The class and object of a method only a get_method handler finds.
+    hidden: Option<(ClassId, ObjectHandle)>,
+}
+
 impl Vm {
     /// zend_match_unhandled_error's text for the subject: the value as
     /// smart_str_append_zval prints it, else `of type T`.
@@ -2116,7 +2126,16 @@ impl Vm {
                             ) {
                                 self.cursor_release();
                                 let key = crate::lvalue::aa_key_opt(&steps[i]);
-                                (d.read)(self, &h, key.as_ref(), DimType::W)?;
+                                let slot = (d.read)(self, &h, key.as_ref(), DimType::W)?;
+                                if !matches!(slot, Some(Value::Ref(_))) {
+                                    if !matches!(slot, Some(Value::Object(_))) {
+                                        self.indirect_overloaded_notice(&h)?;
+                                    }
+                                    return Err(Thrown::error(
+                                        "Error",
+                                        "Cannot assign by reference to an array dimension of an object",
+                                    ));
+                                }
                                 (d.write)(self, &h, key.as_ref(), v)?;
                                 if !self.destructibles.is_empty() {
                                     self.dtor_check = true;
@@ -5322,7 +5341,9 @@ impl Vm {
             self.reg_set(top, dst, c);
             return Ok(());
         }
-        let (c, _) = self.fcc_resolve(top, proto, c, ns_name, const_expr, static_call)?;
+        let FccTarget {
+            keep: c, hidden, ..
+        } = self.fcc_resolve(top, proto, c, ns_name, const_expr, static_call)?;
         // A function called by name: one Closure per function
         // (EG(callable_convert_cache)), which has no scope.
         if let (true, Value::Str(name)) = (by_name, &c) {
@@ -5333,18 +5354,25 @@ impl Vm {
             }
         }
         // ZEND_CALLABLE_CONVERT keeps the call's object.
-        let this = match self.resolve_callable(&c) {
-            Ok(
-                crate::calls::Callee::Method(_, this, _) | crate::calls::Callee::Magic(_, this, ..),
-            ) => this,
-            _ => None,
+        let mut scope = (self.stack[top].defining_class, self.stack[top].called_class);
+        let this = if let Some((class, h)) = hidden {
+            scope = (Some(class), Some(h.borrow().class));
+            Some(h)
+        } else {
+            match self.resolve_callable(&c) {
+                Ok(
+                    crate::calls::Callee::Method(_, this, _)
+                    | crate::calls::Callee::Magic(_, this, ..),
+                ) => this,
+                _ => None,
+            }
         };
         let cd = Rc::new(rhp_values::ClosureData {
             fnidx: u32::MAX,
             captures: Vec::new(),
             bound_this: this,
-            bound_class: self.stack[top].defining_class,
-            bound_static: self.stack[top].called_class,
+            bound_class: scope.0,
+            bound_static: scope.1,
             wrapped: Some(Box::new(c)),
             id: rhp_values::alloc_object_id(),
             statics: Default::default(),
@@ -5375,8 +5403,7 @@ impl Vm {
     }
 
     /// The INIT_*_CALL opcode before ZEND_CALLABLE_CONVERT resolves the
-    /// callee `c` (no Closure): its errors are raised now. Returns the
-    /// callable to keep, and the same with the class and object it means.
+    /// callee `c` (no Closure): its errors are raised now.
     fn fcc_resolve(
         &mut self,
         top: usize,
@@ -5385,14 +5412,12 @@ impl Vm {
         ns_name: NIdx,
         const_expr: bool,
         static_call: bool,
-    ) -> Result<(Value, Value), Thrown> {
+    ) -> Result<FccTarget, Thrown> {
         if let Value::Str(name) = &c {
             if let Some(n) = self.check_fcc_name(top, name, ns_name)? {
                 c = Value::Str(n);
             }
         }
-        // The INIT_*_CALL opcode before ZEND_CALLABLE_CONVERT resolves the
-        // callee: its errors are raised now.
         match &c {
             Value::Str(name) if !name.as_bytes().windows(2).any(|w| w == b"::") => {
                 let ns = (ns_name != rhp_bytecode::NO_NAME)
@@ -5429,10 +5454,35 @@ impl Vm {
                         "Creating a callable for the magic __callStatic() method is not supported in constant expressions",
                     ));
                 }
-                return Ok((c, checked));
+                // The method a get_method handler gave (XMLReader::open()
+                // of an instance): is_callable() finds the static one. The
+                // Closure has the class's scope, which sees it.
+                if let crate::calls::Callee::Method(m, Some(h), _) = &callee {
+                    let name = m.proto.name.as_bytes();
+                    if self.public_method_name(m.defining_class, name) != name {
+                        let mut pair = PhpArray::new();
+                        pair.push(Value::Object(h.clone()));
+                        pair.push(Value::Str(m.proto.name.clone()));
+                        let c = Value::Array(pair);
+                        return Ok(FccTarget {
+                            keep: c.clone(),
+                            checked: c,
+                            hidden: Some((m.defining_class, h.clone())),
+                        });
+                    }
+                }
+                return Ok(FccTarget {
+                    keep: c,
+                    checked,
+                    hidden: None,
+                });
             }
         }
-        Ok((c.clone(), c))
+        Ok(FccTarget {
+            keep: c.clone(),
+            checked: c,
+            hidden: None,
+        })
     }
 
     /// `InitPartial`: the function a partial application calls.
@@ -5454,18 +5504,22 @@ impl Vm {
         let func = if matches!(c, Value::Closure(_)) {
             c
         } else {
+            let mut scope = self.stack[top].defining_class;
             let c = if builtins::zend::closures::closure_invoke_of(&c).is_some() {
                 c
             } else {
-                self.fcc_resolve(top, proto, c, ns_name, const_expr, static_call)?
-                    .1
+                let t = self.fcc_resolve(top, proto, c, ns_name, const_expr, static_call)?;
+                if let Some((class, _)) = t.hidden {
+                    scope = Some(class);
+                }
+                t.checked
             };
             // (No object handle: id 0.)
             Value::Closure(Rc::new(rhp_values::ClosureData {
                 fnidx: u32::MAX,
                 captures: Vec::new(),
                 bound_this: None,
-                bound_class: self.stack[top].defining_class,
+                bound_class: scope,
                 bound_static: self.stack[top].called_class.filter(|_| forwards),
                 wrapped: Some(Box::new(c)),
                 id: 0,
@@ -5534,8 +5588,11 @@ impl Vm {
         let scope = self.stack[top].defining_class;
         let found = self
             .lookup_method(cls, &name)
-            .is_some_and(|m| self.method_accessible(&m, scope));
-        if !found && self.lookup_method(cls, b"__call").is_none() {
+            .filter(|m| self.method_accessible(m, scope));
+        // (A static method is called without the object.)
+        if found.as_ref().is_some_and(|m| m.is_static)
+            || (found.is_none() && self.lookup_method(cls, b"__call").is_none())
+        {
             return None;
         }
         let mut a = PhpArray::new();

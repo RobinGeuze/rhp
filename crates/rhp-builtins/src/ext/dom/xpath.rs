@@ -9,7 +9,7 @@ use std::ffi::c_int;
 use std::ptr;
 use std::rc::Rc;
 
-use rhp_values::{ArrayKey, PhpArray, Value};
+use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 
 use super::util::*;
 use super::{
@@ -93,6 +93,20 @@ impl XPathState {
 impl Default for XPathState {
     fn default() -> Self {
         XPathState::new()
+    }
+}
+
+/// php_dom_xpath_callbacks_get_gc_for_whole_object
+pub fn get_gc(h: &ObjectHandle, out: &mut Vec<Value>) {
+    let Some(d) = crate::zend::object_handlers::payload_of::<DomObject>(h) else {
+        return;
+    };
+    let Kind::XPath(st) = &d.kind else { return };
+    let Ok(st) = st.try_borrow() else { return };
+    let c = &st.callbacks;
+    out.extend(c.node_list.iter().cloned());
+    for ns in c.php_ns.iter().chain(c.namespaces.iter().map(|(_, ns)| ns)) {
+        out.extend(ns.functions.iter().map(|(_, cb)| cb.clone()));
     }
 }
 
@@ -619,7 +633,9 @@ fn fetch_args(
                         for i in 0..(*set).nodeNr.max(0) as usize {
                             let node = *(*set).nodeTab.add(i);
                             let child = if (*node).type_ == sys::XML_NAMESPACE_DECL {
-                                namespace_result(cx, node, intern)
+                                let nsparent = (*(node as *mut sys::XmlNs)).next as *mut XmlNode;
+                                let parent = intern_for_doc(intern, (*nsparent).doc);
+                                namespace_result(cx, node, &parent)
                             } else {
                                 // dom_xpath_proxy_factory
                                 let parent = intern_for_doc(intern, (*node).doc);

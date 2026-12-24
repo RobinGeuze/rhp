@@ -178,6 +178,7 @@ impl Vm {
             // Public and not shadowing a private, or the calling scope's own.
             Some(m)
                 if !m.is_abstract
+                    && !m.is_static
                     && ((m.visibility == Visibility::Public && !m.changed)
                         || Some(m.defining_class) == scope) =>
             {
@@ -229,6 +230,12 @@ impl Vm {
                 && (fbc.visibility == Visibility::Private
                     || !self.check_protected(self.method_root(&fbc), scope))
             {
+                // A get_method handler's hidden method is none of the class's.
+                if self.public_method_name(fbc.defining_class, fbc.proto.name.as_bytes())
+                    != fbc.proto.name.as_bytes()
+                {
+                    return Ok(self.lookup_method(cls, b"__call").map(Found::Call));
+                }
                 return match self.lookup_method(cls, b"__call") {
                     Some(c) => Ok(Some(Found::Call(c))),
                     None => Err(self.bad_method_call(&fbc, name, scope)),
@@ -237,6 +244,18 @@ impl Vm {
         }
         if fbc.is_abstract {
             return Err(self.abstract_method_call(&fbc));
+        }
+        // xmlreader_get_method: an internal static method with an instance
+        // form.
+        if fbc.is_static && self.is_internal_class(fbc.defining_class) {
+            let helper = self
+                .class(cls)
+                .handlers
+                .and_then(|t| rhp_builtins::zend::object_handlers::driver_method(t, name))
+                .and_then(|h| self.lookup_method(fbc.defining_class, h.as_bytes()));
+            if let Some(m) = helper {
+                return Ok(Some(Found::Method(m)));
+            }
         }
         Ok(Some(Found::Method(fbc)))
     }

@@ -715,7 +715,13 @@ impl Vm {
         if let Some(Value::Closure(inner)) = rhp_builtins::zend::closures::closure_invoke_of(&w) {
             return self.invoke_target(inner);
         }
-        let mut callee = self.resolve_dynamic_call(&w)?;
+        let mut callee = match self.hidden_callable(&w) {
+            Some((h, m)) => {
+                let cls = h.borrow().class;
+                Callee::Method(m, Some(h), cls)
+            }
+            None => self.resolve_dynamic_call(&w)?,
+        };
         if let Callee::Method(_, None, called) | Callee::Magic(_, None, called, _) = &mut callee {
             *called = cd.bound_static.unwrap_or(*called);
         }
@@ -851,7 +857,9 @@ impl Vm {
                 t.id = TargetId::Builtin(n, via);
             }
             FnSubject::Method { m, .. } => {
-                t.name = m.proto.name.as_bytes().to_vec();
+                t.name = self
+                    .public_method_name(m.defining_class, m.proto.name.as_bytes())
+                    .to_vec();
                 t.scope = Some(m.defining_class);
                 t.id = TargetId::Proto(Rc::as_ptr(&m.proto), via);
             }

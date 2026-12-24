@@ -609,7 +609,12 @@ fn create(host: &mut dyn Host, args: &[Value], ns_support: bool) -> Result<Value
         }
     };
     let separator = ns_support.then(|| match args.get(1) {
-        Some(v) => conv::to_string_bytes(&deref(v)),
+        // A C string: it ends at a NUL.
+        Some(v) => {
+            let mut s = conv::to_string_bytes(&deref(v));
+            s.truncate(s.iter().position(|&c| c == 0).unwrap_or(s.len()));
+            s
+        }
         None => b":".to_vec(),
     });
     let Some(obj) = host.instantiate(b"XMLParser", Vec::new()) else {

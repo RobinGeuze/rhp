@@ -774,6 +774,10 @@ impl Vm {
                 self.coercion_diag(&v, &coerced)?;
                 Ok(coerced)
             }
+            // A built-in class's get hook stands for php's read_property
+            // handler, whose value no type is checked against (a legacy
+            // document's node may give a node of the modern API).
+            Err(()) if proto.is_internal() && proto.name.as_bytes().starts_with(b"$") => Ok(v),
             Err(()) => {
                 let fname = self.func_display_name(proto, ctx);
                 let called = self.stack[top].called_class;

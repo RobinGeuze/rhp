@@ -634,7 +634,16 @@ impl Vm {
                 let obj = arg(args, 0);
                 let cid = self.refl_class(args.get(1..).unwrap_or(&[]))?;
                 let name = PhpStr::from_bytes(arg_bytes(args, 2));
-                let saved = std::mem::replace(&mut self.hook_bypass, true);
+                // A prelude class's hooks stand in for php's handlers, which
+                // the raw access goes through.
+                let ocls = match &obj {
+                    Value::Object(h) => h.borrow().class,
+                    _ => cid,
+                };
+                let handler = self.decl_prop_key(ocls, &name).is_some_and(|k| {
+                    self.is_internal_class(self.classes[ocls as usize].props[&k].declaring_class)
+                });
+                let saved = std::mem::replace(&mut self.hook_bypass, !handler);
                 let r = if op == b"raw_get" {
                     self.prop_fetch_as(obj, name, Some(cid))
                 } else {
@@ -1422,6 +1431,34 @@ impl Vm {
         Ok(false)
     }
 
+    /// The object and hidden method a callable pair names, if it does
+    /// ([`Vm::public_method_name`]).
+    pub(crate) fn hidden_callable(
+        &self,
+        callable: &Value,
+    ) -> Option<(ObjectHandle, ResolvedMethod)> {
+        let Value::Array(a) = callable else {
+            return None;
+        };
+        let (Some(o), Some(n)) = (a.get(&ArrayKey::Int(0)), a.get(&ArrayKey::Int(1))) else {
+            return None;
+        };
+        let (Value::Object(h), Value::Str(n)) = (deref(o), deref(n)) else {
+            return None;
+        };
+        let cls = h.borrow().class;
+        let m = self.lookup_method(cls, n.as_bytes())?;
+        let name = m.proto.name.as_bytes();
+        (self.public_method_name(m.defining_class, name) != name).then_some((h, m))
+    }
+
+    /// The public name of [`Vm::hidden_callable`].
+    fn hidden_method_name(&self, callable: &Value) -> Option<Value> {
+        let (_, m) = self.hidden_callable(callable)?;
+        let name = m.proto.name.as_bytes();
+        Some(Value::str(self.public_method_name(m.defining_class, name)))
+    }
+
     /// ReflectionProperty::isWritable: `(class, name, object, scope)`.
     fn prop_writable(&mut self, args: &[Value]) -> Result<bool, Thrown> {
         let t = self.access_target(args)?;
@@ -2136,8 +2173,13 @@ impl Vm {
                     if let Some(inner) = rhp_builtins::zend::closures::closure_invoke_of(&w) {
                         w = inner;
                     }
+                    let public = self.hidden_method_name(&w);
+                    let instance_form = public.is_some();
                     // `self::m(...)`: the class the closure was made in.
                     if let Value::Array(a) = &mut w {
+                        if let Some(name) = public {
+                            a.insert(ArrayKey::Int(1), name);
+                        }
                         let named = match a.get(&ArrayKey::Int(0)) {
                             Some(Value::Str(n)) => {
                                 match n.as_bytes().to_ascii_lowercase().as_slice() {
@@ -2164,6 +2206,11 @@ impl Vm {
                         w = Value::Array(pair);
                     }
                     match self.fn_subject(&w)? {
+                        // (The class declares it static.)
+                        Some(FnSubject::Method { class, mut m }) if instance_form => {
+                            m.is_static = false;
+                            Some(FnSubject::Method { class, m })
+                        }
                         Some(sub) => Some(sub),
                         None => self.trampoline_subject(cd, &w),
                     }
@@ -2299,7 +2346,7 @@ impl Vm {
             FnSubject::Method { m, .. } if self.is_internal_class(m.defining_class) => {
                 sigs::method(
                     self.classes[m.defining_class as usize].name.as_bytes(),
-                    m.proto.name.as_bytes(),
+                    self.public_method_name(m.defining_class, m.proto.name.as_bytes()),
                 )
                 .map(|m| StubSig {
                     ret: m.ret,

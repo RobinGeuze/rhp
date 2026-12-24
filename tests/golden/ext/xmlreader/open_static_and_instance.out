@@ -1,0 +1,251 @@
+bool(true)
+bool(true)
+string(1) "a"
+bool(true)
+bool(true)
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+bool(true)
+bool(true)
+string(9) "XMLReader"
+string(9) "XMLReader"
+ArgumentCountError: XMLReader::XML() expects at least 1 argument, 0 given
+  XMLReader->XML
+  {closure
+  t
+TypeError: XMLReader::XML(): Argument #1 ($source) must be of type string, array given
+  XMLReader->XML
+  {closure
+  t
+TypeError: XMLReader::XML(): Argument #1 ($source) must be of type string, array given
+  XMLReader::XML
+  {closure
+  t
+ValueError: XMLReader::XML(): Argument #1 ($source) must not be empty
+  XMLReader->XML
+  {closure
+  t
+ValueError: XMLReader::open(): Argument #1 ($uri) must not be empty
+  XMLReader->open
+  {closure
+  t
+ValueError: XMLReader::open(): Argument #1 ($uri) must not contain any null bytes
+  XMLReader->open
+  {closure
+  t
+ValueError: XMLReader::XML(): Argument #2 ($encoding) must not contain any null bytes
+  XMLReader->XML
+  {closure
+  t
+ValueError: XMLReader::XML(): Argument #2 ($encoding) must be a valid character encoding
+  XMLReader->XML
+  {closure
+  t
+TypeError: XMLReader::open(): Argument #3 ($flags) must be of type int, string given
+  XMLReader->open
+  {closure
+  t
+Error: Unknown named parameter $bogus
+  {closure
+  t
+ArgumentCountError: XMLReader::XML() expects at most 3 arguments, 4 given
+  XMLReader->XML
+  {closure
+  t
+ArgumentCountError: XMLReader::XML() expects at least 1 argument, 0 given
+  XMLReader::XML
+  {closure
+  t
+Error: Call to undefined method XMLReader::nope()
+  {closure
+  t
+Error: Call to undefined method XMLReader::nope()
+  {closure
+  t
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+string(1) "a"
+bool(true)
+bool(true)
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+bool(true)
+bool(true)
+string(9) "XMLReader"
+string(9) "XMLReader"
+ArgumentCountError: XMLReader::XML() expects at least 1 argument, 0 given
+  XMLReader->XML
+  {closure
+  t
+TypeError: XMLReader::XML(): Argument #1 ($source) must be of type string, array given
+  XMLReader->XML
+  {closure
+  t
+TypeError: XMLReader::XML(): Argument #1 ($source) must be of type string, array given
+  XMLReader::XML
+  {closure
+  t
+ValueError: XMLReader::XML(): Argument #1 ($source) must not be empty
+  XMLReader->XML
+  {closure
+  t
+ValueError: XMLReader::open(): Argument #1 ($uri) must not be empty
+  XMLReader->open
+  {closure
+  t
+ValueError: XMLReader::open(): Argument #1 ($uri) must not contain any null bytes
+  XMLReader->open
+  {closure
+  t
+ValueError: XMLReader::XML(): Argument #2 ($encoding) must not contain any null bytes
+  XMLReader->XML
+  {closure
+  t
+ValueError: XMLReader::XML(): Argument #2 ($encoding) must be a valid character encoding
+  XMLReader->XML
+  {closure
+  t
+TypeError: XMLReader::open(): Argument #3 ($flags) must be of type int, string given
+  XMLReader->open
+  {closure
+  t
+Error: Unknown named parameter $bogus
+  {closure
+  t
+ArgumentCountError: XMLReader::XML() expects at most 3 arguments, 4 given
+  XMLReader->XML
+  {closure
+  t
+ArgumentCountError: XMLReader::XML() expects at least 1 argument, 0 given
+  XMLReader::XML
+  {closure
+  t
+Error: Call to undefined method S::nope()
+  {closure
+  t
+Error: Call to undefined method S::nope()
+  {closure
+  t
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+string(1) "a"
+bool(true)
+bool(true)
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(9) "XMLReader"
+bool(true)
+bool(true)
+string(9) "XMLReader"
+string(9) "XMLReader"
+ArgumentCountError: XMLReader::XML() expects at least 1 argument, 0 given
+  XMLReader->XML
+  {closure
+  t
+TypeError: XMLReader::XML(): Argument #1 ($source) must be of type string, array given
+  XMLReader->XML
+  {closure
+  t
+TypeError: XMLReader::XML(): Argument #1 ($source) must be of type string, array given
+  XMLReader::XML
+  {closure
+  t
+ValueError: XMLReader::XML(): Argument #1 ($source) must not be empty
+  XMLReader->XML
+  {closure
+  t
+ValueError: XMLReader::open(): Argument #1 ($uri) must not be empty
+  XMLReader->open
+  {closure
+  t
+ValueError: XMLReader::open(): Argument #1 ($uri) must not contain any null bytes
+  XMLReader->open
+  {closure
+  t
+ValueError: XMLReader::XML(): Argument #2 ($encoding) must not contain any null bytes
+  XMLReader->XML
+  {closure
+  t
+ValueError: XMLReader::XML(): Argument #2 ($encoding) must be a valid character encoding
+  XMLReader->XML
+  {closure
+  t
+TypeError: XMLReader::open(): Argument #3 ($flags) must be of type int, string given
+  XMLReader->open
+  {closure
+  t
+Error: Unknown named parameter $bogus
+  {closure
+  t
+ArgumentCountError: XMLReader::XML() expects at most 3 arguments, 4 given
+  XMLReader->XML
+  {closure
+  t
+ArgumentCountError: XMLReader::XML() expects at least 1 argument, 0 given
+  XMLReader::XML
+  {closure
+  t
+string(9) "call nope"
+string(7) "cs nope"
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+string(9) "XMLReader"
+Error: Data must be loaded before reading
+  XMLReader->read
+  {closure
+  t
+bool(true)
+bool(true)
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(3) "own"
+string(3) "own"
+bool(true)
+array(2) {
+  [0]=>
+  string(4) "open"
+  [1]=>
+  string(3) "XML"
+}
+int(28)
+string(236) "Method [ <internal:xmlreader> static public method open ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> string $uri ]
+    Parameter #1 [ <optional> ?string $encoding = null ]
+    Parameter #2 [ <optional> int $flags = 0 ]
+  }
+}
+"
+string(9) "XMLReader"
+string(9) "XMLReader"
+string(1) "z"
+y,y
+string(1) "q"

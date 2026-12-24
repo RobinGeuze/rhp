@@ -231,13 +231,14 @@ pub fn text_split(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Th
     unsafe {
         let first = sys::xmlUTF8Strndup(cur, offset as c_int);
         let second = substr(cur, offset, length - offset);
-        sys::xmlNodeSetContent(node, first);
-        nnode = sys::xmlNewDocText((*node).doc, second);
-        sys::xml_free(first);
-        sys::xml_free(second);
+        sys::xmlNodeSetContent(node, ptr::null());
+        (*node).content = first;
+        nnode = sys::xmlNewDocText((*node).doc, ptr::null());
         if nnode.is_null() {
+            sys::xml_free(second);
             throw(cx, INVALID_STATE_ERR, true)?;
         }
+        (*nnode).content = second;
         if !(*node).parent.is_null() {
             (*nnode).type_ = sys::XML_ELEMENT_NODE;
             sys::xmlAddNextSibling(node, nnode);

@@ -1,0 +1,75 @@
+Error: Cannot assign by reference to an array dimension of an object
+Indirect modification of overloaded element of SimpleXMLElement has no effect
+Error: Cannot assign by reference to an array dimension of an object
+Error: Cannot assign by reference to an array dimension of an object
+{closure}(): Cannot add element a number 3 when only 0 such elements exist
+Indirect modification of overloaded element of SimpleXMLElement has no effect
+Error: Cannot assign by reference to an array dimension of an object
+-- L
+NULL
+bool(false)
+set int(1)
+int(2)
+int(2)
+set string(1) "k"
+array(1) {
+  [0]=>
+  int(3)
+}
+array(1) {
+  [0]=>
+  int(3)
+}
+set NULL
+int(4)
+int(4)
+Indirect modification of overloaded element of L has no effect
+Error: Cannot assign by reference to an array dimension of an object
+unset int(1)
+NULL
+unset string(1) "k"
+NULL
+-- M
+NULL
+bool(false)
+set int(1)
+int(2)
+int(2)
+set string(1) "k"
+array(1) {
+  [0]=>
+  int(3)
+}
+array(1) {
+  [0]=>
+  int(3)
+}
+set NULL
+int(4)
+int(4)
+Indirect modification of overloaded element of M has no effect
+Error: Cannot assign by reference to an array dimension of an object
+unset int(1)
+NULL
+unset string(1) "k"
+NULL
+-- N
+NULL
+bool(false)
+Error: Cannot use object of type N as array
+Error: Cannot use object of type N as array
+Error: Cannot use object of type N as array
+Indirect modification of overloaded element of N has no effect
+Error: Cannot assign by reference to an array dimension of an object
+Error: Cannot use object of type N as array
+Error: Cannot use object of type N as array
+-- DOMNamedNodeMap
+NULL
+bool(false)
+Error: Cannot use object of type DOMNamedNodeMap as array
+Error: Cannot use object of type DOMNamedNodeMap as array
+Error: Cannot use object of type DOMNamedNodeMap as array
+Indirect modification of overloaded element of DOMNamedNodeMap has no effect
+Error: Cannot assign by reference to an array dimension of an object
+Error: Cannot use object of type DOMNamedNodeMap as array
+Error: Cannot use object of type DOMNamedNodeMap as array

@@ -432,7 +432,8 @@ unsafe extern "C" {
     pub fn xmlFreeNodeList(node: *mut XmlNode);
     pub fn xmlFreeProp(attr: *mut XmlAttr);
     pub fn xmlFreeDtd(dtd: *mut XmlDtd);
-    pub fn xmlUnlinkNode(node: *mut XmlNode);
+    #[link_name = "xmlUnlinkNode"]
+    fn xml_unlink_node(node: *mut XmlNode);
     pub fn xmlAddChild(parent: *mut XmlNode, cur: *mut XmlNode) -> *mut XmlNode;
     pub fn xmlAddPrevSibling(cur: *mut XmlNode, elem: *mut XmlNode) -> *mut XmlNode;
     pub fn xmlAddNextSibling(cur: *mut XmlNode, elem: *mut XmlNode) -> *mut XmlNode;
@@ -1015,6 +1016,7 @@ unsafe extern "C" {
     pub fn rhp_xml_ctxt_well_formed(ctxt: Ctxt) -> c_int;
     pub fn rhp_xml_ctxt_take_doc(ctxt: Ctxt) -> *mut XmlDoc;
     pub fn rhp_xml_xpath_node(ctxt: *mut xmlXPathContext) -> *mut XmlNode;
+    pub fn rhp_xml_xpath_set_doc(ctxt: *mut xmlXPathContext, doc: *mut XmlDoc);
     pub fn rhp_xml_xpath_set_node(ctxt: *mut xmlXPathContext, node: *mut XmlNode);
     pub fn rhp_xml_xpath_doc(ctxt: *mut xmlXPathContext) -> *mut XmlDoc;
     pub fn rhp_xml_xpath_namespaces(ctxt: *mut xmlXPathContext, nr: *mut c_int) -> *mut *mut XmlNs;
@@ -1089,6 +1091,22 @@ pub fn cbytes(s: &[u8]) -> Vec<u8> {
     v.extend_from_slice(&s[..end]);
     v.push(0);
     v
+}
+
+/// `xmlUnlinkNode`. libxml2 takes an entity off its DTD's table only when
+/// the DTD is its document's; freeing any other DTD (a clone, an imported
+/// or removed one) would free the entity where it went.
+///
+/// # Safety
+/// `node` is NULL or a live node.
+#[allow(non_snake_case)]
+pub unsafe fn xmlUnlinkNode(node: *mut XmlNode) {
+    unsafe {
+        if !node.is_null() && (*node).type_ == XML_ENTITY_DECL {
+            super::node::unlink_entity_decl(node.cast());
+        }
+        xml_unlink_node(node);
+    }
 }
 
 #[cfg(test)]

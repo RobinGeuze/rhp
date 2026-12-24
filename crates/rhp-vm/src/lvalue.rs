@@ -1432,9 +1432,12 @@ impl Vm {
                                     self.consume_reinit(&h, &key);
                                 }
                             }
-                        } else if ro
-                            || classes::set_access_ok(&self.classes, cls, scope, &key).is_err()
+                        } else if self.class(cls).props[&key].hooks.is_none()
+                            && (ro
+                                || classes::set_access_ok(&self.classes, cls, scope, &key).is_err())
                         {
+                            // (A hooked property is read through its get
+                            // hook, which has no such check.)
                             // The fetch initializes a lazy object first.
                             if val.is_none() && h.borrow().is_lazy() {
                                 let inst = self.lazy_init(&h)?;

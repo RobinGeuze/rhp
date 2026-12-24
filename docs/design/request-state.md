@@ -91,6 +91,7 @@ Kinds:
 | `ext/openssl` | `PENDING` (an exception thrown mid-call) | call | `openssl::reset_state` |
 | `ext/openssl` | `CALLBACK_PANIC` | call | — |
 | `ext/openssl` | `CUSTOM_LIBCTX` | thread | — |
+| `ext/pdo/persistent.rs` | `PERSISTENT_LIST` (PDO's part of php's `EG(persistent_list)`) | thread, holds no value of a request: the last PDO object that uses a connection drops the statement of `query()` and the driver's callbacks when it is freed, and one freed without a host takes its connection off the list | — |
 | `ext/mysqli/mod.rs` | `GLOBALS` (php's `MyG()`) | request (the last connect error, the report mode, the class of `fetch_object`); thread, as php's persistent list (the free persistent links and the link counts) | `mysqli::reset_state`; links that are not persistent close with their objects |
 | `ext/mysqlnd/mod.rs` | `GLOBALS` (the `mysqlnd.*` settings as last read, with `ini_generation()`) | thread | — (read again when a setting changed) |
 | `ext/mysqlnd/statistics.rs` | `GLOBAL_STATS` (`mysqlnd_global_stats`), `COLLECT` (`mysqlnd.collect_statistics`, from `GLOBALS`) | thread (php: process) | — |

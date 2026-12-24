@@ -1,7 +1,6 @@
 # MySQL: mysqlnd, mysqli and pdo_mysql
 
-Status: mysqlnd and mysqli are ported; pdo_mysql is registered, its driver
-is not ported yet.
+Status: mysqlnd, mysqli and pdo_mysql are ported.
 
 rhp ports php's own client library, `ext/mysqlnd`, from C to Rust, and
 mysqli and pdo_mysql on top of it, keeping the C's structure, names and
@@ -64,9 +63,16 @@ virtual (`get_class_vars()` and Reflection show it as php's).
 
 ### `ext/pdo_mysql/`
 
-`mod.rs` is pdo_mysql.c, `mysql_driver.rs` mysql_driver.c;
-`mysql_statement.rs` and the scanner (mysql_sql_parser.re) are to come. The
-driver implements ext/pdo's `DbhDriver`, as pdo_sqlite does.
+`mod.rs` is pdo_mysql.c, `mysql_driver.rs` mysql_driver.c and
+`mysql_statement.rs` mysql_statement.c. They implement ext/pdo's `DbhDriver`
+and `StmtDriver`, as pdo_sqlite does. The scanner (mysql_sql_parser.re) is
+`pdo_mysql_scanner` in `ext/pdo/pdo_sql_parser.rs`, beside PDO's own and
+`pdo_parse_params`: it differs in the escapes of its strings, the backticks
+and the comments.
+
+`nd()` runs a function of mysqlnd: an exception that is already pending in
+PDO's `Cx` (`EG(exception)`) is the host's meanwhile, and comes back with
+what the call added.
 
 ## Types and owners
 
@@ -211,8 +217,11 @@ back after `end_psession` (and a rollback with
 `mysqli.rollback_on_cached_plink`); the next connect takes it, runs
 `change_user`, which resets the session on the server, and
 `restart_psession`. If that fails, a new connection takes its place, with
-its TLS settings. PDO finds its handle in ext/pdo's own list and checks it
-with a ping.
+its TLS settings. PDO finds its handle in ext/pdo's own list
+(`ext/pdo/persistent.rs`, by the C's key `PDO:DBH:DSN=…`) and checks it with
+a ping. All PDO objects of the request with the same key share it. When the
+last one is freed, an open transaction is rolled back and `end_psession`
+runs.
 
 ## State
 
@@ -273,7 +282,7 @@ stmt.close(cx, false)?;
 ```
 
 - Take `stmt.data()` again after `prepare`.
-- `bind_one_parameter`, `refresh_bind_param`, `bind_one_result` and
+- `bind_one_parameter`, `bind_one_result` and
   `bound_value` are pdo_mysql's: `bind_one_result(n)` has `fetch` keep the
   column's value, `bound_value(n)` reads it.
 - `result_metadata`, `more_results`, `next_result`, `attr_set`, `attr_get`,

@@ -5,10 +5,15 @@ use std::rc::Rc;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use super::driver::*;
-use super::stmt::{self, describe_columns, handle_stmt_err, lookup_class, stmt_of, Stmt};
-use super::{
-    class_of, dbh_of, deref, drivers, handle_dbh_err, raise_impl_error, throw, Cx, Dbh, DriverEntry,
+use super::stmt::{
+    self, describe_columns, handle_stmt_err, lookup_class, stmt_of, ActiveQuery, Stmt,
 };
+use super::{
+    class_of, dbh_of, deref, drivers, handle_dbh_err, persistent, raise_impl_error, throw, Cx, Dbh,
+    DbhObject, DriverEntry,
+};
+use crate::ext::mysqlnd::structs::c_str;
+use crate::zend::object_handlers;
 use crate::{Host, Thrown};
 
 fn arg(a: &[Value], i: usize) -> Value {
@@ -85,7 +90,7 @@ fn dbh_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<Va
                 }
                 "inTransaction" => Ok(b(dbh.in_transaction())),
                 "setAttribute" => {
-                    dbh.clear_err();
+                    dbh.clear_err(cx)?;
                     let attr = conv::to_int(&arg(a, 0));
                     Ok(b(attribute_set(cx, &dbh, attr, &arg(a, 1), 2)?))
                 }
@@ -95,7 +100,7 @@ fn dbh_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<Va
                     if sql.is_empty() {
                         return Err(cx.value_error(1, "statement", "must not be empty"));
                     }
-                    dbh.clear_err();
+                    dbh.clear_err(cx)?;
                     let n = drv.exec(cx, &dbh, &sql);
                     if n == -1 {
                         handle_dbh_err(cx, &dbh)?;
@@ -104,7 +109,7 @@ fn dbh_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<Va
                     Ok(Value::Int(n))
                 }
                 "lastInsertId" => {
-                    dbh.clear_err();
+                    dbh.clear_err(cx)?;
                     let name = match arg(a, 0) {
                         Value::Null => None,
                         v => Some(conv::to_string_bytes(&v)),
@@ -145,7 +150,7 @@ fn dbh_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<Va
                     Ok(Value::Array(out))
                 }
                 "quote" => {
-                    dbh.clear_err();
+                    dbh.clear_err(cx)?;
                     let s = conv::to_string_bytes(&arg(a, 0));
                     let ty = match a.get(1) {
                         Some(v) => conv::to_int(&deref(v)),
@@ -227,13 +232,16 @@ fn construct_driver(
     let mut dsn = conv::to_string_bytes(&arg(a, 0));
     let username = match arg(a, 1) {
         Value::Null => None,
-        v => Some(conv::to_string_bytes(&v)),
+        v => Some(c_str(&conv::to_string_bytes(&v)).to_vec()),
+    };
+    let password = match arg(a, 2) {
+        Value::Null => None,
+        v => Some(c_str(&conv::to_string_bytes(&v)).to_vec()),
     };
     let options = match arg(a, 3) {
         Value::Array(o) => Some(o),
         _ => None,
     };
-    let _ = username;
     let mut colon = dsn.iter().position(|&c| c == b':');
     if colon.is_none() {
         let alt = format!("pdo.dsn.{}", String::from_utf8_lossy(&dsn));
@@ -309,23 +317,53 @@ fn construct_driver(
         (None, Some(c)) => c.clone(),
         (None, None) => return Err(Thrown::error("Error", "no object")),
     };
-    let dbh = dbh_of(&*cx.host, &this).ok_or_else(|| Thrown::type_error("not a PDO object"))?;
+    let mut dbh = dbh_of(&*cx.host, &this).ok_or_else(|| Thrown::type_error("not a PDO object"))?;
 
+    // is this supposed to be a persistent connection ?
     let persistent = options
         .as_ref()
         .and_then(|o| o.get(&ArrayKey::Int(ATTR_PERSISTENT)))
         .map(deref)
-        .is_some_and(|v| match &v {
-            Value::Str(s) if !s.is_empty() && !conv::is_numeric(&v) => true,
-            other => conv::to_int(other) != 0,
+        .and_then(|v| {
+            let user_key = match &v {
+                // user specified key
+                Value::Str(s) if !s.is_empty() && !conv::is_numeric(&v) => Some(s.as_bytes()),
+                other if conv::to_int(other) == 0 => return None,
+                _ => None,
+            };
+            let (user, pw) = (username.as_deref(), password.as_deref());
+            Some(persistent::hash_key(&dsn, user, pw, user_key))
         });
-    *dbh.data_source.borrow_mut() = dsn[colon + 1..].to_vec();
-    let end = dbh.data_source.borrow().iter().position(|&c| c == 0);
-    if let Some(e) = end {
-        dbh.data_source.borrow_mut().truncate(e);
+    let mut call_factory = true;
+    if let Some(key) = &persistent {
+        let pdbh = match persistent::find(cx, key) {
+            Some(pdbh) => {
+                call_factory = false;
+                pdbh
+            }
+            None => {
+                let pdbh = Rc::new(Dbh::new());
+                pdbh.refcount.set(1);
+                pdbh.is_persistent.set(true);
+                *pdbh.persistent_id.borrow_mut() = key.clone();
+                *pdbh.def_stmt_ce.borrow_mut() = dbh.def_stmt_ce.borrow().clone();
+                pdbh
+            }
+        };
+        // switch over to the persistent one
+        let object = object_handlers::object_of(&this)
+            .and_then(|h| object_handlers::payload_of::<DbhObject>(&h));
+        if let Some(object) = object {
+            object.switch(&pdbh);
+        }
+        dbh = pdbh;
     }
-    dbh.default_fetch_type.set(FETCH_BOTH);
-    dbh.is_persistent.set(persistent);
+    if call_factory {
+        *dbh.data_source.borrow_mut() = c_str(&dsn[colon + 1..]).to_vec();
+        *dbh.username.borrow_mut() = username;
+        *dbh.password.borrow_mut() = password;
+        dbh.default_fetch_type.set(FETCH_BOTH);
+    }
     dbh.auto_commit
         .set(attr_lval(options.as_ref(), ATTR_AUTOCOMMIT, 1) != 0);
     dbh.error_mode
@@ -334,12 +372,24 @@ fn construct_driver(
     // zend_replace_error_handling(EH_THROW, pdo_exception_ce): warnings
     // become PDOExceptions while the connection is set up.
     cx.eh_throw = true;
+    let eh = crate::diag::replace_error_handling_throw("PDOException");
     let r = (|| -> Result<bool, Thrown> {
-        let Some(conn) = (driver.factory)(cx, &dbh, options.as_ref())? else {
-            return Ok(false);
-        };
-        *dbh.driver.borrow_mut() = Some(conn);
-        dbh.driver_name.set(driver.name);
+        if call_factory {
+            let conn = match (driver.factory)(cx, &dbh, options.as_ref()) {
+                Ok(Some(conn)) => conn,
+                r => {
+                    if persistent.is_some() {
+                        dbh.refcount.set(dbh.refcount.get().saturating_sub(1));
+                    }
+                    return r.map(|_| false);
+                }
+            };
+            *dbh.driver.borrow_mut() = Some(conn);
+            dbh.driver_name.set(driver.name);
+            if let Some(key) = &persistent {
+                persistent::register(key, &dbh);
+            }
+        }
         if let Some(o) = &options {
             for (k, v) in o.iter() {
                 if let ArrayKey::Int(attr) = k {
@@ -355,6 +405,7 @@ fn construct_driver(
         }
         Ok(true)
     })();
+    drop(eh);
     cx.eh_throw = false;
     match r {
         Ok(true) => Ok(new_obj.unwrap_or(Value::Null)),
@@ -542,7 +593,7 @@ pub(crate) fn attribute_set(
         _ => {}
     }
     let drv = dbh.driver().expect("connected");
-    dbh.clear_err();
+    dbh.clear_err(cx)?;
     if drv.set_attribute(cx, dbh, attr, v)? {
         return Ok(true);
     }
@@ -624,7 +675,7 @@ fn ctor_visibility(cx: &mut Cx, cls: &[u8]) -> Result<Option<i64>, Thrown> {
 
 /// PDO::getAttribute
 fn get_attribute(cx: &mut Cx, dbh: &Dbh, attr: i64) -> Result<Value, Thrown> {
-    dbh.clear_err();
+    dbh.clear_err(cx)?;
     match attr {
         ATTR_PERSISTENT => return Ok(Value::Bool(dbh.is_persistent.get())),
         ATTR_CASE => return Ok(Value::Int(dbh.desired_case.get())),
@@ -644,7 +695,7 @@ fn get_attribute(cx: &mut Cx, dbh: &Dbh, attr: i64) -> Result<Value, Thrown> {
         _ => {}
     }
     let drv = dbh.driver().expect("connected");
-    match drv.get_attribute(dbh, attr) {
+    match drv.get_attribute(cx, dbh, attr) {
         (-1, _) => {
             handle_dbh_err(cx, dbh)?;
             Ok(Value::Bool(false))
@@ -682,6 +733,11 @@ fn stmt_instantiate(
     let st = stmt_of(&*cx.host, &obj).ok_or_else(|| {
         Thrown::error("Error", "Cannot instantiate user-supplied statement class")
     })?;
+    if dbh.driver().is_some_and(|d| d.stmt_dtor_needs_host()) {
+        if let Some(h) = object_handlers::object_of(&obj) {
+            cx.host.track_object(&h);
+        }
+    }
     *st.query_string.borrow_mut() = sql.to_vec();
     st.default_fetch_type.set(dbh.default_fetch_type.get());
     *st.dbh.borrow_mut() = Some(dbh.clone());
@@ -718,7 +774,7 @@ fn prepare(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
     if sql.is_empty() {
         return Err(cx.value_error(1, "query", "must not be empty"));
     }
-    dbh.clear_err();
+    dbh.clear_err(cx)?;
     let (cls, ctor) = match options
         .as_ref()
         .and_then(|o| o.get(&ArrayKey::Int(ATTR_STATEMENT_CLASS)))
@@ -748,8 +804,9 @@ fn prepare(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
         stmt_construct(cx, &obj, &st, &cls, &ctor)?;
         return Ok(obj);
     }
-    handle_dbh_err(cx, &dbh)?;
-    Ok(Value::Bool(false))
+    let r = handle_dbh_err(cx, &dbh);
+    cx.free((obj, st))?;
+    r.map(|()| Value::Bool(false))
 }
 
 /// PDO::query
@@ -770,11 +827,11 @@ fn query(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
     if sql.is_empty() {
         return Err(cx.value_error(1, "query", "must not be empty"));
     }
-    dbh.clear_err();
+    dbh.clear_err(cx)?;
     let cls = dbh.def_stmt_ce.borrow().clone();
     let ctor = dbh.def_stmt_ctor_args.borrow().clone();
     let (obj, st) = stmt_instantiate(cx, &dbh, this, &cls, &ctor, &sql)?;
-    *st.active_query_string.borrow_mut() = Some(sql.clone());
+    *st.active_query_string.borrow_mut() = ActiveQuery::Same;
     let drv = dbh.driver().expect("checked");
     if drv.prepare(cx, &dbh, &sql, &st, None) {
         st.clear_err();
@@ -807,7 +864,9 @@ fn query(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
         *dbh.query_stmt.borrow_mut() = Some((obj, st.clone()));
         handle_stmt_err(cx, &dbh, &st)?;
     } else {
-        handle_dbh_err(cx, &dbh)?;
+        let r = handle_dbh_err(cx, &dbh);
+        cx.free((obj, st))?;
+        r?;
     }
     Ok(Value::Bool(false))
 }

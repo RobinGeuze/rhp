@@ -7,7 +7,8 @@ use indexmap::IndexMap;
 use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
 use super::driver::*;
-use super::{class_of, deref, handle_error, raise_impl_error, Cx, Dbh};
+use super::pdo_sql_parser::{parse_params, Parsed};
+use super::{class_of, deref, handle_error, raise_impl_error, Cx, Dbh, DbhObject};
 use crate::zend::internal_iterator::IteratorFuncs;
 use crate::zend::object_handlers::{self, ObjectHandlers};
 use crate::{Host, Thrown};
@@ -16,6 +17,8 @@ use crate::{Host, Thrown};
 pub(crate) static STMT_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_iterator: Some(stmt_iter_get),
     get_gc: Some(stmt_get_gc),
+    free_obj_host: Some(stmt_free_storage),
+    free_on_request: true,
     write_property: Some(stmt_prop_write),
     unset_property: Some(stmt_prop_delete),
     ..ObjectHandlers::OPAQUE
@@ -38,9 +41,32 @@ static ROW_DIMS: object_handlers::DimensionHandlers = object_handlers::Dimension
 /// A column (`struct pdo_column_data`).
 #[derive(Clone)]
 pub(crate) struct Column {
-    pub(crate) name: Vec<u8>,
+    pub(crate) name: PhpStr,
+    /// The name as an array's key.
+    pub(crate) key: ArrayKey,
     pub(crate) maxlen: i64,
     pub(crate) precision: i64,
+}
+
+impl Column {
+    pub(crate) fn new(name: PhpStr, maxlen: i64, precision: i64) -> Column {
+        Column {
+            key: ArrayKey::from_bytes(name.as_bytes()),
+            name,
+            maxlen,
+            precision,
+        }
+    }
+}
+
+/// `stmt->active_query_string`: what `debugDumpParams()` shows as sent.
+#[derive(Default)]
+pub(crate) enum ActiveQuery {
+    #[default]
+    None,
+    /// `stmt->query_string` itself.
+    Same,
+    Sent(Vec<u8>),
 }
 
 /// A bound parameter or column (`struct pdo_bound_param_data`).
@@ -97,7 +123,7 @@ pub(crate) struct Stmt {
     pub(crate) database_object: RefCell<Option<Value>>,
     pub(crate) driver: RefCell<Option<Rc<dyn StmtDriver>>>,
     pub(crate) query_string: RefCell<Vec<u8>>,
-    pub(crate) active_query_string: RefCell<Option<Vec<u8>>>,
+    pub(crate) active_query_string: RefCell<ActiveQuery>,
     pub(crate) supports_placeholders: Cell<u8>,
     pub(crate) columns: RefCell<Option<Vec<Column>>>,
     pub(crate) column_count: Cell<i32>,
@@ -108,6 +134,8 @@ pub(crate) struct Stmt {
     pub(crate) error_code: RefCell<String>,
     pub(crate) bound_params: RefCell<Option<Params>>,
     pub(crate) bound_columns: RefCell<Option<Params>>,
+    /// The names of the placeholders that the driver knows by position.
+    pub(crate) bound_param_map: RefCell<Option<Vec<Vec<u8>>>>,
     pub(crate) default_fetch_type: Cell<i64>,
     pub(crate) fetch: RefCell<Fetch>,
     pub(crate) in_fetch: Cell<bool>,
@@ -123,7 +151,7 @@ impl Stmt {
             database_object: RefCell::new(None),
             driver: RefCell::new(None),
             query_string: RefCell::new(Vec::new()),
-            active_query_string: RefCell::new(None),
+            active_query_string: RefCell::default(),
             supports_placeholders: Cell::new(0),
             columns: RefCell::new(None),
             column_count: Cell::new(0),
@@ -133,6 +161,7 @@ impl Stmt {
             error_code: RefCell::new(String::new()),
             bound_params: RefCell::new(None),
             bound_columns: RefCell::new(None),
+            bound_param_map: RefCell::new(None),
             default_fetch_type: Cell::new(FETCH_USE_DEFAULT),
             fetch: RefCell::new(Fetch::default()),
             in_fetch: Cell::new(false),
@@ -175,14 +204,58 @@ impl Stmt {
         self.column_count.set(n);
     }
 
-    fn column_name(&self, i: i32) -> Vec<u8> {
+    fn column_name(&self, i: i32) -> PhpStr {
         self.columns
             .borrow()
             .as_ref()
             .and_then(|c| c.get(i as usize))
-            .map(|c| c.name.clone())
-            .unwrap_or_default()
+            .map_or_else(|| PhpStr::from_slice(b""), |c| c.name.clone())
     }
+
+    fn column_key(&self, i: i32) -> ArrayKey {
+        self.columns
+            .borrow()
+            .as_ref()
+            .and_then(|c| c.get(i as usize))
+            .map_or_else(|| ArrayKey::from_bytes(b""), |c| c.key.clone())
+    }
+
+    /// pdo_stmt_reset_columns
+    fn reset_columns(&self) {
+        *self.columns.borrow_mut() = None;
+        self.column_count.set(0);
+    }
+
+    /// `php_pdo_stmt_valid_db_obj_handle`: the PDO object is not freed yet.
+    pub(crate) fn valid_db_obj_handle(&self) -> bool {
+        self.database_object
+            .borrow()
+            .as_ref()
+            .and_then(object_handlers::object_of)
+            .and_then(|h| object_handlers::payload_of::<DbhObject>(&h))
+            .is_some_and(|d| !d.freed())
+    }
+}
+
+/// php_pdo_free_statement. (Without a host the parts free themselves.)
+fn stmt_free_storage(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
+    let Some(stmt) = object_handlers::payload_of::<Stmt>(h) else {
+        return Ok(());
+    };
+    drop(stmt.bound_params.take());
+    stmt.bound_param_map.take();
+    drop(stmt.bound_columns.take());
+    let fname = host.active_function_name();
+    let mut cx = Cx::new(host, fname);
+    let drv = stmt.driver.borrow().clone();
+    if let Some(drv) = drv {
+        drv.dtor(&mut cx, &stmt);
+    }
+    stmt.active_query_string.take();
+    stmt.reset_columns();
+    drop(stmt.fetch.take());
+    drop(stmt.database_object.take());
+    cx.finish(Ok(Value::Null)).map(|_| ())
 }
 
 /// dbstmt_prop_write: `queryString` is written once.
@@ -256,31 +329,83 @@ pub(crate) fn describe_columns(cx: &mut Cx, stmt: &Stmt) -> bool {
     let drv = stmt.drv();
     let mut cols = Vec::with_capacity(n.max(0) as usize);
     for col in 0..n {
-        let Some(mut name) = drv.describe(cx, stmt, col) else {
+        let Some(mut column) = drv.describe(cx, stmt, col) else {
             *stmt.columns.borrow_mut() = Some(cols);
             return false;
         };
-        if dbh.native_case.get() != dbh.desired_case.get() && dbh.desired_case.get() != CASE_NATURAL
-        {
-            match dbh.desired_case.get() {
-                CASE_LOWER => name.make_ascii_lowercase(),
+        let case = dbh.desired_case.get();
+        if dbh.native_case.get() != case && case != CASE_NATURAL {
+            let mut name = column.name.as_bytes().to_vec();
+            match case {
                 CASE_UPPER => name.make_ascii_uppercase(),
+                CASE_LOWER => name.make_ascii_lowercase(),
                 _ => {}
             }
+            column = Column::new(PhpStr::from_vec(name), column.maxlen, column.precision);
         }
         if let Some(bc) = stmt.bound_columns.borrow_mut().as_mut() {
-            if let Some(p) = bc.get_mut(&PKey::Name(name.clone())) {
+            if let Some(p) = bc.get_mut(&PKey::Name(column.name.as_bytes().to_vec())) {
                 p.paramno = col as i64;
             }
         }
-        cols.push(Column {
-            name,
-            maxlen: -1,
-            precision: 0,
-        });
+        cols.push(column);
     }
     *stmt.columns.borrow_mut() = Some(cols);
     true
+}
+
+/// `php_stream_copy_to_mem` of a parameter that is a stream; `None` when
+/// it is none (any more).
+pub(crate) fn copy_to_mem(cx: &mut Cx, v: &Value) -> Option<Vec<u8>> {
+    if !cx.host.stream_is_open(v) {
+        return None;
+    }
+    let mut all = Vec::new();
+    while let Some(chunk) = cx.host.stream_read(v, 8192) {
+        if chunk.is_empty() {
+            break;
+        }
+        all.extend_from_slice(&chunk);
+    }
+    Some(all)
+}
+
+/// rewrite_name_to_position: false with the error raised.
+fn rewrite_name_to_position(
+    cx: &mut Cx,
+    stmt: &Stmt,
+    param: &mut BoundParam,
+) -> Result<bool, Thrown> {
+    let undefined = (|| {
+        let map = stmt.bound_param_map.borrow();
+        let Some(map) = map.as_ref() else {
+            return None;
+        };
+        let Some(name) = &param.name else {
+            // do the reverse; map the parameter number to the name
+            let name = usize::try_from(param.paramno).ok().and_then(|n| map.get(n));
+            param.name = name.cloned();
+            return name.is_none().then_some(true);
+        };
+        let Some(position) = map.iter().position(|n| n == name) else {
+            return Some(true);
+        };
+        if param.paramno >= 0 {
+            return Some(false);
+        }
+        param.paramno = position as i64;
+        None
+    })();
+    let (state, supp) = match undefined {
+        None => return Ok(true),
+        Some(true) => ("HY093", "parameter was not defined"),
+        Some(false) => (
+            "IM001",
+            "PDO refuses to handle repeating the same :named parameter for multiple positions with this driver, as it might be unsafe to do so.  Consider using a separate name for each parameter instead",
+        ),
+    };
+    raise_impl_error(cx, &stmt.dbh(), Some(stmt), state, Some(supp))?;
+    Ok(false)
 }
 
 /// dispatch_param_event
@@ -357,7 +482,7 @@ fn register_bound_param(
             .columns
             .borrow()
             .as_ref()
-            .and_then(|c| c.iter().position(|c| c.name == name));
+            .and_then(|c| c.iter().position(|c| c.name.as_bytes() == name));
         if let Some(i) = found {
             param.paramno = i as i64;
         }
@@ -379,8 +504,9 @@ fn register_bound_param(
         }
     }
 
-    // rewrite_name_to_position: drivers with native named placeholders
-    // keep no bound_param_map.
+    if is_param && !rewrite_name_to_position(cx, stmt, &mut param)? {
+        return Ok(false);
+    }
 
     let drv = stmt.drv();
     if !drv.param_hook(cx, stmt, &mut param, PARAM_EVT_NORMALIZE)? {
@@ -460,9 +586,17 @@ fn execute(cx: &mut Cx, stmt: &Stmt, input: Option<PhpArray>) -> Result<Value, T
             }
         }
     }
-    if stmt.supports_placeholders.get() != PLACEHOLDER_NONE
-        && !dispatch_param_event(cx, stmt, PARAM_EVT_EXEC_PRE)?
-    {
+    if stmt.supports_placeholders.get() == PLACEHOLDER_NONE {
+        // handle the emulated parameter binding: active_query_string holds
+        // the query with binds expanded and quoted
+        stmt.active_query_string.take();
+        let query = stmt.query_string.borrow().clone();
+        *stmt.active_query_string.borrow_mut() = match parse_params(cx, stmt, &query)? {
+            Parsed::Same => ActiveQuery::Same,
+            Parsed::Rewritten(query) => ActiveQuery::Sent(query),
+            Parsed::Failed => return Ok(Value::Bool(false)),
+        };
+    } else if !dispatch_param_event(cx, stmt, PARAM_EVT_EXEC_PRE)? {
         handle_stmt_err(cx, &dbh, stmt)?;
         return Ok(Value::Bool(false));
     }
@@ -528,17 +662,7 @@ fn fetch_value(
                 PARAM_STR => match &v {
                     Value::Bool(false) => Value::str("0"),
                     Value::Str(_) => v,
-                    Value::Resource(_) => {
-                        let res = v.clone();
-                        let mut all = Vec::new();
-                        while let Some(chunk) = cx.host.stream_read(&res, 8192) {
-                            if chunk.is_empty() {
-                                break;
-                            }
-                            all.extend_from_slice(&chunk);
-                        }
-                        Value::str(all)
-                    }
+                    Value::Resource(_) => Value::str(copy_to_mem(cx, &v).unwrap_or_default()),
                     other => Value::str(conv::to_string_bytes(other)),
                 },
                 PARAM_NULL => Value::Null,
@@ -854,21 +978,20 @@ fn do_fetch_row(
 
     while idx < ncols {
         let val = fetch_value(cx, stmt, idx, None)?;
-        let name = stmt.column_name(idx as i32);
         match &mut target {
             Target::Array(a) => match how {
                 FETCH_ASSOC => {
-                    a.insert(ArrayKey::from_bytes(&name), val);
+                    a.insert(stmt.column_key(idx as i32), val);
                 }
                 FETCH_BOTH | FETCH_USE_DEFAULT => {
-                    a.insert(ArrayKey::from_bytes(&name), val.clone());
+                    a.insert(stmt.column_key(idx as i32), val.clone());
                     let k = ArrayKey::Int(idx);
                     if !a.contains_key(&k) {
                         a.insert(k, val);
                     }
                 }
                 FETCH_NAMED => {
-                    let k = ArrayKey::Str(PhpStr::from_slice(&name));
+                    let k = ArrayKey::Str(stmt.column_name(idx as i32));
                     match a.get_mut(&k) {
                         Some(cur) => {
                             if let Value::Array(arr) = cur {
@@ -890,6 +1013,7 @@ fn do_fetch_row(
                 }
             },
             Target::Obj(props) => {
+                let name = stmt.column_name(idx as i32).as_bytes().to_vec();
                 if let Some(slot) = props.iter_mut().find(|(k, _)| *k == name) {
                     slot.1 = val;
                 } else {
@@ -897,7 +1021,8 @@ fn do_fetch_row(
                 }
             }
             Target::Object { obj, scope } => {
-                if let Err(t) = cx.host.reflect_set_prop(obj, scope, &name, val) {
+                let name = stmt.column_name(idx as i32);
+                if let Err(t) = cx.host.reflect_set_prop(obj, scope, name.as_bytes(), val) {
                     // php goes on with the other columns: their Errors have
                     // this one as their previous. (It runs no user code
                     // with an exception out: stop at one of the user's.)
@@ -1163,7 +1288,7 @@ fn variadic_value_error(cx: &Cx, n: usize, msg: &str) -> Thrown {
 /// The statement of `this`; PHP_STMT_GET_OBJ.
 fn get_obj(host: &dyn Host, this: &Value) -> Result<Rc<Stmt>, Thrown> {
     let s = stmt_of(host, this).ok_or_else(|| Thrown::type_error("not a PDOStatement"))?;
-    if s.dbh.borrow().is_none() {
+    if s.dbh.borrow().is_none() || s.driver.borrow().is_none() {
         return Err(Thrown::error(
             "Error",
             format!("{} object is uninitialized", class_of(host, this)),
@@ -1357,6 +1482,11 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
         "setAttribute" => {
             let attr = conv::to_int(&arg(a, 0));
             let v = arg(a, 1);
+            if !stmt.drv().has_attributes() {
+                let msg = "This driver doesn't support setting attributes";
+                raise_impl_error(cx, &dbh, Some(&stmt), "IM001", Some(msg))?;
+                return Ok(b(false));
+            }
             stmt.clear_err();
             if stmt.drv().set_attribute(cx, &stmt, attr, &v)? {
                 return Ok(b(true));
@@ -1366,6 +1496,14 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
         }
         "getAttribute" => {
             let attr = conv::to_int(&arg(a, 0));
+            if !stmt.drv().has_attributes() {
+                if attr == ATTR_EMULATE_PREPARES {
+                    return Ok(b(stmt.supports_placeholders.get() == PLACEHOLDER_NONE));
+                }
+                let msg = "This driver doesn't support getting attributes";
+                raise_impl_error(cx, &dbh, Some(&stmt), "IM001", Some(msg))?;
+                return Ok(b(false));
+            }
             stmt.clear_err();
             match stmt.drv().get_attribute(&stmt, attr)? {
                 (-1, _) => {
@@ -1408,7 +1546,7 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
                 raise_impl_error(cx, &dbh, Some(&stmt), "07009", Some("invalid column index"))?;
                 return Ok(b(false));
             };
-            meta.insert(ArrayKey::from_bytes(b"name"), Value::str(c.name));
+            meta.insert(ArrayKey::from_bytes(b"name"), Value::Str(c.name));
             meta.insert(ArrayKey::from_bytes(b"len"), Value::Int(c.maxlen));
             meta.insert(ArrayKey::from_bytes(b"precision"), Value::Int(c.precision));
             Ok(Value::Array(meta))
@@ -1432,14 +1570,28 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
             Ok(b(true))
         }
         "nextRowset" => {
-            raise_impl_error(
-                cx,
-                &dbh,
-                Some(&stmt),
-                "IM001",
-                Some("driver does not support multiple rowsets"),
-            )?;
-            Ok(b(false))
+            let drv = stmt.drv();
+            if !drv.has_next_rowset() {
+                raise_impl_error(
+                    cx,
+                    &dbh,
+                    Some(&stmt),
+                    "IM001",
+                    Some("driver does not support multiple rowsets"),
+                )?;
+                return Ok(b(false));
+            }
+            stmt.clear_err();
+            // pdo_stmt_do_next_rowset
+            stmt.reset_columns();
+            if !drv.next_rowset(cx, &stmt) {
+                // reallocate columns on next execute
+                stmt.executed.set(false);
+                handle_stmt_err(cx, &dbh, &stmt)?;
+                return Ok(b(false));
+            }
+            describe_columns(cx, &stmt);
+            Ok(b(true))
         }
         "closeCursor" => {
             disallow_reentrant(&stmt)?;
@@ -1680,12 +1832,10 @@ fn debug_dump_params(cx: &mut Cx, stmt: &Stmt) -> Result<Value, Thrown> {
     out.extend_from_slice(format!("SQL: [{}] ", q.len()).as_bytes());
     out.extend_from_slice(&q);
     out.push(b'\n');
-    if let Some(a) = stmt.active_query_string.borrow().as_ref() {
-        if *a != q {
-            out.extend_from_slice(format!("Sent SQL: [{}] ", a.len()).as_bytes());
-            out.extend_from_slice(a);
-            out.push(b'\n');
-        }
+    if let ActiveQuery::Sent(a) = &*stmt.active_query_string.borrow() {
+        out.extend_from_slice(format!("Sent SQL: [{}] ", a.len()).as_bytes());
+        out.extend_from_slice(a);
+        out.push(b'\n');
     }
     let params = stmt.bound_params.borrow().clone();
     out.extend_from_slice(
@@ -1789,7 +1939,7 @@ fn row_read(host: &mut dyn Host, row: &Row, name: &Value) -> Result<Option<Value
                 ArrayKey::Str(_) => {
                     let cols = stmt.columns.borrow();
                     cols.as_ref()
-                        .and_then(|c| c.iter().position(|c| c.name == s))
+                        .and_then(|c| c.iter().position(|c| c.name.as_bytes() == s))
                         .map(|i| i as i64)
                 }
             }
@@ -1910,11 +2060,11 @@ fn row_get_properties_for(
     let mut cx = Cx::new(host, "");
     for i in 0..n {
         let name = row.stmt.column_name(i);
-        if name == b"queryString" {
+        if name.as_bytes() == b"queryString" {
             continue;
         }
         let v = fetch_value(&mut cx, &row.stmt, i as i64, None)?;
-        props.insert(ArrayKey::Str(PhpStr::from_slice(&name)), v);
+        props.insert(ArrayKey::Str(name), v);
     }
     Ok(Some(props))
 }

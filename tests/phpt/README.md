@@ -13,10 +13,12 @@ need no special handling.
   and the nightly check out `Zend/tests`, `tests`, `ext/*/tests`,
   `ext/*/*/tests` (`ext/intl/uchar/tests`) and `sapi/*/tests`: every php-src
   test.
+- `known-passing-mysql.txt` is the same for the tests that need a MySQL server
+  (see [MySQL](#mysql)); `known-passing.txt` must pass without one.
 - `ignored.txt` lists tests that never run (see [the ignore list](#the-ignore-list)).
 - `totals.txt` counts php-src's tests per directory, for the PHP test support
   table in the top-level README.md. `rhp-difftest gen readme` rewrites that
-  table from `known-passing.txt`, `ignored.txt` and `totals.txt`; run it in
+  table from the two known-passing lists, `ignored.txt` and `totals.txt`; run it in
   the change that edits them (`cargo test` fails until you do). When
   `php-src.ref` changes, run `rhp-difftest gen readme --php-src ../php-src`
   so `totals.txt` is recounted too (CI's `generated tables` job checks it).
@@ -131,6 +133,41 @@ target/release/rhp-difftest phpt --php-src ../php-src \
 An emitted repro is a `NAME.php` / `NAME.out` pair in the `tests/golden` format,
 with php's output as the expectation. Once rhp is fixed, move the pair into
 the right `tests/golden/` subdirectory so it stays covered.
+
+## MySQL
+
+The tests of ext/mysqli and ext/pdo_mysql, and those of ext/pdo that
+pdo_mysql's `--REDIRECTTEST--` runs, need a server. The ones rhp matches php
+on are in `known-passing-mysql.txt`, recorded against MySQL 8.4 with the
+settings in `mysql.cnf`. Those that play the server themselves
+(`fake_server.inc`) or need none are listed there too, so that the list is
+all of the two extensions.
+
+```sh
+docker run -d --name rhp-mysql -p 127.0.0.1:33306:3306 --memory 1600m \
+  -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test \
+  -v "$PWD/tests/phpt/mysql.cnf:/etc/mysql/conf.d/rhp.cnf:ro" mysql:8.4
+docker exec rhp-mysql mysql -h127.0.0.1 -uroot -proot -e 'CREATE DATABASE testpdo'   # once it is up
+
+export MYSQL_TEST_HOST=127.0.0.1 MYSQL_TEST_PORT=33306 MYSQL_TEST_DB=test \
+  MYSQL_TEST_USER=root MYSQL_TEST_PASSWD=root \
+  PDO_MYSQL_TEST_DSN='mysql:host=127.0.0.1;port=33306;dbname=testpdo' \
+  PDO_MYSQL_TEST_HOST=127.0.0.1 PDO_MYSQL_TEST_PORT=33306 \
+  PDO_MYSQL_TEST_USER=root PDO_MYSQL_TEST_PASS=root
+target/release/rhp-difftest phpt --php-src ../php-src --timeout 60 --jobs 1 --no-skipif \
+  --check-known tests/phpt/known-passing-mysql.txt
+```
+
+- `--no-skipif` makes a listed test that its `--SKIPIF--` skips a failure.
+  Without it, a run with no server would skip nearly every test and pass.
+- `--jobs 1`: the tests share their tables, users and global variables.
+- The tests create and drop tables and users: use a server of their own.
+  Without the variables they try `root` without a password on
+  127.0.0.1:3306.
+- To record the list again, replace the last line by
+  `--filter ext/mysqli/ --filter ext/pdo_mysql/ --write-known FILE` (and drop
+  `--no-skipif`), and run `rhp-difftest gen readme` afterwards.
+- CI's `phpt-mysql` job runs the list against a `mysql:8.4` service.
 
 ## Checking on Linux
 

@@ -18,6 +18,7 @@ The crates are in `crates/`, the test tooling in `tools/`.
   the AST to bytecode. Refuses what rhp does not support (property hooks, `|>`, ...) with the file and line.
 - **rhp-builtins**: the runtime library: php's functions, constants and classes and about 30 extensions, laid
   out like php-src. Links PCRE2, OpenSSL, libcurl, libxml2, ICU, zlib, bzip2, libzip, GMP, libsodium, oniguruma, libintl and iconv, and opens libgd on first use.
+  mysqli and pdo_mysql run on a Rust port of php's own MySQL client, mysqlnd ([docs/design/mysql.md](docs/design/mysql.md)).
 - **rhp-csrc**: compiles C that rhp uses unmodified (php-src's crypt() code, timelib, the calendar conversions, libmagic with its
   magic database, the built-in web server's HTTP parser, lexbor, the Argon2 reference code) into static archives, with safe Rust wrappers and every C
   symbol renamed `rhp_*`.
@@ -38,7 +39,8 @@ The crates are in `crates/`, the test tooling in `tools/`.
 php-src's own tests (every `.phpt` file at the php-8.6.1 tag, less the opcode
 dumps in `tests/phpt/ignored.txt`) that rhp passes, meaning its output equals
 php's. CI checks every listed test against php 8.6 on each change
-(`tests/phpt/known-passing.txt`, see [tests/phpt/README.md](tests/phpt/README.md)).
+(`tests/phpt/known-passing.txt`, and `known-passing-mysql.txt` for the tests that
+need a MySQL server; see [tests/phpt/README.md](tests/phpt/README.md)).
 A test that php skips, or that the harness does not run, counts as not
 passing, so the percentages are of all php-src tests.
 
@@ -73,11 +75,13 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/json | 111 | 111 | 100.0% | |
 | ext/libxml | 21 | 32 | 65.6% | on libxml2 |
 | ext/mbstring | 326 | 458 | 71.2% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
+| ext/mysqli | 476 | 500 | 95.2% | on a Rust port of mysqlnd, checked against MySQL 8.4; php skips the others (PAM, MySQL 9, debug builds, ...), except one that prints a thread id |
 | ext/opcache | 949 | 1,037 | 91.5% | the compiled-script cache only; no optimizer, JIT or file cache |
 | ext/openssl | 230 | 291 | 79.0% | on OpenSSL |
 | ext/pcntl | 37 | 70 | 52.9% | |
 | ext/pcre | 169 | 178 | 94.9% | PCRE2, linked statically |
-| ext/pdo | 131 | 135 | 97.0% | PDO core; the driver tests run against pdo_sqlite through its `--REDIRECTTEST--` |
+| ext/pdo | 134 | 135 | 99.3% | PDO core; the driver tests run against pdo_sqlite and pdo_mysql through their `--REDIRECTTEST--` |
+| ext/pdo_mysql | 163 | 171 | 95.3% | `Pdo\Mysql` on the same mysqlnd; php skips the others |
 | ext/pdo_sqlite | 93 | 101 | 92.1% | `Pdo\Sqlite` on libsqlite3, linked statically |
 | ext/phar | 30 | 612 | 4.9% | reads and runs phars (composer.phar); no write API |
 | ext/posix | 56 | 63 | 88.9% | |
@@ -96,11 +100,11 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/xmlwriter | 52 | 53 | 98.1% | on libxml2 |
 | ext/zip | 133 | 154 | 86.4% | `ZipArchive` on libzip |
 | ext/zlib | 136 | 172 | 79.1% | system zlib |
-| other ext/ | 1 | 3,198 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
+| other ext/ | 1 | 2,527 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **17,903** | **24,021** | **74.5%** | |
+| **total** | **18,545** | **24,021** | **77.2%** | |
 
-Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, mysqli, odbc, pdo_dblib, pdo_firebird, pdo_mysql, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
+Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, odbc, pdo_dblib, pdo_firebird, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->
 
 ## Application support

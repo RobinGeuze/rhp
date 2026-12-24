@@ -50,8 +50,28 @@ fn ignore_list_format() {
     );
 }
 
-/// The committed list parses, is C-sorted, and known-passing.txt lists
-/// none of it (`--check-known` checks that too).
+/// A skipped test of the list is a note, but where `--no-skipif` says that
+/// everything the SKIPIFs look for is there.
+#[test]
+fn skips_of_known_tests() {
+    let result = |status, key: &str| TestResult {
+        test: "a.phpt".into(),
+        status,
+        key: key.into(),
+    };
+    let skipif = result(Status::Skipped, "skipif");
+    assert!(allowed_skip(&skipif, false) && !allowed_skip(&skipif, true));
+    let timeout = result(Status::Skipped, "php-timeout");
+    assert!(allowed_skip(&timeout, false) && allowed_skip(&timeout, true));
+    assert!(!allowed_skip(&result(Status::Skipped, "ini:a.b"), false));
+    assert!(!allowed_skip(&result(Status::Mismatch, "skipif"), false));
+    let args = |a: &[&str]| parse_opts(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(args(&["--php-src", "x", "--no-skipif"]).is_err());
+    assert!(args(&["--php-src", "x", "--no-skipif", "--check-known", "l"]).is_ok());
+}
+
+/// The committed list parses, is C-sorted, and no known-passing list has
+/// any of it (`--check-known` checks that too); those two share no test.
 #[test]
 fn committed_ignore_list() {
     let ignored = parse_ignored(IGNORED).unwrap();
@@ -62,12 +82,18 @@ fn committed_ignore_list() {
         .filter_map(|l| l.split_whitespace().next())
         .collect();
     assert!(order.is_sorted(), "tests/phpt/ignored.txt is not C-sorted");
-    let known = read_known(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/phpt/known-passing.txt"),
-    )
-    .unwrap();
-    let both: Vec<&String> = known.iter().filter(|t| ignored.contains_key(*t)).collect();
+    let list = |name: &str| {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/phpt");
+        read_known(&dir.join(name)).unwrap()
+    };
+    let known = list("known-passing.txt");
+    let mysql = list("known-passing-mysql.txt");
+    assert!(mysql.iter().is_sorted(), "known-passing-mysql.txt");
+    let listed = known.iter().chain(&mysql);
+    let both: Vec<&String> = listed.filter(|t| ignored.contains_key(*t)).collect();
     assert!(both.is_empty(), "known-passing and ignored: {both:?}");
+    let both: Vec<&String> = mysql.iter().filter(|t| known.contains(t)).collect();
+    assert!(both.is_empty(), "on both known-passing lists: {both:?}");
 }
 
 #[test]

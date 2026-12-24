@@ -25,7 +25,8 @@ tests/                         data only
   cli/CASE/                    CLI fixtures: a script, RUN.cmd, RUN.stdout, …
   cgi/NAME.php|.cgi            CGI fixtures
   curl_http/NAME.php|.out      curl fixtures
-  phpt/                        known-passing.txt, ignored.txt, php-src.ref
+  phpt/                        known-passing.txt, known-passing-mysql.txt,
+                               ignored.txt, php-src.ref, mysql.cnf
   api/                         known-differences.txt (internal-class surface)
   apps/                        pinned Symfony / Laravel apps
   suites/                      frameworks' own PHPUnit suites, per-suite lists
@@ -63,7 +64,7 @@ own). A fixture's `.inc` files sit next to it.
 | live-php test | `tools/rhp-difftest/tests`, `crates/rhp-cli/tests` | php on the machine, at test time | skips |
 | CGI fixture | `tests/cgi/NAME.php` (+ `NAME.cgi`) | php-cgi on the machine | skips |
 | curl fixture | `tests/curl_http/NAME.php` + `NAME.out` | committed output of `php -n` against the test's local server | yes |
-| phpt ratchet | `tests/phpt/known-passing.txt` | php on the machine, per php-src `.phpt` | no (CI job) |
+| phpt ratchet | `tests/phpt/known-passing.txt`, `known-passing-mysql.txt` (needs a MySQL server) | php on the machine, per php-src `.phpt` | no (CI job) |
 | API surface | `tests/api/known-differences.txt` | php's internal classes, methods, properties and constants (Reflection) | skips |
 | apps | `tests/apps/` | lint list; php-cgi for the request diff | no (CI job; the debug/cold passes and network commands nightly) |
 | suites | `tests/suites/` | php runs the frameworks' PHPUnit suites; per-test known-passing lists | no (nightly job) |
@@ -160,6 +161,18 @@ test in `tests/phpt/known-passing.txt` must keep matching. See
 passing because of rhp's own behaviour, not ones that pass only because the
 local php lacks an extension CI's php has (or the reverse). Tests whose
 output rhp can never print are on `tests/phpt/ignored.txt` and never run.
+
+The tests that need a MySQL server are on a list of their own,
+`tests/phpt/known-passing-mysql.txt`, which its own CI job runs with
+`--no-skipif`; how to run it is in the same README.
+
+**MySQL without a server.** Most of mysqlnd, mysqli and pdo_mysql can be
+tested against a server the test plays: `tests/cli/mysql_fake_server` (the
+server is a forked child in PHP, needs neither php nor MySQL, and prints what
+the client sent), and `tools/rhp-difftest/tests/mysqlnd.rs` (whole, broken and
+hostile replies, compared with php live). What only happens before a
+connection is in `tests/golden/ext/mysqli` and `tests/golden/ext/pdo_mysql`.
+Prefer these to a test that needs a server.
 
 **The API surface check** (`rhp-difftest api`, run by
 `tools/rhp-difftest/tests/api.rs`) dumps every internal class of the
@@ -280,6 +293,7 @@ test` checks it, and `gen readme --php-src` also recounts
 | php 8.6 (live) | only what compares with php: `php -l` on every prelude file (`crates/rhp-builtins/src/**/*.php`), rhp-difftest's tests, rhp-cli's tests except the goldens (the live tests, the CGI fixtures against the real php-cgi), `cli -- --check`, `golden --check --portable` |
 | release build | `cargo build --release -p rhp-cli -p rhp-difftest` once, as an artifact for the jobs below (with the licence files) |
 | phpt ratchet K/3 | the ratchet in three shards (`phpt --shard K/3`) |
+| phpt ratchet mysql | `known-passing-mysql.txt` against a `mysql:8.4` service |
 | generated tables | every `gen … --check` |
 | app NAME | per pinned app: smoke test, lint ratchet, request diff |
 | asan | its own AddressSanitizer build: `tests/asan` |

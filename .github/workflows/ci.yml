@@ -208,6 +208,83 @@ jobs:
           --php-cgi "$(command -v php-cgi)" --timeout 30
           --check-known tests/phpt/known-passing.txt --shard ${{ matrix.shard }}/3
 
+  # The php-src tests that need a MySQL server (ext/mysqli, ext/pdo_mysql and,
+  # through its redirect, ext/pdo): tests/phpt/known-passing-mysql.txt. The
+  # tests share their tables, so they run one at a time, and --no-skipif fails
+  # the job where they would all skip because the server is not there.
+  phpt-mysql:
+    name: phpt ratchet mysql (php 8.6)
+    needs: build
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -proot"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      MYSQL_TEST_HOST: 127.0.0.1
+      MYSQL_TEST_PORT: '3306'
+      MYSQL_TEST_USER: root
+      MYSQL_TEST_PASSWD: root
+      MYSQL_TEST_DB: test
+      PDO_MYSQL_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=testpdo
+      PDO_MYSQL_TEST_HOST: 127.0.0.1
+      PDO_MYSQL_TEST_PORT: '3306'
+      PDO_MYSQL_TEST_USER: root
+      PDO_MYSQL_TEST_PASS: root
+    steps:
+      - uses: actions/checkout@v7
+      # mysql_native_password is a startup setting, and a service takes no
+      # arguments: hand the server its file and start it again.
+      - name: Configure the MySQL server
+        env:
+          SERVER: ${{ job.services.mysql.id }}
+        run: |
+          docker cp tests/phpt/mysql.cnf "$SERVER:/etc/mysql/conf.d/rhp.cnf"
+          docker restart "$SERVER"
+          client() { docker exec "$SERVER" mysql -h127.0.0.1 -uroot -proot "$@"; }
+          for _ in $(seq 60); do
+            if client -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          client -e 'CREATE DATABASE testpdo; SELECT VERSION(), @@local_infile'
+      - name: Read pinned php-src commit
+        id: ref
+        run: echo "sha=$(grep -v '^#' tests/phpt/php-src.ref | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: php/php-src
+          ref: ${{ steps.ref.outputs.sha }}
+          path: php-src
+          persist-credentials: false
+          # As the phpt job: --check-known needs every ignored test present.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Zend/tests/
+            /tests/
+            /ext/*/tests/
+            /ext/*/*/tests/
+            /sapi/*/tests/
+      - uses: ./.github/actions/setup-php
+        with:
+          php-version: '8.6'
+      - uses: ./.github/actions/native-deps
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: tar -xf release.tar
+      - name: Known-passing MySQL tests still match
+        run: >-
+          target/release/rhp-difftest phpt --php-src php-src
+          --php-cgi "$(command -v php-cgi)" --timeout 60 --jobs 1 --no-skipif
+          --check-known tests/phpt/known-passing-mysql.txt
+
   # AddressSanitizer over the code that frees libxml2 trees: the php-src
   # tests in tests/asan/phpts.txt and the stress scripts in tests/asan. rhp's
   # Rust is instrumented, the C libraries are not; ASan's allocator still

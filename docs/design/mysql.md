@@ -207,9 +207,12 @@ less than 1%.
 
 `wireprotocol/tests.rs` parses broken packets; `tools/rhp-difftest/tests/mysqlnd.rs`
 plays the server itself and compares php and rhp on whole and broken
-conversations; `tests/golden/ext/mysqli` is what needs no server. php's own
-tests need one: `MYSQL_TEST_HOST`, `MYSQL_TEST_PORT`, `MYSQL_TEST_USER`,
-`MYSQL_TEST_PASSWD` and `MYSQL_TEST_DB` say where it is.
+conversations; `tests/cli/mysql_fake_server` does so in PHP, without php, and
+prints the client's requests; `tests/golden/ext/mysqli` and `ext/pdo_mysql` are
+what happens before a connection. php's own tests need a server:
+`tests/phpt/known-passing-mysql.txt` lists them, and
+[`tests/phpt/README.md`](../../tests/phpt/README.md#mysql) says how to run
+them.
 
 ## Persistent connections
 

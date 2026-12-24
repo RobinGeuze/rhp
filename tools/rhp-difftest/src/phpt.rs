@@ -3247,6 +3247,9 @@ selection:
   --check-known <file>   run only the listed tests; exit 1 if any no longer match, if
                          the list and tests/phpt/ignored.txt share a test, or if an
                          ignored test is missing from --php-src
+  --no-skipif            with --check-known: a listed test that its SKIPIF skips fails
+                         too. For tests/phpt/known-passing-mysql.txt, whose tests all
+                         skip when their server is not there
   --cgi-only             only CGI tests (--GET--/--POST--/--CGI--/... sections)
   --shard <k>/<n>        only every n-th selected test, starting with the k-th (1-based),
                          to split one run across n machines; not with --write-known
@@ -3291,6 +3294,7 @@ struct Opts {
     filters: Vec<String>,
     limit: Option<usize>,
     check_known: Option<PathBuf>,
+    no_skipif: bool,
     cgi_only: bool,
     shard: Option<(usize, usize)>,
     rhp: Option<PathBuf>,
@@ -3322,6 +3326,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
         filters: Vec::new(),
         limit: None,
         check_known: None,
+        no_skipif: false,
         cgi_only: false,
         shard: None,
         rhp: std::env::var_os("RHP_BIN").map(PathBuf::from),
@@ -3364,6 +3369,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
             "--filter" => o.filters.push(val()?),
             "--limit" => o.limit = Some(num(val()?)? as usize),
             "--check-known" => o.check_known = Some(val()?.into()),
+            "--no-skipif" => o.no_skipif = true,
             "--rhp" => o.rhp = Some(val()?.into()),
             "--cgi-only" => o.cgi_only = true,
             "--shard" => {
@@ -3398,6 +3404,9 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
     }
     if o.php_src.as_os_str().is_empty() {
         return Err("--php-src is required".into());
+    }
+    if o.no_skipif && o.check_known.is_none() {
+        return Err("--no-skipif goes with --check-known".into());
     }
     if o.shard.is_some() && o.write_known.is_some() {
         return Err("--write-known needs every test: not with --shard".into());
@@ -3901,13 +3910,7 @@ pub fn main(args: &[String]) -> ExitCode {
         // itself reports (its SKIPIF, a php timeout/crash). Any other skip —
         // a missing extension, an unreadable file, a newly unsupported
         // section — would silently drop the test from the ratchet.
-        let allowed_skip = |r: &TestResult| {
-            r.status == Status::Skipped
-                && matches!(
-                    r.key.as_str(),
-                    "skipif" | "php-timeout" | "php-crash" | "version"
-                )
-        };
+        let allowed_skip = |r: &TestResult| allowed_skip(r, o.no_skipif);
         let failures: Vec<&TestResult> = results
             .iter()
             .filter(|r| r.status != Status::Match && !allowed_skip(r))
@@ -3948,6 +3951,16 @@ pub fn main(args: &[String]) -> ExitCode {
         println!("\nall {ran} runnable known-passing tests still match");
     }
     ExitCode::SUCCESS
+}
+
+/// Whether `--check-known` accepts that a listed test was skipped.
+fn allowed_skip(r: &TestResult, no_skipif: bool) -> bool {
+    r.status == Status::Skipped
+        && match r.key.as_str() {
+            "skipif" => !no_skipif,
+            "php-timeout" | "php-crash" | "version" => true,
+            _ => false,
+        }
 }
 
 #[cfg(test)]

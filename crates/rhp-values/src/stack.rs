@@ -14,10 +14,12 @@ pub struct Bounds {
     pub limit: usize,
     /// Below this address [`deep`] code moves to a fresh stack (0: never).
     pub low: usize,
+    /// What [`deep_within`] code used of the stacks this one continues.
+    pub spent: usize,
 }
 
 thread_local! {
-    static BOUNDS: Cell<Bounds> = const { Cell::new(Bounds { base: 0, limit: 0, low: 0 }) };
+    static BOUNDS: Cell<Bounds> = const { Cell::new(Bounds { base: 0, limit: 0, low: 0, spent: 0 }) };
 }
 
 /// What [`deep`] keeps free, for the code between two of its calls (without
@@ -67,23 +69,41 @@ pub fn deep<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
-/// Run `f`, on a fresh stack when this one is at (or near) the limit: for
-/// what php runs in C, which checks no limit, and rhp runs as a PHP frame,
-/// which does (a throwable's own `__toString()`). There is room even when
-/// `zend.max_allowed_stack_size` leaves none.
-pub fn with_room<R>(f: impl FnOnce() -> R) -> R {
-    let lim = bounds().limit;
-    if lim != 0 && position() < lim.saturating_add(RED_ZONE) {
-        return on_fresh(|| {
-            let b = bounds();
-            set_bounds(Bounds {
-                limit: b.limit.min(b.base - 2 * RED_ZONE),
-                ..b
+/// [`deep`] for recursion php does on the native stack, up to its limit, in
+/// smaller frames: `f` moves to a fresh stack only while the stacks used so
+/// far are within `share` times what is allowed. After that the running
+/// stack's limit is reached as anywhere else.
+#[inline(always)]
+pub fn deep_within<R>(share: usize, f: impl FnOnce() -> R) -> R {
+    let b = bounds();
+    // Well before the limit, also where zend.max_allowed_stack_size puts it
+    // above `low`: the PHP functions `f` calls check it.
+    let allowed = b.base.saturating_sub(b.limit);
+    let low = match b.limit {
+        0 => b.low,
+        lim => b.low.max(lim + RED_ZONE.min(allowed / 2)),
+    };
+    let here = position();
+    if here < low {
+        let used = b.spent.saturating_add(b.base.saturating_sub(here));
+        if b.limit == 0 || used < allowed.saturating_mul(share) {
+            return on_fresh(|| {
+                set_bounds(Bounds {
+                    spent: used,
+                    ..bounds()
+                });
+                f()
             });
-            f()
-        });
+        }
     }
     f()
+}
+
+/// Whether the limit is so near that calling a PHP function would pass it.
+pub fn at_limit() -> bool {
+    let b = bounds();
+    let margin = (RED_ZONE / 4).min(b.base.saturating_sub(b.limit) / 4);
+    b.limit != 0 && position() < b.limit.saturating_add(margin)
 }
 
 #[cold]
@@ -114,6 +134,7 @@ fn on_fresh<R>(f: impl FnOnce() -> R) -> R {
         base,
         limit: 0,
         low: low_mark(base, size),
+        spent: old.spent,
     };
     if old.limit != 0 {
         new.limit = base - allowed;

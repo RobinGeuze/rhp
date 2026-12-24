@@ -33,3 +33,17 @@ for ($i = 0; $i < 1500; $i++) {
     $p = $o;
 }
 echo md5(print_r($p, true)), "\n";
+// var_dump() keeps to the stack limit, which php reaches much later than these.
+function dumped($v) {
+    ob_start();
+    var_dump($v);
+    return md5(preg_replace('/#\d+/', '#', ob_get_clean()));
+}
+echo dumped($p), "\n";
+$p = null;
+for ($i = 0; $i < 400; $i++) {
+    $o = new SplObjectStorage;
+    $o[$p ?? new stdClass] = $i;
+    $p = $o;
+}
+echo dumped($p), "\n";

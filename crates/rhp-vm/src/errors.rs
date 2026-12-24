@@ -1002,6 +1002,12 @@ impl Vm {
         // (its globals are still reachable via `global`, and its objects are
         // destructed only after the shutdown functions).
         self.enter_shutdown_scope();
+        // zend_call_function's check, with no frame running: handlers that
+        // each install the next one and throw end here.
+        if rhp_values::stack::at_limit() {
+            self.exception_handlers.push(Value::Null);
+            return Some(self.stack_limit_fatal());
+        }
         let before = self.exception_handlers.len();
         let r = self.call_callable_value(&handler, vec![arg]);
         self.stack.truncate(1);
@@ -1017,6 +1023,16 @@ impl Vm {
                 Some(t)
             }
         }
+    }
+
+    /// zend_call_stack_size_error with no frame running: zend_throw_error
+    /// has nowhere to throw the Error, so its text is the fatal error.
+    fn stack_limit_fatal(&mut self) -> Thrown {
+        let message = match builtins::zend::call_stack::size_error() {
+            Thrown::Error { message, .. } => message.into_bytes(),
+            _ => Vec::new(),
+        };
+        self.fatal_error_at(1, &message, b"Unknown".to_vec(), 0)
     }
 
     /// Write to the SAPI's error stream.
@@ -1193,12 +1209,19 @@ impl Vm {
     }
 
     pub(crate) fn report_uncaught(&mut self, thrown: Thrown) {
-        self.report_uncaught_as(thrown, 1, "Fatal error")
+        self.report_uncaught_as(thrown, 1, "Fatal error");
     }
 
     /// zend_exception_error(ex, severity): [`Vm::report_uncaught`] at
     /// level `ty` (assert.bail reports a callback's exception as a warning).
-    pub(crate) fn report_uncaught_as(&mut self, thrown: Thrown, ty: i64, label: &str) {
+    /// The result is what `__toString()` threw while code is running: php
+    /// leaves it pending.
+    pub(crate) fn report_uncaught_as(
+        &mut self,
+        thrown: Thrown,
+        ty: i64,
+        label: &str,
+    ) -> Option<Thrown> {
         self.last_fatal_trace = None;
         let thrown = self.materialize(thrown, None);
         let h = match thrown {
@@ -1207,9 +1230,9 @@ impl Vm {
                 let (file, line) = self.throw_site();
                 let msg = format!("Uncaught {class}: {message}");
                 self.fatal_error(ty, label, msg.as_bytes(), &file, line as i64);
-                return;
+                return None;
             }
-            _ => return,
+            _ => return None,
         };
         let cls = h.borrow().class;
         let prop = |n: &str| {
@@ -1240,15 +1263,23 @@ impl Vm {
                 (64, "Fatal error")
             };
             self.fatal_error(ty, label, &msg, file, line);
-            return;
+            return None;
         }
         // zend_exception_error: `__toString()` caches its result in the
-        // private `string`, which is what the message shows. A throwable
-        // it throws is reported instead (php's zend_throw_exception_internal
-        // with no frame running). With room for the call: at the stack
-        // limit it would throw the limit's Error, whose report would call
-        // `__toString()` again, and so on until the stack is gone.
-        match rhp_values::stack::with_room(|| self.call_to_string(&h)) {
+        // private `string`, which is what the message shows. The call checks
+        // the stack limit (zend_call_function). With no frame running its
+        // Error can't be thrown (see `stack_limit_fatal`).
+        let frameless = self.stack.is_empty() || self.no_code_running();
+        let string = if frameless && builtins::zend::call_stack::overflowed() {
+            self.stack_limit_fatal();
+            return None;
+        } else if !frameless && rhp_values::stack::at_limit() {
+            Err(builtins::zend::call_stack::size_error())
+        } else {
+            self.call_to_string(&h)
+        };
+        let mut inner = None;
+        match string {
             Ok(Value::Str(s)) => {
                 let key = self.declared_prop_key(&h, b"string");
                 h.borrow_mut().props_mut().insert(key, Value::Str(s));
@@ -1259,11 +1290,17 @@ impl Vm {
                 m.push_str("::__toString() must return a string");
                 self.raise_error(builtins::E_WARNING, &m);
             }
-            Err(t) if t.is_catchable() => {
-                self.report_uncaught_as(t, ty, label);
-                return;
+            // zend_throw_exception_internal with no frame running reports
+            // the new throwable instead.
+            Err(t) if t.is_catchable() && frameless => {
+                return self.report_uncaught_as(t, ty, label);
             }
-            Err(_) => return,
+            Err(t) if t.is_catchable() => {
+                let t = self.materialize(t, None);
+                self.warn_thrown_by_to_string(&t, cls);
+                inner = Some(t);
+            }
+            Err(_) => return None,
         }
         let key = self.declared_prop_key(&h, b"string");
         let s = h
@@ -1277,6 +1314,36 @@ impl Vm {
         msg.extend_from_slice(b"\n  thrown");
         let (file, line) = location();
         self.fatal_error(ty, label, &msg, &file, line);
+        inner
+    }
+
+    /// zend_exception_error's warning about `t`, thrown by the `__toString()`
+    /// of the throwable of class `cls` it reports while code is running.
+    fn warn_thrown_by_to_string(&mut self, t: &Thrown, cls: ClassId) {
+        let Thrown::Object(inner) = t else {
+            return;
+        };
+        let prop = |n: &str| {
+            let b = inner.borrow();
+            let v = b.props().get(&rhp_values::PhpStr::from(n)).map(deref);
+            v.unwrap_or(Value::Null)
+        };
+        let mut file = conv::to_string_bytes(&prop("file"));
+        if file.is_empty() {
+            file = b"Unknown".to_vec();
+        }
+        let line = conv::to_int(&prop("line"));
+        let thrown_class = inner.borrow().class;
+        let msg = [
+            b"Uncaught ",
+            self.class(thrown_class).name.as_bytes(),
+            b" in exception handling during call to ",
+            self.class(cls).name.as_bytes(),
+            b"::__toString()",
+        ]
+        .concat();
+        // A user error handler does not see it, as the report itself.
+        self.raise_error_at_ex(builtins::E_WARNING, &msg, file, line, false);
     }
 
     /// An exception that escaped to the top level: the user handler gets it

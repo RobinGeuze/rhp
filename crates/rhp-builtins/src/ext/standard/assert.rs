@@ -178,7 +178,9 @@ fn fn_assert(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     if bail {
         if let Some(t) = pending.take() {
-            host.exception_error(t, crate::E_WARNING);
+            if let Some(thrown) = host.exception_error(t, crate::E_WARNING) {
+                return Err(thrown);
+            }
         }
         return Err(Thrown::Exit(0));
     }

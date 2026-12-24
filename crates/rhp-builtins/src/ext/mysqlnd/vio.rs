@@ -38,6 +38,8 @@ pub(crate) struct Vio {
     /// of that was used.
     rbuf: Vec<u8>,
     rpos: usize,
+    /// The stream's `chunk_size`: the read buffer size when it was opened.
+    chunk_size: usize,
     pub(crate) ssl: bool,
     pub(crate) options: VioOptions,
     _block: Block,
@@ -50,6 +52,7 @@ impl Vio {
             stream: None,
             rbuf: Vec::new(),
             rpos: 0,
+            chunk_size: 0,
             ssl: false,
             options: VioOptions {
                 timeout_read: net_read_timeout,
@@ -67,7 +70,7 @@ impl Vio {
         let mut done = 0;
         while done < count {
             if self.rpos == self.rbuf.len() {
-                let chunk = self.options.net_read_buffer_size as usize;
+                let chunk = self.chunk_size;
                 // A buffer of no bytes reads nothing, in the C too.
                 let stream = self.stream.as_mut().filter(|_| chunk != 0);
                 match stream.and_then(|s| s.read(chunk)) {
@@ -138,6 +141,7 @@ impl Vio {
         }
         self.rbuf = Vec::new();
         self.rpos = 0;
+        self.chunk_size = self.options.net_read_buffer_size as usize;
         self.stream = Some(stream);
     }
 

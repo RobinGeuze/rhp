@@ -2183,14 +2183,16 @@ impl Host for Vm {
                         StreamState::Stdout => (1, b"wb", b"php://stdout"),
                         _ => (2, b"wb", b"php://stderr"),
                     };
-                    // php: seekable unless a fifo or character device.
-                    let seekable = builtins::main::streams::sys_fstat(fd).is_some_and(|s| {
-                        let fmt = s.mode & 0o170000;
-                        fmt != 0o010000 && fmt != 0o020000
-                    });
+                    // php: seekable unless a fifo or character device. A
+                    // socket is a socket stream.
+                    let fmt =
+                        builtins::main::streams::sys_fstat(fd).map_or(0, |s| s.mode & 0o170000);
+                    let socket = fmt == 0o140000;
+                    let seekable = !matches!(fmt, 0 | 0o010000 | 0o020000 | 0o140000);
+                    let mode = if socket { b"r+" } else { mode };
                     M {
                         wrapper_type: "PHP",
-                        stream_type: "STDIO",
+                        stream_type: if socket { "tcp_socket" } else { "STDIO" },
                         mode: mode.to_vec(),
                         uri: uri.to_vec(),
                         unread_bytes: 0,

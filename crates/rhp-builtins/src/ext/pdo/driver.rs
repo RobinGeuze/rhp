@@ -158,8 +158,8 @@ pub(crate) trait DbhDriver {
     fn in_transaction(&self, dbh: &Dbh) -> bool;
     /// `closer`. A driver that is dropped open closes itself too.
     fn close(&self, cx: &mut Cx);
-    /// Whether a statement's `dtor` needs the host.
-    fn stmt_dtor_needs_host(&self) -> bool {
+    /// Whether `close` and a statement's `dtor` need the host.
+    fn needs_host_to_free(&self) -> bool {
         true
     }
     /// `scanner`

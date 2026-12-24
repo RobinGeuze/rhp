@@ -390,6 +390,9 @@ fn construct_driver(
                 persistent::register(key, &dbh);
             }
         }
+        if persistent.is_some() || needs_host_to_free(&dbh) {
+            track(cx, &this);
+        }
         if let Some(o) = &options {
             for (k, v) in o.iter() {
                 if let ArrayKey::Int(attr) = k {
@@ -733,16 +736,25 @@ fn stmt_instantiate(
     let st = stmt_of(&*cx.host, &obj).ok_or_else(|| {
         Thrown::error("Error", "Cannot instantiate user-supplied statement class")
     })?;
-    if dbh.driver().is_some_and(|d| d.stmt_dtor_needs_host()) {
-        if let Some(h) = object_handlers::object_of(&obj) {
-            cx.host.track_object(&h);
-        }
+    if needs_host_to_free(dbh) {
+        track(cx, &obj);
     }
     *st.query_string.borrow_mut() = sql.to_vec();
     st.default_fetch_type.set(dbh.default_fetch_type.get());
     *st.dbh.borrow_mut() = Some(dbh.clone());
     *st.database_object.borrow_mut() = Some(this.clone());
     Ok((obj, st))
+}
+
+fn needs_host_to_free(dbh: &Dbh) -> bool {
+    dbh.driver().is_some_and(|d| d.needs_host_to_free())
+}
+
+/// `obj`'s `free_obj_host` is to run.
+fn track(cx: &mut Cx, obj: &Value) {
+    if let Some(h) = object_handlers::object_of(obj) {
+        cx.host.track_object(&h);
+    }
 }
 
 /// pdo_stmt_construct

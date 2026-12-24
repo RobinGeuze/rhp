@@ -44,7 +44,7 @@ pub(super) fn find(cx: &mut Cx, key: &[u8]) -> Option<Rc<Dbh>> {
     if drv.check_liveness(cx) {
         return Some(dbh);
     }
-    remove(key);
+    remove(key, &dbh);
     if dbh.refcount.get() == 0 {
         drv.close(cx);
     }
@@ -57,10 +57,14 @@ pub(super) fn register(key: &[u8], dbh: &Rc<Dbh>) {
     drop(old);
 }
 
-/// The list's reference of a connection goes.
-pub(super) fn remove(key: &[u8]) {
+/// The list's reference of `dbh` goes, if it has one.
+pub(super) fn remove(key: &[u8], dbh: &Rc<Dbh>) {
     // (The thread may be ending.)
-    let old = PERSISTENT_LIST.try_with(|l| l.borrow_mut().remove(key));
+    let old = PERSISTENT_LIST.try_with(|l| {
+        let mut l = l.borrow_mut();
+        let listed = l.get(key).is_some_and(|d| Rc::ptr_eq(d, dbh));
+        listed.then(|| l.remove(key)).flatten()
+    });
     if let Ok(Some(dbh)) = old {
         dbh.refcount.set(dbh.refcount.get().saturating_sub(1));
     }

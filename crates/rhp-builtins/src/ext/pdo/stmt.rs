@@ -869,7 +869,10 @@ fn do_fetch_row(
     let mut ctor_args: Option<PhpArray> = None;
     let mut target = match how {
         FETCH_ASSOC | FETCH_BOTH | FETCH_NUM | FETCH_NAMED | FETCH_USE_DEFAULT => {
-            Target::Array(PhpArray::new())
+            Target::Array(match group_key {
+                None => PhpArray::with_capacity(ncols.max(0) as usize),
+                Some(_) => PhpArray::new(),
+            })
         }
         FETCH_OBJ => Target::Obj(Vec::new()),
         FETCH_CLASS => {
@@ -981,8 +984,15 @@ fn do_fetch_row(
         idx += 1;
     }
 
+    // Nothing for fetch_value to convert: ask the driver.
+    let plain = !dbh.stringify.get() && dbh.oracle_nulls.get() == NULL_NATURAL;
+    let drv = stmt.drv();
     while idx < ncols {
-        let val = fetch_value(cx, stmt, idx, None)?;
+        let val = if plain {
+            drv.get_col(cx, stmt, idx as i32)
+        } else {
+            fetch_value(cx, stmt, idx, None)?
+        };
         match &mut target {
             Target::Array(a) => match how {
                 FETCH_ASSOC => {

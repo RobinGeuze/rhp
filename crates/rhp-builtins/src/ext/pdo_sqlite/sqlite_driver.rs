@@ -317,8 +317,8 @@ impl DbhDriver for Handle {
         !db.is_null() && unsafe { sys::sqlite3_get_autocommit(db) } == 0
     }
 
-    /// It only finalizes the statement, which Drop does.
-    fn stmt_dtor_needs_host(&self) -> bool {
+    /// They finalize and close, which Drop does; that ends a transaction.
+    fn needs_host_to_free(&self) -> bool {
         false
     }
 

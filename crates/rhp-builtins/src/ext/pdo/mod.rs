@@ -55,6 +55,7 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
 pub(crate) static DBH_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_gc: Some(dbh_get_gc),
     free_obj_host: Some(dbh_free_storage),
+    free_on_request: true,
     get_method: DRIVER_METHODS,
     ..ObjectHandlers::OPAQUE
 };
@@ -267,7 +268,7 @@ impl DbhObject {
 
 impl Drop for DbhObject {
     /// An object that was not freed with a host: its connection closes
-    /// itself, and nobody gets it again.
+    /// itself, and nobody gets a persistent one again.
     fn drop(&mut self) {
         let dbh = self.inner.get_mut();
         if self.freed.get() || !dbh.is_persistent.get() {
@@ -275,7 +276,7 @@ impl Drop for DbhObject {
         }
         drop(dbh.query_stmt.take());
         dbh.refcount.set(dbh.refcount.get().saturating_sub(1));
-        persistent::remove(&dbh.persistent_id.borrow());
+        persistent::remove(&dbh.persistent_id.borrow(), dbh);
     }
 }
 

@@ -291,6 +291,11 @@ impl Res {
         self.fetch(cx, Some(out))
     }
 
+    /// `fetch_row` without a place for the values: the row is not decoded.
+    pub(super) fn skip_row(&self, cx: &mut Cx) -> Result<bool, Fail> {
+        self.fetch(cx, None::<fn(usize, Value)>)
+    }
+
     fn fetch(&self, cx: &mut Cx, out: Option<impl FnMut(usize, Value)>) -> Result<bool, Fail> {
         let conn = self.conn.borrow().clone();
         let Some(conn) = conn else {
@@ -640,7 +645,7 @@ impl Res {
         } else {
             STAT_FLUSHED_NORMAL_SETS
         });
-        while self.fetch(cx, None::<fn(usize, Value)>) == Ok(true) {
+        while self.skip_row(cx) == Ok(true) {
             conn.stats.inc(if self.is_ps() {
                 STAT_ROWS_SKIPPED_PS
             } else {

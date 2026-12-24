@@ -594,7 +594,7 @@ impl StmtData {
         let result = self.result().ok_or(Fail)?;
         let binds = self.result_bind.borrow().clone();
         let Some(binds) = binds else {
-            return result.fetch_row(cx, |_, _| ());
+            return result.skip_row(cx);
         };
         let mut row = self.row_data.take();
         row.clear();

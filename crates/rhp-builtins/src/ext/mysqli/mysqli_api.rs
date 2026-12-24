@@ -115,6 +115,10 @@ pub(super) fn mysqli_stmt_bind_result(cx: &mut Cx, args: &[Value], method: bool)
             "mysqli_stmt_bind_result() expects at least 2 arguments, 1 given"
         }));
     }
+    // The arguments are counted before their types are looked at.
+    if !method {
+        check_object(&*cx.host, cx.fname, args, mysqli_prop::Class::Stmt)?;
+    }
     let stmt = valid_stmt(cx, args)?;
     if vars.len() != stmt.field_count.get() as usize {
         return Err(argument_count_error(

@@ -88,6 +88,7 @@ fn user_dir_failed(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
 /// read (mysqlnd's local_infile_directory): whether it opens.
 pub(crate) fn can_open(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Thrown> {
     if !dir_allowed(host, fname, path)? {
+        dir_open_failed(host, fname)?;
         return Ok(false);
     }
     if host.stream_opendir(path).is_some() {

@@ -126,7 +126,7 @@ pub(crate) fn register(m: &mut crate::Registry) {
         "mysqli_stmt_attr_get"(Stmt) => mysqli_api::mysqli_stmt_attr_get,
         "mysqli_stmt_attr_set"(Stmt) => mysqli_api::mysqli_stmt_attr_set,
         "mysqli_stmt_bind_param"(Stmt) => mysqli_api::mysqli_stmt_bind_param,
-        "mysqli_stmt_bind_result"(Stmt) => mysqli_api::mysqli_stmt_bind_result,
+        "mysqli_stmt_bind_result"() => mysqli_api::mysqli_stmt_bind_result,
         "mysqli_stmt_close"(Stmt) => mysqli_api::mysqli_stmt_close,
         "mysqli_stmt_data_seek"(Stmt) => mysqli_api::mysqli_stmt_data_seek,
         "mysqli_stmt_errno"(Stmt) => mysqli_api::mysqli_stmt_errno,

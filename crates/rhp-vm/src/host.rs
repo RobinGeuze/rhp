@@ -236,6 +236,10 @@ impl Host for Vm {
         }
     }
 
+    fn swap_include_docref(&mut self, name: Option<&'static str>) -> Option<&'static str> {
+        std::mem::replace(&mut self.include_docref, name)
+    }
+
     fn set_error_handler(&mut self, handler: Value, mask: i64) -> Value {
         let prev = match self.error_handlers.last() {
             Some((Value::Bool(false), _)) | None => Value::Null,

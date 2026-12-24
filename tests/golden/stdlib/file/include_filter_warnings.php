@@ -29,3 +29,29 @@ try {
     echo get_class($e), ': ', $e->getMessage(), "\n";
 }
 var_dump(strlen(file_get_contents($url('keeps'))));
+
+// An exception that is pending takes the include's name away.
+class Fails extends php_user_filter {
+    private $data = \FOO;
+}
+class Throws extends php_user_filter {
+    public function filter($in, $out, &$consumed, bool $closing): int {
+        throw new Exception('from filter()');
+    }
+}
+stream_filter_register('fails', Fails::class);
+stream_filter_register('throws', Throws::class);
+foreach (['fails', 'throws', 'string.toupper|throws'] as $f) {
+    foreach ([fn ($u) => include $u, inner(...), 'inner', file_get_contents(...)] as $call) {
+        try {
+            var_dump($call($url($f)));
+        } catch (Throwable $e) {
+            echo get_class($e), ': ', $e->getMessage(), "\n";
+        }
+    }
+    try {
+        include $url($f);
+    } catch (Throwable $e) {
+        echo get_class($e), ': ', $e->getMessage(), "\n";
+    }
+}

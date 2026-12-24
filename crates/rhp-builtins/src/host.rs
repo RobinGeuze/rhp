@@ -1297,6 +1297,11 @@ pub trait Host {
     /// function (the running builtin, else the innermost user function,
     /// `main` at top level, else `PHP Request Shutdown` in Unknown on line 0).
     fn docref_diagnostic(&mut self, level: i64, msg: &[u8]) -> Result<(), Thrown>;
+    /// The include that opens or reads its file now, whose name the messages
+    /// get: put `name` there and return the one before.
+    fn swap_include_docref(&mut self, _name: Option<&'static str>) -> Option<&'static str> {
+        None
+    }
     /// `pow_function` (the `**` operator) with the engine's diagnostics and
     /// object handlers.
     fn pow_op(&mut self, a: &Value, b: &Value) -> Result<Value, Thrown> {

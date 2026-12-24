@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
-use rhp_values::{ArrayKey, Value};
+use rhp_values::{ArrayKey, Thrown, Value};
 
 use crate::Host;
 
@@ -389,32 +389,35 @@ pub fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -> Optio
     }
 }
 
-/// A warning from inside a filter, under the running function.
-pub fn filter_warning(host: &mut dyn Host, level: i64, msg: &str) {
-    if handler_skipped(host, level) {
-        return;
-    }
+/// Report something with a pending exception set aside: php's C carries on
+/// with EG(exception) set. The error then names no include that is running,
+/// since the exception took the place of its opline.
+fn beside_throw(host: &mut dyn Host, f: impl FnOnce(&mut dyn Host) -> Result<(), Thrown>) {
     let held = host.take_pending_throw();
-    if let Err(t) = host.docref_diagnostic(level, msg.as_bytes()) {
+    let include = held.as_ref().and_then(|_| host.swap_include_docref(None));
+    if let Err(t) = f(host) {
         host.set_pending_throw(t);
     }
     if let Some(t) = held {
+        host.swap_include_docref(include);
         host.set_pending_throw(t);
+    }
+}
+
+/// A warning from inside a filter, under the running function.
+pub fn filter_warning(host: &mut dyn Host, level: i64, msg: &str) {
+    if !handler_skipped(host, level) {
+        beside_throw(host, |host| host.docref_diagnostic(level, msg.as_bytes()));
     }
 }
 
 /// [`raise`] for a stream error (`php_stream_warn`).
 pub fn raise_stream_error(host: &mut dyn Host, e: super::stream_errors::StreamError) {
-    if handler_skipped(host, crate::E_WARNING) {
-        return;
-    }
-    let held = host.take_pending_throw();
-    let fname = host.active_function_name();
-    if let Err(t) = super::stream_errors::add(host, &fname, e) {
-        host.set_pending_throw(t);
-    }
-    if let Some(t) = held {
-        host.set_pending_throw(t);
+    if !handler_skipped(host, crate::E_WARNING) {
+        beside_throw(host, |host| {
+            let fname = host.active_function_name();
+            super::stream_errors::add(host, &fname, e)
+        });
     }
 }
 

@@ -111,6 +111,7 @@ const IMAGE_FILETYPE_UNKNOWN: i64 = 0;
 const IMAGE_FILETYPE_JPEG: i64 = 2;
 const IMAGE_FILETYPE_TIFF_II: i64 = 7;
 const IMAGE_FILETYPE_TIFF_MM: i64 = 8;
+const IMAGE_FILETYPE_WEBP: i64 = 18;
 const IMAGE_FILETYPE_HEIF: i64 = 20;
 
 const M_SOF0: u8 = 0xC0;
@@ -721,8 +722,7 @@ struct ImageInfo<'h> {
     ifd_nesting_level: i32,
     ifd_count: i32,
     num_errors: i32,
-    /// The diagnostics raised, in order: (level, the file name php puts
-    /// in the call's parentheses, message).
+    /// The diagnostics raised, in order: (level, message).
     diags: Vec<(i64, Vec<u8>)>,
     /// The JPEG sections read (php keeps them until the end).
     sections: Vec<Rc<[u8]>>,
@@ -830,10 +830,7 @@ impl<'h> ImageInfo<'h> {
         match format {
             FMT_STRING => {
                 if length > value_len {
-                    self.warn(format!(
-                        "length > value_len: {} > {value_len}",
-                        length as i32
-                    ));
+                    self.warn(format!("length > value_len: {length} > {value_len}"));
                     value = None;
                 }
                 match value {
@@ -884,10 +881,7 @@ impl<'h> ImageInfo<'h> {
                 }
                 if length > 0 || format == FMT_UNDEFINED {
                     if length > value_len {
-                        self.warn(format!(
-                            "length > value_len: {} > {value_len}",
-                            length as i32
-                        ));
+                        self.warn(format!("length > value_len: {length} > {value_len}"));
                         value = None;
                     }
                     match value {
@@ -1242,10 +1236,10 @@ impl ImageInfo<'_> {
                         self.warn(format!(
                             "Process tag(x{tag:04X}={}): Illegal pointer offset(x{:04X} + x{:04X} = x{:04X} > x{:04X})",
                             tagname_debug(tag, table),
-                            offset_val as u32,
-                            byte_count as u32,
-                            (offset_val + byte_count) as u32,
-                            fs as u32
+                            offset_val,
+                            byte_count,
+                            offset_val + byte_count,
+                            fs
                         ));
                         return false;
                     }
@@ -1256,7 +1250,7 @@ impl ImageInfo<'_> {
                     if fgot != target {
                         self.warn(format!(
                             "Wrong file pointer: 0x{:08X} != 0x{:08X}",
-                            fgot as u32, target as u32
+                            fgot, target
                         ));
                         return false;
                     }
@@ -1707,10 +1701,10 @@ impl ImageInfo<'_> {
             if got.len() != itemlen - 2 {
                 self.warn(format!(
                     "Error reading from file: got=x{:04X}(={}) != itemlen-2=x{:04X}(={})",
-                    got.len() as u32,
-                    got.len() as i32,
-                    (itemlen - 2) as u32,
-                    (itemlen - 2) as i32
+                    got.len(),
+                    got.len(),
+                    itemlen - 2,
+                    itemlen - 2
                 ));
                 return false;
             }
@@ -1951,8 +1945,8 @@ impl ImageInfo<'_> {
         if !(fs >= 2 && fs - 2 >= dir_offset) {
             self.warn(format!(
                 "Error in TIFF: filesize(x{:04X}) less than start of IFD dir(x{:04X})",
-                fs as u32,
-                (dir_offset + 2) as u32
+                fs,
+                dir_offset + 2
             ));
             return false;
         }
@@ -1967,8 +1961,8 @@ impl ImageInfo<'_> {
         if !(fs >= dir_size && fs - dir_size >= dir_offset) {
             self.warn(format!(
                 "Error in TIFF: filesize(x{:04X}) less than size of IFD dir(x{:04X})",
-                fs as u32,
-                (dir_offset + dir_size) as u32
+                fs,
+                dir_offset + dir_size
             ));
             return false;
         }
@@ -1995,10 +1989,15 @@ impl ImageInfo<'_> {
                 );
                 entry_type = u32::from(FMT_BYTE);
             }
-            // unsigned arithmetic, as in C.
-            let entry_length = get32u(&data, e + 4, mi)
-                .wrapping_mul(BYTES_PER_FORMAT[entry_type as usize] as u32)
-                as usize;
+            let entry_length =
+                i64::from(get32u(&data, e + 4, mi)) * BYTES_PER_FORMAT[entry_type as usize] as i64;
+            if entry_length > i64::from(i32::MAX) {
+                self.warn(format!(
+                    "Read from TIFF: entry length of {entry_length} exceeds INT32_MAX"
+                ));
+                return false;
+            }
+            let entry_length = entry_length as usize;
             if entry_length <= 4 {
                 match entry_type as u16 {
                     FMT_USHORT => entry_value = get16u(&data, e + 8, mi) as usize,
@@ -2020,6 +2019,12 @@ impl ImageInfo<'_> {
                 }
             } else {
                 let entry_offset = get32u(&data, e + 8, mi) as usize;
+                if entry_length + entry_offset > i32::MAX as usize {
+                    self.warn(format!(
+                        "Read from TIFF: entry length of {entry_length} exceeds INT32_MAX when combined with entry offset"
+                    ));
+                    return false;
+                }
                 // Grow the cache only for values right after it.
                 if entry_offset + entry_length > dir_offset + ifd_size
                     && entry_offset == dir_offset + ifd_size
@@ -2031,8 +2036,8 @@ impl ImageInfo<'_> {
         if !(fs >= data.len() && fs - data.len() >= dir_offset) {
             self.warn(format!(
                 "Error in TIFF: filesize(x{:04X}) less than size of IFD(x{:04X})",
-                fs as u32,
-                (dir_offset + data.len()) as u32
+                fs,
+                dir_offset + data.len()
             ));
             return false;
         }
@@ -2040,7 +2045,7 @@ impl ImageInfo<'_> {
             if fs < ifd_size || dir_offset > fs - ifd_size {
                 self.warn(format!(
                     "Error in TIFF: filesize(x{:04X}) less than size of IFD(x{:04X} + x{:04X})",
-                    fs as u32, dir_offset as u32, ifd_size as u32
+                    fs, dir_offset, ifd_size
                 ));
                 return false;
             }
@@ -2169,11 +2174,57 @@ impl ImageInfo<'_> {
         false
     }
 
+    /// exif_scan_WEBP_header.
+    fn scan_webp_header(&mut self, riff_size: usize) -> bool {
+        let fs = self.file_size;
+        let mut offset = 12;
+        let riff_end = if riff_size <= fs - 8 {
+            riff_size + 8
+        } else {
+            fs
+        };
+        while offset + 8 <= riff_end {
+            if !self.infile.seek(offset as i64) {
+                return false;
+            }
+            let chunk_header = self.infile.read(8);
+            if chunk_header.len() != 8 {
+                return false;
+            }
+            let chunk_size = get32u(&chunk_header, 4, false) as usize;
+            let payload_offset = offset + 8;
+            if chunk_size > riff_end - payload_offset {
+                return false;
+            }
+            if chunk_header[..4] == *b"EXIF" {
+                if chunk_size < 8 {
+                    return false;
+                }
+                let data = self.infile.read(chunk_size);
+                if data.len() != chunk_size {
+                    return false;
+                }
+                let skip = if chunk_size >= 6 + 8 && data[..6] == *b"Exif\0\0" {
+                    6
+                } else {
+                    0
+                };
+                let mem: Rc<[u8]> = Rc::from(data);
+                self.process_tiff_in_jpeg(&mem, skip, chunk_size - skip, payload_offset + skip);
+                return true;
+            }
+            // RIFF chunks are word-aligned: an odd payload is followed by a
+            // pad byte.
+            offset = payload_offset + chunk_size + (chunk_size & 1);
+        }
+        false
+    }
+
     /// exif_scan_FILE_header.
     fn scan_file_header(&mut self) -> bool {
         self.file_type = IMAGE_FILETYPE_UNKNOWN;
         if self.file_size < 2 {
-            self.warn(format!("File too small ({})", self.file_size as i32));
+            self.warn(format!("File too small ({})", self.file_size));
             return false;
         }
         self.infile.seek(0);
@@ -2227,6 +2278,17 @@ impl ImageInfo<'_> {
                     self.warn("Invalid HEIF file");
                     return false;
                 }
+            }
+        }
+        if self.file_size >= 16 && header[..4] == *b"RIFF" {
+            let got = self.infile.read(4);
+            if got == b"WEBP" {
+                if self.scan_webp_header(get32u(&header, 4, false) as usize) {
+                    self.file_type = IMAGE_FILETYPE_WEBP;
+                    return true;
+                }
+                self.warn("Invalid WebP file");
+                return false;
             }
         }
         self.warn("File not supported");
@@ -3076,10 +3138,7 @@ pub(crate) fn ini_refused(name: &[u8], v: &[u8]) -> Option<Vec<String>> {
                 "INI setting contains invalid encoding \"{}\"",
                 String::from_utf8_lossy(&item)
             ),
-            format!(
-                "Illegal encoding ignored: '{}'",
-                String::from_utf8_lossy(cstr(v))
-            ),
+            format!("Illegal encoding ignored: '{}'", String::from_utf8_lossy(v)),
         ])
     }
     #[cfg(not(feature = "mbstring-libmbfl"))]
@@ -3098,7 +3157,7 @@ pub(crate) fn info_rows() -> Vec<(&'static str, String)> {
     vec![
         ("EXIF Support", "enabled".into()),
         ("Supported EXIF Version", "0220".into()),
-        ("Supported filetypes", "JPEG, TIFF".into()),
+        ("Supported filetypes", "JPEG, TIFF, HEIF, WebP".into()),
         ("Multibyte decoding support using mbstring", mb.into()),
         (
             "Extended EXIF tag formats",

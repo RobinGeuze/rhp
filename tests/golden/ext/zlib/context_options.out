@@ -1,0 +1,337 @@
+== deflate_init 0
+
+Deprecated: deflate_init(): Passing an object for argument #2 $option to deflate_init() is deprecated, call get_object_vars() first instead in F on line 8
+object(DeflateContext)#5 (0) {
+}
+== deflate_init 1
+
+Deprecated: deflate_init(): Passing an object for argument #2 $option to deflate_init() is deprecated, call get_object_vars() first instead in F on line 8
+ValueError: deflate_init(): "window" option must be between 8 and 15
+== deflate_init 2
+ValueError: deflate_init(): Argument #1 ($encoding) must be one of ZLIB_ENCODING_RAW, ZLIB_ENCODING_GZIP, or ZLIB_ENCODING_DEFLATE
+== deflate_init 3
+ValueError: deflate_init(): "window" option must be between 8 and 15
+== deflate_init 4
+TypeError: deflate_init(): Argument #2 ($options) must be of type array, int given
+== deflate_init 5
+TypeError: deflate_init(): Argument #2 ($options) must be of type array, null given
+== deflate_init 6
+TypeError: deflate_init(): Argument #2 ($options) must be of type array, string given
+== deflate_init 7
+
+Deprecated: deflate_init(): Passing an object for argument #2 $option to deflate_init() is deprecated, call get_object_vars() first instead in F on line 8
+object(DeflateContext)#5 (0) {
+}
+== deflate_init 8
+TypeError: deflate_init(): Argument #2 ($options) must be of type zero-terminated string or array, int given
+== deflate_init 9
+ValueError: deflate_init(): Argument #2 ($options) must not contain empty strings
+== deflate_init 10
+ValueError: deflate_init(): Argument #2 ($options) must not contain strings with null bytes
+== deflate_init 11
+
+Warning: Array to string conversion in F on line 8
+object(DeflateContext)#6 (0) {
+}
+== deflate_init 12
+TypeError: deflate_init(): Argument #2 ($options) must be of type zero-terminated string or array, null given
+== deflate_init 13
+ValueError: deflate_init(): Argument #1 ($encoding) must be one of ZLIB_ENCODING_RAW, ZLIB_ENCODING_GZIP, or ZLIB_ENCODING_DEFLATE
+== deflate_init level 0
+object(DeflateContext)#2 (0) {
+}
+== deflate_init level 1
+object(DeflateContext)#2 (0) {
+}
+== deflate_init level 2
+object(DeflateContext)#2 (0) {
+}
+== deflate_init level 3
+ValueError: deflate_init(): "level" option must be between -1 and 9
+== deflate_init level 4
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in F on line 9
+object(DeflateContext)#5 (0) {
+}
+== deflate_init level 5
+object(DeflateContext)#5 (0) {
+}
+== deflate_init level 6
+
+Warning: A non-numeric value encountered in F on line 9
+object(DeflateContext)#5 (0) {
+}
+== deflate_init level 7
+TypeError: deflate_init(): Argument #2 ($options) the value for option "level" must be of type int, string given
+== deflate_init level 8
+TypeError: deflate_init(): Argument #2 ($options) the value for option "level" must be of type int, array given
+== deflate_init level 9
+TypeError: deflate_init(): Argument #2 ($options) the value for option "level" must be of type int, stdClass given
+== deflate_init level 10
+TypeError: deflate_init(): Argument #2 ($options) the value for option "level" must be of type int, S given
+== deflate_init memory 0
+ValueError: deflate_init(): "memory" option must be between 1 and 9
+== deflate_init memory 1
+object(DeflateContext)#2 (0) {
+}
+== deflate_init memory 2
+object(DeflateContext)#2 (0) {
+}
+== deflate_init memory 3
+ValueError: deflate_init(): "memory" option must be between 1 and 9
+== deflate_init memory 4
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in F on line 9
+object(DeflateContext)#6 (0) {
+}
+== deflate_init memory 5
+object(DeflateContext)#6 (0) {
+}
+== deflate_init memory 6
+
+Warning: A non-numeric value encountered in F on line 9
+object(DeflateContext)#6 (0) {
+}
+== deflate_init memory 7
+TypeError: deflate_init(): Argument #2 ($options) the value for option "memory" must be of type int, string given
+== deflate_init memory 8
+TypeError: deflate_init(): Argument #2 ($options) the value for option "memory" must be of type int, array given
+== deflate_init memory 9
+TypeError: deflate_init(): Argument #2 ($options) the value for option "memory" must be of type int, stdClass given
+== deflate_init memory 10
+TypeError: deflate_init(): Argument #2 ($options) the value for option "memory" must be of type int, S given
+== deflate_init window 0
+ValueError: deflate_init(): "window" option must be between 8 and 15
+== deflate_init window 1
+ValueError: deflate_init(): "window" option must be between 8 and 15
+== deflate_init window 2
+
+Warning: deflate_init(): Failed allocating zlib.deflate context in F on line 9
+bool(false)
+== deflate_init window 3
+ValueError: deflate_init(): "window" option must be between 8 and 15
+== deflate_init window 4
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in F on line 9
+ValueError: deflate_init(): "window" option must be between 8 and 15
+== deflate_init window 5
+
+Warning: deflate_init(): Failed allocating zlib.deflate context in F on line 9
+bool(false)
+== deflate_init window 6
+
+Warning: A non-numeric value encountered in F on line 9
+
+Warning: deflate_init(): Failed allocating zlib.deflate context in F on line 9
+bool(false)
+== deflate_init window 7
+TypeError: deflate_init(): Argument #2 ($options) the value for option "window" must be of type int, string given
+== deflate_init window 8
+TypeError: deflate_init(): Argument #2 ($options) the value for option "window" must be of type int, array given
+== deflate_init window 9
+TypeError: deflate_init(): Argument #2 ($options) the value for option "window" must be of type int, stdClass given
+== deflate_init window 10
+TypeError: deflate_init(): Argument #2 ($options) the value for option "window" must be of type int, S given
+== deflate_init strategy 0
+object(DeflateContext)#5 (0) {
+}
+== deflate_init strategy 1
+object(DeflateContext)#5 (0) {
+}
+== deflate_init strategy 2
+ValueError: deflate_init(): "strategy" option must be one of ZLIB_FILTERED, ZLIB_HUFFMAN_ONLY, ZLIB_RLE, ZLIB_FIXED, or ZLIB_DEFAULT_STRATEGY
+== deflate_init strategy 3
+ValueError: deflate_init(): "strategy" option must be one of ZLIB_FILTERED, ZLIB_HUFFMAN_ONLY, ZLIB_RLE, ZLIB_FIXED, or ZLIB_DEFAULT_STRATEGY
+== deflate_init strategy 4
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in F on line 9
+object(DeflateContext)#5 (0) {
+}
+== deflate_init strategy 5
+ValueError: deflate_init(): "strategy" option must be one of ZLIB_FILTERED, ZLIB_HUFFMAN_ONLY, ZLIB_RLE, ZLIB_FIXED, or ZLIB_DEFAULT_STRATEGY
+== deflate_init strategy 6
+
+Warning: A non-numeric value encountered in F on line 9
+ValueError: deflate_init(): "strategy" option must be one of ZLIB_FILTERED, ZLIB_HUFFMAN_ONLY, ZLIB_RLE, ZLIB_FIXED, or ZLIB_DEFAULT_STRATEGY
+== deflate_init strategy 7
+TypeError: deflate_init(): Argument #2 ($options) the value for option "strategy" must be of type int, string given
+== deflate_init strategy 8
+TypeError: deflate_init(): Argument #2 ($options) the value for option "strategy" must be of type int, array given
+== deflate_init strategy 9
+TypeError: deflate_init(): Argument #2 ($options) the value for option "strategy" must be of type int, stdClass given
+== deflate_init strategy 10
+TypeError: deflate_init(): Argument #2 ($options) the value for option "strategy" must be of type int, S given
+== inflate_init 0
+
+Deprecated: inflate_init(): Passing an object for argument #2 $option to inflate_init() is deprecated, call get_object_vars() first instead in F on line 8
+object(InflateContext)#7 (0) {
+}
+== inflate_init 1
+
+Deprecated: inflate_init(): Passing an object for argument #2 $option to inflate_init() is deprecated, call get_object_vars() first instead in F on line 8
+ValueError: zlib window size (logarithm) (0) must be within 8..15
+== inflate_init 2
+ValueError: inflate_init(): Argument #1 ($encoding) must be one of ZLIB_ENCODING_RAW, ZLIB_ENCODING_GZIP, or ZLIB_ENCODING_DEFLATE
+== inflate_init 3
+ValueError: zlib window size (logarithm) (99) must be within 8..15
+== inflate_init 4
+TypeError: inflate_init(): Argument #2 ($options) must be of type array, int given
+== inflate_init 5
+TypeError: inflate_init(): Argument #2 ($options) must be of type array, null given
+== inflate_init 6
+TypeError: inflate_init(): Argument #2 ($options) must be of type array, string given
+== inflate_init 7
+
+Deprecated: inflate_init(): Passing an object for argument #2 $option to inflate_init() is deprecated, call get_object_vars() first instead in F on line 8
+object(InflateContext)#7 (0) {
+}
+== inflate_init 8
+TypeError: inflate_init(): Argument #2 ($options) must be of type zero-terminated string or array, int given
+== inflate_init 9
+ValueError: inflate_init(): Argument #2 ($options) must not contain empty strings
+== inflate_init 10
+ValueError: inflate_init(): Argument #2 ($options) must not contain strings with null bytes
+== inflate_init 11
+
+Warning: Array to string conversion in F on line 8
+object(InflateContext)#2 (0) {
+}
+== inflate_init 12
+TypeError: inflate_init(): Argument #2 ($options) must be of type zero-terminated string or array, null given
+== inflate_init 13
+ValueError: inflate_init(): Argument #1 ($encoding) must be one of ZLIB_ENCODING_RAW, ZLIB_ENCODING_GZIP, or ZLIB_ENCODING_DEFLATE
+== inflate_init level 0
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 1
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 2
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 3
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 4
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 5
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 6
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 7
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 8
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 9
+object(InflateContext)#3 (0) {
+}
+== inflate_init level 10
+object(InflateContext)#3 (0) {
+}
+== inflate_init memory 0
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 1
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 2
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 3
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 4
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 5
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 6
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 7
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 8
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 9
+object(InflateContext)#5 (0) {
+}
+== inflate_init memory 10
+object(InflateContext)#5 (0) {
+}
+== inflate_init window 0
+ValueError: zlib window size (logarithm) (0) must be within 8..15
+== inflate_init window 1
+ValueError: zlib window size (logarithm) (1) must be within 8..15
+== inflate_init window 2
+object(InflateContext)#3 (0) {
+}
+== inflate_init window 3
+ValueError: zlib window size (logarithm) (300) must be within 8..15
+== inflate_init window 4
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in F on line 9
+ValueError: zlib window size (logarithm) (1) must be within 8..15
+== inflate_init window 5
+object(InflateContext)#3 (0) {
+}
+== inflate_init window 6
+
+Warning: A non-numeric value encountered in F on line 9
+object(InflateContext)#3 (0) {
+}
+== inflate_init window 7
+TypeError: inflate_init(): Argument #2 ($options) the value for option "window" must be of type int, string given
+== inflate_init window 8
+TypeError: inflate_init(): Argument #2 ($options) the value for option "window" must be of type int, array given
+== inflate_init window 9
+TypeError: inflate_init(): Argument #2 ($options) the value for option "window" must be of type int, stdClass given
+== inflate_init window 10
+TypeError: inflate_init(): Argument #2 ($options) the value for option "window" must be of type int, S given
+== inflate_init strategy 0
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 1
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 2
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 3
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 4
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 5
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 6
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 7
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 8
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 9
+object(InflateContext)#4 (0) {
+}
+== inflate_init strategy 10
+object(InflateContext)#4 (0) {
+}
+Exception: deflate_init(): Passing an object for argument #2 $option to deflate_init() is deprecated, call get_object_vars() first instead
+Exception: inflate_init(): Passing an object for argument #2 $option to inflate_init() is deprecated, call get_object_vars() first instead
+Exception: A non-numeric value encountered
+object(InflateContext)#2 (0) {
+}
+Exception: A non-numeric value encountered
+Exception: A non-numeric value encountered

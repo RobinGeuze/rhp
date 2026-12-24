@@ -1,0 +1,657 @@
+convert.base64-encode line-length 0
+  E2: The float NAN is not representable as an int, cast occurred
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 1
+  E2: The float INF is not representable as an int, cast occurred
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 2
+  E2: The float 1.0E+30 is not representable as an int, cast occurred
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 3
+bool(true)
+  59543169365342680d0a50574c70494745390d0a59756b67595431690d0a3653426850574c700d0a4947453959756b67
+convert.base64-encode line-length 4
+bool(true)
+  595431693653426850574c700d0a4947453959756b67595431690d0a3653426850574c70494745390d0a59756b67
+convert.base64-encode line-length 5
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 6
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 7
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 8
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 9
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 10
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 11
+  E2: Object of class Str could not be converted to int
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 12
+  E2: Object of class Bad could not be converted to int
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-length 13
+  E2: Object of class stdClass could not be converted to int
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-break-chars 0
+  E2: unexpected NAN value was coerced to string
+bool(true)
+  59543169365342684e414e50574c70494745394e414e59756b67595431694e414e3653426850574c704e414e4947453959756b67
+convert.base64-encode line-break-chars 1
+bool(true)
+  5954316936534268494e4650574c7049474539494e4659756b6759543169494e463653426850574c70494e464947453959756b67
+convert.base64-encode line-break-chars 2
+bool(true)
+  5954316936534268312e30452b333050574c7049474539312e30452b333059756b6759543169312e30452b33303653426850574c70312e30452b33304947453959756b67
+convert.base64-encode line-break-chars 3
+bool(true)
+  5954316936534268382e3550574c7049474539382e3559756b6759543169382e353653426850574c70382e354947453959756b67
+convert.base64-encode line-break-chars 4
+bool(true)
+  5954316936534268313250574c7049474539313259756b675954316931323653426850574c7031324947453959756b67
+convert.base64-encode line-break-chars 5
+bool(true)
+  59543169365342687850574c70494745397859756b6759543169783653426850574c70784947453959756b67
+convert.base64-encode line-break-chars 6
+  E2: Array to string conversion
+bool(true)
+  5954316936534268417272617950574c7049474539417272617959756b675954316941727261793653426850574c7041727261794947453959756b67
+convert.base64-encode line-break-chars 7
+  E2: Array to string conversion
+bool(true)
+  5954316936534268417272617950574c7049474539417272617959756b675954316941727261793653426850574c7041727261794947453959756b67
+convert.base64-encode line-break-chars 8
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode line-break-chars 9
+bool(true)
+  59543169365342683150574c70494745393159756b6759543169313653426850574c70314947453959756b67
+convert.base64-encode line-break-chars 10
+bool(true)
+  59543169365342682d3350574c70494745392d3359756b67595431692d333653426850574c702d334947453959756b67
+convert.base64-encode line-break-chars 11
+bool(true)
+  59543169365342680a50574c70494745390a59756b67595431690a3653426850574c700a4947453959756b67
+convert.base64-encode line-break-chars 12
+  Exception: no string
+  
+convert.base64-encode line-break-chars 13
+  Error: Object of class stdClass could not be converted to string
+  
+convert.base64-encode binary 0
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 1
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 2
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 3
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 4
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 5
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 6
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 7
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 8
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 9
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 10
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 11
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 12
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode binary 13
+bool(true)
+  595431693653426850574c704947453959756b67595431693653426850574c704947453959756b67
+convert.base64-encode write_seek_mode 0
+  E2: unexpected NAN value was coerced to string
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 1
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 2
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 3
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 4
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 5
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 6
+  E2: Array to string conversion
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 7
+  E2: Array to string conversion
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 8
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 9
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 10
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 11
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.base64-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.base64-encode write_seek_mode 12
+  Exception: no string
+  
+convert.base64-encode write_seek_mode 13
+  Error: Object of class stdClass could not be converted to string
+  
+convert.quoted-printable-encode line-length 0
+  E2: The float NAN is not representable as an int, cast occurred
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 1
+  E2: The float INF is not representable as an int, cast occurred
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 2
+  E2: The float 1.0E+30 is not representable as an int, cast occurred
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 3
+bool(true)
+  613d3344623d0d0a3d453920613d0d0a3d3344623d45393d0d0a20613d3344623d0d0a3d453920613d0d0a3d3344623d45393d0d0a20613d3344623d0d0a3d453920613d0d0a3d3344623d45393d0d0a3d3230
+convert.quoted-printable-encode line-length 4
+bool(true)
+  613d3344623d453920613d0d0a3d3344623d453920613d0d0a3d3344623d453920613d0d0a3d3344623d453920613d0d0a3d3344623d453920613d0d0a3d3344623d45393d3230
+convert.quoted-printable-encode line-length 5
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 6
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 7
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 8
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 9
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 10
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 11
+  E2: Object of class Str could not be converted to int
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 12
+  E2: Object of class Bad could not be converted to int
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-length 13
+  E2: Object of class stdClass could not be converted to int
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode line-break-chars 0
+  E2: unexpected NAN value was coerced to string
+bool(true)
+  613d3344623d45393d4e414e20613d3344623d4e414e3d453920613d33443d4e414e623d453920613d4e414e3d3344623d4539203d4e414e613d3344623d45393d4e414e20613d3344623d4e414e3d45393d3230
+convert.quoted-printable-encode line-break-chars 1
+bool(true)
+  613d3344623d45393d494e4620613d3344623d494e463d453920613d33443d494e46623d453920613d494e463d3344623d4539203d494e46613d3344623d45393d494e4620613d3344623d494e463d45393d3230
+convert.quoted-printable-encode line-break-chars 2
+bool(true)
+  613d3344623d45393d312e30452b333020613d3344623d312e30452b33303d453920613d33443d312e30452b3330623d453920613d312e30452b33303d3344623d4539203d312e30452b3330613d3344623d45393d312e30452b333020613d3344623d312e30452b33303d45393d3230
+convert.quoted-printable-encode line-break-chars 3
+bool(true)
+  613d3344623d45393d382e3520613d3344623d382e353d453920613d33443d382e35623d453920613d382e353d3344623d4539203d382e35613d3344623d45393d382e3520613d3344623d382e353d45393d3230
+convert.quoted-printable-encode line-break-chars 4
+bool(true)
+  613d3344623d45393d313220613d3344623d31323d453920613d33443d3132623d453920613d31323d3344623d4539203d3132613d3344623d45393d313220613d3344623d31323d45393d3230
+convert.quoted-printable-encode line-break-chars 5
+bool(true)
+  613d3344623d45393d7820613d3344623d783d453920613d33443d78623d453920613d783d3344623d4539203d78613d3344623d45393d7820613d3344623d783d45393d3230
+convert.quoted-printable-encode line-break-chars 6
+  E2: Array to string conversion
+bool(true)
+  613d3344623d45393d417272617920613d3344623d41727261793d453920613d33443d4172726179623d453920613d41727261793d3344623d4539203d4172726179613d3344623d45393d417272617920613d3344623d41727261793d45393d3230
+convert.quoted-printable-encode line-break-chars 7
+  E2: Array to string conversion
+bool(true)
+  613d3344623d45393d417272617920613d3344623d41727261793d453920613d33443d4172726179623d453920613d41727261793d3344623d4539203d4172726179613d3344623d45393d417272617920613d3344623d41727261793d45393d3230
+convert.quoted-printable-encode line-break-chars 8
+bool(true)
+  613d3344623d45393d20613d3344623d3d453920613d33443d623d453920613d3d3344623d4539203d613d3344623d45393d20613d3344623d3d45393d3230
+convert.quoted-printable-encode line-break-chars 9
+bool(true)
+  613d3344623d45393d3120613d3344623d313d453920613d33443d31623d453920613d313d3344623d4539203d31613d3344623d45393d3120613d3344623d313d45393d3230
+convert.quoted-printable-encode line-break-chars 10
+bool(true)
+  613d3344623d45393d2d3320613d3344623d2d333d453920613d33443d2d33623d453920613d2d333d3344623d4539203d2d33613d3344623d45393d2d3320613d3344623d2d333d45393d3230
+convert.quoted-printable-encode line-break-chars 11
+bool(true)
+  613d3344623d45393d0a20613d3344623d0a3d453920613d33443d0a623d453920613d0a3d3344623d4539203d0a613d3344623d45393d0a20613d3344623d0a3d45393d3230
+convert.quoted-printable-encode line-break-chars 12
+  Exception: no string
+  
+convert.quoted-printable-encode line-break-chars 13
+  Error: Object of class stdClass could not be converted to string
+  
+convert.quoted-printable-encode binary 0
+  E2: unexpected NAN value was coerced to bool
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 1
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 2
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 3
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 4
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 5
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 6
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode binary 7
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 8
+bool(true)
+  613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920613d3344623d453920
+convert.quoted-printable-encode binary 9
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 10
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 11
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 12
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode binary 13
+bool(true)
+  613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230613d3344623d45393d3230
+convert.quoted-printable-encode write_seek_mode 0
+  E2: unexpected NAN value was coerced to string
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 1
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 2
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 3
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 4
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 5
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 6
+  E2: Array to string conversion
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 7
+  E2: Array to string conversion
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 8
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 9
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 10
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 11
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-encode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-encode write_seek_mode 12
+  Exception: no string
+  
+convert.quoted-printable-encode write_seek_mode 13
+  Error: Object of class stdClass could not be converted to string
+  
+convert.quoted-printable-decode line-length 0
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 1
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 2
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 3
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 4
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 5
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 6
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 7
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 8
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 9
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 10
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 11
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 12
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-length 13
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 0
+  E2: unexpected NAN value was coerced to string
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 1
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 2
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 3
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 4
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 5
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 6
+  E2: Array to string conversion
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 7
+  E2: Array to string conversion
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 8
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 9
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 10
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 11
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode line-break-chars 12
+  Exception: no string
+  
+convert.quoted-printable-decode line-break-chars 13
+  Error: Object of class stdClass could not be converted to string
+  
+convert.quoted-printable-decode binary 0
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 1
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 2
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 3
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 4
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 5
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 6
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 7
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 8
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 9
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 10
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 11
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 12
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode binary 13
+bool(true)
+  E2: fwrite(): Stream filter (convert.quoted-printable-decode): invalid byte sequence
+  
+convert.quoted-printable-decode write_seek_mode 0
+  E2: unexpected NAN value was coerced to string
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 1
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 2
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 3
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 4
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 5
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 6
+  E2: Array to string conversion
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 7
+  E2: Array to string conversion
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 8
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 9
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 10
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 11
+  E2: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict"
+  E2: stream_filter_append(): Unable to create or locate filter "convert.quoted-printable-decode"
+bool(false)
+  613d62e920613d62e920613d62e920613d62e920613d62e920613d62e920
+convert.quoted-printable-decode write_seek_mode 12
+  Exception: no string
+  
+convert.quoted-printable-decode write_seek_mode 13
+  Error: Object of class stdClass could not be converted to string
+  
+  Error: Object of class stdClass could not be converted to string
+  
+bzip2.compress   E8192: stream_filter_append(): Passing an object for filter parameters for bzip2.compress is deprecated, call get_object_vars() first instead
+bool(true)
+bzip2.decompress   E8192: stream_filter_append(): Passing an object for filter parameters for bzip2.decompress is deprecated, call get_object_vars() first instead
+bool(true)
+zlib.deflate   E8192: stream_filter_append(): Passing an object for filter parameters for zlib.deflate is deprecated, call get_object_vars() first instead
+bool(true)
+zlib.inflate   E8192: stream_filter_append(): Passing an object for filter parameters for zlib.inflate is deprecated, call get_object_vars() first instead
+bool(true)

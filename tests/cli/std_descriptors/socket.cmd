@@ -1,1 +1,0 @@
-stdin first\nline\n

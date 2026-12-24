@@ -8,7 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rhp_values::{ArrayKey, PhpArray, Value};
+use rhp_values::{ArrayKey, PhpArray, PhpStr, Value};
 
 use super::charset::{cset_escape_quotes, cset_escape_slashes, find_charset_name, Charset};
 use super::commands;
@@ -121,7 +121,7 @@ impl Mysqlnd {
         if let Some(h) = args.host.filter(|h| !h.is_empty()) {
             add(b"_server_host", h)?;
         }
-        conn.connect(cx, args)
+        self.data.connect(cx, args)
     }
 
     /// `mysqlnd_conn::close`. Results and statements that still have the
@@ -698,7 +698,7 @@ impl ConnData {
             }
             MYSQL_OPT_CONNECT_ATTR_DELETE => {
                 if let (Some(a), Some(k)) = (&mut options.connect_attr, string) {
-                    a.remove(&ArrayKey::Str(k.into()));
+                    a.remove(&ArrayKey::Str(PhpStr::from_vec(k)));
                 }
             }
             _ => return Err(Fail),
@@ -716,7 +716,7 @@ impl ConnData {
             .connect_attr
             .get_or_insert_with(PhpArray::new)
             .insert(
-                ArrayKey::Str(c_str(key).to_vec().into()),
+                ArrayKey::Str(PhpStr::from_slice(c_str(key))),
                 Value::str(c_str(value)),
             );
         Ok(())
@@ -993,7 +993,7 @@ pub(crate) fn mysqlnd_poll(
     }
     let max_fd = fds.iter().map(|p| p.fd).max().unwrap_or(0);
     let timeout = sec.saturating_mul(1000).saturating_add(usec / 1000);
-    if let Err(e) = super::super::super::main::streams::poll_fds(&mut fds, timeout) {
+    if let Err(e) = crate::main::streams::plain_wrapper::poll_fds(&mut fds, timeout) {
         cx.warn(format!(
             "Unable to select [{}]: {} (max_fd={max_fd})",
             e,

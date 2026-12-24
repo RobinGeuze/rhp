@@ -410,7 +410,7 @@ fn sha256_get_rsa_key(conn: &ConnData, cx: &mut Cx, caching_sha2: bool) -> Optio
         return super::loaddata::read_file(cx, &fname);
     }
     let request = if caching_sha2 { b"\x02" } else { b"\x01" };
-    let mut failed = |what: &str| {
+    let failed = |cx: &mut Cx, what: &str| {
         cx.error(
             crate::E_WARNING,
             format!("Error while {what}. PID={}", std::process::id()),
@@ -418,12 +418,12 @@ fn sha256_get_rsa_key(conn: &ConnData, cx: &mut Cx, caching_sha2: bool) -> Optio
         conn.state.set(ConnState::QuitSent);
     };
     if wire::auth_data_write(conn, cx, request).is_err() {
-        failed("sending public key request packet");
+        failed(cx, "sending public key request packet");
         return None;
     }
     let key = wire::sha256_pk_request_response_read(conn, cx);
     if key.is_err() {
-        failed("receiving public key");
+        failed(cx, "receiving public key");
     }
     key.ok()
 }

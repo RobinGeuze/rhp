@@ -47,7 +47,7 @@ mod backend;
 mod cipher;
 mod csr;
 mod pkcs;
-mod pkey;
+pub(crate) mod pkey;
 mod smime;
 pub(crate) mod sys;
 mod x509;

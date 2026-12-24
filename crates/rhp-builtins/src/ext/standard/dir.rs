@@ -84,6 +84,19 @@ fn user_dir_failed(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
     crate::warn(host, fname, &format!("Failed to open directory: {reason}"))
 }
 
+/// `php_stream_opendir(path, REPORT_ERRORS)` of a directory that is not
+/// read (mysqlnd's local_infile_directory): whether it opens.
+pub(crate) fn can_open(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Thrown> {
+    if !dir_allowed(host, fname, path)? {
+        return Ok(false);
+    }
+    if host.stream_opendir(path).is_some() {
+        return Ok(true);
+    }
+    dir_open_failed(host, fname)?;
+    Ok(false)
+}
+
 /// "fname(): Failed to open directory: <strerror>".
 fn dir_open_failed(host: &mut dyn Host, fname: &str) -> Result<(), Thrown> {
     let reason = match crate::main::streams::last_errno() {

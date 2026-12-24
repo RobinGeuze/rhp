@@ -24,6 +24,7 @@ pub mod json;
 pub mod libxml;
 #[cfg(feature = "mbstring-libmbfl")]
 pub mod mbstring;
+pub(crate) mod mysqlnd;
 pub mod opcache;
 pub mod openssl;
 pub mod pcntl;

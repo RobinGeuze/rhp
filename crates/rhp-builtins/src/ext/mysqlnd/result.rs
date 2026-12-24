@@ -557,7 +557,7 @@ impl Res {
             );
         });
         match r {
-            Ok(true) => Value::from(row),
+            Ok(true) => Value::Array(row),
             Ok(false) => Value::Null,
             Err(Fail) => Value::Bool(false),
         }

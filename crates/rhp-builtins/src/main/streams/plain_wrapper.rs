@@ -209,6 +209,18 @@ pub fn poll_fd(fd: RawFd, events: libc::c_short, timeout: Option<(i64, i64)>) ->
     unsafe { libc::poll(&mut p, 1, ms) }
 }
 
+/// `poll(2)` for several fds (mysqlnd_poll), at most `ms` milliseconds: how
+/// many are ready, or errno.
+pub(crate) fn poll_fds(fds: &mut [libc::pollfd], ms: i64) -> Result<usize, i32> {
+    let ms = ms.clamp(-1, i32::MAX as i64) as i32;
+    let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) };
+    usize::try_from(n).map_err(|_| {
+        std::io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or_default()
+    })
+}
+
 /// Outcome of one `read(2)` into the read-ahead buffer.
 enum Fill {
     Data,

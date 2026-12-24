@@ -1462,6 +1462,55 @@ pub(crate) fn verify_with_pem(pem: &[u8], digest: &str, data: &[u8], sig: &[u8])
     Some(ok)
 }
 
+/// The RSA key a MySQL server hands out to encrypt a password with
+/// (mysqlnd's sha256_password and caching_sha2_password).
+pub(crate) struct RsaPublicKey(Own<sys::EVP_PKEY>);
+
+impl RsaPublicKey {
+    pub(crate) fn from_pem(pem: &[u8]) -> Option<RsaPublicKey> {
+        super::init();
+        let bio = mem_buf(pem);
+        if bio.is_null() {
+            return None;
+        }
+        let k = Own::new(
+            unsafe { sys::PEM_read_bio_PUBKEY(bio.p, ptr::null_mut(), None, ptr::null_mut()) },
+            pkey_free,
+        );
+        (!k.is_null()).then_some(RsaPublicKey(k))
+    }
+
+    /// EVP_PKEY_size
+    pub(crate) fn size(&self) -> usize {
+        usize::try_from(unsafe { sys::EVP_PKEY_size(self.0.p) }).unwrap_or(0)
+    }
+
+    /// RSA with OAEP padding; `None` also for a key that is not RSA.
+    pub(crate) fn encrypt_oaep(&self, data: &[u8]) -> Option<Vec<u8>> {
+        const RSA_PKCS1_OAEP_PADDING: i32 = 4;
+        let mut out = vec![0; self.size()];
+        let mut len = out.len();
+        let ok = unsafe {
+            let ctx = Own::new(
+                sys::EVP_PKEY_CTX_new(self.0.p, ptr::null_mut()),
+                backend::pkey_ctx_free,
+            );
+            !ctx.is_null()
+                && sys::EVP_PKEY_encrypt_init(ctx.p) > 0
+                && sys::EVP_PKEY_CTX_set_rsa_padding(ctx.p, RSA_PKCS1_OAEP_PADDING) > 0
+                && sys::EVP_PKEY_encrypt(
+                    ctx.p,
+                    out.as_mut_ptr(),
+                    &mut len,
+                    data.as_ptr(),
+                    data.len(),
+                ) > 0
+        };
+        out.truncate(len);
+        ok.then_some(out)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // seal / open
 // ---------------------------------------------------------------------------

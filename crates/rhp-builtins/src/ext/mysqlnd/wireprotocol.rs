@@ -507,7 +507,8 @@ fn auth_packet(packet: &Auth) -> Result<Vec<u8>, bool> {
             let rhp_values::ArrayKey::Str(k) = k else {
                 continue;
             };
-            let v = v.to_str();
+            // set_client_option_2d only stores strings.
+            let Value::Str(v) = v else { continue };
             for s in [k.as_bytes(), v.as_bytes()] {
                 net_store_length(&mut payload, s.len() as u64);
                 payload.extend_from_slice(s);

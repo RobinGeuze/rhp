@@ -200,7 +200,7 @@ fn refuse(path: &[u8]) -> Option<Denied> {
 /// php_check_specific_open_basedir: whether `path` lies within `basedir`
 /// ("." is the working directory). The deepest existing ancestor of the
 /// expanded path is resolved and compared by prefix.
-fn check_specific(basedir: &[u8], path: &[u8]) -> bool {
+pub(crate) fn check_specific(basedir: &[u8], path: &[u8]) -> bool {
     let cwd;
     let local: &[u8] = if basedir == b"." {
         match virtual_cwd::current_dir() {

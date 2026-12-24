@@ -102,7 +102,8 @@ pub(crate) fn attr_lval(options: Option<&PhpArray>, attr: i64, def: i64) -> i64 
         .unwrap_or(def)
 }
 
-/// pdo_attr_strval
+/// pdo_attr_strval: also `None`, with the exception pending, for what is no
+/// string.
 pub(crate) fn attr_strval(
     cx: &mut Cx,
     options: Option<&PhpArray>,
@@ -111,7 +112,10 @@ pub(crate) fn attr_strval(
     match options.and_then(|o| o.get(&rhp_values::ArrayKey::Int(attr))) {
         Some(v) => {
             let v = rhp_values::ops::deref(v);
-            crate::zend::zpp::zval_get_string(cx.host, &v).map(Some)
+            match crate::zend::zpp::zval_get_string(cx.host, &v) {
+                Ok(s) => Ok(Some(s)),
+                Err(t) => cx.set_exception(t).map(|()| None),
+            }
         }
         None => Ok(None),
     }

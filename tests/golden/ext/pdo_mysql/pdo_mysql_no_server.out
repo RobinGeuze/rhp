@@ -1,0 +1,81 @@
+PDO
+{
+    "ATTR_COMPRESS": 1003,
+    "ATTR_DIRECT_QUERY": 20,
+    "ATTR_FOUND_ROWS": 1004,
+    "ATTR_IGNORE_SPACE": 1005,
+    "ATTR_INIT_COMMAND": 1002,
+    "ATTR_LOCAL_INFILE": 1001,
+    "ATTR_LOCAL_INFILE_DIRECTORY": 1014,
+    "ATTR_MULTI_STATEMENTS": 1012,
+    "ATTR_SERVER_PUBLIC_KEY": 1011,
+    "ATTR_SSL_CA": 1008,
+    "ATTR_SSL_CAPATH": 1009,
+    "ATTR_SSL_CERT": 1007,
+    "ATTR_SSL_CIPHER": 1010,
+    "ATTR_SSL_KEY": 1006,
+    "ATTR_SSL_VERIFY_SERVER_CERT": 1013,
+    "ATTR_USE_BUFFERED_QUERY": 1000
+}
+Method [ <internal:pdo_mysql> public method getWarningCount ] {
+
+  - Parameters [0] {
+  }
+  - Return [ int ]
+}
+
+refused: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+last host counts: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+no such socket: 
+  PDOException 2002: SQLSTATE[HY000] [2002] No such file or directory
+  ["HY000",2002,"No such file or directory"]
+socket of another host: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+unknown charset: 
+  PDOException 2019: SQLSTATE[HY000] [2019] Unknown character set
+  ["HY000",2019,"Unknown character set"]
+nul in the source: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+persistent: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+connect: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+Pdo\Mysql: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+silent: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+another driver: 
+  PDOException 0: Pdo\Mysql::__construct() cannot be used for connecting to the "sqlite" driver, either call Pdo\Sqlite::__construct() or PDO::__construct() instead
+  null
+another class: 
+  PDOException 0: Pdo\Sqlite::__construct() cannot be used for connecting to the "mysql" driver, either call Pdo\Mysql::__construct() or PDO::__construct() instead
+  null
+init command: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+  Error 0: Object of class stdClass could not be converted to string
+buffered: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+certificate: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+not constructed: 
+  Error 0: Pdo\Mysql object is uninitialized
+query: 
+  Error 0: Pdo\Mysql object is uninitialized
+directory: 
+  PDOException 2002: SQLSTATE[HY000] [2002] Connection refused
+  ["HY000",2002,"Connection refused"]
+  PDOException 0: PDO::__construct(): open_basedir restriction in effect. File(/nonexistent) is not within the allowed path(s): (/usr)
+  null

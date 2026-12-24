@@ -9,6 +9,7 @@ use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 use super::driver::*;
 use super::pdo_sql_parser::{parse_params, Parsed};
 use super::{class_of, deref, handle_error, raise_impl_error, Cx, Dbh, DbhObject};
+use crate::ext::mysqlnd::structs::c_str;
 use crate::zend::internal_iterator::IteratorFuncs;
 use crate::zend::object_handlers::{self, ObjectHandlers};
 use crate::{Host, Thrown};
@@ -355,9 +356,11 @@ pub(crate) fn describe_columns(cx: &mut Cx, stmt: &Stmt) -> bool {
 }
 
 /// `php_stream_copy_to_mem` of a parameter that is a stream; `None` when
-/// it is none (any more).
+/// it is none (any more), and that is an exception already.
 pub(crate) fn copy_to_mem(cx: &mut Cx, v: &Value) -> Option<Vec<u8>> {
     if !cx.host.stream_is_open(v) {
+        let text = "supplied resource is not a valid stream resource";
+        let _ = cx.set_exception(Thrown::type_error(format!("{}(): {text}", cx.fname)));
         return None;
     }
     let mut all = Vec::new();
@@ -540,13 +543,15 @@ fn register_bound_param(
         .expect("just inserted");
     let ok = drv.param_hook(cx, stmt, &mut p, PARAM_EVT_ALLOC)?;
     if !ok {
-        if stmt.has_error() {
-            handle_error(cx, &dbh, Some(stmt))?;
-        }
+        let r = if stmt.has_error() {
+            handle_error(cx, &dbh, Some(stmt))
+        } else {
+            Ok(())
+        };
         if let Some(m) = map.borrow_mut().as_mut() {
             m.shift_remove(&key);
         }
-        return Ok(false);
+        return r.map(|()| false);
     }
     if let Some(m) = map.borrow_mut().as_mut() {
         if let Some(slot) = m.get_mut(&key) {
@@ -1382,8 +1387,8 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
                                 1,
                                 "class",
                                 &format!(
-                                    "must be a valid class name, {} given",
-                                    String::from_utf8_lossy(&name)
+                                    "must be a valid class name or null, \"{}\" given",
+                                    String::from_utf8_lossy(c_str(&name))
                                 ),
                             ))
                         }

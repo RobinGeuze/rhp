@@ -12,7 +12,7 @@ use super::sqlite_driver::{
 };
 use super::sys;
 use crate::ext::pdo::driver::*;
-use crate::ext::pdo::stmt::{BoundParam, Column};
+use crate::ext::pdo::stmt::{copy_to_mem, BoundParam, Column};
 use crate::ext::pdo::{raise_impl_error, Cx, Stmt};
 use crate::Thrown;
 
@@ -295,24 +295,12 @@ impl StmtDriver for SqliteStmt {
                 let v = param.value();
                 let data = match &v {
                     Value::Resource(_) => {
-                        if !cx.host.stream_is_open(&v) {
+                        let Some(all) = copy_to_mem(cx, &v) else {
                             let dbh = stmt.dbh();
-                            raise_impl_error(
-                                cx,
-                                &dbh,
-                                Some(stmt),
-                                "HY105",
-                                Some("Expected a stream resource"),
-                            )?;
+                            let msg = "Expected a stream resource";
+                            raise_impl_error(cx, &dbh, Some(stmt), "HY105", Some(msg))?;
                             return Ok(false);
-                        }
-                        let mut all = Vec::new();
-                        while let Some(chunk) = cx.host.stream_read(&v, 8192) {
-                            if chunk.is_empty() {
-                                break;
-                            }
-                            all.extend_from_slice(&chunk);
-                        }
+                        };
                         param.set_value(Value::str(all.clone()));
                         all
                     }

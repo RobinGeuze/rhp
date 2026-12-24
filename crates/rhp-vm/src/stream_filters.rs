@@ -366,6 +366,18 @@ impl Vm {
         }
     }
 
+    /// The bytes the backing stream has read ahead itself.
+    fn raw_unread(&self, id: u32) -> usize {
+        match self.streams.get(&id) {
+            Some(StreamState::File(f)) => f.unread(),
+            Some(StreamState::Fd(f)) => f.unread(),
+            Some(StreamState::Ops(s)) => s.unread(),
+            Some(StreamState::User(Some(s))) => s.unread(),
+            Some(StreamState::Stdin) => self.stdin_reader.as_ref().map_or(0, |f| f.unread()),
+            _ => 0,
+        }
+    }
+
     /// `php_stream_write_buffer`'s first step: written data goes to php's
     /// position, so what was read ahead is dropped.
     fn drop_read_ahead(&mut self, res: &Value, id: u32) {
@@ -859,11 +871,23 @@ impl Vm {
             }
         }
         // A filter or an error handler may have closed the stream.
+        let raw_unread = self.raw_unread(id);
+        let unbuffered = match self.streams.get(&id) {
+            Some(StreamState::Mem { .. }) => true,
+            Some(StreamState::User(Some(s))) => s.no_buffer,
+            _ => false,
+        };
         let Some(l) = self.layer_mut(id) else {
             return false;
         };
-        // Within the read buffer.
-        let avail = l.avail() as i64;
+        // Within the read buffer: the layer's, or the backing stream's own
+        // while there is no read filter.
+        let in_layer = l.avail() > 0 || !l.read.is_empty();
+        let avail = match (unbuffered, in_layer) {
+            (true, _) => 0,
+            (false, true) => l.avail() as i64,
+            (false, false) => raw_unread as i64,
+        };
         let skip = match whence {
             SEEK_CUR if offset > 0 && offset <= avail => Some(offset),
             SEEK_SET if offset > l.position && offset <= l.position + avail => {
@@ -872,10 +896,16 @@ impl Vm {
             _ => None,
         };
         if let Some(n) = skip {
-            l.pos += n as usize;
+            if in_layer {
+                l.pos += n as usize;
+            }
             l.position += n;
             l.eof = false;
             l.fatal = false;
+            let position = l.position;
+            if !in_layer {
+                self.stream_seek_unfiltered(res, position, SEEK_SET);
+            }
             return self.filters_seek_all(id, to_start, offset, whence);
         }
         let position = l.position;
@@ -1313,8 +1343,13 @@ impl Vm {
                 .get_or_insert_with(|| Thrown::error("Error", "No URL resource specified"));
             return None;
         };
-        let Some(res) = builtins::Host::stream_open_ctx(self, &pathdup[at + 10..], mode, ctx)
-        else {
+        let url = &pathdup[at + 10..];
+        let opened = if self.include_docref.is_some() && !self.may_include_url(url) {
+            None
+        } else {
+            builtins::Host::stream_open_ctx(self, url, mode, ctx)
+        };
+        let Some(res) = opened else {
             // The inner open reports nothing; the outer one fails.
             builtins::main::streams::note_wrapper_error("operation failed");
             return None;
@@ -1360,9 +1395,38 @@ impl Vm {
         Some(res)
     }
 
+    /// Whether an include of php://filter may read `url`: a URL wrapper
+    /// (`is_url`), php://input and php://stdin need allow_url_include.
+    /// php says nothing about it here: the inner open reports no errors.
+    fn may_include_url(&self, url: &[u8]) -> bool {
+        if crate::ini_bool(&builtins::Host::ini_get(self, b"allow_url_include").unwrap_or_default())
+        {
+            return true;
+        }
+        if let Some((w, _)) = builtins::main::streams::userspace::locate(self, url) {
+            return !w.is_url;
+        }
+        let is = |prefix: &[u8]| {
+            url.get(..prefix.len())
+                .is_some_and(|u| u.eq_ignore_ascii_case(prefix))
+        };
+        let whole = |name: &[u8]| url.eq_ignore_ascii_case(name);
+        !(builtins::main::streams::is_data_url(url)
+            || is(b"http://")
+            || is(b"https://")
+            || is(b"ftp://")
+            || is(b"ftps://")
+            || is(b"php://fd/")
+            || whole(b"php://input")
+            || whole(b"php://stdin"))
+    }
+
     /// The context option `max_filter_count` of "filter", if it is set.
     fn max_filter_count(&mut self, ctx: &Value) -> Option<i64> {
-        let options = builtins::Host::stream_context_options(self, ctx);
+        let options = match ctx {
+            Value::Resource(_) => builtins::Host::stream_context_options(self, ctx),
+            _ => self.stream_contexts.get(&self.default_context?)?.clone(),
+        };
         let Value::Array(options) = options else {
             return None;
         };

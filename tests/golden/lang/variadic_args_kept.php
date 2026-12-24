@@ -13,7 +13,7 @@ ii("1","2","3");
 class S { function __toString(){ return 's'; } }
 function ss(string ...$r){ var_dump($r); (function() { foreach (array_slice(debug_backtrace(), 1) as $f) echo $f['function'], ' ', json_encode($f['args'] ?? null), "\n"; })(); }
 ss(new S, 5);
-try { ii(1,2,"x"); } catch (TypeError $e) { echo $e->getMessage(),"\n", $e->getTrace()[0]['function'], json_encode($e->getTrace()[0]['args']),"\n"; }
+try { ii(1,2,"x"); } catch (TypeError $e) { echo strstr($e->getMessage(), ", called", true),"\n", $e->getTrace()[0]['function'], json_encode($e->getTrace()[0]['args']),"\n"; }
 function th(...$r){ $r=[]; throw new Exception; } try { th(1,2); } catch (Exception $e) { echo $e->getTrace()[0]['function'], json_encode($e->getTrace()[0]['args']),"\n"; }
 function gen(...$r){ $r=[]; yield func_get_args(); (function() { foreach (array_slice(debug_backtrace(), 1) as $f) echo $f['function'], ' ', json_encode($f['args'] ?? null), "\n"; })(); }
 foreach (gen(1,2) as $x) var_dump($x);

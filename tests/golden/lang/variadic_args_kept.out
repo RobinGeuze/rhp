@@ -85,7 +85,7 @@ array(2) {
   string(1) "5"
 }
 ss ["s","5"]
-ii(): Argument #3 must be of type int, string given, called in /Users/robing/gits/rhp/.claude/worktrees/rest/w3-sapi/tests/golden/lang/variadic_args_kept.php on line 16
+ii(): Argument #3 must be of type int, string given
 ii[1,2,"x"]
 th[1,2]
 array(2) {

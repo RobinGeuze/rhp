@@ -7,7 +7,7 @@
 
 use rhp_builtins as builtins;
 use rhp_builtins::main::streams::filter::{
-    filter_warning, Brigade, Filter, Seekable, Status, PHP_STREAM_FILTER_READ,
+    filter_warning, Brigade, Filter, FilterOps, Seekable, Status, PHP_STREAM_FILTER_READ,
     PHP_STREAM_FILTER_WRITE, PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC, PSFS_FLAG_NORMAL,
 };
 use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
@@ -49,22 +49,50 @@ pub(crate) struct FilterLayer {
     /// PHP_STREAM_FLAG_NO_WRITE_FILTER_REMOVE: the chain is being run.
     no_remove_read: bool,
     no_remove_write: bool,
-    /// The labels and seek rules of a chain that is being run, and so is
-    /// not in `read` or `write`.
-    running_read: SeekRules,
-    running_write: SeekRules,
+    /// The last [`Filter::id`] given out.
+    last_id: u32,
 }
-
-type SeekRules = Vec<(&'static str, Seekable)>;
 
 /// php's `max_filter_count_default`.
 const MAX_FILTER_COUNT: usize = 16;
 
-/// A chain taken off its layer to be run, for [`Vm::put_chain`].
-struct TakenChain {
-    filters: Vec<Filter>,
-    no_remove: bool,
-    running: SeekRules,
+/// Which filters of a chain a run goes through.
+#[derive(Clone, Copy, PartialEq)]
+enum Run {
+    /// All, the first one counting what it consumed.
+    All,
+    /// This one and those after it.
+    From(u32),
+    /// Only this one.
+    One(u32),
+}
+
+/// Stands in for a filter that is running. Only an error handler can come
+/// to it: data passes unchanged.
+struct Busy(&'static str);
+
+impl FilterOps for Busy {
+    fn filter(
+        &mut self,
+        _: &mut dyn builtins::Host,
+        _: &Value,
+        inb: &Brigade,
+        outb: &Brigade,
+        consumed: Option<&mut usize>,
+        _: i32,
+    ) -> Status {
+        if let Some(c) = consumed {
+            *c += inb.len_bytes();
+        }
+        for b in inb.take_all() {
+            outb.append(&b);
+        }
+        Status::PassOn
+    }
+
+    fn label(&self) -> &'static str {
+        self.0
+    }
 }
 
 fn seek_rules(
@@ -113,23 +141,15 @@ impl FilterLayer {
         }
     }
 
-    fn running(&mut self, write: bool) -> &mut SeekRules {
-        if write {
-            &mut self.running_write
-        } else {
-            &mut self.running_read
-        }
+    fn find(&mut self, write: bool, filter: u32) -> Option<usize> {
+        self.chain(write).iter().position(|f| f.id == filter)
     }
 
     /// `php_stream_are_filters_seekable`: the warning about the first filter
     /// of a chain that forbids the seek.
     fn seek_refusal(&self, write: bool, to_start: bool) -> Option<String> {
-        let (running, chain) = if write {
-            (&self.running_write, &self.write)
-        } else {
-            (&self.running_read, &self.read)
-        };
-        let mut rules = running.iter().copied().chain(seek_rules(chain, write));
+        let chain = if write { &self.write } else { &self.read };
+        let mut rules = seek_rules(chain, write);
         rules.find_map(|(label, rule)| match rule {
             Seekable::Never => Some(format!("Stream filter {label} is never seekable")),
             Seekable::Start if !to_start => Some(format!(
@@ -173,8 +193,9 @@ impl Vm {
 
     /// What the layer says of the stream's end, if it can tell.
     pub(crate) fn layer_eof(&self, res: &Value) -> Option<bool> {
-        let l = self.layer(res_id(res)?)?;
-        if l.avail() > 0 {
+        let id = res_id(res)?;
+        let l = self.layer(id)?;
+        if l.avail() > 0 || (l.read.is_empty() && self.raw_unread(id) > 0) {
             Some(false)
         } else {
             l.eof.then_some(true)
@@ -189,6 +210,10 @@ impl Vm {
 
     /// php's `stream->chunk_size` (`stream_set_chunk_size`).
     fn chunk_size(&mut self, id: u32) -> usize {
+        // (a temp stream passes the option on to its inner stream)
+        if let Some(StreamState::Mem { temp: Some(_), .. }) = self.streams.get(&id) {
+            return CHUNK;
+        }
         if let Some(StreamState::User(Some(s))) = self.streams.get(&id) {
             return s.chunk_size.max(1);
         }
@@ -232,74 +257,94 @@ impl Vm {
         }
     }
 
-    /// Run a stream's write (else read) chain from filter `start` on `inb`:
-    /// php's loop that stops at the first filter not passing data on.
-    /// `flags` go to the first filter and the rest. Returns its status and,
-    /// on PSFS_PASS_ON, the chain's output.
+    /// Run a stream's write (else read) chain on `inb`: php's loop that stops
+    /// at the first filter not passing data on. `flags` go to the first
+    /// filter and the rest. Returns its status and, on PSFS_PASS_ON, the
+    /// chain's output.
+    ///
+    /// The chain stays on the stream meanwhile: a filter may use the stream,
+    /// and add filters, which take part when they come after it.
     fn run_chain(
         &mut self,
         id: u32,
         write: bool,
-        start: usize,
+        run: Run,
         inb: Brigade,
         (flags_first, flags_rest): (i32, i32),
         mut consumed: Option<&mut usize>,
     ) -> (Status, Brigade) {
         let stream = self.filter_stream_value(id);
-        let Some(mut chain) = self.take_chain(id, write) else {
-            return (Status::ErrFatal, Brigade::new());
-        };
         let mut inb = inb;
-        let mut status = Status::PassOn;
-        for (i, f) in chain.filters.iter_mut().enumerate().skip(start) {
+        let mut status = Status::ErrFatal;
+        let Some(layer) = self.layer_mut(id) else {
+            return (status, inb);
+        };
+        let mut next = match run {
+            Run::All => layer.chain(write).first().map(|f| f.id),
+            Run::From(f) | Run::One(f) => Some(f),
+        };
+        let orig = std::mem::replace(layer.no_remove(write), true);
+        let mut flags = flags_first;
+        while let Some(filter) = next {
             let outb = Brigade::new();
-            let flags = if i == start { flags_first } else { flags_rest };
-            let c = if i == start {
-                consumed.as_deref_mut()
-            } else {
-                None
-            };
-            status = f.ops.filter(self, &stream, &inb, &outb, c, flags);
+            let c = consumed.take();
+            let ran = self.with_filter(id, write, filter, |ops, vm| {
+                ops.filter(vm, &stream, &inb, &outb, c, flags)
+            });
+            let Some(ran) = ran else { break };
+            status = ran;
             if status != Status::PassOn {
                 break;
             }
             inb = outb;
+            flags = flags_rest;
+            next = self.filter_after(id, write, filter);
+            if matches!(run, Run::One(_)) {
+                break;
+            }
         }
-        self.put_chain(id, write, chain);
+        if let Some(l) = self.layer_mut(id) {
+            *l.no_remove(write) = orig;
+        }
         (status, inb)
     }
 
-    /// Take a chain off the stream while its filters run (they get the VM).
-    fn take_chain(&mut self, id: u32, write: bool) -> Option<TakenChain> {
+    /// Call filter `filter` of a chain, which stays on its stream: `None` if
+    /// it is not there.
+    fn with_filter<R>(
+        &mut self,
+        id: u32,
+        write: bool,
+        filter: u32,
+        f: impl FnOnce(&mut dyn FilterOps, &mut Vm) -> R,
+    ) -> Option<R> {
         let layer = self.layer_mut(id)?;
-        let filters = std::mem::take(layer.chain(write));
-        let rules = seek_rules(&filters, write).collect();
-        Some(TakenChain {
-            filters,
-            no_remove: std::mem::replace(layer.no_remove(write), true),
-            running: std::mem::replace(layer.running(write), rules),
-        })
-    }
-
-    fn put_chain(&mut self, id: u32, write: bool, mut chain: TakenChain) {
-        match self.streams.record_mut(id) {
-            Some(rec) => {
-                if let Some(layer) = rec.filters.as_deref_mut() {
-                    *layer.no_remove(write) = chain.no_remove;
-                    *layer.running(write) = chain.running;
-                    // Filters added by the callbacks go after the chain.
-                    let slot = layer.chain(write);
-                    chain.filters.append(slot);
-                    *slot = chain.filters;
-                }
-            }
-            // An error handler closed the stream.
-            None => {
-                for f in chain.filters {
-                    self.free_filter(f);
-                }
+        let at = layer.find(write, filter)?;
+        let slot = &mut layer.chain(write)[at].ops;
+        let other = slot.shared();
+        let shared = other.is_some();
+        let stand_in = other.unwrap_or_else(|| Box::new(Busy(slot.label())));
+        let mut ops = std::mem::replace(slot, stand_in);
+        let r = f(&mut *ops, self);
+        if !shared {
+            let slot = self.layer_mut(id).and_then(|l| {
+                let at = l.find(write, filter)?;
+                Some(&mut l.chain(write)[at].ops)
+            });
+            match slot {
+                Some(slot) => *slot = ops,
+                // An error handler closed the stream.
+                None => ops.dtor(self),
             }
         }
+        Some(r)
+    }
+
+    /// `filter->next`.
+    fn filter_after(&mut self, id: u32, write: bool, filter: u32) -> Option<u32> {
+        let l = self.layer_mut(id)?;
+        let at = l.find(write, filter)?;
+        l.chain(write).get(at + 1).map(|f| f.id)
     }
 
     /// `php_stream_filters_seek` on the write (else read) chain. False after
@@ -313,37 +358,43 @@ impl Vm {
         whence: i32,
     ) -> bool {
         let asks = |rule| rule == Seekable::Check || (rule == Seekable::Start && to_start);
-        // Most chains have no filter to ask.
-        if !self.layer_mut(id).is_some_and(|l| {
-            let chain = l.chain(write);
-            seek_rules(chain, write).any(|(_, rule)| asks(rule))
-        }) {
-            return true;
-        }
-        let stream = self.filter_stream_value(id);
-        let Some(mut chain) = self.take_chain(id, write) else {
+        let Some(l) = self.layer_mut(id) else {
             return true;
         };
+        // Most chains have no filter to ask.
+        if !seek_rules(l.chain(write), write).any(|(_, rule)| asks(rule)) {
+            return true;
+        }
+        let orig = std::mem::replace(l.no_remove(write), true);
+        let mut next = l.chain(write).first().map(|f| f.id);
+        let stream = self.filter_stream_value(id);
         let chain_type = if write {
             PHP_STREAM_FILTER_WRITE
         } else {
             PHP_STREAM_FILTER_READ
         };
         let mut ok = true;
-        for f in &mut chain.filters {
-            let rule = if write {
-                f.write_seekable
-            } else {
-                f.read_seekable
-            };
-            if asks(rule) && !f.ops.seek(self, &stream, offset, whence, chain_type) {
-                let msg = format!("Stream filter seeking for {} failed", f.ops.label());
+        while let Some(filter) = next {
+            let rule = self.layer_mut(id).and_then(|l| {
+                let at = l.find(write, filter)?;
+                seek_rules(l.chain(write), write).nth(at)
+            });
+            let Some((label, rule)) = rule else { break };
+            if asks(rule)
+                && self.with_filter(id, write, filter, |ops, vm| {
+                    ops.seek(vm, &stream, offset, whence, chain_type)
+                }) == Some(false)
+            {
+                let msg = format!("Stream filter seeking for {label} failed");
                 filter_warning(self, builtins::E_WARNING, &msg);
                 ok = false;
                 break;
             }
+            next = self.filter_after(id, write, filter);
         }
-        self.put_chain(id, write, chain);
+        if let Some(l) = self.layer_mut(id) {
+            *l.no_remove(write) = orig;
+        }
         ok
     }
 
@@ -390,6 +441,14 @@ impl Vm {
         l.clear_buf();
         let pos = l.position;
         self.stream_seek_unfiltered(res, pos, SEEK_SET);
+        // Memory and temp streams set stream->eof in their seek op, the
+        // others leave that to php_stream_seek.
+        if matches!(self.streams.get(&id), Some(StreamState::Mem { .. })) {
+            let eof = self.raw_eof(id);
+            if let Some(l) = self.layer_mut(id) {
+                l.eof = eof;
+            }
+        }
     }
 
     /// php's `stream->eof` of the backing stream after a read.
@@ -438,11 +497,24 @@ impl Vm {
                     }
                 }
                 let take = avail.min(n);
-                let out = buf[*pos..*pos + take].to_vec();
+                // (fseek may have gone past the end)
+                let out = buf.get(*pos..*pos + take).unwrap_or_default().to_vec();
                 *pos += take;
                 Some(out)
             }
-            StreamState::File(f) => f.read_once(n),
+            StreamState::File(f) => {
+                let r = f.read_once(n);
+                // It reads a full chunk; php only `n` bytes, which is where
+                // the descriptor stays.
+                if f.unread() > 0 {
+                    let at = f.tell();
+                    let ahead = f.take_buffered();
+                    if !f.seek(at, SEEK_SET) {
+                        f.push_back(&ahead);
+                    }
+                }
+                r
+            }
             StreamState::Fd(f) => f.read(n),
             StreamState::Ops(s) => {
                 let r = s.read(n);
@@ -454,8 +526,29 @@ impl Vm {
         }
     }
 
+    /// feof() asks a user wrapper (PHP_STREAM_OPTION_CHECK_LIVENESS), whose
+    /// answer stays on the stream as its eof.
+    fn sync_user_eof(&mut self, id: u32) {
+        let eof = matches!(self.streams.get(&id), Some(StreamState::User(Some(s))) if s.eof);
+        if let Some(l) = self.layer_mut(id).filter(|_| eof) {
+            l.eof = true;
+        }
+    }
+
+    /// A seek succeeded: `stream->eof` and `stream->fatal_error` are reset.
+    fn clear_eof(&mut self, id: u32) {
+        if let Some(StreamState::User(Some(s))) = self.streams.get_mut(&id) {
+            s.eof = false;
+        }
+        if let Some(l) = self.layer_mut(id) {
+            l.eof = false;
+            l.fatal = false;
+        }
+    }
+
     /// `_php_stream_fill_read_buffer` with read filters.
     fn fill_filtered(&mut self, id: u32, size: usize) -> bool {
+        self.sync_user_eof(id);
         let chunk = self.chunk_size(id);
         let to_read_now = size.min(chunk);
         loop {
@@ -490,7 +583,7 @@ impl Vm {
                 _ if eof => PSFS_FLAG_FLUSH_CLOSE,
                 _ => PSFS_FLAG_FLUSH_INC,
             };
-            let (status, out) = self.run_chain(id, false, 0, inb, (flags, flags), None);
+            let (status, out) = self.run_chain(id, false, Run::All, inb, (flags, flags), None);
             match status {
                 Status::PassOn => {
                     let Some(l) = self.layer_mut(id) else {
@@ -500,7 +593,7 @@ impl Vm {
                         l.push_data(&b.borrow().buf);
                     }
                 }
-                Status::FeedMe => {}
+                Status::FeedMe | Status::Other => {}
                 Status::ErrFatal => {
                     if let Some(l) = self.layer_mut(id) {
                         l.eof = true;
@@ -542,7 +635,16 @@ impl Vm {
             }
             let filtered = !self.layer(id)?.read.is_empty();
             let got = if !filtered {
-                match self.stream_read_unfiltered(res, (size - out.len()) as i64) {
+                let read = self.stream_read_unfiltered(res, (size - out.len()) as i64);
+                // A temp stream's read op copies its inner stream's eof.
+                if let Some(StreamState::Mem {
+                    temp: Some(_), eof, ..
+                }) = self.streams.get(&id)
+                {
+                    let eof = *eof;
+                    self.layer_mut(id)?.eof = eof;
+                }
+                match read {
                     Some(d) => {
                         let n = d.len();
                         out.extend_from_slice(&d);
@@ -625,8 +727,13 @@ impl Vm {
         id: u32,
         max: Option<usize>,
     ) -> Option<Vec<u8>> {
+        self.sync_user_eof(id);
         let l = self.layer(id)?;
-        if l.read.is_empty() && l.avail() == 0 {
+        let memory = matches!(self.streams.get(&id), Some(StreamState::Mem { .. }));
+        if l.read.is_empty() && l.avail() == 0 && !memory {
+            if l.eof {
+                return None;
+            }
             let r = self.stream_gets_unlayered(res, max);
             if let (Some(l), Some(d)) = (self.layer_mut(id), &r) {
                 l.position += d.len() as i64;
@@ -654,6 +761,19 @@ impl Vm {
             } else if l.eof {
                 break;
             } else {
+                if l.read.is_empty() && memory {
+                    // A line read buffers a memory stream, too.
+                    let chunk = self.chunk_size(id);
+                    let more = self.raw_read(id, chunk).unwrap_or_default();
+                    let eof = self.raw_eof(id);
+                    let l = self.layer_mut(id)?;
+                    l.eof = eof;
+                    if more.is_empty() {
+                        break;
+                    }
+                    l.push_data(&more);
+                    continue;
+                }
                 if l.read.is_empty() {
                     let more = self.stream_gets_unlayered(res, max.map(|m| m - out.len()));
                     if let (Some(d), Some(l)) = (more, self.layer_mut(id)) {
@@ -766,7 +886,8 @@ impl Vm {
             inb.append_data(d.to_vec());
         }
         let mut consumed = 0usize;
-        let (status, out) = self.run_chain(id, true, 0, inb, (flags, flags), Some(&mut consumed));
+        let (status, out) =
+            self.run_chain(id, true, Run::All, inb, (flags, flags), Some(&mut consumed));
         match status {
             Status::PassOn => {
                 let mut failed = false;
@@ -777,9 +898,10 @@ impl Vm {
                         failed = true;
                     }
                 }
-                (!failed).then_some(consumed)
+                (!failed && consumed as isize >= 0).then_some(consumed)
             }
-            Status::FeedMe => Some(consumed),
+            // (a ssize_t in C: a user filter may set it below zero)
+            Status::FeedMe | Status::Other => (consumed as isize >= 0).then_some(consumed),
             Status::ErrFatal => None,
         }
     }
@@ -862,8 +984,6 @@ impl Vm {
                 self.stream_flush_unfiltered(res);
             }
         }
-        // The rules of a chain that is being run count too (`consumed` seeks
-        // its stream), but its filters are busy and not asked to follow.
         for write in [true, false] {
             if let Some(msg) = self.layer(id).and_then(|l| l.seek_refusal(write, to_start)) {
                 filter_warning(self, builtins::E_WARNING, &msg);
@@ -900,9 +1020,8 @@ impl Vm {
                 l.pos += n as usize;
             }
             l.position += n;
-            l.eof = false;
-            l.fatal = false;
             let position = l.position;
+            self.clear_eof(id);
             if !in_layer {
                 self.stream_seek_unfiltered(res, position, SEEK_SET);
             }
@@ -930,13 +1049,12 @@ impl Vm {
         let tell = self.stream_tell_unfiltered(res);
         if let Some(l) = self.layer_mut(id) {
             l.clear_buf();
-            if ok {
-                l.eof = false;
-                l.fatal = false;
-                if let Some(t) = tell {
-                    l.position = t;
-                }
+            if let Some(t) = tell.filter(|_| ok) {
+                l.position = t;
             }
+        }
+        if ok {
+            self.clear_eof(id);
         }
         self.filters_seek_all(id, to_start, target, w) && ok
     }
@@ -954,10 +1072,7 @@ impl Vm {
                 _ => return false,
             }
         }
-        if let Some(l) = self.layer_mut(id) {
-            l.eof = false;
-            l.fatal = false;
-        }
+        self.clear_eof(id);
         true
     }
 
@@ -1000,11 +1115,25 @@ impl Vm {
         }
         let position = self.stream_tell_unfiltered(res).unwrap_or(0);
         let eof = self.raw_eof(id);
+        let buf = self.take_raw_buffer(id);
+        self.filtered_streams += 1;
+        if let Some(r) = self.streams.record_mut(id) {
+            r.filters = Some(Box::new(FilterLayer {
+                buf,
+                eof,
+                position,
+                ..FilterLayer::default()
+            }));
+        }
+    }
+
+    /// What the backing stream read ahead, which goes to php's read buffer.
+    fn take_raw_buffer(&mut self, id: u32) -> Vec<u8> {
         let mem_end = self
             .streams
             .record_mut(id)
             .and_then(|r| r.mem_buffered.take());
-        let buf = match self.streams.get_mut(&id) {
+        match self.streams.get_mut(&id) {
             Some(StreamState::File(f)) => f.take_buffered(),
             Some(StreamState::Fd(f)) => f.take_buffered(),
             Some(StreamState::User(Some(s))) => s.take_buffered(),
@@ -1017,21 +1146,27 @@ impl Vm {
                 _ => Vec::new(),
             },
             _ => Vec::new(),
-        };
-        self.filtered_streams += 1;
-        if let Some(r) = self.streams.record_mut(id) {
-            r.filters = Some(Box::new(FilterLayer {
-                buf,
-                eof,
-                position,
-                ..FilterLayer::default()
-            }));
+        }
+    }
+
+    /// While a layer has no read filter, the backing stream reads ahead
+    /// itself. Before an operation that works on php's read buffer, or at the
+    /// descriptor's position, the layer takes that over.
+    fn absorb_read_ahead(&mut self, id: u32) {
+        if !self.layer(id).is_some_and(|l| l.read.is_empty()) {
+            return;
+        }
+        let raw_eof = self.raw_eof(id);
+        let ahead = self.take_raw_buffer(id);
+        if let Some(l) = self.layer_mut(id) {
+            l.push_data(&ahead);
+            l.eof |= raw_eof;
         }
     }
 
     /// php_stream_filter_append_ex's winding of buffered data through a
     /// filter just appended to the read chain. False on a fatal error.
-    fn wind_prebuffered(&mut self, id: u32) -> bool {
+    fn wind_prebuffered(&mut self, id: u32, filter: u32) -> bool {
         let Some(l) = self.layer_mut(id) else {
             return true;
         };
@@ -1039,11 +1174,17 @@ impl Vm {
             return true;
         }
         let data = l.buf[l.pos..].to_vec();
-        let idx = l.read.len() - 1;
         let inb = Brigade::new();
         inb.append_data(data.clone());
         let mut consumed = 0usize;
-        let (mut status, out) = self.run_chain_one(id, idx, inb, &mut consumed);
+        let (mut status, out) = self.run_chain(
+            id,
+            false,
+            Run::One(filter),
+            inb,
+            (PSFS_FLAG_NORMAL, PSFS_FLAG_NORMAL),
+            Some(&mut consumed),
+        );
         if consumed > data.len() {
             status = Status::ErrFatal;
         }
@@ -1062,6 +1203,7 @@ impl Vm {
                 }
                 true
             }
+            Status::Other => true,
             Status::PassOn => {
                 if let Some(l) = self.layer_mut(id) {
                     l.clear_buf();
@@ -1074,48 +1216,26 @@ impl Vm {
         }
     }
 
-    /// Run only read filter `idx` (with consumed tracking).
-    fn run_chain_one(
-        &mut self,
-        id: u32,
-        idx: usize,
-        inb: Brigade,
-        consumed: &mut usize,
-    ) -> (Status, Brigade) {
-        // Hide the filters after `idx` while it runs.
-        let rest = match self.layer_mut(id) {
-            Some(l) => l.read.split_off(idx + 1),
-            None => return (Status::ErrFatal, Brigade::new()),
-        };
-        let r = self.run_chain(
-            id,
-            false,
-            idx,
-            inb,
-            (PSFS_FLAG_NORMAL, PSFS_FLAG_NORMAL),
-            Some(consumed),
-        );
-        if let Some(l) = self.layer_mut(id) {
-            l.read.extend(rest);
-        }
-        r
-    }
-
     /// `_php_stream_filter_flush(filter, finish)`.
-    fn filter_flush(&mut self, res: &Value, id: u32, write: bool, idx: usize) -> bool {
+    fn filter_flush(&mut self, res: &Value, id: u32, write: bool, filter: u32) -> bool {
         let flags = PSFS_FLAG_FLUSH_CLOSE;
         let (status, out) = self.run_chain(
             id,
             write,
-            idx,
+            Run::From(filter),
             Brigade::new(),
             (flags, PSFS_FLAG_NORMAL),
             None,
         );
         match status {
-            Status::FeedMe => true,
+            Status::FeedMe | Status::Other => true,
             Status::ErrFatal => false,
             Status::PassOn => {
+                if write {
+                    // ops->write: where the descriptor is, after what was
+                    // read ahead, which stays buffered
+                    self.absorb_read_ahead(id);
+                }
                 for b in out.take_all() {
                     let data = std::mem::take(&mut b.borrow_mut().buf);
                     if write {
@@ -1225,22 +1345,26 @@ impl Vm {
     ) -> Option<Value> {
         let id = res_id(res)?;
         self.ensure_layer(res, id);
+        if !write {
+            self.absorb_read_ahead(id);
+        }
         let l = self.layer_mut(id)?;
-        if write {
-            if append {
-                l.write.push(filter);
-            } else {
-                l.write.insert(0, filter);
-            }
-        } else if append {
-            l.read.push(filter);
-            if !self.wind_prebuffered(id) {
-                let f = self.layer_mut(id)?.read.pop()?;
-                self.free_filter(f);
-                return None;
-            }
+        l.last_id += 1;
+        let fid = l.last_id;
+        let mut filter = filter;
+        filter.id = fid;
+        let chain = l.chain(write);
+        if append {
+            chain.push(filter);
         } else {
-            l.read.insert(0, filter);
+            chain.insert(0, filter);
+        }
+        if append && !write && !self.wind_prebuffered(id, fid) {
+            let l = self.layer_mut(id)?;
+            let at = l.find(write, fid)?;
+            let f = l.read.remove(at);
+            self.free_filter(f);
+            return None;
         }
         if !register {
             return Some(Value::Null);
@@ -1250,13 +1374,8 @@ impl Vm {
         self.native_resources
             .insert(rid, Box::new(FilterRes { stream: id, write }));
         let l = self.layer_mut(id)?;
-        let chain = if write { &mut l.write } else { &mut l.read };
-        let f = if append {
-            chain.last_mut()
-        } else {
-            chain.first_mut()
-        }?;
-        f.res = Some(rid);
+        let at = l.find(write, fid)?;
+        l.chain(write)[at].res = Some(rid);
         Some(self.listed_resource(rid, "stream filter"))
     }
 
@@ -1291,15 +1410,11 @@ impl Vm {
             return Ok(false);
         }
         let chain = if write { &l.write } else { &l.read };
-        let Some(idx) = chain.iter().position(|f| f.res == Some(rid)) else {
+        let Some(filter) = chain.iter().find(|f| f.res == Some(rid)).map(|f| f.id) else {
             return Err(bad());
         };
-        *l.no_remove(write) = true;
         let res = self.filter_stream_value(stream);
-        let flushed = self.filter_flush(&res, stream, write, idx);
-        if let Some(l) = self.layer_mut(stream) {
-            *l.no_remove(write) = false;
-        }
+        let flushed = self.filter_flush(&res, stream, write, filter);
         if !flushed {
             let msg = format!(
                 "{}(): Unable to flush filter, not removing",

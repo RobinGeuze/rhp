@@ -5,10 +5,10 @@ use std::os::raw::{c_int, c_uint};
 
 use libz_sys as z;
 use rhp_values::ops::deref;
-use rhp_values::{ArrayKey, Value};
+use rhp_values::Value;
 
 use crate::main::streams::filter::{
-    filter_warning, raise, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status,
+    self, filter_warning, raise, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status,
     PSFS_FLAG_FLUSH_CLOSE, PSFS_FLAG_FLUSH_INC,
 };
 use crate::zend::zpp;
@@ -210,18 +210,6 @@ impl Drop for ZFilter {
     }
 }
 
-fn param(params: &Value, key: &str) -> Option<Value> {
-    match params {
-        Value::Array(a) => a.get(&ArrayKey::from_bytes(key.as_bytes())).map(deref),
-        Value::Object(o) => o
-            .borrow()
-            .props()
-            .get(&rhp_values::PhpStr::from_bytes(key.as_bytes()))
-            .map(deref),
-        _ => None,
-    }
-}
-
 /// `zval_get_long`, an exception staying pending.
 fn get_long(host: &mut dyn Host, v: &Value) -> i64 {
     zpp::zval_get_long(host, v).unwrap_or_else(|t| {
@@ -261,7 +249,10 @@ pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -
     let status;
     if name.eq_ignore_ascii_case(b"zlib.inflate") {
         let mut window: i64 = -15;
-        if let Some(t) = params.as_ref().and_then(|p| param(p, "window")) {
+        if let Some(t) = params
+            .as_ref()
+            .and_then(|p| filter::param(host, p, "window"))
+        {
             let t = get_long(host, &t);
             if !(-15..=15 + 32).contains(&t) {
                 warn(
@@ -289,7 +280,7 @@ pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -
         match &params {
             None => {}
             Some(p @ (Value::Array(_) | Value::Object(_) | Value::Closure(_))) => {
-                if let Some(t) = param(p, "memory") {
+                if let Some(t) = filter::param(host, p, "memory") {
                     let t = get_long(host, &t);
                     if !(1..=9).contains(&t) {
                         warn(
@@ -300,7 +291,7 @@ pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -
                         mem = t;
                     }
                 }
-                if let Some(t) = param(p, "window") {
+                if let Some(t) = filter::param(host, p, "window") {
                     let t = get_long(host, &t);
                     if !(-15..=15 + 16).contains(&t) {
                         warn(
@@ -311,7 +302,7 @@ pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -
                         window = t;
                     }
                 }
-                if let Some(t) = param(p, "level") {
+                if let Some(t) = filter::param(host, p, "level") {
                     let t = get_long(host, &t);
                     set_level(host, t);
                 }

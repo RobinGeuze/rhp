@@ -1,0 +1,200 @@
+-- write filter, read, prepend, file
+string(20) "line two
+line three
+"
+29 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- write filter, read, prepend, temp
+string(20) "line two
+line three
+"
+-- write filter, read, prepend, memory
+string(20) "line two
+line three
+"
+-- write filter, read, append, file
+filter 0
+appended
+filter 1
+string(20) "line two
+line three
+"
+29 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- write filter, read, append, temp
+filter 0
+appended
+string(20) "line two
+line three
+"
+-- write filter, read, append, memory
+filter 0
+appended
+filter 1
+string(20) "line two
+line three
+"
+-- write filter, eof, append, file
+string(0) ""
+29 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- write filter, eof, append, temp
+string(0) ""
+-- write filter, eof, append, memory
+string(0) ""
+-- read filter removed, read, prepend, file
+string(20) "line two
+line three
+"
+29 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- read filter removed, read, prepend, temp
+string(20) "line two
+line three
+"
+-- read filter removed, read, prepend, memory
+string(20) "line two
+line three
+"
+-- flush of a removed write filter, file
+int(14)
+string(9) "line two
+"
+34 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a4b4c4a0600
+-- flush of a removed write filter, temp
+int(14)
+string(9) "line two
+"
+-- flush of a removed write filter, memory
+int(14)
+string(9) "line two
+"
+-- write between reads, file
+string(3) "LIN"
+int(2)
+bool(false)
+string(10) "ONE
+LINE T"
+bool(false)
+29 6c696e58596f6e650a6c696e652074776f0a6c696e652074687265650a
+-- write between reads, temp
+string(3) "LIN"
+int(2)
+bool(false)
+string(10) "ONE
+LINE T"
+bool(false)
+-- write between reads, memory
+string(3) "LIN"
+int(2)
+bool(false)
+string(10) "ONE
+LINE T"
+bool(false)
+-- read past the end, file
+int(50)
+string(0) ""
+29 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- read past the end, temp
+int(50)
+string(0) ""
+-- read past the end, memory
+int(50)
+string(0) ""
+-- eof and a shorter read, file
+bool(true)
+bool(true)
+string(4) "line"
+bool(false)
+33 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a6d6f7265
+-- eof and a shorter read, temp
+bool(true)
+bool(true)
+string(4) "line"
+bool(false)
+-- eof and a shorter read, memory
+bool(true)
+bool(true)
+string(4) "line"
+bool(false)
+-- write in filter(), file
+int(3)
+29 3c6c6f673e3c6162633e696e652074776f0a6c696e652074687265650a
+-- write in filter(), temp
+int(3)
+-- write in filter(), memory
+int(3)
+-- read in filter(), file
+string(4) "<ine"
+string(20) " two
+li><line one
+l>"
+string(11) "<ne three
+>"
+29 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- read in filter(), temp
+string(0) ""
+string(20) "<line one
+line two
+l"
+string(11) "ine three
+>"
+-- read in filter(), memory
+string(4) "<ine"
+string(20) " two
+li><line one
+l>"
+string(11) "<ne three
+>"
+-- seek in seek(), file
+seek 1 0 1
+seek 2 0 1
+int(0)
+int(0)
+int(2)
+29 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- seek in seek(), temp
+seek 1 0 1
+seek 2 0 1
+int(0)
+int(0)
+int(2)
+-- seek in seek(), memory
+seek 1 0 1
+seek 2 0 1
+int(0)
+int(0)
+int(2)
+-- prepend in filter(), file
+29 50474669597a343851554a4450673d3d6f0a6c696e652074687265650a
+-- prepend in filter(), temp
+-- prepend in filter(), memory
+-- append in filter(), file
+29 3c4142433e6f6e650a6c696e652074776f0a6c696e652074687265650a
+-- append in filter(), temp
+-- append in filter(), memory
+-- other statuses, write, file
+int(3)
+int(3)
+int(3)
+bool(false)
+bool(false)
+29 61626365206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- other statuses, write, temp
+int(3)
+int(3)
+int(3)
+bool(false)
+bool(false)
+-- other statuses, write, memory
+int(3)
+int(3)
+int(3)
+bool(false)
+bool(false)
+-- other statuses, read, file
+string(0) ""
+bool(true)
+29 6c696e65206f6e650a6c696e652074776f0a6c696e652074687265650a
+-- other statuses, read, temp
+string(0) ""
+bool(true)
+-- other statuses, read, memory
+string(0) ""
+bool(true)

@@ -4,7 +4,7 @@
 $helpers = [
     '__closure_bind', '__closure_current', '__closure_from_callable', '__collator', '__date',
     '__directory_handle', '__directory_op', '__dom', '__dom_prop', '__exception_trace_string', '__fiber', '__finfo', '__generator',
-    '__gmp_construct', '__gmp_serialize', '__gmp_unserialize', '__hash_context_final', '__hash_context_new', '__hash_context_serialize', '__hash_context_unserialize', '__hash_context_update', '__hash_digest', '__hash_hmac_key', '__internal_iterator', '__weakmap', '__weakref',
+    '__gmp_construct', '__gmp_serialize', '__gmp_unserialize', '__hash_context_final', '__hash_context_load', '__hash_context_new', '__hash_context_serialize', '__hash_context_unserialize', '__hash_context_update', '__hash_digest', '__hash_hmac_key', '__internal_iterator', '__weakmap', '__weakref',
     '__hash_init_options', '__locale', '__normalizer', '__numfmt', '__object_properties_load', '__pdo', '__pdo_row', '__pdo_sqlite', '__pdo_stmt', '__phar_loadphar', '__phar_mapphar',
     '__phar_running', '__phardata_load', '__phardata_save', '__random_engine',
     '__randomizer', '__reflect', '__reflect_ext',

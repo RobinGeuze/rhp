@@ -11,10 +11,15 @@ use crate::main::streams::filter::{
 };
 use crate::Host;
 
+/// `sizeof(self->stub)`.
+const STUB_LEN: usize = 128;
+
 struct IconvFilter {
     cd: Cd,
     from: String,
     to: String,
+    /// The start of a character that is still incomplete. It stays when a
+    /// call fails.
     stub: Vec<u8>,
 }
 
@@ -41,40 +46,38 @@ impl IconvFilter {
             out.resize(n, 0);
         };
         if !self.stub.is_empty() {
-            let mut t: Vec<u8> = std::mem::take(&mut self.stub);
-            let mut tpos = 0usize;
-            while tpos < t.len() {
-                let mut tin = &t[tpos..];
-                let before = tin.len();
+            // `pt`; `tcnt` is what follows it in the stub
+            let mut at = 0usize;
+            while at < self.stub.len() {
+                let mut tin = &self.stub[at..];
                 let r = self.cd.conv(&mut tin, &mut out, &mut pos);
-                tpos += before - tin.len();
+                at = self.stub.len() - tin.len();
                 if r == FAILED {
                     match errno() {
                         libc::EILSEQ => return Err(Fail::Warn("invalid multibyte sequence")),
-                        libc::EINVAL => {
-                            if input.is_some() {
-                                if !rest.is_empty() {
-                                    let left = t.len() - tpos;
-                                    if left >= 128 {
-                                        return Err(Fail::Warn("insufficient buffer"));
-                                    }
-                                    t.drain(..tpos);
-                                    tpos = 0;
-                                    t.push(rest[0]);
-                                    rest = &rest[1..];
-                                } else {
-                                    break;
-                                }
-                            } else {
-                                return Err(Fail::Warn("invalid multibyte sequence"));
-                            }
+                        libc::EINVAL if input.is_none() => {
+                            return Err(Fail::Warn("invalid multibyte sequence"))
                         }
+                        libc::EINVAL => match rest.split_first() {
+                            Some(_) if self.stub.len() >= STUB_LEN => {
+                                return Err(Fail::Warn("insufficient buffer"));
+                            }
+                            Some((&c, tail)) => {
+                                self.stub.push(c);
+                                rest = tail;
+                                at = 0;
+                            }
+                            // php sets tcnt to 0 to leave the loop, which
+                            // also forgets the incomplete character: one that
+                            // comes in three pieces is lost.
+                            None => at = self.stub.len(),
+                        },
                         libc::E2BIG => grow(&mut out),
                         _ => return Err(Fail::Warn("unknown error")),
                     }
                 }
             }
-            self.stub = t[tpos..].to_vec();
+            self.stub.clear();
         }
         loop {
             let icnt = if input.is_some() {
@@ -95,7 +98,7 @@ impl IconvFilter {
                     libc::EILSEQ => return Err(Fail::Warn("invalid multibyte sequence")),
                     libc::EINVAL => {
                         if input.is_some() {
-                            if rest.len() > 128 {
+                            if rest.len() > STUB_LEN {
                                 return Err(Fail::Warn("insufficient buffer"));
                             }
                             self.stub = rest.to_vec();

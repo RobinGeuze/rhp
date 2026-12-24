@@ -60,6 +60,7 @@ pub(crate) fn reset_state() {
 }
 
 /// A user filter: the object of the registered class.
+#[derive(Clone)]
 struct UserFilter {
     obj: Value,
     /// `thisfilter->buffer`: input a PSFS_FEED_ME call left, for the next.
@@ -147,6 +148,10 @@ impl FilterOps for UserFilter {
         };
         host.stream_no_fclose(stream, was);
         ok
+    }
+
+    fn shared(&self) -> Option<Box<dyn FilterOps>> {
+        Some(Box::new(self.clone()))
     }
 
     fn dtor(&mut self, host: &mut dyn Host) {

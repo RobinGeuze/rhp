@@ -3,13 +3,14 @@
 //! machines), consumed and dechunk.
 
 use rhp_values::ops::deref;
-use rhp_values::{conv, ArrayKey, PhpArray, Value};
+use rhp_values::{ArrayKey, PhpArray, Value};
 
 use crate::main::streams::filter::{
-    filter_warning, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status,
+    filter_warning, param_string, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status,
     PSFS_FLAG_FLUSH_CLOSE,
 };
 use crate::main::streams::plain_wrapper::Dechunk;
+use crate::zend::zpp;
 use crate::Host;
 
 // --- string.* ---------------------------------------------------------------
@@ -463,7 +464,8 @@ impl Conv for QprintEncode {
                         let mut j = icnt.wrapping_sub(1);
                         while j > 0 && j != usize::MAX {
                             let c2 = buf[q];
-                            if c2 == lb[lb_cnt2] {
+                            // (empty line-break-chars: the C string's NUL)
+                            if c2 == lb.get(lb_cnt2).copied().unwrap_or(0) {
                                 lb_cnt2 += 1;
                                 if lb_cnt2 >= lb.len() {
                                     break;
@@ -805,6 +807,14 @@ impl FilterOps for ConvertFilter {
     }
 }
 
+/// A conversion's result; its exception stays pending, as C goes on.
+fn pending<T: Default>(host: &mut dyn Host, r: Result<T, rhp_values::Thrown>) -> T {
+    r.unwrap_or_else(|t| {
+        host.set_pending_throw(t);
+        T::default()
+    })
+}
+
 /// The convert options of a filter's parameter array.
 struct Opts<'a>(Option<&'a PhpArray>);
 
@@ -812,22 +822,34 @@ impl Opts<'_> {
     fn get(&self, k: &str) -> Option<Value> {
         self.0?.get(&ArrayKey::from_bytes(k.as_bytes())).map(deref)
     }
-    fn str(&self, k: &str) -> Option<Vec<u8>> {
-        self.get(k).map(|v| conv::to_string_bytes(&v))
+    /// php_conv_get_string_prop_ex; an exception stays pending.
+    fn str(&self, host: &mut dyn Host, k: &str) -> Option<Vec<u8>> {
+        Some(param_string(host, &self.get(k)?))
     }
-    fn uint(&self, k: &str) -> u32 {
-        self.get(k).map_or(0, |v| conv::to_int(&v).max(0) as u32)
+    /// php_conv_get_uint_prop_ex.
+    fn uint(&self, host: &mut dyn Host, k: &str) -> u32 {
+        let Some(v) = self.get(k) else { return 0 };
+        let n = zpp::zval_get_long(host, &v);
+        pending(host, n).max(0) as u32
     }
-    fn bool(&self, k: &str) -> bool {
-        self.get(k).is_some_and(|v| conv::to_bool(&v))
+    /// php_conv_get_bool_prop_ex.
+    fn bool(&self, host: &mut dyn Host, k: &str) -> bool {
+        let Some(v) = self.get(k) else { return false };
+        let b = match v {
+            Value::Float(f) if f.is_nan() => {
+                crate::zend::operators::nan_coerced(host, "bool").map(|_| true)
+            }
+            v => crate::zend::object_handlers::is_true(host, &v),
+        };
+        pending(host, b)
     }
     /// line-break-chars / line-length, as php_conv_open reads them.
-    fn line_opts(&self) -> (u32, Option<Vec<u8>>) {
+    fn line_opts(&self, host: &mut dyn Host) -> (u32, Option<Vec<u8>>) {
         if self.0.is_none() {
             return (0, None);
         }
-        let lbchars = self.str("line-break-chars");
-        let line_len = self.uint("line-length");
+        let lbchars = self.str(host, "line-break-chars");
+        let line_len = self.uint(host, "line-length");
         if line_len < 4 {
             (line_len, None)
         } else {
@@ -858,7 +880,7 @@ pub(crate) fn create_convert(
     let opts = Opts(arr.as_ref());
     let cd: Box<dyn Conv> = match mode.as_slice() {
         b"base64-encode" => {
-            let (line_len, lbchars) = opts.line_opts();
+            let (line_len, lbchars) = opts.line_opts(host);
             let line_len = if lbchars.is_some() { line_len } else { 0 };
             Box::new(Base64Encode {
                 lbchars,
@@ -870,13 +892,13 @@ pub(crate) fn create_convert(
         }
         b"base64-decode" => Box::new(Base64Decode::default()),
         b"quoted-printable-encode" => {
-            let (line_len, lbchars) = opts.line_opts();
+            let (line_len, lbchars) = opts.line_opts(host);
             let mut o = 0;
             if arr.is_some() {
-                if opts.bool("binary") {
+                if opts.bool(host, "binary") {
                     o |= QP_OPT_BINARY;
                 }
-                if opts.bool("force-encode-first") {
+                if opts.bool(host, "force-encode-first") {
                     o |= QP_OPT_FORCE_ENCODE_FIRST;
                 }
             }
@@ -891,7 +913,7 @@ pub(crate) fn create_convert(
             })
         }
         b"quoted-printable-decode" => Box::new(QprintDecode {
-            lbchars: opts.str("line-break-chars"),
+            lbchars: opts.str(host, "line-break-chars"),
             scan_stat: 0,
             next_char: 0,
             lb_ptr: 0,

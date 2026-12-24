@@ -20,15 +20,19 @@ pub enum Status {
     ErrFatal,
     FeedMe,
     PassOn,
+    /// A user filter returned something else: no case of php's switches.
+    Other,
 }
 
 impl Status {
     /// The `PSFS_*` value a user filter returns.
     pub fn from_long(n: i64) -> Status {
-        match n {
+        // (an int in C)
+        match n as i32 {
             2 => Status::PassOn,
             1 => Status::FeedMe,
-            _ => Status::ErrFatal,
+            0 => Status::ErrFatal,
+            _ => Status::Other,
         }
     }
 }
@@ -177,6 +181,13 @@ pub trait FilterOps {
         true
     }
 
+    /// A second handle on the filter for its chain while this one runs, so
+    /// that a callback using the filter's stream comes to the filter again.
+    /// `None` for a filter that calls no user code but error handlers.
+    fn shared(&self) -> Option<Box<dyn FilterOps>> {
+        None
+    }
+
     /// The filter's dtor (a user filter's `onClose`).
     fn dtor(&mut self, _host: &mut dyn Host) {}
 }
@@ -190,6 +201,8 @@ pub struct Filter {
     pub write_seekable: Seekable,
     /// Its `stream filter` resource id, if it got one.
     pub res: Option<u32>,
+    /// Names the filter on its stream's chains.
+    pub id: u32,
 }
 
 impl Filter {
@@ -204,8 +217,33 @@ impl Filter {
             read_seekable,
             write_seekable,
             res: None,
+            id: 0,
         }
     }
+}
+
+/// An entry of a filter's parameters (`HASH_OF(filterparams)`): of an object,
+/// a property that everybody may read.
+pub(crate) fn param(host: &dyn Host, params: &Value, key: &str) -> Option<Value> {
+    let key = ArrayKey::from_bytes(key.as_bytes());
+    let found = match params {
+        Value::Array(a) => a.get(&key).cloned(),
+        Value::Object(o) => host.object_props_mangled(o).get(&key).cloned(),
+        _ => None,
+    };
+    found.map(|v| rhp_values::ops::deref(&v))
+}
+
+/// `zval_get_string` of a filter parameter, an exception staying pending. With
+/// one pending already, an object is not converted and raises no second one.
+pub(crate) fn param_string(host: &mut dyn Host, v: &Value) -> Vec<u8> {
+    if host.has_pending_throw() && matches!(rhp_values::ops::deref(v), Value::Object(_)) {
+        return Vec::new();
+    }
+    crate::zend::zpp::zval_get_string(host, v).unwrap_or_else(|t| {
+        host.set_pending_throw(t);
+        Vec::new()
+    })
 }
 
 /// `php_stream_filter_parse_write_seek_mode`: the `write_seek_mode` entry of
@@ -217,10 +255,7 @@ pub fn write_seek_mode(host: &mut dyn Host, params: Option<&Value>) -> Option<Se
     let Some(mode) = a.get(&ArrayKey::from_bytes(b"write_seek_mode")) else {
         return Some(Seekable::Always);
     };
-    let mode = crate::zend::zpp::zval_get_string(host, mode).unwrap_or_else(|t| {
-        host.set_pending_throw(t);
-        Vec::new()
-    });
+    let mode = param_string(host, mode);
     match mode.as_slice() {
         b"preserve" => Some(Seekable::Always),
         b"reset" => Some(Seekable::Start),

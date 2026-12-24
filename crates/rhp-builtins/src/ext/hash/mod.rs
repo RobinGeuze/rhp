@@ -16,7 +16,7 @@
 
 use digest::Digest;
 use rhp_values::ops::deref;
-use rhp_values::{conv, Value};
+use rhp_values::{conv, ArrayKey, PhpArray, PhpStr, Value};
 
 mod context;
 mod haval;
@@ -144,10 +144,7 @@ fn hash_options(
     let Some(Value::Array(o)) = opts.map(crate::deref) else {
         return Ok(None);
     };
-    let get = |k: &[u8]| {
-        o.get(&rhp_values::ArrayKey::from_bytes(k))
-            .map(crate::deref)
-    };
+    let get = |k: &[u8]| o.get(&ArrayKey::from_bytes(k)).map(crate::deref);
     let seed = get(b"seed");
     const SEED_ZERO: &str =
         "Passing a seed of a type other than int is deprecated because it is the same as setting the seed to 0";
@@ -553,6 +550,9 @@ fn fn_hash_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Err(invalid_algo("hash_file"));
     }
     let path = path_param(args, 1, "hash_file", "filename")?;
+    if is_directory(host, "hash_file", &path)? {
+        return Ok(Value::Bool(false));
+    }
     let Some(data) = crate::ext::standard::md5::read_file_for_hash(host, "hash_file", &path)?
     else {
         return Ok(Value::Bool(false));
@@ -638,36 +638,235 @@ fn fn_hash_hmac_key(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::str(key))
 }
 
-/// `__hash_context_serialize($algo, $context, $vars)`: `[state, magic,
+/// `__hash_context_serialize($algo, $context, $object)`: `[state, magic,
 /// members]`, or null for an algorithm (or a finalized context) php does not
 /// serialize.
-fn fn_hash_context_serialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+fn fn_hash_context_serialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some(Value::Str(image)) = args.get(1).map(crate::deref) else {
         return Ok(Value::Null);
     };
     let Some((state, magic)) = context::serialize(&bytes(args, 0), image.as_bytes()) else {
         return Ok(Value::Null);
     };
-    let mut out = rhp_values::PhpArray::new();
+    let mut out = PhpArray::new();
     out.push(Value::Array(state));
     out.push(Value::Int(magic));
-    out.push(Value::Array(string_keyed(args.get(2))));
+    out.push(Value::Array(members(host, args.get(2))));
     Ok(Value::Array(out))
 }
 
-/// Members as the property table keys them: a numeric name is a string there.
-fn string_keyed(vars: Option<&Value>) -> rhp_values::PhpArray {
-    let mut out = rhp_values::PhpArray::new();
-    if let Some(Value::Array(vars)) = vars.map(crate::deref) {
-        for (k, v) in vars.iter() {
-            let k = match k {
-                rhp_values::ArrayKey::Int(n) => rhp_values::PhpStr::from(n.to_string().as_str()),
-                rhp_values::ArrayKey::Str(s) => s.clone(),
-            };
-            out.insert(rhp_values::ArrayKey::Str(k), v.clone());
+/// The private properties a context keeps its state in. php has none: they
+/// are no members, and no member may overwrite them.
+const INTERNAL: [&[u8]; 6] = [
+    b"\0HashContext\0__algo",
+    b"\0HashContext\0__c",
+    b"\0HashContext\0__d",
+    b"\0HashContext\0__k",
+    b"\0HashContext\0__o",
+    b"\0HashContext\0__init",
+];
+
+/// `zend_std_get_properties` of a context, as the property table keys them:
+/// a numeric name is a string there.
+fn members(host: &dyn Host, object: Option<&Value>) -> PhpArray {
+    let mut out = PhpArray::new();
+    let Some(Value::Object(h)) = object.map(crate::deref) else {
+        return out;
+    };
+    for (k, v) in host.object_props_mangled(&h).iter() {
+        let k = match k {
+            ArrayKey::Int(n) => PhpStr::from(n.to_string().as_str()),
+            ArrayKey::Str(s) => s.clone(),
+        };
+        if !INTERNAL.contains(&k.as_bytes()) {
+            out.insert(ArrayKey::Str(k), v.clone());
         }
     }
     out
+}
+
+/// `__hash_context_load($object, $members)`: object_properties_load() of a
+/// class without declared properties, so every member becomes a dynamic one.
+fn fn_hash_context_load(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let (Value::Object(h), Value::Array(m)) = (crate::deref(&args[0]), crate::deref(&args[1]))
+    else {
+        return Ok(Value::Null);
+    };
+    for (k, v) in m.iter() {
+        let key = match k {
+            ArrayKey::Int(n) => PhpStr::from(n.to_string().as_str()),
+            ArrayKey::Str(s) => s.clone(),
+        };
+        // zend_unmangle_property_name_ex
+        let name = match key.as_bytes() {
+            [0, rest @ ..] => match rest.iter().position(|&c| c == 0) {
+                Some(end) if end > 0 => &rest[end + 1..],
+                _ => {
+                    host.emit_diagnostic(crate::E_NOTICE, b"Illegal member variable name")?;
+                    b""
+                }
+            },
+            name => name,
+        };
+        let name = name.split(|&c| c == 0).next().unwrap_or_default();
+        let msg = [
+            b"Creation of dynamic property HashContext::$",
+            name,
+            b" is deprecated",
+        ]
+        .concat();
+        host.emit_diagnostic(crate::E_DEPRECATED, &msg)?;
+        if !INTERNAL.contains(&key.as_bytes()) {
+            host.prop_store(&h, &key, Some(rhp_values::ops::copy_elem(v)));
+        }
+    }
+    Ok(Value::Null)
+}
+
+/// A context's properties, for the functions that change its state.
+struct ContextObject(rhp_values::ObjectHandle);
+
+impl ContextObject {
+    /// The `$context` argument of `fname` (Z_PARAM_OBJ_OF_CLASS).
+    fn arg(host: &dyn Host, args: &[Value], fname: &str) -> Result<ContextObject, Thrown> {
+        let v = args.first().map_or(Value::Null, crate::deref);
+        match v {
+            Value::Object(h)
+                if host.object_class_name(&args[0]).as_deref() == Some(b"HashContext") =>
+            {
+                Ok(ContextObject(h))
+            }
+            v => Err(Thrown::type_error(format!(
+                "{fname}(): Argument #1 ($context) must be of type HashContext, {} given",
+                crate::zend::zpp::zval_value_name(host, &v)
+            ))),
+        }
+    }
+
+    fn finalized(fname: &str) -> Thrown {
+        Thrown::type_error(format!(
+            "{fname}(): Argument #1 ($context) must be a valid, non-finalized HashContext"
+        ))
+    }
+
+    fn verify(&self, fname: &str) -> Result<(), Thrown> {
+        match (self.get(INTERNAL[1]), self.get(INTERNAL[2])) {
+            (Value::Str(_), _) | (_, Value::Str(_)) => Ok(()),
+            _ => Err(ContextObject::finalized(fname)),
+        }
+    }
+
+    fn get(&self, key: &[u8]) -> Value {
+        let o = self.0.borrow();
+        let v = o.props().get(&PhpStr::from_bytes(key)).map(crate::deref);
+        v.unwrap_or(Value::Null)
+    }
+
+    /// `hash->ops->hash_update`. A context that a stream's code finalized
+    /// meanwhile stays as it is.
+    fn update(&self, data: &[u8]) {
+        let state = self.get(INTERNAL[1]);
+        let mut o = self.0.borrow_mut();
+        let props = o.props_mut();
+        if let Value::Str(image) = state {
+            let algo = props.get(&PhpStr::from_bytes(INTERNAL[0]));
+            let algo = algo.map(conv::to_string_bytes).unwrap_or_default();
+            if let Some(mut c) = context::from_image(&algo, image.as_bytes()) {
+                c.update(data);
+                props.insert(PhpStr::from_bytes(INTERNAL[1]), Value::str(c.image()));
+            }
+        } else if let Some(Value::Str(kept)) = props.get_mut(&PhpStr::from_bytes(INTERNAL[2])) {
+            kept.make_mut().extend_from_slice(data);
+        }
+    }
+}
+
+/// `hash_update(HashContext $context, string $data): true`.
+fn fn_hash_update(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let c = ContextObject::arg(host, args, "hash_update")?;
+    c.verify("hash_update")?;
+    match args.get(1).map(crate::deref) {
+        Some(Value::Str(s)) => c.update(s.as_bytes()),
+        _ => c.update(&bytes(args, 1)),
+    }
+    Ok(Value::Bool(true))
+}
+
+/// `hash_update_stream(HashContext $context, $stream, int $length = -1): int`.
+fn fn_hash_update_stream(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const FNAME: &str = "hash_update_stream";
+    let c = ContextObject::arg(host, args, FNAME)?;
+    let (stream, _) = crate::ext::standard::file::stream_param(host, args, 1, FNAME, "stream")?;
+    c.verify(FNAME)?;
+    let mut length = args.get(2).map_or(-1, as_int);
+    let mut didread = 0;
+    while length != 0 {
+        let toread = if length > 0 { length.min(1024) } else { 1024 };
+        match host.stream_read(&stream, toread) {
+            Some(data) if !data.is_empty() => {
+                c.update(&data);
+                length = length.wrapping_sub(data.len() as i64);
+                didread += data.len() as i64;
+            }
+            _ => break,
+        }
+    }
+    Ok(Value::Int(didread))
+}
+
+/// `hash_update_file(HashContext $context, string $filename, $stream_context
+/// = null): bool`.
+fn fn_hash_update_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const FNAME: &str = "hash_update_file";
+    let c = ContextObject::arg(host, args, FNAME)?;
+    let path = path_param(args, 1, FNAME, "filename")?;
+    let ctx = args.get(2).map_or(Value::Null, crate::deref);
+    if !matches!(ctx, Value::Null | Value::Resource(_)) {
+        return Err(Thrown::type_error(format!(
+            "{FNAME}(): Argument #3 ($stream_context) must be of type resource or null, {} given",
+            crate::zend::zpp::zval_value_name(host, &ctx)
+        )));
+    }
+    c.verify(FNAME)?;
+    if matches!(ctx, Value::Resource(_)) && !host.is_stream_context(&ctx) {
+        return Err(Thrown::type_error(format!(
+            "{FNAME}(): supplied resource is not a valid Stream-Context resource"
+        )));
+    }
+    let open = [Value::str(path), Value::str("rb"), Value::Bool(false), ctx];
+    let stream = crate::ext::standard::file::fopen_as(host, FNAME, &open)?;
+    if !matches!(stream, Value::Resource(_)) {
+        return Ok(Value::Bool(false));
+    }
+    let ok = loop {
+        match host.stream_read(&stream, 1024) {
+            Some(data) if !data.is_empty() => c.update(&data),
+            data => break data.is_some(),
+        }
+    };
+    host.stream_close(&stream);
+    Ok(Value::Bool(ok))
+}
+
+/// A directory opens, and the first read fails: the notice php gives then.
+fn is_directory(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Thrown> {
+    use std::os::unix::ffi::OsStrExt;
+    if path.is_empty()
+        || crate::main::streams::split_scheme(path).0 != b"file"
+        || crate::main::fopen_wrappers::active()
+        || crate::main::streams::userspace::locate(host, path).is_some()
+    {
+        return Ok(false);
+    }
+    let local = std::ffi::OsStr::from_bytes(crate::main::streams::file_path(path));
+    let dir = std::fs::File::open(local).and_then(|f| f.metadata());
+    if !dir.is_ok_and(|m| m.is_dir()) {
+        return Ok(false);
+    }
+    host.consume_resource_ids(1);
+    let msg = "Read of 8192 bytes failed with errno=21 Is a directory";
+    crate::notice(host, fname, msg)?;
+    Ok(true)
 }
 
 /// `__hash_context_unserialize($algo, $magic, $state)`: the context, or
@@ -708,6 +907,9 @@ fn fn_hash_hmac_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         ));
     }
     let path = path_param(args, 1, "hash_hmac_file", "filename")?;
+    if is_directory(host, "hash_hmac_file", &path)? {
+        return Ok(Value::Bool(false));
+    }
     let data = crate::ext::standard::md5::read_file_for_hash(host, "hash_hmac_file", &path)?;
     let Some(raw) = data.and_then(|d| hmac(&algo, &key, &d)) else {
         return Ok(Value::Bool(false));
@@ -878,9 +1080,9 @@ fn fn_hash_hmac_algos(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown
 }
 
 fn string_list(names: &[&str]) -> Value {
-    let mut arr = rhp_values::PhpArray::new();
+    let mut arr = PhpArray::new();
     for (i, name) in names.iter().enumerate() {
-        arr.insert(rhp_values::ArrayKey::Int(i as i64), Value::str(*name));
+        arr.insert(ArrayKey::Int(i as i64), Value::str(*name));
     }
     Value::Array(arr)
 }
@@ -1007,6 +1209,9 @@ pub fn register(m: &mut crate::Registry) {
         &[
             ("hash", fn_hash),
             ("hash_file", fn_hash_file),
+            ("hash_update", fn_hash_update),
+            ("hash_update_stream", fn_hash_update_stream),
+            ("hash_update_file", fn_hash_update_file),
             ("hash_hmac", fn_hash_hmac),
             ("hash_hmac_file", fn_hash_hmac_file),
             ("hash_pbkdf2", fn_hash_pbkdf2),
@@ -1029,6 +1234,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__hash_context_new", fn_hash_context_new, 2, Some(2)),
             ("__hash_context_update", fn_hash_context_update, 3, Some(3)),
             ("__hash_context_final", fn_hash_context_final, 3, Some(3)),
+            ("__hash_context_load", fn_hash_context_load, 2, Some(2)),
             ("__hash_hmac_key", fn_hash_hmac_key, 2, Some(2)),
             (
                 "__hash_context_serialize",

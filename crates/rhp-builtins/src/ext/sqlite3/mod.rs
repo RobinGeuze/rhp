@@ -1020,19 +1020,35 @@ fn column_value(cx: &mut Cx, db: Option<&Db>, st: *mut sqlite3_stmt, i: c_int) -
             sys::SQLITE_TEXT => {
                 let p = sys::sqlite3_column_text(st, i);
                 if p.is_null() {
-                    let _ = error(
+                    if let Err(t) = error(
                         cx,
                         db,
                         sys::SQLITE_NOMEM,
                         "Failed to retrieve column value due to out of memory",
-                    );
+                    ) {
+                        cx.pending = Some(t);
+                    }
                     return Value::Null;
                 }
-                Value::str(sys::cstr(p.cast()))
+                let n = sys::sqlite3_column_bytes(st, i).max(0) as usize;
+                Value::str(std::slice::from_raw_parts(p, n))
             }
             _ => {
                 let p = sys::sqlite3_column_blob(st, i);
                 if p.is_null() {
+                    if sys::sqlite3_errcode(sys::sqlite3_db_handle(st)) == sys::SQLITE_NOMEM {
+                        // As above; an exception is the method's.
+                        if let Err(t) = error(
+                            cx,
+                            db,
+                            sys::SQLITE_NOMEM,
+                            "Failed to retrieve column value due to out of memory",
+                        ) {
+                            cx.pending = Some(t);
+                        }
+                        return Value::Null;
+                    }
+                    // Zero-length BLOB
                     return Value::str("");
                 }
                 let n = sys::sqlite3_column_bytes(st, i).max(0) as usize;
@@ -1205,9 +1221,9 @@ impl BlobStream {
         let size = self.size as i64;
         let pos = self.position as i64;
         let target = match whence {
-            libc::SEEK_CUR => pos + offset,
+            libc::SEEK_CUR => pos.saturating_add(offset),
             libc::SEEK_SET => offset,
-            libc::SEEK_END => size + offset,
+            libc::SEEK_END => size.saturating_add(offset),
             _ => return (-1, pos),
         };
         if target < 0 {

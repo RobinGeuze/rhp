@@ -251,7 +251,8 @@ fn str_not_null(
     match args.get(i).map(deref) {
         None => return Ok(None),
         Some(Value::Null) => {}
-        Some(_) => return opt_str_arg(host, args, i, f),
+        // zpp's type is string, whatever the stub says.
+        Some(_) => return zpp::str_arg(host, args, i, f, pname(f, i)).map(Some),
     }
     let (n, name) = (i + 1, pname(f, i));
     if host.caller_strict_types() {
@@ -285,14 +286,12 @@ pub(super) fn fn_mb_encode_mimeheader(
         Some(name) => {
             let enc = get_encoding(host, Some(&name), 1, f)?;
             if enc.mime_name().is_none_or(<[u8]>::is_empty) || enc == encodings::qprint() {
-                return Err(value_error(
-                    f,
-                    1,
-                    &format!(
-                        "\"{}\" cannot be used for MIME header encoding",
-                        String::from_utf8_lossy(c_str(&name))
-                    ),
-                ));
+                let text = (
+                    "\"",
+                    &name[..],
+                    "\" cannot be used for MIME header encoding",
+                );
+                return Err(value_error_naming(host, f, 1, text));
             }
             enc
         }
@@ -660,11 +659,13 @@ fn header_charset(
     if let Some(enc) = Encoding::by_name(charset) {
         return Ok(enc);
     }
-    let msg = format!(
-        "Unsupported charset \"{}\" - will be regarded as ascii",
-        String::from_utf8_lossy(charset)
-    );
-    warn(host, f, &msg)?;
+    let msg = [
+        b"Unsupported charset \"".as_slice(),
+        charset,
+        b"\" - will be regarded as ascii",
+    ]
+    .concat();
+    crate::warn(host, f, &msg)?;
     Ok(encodings::ascii())
 }
 
@@ -719,11 +720,13 @@ pub(super) fn fn_mb_send_mail(host: &mut dyn Host, args: &[Value]) -> Result<Val
         body_enc = match Encoding::by_name(v) {
             Some(e) if [no::BASE64, no::SEVENBIT, no::EIGHTBIT].contains(&e.no()) => e,
             _ => {
-                let msg = format!(
-                    "Unsupported transfer encoding \"{}\" - will be regarded as 8bit",
-                    String::from_utf8_lossy(c_str(v))
-                );
-                warn(host, f, &msg)?;
+                let msg = [
+                    b"Unsupported transfer encoding \"".as_slice(),
+                    c_str(v),
+                    b"\" - will be regarded as 8bit",
+                ]
+                .concat();
+                crate::warn(host, f, &msg)?;
                 eight_bit()
             }
         };

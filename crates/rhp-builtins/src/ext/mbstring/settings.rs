@@ -512,14 +512,8 @@ pub(super) fn fn_mb_language(host: &mut dyn Host, args: &[Value]) -> Result<Valu
     };
     // zend_alter_ini_entry("mbstring.language").
     if !ini_on_modify(b"mbstring.language", Some(&name)).is_some_and(|(_, ok)| ok) {
-        return Err(value_error(
-            f,
-            0,
-            &format!(
-                "must be a valid language, \"{}\" given",
-                String::from_utf8_lossy(c_str(&name))
-            ),
-        ));
+        let text = ("must be a valid language, \"", &name[..], "\" given");
+        return Err(value_error_naming(host, f, 0, text));
     }
     crate::main::ini::alter_ini_entry(host, b"mbstring.language", name, f)?;
     Ok(Value::Bool(true))
@@ -535,7 +529,7 @@ pub(super) fn fn_mb_internal_encoding(
         return Ok(Value::str(internal().name()));
     };
     let Some(enc) = Encoding::by_name(&name) else {
-        return Err(invalid_encoding(f, &name));
+        return Err(invalid_encoding(host, f, &name));
     };
     st(|s| {
         s.internal = enc;
@@ -545,15 +539,9 @@ pub(super) fn fn_mb_internal_encoding(
 }
 
 /// "must be a valid encoding" for argument 1.
-fn invalid_encoding(f: &str, name: &[u8]) -> Thrown {
-    value_error(
-        f,
-        0,
-        &format!(
-            "must be a valid encoding, \"{}\" given",
-            String::from_utf8_lossy(c_str(name))
-        ),
-    )
+fn invalid_encoding(host: &mut dyn Host, f: &str, name: &[u8]) -> Thrown {
+    let text = ("must be a valid encoding, \"", name, "\" given");
+    value_error_naming(host, f, 0, text)
 }
 
 /// `mb_http_input(?string $type = null)`.
@@ -608,7 +596,7 @@ pub(super) fn fn_mb_http_output(host: &mut dyn Host, args: &[Value]) -> Result<V
         return Err(value_error(f, 0, "must not contain any null bytes"));
     }
     let Some(enc) = encoding_or_pass(&name) else {
-        return Err(invalid_encoding(f, &name));
+        return Err(invalid_encoding(host, f, &name));
     };
     st(|s| {
         s.http_output_set = true;
@@ -638,7 +626,7 @@ pub(super) fn fn_mb_preferred_mime_name(
     let f = "mb_preferred_mime_name";
     let name = str_arg(host, args, 0, f)?;
     let Some(enc) = Encoding::by_name(&name) else {
-        return Err(invalid_encoding(f, &name));
+        return Err(invalid_encoding(host, f, &name));
     };
     match enc.preferred_mime_name().filter(|n| !n.is_empty()) {
         Some(n) => Ok(Value::str(n)),

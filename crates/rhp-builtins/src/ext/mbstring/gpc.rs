@@ -159,6 +159,6 @@ impl GpcEnc {
 pub(crate) fn gpc_detect(line: &[u8]) -> Option<GpcEnc> {
     let list = st(|s| s.http_input_list.clone());
     let enc = detect_script_encoding(line, &list)?;
-    st(|s| s.identify_post = Some(enc));
+    st(|s| s.http_input_identify = Some(enc));
     Some(GpcEnc(enc))
 }

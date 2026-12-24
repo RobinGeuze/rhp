@@ -111,8 +111,9 @@ pub(super) fn fn_mb_lcfirst(host: &mut dyn Host, args: &[Value]) -> Result<Value
 /// `mb_convert_kana_flags`: the letter of each mode bit.
 const KANA_FLAGS: &[u8; 17] = b"ARNSKHMCarnskhmcV";
 
-/// The mode bits of mb_convert_kana's `$mode`, or why it is refused.
-fn kana_mode(mode: &[u8]) -> Result<u32, String> {
+/// The mode bits of mb_convert_kana's `$mode`, or why it is refused (with
+/// the flag at fault, which may be any byte).
+fn kana_mode(mode: &[u8]) -> Result<u32, (String, Option<u8>)> {
     let mut opt = 0;
     for &c in mode {
         opt |= match c {
@@ -120,12 +121,13 @@ fn kana_mode(mode: &[u8]) -> Result<u32, String> {
             b'a' => kana::ZEN2HAN_ALL | kana::ZEN2HAN_ALPHA | kana::ZEN2HAN_NUMERIC,
             _ => match KANA_FLAGS.iter().position(|&f| f == c) {
                 Some(i) => 1 << i,
-                None => return Err(format!("contains invalid flag: '{}'", c as char)),
+                None => return Err(("contains invalid flag: '".into(), Some(c))),
             },
         };
     }
     let has = |bit: u32| opt & bit != 0;
-    let combined = |a: char, b: char| Err(format!("must not combine '{a}' and '{b}' flags"));
+    let combined =
+        |a: char, b: char| Err((format!("must not combine '{a}' and '{b}' flags"), None));
     // A conversion and its reverse.
     let bad = (opt & 0xFF00) >> 8 & opt;
     if bad != 0 {
@@ -205,7 +207,10 @@ pub(super) fn fn_mb_convert_kana(host: &mut dyn Host, args: &[Value]) -> Result<
         b"KV".to_vec()
     };
     let enc_name = opt_str_arg(host, args, 2, f)?;
-    let mode = kana_mode(&mode).map_err(|why| value_error(f, 1, &why))?;
+    let mode = kana_mode(&mode).map_err(|(why, flag)| match flag {
+        Some(c) => value_error_naming(host, f, 1, (&why, &[c], "'")),
+        None => value_error(f, 1, &why),
+    })?;
     let enc = get_encoding(host, enc_name.as_deref(), 2, f)?;
     Ok(Value::str(kana_convert(&s, enc, mode)))
 }

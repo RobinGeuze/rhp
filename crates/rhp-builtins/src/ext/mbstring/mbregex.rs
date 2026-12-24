@@ -538,7 +538,7 @@ fn option_string(option: c_uint, syntax: Syntax) -> Vec<u8> {
 
 /// `_php_mb_regex_init_options`: the options the letters add, and the
 /// syntax they pick (Ruby's by default).
-fn init_options(arg: &[u8]) -> Result<(c_uint, Syntax), Thrown> {
+fn init_options(host: &mut dyn Host, arg: &[u8]) -> Result<(c_uint, Syntax), Thrown> {
     let mut opt = 0;
     let mut syntax = Syntax::Ruby;
     for &c in arg {
@@ -559,13 +559,8 @@ fn init_options(arg: &[u8]) -> Result<(c_uint, Syntax), Thrown> {
             b'b' => syntax = Syntax::PosixBasic,
             b'd' => syntax = Syntax::PosixExtended,
             _ => {
-                return Err(Thrown::error(
-                    "ValueError",
-                    format!(
-                        "Option \"{}\" is not supported",
-                        String::from_utf8_lossy(&[c])
-                    ),
-                ))
+                let msg = [b"Option \"".as_slice(), &[c], b"\" is not supported"].concat();
+                return Err(super::error_bytes(host, "ValueError", &msg));
             }
         }
     }
@@ -768,14 +763,8 @@ fn fn_mb_regex_encoding(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         None => Ok(Value::str(mbctype2name(st(|s| s.current_mbctype)))),
         Some(name) => {
             if !set_mbctype(c_str(&name)) {
-                return Err(value_error(
-                    f,
-                    0,
-                    &format!(
-                        "must be a valid encoding, \"{}\" given",
-                        String::from_utf8_lossy(c_str(&name))
-                    ),
-                ));
+                let text = ("must be a valid encoding, \"", &name[..], "\" given");
+                return Err(super::value_error_naming(host, f, 0, text));
             }
             Ok(Value::Bool(true))
         }
@@ -850,7 +839,7 @@ fn ereg_replace_exec(
     }
     let syntax = match option_str {
         Some(o) => {
-            let (opt, syntax) = init_options(&o)?;
+            let (opt, syntax) = init_options(host, &o)?;
             options |= opt;
             syntax
         }
@@ -1005,7 +994,7 @@ fn fn_mb_ereg_match(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     let pattern = str_arg(host, args, 0, f)?;
     let string = str_arg(host, args, 1, f)?;
     let (option, syntax) = match options_arg(host, args, 2, f)? {
-        Some(o) => init_options(&o)?,
+        Some(o) => init_options(host, &o)?,
         None => defaults(),
     };
     if !check_encoding(&string, mbctype_encoding()) {
@@ -1038,7 +1027,7 @@ fn ereg_search_exec(
 ) -> Result<Value, Thrown> {
     let pattern = super::opt_str_arg(host, args, 0, f)?;
     let (option, syntax) = match options_arg(host, args, 1, f)? {
-        Some(o) => init_options(&o)?,
+        Some(o) => init_options(host, &o)?,
         None => defaults(),
     };
     let old = st(|s| s.search_regs.take());
@@ -1130,8 +1119,14 @@ fn fn_mb_ereg_search_init(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
     if pattern.as_ref().is_some_and(|p| p.is_empty()) {
         return Err(empty_error(f, 1));
     }
+    // php carries on after a bad option, with none and the default syntax,
+    // and throws at the end.
+    let mut bad_option = Ok(());
     let (option, syntax) = match options {
-        Some(o) => init_options(&o)?,
+        Some(o) => init_options(host, &o).unwrap_or_else(|t| {
+            bad_option = Err(t);
+            (0, Syntax::Ruby)
+        }),
         None => defaults(),
     };
     if let Some(p) = pattern {
@@ -1143,7 +1138,7 @@ fn fn_mb_ereg_search_init(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
             None => {
                 let old = st(|s| s.search_re.take());
                 drop(old);
-                return Ok(Value::Bool(false));
+                return bad_option.map(|()| Value::Bool(false));
             }
         }
     }
@@ -1155,7 +1150,7 @@ fn fn_mb_ereg_search_init(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
         s.search_regs.take()
     });
     drop(old);
-    Ok(Value::Bool(ok))
+    bad_option.map(|()| Value::Bool(ok))
 }
 
 /// `mb_ereg_search_getregs(): array|false`.
@@ -1201,7 +1196,7 @@ fn fn_mb_regex_set_options(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     let f = "mb_regex_set_options";
     let (opt, syntax) = match super::opt_str_arg(host, args, 0, f)? {
         Some(o) => {
-            let (opt, syntax) = init_options(&o)?;
+            let (opt, syntax) = init_options(host, &o)?;
             st(|s| {
                 let prev = (s.default_options, s.default_syntax);
                 s.default_options = opt;

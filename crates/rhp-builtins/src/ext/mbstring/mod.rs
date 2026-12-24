@@ -106,6 +106,38 @@ fn value_error(fname: &str, i: usize, msg: &str) -> Thrown {
     zpp::value_error(fname, i + 1, pname(fname, i), msg)
 }
 
+/// `class` with a message of any bytes: a [`Thrown::Error`] holds only
+/// UTF-8, so other text is given to a new object.
+fn error_bytes(host: &mut dyn Host, class: &'static str, msg: &[u8]) -> Thrown {
+    if let Ok(m) = std::str::from_utf8(msg) {
+        return Thrown::error(class, m);
+    }
+    match host.reflect_new_instance(class.as_bytes(), vec![Value::str(msg.to_vec())], true) {
+        Ok(Value::Object(h)) => Thrown::Object(h),
+        Ok(_) => Thrown::error(class, String::from_utf8_lossy(msg)),
+        Err(t) => t,
+    }
+}
+
+/// [`value_error`] of `before`, the caller's text up to its first NUL
+/// (`%s`), and `after`.
+fn value_error_naming(
+    host: &mut dyn Host,
+    fname: &str,
+    i: usize,
+    (before, text, after): (&str, &[u8], &str),
+) -> Thrown {
+    let head = format!("{fname}(): Argument #{} (${}) ", i + 1, pname(fname, i));
+    let msg = [
+        head.as_bytes(),
+        before.as_bytes(),
+        c_str(text),
+        after.as_bytes(),
+    ]
+    .concat();
+    error_bytes(host, "ValueError", &msg)
+}
+
 /// `zend_argument_must_not_be_empty_error`.
 fn empty_error(fname: &str, i: usize) -> Thrown {
     value_error(fname, i, "must not be empty")
@@ -203,14 +235,8 @@ fn get_encoding(
         return Ok(enc);
     }
     let Some(enc) = Encoding::by_name(name) else {
-        return Err(value_error(
-            fname,
-            i,
-            &format!(
-                "must be a valid encoding, \"{}\" given",
-                String::from_utf8_lossy(c_str(name))
-            ),
-        ));
+        let text = ("must be a valid encoding, \"", name, "\" given");
+        return Err(value_error_naming(host, fname, i, text));
     };
     let mut notice = Ok(());
     if enc.no() <= mbfl::no::QPRINT {
@@ -243,15 +269,18 @@ fn enc_arg(host: &mut dyn Host, args: &[Value], i: usize, fname: &str) -> Result
 
 /// `php_mb_parse_encoding_list`: a comma-separated list (one pair of
 /// enclosing double quotes allowed); "auto" adds the default detect order once.
-fn parse_encoding_list(list: &[u8], fname: &str, i: usize) -> Result<Vec<Enc>, Thrown> {
+fn parse_encoding_list(
+    host: &mut dyn Host,
+    list: &[u8],
+    fname: &str,
+    i: usize,
+) -> Result<Vec<Enc>, Thrown> {
     parse_encoding_list_raw(list).map_err(|item| {
-        value_error(
+        value_error_naming(
+            host,
             fname,
             i,
-            &format!(
-                "contains invalid encoding \"{}\"",
-                String::from_utf8_lossy(c_str(&item))
-            ),
+            ("contains invalid encoding \"", &item, "\""),
         )
     })
 }
@@ -322,14 +351,8 @@ fn parse_encoding_array(
             match Encoding::by_name(&name) {
                 Some(enc) => out.push(enc),
                 None => {
-                    return Err(value_error(
-                        fname,
-                        i,
-                        &format!(
-                            "contains invalid encoding \"{}\"",
-                            String::from_utf8_lossy(c_str(&name))
-                        ),
-                    ))
+                    let text = ("contains invalid encoding \"", &name[..], "\"");
+                    return Err(value_error_naming(host, fname, i, text));
                 }
             }
         }
@@ -357,7 +380,7 @@ fn enc_list_arg(
         }
         Some(_) => {
             let s = str_arg(host, args, i, fname)?;
-            Ok(Some((parse_encoding_list(&s, fname, i)?, false)))
+            Ok(Some((parse_encoding_list(host, &s, fname, i)?, false)))
         }
     }
 }
@@ -2173,7 +2196,7 @@ fn fn_mb_convert_variables(host: &mut dyn Host, args: &[Value]) -> Result<Value,
         }
         _ => {
             let s = str_arg(host, args, 1, f)?;
-            (parse_encoding_list(&s, f, 1)?, false)
+            (parse_encoding_list(host, &s, f, 1)?, false)
         }
     };
     if list.is_empty() {

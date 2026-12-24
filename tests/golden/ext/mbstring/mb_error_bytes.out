@@ -1,0 +1,23 @@
+mb_strlen 6 mb_strlen(): Argument #2 ($encoding) must be a valid encoding, "\xff" given
+list 7 mb_detect_encoding(): Argument #2 ($encodings) contains invalid encoding "\xfe"
+array 8 mb_convert_encoding(): Argument #3 ($from_encoding) contains invalid encoding "\xfe"
+variables 9 mb_convert_variables(): Argument #2 ($from_encoding) contains invalid encoding "\xfd"
+kana 10 mb_convert_kana(): Argument #2 ($mode) contains invalid flag: '\xe3'
+kana flag 11 mb_convert_kana(): Argument #2 ($mode) contains invalid flag: 'y'
+language 12 mb_language(): Argument #1 ($language) must be a valid language, "\xff" given
+mime name 13 mb_preferred_mime_name(): Argument #1 ($encoding) must be a valid encoding, "\xe9" given
+internal 14 mb_internal_encoding(): Argument #1 ($encoding) must be a valid encoding, "\xff" given
+output 15 mb_http_output(): Argument #1 ($encoding) must be a valid encoding, "\xff" given
+header 16 mb_encode_mimeheader(): Argument #2 ($charset) must be a valid encoding, "\xff" given
+regex 17 mb_regex_encoding(): Argument #1 ($encoding) must be a valid encoding, "\xff" given
+option 18 Option "\xff" is not supported
+-- mb_ereg_search_init() takes the string before a bad option throws
+Option "Q" is not supported
+int(0)
+bool(true)
+array(2) {
+  [0]=>
+  int(7)
+  [1]=>
+  int(1)
+}

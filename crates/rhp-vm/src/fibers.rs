@@ -382,7 +382,7 @@ impl Vm {
         let error_reporting = builtins::main::ini::error_reporting_ini_long();
         let ctx = ExecCtx {
             stack: {
-                let mut s = crate::frame_stack::FrameStack::new_fiber(self.mem);
+                let mut s = self.stack.new_fiber();
                 s.push(entry_frame());
                 s
             },

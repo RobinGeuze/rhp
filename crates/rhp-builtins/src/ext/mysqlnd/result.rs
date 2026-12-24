@@ -1,0 +1,565 @@
+//! Port of mysqlnd_result.c: result sets, buffered and unbuffered.
+//!
+//! A buffered result keeps the rows as the server sent them, in the pool,
+//! and decodes one when it is fetched; an unbuffered one keeps the last row.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use rhp_values::{ArrayKey, PhpArray, Value};
+
+use super::connection::ConnData;
+use super::enum_n_def::*;
+use super::result_meta::{read_metadata, ResMetadata};
+use super::statistics;
+use super::structs::*;
+use super::tables::*;
+use super::wireprotocol::{self as wire, MemoryPool, RowBuffer, RowPacket, MYSQLND_NULL_LENGTH};
+
+/// `MYSQLND_RES_BUFFERED`.
+struct Buffered {
+    row_buffers: Vec<RowBuffer>,
+    /// One behind the last after a fetch found no more.
+    current_row: usize,
+}
+
+/// `MYSQLND_RES_UNBUFFERED`.
+#[derive(Default)]
+struct Unbuffered {
+    /// `last_row_buffer.ptr`
+    has_row: bool,
+    row_count: u64,
+    eof_reached: bool,
+    /// `row_packet->header.size`
+    header_size: usize,
+}
+
+/// `stored_data` or `unbuf`.
+#[derive(Default)]
+enum Data {
+    #[default]
+    None,
+    Buffered(Buffered),
+    Unbuffered(Unbuffered),
+}
+
+/// `MYSQLND_RES`.
+pub(crate) struct Res {
+    /// Kept while rows can be fetched: a result outlives the connection
+    /// object of the script.
+    pub(crate) conn: RefCell<Option<Rc<ConnData>>>,
+    pub(crate) type_: Cell<ResType>,
+    pub(crate) field_count: u32,
+    pub(crate) meta: RefCell<Option<ResMetadata>>,
+    data: RefCell<Data>,
+    memory_pool: RefCell<MemoryPool>,
+    /// The lengths of the last row's strings; empty for the binary protocol.
+    lengths: RefCell<Vec<usize>>,
+}
+
+/// `mysqlnd_query_read_result_set_header` without a statement.
+///
+/// With one (`s`), the port of mysqlnd_ps.c passes the statement's result
+/// in: see docs/design/mysql.md.
+pub(crate) fn query_read_result_set_header(conn: &ConnData, cx: &mut Cx) -> Status {
+    let (error_info, upsert) = (&conn.error_info, &conn.upsert_status);
+    upsert.set_affected_rows_to_error();
+    let header = wire::rset_header_read(conn, cx).inspect_err(|_| {
+        if !matches!(
+            error_info.error_no.get(),
+            CR_SERVER_GONE_ERROR | CR_CLIENT_INTERACTION_TIMEOUT
+        ) {
+            cx.warn("Error reading result set's header");
+        }
+    })?;
+    if let Some(e) = header.error.as_ref().filter(|e| e.error_no != 0) {
+        // An error packet has no server status, so it cannot say whether more
+        // results follow. An error ends a statement, whatever it is.
+        upsert
+            .server_status
+            .set(upsert.server_status.get() & !SERVER_MORE_RESULTS_EXISTS);
+        error_info.set_client_error(e.error_no, &e.sqlstate, &e.error);
+        conn.state.set(ConnState::Ready);
+        return Err(Fail);
+    }
+    error_info.error_no.set(0);
+    match header.field_count {
+        MYSQLND_NULL_LENGTH => {
+            conn.last_query_type.set(QueryType::LoadLocal);
+            // Or the last value would be used (bug #53503).
+            conn.field_count.set(0);
+            conn.state.set(ConnState::SendingLoadData);
+            let r = super::loaddata::handle_local_infile(conn, cx, &header.info_or_local_file);
+            conn.state.set(match r {
+                Ok(()) | Err(true) => ConnState::Ready,
+                Err(false) => ConnState::QuitSent,
+            });
+            conn.stats.inc(STAT_NON_RSET_QUERY);
+            r.map_err(|_| Fail)
+        }
+        0 => {
+            conn.last_query_type.set(QueryType::Upsert);
+            conn.field_count.set(0);
+            upsert.warning_count.set(header.warning_count);
+            upsert.server_status.set(header.server_status);
+            upsert.affected_rows.set(header.affected_rows);
+            upsert.last_insert_id.set(header.last_insert_id);
+            *conn.last_message.borrow_mut() = header.info_or_local_file;
+            // A result set can follow.
+            conn.state.set(after_result(conn));
+            conn.stats.inc(STAT_NON_RSET_QUERY);
+            Ok(())
+        }
+        n => {
+            conn.last_message.borrow_mut().clear();
+            conn.stats.inc(STAT_RSET_QUERY);
+            upsert.reset();
+            upsert.set_affected_rows_to_error();
+            conn.last_query_type.set(QueryType::Select);
+            conn.state.set(ConnState::FetchingData);
+            conn.field_count.set(n as u32);
+            let result = Rc::new(result_init(n as u32));
+            *conn.current_result.borrow_mut() = Some(result.clone());
+            let give_up = |cx: &mut Cx| {
+                if conn.current_result.borrow_mut().take().is_some() {
+                    result.free_result(cx, true);
+                }
+            };
+            result
+                .read_result_metadata(conn, cx)
+                .inspect_err(|_| give_up(cx))?;
+            read_fields_eof(conn, cx).inspect_err(|_| {
+                conn.current_result.borrow_mut().take();
+            })
+        }
+    }
+}
+
+/// The state behind a result: another one may follow.
+fn after_result(conn: &ConnData) -> ConnState {
+    if conn.more_results() {
+        ConnState::NextResultPending
+    } else {
+        ConnState::Ready
+    }
+}
+
+/// The EOF packet behind the columns, with the server's status.
+pub(super) fn read_fields_eof(conn: &ConnData, cx: &mut Cx) -> Status {
+    let eof = wire::eof_read(conn, cx)?;
+    conn.upsert_status.warning_count.set(eof.warning_count);
+    conn.upsert_status.server_status.set(eof.server_status);
+    let status = |f: u32| eof.server_status & f != 0;
+    conn.stats.inc(if status(SERVER_QUERY_NO_GOOD_INDEX_USED) {
+        STAT_BAD_INDEX_USED
+    } else if status(SERVER_QUERY_NO_INDEX_USED) {
+        STAT_NO_INDEX_USED
+    } else if status(SERVER_QUERY_WAS_SLOW) {
+        STAT_QUERY_WAS_SLOW
+    } else {
+        STAT_LAST
+    });
+    Ok(())
+}
+
+/// `mysqlnd_result_init`.
+pub(crate) fn result_init(field_count: u32) -> Res {
+    Res {
+        conn: RefCell::default(),
+        type_: Cell::new(ResType::Normal),
+        field_count,
+        meta: RefCell::default(),
+        data: RefCell::default(),
+        memory_pool: RefCell::new(MemoryPool::new(super::globals().mempool_default_size)),
+        lengths: RefCell::default(),
+    }
+}
+
+/// Decodes a row into `out` and keeps the lengths.
+fn decode(
+    conn: &ConnData,
+    row: &[u8],
+    fields: &[Field],
+    binary: bool,
+    lengths: &mut Vec<usize>,
+    diags: &mut Diags,
+    mut out: impl FnMut(usize, Value),
+) -> Status {
+    if binary {
+        return wire::rowp_read_binary_protocol(row, fields, &conn.stats, diags, out);
+    }
+    let native = conn.options.borrow().int_and_float_native;
+    lengths.resize(fields.len(), 0);
+    wire::rowp_read_text_protocol(row, fields, native, &conn.stats, diags, |i, v| {
+        lengths[i] = match &v {
+            Value::Str(s) => s.len(),
+            _ => 0,
+        };
+        out(i, v);
+    })
+}
+
+impl Res {
+    fn is_ps(&self) -> bool {
+        self.type_.get() != ResType::Normal
+    }
+
+    /// `mysqlnd_res::read_result_metadata`.
+    pub(super) fn read_result_metadata(&self, conn: &ConnData, cx: &mut Cx) -> Status {
+        *self.meta.borrow_mut() = None;
+        let meta = read_metadata(conn, cx, self.field_count)?;
+        *self.meta.borrow_mut() = Some(meta);
+        Ok(())
+    }
+
+    /// `mysqlnd_res::fetch_lengths`.
+    pub(crate) fn fetch_lengths(&self) -> Option<Vec<usize>> {
+        let has = !self.is_ps()
+            && match &*self.data.borrow() {
+                Data::Buffered(b) => b.current_row != 0 && b.current_row <= b.row_buffers.len(),
+                Data::Unbuffered(u) => u.has_row || u.eof_reached,
+                Data::None => false,
+            };
+        has.then(|| {
+            let mut l = self.lengths.borrow().clone();
+            l.resize(self.field_count as usize, 0);
+            l
+        })
+    }
+
+    /// `mysqlnd_res::fetch_row`: hands each value of the next row to `out`.
+    /// `Ok(false)`: there is none.
+    pub(crate) fn fetch_row(&self, cx: &mut Cx, out: impl FnMut(usize, Value)) -> Result<bool, Fail> {
+        self.fetch(cx, Some(out))
+    }
+
+    fn fetch(&self, cx: &mut Cx, out: Option<impl FnMut(usize, Value)>) -> Result<bool, Fail> {
+        let conn = self.conn.borrow().clone();
+        let Some(conn) = conn else {
+            return Ok(false);
+        };
+        let mut diags = Diags::default();
+        let r = match &mut *self.data.borrow_mut() {
+            Data::Buffered(set) => self.fetch_buffered(&conn, set, &mut diags, out),
+            Data::Unbuffered(set) => self.fetch_unbuffered(&conn, set, &mut diags, out),
+            Data::None => Ok(false),
+        };
+        diags.raise(cx);
+        conn.raise_tls_errors(cx);
+        r
+    }
+
+    /// `mysqlnd_result_buffered::fetch_row`.
+    fn fetch_buffered(
+        &self,
+        conn: &ConnData,
+        set: &mut Buffered,
+        diags: &mut Diags,
+        out: Option<impl FnMut(usize, Value)>,
+    ) -> Result<bool, Fail> {
+        let Some(row) = set.row_buffers.get(set.current_row) else {
+            set.current_row = set.row_buffers.len() + 1;
+            return Ok(false);
+        };
+        if let Some(out) = out {
+            let (pool, meta) = (self.memory_pool.borrow(), self.meta.borrow());
+            let fields = meta.as_ref().map_or(&[][..], |m| &m.fields);
+            decode(
+                conn,
+                pool.row(*row),
+                fields,
+                self.is_ps(),
+                &mut self.lengths.borrow_mut(),
+                diags,
+                out,
+            )?;
+        }
+        set.current_row += 1;
+        statistics::inc_global(if self.is_ps() {
+            STAT_ROWS_FETCHED_FROM_CLIENT_PS_BUF
+        } else {
+            STAT_ROWS_FETCHED_FROM_CLIENT_NORMAL_BUF
+        });
+        Ok(true)
+    }
+
+    /// `mysqlnd_result_unbuffered::fetch_row`.
+    fn fetch_unbuffered(
+        &self,
+        conn: &ConnData,
+        set: &mut Unbuffered,
+        diags: &mut Diags,
+        out: Option<impl FnMut(usize, Value)>,
+    ) -> Result<bool, Fail> {
+        if set.eof_reached {
+            return Ok(false);
+        }
+        if conn.state.get() != ConnState::FetchingData {
+            conn.error_info.set_client_error(
+                CR_COMMANDS_OUT_OF_SYNC,
+                UNKNOWN_SQLSTATE,
+                MYSQLND_OUT_OF_SYNC,
+            );
+            return Err(Fail);
+        }
+        let pool = &mut *self.memory_pool.borrow_mut();
+        pool.clear();
+        let packet = wire::rowp_read(conn, pool, &mut set.header_size, self.is_ps(), diags);
+        match packet {
+            Ok(RowPacket::Row(row)) => {
+                set.has_row = true;
+                conn.stats.inc(if self.is_ps() {
+                    STAT_ROWS_FETCHED_FROM_CLIENT_PS_UNBUF
+                } else {
+                    STAT_ROWS_FETCHED_FROM_CLIENT_NORMAL_UNBUF
+                });
+                if let Some(out) = out {
+                    let meta = self.meta.borrow();
+                    let fields = meta.as_ref().map_or(&[][..], |m| &m.fields);
+                    let lengths = &mut self.lengths.borrow_mut();
+                    decode(conn, pool.row(row), fields, self.is_ps(), lengths, diags, out)?;
+                }
+                set.row_count += 1;
+                Ok(true)
+            }
+            Ok(RowPacket::Eof {
+                warning_count,
+                server_status,
+            }) => {
+                set.eof_reached = true;
+                conn.upsert_status.reset();
+                conn.upsert_status.warning_count.set(warning_count);
+                conn.upsert_status.server_status.set(server_status);
+                conn.state.set(after_result(conn));
+                Ok(false)
+            }
+            Err(e) => {
+                if e.error_no != 0 {
+                    conn.error_info
+                        .set_client_error(e.error_no, &e.sqlstate, &e.error);
+                }
+                if conn.state.get() != ConnState::QuitSent {
+                    conn.state.set(ConnState::Ready);
+                }
+                // So the next fetch is not an error.
+                set.eof_reached = true;
+                Err(Fail)
+            }
+        }
+    }
+
+    /// `mysqlnd_res::use_result`.
+    pub(super) fn use_result(&self, ps: bool) {
+        if let Some(conn) = &*self.conn.borrow() {
+            conn.error_info.reset();
+        }
+        self.type_.set(if ps {
+            ResType::PsUnbuf
+        } else {
+            ResType::Normal
+        });
+        *self.data.borrow_mut() = Data::Unbuffered(Unbuffered::default());
+    }
+
+    /// `mysqlnd_res::store_result_fetch_data`. The error is the set's.
+    fn store_result_fetch_data(
+        &self,
+        conn: &ConnData,
+        diags: &mut Diags,
+        binary_protocol: bool,
+    ) -> Result<Vec<RowBuffer>, wire::PacketError> {
+        let mut rows = Vec::new();
+        let mut header_size = 0;
+        let pool = &mut *self.memory_pool.borrow_mut();
+        let ret = loop {
+            match wire::rowp_read(conn, pool, &mut header_size, binary_protocol, diags) {
+                Ok(RowPacket::Row(row)) => rows.push(row),
+                Ok(RowPacket::Eof {
+                    warning_count,
+                    server_status,
+                }) => {
+                    conn.upsert_status.reset();
+                    conn.upsert_status.warning_count.set(warning_count);
+                    conn.upsert_status.server_status.set(server_status);
+                    break Ok(());
+                }
+                Err(e) => {
+                    // No result follows an error.
+                    let status = conn.server_status() & !SERVER_MORE_RESULTS_EXISTS;
+                    conn.upsert_status.server_status.set(status);
+                    break Err(e);
+                }
+            }
+        };
+        conn.stats.inc_by(
+            if binary_protocol {
+                STAT_ROWS_BUFFERED_FROM_CLIENT_PS
+            } else {
+                STAT_ROWS_BUFFERED_FROM_CLIENT_NORMAL
+            },
+            rows.len() as u64,
+        );
+        rows.shrink_to_fit();
+        conn.state.set(after_result(conn));
+        ret.map(|()| rows)
+    }
+
+    /// `mysqlnd_res::store_result`.
+    pub(super) fn store_result(&self, cx: &mut Cx, conn: &Rc<ConnData>, ps: bool) -> Status {
+        *self.conn.borrow_mut() = Some(conn.clone());
+        self.type_.set(if ps { ResType::PsBuf } else { ResType::Normal });
+        conn.state.set(ConnState::FetchingData);
+        let mut diags = Diags::default();
+        let r = self.store_result_fetch_data(conn, &mut diags, ps);
+        diags.raise(cx);
+        conn.raise_tls_errors(cx);
+        match r {
+            Ok(row_buffers) => {
+                // As libmysql says for a SELECT.
+                conn.upsert_status
+                    .affected_rows
+                    .set(row_buffers.len() as u64);
+                *self.data.borrow_mut() = Data::Buffered(Buffered {
+                    row_buffers,
+                    current_row: 0,
+                });
+                Ok(())
+            }
+            Err(e) => {
+                conn.error_info
+                    .set_client_error(e.error_no, &e.sqlstate, &e.error);
+                Err(Fail)
+            }
+        }
+    }
+
+    /// `mysqlnd_res::skip_result`: reads the rest of an unbuffered result,
+    /// so that the connection can be used again.
+    fn skip_result(&self, cx: &mut Cx) {
+        let pending = matches!(&*self.data.borrow(), Data::Unbuffered(u) if !u.eof_reached);
+        let conn = self.conn.borrow().clone();
+        let Some(conn) = conn.filter(|_| pending) else {
+            return;
+        };
+        conn.stats.inc(if self.is_ps() {
+            STAT_FLUSHED_PS_SETS
+        } else {
+            STAT_FLUSHED_NORMAL_SETS
+        });
+        while self.fetch(cx, None::<fn(usize, Value)>) == Ok(true) {
+            conn.stats.inc(if self.is_ps() {
+                STAT_ROWS_SKIPPED_PS
+            } else {
+                STAT_ROWS_SKIPPED_NORMAL
+            });
+        }
+    }
+
+    /// `mysqlnd_res::free_result`: the rows, the columns and the reference
+    /// to the connection.
+    pub(crate) fn free_result(&self, cx: &mut Cx, implicit: bool) {
+        let stat = if implicit {
+            STAT_FREE_RESULT_IMPLICIT
+        } else {
+            STAT_FREE_RESULT_EXPLICIT
+        };
+        let conn = self.conn.borrow().clone();
+        match &conn {
+            Some(c) => c.stats.inc(stat),
+            None => statistics::inc_global(stat),
+        }
+        drop(conn);
+        self.skip_result(cx);
+        *self.meta.borrow_mut() = None;
+        *self.data.borrow_mut() = Data::None;
+        *self.memory_pool.borrow_mut() = MemoryPool::new(0);
+        let conn = self.conn.borrow_mut().take();
+        if let Some(c) = conn {
+            ConnData::free_reference(c, cx);
+        }
+    }
+
+    /// `mysqlnd_res::data_seek`.
+    pub(crate) fn data_seek(&self, row: u64) -> Status {
+        match &mut *self.data.borrow_mut() {
+            Data::Buffered(b) => {
+                b.current_row = usize::try_from(row)
+                    .unwrap_or(usize::MAX)
+                    .min(b.row_buffers.len());
+                Ok(())
+            }
+            _ => Err(Fail),
+        }
+    }
+
+    /// `result->stored_data`: whether the result is buffered.
+    pub(crate) fn is_buffered(&self) -> bool {
+        matches!(&*self.data.borrow(), Data::Buffered(_))
+    }
+
+    /// `result->unbuf && !result->unbuf->eof_reached`.
+    pub(crate) fn is_unbuffered_pending(&self) -> bool {
+        matches!(&*self.data.borrow(), Data::Unbuffered(u) if !u.eof_reached)
+    }
+
+    /// `mysqlnd_res::num_rows`: an unbuffered result knows at its end.
+    pub(crate) fn num_rows(&self) -> u64 {
+        match &*self.data.borrow() {
+            Data::Buffered(b) => b.row_buffers.len() as u64,
+            Data::Unbuffered(u) if u.eof_reached => u.row_count,
+            _ => 0,
+        }
+    }
+
+    /// The columns; the borrow ends with the clone.
+    pub(crate) fn fields(&self) -> Option<Rc<[Field]>> {
+        self.meta.borrow().as_ref().map(|m| m.fields.clone())
+    }
+
+    /// `mysqlnd_res::fetch_into`: the next row as an array, NULL when there
+    /// is none, false for an error.
+    pub(crate) fn fetch_into(&self, cx: &mut Cx, flags: u32) -> Value {
+        if let Some(conn) = &*self.conn.borrow() {
+            conn.error_info.reset();
+        }
+        let Some(fields) = self.fields() else {
+            return Value::Null;
+        };
+        let (num, assoc) = (
+            flags & MYSQLND_FETCH_NUM != 0,
+            flags & MYSQLND_FETCH_ASSOC != 0,
+        );
+        let mut row = if assoc {
+            PhpArray::with_capacity_mixed(fields.len() * (1 + usize::from(num)))
+        } else {
+            PhpArray::with_capacity(fields.len())
+        };
+        let r = self.fetch_row(cx, |i, v| {
+            let f = &fields[i];
+            if !assoc {
+                row.push(v);
+                return;
+            }
+            if num {
+                // zend_hash_index_add: a column named like a number may have
+                // the key already.
+                let k = ArrayKey::Int(i as i64);
+                if row.get(&k).is_none() {
+                    row.insert(k, v.clone());
+                }
+            }
+            row.insert(
+                match f.num_key {
+                    Some(n) => ArrayKey::Int(n),
+                    None => ArrayKey::Str(f.name.clone()),
+                },
+                v,
+            );
+        });
+        match r {
+            Ok(true) => Value::from(row),
+            Ok(false) => Value::Null,
+            Err(Fail) => Value::Bool(false),
+        }
+    }
+}

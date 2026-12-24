@@ -245,6 +245,10 @@ fn dom_release_dependent_scripts_match_php() {
         "dom_report_build",
         include_str!("libxml/dom_report_build.php"),
     );
+    check(
+        "golden_leftovers",
+        include_str!("libxml/golden_leftovers.php"),
+    );
 }
 
 #[test]

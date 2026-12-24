@@ -18,7 +18,7 @@
   [2 parse_ini_file(): Failed to open stream: no suitable wrapper could be found]
   [2 simplexml_load_file(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
   [2 simplexml_load_file(): Failed to open stream: no suitable wrapper could be found]
-  [2 simplexml_load_file(): I/O warning : failed to load external entity "data:,abc"]
+  [2 simplexml_load_file(): I/O warning : failed to load "data:,abc": No such file or directory]
   [2 fopen(): Failed to open stream: No such file or directory]
   [2 fopen(): http:// wrapper is disabled in the server configuration by allow_url_fopen=0]
   [2 fopen(): Failed to open stream: no suitable wrapper could be found]

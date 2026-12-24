@@ -1,6 +1,7 @@
 <?php
 // DOM's read-only properties are private(set); its lists have dimension handlers
-ob_start(fn ($out) => str_replace([__DIR__ . '/', dirname(__DIR__) . '/'], ['', 'ext/'], $out));
+// (LIBXML_NO_XXE exists since libxml2 2.13).
+ob_start(fn ($out) => str_replace([__DIR__ . '/', dirname(__DIR__) . '/', 'LIBXML_NO_XXE, '], ['', 'ext/', ''], $out));
 function t($f) { try { var_dump($f()); } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
 class El extends DOMElement { public $mine = 1; function w() { $this->tagName = 'x'; } static function s($e) { $e->tagName = 'y'; }
   function inc() { $this->nodeType++; } function r() { $x = &$this->nodeType; $x = 5; return $this->nodeType; } }

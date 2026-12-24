@@ -916,7 +916,7 @@ fn tx_name_comment(cx: &mut Cx, name: Option<&[u8]>) -> Vec<u8> {
 
 /// `mysqlnd_get_client_info`.
 pub(crate) fn mysqlnd_get_client_info() -> String {
-    format!("mysqlnd {}", crate::PHP_VERSION)
+    crate::version::EXT_MYSQLND.into()
 }
 
 /// `mysqlnd_get_client_version`.

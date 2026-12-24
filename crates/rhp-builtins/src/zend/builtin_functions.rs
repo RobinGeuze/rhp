@@ -791,6 +791,7 @@ pub(crate) fn loaded_ext(name: &[u8]) -> Option<&'static str> {
 pub(crate) fn ext_version(ext: &str) -> &'static str {
     match ext {
         "dom" => crate::version::EXT_DOM,
+        "mysqlnd" => crate::version::EXT_MYSQLND,
         _ => crate::version::PHP_VERSION,
     }
 }

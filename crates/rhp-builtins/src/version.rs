@@ -105,6 +105,9 @@ pub const PHP_RELEASE_VERSION: i64 = parse_int(release!());
 pub const PHP_EXTRA_VERSION: &str = "";
 /// `PHP_VERSION` (also `phpversion()`, X-Powered-By, phpinfo).
 pub const PHP_VERSION: &str = concat!("8.", minor!(), ".", release!());
+
+/// `PHP_MYSQLND_VERSION`: ext/mysqlnd's module version and client info.
+pub const EXT_MYSQLND: &str = concat!("mysqlnd 8.", minor!(), ".", release!());
 pub const PHP_VERSION_ID: i64 =
     PHP_MAJOR_VERSION * 10000 + PHP_MINOR_VERSION * 100 + PHP_RELEASE_VERSION;
 /// `zend_version()`.

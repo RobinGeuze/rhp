@@ -84,6 +84,7 @@ pub fn init() {
         base,
         limit: lim,
         low: stack::low_mark(base, size),
+        spent: 0,
     });
     rhp_values::ops::set_stack_overflow_check(overflowed);
     RESERVED.with(|r| r.set(reserved));
@@ -102,6 +103,7 @@ pub fn fiber_bounds(base: usize, size: usize, real: usize) -> Bounds {
             base: 0,
             limit: 0,
             low,
+            spent: 0,
         };
     }
     // php doubles the reserve on Apple (its stack probes reach twice as
@@ -111,6 +113,7 @@ pub fn fiber_bounds(base: usize, size: usize, real: usize) -> Bounds {
         base,
         limit: limit(base, size, reserved),
         low,
+        spent: 0,
     }
 }
 

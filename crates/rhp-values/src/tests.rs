@@ -167,32 +167,33 @@ fn cow_isolation() {
     assert_eq!(b.len(), 1); // b unaffected — COW
 }
 
-/// At the stack limit a call gets a stack of its own, with a limit of its
-/// own; elsewhere it stays on the running stack.
+/// Near the limit `deep_within` code moves to a fresh stack, but only while
+/// the stacks used are within the share; then the limit is reached.
 #[test]
-fn with_room_leaves_a_stack_at_its_limit() {
-    use crate::stack::{bounds, overflowed, position, set_bounds, with_room, Bounds};
+fn deep_within_ends_at_its_share() {
+    use crate::stack::{bounds, deep_within, overflowed, position, set_bounds, Bounds};
+    fn levels(share: usize) -> usize {
+        let pad = std::hint::black_box([0u8; 512]);
+        if overflowed() {
+            return pad[0] as usize;
+        }
+        1 + deep_within(share, || levels(share))
+    }
     let old = bounds();
-    let here = position();
-    set_bounds(Bounds {
-        base: here + (1 << 20),
-        limit: here + 4096,
+    let base = position();
+    let allowed = 512 << 10;
+    let own = Bounds {
+        base,
+        limit: base - allowed,
         low: 0,
-    });
-    assert!(overflowed());
-    let (over, limit) = with_room(|| (overflowed(), bounds().limit));
-    assert!(!over && limit != 0 && limit != here + 4096);
-    assert_eq!(bounds().limit, here + 4096);
+        spent: 0,
+    };
+    set_bounds(own);
+    let (one, eight) = (levels(1), levels(8));
+    assert!(one > 0 && eight > 4 * one, "{one} {eight}");
+    assert_eq!((bounds().limit, bounds().spent), (own.limit, 0));
     // No stack is allowed at all.
-    set_bounds(Bounds {
-        base: here,
-        ..bounds()
-    });
-    assert!(!with_room(overflowed));
-    set_bounds(Bounds {
-        limit: 0,
-        ..bounds()
-    });
-    assert!(with_room(position).abs_diff(here) < 1 << 20);
+    set_bounds(Bounds { limit: base, ..own });
+    assert_eq!(levels(8), 0);
     set_bounds(old);
 }

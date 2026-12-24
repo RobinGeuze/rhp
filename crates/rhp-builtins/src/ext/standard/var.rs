@@ -85,6 +85,17 @@ pub fn resolve_views(
     resolve_in(host, v, purpose, &mut seen_arrays, &mut seen_objects)
 }
 
+/// One level down in [`resolve_in`]. var_export's walk stays on the running
+/// stack: its limit is what ends php's export, long before the output (whose
+/// indentation grows with the depth) fills the memory.
+fn nested_walk<R>(purpose: PropPurpose, f: impl FnOnce() -> R) -> R {
+    if purpose == PropPurpose::VarExport {
+        f()
+    } else {
+        rhp_values::stack::deep(f)
+    }
+}
+
 fn resolve_in(
     host: &mut dyn crate::Host,
     v: &Value,
@@ -92,7 +103,7 @@ fn resolve_in(
     seen_arrays: &mut Vec<usize>,
     seen_objects: &mut Vec<u32>,
 ) -> Result<(), Thrown> {
-    // var_export throws past the stack limit; print_r has no limit.
+    // php_var_export_ex throws past the stack limit; print_r has no limit.
     if purpose == PropPurpose::VarExport {
         crate::zend::call_stack::check()?;
     }
@@ -103,7 +114,7 @@ fn resolve_in(
             }
             seen_arrays.push(a.data_ptr());
             for val in a.values() {
-                rhp_values::stack::deep(|| {
+                nested_walk(purpose, || {
                     resolve_in(host, val, purpose, seen_arrays, seen_objects)
                 })?;
             }
@@ -145,7 +156,7 @@ fn resolve_in(
                 None => h.borrow().props().iter().map(|(_, v)| v.clone()).collect(),
             };
             for c in &children {
-                rhp_values::stack::deep(|| {
+                nested_walk(purpose, || {
                     resolve_in(host, c, purpose, seen_arrays, seen_objects)
                 })?;
             }
@@ -159,7 +170,7 @@ fn resolve_in(
                 let vals: Vec<Value> = view.values().cloned().collect();
                 VIEWS.with(|m| m.borrow_mut().insert(c.id, view));
                 for v in &vals {
-                    rhp_values::stack::deep(|| {
+                    nested_walk(purpose, || {
                         resolve_in(host, v, purpose, seen_arrays, seen_objects)
                     })?;
                 }
@@ -328,6 +339,10 @@ fn refcount(v: &Value) -> usize {
     }
 }
 
+/// How much more stack than php's a level of [`Dumper`] takes, about (two to
+/// five times; without optimization its frames are much larger).
+const DUMP_STACK_SHARE: usize = if cfg!(debug_assertions) { 40 } else { 4 };
+
 /// php_var_dump / php_debug_zval_dump: the output so far. With `stream`,
 /// it is flushed before user code runs (`__debugInfo()`, a class's
 /// handler), so what that code prints lands where php prints it.
@@ -460,7 +475,7 @@ impl Dumper<'_> {
                     }
                     dump_key(&mut self.out, &k);
                     self.put(b"=>\n");
-                    res = self.value(val, level + 2);
+                    res = self.nested(val, level + 2);
                     if res.is_err() {
                         break;
                     }
@@ -674,9 +689,16 @@ impl Dumper<'_> {
                 continue;
             }
             self.prop_key(k, level);
-            self.value(val, level + 2)?;
+            self.nested(val, level + 2)?;
         }
         Ok(())
+    }
+
+    /// A value inside another one. php's dumper takes far less of the stack
+    /// for a level, so this one may use more of it before "nesting level
+    /// too deep".
+    fn nested(&mut self, v: &Value, level: usize) -> Result<(), Thrown> {
+        rhp_values::stack::deep_within(DUMP_STACK_SHARE, || self.value(v, level))
     }
 
     /// `["name"]=>`, `["name":protected]=>`, `["name":"Class":private]=>`.

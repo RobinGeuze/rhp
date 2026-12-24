@@ -929,8 +929,11 @@ pub trait Host {
     fn remove_named_shutdown(&mut self, _name: &[u8]) {}
     /// zend_exception_error(thrown, level): report a throwable as uncaught
     /// ("Fatal error: Uncaught ..." for E_ERROR, "Warning: ..." for
-    /// E_WARNING).
-    fn exception_error(&mut self, _thrown: Thrown, _level: i64) {}
+    /// E_WARNING). The result is what its `__toString()` threw, still
+    /// pending in php.
+    fn exception_error(&mut self, _thrown: Thrown, _level: i64) -> Option<Thrown> {
+        None
+    }
     /// The line of the innermost user-code frame (php's
     /// `zend_get_executed_lineno`), 0 outside one.
     fn executing_line(&self) -> u32 {

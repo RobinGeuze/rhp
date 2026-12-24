@@ -320,8 +320,9 @@ pub(crate) fn copy_to_stream(
         return (true, 0);
     }
     // php_io_copy(), between two descriptors, reports no failure and does
-    // not note the end of the source on its stream.
+    // not note the end of the source, or a timeout, on its stream.
     let by_fd = copies_by_fd(host, src, dst);
+    let timed_out = host.stream_sock_info(src).map(|s| s.timed_out);
     let start = host.stream_tell(src);
     let ended = by_fd && host.stream_eof(src);
     let queued = if by_fd {
@@ -337,6 +338,10 @@ pub(crate) fn copy_to_stream(
         }
         let data = match host.stream_read(src, chunk as i64) {
             Some(b) if !b.is_empty() => b,
+            // (waiting for a socket's data that did not come is no failure;
+            // a non-blocking read(2) without data is one)
+            None if by_fd => break host.stream_sock_info(src).is_some_and(|s| s.timed_out),
+            Some(_) if by_fd => break host.stream_fd_mut(src).is_none_or(|f| f.eof_flag()),
             r => break r.is_some(),
         };
         let mut rest = &data[..];
@@ -346,6 +351,7 @@ pub(crate) fn copy_to_stream(
                     total += n;
                     rest = rest.get(n..).unwrap_or_default();
                 }
+                Some(0) if by_fd => break 'copy sendfile_may_stop(host, src, dst, total),
                 _ => break 'copy false,
             }
         }
@@ -354,6 +360,12 @@ pub(crate) fn copy_to_stream(
         stream_errors::abort();
         for e in queued {
             stream_errors::push(e);
+        }
+        if let (Some(t), Some(s)) = (
+            timed_out,
+            host.stream_fd_mut(src).and_then(|f| f.sock_mut()),
+        ) {
+            s.timed_out = t;
         }
         match host.stream_fd_mut(src) {
             _ if ended => {}
@@ -368,15 +380,33 @@ pub(crate) fn copy_to_stream(
     (ok, total)
 }
 
+/// Whether a copy whose target takes nothing right now (EAGAIN) ends well:
+/// php_io_macos_sendfile() and php_io_linux_sendfile(), which copy from a
+/// file to a socket (on Linux to a pipe too), report what went out. Any
+/// other copy fails.
+fn sendfile_may_stop(host: &mut dyn Host, src: &Value, dst: &Value, sent: usize) -> bool {
+    if host.stream_kind(src) != Some(crate::StreamKind::File) {
+        return false;
+    }
+    let socket = host.stream_sock_info(dst).is_some();
+    if cfg!(target_os = "linux") {
+        // (with nothing sent it falls back to write(2))
+        sent > 0 && (socket || host.stream_kind(dst) == Some(crate::StreamKind::Pipe))
+    } else {
+        socket
+    }
+}
+
 /// Whether both streams cast to a descriptor for copying
 /// (PHP_STREAM_AS_FD_FOR_COPY): files, pipes and sockets with nothing read
-/// ahead, no filters and no notifier.
+/// ahead, no TLS, no filters and no notifier.
 fn copies_by_fd(host: &mut dyn Host, src: &Value, dst: &Value) -> bool {
     let mut files = 0;
     for s in [src, dst] {
         // (php://output has no descriptor, a popen() stream is a FILE*)
         if !matches!(host.stream_select_fd(s), Some((_, false)))
             || super::file::is_popen_stream(host, s)
+            || host.stream_fd_mut(s).is_some_and(|f| f.tls_active())
             || host
                 .stream_context_of(s)
                 .is_some_and(|c| host.stream_context_notifier(&c).is_some())

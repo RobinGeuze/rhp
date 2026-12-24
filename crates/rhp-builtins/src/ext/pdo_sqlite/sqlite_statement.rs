@@ -204,12 +204,12 @@ impl StmtDriver for SqliteStmt {
                 }
                 _ => {
                     let p = sys::sqlite3_column_text(s, col);
-                    let n = sys::sqlite3_column_bytes(s, col);
                     if p.is_null() {
-                        Value::str("")
-                    } else {
-                        Value::str(std::slice::from_raw_parts(p, n.max(0) as usize))
+                        self.error(stmt);
+                        return Value::Null;
                     }
+                    let n = sys::sqlite3_column_bytes(s, col);
+                    Value::str(std::slice::from_raw_parts(p, n.max(0) as usize))
                 }
             }
         }

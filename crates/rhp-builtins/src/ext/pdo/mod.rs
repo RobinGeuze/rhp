@@ -359,6 +359,9 @@ pub(crate) fn raise_impl_error(
         Some(s) => s.set_error(state),
         None => dbh.set_error(state),
     }
+    if dbh.error_mode.get() == ERRMODE_SILENT {
+        return Ok(());
+    }
     let msg = sqlstate::description(state).unwrap_or("<<Unknown error>>");
     let message = match supp {
         Some(s) => format!("SQLSTATE[{state}]: {msg}: {s}"),

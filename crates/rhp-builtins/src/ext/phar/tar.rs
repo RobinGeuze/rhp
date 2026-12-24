@@ -5,34 +5,62 @@
 //! bytes split into `prefix`), followed by the two zero blocks. A gzip'd
 //! archive is deflated like php's `zlib.deflate` stream filter (window 31).
 
+use std::collections::HashMap;
+
 use rhp_values::{ArrayKey, PhpArray, Value};
 
-use super::{check_signature, hash_prefix, signature_hex, signature_name, Source};
+use super::{
+    check_signature, hash_prefix, signature_hex, signature_name, Detected, PharArchive, Source,
+};
+use crate::main::streams::stream_errors::{self, Code, StreamError};
 use crate::{Host, Thrown};
 
 /// One archive entry, in manifest order.
 pub struct Entry {
     pub name: Vec<u8>,
-    pub is_dir: bool,
     pub content: Vec<u8>,
     pub mtime: i64,
     pub mode: u32,
+    /// The header's type flag: `0` a file, `5` a directory, `1` and `2`
+    /// links to the entry `link`.
+    pub kind: u8,
+    pub link: Vec<u8>,
+    /// Where the content is in the tar.
+    pub offset: usize,
 }
 
 /// `Phar::GZ` / `Phar::BZ2`.
 pub const GZ: i64 = 4096;
 pub const BZ2: i64 = 8192;
 
-fn octal(field: &[u8]) -> u64 {
-    let mut n = 0u64;
-    for &c in field {
-        match c {
-            b'0'..=b'7' => n = n * 8 + (c - b'0') as u64,
-            b' ' | 0 if n == 0 => continue,
-            _ => break,
-        }
+/// phar_tar_number
+fn octal(field: &[u8]) -> u32 {
+    field
+        .iter()
+        .skip_while(|&&c| c == b' ')
+        .take_while(|c| matches!(c, b'0'..=b'7'))
+        .fold(0u32, |n, c| {
+            n.wrapping_mul(8).wrapping_add(u32::from(c - b'0'))
+        })
+}
+
+/// phar_tar_size: none for GNU's binary sizes and anything that is not one
+/// octal number.
+fn entry_size(field: &[u8]) -> Option<usize> {
+    let blank = |c: &u8| matches!(c, b' ' | 0);
+    let start = field.iter().position(|&c| c != b' ')?;
+    let digits = &field[start..];
+    let end = digits
+        .iter()
+        .position(|c| !matches!(c, b'0'..=b'7'))
+        .unwrap_or(digits.len());
+    if !digits[end..].iter().all(blank) {
+        return None;
     }
-    n
+    let n = digits[..end]
+        .iter()
+        .fold(0u64, |n, c| n * 8 + u64::from(c - b'0'));
+    (n <= u64::from(u32::MAX - 511)).then_some(n as usize)
 }
 
 fn cstr(field: &[u8]) -> &[u8] {
@@ -40,133 +68,291 @@ fn cstr(field: &[u8]) -> &[u8] {
     &field[..end]
 }
 
+const CHECKSUM: std::ops::Range<usize> = 148..156;
+
+/// phar_tar_checksum of the header's first `len` bytes, the checksum itself
+/// taken for blanks.
+fn checksum(header: &[u8], len: usize) -> u32 {
+    let sum = |b: &[u8]| b.iter().map(|&b| u32::from(b)).sum::<u32>();
+    sum(&header[..CHECKSUM.start]) + 8 * u32::from(b' ') + sum(&header[CHECKSUM.end..len])
+}
+
+/// phar_is_tar, for the first bytes of the file `path`: a sound tar header,
+/// or a name that says the file is a (broken) tar.
+pub fn is_tar(head: &[u8], path: &[u8]) -> bool {
+    let Some(head) = head.get(..512).filter(|h| !h.starts_with(b"<?php")) else {
+        return false;
+    };
+    if octal(&head[CHECKSUM]) == checksum(head, 512) {
+        return true;
+    }
+    let base = path.iter().rposition(|&b| b == b'/').unwrap_or(0);
+    let base = &path[base..];
+    base.windows(4)
+        .position(|w| w == b".tar")
+        .is_some_and(|i| matches!(base.get(i + 4), None | Some(b'.')))
+}
+
 /// A tar archive that was read.
 pub struct Tar {
-    /// The compression of the whole file.
-    pub comp: i64,
     pub entries: Vec<Entry>,
     /// `.phar/signature.bin`, checked: its type and the signature.
     pub signature: Option<(u32, Vec<u8>)>,
+    /// Whether it is an executable phar.
+    pub has_stub: bool,
 }
 
-/// Decompress (gzip / bzip2, detected by magic) and parse the tar `path`
-/// (phar_parse_tarfile). `None` when the data is not a tar archive, or
-/// php's error.
-pub fn read(data: &[u8], path: &[u8]) -> Option<Result<Tar, String>> {
-    let (comp, raw) = if data.starts_with(&[0x1f, 0x8b]) {
-        (GZ, crate::ext::zlib::zraw::gunzip_transparent(data)?)
-    } else if data.starts_with(b"BZh") {
-        (BZ2, crate::ext::bz2::decompress(data, false).ok()?)
-    } else {
-        (0, data.to_vec())
+/// phar_parse_tarfile: the entries of the (decompressed) tar `raw`, the
+/// file `path`; or php's error.
+pub fn read(src: &Source, raw: &[u8], path: &[u8]) -> Result<Tar, String> {
+    let shown = String::from_utf8_lossy(path);
+    let corrupted = |what: &str| format!("phar error: \"{shown}\" is a corrupted tar file {what}");
+    let truncated = || corrupted("(truncated)");
+    let Some(first) = raw.get(..512) else {
+        return Err(format!(
+            "phar error: \"{shown}\" is not a tar file or is truncated"
+        ));
     };
-    let src = Source::Mem(raw);
-    let Source::Mem(raw) = &src else {
-        return None;
-    };
+    let mut old = &first[257..262] != b"ustar";
     let mut signature = None;
-    let mut out = Vec::new();
-    let mut pos = 0usize;
+    let mut out: Vec<Entry> = Vec::new();
+    // the entries by name: a later one takes an earlier one's place
+    let mut index: HashMap<Vec<u8>, usize> = HashMap::new();
+    let mut has_alias = false;
     let mut long_name: Option<Vec<u8>> = None;
-    while let Some(h) = raw.get(pos..pos + 512) {
-        if h.iter().all(|&b| b == 0) {
+    let mut pos = 0usize;
+    // (a file that ends without the closing blocks is taken too)
+    while pos != raw.len() || long_name.is_some() {
+        let h = raw.get(pos..pos + 512).ok_or_else(truncated)?;
+        let stored = octal(&h[CHECKSUM]);
+        if stored == 0 && h.iter().all(|&b| b == 0) {
             break;
         }
-        // Verify the header checksum (phar_is_tar).
-        let stored = octal(&h[148..156]);
-        let sum: u64 = h
-            .iter()
-            .enumerate()
-            .map(|(i, &b)| {
-                if (148..156).contains(&i) {
-                    b' ' as u64
-                } else {
-                    b as u64
-                }
-            })
-            .sum();
-        if stored != sum {
-            return if out.is_empty() {
-                None
-            } else {
-                Some(Ok(Tar {
-                    comp,
-                    entries: out,
-                    signature,
-                }))
-            };
+        let mut sum = checksum(h, if old { 257 } else { 512 });
+        if old && sum != stored && checksum(h, 512) == stored {
+            // ustar without its marker
+            sum = stored;
+            old = false;
         }
-        let size = octal(&h[124..136]) as usize;
+        let size = entry_size(&h[124..136]).ok_or_else(|| corrupted("(invalid entry size)"))?;
         let typeflag = h[156];
+        if typeflag == b'K' {
+            return Err(format!(
+                "phar error: \"{shown}\" is a tar file with an unsupported GNU long link entry"
+            ));
+        }
         let body_start = pos + 512;
-        if size > raw.len() && cstr(&h[0..100]).starts_with(b".phar/.metadata") {
-            return Some(Err(format!(
-                "phar error: tar-based phar \"{}\" has invalid metadata in magic file \"{}\"",
-                String::from_utf8_lossy(path),
-                String::from_utf8_lossy(cstr(&h[0..100]))
-            )));
-        }
-        let ustar = &h[257..262] == b"ustar";
-        if cstr(&h[0..100]) == b".phar/signature.bin" && (!ustar || h[345] == 0) {
-            match read_signature(&src, raw, pos, size, typeflag, path) {
-                Ok(s) => signature = Some(s),
-                Err(e) => return Some(Err(e)),
+        let next = body_start + size.div_ceil(512) * 512;
+        if !old && matches!(typeflag, b'g' | b'x') {
+            // pax headers
+            if next > raw.len() {
+                return Err(truncated());
             }
-            break;
-        }
-        let body = raw.get(body_start..body_start + size)?.to_vec();
-        pos = body_start + size.div_ceil(512) * 512;
-        if typeflag == b'L' {
-            // GNU long name for the next entry.
-            long_name = Some(cstr(&body).to_vec());
+            pos = next;
             continue;
         }
-        let mut name = match long_name.take() {
+        if cstr(&h[..100]) == b".phar/signature.bin" && (old || h[345] == 0) {
+            signature = Some(read_signature(src, raw, pos, size, typeflag, path)?);
+            break;
+        }
+        if long_name.is_none() && typeflag == b'L' {
+            if size == 0 || size > raw.len() {
+                return Err(corrupted("(invalid entry size)"));
+            }
+            if next > raw.len() {
+                return Err(truncated());
+            }
+            long_name = Some(cstr(&raw[body_start..body_start + size]).to_vec());
+            pos = next;
+            continue;
+        }
+        let name = match long_name.take() {
             Some(n) => n,
             None => {
-                let base = cstr(&h[0..100]);
-                let prefix = if ustar { cstr(&h[345..500]) } else { b"" };
-                if prefix.is_empty() {
-                    base.to_vec()
-                } else {
-                    [prefix, b"/", base].concat()
+                let prefix = if old { b"" } else { cstr(&h[345..500]) };
+                let mut name = cstr(&h[..100]).to_vec();
+                if !prefix.is_empty() {
+                    name = [prefix, b"/", &name].concat();
                 }
+                // some tar programs store directories with a trailing slash
+                if name.last() == Some(&b'/') {
+                    name.pop();
+                }
+                name
             }
         };
-        if matches!(typeflag, b'g' | b'x') {
-            continue; // pax headers
+        if stored != sum {
+            return Err(corrupted(&format!(
+                "(checksum mismatch of file \"{}\")",
+                String::from_utf8_lossy(&name)
+            )));
         }
-        let is_dir = typeflag == b'5' || name.last() == Some(&b'/');
-        while name.last() == Some(&b'/') {
-            name.pop();
+        let mode = octal(&h[100..108]);
+        let kind = match typeflag {
+            0 if old && mode & 0o170000 == 0o040000 => b'5',
+            0 => b'0',
+            t => t,
+        };
+        let link = match kind {
+            b'1' | b'2' => cstr(&h[157..257]).to_vec(),
+            _ => Vec::new(),
+        };
+        if kind == b'1' && !index.contains_key(&link) {
+            return Err(corrupted(&format!(
+                "- hard link to non-existent file \"{}\"",
+                String::from_utf8_lossy(&link)
+            )));
         }
-        if name.is_empty() {
-            continue;
+        // phar_tar_type_has_data
+        let has_data = !matches!(typeflag, b'1'..=b'6');
+        let body = raw.get(body_start..body_start + size);
+        if name.starts_with(b".phar/.metadata") && body.is_none() {
+            return Err(format!(
+                "phar error: tar-based phar \"{shown}\" has invalid metadata in magic file \"{}\"",
+                String::from_utf8_lossy(&name)
+            ));
         }
-        out.push(Entry {
+        if name == b".phar/alias.txt" && !has_alias {
+            check_alias(body, size, &shown)?;
+            has_alias = true;
+        }
+        let content = if has_data {
+            if next > raw.len() {
+                return Err(truncated());
+            }
+            pos = next;
+            body.unwrap_or_default().to_vec()
+        } else {
+            pos = body_start;
+            Vec::new()
+        };
+        let entry = Entry {
             name,
-            is_dir,
-            content: if is_dir { Vec::new() } else { body },
-            mtime: octal(&h[136..148]) as i64,
-            mode: (octal(&h[100..108]) & 0o777) as u32,
-        });
+            content,
+            mtime: i64::from(octal(&h[136..148])),
+            mode: mode & 0o777,
+            kind,
+            link,
+            offset: body_start,
+        };
+        match index.get(&entry.name) {
+            Some(&i) => out[i] = entry,
+            None => {
+                index.insert(entry.name.clone(), out.len());
+                out.push(entry);
+            }
+        }
     }
+    let has_stub = index.contains_key(&b".phar/stub.php"[..]);
     let hashed = || {
         crate::ini_value(b"phar.require_hash")
             .flatten()
             .is_some_and(|v| crate::ini_parse_bool(&v))
     };
-    if signature.is_none() && out.iter().any(|e| e.name == b".phar/stub.php") && hashed() {
-        return Some(Err(format!(
-            "tar-based phar \"{}\" does not have a signature",
-            String::from_utf8_lossy(path)
-        )));
+    if signature.is_none() && has_stub && hashed() {
+        return Err(format!(
+            "tar-based phar \"{shown}\" does not have a signature"
+        ));
     }
-    Some(Ok(Tar {
-        comp,
+    Ok(Tar {
         entries: out,
         signature,
-    }))
+        has_stub,
+    })
+}
+
+impl Tar {
+    /// phar_get_link_source: the entry `e` leads to.
+    fn target<'a>(&'a self, mut e: &'a Entry) -> Option<&'a Entry> {
+        let find = |name: &[u8]| self.entries.iter().find(|e| e.name == name);
+        for _ in 0..=self.entries.len() {
+            if e.link.is_empty() {
+                return Some(e);
+            }
+            // phar_get_link_location
+            let at = match (
+                e.link.strip_prefix(b"/"),
+                e.name.iter().rposition(|&b| b == b'/'),
+            ) {
+                (Some(link), _) => link.to_vec(),
+                (None, Some(dir)) => [&e.name[..=dir], &e.link].concat(),
+                (None, None) => e.link.clone(),
+            };
+            e = find(&e.link).or_else(|| find(&at))?;
+        }
+        None
+    }
+
+    /// The archive `phar://` reads: `src` is the tar this was read from.
+    pub fn into_archive(self, src: Source, path: &[u8], compression: u32) -> PharArchive {
+        let mut entries = HashMap::new();
+        let mut dirs = HashMap::new();
+        for e in &self.entries {
+            let (flags, timestamp) = (e.mode, e.mtime as u32);
+            if e.kind == b'5' {
+                dirs.insert(e.name.clone(), (flags, timestamp));
+                continue;
+            }
+            let (offset, csize) = self
+                .target(e)
+                .map_or((0, 0), |t| (t.offset, t.content.len()));
+            let entry = super::Entry {
+                offset,
+                csize,
+                usize_: e.content.len(),
+                flags,
+                timestamp,
+                crc32: 0,
+                meta: Vec::new(),
+            };
+            entries.insert(e.name.clone(), entry);
+        }
+        PharArchive {
+            src,
+            alias: Vec::new(),
+            path: path.to_vec(),
+            entries,
+            dirs,
+            count: self.entries.len(),
+            version: 0x1110,
+            signature: self.signature,
+            compression,
+            meta: Vec::new(),
+            halt_offset: 0,
+            tar: Some(self.has_stub),
+        }
+    }
+}
+
+const NOT_DATA: &str = "PharData class can only be used for non-executable tar and zip archives";
+
+/// `.phar/alias.txt`: its size and phar_validate_alias.
+fn check_alias(body: Option<&[u8]>, size: usize, shown: &str) -> Result<(), String> {
+    if size > 511 {
+        return Err(format!(
+            "phar error: tar-based phar \"{shown}\" has alias that is larger than 511 bytes, cannot process"
+        ));
+    }
+    let Some(alias) = body else {
+        return Err(format!(
+            "phar error: Unable to read alias from tar-based phar \"{shown}\""
+        ));
+    };
+    if alias
+        .iter()
+        .any(|c| matches!(c, b'/' | b'\\' | b':' | b';' | b'\n' | b'\r'))
+    {
+        let alias = if size > 50 {
+            [&alias[..50], b"..."].concat()
+        } else {
+            alias.to_vec()
+        };
+        return Err(format!(
+            "phar error: invalid alias \"{}\" in tar-based phar \"{shown}\"",
+            String::from_utf8_lossy(cstr(&alias))
+        ));
+    }
+    Ok(())
 }
 
 /// The signature in the entry whose header is at `pos`: it signs everything
@@ -244,10 +430,12 @@ fn write(out: &mut Vec<u8>, entries: &[Entry]) -> Result<(), String> {
             h[..name.len()].copy_from_slice(name);
         }
         put_octal(&mut h[100..108], e.mode as u64, 7);
-        let size = if e.is_dir { 0 } else { e.content.len() };
+        let size = e.content.len();
         put_octal(&mut h[124..136], size as u64, 11);
         put_octal(&mut h[136..148], e.mtime.max(0) as u64, 11);
-        h[156] = if e.is_dir { b'5' } else { b'0' };
+        h[156] = e.kind;
+        let link = &e.link[..e.link.len().min(100)];
+        h[157..157 + link.len()].copy_from_slice(link);
         h[257..262].copy_from_slice(b"ustar");
         h[263..265].copy_from_slice(b"00");
         h[148..156].copy_from_slice(b"        ");
@@ -278,7 +466,9 @@ fn sign(tar: Vec<u8>, kind: u32, path: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Stri
     let len = hash.len() as u32;
     let entry = Entry {
         name: b".phar/signature.bin".to_vec(),
-        is_dir: false,
+        kind: b'0',
+        link: Vec::new(),
+        offset: 0,
         content: [&kind.to_le_bytes()[..], &len.to_le_bytes(), &hash].concat(),
         mtime: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -319,11 +509,18 @@ fn entries_to_value(entries: Vec<Entry>) -> Value {
     let mut list = PhpArray::new();
     for e in entries {
         let mut a = PhpArray::new();
-        a.insert(ArrayKey::from_bytes(b"name"), Value::str(e.name));
-        a.insert(ArrayKey::from_bytes(b"dir"), Value::Bool(e.is_dir));
-        a.insert(ArrayKey::from_bytes(b"content"), Value::str(e.content));
-        a.insert(ArrayKey::from_bytes(b"mtime"), Value::Int(e.mtime));
-        a.insert(ArrayKey::from_bytes(b"mode"), Value::Int(e.mode as i64));
+        let mut put = |k: &[u8], v: Value| a.insert(ArrayKey::from_bytes(k), v);
+        put(b"name", Value::str(e.name));
+        put(b"dir", Value::Bool(e.kind == b'5'));
+        put(b"content", Value::str(e.content));
+        put(b"mtime", Value::Int(e.mtime));
+        put(b"mode", Value::Int(i64::from(e.mode)));
+        if e.kind != b'0' {
+            put(b"type", Value::str([e.kind]));
+        }
+        if !e.link.is_empty() {
+            put(b"link", Value::str(e.link));
+        }
         list.push(Value::Array(a));
     }
     Value::Array(list)
@@ -333,37 +530,72 @@ fn arg_bytes(args: &[Value], i: usize) -> Vec<u8> {
     rhp_values::conv::to_string_bytes(&super::deref(args.get(i).unwrap_or(&Value::Null)))
 }
 
-/// `__phardata_load(string $file): array|string|false` — php's error, or
-/// `['comp' => int, 'entries' => [['name','dir','content','mtime','mode'], …],
-/// 'signature' => signature_value() or null]`.
-pub fn fn_load(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = arg_bytes(args, 0);
-    let Ok(data) = std::fs::read(crate::zend::virtual_cwd::os_path(&path)) else {
-        return Ok(Value::Bool(false));
+/// The archive in the file `path`: its compression and the tar; none when
+/// the file does not open, or php's error.
+fn open(path: &[u8]) -> Result<Option<(i64, Tar)>, String> {
+    let Some(src) = Source::open(path) else {
+        return Ok(None);
     };
-    let tar = match read(&data, &path) {
-        None => return Ok(Value::Bool(false)),
-        Some(Err(e)) => return Ok(Value::str(e)),
-        Some(Ok(r)) => r,
+    let (src, comp) = super::unpack(src, path)?;
+    let raw = src.read_at(0, src.len()).unwrap_or_default();
+    if raw.starts_with(b"PK\x03\x04") {
+        return Err(format!(
+            "zip-based phar \"{}\" is not supported",
+            String::from_utf8_lossy(path)
+        ));
+    }
+    if is_tar(&raw, path) {
+        let tar = read(&src, &raw, path)?;
+        if tar.has_stub {
+            return Err(NOT_DATA.to_string());
+        }
+        return Ok(Some((i64::from(comp), tar)));
+    }
+    drop(raw);
+    PharArchive::parse(src, path)?;
+    Err(NOT_DATA.to_string())
+}
+
+/// `__phardata_open(string $file): array|string` — PharData::__construct's
+/// error, or `['file' => string, 'entry' => string]`, and for a file that
+/// exists `'comp' => int, 'entries' => [['name','dir','content','mtime',
+/// 'mode','type'?,'link'?], …], 'signature' => signature_value() or null`.
+pub fn fn_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const CTOR: &str = "PharData::__construct";
+    let fname = crate::ext::standard::file::path_param(args, 0, CTOR, "filename")?;
+    let (fname, entry, found) = super::with_phar_wrapper(host, |pw| Ok(pw.recognise(fname, 0)))?;
+    crate::flush_stream_diags(host, CTOR)?;
+    if !matches!(found, Detected::Archive(_)) {
+        return Ok(Value::str(super::not_recognised(&fname, &found)));
+    }
+    if !crate::main::fopen_wrappers::check(host, CTOR, &fname, true)? {
+        return Ok(Value::str("Phar creation or opening failed"));
+    }
+    let path = crate::zend::virtual_cwd::expand_filepath(&fname);
+    let tar = match open(&path) {
+        Err(e) => return Ok(Value::str(e)),
+        Ok(t) => t,
     };
     let mut r = PhpArray::new();
-    r.insert(ArrayKey::from_bytes(b"comp"), Value::Int(tar.comp));
-    r.insert(
-        ArrayKey::from_bytes(b"signature"),
-        tar.signature
-            .map_or(Value::Null, |(kind, hash)| signature_value(kind, &hash)),
-    );
-    r.insert(
-        ArrayKey::from_bytes(b"entries"),
-        entries_to_value(tar.entries),
-    );
+    let mut put = |k: &[u8], v: Value| r.insert(ArrayKey::from_bytes(k), v);
+    put(b"file", Value::str(path));
+    put(b"entry", Value::str(entry.get(1..).unwrap_or_default()));
+    if let Some((comp, tar)) = tar {
+        put(b"comp", Value::Int(comp));
+        put(
+            b"signature",
+            tar.signature
+                .map_or(Value::Null, |(kind, hash)| signature_value(kind, &hash)),
+        );
+        put(b"entries", entries_to_value(tar.entries));
+    }
     Ok(Value::Array(r))
 }
 
-/// `__phardata_save(string $file, array $entries, int $comp, int $sig):
-/// string|array|null` — the error text, or the signature of type `$sig` (0
+/// `__phardata_save(string $file, array $entries, int $comp, int $sig,
+/// string $method): string|array|null` — the error text, or the signature of type `$sig` (0
 /// for none) that was written, as signature_value().
-pub fn fn_save(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+pub fn fn_save(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = arg_bytes(args, 0);
     let comp = args
         .get(2)
@@ -382,7 +614,13 @@ pub fn fn_save(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             };
             entries.push(Entry {
                 name: rhp_values::conv::to_string_bytes(&get(b"name")),
-                is_dir: rhp_values::conv::to_bool(&get(b"dir")),
+                kind: match rhp_values::conv::to_string_bytes(&get(b"type"))[..] {
+                    [kind] => kind,
+                    _ if rhp_values::conv::to_bool(&get(b"dir")) => b'5',
+                    _ => b'0',
+                },
+                link: rhp_values::conv::to_string_bytes(&get(b"link")),
+                offset: 0,
                 content: rhp_values::conv::to_string_bytes(&get(b"content")),
                 mtime: rhp_values::conv::to_int(&get(b"mtime")),
                 mode: rhp_values::conv::to_int(&get(b"mode")) as u32,
@@ -409,11 +647,29 @@ pub fn fn_save(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     tar.resize(tar.len() + 1024, 0);
     let data = compress(tar, comp);
-    match crate::zend::virtual_cwd::write_file(&path, &data) {
-        Ok(()) => Ok(signature),
-        Err(e) => Ok(Value::str(format!(
-            "unable to open new phar \"{}\" for writing: {e}",
-            String::from_utf8_lossy(&path)
-        ))),
+    // (`phar://` has the archive from before)
+    super::with_phar_wrapper(host, |pw| {
+        pw.archives.borrow_mut().retain(|_, a| a.path != path);
+        Ok(())
+    })?;
+    // (php opens the file with REPORT_ERRORS)
+    let name = String::from_utf8_lossy(&arg_bytes(args, 4)).into_owned();
+    if crate::main::fopen_wrappers::check_open(host, &name, &path)? {
+        match crate::zend::virtual_cwd::write_file(&path, &data) {
+            Ok(()) => return Ok(signature),
+            Err(e) => {
+                let why = crate::main::streams::strerror(e.raw_os_error().unwrap_or(0));
+                let e = StreamError::warning(
+                    Code::OpenFailed,
+                    "plainfile",
+                    format!("Failed to open stream: {why}"),
+                );
+                stream_errors::add(host, &name, e)?;
+            }
+        }
     }
+    Ok(Value::str(format!(
+        "unable to open new phar \"{}\" for writing",
+        String::from_utf8_lossy(&path)
+    )))
 }

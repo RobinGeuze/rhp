@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::fs::File;
 use std::io::{BufWriter, Read, Write};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
 
 use bzip2::{Action, Compress, Compression, Decompress, Error, Status};
@@ -69,6 +69,18 @@ pub(super) fn open_direct(path: &[u8], mode: &[u8]) -> Option<OwnedFd> {
         libc::O_RDONLY
     };
     crate::zend::virtual_cwd::open(path, flags | libc::O_CLOEXEC, 0o666).ok()
+}
+
+/// Whether `fdopen` in BZ2_bzdopen takes `fd` for what `mode` means to
+/// libbz2: any mode without a `w` reads, so `a` on a new file fails.
+pub(super) fn fits(fd: &OwnedFd, mode: &[u8]) -> bool {
+    // SAFETY: only asks for the flags of an open descriptor.
+    let flags = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFL) };
+    match flags & libc::O_ACCMODE {
+        libc::O_RDONLY => !parse_mode(mode).0,
+        libc::O_WRONLY => parse_mode(mode).0,
+        _ => true,
+    }
 }
 
 impl BzStream {

@@ -183,6 +183,9 @@ fn open_bz(path: &[u8], mode: &[u8]) -> Option<OpsStream> {
         // (another wrapper's stream cannot be opened from here)
         None => gz_stream::hostless_fd(path, mode[0] == b'r')?,
     };
+    if !bz_stream::fits(&fd, mode) {
+        return None;
+    }
     let bz = BzStream::new(fd, mode, None);
     let mut s = OpsStream::new(Box::new(bz), mode, [SCHEME_PREFIX, path].concat());
     s.wrapper_label = Some("BZip2");

@@ -5,6 +5,7 @@
 //! status) when the local php is rhp's release. The fixed cases are CLI
 //! fixtures (`tests/cli/startup_ini`).
 
+use std::io::{Read, Write};
 use std::process::Command;
 
 use rhp_difftest::php_bin;
@@ -184,5 +185,146 @@ fn mysql_settings_match_php() {
             run_script(RHP, ini, script),
             "-d {ini:?}"
         );
+    }
+}
+
+/// Answers each connection with a greeting, then with one of `replies` for
+/// each packet of the client.
+fn mysql_server(replies: Vec<Vec<u8>>) -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().expect("bound").port();
+    std::thread::spawn(move || {
+        for mut s in listener.incoming().flatten() {
+            for reply in &replies {
+                let mut header = [0; 4];
+                if s.write_all(reply).is_err() || s.read_exact(&mut header).is_err() {
+                    break;
+                }
+                let len = u32::from_le_bytes([header[0], header[1], header[2], 0]);
+                let mut body = vec![0; len as usize];
+                if s.read_exact(&mut body).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    port
+}
+
+/// `mysqlnd.collect_memory_statistics`: php counts the calls of mysqlnd's
+/// allocator and their bytes, rhp what they would be.
+#[test]
+fn mysqlnd_memory_statistics_match_php() {
+    // Packets, numbered from `first`.
+    let packets = |first: u8, payloads: &[&[u8]]| {
+        let packet = |(n, p): (usize, &&[u8])| {
+            let len = (p.len() as u32).to_le_bytes();
+            [&len[..3], &[first + n as u8], *p].concat()
+        };
+        payloads.iter().enumerate().flat_map(packet).collect()
+    };
+    let greeting = b"\x0a8.4.13\0\x07\0\0\0abcdefgh\0\xDF\xF7\x2D\x02\0\x08\0\x15\0\0\0\0\0\0\0\0\0\0ijklmnopqrst\0mysql_native_password\0";
+    let switch = b"\xFEmysql_native_password\0ABCDEFGHIJKLMNOPQRST\0";
+    let column = b"\x03def\0\0\0\x01a\0\x0c\x3F\0\x0b\0\0\0\x03\x01\0\0\0\0";
+    let eof = b"\xFE\0\0\x02\0";
+    let port = mysql_server(vec![
+        packets(0, &[greeting]),
+        packets(2, &[switch]),
+        packets(4, &[b"\0\0\0\x02\0\0\0"]),
+        packets(1, &[b"\0\x01\0\x02\0\0\0\x04info"]),
+        packets(1, &[b"\xFF\x28\x04#42000wrong"]),
+        packets(
+            1,
+            &[b"\x01", column, eof, b"\x011", b"\x012", b"\x013", eof],
+        ),
+        packets(1, &[b"\x01", column, eof, b"\x011", eof]),
+        packets(
+            1,
+            &[
+                b"\0\x07\0\0\0\x01\0\x02\0\0\0\0",
+                column,
+                column,
+                eof,
+                column,
+                eof,
+            ],
+        ),
+        packets(1, &[b"\x01", column, eof, b"\0\0\x01\0\0\0", eof]),
+        packets(1, &[b"\x01", column, eof, b"\0\0\x01\0\0\0", eof]),
+        Vec::new(),
+    ]);
+    let script = r#"mysqli_report(MYSQLI_REPORT_OFF);
+    function counted($what) {
+        static $last = [];
+        $now = array_filter(mysqli_get_client_stats(), fn ($k) => str_starts_with($k, 'mem_'), ARRAY_FILTER_USE_KEY);
+        echo "$what:";
+        foreach ($now as $k => $n) {
+            if ($n != ($last[$k] ?? 0)) {
+                echo " $k +", $n - ($last[$k] ?? 0);
+            }
+        }
+        echo "\n";
+        $last = $now;
+    }
+    $m = mysqli_init();
+    $m->options(MYSQLI_INIT_COMMAND, 'unused');
+    $m->close();
+    counted('init');
+    $m = mysqli_init();
+    $m->options(MYSQLI_SET_CHARSET_NAME, 'latin1');
+    $m->options(MYSQLI_OPT_NET_CMD_BUFFER_SIZE, 8192);
+    $m->ssl_set('key', null, null, null, null);
+    $m->ssl_set(null, null, null, null, null);
+    counted('options');
+    var_dump($m->real_connect('127.0.0.1', 'user', 'secret', '', {PORT}));
+    counted('connect');
+    $m->query('UPDATE');
+    counted($m->info);
+    $m->query('wrong');
+    counted($m->error);
+    $r = $m->query('SELECT' . str_repeat(' ', 9000));
+    counted('stored');
+    $r->free();
+    counted('freed');
+    $r = $m->query('SELECT', MYSQLI_USE_RESULT);
+    while ($r->fetch_row());
+    counted('used');
+    $s = $m->prepare('SELECT ?, ?');
+    counted('prepared');
+    $a = 1;
+    $b = '2';
+    $s->bind_param('is', $b, $a);
+    $s->bind_result($c);
+    counted('bound');
+    $s->execute();
+    $s->fetch();
+    counted("fetched $c");
+    $s->execute(['a', str_repeat('b', 5000)]);
+    $r = $s->get_result();
+    counted('executed');
+    $r->free();
+    $s->close();
+    counted('closed');
+    $m->close();
+    counted('gone');"#
+        .replace("{PORT}", &port.to_string());
+    let has_mysqli = Command::new(php_bin())
+        .args(["-n", "-r", "echo extension_loaded('mysqli') ? 1 : 0;"])
+        .output()
+        .is_ok_and(|o| o.stdout == b"1");
+    if !has_mysqli || !same_release() {
+        eprintln!("skipping: no php of rhp's release with mysqli");
+        return;
+    }
+    for (ini, end) in [
+        (
+            "mysqlnd.collect_memory_statistics=1",
+            "\ngone: mem_free_count +",
+        ),
+        ("mysqlnd.collect_memory_statistics=0", "\ngone:\n"),
+    ] {
+        let php = run_script(&php_bin(), &[ini], &script);
+        assert!(php.0.contains(end), "-d {ini}: {php:?}");
+        assert_eq!(php, run_script(RHP, &[ini], &script), "-d {ini}");
     }
 }

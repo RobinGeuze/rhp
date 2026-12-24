@@ -331,9 +331,14 @@ pub(super) fn mysqli_fetch_all(cx: &mut Cx, args: &[Value], method: bool) -> R {
         return Err(arg_value_error(cx, method, 2, "mode", msg));
     }
     let mut out = PhpArray::with_capacity(result.num_rows() as usize);
-    while let row @ Value::Array(_) = php_mysqli_fetch_into_hash_aux(cx, &result, mode) {
-        out.push(row);
-    }
+    rhp_values::mem::hard_limited(|| {
+        while let row @ Value::Array(_) = php_mysqli_fetch_into_hash_aux(cx, &result, mode) {
+            out.push(row);
+            if rhp_values::mem::hard_oom_pending() {
+                break;
+            }
+        }
+    });
     Ok(Value::Array(out))
 }
 

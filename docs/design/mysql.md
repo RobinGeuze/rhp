@@ -150,10 +150,15 @@ name the line of the C whose check failed ("Premature end of data
 one packet of 16 MB at a time, and never by a number the server claims.
 There is no `unsafe` in the protocol code.
 
-Two hostile packets end differently than in php: a row packet without a
-payload (php looks at a byte nothing wrote; rhp takes it for a row) and a
-result set of 2^32 - 1 columns (php allocates for them and dies of
-`memory_limit`; rhp reads until the columns stop coming).
+php's `emalloc` goes on past `memory_limit` and ends the process at the hard
+limit (twice that). So does the port, or a server could fill the machine:
+`MemoryPool::get_chunk` fails there, results are read under
+`mem::hard_limited`, and the arrays for the columns are checked with the C's
+sizes before the first one is read. Such a failure sets no client error; the
+VM ends the script when the call returns.
+
+One hostile packet ends differently than in php: a row packet without a
+payload, where php looks at a byte nothing wrote; rhp takes it for a row.
 
 ## Fetching
 

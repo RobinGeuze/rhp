@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use rhp_values::ArrayKey;
+use rhp_values::{mem, ArrayKey};
 
 use super::connection::ConnData;
 use super::enum_n_def::*;
@@ -49,6 +49,9 @@ pub(super) fn read_metadata(
             field.num_key = Some(n);
         }
         fields.push(*field);
+        if mem::hard_oom_pending() {
+            return Err(Fail);
+        }
     }
     Ok(ResMetadata {
         fields: fields.into(),

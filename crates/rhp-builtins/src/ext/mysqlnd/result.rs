@@ -6,7 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rhp_values::{ArrayKey, PhpArray, PropTable, Value};
+use rhp_values::{mem, ArrayKey, PhpArray, PropTable, Value};
 
 use super::connection::ConnData;
 use super::enum_n_def::*;
@@ -15,6 +15,10 @@ use super::statistics;
 use super::structs::*;
 use super::tables::*;
 use super::wireprotocol::{self as wire, MemoryPool, RowBuffer, RowPacket, MYSQLND_NULL_LENGTH};
+
+/// `sizeof(zval)` and `sizeof(MYSQLND_FIELD)`.
+const ZVAL_SIZE: usize = 16;
+const FIELD_SIZE: usize = 152;
 
 /// `MYSQLND_RES_BUFFERED`.
 struct Buffered {
@@ -227,7 +231,17 @@ impl Res {
     /// `mysqlnd_res::read_result_metadata`.
     pub(super) fn read_result_metadata(&self, conn: &ConnData, cx: &mut Cx) -> Status {
         *self.meta.borrow_mut() = None;
-        let meta = read_metadata(conn, cx, self.field_count)?;
+        // What the C allocates for the columns before it reads them:
+        // `row_data` (mysqlnd_result_init), then the MYSQLND_FIELDs with an
+        // empty one at the end (mysqlnd_result_meta_init). Too many end the
+        // process, at the hard memory limit.
+        let fields = self.field_count.wrapping_add(1) as usize;
+        for size in [self.field_count as usize * ZVAL_SIZE, fields * FIELD_SIZE] {
+            if !mem::alloc_check(size + wire::ARENA_HEADER) {
+                return Err(Fail);
+            }
+        }
+        let meta = mem::hard_limited(|| read_metadata(conn, cx, self.field_count))?;
         *self.meta.borrow_mut() = Some(meta);
         Ok(())
     }
@@ -403,7 +417,9 @@ impl Res {
         let mut rows = Vec::new();
         let mut header_size = 0;
         let pool = &mut *self.memory_pool.borrow_mut();
-        let ret = loop {
+        // The server sends as many rows as it likes: past the hard memory
+        // limit get_chunk fails.
+        let ret = mem::hard_limited(|| loop {
             match wire::rowp_read(conn, pool, &mut header_size, binary_protocol, diags) {
                 Ok(RowPacket::Row(row)) => rows.push(row),
                 Ok(RowPacket::Eof {
@@ -422,7 +438,7 @@ impl Res {
                     break Err(e);
                 }
             }
-        };
+        });
         conn.stats.inc_by(
             if binary_protocol {
                 STAT_ROWS_BUFFERED_FROM_CLIENT_PS

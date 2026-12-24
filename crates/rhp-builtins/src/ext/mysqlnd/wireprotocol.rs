@@ -6,7 +6,7 @@
 //! (`BAIL_IF_NOT_ENOUGH_DATA`). The readers do no I/O and raise nothing, so
 //! they are tested with made-up packets.
 
-use rhp_values::{PhpArray, PhpStr, Value};
+use rhp_values::{mem, PhpArray, PhpStr, Value};
 
 use super::connection::ConnData;
 use super::enum_n_def::*;
@@ -865,6 +865,9 @@ pub(crate) struct MemoryPool {
     chunks: Vec<Vec<u8>>,
 }
 
+/// The size of a `zend_arena`, which begins each arena.
+pub(super) const ARENA_HEADER: usize = 24;
+
 /// `MYSQLND_ROW_BUFFER`: a row's place in its pool.
 #[derive(Clone, Copy, Default, Debug)]
 pub(crate) struct RowBuffer {
@@ -881,12 +884,21 @@ impl MemoryPool {
         }
     }
 
-    /// `get_chunk`.
-    fn get_chunk(&mut self, size: usize) -> (RowBuffer, &mut [u8]) {
+    /// `get_chunk` (zend_arena_alloc). `None` past php's hard memory limit,
+    /// where the C does not return; the VM ends the process.
+    fn get_chunk(&mut self, size: usize) -> Option<(RowBuffer, &mut [u8])> {
         let fits = |c: &Vec<u8>| c.capacity() - c.len() >= size;
         if !self.chunks.last().is_some_and(fits) {
-            self.chunks
-                .push(Vec::with_capacity(self.arena_size.max(size)));
+            // An arena is no smaller than the one before.
+            let last = self.chunks.last().map_or(self.arena_size, Vec::capacity);
+            let arena = last.max(size + ARENA_HEADER);
+            if !mem::alloc_check(arena) {
+                return None;
+            }
+            self.chunks.push(Vec::with_capacity(arena));
+            if mem::hard_oom_pending() {
+                return None;
+            }
         }
         let n = self.chunks.len() - 1;
         let chunk = &mut self.chunks[n];
@@ -897,7 +909,7 @@ impl MemoryPool {
             offset: offset as u32,
             size: size as u32,
         };
-        (row, &mut chunk[offset..])
+        Some((row, &mut chunk[offset..]))
     }
 
     /// `restore_state` to the pool's start: an unbuffered result set keeps
@@ -943,10 +955,24 @@ fn read_row_ex(
             error_no: CR_SERVER_GONE_ERROR,
         }
     };
+    // No error of the connection: strict mode would throw it, and unwind the
+    // frames that the message of the hard memory limit names.
+    let hard_limit = || {
+        conn.state.set(ConnState::QuitSent);
+        PacketError {
+            error: Vec::new(),
+            sqlstate: *UNKNOWN_SQLSTATE,
+            error_no: 0,
+        }
+    };
     let mut header = read_header(pfc, vio, stats, &error_info, diags).map_err(|_| gone())?;
     let mut buf = Vec::new();
     while header.size >= MYSQLND_MAX_PACKET_SIZE {
         let at = buf.len();
+        if !mem::realloc_check(at, at + header.size) {
+            return Err(hard_limit());
+        }
+        buf.reserve_exact(header.size);
         buf.resize(at + header.size, 0);
         pfc.receive(vio, &mut buf[at..], stats, diags)
             .map_err(|_| gone())?;
@@ -956,7 +982,9 @@ fn read_row_ex(
             error_no: error_info.error_no.get(),
         })?;
     }
-    let (row, p) = pool.get_chunk(buf.len() + header.size);
+    let (row, p) = pool
+        .get_chunk(buf.len() + header.size)
+        .ok_or_else(hard_limit)?;
     p[..buf.len()].copy_from_slice(&buf);
     pfc.receive(vio, &mut p[buf.len()..], stats, diags)
         .map_err(|_| gone())?;

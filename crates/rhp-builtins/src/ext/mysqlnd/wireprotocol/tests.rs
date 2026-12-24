@@ -170,7 +170,7 @@ fn rows_are_kept_in_chunks() {
     let mut pool = MemoryPool::new(16);
     let rows: Vec<RowBuffer> = (0..100u8)
         .map(|n| {
-            let (row, b) = pool.get_chunk(n as usize);
+            let (row, b) = pool.get_chunk(n as usize).expect("no limit");
             b.fill(n);
             row
         })

@@ -8,6 +8,10 @@ use std::time::Duration;
 
 use rhp_difftest::{diff_source, php_available, run_php, run_rhp, Rng};
 
+// memory_limit counts what the engine allocates.
+#[global_allocator]
+static ALLOC: rhp_values::mem::CountingAlloc = rhp_values::mem::CountingAlloc;
+
 /// What the server sends: a greeting, then one reply per packet it gets.
 type Replies = Vec<Vec<u8>>;
 
@@ -178,8 +182,7 @@ fn errors_and_odd_packets() {
         b"\xFF",
         // An OK whose message is longer than the packet.
         b"\x00\x00\x00\x02\x00\x00\x00\xF0abc",
-        // More columns than follow. (php allocates for 2^32 of them first,
-        // and dies of its memory limit.)
+        // More columns than follow.
         b"\xFC\xFF\xFF",
         // LOCAL INFILE of a client that did not allow it.
         b"\xFB/etc/hosts",
@@ -260,12 +263,49 @@ fn changed_bytes_before_the_result() {
     changed("changed_bytes_before_the_result", 2, 100, |r| r.below(2));
 }
 
-/// rhp alone: a count of 2^32 - 1 columns allocates nothing (php asks for
-/// 64 GB at once, a fatal error).
+/// php's hard memory limit ends the process: what `run` says of it.
+fn hard_limit(name: &str, ended: Result<Vec<u8>, String>) -> String {
+    let e = match ended {
+        Ok(out) => panic!("[{name}] no fatal error: {}", String::from_utf8_lossy(&out)),
+        Err(e) => e,
+    };
+    let at = e.find("Hard memory limit");
+    let message = &e[at.unwrap_or_else(|| panic!("[{name}] another error: {e}"))..];
+    message[..message.find(" in ").unwrap_or(message.len())].to_string()
+}
+
+/// What a server sends counts, and so does what it claims: a script ends at
+/// the hard memory limit (twice memory_limit) where php does.
 #[test]
-fn a_count_is_no_allocation() {
-    let columns = packet(1, b"\xFE\xFF\xFF\xFF\xFF\x00\x00\x00\x00");
-    let src = start(vec![vec![greeting(), ok(2), columns]]);
-    let out = run_rhp(src.as_bytes()).expect("no fatal error");
-    assert!(String::from_utf8_lossy(&out).contains("bool(false)"));
+fn more_than_the_memory_limit() {
+    let whole = result();
+    let row = [&[0xFC, 0, 0x10][..], &[b'1'; 0x1000], b"\x01x"].concat();
+    let mut rows = whole[..whole.len() - 9].to_vec();
+    for n in 0..4000u32 {
+        rows.extend(packet((8 + n) as u8, &row));
+    }
+    for (name, reply) in [
+        (
+            "2^32 - 1 columns",
+            packet(1, b"\xFE\xFF\xFF\xFF\xFF\x00\x00\x00\x00"),
+        ),
+        ("2^24 - 1 columns", packet(1, b"\xFD\xFF\xFF\xFF")),
+        ("rows", rows),
+    ] {
+        // The client stores the result of its second connection.
+        let cases = [whole.clone(), reply].map(|r| vec![greeting(), ok(2), r]);
+        let set = "<?php\nini_set('memory_limit', '4M'); ini_set('log_errors', '1');";
+        let src = start(cases.to_vec()).replacen("<?php", set, 1);
+        let rhp = hard_limit(&format!("{name}, rhp"), run_rhp(src.as_bytes()));
+        assert!(
+            rhp.starts_with("Hard memory limit of 8388608 bytes"),
+            "[{name}] {rhp}"
+        );
+        if php_available()
+            && run_php(b"<?php echo (int) extension_loaded('mysqli');").as_deref() == Ok(b"1")
+        {
+            let php = hard_limit(&format!("{name}, php"), run_php(src.as_bytes()));
+            assert_eq!(rhp, php, "[{name}]");
+        }
+    }
 }

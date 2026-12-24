@@ -491,7 +491,7 @@ pub fn adopt_node_impl(
         if old_doc != new_document {
             lxn::invalidate_node_list_cache(new_doc_obj.document());
             if super::modern::is_modern(new_doc_obj) {
-                sys::xmlUnlinkNode(nodep);
+                lxn::unlink_node(nodep);
                 sys::xmlSetTreeDoc(nodep, new_document);
                 super::nscompat::reconcile_modern(super::modern::mapper(new_doc_obj), nodep);
             } else {
@@ -503,7 +503,7 @@ pub fn adopt_node_impl(
                         (*cur).type_,
                         sys::XML_DTD_NODE | sys::XML_ENTITY_DECL | sys::XML_NOTATION_NODE
                     ) {
-                        sys::xmlUnlinkNode(nodep);
+                        lxn::unlink_node(nodep);
                         return false;
                     }
                     cur = next_in_tree_order(cur, nodep);
@@ -525,7 +525,7 @@ pub fn adopt_node_impl(
             }
             transfer_document_ref(nodep, new_doc_obj.document());
         } else {
-            sys::xmlUnlinkNode(nodep);
+            lxn::unlink_node(nodep);
         }
     }
     true

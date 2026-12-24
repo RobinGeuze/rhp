@@ -291,7 +291,7 @@ fn get_properties_for(
     let v = Value::Object(h.clone());
     let mut out = PhpArray::new();
     for (k, val) in h.borrow().props().iter() {
-        out.insert(ArrayKey::Str(k.clone()), val.clone());
+        out.insert(ArrayKey::Str(k.clone()), rhp_values::ops::copy_elem(val));
     }
     let r = intern(&v).expect("an XMLReader");
     for (name, hnd) in PROPS {

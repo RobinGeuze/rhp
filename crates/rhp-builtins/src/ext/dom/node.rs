@@ -175,13 +175,21 @@ pub fn insert_before(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
                 let lastattr = existing_attr((*refp).parent, child);
                 if !lastattr.is_null() && (*lastattr).type_ != sys::XML_ATTRIBUTE_DECL {
                     if lastattr != child.cast() {
+                        // (php frees the reference node and goes on with it.)
+                        if refp == lastattr.cast() {
+                            refp = (*refp).next;
+                        }
                         sys::xmlUnlinkNode(lastattr.cast());
                         lxn::node_free_resource(lastattr.cast());
                     } else {
                         return create_object(cx, child, Some(&intern));
                     }
                 }
-                new_child = sys::xmlAddPrevSibling(refp, child);
+                new_child = if refp.is_null() {
+                    sys::xmlAddChild(parentp, child)
+                } else {
+                    sys::xmlAddPrevSibling(refp, child)
+                };
                 if new_child.is_null() {
                     return Err(Thrown::error(
                         "Error",
@@ -297,17 +305,21 @@ pub fn replace_child(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
                 reconcile_ns_list((*nodep).doc, newchild, last);
             }
         } else if oldchild != newchild {
-            let int_subset = sys::xmlGetIntSubset((*nodep).doc);
-            let replacedoctype = int_subset.cast::<XmlNode>() == oldchild;
+            let doc = (*nodep).doc;
+            // xmlGetIntSubset() gives the first doctype among the children;
+            // of two, the document's subset may be the other one, which
+            // php then leaves to the document when it goes.
+            let first = sys::xmlGetIntSubset(doc).cast::<XmlNode>() == oldchild;
+            let subset = !doc.is_null() && (*doc).intSubset.cast::<XmlNode>() == oldchild;
             sys::xmlReplaceNode(oldchild, newchild);
-            reconcile_ns((*nodep).doc, newchild);
-            if replacedoctype {
+            reconcile_ns(doc, newchild);
+            if (first || subset) && !doc.is_null() {
                 // (php takes an element for the subset too.)
-                (*(*nodep).doc).intSubset = if (*newchild).type_ == sys::XML_DTD_NODE {
-                    newchild.cast()
-                } else {
-                    ptr::null_mut()
-                };
+                if (*newchild).type_ == sys::XML_DTD_NODE {
+                    (*doc).intSubset = newchild.cast();
+                } else if subset {
+                    (*doc).intSubset = ptr::null_mut();
+                }
             }
         }
     }

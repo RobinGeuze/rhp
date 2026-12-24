@@ -275,10 +275,10 @@ fn remove_attribute_node_impl(
             sys::XML_ATTRIBUTE_NODE => {
                 if lxn::object_of_node(attrp).is_none() {
                     node_list_unlink((*attrp).children);
-                    sys::xmlUnlinkNode(attrp);
+                    lxn::unlink_node(attrp);
                     sys::xmlFreeProp(attrp.cast());
                 } else {
-                    sys::xmlUnlinkNode(attrp);
+                    lxn::unlink_node(attrp);
                 }
             }
             sys::XML_NAMESPACE_DECL => {
@@ -367,10 +367,10 @@ fn set_attribute_node_common(
                     return Ok(Value::Null);
                 }
             }
-            sys::xmlUnlinkNode(existattrp.cast());
+            lxn::unlink_node(existattrp.cast());
         }
         if !(*attrp).parent.is_null() {
-            sys::xmlUnlinkNode(attrn);
+            lxn::unlink_node(attrn);
         }
         if (*attrp).doc.is_null() && !(*nodep).doc.is_null() && !intern.document().is_null() {
             set_document_ref_pointers_attr(attrp, intern.document());
@@ -403,7 +403,7 @@ pub fn remove_attribute_node(cx: &mut Cx, this: &Value, args: &[Value]) -> Resul
             return Ok(Value::Bool(false));
         }
         lxn::invalidate_node_list_cache(intern.document());
-        sys::xmlUnlinkNode(attrp);
+        lxn::unlink_node(attrp);
     }
     create_object(cx, attrp, Some(&intern))
 }
@@ -680,10 +680,10 @@ pub fn remove_attribute_ns(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<
         if !attrp.is_null() && (*attrp).type_ != sys::XML_ATTRIBUTE_DECL {
             if lxn::object_of_node(attrp.cast()).is_none() {
                 node_list_unlink((*attrp).children);
-                sys::xmlUnlinkNode(attrp.cast());
+                lxn::unlink_node(attrp.cast());
                 sys::xmlFreeProp(attrp);
             } else {
-                sys::xmlUnlinkNode(attrp.cast());
+                lxn::unlink_node(attrp.cast());
             }
             lxn::invalidate_node_list_cache(intern.document());
         }
@@ -1238,7 +1238,7 @@ fn free_temp_fragment_children(node: *mut XmlNode) {
         let mut ch = (*node).children;
         while !ch.is_null() {
             let next = (*ch).next;
-            sys::xmlUnlinkNode(ch);
+            lxn::unlink_node(ch);
             if (*ch)._private.is_null() {
                 sys::xmlFreeNode(ch);
             }
@@ -1372,13 +1372,13 @@ fn zvals_to_single_node(
                         }
                     }
                     if !(*new_node).parent.is_null() {
-                        sys::xmlUnlinkNode(new_node);
+                        lxn::unlink_node(new_node);
                     }
                     if (*new_node).type_ == sys::XML_DOCUMENT_FRAG_NODE {
                         new_node = (*new_node).children;
                         while !new_node.is_null() {
                             let next = (*new_node).next;
-                            sys::xmlUnlinkNode(new_node);
+                            lxn::unlink_node(new_node);
                             add_child_without_merging(node, new_node);
                             new_node = next;
                         }
@@ -1483,7 +1483,7 @@ fn insert_unchecked(
             if insertion_point == node {
                 insertion_point = (*node).next;
             }
-            sys::xmlUnlinkNode(node);
+            lxn::unlink_node(node);
             pre_insert_helper(insertion_point, parent, node, node);
             (*node).parent = parent;
             if !(*parent).doc.is_null() && (*node).type_ == sys::XML_DTD_NODE {
@@ -1616,7 +1616,7 @@ pub fn remove(cx: &mut Cx, this: &Value, _: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Null);
     }
     lxn::invalidate_node_list_cache(intern.document());
-    unsafe { sys::xmlUnlinkNode(child) };
+    unsafe { lxn::unlink_node(child) };
     Ok(Value::Null)
 }
 
@@ -1645,7 +1645,7 @@ pub fn replace_with(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, 
         Ok(true) => {
             unsafe {
                 if (*child).parent != node {
-                    sys::xmlUnlinkNode(child);
+                    lxn::unlink_node(child);
                 }
             }
             insert_unchecked(intern.document(), node, parent, viable);

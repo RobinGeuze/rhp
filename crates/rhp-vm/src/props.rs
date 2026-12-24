@@ -1032,7 +1032,26 @@ impl Vm {
         if self.prop_guards.contains(&(id, which, name.clone())) {
             return None;
         }
-        self.lookup_method(cls, which)
+        let m = self.lookup_method(cls, which)?;
+        if !m.proto.is_internal()
+            && self
+                .class(cls)
+                .handlers
+                .is_some_and(|t| t.accessors_are_handlers)
+        {
+            return self.handler_accessor(cls, which);
+        }
+        Some(m)
+    }
+
+    /// The accessor of `cls`'s nearest built-in ancestor.
+    #[cold]
+    fn handler_accessor(&self, cls: ClassId, which: &[u8]) -> Option<classes::ResolvedMethod> {
+        let mut c = cls;
+        while !self.is_internal_class(c) {
+            c = self.class(c).parent?;
+        }
+        self.lookup_method(c, which)
     }
 
     /// Run a magic accessor with its property guard held.

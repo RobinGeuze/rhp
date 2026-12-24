@@ -254,10 +254,34 @@ fn node_list_string(doc: *mut XmlDoc, list: *mut XmlNode) -> Vec<u8> {
     unsafe { sys::take_string(sys::xmlNodeListGetString(doc, list, 1)) }.unwrap_or_default()
 }
 
+/// The attribute list of an element; no other node has one. php reads the
+/// field of every node, which in a doctype (the legacy DOM takes one below
+/// an element) is the DTD's table of attribute declarations.
+fn attributes_of(node: *const XmlNode) -> *mut XmlAttr {
+    unsafe {
+        if (*node).type_ == sys::XML_ELEMENT_NODE {
+            (*node).properties
+        } else {
+            ptr::null_mut()
+        }
+    }
+}
+
+/// The namespace of an element or attribute (in a doctype the field is the
+/// DTD's table of notations).
+fn ns_of(node: *const XmlNode) -> *mut XmlNs {
+    unsafe {
+        match (*node).type_ {
+            sys::XML_ELEMENT_NODE | sys::XML_ATTRIBUTE_NODE => (*node).ns,
+            _ => ptr::null_mut(),
+        }
+    }
+}
+
 /// match_ns
 fn match_ns(node: *const XmlNode, name: Option<&[u8]>, prefix: bool) -> bool {
     unsafe {
-        let ns = (*node).ns;
+        let ns = ns_of(node);
         if name.is_none() && (ns.is_null() || (*ns).prefix.is_null()) {
             return true;
         }
@@ -467,7 +491,7 @@ fn prop_dim_read(
             attr = if node.is_null() {
                 ptr::null_mut()
             } else {
-                (*node).properties
+                attributes_of(node)
             };
             if member.is_none()
                 && !node.is_null()
@@ -564,7 +588,7 @@ fn prop_dim_read(
                     if appendable && long.is_none_or(|l| l >= 0) {
                         let n = sys::xmlNewTextChild(
                             (*mynode).parent,
-                            (*mynode).ns,
+                            ns_of(mynode),
                             (*mynode).name,
                             ptr::null(),
                         );
@@ -692,7 +716,7 @@ fn prop_dim_write(
             attr = if node.is_null() {
                 ptr::null_mut()
             } else {
-                (*node).properties
+                attributes_of(node)
             };
             if member.is_none()
                 && !node.is_null()
@@ -706,8 +730,8 @@ fn prop_dim_write(
             }
             if attribs && node.is_null() && ity == IterType::Element {
                 let name = cs(sxe.iter.borrow().name.as_deref().unwrap_or_default());
-                node = sys::xmlNewChild(mynode, (*mynode).ns, name.as_ptr(), ptr::null());
-                attr = (*node).properties;
+                node = sys::xmlNewChild(mynode, ns_of(mynode), name.as_ptr(), ptr::null());
+                attr = attributes_of(node);
             }
         }
     }
@@ -823,7 +847,7 @@ fn prop_dim_write(
                     newnode = sys::xmlNewTextChild(mynode, ptr::null_mut(), n.as_ptr(), vp);
                 } else {
                     newnode =
-                        sys::xmlNewTextChild((*mynode).parent, (*mynode).ns, (*mynode).name, vp);
+                        sys::xmlNewTextChild((*mynode).parent, ns_of(mynode), (*mynode).name, vp);
                 }
             } else if member.is_none() || long.is_some() {
                 if let Some(l) = long.filter(|&l| l < 0 || cnt < l) {
@@ -834,7 +858,7 @@ fn prop_dim_write(
                 }
                 if !long.is_some_and(|l| l < 0) {
                     newnode =
-                        sys::xmlNewTextChild((*mynode).parent, (*mynode).ns, (*mynode).name, vp);
+                        sys::xmlNewTextChild((*mynode).parent, ns_of(mynode), (*mynode).name, vp);
                 }
             }
         } else if let Some(l) = long {
@@ -942,7 +966,7 @@ fn prop_dim_exists(
             attr = if node.is_null() {
                 ptr::null_mut()
             } else {
-                (*node).properties
+                attributes_of(node)
             };
         }
         if node.is_null() {
@@ -1036,7 +1060,7 @@ fn prop_dim_delete(
             attr = if node.is_null() {
                 ptr::null_mut()
             } else {
-                (*node).properties
+                attributes_of(node)
             };
         }
         if node.is_null() {
@@ -1195,7 +1219,7 @@ fn prop_hash(cx: &mut Cx, sxe: &SxeObject, is_debug: bool) -> Result<PhpArray, T
             }
             if !node.is_null() && (*node).type_ != sys::XML_ENTITY_DECL {
                 let test = sxe.iter.borrow().name.is_some() && ity == IterType::AttrList;
-                let mut attr = (*node).properties;
+                let mut attr = attributes_of(node);
                 let mut zattr: Option<PhpArray> = None;
                 let doc = sxe.document_ptr();
                 while !attr.is_null() {
@@ -1281,7 +1305,7 @@ fn prop_is_empty(cx: &mut Cx, sxe: &SxeObject) -> Result<bool, Thrown> {
         }
         if !node.is_null() && (*node).type_ != sys::XML_ENTITY_DECL {
             let test = sxe.iter.borrow().name.is_some() && ity == IterType::AttrList;
-            let mut attr = (*node).properties;
+            let mut attr = attributes_of(node);
             while !attr.is_null() {
                 if attr_matches(sxe, attr, test) {
                     return Ok(false);
@@ -1559,6 +1583,7 @@ fn sxe_clone(host: &mut dyn Host, src: &ObjectHandle, dst: &ObjectHandle) -> Res
 static SXE_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(sxe_get_properties_for),
     hooks_replace_properties: true,
+    accessors_are_handlers: true,
     clone_obj: CloneObj::Custom(sxe_clone),
     compare: Some(sxe_objects_compare),
     cast_object: Some(sxe_object_cast),
@@ -1622,7 +1647,7 @@ fn reset_iterator_no_clear(
     let node = get_node(sxe)?;
     let start = unsafe {
         match sxe.ty() {
-            IterType::AttrList => (*node).properties.cast(),
+            IterType::AttrList => attributes_of(node).cast(),
             _ => (*node).children,
         }
     };
@@ -2172,7 +2197,7 @@ fn add_namespaces(node: *mut XmlNode, recursive: bool, out: &mut PhpArray) {
         if !(*node).ns.is_null() {
             add_ns(out, (*node).ns);
         }
-        let mut attr = (*node).properties;
+        let mut attr = attributes_of(node);
         while !attr.is_null() {
             if !(*attr).ns.is_null() {
                 add_ns(out, (*attr).ns);
@@ -2230,7 +2255,7 @@ fn add_registered_namespaces(
             ns = (*ns).next;
         }
         if xmlns_attrs {
-            let mut attr = (*node).properties;
+            let mut attr = attributes_of(node);
             while !attr.is_null() {
                 let ans = (*attr).ns;
                 if !ans.is_null() && xeq((*ans).href, b"http://www.w3.org/2000/xmlns/") {
@@ -2401,7 +2426,9 @@ fn m_add_child(
         })?;
         let cp = prefix.as_deref().map(cs);
         let pp = cp.as_ref().map_or(ptr::null(), |p| p.as_ptr());
-        if let Some(uri) = &nsuri {
+        // (No child below an attribute: php goes on with a null node, and
+        // crashes when there is a namespace to set.)
+        if let Some(uri) = nsuri.as_ref().filter(|_| !newnode.is_null()) {
             let cu = cs(uri);
             if uri.is_empty() {
                 (*newnode).ns = ptr::null_mut();
@@ -2414,7 +2441,10 @@ fn m_add_child(
                 (*newnode).ns = nsptr;
             }
         }
-        let retprefix = if (prefix.is_some() || nsuri.is_some()) && !(*newnode).ns.is_null() {
+        let retprefix = if (prefix.is_some() || nsuri.is_some())
+            && !newnode.is_null()
+            && !(*newnode).ns.is_null()
+        {
             let p = (*(*newnode).ns).prefix;
             (!p.is_null()).then(|| xs(p))
         } else {

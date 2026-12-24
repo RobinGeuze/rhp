@@ -790,7 +790,10 @@ pub fn debug_view(cx: &mut Cx, v: &Value) -> Result<PhpArray, Thrown> {
     if let Value::Object(h) = v {
         let b = h.borrow();
         for (k, val) in b.props().iter() {
-            out.insert(rhp_values::ArrayKey::Str(k.clone()), val.clone());
+            out.insert(
+                rhp_values::ArrayKey::Str(k.clone()),
+                rhp_values::ops::copy_elem(val),
+            );
         }
     }
     let st = state_of(v);

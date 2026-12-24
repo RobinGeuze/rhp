@@ -170,6 +170,10 @@ pub struct ObjectHandlers {
     /// table against recursion, so a cycle through such an object only ends
     /// at the depth limit.
     pub properties_copied: bool,
+    /// The prelude class's `__get`, `__set`, `__isset` and `__unset` stand
+    /// for php's property handlers (SimpleXML), which never call the magic
+    /// methods of a subclass.
+    pub accessors_are_handlers: bool,
     pub clone_obj: CloneObj,
     pub compare: Option<CompareFn>,
     pub do_operation: Option<DoOperationFn>,
@@ -212,6 +216,7 @@ impl ObjectHandlers {
         get_properties_for: None,
         hooks_replace_properties: false,
         properties_copied: false,
+        accessors_are_handlers: false,
         clone_obj: CloneObj::Std,
         compare: None,
         do_operation: None,

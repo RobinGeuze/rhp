@@ -230,6 +230,12 @@ impl Vm {
                 && (fbc.visibility == Visibility::Private
                     || !self.check_protected(self.method_root(&fbc), scope))
             {
+                // A get_method handler's hidden method is none of the class's.
+                if self.public_method_name(fbc.defining_class, fbc.proto.name.as_bytes())
+                    != fbc.proto.name.as_bytes()
+                {
+                    return Ok(self.lookup_method(cls, b"__call").map(Found::Call));
+                }
                 return match self.lookup_method(cls, b"__call") {
                     Some(c) => Ok(Some(Found::Call(c))),
                     None => Err(self.bad_method_call(&fbc, name, scope)),
@@ -246,7 +252,7 @@ impl Vm {
                 .class(cls)
                 .handlers
                 .and_then(|t| rhp_builtins::zend::object_handlers::driver_method(t, name))
-                .and_then(|h| self.lookup_method(cls, h.as_bytes()));
+                .and_then(|h| self.lookup_method(fbc.defining_class, h.as_bytes()));
             if let Some(m) = helper {
                 return Ok(Some(Found::Method(m)));
             }

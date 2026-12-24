@@ -48,8 +48,8 @@ class XMLReader {
     // `get_method` table, then runs the hidden methods.
     public static function open(string $uri, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::open', null, $uri, $encoding, $flags); }
     public static function XML(string $source, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::XML', null, $source, $encoding, $flags); }
-    public function __open(string $uri, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::open', $this, $uri, $encoding, $flags); }
-    public function __XML(string $source, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::XML', $this, $source, $encoding, $flags); }
+    private function __open(string $uri, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::open', $this, $uri, $encoding, $flags); }
+    private function __XML(string $source, ?string $encoding = null, int $flags = 0) { return __xr('XMLReader::XML', $this, $source, $encoding, $flags); }
     public static function fromString(string $source, ?string $encoding = null, int $flags = 0) {
         return __xr('XMLReader::fromString', null, $source, $encoding, $flags, static::class);
     }

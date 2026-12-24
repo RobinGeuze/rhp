@@ -12,6 +12,7 @@
 //! Ported from php-src ext/libxml/libxml.c (PHP License 3.01).
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ptr;
 use std::rc::Weak;
 
@@ -254,6 +255,123 @@ unsafe extern "C" fn unlink_entity(
     }
 }
 
+thread_local! {
+    /// The namespaces [`own_namespaces`] gave to nodes without a document.
+    static LOOSE_NS: RefCell<LooseNs> = RefCell::default();
+}
+
+#[derive(Default)]
+struct LooseNs(HashMap<(Option<Vec<u8>>, Vec<u8>), *mut XmlNs>);
+
+impl Drop for LooseNs {
+    fn drop(&mut self) {
+        for (_, ns) in self.0.drain() {
+            unsafe { sys::xmlFreeNs(ns) };
+        }
+    }
+}
+
+/// The request is over: no node is left.
+pub fn reset_state() {
+    LOOSE_NS.with(|t| drop(t.take()));
+}
+
+/// The namespace equal to `ns` that lives until the request ends.
+unsafe fn loose_ns(ns: *mut XmlNs) -> *mut XmlNs {
+    unsafe {
+        if ns.is_null() || (*ns).href.is_null() {
+            return ns;
+        }
+        let prefix = (!(*ns).prefix.is_null()).then(|| sys::cstr((*ns).prefix).to_vec());
+        let key = (prefix, sys::cstr((*ns).href).to_vec());
+        LOOSE_NS.with(|t| {
+            *t.borrow_mut().0.entry(key).or_insert_with(|| {
+                // (xmlNewNs() refuses the xml namespace.)
+                let own = sys::rhp_xml_malloc(std::mem::size_of::<XmlNs>()) as *mut XmlNs;
+                ptr::write_bytes(own, 0, 1);
+                (*own).type_ = sys::XML_LOCAL_NAMESPACE;
+                (*own).href = sys::xmlStrdup((*ns).href);
+                (*own).prefix = sys::xmlStrdup((*ns).prefix);
+                own
+            })
+        })
+    }
+}
+
+/// `node` was cut from a tree. In a document the declarations of a freed
+/// element live on ([`set_old_ns_list`]); without one they go with their
+/// element (php leaves the pointers to them dangling), so the cut tree
+/// stops using those outside of it.
+unsafe fn own_namespaces(node: *mut XmlNode) {
+    unsafe {
+        if !(*node).doc.is_null() {
+            return;
+        }
+        // Whether an element from `cur` up to `node` declares `ns`.
+        let inside = |mut cur: *const XmlNode, ns: *const XmlNs| loop {
+            let mut def = (*cur).nsDef;
+            while !def.is_null() {
+                if ptr::eq(def, ns) {
+                    return true;
+                }
+                def = (*def).next;
+            }
+            if ptr::eq(cur, node) {
+                return false;
+            }
+            cur = (*cur).parent;
+        };
+        match (*node).type_ {
+            sys::XML_ATTRIBUTE_NODE => (*node).ns = loose_ns((*node).ns),
+            sys::XML_ELEMENT_NODE => {
+                let mut cur = node;
+                loop {
+                    if (*cur).type_ == sys::XML_ELEMENT_NODE {
+                        if !inside(cur, (*cur).ns) {
+                            (*cur).ns = loose_ns((*cur).ns);
+                        }
+                        let mut attr = (*cur).properties;
+                        while !attr.is_null() {
+                            if !inside(cur, (*attr).ns) {
+                                (*attr).ns = loose_ns((*attr).ns);
+                            }
+                            attr = (*attr).next;
+                        }
+                        if !(*cur).children.is_null() {
+                            cur = (*cur).children;
+                            continue;
+                        }
+                    }
+                    while cur != node && (*cur).next.is_null() {
+                        cur = (*cur).parent;
+                    }
+                    if cur == node {
+                        break;
+                    }
+                    cur = (*cur).next;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `xmlUnlinkNode` for a node that may come from a tree without a document
+/// (the DOM refuses most changes to such a tree, and those need no more
+/// than libxml2's function).
+///
+/// # Safety
+/// `node` is a live node.
+pub unsafe fn unlink_node(node: *mut XmlNode) {
+    unsafe {
+        let linked = !(*node).parent.is_null();
+        sys::xmlUnlinkNode(node);
+        if linked {
+            own_namespaces(node);
+        }
+    }
+}
+
 /// php_libxml_unregister_node
 unsafe fn unregister_node(nodep: *mut XmlNode) {
     let nodeptr = unsafe { (*nodep)._private } as *mut NodePtr;
@@ -381,6 +499,7 @@ pub unsafe fn node_free_list(node: *mut XmlNode) {
                         }
                     }
                 }
+                own_namespaces(curnode);
                 curnode = next;
                 continue;
             }

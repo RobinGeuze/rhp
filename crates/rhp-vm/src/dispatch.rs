@@ -5246,6 +5246,7 @@ impl Vm {
                 c = Value::Str(n);
             }
         }
+        let mut hidden = None;
         // The INIT_*_CALL opcode before ZEND_CALLABLE_CONVERT resolves the
         // callee: its errors are raised now.
         match &c {
@@ -5285,7 +5286,8 @@ impl Vm {
                     ));
                 }
                 // The method a get_method handler gave (XMLReader::open()
-                // of an instance): is_callable() finds the static one.
+                // of an instance): is_callable() finds the static one. The
+                // Closure has the class's scope, which sees it.
                 if let crate::calls::Callee::Method(m, Some(h), _) = &callee {
                     let name = m.proto.name.as_bytes();
                     if self.public_method_name(m.defining_class, name) != name {
@@ -5293,6 +5295,7 @@ impl Vm {
                         pair.push(Value::Object(h.clone()));
                         pair.push(Value::Str(m.proto.name.clone()));
                         c = Value::Array(pair);
+                        hidden = Some((m.defining_class, h.clone()));
                     }
                 }
             }
@@ -5307,18 +5310,25 @@ impl Vm {
             }
         }
         // ZEND_CALLABLE_CONVERT keeps the call's object.
-        let this = match self.resolve_callable(&c) {
-            Ok(
-                crate::calls::Callee::Method(_, this, _) | crate::calls::Callee::Magic(_, this, ..),
-            ) => this,
-            _ => None,
+        let mut scope = (self.stack[top].defining_class, self.stack[top].called_class);
+        let this = if let Some((class, h)) = hidden {
+            scope = (Some(class), Some(h.borrow().class));
+            Some(h)
+        } else {
+            match self.resolve_callable(&c) {
+                Ok(
+                    crate::calls::Callee::Method(_, this, _)
+                    | crate::calls::Callee::Magic(_, this, ..),
+                ) => this,
+                _ => None,
+            }
         };
         let cd = Rc::new(rhp_values::ClosureData {
             fnidx: u32::MAX,
             captures: Vec::new(),
             bound_this: this,
-            bound_class: self.stack[top].defining_class,
-            bound_static: self.stack[top].called_class,
+            bound_class: scope.0,
+            bound_static: scope.1,
             wrapped: Some(Box::new(c)),
             id: rhp_values::alloc_object_id(),
             statics: Default::default(),

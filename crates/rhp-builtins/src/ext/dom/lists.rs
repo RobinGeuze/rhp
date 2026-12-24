@@ -622,20 +622,58 @@ pub fn nodelist_item(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
     get_item(cx, &d, int(args, 0))
 }
 
+fn has_array_access(host: &dyn crate::Host, h: &rhp_values::ObjectHandle) -> bool {
+    let class = h.borrow().class;
+    host.class_relations(class)
+        .is_some_and(|(_, interfaces, _)| {
+            interfaces
+                .iter()
+                .any(|i| i.eq_ignore_ascii_case(b"ArrayAccess"))
+        })
+}
+
+/// zend_std_write_dimension: offsetSet() of a subclass with ArrayAccess.
+fn std_write_dimension(
+    host: &mut dyn crate::Host,
+    h: &rhp_values::ObjectHandle,
+    offset: Option<&Value>,
+    value: Value,
+) -> Result<(), Thrown> {
+    if !has_array_access(host, h) {
+        return Err(super::collections::not_array(host, h));
+    }
+    let offset = offset.map_or(Value::Null, super::deref);
+    host.call_method(h, b"offsetset", vec![offset, super::deref(&value)])
+        .map(drop)
+}
+
+/// zend_std_unset_dimension
+fn std_unset_dimension(
+    host: &mut dyn crate::Host,
+    h: &rhp_values::ObjectHandle,
+    offset: &Value,
+) -> Result<(), Thrown> {
+    if !has_array_access(host, h) {
+        return Err(super::collections::not_array(host, h));
+    }
+    host.call_method(h, b"offsetunset", vec![super::deref(offset)])
+        .map(drop)
+}
+
 /// php's dimension handlers of DOMNodeList and DOMNamedNodeMap. Writing
-/// is the standard handlers' refusal of an object without ArrayAccess.
+/// is left to the standard handlers.
 pub static NODELIST_DIMENSION: DimensionHandlers = DimensionHandlers {
     read: |host, h, offset, _| dimension(host, h, offset, nodelist_read_dimension).map(Some),
-    write: |host, h, _, _| Err(super::collections::not_array(host, h)),
+    write: std_write_dimension,
     has: |host, h, offset, _| dimension(host, h, Some(offset), nodelist_has_dimension),
-    unset: |host, h, _| Err(super::collections::not_array(host, h)),
+    unset: std_unset_dimension,
 };
 
 pub static NODEMAP_DIMENSION: DimensionHandlers = DimensionHandlers {
     read: |host, h, offset, _| dimension(host, h, offset, nodemap_read_dimension).map(Some),
-    write: |host, h, _, _| Err(super::collections::not_array(host, h)),
+    write: std_write_dimension,
     has: |host, h, offset, _| dimension(host, h, Some(offset), nodemap_has_dimension),
-    unset: |host, h, _| Err(super::collections::not_array(host, h)),
+    unset: std_unset_dimension,
 };
 
 /// Run a dimension handler on `h`'s map. No offset is `$list[]` below a

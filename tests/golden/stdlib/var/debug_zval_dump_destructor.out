@@ -1,0 +1,25 @@
+object(D)#1 (0) refcount(2){
+}
+array(2) packed refcount(2){
+  [0]=>
+  object(D)#1 (0) refcount(2){
+  }
+  [1]=>
+  reference refcount(2) {
+    object(D)#1 (0) refcount(2){
+    }
+  }
+}
+object(D)#2 (0) refcount(1){
+}
+destructed
+destructed
+object(D)#4 (0) refcount(2){
+}
+object(ZipArchive)#7 (6) refcount(2)
+destructed
+destructed
+destructed
+destructed
+destructed
+destructed

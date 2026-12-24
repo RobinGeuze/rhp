@@ -155,6 +155,7 @@ impl Host for Vm {
                     .enum_cases
                     .iter()
                     .any(|c| Rc::ptr_eq(c, h)) as usize
+                    + usize::from(self.listed(h))
             }
             // A property default: the compiled class and the linked one.
             Value::Array(a) => self

@@ -1284,7 +1284,8 @@ pub trait Host {
     /// Holders of `v` rhp keeps where php has one slot, left out of the
     /// refcounts var_dump and debug_zval_dump show: a global variable's
     /// cell (held by the globals table and by main's CV), an enum case
-    /// (held by its class constant and the case list).
+    /// (held by its class constant and the case list), an object on the
+    /// list of those with a destructor.
     fn shadow_holders(&self, _v: &Value) -> usize {
         0
     }

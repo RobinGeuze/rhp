@@ -222,7 +222,7 @@ impl Vm {
 
     /// Whether `h` is on the destructor list (or was, for a long one).
     #[inline(always)]
-    fn listed(&self, h: &ObjectHandle) -> bool {
+    pub(crate) fn listed(&self, h: &ObjectHandle) -> bool {
         if self.destructibles.len() <= 4 {
             return self.destructibles.iter().any(|d| Rc::ptr_eq(d, h));
         }

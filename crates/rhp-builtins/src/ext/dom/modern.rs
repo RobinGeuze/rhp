@@ -1846,7 +1846,7 @@ pub fn el_set_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Val
 /// dom_remove_attribute for an attribute node.
 fn remove_attribute(attrp: *mut XmlAttr, document: *mut lxn::RefObj) {
     unsafe {
-        if lxn::object_of_node(attrp.cast()).is_none() {
+        if (*attrp)._private.is_null() {
             node_list_unlink((*attrp).children);
             sys::xmlUnlinkNode(attrp.cast());
             sys::xmlFreeProp(attrp);

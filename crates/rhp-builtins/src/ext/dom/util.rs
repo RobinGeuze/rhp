@@ -234,7 +234,8 @@ pub fn node_list_unlink(mut node: *mut XmlNode) {
     unsafe {
         while !node.is_null() {
             let next = (*node).next;
-            if lxn::object_of_node(node).is_some() {
+            // (php asks for the DOM object, and frees what only SimpleXML holds.)
+            if !(*node)._private.is_null() {
                 lxn::unlink_node(node);
             } else if (*node).type_ != sys::XML_ENTITY_REF_NODE {
                 node_list_unlink((*node).children);

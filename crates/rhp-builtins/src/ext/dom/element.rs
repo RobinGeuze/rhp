@@ -289,7 +289,7 @@ fn remove_attribute_node_impl(
     unsafe {
         match found_type(attrp) {
             sys::XML_ATTRIBUTE_NODE => {
-                if lxn::object_of_node(attrp).is_none() {
+                if (*attrp)._private.is_null() {
                     node_list_unlink((*attrp).children);
                     lxn::unlink_node(attrp);
                     sys::xmlFreeProp(attrp.cast());
@@ -694,7 +694,7 @@ pub fn remove_attribute_ns(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<
             }
         }
         if !attrp.is_null() && (*attrp).type_ != sys::XML_ATTRIBUTE_DECL {
-            if lxn::object_of_node(attrp.cast()).is_none() {
+            if (*attrp)._private.is_null() {
                 node_list_unlink((*attrp).children);
                 lxn::unlink_node(attrp.cast());
                 sys::xmlFreeProp(attrp);

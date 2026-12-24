@@ -43,6 +43,8 @@ pub(crate) struct StreamTable {
     /// The builtin [`Vm::enter_php`] looked at last: whether it is a stream
     /// operation.
     asked: (&'static str, bool),
+    /// A filter refused the last seek ([`Host::stream_seek_refused`]).
+    pub(crate) seek_refused: bool,
 }
 
 type Reporting = (&'static str, Vec<Value>);

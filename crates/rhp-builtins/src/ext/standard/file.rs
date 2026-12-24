@@ -655,7 +655,7 @@ pub(crate) fn stream_seek(
         return Ok(true);
     }
     let forward = whence == libc::SEEK_CUR && off >= 0;
-    if !forward && host.stream_meta(h).is_some_and(|m| !m.seekable) {
+    if !forward && !host.stream_seek_refused() && host.stream_meta(h).is_some_and(|m| !m.seekable) {
         crate::warn(host, fname, "Stream does not support seeking")?;
     }
     Ok(false)
@@ -675,7 +675,7 @@ fn fn_rewind(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Bool(true));
     }
     // php's seek of an unseekable stream (pipe, socket) warns.
-    if host.stream_meta(&h).is_some_and(|m| !m.seekable) {
+    if !host.stream_seek_refused() && host.stream_meta(&h).is_some_and(|m| !m.seekable) {
         crate::warn(host, "rewind", "Stream does not support seeking")?;
     }
     Ok(Value::Bool(false))

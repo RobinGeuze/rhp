@@ -79,9 +79,8 @@ fn stream_error_code(fname: &str, msg: &[u8]) -> Option<Code> {
 
 /// The stream error in `msg`, a notice that a stream function (which
 /// `msg` names) raised with [`notice`] or [`Host::emit_diagnostic`]: a
-/// stopgap like [`stream_error_code`]. The inner `None` is a notice that
-/// php 8.6 lost: its call has no REPORT_ERRORS among its options.
-pub(crate) fn stream_notice(level: i64, msg: &[u8]) -> Option<(String, Option<StreamError>)> {
+/// stopgap like [`stream_error_code`].
+pub(crate) fn stream_notice(level: i64, msg: &[u8]) -> Option<(String, StreamError)> {
     if level != E_NOTICE {
         return None;
     }
@@ -98,12 +97,10 @@ pub(crate) fn stream_notice(level: i64, msg: &[u8]) -> Option<(String, Option<St
     } else if failed && text.starts_with(b"Send of ") {
         // (a warning now; the transport's stream has no wrapper)
         StreamError::warning(Code::NetworkSendFailed, "stream", text)
-    } else if text.starts_with(b"Content-type not specified ") {
-        return Some((fname.to_string(), None));
     } else {
         return None;
     };
-    Some((fname.to_string(), Some(e)))
+    Some((fname.to_string(), e))
 }
 
 /// Whether stream function `fname` raises php_error_docref warning `msg`

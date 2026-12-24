@@ -1047,6 +1047,10 @@ pub trait Host {
     fn stream_filtered(&self, _res: &Value, _write: bool) -> bool {
         false
     }
+    /// Whether a filter refused the last failed seek (and said so).
+    fn stream_seek_refused(&self) -> bool {
+        false
+    }
     /// The stream that answers for `res`'s locks: the file under a gz
     /// stream, `res` itself for others.
     fn stream_locked(&self, res: &Value) -> Value {
@@ -1272,7 +1276,6 @@ pub trait Host {
             return r;
         }
         if let Some((fname, e)) = crate::diag::stream_notice(level, message) {
-            let Some(e) = e else { return Ok(()) };
             if let Some(r) = self.add_stream_error(&fname, e) {
                 return r;
             }

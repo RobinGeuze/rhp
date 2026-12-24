@@ -406,8 +406,10 @@ impl Vm {
 
     /// `php_stream_filters_seek_all`.
     fn filters_seek_all(&mut self, id: u32, to_start: bool, offset: i64, whence: i32) -> bool {
-        self.filters_seek(id, true, to_start, offset, whence)
-            && self.filters_seek(id, false, to_start, offset, whence)
+        let ok = self.filters_seek(id, true, to_start, offset, whence)
+            && self.filters_seek(id, false, to_start, offset, whence);
+        self.streams.seek_refused = !ok;
+        ok
     }
 
     /// Whether the backing stream has a seek op and no
@@ -976,6 +978,7 @@ impl Vm {
     /// `php_stream_seek` on a stream with a filter layer.
     pub(crate) fn stream_seek_filtered(&mut self, res: &Value, offset: i64, whence: i32) -> bool {
         let Some(id) = res_id(res) else { return false };
+        self.streams.seek_refused = false;
         if let Some(r) = self.streams.record_mut(id) {
             r.mem_buffered = None;
         }
@@ -996,6 +999,7 @@ impl Vm {
         for write in [true, false] {
             if let Some(msg) = self.layer(id).and_then(|l| l.seek_refusal(write, to_start)) {
                 filter_warning(self, builtins::E_WARNING, &msg);
+                self.streams.seek_refused = true;
                 return false;
             }
         }
@@ -1113,6 +1117,7 @@ impl Vm {
     }
 
     pub(crate) fn stream_rewind_filtered(&mut self, res: &Value) -> bool {
+        self.streams.seek_refused = false;
         let id = res_id(res);
         if let Some(r) = id.and_then(|id| self.streams.record_mut(id)) {
             r.mem_buffered = None;

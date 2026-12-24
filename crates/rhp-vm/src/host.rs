@@ -1137,6 +1137,10 @@ impl Host for Vm {
         res_id(res).is_some_and(|id| self.has_filters_on(id, write))
     }
 
+    fn stream_seek_refused(&self) -> bool {
+        self.streams.seek_refused
+    }
+
     fn stream_locked(&self, res: &Value) -> Value {
         match res_id(res).and_then(|id| self.streams.get(&id)) {
             Some(StreamState::Ops(s)) => match s.inner() {

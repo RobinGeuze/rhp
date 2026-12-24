@@ -1484,3 +1484,6 @@ pub(crate) fn send_command_handle_response(
     }
     ret
 }
+
+#[cfg(test)]
+mod tests;

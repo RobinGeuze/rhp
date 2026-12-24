@@ -360,7 +360,7 @@ impl Vm {
         Ok(match state {
             Some(StreamState::FileWrite { buf, url }) => self
                 .wrapper_for(&url)
-                .map(|w| w.put_contents(&url, &buf))
+                .and_then(|w| w.put_contents(&url, &buf))
                 .is_some(),
             Some(StreamState::Ops(mut s)) => {
                 s.close(self)?;

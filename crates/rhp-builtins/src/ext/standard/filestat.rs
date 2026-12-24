@@ -398,7 +398,8 @@ fn do_chown(
             return Ok(Value::Bool(us::metadata(host, &w, &path, opt, who)));
         }
         Served::Plain => strip_file_scheme(&path),
-        _ => return non_standard(host, fname),
+        // (lchown() names chown() here)
+        _ => return non_standard(host, fname, if group { "chgrp" } else { "chown" }),
     };
     let by_wrapper = local.len() != path.len();
     let id: u32 = match &who {
@@ -451,12 +452,13 @@ fn do_chown(
         let e = os_text(&std::io::Error::last_os_error());
         return operation_failed(host, fname, by_wrapper, e);
     }
+    crate::main::streams::userspace::clear_stat_cache();
     Ok(Value::Bool(true))
 }
 
 /// touch(), chmod(), ... of a path whose wrapper has no `stream_metadata`.
-fn non_standard(host: &mut dyn Host, fname: &str) -> Result<Value, Thrown> {
-    let msg = format!("Cannot call {fname}() for a non-standard stream");
+fn non_standard(host: &mut dyn Host, fname: &str, called: &str) -> Result<Value, Thrown> {
+    let msg = format!("Cannot call {called}() for a non-standard stream");
     crate::warn(host, fname, &msg)?;
     Ok(Value::Bool(false))
 }
@@ -569,7 +571,7 @@ fn fn_touch(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             )));
         }
         Served::Plain => strip_file_scheme(&path),
-        _ if !null_at(1) || !null_at(2) => return non_standard(host, "touch"),
+        _ if !null_at(1) || !null_at(2) => return non_standard(host, "touch", "touch"),
         _ => {
             let s = super::file::open_wrapper(host, "touch", &path, b"c", &Value::Null)?;
             if let Some(s) = &s {
@@ -625,6 +627,7 @@ fn fn_touch(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let msg = format!("{what} failed: {e}").into_bytes();
         return meta_failed(host, "touch", by_wrapper, Code::MetaFailed, msg);
     }
+    crate::main::streams::userspace::clear_stat_cache();
     Ok(Value::Bool(true))
 }
 
@@ -681,7 +684,7 @@ fn fn_chmod(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             )));
         }
         Served::Plain => strip_file_scheme(&path),
-        _ => return non_standard(host, "chmod"),
+        _ => return non_standard(host, "chmod", "chmod"),
     };
     let mode = conv::to_int(&deref(&args[1])) as libc::mode_t;
     if !crate::main::fopen_wrappers::check(host, "chmod", local, true)? {
@@ -692,6 +695,7 @@ fn fn_chmod(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let e = os_text(&std::io::Error::last_os_error());
         return operation_failed(host, "chmod", local.len() != path.len(), e);
     }
+    crate::main::streams::userspace::clear_stat_cache();
     Ok(Value::Bool(true))
 }
 

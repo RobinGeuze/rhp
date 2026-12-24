@@ -315,7 +315,13 @@ pub(crate) fn scandir_names(
     path: &[u8],
     ctx: Option<Value>,
 ) -> Result<Option<Vec<Vec<u8>>>, Thrown> {
-    let names = match open_dir(host, fname, path, ctx.as_ref())? {
+    let opened = open_dir(host, fname, path, ctx.as_ref());
+    let (opened, thrown) = match opened {
+        Ok(o) => (o, None),
+        // (the last warning comes before the exception)
+        Err(t) => (None, Some(t)),
+    };
+    let names = match opened {
         Some(Opened::User(mut s)) => {
             let mut names = Vec::new();
             while let Some(n) = s.readdir(host) {
@@ -331,8 +337,11 @@ pub(crate) fn scandir_names(
             // of its search for a php.ini.
             let e = crate::main::streams::last_errno().unwrap_or(libc::ENOENT);
             let text = crate::main::streams::strerror(e);
-            crate::warn(host, fname, &format!("(errno {e}): {text}"))?;
-            return Ok(None);
+            let warned = crate::warn(host, fname, &format!("(errno {e}): {text}"));
+            return match thrown {
+                Some(t) => Err(t),
+                None => warned.map(|_| None),
+            };
         }
     };
     host.consume_resource_ids(1);

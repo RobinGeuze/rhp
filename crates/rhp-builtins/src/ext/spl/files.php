@@ -96,7 +96,13 @@ class SplFileInfo implements Stringable {
         $p = $this->getPathname();
         return $p === '' ? null : new $c(dirname($p));
     }
+    // Z_PARAM_RESOURCE_OR_NULL
+    protected static function __contextArg(string $fn, int $arg, $c): void {
+        if ($c === null || str_starts_with(gettype($c), 'resource')) { return; }
+        throw new TypeError("$fn(): Argument #$arg (\$context) must be of type resource or null, " . (is_bool($c) ? ($c ? 'true' : 'false') : get_debug_type($c)) . ' given');
+    }
     public function openFile(string $mode = 'r', bool $useIncludePath = false, $context = null): SplFileObject {
+        self::__contextArg('SplFileInfo::openFile', 3, $context);
         $this->__path ?? $this->__bad();
         $c = $this->__fileClass;
         if ((new ReflectionMethod($c, '__construct'))->isUserDefined()) { return new $c($this->getPathname(), $mode, $useIncludePath, $context); }
@@ -238,6 +244,7 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     protected $__d = ','; protected $__e = '"'; protected $__esc = '\\'; protected $__escdef = true;
     public function __construct(string $filename, string $mode = 'r', bool $useIncludePath = false, $context = null) {
         __spl_path_arg('SplFileObject::__construct', 'filename', $filename);
+        self::__contextArg('SplFileObject::__construct', 4, $context);
         $this->__fopen('SplFileObject::__construct', $filename, $mode, $useIncludePath, $context);
         // the path is the opened stream's
         $p = $this->__orig ?? ''; $len = strlen($p);

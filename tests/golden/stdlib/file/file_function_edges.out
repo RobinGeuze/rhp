@@ -1,0 +1,98 @@
+-- SplFileObject's $context
+== int
+TypeError: SplFileObject::__construct(): Argument #4 ($context) must be of type resource or null, int given
+== openFile
+TypeError: SplFileInfo::openFile(): Argument #3 ($context) must be of type resource or null, int given
+== bool
+TypeError: SplFileObject::__construct(): Argument #4 ($context) must be of type resource or null, true given
+== openFile
+TypeError: SplFileInfo::openFile(): Argument #3 ($context) must be of type resource or null, true given
+== string
+TypeError: SplFileObject::__construct(): Argument #4 ($context) must be of type resource or null, string given
+== openFile
+TypeError: SplFileInfo::openFile(): Argument #3 ($context) must be of type resource or null, string given
+== array
+TypeError: SplFileObject::__construct(): Argument #4 ($context) must be of type resource or null, array given
+== openFile
+TypeError: SplFileInfo::openFile(): Argument #3 ($context) must be of type resource or null, array given
+== resource (stream)
+TypeError: SplFileObject::__construct(): supplied resource is not a valid Stream-Context resource
+== openFile
+TypeError: SplFileInfo::openFile(): supplied resource is not a valid Stream-Context resource
+== null
+string(13) "SplFileObject"
+== fopen
+TypeError: fopen(): supplied resource is not a valid Stream-Context resource
+-- a zlib stream cannot be truncated
+== t r
+
+Warning: ftruncate(): Can't truncate this stream! in file_function_edges.php on line 23
+bool(false)
+== t r
+LogicException: Can't truncate file compress.zlib://t
+== t.gz r
+
+Warning: ftruncate(): Can't truncate this stream! in file_function_edges.php on line 23
+bool(false)
+== t.gz r
+LogicException: Can't truncate file compress.zlib://t.gz
+== new.gz w
+
+Warning: ftruncate(): Can't truncate this stream! in file_function_edges.php on line 23
+bool(false)
+== new.gz w
+LogicException: Can't truncate file compress.zlib://new.gz
+-- but locked
+== lock
+
+Warning: file_put_contents(): Exclusive locks may only be set for regular files in file_function_edges.php on line 27
+bool(false)
+== append
+int(4)
+== append
+int(4)
+== contents
+string(8) "one
+two
+"
+== no directory
+
+Warning: file_put_contents(): Failed to open stream: operation failed in file_function_edges.php on line 31
+bool(false)
+-- mkdir() of a path that is too long
+== recursive
+
+Warning: mkdir(): Invalid path in file_function_edges.php on line 34
+bool(false)
+== nothing made
+bool(false)
+-- lchown() names chown()
+== chown
+
+Warning: chown(): Cannot call chown() for a non-standard stream in file_function_edges.php on line 39
+bool(false)
+== chgrp
+
+Warning: chgrp(): Cannot call chgrp() for a non-standard stream in file_function_edges.php on line 39
+bool(false)
+== lchown
+
+Warning: lchown(): Cannot call chown() for a non-standard stream in file_function_edges.php on line 39
+bool(false)
+== lchgrp
+
+Warning: lchgrp(): Cannot call chgrp() for a non-standard stream in file_function_edges.php on line 39
+bool(false)
+-- scandir() warns before its exception
+== scandir
+
+Warning: scandir(): (errno 2): No such file or directory in file_function_edges.php on line 43
+StreamException: Failed to open directory: No such file or directory
+-- file_put_contents()
+== directory handle
+bool(false)
+== array
+toString
+Exception: x
+== contents
+string(3) "abc"

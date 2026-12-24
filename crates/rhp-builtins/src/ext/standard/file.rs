@@ -17,6 +17,7 @@ use crate::main::php_glob::{
 };
 use crate::main::streams::split_scheme;
 use crate::main::streams::stream_errors::{self, Code, StreamError};
+use crate::main::streams::userspace::clear_stat_cache;
 use crate::zend::zpp::{int_param, str_param};
 use crate::{Host, StreamKind, Thrown};
 
@@ -115,6 +116,14 @@ pub(crate) fn fopen_as(host: &mut dyn Host, fname: &str, args: &[Value]) -> Resu
         return Err(Thrown::error("ValueError", "Path must not be empty"));
     }
     touch_ctx(host, args, 3);
+    if let Some(c @ Value::Resource(_)) = args.get(3).map(deref) {
+        if !host.is_stream_context(&c) {
+            // (thrown once the function is done; the open has no context)
+            host.set_pending_throw(Thrown::type_error(format!(
+                "{fname}(): supplied resource is not a valid Stream-Context resource"
+            )));
+        }
+    }
     if builtin_http(host, &path) {
         return Ok(crate::ext::standard::http_fopen_wrapper::open_arg(
             host,
@@ -156,7 +165,12 @@ pub(crate) fn open_stream(
     }
     crate::main::streams::clear_errno();
     match host.stream_open_ctx(&target, mode, ctx) {
-        Some(v) => Ok(Some(v)),
+        Some(v) => {
+            if host.stream_kind(&v) == Some(StreamKind::File) {
+                clear_stat_cache();
+            }
+            Ok(Some(v))
+        }
         None => {
             if split_scheme(path).0 == b"file"
                 && crate::main::streams::parse_fopen_mode(mode).is_none()
@@ -190,6 +204,47 @@ fn no_opener(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Thro
     Ok(none)
 }
 
+/// Whether the php:// wrapper refuses to open `path` for an include
+/// (STREAM_OPEN_FOR_INCLUDE): the request body, standard input and other
+/// descriptors need allow_url_include, and so does a URL that
+/// `php://filter/.../resource=` names.
+pub fn include_refused(host: &dyn Host, path: &[u8]) -> bool {
+    use crate::main::streams::userspace as us;
+    let is_php = |p: &[u8]| p.len() >= 6 && p[..6].eq_ignore_ascii_case(b"php://");
+    let url_include = us::ini_on(host, b"allow_url_include");
+    let mut path = path;
+    let mut inner = false;
+    loop {
+        let is_url = match us::locate(host, path) {
+            Some((w, _)) => return inner && w.is_url && !(url_include && fopen_url_on(host)),
+            None => builtin_http(host, path) || crate::main::streams::is_data_url(path),
+        };
+        if is_url {
+            return inner && !(url_include && fopen_url_on(host));
+        }
+        if !is_php(path) {
+            return false;
+        }
+        let rest = &path[6..];
+        if !crate::main::streams::is_filter_url(path) {
+            let fd = rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"fd/");
+            return !url_include
+                && (fd
+                    || rest.eq_ignore_ascii_case(b"stdin")
+                    || rest.eq_ignore_ascii_case(b"input"));
+        }
+        let Some(at) = crate::main::streams::find(rest, b"/resource=") else {
+            return false;
+        };
+        path = &rest[at + 10..];
+        inner = true;
+    }
+}
+
+fn fopen_url_on(host: &dyn Host) -> bool {
+    crate::main::streams::userspace::ini_on(host, b"allow_url_fopen")
+}
+
 /// `php_stream_open_for_zend_ex` and `zend_stream_fixup` for builtin
 /// `fname`: the contents of a file that is opened as an include is (URL
 /// wrappers need allow_url_include), or `None` after the warnings.
@@ -220,6 +275,12 @@ pub(crate) fn read_for_zend(
             crate::open_failed(host, fname, &target)?;
             return Ok(None);
         }
+    }
+    if user.is_none() && include_refused(host, &target) {
+        crate::locate_url(host, fname, &target)?;
+        crate::main::streams::note_wrapper_error("operation failed");
+        crate::open_failed(host, fname, &target)?;
+        return Ok(None);
     }
     if let Some((w, open_path)) = user {
         // (USE_PATH | STREAM_OPEN_FOR_INCLUDE | STREAM_OPEN_FOR_ZEND_STREAM)
@@ -547,6 +608,23 @@ fn lock_exclusive(host: &mut dyn Host, h: &Value) -> bool {
     }
 }
 
+/// An exclusive lock on local file `path`, created if need be; it ends with
+/// the returned descriptor. `None` for any other path.
+fn lock_plain_file(host: &dyn Host, path: &[u8]) -> Option<std::os::fd::OwnedFd> {
+    use std::os::fd::AsRawFd;
+    let plain = split_scheme(path).0 == b"file"
+        && crate::main::streams::userspace::locate(host, path).is_none();
+    if !plain
+        || crate::main::fopen_wrappers::refusal(crate::main::streams::file_path(path)).is_some()
+    {
+        return None;
+    }
+    let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_CLOEXEC;
+    let path = crate::main::streams::file_path(path);
+    let fd = crate::zend::virtual_cwd::open(path, flags, 0o666).ok()?;
+    (unsafe { libc::flock(fd.as_raw_fd(), libc::LOCK_EX) } == 0).then_some(fd)
+}
+
 fn fn_ftruncate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, kind) = stream_param(host, args, 0, "ftruncate", "stream")?;
     let size = int_arg(args, 1, 0);
@@ -572,6 +650,9 @@ fn truncate(host: &mut dyn Host, h: &Value, kind: StreamKind, size: i64) -> Opti
     if host.stream_sock_info(h).is_some() {
         return None;
     }
+    if kind == StreamKind::Memory && is_gz(host, h) {
+        return None;
+    }
     let done = host.stream_truncate(h, size);
     // Nor do the wrapper and extension streams without a set_option
     // (zip entries).
@@ -579,6 +660,11 @@ fn truncate(host: &mut dyn Host, h: &Value, kind: StreamKind, size: i64) -> Opti
         return Some(false);
     }
     done
+}
+
+/// Whether `h` is a zlib stream (php_stream_gzio_ops).
+fn is_gz(host: &dyn Host, h: &Value) -> bool {
+    host.stream_meta(h).is_some_and(|m| m.stream_type == "ZLIB")
 }
 
 /// `__spl_ftruncate($fp, $size)`: null when the stream cannot be truncated.
@@ -681,7 +767,7 @@ fn fn_fread(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_fwrite(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (h, _) = stream_param(host, args, 0, "fwrite", "stream")?;
+    let (h, kind) = stream_param(host, args, 0, "fwrite", "stream")?;
     // Borrow a string argument rather than copying it: a large write to a
     // non-blocking socket should reach send() as promptly as php's does.
     let arg = args.get(1).map(deref).unwrap_or(Value::Null);
@@ -707,6 +793,9 @@ fn fn_fwrite(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     if data.is_empty() {
         return Ok(Value::Int(0));
+    }
+    if matches!(kind, StreamKind::File | StreamKind::Pipe) {
+        clear_stat_cache();
     }
     Ok(host
         .stream_write(&h, data)
@@ -817,7 +906,16 @@ fn plain_mkdir(
     if dir.is_empty() {
         return plain_failed(host, "mkdir", Code::InvalidPath, "Invalid path");
     }
-    // the path is expanded lexically first
+    // the path is expanded lexically first (expand_filepath() refuses what
+    // does not fit MAXPATHLEN)
+    let cwd = if dir[0] == b'/' {
+        0
+    } else {
+        crate::zend::virtual_cwd::current_dir().map_or(0, |d| d.len() + 1)
+    };
+    if cwd + dir.len() >= libc::PATH_MAX as usize - 1 {
+        return plain_failed(host, "mkdir", Code::InvalidPath, "Invalid path");
+    }
     let path = crate::zend::virtual_cwd::expand_path(dir);
     if !crate::main::fopen_wrappers::check(host, "mkdir", &path, true)? {
         return Ok(Value::Bool(false));
@@ -841,6 +939,12 @@ fn plain_mkdir(
         }
     }
     Ok(Value::Bool(true))
+}
+
+/// `php_clear_stat_cache(1)`: what a plain file changed.
+fn clear_stat_caches() {
+    clear_stat_cache();
+    crate::zend::virtual_cwd::realpath_cache::clean();
 }
 
 /// What serves a path for the functions that act on a name (unlink(),
@@ -962,7 +1066,7 @@ fn copy_file_ctx(
     to: &[u8],
     ctx: &Value,
 ) -> Result<bool, Thrown> {
-    if let Some(s) = stat_path(host, fname, from, false)? {
+    if let Some(s) = stat_path(host, fname, from, false, ctx)? {
         if s.is_dir {
             crate::warn(
                 host,
@@ -971,7 +1075,7 @@ fn copy_file_ctx(
             )?;
             return Ok(false);
         }
-        if let Some(d) = stat_path(host, fname, to, true)? {
+        if let Some(d) = stat_path(host, fname, to, true, ctx)? {
             if d.is_dir {
                 crate::warn(
                     host,
@@ -1031,10 +1135,14 @@ fn stat_path(
     fname: &str,
     path: &[u8],
     quiet: bool,
+    ctx: &Value,
 ) -> Result<Option<crate::StatInfo>, Thrown> {
     use crate::main::streams::userspace as us;
-    if let Some(s) = us::cached_stat(host, path, false, quiet, 0) {
-        return Ok(s);
+    // (php_stat's cache is not asked)
+    if let Some((w, p)) = us::locate(host, path) {
+        let flags = if quiet { us::URL_STAT_QUIET } else { 0 };
+        let ctx = matches!(ctx, Value::Resource(_)).then_some(ctx);
+        return Ok(us::url_stat(host, &w, &p, flags, ctx));
     }
     let Some(local) = serves_plain(host, fname, path)? else {
         return Ok(host.stream_stat(path));
@@ -1103,7 +1211,13 @@ fn copy_plain_files(
         return Ok(Some(false));
     };
     host.consume_resource_ids(1);
-    Ok(Some(src.copy_to(&mut dst)))
+    clear_stat_cache();
+    let copied = src.copy_to(&mut dst);
+    if !copied {
+        // (rename() across devices reports it)
+        crate::main::streams::note_errno();
+    }
+    Ok(Some(copied))
 }
 
 // --- temp files / paths ------------------------------------------------------------
@@ -2184,6 +2298,16 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         }
         return Ok(Value::Bool(false));
     }
+    // (rhp's zlib stream keeps no file open: it reads the old contents when it
+    // opens and writes when it closes, so the lock is held around both)
+    let gz_lock = match path.strip_prefix(b"compress.zlib://") {
+        Some(file)
+            if flags & LOCK_EX != 0 && crate::diag::wrapper_registered(host, b"compress.zlib") =>
+        {
+            lock_plain_file(host, file)
+        }
+        _ => None,
+    };
     let stream = if ftp::is_ftp(&path) {
         crate::ext::standard::http_fopen_wrapper::open_arg(
             host,
@@ -2199,7 +2323,8 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         return Ok(Value::Bool(false));
     };
     if flags & LOCK_EX != 0 {
-        let locked = supports_lock(host, &stream) && lock_exclusive(host, &stream);
+        let locked =
+            gz_lock.is_some() || supports_lock(host, &stream) && lock_exclusive(host, &stream);
         if !locked {
             host.stream_close(&stream);
             crate::warn(
@@ -2233,17 +2358,25 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let mut numbytes: i64 = 0;
     let mut thrown = None;
     match &src {
+        // (a directory stream's read fails)
+        r if host.stream_kind(r) == Some(StreamKind::Dir) => numbytes = -1,
         r @ Value::Resource(_) => {
             let (ok, copied) = super::streamsfuncs::copy_to_stream(host, r, &stream, None);
             numbytes = if ok { copied as i64 } else { -1 };
         }
         Value::Array(a) => {
             for v in a.values() {
-                let piece = match crate::zend::zpp::zval_get_string(host, v) {
+                // (php goes on after a __toString() that threw; no other one
+                // runs then)
+                let v = deref(v);
+                if thrown.is_some() && matches!(v, Value::Object(_) | Value::Closure(_)) {
+                    continue;
+                }
+                let piece = match crate::zend::zpp::zval_get_string(host, &v) {
                     Ok(p) => p,
                     Err(t) => {
-                        thrown = Some(t);
-                        break;
+                        thrown.get_or_insert(t);
+                        continue;
                     }
                 };
                 if piece.is_empty() {
@@ -2327,7 +2460,7 @@ fn fn_unlink(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let e = std::io::Error::last_os_error();
         return plain_failed(host, "unlink", Code::UnlinkFailed, os_text(&e));
     }
-    crate::zend::virtual_cwd::realpath_cache::clean();
+    clear_stat_caches();
     Ok(Value::Bool(true))
 }
 
@@ -2374,20 +2507,11 @@ fn fn_rmdir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     {
         return plain_failed(host, "rmdir", Code::RmdirFailed, os_text(&e));
     }
-    crate::zend::virtual_cwd::realpath_cache::clean();
+    clear_stat_caches();
     Ok(Value::Bool(true))
 }
 
 fn fn_rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let r = rename(host, args)?;
-    if matches!(r, Value::Bool(true)) {
-        // php_plain_files_rename clears the realpath cache
-        crate::zend::virtual_cwd::realpath_cache::clean();
-    }
-    Ok(r)
-}
-
-fn rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let from_b = path_param(args, 0, "rename", "from")?;
     let to_b = path_param(args, 1, "rename", "to")?;
     touch_ctx(host, args, 2);
@@ -2435,7 +2559,10 @@ fn rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let from = crate::zend::virtual_cwd::os_path(from_b);
     let to = crate::zend::virtual_cwd::os_path(to_b);
     match std::fs::rename(&from, &to) {
-        Ok(()) => Ok(Value::Bool(true)),
+        Ok(()) => {
+            clear_stat_caches();
+            Ok(Value::Bool(true))
+        }
         // php_plain_files_rename: across devices a file is copied, the source
         // unlinked.
         Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {

@@ -158,6 +158,7 @@ impl ErrorInfo {
     }
 
     /// `COPY_CLIENT_ERROR(self, from)`.
+    #[allow(dead_code)] // for the port of mysqlnd_ps.c
     pub(crate) fn copy_from(&self, from: &ErrorInfo) {
         let error = from.error.borrow().clone();
         self.set_client_error(from.error_no.get(), &from.sqlstate.get(), error);
@@ -233,6 +234,7 @@ pub(crate) struct Field {
     pub(crate) table: PhpStr,
     pub(crate) org_table: PhpStr,
     pub(crate) db: PhpStr,
+    #[allow(dead_code)] // always "def": mysqli prints that
     pub(crate) catalog: PhpStr,
     pub(crate) length: u64,
     pub(crate) flags: u32,

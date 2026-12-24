@@ -454,7 +454,7 @@ fn can_instantiate(cx: &mut Cx, id: Option<u32>, class: &[u8]) -> Result<bool, T
         Value::Array(p) => matches!(p.get(&ArrayKey::Int(2)), Some(Value::Bool(true))),
         _ => false,
     };
-    let plain = matches!(&props, Value::Array(a) if a.iter().all(|(_, p)| is_static(&p)))
+    let plain = matches!(&props, Value::Array(a) if a.iter().all(|(_, p)| is_static(p)))
         && !id.is_some_and(|id| cx.host.class_has_method(id, b"__set"));
     my_g(|g| {
         g.fetch_class.set(id);
@@ -541,8 +541,11 @@ fn array_ref(args: &[Value], i: usize) -> Value {
     }
 }
 
+/// The objects of an array and their connections.
+type Links = (Vec<Value>, Vec<Rc<ConnData>>);
+
 /// The links of an array, `mysqlnd_zval_array_to_mysqlnd_array`.
-fn links_of(cx: &Cx, v: &Value) -> Result<Option<(Vec<Value>, Vec<Rc<ConnData>>)>, Thrown> {
+fn links_of(cx: &Cx, v: &Value) -> Result<Option<Links>, Thrown> {
     let Value::Array(a) = deref(v) else {
         return Ok(None);
     };

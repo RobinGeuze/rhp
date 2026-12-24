@@ -51,6 +51,9 @@ struct RowTemplate {
     positions: Vec<(Option<usize>, usize)>,
 }
 
+/// Properties with NULL for each value, and where each column's goes.
+type PropsTemplate = (PropTable, Vec<usize>);
+
 /// `MYSQLND_RES`.
 pub(crate) struct Res {
     /// Kept while rows can be fetched: a result outlives the connection
@@ -65,7 +68,7 @@ pub(crate) struct Res {
     lengths: RefCell<Vec<usize>>,
     template: RefCell<Option<Rc<RowTemplate>>>,
     /// See [`Res::fetch_props`].
-    props_template: RefCell<Option<Rc<(PropTable, Vec<usize>)>>>,
+    props_template: RefCell<Option<Rc<PropsTemplate>>>,
 }
 
 /// `mysqlnd_query_read_result_set_header` without a statement.

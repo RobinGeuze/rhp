@@ -1210,6 +1210,7 @@ pub(crate) fn stats_read(conn: &ConnData, cx: &mut Cx) -> Result<Vec<u8>, Fail> 
 
 /// `MYSQLND_PACKET_PREPARE_RESPONSE`.
 #[derive(Default)]
+#[allow(dead_code)] // for the port of mysqlnd_ps.c
 pub(crate) struct PrepareResponse {
     pub(crate) stmt_id: u32,
     pub(crate) field_count: u32,
@@ -1219,6 +1220,7 @@ pub(crate) struct PrepareResponse {
 }
 
 /// `php_mysqlnd_prepare_read`.
+#[allow(dead_code)] // for the port of mysqlnd_ps.c
 fn parse_prepare(r: &mut Reader) -> Result<PrepareResponse, Bad> {
     const PREPARE_RESPONSE_SIZE_41: usize = 9;
     const PREPARE_RESPONSE_SIZE_50: usize = 12;
@@ -1249,6 +1251,7 @@ fn parse_prepare(r: &mut Reader) -> Result<PrepareResponse, Bad> {
     Ok(packet)
 }
 
+#[allow(dead_code)] // for the port of mysqlnd_ps.c
 pub(crate) fn prepare_read(conn: &ConnData, cx: &mut Cx) -> Result<PrepareResponse, Fail> {
     read_packet(conn, cx, PacketType::PrepareResp, "PREPARE", parse_prepare)
 }

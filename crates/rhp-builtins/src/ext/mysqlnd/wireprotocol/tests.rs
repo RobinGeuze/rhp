@@ -223,8 +223,8 @@ fn random_packets_never_panic() {
                 field(t, random(&mut s) as u32)
             })
             .collect();
-        text(&b, &fields, false);
-        text(&b, &fields, true);
+        let _ = text(&b, &fields, false);
+        let _ = text(&b, &fields, true);
         let mut diags = Diags::default();
         let _ = rowp_read_binary_protocol(&b, &fields, &|_, _| (), &mut diags, |_, _| ());
     }

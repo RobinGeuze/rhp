@@ -106,32 +106,38 @@ pub(crate) fn reap_result(conn: &ConnData, cx: &mut Cx) -> Status {
 }
 
 /// `mysqlnd_command::stmt_prepare`.
+#[allow(dead_code)] // for the port of mysqlnd_ps.c
 pub(crate) fn stmt_prepare(conn: &ConnData, cx: &mut Cx, query: &[u8]) -> Status {
     send_command(conn, cx, COM_STMT_PREPARE, query, false)
 }
 
 /// `mysqlnd_command::stmt_execute`.
+#[allow(dead_code)] // for the port of mysqlnd_ps.c
 pub(crate) fn stmt_execute(conn: &ConnData, cx: &mut Cx, payload: &[u8]) -> Status {
     send_command(conn, cx, COM_STMT_EXECUTE, payload, false)
 }
 
 /// `mysqlnd_command::stmt_fetch`.
+#[allow(dead_code)] // for the port of mysqlnd_ps.c
 pub(crate) fn stmt_fetch(conn: &ConnData, cx: &mut Cx, payload: &[u8]) -> Status {
     send_command(conn, cx, COM_STMT_FETCH, payload, false)
 }
 
 /// `mysqlnd_command::stmt_reset`.
+#[allow(dead_code)] // for the port of mysqlnd_ps.c
 pub(crate) fn stmt_reset(conn: &ConnData, cx: &mut Cx, stmt_id: u32) -> Status {
     let arg = stmt_id.to_le_bytes();
     run(conn, cx, COM_STMT_RESET, &arg, PacketType::Ok, false)
 }
 
 /// `mysqlnd_command::stmt_send_long_data`: the server does not answer.
+#[allow(dead_code)] // for the port of mysqlnd_ps.c
 pub(crate) fn stmt_send_long_data(conn: &ConnData, cx: &mut Cx, payload: &[u8]) -> Status {
     send_command(conn, cx, COM_STMT_SEND_LONG_DATA, payload, false)
 }
 
 /// `mysqlnd_command::stmt_close`: the server does not answer.
+#[allow(dead_code)] // for the port of mysqlnd_ps.c
 pub(crate) fn stmt_close(conn: &ConnData, cx: &mut Cx, stmt_id: u32) -> Status {
     send_command(conn, cx, COM_STMT_CLOSE, &stmt_id.to_le_bytes(), false)
 }

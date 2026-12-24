@@ -6,6 +6,8 @@ pub(crate) mod auth;
 pub(crate) mod charset;
 pub(crate) mod commands;
 pub(crate) mod connection;
+// The C's header, whole.
+#[allow(dead_code)]
 pub(crate) mod enum_n_def;
 mod loaddata;
 mod protocol_frame_codec;
@@ -14,6 +16,8 @@ pub(crate) mod result;
 pub(crate) mod result_meta;
 pub(crate) mod statistics;
 pub(crate) mod structs;
+// One name for each statistic; the commands' are counted by offset.
+#[allow(dead_code)]
 pub(crate) mod tables;
 mod vio;
 pub(crate) mod wireprotocol;

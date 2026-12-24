@@ -47,13 +47,13 @@ pub(crate) struct ConnData {
     pub(crate) persistent: bool,
     pub(crate) options: RefCell<SessionOptions>,
     pub(crate) stats: Stats,
+    #[allow(dead_code)] // for the port of pdo_mysql
     client_api_capabilities: Cell<u32>,
 }
 
 /// `MYSQLND`.
 pub(crate) struct Mysqlnd {
     pub(crate) data: Rc<ConnData>,
-    pub(crate) persistent: bool,
 }
 
 /// What `set_client_option` takes as a pointer.
@@ -106,7 +106,6 @@ pub(crate) fn mysqlnd_connection_init(client_flags: u32, persistent: bool) -> My
     data.upsert_status.set_affected_rows_to_error();
     Mysqlnd {
         data: Rc::new(data),
-        persistent,
     }
 }
 
@@ -834,6 +833,7 @@ impl ConnData {
     }
 
     /// `mysqlnd_conn_data::negotiate_client_api_capabilities`.
+    #[allow(dead_code)] // for the port of pdo_mysql
     pub(crate) fn negotiate_client_api_capabilities(&self, flags: u32) -> u32 {
         self.client_api_capabilities.replace(flags)
     }
@@ -907,7 +907,7 @@ fn tx_name_comment(cx: &mut Cx, name: Option<&[u8]>) -> Vec<u8> {
         return Vec::new();
     };
     let allowed = |c: &u8| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b' ' | b'=');
-    if !name.iter().all(|c| allowed(c)) {
+    if !name.iter().all(allowed) {
         cx.warn("Transaction name has been truncated, since it can only contain the A-Z, a-z, 0-9, \"\\\", \"-\", \"_\", and \"=\" characters");
     }
     let name: Vec<u8> = name.iter().copied().filter(|c| allowed(c)).collect();
@@ -922,11 +922,6 @@ pub(crate) fn mysqlnd_get_client_info() -> String {
 /// `mysqlnd_get_client_version`.
 pub(crate) fn mysqlnd_get_client_version() -> i64 {
     crate::version::PHP_VERSION_ID
-}
-
-/// `mysqlnd_old_escape_string`.
-pub(crate) fn mysqlnd_old_escape_string(s: &[u8]) -> Vec<u8> {
-    find_charset_name(b"latin1").map_or_else(|| s.to_vec(), |cs| cset_escape_slashes(cs, s))
 }
 
 /// What [`mysqlnd_poll`] leaves in the arrays it got, as positions in them.

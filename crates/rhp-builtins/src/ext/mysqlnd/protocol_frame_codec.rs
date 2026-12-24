@@ -79,11 +79,6 @@ impl Pfc {
         self.sha256_server_public_key = None;
     }
 
-    /// Whether a decompressed envelope has unread bytes.
-    pub(crate) fn has_uncompressed_data(&self) -> bool {
-        self.uncompressed_data.is_some()
-    }
-
     /// `write_compressed_packet`.
     fn write_compressed_packet(&mut self, vio: &mut Vio, payload: &[u8]) -> isize {
         let mut out = vec![0; HEADER_SIZE + COMPRESSED_HEADER_SIZE];

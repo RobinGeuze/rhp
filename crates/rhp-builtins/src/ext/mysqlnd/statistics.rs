@@ -58,11 +58,6 @@ impl Stats {
         self.inc_by(stat, 1);
     }
 
-    /// `MYSQLND_DEC_CONN_STATISTIC`.
-    pub(crate) fn dec(&self, stat: usize) {
-        self.inc_by(stat, 1u64.wrapping_neg());
-    }
-
     /// Counts for a whole row: `f` gets what `inc_by` does, with the settings
     /// and the client's counters looked up once.
     pub(crate) fn batch<R>(&self, f: impl FnOnce(&dyn Fn(usize, u64)) -> R) -> R {

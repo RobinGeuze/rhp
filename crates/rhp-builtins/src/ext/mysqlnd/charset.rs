@@ -29,6 +29,7 @@ pub(crate) enum Charlen {
 
 /// `enum mysqlnd_encoding_valid`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(clippy::enum_variant_names)] // the C's names, as the tables have them
 pub(crate) enum Valid {
     Null,
     MbBig5,

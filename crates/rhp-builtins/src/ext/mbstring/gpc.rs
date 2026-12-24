@@ -155,10 +155,9 @@ impl GpcEnc {
 }
 
 /// php_mb_zend_encoding_detector over the http input list
-/// (php_mb_gpc_get_detect_order), and php_mb_gpc_set_input_encoding.
+/// (php_mb_gpc_get_detect_order). mb_http_input() does not tell of it:
+/// rfc1867.c never calls php_mb_gpc_set_input_encoding.
 pub(crate) fn gpc_detect(line: &[u8]) -> Option<GpcEnc> {
     let list = st(|s| s.http_input_list.clone());
-    let enc = detect_script_encoding(line, &list)?;
-    st(|s| s.http_input_identify = Some(enc));
-    Some(GpcEnc(enc))
+    detect_script_encoding(line, &list).map(GpcEnc)
 }

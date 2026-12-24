@@ -809,7 +809,7 @@ impl Vm {
         }
         // php_free_shutdown_functions is step 7: the callbacks (and their
         // object handles) live until after the destructors.
-        let _registered = std::mem::take(&mut self.shutdown_functions);
+        let registered = std::mem::take(&mut self.shutdown_functions);
         self.shutdown_names.clear();
         // 2. destructors
         self.enter_shutdown_scope();
@@ -843,6 +843,10 @@ impl Vm {
                 status = c;
             }
         }
+        // 7. the shutdown functions and 8. the autoloaders go, with what only
+        // their closures hold.
+        drop(registered);
+        drop(std::mem::take(&mut self.autoloaders));
         // zend_deactivate closes the resource list: streams still open with
         // filters run them a last time.
         self.enter_shutdown_scope();

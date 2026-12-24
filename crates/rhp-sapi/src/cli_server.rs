@@ -1240,8 +1240,9 @@ impl Server {
         }
         match &r.path_info {
             Some(pi) if !pi.is_empty() => {
-                let mut s = vpath.clone();
-                s.extend_from_slice(pi);
+                // (spprintf's "%s%s" stops at a NUL)
+                let mut s = until_nul(&vpath).to_vec();
+                s.extend_from_slice(until_nul(pi));
                 known("PHP_SELF", &s);
             }
             _ => known("PHP_SELF", &vpath),

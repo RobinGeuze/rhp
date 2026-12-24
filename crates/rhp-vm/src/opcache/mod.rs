@@ -1175,10 +1175,7 @@ impl Vm {
             let mut out = PhpArray::new();
             out.insert(s(b"opcache_enabled"), Value::Bool(enabled));
             out.insert(s(b"cache_full"), Value::Bool(c.memory_exhausted));
-            out.insert(
-                s(b"restart_pending"),
-                Value::Bool(c.restarting()),
-            );
+            out.insert(s(b"restart_pending"), Value::Bool(c.restarting()));
             out.insert(s(b"restart_in_progress"), Value::Bool(false));
             let mut mem = PhpArray::new();
             mem.insert(s(b"used_memory"), Value::Int(used));

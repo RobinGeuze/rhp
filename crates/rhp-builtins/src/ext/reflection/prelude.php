@@ -1398,7 +1398,7 @@ class ReflectionExtension implements Reflector {
     public function getConstants(): array { return __reflect_ext('constants', $this->name); }
     public function getFunctions(): array {
         $o = [];
-        foreach (__reflect('ext_functions', $this->name) as $f) { $r = new ReflectionFunction($f); $o[$r->name] = $r; }
+        foreach (get_extension_funcs($this->name) ?: [] as $f) { $r = new ReflectionFunction($f); $o[$r->name] = $r; }
         return $o;
     }
     public function getINIEntries(): array { return __reflect_ext('ini', $this->name); }

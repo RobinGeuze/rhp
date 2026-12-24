@@ -11,6 +11,7 @@
 //! are identical to php's.
 
 pub(crate) mod context;
+pub(crate) mod gz_stream;
 pub mod output;
 pub(crate) mod zlib_filter;
 pub(crate) mod zraw;
@@ -18,11 +19,14 @@ pub(crate) mod zraw;
 use std::any::Any;
 use std::rc::Rc;
 
+use gz_stream::GzStream;
 use rhp_values::ops::deref;
 use rhp_values::{conv, PhpArray, Value};
 
 use crate::ext::standard::file::path_param;
 use crate::main::streams;
+use crate::main::streams::ops::{OpsStream, StreamOps};
+use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::main::streams::{StatInfo, StreamWrapper, WrapperReg};
 use crate::{Host, Thrown};
 
@@ -178,8 +182,43 @@ fn fn_zlib_decode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 
 const SCHEME_PREFIX: &[u8] = b"compress.zlib://";
 
+/// php_stream_gzopen's path: without the scheme, any case, or `zlib:`.
 fn inner(url: &[u8]) -> &[u8] {
-    url.strip_prefix(SCHEME_PREFIX).unwrap_or(url)
+    [SCHEME_PREFIX, b"zlib:"]
+        .into_iter()
+        .find(|p| {
+            url.get(..p.len())
+                .is_some_and(|u| u.eq_ignore_ascii_case(p))
+        })
+        .map_or(url, |p| &url[p.len()..])
+}
+
+fn is_plain(path: &[u8]) -> bool {
+    streams::split_scheme(path).0 == b"file" && !streams::is_data_url(path)
+}
+
+/// Whether the host's buffered stream writes what `mode` asks for: a new
+/// file at the default level.
+fn default_write(mode: &[u8]) -> bool {
+    mode.first() == Some(&b'w') && mode[1..].iter().all(|c| matches!(c, b'b' | b't'))
+}
+
+/// Refuses a mode php_stream_gzopen does not take.
+fn mode_error(wrapper: &'static str) -> StreamError {
+    StreamError::warning(
+        Code::ModeNotSupported,
+        wrapper,
+        "Cannot open a zlib stream for reading and writing at the same time!",
+    )
+}
+
+/// php_gziop_seek has no SEEK_END.
+fn seek_end_unsupported() {
+    stream_errors::push(StreamError::warning(
+        Code::SeekNotSupported,
+        NO_WRAPPER,
+        "SEEK_END is not supported",
+    ));
 }
 
 /// The `compress.zlib://` wrapper: reads decode gzip transparently (plain
@@ -204,9 +243,66 @@ impl StreamWrapper for ZlibWrapper {
         let gz = zraw::deflate(data, -1, zraw::ENCODING_GZIP, zraw::DEF_MEM_LEVEL, true).ok()?;
         streams::default_put_contents(inner(url), &gz).map(|_| data.len())
     }
+    fn has_stream_opener(&self) -> bool {
+        true
+    }
+    /// php_stream_gzopen. Whole-file reads and default writes of a plain
+    /// file are left to the host, which buffers them.
+    fn open_stream(
+        &self,
+        url: &[u8],
+        mode: &[u8],
+        options: &Value,
+        _diags: &mut Vec<(i64, String)>,
+    ) -> Option<Option<OpsStream>> {
+        if mode.contains(&b'+') {
+            stream_errors::push(mode_error("ZLIB").non_terminating());
+            return Some(None);
+        }
+        let path = inner(url);
+        let reads = mode.first() == Some(&b'r');
+        let plain = is_plain(path);
+        let is_dir = || crate::zend::virtual_cwd::os_path(streams::file_path(path)).is_dir();
+        if plain
+            && (reads || default_write(mode))
+            && gz_stream::level_option(options).is_none()
+            && !is_dir()
+        {
+            return None;
+        }
+        Some(open_gz(path, mode, options, plain, reads))
+    }
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+fn open_gz(
+    path: &[u8],
+    mode: &[u8],
+    options: &Value,
+    plain: bool,
+    reads: bool,
+) -> Option<OpsStream> {
+    let fd = if plain {
+        let file = streams::file_path(path);
+        if !crate::main::fopen_wrappers::check_queued(file, true) {
+            return None;
+        }
+        let (flags, _, _) = streams::parse_fopen_mode(mode)?;
+        crate::zend::virtual_cwd::open(file, flags | libc::O_CLOEXEC, 0o666).ok()?
+    } else {
+        // (another wrapper's stream cannot be opened from here)
+        gz_stream::hostless_fd(path, reads)?
+    };
+    let Some(mut gz) = GzStream::open(fd, mode, None) else {
+        streams::note_wrapper_error("gzopen failed");
+        return None;
+    };
+    gz.set_level(options);
+    let mut s = OpsStream::new(Box::new(gz), mode, [SCHEME_PREFIX, path].concat());
+    s.wrapper_label = Some("ZLIB");
+    Some(s)
 }
 
 pub fn wrappers() -> Vec<WrapperReg> {
@@ -217,11 +313,11 @@ pub fn wrappers() -> Vec<WrapperReg> {
 }
 
 /// php_stream_open_wrapper refuses an empty inner path.
-fn non_empty(path: Vec<u8>) -> Result<Vec<u8>, Thrown> {
-    if inner(&path).is_empty() {
+fn non_empty(path: &[u8]) -> Result<(), Thrown> {
+    if inner(path).is_empty() {
         return Err(Thrown::error("ValueError", "Path must not be empty"));
     }
-    Ok(path)
+    Ok(())
 }
 
 /// `$use_include_path`: php_stream_open_wrapper's USE_PATH resolves the
@@ -233,150 +329,108 @@ fn include_path_arg(host: &mut dyn Host, args: &[Value], i: usize, path: Vec<u8>
     crate::ext::standard::file::resolve_include_path(host, inner(&path)).unwrap_or(path)
 }
 
-/// The plain-files opener's open_basedir check of a gz function's file
-/// (its warning, then the "Failed to open stream" one).
-fn basedir_allowed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Thrown> {
-    let rel = inner(path);
-    if !crate::main::fopen_wrappers::active() || streams::split_scheme(rel).0 != b"file" {
-        return Ok(true);
-    }
-    crate::main::fopen_wrappers::check_open(host, fname, streams::file_path(rel))
-}
-
 fn zlib_url(path: &[u8]) -> Vec<u8> {
-    if path.starts_with(SCHEME_PREFIX) {
-        path.to_vec()
-    } else {
-        let mut u = SCHEME_PREFIX.to_vec();
-        u.extend_from_slice(path);
-        u
-    }
+    [SCHEME_PREFIX, inner(path)].concat()
 }
 
 // --- gzopen family -----------------------------------------------------------
 
-/// The `strerror` text php's plain-files wrapper reports when opening `path`
-/// with `mode` fails ("No such file or directory", …), or its mode error.
-pub(crate) fn open_failure_reason(path: &[u8], mode: &[u8]) -> String {
-    if path.windows(3).any(|w| w == b"://") {
-        return "operation failed".into();
+/// php_stream_gzopen(NULL, path, mode, REPORT_ERRORS)
+fn gz_open(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+    mode: &[u8],
+) -> Result<Option<GzStream>, Thrown> {
+    if mode.contains(&b'+') {
+        stream_errors::add(host, fname, mode_error(NO_WRAPPER))?;
+        return Ok(None);
     }
-    let w = libc::O_WRONLY | libc::O_CREAT;
-    let flags = match mode.first() {
-        Some(b'r') => libc::O_RDONLY,
-        Some(b'w' | b'c') => w,
-        Some(b'a') => w | libc::O_APPEND,
-        Some(b'x') => w | libc::O_EXCL,
-        _ => {
-            return format!(
-                "`{}' is not a valid mode for fopen",
-                String::from_utf8_lossy(mode)
-            );
-        }
+    let Some((res, fd)) = gz_stream::open_inner(host, fname, inner(path), mode, true)? else {
+        return Ok(None);
     };
-    match crate::zend::virtual_cwd::open(path, flags | libc::O_CLOEXEC, 0o666) {
-        Ok(_) => "operation failed".into(),
-        Err(e) => match e.raw_os_error() {
-            Some(code) => crate::main::streams::strerror(code),
-            None => e.to_string(),
-        },
+    let gz = GzStream::open(fd, mode, Some(res.clone()));
+    if gz.is_none() {
+        let e = StreamError::warning(Code::OpenFailed, NO_WRAPPER, "gzopen failed");
+        let reported = stream_errors::add(host, fname, e);
+        host.stream_close(&res);
+        reported?;
     }
-}
-
-/// php's "fn(): Failed to open stream: reason" warning for `path` opened
-/// with `mode`.
-pub(crate) fn warn_open_failed(host: &mut dyn Host, func: &str, path: &[u8], mode: &[u8]) {
-    let reason = open_failure_reason(path, mode);
-    let msg = format!("{func}(): Failed to open stream: {reason}");
-    host.raise_diagnostic(crate::E_WARNING, msg.as_bytes());
+    Ok(gz)
 }
 
 fn fn_gzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_param(args, 0, "gzopen", "filename")?;
     let path = include_path_arg(host, args, 2, path);
     let mode = bytes_arg(args, 1);
-    if mode.contains(&b'+') {
-        host.raise_diagnostic(
-            crate::E_WARNING,
-            b"gzopen(): Cannot open a zlib stream for reading and writing at the same time!",
-        );
-        return Ok(Value::Bool(false));
+    if !mode.contains(&b'+') {
+        non_empty(&path)?;
     }
-    let path = non_empty(path)?;
-    // The inner plain-files open validates the mode by its first letter.
-    if !matches!(mode.first(), Some(b'r' | b'w' | b'a' | b'x' | b'c')) {
-        warn_open_failed(host, "gzopen", inner(&path), &mode);
-        return Ok(Value::Bool(false));
-    }
-    // zlib-only mode letters (level digits, strategies) are not fopen modes.
-    let fmode: Vec<u8> = mode
-        .iter()
-        .copied()
-        .filter(|c| matches!(c, b'r' | b'w' | b'a' | b'x' | b'c' | b'b' | b't'))
-        .collect();
-    if !basedir_allowed(host, "gzopen", &path)? {
-        return Ok(Value::Bool(false));
-    }
-    // php opens (creating/truncating) the underlying file right away.
-    let rel = inner(&path);
-    if mode[0] != b'r' && !rel.windows(3).any(|w| w == b"://") {
-        let w = libc::O_WRONLY | libc::O_CREAT | libc::O_CLOEXEC;
-        let flags = match mode[0] {
-            b'w' => w | libc::O_TRUNC,
-            b'a' => w | libc::O_APPEND,
-            b'x' => w | libc::O_EXCL,
-            _ => w,
-        };
-        if crate::zend::virtual_cwd::open(rel, flags, 0o666).is_err() {
-            warn_open_failed(host, "gzopen", rel, &mode);
-            return Ok(Value::Bool(false));
+    // A plain file's default stream is the host's (see ZlibWrapper).
+    let file = streams::file_path(inner(&path));
+    if is_plain(inner(&path)) && (mode.first() == Some(&b'r') || default_write(&mode)) {
+        let opens = !mode.contains(&b'+')
+            && crate::main::fopen_wrappers::check_queued(file, false)
+            && streams::parse_fopen_mode(&mode).is_some_and(|(flags, _, _)| {
+                // php creates or truncates the file right away
+                crate::zend::virtual_cwd::open(file, flags | libc::O_CLOEXEC, 0o666).is_ok()
+            });
+        if opens {
+            if let Some(v) = host.stream_open(&zlib_url(&path), &mode) {
+                return Ok(v);
+            }
         }
     }
-    Ok(match host.stream_open(&zlib_url(&path), &fmode) {
-        Some(v) => v,
-        None => {
-            warn_open_failed(host, "gzopen", inner(&path), &mode);
-            Value::Bool(false)
-        }
-    })
+    let Some(gz) = gz_open(host, "gzopen", &path, &mode)? else {
+        return Ok(Value::Bool(false));
+    };
+    let s = OpsStream::new(Box::new(gz), &mode, Vec::new());
+    Ok(host.stream_from_ops(s).unwrap_or(Value::Bool(false)))
+}
+
+/// The stream `gzfile` and `readgzfile` read, to be closed after use, and
+/// its contents: none when the file does not open, no contents when the
+/// first read fails.
+fn gz_contents(
+    host: &mut dyn Host,
+    fname: &str,
+    args: &[Value],
+) -> Result<Option<(GzStream, Option<Vec<u8>>)>, Thrown> {
+    let path = path_param(args, 0, fname, "filename")?;
+    non_empty(&path)?;
+    let path = include_path_arg(host, args, 1, path);
+    let Some(mut gz) = gz_open(host, fname, &path, b"rb")? else {
+        return Ok(None);
+    };
+    host.consume_resource_ids(1);
+    let mut errors = Vec::new();
+    let data = gz.read_all(&mut errors);
+    for (_, msg) in errors {
+        let e = StreamError::notice(Code::ReadFailed, NO_WRAPPER, msg);
+        stream_errors::add(host, fname, e)?;
+    }
+    Ok(Some((gz, data)))
 }
 
 fn fn_gzfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = non_empty(path_param(args, 0, "gzfile", "filename")?)?;
-    let path = include_path_arg(host, args, 1, path);
-    if !basedir_allowed(host, "gzfile", &path)? {
-        return Ok(Value::Bool(false));
-    }
-    let Some(data) = host.stream_get_contents(&zlib_url(&path)) else {
-        warn_open_failed(host, "gzfile", inner(&path), b"rb");
+    let Some((mut gz, data)) = gz_contents(host, "gzfile", args)? else {
         return Ok(Value::Bool(false));
     };
+    gz.close(host)?;
     let mut a = PhpArray::new();
-    let mut start = 0;
-    for (i, &b) in data.iter().enumerate() {
-        if b == b'\n' {
-            a.push(Value::str(&data[start..=i]));
-            start = i + 1;
-        }
-    }
-    if start < data.len() {
-        a.push(Value::str(&data[start..]));
+    for line in data.unwrap_or_default().split_inclusive(|&b| b == b'\n') {
+        a.push(Value::str(line));
     }
     Ok(Value::Array(a))
 }
 
 fn fn_readgzfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = non_empty(path_param(args, 0, "readgzfile", "filename")?)?;
-    let path = include_path_arg(host, args, 1, path);
-    if !basedir_allowed(host, "readgzfile", &path)? {
-        return Ok(Value::Bool(false));
-    }
-    let Some(data) = host.stream_get_contents(&zlib_url(&path)) else {
-        warn_open_failed(host, "readgzfile", inner(&path), b"rb");
+    let Some((mut gz, data)) = gz_contents(host, "readgzfile", args)? else {
         return Ok(Value::Bool(false));
     };
-    host.write_out(&data);
-    Ok(Value::Int(data.len() as i64))
+    host.write_out(data.as_deref().unwrap_or_default());
+    gz.close(host)?;
+    Ok(Value::Int(data.map_or(-1, |d| d.len() as i64)))
 }
 
 fn fn_gzpassthru(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -392,7 +446,7 @@ fn alias(host: &mut dyn Host, target: &str, args: &[Value]) -> Result<Value, Thr
     alias_as(host, target, target, args)
 }
 
-fn alias_as(
+pub(crate) fn alias_as(
     host: &mut dyn Host,
     target: &str,
     name: &str,
@@ -433,7 +487,8 @@ aliases! {
 /// `gzseek` is `fseek` on the gz stream, whose seek op rejects SEEK_END.
 fn fn_gzseek(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if int_arg(args, 2, 0) == 2 {
-        host.raise_diagnostic(crate::E_WARNING, b"gzseek(): SEEK_END is not supported");
+        seek_end_unsupported();
+        crate::flush_stream_diags(host, "gzseek")?;
         return Ok(Value::Int(-1));
     }
     alias(host, "fseek", args)

@@ -5,7 +5,7 @@
 // notations, replaceChild(), HTML parse errors, reload. The output does not
 // matter here (tests/golden/ext/dom/live_nodes compares it).
 ob_start();
-function t($n, $f) { try { $r = $f(); echo "$n: ", is_string($r) ? $r : json_encode($r), "\n"; } catch (Throwable $e) { echo "$n: ", get_class($e), ': ', $e->getMessage(), "\n"; } }
+function t($n, $f) { try { $r = $f(); echo "$n: ", json_encode($r), "\n"; } catch (Throwable $e) { echo "$n: ", get_class($e), ': ', $e->getMessage(), "\n"; } }
 function touch_node($n) { try { return touch_node0($n); } catch (Throwable $e) { return $e->getMessage(); } }
 function touch_node0($n) { if ($n === null) return 'null'; $o = [$n->nodeName, $n->nodeType, $n->nodeValue, $n->textContent];
   foreach (['parentNode','parentElement','firstChild','lastChild','nextSibling','previousSibling','ownerDocument'] as $p) { $x = $n->$p; $o[] = $x ? $x->nodeName : null; }

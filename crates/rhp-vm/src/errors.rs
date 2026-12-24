@@ -1245,8 +1245,10 @@ impl Vm {
         // zend_exception_error: `__toString()` caches its result in the
         // private `string`, which is what the message shows. A throwable
         // it throws is reported instead (php's zend_throw_exception_internal
-        // with no frame running).
-        match self.call_to_string(&h) {
+        // with no frame running). With room for the call: at the stack
+        // limit it would throw the limit's Error, whose report would call
+        // `__toString()` again, and so on until the stack is gone.
+        match rhp_values::stack::with_room(|| self.call_to_string(&h)) {
             Ok(Value::Str(s)) => {
                 let key = self.declared_prop_key(&h, b"string");
                 h.borrow_mut().props_mut().insert(key, Value::Str(s));

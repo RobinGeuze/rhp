@@ -24,3 +24,12 @@ $v = unserialize(str_repeat('O:1:"B":1:{i:0;', $n) . 'i:1;' . str_repeat('}', $n
 echo gettype($v), "\n";
 $s = simplexml_load_string(str_repeat('<a>', 1000) . str_repeat('</a>', 1000), 'SimpleXMLElement', LIBXML_PARSEHUGE);
 echo strlen(print_r($s, true)), "\n";
+// The PHP functions that print_r() calls down there check the limit of the stack they run on.
+class N { public $n; function __debugInfo(): array { return ['n' => $this->n]; } }
+$p = null;
+for ($i = 0; $i < 1500; $i++) {
+    $o = new N;
+    $o->n = $p;
+    $p = $o;
+}
+echo md5(print_r($p, true)), "\n";

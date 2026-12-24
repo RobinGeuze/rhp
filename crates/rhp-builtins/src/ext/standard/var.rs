@@ -92,13 +92,9 @@ fn resolve_in(
     seen_arrays: &mut Vec<usize>,
     seen_objects: &mut Vec<u32>,
 ) -> Result<(), Thrown> {
-    // Past the stack limit the dump itself stops ("nesting level too deep").
-    // var_export throws.
-    if crate::zend::call_stack::overflowed() {
-        return match purpose {
-            PropPurpose::VarExport => Err(crate::zend::call_stack::size_error()),
-            _ => Ok(()),
-        };
+    // var_export throws past the stack limit; print_r has no limit.
+    if purpose == PropPurpose::VarExport {
+        crate::zend::call_stack::check()?;
     }
     match deref(v) {
         Value::Array(a) => {
@@ -107,7 +103,9 @@ fn resolve_in(
             }
             seen_arrays.push(a.data_ptr());
             for val in a.values() {
-                resolve_in(host, val, purpose, seen_arrays, seen_objects)?;
+                rhp_values::stack::deep(|| {
+                    resolve_in(host, val, purpose, seen_arrays, seen_objects)
+                })?;
             }
         }
         Value::Object(h) => {
@@ -147,7 +145,9 @@ fn resolve_in(
                 None => h.borrow().props().iter().map(|(_, v)| v.clone()).collect(),
             };
             for c in &children {
-                resolve_in(host, c, purpose, seen_arrays, seen_objects)?;
+                rhp_values::stack::deep(|| {
+                    resolve_in(host, c, purpose, seen_arrays, seen_objects)
+                })?;
             }
         }
         Value::Closure(c) if purpose == PropPurpose::Debug => {
@@ -159,7 +159,9 @@ fn resolve_in(
                 let vals: Vec<Value> = view.values().cloned().collect();
                 VIEWS.with(|m| m.borrow_mut().insert(c.id, view));
                 for v in &vals {
-                    resolve_in(host, v, purpose, seen_arrays, seen_objects)?;
+                    rhp_values::stack::deep(|| {
+                        resolve_in(host, v, purpose, seen_arrays, seen_objects)
+                    })?;
                 }
             }
         }

@@ -166,3 +166,27 @@ fn cow_isolation() {
     assert_eq!(a.len(), 2);
     assert_eq!(b.len(), 1); // b unaffected — COW
 }
+
+/// At the stack limit a call gets a stack of its own, with a limit of its
+/// own; elsewhere it stays on the running stack.
+#[test]
+fn with_room_leaves_a_stack_at_its_limit() {
+    use crate::stack::{bounds, overflowed, position, set_bounds, with_room, Bounds};
+    let old = bounds();
+    let here = position();
+    set_bounds(Bounds {
+        base: here + (1 << 20),
+        limit: here + 4096,
+        low: 0,
+    });
+    assert!(overflowed());
+    let (over, limit) = with_room(|| (overflowed(), bounds().limit));
+    assert!(!over && limit != 0 && limit != here + 4096);
+    assert_eq!(bounds().limit, here + 4096);
+    set_bounds(Bounds {
+        limit: 0,
+        ..bounds()
+    });
+    assert!(with_room(position).abs_diff(here) < 1 << 20);
+    set_bounds(old);
+}

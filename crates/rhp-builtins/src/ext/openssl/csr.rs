@@ -13,8 +13,8 @@ use super::backend::{
 use super::pkey::{opt_array, path_arg};
 use super::{
     arg, bio_bytes, bio_file, bool_arg, check_path, cstring, int_arg, mem_bio, mem_buf, obj_or_str,
-    opt_str_arg, set_ref, store_errors, sys, try_string, type_error, ObjOrStr, Own, CERT_CLASS,
-    CSR_CLASS,
+    opt_str_arg, store_errors, sys, try_assign_ref, try_string, type_error, ObjOrStr, Own,
+    CERT_CLASS, CSR_CLASS,
 };
 use crate::zend::zpp::deref;
 use crate::{warn, Host, Thrown};
@@ -137,7 +137,7 @@ fn fn_export(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         if !notext && sys::X509_REQ_print(bio.p, csr.p) == 0 {
             store_errors();
         } else if sys::PEM_write_bio_X509_REQ(bio.p, csr.p) != 0 {
-            set_ref(args, 1, Value::str(bio_bytes(bio.p)));
+            try_assign_ref(host, args, 1, Value::str(bio_bytes(bio.p)))?;
             return Ok(Value::Bool(true));
         } else {
             store_errors();
@@ -603,7 +603,7 @@ fn fn_new(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if we_made_the_key {
         let k = std::mem::replace(&mut req.priv_key, Own::null()).release();
         let obj = super::key_object(host, k, true)?;
-        set_ref(args, 1, obj);
+        try_assign_ref(host, args, 1, obj)?;
     }
     Ok(ret)
 }

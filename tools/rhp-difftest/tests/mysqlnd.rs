@@ -742,6 +742,40 @@ fn pdo_survives_any_server() {
     }
 }
 
+/// A reply that comes after max_execution_time, where the timer counts the
+/// wait: the error is the query's.
+#[test]
+fn a_query_over_the_time_limit() {
+    for (name, connect) in [
+        (
+            "mysqli",
+            "new mysqli('127.0.0.1', 'user', 'secret', '', PORT)",
+        ),
+        (
+            "pdo",
+            "new PDO('mysql:host=127.0.0.1;port=PORT', 'user', 'secret')",
+        ),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("bound").port().to_string();
+        std::thread::spawn(move || {
+            while let Ok((mut s, _)) = listener.accept() {
+                let _ = s.write_all(&greeting());
+                read_packet(&mut s);
+                let _ = s.write_all(&ok(2));
+                read_packet(&mut s);
+                std::thread::sleep(Duration::from_millis(1500));
+                let _ = s.write_all(&result());
+            }
+        });
+        let connect = connect.replace("PORT", &port);
+        let src = format!(
+            "<?php\n$db = {connect};\nset_time_limit(1);\n$db->query('SELECT');\necho 'after';"
+        );
+        check_script(name, &src);
+    }
+}
+
 /// php's hard memory limit ends the process: what `run` says of it.
 fn hard_limit(name: &str, ended: Result<Vec<u8>, String>) -> String {
     let e = match ended {

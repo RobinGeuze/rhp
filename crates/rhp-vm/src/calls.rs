@@ -2903,10 +2903,18 @@ impl Vm {
             self.flush_stream_diags(builtin.name, &args);
             // (php's opcodes for these have no interrupt check: an
             // out-of-memory error waits for the next one.)
-            return match self.pending_throw.take() {
+            let r = match self.pending_throw.take() {
                 Some(t) => Err(t),
                 None => r,
             };
+            // The function that php has here (a query that took too long)
+            // returns to such a check.
+            if !frameless {
+                if let Some(e) = self.fcall_timeout() {
+                    return Err(e);
+                }
+            }
+            return r;
         }
         self.native_calls.push(NativeCall {
             name: builtin.name,

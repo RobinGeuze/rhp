@@ -1044,12 +1044,12 @@ pub(crate) fn rowp_read_text_protocol(
     row: &[u8],
     fields: &[Field],
     as_int_or_float: bool,
-    stats: &Stats,
+    count: &dyn Fn(usize, u64),
     diags: &mut Diags,
     mut out: impl FnMut(usize, Value),
 ) -> Status {
     let mut p = 0;
-    let collect = super::statistics::collect_statistics();
+    let mut pure_data = 0;
     for (i, field) in fields.iter().enumerate() {
         let len = net_field_length(row, &mut p);
         if len == MYSQLND_NULL_LENGTH {
@@ -1063,10 +1063,8 @@ pub(crate) fn rowp_read_text_protocol(
         let len = len as usize;
         let s = &row[p..p + len];
         p += len;
-        if collect {
-            stats.inc(text_type_statistic(field.type_));
-            stats.inc_by(STAT_BYTES_RECEIVED_PURE_DATA_TEXT, len as u64);
-        }
+        count(text_type_statistic(field.type_), 1);
+        pure_data += len as u64;
         let v = if field.type_ == MYSQL_TYPE_BIT {
             // A bit mask, which has to become readable.
             match ps_fetch_from_1_to_8_bytes(field, s) {
@@ -1096,6 +1094,7 @@ pub(crate) fn rowp_read_text_protocol(
         };
         out(i, v);
     }
+    count(STAT_BYTES_RECEIVED_PURE_DATA_TEXT, pure_data);
     Ok(())
 }
 
@@ -1103,14 +1102,13 @@ pub(crate) fn rowp_read_text_protocol(
 pub(crate) fn rowp_read_binary_protocol(
     row: &[u8],
     fields: &[Field],
-    stats: &Stats,
+    count: &dyn Fn(usize, u64),
     diags: &mut Diags,
     mut out: impl FnMut(usize, Value),
 ) -> Status {
     // A status byte, then the bits of the NULLs, the first two reserved.
     let nulls = row.get(1..).unwrap_or_default();
     let mut p = 1 + (fields.len() + 9) / 8;
-    let collect = super::statistics::collect_statistics();
     for (i, field) in fields.iter().enumerate() {
         let start = p;
         let bit = i + 2;
@@ -1127,14 +1125,12 @@ pub(crate) fn rowp_read_binary_protocol(
             let v = ps_fetch(field, row, &mut p, diags)?;
             (v, binary_type_statistic(field.type_))
         };
-        if collect {
-            stats.inc(statistic);
-            let len = match &v {
-                Value::Str(s) => s.len(),
-                _ => p - start,
-            };
-            stats.inc_by(STAT_BYTES_RECEIVED_PURE_DATA_PS, len as u64);
-        }
+        count(statistic, 1);
+        let len = match &v {
+            Value::Str(s) => s.len(),
+            _ => p - start,
+        };
+        count(STAT_BYTES_RECEIVED_PURE_DATA_PS, len as u64);
         out(i, v);
     }
     Ok(())

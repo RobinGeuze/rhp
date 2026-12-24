@@ -6,7 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rhp_values::{ArrayKey, PhpArray, Value};
+use rhp_values::{ArrayKey, PhpArray, PropTable, Value};
 
 use super::connection::ConnData;
 use super::enum_n_def::*;
@@ -43,6 +43,14 @@ enum Data {
     Unbuffered(Unbuffered),
 }
 
+/// See [`Res::row_template`].
+struct RowTemplate {
+    num: bool,
+    row: PhpArray,
+    /// Where each column's value goes: under its number, under its name.
+    positions: Vec<(Option<usize>, usize)>,
+}
+
 /// `MYSQLND_RES`.
 pub(crate) struct Res {
     /// Kept while rows can be fetched: a result outlives the connection
@@ -55,6 +63,9 @@ pub(crate) struct Res {
     memory_pool: RefCell<MemoryPool>,
     /// The lengths of the last row's strings; empty for the binary protocol.
     lengths: RefCell<Vec<usize>>,
+    template: RefCell<Option<Rc<RowTemplate>>>,
+    /// See [`Res::fetch_props`].
+    props_template: RefCell<Option<Rc<(PropTable, Vec<usize>)>>>,
 }
 
 /// `mysqlnd_query_read_result_set_header` without a statement.
@@ -172,6 +183,8 @@ pub(crate) fn result_init(field_count: u32) -> Res {
         data: RefCell::default(),
         memory_pool: RefCell::new(MemoryPool::new(super::globals().mempool_default_size)),
         lengths: RefCell::default(),
+        template: RefCell::default(),
+        props_template: RefCell::default(),
     }
 }
 
@@ -186,16 +199,20 @@ fn decode(
     mut out: impl FnMut(usize, Value),
 ) -> Status {
     if binary {
-        return wire::rowp_read_binary_protocol(row, fields, &conn.stats, diags, out);
+        return conn
+            .stats
+            .batch(|count| wire::rowp_read_binary_protocol(row, fields, count, diags, out));
     }
     let native = conn.options.borrow().int_and_float_native;
     lengths.resize(fields.len(), 0);
-    wire::rowp_read_text_protocol(row, fields, native, &conn.stats, diags, |i, v| {
-        lengths[i] = match &v {
-            Value::Str(s) => s.len(),
-            _ => 0,
-        };
-        out(i, v);
+    conn.stats.batch(|count| {
+        wire::rowp_read_text_protocol(row, fields, native, count, diags, |i, v| {
+            lengths[i] = match &v {
+                Value::Str(s) => s.len(),
+                _ => 0,
+            };
+            out(i, v);
+        })
     })
 }
 
@@ -529,6 +546,74 @@ impl Res {
         self.meta.borrow().as_ref().map(|m| m.fields.clone())
     }
 
+    /// The array of a row with NULL for each value: the keys are the same in
+    /// every row, so they are put into a table once.
+    fn row_template(&self, num: bool, fields: &[Field]) -> Rc<RowTemplate> {
+        if let Some(t) = self.template.borrow().as_ref().filter(|t| t.num == num) {
+            return t.clone();
+        }
+        let mut row = PhpArray::with_capacity_mixed(fields.len() * (1 + usize::from(num)));
+        let mut keys: Vec<ArrayKey> = Vec::new();
+        let mut add = |k: ArrayKey, unless_there: bool| {
+            let at = keys.iter().position(|x| *x == k);
+            if at.is_some() {
+                return at.filter(|_| !unless_there);
+            }
+            keys.push(k.clone());
+            row.insert(k, Value::Null);
+            Some(keys.len() - 1)
+        };
+        let mut positions = Vec::with_capacity(fields.len());
+        for (i, f) in fields.iter().enumerate() {
+            // zend_hash_index_add: a column named like a number may have the
+            // key already.
+            let n = num.then(|| add(ArrayKey::Int(i as i64), true)).flatten();
+            let k = match f.num_key {
+                Some(n) => ArrayKey::Int(n),
+                None => ArrayKey::Str(f.name.clone()),
+            };
+            positions.push((n, add(k, false).unwrap_or(0)));
+        }
+        let t = Rc::new(RowTemplate {
+            num,
+            row,
+            positions,
+        });
+        *self.template.borrow_mut() = Some(t.clone());
+        t
+    }
+
+    /// The next row as the properties of an object without its own:
+    /// `Ok(None)` when there is none.
+    pub(crate) fn fetch_props(&self, cx: &mut Cx) -> Result<Option<PropTable>, Fail> {
+        if let Some(conn) = &*self.conn.borrow() {
+            conn.error_info.reset();
+        }
+        let Some(fields) = self.fields() else {
+            return Ok(None);
+        };
+        let template = {
+            let t = &mut *self.props_template.borrow_mut();
+            t.get_or_insert_with(|| {
+                let mut props = PropTable::new();
+                for f in &*fields {
+                    props.insert(f.name.clone(), Value::Null);
+                }
+                let at = |f: &Field| props.get_index_of(&f.name).unwrap_or(0);
+                let positions = fields.iter().map(at).collect();
+                Rc::new((props, positions))
+            })
+            .clone()
+        };
+        let mut props = template.0.clone();
+        let there = self.fetch_row(cx, |i, v| {
+            if let Some((_, slot)) = props.get_index_mut(template.1[i]) {
+                *slot = v;
+            }
+        })?;
+        Ok(there.then_some(props))
+    }
+
     /// `mysqlnd_res::fetch_into`: the next row as an array, NULL when there
     /// is none, false for an error.
     pub(crate) fn fetch_into(&self, cx: &mut Cx, flags: u32) -> Value {
@@ -538,37 +623,31 @@ impl Res {
         let Some(fields) = self.fields() else {
             return Value::Null;
         };
-        let (num, assoc) = (
-            flags & MYSQLND_FETCH_NUM != 0,
-            flags & MYSQLND_FETCH_ASSOC != 0,
-        );
-        let mut row = if assoc {
-            PhpArray::with_capacity_mixed(fields.len() * (1 + usize::from(num)))
-        } else {
-            PhpArray::with_capacity(fields.len())
-        };
-        let r = self.fetch_row(cx, |i, v| {
-            let f = &fields[i];
-            if !assoc {
-                row.push(v);
-                return;
-            }
-            if num {
-                // zend_hash_index_add: a column named like a number may have
-                // the key already.
-                let k = ArrayKey::Int(i as i64);
-                if row.get(&k).is_none() {
-                    row.insert(k, v.clone());
+        if flags & MYSQLND_FETCH_ASSOC == 0 {
+            let mut row = PhpArray::with_capacity(fields.len());
+            return match self.fetch_row(cx, |_, v| row.push(v)) {
+                Ok(true) => Value::Array(row),
+                Ok(false) => Value::Null,
+                Err(Fail) => Value::Bool(false),
+            };
+        }
+        let template = self.row_template(flags & MYSQLND_FETCH_NUM != 0, &fields);
+        let mut row = template.row.clone();
+        let r = {
+            let data = row.make_mut();
+            self.fetch_row(cx, |i, v| {
+                let mut set = |pos: usize, v| {
+                    if let Some((_, slot)) = data.at_mut(pos) {
+                        *slot = v;
+                    }
+                };
+                let (num, assoc) = template.positions[i];
+                if let Some(num) = num {
+                    set(num, v.clone());
                 }
-            }
-            row.insert(
-                match f.num_key {
-                    Some(n) => ArrayKey::Int(n),
-                    None => ArrayKey::Str(f.name.clone()),
-                },
-                v,
-            );
-        });
+                set(assoc, v);
+            })
+        };
         match r {
             Ok(true) => Value::Array(row),
             Ok(false) => Value::Null,

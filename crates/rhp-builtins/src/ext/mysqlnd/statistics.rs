@@ -63,6 +63,20 @@ impl Stats {
         self.inc_by(stat, 1u64.wrapping_neg());
     }
 
+    /// Counts for a whole row: `f` gets what `inc_by` does, with the settings
+    /// and the client's counters looked up once.
+    pub(crate) fn batch<R>(&self, f: impl FnOnce(&dyn Fn(usize, u64)) -> R) -> R {
+        if !collect_statistics() {
+            return f(&|_, _| ());
+        }
+        GLOBAL_STATS.with(|g| {
+            f(&|stat, by| {
+                self.update(stat, by);
+                g.update(stat, by);
+            })
+        })
+    }
+
     /// `mysqlnd_fill_stats_hash`: every counter, as a string.
     pub(crate) fn fill_hash(&self) -> PhpArray {
         let mut a = PhpArray::new();

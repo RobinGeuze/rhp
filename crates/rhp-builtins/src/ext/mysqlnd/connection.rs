@@ -996,7 +996,9 @@ pub(crate) fn mysqlnd_poll(
         return (poll, Err(Fail));
     }
     let max_fd = fds.iter().map(|p| p.fd).max().unwrap_or(0);
-    let ms = sec.saturating_mul(1000).saturating_add(usec.saturating_add(999) / 1000);
+    let ms = sec
+        .saturating_mul(1000)
+        .saturating_add(usec.saturating_add(999) / 1000);
     if let Err(e) = crate::main::streams::plain_wrapper::poll_fds(&mut fds, ms) {
         cx.warn(format!(
             "Unable to select [{e}]: {} (max_fd={max_fd})",

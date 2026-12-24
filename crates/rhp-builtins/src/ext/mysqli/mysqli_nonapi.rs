@@ -391,33 +391,37 @@ pub(super) fn mysqli_fetch_object(cx: &mut Cx, args: &[Value], method: bool) -> 
         ));
     }
     let result = fetch_result(cx, &arg(args, 0))?;
-    let row = match php_mysqli_fetch_into_hash_aux(cx, &result, MYSQLI_ASSOC) {
-        Value::Array(row) => row,
-        v => return Ok(v),
-    };
-    if class.eq_ignore_ascii_case(b"stdClass") {
-        let props = row
-            .iter()
-            .map(|(k, v)| (key_bytes(&k), v.clone()))
-            .collect();
-        return Ok(cx.host.make_object(props));
-    }
-    let obj = cx.host.reflect_new_instance(&class, Vec::new(), false)?;
-    match object_handlers::object_of(&obj) {
+    let std_class = class == b"stdClass";
+    let obj = if std_class || my_g(|g| g.fetch_class_is_plain.get()) {
         // `properties = prop_table`: no class has a say in them.
-        Some(h) if my_g(|g| g.fetch_class_is_plain.get()) => {
-            for (k, v) in row.iter() {
-                let key = PhpStr::from_vec(key_bytes(&k));
-                cx.host.prop_store(&h, &key, Some(v.clone()));
-            }
+        let row = result.fetch_props(cx);
+        report_fetch(cx, &result);
+        let props = match row {
+            Ok(Some(props)) => props,
+            Ok(None) => return Ok(Value::Null),
+            Err(_) => return Ok(FALSE),
+        };
+        let obj = if std_class {
+            cx.host.make_object(Vec::new())
+        } else {
+            cx.host.reflect_new_instance(&class, Vec::new(), false)?
+        };
+        if let Some(h) = object_handlers::object_of(&obj) {
+            *h.borrow_mut().props_mut() = props;
         }
-        _ => {
-            for (k, v) in row.iter() {
-                cx.host
-                    .reflect_set_prop(&obj, &class, &key_bytes(&k), v.clone())?;
-            }
+        obj
+    } else {
+        let row = match php_mysqli_fetch_into_hash_aux(cx, &result, MYSQLI_ASSOC) {
+            Value::Array(row) => row,
+            v => return Ok(v),
+        };
+        let obj = cx.host.reflect_new_instance(&class, Vec::new(), false)?;
+        for (k, v) in row.iter() {
+            cx.host
+                .reflect_set_prop(&obj, &class, &key_bytes(&k), v.clone())?;
         }
-    }
+        obj
+    };
     if has_ctor {
         cx.host
             .reflect_invoke(&obj, &class, b"__construct", Value::Array(params))?;

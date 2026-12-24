@@ -281,8 +281,8 @@ fn check_object(
         None => Ok(()),
         Some(v) if is_a(host, v, class) => Ok(()),
         Some(v) => {
-            let param = rhp_bytecode::signatures::function(fname.as_bytes())
-                .and_then(|f| f.params.first());
+            let param =
+                rhp_bytecode::signatures::function(fname.as_bytes()).and_then(|f| f.params.first());
             if param.is_some_and(|p| p.ty.starts_with('?')) && matches!(deref(v), Value::Null) {
                 return Ok(());
             }
@@ -423,7 +423,10 @@ fn get_properties_for(
         if obj.prop_handler != mysqli_prop::Class::Driver {
             return Ok(None);
         }
-        out.insert(rhp_values::ArrayKey::from_bytes(b"report_mode"), Value::Int(0));
+        out.insert(
+            rhp_values::ArrayKey::from_bytes(b"report_mode"),
+            Value::Int(0),
+        );
         return Ok(Some(out));
     }
     for name in obj.prop_handler.properties() {
@@ -532,6 +535,12 @@ fn mysqli_result_get_iterator(cx: &mut Cx, args: &[Value], _: bool) -> Result<Va
 fn php_mysqli_fetch_into_hash_aux(cx: &mut Cx, result: &Rc<Res>, fetchtype: i64) -> Value {
     // MYSQLI_ASSOC and MYSQLI_NUM are MYSQLND_FETCH_ASSOC and _NUM.
     let v = result.fetch_into(cx, (fetchtype & MYSQLI_BOTH) as u32);
+    report_fetch(cx, result);
+    v
+}
+
+/// The report of a failed fetch.
+fn report_fetch(cx: &mut Cx, result: &Rc<Res>) {
     if report_mode() & MYSQLI_REPORT_ERROR != 0 {
         let failed = {
             let conn = result.conn.borrow();
@@ -541,7 +550,6 @@ fn php_mysqli_fetch_into_hash_aux(cx: &mut Cx, result: &Rc<Res>, fetchtype: i64)
             mysqli_report::report_mysql_error(cx, &conn);
         }
     }
-    v
 }
 
 /// `php_mysqli_fetch_into_hash`

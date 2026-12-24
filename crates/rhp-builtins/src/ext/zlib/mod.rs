@@ -260,6 +260,7 @@ fn include_path_arg(host: &mut dyn Host, args: &[Value], i: usize, path: Vec<u8>
     if !args.get(i).is_some_and(|v| conv::to_bool(&deref(v))) {
         return path;
     }
+    host.stream_set_open_options(crate::main::streams::userspace::USE_PATH);
     crate::ext::standard::file::resolve_include_path(host, inner(&path)).unwrap_or(path)
 }
 
@@ -278,6 +279,7 @@ fn gz_open(
 ) -> Result<Option<OpsStream>, Thrown> {
     let report = wrapper.is_none();
     if mode.contains(&b'+') {
+        host.stream_set_open_options(0);
         let e = StreamError::warning(
             Code::ModeNotSupported,
             wrapper.unwrap_or(NO_WRAPPER),
@@ -286,7 +288,7 @@ fn gz_open(
         if report {
             stream_errors::add(host, fname, e)?;
         } else {
-            stream_errors::push(e.non_terminating());
+            stream_errors::push(e);
         }
         return Ok(None);
     }

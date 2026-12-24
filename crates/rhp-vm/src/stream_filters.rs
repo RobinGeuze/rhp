@@ -247,7 +247,10 @@ impl Vm {
     /// The name php's docref messages use for the running function.
     pub(crate) fn docref_function(&self) -> String {
         if let Some(n) = self.native_calls.last() {
-            return n.name.to_string();
+            return match self.prelude_method(n.caller) {
+                Some(m) => m,
+                None => n.name.to_string(),
+            };
         }
         if let Some(k) = self.include_docref {
             if self.pending_throw.is_none() {
@@ -255,12 +258,33 @@ impl Vm {
             }
         }
         let f = self.stack.len().saturating_sub(1);
+        if let Some(m) = self.prelude_method(f) {
+            return m;
+        }
         match self.stack.get(f) {
             Some(fr) if !fr.proto.name.as_bytes().is_empty() && f > 0 => {
                 String::from_utf8_lossy(fr.proto.name.as_bytes()).into_owned()
             }
             _ => "main".to_string(),
         }
+    }
+
+    /// The method the program called whose prelude code reached frame `f`:
+    /// in php that is the running function.
+    pub(crate) fn prelude_method(&self, f: usize) -> Option<String> {
+        let mut f = f;
+        self.stack.get(f)?;
+        if !self.is_internal_frame(f) {
+            return None;
+        }
+        while f > 0 && self.is_internal_frame(f - 1) {
+            f -= 1;
+        }
+        let fr = &self.stack[f];
+        let class = self.class(fr.defining_class?).name.as_bytes();
+        let method = fr.proto.name.as_bytes();
+        let name = [class, b"::", method].concat();
+        Some(String::from_utf8_lossy(&name).into_owned())
     }
 
     /// Run a stream's write (else read) chain on `inb`: php's loop that stops
@@ -1484,6 +1508,7 @@ impl Vm {
         &mut self,
         rest: &[u8],
         mode: &[u8],
+        options: i64,
         ctx: &Value,
     ) -> Option<Value> {
         let mut mode_rw = 0;
@@ -1526,7 +1551,10 @@ impl Vm {
                     None
                 },
             )
+        } else if self.no_wrapper_for(url) {
+            None
         } else {
+            self.open_options = options;
             builtins::Host::stream_open_ctx(self, url, mode, ctx)
         };
         let Some(res) = opened else {
@@ -1572,7 +1600,26 @@ impl Vm {
             }
             return None;
         }
+        if let Some(r) = res_id(&res).and_then(|id| self.streams.record_mut(id)) {
+            r.filter_url = Some([b"php://", rest].concat());
+        }
         Some(res)
+    }
+
+    /// Whether no wrapper has the scheme of `url`, after the warning
+    /// about it.
+    fn no_wrapper_for(&mut self, url: &[u8]) -> bool {
+        if builtins::main::streams::userspace::locate(self, url).is_some() {
+            return false;
+        }
+        let func = builtins::Host::active_function_name(self);
+        match builtins::locate_url(self, &func, url) {
+            Ok(l) => matches!(l, builtins::main::streams::Located::Unknown(_)),
+            Err(t) => {
+                self.pending_throw.get_or_insert(t);
+                true
+            }
+        }
     }
 
     /// Whether an include of php://filter may read `url`: a URL wrapper
@@ -1719,10 +1766,11 @@ impl Vm {
 
 impl crate::streams::Stream {
     /// Note a line read starting on a memory stream: php's read buffer
-    /// fills with a chunk from there. False for other streams.
+    /// fills with a chunk from there. False for other streams (but a
+    /// php://temp one in a file).
     pub(crate) fn note_mem_line_read(&mut self) -> bool {
         let StreamState::Mem { buf, pos, .. } = &self.state else {
-            return false;
+            return self.temp_file.is_some();
         };
         if self.filters.is_none() {
             match self.mem_buffered {
@@ -1736,12 +1784,24 @@ impl crate::streams::Stream {
     /// After a line read on a memory stream: php read on in chunks while
     /// the line went past its buffer.
     pub(crate) fn extend_mem_line_read(&mut self) {
-        let StreamState::Mem { buf, pos, .. } = &self.state else {
-            return;
+        let (buf, pos, eof, temp) = match &mut self.state {
+            StreamState::Mem {
+                buf,
+                pos,
+                eof,
+                temp,
+                ..
+            } => (buf, *pos, eof, temp),
+            // (a php://temp stream that moved to a file reads it the same way)
+            StreamState::File(f) if self.temp_file.is_some() => return f.fill_met_end(),
+            _ => return,
         };
         if let Some(end) = self.mem_buffered.as_mut() {
-            while *end < *pos && *end < buf.len() {
+            while *end < pos && *end < buf.len() {
                 *end = (*end + CHUNK).min(buf.len());
+            }
+            if temp.is_some() && pos >= buf.len() && *end >= buf.len() {
+                *eof = true;
             }
         }
     }

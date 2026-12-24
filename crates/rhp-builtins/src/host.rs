@@ -942,6 +942,13 @@ pub trait Host {
         self.stream_attach_context(&stream, ctx);
         Some(stream)
     }
+    /// The `$options` the next stream open gives its wrapper's opener (a
+    /// user wrapper's `stream_open` sees them), instead of those set
+    /// before, which are returned. An open takes them.
+    fn stream_set_open_options(&mut self, _options: i64) -> i64 {
+        0
+    }
+
     /// The wrapper's part of [`Host::stream_open_ctx`].
     fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value>;
     /// php_stream_open_wrapper_ex's last step: a stream without a context

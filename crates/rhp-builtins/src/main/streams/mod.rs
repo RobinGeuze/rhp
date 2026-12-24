@@ -516,7 +516,10 @@ pub fn opened_path(url: &[u8]) -> Option<Vec<u8>> {
     {
         return Some(url[6..].to_vec());
     }
-    let path = plain_under(url)?;
+    let Some(path) = plain_under(url) else {
+        // (a compressing stream over it reports the inner one)
+        return compressed_url(url).and_then(opened_path);
+    };
     if find(&url.to_ascii_lowercase(), b"compress.bzip2://").is_some() {
         // (fopen()ed under the name it was given)
         return Some(path.to_vec());
@@ -990,12 +993,21 @@ impl LocalFile {
         self.seekable
     }
 
+    /// A line read filled its buffer through another stream (php://temp),
+    /// which read on to the end of the file.
+    pub fn fill_met_end(&mut self) {
+        let end = self.pos + self.unread() as i64;
+        if self.file.metadata().is_ok_and(|m| end >= m.len() as i64) {
+            self.eof = true;
+        }
+    }
+
     pub fn tell(&self) -> i64 {
         self.pos
     }
 
     pub fn eof(&self) -> bool {
-        self.eof
+        self.eof && self.unread() == 0
     }
 
     pub fn rewind(&mut self) -> bool {

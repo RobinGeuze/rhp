@@ -141,6 +141,17 @@ pub(crate) fn fopen_as(host: &mut dyn Host, fname: &str, args: &[Value]) -> Resu
     Ok(opened.unwrap_or(Value::Bool(false)))
 }
 
+/// Run `f`, whose open gets USE_PATH with `$use_include_path`.
+fn with_use_path<R>(host: &mut dyn Host, on: bool, f: impl FnOnce(&mut dyn Host) -> R) -> R {
+    if !on {
+        return f(host);
+    }
+    host.stream_set_open_options(crate::main::streams::userspace::USE_PATH);
+    let r = f(host);
+    host.stream_set_open_options(0);
+    r
+}
+
 /// `php_stream_open_wrapper_ex(path, mode, [USE_PATH |] REPORT_ERRORS)`
 /// from builtin `fname`: with USE_PATH a plain file opens at its
 /// php_resolve_path result when there is one; failures are reported.
@@ -165,6 +176,9 @@ pub(crate) fn open_stream(
         return Ok(None);
     }
     crate::main::streams::clear_errno();
+    if use_path {
+        host.stream_set_open_options(crate::main::streams::userspace::USE_PATH);
+    }
     match host.stream_open_ctx(&target, mode, ctx) {
         Some(v) => {
             if host.stream_kind(&v) == Some(StreamKind::File) {
@@ -294,6 +308,7 @@ pub(crate) fn read_for_zend(
             if let Some(data) = host.stream_include_contents(&url) {
                 return Ok(Some(data));
             }
+            host.stream_set_open_options(us::USE_PATH | us::STREAM_OPEN_FOR_INCLUDE | 0x10000);
             let Some(s) = open_wrapper(host, fname, &target, b"rb", &Value::Null)? else {
                 return Ok(None);
             };
@@ -371,6 +386,11 @@ fn fn_fscanf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // --- file() --------------------------------------------------------------------
 
 fn fn_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let use_path = int_arg(args, 1, 0) & 1 != 0;
+    with_use_path(host, use_path, |h| file(h, args))
+}
+
+fn file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_param(args, 0, "file", "filename")?;
     let flags = int_arg(args, 1, 0);
     const USE_INCLUDE_PATH: i64 = 1;
@@ -1126,7 +1146,11 @@ fn copy_plain_files(
     to: &[u8],
 ) -> Result<Option<bool>, Thrown> {
     use crate::main::streams::is_data_url;
-    use crate::main::streams::{FileWrapper, LocalFile};
+    use crate::main::streams::{locate_url_wrapper, FileWrapper, LocalFile, Located};
+    let remote = |p| matches!(locate_url_wrapper(p, |_| true), Located::RemoteHost);
+    if remote(from) || remote(to) {
+        return Ok(None);
+    }
     if split_scheme(from).0 != b"file"
         || split_scheme(to).0 != b"file"
         || is_data_url(from)
@@ -1294,6 +1318,11 @@ fn fn_tempnam(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// `readfile($filename)`: copy a file to the output; bytes written or false.
 fn fn_readfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let use_path = args.get(1).is_some_and(|v| conv::to_bool(&deref(v)));
+    with_use_path(host, use_path, |h| readfile(h, args))
+}
+
+fn readfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_param(args, 0, "readfile", "filename")?;
     if path.is_empty() {
         return Err(Thrown::error("ValueError", "Path must not be empty"));
@@ -1704,6 +1733,17 @@ fn fn_fpassthru(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             None => break,
         }
     }
+    // (a plain file is mapped, not read: the seek past what was written
+    // leaves it short of eof)
+    if count > 0
+        && host.stream_meta(&h).is_some_and(|m| {
+            m.stream_type == "STDIO" && m.seekable
+                || m.stream_type == "TEMP" && host.stream_fd(&h).is_some()
+        })
+        && !host.stream_filtered(&h, false)
+    {
+        host.stream_seek(&h, 0, 1);
+    }
     Ok(Value::Int(count))
 }
 
@@ -1859,6 +1899,11 @@ fn fn_umask(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let use_path = args.get(1).is_some_and(|v| conv::to_bool(&deref(v)));
+    with_use_path(host, use_path, |h| file_get_contents(h, args))
+}
+
+fn file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let url = path_param(args, 0, "file_get_contents", "filename")?;
     let offset = args.get(3).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     let maxlen = match args.get(4).map(deref) {

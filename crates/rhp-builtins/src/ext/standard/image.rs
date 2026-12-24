@@ -1031,6 +1031,7 @@ fn read_path(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Vec
         let read = crate::ext::standard::md5::read_file(host, fname, path)?;
         return Ok(read.map(|(data, _)| data));
     }
+    host.stream_set_open_options(crate::main::streams::userspace::MUST_SEEK);
     let Some(res) = host.stream_open_ctx(path, b"rb", &Value::Null) else {
         crate::open_failed(host, fname, path)?;
         return Ok(None);

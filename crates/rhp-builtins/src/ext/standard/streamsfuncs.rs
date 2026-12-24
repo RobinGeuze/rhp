@@ -1742,7 +1742,7 @@ fn get_line(host: &mut dyn Host, h: &Value, max: i64, ending: &[u8]) -> Result<V
     if (out.len() as i64) < max && !eof && host.stream_push_back(h, &out) {
         return Ok(Value::Bool(false));
     }
-    if out.is_empty() && eof {
+    if out.is_empty() {
         return Ok(Value::Bool(false));
     }
     Ok(Value::str(out))

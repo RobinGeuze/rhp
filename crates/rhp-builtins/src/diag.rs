@@ -329,7 +329,12 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
     let scheme = streams::split_scheme(path).0.to_ascii_lowercase();
     let known = host.stream_wrapper_schemes();
     let mut label = stream_errors::wrapper_label(host, path);
-    let reason = if UNKNOWN_WRAPPER_WARNED.with(|w| w.replace(false)) {
+    let served = matches!(&scheme[..], b"php" | b"http" | b"https" | b"data" | b"glob")
+        || known.iter().any(|k| k.eq_ignore_ascii_case(&scheme));
+    // (`compress.zlib://unknown://` fails as itself)
+    let unknown =
+        UNKNOWN_WRAPPER_WARNED.with(|w| w.replace(false)) && !(served && scheme != b"file");
+    let reason = if unknown {
         // locate_url warned; the plain open's errno is the reason
         label = "plainfile";
         streams::last_strerror()
@@ -342,9 +347,7 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
         // Only the plain-files wrapper reports errno; others say
         // "operation failed".
         streams::last_strerror()
-    } else if !matches!(&scheme[..], b"php" | b"http" | b"https" | b"data" | b"glob")
-        && !known.iter().any(|k| k.eq_ignore_ascii_case(&scheme))
-    {
+    } else if !served {
         let mut m = b"Unable to find the wrapper \"".to_vec();
         m.extend_from_slice(&scheme);
         m.extend_from_slice(b"\" - did you forget to enable it when you configured PHP?");

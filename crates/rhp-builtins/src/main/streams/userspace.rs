@@ -39,6 +39,8 @@ pub const IS_URL: i64 = 1;
 // stream open options (main/php_streams.h)
 pub const USE_PATH: i64 = 1;
 pub const REPORT_ERRORS: i64 = 8;
+pub const MUST_SEEK: i64 = 16;
+pub const WILL_CAST: i64 = 32;
 pub const STREAM_OPEN_FOR_INCLUDE: i64 = 0x80;
 // url_stat flags
 pub const URL_STAT_LINK: i64 = 1;

@@ -115,6 +115,8 @@ pub(crate) struct Stream {
     pub(crate) temp_file: Option<(Vec<u8>, MemMode)>,
     /// The uri of a `php://input` stream (php_stream_input_ops: no stat).
     pub(crate) input: Option<Vec<u8>>,
+    /// The `php://filter` URL that opened it: the stream is that wrapper's.
+    pub(crate) filter_url: Option<Vec<u8>>,
 }
 
 impl StreamTable {
@@ -135,6 +137,7 @@ impl StreamTable {
             temp_name: None,
             temp_file: None,
             input: None,
+            filter_url: None,
         };
         self.open.insert(id, s);
     }

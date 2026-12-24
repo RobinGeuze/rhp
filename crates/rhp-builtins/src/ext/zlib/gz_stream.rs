@@ -43,15 +43,20 @@ pub(crate) fn open_inner(
     let bad_mode = streams::split_scheme(path).0 == b"file"
         && !streams::is_data_url(path)
         && streams::parse_fopen_mode(mode).is_none();
+    let given = host.stream_set_open_options(0);
+    let seek = if options.must_seek { us::MUST_SEEK } else { 0 };
+    let given = given | us::WILL_CAST | seek;
     let opened = if !options.report {
         if bad_mode {
             return Ok(None);
         }
+        host.stream_set_open_options(given);
         open_quietly(host, fname, path, mode, ctx)?
     } else if bad_mode || http::is_url_stream(path) {
         let args = [Value::str(path), Value::str(mode)];
         Some(file::fopen_as(host, fname, &args)?)
     } else {
+        host.stream_set_open_options(given);
         file::open_stream(host, fname, path, mode, ctx, false)?
     };
     let Some(res @ Value::Resource(_)) = opened else {
@@ -60,9 +65,6 @@ pub(crate) fn open_inner(
     let output = path.eq_ignore_ascii_case(b"php://output");
     let fd = if options.must_seek && (output || lacks_seek(host, &res)) {
         make_seekable(host, &res, path, mode, options.report)
-    } else if streams::is_filter_url(path) {
-        cast_failed("Cannot cast a filtered stream on this system".into());
-        None
     } else {
         cast_to_fd(host, &res)
     };
@@ -121,18 +123,20 @@ fn open_quietly(
     r
 }
 
-fn cast_failed(msg: String) {
-    let e = StreamError::warning(Code::CastNotSupported, OF_STREAM, msg);
-    stream_errors::push(e.non_terminating());
+/// A failed `_php_stream_cast` of `res`.
+fn cast_failed(host: &dyn Host, res: &Value, msg: String) {
+    let meta = host.stream_meta(res);
+    let wrapper = meta.map_or(OF_STREAM, |m| m.wrapper_type);
+    stream_errors::push(StreamError::warning(Code::CastNotSupported, wrapper, msg));
 }
 
-/// Whether the stream's ops have no `seek`: sockets, and the streams of
-/// ext/bz2 (php://output, which is told by its URL, has none either).
+/// Whether the stream's ops have no `seek`: sockets, compressed entries of
+/// a zip, and the streams of ext/bz2 (php://output, which is told by its URL, has none either).
 fn lacks_seek(host: &dyn Host, res: &Value) -> bool {
     host.stream_sock_info(res).is_some()
         || host
             .stream_meta(res)
-            .is_some_and(|m| m.stream_type == "BZip2")
+            .is_some_and(|m| m.stream_type == "BZip2" || m.stream_type == "zip" && !m.seekable)
 }
 
 /// `_php_stream_make_seekable`: the rest of the stream in a temporary file.
@@ -197,7 +201,19 @@ pub(crate) fn cast_to_fd(host: &mut dyn Host, res: &Value) -> Option<OwnedFd> {
         if let Some(fd) = inner.flatten().and_then(|inner| cast_to_fd(host, &inner)) {
             return Some(fd);
         }
-        cast_failed("Cannot represent a stream of type user-space as a File Descriptor".into());
+        cast_failed(
+            host,
+            res,
+            "Cannot represent a stream of type user-space as a File Descriptor".into(),
+        );
+        return None;
+    }
+    if host.stream_filtered(res, false) || host.stream_filtered(res, true) {
+        cast_failed(
+            host,
+            res,
+            "Cannot cast a filtered stream on this system".into(),
+        );
         return None;
     }
     if let Some(fd) = host.stream_fd(res) {
@@ -210,9 +226,11 @@ pub(crate) fn cast_to_fd(host: &mut dyn Host, res: &Value) -> Option<OwnedFd> {
     if matches!(label, "TEMP" | "RFC2397") {
         return rest_in_temp_file(host, res);
     }
-    cast_failed(format!(
-        "Cannot represent a stream of type {label} as a File Descriptor"
-    ));
+    cast_failed(
+        host,
+        res,
+        format!("Cannot represent a stream of type {label} as a File Descriptor"),
+    );
     None
 }
 

@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_builtins::main::streams::stream_errors::{self, Code, StreamError};
+use rhp_builtins::main::streams::userspace;
 use rhp_builtins::{self as builtins, Host};
 use rhp_bytecode::{FunctionProto, IncludeKind, Program, Reg};
 use rhp_values::{Thrown, Value};
@@ -400,6 +401,7 @@ impl Vm {
     fn open_for_include(&mut self, kind: IncludeKind, url: &[u8]) -> Option<Value> {
         self.include_docref = Some(kind.name());
         self.include_docref_depth = self.stack.len();
+        self.open_options = crate::user_streams::INCLUDE_OPTIONS;
         let res = builtins::Host::stream_open_ctx(self, url, b"rb", &Value::Null);
         self.include_docref = None;
         res
@@ -527,19 +529,20 @@ impl Vm {
         let mut reason_override = None;
         let mut quiet_open = false;
         let mut user_stream = None;
-        let user = if self.user_wrappers.is_empty() {
-            None
-        } else {
-            self.user_include(&raw_path, kind)?
-        };
-        // (a user wrapper's was looked up there)
-        let raw_path = match &user {
-            None => self.resolve_in_wrapper(top, &raw_path).unwrap_or(raw_path),
-            Some(_) => raw_path,
-        };
+        let resolved = self.resolve_in_wrapper(top, &raw_path);
         if let Some(t) = self.pending_throw.take() {
             return Err(t);
         }
+        let user = if self.user_wrappers.is_empty() {
+            None
+        } else {
+            self.user_include(&raw_path, resolved.as_deref(), kind)?
+        };
+        // (phar:// serves what was found in it)
+        let raw_path = match resolved {
+            Some(url) if user.is_none() && userspace::protocol_len(&url).is_some() => url,
+            _ => raw_path,
+        };
         let path_str = String::from_utf8_lossy(&raw_path).into_owned();
         let found = if let Some(u) = user {
             match u {
@@ -554,7 +557,18 @@ impl Vm {
                 }
                 crate::user_streams::UserInclude::AlreadyIncluded => return Ok(Value::Bool(true)),
             }
-        } else if builtins::main::streams::userspace::include_refused(self, &raw_path) {
+        } else if let builtins::main::streams::Located::RemoteHost =
+            builtins::main::streams::locate_url_wrapper(&raw_path, |_| true)
+        {
+            let msg = [
+                kind.name().as_bytes(),
+                b"(): Remote host file access not supported, ",
+                &raw_path,
+            ];
+            self.include_warning(&msg.concat())?;
+            reason_override = Some("no suitable wrapper could be found".to_string());
+            None
+        } else if userspace::include_refused(self, &raw_path) {
             // the php:// wrapper's STREAM_OPEN_FOR_INCLUDE checks
             reason_override = Some("operation failed".to_string());
             None
@@ -915,25 +929,27 @@ impl Vm {
         None
     }
 
-    /// php_resolve_path of a name that include_path, or the directory of
-    /// the running file, may have in a wrapper (`phar://`): the URL, when
-    /// that is where it is.
+    /// php_resolve_path of a name that a wrapper may serve: a user wrapper
+    /// is registered, or include_path or the directory of the running file
+    /// is in one (`phar://`). Other names are looked up as the file opens.
     fn resolve_in_wrapper(&mut self, top: usize, name: &[u8]) -> Option<Vec<u8>> {
-        use builtins::main::streams::userspace::{protocol_len, resolve_path};
-        if matches!(name.first(), None | Some(b'/'))
-            || name.starts_with(b"./")
-            || name.starts_with(b"../")
-        {
+        if userspace::protocol_len(name).is_some() {
             return None;
         }
-        let in_wrapper = |s: &[u8]| s.windows(3).any(|w| w == b"://");
-        if !in_wrapper(&self.ini_get(b"include_path").unwrap_or_default())
-            && protocol_len(self.stack[top].proto.debug.file.as_bytes()).is_none()
-            || protocol_len(name).is_some()
-        {
-            return None;
+        if self.user_wrappers.is_empty() {
+            let local = matches!(name.first(), None | Some(b'/'))
+                || name.starts_with(b"./")
+                || name.starts_with(b"../");
+            let in_wrapper = |s: &[u8]| s.windows(3).any(|w| w == b"://");
+            if local
+                || !in_wrapper(&self.ini_get(b"include_path").unwrap_or_default())
+                    && userspace::protocol_len(self.stack[top].proto.debug.file.as_bytes())
+                        .is_none()
+            {
+                return None;
+            }
         }
-        resolve_path(self, name).filter(|r| protocol_len(r).is_some())
+        userspace::resolve_path(self, name)
     }
 
     /// The paths an include of `path` (no scheme) tries, in

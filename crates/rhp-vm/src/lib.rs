@@ -393,6 +393,8 @@ pub struct Vm {
     /// Streams of includes a fatal error cut short: php closes them with
     /// the resource list at shutdown.
     held_streams: Vec<Value>,
+    /// Options for the next stream open (`Host::stream_set_open_options`).
+    open_options: i64,
     /// The end-of-request resource list close is running: filters see a
     /// null stream.
     closing_resources: bool,

@@ -261,6 +261,9 @@ impl Vm {
                 if let Some((class, _)) = &nc.method_of {
                     return format!("{class}::{}(): ", nc.name);
                 }
+                if let Some(m) = self.prelude_method(nc.caller) {
+                    return format!("{m}(): ");
+                }
                 return format!("{}(): ", nc.name);
             }
         }
@@ -269,8 +272,13 @@ impl Vm {
                 return format!("{k}(): ");
             }
         }
+        if self.no_code_running() {
+            return "PHP Request Shutdown: ".to_string();
+        }
+        if let Some(m) = self.prelude_method(self.stack.len().saturating_sub(1)) {
+            return format!("{m}(): ");
+        }
         match self.stack.last() {
-            _ if self.no_code_running() => "PHP Request Shutdown: ".to_string(),
             Some(f) => {
                 let name = f.proto.name.as_bytes();
                 let name = if name == b"{main}" {

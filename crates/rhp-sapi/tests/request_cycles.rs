@@ -68,6 +68,17 @@ fn cycles_go_with_their_request() {
         "$o = new O; $o->s = $o; set_error_handler(function () use ($o) {});",
         "$o = new O; $o->s = new Fiber(function () use ($o) { Fiber::suspend($o); }); $o->s->start();",
         "class E extends DOMElement { public $x; } $o = new O; $o->s = new E('a'); $o->s->x = $o;",
+        // (no cycle: a filter's buckets)
+        "$o = new O; class F extends php_user_filter { function filter($in, $out, &$n, $end): int {
+            while ($b = stream_bucket_make_writeable($in)) {
+                $n += $b->datalen;
+                stream_bucket_append($out, stream_bucket_new($this->stream, strrev($b->data)));
+            }
+            return PSFS_PASS_ON;
+        } }
+        stream_filter_register('f', 'F');
+        $f = fopen('php://memory', 'w+'); stream_filter_append($f, 'f', STREAM_FILTER_WRITE);
+        for ($i = 0; $i < 20; $i++) { fwrite($f, str_repeat('y', 60000)); }",
     ];
     for code in cases {
         // caches fill in the first ones

@@ -915,10 +915,15 @@ impl Host for Vm {
         self.attach_context(stream, ctx);
     }
 
+    fn stream_set_open_options(&mut self, options: i64) -> i64 {
+        std::mem::replace(&mut self.open_options, options)
+    }
+
     fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value> {
+        let options = std::mem::take(&mut self.open_options);
         if !self.user_wrappers.is_empty() {
             if let Some((w, p)) = builtins::main::streams::userspace::locate(self, path) {
-                return self.open_user_stream(&w, path, &p, mode, 0, ctx);
+                return self.open_user_stream(&w, path, &p, mode, options, ctx);
             }
         }
         let writable = mode
@@ -1035,7 +1040,7 @@ impl Host for Vm {
             }
             return Some(v);
         } else if php.starts_with(b"php://filter/") {
-            return self.open_php_filter(&path[6..], mode, ctx);
+            return self.open_php_filter(&path[6..], mode, options, ctx);
         } else if !php.is_empty() {
             return None; // other php:// streams unsupported
         } else if builtins::main::streams::is_data_url(path) {
@@ -1075,7 +1080,12 @@ impl Host for Vm {
             StreamState::File(Box::new(builtins::main::streams::LocalFile::open(
                 path, mode,
             )?))
-        } else if let Some(opened) = self.open_wrapper_stream(path, mode, ctx) {
+        } else if let Some(opened) = {
+            self.open_options = options;
+            let opened = self.open_wrapper_stream(path, mode, ctx);
+            self.open_options = 0;
+            opened
+        } {
             return opened;
         } else if writable {
             let origin = (path.to_vec(), mode.to_vec());
@@ -2188,6 +2198,10 @@ impl Host for Vm {
         }
         if let Some(n) = self.layer_unread(id) {
             m.unread_bytes = n;
+        }
+        if let Some(url) = self.streams.record(id).and_then(|s| s.filter_url.as_ref()) {
+            m.wrapper_type = "PHP";
+            m.uri = url.clone();
         }
         Some(m)
     }
@@ -3400,6 +3414,7 @@ impl Vm {
             self.raise_ops_stream_diags(id);
             return r;
         }
+        let filled = self.streams.record(id).and_then(|r| r.mem_buffered);
         match self.streams.get_mut(&id)? {
             StreamState::Mem {
                 buf,
@@ -3422,10 +3437,9 @@ impl Vm {
                 // A position past the end (fseek beyond EOF) reads nothing.
                 let out = buf.get(*pos..*pos + take).unwrap_or_default().to_vec();
                 *pos += take;
-                // php://temp is a buffered stream over a memory stream: the
-                // buffer fill drains the inner stream, so consuming the last
-                // byte already leaves the stream at eof.
-                if temp.is_some() && *pos >= buf.len() {
+                // php://temp reads on from its inner stream when a line read
+                // fills the buffer: that one met the end already.
+                if temp.is_some() && *pos >= buf.len() && filled >= Some(buf.len()) {
                     *eof = true;
                 }
                 Some(out)

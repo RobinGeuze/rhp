@@ -319,7 +319,7 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     }
     public function rewind(): void {
         $this->__check();
-        if (!@rewind($this->__fp)) { throw new RuntimeException('Cannot rewind file ' . $this->__fname); }
+        if (!rewind($this->__fp)) { throw new RuntimeException('Cannot rewind file ' . $this->__fname); }
         $this->__free(); $this->__num = 0;
         if ($this->__fflags & self::READ_AHEAD) { $this->__readLine(true); }
     }

@@ -3,7 +3,7 @@
 
 use rhp_values::ArrayKey;
 
-use super::mysqli_api::return_result;
+use super::mysqli_api::{return_result, valid_stmt};
 use super::mysqli_exception::php_mysqli_throw_sql_exception;
 use super::mysqli_report::{php_mysqli_report_index, report_mysql_error};
 use super::*;
@@ -356,6 +356,11 @@ pub(super) fn mysqli_error_list(cx: &mut Cx, args: &[Value], _: bool) -> R {
     Ok(mysqli_prop::error_list(&conn.error_info))
 }
 
+pub(super) fn mysqli_stmt_error_list(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = fetch_stmt(cx, &arg(args, 0), ObjStatus::Initialized)?;
+    Ok(mysqli_prop::error_list(&stmt.stmt.data().error_info))
+}
+
 pub(super) fn mysqli_fetch_object(cx: &mut Cx, args: &[Value], method: bool) -> R {
     let n = |n: usize| n - usize::from(method);
     let class = match args.get(1) {
@@ -644,11 +649,31 @@ pub(super) fn mysqli_reap_async_query(cx: &mut Cx, args: &[Value], _: bool) -> R
     return_result(cx, &conn, result, None)
 }
 
+pub(super) fn mysqli_stmt_get_result(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    let result = stmt.get_result(cx);
+    mysqli_api::return_stmt_result(cx, &stmt, result)
+}
+
 pub(super) fn mysqli_get_warnings(cx: &mut Cx, args: &[Value], _: bool) -> R {
     let (_, conn) = fetch_link(cx, &arg(args, 0), ObjStatus::Valid)?;
     if conn.upsert_status.warning_count.get() == 0 {
         return Ok(FALSE);
     }
+    match mysqli_warning::php_get_warnings(cx, &conn)? {
+        Some(w) => retval_resource(cx, "mysqli_warning", Ptr::Warning(w)),
+        None => Ok(FALSE),
+    }
+}
+
+pub(super) fn mysqli_stmt_get_warnings(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    if stmt.upsert_status.warning_count.get() == 0 {
+        return Ok(FALSE);
+    }
+    let Ok(conn) = stmt.conn() else {
+        return Ok(FALSE);
+    };
     match mysqli_warning::php_get_warnings(cx, &conn)? {
         Some(w) => retval_resource(cx, "mysqli_warning", Ptr::Warning(w)),
         None => Ok(FALSE),

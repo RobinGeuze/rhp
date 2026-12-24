@@ -158,7 +158,6 @@ impl ErrorInfo {
     }
 
     /// `COPY_CLIENT_ERROR(self, from)`.
-    #[allow(dead_code)] // for the port of mysqlnd_ps.c
     pub(crate) fn copy_from(&self, from: &ErrorInfo) {
         let error = from.error.borrow().clone();
         self.set_client_error(from.error_no.get(), &from.sqlstate.get(), error);
@@ -213,6 +212,14 @@ impl UpsertStatus {
         self.server_status.set(0);
         self.affected_rows.set(0);
         self.last_insert_id.set(0);
+    }
+
+    /// `*self = *from`.
+    pub(crate) fn copy_from(&self, from: &UpsertStatus) {
+        self.warning_count.set(from.warning_count.get());
+        self.server_status.set(from.server_status.get());
+        self.affected_rows.set(from.affected_rows.get());
+        self.last_insert_id.set(from.last_insert_id.get());
     }
 
     /// `UPSERT_STATUS_SET_AFFECTED_ROWS_TO_ERROR`.

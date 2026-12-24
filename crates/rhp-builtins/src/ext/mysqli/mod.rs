@@ -24,6 +24,7 @@ use rhp_values::{conv, ObjectHandle, PhpArray, PhpStr, Value};
 
 use crate::ext::mysqlnd::connection::{self, ConnData, Mysqlnd};
 use crate::ext::mysqlnd::enum_n_def::CloseType;
+use crate::ext::mysqlnd::ps::{mysqlnd_stmt_init, Stmt, StmtData};
 use crate::ext::mysqlnd::result::Res;
 use crate::ext::mysqlnd::structs::Cx;
 use crate::main::ini::{ini_parse_bool, ini_parse_quantity, ini_value};
@@ -197,8 +198,28 @@ impl MyMysql {
     }
 }
 
-/// `MY_STMT`. The port of mysqlnd_ps.c brings the statement it holds.
-struct MyStmt {}
+/// `MY_STMT`.
+struct MyStmt {
+    stmt: Stmt,
+    /// For the report of a missing index.
+    query: RefCell<Option<Vec<u8>>>,
+}
+
+impl MyStmt {
+    fn new(stmt: Stmt) -> MyStmt {
+        MyStmt {
+            stmt,
+            query: RefCell::default(),
+        }
+    }
+
+    /// Keeps the query, if a report can need it.
+    fn keep_query(&self, query: &[u8]) {
+        if !query.is_empty() && report_mode() & MYSQLI_REPORT_INDEX != 0 {
+            *self.query.borrow_mut() = Some(query.to_vec());
+        }
+    }
+}
 
 /// `MYSQLI_WARNING`, with the ones behind it.
 struct MyWarning {
@@ -212,7 +233,6 @@ struct MyWarning {
 #[derive(Clone)]
 enum Ptr {
     Link(Rc<MyMysql>),
-    #[allow(dead_code)]
     Stmt(Rc<MyStmt>),
     Result(Rc<Res>),
     Warning(Rc<MyWarning>),
@@ -341,6 +361,14 @@ fn fetch_result(cx: &Cx, v: &Value) -> Result<Rc<Res>, Thrown> {
     }
 }
 
+/// `MYSQLI_FETCH_RESOURCE_STMT`.
+fn fetch_stmt(cx: &Cx, v: &Value, check: ObjStatus) -> Result<Rc<MyStmt>, Thrown> {
+    match fetch_resource(cx, v, check)? {
+        (_, Ptr::Stmt(s)) => Ok(s),
+        _ => Err(Thrown::error("Error", "Couldn't fetch mysqli_stmt")),
+    }
+}
+
 /// `MYSQLI_RETVAL_RESOURCE`: a new object of an internal class.
 fn retval_resource(cx: &mut Cx, class: &str, ptr: Ptr) -> Result<Value, Thrown> {
     let v = cx
@@ -403,7 +431,13 @@ fn free_storage(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
             }
         }
         Ptr::Result(result) => result.free_result(&mut cx, false),
-        Ptr::Stmt(_) | Ptr::Warning(_) => {}
+        // php_clear_stmt_bind
+        Ptr::Stmt(stmt) => {
+            if stmt.stmt.close(&mut cx, true).is_err() {
+                cx.warn("Error occurred while closing statement");
+            }
+        }
+        Ptr::Warning(_) => {}
     }
     cx.finish(Value::Null).map(|_| ())
 }
@@ -492,8 +526,26 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
 
 /// PHP_METHOD(mysqli_stmt, __construct)
 fn mysqli_stmt_construct(cx: &mut Cx, args: &[Value], _: bool) -> Result<Value, Thrown> {
-    let _ = fetch_link(cx, &arg(args, 1), ObjStatus::Valid)?;
-    Err(mysqli_api::no_statements(cx))
+    let (_, conn) = fetch_link(cx, &arg(args, 1), ObjStatus::Valid)?;
+    let stmt = Rc::new(MyStmt::new(mysqlnd_stmt_init(&conn)));
+    let Some(h) = object_handlers::object_of(&arg(args, 0)) else {
+        return Ok(Value::Null);
+    };
+    let obj = mysqli_object(&*cx.host, &h);
+    obj.set(Ptr::Stmt(stmt.clone()), ObjStatus::Initialized);
+    let Some(query) = arg_bytes_or_null(args, 2) else {
+        cx.error(
+            crate::E_DEPRECATED,
+            "Instantiation of mysqli_stmt without providing the $query parameter is deprecated",
+        );
+        return Ok(Value::Null);
+    };
+    if stmt.stmt.prepare(cx, &query).is_err() {
+        mysqli_report::report_error(cx, &stmt.stmt.data().error_info);
+        return Ok(Value::Bool(false));
+    }
+    obj.set_status(ObjStatus::Valid);
+    Ok(Value::Null)
 }
 
 /// PHP_METHOD(mysqli_result, __construct)

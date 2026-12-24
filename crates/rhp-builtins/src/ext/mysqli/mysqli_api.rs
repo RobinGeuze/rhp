@@ -1,11 +1,11 @@
 //! Port of mysqli_api.c: the functions libmysqlclient's API has, in the C's
-//! order. The statement functions wait for the port of mysqlnd_ps.c
-//! ([`no_statements`]).
+//! order.
 
-use super::mysqli_report::{php_mysqli_report_index, report_mysql_error};
+use super::mysqli_report::{php_mysqli_report_index, report_error, report_mysql_error};
 use super::*;
 use crate::ext::mysqlnd::connection::OptionValue;
 use crate::ext::mysqlnd::enum_n_def::*;
+use crate::ext::mysqlnd::ps::ParamBind;
 use crate::ext::mysqlnd::structs::Field;
 
 type R = Result<Value, Thrown>;
@@ -19,11 +19,7 @@ fn valid_link(cx: &Cx, args: &[Value]) -> Result<Rc<ConnData>, Thrown> {
 }
 
 /// `if (FAIL) { MYSQLI_REPORT_MYSQL_ERROR(…); RETURN_FALSE; } RETURN_TRUE;`
-fn report_status(
-    cx: &mut Cx,
-    conn: &ConnData,
-    status: crate::ext::mysqlnd::enum_n_def::Status,
-) -> R {
+fn report_status(cx: &mut Cx, conn: &ConnData, status: Status) -> R {
     if status.is_err() {
         report_mysql_error(cx, conn);
         return Ok(FALSE);
@@ -35,16 +31,18 @@ fn int(n: impl Into<i64>) -> R {
     Ok(Value::Int(n.into()))
 }
 
-/// What a function on a statement throws until mysqlnd_ps.c is ported.
-pub(super) fn no_statements(cx: &Cx) -> Thrown {
-    Thrown::unsupported(cx.fname, "prepared statements are not ported yet")
+/// The statement of the first argument (`MYSQLI_STATUS_VALID`).
+pub(super) fn valid_stmt(cx: &Cx, args: &[Value]) -> Result<Rc<StmtData>, Thrown> {
+    Ok(fetch_stmt(cx, &arg(args, 0), ObjStatus::Valid)?.stmt.data())
 }
 
-/// Stands for every function of a statement: the object is checked first, as
-/// each of them does.
-pub(super) fn mysqli_stmt_function(cx: &mut Cx, args: &[Value], _: bool) -> R {
-    fetch_resource(cx, &arg(args, 0), ObjStatus::Valid)?;
-    Err(no_statements(cx))
+/// `if (FAIL) { MYSQLI_REPORT_STMT_ERROR(…); RETURN_FALSE; } RETURN_TRUE;`
+fn report_stmt_status(cx: &mut Cx, stmt: &StmtData, status: Status) -> R {
+    if status.is_err() {
+        report_error(cx, &stmt.error_info);
+        return Ok(FALSE);
+    }
+    Ok(TRUE)
 }
 
 pub(super) fn mysqli_affected_rows(cx: &mut Cx, args: &[Value], _: bool) -> R {
@@ -58,6 +56,72 @@ pub(super) fn mysqli_autocommit(cx: &mut Cx, args: &[Value], _: bool) -> R {
     let conn = valid_link(cx, args)?;
     let s = conn.set_autocommit(cx, conv::to_bool(&arg(args, 1)));
     report_status(cx, &conn, s)
+}
+
+/// The variables of a `mixed &...$vars`: the function's own arguments, or
+/// the array the method hands its helper.
+fn variables(args: &[Value], i: usize, method: bool) -> Vec<Value> {
+    match args.get(i) {
+        Some(Value::Array(a)) if method => a.values().cloned().collect(),
+        _ => args.get(i..).unwrap_or_default().to_vec(),
+    }
+}
+
+fn argument_count_error(msg: impl Into<String>) -> Thrown {
+    Thrown::error("ArgumentCountError", msg)
+}
+
+pub(super) fn mysqli_stmt_bind_param(cx: &mut Cx, args: &[Value], method: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    let types = arg_bytes(args, 1);
+    let vars = variables(args, 2, method);
+    if types.is_empty() {
+        return Err(arg_value_error(cx, method, 2, "types", "must not be empty"));
+    }
+    if types.len() != vars.len() {
+        return Err(argument_count_error("The number of elements in the type definition string must match the number of bind variables"));
+    }
+    if types.len() != stmt.param_count.get() as usize {
+        return Err(argument_count_error(
+            "The number of variables must match the number of parameters in the prepared statement",
+        ));
+    }
+    // mysqli_stmt_bind_param_do_bind
+    let mut params = Vec::with_capacity(vars.len());
+    for (t, v) in types.iter().zip(vars) {
+        let type_ = match t {
+            b'd' => MYSQL_TYPE_DOUBLE,
+            b'i' => MYSQL_TYPE_LONGLONG,
+            b'b' => MYSQL_TYPE_LONG_BLOB,
+            b's' => MYSQL_TYPE_VAR_STRING,
+            _ => {
+                let msg = "must only contain the \"b\", \"d\", \"i\", \"s\" type specifiers";
+                return Err(arg_value_error(cx, method, 2, "types", msg));
+            }
+        };
+        params.push(ParamBind::new(v, type_));
+    }
+    let ret = stmt.bind_parameters(cx, params);
+    report_error(cx, &stmt.error_info);
+    Ok(Value::Bool(ret.is_ok()))
+}
+
+pub(super) fn mysqli_stmt_bind_result(cx: &mut Cx, args: &[Value], method: bool) -> R {
+    let vars = variables(args, 1, method);
+    if vars.is_empty() {
+        return Err(argument_count_error(if method {
+            "mysqli_stmt::bind_result() expects at least 1 argument, 0 given"
+        } else {
+            "mysqli_stmt_bind_result() expects at least 2 arguments, 1 given"
+        }));
+    }
+    let stmt = valid_stmt(cx, args)?;
+    if vars.len() != stmt.field_count.get() as usize {
+        return Err(argument_count_error(
+            "Number of bind variables doesn't match number of fields in prepared statement",
+        ));
+    }
+    Ok(Value::Bool(stmt.bind_result(cx, vars).is_ok()))
 }
 
 pub(super) fn mysqli_change_user(cx: &mut Cx, args: &[Value], _: bool) -> R {
@@ -176,6 +240,124 @@ pub(super) fn mysqli_error(cx: &mut Cx, args: &[Value], _: bool) -> R {
     let conn = valid_link(cx, args)?;
     let error = conn.error_info.error.borrow();
     Ok(Value::str(&*error))
+}
+
+/// The parameters that `execute` gets in an array, all as strings.
+fn bind_in_execute(
+    cx: &Cx,
+    method: bool,
+    (n, name): (usize, &str),
+    stmt: &StmtData,
+    input_params: &PhpArray,
+) -> Result<Vec<ParamBind>, Thrown> {
+    let is_list = |(i, (k, _))| matches!(k, rhp_values::ArrayKey::Int(n) if n == i as i64);
+    if !input_params.iter().enumerate().all(is_list) {
+        return Err(arg_value_error(cx, method, n, name, "must be a list array"));
+    }
+    let (count, param_count) = (input_params.len(), stmt.param_count.get());
+    if count != param_count as usize {
+        let msg = format!("must consist of exactly {param_count} elements, {count} present");
+        return Err(arg_value_error(cx, method, n, name, &msg));
+    }
+    let bind = |v: &Value| ParamBind::new(v.clone(), MYSQL_TYPE_VAR_STRING);
+    Ok(input_params.values().map(bind).collect())
+}
+
+/// `php_mysqli_report_index(stmt->query, …)`, if asked for.
+fn report_stmt_index(cx: &mut Cx, my_stmt: &MyStmt, stmt: &StmtData) {
+    if report_mode() & MYSQLI_REPORT_INDEX != 0 {
+        let query = my_stmt.query.borrow().clone();
+        let query = query.as_deref().unwrap_or(b"(null)");
+        php_mysqli_report_index(cx, query, stmt.upsert_status.server_status.get());
+    }
+}
+
+pub(super) fn mysqli_stmt_execute(cx: &mut Cx, args: &[Value], method: bool) -> R {
+    let my_stmt = fetch_stmt(cx, &arg(args, 0), ObjStatus::Valid)?;
+    let stmt = my_stmt.stmt.data();
+    if let Value::Array(input_params) = arg(args, 1) {
+        let params = bind_in_execute(cx, method, (2, "params"), &stmt, &input_params)?;
+        if stmt.bind_parameters(cx, params).is_err() {
+            report_error(cx, &stmt.error_info);
+        }
+    }
+    let status = stmt.execute(cx);
+    let ret = report_stmt_status(cx, &stmt, status);
+    report_stmt_index(cx, &my_stmt, &stmt);
+    ret
+}
+
+/// `close_stmt_and_copy_errors`: closing a statement clears the errors and
+/// the affected rows, which are the link's from now on.
+fn close_stmt_and_copy_errors(cx: &mut Cx, my_stmt: &MyStmt, conn: &ConnData) {
+    let error_info = my_stmt.stmt.data().error_info.save();
+    let affected_rows = conn.upsert_status.affected_rows.get();
+    let _ = my_stmt.stmt.close(cx, false);
+    conn.error_info.restore(error_info);
+    conn.upsert_status.affected_rows.set(affected_rows);
+}
+
+pub(super) fn mysqli_execute_query(cx: &mut Cx, args: &[Value], method: bool) -> R {
+    let conn = valid_link(cx, args)?;
+    let query = arg_bytes(args, 1);
+    let my_stmt = MyStmt::new(mysqlnd_stmt_init(&conn));
+    if my_stmt.stmt.prepare(cx, &query).is_err() {
+        report_error(cx, &my_stmt.stmt.data().error_info);
+        close_stmt_and_copy_errors(cx, &my_stmt, &conn);
+        return Ok(FALSE);
+    }
+    my_stmt.keep_query(&query);
+    let stmt = my_stmt.stmt.data();
+    if let Value::Array(input_params) = arg(args, 2) {
+        let params = match bind_in_execute(cx, method, (3, "params"), &stmt, &input_params) {
+            Ok(params) => params,
+            Err(t) => {
+                let _ = my_stmt.stmt.close(cx, false);
+                return Err(t);
+            }
+        };
+        if stmt.bind_parameters(cx, params).is_err() {
+            close_stmt_and_copy_errors(cx, &my_stmt, &conn);
+            return Ok(FALSE);
+        }
+    }
+    if stmt.execute(cx).is_err() {
+        report_error(cx, &stmt.error_info);
+        report_stmt_index(cx, &my_stmt, &stmt);
+        close_stmt_and_copy_errors(cx, &my_stmt, &conn);
+        return Ok(FALSE);
+    }
+    if stmt.field_count.get() == 0 {
+        // Not a SELECT.
+        close_stmt_and_copy_errors(cx, &my_stmt, &conn);
+        return Ok(TRUE);
+    }
+    report_stmt_index(cx, &my_stmt, &stmt);
+    let result = stmt.get_result(cx);
+    let ret = return_stmt_result(cx, &stmt, result);
+    close_stmt_and_copy_errors(cx, &my_stmt, &conn);
+    ret
+}
+
+/// What a function that returns a statement's result does with it.
+pub(super) fn return_stmt_result(cx: &mut Cx, stmt: &StmtData, result: Option<Rc<Res>>) -> R {
+    let Some(result) = result else {
+        report_error(cx, &stmt.error_info);
+        return Ok(FALSE);
+    };
+    retval_resource(cx, "mysqli_result", Ptr::Result(result))
+}
+
+pub(super) fn mysqli_stmt_fetch(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    Ok(match stmt.fetch(cx) {
+        Ok(true) => TRUE,
+        Ok(false) => Value::Null,
+        Err(Fail) => {
+            report_error(cx, &stmt.error_info);
+            FALSE
+        }
+    })
 }
 
 /// `php_add_field_properties`, on a new `stdClass`.
@@ -370,6 +552,16 @@ pub(super) fn mysqli_next_result(cx: &mut Cx, args: &[Value], _: bool) -> R {
     report_status(cx, &conn, s)
 }
 
+pub(super) fn mysqli_stmt_more_results(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    Ok(Value::Bool(valid_stmt(cx, args)?.more_results()))
+}
+
+pub(super) fn mysqli_stmt_next_result(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    let status = stmt.next_result(cx);
+    report_stmt_status(cx, &stmt, status)
+}
+
 pub(super) fn mysqli_num_fields(cx: &mut Cx, args: &[Value], _: bool) -> R {
     int(fetch_result(cx, &arg(args, 0))?.field_count)
 }
@@ -439,6 +631,22 @@ pub(super) fn mysqli_ping(cx: &mut Cx, args: &[Value], _: bool) -> R {
     Ok(Value::Bool(rc.is_ok()))
 }
 
+pub(super) fn mysqli_prepare(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let conn = valid_link(cx, args)?;
+    let query = arg_bytes(args, 1);
+    let stmt = MyStmt::new(mysqlnd_stmt_init(&conn));
+    if stmt.stmt.prepare(cx, &query).is_err() {
+        // Closing the statement clears the errors.
+        let error_info = conn.error_info.save();
+        let _ = stmt.stmt.close(cx, false);
+        conn.error_info.restore(error_info);
+        report_mysql_error(cx, &conn);
+        return Ok(FALSE);
+    }
+    stmt.keep_query(&query);
+    retval_resource(cx, "mysqli_stmt", Ptr::Stmt(Rc::new(stmt)))
+}
+
 pub(super) fn mysqli_real_connect(cx: &mut Cx, args: &[Value], _: bool) -> R {
     mysqli_nonapi::mysqli_common_connect(cx, &args[1..], args.first(), true, false)
 }
@@ -474,6 +682,83 @@ pub(super) fn mysqli_rollback(cx: &mut Cx, args: &[Value], _: bool) -> R {
     commit_or_rollback(cx, args, false)
 }
 
+pub(super) fn mysqli_stmt_send_long_data(cx: &mut Cx, args: &[Value], method: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    let param_nr = arg_int(args, 1);
+    if param_nr < 0 {
+        let msg = "must be greater than or equal to 0";
+        return Err(arg_value_error(cx, method, 2, "param_num", msg));
+    }
+    let data = arg_bytes(args, 2);
+    let status = stmt.send_long_data(cx, param_nr as u32, &data);
+    Ok(Value::Bool(status.is_ok()))
+}
+
+pub(super) fn mysqli_stmt_affected_rows(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let n = valid_stmt(cx, args)?.upsert_status.affected_rows.get();
+    Ok(mysqli_prop::affected_rows(n))
+}
+
+pub(super) fn mysqli_stmt_close(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let (obj, ptr) = fetch_resource(cx, &arg(args, 0), ObjStatus::Valid)?;
+    obj.ptr.take();
+    if let Ptr::Stmt(stmt) = ptr {
+        let _ = stmt.stmt.close(cx, false);
+    }
+    Ok(TRUE)
+}
+
+pub(super) fn mysqli_stmt_data_seek(cx: &mut Cx, args: &[Value], method: bool) -> R {
+    let Ok(offset) = u64::try_from(arg_int(args, 1)) else {
+        let msg = "must be greater than or equal to 0";
+        return Err(arg_value_error(cx, method, 2, "offset", msg));
+    };
+    let stmt = valid_stmt(cx, args)?;
+    let buffered = stmt
+        .result
+        .borrow()
+        .as_ref()
+        .is_some_and(|r| r.is_buffered());
+    if !buffered {
+        return Err(Thrown::error(
+            "Error",
+            if method {
+                "mysqli_stmt::data_seek(): No result set associated with the statement"
+            } else {
+                "mysqli_stmt_data_seek(): No result set associated with the statement"
+            },
+        ));
+    }
+    let _ = stmt.data_seek(offset);
+    Ok(Value::Null)
+}
+
+pub(super) fn mysqli_stmt_field_count(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    int(valid_stmt(cx, args)?.field_count.get())
+}
+
+pub(super) fn mysqli_stmt_free_result(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let _ = valid_stmt(cx, args)?.free_result(cx);
+    Ok(Value::Null)
+}
+
+pub(super) fn mysqli_stmt_insert_id(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    Ok(long_or_string(stmt.upsert_status.last_insert_id.get()))
+}
+
+pub(super) fn mysqli_stmt_param_count(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    int(valid_stmt(cx, args)?.param_count.get())
+}
+
+pub(super) fn mysqli_stmt_reset(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    Ok(Value::Bool(valid_stmt(cx, args)?.reset(cx).is_ok()))
+}
+
+pub(super) fn mysqli_stmt_num_rows(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    Ok(long_or_string(valid_stmt(cx, args)?.num_rows()))
+}
+
 pub(super) fn mysqli_select_db(cx: &mut Cx, args: &[Value], _: bool) -> R {
     let conn = valid_link(cx, args)?;
     let s = conn.select_db(cx, &arg_bytes(args, 1));
@@ -503,6 +788,100 @@ pub(super) fn mysqli_refresh(cx: &mut Cx, args: &[Value], _: bool) -> R {
     let (_, conn) = fetch_link(cx, &arg(args, 0), ObjStatus::Initialized)?;
     let options = arg_int(args, 1) as u8;
     Ok(Value::Bool(conn.refresh(cx, options).is_ok()))
+}
+
+pub(super) fn mysqli_stmt_attr_set(cx: &mut Cx, args: &[Value], method: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    let (attr, mode) = (arg_int(args, 1), arg_int(args, 2));
+    let (wrong, n, name, msg) = match attr {
+        STMT_ATTR_UPDATE_MAX_LENGTH => (
+            mode != 0 && mode != 1,
+            3,
+            "value",
+            "must be 0 or 1 for attribute MYSQLI_STMT_ATTR_UPDATE_MAX_LENGTH",
+        ),
+        STMT_ATTR_CURSOR_TYPE => (
+            mode != CURSOR_TYPE_NO_CURSOR && mode != CURSOR_TYPE_READ_ONLY,
+            3,
+            "value",
+            "must be one of the MYSQLI_CURSOR_TYPE_* constants for attribute MYSQLI_STMT_ATTR_CURSOR_TYPE",
+        ),
+        _ => (true, 2, "attribute", UNKNOWN_STMT_ATTR),
+    };
+    if wrong {
+        return Err(arg_value_error(cx, method, n, name, msg));
+    }
+    let status = stmt.attr_set(attr, mode);
+    report_stmt_status(cx, &stmt, status)
+}
+
+const UNKNOWN_STMT_ATTR: &str =
+    "must be either MYSQLI_STMT_ATTR_UPDATE_MAX_LENGTH or MYSQLI_STMT_ATTR_CURSOR_TYPE";
+
+pub(super) fn mysqli_stmt_attr_get(cx: &mut Cx, args: &[Value], method: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    // The C passes it on as an enum.
+    match stmt.attr_get(i64::from(arg_int(args, 1) as u32)) {
+        Ok(v) => int(v),
+        Err(Fail) => Err(arg_value_error(
+            cx,
+            method,
+            2,
+            "attribute",
+            UNKNOWN_STMT_ATTR,
+        )),
+    }
+}
+
+pub(super) fn mysqli_stmt_errno(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = fetch_stmt(cx, &arg(args, 0), ObjStatus::Initialized)?;
+    int(stmt.stmt.data().error_info.error_no.get())
+}
+
+pub(super) fn mysqli_stmt_error(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = fetch_stmt(cx, &arg(args, 0), ObjStatus::Initialized)?;
+    let stmt = stmt.stmt.data();
+    let error = stmt.error_info.error.borrow();
+    Ok(Value::str(&*error))
+}
+
+pub(super) fn mysqli_stmt_init(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let conn = valid_link(cx, args)?;
+    let stmt = MyStmt::new(mysqlnd_stmt_init(&conn));
+    let v = retval_resource(cx, "mysqli_stmt", Ptr::Stmt(Rc::new(stmt)))?;
+    if let Some(h) = object_handlers::object_of(&v) {
+        mysqli_object(&*cx.host, &h).set_status(ObjStatus::Initialized);
+    }
+    Ok(v)
+}
+
+pub(super) fn mysqli_stmt_prepare(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let (obj, ptr) = fetch_resource(cx, &arg(args, 0), ObjStatus::Initialized)?;
+    let Ptr::Stmt(stmt) = ptr else {
+        return Ok(FALSE);
+    };
+    let status = stmt.stmt.prepare(cx, &arg_bytes(args, 1));
+    if status.is_ok() {
+        obj.set_status(ObjStatus::Valid);
+    }
+    report_stmt_status(cx, &stmt.stmt.data(), status)
+}
+
+pub(super) fn mysqli_stmt_result_metadata(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    let result = stmt.result_metadata();
+    return_stmt_result(cx, &stmt, result)
+}
+
+pub(super) fn mysqli_stmt_store_result(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    let status = stmt.mysqlnd_stmt_store_result(cx);
+    report_stmt_status(cx, &stmt, status)
+}
+
+pub(super) fn mysqli_stmt_sqlstate(cx: &mut Cx, args: &[Value], _: bool) -> R {
+    let stmt = valid_stmt(cx, args)?;
+    Ok(Value::str(stmt.error_info.sqlstate_or_null()))
 }
 
 /// What a function that returns a result does with it.

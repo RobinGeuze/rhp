@@ -112,11 +112,7 @@ pub(super) fn read(
         Class::Warning => mysqli_warning::read(host, h, obj, name),
         Class::Link => link_read(host, h, obj, name),
         Class::Result => result_read(host, h, obj, name),
-        // The statements' own properties come with the port of mysqlnd_ps.c.
-        Class::Stmt => match name {
-            "affected_rows" | "error_list" | "id" => Err(not_allowed()),
-            _ => Err(object_error(host, h, "already closed")),
-        },
+        Class::Stmt => stmt_read(host, h, obj, name),
     };
     match r {
         Err(_) if quiet => Ok(None),
@@ -232,6 +228,45 @@ fn result_read(
             MYSQLI_USE_RESULT
         }),
         _ => p.fetch_lengths().map_or(Value::Null, lengths),
+    })
+}
+
+fn stmt_read(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    obj: &MysqliObject,
+    name: &str,
+) -> Result<Value, Thrown> {
+    let ptr = obj.ptr.borrow().clone();
+    let Some((Ptr::Stmt(p), status)) = ptr else {
+        // These only check the status.
+        return Err(if matches!(name, "affected_rows" | "error_list" | "id") {
+            not_allowed()
+        } else {
+            object_error(host, h, "already closed")
+        });
+    };
+    let needs = match name {
+        "errno" | "error" | "error_list" | "sqlstate" => ObjStatus::Initialized,
+        _ => ObjStatus::Valid,
+    };
+    if status < needs {
+        return Err(not_allowed());
+    }
+    let stmt = p.stmt.data();
+    let (upsert, error_info) = (&stmt.upsert_status, &stmt.error_info);
+    let int = |n: u32| Value::Int(n.into());
+    Ok(match name {
+        "affected_rows" => affected_rows(upsert.affected_rows.get()),
+        "insert_id" => long_or_string(upsert.last_insert_id.get()),
+        "num_rows" => long_or_string(stmt.num_rows()),
+        "param_count" => int(stmt.param_count.get()),
+        "field_count" => int(stmt.field_count.get()),
+        "errno" => int(error_info.error_no.get()),
+        "error" => Value::str(&*error_info.error.borrow()),
+        "error_list" => error_list(error_info),
+        "sqlstate" => Value::str(error_info.sqlstate_or_null()),
+        _ => int(stmt.stmt_id.get()),
     })
 }
 

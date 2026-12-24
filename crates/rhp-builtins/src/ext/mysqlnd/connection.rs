@@ -565,7 +565,7 @@ impl ConnData {
             return Err(Fail);
         }
         self.upsert_status.set_affected_rows_to_error();
-        super::result::query_read_result_set_header(self, cx).inspect_err(|_| {
+        super::result::query_read_result_set_header(self, cx, None).inspect_err(|_| {
             // An error in the middle of a multi-statement cancels the rest.
             if !self.error_info.has_error() {
                 cx.warn(format!("Serious error. PID={}", std::process::id()));
@@ -742,7 +742,7 @@ impl ConnData {
         let result = self.fetching()?;
         self.stats.inc(STAT_UNBUFFERED_SETS);
         *result.conn.borrow_mut() = Some(self.clone());
-        result.use_result(false);
+        result.use_result(None);
         *self.current_result.borrow_mut() = None;
         Some(result)
     }

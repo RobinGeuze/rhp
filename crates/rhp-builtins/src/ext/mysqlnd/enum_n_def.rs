@@ -316,6 +316,14 @@ pub(crate) enum ResType {
     PsUnbuf,
 }
 
+/// `enum mysqlnd_stmt_attr`.
+pub(crate) const STMT_ATTR_UPDATE_MAX_LENGTH: i64 = 0;
+pub(crate) const STMT_ATTR_CURSOR_TYPE: i64 = 1;
+
+/// `enum myslqnd_cursor_type`.
+pub(crate) const CURSOR_TYPE_NO_CURSOR: i64 = 0;
+pub(crate) const CURSOR_TYPE_READ_ONLY: i64 = 1;
+
 /// `enum_mysqlnd_connection_state`, in the order the C compares them.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) enum ConnState {

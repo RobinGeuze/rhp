@@ -11,6 +11,7 @@ pub(crate) mod connection;
 pub(crate) mod enum_n_def;
 mod loaddata;
 mod protocol_frame_codec;
+pub(crate) mod ps;
 pub(crate) mod ps_codec;
 pub(crate) mod result;
 pub(crate) mod result_meta;

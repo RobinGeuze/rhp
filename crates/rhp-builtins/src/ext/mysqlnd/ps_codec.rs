@@ -1,12 +1,15 @@
-//! Port of mysqlnd_ps_codec.c: the values of the binary protocol. What it
-//! has for the parameters of an execute belongs here too
-//! (`mysqlnd_stmt_execute_generate_request`), with prepared statements.
+//! Port of mysqlnd_ps_codec.c: the values of the binary protocol, and the
+//! request that executes a statement with its parameters.
 
+use rhp_values::ops::deref;
 use rhp_values::{conv, fmt, PhpStr, Value};
 
 use super::enum_n_def::*;
-use super::structs::{Diags, Field};
-use super::wireprotocol::net_field_length;
+use super::ps::{ParamBind, StmtData};
+use super::structs::{Cx, Diags, Field};
+use super::wireprotocol::{net_field_length, net_store_length};
+use crate::ext::standard::formatted_print::zval_get_double;
+use crate::zend::zpp;
 
 /// `mysqlnd_perm_bind::php_type`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -271,4 +274,197 @@ fn date(b: &[u8]) -> String {
         uint_at(b, 2, 1),
         uint_at(b, 3, 1)
     )
+}
+
+/// The parameters while a request is made. `copies` are the values that had
+/// to be converted: the script's variables stay as they are.
+struct Params {
+    binds: Vec<ParamBind>,
+    copies: Vec<Option<Value>>,
+}
+
+impl Params {
+    /// The variable's value now.
+    fn parameter(&self, i: usize) -> Value {
+        self.binds[i].zv.as_ref().map_or(Value::Null, deref)
+    }
+
+    /// `copies && !Z_ISUNDEF(copies[i]) ? &copies[i] : parameter`.
+    fn data(&self, i: usize) -> Value {
+        match &self.copies[i] {
+            Some(v) => v.clone(),
+            None => self.parameter(i),
+        }
+    }
+
+    /// `mysqlnd_stmt_execute_prepare_param_types`: values for integers. One
+    /// that does not fit is sent as a string (bug #52891), and the types have
+    /// to be sent again next time, which is what this returns.
+    fn prepare_param_types(&mut self, stmt: &StmtData, cx: &mut Cx) -> bool {
+        let mut resend_types_next_time = false;
+        for i in 0..self.binds.len() {
+            if !matches!(
+                self.binds[i].type_,
+                MYSQL_TYPE_LONG | MYSQL_TYPE_LONGLONG | MYSQL_TYPE_TINY
+            ) {
+                continue;
+            }
+            let parameter = self.parameter(i);
+            if matches!(parameter, Value::Null | Value::Int(_)) {
+                continue;
+            }
+            // An error handler's exception does not stop the C.
+            let d = zval_get_double(cx.host, &parameter);
+            let d = cx.hold(d).unwrap_or_else(|| conv::to_float(&parameter));
+            let v = if d >= i64::MAX as f64 || d < i64::MIN as f64 {
+                resend_types_next_time = true;
+                stmt.send_types_to_server.set(true);
+                let s = zpp::zval_get_string(cx.host, &parameter);
+                Value::str(cx.hold(s).unwrap_or_default())
+            } else {
+                let n = zpp::zval_get_long(cx.host, &parameter);
+                Value::Int(cx.hold(n).unwrap_or_else(|| conv::to_int(&parameter)))
+            };
+            self.copies[i] = Some(v);
+        }
+        resend_types_next_time
+    }
+
+    /// `mysqlnd_stmt_execute_store_types`.
+    fn store_types(&self, request: &mut Vec<u8>) {
+        for (i, bind) in self.binds.iter().enumerate() {
+            // The integers are 64 bits wide.
+            let type_ = match bind.type_ {
+                MYSQL_TYPE_LONG | MYSQL_TYPE_LONGLONG => match self.data(i) {
+                    Value::Str(_) => MYSQL_TYPE_VAR_STRING,
+                    _ => MYSQL_TYPE_LONGLONG,
+                },
+                t => t,
+            };
+            request.extend_from_slice(&u16::from(type_).to_le_bytes());
+        }
+    }
+
+    /// `mysqlnd_stmt_execute_calculate_param_values_size`: how much room the
+    /// values need, and the ones that are not strings yet as strings.
+    fn calculate_param_values_size(&mut self, cx: &mut Cx) -> Result<usize, Fail> {
+        let mut data_size = 0;
+        for i in 0..self.binds.len() {
+            let bind = &self.binds[i];
+            let v = self.parameter(i);
+            if bind.type_ != MYSQL_TYPE_LONG_BLOB && matches!(v, Value::Null) {
+                continue;
+            }
+            match bind.type_ {
+                MYSQL_TYPE_DOUBLE => data_size += 8,
+                MYSQL_TYPE_LONGLONG | MYSQL_TYPE_LONG => {
+                    data_size += match self.data(i) {
+                        Value::Str(s) => 8 + s.len(),
+                        _ => 8,
+                    }
+                }
+                MYSQL_TYPE_LONG_BLOB => data_size += usize::from(!bind.blob_used),
+                MYSQL_TYPE_VAR_STRING => {
+                    // At most 8 bytes for the length.
+                    data_size += 8;
+                    data_size += if let Value::Str(s) = &v {
+                        s.len()
+                    } else {
+                        let s = zpp::zval_get_string(cx.host, &v);
+                        let s = cx.hold(s).ok_or(Fail)?;
+                        let len = s.len();
+                        self.copies[i] = Some(Value::str(s));
+                        len
+                    };
+                }
+                _ => {}
+            }
+        }
+        Ok(data_size)
+    }
+
+    /// `mysqlnd_stmt_execute_store_param_values`.
+    fn store_param_values(
+        &self,
+        stmt: &StmtData,
+        cx: &mut Cx,
+        request: &mut Vec<u8>,
+        null_byte_offset: usize,
+    ) {
+        fn send_string(request: &mut Vec<u8>, s: &[u8]) {
+            net_store_length(request, s.len() as u64);
+            request.extend_from_slice(s);
+        }
+        for (i, bind) in self.binds.iter().enumerate() {
+            match (bind.type_, self.data(i)) {
+                (_, Value::Null) => request[null_byte_offset + i / 8] |= 1 << (i & 7),
+                (MYSQL_TYPE_DOUBLE, v) => {
+                    let d = zval_get_double(cx.host, &v);
+                    let d = cx.hold(d).unwrap_or_else(|| conv::to_float(&v));
+                    request.extend_from_slice(&d.to_le_bytes());
+                }
+                (
+                    MYSQL_TYPE_LONGLONG | MYSQL_TYPE_LONG | MYSQL_TYPE_TINY | MYSQL_TYPE_VAR_STRING,
+                    Value::Str(s),
+                ) => send_string(request, s.as_bytes()),
+                (MYSQL_TYPE_LONGLONG, v) => {
+                    request.extend_from_slice(&conv::to_int(&v).to_le_bytes())
+                }
+                (MYSQL_TYPE_LONG, v) => {
+                    request.extend_from_slice(&(conv::to_int(&v) as i32).to_le_bytes())
+                }
+                (MYSQL_TYPE_TINY, v) => request.push(conv::to_int(&v) as u8),
+                (MYSQL_TYPE_LONG_BLOB, _) => {
+                    if bind.blob_used {
+                        // The server has the data already.
+                        let mut binds = stmt.param_bind.borrow_mut();
+                        if let Some(b) = binds.as_mut().and_then(|b| b.get_mut(i)) {
+                            b.blob_used = false;
+                        }
+                    } else {
+                        net_store_length(request, 0);
+                    }
+                }
+                // Only when PHP code changed the variable since it was
+                // converted.
+                (MYSQL_TYPE_VAR_STRING, v) => send_string(request, &conv::to_string_bytes(&v)),
+                _ => request[null_byte_offset + i / 8] |= 1 << (i & 7),
+            }
+        }
+    }
+}
+
+/// `mysqlnd_stmt_execute_generate_request`, with
+/// `mysqlnd_stmt_execute_store_params`.
+pub(super) fn execute_generate_request(
+    stmt: &StmtData,
+    cx: &mut Cx,
+    request: &mut Vec<u8>,
+) -> Status {
+    request.extend_from_slice(&stmt.stmt_id.get().to_le_bytes());
+    request.push(stmt.flags.get() as u8);
+    // The iteration count.
+    request.extend_from_slice(&1u32.to_le_bytes());
+    if stmt.param_count.get() == 0 {
+        return Ok(());
+    }
+    // Converting a parameter can run PHP code that binds others.
+    let binds = stmt.param_bind.borrow().clone().ok_or(Fail)?;
+    let null_byte_offset = request.len();
+    request.resize(null_byte_offset + binds.len().div_ceil(8), 0);
+    let mut params = Params {
+        copies: vec![None; binds.len()],
+        binds,
+    };
+    let resend_types_next_time = params.prepare_param_types(stmt, cx);
+    let send_types = stmt.send_types_to_server.get();
+    request.push(send_types.into());
+    if send_types {
+        params.store_types(request);
+    }
+    stmt.send_types_to_server.set(resend_types_next_time);
+    let data_size = params.calculate_param_values_size(cx)?;
+    request.reserve_exact(data_size);
+    params.store_param_values(stmt, cx, request, null_byte_offset);
+    Ok(())
 }

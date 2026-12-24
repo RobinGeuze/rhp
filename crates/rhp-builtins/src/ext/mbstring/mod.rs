@@ -8,13 +8,12 @@
 //! The internal encoding follows the ini (mbstring.internal_encoding,
 //! internal_encoding, default_charset) through php's handlers and hook.
 //! The mb_ereg* functions are in `mbregex` (php_mbregex.c).
-//! Not ported yet: the mbstring.c functions without a counterpart here, the other
-//! mbstring.* ini handlers (detect_order, language, encoding_translation's
-//! request input conversion, substitute_character), and php's
-//! `IS_STR_VALID_UTF8` string flag (a shortcut
-//! that gives the same result for UTF-8 itself; for the UTF-8-Mobile
-//! variants php's answer can depend on it, and rhp takes the path php
-//! takes for an unflagged string).
+//! The settings and the ini handlers are in `settings`, request input in
+//! `gpc` (mb_gpc.c), MIME headers and mail in `mime`.
+//! Not ported: php's `IS_STR_VALID_UTF8` string flag (a shortcut that
+//! gives the same result for UTF-8 itself; for the UTF-8-Mobile variants
+//! php's answer can depend on it, and rhp takes the path php takes for an
+//! unflagged string).
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -44,239 +43,6 @@ const ERROR_OFFSET: usize = usize::MAX - 15;
 /// `mbfl_is_error`.
 fn is_error(n: usize) -> bool {
     n >= ERROR_OFFSET
-}
-
-// ---------------------------------------------------------------------------
-// per-request state (MBSTRG)
-// ---------------------------------------------------------------------------
-
-/// The module globals php's functions read and set.
-struct State {
-    /// `current_internal_encoding`.
-    internal: Enc,
-    /// `current_filter_illegal_mode`.
-    illegal_mode: u32,
-    /// `current_filter_illegal_substchar`.
-    substchar: u32,
-    /// `illegalchars`: unconvertible characters seen this request.
-    illegalchars: usize,
-    /// `last_used_encoding_name` / `last_used_encoding`.
-    last_used: Option<(Vec<u8>, Enc)>,
-    /// `current_detect_order_list`.
-    detect_order: Vec<Enc>,
-    /// `all_encodings_list`: the array `mb_list_encodings()` returns, kept
-    /// so passing it back can be recognised.
-    all_encodings: Option<PhpArray>,
-    /// `MBSTRG(internal_encoding)`: the ini's internal encoding (also
-    /// Zend's, for zend.multibyte).
-    ini_internal: Enc,
-    /// `internal_encoding_set` / `http_input_set`: mbstring.internal_encoding
-    /// / mbstring.http_input have a value of their own.
-    internal_encoding_set: bool,
-    http_input_set: bool,
-    /// `outconv_enabled`: mb_output_handler converts this request's output.
-    outconv: bool,
-    /// `outconv_state`: the decoder's state between output chunks.
-    outconv_state: u32,
-    /// `current_http_output_encoding` once mb_http_output() set it (else
-    /// the ini's).
-    http_output: Option<Enc>,
-}
-
-impl State {
-    fn new() -> State {
-        State {
-            internal: encodings::utf8(),
-            illegal_mode: illegal_mode::CHAR,
-            substchar: b'?' as u32,
-            illegalchars: 0,
-            last_used: None,
-            detect_order: default_detect_order(),
-            all_encodings: None,
-            ini_internal: encodings::utf8(),
-            internal_encoding_set: false,
-            http_input_set: false,
-            outconv: false,
-            outconv_state: 0,
-            http_output: None,
-        }
-    }
-}
-
-thread_local! {
-    static STATE: RefCell<State> = RefCell::new(State::new());
-}
-
-fn st<R>(f: impl FnOnce(&mut State) -> R) -> R {
-    STATE.with(|s| f(&mut s.borrow_mut()))
-}
-
-/// RINIT/RSHUTDOWN: a new request starts from the defaults.
-pub(crate) fn reset_state() {
-    st(|s| *s = State::new());
-    mbregex::reset();
-}
-
-fn internal() -> Enc {
-    st(|s| s.internal)
-}
-
-/// `MBSTRG(internal_encoding)`: the internal encoding the ini settings
-/// give (what zend.multibyte converts scripts to).
-pub(crate) fn ini_internal_encoding() -> Enc {
-    st(|s| s.ini_internal)
-}
-
-// ---------------------------------------------------------------------------
-// ini handlers
-// ---------------------------------------------------------------------------
-
-/// A directive's value (`None`: null).
-fn ini(name: &[u8]) -> Option<Vec<u8>> {
-    crate::ini_value(name).flatten()
-}
-
-/// php_get_internal_encoding / php_get_input_encoding (main.c): the
-/// directive, else default_charset, else UTF-8.
-fn php_encoding(name: &[u8]) -> Vec<u8> {
-    [ini(name), ini(b"default_charset")]
-        .into_iter()
-        .flatten()
-        .find(|v| !v.is_empty())
-        .unwrap_or_else(|| b"UTF-8".to_vec())
-}
-
-/// _php_mb_ini_mbstring_internal_encoding_set: an unknown name warns and
-/// falls back to UTF-8.
-fn internal_encoding_from(v: &[u8], diags: &mut Vec<(i64, String)>) -> Enc {
-    mbregex::internal_encoding_set(v);
-    match Encoding::by_name(c_str(v)).filter(|_| !v.is_empty()) {
-        Some(enc) => enc,
-        None => {
-            let shown = String::from_utf8_lossy(c_str(v));
-            diags.push((
-                crate::E_WARNING,
-                format!("Unknown encoding \"{shown}\" in ini setting"),
-            ));
-            encodings::utf8()
-        }
-    }
-}
-
-/// _php_mb_ini_mbstring_http_input_set's check of the list.
-fn http_input_check(v: &[u8], diags: &mut Vec<(i64, String)>) {
-    if v == b"pass" {
-        return;
-    }
-    if let Err(item) = parse_encoding_list_raw(v) {
-        let shown = String::from_utf8_lossy(&item);
-        diags.push((
-            crate::E_WARNING,
-            format!("INI setting contains invalid encoding \"{shown}\""),
-        ));
-    }
-}
-
-/// mbstring's MINIT as far as the ini goes: the handlers of
-/// mbstring.http_input, http_output and internal_encoding (registration
-/// order), then mbstring_internal_encoding_changed_hook, then
-/// zend_multibyte_set_functions re-reading zend.script_encoding. Returns
-/// the diagnostics they raise (level, message).
-pub(crate) fn startup() -> Vec<(i64, String)> {
-    let mut d = Vec::new();
-    let deprecated = |d: &mut Vec<(i64, String)>, name: &str| {
-        d.push((
-            crate::E_DEPRECATED,
-            format!("Use of mbstring.{name} is deprecated"),
-        ));
-    };
-    let http_input = ini(b"mbstring.http_input");
-    if http_input.is_some() {
-        deprecated(&mut d, "http_input");
-    }
-    let http_input_set = http_input.as_ref().is_some_and(|v| !v.is_empty());
-    match &http_input {
-        Some(v) if http_input_set => http_input_check(v, &mut d),
-        _ => http_input_check(&php_encoding(b"input_encoding"), &mut d),
-    }
-    if ini(b"mbstring.http_output").is_some() {
-        deprecated(&mut d, "http_output");
-    }
-    let internal = ini(b"mbstring.internal_encoding");
-    if internal.is_some() {
-        deprecated(&mut d, "internal_encoding");
-    }
-    let internal_set = internal.as_ref().is_some_and(|v| !v.is_empty());
-    let mut enc = match &internal {
-        Some(v) if internal_set => internal_encoding_from(v, &mut d),
-        _ => internal_encoding_from(&php_encoding(b"internal_encoding"), &mut d),
-    };
-    // mbstring_internal_encoding_changed_hook
-    if !internal_set {
-        enc = internal_encoding_from(&php_encoding(b"internal_encoding"), &mut d);
-    }
-    if !http_input_set {
-        http_input_check(&php_encoding(b"input_encoding"), &mut d);
-    }
-    st(|s| {
-        s.internal = enc;
-        s.ini_internal = enc;
-        s.internal_encoding_set = internal_set;
-        s.http_input_set = http_input_set;
-    });
-    if crate::zend::multibyte::enabled() {
-        if let Some(v) = ini(b"zend.script_encoding") {
-            if let Err(item) = parse_encoding_list_raw(&v) {
-                let shown = String::from_utf8_lossy(&item);
-                d.push((
-                    crate::E_WARNING,
-                    format!("INI setting contains invalid encoding \"{shown}\""),
-                ));
-            }
-        }
-    }
-    d
-}
-
-/// mbstring_internal_encoding_changed_hook at runtime: internal_encoding,
-/// input_encoding, output_encoding or default_charset changed (`ini_set`),
-/// or mbstring.internal_encoding did. The handlers' diagnostics.
-pub(crate) fn ini_changed(name: &[u8]) -> Vec<(i64, String)> {
-    let mut d = Vec::new();
-    if name == b"mbstring.internal_encoding" {
-        deprecated_ini(&mut d, "internal_encoding");
-        let v = ini(name).unwrap_or_default();
-        let set = !v.is_empty();
-        let src = if set {
-            v
-        } else {
-            php_encoding(b"internal_encoding")
-        };
-        let enc = internal_encoding_from(&src, &mut d);
-        st(|s| {
-            s.internal = enc;
-            s.ini_internal = enc;
-            s.internal_encoding_set = set;
-        });
-        return d;
-    }
-    if !matches!(
-        name,
-        b"internal_encoding" | b"input_encoding" | b"output_encoding" | b"default_charset"
-    ) {
-        return d;
-    }
-    if !st(|s| s.internal_encoding_set) {
-        let enc = internal_encoding_from(&php_encoding(b"internal_encoding"), &mut d);
-        st(|s| {
-            s.internal = enc;
-            s.ini_internal = enc;
-        });
-    }
-    if !st(|s| s.http_input_set) {
-        http_input_check(&php_encoding(b"input_encoding"), &mut d);
-    }
-    d
 }
 
 // ---------------------------------------------------------------------------
@@ -317,65 +83,6 @@ pub(crate) fn zend_convert(src: &[u8], to: &[u8], from: &[u8]) -> Option<Vec<u8>
 /// no argument number): the entry it refuses, if any.
 pub(crate) fn encoding_list_error(list: &[u8]) -> Option<Vec<u8>> {
     parse_encoding_list_raw(list).err()
-}
-
-/// An encoding rfc1867 detected for a multipart part
-/// (mbstring.encoding_translation, php_rfc1867_set_multibyte_callbacks).
-#[derive(Clone, Copy)]
-pub(crate) struct GpcEnc(Enc);
-
-impl GpcEnc {
-    /// php_mb_mbchar_bytes: the length of the character starting with `b`.
-    pub(crate) fn char_bytes(self, b: u8) -> usize {
-        if let Some(t) = self.0.mblen_table() {
-            t[b as usize] as usize
-        } else if self.0.flag() & mbfl::ENCTYPE_WCS2 != 0 {
-            2
-        } else if self.0.flag() & mbfl::ENCTYPE_WCS4 != 0 {
-            4
-        } else {
-            1
-        }
-    }
-
-    /// zend_multibyte_encoding_converter to the internal encoding.
-    pub(crate) fn into_internal(self, s: &[u8]) -> Vec<u8> {
-        convert_script(s, ini_internal_encoding(), self.0)
-    }
-}
-
-/// php_mb_zend_encoding_detector over the http input list
-/// (php_mb_gpc_get_detect_order).
-pub(crate) fn gpc_detect(line: &[u8]) -> Option<GpcEnc> {
-    let v = ini(b"mbstring.http_input")
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| php_encoding(b"input_encoding"));
-    let list = parse_encoding_list_raw(&v).ok().filter(|l| !l.is_empty())?;
-    detect_script_encoding(line, &list).map(GpcEnc)
-}
-
-fn deprecated_ini(d: &mut Vec<(i64, String)>, name: &str) {
-    d.push((
-        crate::E_DEPRECATED,
-        format!("Use of mbstring.{name} is deprecated"),
-    ));
-}
-
-fn illegal_settings() -> (u32, u32) {
-    st(|s| (s.illegal_mode, s.substchar))
-}
-
-/// `default_detect_order_list` for mbstring.language=neutral
-/// (php_mb_default_identify_list_neut), which "auto" expands to.
-fn default_detect_order() -> Vec<Enc> {
-    vec![encodings::ascii(), encodings::utf8()]
-}
-
-/// `MBSTRG(strict_detection)`: the mbstring.strict_detection ini value.
-fn strict_detection() -> bool {
-    crate::ini_value(b"mbstring.strict_detection")
-        .flatten()
-        .is_some_and(|v| crate::main::ini::ini_parse_bool(&v))
 }
 
 /// php's `ZEND_HAS_OOM()`: an allocation crossed memory_limit, and the VM
@@ -1141,28 +848,6 @@ fn convert_detect(
 // settings
 // ---------------------------------------------------------------------------
 
-/// `mb_internal_encoding(?string $encoding = null)`.
-fn fn_mb_internal_encoding(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let f = "mb_internal_encoding";
-    match opt_str_arg(host, args, 0, f)? {
-        None => Ok(Value::str(internal().name())),
-        Some(name) => match Encoding::by_name(&name) {
-            Some(enc) => {
-                st(|s| s.internal = enc);
-                Ok(Value::Bool(true))
-            }
-            None => Err(value_error(
-                f,
-                0,
-                &format!(
-                    "must be a valid encoding, \"{}\" given",
-                    String::from_utf8_lossy(c_str(&name))
-                ),
-            )),
-        },
-    }
-}
-
 /// `php_mb_check_code_point`.
 fn valid_code_point(cp: i64) -> bool {
     (0..0x110000).contains(&cp) && !(0xD800..=0xDFFF).contains(&cp)
@@ -1173,13 +858,7 @@ fn fn_mb_substitute_character(host: &mut dyn Host, args: &[Value]) -> Result<Val
     let f = "mb_substitute_character";
     let arg = match args.first().map(deref) {
         None | Some(Value::Null) => {
-            let (mode, subst) = illegal_settings();
-            return Ok(match mode {
-                illegal_mode::NONE => Value::str("none"),
-                illegal_mode::LONG => Value::str("long"),
-                illegal_mode::ENTITY => Value::str("entity"),
-                _ => Value::Int(subst as i64),
-            });
+            return Ok(settings::substitute_value());
         }
         Some(v) => v,
     };
@@ -1380,22 +1059,6 @@ fn fn_mb_str_split(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
         }
     }
     Ok(Value::Array(out))
-}
-
-/// `mb_parse_str($string, &$result)`: parse_str into `$result` (php's
-/// _php_mb_encoding_handler_ex; with mbstring.http_input's default "pass"
-/// the input is not converted). zend_try_array_init empties the result
-/// first.
-fn fn_mb_parse_str(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = zpp::str_arg(host, args, 0, "mb_parse_str", "string")?;
-    if let Some(Value::Ref(r)) = args.get(1) {
-        let old = std::mem::replace(&mut *r.borrow_mut(), Value::Array(PhpArray::new()));
-        rhp_values::gc::possible_root(&old);
-        drop(old);
-        let out = crate::ext::standard::string::parse_query(host, s, "mb_parse_str")?;
-        *r.borrow_mut() = Value::Array(out);
-    }
-    Ok(Value::Bool(true))
 }
 
 /// `mb_strlen(string $string, ?string $encoding = null)`.
@@ -1777,51 +1440,6 @@ fn fn_mb_strimwidth(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 // conversion
 // ---------------------------------------------------------------------------
 
-/// `MBSTRG(current_http_output_encoding)`: mbstring.http_output, else
-/// output_encoding, else default_charset (php_get_output_encoding).
-fn http_output_encoding() -> Enc {
-    if let Some(e) = st(|s| s.http_output) {
-        return e;
-    }
-    let name = ini(b"mbstring.http_output")
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| php_encoding(b"output_encoding"));
-    encoding_or_pass(&name).unwrap_or_else(encodings::utf8)
-}
-
-/// php_mb_get_encoding_or_pass.
-fn encoding_or_pass(name: &[u8]) -> Option<Enc> {
-    if name == b"pass" {
-        return Some(encodings::pass());
-    }
-    Encoding::by_name(name)
-}
-
-/// `mb_http_output`: the HTTP output encoding's name, or set it.
-fn fn_mb_http_output(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let f = "mb_http_output";
-    let Some(name) = opt_str_arg(host, args, 0, f)? else {
-        return Ok(Value::str(http_output_encoding().name()));
-    };
-    if name.contains(&0) {
-        return Err(value_error(f, 0, "must not contain any null bytes"));
-    }
-    match encoding_or_pass(&name) {
-        Some(e) => {
-            st(|s| s.http_output = Some(e));
-            Ok(Value::Bool(true))
-        }
-        None => Err(value_error(
-            f,
-            0,
-            &format!(
-                "must be a valid encoding, \"{}\" given",
-                String::from_utf8_lossy(&name)
-            ),
-        )),
-    }
-}
-
 /// `mb_output_handler`: converts output from the internal encoding to the
 /// HTTP output encoding when the response is text (or has no Content-Type
 /// yet). The decoder's state carries over between chunks, and the encoder
@@ -1830,7 +1448,7 @@ fn fn_mb_output_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let f = "mb_output_handler";
     let s = str_arg(host, args, 0, f)?;
     let status = long_arg(host, args, 1, f)?;
-    let enc = http_output_encoding();
+    let enc = st(|s| s.http_output);
     if enc == encodings::pass() {
         return Ok(Value::Str(s.0));
     }
@@ -1839,10 +1457,7 @@ fn fn_mb_output_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             Some(r) => (r.send_default_content_type, r.mimetype.clone()),
             None => (true, None),
         };
-        // http_output_conv_mimetypes' default: ^(text/|application/xhtml\+xml)
-        let text = mimetype
-            .as_deref()
-            .is_some_and(|m| m.starts_with(b"text/") || m.starts_with(b"application/xhtml+xml"));
+        let text = mimetype.as_deref().is_some_and(settings::converts_mimetype);
         if send_default || text {
             // The Content-Type header, unless an output handler is running.
             let mime: Vec<u8> = match mimetype.filter(|_| text) {
@@ -2267,10 +1882,25 @@ fn fn_mb_scrub(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // mb_convert_variables
 // ---------------------------------------------------------------------------
 
-/// A walk over the variables stopped: at a cycle (php's `GC_IS_RECURSIVE` /
-/// `Z_IS_RECURSIVE` guards) or past memory_limit. php also stops at its
-/// stack limit; these walks keep their stack on the heap and need none.
-struct Stopped;
+/// Why a walk over the variables stopped.
+enum Stopped {
+    /// At a cycle (php's `GC_IS_RECURSIVE` / `Z_IS_RECURSIVE` guards) or
+    /// past memory_limit.
+    Recursive,
+    /// At php's stack limit, or a diagnostic's handler threw.
+    Threw(Thrown),
+}
+
+/// mb_check_stack_limit `depth` containers deep. These walks keep their
+/// stack on the heap, php's recurse: about this many bytes a level.
+fn check_depth(depth: usize) -> Result<(), Stopped> {
+    const FRAME: usize = 128;
+    let limit = rhp_values::stack::bounds().limit;
+    if limit != 0 && rhp_values::stack::position().saturating_sub(depth * FRAME) < limit {
+        return Err(Stopped::Threw(crate::zend::call_stack::size_error()));
+    }
+    Ok(())
+}
 
 /// The identity of a reference cell or object, which the walks track
 /// along the current path. Like php's protect/unprotect flags this only
@@ -2292,12 +1922,13 @@ fn find_strings(v: &Value, out: &mut Vec<PhpStr>) -> Result<(), Stopped> {
     let mut next = Some(v.clone());
     loop {
         if let Some(v) = next.take() {
+            check_depth(stack.len())?;
             match v {
                 Value::Str(s) => out.push(s),
                 Value::Array(_) => stack.push((v, 0)),
                 Value::Ref(_) | Value::Object(_) => {
                     if !path.insert(walk_id(&v).expect("a reference or object")) {
-                        return Err(Stopped);
+                        return Err(Stopped::Recursive);
                     }
                     stack.push((v, 0));
                 }
@@ -2404,8 +2035,19 @@ impl Frame {
 /// through a reference *inside* an array or object is replaced by a plain
 /// string (php overwrites the slot's zval, dropping the reference); arrays
 /// and objects behind references are converted in place. A partial
-/// conversion stays when the walk stops, as in php.
-fn convert_variable(var: &Value, from: Enc, to: Enc) -> Result<(), Stopped> {
+/// conversion stays when the walk stops, as in php. `n` is the argument's
+/// number in the diagnostics.
+fn convert_variable(
+    host: &mut dyn Host,
+    n: usize,
+    var: &Value,
+    from: Enc,
+    to: Enc,
+) -> Result<(), Stopped> {
+    let f = "mb_convert_variables";
+    let object = format!(
+        "Passing an object for argument #{n} $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead"
+    );
     let convert = |s: &PhpStr| Value::str(convert_ex(s.as_bytes(), to, from));
     // php ZVAL_DEREFs each argument: a by-reference variable is converted
     // in place, a string included.
@@ -2416,7 +2058,11 @@ fn convert_variable(var: &Value, from: Enc, to: Enc) -> Result<(), Stopped> {
         };
         if let Some(s) = s {
             *r.borrow_mut() = convert(&s);
-            return if has_oom() { Err(Stopped) } else { Ok(()) };
+            return if has_oom() {
+                Err(Stopped::Recursive)
+            } else {
+                Ok(())
+            };
         }
     }
     let mut stack: Vec<Frame> = Vec::new();
@@ -2425,17 +2071,19 @@ fn convert_variable(var: &Value, from: Enc, to: Enc) -> Result<(), Stopped> {
     loop {
         // Convert the child, or enter it.
         if let Some(v) = next.take() {
+            let oom = || has_oom().then_some(Stopped::Recursive);
             let (back, stop) = match v {
-                Value::Str(s) => (convert(&s), has_oom()),
+                v if check_depth(stack.len()).is_err() => (v, check_depth(stack.len()).err()),
+                Value::Str(s) => (convert(&s), oom()),
                 Value::Ref(r) => {
                     let s = match &*r.borrow() {
                         Value::Str(s) => Some(s.clone()),
                         _ => None,
                     };
                     if let Some(s) = s {
-                        (convert(&s), has_oom())
+                        (convert(&s), oom())
                     } else if !path.insert(Rc::as_ptr(&r) as *const ()) {
-                        (Value::Ref(r), true)
+                        (Value::Ref(r), Some(Stopped::Recursive))
                     } else {
                         let inner = std::mem::replace(&mut *r.borrow_mut(), Value::Null);
                         stack.push(Frame::Cell(r, inner, false));
@@ -2447,26 +2095,39 @@ fn convert_variable(var: &Value, from: Enc, to: Enc) -> Result<(), Stopped> {
                     continue;
                 }
                 Value::Object(h) => {
-                    if !path.insert(Rc::as_ptr(&h) as *const ()) {
-                        (Value::Object(h), true)
+                    if let Err(t) = deprecated(host, f, &object) {
+                        (Value::Object(h), Some(Stopped::Threw(t)))
+                    } else if !path.insert(Rc::as_ptr(&h) as *const ()) {
+                        (Value::Object(h), Some(Stopped::Recursive))
                     } else {
                         stack.push(Frame::Object(h, 0));
                         continue;
                     }
                 }
-                v => (v, false),
+                v @ Value::Closure(_) => {
+                    let threw = deprecated(host, f, &object).err();
+                    (v, threw.map(Stopped::Threw))
+                }
+                v => {
+                    let msg = format!(
+                        "Argument #{n} must be of type string|array|object or only contain entries of type string|array|object, {} given",
+                        zpp::zval_type_name(host, &v)
+                    );
+                    let threw = warn(host, f, &msg).err();
+                    (v, threw.map(Stopped::Threw))
+                }
             };
             if let Some(parent) = stack.last_mut() {
                 parent.put_back(back);
             }
-            if stop {
+            if let Some(stop) = stop {
                 while let Some(frame) = stack.pop() {
                     let v = frame.finish(&mut path);
                     if let Some(parent) = stack.last_mut() {
                         parent.put_back(v);
                     }
                 }
-                return Err(Stopped);
+                return Err(stop);
             }
         }
         // The next child of the innermost container, finishing the
@@ -2509,7 +2170,10 @@ fn fn_mb_convert_variables(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     if list.is_empty() {
         return Err(value_error(f, 1, "must specify at least one encoding"));
     }
-    let stopped = |host: &mut dyn Host| -> Result<Value, Thrown> {
+    let stopped = |host: &mut dyn Host, why: Stopped| -> Result<Value, Thrown> {
+        if let Stopped::Threw(t) = why {
+            return Err(t);
+        }
         warn(host, f, "Cannot handle recursive references")?;
         Ok(Value::Bool(false))
     };
@@ -2518,8 +2182,8 @@ fn fn_mb_convert_variables(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     } else {
         let mut strs = Vec::new();
         for v in &args[2..] {
-            if find_strings(v, &mut strs).is_err() {
-                return stopped(host);
+            if let Err(why) = find_strings(v, &mut strs) {
+                return stopped(host, why);
             }
         }
         let strs: Vec<&[u8]> = strs.iter().map(PhpStr::as_bytes).collect();
@@ -2531,9 +2195,9 @@ fn fn_mb_convert_variables(host: &mut dyn Host, args: &[Value]) -> Result<Value,
             }
         }
     };
-    for v in &args[2..] {
-        if convert_variable(v, from, to).is_err() {
-            return stopped(host);
+    for (i, v) in args.iter().enumerate().skip(2) {
+        if let Err(why) = convert_variable(host, i + 1, v, from, to) {
+            return stopped(host, why);
         }
     }
     Ok(Value::str(from.name()))
@@ -2831,11 +2495,29 @@ pub fn register(m: &mut crate::Registry) {
     crate::register(
         m,
         &[
-            ("mb_internal_encoding", fn_mb_internal_encoding),
+            ("mb_language", settings::fn_mb_language),
+            ("mb_internal_encoding", settings::fn_mb_internal_encoding),
+            ("mb_http_input", settings::fn_mb_http_input),
+            ("mb_http_output", settings::fn_mb_http_output),
+            ("mb_detect_order", settings::fn_mb_detect_order),
+            (
+                "mb_preferred_mime_name",
+                settings::fn_mb_preferred_mime_name,
+            ),
+            ("mb_get_info", settings::fn_mb_get_info),
+            ("mb_encode_mimeheader", mime::fn_mb_encode_mimeheader),
+            ("mb_decode_mimeheader", mime::fn_mb_decode_mimeheader),
+            ("mb_send_mail", mime::fn_mb_send_mail),
+            ("mb_trim", trim::fn_mb_trim),
+            ("mb_ltrim", trim::fn_mb_ltrim),
+            ("mb_rtrim", trim::fn_mb_rtrim),
+            ("mb_ucfirst", trim::fn_mb_ucfirst),
+            ("mb_lcfirst", trim::fn_mb_lcfirst),
+            ("mb_convert_kana", trim::fn_mb_convert_kana),
             ("mb_substitute_character", fn_mb_substitute_character),
             ("mb_str_split", fn_mb_str_split),
             ("mb_strlen", fn_mb_strlen),
-            ("mb_parse_str", fn_mb_parse_str),
+            ("mb_parse_str", gpc::fn_mb_parse_str),
             ("mb_strpos", fn_mb_strpos),
             ("mb_strrpos", fn_mb_strrpos),
             ("mb_stripos", fn_mb_stripos),
@@ -2851,7 +2533,6 @@ pub fn register(m: &mut crate::Registry) {
             ("mb_strimwidth", fn_mb_strimwidth),
             ("mb_convert_encoding", fn_mb_convert_encoding),
             ("mb_output_handler", fn_mb_output_handler),
-            ("mb_http_output", fn_mb_http_output),
             ("mb_convert_case", fn_mb_convert_case),
             ("mb_strtoupper", fn_mb_strtoupper),
             ("mb_strtolower", fn_mb_strtolower),
@@ -2871,8 +2552,17 @@ pub fn register(m: &mut crate::Registry) {
     crate::register(m, mbregex::FUNCTIONS);
 }
 
+mod gpc;
+mod mail_headers;
 mod mbregex;
+mod mime;
+mod settings;
+mod trim;
+
+pub(crate) use gpc::{gpc_detect, GpcEnc};
 pub(crate) use mbregex::ONIGURUMA_VERSION;
+use settings::{default_detect_order, illegal_settings, ini, internal, st, strict_detection};
+pub(crate) use settings::{ini_changed, ini_internal_encoding, reset_state, startup};
 
 #[cfg(test)]
 mod tests;

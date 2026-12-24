@@ -179,7 +179,27 @@ Hostile packets that end differently than in php:
   the statement and crashes on its null pointers; rhp's reports the
   connection's error and can only be closed;
 - broken rows of a statement that asked for a cursor and got none, read by
-  `fetch()`: php crashes, rhp's `fetch()` fails.
+  `fetch()`: php crashes, rhp's `fetch()` fails;
+- a compressed envelope that zlib refuses, or with less in it than it says:
+  php goes on with what its buffer had; rhp ends the connection as after any
+  other failed read;
+- a NULL whose bit lies behind the end of the row: php reads the byte that
+  happens to be there;
+- a packet out of order whose header claims more than `memory_limit` allows:
+  php ends with "Hard memory limit" (exit 137), rhp with "Allowed memory
+  size" (255);
+- an error handler that closes or changes the connection while a packet is
+  read for a result: where php uses freed memory, rhp's calls fail.
+
+Two php bugs are not repeated: `bind_param('i')` without a variable, which
+crashes php, returns the count error; and
+when one of several bound typed references cannot take its column, the later
+ones still get theirs (php converts them with the exception pending, so they
+may keep the old value and chain a second TypeError). `LOAD DATA LOCAL INFILE 'expect://…'` fails without
+php's warning that the wrapper is not there.
+
+What a failed read does to the connection (`read_failed`) comes after its
+warnings, as in the C: an error handler may have used the connection.
 
 ## Fetching
 

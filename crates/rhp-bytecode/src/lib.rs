@@ -1247,7 +1247,8 @@ pub enum Instr {
     Halt,
     /// End of an expression statement: the temporaries `[from, to)` it used are
     /// dead — release them (so an object only they still held is freed, and
-    /// its destructor runs, at the statement boundary as in php).
+    /// its destructor runs, at the statement boundary as in php). Also after a
+    /// call, for the temporary that was its receiver or its callee.
     ClearTemps {
         from: Reg,
         to: Reg,

@@ -1333,7 +1333,8 @@ unaffected); 5–10 build the VM path and wire the runner.
 ## 8. Do-not-regret list (VM-specific)
 
 1. **Register allocation correctness.** CVs are fixed `[0,num_cvs)` with params
-   first; temporaries are a high-water bump freed at statement boundaries. A temp
+   first; temporaries are a high-water bump freed at statement boundaries (the
+   receiver or callee of a call right after it, `free_receiver`). A temp
    freed while still live (e.g. reused across a short-circuit join) silently
    corrupts a value — free only at true expression-statement ends, and assert
    `num_registers` is the real peak. This is the highest-frequency lowering bug.

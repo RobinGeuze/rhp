@@ -272,47 +272,86 @@ fn alias(host: &mut dyn Host, target: &str, args: &[Value]) -> Result<Value, Thr
 }
 
 fn fn_bzread(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    if let Some(len) = args.get(1) {
-        if conv::to_int(&deref(len)) < 0 {
-            return Err(Thrown::error(
-                "ValueError",
-                "bzread(): Argument #2 ($length) must be greater than or equal to 0",
-            ));
-        }
+    let len = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(1024);
+    if len < 0 {
+        return Err(Thrown::error(
+            "ValueError",
+            "bzread(): Argument #2 ($length) must be greater than or equal to 0",
+        ));
     }
-    if bz_errno(args) < 0 {
+    if len == 0 {
+        return Ok(Value::str(""));
+    }
+    if wrong_direction(host, args, b'w') || bz_errno(args) < 0 {
         return Ok(Value::Bool(false));
     }
-    let mut a = args.to_vec();
-    if a.len() < 2 {
-        a.push(Value::Int(1024));
-    }
-    alias(host, "fread", &a)
+    alias(host, "fread", &[args[0].clone(), Value::Int(len)])
 }
+
 fn fn_bzwrite(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let nothing = args
+        .get(1)
+        .is_some_and(|v| conv::to_string_bytes(&deref(v)).is_empty())
+        || matches!(args.get(2).map(deref), Some(Value::Int(n)) if n <= 0);
+    if !nothing && wrong_direction(host, args, b'r') {
+        return Ok(Value::Bool(false));
+    }
     alias(host, "fwrite", args)
 }
-fn fn_bzclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    alias(host, "fclose", args)
+
+/// Whether the argument is a bz2 stream opened for `mode` only, which libbz2
+/// answers with BZ_SEQUENCE_ERROR when it is used the other way.
+fn wrong_direction(host: &dyn Host, args: &[Value], mode: u8) -> bool {
+    let Some(bz) = args.first().map(deref) else {
+        return false;
+    };
+    let wrong = is_bz2(host, &bz)
+        && host
+            .stream_meta(&bz)
+            .is_some_and(|m| m.mode.first() == Some(&mode));
+    if let Value::Resource(r) = &bz {
+        BZ_ERRORS.with(|t| {
+            let mut t = t.borrow_mut();
+            if wrong {
+                t.insert(r.id, BZ_SEQUENCE_ERROR);
+            } else if t.get(&r.id) == Some(&BZ_SEQUENCE_ERROR) {
+                t.insert(r.id, 0);
+            }
+        });
+    }
+    wrong
 }
+
+fn fn_bzclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let bz2 = args.first().map(deref).is_some_and(|v| is_bz2(host, &v));
+    let closed = alias(host, "fclose", args)?;
+    // php_bz2iop_close answers EOF whatever happened.
+    Ok(if bz2 { Value::Bool(false) } else { closed })
+}
+
 fn fn_bzflush(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Bool(true))
 }
 
-/// php_bz2_error: the libbz2 error of a bz2 stream (one of the wrapper's, or
-/// one whose first read failed).
+/// `php_stream_is(stream, PHP_STREAM_IS_BZIP2)`: one of the wrapper's streams,
+/// or one libbz2 failed on.
+fn is_bz2(host: &dyn Host, bz: &Value) -> bool {
+    let Value::Resource(r) = bz else {
+        return false;
+    };
+    BZ_ERRORS.with(|t| t.borrow().contains_key(&r.id))
+        || host.stream_meta(bz).is_some_and(|m| {
+            m.uri
+                .get(..SCHEME_PREFIX.len())
+                .is_some_and(|p| p.eq_ignore_ascii_case(SCHEME_PREFIX))
+        })
+}
+
+/// php_bz2_error: the libbz2 error of a bz2 stream.
 fn bz2_error(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<i64, Thrown> {
     let bz = args.first().map(deref).unwrap_or(Value::Null);
     crate::ext::standard::file::stream_param(host, args, 0, fname, "bz")?;
-    let failed =
-        matches!(&bz, Value::Resource(r) if BZ_ERRORS.with(|t| t.borrow().contains_key(&r.id)));
-    let is_bz2 = host.stream_meta(&bz).is_some_and(|m| {
-        m.stream_type == "BZip2"
-            || m.uri
-                .get(..SCHEME_PREFIX.len())
-                .is_some_and(|p| p.eq_ignore_ascii_case(SCHEME_PREFIX))
-    });
-    if !failed && !is_bz2 {
+    if !is_bz2(host, &bz) {
         return Err(Thrown::type_error(format!(
             "{fname}(): Argument #1 ($bz) must be a bz2 stream"
         )));

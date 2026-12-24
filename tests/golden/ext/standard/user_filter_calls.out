@@ -1,0 +1,79 @@
+--- Nothing
+
+Deprecated: Creation of dynamic property Nothing::$filtername is deprecated in F on line 19
+
+Deprecated: Creation of dynamic property Nothing::$params is deprecated in F on line 19
+
+Warning: fwrite(): Unprocessed filter buckets remaining on input brigade in F on line 20
+Error: Invalid callback Nothing::filter, class Nothing does not have a method "filter"
+Error: Invalid callback Nothing::filter, class Nothing does not have a method "filter"
+--- Typed
+TypeError: Cannot assign string to property Typed::$filtername of type array
+Error: Invalid callback Typed::filter, class Typed does not have a method "filter"
+--- Hidden
+Error: Cannot access private property Hidden::$filtername
+Error: Invalid callback Hidden::filter, class Hidden does not have a method "filter"
+--- Secret
+
+Warning: fwrite(): Unprocessed filter buckets remaining on input brigade in F on line 20
+Error: Invalid callback Secret::filter, cannot access private method Secret::filter()
+Error: Invalid callback Secret::filter, cannot access private method Secret::filter()
+--- Odd
+
+Warning: Object of class stdClass could not be converted to int in F on line 20
+int(1)
+
+Warning: Object of class stdClass could not be converted to int in F on line 25
+bool(true)
+--- Odd
+
+Warning: Object of class stdClass could not be converted to int in F on line 20
+int(1)
+
+Warning: Object of class stdClass could not be converted to int in F on line 25
+bool(true)
+--- Odd
+
+Warning: Object of class stdClass could not be converted to int in F on line 20
+int(1)
+
+Warning: Object of class stdClass could not be converted to int in F on line 25
+bool(true)
+--- Odd
+
+Warning: Object of class stdClass could not be converted to int in F on line 20
+
+Warning: Object of class stdClass could not be converted to int in F on line 20
+int(1)
+
+Warning: Object of class stdClass could not be converted to int in F on line 25
+
+Warning: Object of class stdClass could not be converted to int in F on line 25
+bool(true)
+--- Odd
+
+Warning: Object of class stdClass could not be converted to int in F on line 20
+bool(false)
+
+Warning: Object of class stdClass could not be converted to int in F on line 25
+bool(true)
+--- Hungry
+int(0)
+
+Warning: fclose(): Unprocessed filter buckets remaining on input brigade in F on line 25
+bool(true)
+--- Loose
+array(2) {
+  [0]=>
+  string(10) "filtername"
+  [1]=>
+  string(6) "params"
+}
+int(4)
+array(2) {
+  [0]=>
+  string(10) "filtername"
+  [1]=>
+  string(6) "params"
+}
+bool(true)

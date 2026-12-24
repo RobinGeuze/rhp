@@ -18,7 +18,7 @@ function ls($d, $pre = '') {
 set_error_handler(function ($no, $msg) use ($top) { echo "[$no] ", str_replace($top, 'TOP', $msg), "\n"; return true; });
 rmtree($top);
 mkdir($top);
-$long = str_repeat('x/', 520);
+$long = str_repeat('x/', PHP_MAXPATHLEN >> 1);
 foreach ([
     'a', 'a/b', 'a../b', 'v1./readme', '.../h', 'x/v1./y/z', 'v1./w./k', 'g/../', 'g/..', 'g/../h', './c', 'a/./f', 'd//e', 'd//', 'dir/', 'dir/.', 'dir/./',
     '../up', '../../up', '../a/../up', 'a/../../b', 'a/../../../b', 'a/b/../../../../c', '../../', '..', 'x/..', 'x/../..', 'x/../../y/..', '.', './', '/', '//',

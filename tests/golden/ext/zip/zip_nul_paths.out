@@ -7,7 +7,7 @@ pattern "\u0000p": false
 pattern ".\/p": ["./p/xa.txt"]
 pattern "nodir": [2] ZipArchive::addPattern(): Failed to open directory: No such file or directory
 false
-pattern nul long: [2] ZipArchive::addPattern(): add_path string too long (max: 1023, 5009 given)
+pattern nul long: [2] ZipArchive::addPattern(): add_path string too long (max: N, N given)
 true
 cancel 1.5: TypeError: Return value of callback provided to ZipArchive::registerCancelCallback() must be of type int, float returned
 ErrorException: Implicit conversion from float 1.5 to int loses precision

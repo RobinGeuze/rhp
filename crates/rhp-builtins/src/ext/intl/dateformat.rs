@@ -662,7 +662,8 @@ fn timestamp_of_array(
     let minute = get(host, "tm_min")?;
     let second = get(host, "tm_sec")?;
     let mday = get(host, "tm_mday")?;
-    let mut status = sys::U_ZERO_ERROR;
+    // An element's error fails the clone, as in php.
+    let mut status = dfo.err.borrow().code;
     // SAFETY: the formatter's calendar, cloned and closed here.
     unsafe {
         let pcal = sys::ucal_clone(sys::udat_getCalendar(dfo.df()), &mut status);

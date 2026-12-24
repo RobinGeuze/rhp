@@ -291,7 +291,7 @@ fn fn_intl_get_error_message(_: &mut dyn Host, _args: &[Value]) -> Result<Value,
 
 fn fn_intl_is_failure(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let code = crate::zend::zpp::int_arg(host, args, 0, "intl_is_failure", "errorCode")?;
-    Ok(Value::Bool(code > sys::U_ZERO_ERROR as i64))
+    Ok(Value::Bool(sys::failure(code as i32)))
 }
 
 fn fn_intl_error_name(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

@@ -157,3 +157,23 @@ string(10) "1336-03-15"
 int(1)
 string(10) "1336-03-23"
 int(-16)
+-- a message that formats clears the global code, not the text
+NULL
+int(65801)
+string(1) "x"
+int(0)
+string(64) "msgfmt_create(): message formatter creation failed: U_ZERO_ERROR"
+-- a bad element of a localtime array fails the format
+bool(false)
+string(77) "IntlDateFormatter::format(): date formatting failed: U_ILLEGAL_ARGUMENT_ERROR"
+bool(false)
+string(77) "IntlDateFormatter::format(): date formatting failed: U_ILLEGAL_ARGUMENT_ERROR"
+string(6) "1/1/00"
+string(12) "U_ZERO_ERROR"
+IntlDateFormatter::format(): date formatting failed
+IntlDateFormatter::format(): error cloning calendar
+IntlDateFormatter::format(): parameter array contains a non-integer element for key 'tm_year'
+-- codes outside 32 bits
+bool(false)
+bool(true)
+string(18) "[BOGUS UErrorCode]"

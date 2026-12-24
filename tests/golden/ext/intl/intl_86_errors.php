@@ -106,3 +106,25 @@ foreach ([IntlDateFormatter::GREGORIAN, IntlDateFormatter::PROLEPTIC_GREGORIAN] 
     $f = new IntlDateFormatter('en_US', IntlDateFormatter::FULL, IntlDateFormatter::FULL, 'UTC', $type, 'yyyy-MM-dd');
     var_dump($f->format(-20000000000), $f->getCalendar());
 }
+
+echo "-- a message that formats clears the global code, not the text\n";
+var_dump(msgfmt_create('en', '{a'), intl_get_error_code());
+var_dump(msgfmt_format_message('en', '{0}', ['x']), intl_get_error_code(), intl_get_error_message());
+
+echo "-- a bad element of a localtime array fails the format\n";
+$f = new IntlDateFormatter('en_US', IntlDateFormatter::SHORT, IntlDateFormatter::NONE, 'UTC');
+foreach ([['tm_year' => 'x'], ['tm_mon' => 1 << 40, 'tm_mday' => 'x'], ['tm_year' => 100, 'tm_mday' => 1]] as $a) {
+    var_dump($f->format($a), $f->getErrorMessage());
+}
+ini_set('intl.use_exceptions', 1);
+try {
+    $f->format(['tm_year' => 'x']);
+} catch (IntlException $e) {
+    do {
+        echo $e->getMessage(), "\n";
+    } while ($e = $e->getPrevious());
+}
+ini_set('intl.use_exceptions', 0);
+
+echo "-- codes outside 32 bits\n";
+var_dump(intl_is_failure(PHP_INT_MAX), intl_is_failure((1 << 32) + 1), intl_error_name(PHP_INT_MAX));

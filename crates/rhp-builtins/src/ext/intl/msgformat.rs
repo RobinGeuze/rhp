@@ -522,7 +522,11 @@ fn do_format(host: &mut dyn Host, mfo: &MsgObj, f: &str, args: &PhpArray) -> Res
         return Ok(Value::Bool(false));
     };
     match super::utf16_to_utf8(&u) {
-        Ok(s) => Ok(Value::str(s)),
+        Ok(s) => {
+            // INTL_METHOD_CHECK_STATUS copies the code, not the message.
+            error::errors_set_code(&mfo.err, sys::U_ZERO_ERROR);
+            Ok(Value::str(s))
+        }
         Err(st) => {
             mfo.err.borrow_mut().code = st;
             error::check_status(host, &mfo.err, f, "Error converting value to UTF-8")?;

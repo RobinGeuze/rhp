@@ -51,7 +51,7 @@ bool(true)
 string(6) "cc9966"
 bool(true)
 string(6) "a2a2a2"
-Wrong parameter count for imagefilter()
+imagefilter() expects at least 2 arguments, 1 given
 imagefilter() expects exactly 3 arguments, 2 given
 imagefilter(): Argument #2 ($filter) must be one of the IMG_FILTER_* filter constants
 imagefilter(): Argument #3 must be of type float, array given

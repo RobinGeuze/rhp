@@ -1,0 +1,225 @@
+ValueError: imagesetstyle(): Argument #2 ($style) must not be empty
+bool(true)
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(1)
+}
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in gd_arguments.php on line 14
+bool(true)
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in gd_arguments.php on line 15
+bool(true)
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in gd_arguments.php on line 16
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(1)
+}
+bool(true)
+bool(true)
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(7)
+}
+
+Warning: A non-numeric value encountered in gd_arguments.php on line 14
+bool(true)
+
+Warning: A non-numeric value encountered in gd_arguments.php on line 15
+bool(true)
+
+Warning: A non-numeric value encountered in gd_arguments.php on line 16
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(7)
+}
+TypeError: imagesetstyle(): Argument #2 ($style) must only have elements of type int, string given
+TypeError: imagefilter(): Argument #5 must be of type int, string given
+TypeError: imagecrop(): Argument #2 ($rectangle) "height" key must be of type int, string given
+TypeError: imagesetstyle(): Argument #2 ($style) must only have elements of type int, array given
+TypeError: imagefilter(): Argument #5 must be of type int, array given
+TypeError: imagecrop(): Argument #2 ($rectangle) "height" key must be of type int, array given
+bool(true)
+bool(true)
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(1)
+}
+ValueError: imagesetstyle(): Argument #2 ($style) elements must be between -2147483648 and 2147483647
+ValueError: imagefilter(): Argument #5 value must be between 0 and 2147483647
+ValueError: imagecrop(): Argument #2 ($rectangle) "height" key must be between -2147483648 and 2147483647
+bool(true)
+ValueError: imagefilter(): Argument #5 value must be between 0 and 2147483647
+
+Warning: imagecrop(): one parameter to a memory allocation multiplication is negative or zero, failing operation gracefully
+ in gd_arguments.php on line 16
+bool(false)
+TypeError: imagesetstyle(): Argument #2 ($style) must only have elements of type int, resource given
+TypeError: imagefilter(): Argument #5 must be of type int, resource given
+TypeError: imagecrop(): Argument #2 ($rectangle) "height" key must be of type int, resource given
+ValueError: imagecrop(): Argument #2 ($rectangle) must have a "y" key
+TypeError: imagecrop(): Argument #2 ($rectangle) "x" key must be of type int, string given
+ArgumentCountError: imagefilter() expects at least 2 arguments, 0 given
+ArgumentCountError: imagefilter() expects at least 2 arguments, 1 given
+bool(true)
+ArgumentCountError: imagefilter() expects exactly 3 arguments, 2 given
+ValueError: imagefilter(): Argument #2 ($filter) must be one of the IMG_FILTER_* filter constants
+array(6) {
+  [0]=>
+  float(1)
+  [1]=>
+  float(0)
+  [2]=>
+  float(0)
+  [3]=>
+  float(1)
+  [4]=>
+  float(1)
+  [5]=>
+  float(2)
+}
+ValueError: imageaffinematrixget(): Argument #2 ($options) must have a "y" key
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array when using translate or scale
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array when using translate or scale
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, string given
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array when using translate or scale
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, ArrayObject given
+array(6) {
+  [0]=>
+  float(1)
+  [1]=>
+  float(0)
+  [2]=>
+  float(0)
+  [3]=>
+  float(2)
+  [4]=>
+  float(0)
+  [5]=>
+  float(0)
+}
+ValueError: imageaffinematrixget(): Argument #2 ($options) must have a "y" key
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array when using translate or scale
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array when using translate or scale
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, string given
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array when using translate or scale
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, ArrayObject given
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type float when using rotate or shear
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type float when using rotate or shear
+array(6) {
+  [0]=>
+  float(1)
+  [1]=>
+  float(0)
+  [2]=>
+  float(-0)
+  [3]=>
+  float(1)
+  [4]=>
+  float(0)
+  [5]=>
+  float(0)
+}
+array(6) {
+  [0]=>
+  float(1)
+  [1]=>
+  float(0)
+  [2]=>
+  float(-0)
+  [3]=>
+  float(1)
+  [4]=>
+  float(0)
+  [5]=>
+  float(0)
+}
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, string given
+array(6) {
+  [0]=>
+  float(NAN)
+  [1]=>
+  float(NAN)
+  [2]=>
+  float(NAN)
+  [3]=>
+  float(NAN)
+  [4]=>
+  float(0)
+  [5]=>
+  float(0)
+}
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, ArrayObject given
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type float when using rotate or shear
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type float when using rotate or shear
+array(6) {
+  [0]=>
+  float(1)
+  [1]=>
+  float(0)
+  [2]=>
+  float(0)
+  [3]=>
+  float(1)
+  [4]=>
+  float(0)
+  [5]=>
+  float(0)
+}
+array(6) {
+  [0]=>
+  float(1)
+  [1]=>
+  float(0)
+  [2]=>
+  float(0)
+  [3]=>
+  float(1)
+  [4]=>
+  float(0)
+  [5]=>
+  float(0)
+}
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, string given
+array(6) {
+  [0]=>
+  float(1)
+  [1]=>
+  float(NAN)
+  [2]=>
+  float(0)
+  [3]=>
+  float(1)
+  [4]=>
+  float(0)
+  [5]=>
+  float(0)
+}
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, ArrayObject given
+ValueError: imageaffinematrixget(): Argument #1 ($type) must be a valid element type
+ValueError: imageaffinematrixget(): Argument #1 ($type) must be a valid element type
+ValueError: imageaffinematrixget(): Argument #1 ($type) must be a valid element type
+ValueError: imageaffinematrixget(): Argument #1 ($type) must be a valid element type
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, string given
+ValueError: imageaffinematrixget(): Argument #1 ($type) must be a valid element type
+TypeError: imageaffinematrixget(): Argument #2 ($options) must be of type array|float, ArrayObject given
+
+Warning: imageaffine(): one parameter to a memory allocation multiplication is negative or zero, failing operation gracefully
+ in gd_arguments.php on line 30
+bool(false)
+int(128)
+string(32) "0bcb33bde34320ba434fe6429ee9d765"
+bool(true)
+int(16)
+8,16,8,0 128,136,128,0 248,16,248,0 72,208,72,0 56,80,56,0 104,176,104,0 200,80,200,0 184,208,184,0 24,48,24,0 232,48,232,0 88,240,88,0 40,112,40,0 216,112,216,0 168,240,168,0 152,176,152,0 128,152,128,0

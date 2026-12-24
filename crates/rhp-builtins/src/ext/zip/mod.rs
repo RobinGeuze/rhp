@@ -531,8 +531,9 @@ unsafe extern "C" fn cancel_callback(_za: *mut sys::zip_t, ud: *mut c_void) -> c
             let previous = match crate::zend::zpp::try_get_long(h, &ret) {
                 Ok(Some(n)) => return Ok(n as c_int),
                 Ok(None) => None,
-                // The conversion's diagnostic was thrown: that fails it too.
-                Err(t) if t.is_catchable() => Some(t),
+                // The conversion's diagnostic was thrown: that fails it too
+                // (unless php bails out at the throw).
+                Err(t) if t.is_catchable() && !no_code_running(h) => Some(t),
                 Err(t) => return Err(t),
             };
             let e = Thrown::type_error(format!(

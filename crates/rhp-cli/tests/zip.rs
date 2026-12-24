@@ -40,11 +40,12 @@ fn a_claimed_size_past_the_memory_limit_is_a_fatal_error() {
                     .args([&size.to_string(), how])
                     .output()
                     .expect("run engine");
-                let out = String::from_utf8_lossy(&o.stdout).into_owned();
-                (out, o.status.code())
+                let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+                (text(&o.stdout), text(&o.stderr), o.status.code())
             };
             let php = run(&php_bin());
-            assert!(php.0.contains("bytes exhausted"), "{}", php.0);
+            let said = format!("{}{}", php.0, php.1);
+            assert!(said.contains("bytes exhausted"), "{said}");
             assert_eq!(run(env!("CARGO_BIN_EXE_rhp")), php, "{size} by {how}");
         }
     }

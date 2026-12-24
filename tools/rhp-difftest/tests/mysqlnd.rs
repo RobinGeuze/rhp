@@ -969,3 +969,38 @@ fn a_persistent_connection_in_a_cycle_quits() {
         assert_eq!(rest, packet(0, b"\x01"), "COM_QUIT, held by {hold}");
     }
 }
+
+/// The server asks for a file without a name; and the numbers of resources
+/// that connections use up, one that is refused too.
+#[test]
+fn an_empty_file_name_and_resource_ids() {
+    let client = r#"<?php
+function id() {
+    static $first = 0;
+    $id = (int) fopen('php://memory', 'r');
+    $first = $first ?: $id;
+    echo 'resource ', $id - $first, "\n";
+}
+id();
+$options = [Pdo\Mysql::ATTR_LOCAL_INFILE => true];
+$db = new PDO('mysql:host=127.0.0.1;port={PORT}', 'user', 'secret', $options);
+id();
+try {
+    $db->exec('LOAD');
+} catch (Throwable $e) {
+    do {
+        echo get_class($e), ' ', $e->getMessage(), "\n";
+    } while ($e = $e->getPrevious());
+}
+echo json_encode($db->errorInfo()), "\n";
+id();
+mysqli_report(MYSQLI_REPORT_OFF);
+@mysqli_connect('127.0.0.1', 'user', 'secret', '', 1);
+id();
+@mysqli_connect('localhost', 'user', 'secret', '', 1, '/nonexistent/socket');
+id();
+"#;
+    let refused = packet(3, b"\xFF\x28\x04#42000no file");
+    let case = vec![greeting(), ok(2), packet(1, b"\xFB"), refused];
+    check("an_empty_file_name", client, vec![case]);
+}

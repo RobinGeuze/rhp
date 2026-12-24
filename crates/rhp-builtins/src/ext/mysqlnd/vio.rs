@@ -265,12 +265,10 @@ pub(crate) fn open_tcp_or_unix(
         timeout,
         &Value::Null,
     );
+    // The stream was a resource for a moment, also one that did not connect.
+    cx.host.consume_resource_ids(1);
     let errstr = match cx.hold(opened) {
-        Some(Opened::Ok(stream)) => {
-            // The stream was a resource for a moment, and had its number.
-            cx.host.consume_resource_ids(1);
-            return Some(stream);
-        }
+        Some(Opened::Ok(stream)) => return Some(stream),
         Some(Opened::Fail { text, .. }) => text,
         None => None,
     };
@@ -289,6 +287,8 @@ pub(crate) fn open_tcp_or_unix(
 pub(crate) fn enable_crypto(cx: &mut Cx, stream: &mut FdStream, opts: &xp_ssl::Opts) -> bool {
     /// `STREAM_CRYPTO_METHOD_TLS_CLIENT`: TLS 1.0 to 1.3.
     const METHOD: i64 = 1 << 3 | 1 << 4 | 1 << 5 | 1 << 6 | 1;
+    // The stream context that holds the options.
+    cx.host.consume_resource_ids(1);
     let r = xp_ssl::crypto_with_opts(cx.host, stream, &Value::Null, opts, METHOD);
     let ok = cx.hold(r).unwrap_or(false);
     let r = crate::flush_stream_diags(cx.host, cx.fname);

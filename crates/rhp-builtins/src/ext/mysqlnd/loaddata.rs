@@ -1,7 +1,7 @@
 //! Port of mysqlnd_loaddata.c: LOAD DATA LOCAL INFILE. The server names the
 //! file, so nothing is read unless the client allowed it.
 
-use rhp_values::Value;
+use rhp_values::{Thrown, Value};
 
 use super::alloc::{self, Block};
 use super::connection::ConnData;
@@ -37,7 +37,14 @@ fn local_infile_init(cx: &mut Cx, filename: &[u8]) -> Result<Value, (u32, Vec<u8
             ));
         }
     }
-    cx.host.stream_open(filename, b"r").ok_or_else(|| {
+    // _php_stream_open_wrapper_ex
+    let stream = if c_str(filename).is_empty() {
+        cx.hold::<()>(Err(Thrown::error("ValueError", "Path must not be empty")));
+        None
+    } else {
+        cx.host.stream_open(filename, b"r")
+    };
+    stream.ok_or_else(|| {
         // Opened without REPORT_ERRORS.
         crate::main::streams::plain_wrapper::take_diags();
         (

@@ -141,9 +141,9 @@ impl Murmur3c {
     }
 
     fn block(&mut self, k: &mut [u32; 4]) {
-        for i in 0..4 {
-            k[i] = Self::mix(k[i], i);
-            self.h[i] = (self.h[i] ^ k[i])
+        for (i, k) in k.iter_mut().enumerate() {
+            *k = Self::mix(*k, i);
+            self.h[i] = (self.h[i] ^ *k)
                 .rotate_left(Self::ROT_H[i])
                 .wrapping_add(self.h[(i + 1) % 4])
                 .wrapping_mul(5)
@@ -188,12 +188,12 @@ impl Context for Murmur3c {
     fn finish(&mut self) -> Vec<u8> {
         let mut h = self.h;
         let n = self.carry[3] & 15;
-        for i in 0..4 {
+        for (i, h) in h.iter_mut().enumerate() {
             let start = i as u32 * 4;
             if n > start {
                 // a partly filled word sits at the top
                 let k = self.carry[i] >> (4u32.saturating_sub(n - start) * 8);
-                h[i] ^= Self::mix(k, i);
+                *h ^= Self::mix(k, i);
             }
         }
         let spread = |h: &mut [u32; 4]| {
@@ -299,11 +299,11 @@ impl Context for Murmur3f {
     fn finish(&mut self) -> Vec<u8> {
         let mut h = self.h;
         let n = (self.carry[1] & 15) as u32;
-        for i in 0..2 {
+        for (i, h) in h.iter_mut().enumerate() {
             let start = i as u32 * 8;
             if n > start {
                 let k = self.carry[i] >> (8u32.saturating_sub(n - start) * 8);
-                h[i] ^= Self::mix(k, i);
+                *h ^= Self::mix(k, i);
             }
         }
         let spread = |h: &mut [u64; 2]| {

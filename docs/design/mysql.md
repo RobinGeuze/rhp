@@ -220,6 +220,7 @@ with a ping.
 |---|---|
 | `mysqlnd/mod.rs` `GLOBALS`: the ini settings, read again when `ini_generation()` changes | thread |
 | `mysqlnd/statistics.rs`: the global statistics | thread, as php keeps them |
+| `mysqlnd/alloc.rs` `COLLECT`: `mysqlnd.collect_memory_statistics`, from `GLOBALS` | thread |
 | `mysqli/mod.rs` `GLOBALS`: the last connect error, the report mode, fetch_object()'s last class (request, `mysqli::reset_state`); the counts of links, the free persistent links (thread) | both |
 
 ## The API

@@ -162,11 +162,13 @@ impl BzStream {
             return;
         };
         // (after an error nothing more is written)
-        while self.last_err == BZ_OK {
-            out.clear();
-            let status = bz.compress_vec(&[], &mut out, Action::Finish);
-            if file.write_all(&out).is_err() || !matches!(status, Ok(Status::FinishOk)) {
-                break;
+        if self.last_err == BZ_OK {
+            loop {
+                out.clear();
+                let status = bz.compress_vec(&[], &mut out, Action::Finish);
+                if file.write_all(&out).is_err() || !matches!(status, Ok(Status::FinishOk)) {
+                    break;
+                }
             }
         }
         let _ = file.flush();

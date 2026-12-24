@@ -480,7 +480,8 @@ fn fn_mknod(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Bool(true))
 }
 
-/// php's `limits[]`, in its order.
+/// php's `limits[]`, in its order. (Its RLIMIT_OFILE is Linux's other name
+/// for RLIMIT_NOFILE, with the same key.)
 #[allow(clippy::unnecessary_cast)]
 const LIMITS: &[(i32, &str)] = &[
     (libc::RLIMIT_CORE as i32, "core"),
@@ -493,8 +494,6 @@ const LIMITS: &[(i32, &str)] = &[
     (libc::RLIMIT_CPU as i32, "cpu"),
     (libc::RLIMIT_FSIZE as i32, "filesize"),
     (libc::RLIMIT_NOFILE as i32, "openfiles"),
-    #[cfg(target_os = "linux")]
-    (libc::RLIMIT_OFILE as i32, "openfiles"),
 ];
 
 fn get_limit(host: &mut dyn Host, res: i32) -> Option<[Value; 2]> {

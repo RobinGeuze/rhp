@@ -42,10 +42,30 @@ Warning: ftruncate(): Can't truncate this stream! in file_function_edges.php on 
 bool(false)
 == new.gz w
 LogicException: Can't truncate file compress.zlib://new.gz
--- but locked
+== bzip2
+
+Warning: ftruncate(): Can't truncate this stream! in file_function_edges.php on line 29
+bool(false)
+== php://input
+
+Warning: ftruncate(): Can't truncate this stream! in file_function_edges.php on line 30
+bool(false)
+== php://memory
+bool(true)
+== user
+cut 1
+
+Warning: ftruncate(): Cut::stream_truncate value must be of type bool, string given in file_function_edges.php on line 39
+bool(false)
+== user
+cut 1
+
+Warning: SplFileObject::ftruncate(): Cut::stream_truncate value must be of type bool, string given in file_function_edges.php on line 40
+bool(false)
+-- a zlib stream can be locked
 == lock
 
-Warning: file_put_contents(): Exclusive locks may only be set for regular files in file_function_edges.php on line 27
+Warning: file_put_contents(): Exclusive locks may only be set for regular files in file_function_edges.php on line 42
 bool(false)
 == append
 int(4)
@@ -57,36 +77,36 @@ two
 "
 == no directory
 
-Warning: file_put_contents(): Failed to open stream: operation failed in file_function_edges.php on line 31
+Warning: file_put_contents(): Failed to open stream: operation failed in file_function_edges.php on line 46
 bool(false)
 -- mkdir() of a path that is too long
 == recursive
 
-Warning: mkdir(): Invalid path in file_function_edges.php on line 34
+Warning: mkdir(): Invalid path in file_function_edges.php on line 49
 bool(false)
 == nothing made
 bool(false)
 -- lchown() names chown()
 == chown
 
-Warning: chown(): Cannot call chown() for a non-standard stream in file_function_edges.php on line 39
+Warning: chown(): Cannot call chown() for a non-standard stream in file_function_edges.php on line 54
 bool(false)
 == chgrp
 
-Warning: chgrp(): Cannot call chgrp() for a non-standard stream in file_function_edges.php on line 39
+Warning: chgrp(): Cannot call chgrp() for a non-standard stream in file_function_edges.php on line 54
 bool(false)
 == lchown
 
-Warning: lchown(): Cannot call chown() for a non-standard stream in file_function_edges.php on line 39
+Warning: lchown(): Cannot call chown() for a non-standard stream in file_function_edges.php on line 54
 bool(false)
 == lchgrp
 
-Warning: lchgrp(): Cannot call chgrp() for a non-standard stream in file_function_edges.php on line 39
+Warning: lchgrp(): Cannot call chgrp() for a non-standard stream in file_function_edges.php on line 54
 bool(false)
 -- scandir() warns before its exception
 == scandir
 
-Warning: scandir(): (errno 2): No such file or directory in file_function_edges.php on line 43
+Warning: scandir(): (errno 2): No such file or directory in file_function_edges.php on line 58
 StreamException: Failed to open directory: No such file or directory
 -- file_put_contents()
 == directory handle

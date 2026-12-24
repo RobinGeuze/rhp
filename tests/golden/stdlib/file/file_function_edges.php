@@ -23,7 +23,22 @@ foreach (['t' => 'r', 't.gz' => 'r', 'new.gz' => 'w'] as $f => $m) {
     t("$f $m", fn () => ftruncate(fopen("compress.zlib://$f", $m), 1));
     t("$f $m", fn () => (new SplFileObject("compress.zlib://$f", $m))->ftruncate(1));
 }
-echo "-- but locked\n";
+$bz = fopen('compress.bzip2://t.bz2', 'w');
+fwrite($bz, 'abcdef');
+fclose($bz);
+t('bzip2', fn () => ftruncate(fopen('compress.bzip2://t.bz2', 'r'), 1));
+t('php://input', fn () => ftruncate(fopen('php://input', 'r'), 1));
+t('php://memory', fn () => (new SplFileObject('php://memory', 'w+'))->ftruncate(1));
+class Cut {
+    public $context;
+    function stream_open($p, $m, $o, &$op) { return true; }
+    function stream_truncate($n) { echo "cut $n\n"; return 'x'; }
+    function url_stat($p, $f) { return []; }
+}
+stream_wrapper_register('cut', 'Cut');
+t('user', fn () => ftruncate(fopen('cut://x', 'r+'), 1));
+t('user', fn () => (new SplFileObject('cut://x', 'r+'))->ftruncate(1));
+echo "-- a zlib stream can be locked\n";
 t('lock', fn () => file_put_contents('compress.zlib://l.gz', "one\n", LOCK_EX));
 t('append', fn () => file_put_contents('compress.zlib://l.gz', "one\n", FILE_APPEND | LOCK_EX));
 t('append', fn () => file_put_contents('compress.zlib://l.gz', "two\n", FILE_APPEND | LOCK_EX));

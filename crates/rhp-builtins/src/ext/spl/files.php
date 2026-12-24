@@ -441,7 +441,8 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     public function ftruncate(int $size): bool {
         $this->__check();
         if ($size < 0) { throw new ValueError('SplFileObject::ftruncate(): Argument #1 ($size) must be greater than or equal to 0'); }
-        return __spl_ftruncate($this->__fp, $size) ?? throw new LogicException("Can't truncate file " . $this->__fname);
+        if (!__spl_can_truncate($this->__fp)) { throw new LogicException("Can't truncate file " . $this->__fname); }
+        return ftruncate($this->__fp, $size);
     }
     public function seek(int $line): void {
         $this->__check();

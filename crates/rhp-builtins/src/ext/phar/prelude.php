@@ -122,7 +122,7 @@ class PharFileInfo extends SplFileInfo {
     public function getRealPath(): string|false { return false; }
 }
 class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAccess {
-    private $__file; private $__ents = []; private $__comp = 0; private $__fmt = 2;
+    private $__file; private $__ents = []; private $__comp = 0; private $__fmt = 2; private $__sig = null;
     public function __construct(string $filename, int $flags = FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS, ?string $alias = null, int $format = 0) {
         $this->__flags = $flags; $this->__path = '';
         $dir = realpath(dirname($filename));
@@ -132,14 +132,15 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
             if (str_ends_with($lower, '.zip') || $format === Phar::ZIP) {
                 throw new UnexpectedValueException('zip-based phar "' . $this->__file . '" is not supported');
             }
-            $r = __phardata_load($filename);
+            $r = __phardata_load($this->__file);
             if ($r === false) {
                 throw new UnexpectedValueException('internal corruption of phar "' . $this->__file . '" (__HALT_COMPILER(); not found)');
             }
             if (is_string($r)) {
-                throw new UnexpectedValueException('phar error: tar-based phar "' . $this->__file . '" has invalid metadata in magic file "' . $r . '"');
+                throw new UnexpectedValueException($r);
             }
             $this->__comp = $r['comp'];
+            $this->__sig = $r['signature'];
             foreach ($r['entries'] as $e) { $this->__ents[$e['name']] = $e; }
         } else {
             if (str_ends_with($lower, '.zip') || $format === Phar::ZIP) {
@@ -162,8 +163,9 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         $this->__pos = 0;
     }
     private function __flush(): void {
-        $r = __phardata_save($this->__file, array_values($this->__ents), $this->__comp);
-        if ($r !== true) { throw new PharException($r); }
+        $r = __phardata_save($this->__file, array_values($this->__ents), $this->__comp, $this->__sig[0] ?? 0);
+        if (is_string($r)) { throw new PharException($r); }
+        $this->__sig = $r;
         $this->__listTop();
     }
     private function __entry(string $name): ?array {
@@ -263,8 +265,8 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         if (file_exists($new)) {
             throw new BadMethodCallException('Unable to add newly converted phar "' . $new . '" to the list of phars, a phar with that name already exists');
         }
-        $r = __phardata_save($new, array_values($this->__ents), $compression);
-        if ($r !== true) { throw new BadMethodCallException($r); }
+        $r = __phardata_save($new, array_values($this->__ents), $compression, 0);
+        if (is_string($r)) { throw new BadMethodCallException($r); }
         return new PharData($new);
     }
     public function decompress(?string $extension = null): ?PharData { return $this->compress(Phar::NONE, $extension); }
@@ -327,7 +329,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
     public function getMetadata(array $unserializeOptions = []): mixed { return null; }
     public function hasMetadata(): bool { return false; }
     public function setMetadata(mixed $metadata): void {}
-    public function getSignature(): array|false { return false; }
+    public function getSignature(): array|false { return $this->__sig[1] ?? false; }
     public function getStub(): string { return ''; }
     public function getVersion(): string { return '1.1.1'; }
     public function getAlias(): ?string { return null; }

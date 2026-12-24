@@ -575,8 +575,6 @@ fn verify_signature(src: &Source, path: &[u8]) -> Result<(u32, Vec<u8>), String>
         .read_at(n - 8, 4)
         .and_then(|b| u32le(&b, 0))
         .ok_or_else(broken)?;
-    // Each arm hashes `data[0 .. n-(hashlen+8)]` (everything before the stored
-    // hash, the 4-byte type, and the `GBMB` magic) and compares to the stored hash.
     let (hashlen, algo) = match sig_type {
         0x0004 => (64, "SHA512"),
         0x0003 => (32, "SHA256"),
@@ -590,38 +588,70 @@ fn verify_signature(src: &Source, path: &[u8]) -> Result<(u32, Vec<u8>), String>
             ))
         }
     };
+    let body_len = n.checked_sub(hashlen + 8).ok_or_else(broken)?;
+    let stored = src.read_at(body_len, hashlen).ok_or_else(broken)?;
+    let digest = check_signature(src, body_len, sig_type, &stored, path).map_err(|why| {
+        format!(
+            "phar \"{}\" {algo} signature could not be verified: {why}",
+            String::from_utf8_lossy(path)
+        )
+    })?;
+    Ok((sig_type, digest))
+}
+
+/// php's `phar_verify_signature`: whether `sig` signs the first `end` bytes
+/// of `src`. Returns the signature, or php's reason.
+fn check_signature(
+    src: &Source,
+    end: usize,
+    sig_type: u32,
+    sig: &[u8],
+    path: &[u8],
+) -> Result<Vec<u8>, &'static str> {
+    let pubkey = [path, b".pubkey"].concat();
+    let pubkey = crate::zend::virtual_cwd::os_path(&pubkey);
+    if let 0x0010..=0x0012 = sig_type {
+        let pem = match std::fs::read(pubkey) {
+            Ok(p) if !p.is_empty() => p,
+            _ => return Err("openssl public key could not be read"),
+        };
+        let algo = match sig_type {
+            0x0012 => "sha512",
+            0x0011 => "sha256",
+            _ => "sha1",
+        };
+        let body = src.read_at(0, end).ok_or("broken openssl signature")?;
+        return match crate::ext::openssl::verify_with_pem(&pem, algo, &body, sig) {
+            Some(true) => Ok(sig.to_vec()),
+            Some(false) => Err("broken openssl signature"),
+            None => Err("openssl signature could not be processed"),
+        };
+    }
     // A key says the archive is signed with openssl: a keyless hash instead is
     // a downgrade.
-    let mut pk_path = path.to_vec();
-    pk_path.extend_from_slice(b".pubkey");
-    if std::fs::metadata(crate::zend::virtual_cwd::os_path(&pk_path)).is_ok() {
-        return Err(format!(
-            "phar \"{}\" {algo} signature could not be verified: openssl public key found, but the signature does not use openssl",
-            String::from_utf8_lossy(path)
-        ));
+    if std::fs::metadata(pubkey).is_ok() {
+        return Err("openssl public key found, but the signature does not use openssl");
     }
-    let body_len = n.checked_sub(hashlen + 8).ok_or_else(broken)?;
-    let computed = match sig_type {
-        0x0004 => digest_prefix::<Sha512>(src, body_len),
-        0x0003 => digest_prefix::<Sha256>(src, body_len),
-        0x0002 => digest_prefix::<Sha1>(src, body_len),
-        _ => digest_prefix::<Md5>(src, body_len),
+    let digest = hash_prefix(src, end, sig_type).ok_or("broken or unsupported signature")?;
+    match sig.get(..digest.len()) {
+        Some(s) if s == digest => Ok(digest),
+        // (php's SHA512 arm has the openssl one's text, and so has a SHA256
+        // signature that is too short)
+        None if sig_type == 0x0003 => Err("broken openssl signature"),
+        _ if sig_type == 0x0004 => Err("broken openssl signature"),
+        _ => Err("broken signature"),
     }
-    .ok_or_else(broken)?;
-    let stored = src.read_at(body_len, hashlen).ok_or_else(broken)?;
-    if *stored != *computed {
-        return Err(format!(
-            "phar \"{}\" {algo} signature could not be verified: {}",
-            String::from_utf8_lossy(path),
-            // (php's SHA512 arm has the openssl one's text)
-            if sig_type == 0x0004 {
-                "broken openssl signature"
-            } else {
-                "broken signature"
-            }
-        ));
+}
+
+/// The keyless signature of type `sig_type` over the first `len` bytes.
+fn hash_prefix(src: &Source, len: usize, sig_type: u32) -> Option<Vec<u8>> {
+    match sig_type {
+        0x0004 => digest_prefix::<Sha512>(src, len),
+        0x0003 => digest_prefix::<Sha256>(src, len),
+        0x0002 => digest_prefix::<Sha1>(src, len),
+        0x0001 => digest_prefix::<Md5>(src, len),
+        _ => None,
     }
-    Ok((sig_type, computed))
 }
 
 /// The `D` digest of the first `len` bytes of `src`.
@@ -654,24 +684,11 @@ fn verify_openssl_signature(
         .ok_or_else(|| format!("phar \"{fname}\" openssl signature could not be read"))?;
     let unreadable = || format!("phar \"{fname}\" openssl signature could not be read");
     let sig = src.read_at(sig_start, sig_len).ok_or_else(unreadable)?;
-    let body = src.read_at(0, sig_start).ok_or_else(unreadable)?;
-    let mut pk_path = path.to_vec();
-    pk_path.extend_from_slice(b".pubkey");
-    let fail =
-        |why: &str| format!("phar \"{fname}\" openssl signature could not be verified: {why}");
-    let pem = match std::fs::read(crate::zend::virtual_cwd::os_path(&pk_path)) {
-        Ok(p) if !p.is_empty() => p,
-        _ => return Err(fail("openssl public key could not be read")),
-    };
-    let algo = match sig_type {
-        0x0012 => "sha512",
-        0x0011 => "sha256",
-        _ => "sha1",
-    };
-    match crate::ext::openssl::verify_with_pem(&pem, algo, &body, &sig) {
-        Some(true) => Ok((sig_type, sig.into_owned())),
-        Some(false) => Err(fail("broken openssl signature")),
-        None => Err(fail("openssl signature could not be processed")),
+    match check_signature(src, sig_start, sig_type, &sig, path) {
+        Ok(sig) => Ok((sig_type, sig)),
+        Err(why) => Err(format!(
+            "phar \"{fname}\" openssl signature could not be verified: {why}"
+        )),
     }
 }
 
@@ -1341,22 +1358,28 @@ fn fn_phar_info(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     put("meta", Value::str(arc.meta.clone()));
     put("stub", Value::Int(arc.halt_offset as i64));
     if let Some((kind, sig)) = &arc.signature {
-        let hex: String = sig.iter().map(|b| format!("{b:02X}")).collect();
-        put("hash", Value::str(hex));
-        put(
-            "hash_type",
-            Value::str(match kind {
-                0x0001 => "MD5",
-                0x0002 => "SHA-1",
-                0x0003 => "SHA-256",
-                0x0004 => "SHA-512",
-                0x0010 => "OpenSSL",
-                0x0011 => "OpenSSL_SHA256",
-                _ => "OpenSSL_SHA512",
-            }),
-        );
+        put("hash", Value::str(signature_hex(sig)));
+        put("hash_type", Value::str(signature_name(*kind)));
     }
     Ok(Value::Array(a))
+}
+
+/// php's `phar_hex_str`.
+fn signature_hex(sig: &[u8]) -> String {
+    sig.iter().map(|b| format!("{b:02X}")).collect()
+}
+
+/// `Phar::getSignature()`'s `hash_type`.
+fn signature_name(kind: u32) -> &'static str {
+    match kind {
+        0x0001 => "MD5",
+        0x0002 => "SHA-1",
+        0x0003 => "SHA-256",
+        0x0004 => "SHA-512",
+        0x0010 => "OpenSSL",
+        0x0011 => "OpenSSL_SHA256",
+        _ => "OpenSSL_SHA512",
+    }
 }
 
 /// `__phar_stub($path)`: the archive's stub.
@@ -1480,7 +1503,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__phar_valid_filename", fn_phar_valid_filename, 3, Some(3)),
             ("__phar_running", fn_phar_running, 0, Some(1)),
             ("__phardata_load", tar::fn_load, 1, Some(1)),
-            ("__phardata_save", tar::fn_save, 3, Some(3)),
+            ("__phardata_save", tar::fn_save, 4, Some(4)),
         ],
     );
 }

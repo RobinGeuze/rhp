@@ -300,6 +300,29 @@ pub(crate) fn xport_client(
     timeout: (i64, i64),
     ctx: &Value,
 ) -> Result<Opened, Thrown> {
+    let before = host.take_pending_throw();
+    let r = xport_client_held(host, fname, name, connect, asynchronous, timeout, ctx);
+    let thrown = host.take_pending_throw();
+    if let Some(t) = before {
+        host.set_pending_throw(t);
+    }
+    match thrown {
+        Some(t) => Err(t),
+        None => r,
+    }
+}
+
+/// [`xport_client`], but when the warning about the host name throws, the
+/// exception is the host's pending one and the error is returned as well.
+pub(crate) fn xport_client_held(
+    host: &mut dyn Host,
+    fname: &str,
+    name: &[u8],
+    connect: bool,
+    asynchronous: bool,
+    timeout: (i64, i64),
+    ctx: &Value,
+) -> Result<Opened, Thrown> {
     let (proto_name, rest) = split_transport(name);
     let (proto, tls) = match transport(host, fname, proto_name, ctx)? {
         Ok(t) => t,
@@ -362,7 +385,9 @@ pub(crate) fn xport_client(
     let addrs = match getaddresses(host, fname, &hostname, proto.socktype()) {
         Ok(a) => a,
         Err((t, w)) => {
-            w?;
+            if let Err(w) = w {
+                host.set_pending_throw(w);
+            }
             return Ok(fail(0, Some(t)));
         }
     };

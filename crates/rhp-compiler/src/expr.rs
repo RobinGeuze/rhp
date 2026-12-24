@@ -464,9 +464,13 @@ impl ProtoBuilder<'_> {
 
     /// `__FUNCTION__`: "" at top level, the function/method name, or a closure's
     /// generated `{closure:…}` name.
-    fn magic_function_name(&self) -> Vec<u8> {
+    pub(crate) fn magic_function_name(&self) -> Vec<u8> {
         match self.scope_kind {
-            ScopeKind::Main | ScopeKind::Init => Vec::new(),
+            ScopeKind::Main => Vec::new(),
+            ScopeKind::Init => {
+                let names = self.init_names.as_ref();
+                names.map(|n| n.0.clone()).unwrap_or_default()
+            }
             ScopeKind::Function | ScopeKind::Method => self.name.as_bytes().to_vec(),
             ScopeKind::Closure => self
                 .magic_fn_name
@@ -478,7 +482,7 @@ impl ProtoBuilder<'_> {
 
     /// `__METHOD__`: "Class::method" in a method, the function name in a free
     /// function, the closure name in a closure, "" at top level.
-    fn magic_method_name(&self) -> Vec<u8> {
+    pub(crate) fn magic_method_name(&self) -> Vec<u8> {
         match self.scope_kind {
             ScopeKind::Method => {
                 let mut v = self
@@ -491,7 +495,11 @@ impl ProtoBuilder<'_> {
                 v
             }
             ScopeKind::Function | ScopeKind::Closure => self.magic_function_name(),
-            ScopeKind::Main | ScopeKind::Init => Vec::new(),
+            ScopeKind::Main => Vec::new(),
+            ScopeKind::Init => {
+                let names = self.init_names.as_ref();
+                names.map(|n| n.1.clone()).unwrap_or_default()
+            }
         }
     }
 

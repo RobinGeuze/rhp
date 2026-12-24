@@ -158,8 +158,21 @@ impl ProtoBuilder<'_> {
         // args into an array, emit CallV (the VM places named arguments).
         // php special-compiles none of these (zend_try_compile_special_func
         // gives up on unpacking and named arguments), so no CallFlags.
+        // A file function not compiled yet is called by name: php checks
+        // its arguments when the call runs (SEND_FUNC_ARG).
+        let late = {
+            let at = fc.span().start.offset;
+            [Some(name_bytes.to_ascii_lowercase()), fallback.clone()]
+                .into_iter()
+                .flatten()
+                .find_map(|n| self.cx.sig_ends.get(&n.to_ascii_lowercase()))
+                .is_some_and(|end| *end > at)
+        };
         if has_spread(&fc.argument_list) || has_named(&fc.argument_list) {
-            let known = self.known_params(&name_bytes, &fallback);
+            let mut known = self.known_params(&name_bytes, &fallback);
+            if let Some(k) = &mut known {
+                k.by_name = late || fallback.is_some();
+            }
             // An unknown function asked about by-reference parameters:
             // resolved (INIT_FCALL_BY_NAME) before the arguments run.
             let target = (known.is_none() && self.needs_ref_target(&fc.argument_list)).then(|| {
@@ -316,20 +329,41 @@ impl ProtoBuilder<'_> {
         let mut callee: Option<Reg> = None;
         let mut slots = Vec::new();
         let mut kinds = Vec::new();
-        // A file function not compiled yet is called by name: php checks
-        // its arguments when the call runs (SEND_FUNC_ARG).
-        let late = builtin.is_none() && {
-            use mago_span::HasSpan;
-            let at = fc.span().start.offset;
-            [Some(&name_lc), global_lc.as_ref()]
-                .into_iter()
-                .flatten()
-                .find_map(|n| self.cx.sig_ends.get(n))
-                .is_some_and(|end| *end > at)
-        };
+        let late = late && builtin.is_none();
+        let argc = fc.argument_list.arguments.len();
         // The line of each argument's send, set when its slot is made.
         let mut lines = Vec::new();
         let list_line = self.arg_list_line(fc.argument_list.arguments.first());
+        // A frameless call reads its variables itself, after everything else
+        // in the arguments, on the line it starts at
+        // (zend_compile_frameless_icall_ex). A name to be resolved at run
+        // time gives none inside the arguments of another such call.
+        let global = global_lc.as_deref().unwrap_or(&name_lc);
+        let frameless = builtin.is_some()
+            && in_array_flag.is_none()
+            && extra.is_none()
+            && frameless_icall(global, argc)
+            && !(self.in_frameless && fallback.is_some());
+        let saved_frameless = self.in_frameless;
+        self.in_frameless |= frameless && fallback.is_some();
+        // The line a plain variable is read at, unless that is its own: the
+        // list's when php does not know the function while compiling.
+        let var_line = if frameless {
+            Some(self.cur_line)
+        } else {
+            (late || fallback.is_some()).then_some(list_line)
+        };
+        // INIT_USER_CALL checks the callback before the other arguments.
+        let user_call = fallback.is_none()
+            && builtin.is_some()
+            && matches!(&name_lc[..], b"call_user_func" | b"call_user_func_array")
+            && compiled_inline(&name_lc, argc)
+            && !ct_bound_callee(self.cx, &fc.argument_list)
+            && (args_run_code(&fc.argument_list)
+                || self
+                    .cx
+                    .line_of(fc.argument_list.right_parenthesis.start.offset)
+                    != self.cur_line);
         for (i, arg) in fc.argument_list.arguments.iter().enumerate() {
             if i > 0 {
                 lines.push(self.cur_line);
@@ -496,18 +530,34 @@ impl ProtoBuilder<'_> {
                 let r = self.compile_expr(p.value);
                 self.func_arg_read = saved;
                 let r = r?;
-                if late && send_var_ex_name(p.value).is_some() {
-                    self.cur_line = list_line;
+                if send_var_ex_name(p.value).is_some() {
+                    self.cur_line = var_line.unwrap_or(self.cur_line);
                 }
                 if kind == Some(rhp_bytecode::SEND_VAR) {
                     slots.push(ArgSlot::Pass(r));
                     continue;
                 }
-                let r =
-                    self.snapshot_arg(later_arg_may_write_list(&fc.argument_list, i), p.value, r);
+                if user_call && i == 0 {
+                    let callee = self.alloc_temp();
+                    self.emit(Instr::Mov {
+                        dst: callee,
+                        src: r,
+                    });
+                    let name = self.intern_name(&name_lc);
+                    self.emit(Instr::InitUserCall { callee, name });
+                    slots.push(ArgSlot::Value(callee));
+                    continue;
+                }
+                let r = if frameless {
+                    r
+                } else {
+                    let writes = later_arg_may_write_list(&fc.argument_list, i);
+                    self.snapshot_arg(writes, p.value, r)
+                };
                 slots.push(ArgSlot::Value(r));
             }
         }
+        self.in_frameless = saved_frameless;
         if let Some((_, msg)) = &extra {
             let k = self.intern_const(Value::str(msg.clone()));
             let r = self.alloc_temp();
@@ -1233,7 +1283,7 @@ impl ProtoBuilder<'_> {
                 static_call,
             });
             // (What the optimizer knows of the callee.)
-            let known = match pa {
+            let folds = match pa {
                 Pa::Function(f) => match f.function {
                     Expression::Identifier(id) => {
                         let (name, ns) = self.resolve_callable_name(id);
@@ -1246,7 +1296,21 @@ impl ProtoBuilder<'_> {
                 }
                 Pa::Method(_) => false,
             };
-            return self.compile_partial(pa.get_argument_list(), dst, known);
+            let known = match pa {
+                Pa::Function(f) => match f.function {
+                    Expression::Identifier(id) => {
+                        let (name, fallback) = self.cx.resolve_name(id, NameKind::Func);
+                        let end = self.cx.sig_ends.get(&name.to_ascii_lowercase());
+                        fallback.is_none()
+                            && self.known_params(&name, &None).is_some()
+                            && end.is_none_or(|end| *end <= pa.span().start.offset)
+                    }
+                    _ => false,
+                },
+                Pa::StaticMethod(s) => self.knows_static_call(s.class, &s.method),
+                Pa::Method(m) => self.knows_method(m.object, &m.method),
+            };
+            return self.compile_partial(pa.get_argument_list(), dst, folds, known);
         }
         // zend_compile_dynamic_call: a constant string is a name too; a
         // parenthesized `(Q)` is a constant's value, not a function name.
@@ -1311,20 +1375,38 @@ impl ProtoBuilder<'_> {
         &mut self,
         list: &crate::parse::cst::PartialArgumentList,
         func: Reg,
+        folds: bool,
         known: bool,
     ) -> Result<Reg, Thrown> {
         use rhp_bytecode::{
             PARTIAL_CALL, PARTIAL_CONST, PARTIAL_INLINED, PARTIAL_PLACEHOLDER, PARTIAL_VAL,
+            PARTIAL_VAR,
         };
         if let Err(msg) = Self::check_partial_args(list) {
             return Err(compile_error(msg, self.cur_line));
         }
+        // Checks of the arguments before code of a later one runs.
+        let mut checks = Vec::new();
+        let last_code = list.arguments.iter().rposition(|a| match a {
+            PartialArgument::Positional(p) => !matches!(p.value, Expression::Literal(_)),
+            PartialArgument::Named(n) => !matches!(n.value, Expression::Literal(_)),
+            _ => false,
+        });
+        let list_line = match list.arguments.first() {
+            Some(PartialArgument::Positional(p)) => {
+                self.cx.line_of(crate::stmt::ast_offset(p.value))
+            }
+            Some(a) => self.cx.line_of(a.span().start.offset),
+            None => self.cur_line,
+        };
         let args = self.alloc_temp();
         self.emit(Instr::NewArray { dst: args, cap: 0 });
         let mut kinds = rhp_values::PhpArray::new();
         let mut names = rhp_values::PhpArray::new();
         let mut variadic = false;
+        let mark = self.next_temp;
         for (i, a) in list.arguments.iter().enumerate() {
+            self.reclaim_temps(mark);
             let (name, value) = match a {
                 PartialArgument::Positional(p) => (None, Some(p.value)),
                 PartialArgument::Named(n) => (Some(n.name.value), Some(n.value)),
@@ -1337,12 +1419,17 @@ impl ProtoBuilder<'_> {
             };
             let kind = match value {
                 Some(e) => {
-                    let kind = self.push_partial_arg(args, e, func, i, name)?;
+                    let line = if known {
+                        self.cx.line_of(e.span().start.offset)
+                    } else {
+                        list_line
+                    };
+                    let kind = self.push_partial_arg(args, e, func, i, name, line)?;
                     match kind {
-                        PARTIAL_VAL if known && crate::fold::fold_const(self.cx, e).is_ok() => {
+                        PARTIAL_VAL if folds && crate::fold::fold_const(self.cx, e).is_ok() => {
                             PARTIAL_CONST
                         }
-                        PARTIAL_CALL if known && self.is_inlined_call(e) => PARTIAL_INLINED,
+                        PARTIAL_CALL if folds && self.is_inlined_call(e) => PARTIAL_INLINED,
                         _ => kind,
                     }
                 }
@@ -1350,6 +1437,12 @@ impl ProtoBuilder<'_> {
             };
             kinds.push(Value::Int(kind));
             names.push(name.map_or(Value::Null, Value::str));
+            // SEND_* fails (or notices) before the next argument runs.
+            let may_fail = name.is_some() || !matches!(kind, PARTIAL_PLACEHOLDER | PARTIAL_VAR);
+            if may_fail && last_code.is_some_and(|l| l > i) {
+                checks.push((self.code.len(), i as u16));
+                self.emit(Instr::Nop); // SendPartial (patched)
+            }
         }
         let mut desc = rhp_values::PhpArray::new();
         desc.push(Value::Str(self.partial_magic_name(self.cur_line)));
@@ -1357,6 +1450,14 @@ impl ProtoBuilder<'_> {
         desc.push(Value::Array(kinds));
         desc.push(Value::Array(names));
         let desc = self.intern_const(Value::Array(desc));
+        for (pos, idx) in checks {
+            self.code[pos] = Instr::SendPartial {
+                func,
+                args,
+                desc,
+                idx,
+            };
+        }
         let dst = self.alloc_temp();
         self.emit(Instr::MakePartial {
             dst,
@@ -1389,6 +1490,7 @@ impl ProtoBuilder<'_> {
         func: Reg,
         idx: usize,
         name: Option<&[u8]>,
+        line: u32,
     ) -> Result<i64, Thrown> {
         use rhp_bytecode::{PARTIAL_CALL, PARTIAL_VAL, PARTIAL_VAR, SEND_VAR};
         let kind = self.send_kind(e);
@@ -1410,6 +1512,7 @@ impl ProtoBuilder<'_> {
         };
         if let Some(var) = send_var_ex_name(e) {
             let cv = self.cv(var);
+            self.cur_line = line;
             let flag = is_ref(self);
             let val = self.send_var_ex_flag(cv, flag);
             self.emit(Instr::ArrPushRef { arr, val });
@@ -1463,6 +1566,7 @@ impl ProtoBuilder<'_> {
                     by_ref: by_ref.clone(),
                     prefer_ref: vec![false; by_ref.len()],
                     variadic: *variadic,
+                    by_name: false,
                 });
             }
         }
@@ -1477,6 +1581,7 @@ impl ProtoBuilder<'_> {
             by_ref: f.params.iter().map(|p| p.by_ref()).collect(),
             prefer_ref: f.params.iter().map(|p| p.prefer_ref()).collect(),
             variadic: f.params.last().is_some_and(|p| p.variadic()),
+            by_name: false,
         })
     }
 
@@ -1510,12 +1615,16 @@ impl ProtoBuilder<'_> {
         self.check_arg_order_of(lparen, list);
         // A variable for a parameter php does not know has the list's line.
         let line = self.arg_list_line(list.first());
+        let known_method = std::mem::take(&mut self.known_callee);
+        let unknown = !known_method && known.is_none_or(|k| k.by_name);
         let dst = self.alloc_temp();
         self.emit(Instr::NewArray { dst, cap: 0 });
         {
             let mut names: Vec<&[u8]> = Vec::new();
             let (mut pos, mut unpacked) = (0usize, false);
+            let mark = self.next_temp;
             for (ai, arg) in list.iter().enumerate() {
+                self.reclaim_temps(mark);
                 // A later argument may change a variable sent now: an
                 // unknown callee is asked at once whether it takes it by
                 // reference (SEND_VAR_EX sends before that argument runs).
@@ -1543,7 +1652,7 @@ impl ProtoBuilder<'_> {
                             Some(r) => self.emit(Instr::ArrPushRef { arr: dst, val: r }),
                             None => {
                                 let r = self.compile_expr(p.value)?;
-                                if known.is_none() && send_var_ex_name(p.value).is_some() {
+                                if unknown && send_var_ex_name(p.value).is_some() {
                                     self.cur_line = line;
                                 }
                                 self.emit(Instr::ArrPush { arr: dst, val: r });
@@ -1634,7 +1743,7 @@ impl ProtoBuilder<'_> {
                             Some(r) => r,
                             None => self.compile_expr(n.value)?,
                         };
-                        if known.is_none_or(|k| !k.has(n.name.value))
+                        if (unknown || known.is_some_and(|k| !k.has(n.name.value)))
                             && send_var_ex_name(n.value).is_some()
                         {
                             self.cur_line = line;
@@ -1890,6 +1999,7 @@ impl ProtoBuilder<'_> {
         // does not know has the line of the list.
         let mut lines = Vec::new();
         let list_line = self.arg_list_line(list.first());
+        let known = std::mem::take(&mut self.known_callee);
         let mut kinds = Vec::new();
         {
             for (i, arg) in list.iter().enumerate() {
@@ -1908,8 +2018,8 @@ impl ProtoBuilder<'_> {
                     {
                         let cv = self.cv(strip_dollar(d.name));
                         self.cur_line = match target {
-                            Some(_) => list_line,
-                            None => self.cx.line_of(d.span.start.offset),
+                            Some(_) if !known => list_line,
+                            _ => self.cx.line_of(d.span.start.offset),
                         };
                         lines.push(self.cur_line);
                         // A later argument assigns the variable: SEND_VAR_EX
@@ -2337,6 +2447,7 @@ impl ProtoBuilder<'_> {
         {
             match self.compile_selector(selector)? {
                 Sel::Static(name) => {
+                    self.known_callee = self.knows_method(object, selector);
                     if has_spread(args) || has_named(args) {
                         let args = self
                             .build_args_array(Some(args), Some(ArgRefTarget::Method(obj, name)))?;
@@ -2439,6 +2550,7 @@ impl ProtoBuilder<'_> {
         self.check_method_name(&smc.method)?;
         match self.compile_selector(&smc.method)? {
             Sel::Static(name) => {
+                self.known_callee = self.knows_static_call(smc.class, &smc.method);
                 if has_spread(&smc.argument_list) || has_named(&smc.argument_list) {
                     let args = self.build_args_array(
                         Some(&smc.argument_list),
@@ -2705,11 +2817,18 @@ pub(crate) fn has_named(list: &crate::parse::cst::ArgumentList) -> bool {
         .any(|a| matches!(a, Argument::Named(_)))
 }
 
+/// Whether the arguments travel in an array: with an unpack, or when a
+/// register window for all of them is too large.
 pub(crate) fn has_spread(list: &crate::parse::cst::ArgumentList) -> bool {
-    list.arguments
-        .iter()
-        .any(|a| matches!(a, Argument::Positional(p) if p.ellipsis.is_some()))
+    list.arguments.len() > MANY_ARGS
+        || list
+            .arguments
+            .iter()
+            .any(|a| matches!(a, Argument::Positional(p) if p.ellipsis.is_some()))
 }
+
+/// See [`has_spread`].
+const MANY_ARGS: usize = 10_000;
 
 /// A known callee's parameters (see `ProtoBuilder::known_params`).
 pub(crate) struct KnownParams {
@@ -2718,6 +2837,8 @@ pub(crate) struct KnownParams {
     by_ref: Vec<bool>,
     prefer_ref: Vec<bool>,
     variadic: bool,
+    /// php resolves the function when the call runs.
+    by_name: bool,
 }
 
 impl KnownParams {

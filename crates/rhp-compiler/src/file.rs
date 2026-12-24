@@ -61,6 +61,8 @@ pub(crate) struct FileCtx<'s> {
     /// The functions in `sigs` that only return a literal: php's optimizer
     /// inlines their calls (zend_try_inline_call).
     pub(crate) const_functions: std::collections::HashSet<Vec<u8>>,
+    /// See [`crate::known::early_classes`].
+    pub(crate) early_classes: HashMap<Vec<u8>, crate::known::EarlyClass>,
     /// The byte offset after `__halt_compiler();`: this file's
     /// `__COMPILER_HALT_OFFSET__`.
     pub(crate) halt_offset: Option<i64>,
@@ -131,6 +133,9 @@ pub(crate) struct ClassScope {
     /// (php's active class's constants_table, which
     /// zend_try_ct_eval_class_const substitutes).
     pub(crate) consts: RefCell<HashMap<Vec<u8>, Value>>,
+    /// The methods compiled so far, the current one included: the lowercase
+    /// name, and whether it is private or final.
+    pub(crate) methods: RefCell<Vec<(Vec<u8>, bool)>>,
 }
 
 impl<'s> FileCtx<'s> {
@@ -158,6 +163,7 @@ impl<'s> FileCtx<'s> {
             ref_returning: Default::default(),
             sig_ends: HashMap::new(),
             const_functions: Default::default(),
+            early_classes: HashMap::new(),
             halt_offset: None,
             method_ref: HashMap::new(),
             ns: RefCell::new(Rc::new(NsContext::default())),
@@ -229,6 +235,7 @@ impl<'s> FileCtx<'s> {
             }
         }
         cx.method_ref = collect_method_refs(flat);
+        cx.early_classes = crate::known::early_classes(flat);
         cx.halt_offset = flat.iter().find_map(|(_, st)| match st {
             Statement::HaltCompiler(h) => {
                 use mago_span::HasSpan;

@@ -122,6 +122,15 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) this_bound: bool,
     /// The body contains `yield`.
     pub(crate) is_generator: bool,
+    /// The call whose arguments are compiled next is to a method php's
+    /// compiler knows ([`crate::known`]).
+    pub(crate) known_callee: bool,
+    /// php's CG(context).in_jmp_frameless_branch: the arguments of a call
+    /// that may be frameless at run time are compiled.
+    pub(crate) in_frameless: bool,
+    /// `__FUNCTION__` and `__METHOD__` in a constant expression that belongs
+    /// to a function (a parameter's default value).
+    pub(crate) init_names: Option<(Vec<u8>, Vec<u8>)>,
     /// Synthetic nodes standing for values already in a register (the
     /// pipe operator's operand and callee), by node address.
     pub(crate) expr_regs: Vec<(usize, Reg)>,
@@ -212,6 +221,9 @@ impl<'c> ProtoBuilder<'c> {
             func_arg_read: false,
             static_vars: Vec::new(),
             is_generator: false,
+            known_callee: false,
+            in_frameless: false,
+            init_names: None,
             expr_regs: Vec::new(),
         }
     }
@@ -430,16 +442,21 @@ impl<'c> ProtoBuilder<'c> {
     pub(crate) fn alloc_temps(&mut self, n: u16) -> Reg {
         let base = self.next_temp;
         let Some(next) = base.checked_add(n) else {
-            // (The compile goes on, and fails with this.)
-            let e = "Expression too complex, try splitting it";
-            let at = (0, self.cur_line, e.to_string());
-            self.cx.fatal.borrow_mut().get_or_insert(at);
+            self.out_of_registers();
             self.next_temp = self.temp_floor;
-            return self.alloc_temps(n);
+            return 0;
         };
         self.next_temp = next;
         self.high_water = self.high_water.max(self.next_temp);
         base
+    }
+
+    /// A register index has 16 bits. (The compile goes on, and fails with
+    /// this.)
+    pub(crate) fn out_of_registers(&self) {
+        let e = "Expression too complex, try splitting it";
+        let at = (0, self.cur_line, e.to_string());
+        self.cx.fatal.borrow_mut().get_or_insert(at);
     }
 
     /// Free temporaries back to the current floor (end of a statement).

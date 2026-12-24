@@ -237,7 +237,7 @@ impl Vm {
     /// Closure.
     pub(crate) fn closure_debug_info(&self, cd: &ClosureData) -> PhpArray {
         let mut a = PhpArray::new();
-        let mut this = cd.bound_this.clone();
+        let mut this = cd.bound_this.clone().map(Value::Object);
         let params = match &cd.wrapped {
             Some(w) => {
                 let (name, params, fcc_this) = self.fcc_debug_target(w, cd).unwrap_or_default();
@@ -247,7 +247,7 @@ impl Vm {
                     put(&mut a, "static", Value::Array(st));
                 }
                 if this.is_none() {
-                    this = fcc_this;
+                    this = fcc_this.map(Value::Object);
                 }
                 params
             }
@@ -261,13 +261,11 @@ impl Vm {
                 put(&mut a, "line", Value::Int(p.meta.start_line as i64));
                 // `$this` captured like a variable.
                 if this.is_none() {
-                    if let Some(Value::Object(h)) = p
+                    this = p
                         .this_cv
                         .and_then(|r| cd.captures.get(r as usize))
                         .map(deref)
-                    {
-                        this = Some(h);
-                    }
+                        .filter(|v| matches!(v, Value::Object(_) | Value::Closure(_)));
                 }
                 let st = self.closure_statics(cd);
                 if !st.is_empty() {
@@ -276,8 +274,8 @@ impl Vm {
                 proto_params(p)
             }
         };
-        if let Some(h) = this {
-            put(&mut a, "this", Value::Object(h));
+        if let Some(v) = this {
+            put(&mut a, "this", v);
         }
         if !params.is_empty() {
             let mut ps = PhpArray::new();

@@ -222,7 +222,9 @@ impl ProtoBuilder<'_> {
         }
         // Dispatch: compare the subject against each case (loose ==), in order.
         let mut dispatch: Vec<(usize, usize, Reg)> = Vec::new(); // (case idx, jmp pos, cond reg)
+        let mark = self.next_temp;
         for (idx, case) in cases.iter().enumerate() {
+            self.reclaim_temps(mark);
             if let SwitchCase::Expression(c) = case {
                 // The comparison is on the case's line (an undefined subject
                 // warns there).
@@ -1094,10 +1096,12 @@ impl ProtoBuilder<'_> {
         // Dispatch: strict === against each arm condition, in order.
         let mut dispatch: Vec<(usize, usize, Reg)> = Vec::new();
         let mut default_idx = None;
+        let mark = self.next_temp;
         for (idx, arm) in arms.iter().enumerate() {
             match arm {
                 MatchArm::Expression(a) => {
                     for cond in a.conditions.iter() {
+                        self.reclaim_temps(mark);
                         let c = self.compile_expr(cond)?;
                         if folding {
                             let known = match cond {
@@ -1142,6 +1146,7 @@ impl ProtoBuilder<'_> {
         let mut end_jumps = Vec::new();
         for (idx, arm) in arms.iter().enumerate() {
             starts[idx] = self.here();
+            self.reclaim_temps(mark);
             let e = match arm {
                 MatchArm::Expression(a) => a.expression,
                 MatchArm::Default(a) => a.expression,

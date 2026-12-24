@@ -40,6 +40,7 @@ mod functions;
 mod hints;
 mod hooks;
 mod hrh;
+mod known;
 mod names;
 mod oop;
 pub mod parse;

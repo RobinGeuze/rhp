@@ -498,7 +498,9 @@ impl ProtoBuilder<'_> {
         }
         let mut has_elems = false;
         let mut idx: i64 = 0;
+        let mark = self.next_temp;
         for el in elements {
+            self.reclaim_temps(mark);
             match el {
                 ArrayElement::Missing(_) if is_keyed => {
                     return Err(compile_error(

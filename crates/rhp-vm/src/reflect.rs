@@ -2401,22 +2401,7 @@ impl Vm {
         };
         // `self` / `parent` in a method's types resolve at compile time when
         // the scope is known (not a trait method, closure or anonymous class).
-        let scope_ctx = match sub {
-            FnSubject::Method { m, .. } => {
-                let dc = m.defining_class;
-                let own = self.classes[dc as usize]
-                    .proto
-                    .methods
-                    .iter()
-                    .any(|mp| Rc::ptr_eq(&mp.proto, &m.proto));
-                if own {
-                    self.known_scope(dc)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        };
+        let scope_ctx = self.type_scope(sub);
         put(&mut a, "name", s(&name));
         put(&mut a, "short", s(&short));
         put(&mut a, "ns", s(&ns));
@@ -2544,7 +2529,9 @@ impl Vm {
                             match proto.this_cv {
                                 Some(r) if (r as usize) < cd.captures.len() => {
                                     match deref(&cd.captures[r as usize]) {
-                                        o @ Value::Object(_) => o,
+                                        // (A partially applied method of a
+                                        // Closure has that as `$this`.)
+                                        o @ (Value::Object(_) | Value::Closure(_)) => o,
                                         _ => Value::Null,
                                     }
                                 }
@@ -3080,8 +3067,6 @@ impl Vm {
         Value::Array(d)
     }
 
-    /// A Reflection type descriptor (`kind` = named / union / intersection)
-    /// following php's `reflection_type_factory` rules.
     /// `cid` when php resolves `self`/`parent` types against it at compile
     /// time (a class or interface or enum, not a trait / anonymous class).
     fn known_scope(&self, cid: ClassId) -> Option<ClassId> {
@@ -3090,6 +3075,21 @@ impl Vm {
         (e.kind != ClassKind::Trait && !anon).then_some(cid)
     }
 
+    /// The class `self` and `parent` in a function's types were resolved
+    /// against when it was compiled, if they were.
+    pub(crate) fn type_scope(&self, sub: &FnSubject) -> Option<ClassId> {
+        let FnSubject::Method { m, .. } = sub else {
+            return None;
+        };
+        let own = &self.classes[m.defining_class as usize].proto.methods;
+        own.iter()
+            .any(|mp| Rc::ptr_eq(&mp.proto, &m.proto))
+            .then(|| self.known_scope(m.defining_class))
+            .flatten()
+    }
+
+    /// A Reflection type descriptor (`kind` = named / union / intersection)
+    /// following php's `reflection_type_factory` rules.
     pub(crate) fn type_desc(&self, ty: &TypeHint, ctx: Option<ClassId>) -> Value {
         use TypeKind as K;
         let has = |k: &K| ty.kinds.contains(k);

@@ -606,6 +606,7 @@ pub(crate) fn param_default_meta(
     cx: &FileCtx,
     p: &crate::parse::cst::FunctionLikeParameter,
     class_name: Option<&PhpStr>,
+    fn_names: (Vec<u8>, Vec<u8>),
 ) -> (Option<Rc<FunctionProto>>, Option<PhpStr>, Option<PhpStr>) {
     let Some(dv) = &p.default_value else {
         return (None, None, None);
@@ -648,7 +649,7 @@ pub(crate) fn param_default_meta(
         class_name,
         subst: false,
     };
-    let thunk = compile_const_thunk(cx, e, class_name).ok();
+    let thunk = compile_const_thunk_in(cx, e, class_name, Some(fn_names)).ok();
     // Built only from parts php evaluates at compile time (`[1, 2][0]`,
     // `true ? 1 : 2`): php keeps the value, which the thunk gives.
     if folds_whole(&names, e) {
@@ -760,6 +761,7 @@ pub(crate) fn compile_class(cx: &FileCtx, class: &Class) -> Result<ClassProto, T
         is_trait: false,
         is_anon: false,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let saved = cx.in_readonly_class.replace(flags.is_readonly);
     let m = cx.with_class_scope(scope, || compile_members(cx, &class.members, &name));
@@ -981,6 +983,7 @@ pub(crate) fn compile_anon_class(
         is_trait: false,
         is_anon: true,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let saved = cx.in_readonly_class.replace(flags.is_readonly);
     let m = cx.with_class_scope(scope, || compile_members(cx, &ac.members, &name));
@@ -1078,6 +1081,7 @@ pub(crate) fn compile_enum(
         is_trait: false,
         is_anon: false,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let m = cx.with_class_scope(scope, || compile_members(cx, &en.members, &name))?;
     add_stringable(&mut interfaces, &m.methods, &name);
@@ -1129,7 +1133,19 @@ fn compile_const_thunk(
     expr: &Expression,
     class_name: Option<&PhpStr>,
 ) -> Result<Rc<FunctionProto>, Thrown> {
+    compile_const_thunk_in(cx, expr, class_name, None)
+}
+
+/// [`compile_const_thunk`] for an expression in a function, whose
+/// `__FUNCTION__` and `__METHOD__` are `fn_names`.
+fn compile_const_thunk_in(
+    cx: &FileCtx,
+    expr: &Expression,
+    class_name: Option<&PhpStr>,
+    fn_names: Option<(Vec<u8>, Vec<u8>)>,
+) -> Result<Rc<FunctionProto>, Thrown> {
     let mut c = ProtoBuilder::new(cx, PhpStr::from("{init}"));
+    c.init_names = fn_names;
     c.class_name = class_name.cloned(); // for `__CLASS__`
     c.scope_kind = ScopeKind::Init;
     c.scan_expr_vars(expr); // const-exprs use no $vars, but be safe
@@ -1311,6 +1327,13 @@ fn compile_member(
 ) -> Result<(), Thrown> {
     match member {
         ClassLikeMember::Method(m) => {
+            if let Some(scope) = cx.class_scope.borrow().as_ref() {
+                let fixed = has_modifier(&m.modifiers, |m| {
+                    matches!(m, Modifier::Private(_) | Modifier::Final(_))
+                });
+                let name = m.name.value.to_ascii_lowercase();
+                scope.methods.borrow_mut().push((name, fixed));
+            }
             let (mp, promoted) = compile_method(cx, m, class_name)?;
             out.methods.push(mp);
             out.props.extend(promoted);
@@ -1750,6 +1773,7 @@ pub(crate) fn compile_trait(
         is_trait: true,
         is_anon: false,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let m = cx.with_class_scope(scope, || compile_members(cx, &t.members, &name));
     cx.in_trait.set(saved);
@@ -1828,6 +1852,7 @@ pub(crate) fn compile_interface(
         is_trait: false,
         is_anon: false,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let m = cx.with_class_scope(scope, || compile_members(cx, &iface.members, &name));
     cx.in_interface.set(saved);

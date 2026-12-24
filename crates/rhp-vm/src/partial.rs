@@ -99,7 +99,7 @@ struct Target {
 }
 
 /// What must be the same for a compiled body to be used again.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum TargetId {
     Proto(*const FunctionProto, Via),
     Builtin(&'static str, Via),
@@ -122,18 +122,19 @@ struct Compiled {
     burned: Vec<usize>,
 }
 
-/// The bodies compiled so far, by (address of the declaring proto, pc).
+/// The bodies compiled so far, by (address of the declaring proto, pc,
+/// function called): php's run-time cache slot and, for a place that calls
+/// several functions, EG(partial_function_application_cache).
 #[derive(Default)]
 pub(crate) struct PartialCache {
-    sites: rustc_hash::FxHashMap<(usize, usize), Site>,
+    sites: rustc_hash::FxHashMap<(usize, usize, TargetId), Site>,
     /// `Instr::PartialDefault`'s table.
-    defaults: Vec<(UnitFn, Option<ClassId>)>,
+    defaults: Vec<UnitFn>,
 }
 
 struct Site {
-    target: TargetId,
     compiled: Rc<Compiled>,
-    /// Keep the addresses in the key and `target` from being used again.
+    /// Keep the addresses in the key from being used again.
     _keep: (Rc<FunctionProto>, Option<Rc<FunctionProto>>),
 }
 
@@ -299,6 +300,88 @@ impl Target {
     }
 }
 
+/// `MakePartial`'s description of the arguments.
+struct Desc {
+    name: PhpStr,
+    dots: bool,
+    kinds: PhpArray,
+    names: PhpArray,
+}
+
+impl Desc {
+    fn of(proto: &FunctionProto, desc: u32) -> Desc {
+        let Value::Array(desc) = &proto.consts[desc as usize] else {
+            unreachable!("MakePartial's description")
+        };
+        let at = |i: i64| desc.get(&ArrayKey::Int(i)).cloned();
+        match (at(0), at(1), at(2), at(3)) {
+            (
+                Some(Value::Str(name)),
+                Some(Value::Bool(dots)),
+                Some(Value::Array(kinds)),
+                Some(Value::Array(names)),
+            ) => Desc {
+                name,
+                dots,
+                kinds,
+                names,
+            },
+            _ => unreachable!("MakePartial's description"),
+        }
+    }
+}
+
+fn arg_kind(v: &Value) -> i64 {
+    match v {
+        Value::Int(k) => *k,
+        _ => PARTIAL_PLACEHOLDER,
+    }
+}
+
+/// The parameters sent so far, by their kinds (zend_handle_named_arg).
+#[derive(Default)]
+struct Places {
+    params: Vec<Option<i64>>,
+    extra: Vec<(PhpStr, i64)>,
+}
+
+impl Places {
+    /// The position of the next argument; `None` for an extra named one.
+    fn place(&mut self, t: &Target, kind: i64, name: &Value) -> Result<Option<usize>, Thrown> {
+        let Value::Str(n) = name else {
+            self.params.push(Some(kind));
+            return Ok(Some(self.params.len() - 1));
+        };
+        let shown = || lossy(n.as_bytes());
+        let overwrites = |old: i64| {
+            let what = match old {
+                PARTIAL_PLACEHOLDER => "placeholder",
+                _ => "argument",
+            };
+            let msg = format!("Named parameter ${} overwrites previous {what}", shown());
+            Thrown::error("Error", msg)
+        };
+        if let Some(i) = t.params.iter().position(|p| p.name == n.as_bytes()) {
+            if self.params.len() <= i {
+                self.params.resize(i + 1, None);
+            }
+            if let Some(old) = self.params[i].replace(kind) {
+                return Err(overwrites(old));
+            }
+            return Ok(Some(i));
+        }
+        if t.variadic.is_none() {
+            let msg = format!("Unknown named parameter ${}", shown());
+            return Err(Thrown::error("Error", msg));
+        }
+        if let Some((_, old)) = self.extra.iter().find(|(k, _)| k == n) {
+            return Err(overwrites(*old));
+        }
+        self.extra.push((n.clone(), kind));
+        Ok(None)
+    }
+}
+
 /// What a marker in the source stands for.
 #[derive(Clone)]
 enum Mark {
@@ -373,20 +456,12 @@ impl Vm {
     ) -> Result<(), Thrown> {
         let func = self.reg_take(top, func);
         let args = self.reg_take(top, args);
-        let Value::Array(desc) = proto.consts[desc as usize].clone() else {
-            unreachable!("MakePartial's description")
-        };
-        let at = |a: &PhpArray, i: usize| a.get(&ArrayKey::Int(i as i64)).cloned();
-        let (
-            Some(Value::Str(name)),
-            Some(dots),
-            Some(Value::Array(kinds)),
-            Some(Value::Array(names)),
-        ) = (at(&desc, 0), at(&desc, 1), at(&desc, 2), at(&desc, 3))
-        else {
-            unreachable!("MakePartial's description")
-        };
-        let dots = matches!(dots, Value::Bool(true));
+        let Desc {
+            name,
+            dots,
+            kinds,
+            names,
+        } = Desc::of(proto, desc);
         let target = self.partial_target(top, &func)?;
 
         // The arguments by position (zend_handle_named_arg for named ones).
@@ -399,71 +474,39 @@ impl Vm {
         let mut extra: Vec<(PhpStr, Arg)> = Vec::new();
         // The names of the placeholders sent by name, in order.
         let mut named_positions: Vec<PhpStr> = Vec::new();
+        let mut places = Places::default();
         for (kind, arg_name) in kinds.values().zip(names.values()) {
-            let kind = match kind {
-                Value::Int(k) => *k,
-                _ => PARTIAL_PLACEHOLDER,
-            };
+            let kind = arg_kind(kind);
             let mut arg = if kind == PARTIAL_PLACEHOLDER {
                 Arg::Placeholder
             } else {
                 Arg::Value(given.next().unwrap_or(Value::Null), kind)
             };
-            let Value::Str(n) = arg_name else {
-                self.send_partial_arg(&target, argv.len(), &mut arg)?;
-                argv.push(arg);
-                continue;
-            };
-            let overwrites = |old: &Arg| {
-                let what = match old {
-                    Arg::Placeholder => "placeholder",
-                    _ => "argument",
-                };
-                Thrown::error(
-                    "Error",
-                    format!(
-                        "Named parameter ${} overwrites previous {what}",
-                        lossy(n.as_bytes())
-                    ),
-                )
-            };
-            let pos = target.params.iter().position(|p| p.name == n.as_bytes());
-            match pos {
-                Some(i) => {
-                    match argv.get(i) {
-                        None => argv.resize_with(i + 1, || Arg::Undef),
-                        Some(Arg::Undef) => {}
-                        Some(old) => return Err(overwrites(old)),
-                    }
+            match (places.place(&target, kind, arg_name)?, arg_name) {
+                (Some(i), _) => {
                     self.send_partial_arg(&target, i, &mut arg)?;
-                    if matches!(arg, Arg::Placeholder) {
+                    if let (Value::Str(n), Arg::Placeholder) = (arg_name, &arg) {
                         named_positions.push(n.clone());
+                    }
+                    if argv.len() <= i {
+                        argv.resize_with(i + 1, || Arg::Undef);
                     }
                     argv[i] = arg;
                 }
-                None if target.variadic.is_some() => {
-                    if let Some((_, old)) = extra.iter().find(|(k, _)| k == n) {
-                        return Err(overwrites(old));
-                    }
+                (None, Value::Str(n)) => {
                     self.send_partial_arg(&target, target.params.len(), &mut arg)?;
                     extra.push((n.clone(), arg));
                 }
-                None => {
-                    return Err(Thrown::error(
-                        "Error",
-                        format!("Unknown named parameter ${}", lossy(n.as_bytes())),
-                    ))
-                }
+                (None, _) => unreachable!("a positional argument has a position"),
             }
         }
 
-        let key = (Rc::as_ptr(proto) as usize, self.stack[top].pc);
-        let found = self
-            .partials
-            .sites
-            .get(&key)
-            .filter(|s| s.target == target.id)
-            .map(|s| s.compiled.clone());
+        let key = (
+            Rc::as_ptr(proto) as usize,
+            self.stack[top].pc,
+            target.id.clone(),
+        );
+        let found = self.partials.sites.get(&key).map(|s| s.compiled.clone());
         let compiled = match found {
             Some(c) => c,
             None => {
@@ -477,7 +520,6 @@ impl Vm {
                     &name,
                 )?);
                 let site = Site {
-                    target: target.id.clone(),
                     compiled: c.clone(),
                     _keep: (proto.clone(), target.proto.as_ref().map(|p| p.0.clone())),
                 };
@@ -488,6 +530,75 @@ impl Vm {
         let v = self.bind_partial(&target, &compiled, argv, extra)?;
         self.reg_set(top, dst, v);
         Ok(())
+    }
+
+    /// `SendPartial`: argument `idx` is sent before the later ones run.
+    #[inline(never)]
+    pub(crate) fn send_partial(
+        &mut self,
+        top: usize,
+        proto: &Rc<FunctionProto>,
+        (func, args): (Reg, Reg),
+        desc: u32,
+        idx: u16,
+    ) -> Result<(), Thrown> {
+        let func = self.reg_get(top, func);
+        let desc = Desc::of(proto, desc);
+        let at = |a: &PhpArray, i: usize| a.get(&ArrayKey::Int(i as i64)).cloned();
+        let name = at(&desc.names, usize::from(idx)).unwrap_or(Value::Null);
+        // Only a by-reference parameter refuses a positional argument.
+        if !matches!(name, Value::Str(_)) && !self.value_arg_is_ref(&func, idx) {
+            return Ok(());
+        }
+        let target = self.partial_target(top, &func)?;
+        let mut places = Places::default();
+        let mut place = None;
+        let mut bound = 0;
+        let mut kind = PARTIAL_PLACEHOLDER;
+        for (k, name) in desc
+            .kinds
+            .values()
+            .zip(desc.names.values())
+            .take(usize::from(idx) + 1)
+        {
+            kind = arg_kind(k);
+            place = places.place(&target, kind, name)?;
+            bound += i64::from(kind != PARTIAL_PLACEHOLDER);
+        }
+        if kind == PARTIAL_PLACEHOLDER {
+            return Ok(());
+        }
+        let key = ArrayKey::Int(bound - 1);
+        let sent = match &self.stack[top].regs[args as usize] {
+            Value::Array(a) => a.get(&key).map(Value::copy_slot),
+            _ => None,
+        };
+        let mut arg = Arg::Value(sent.unwrap_or(Value::Null), kind);
+        let i = place.unwrap_or(target.params.len());
+        self.send_partial_arg(&target, i, &mut arg)?;
+        // (A reference now, which MakePartial takes as it is.)
+        if let (Value::Array(a), Arg::Value(v @ Value::Ref(_), _)) =
+            (&mut self.stack[top].regs[args as usize], arg)
+        {
+            a.insert(key, v);
+        }
+        Ok(())
+    }
+
+    /// `InitUserCall`: call_user_func's callback, before its arguments run.
+    pub(crate) fn init_user_call(&mut self, callee: &Value, name: &PhpStr) -> Result<(), Thrown> {
+        if matches!(callee, Value::Closure(_)) {
+            return Ok(());
+        }
+        self.autoload_callable_class(callee)?;
+        // (Deprecations are raised by the call.)
+        match rhp_builtins::Host::callable_error(self, callee) {
+            None => Ok(()),
+            Some(why) => Err(Thrown::type_error(format!(
+                "{}(): Argument #1 ($callback) must be a valid callback, {why}",
+                lossy(name.as_bytes())
+            ))),
+        }
     }
 
     /// Move a register's value out.
@@ -744,7 +855,8 @@ impl Vm {
         let Some((proto, unit)) = t.proto.clone() else {
             return t;
         };
-        let text = |ty: &rhp_bytecode::TypeHint| self.type_string_resolved(ty, None, None);
+        let types = self.type_scope(sub);
+        let text = |ty: &rhp_bytecode::TypeHint| self.type_string_resolved(ty, types, None);
         t.returns_ref = proto.returns_ref;
         t.ret = proto.return_type.as_ref().map(text).unwrap_or_default();
         for (i, p) in proto.params.iter().enumerate() {
@@ -1077,7 +1189,7 @@ impl Vm {
                             }
                         }
                         Mark::Thunk(thunk) => {
-                            self.partials.defaults.push((thunk.clone(), t.scope));
+                            self.partials.defaults.push(thunk.clone());
                             Instr::PartialDefault {
                                 dst,
                                 idx: (self.partials.defaults.len() - 1) as u32,
@@ -1246,10 +1358,21 @@ impl Vm {
     }
 
     /// `PartialDefault`: a user function's default value that is a constant
-    /// expression, evaluated in the function's scope.
-    pub(crate) fn partial_default(&mut self, idx: u32) -> Result<Value, Thrown> {
-        let (f, scope) = self.partials.defaults[idx as usize].clone();
+    /// expression, evaluated in the scope of the partial application in
+    /// frame `top`: its body is shared by the classes that use a trait.
+    pub(crate) fn partial_default(&mut self, top: usize, idx: u32) -> Result<Value, Thrown> {
+        let f = self.partials.defaults[idx as usize].clone();
+        let scope = self.stack[top].defining_class;
         self.run_proto_sync(f, None, scope, scope, Vec::new(), None)
+    }
+
+    /// `ValueArgIsRef`: whether parameter `idx` of `callee` is by reference.
+    pub(crate) fn value_arg_is_ref(&self, callee: &Value, idx: u16) -> bool {
+        match self.callable_proto(callee) {
+            Some((p, _)) => crate::calls::param_is_ref(&p, idx),
+            // A builtin's by-reference positions (its stub).
+            None => self.builtin_callable_arg_is_ref(callee, idx),
+        }
     }
 
     /// `NamedArgIsRef`: whether the parameter `name` of `callee` (or the

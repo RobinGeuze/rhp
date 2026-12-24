@@ -614,6 +614,21 @@ pub enum Instr {
         args: Reg,
         desc: CIdx,
     },
+    /// SEND_* of argument `idx` of the partial application `desc` describes,
+    /// the last one in `args` so far: raised here when a later argument runs
+    /// code ([`Instr::MakePartial`] raises the rest).
+    SendPartial {
+        func: Reg,
+        args: Reg,
+        desc: CIdx,
+        idx: u16,
+    },
+    /// ZEND_INIT_USER_CALL: the callback of `name` (call_user_func or
+    /// call_user_func_array) is checked before the arguments run.
+    InitUserCall {
+        callee: Reg,
+        name: NIdx,
+    },
     /// Not from the compiler: default value `idx` of a function that is
     /// partially applied (the VM's table), in the body `MakePartial` makes.
     PartialDefault {

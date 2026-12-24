@@ -1625,8 +1625,20 @@ impl Vm {
                     } => {
                         self.make_partial(top, &proto, dst, func, args, desc)?;
                     }
+                    Instr::SendPartial {
+                        func,
+                        args,
+                        desc,
+                        idx,
+                    } => {
+                        self.send_partial(top, &proto, (func, args), desc, idx)?;
+                    }
+                    Instr::InitUserCall { callee, name } => {
+                        let c = self.reg_get(top, callee);
+                        self.init_user_call(&c, &proto.names[name as usize])?;
+                    }
                     Instr::PartialDefault { dst, idx } => {
-                        let v = self.partial_default(idx)?;
+                        let v = self.partial_default(top, idx)?;
                         self.reg_set(top, dst, v);
                     }
                     Instr::CallDyn {
@@ -2869,11 +2881,7 @@ impl Vm {
                     }
                     Instr::ValueArgIsRef { dst, callee, idx } => {
                         let c = self.reg_get(top, callee);
-                        let r = match self.callable_proto(&c) {
-                            Some((p, _)) => crate::calls::param_is_ref(&p, idx),
-                            // A builtin's by-reference positions (its stub).
-                            None => self.builtin_callable_arg_is_ref(&c, idx),
-                        };
+                        let r = self.value_arg_is_ref(&c, idx);
                         self.reg_set(top, dst, Value::Bool(r));
                     }
                     Instr::FuncArgIsRef { dst, func, idx } => {

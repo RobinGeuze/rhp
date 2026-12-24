@@ -1,6 +1,7 @@
 //! Object expressions: class references, member names, property access and `new`.
 
 use crate::parse::cst::{Access, ClassLikeMemberSelector, Expression, Variable};
+use mago_span::HasSpan;
 use rhp_bytecode::{ClassRef, Instr, NIdx, Reg};
 use rhp_values::{Thrown, Value};
 
@@ -375,6 +376,8 @@ impl ProtoBuilder<'_> {
         let dst = self.alloc_temp();
         let start = self.code.len() as rhp_bytecode::Pc;
         self.emit(Instr::NewObj { dst, class });
+        let at = inst.span().start.offset;
+        self.known_callee = self.knows_static(inst.class, b"__construct", at);
         if has_spread(list) || has_named(list) {
             // The object exists: its constructor is asked.
             let ctor = self.intern_name(b"__construct");

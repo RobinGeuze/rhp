@@ -21,11 +21,60 @@ type ShutdownThrow<'a> = dyn FnMut(&mut Vm, Thrown) -> Result<Option<i32>, Throw
 /// thread-locals when the engine is dropped, after its own values: an idle
 /// thread holds nothing of its last request (descriptors, handles, the
 /// `putenv` overlay). The next `Vm::new` resets it again.
-pub(crate) struct RequestStateReset;
+///
+/// `left` is what the engine's own tables held: cycles they led to are
+/// broken here (`gc::free_all`), as php drops the request's heap.
+pub(crate) struct RequestStateReset {
+    left: Vec<Value>,
+    /// More requests may follow: a php-cli process ends with its only one
+    /// and leaves the memory to the system.
+    more: bool,
+}
+
+impl RequestStateReset {
+    fn new() -> Self {
+        RequestStateReset {
+            left: Vec::new(),
+            more: builtins::main::sapi::sapi_name() != "cli",
+        }
+    }
+}
 
 impl Drop for RequestStateReset {
     fn drop(&mut self) {
+        if self.more {
+            rhp_values::gc::free_all(std::mem::take(&mut self.left));
+        }
         reset_request_state();
+    }
+}
+
+impl Drop for Vm {
+    fn drop(&mut self) {
+        if !self._request_state.more {
+            return;
+        }
+        let left = &mut self._request_state.left;
+        let mut cell = |c: &Rc<RefCell<Value>>| {
+            if c.try_borrow()
+                .map_or(true, |v| rhp_values::gc::may_hold(&v))
+            {
+                left.push(Value::Ref(c.clone()));
+            }
+        };
+        self.globals.values().for_each(&mut cell);
+        self.statics.values().for_each(&mut cell);
+        self.include_statics.values().for_each(&mut cell);
+        for sp in self.classes.iter().flat_map(|c| c.static_props.values()) {
+            cell(&sp.cell);
+        }
+        left.append(&mut self.exception_handlers);
+        left.extend(self.error_handlers.drain(..).map(|(h, _)| h));
+        left.extend(self.stream_contexts.drain().map(|(_, v)| v));
+        left.extend(self.stream_notifiers.drain().map(|(_, v)| v));
+        left.extend(self.destructibles.drain(..).map(Value::Object));
+        left.extend(self.marked_destructed.drain(..).map(Value::Object));
+        left.extend(self.free_at_end.drain(..).map(Value::Object));
     }
 }
 
@@ -81,6 +130,7 @@ impl Vm {
             call_sites: Default::default(),
             closures: Vec::new(),
             closure_cache: Default::default(),
+            partials: Default::default(),
             decl_classes: Vec::new(),
             decl_runtime: std::collections::HashSet::new(),
             class_order: Vec::new(),
@@ -130,6 +180,7 @@ impl Vm {
             pending_named: None,
             cuf_caller: None,
             cuf_direct: false,
+            cuf_checked: false,
             unused_call_depth: usize::MAX,
             dyn_call: false,
             dyn_raw_args: false,
@@ -182,6 +233,7 @@ impl Vm {
             include_docref: None,
             include_docref_depth: 0,
             held_streams: Vec::new(),
+            open_options: 0,
             closing_resources: false,
             filtered_streams: 0,
             native_resources: HashMap::new(),
@@ -211,7 +263,7 @@ impl Vm {
             interrupt: builtins::zend::timeout::interrupt_flag(),
             interrupt_is_process: builtins::main::sapi::is_command_line(),
             delayed_oom: None,
-            _request_state: RequestStateReset,
+            _request_state: RequestStateReset::new(),
         }
     }
 
@@ -615,7 +667,11 @@ impl Vm {
     /// (a session handler) can use them.
     fn free_object_storage(&mut self) -> Result<(), Thrown> {
         for h in std::mem::take(&mut self.free_at_end) {
-            self.free_object_host(&h)?;
+            let r = self.free_object_host(&h);
+            if Rc::strong_count(&h) > 1 {
+                self._request_state.left.push(Value::Object(h));
+            }
+            r?;
         }
         Ok(())
     }
@@ -817,18 +873,7 @@ impl Vm {
                 status = c;
             }
         }
-        // What a bailout or an exception left is not destructed any more.
-        let left = std::mem::take(&mut self.marked_destructed);
-        let left = left
-            .into_iter()
-            .chain(std::mem::take(&mut self.destructibles));
-        for h in left {
-            let cls = h.borrow().class;
-            let t = self.class(cls).handlers;
-            if t.is_some_and(|t| t.free_obj_host.is_some()) {
-                self.free_at_end.push(h);
-            }
-        }
+        self.forget_destructibles();
         // 3. php_output_end_all: finalize each buffer into the one below it
         // (an exception from a handler is fatal here).
         self.enter_shutdown_scope();
@@ -866,6 +911,24 @@ impl Vm {
         self.shutdown_functions.clear();
         self.stack.clear();
         Ok(status)
+    }
+
+    /// The destructor list lets go of its objects: what a bailout or an
+    /// exception left there is not destructed any more. Those with a
+    /// `free_obj_host` wait for it ([`Vm::free_object_storage`]); what other
+    /// garbage holds goes with the engine.
+    fn forget_destructibles(&mut self) {
+        let marked = std::mem::take(&mut self.marked_destructed);
+        let listed = std::mem::take(&mut self.destructibles);
+        for h in marked.into_iter().chain(listed) {
+            let cls = h.borrow().class;
+            let t = self.class(cls).handlers;
+            if t.is_some_and(|t| t.free_obj_host.is_some()) {
+                self.free_at_end.push(h);
+            } else if Rc::strong_count(&h) > 1 {
+                self._request_state.left.push(Value::Object(h));
+            }
+        }
     }
 
     /// The stack shutdown code runs on: just {main}'s frame (so `global`
@@ -976,7 +1039,11 @@ impl Vm {
             let batch = std::mem::take(&mut self.destructibles);
             let mut it = batch.into_iter();
             while let Some(h) = it.next() {
-                if let Err(e) = self.destroy_object(h, true) {
+                let weak = Rc::downgrade(&h);
+                let r = self.destroy_object(h, true);
+                let left = weak.upgrade().map(Value::Object);
+                self._request_state.left.extend(left);
+                if let Err(e) = r {
                     let rest: Vec<_> = it.collect();
                     self.destructibles.splice(0..0, rest);
                     return Err(e);

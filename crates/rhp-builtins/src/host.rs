@@ -149,6 +149,10 @@ pub enum MagicFetch {
 /// for the unit tests by `test_support::TestHost`. Every method is required
 /// except the three whose bodies are shared: [`Host::emit_diagnostic`],
 /// [`Host::ini_get`] and [`Host::ini_set`].
+/// The context argument of an open that gets none, not even the default one:
+/// C code that passes NULL ([`Host::stream_open_ctx`]).
+pub const NO_CONTEXT: Value = Value::Bool(false);
+
 pub trait Host {
     /// Append bytes to the single output sink (stdout / output buffer).
     fn write_out(&mut self, bytes: &[u8]);
@@ -736,6 +740,12 @@ pub trait Host {
     /// see.
     fn object_props_mangled(&self, obj: &rhp_values::ObjectHandle) -> PhpArray;
 
+    /// [`Host::object_props_mangled`] copied as zend_array_dup and
+    /// zval_add_ref do: a reference that something else holds stays one.
+    fn object_props_dup(&self, obj: &ObjectHandle) -> PhpArray {
+        self.object_props_mangled(obj)
+    }
+
     /// Build a `stdClass` object from named properties (for `json_decode`
     /// without `$associative`, `(object)` cast helpers, etc.).
     fn make_object(&mut self, props: Vec<(Vec<u8>, Value)>) -> Value;
@@ -745,6 +755,11 @@ pub trait Host {
 
     /// Whole-file read through the stream layer (`file_get_contents`, include).
     fn stream_get_contents(&self, url: &[u8]) -> Option<Vec<u8>>;
+
+    /// [`crate::main::streams::StreamWrapper::include_contents`].
+    fn stream_include_contents(&self, _url: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
 
     /// Existence through the stream layer (`file_exists`).
     fn stream_exists(&self, url: &[u8]) -> bool;
@@ -929,12 +944,24 @@ pub trait Host {
     /// `fopen($path, $mode)` → a resource, or None on failure.
     fn stream_open(&mut self, path: &[u8], mode: &[u8]) -> Option<Value>;
     /// [`Host::stream_open`] with the call's stream context (null: the
-    /// default one), which a wrapper's own opener reads.
+    /// default one, [`NO_CONTEXT`]: none), which a wrapper's own opener reads.
     fn stream_open_ctx(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value> {
         let stream = self.stream_open_wrapper(path, mode, ctx)?;
         self.stream_attach_context(&stream, ctx);
         Some(stream)
     }
+    /// How many handles to `cell` are variables of the global scope: php has
+    /// one with the symbol table's, where rhp counts both.
+    fn global_slots(&self, _cell: &std::rc::Rc<std::cell::RefCell<Value>>) -> usize {
+        0
+    }
+    /// The `$options` the next stream open gives its wrapper's opener (a
+    /// user wrapper's `stream_open` sees them), instead of those set
+    /// before, which are returned. An open takes them.
+    fn stream_set_open_options(&mut self, _options: i64) -> i64 {
+        0
+    }
+
     /// The wrapper's part of [`Host::stream_open_ctx`].
     fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value>;
     /// php_stream_open_wrapper_ex's last step: a stream without a context
@@ -942,6 +969,10 @@ pub trait Host {
     fn stream_attach_context(&mut self, _stream: &Value, _ctx: &Value) {}
     /// A `stream` resource over an extension's stream ops.
     fn stream_from_ops(&mut self, s: ops::OpsStream) -> Option<Value>;
+    /// [`ops::StreamOps::error`] of such a stream; none for any other.
+    fn stream_ops_error(&self, _stream: &Value) -> Option<i64> {
+        None
+    }
     /// `fwrite`/`fputs` → bytes written.
     fn stream_write(&mut self, res: &Value, data: &[u8]) -> Option<usize>;
     /// `fread($res, $len)` (len < 0 = read all remaining).
@@ -1037,6 +1068,19 @@ pub trait Host {
         stream: plain_wrapper::FdStream,
         ctx: Option<Value>,
     ) -> Option<Value>;
+    /// Whether the stream has a filter on its write (or read) side.
+    fn stream_filtered(&self, _res: &Value, _write: bool) -> bool {
+        false
+    }
+    /// Whether a filter refused the last failed seek (and said so).
+    fn stream_seek_refused(&self) -> bool {
+        false
+    }
+    /// The stream that answers for `res`'s locks: the file under a gz
+    /// stream, `res` itself for others.
+    fn stream_locked(&self, res: &Value) -> Value {
+        res.clone()
+    }
     /// The context a stream was opened with (`PHP_STREAM_CONTEXT`).
     fn stream_context_of(&self, res: &Value) -> Option<Value>;
     /// Whether `v` is a `stream-context` resource (not a stream with one).
@@ -1257,7 +1301,6 @@ pub trait Host {
             return r;
         }
         if let Some((fname, e)) = crate::diag::stream_notice(level, message) {
-            let Some(e) = e else { return Ok(()) };
             if let Some(r) = self.add_stream_error(&fname, e) {
                 return r;
             }
@@ -1298,6 +1341,11 @@ pub trait Host {
     /// function (the running builtin, else the innermost user function,
     /// `main` at top level, else `PHP Request Shutdown` in Unknown on line 0).
     fn docref_diagnostic(&mut self, level: i64, msg: &[u8]) -> Result<(), Thrown>;
+    /// The include that opens or reads its file now, whose name the messages
+    /// get: put `name` there and return the one before.
+    fn swap_include_docref(&mut self, _name: Option<&'static str>) -> Option<&'static str> {
+        None
+    }
     /// `pow_function` (the `**` operator) with the engine's diagnostics and
     /// object handlers.
     fn pow_op(&mut self, a: &Value, b: &Value) -> Result<Value, Thrown> {

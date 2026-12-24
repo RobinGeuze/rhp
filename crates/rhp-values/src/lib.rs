@@ -124,9 +124,10 @@ pub fn reset_dropped_streams() {
 
 impl Drop for ResourceData {
     fn drop(&mut self) {
-        // Streams and processes are freed on their last reference (php's
-        // refcount-0 resource destructors); other native resources live on.
-        if self.type_name == "stream" || self.type_name == "process" {
+        // Streams, processes and filter buckets are freed on their last
+        // reference (php's refcount-0 resource destructors); other native
+        // resources live on.
+        if matches!(self.type_name, "stream" | "process" | "userfilter.bucket") {
             let id = self.id;
             let _ = DROPPED_STREAMS.try_with(|q| {
                 if let Ok(mut q) = q.try_borrow_mut() {
@@ -643,11 +644,14 @@ impl ObjectData {
         // php's free_obj: the native state goes first, then the lazy
         // info (zend_object_std_dtor), then the properties.
         if let Some(mut extra) = self.extra.take() {
-            drop(extra.native.take());
-            if extra.weak {
-                weak_notify(self.id);
-            }
-            drop(extra.lazy.take());
+            let id = self.id;
+            stack::deep(|| {
+                drop(extra.native.take());
+                if extra.weak {
+                    weak_notify(id);
+                }
+                drop(extra.lazy.take());
+            });
         }
         let id = std::mem::take(&mut self.id);
         // `try_with`: thread-local teardown may already have run.
@@ -681,11 +685,13 @@ pub fn gc_free_object(h: &ObjectHandle) {
     };
     gc::object_freed(id);
     if let Some(mut extra) = extra {
-        drop(extra.native.take());
-        if extra.weak && id != 0 {
-            weak_notify(id);
-        }
-        drop(extra.lazy.take());
+        stack::deep(|| {
+            drop(extra.native.take());
+            if extra.weak && id != 0 {
+                weak_notify(id);
+            }
+            drop(extra.lazy.take());
+        });
     }
     if id != 0 {
         if let Ok(Some(f)) = OBJECT_FREE_HOOK.try_with(|h| h.get()) {

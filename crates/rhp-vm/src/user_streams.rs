@@ -163,12 +163,16 @@ impl Vm {
         // php_stream_context_from_zval(zcontext, 0): the default context
         let ctx = match ctx {
             Value::Resource(_) => Some(ctx.clone()),
+            Value::Bool(_) => None, // `NO_CONTEXT`
             _ => Some(builtins::Host::default_stream_context(self)),
         };
         let opened = userspace::open(self, w, open_path, mode, options, ctx.as_ref())?;
         let mut s = opened.stream;
         s.orig_path = path.to_vec();
-        s.opened_for_append(self);
+        // (a stream made seekable is returned at once)
+        if options & userspace::MUST_SEEK == 0 {
+            s.opened_for_append(self);
+        }
         Some(self.host_user_stream_insert(s, ctx))
     }
 
@@ -251,6 +255,9 @@ pub(crate) enum UserInclude {
 
 // php_streams.h open options
 const STREAM_OPEN_FOR_ZEND_STREAM: i64 = 0x10000;
+/// The options of an include's open.
+pub(crate) const INCLUDE_OPTIONS: i64 =
+    userspace::USE_PATH | userspace::STREAM_OPEN_FOR_INCLUDE | STREAM_OPEN_FOR_ZEND_STREAM;
 const STREAM_ASSUME_REALPATH: i64 = 0x4000;
 
 impl Vm {
@@ -259,6 +266,7 @@ impl Vm {
     pub(crate) fn user_include(
         &mut self,
         raw: &[u8],
+        resolved: Option<&[u8]>,
         kind: rhp_bytecode::IncludeKind,
     ) -> Result<Option<UserInclude>, rhp_values::Thrown> {
         // zend_resolve_path first: a URL is not resolved; a plain name is,
@@ -269,17 +277,13 @@ impl Vm {
                 None => return Ok(None),
             }
         } else {
-            let r = userspace::resolve_path(self, raw);
-            if let Some(t) = self.pending_throw.take() {
-                return Err(t);
-            }
-            match r {
-                Some(r) => match userspace::locate(self, &r) {
+            match resolved {
+                Some(r) => match userspace::locate(self, r) {
                     Some((w, p)) => {
-                        if kind.is_once() && self.included_files.contains(&r) {
+                        if kind.is_once() && self.included_files.contains(r) {
                             return Ok(Some(UserInclude::AlreadyIncluded));
                         }
-                        (w, p, Some(r))
+                        (w, p, Some(r.to_vec()))
                     }
                     None => return Ok(None),
                 },

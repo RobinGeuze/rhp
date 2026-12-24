@@ -4,7 +4,7 @@ use digest::Digest;
 use rhp_values::ops::deref;
 use rhp_values::{conv, Value};
 
-use crate::ext::hash::{as_bool, digest};
+use crate::ext::hash::as_bool;
 use crate::ext::standard::string::to_hex;
 use crate::{Host, Thrown};
 
@@ -25,11 +25,13 @@ fn fn_sha1(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_sha1_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = crate::ext::standard::file::path_param(args, 0, "sha1_file", "filename")?;
     let binary = as_bool(args.get(1));
-    let Some(data) = crate::ext::standard::md5::read_file_for_hash(host, "sha1_file", &path)?
-    else {
+    let mut ctx = sha1::Sha1::new();
+    let read =
+        crate::ext::standard::md5::read_each(host, "sha1_file", &path, &mut |b| ctx.update(b))?;
+    if read != Some(true) {
         return Ok(Value::Bool(false));
-    };
-    let raw = digest(b"sha1", &data).unwrap();
+    }
+    let raw = ctx.finalize().to_vec();
     Ok(Value::str(if binary { raw } else { to_hex(&raw) }))
 }
 

@@ -133,6 +133,16 @@ even while other garbage still holds the `Rc`; a garbage generator's state
 goes with it; garbage references are emptied; arrays go when the last
 holder does.
 
+## The end of a request
+
+php frees the whole request heap. rhp's values are `Rc`s, so what a request
+leaves in cycles is freed by `gc::free_all`, once the engine and its frames
+are gone: the buffered roots, and what the engine's own tables held (globals,
+statics, handlers, stream contexts, `RequestStateReset::left`), are emptied
+one by one until the buffer stays empty. Nothing is counted or destructed. A
+php-cli process skips it. `crates/rhp-sapi/tests/request_cycles.rs` checks
+that the memory stays level.
+
 ## Not done
 
 - "Lazy object was released during initialization": php notices that the

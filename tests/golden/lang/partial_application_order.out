@@ -1,0 +1,32 @@
+0: e1 Error Unknown named parameter $zork
+1: Error Unknown named parameter $zork
+2: e1 e2 Error Named parameter $a overwrites previous argument
+3: Error Named parameter $a overwrites previous placeholder
+4: Error r(): Argument #1 ($a) could not be passed by reference
+5: e5 [Only variables should be passed by reference] e2 ok
+6: Error r(): Argument #1 ($a) could not be passed by reference
+7: e5 [Only variables should be passed by reference] e2 ok
+8: Error A::m(): Argument #2 ($b) could not be passed by reference
+9: e5 [Only variables should be passed by reference] e2 ok
+10: Error A::s(): Argument #1 ($a) could not be passed by reference
+11: e[3] e3 ArgumentCountError Partial application of sort() expects at most 2 arguments, 3 given
+12: e"x" [Only variables should be passed by reference] e3 ok
+13: Error preg_match(): Argument #3 ($matches) could not be passed by reference
+14: e3 ArgumentCountError Partial application of strlen() expects at most 1 arguments, 2 given
+15: [Undefined variable $u] Error Method name must be a string
+16: Error Call to a member function foo() on null
+17: Error Call to a member function foo() on null
+18: [Undefined variable $u] Error Method name must be a string
+19: [Undefined variable $u] Error Second array member is not a valid method
+20: Error First array member is not a valid class name or object
+0: 2 call_user_func(): Argument #1 ($callback) must be a valid callback, function "nofn" not found or invalid function name
+1: 4 call_user_func(): Argument #1 ($callback) must be a valid callback, function "nofn" not found or invalid function name
+2: 6 call_user_func(): Argument #1 ($callback) must be a valid callback, class A does not have a method "nope"
+3: e"strlen" e"abc" 3
+4: [Undefined variable $undef] 8 call_user_func(): Argument #1 ($callback) must be a valid callback, no array or string given
+5: 9 call_user_func_array(): Argument #1 ($callback) must be a valid callback, function "nofn" not found or invalid function name
+6: 10 call_user_func_array(): Argument #1 ($callback) must be a valid callback, function "nofn" not found or invalid function name
+7: e1 13 call_user_func_array(): Argument #2 ($args) must be of type array, int given
+8: 14 call_user_func(): Argument #1 ($callback) must be a valid callback, cannot access "parent" when no class scope is active
+9: 15 call_user_func(): Argument #1 ($callback) must be a valid callback, function "nofn2" not found or invalid function name
+10: e1 16 call_user_func(): Argument #1 ($callback) must be a valid callback, function "nofn" not found or invalid function name

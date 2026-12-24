@@ -1,0 +1,66 @@
+5 all [false] 0 d41d8cd98f00b204e9800998ecf8427e
+bool(true)
+bool(true)
+bool(true)
+0 0 b99834bc19bbad24580b3adfa04fb947
+5 100 [false,false,false] 0 d41d8cd98f00b204e9800998ecf8427e
+bool(true)
+bool(true)
+bool(true)
+0 379 9af5b9523125c2650721f5edb8b6f0d2
+12 all [false] 948 92d887d7b2331201cdd624b6cab442d1
+bool(true)
+bool(true)
+bool(false)
+0 948 6840032b40b9d3de8d3a14fbcfa93fe2
+12 100 [100,100,false] 948 92d887d7b2331201cdd624b6cab442d1
+bool(true)
+bool(true)
+bool(false)
+0 948 6840032b40b9d3de8d3a14fbcfa93fe2
+40 all [479] 7092 fdc361be301e7e4fc87def2332b4a0b4
+bool(true)
+bool(true)
+bool(true)
+7092 0 436b940924781af0b3fad706a259cc8a
+40 100 [100,100,79] 7092 fdc361be301e7e4fc87def2332b4a0b4
+bool(true)
+bool(true)
+bool(true)
+7092 0 436b940924781af0b3fad706a259cc8a
+200 all [false] 941 5f651b81cf737693a5f2c852bb9cb5d7
+bool(true)
+bool(true)
+bool(false)
+0 941 8d2a17650b623bb5096f560d3861e98c
+200 100 [100,100,false] 941 5f651b81cf737693a5f2c852bb9cb5d7
+bool(true)
+bool(true)
+bool(false)
+0 941 8d2a17650b623bb5096f560d3861e98c
+473 all [false] 948 92d887d7b2331201cdd624b6cab442d1
+bool(true)
+bool(true)
+bool(false)
+0 948 6840032b40b9d3de8d3a14fbcfa93fe2
+473 100 [100,100,false] 948 92d887d7b2331201cdd624b6cab442d1
+bool(true)
+bool(true)
+bool(false)
+0 948 6840032b40b9d3de8d3a14fbcfa93fe2
+478 all [479] 7092 fdc361be301e7e4fc87def2332b4a0b4
+bool(true)
+bool(true)
+bool(true)
+7092 0 436b940924781af0b3fad706a259cc8a
+478 100 [100,100,79] 7092 fdc361be301e7e4fc87def2332b4a0b4
+bool(true)
+bool(true)
+bool(true)
+7092 0 436b940924781af0b3fad706a259cc8a
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+string(9) "some data"
+bool(true)

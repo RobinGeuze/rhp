@@ -33,10 +33,15 @@ fn is_php_module(path: &[u8]) -> bool {
     let Ok(file) = object::File::parse(&*data) else {
         return false;
     };
-    file.exports().is_ok_and(|exports| {
-        exports
-            .iter()
-            .any(|e| matches!(e.name(), b"get_module" | b"_get_module"))
+    // An export that cannot be read makes the whole file no module.
+    let exports: object::Result<Vec<_>> = file.exports().and_then(Iterator::collect);
+    exports.is_ok_and(|exports| {
+        exports.iter().any(|e| {
+            matches!(
+                e.name(),
+                object::read::NameOrOrdinal::Name(b"get_module" | b"_get_module")
+            )
+        })
     })
 }
 

@@ -58,6 +58,11 @@ pub(crate) struct FileCtx<'s> {
     /// The end offset of each function in `sigs`: php knows a function
     /// at compile time only after its declaration was compiled.
     pub(crate) sig_ends: HashMap<Vec<u8>, u32>,
+    /// The functions in `sigs` that only return a literal: php's optimizer
+    /// inlines their calls (zend_try_inline_call).
+    pub(crate) const_functions: std::collections::HashSet<Vec<u8>>,
+    /// See [`crate::known::early_classes`].
+    pub(crate) early_classes: HashMap<Vec<u8>, crate::known::EarlyClass>,
     /// The byte offset after `__halt_compiler();`: this file's
     /// `__COMPILER_HALT_OFFSET__`.
     pub(crate) halt_offset: Option<i64>,
@@ -99,7 +104,7 @@ pub(crate) struct FileCtx<'s> {
     pub(crate) num_top_classes: u32,
     /// The earliest compile error (source offset, line, message) recorded by
     /// [`FileCtx::fatal`].
-    fatal: RefCell<Option<(u32, u32, String)>>,
+    pub(crate) fatal: RefCell<Option<(u32, u32, String)>>,
     /// Diagnostics php raises while compiling (`Program::compile_diags`),
     /// each with the source offset php's compiler has reached when it
     /// raises it: their order, which the line reported need not follow.
@@ -128,6 +133,9 @@ pub(crate) struct ClassScope {
     /// (php's active class's constants_table, which
     /// zend_try_ct_eval_class_const substitutes).
     pub(crate) consts: RefCell<HashMap<Vec<u8>, Value>>,
+    /// The methods compiled so far, the current one included: where the name
+    /// is, and whether it is private or final.
+    pub(crate) methods: RefCell<Vec<(mago_span::Span, bool)>>,
 }
 
 impl<'s> FileCtx<'s> {
@@ -154,6 +162,8 @@ impl<'s> FileCtx<'s> {
             sig_names: HashMap::new(),
             ref_returning: Default::default(),
             sig_ends: HashMap::new(),
+            const_functions: Default::default(),
+            early_classes: HashMap::new(),
             halt_offset: None,
             method_ref: HashMap::new(),
             ns: RefCell::new(Rc::new(NsContext::default())),
@@ -209,12 +219,23 @@ impl<'s> FileCtx<'s> {
                 if func.ampersand.is_some() {
                     cx.ref_returning.insert(fqn.clone());
                 }
+                if params.is_empty()
+                    && func.ampersand.is_none()
+                    && func.return_type_hint.is_none()
+                    && matches!(
+                        func.body.statements.iter().next(),
+                        Some(Statement::Return(r)) if matches!(r.value, Some(crate::parse::cst::Expression::Literal(_)))
+                    )
+                {
+                    cx.const_functions.insert(fqn.clone());
+                }
                 use mago_span::HasSpan;
                 cx.sig_ends.insert(fqn.clone(), func.span().end.offset);
                 cx.sigs.insert(fqn, flags);
             }
         }
         cx.method_ref = collect_method_refs(flat);
+        cx.early_classes = crate::known::early_classes(flat);
         cx.halt_offset = flat.iter().find_map(|(_, st)| match st {
             Statement::HaltCompiler(h) => {
                 use mago_span::HasSpan;

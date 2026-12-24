@@ -410,7 +410,10 @@ impl Run {
                         }
                         f.clone()
                     }
-                    None => "php://stdin".to_string(),
+                    None => {
+                        rhp_builtins::highlight_stdin();
+                        "php://stdin".to_string()
+                    }
                 };
                 let lit = path.replace('\\', "\\\\").replace('\'', "\\'");
                 let code = if mode == Mode::Highlight {

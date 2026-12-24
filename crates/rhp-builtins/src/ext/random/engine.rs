@@ -352,7 +352,7 @@ impl Algo {
 
 /// `php_random_bytes_throw`.
 pub(crate) fn csprng(buf: &mut [u8]) -> Result<(), Thrown> {
-    getrandom::getrandom(buf).map_err(|_| {
+    getrandom::fill(buf).map_err(|_| {
         Thrown::error(
             "Random\\RandomException",
             "Failed to retrieve randomness from the operating system (Error)",

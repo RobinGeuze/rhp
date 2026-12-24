@@ -8,7 +8,7 @@ function t(callable $f) {
         $r = $f();
         echo is_object($r) ? get_class($r) . ' ' . (string) $r : var_export($r, true), "\n";
     } catch (Throwable $e) {
-        echo get_class($e), ": ", $e->getMessage(), "\n";
+        echo get_class($e), ": ", preg_replace('/\0.*\$\w+/', '', $e->getMessage()), "\n";
     }
 }
 

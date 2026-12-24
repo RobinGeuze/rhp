@@ -1,0 +1,129 @@
+php://memory
+file_get_contents: string(0) ""
+file: array(0) {
+}
+md5_file: string(32) "d41d8cd98f00b204e9800998ecf8427e"
+hash_file: string(32) "d41d8cd98f00b204e9800998ecf8427e"
+readfile: int(0)
+parse_ini_file: array(0) {
+}
+getimagesize:   [8 getimagesize(): Error reading from php://memory!]
+bool(false)
+get_meta_tags: array(0) {
+}
+highlight_file: <pre><code style="color: #000000"></code></pre>bool(true)
+php_strip_whitespace: string(0) ""
+simplexml_load_file:   [2 simplexml_load_file(): php://memory:1: parser error : Document is empty]
+  [2 simplexml_load_file(): ]
+  [2 simplexml_load_file(): ^]
+bool(false)
+copy: bool(true)
+fopen: string(6) "stream"
+gzfile:   [2 gzfile(): Cannot represent a stream of type MEMORY as a File Descriptor]
+bool(false)
+sha1_file: string(40) "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+php://temp
+file_get_contents: string(0) ""
+file: array(0) {
+}
+md5_file: string(32) "d41d8cd98f00b204e9800998ecf8427e"
+hash_file: string(32) "d41d8cd98f00b204e9800998ecf8427e"
+readfile: int(0)
+parse_ini_file: array(0) {
+}
+getimagesize:   [8 getimagesize(): Error reading from php://temp!]
+bool(false)
+get_meta_tags: array(0) {
+}
+highlight_file: <pre><code style="color: #000000"></code></pre>bool(true)
+php_strip_whitespace: string(0) ""
+simplexml_load_file:   [2 simplexml_load_file(): php://temp:1: parser error : Document is empty]
+  [2 simplexml_load_file(): ]
+  [2 simplexml_load_file(): ^]
+bool(false)
+copy: bool(true)
+fopen: string(6) "stream"
+gzfile: array(0) {
+}
+sha1_file: string(40) "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+php://temp/maxmemory:10
+file_get_contents: string(0) ""
+file: array(0) {
+}
+md5_file: string(32) "d41d8cd98f00b204e9800998ecf8427e"
+hash_file: string(32) "d41d8cd98f00b204e9800998ecf8427e"
+readfile: int(0)
+parse_ini_file: array(0) {
+}
+getimagesize:   [8 getimagesize(): Error reading from php://temp/maxmemory:10!]
+bool(false)
+get_meta_tags: array(0) {
+}
+highlight_file: <pre><code style="color: #000000"></code></pre>bool(true)
+php_strip_whitespace: string(0) ""
+simplexml_load_file:   [2 simplexml_load_file(): php://temp/maxmemory:10:1: parser error : Document is empty]
+  [2 simplexml_load_file(): ]
+  [2 simplexml_load_file(): ^]
+bool(false)
+copy: bool(true)
+fopen: string(6) "stream"
+gzfile: array(0) {
+}
+sha1_file: string(40) "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+PHP://MEMORY
+file_get_contents: string(0) ""
+file: array(0) {
+}
+md5_file: string(32) "d41d8cd98f00b204e9800998ecf8427e"
+hash_file: string(32) "d41d8cd98f00b204e9800998ecf8427e"
+readfile: int(0)
+parse_ini_file: array(0) {
+}
+getimagesize:   [8 getimagesize(): Error reading from PHP://MEMORY!]
+bool(false)
+get_meta_tags: array(0) {
+}
+highlight_file: <pre><code style="color: #000000"></code></pre>bool(true)
+php_strip_whitespace: string(0) ""
+simplexml_load_file:   [2 simplexml_load_file(): PHP://MEMORY:1: parser error : Document is empty]
+  [2 simplexml_load_file(): ]
+  [2 simplexml_load_file(): ^]
+bool(false)
+copy: bool(true)
+fopen: string(6) "stream"
+gzfile:   [2 gzfile(): Cannot represent a stream of type MEMORY as a File Descriptor]
+bool(false)
+sha1_file: string(40) "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+php://nope
+file_get_contents:   [2 file_get_contents(): Failed to open stream: operation failed]
+bool(false)
+file:   [2 file(): Failed to open stream: operation failed]
+bool(false)
+md5_file:   [2 md5_file(): Failed to open stream: operation failed]
+bool(false)
+hash_file:   [2 hash_file(): Failed to open stream: operation failed]
+bool(false)
+readfile:   [2 readfile(): Failed to open stream: operation failed]
+bool(false)
+parse_ini_file:   [2 parse_ini_file(): Failed to open stream: operation failed]
+bool(false)
+getimagesize:   [2 getimagesize(): Failed to open stream: operation failed]
+bool(false)
+get_meta_tags:   [2 get_meta_tags(): Failed to open stream: operation failed]
+bool(false)
+highlight_file:   [2 highlight_file(): Failed to open stream: operation failed]
+  [2 highlight_file(): Failed opening 'php://nope' for highlighting]
+bool(false)
+php_strip_whitespace:   [2 php_strip_whitespace(): Failed to open stream: operation failed]
+string(0) ""
+simplexml_load_file:   [2 simplexml_load_file(): Failed to open stream: operation failed]
+  [2 simplexml_load_file(): I/O warning : failed to load external entity "php://nope"]
+bool(false)
+copy:   [2 copy(): Failed to open stream: operation failed]
+bool(false)
+fopen:   [2 fopen(): Failed to open stream: operation failed]
+string(6) "stream"
+gzfile:   [2 gzfile(): Failed to open stream: operation failed]
+bool(false)
+sha1_file:   [2 sha1_file(): Failed to open stream: operation failed]
+bool(false)

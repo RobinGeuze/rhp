@@ -681,7 +681,7 @@ fn fn_get_mangled_object_vars(host: &mut dyn Host, args: &[Value]) -> Result<Val
         Value::Object(h) => {
             // ARRAY_CAST: no lazy initialization.
             let h = rhp_values::lazy_target(&h);
-            Ok(Value::Array(host.object_props_mangled(&h)))
+            Ok(Value::Array(host.object_props_dup(&h)))
         }
         v => Err(Thrown::type_error(format!(
             "get_mangled_object_vars(): Argument #1 ($object) must be of type object, {} given",

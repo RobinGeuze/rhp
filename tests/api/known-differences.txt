@@ -3,10 +3,6 @@
 # rhp lacks, `+ row` rhp has and php lacks. Only shrink this list (`--check-known`
 # names the FIXED rows); rewrite it with
 # `cargo run -p rhp-difftest -- api --write-known tests/api/known-differences.txt`.
-+ C DOMNamedNodeMap class implements ArrayAccess,Countable,IteratorAggregate,Traversable
-+ C DOMNodeList class implements ArrayAccess,Countable,IteratorAggregate,Traversable
-+ C SimpleXMLElement class implements ArrayAccess,Countable,Iterator,RecursiveIterator,Stringable,Traversable
-+ C SimpleXMLIterator class extends SimpleXMLElement implements ArrayAccess,Countable,Iterator,RecursiveIterator,Stringable,Traversable
 + K Phar::SAME public = 0
 + M PharData::current public
 + M PharData::getPathname public
@@ -27,10 +23,6 @@
 + M PharFileInfo::isReadable public
 + M PharFileInfo::isWritable public
 - C BcMath\Number class final readonly implements Stringable
-- C DOMNamedNodeMap class implements Countable,IteratorAggregate,Traversable
-- C DOMNodeList class implements Countable,IteratorAggregate,Traversable
-- C SimpleXMLElement class implements Countable,Iterator,RecursiveIterator,Stringable,Traversable
-- C SimpleXMLIterator class extends SimpleXMLElement implements Countable,Iterator,RecursiveIterator,Stringable,Traversable
 - K Phar::OPENSSL_SHA256 public = 17
 - K Phar::OPENSSL_SHA512 public = 18
 - K Phar::PHP public = 0
@@ -98,23 +90,7 @@
 - M PharFileInfo::decompress public
 - M PharFileInfo::delMetadata public
 - M PharFileInfo::setMetadata public
-- M XMLReader::XML public static
-- M XMLReader::open public static
 - P PDORow::$queryString public string
-- P XMLReader::$attributeCount virtual public int
-- P XMLReader::$baseURI virtual public string
-- P XMLReader::$depth virtual public int
-- P XMLReader::$hasAttributes virtual public bool
-- P XMLReader::$hasValue virtual public bool
-- P XMLReader::$isDefault virtual public bool
-- P XMLReader::$isEmptyElement virtual public bool
-- P XMLReader::$localName virtual public string
-- P XMLReader::$name virtual public string
-- P XMLReader::$namespaceURI virtual public string
-- P XMLReader::$nodeType virtual public int
-- P XMLReader::$prefix virtual public string
-- P XMLReader::$value virtual public string
-- P XMLReader::$xmlLang virtual public string
 - P ZipArchive::$comment public string
 - P ZipArchive::$filename public string
 - P ZipArchive::$lastId public int

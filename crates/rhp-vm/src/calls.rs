@@ -592,10 +592,7 @@ impl Vm {
                 self.push_method_frame(&m, Some(h.clone()), cls, Args::Slice(&argv), dst)
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
-                let arr = match deref(&arr) {
-                    Value::Array(a) => Value::Array(a),
-                    _ => Value::Array(PhpArray::new()),
-                };
+                let arr = trampoline_arg_array(&arr);
                 let name = Value::str(trampoline_name(&mname));
                 let r = self.call_sync(&magic, Some(h.clone()), cls, vec![name, arr])?;
                 self.reg_set(top, dst, r);
@@ -628,10 +625,7 @@ impl Vm {
                 Ok(())
             }
             StaticTarget::Magic(m, this, called) => {
-                let arr = match deref(&arr) {
-                    Value::Array(a) => Value::Array(a),
-                    _ => Value::Array(PhpArray::new()),
-                };
+                let arr = trampoline_arg_array(&arr);
                 let name = Value::str(trampoline_name(&mname));
                 let r = self.call_sync(&m, this, called, vec![name, arr])?;
                 self.reg_set(top, dst, r);
@@ -859,6 +853,16 @@ impl Vm {
         argc: u16,
         by_ref: impl Fn(u16) -> bool,
     ) -> Result<(), Thrown> {
+        if self.stack[top].global_scope {
+            for i in 0..argc {
+                if let Value::Ref(rc) = &self.stack[top].regs[(base + i) as usize] {
+                    if by_ref(i) {
+                        let rc = rc.clone();
+                        self.note_sent_global(top, &rc);
+                    }
+                }
+            }
+        }
         let w = &self.stack[top].regs[base as usize..(base + argc) as usize];
         if !w.iter().any(|v| v.is_undef()) {
             return Ok(());
@@ -879,10 +883,41 @@ impl Vm {
             let cv = (0..f.proto.num_cvs)
                 .find(|&r| matches!(&f.regs[r as usize], Value::Ref(c) if Rc::ptr_eq(c, &rc)));
             if let Some(cv) = cv {
-                self.undef_cv(top, cv)?;
+                self.undef_sent_cv(top, cv)?;
             }
         }
         Ok(())
+    }
+
+    /// The global variable of frame `top` whose cell a by-reference
+    /// parameter takes is a PHP reference from now on (`ref_globals`).
+    #[cold]
+    fn note_sent_global(&mut self, top: usize, rc: &Rc<std::cell::RefCell<Value>>) {
+        let f = &self.stack[top];
+        let cv = f.regs[..f.proto.num_cvs as usize]
+            .iter()
+            .position(|v| matches!(v, Value::Ref(c) if Rc::ptr_eq(c, rc)));
+        if let Some(n) = cv.and_then(|cv| f.proto.cv_var_names.get(cv)) {
+            let n = n.as_bytes().to_vec();
+            self.ref_globals.insert(n);
+        }
+    }
+
+    /// [`Vm::undef_cv`] for a variable sent with [`Instr::MakeArgRef`], at
+    /// that instruction: php's SEND_VAR_EX has a line of its own.
+    #[cold]
+    fn undef_sent_cv(&mut self, top: usize, cv: Reg) -> Result<Value, Thrown> {
+        let f = &self.stack[top];
+        let pc = f.pc;
+        let sent = f.proto.code[..pc.min(f.proto.code.len())]
+            .iter()
+            .rposition(|i| matches!(i, rhp_bytecode::Instr::MakeArgRef { cv: c, .. } if *c == cv));
+        if let Some(at) = sent {
+            self.stack[top].pc = at + 1;
+        }
+        let r = self.undef_cv(top, cv);
+        self.stack[top].pc = pc;
+        r
     }
 
     /// zend_std_get_constructor's visibility check for `new C` run by frame
@@ -983,7 +1018,8 @@ impl Vm {
                 {
                     return None;
                 }
-                let st = rhp_bytecode::signatures::method(cname, proto.name.as_bytes())?;
+                let name = self.public_method_name(cls, proto.name.as_bytes());
+                let st = rhp_bytecode::signatures::method(cname, name)?;
                 // IntlCalendar::set() deprecates more than 2 arguments
                 // before zpp counts them; its body checks the maximum.
                 let max = if cname.eq_ignore_ascii_case(b"IntlCalendar")
@@ -1837,7 +1873,8 @@ impl Vm {
         callee: &Callee,
         args: Vec<Value>,
     ) -> Result<Vec<Value>, Thrown> {
-        if !args.iter().any(|a| a.is_undef()) {
+        let global = self.stack.last().is_some_and(|f| f.global_scope);
+        if !global && !args.iter().any(|a| a.is_undef()) {
             return Ok(args);
         }
         match callee {
@@ -1877,6 +1914,9 @@ impl Vm {
         };
         for (i, a) in args.iter_mut().enumerate() {
             let Value::Ref(rc) = a else { continue };
+            if self.stack[top].global_scope && by_ref(i) {
+                self.note_sent_global(top, rc);
+            }
             if !matches!(*rc.borrow(), Value::Undef) {
                 continue;
             }
@@ -1890,7 +1930,7 @@ impl Vm {
             let cv = (0..f.proto.num_cvs)
                 .find(|&r| matches!(&f.regs[r as usize], Value::Ref(c) if Rc::ptr_eq(c, &rc)));
             if let Some(cv) = cv {
-                self.undef_cv(top, cv)?;
+                self.undef_sent_cv(top, cv)?;
             }
         }
         Ok(args)
@@ -2163,6 +2203,9 @@ impl Vm {
             let caller = self.stack.len() - 1;
             if dst != Reg::MAX {
                 self.reg_set(caller, dst, gen);
+            } else {
+                // (`new C` drops what its constructor returns.)
+                self.note_drop(&gen);
             }
             return Ok(());
         }
@@ -2661,6 +2704,10 @@ impl Vm {
         name: Option<&PhpStr>,
     ) -> bool {
         use rhp_bytecode::signatures::Signature;
+        if let Value::Closure(cd) = c {
+            let w = cd.wrapped.as_deref();
+            return w.is_some_and(|w| self.builtin_callable_arg_is_ref(w, idx, name));
+        }
         let Ok(Callee::Builtin(n)) = self.resolve_callable(c) else {
             return false;
         };
@@ -3547,4 +3594,20 @@ pub(crate) fn param_is_ref(p: &FunctionProto, idx: u16) -> bool {
         Some(param) => param.by_ref,
         None => p.params.last().is_some_and(|l| l.variadic && l.by_ref),
     }
+}
+
+/// The arguments of a call as `__call` takes them, by value
+/// (zend_copy_parameters_array).
+fn trampoline_arg_array(args: &Value) -> Value {
+    let mut out = PhpArray::new();
+    match deref(args) {
+        Value::Array(a) if a.values().any(|v| matches!(v, Value::Ref(_))) => {
+            for (k, v) in a.iter() {
+                out.insert(k, deref(v));
+            }
+        }
+        Value::Array(a) => return Value::Array(a),
+        _ => {}
+    }
+    Value::Array(out)
 }

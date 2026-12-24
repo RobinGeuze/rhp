@@ -852,6 +852,9 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
             // zend_highlight / zend_strip: highlight_file() and
             // php_strip_whitespace() print the same.
             (s, b @ (Behavior::Highlight | Behavior::Strip)) => {
+                if s.is_none() {
+                    rhp_builtins::highlight_stdin();
+                }
                 let path = s.as_deref().unwrap_or("php://stdin");
                 let lit = path.replace('\\', "\\\\").replace('\'', "\\'");
                 Script::Code(if b == Behavior::Highlight {

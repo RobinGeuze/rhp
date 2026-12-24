@@ -63,7 +63,7 @@ pub(crate) const T_CONST: i64 = 64;
 
 /// A resolved function-like reflection subject.
 #[derive(Clone)]
-enum FnSubject {
+pub(crate) enum FnSubject {
     /// A user (or prelude) function.
     Func(UnitFn),
     /// A builtin (native) function.
@@ -306,7 +306,7 @@ impl Vm {
                                 (Some(h), _) => Some(Value::Object(h.clone())),
                                 (None, Some(Value::Array(w))) => match w.get(&ArrayKey::Int(0)) {
                                     Some(v) => match deref(v) {
-                                        o @ Value::Object(_) => Some(o),
+                                        o @ (Value::Object(_) | Value::Closure(_)) => Some(o),
                                         _ => None,
                                     },
                                     None => None,
@@ -634,7 +634,17 @@ impl Vm {
                 let obj = arg(args, 0);
                 let cid = self.refl_class(args.get(1..).unwrap_or(&[]))?;
                 let name = PhpStr::from_bytes(arg_bytes(args, 2));
-                let saved = std::mem::replace(&mut self.hook_bypass, true);
+                // A prelude class's hooks stand in for php's handlers, which
+                // the raw access goes through.
+                let ocls = match &obj {
+                    Value::Object(h) => h.borrow().class,
+                    _ => cid,
+                };
+                let handler = self.decl_prop_key(ocls, &name).is_some_and(|k| {
+                    let pe = &self.classes[ocls as usize].props[&k];
+                    pe.has_handlers() || self.is_internal_class(pe.declaring_class)
+                });
+                let saved = std::mem::replace(&mut self.hook_bypass, !handler);
                 let r = if op == b"raw_get" {
                     self.prop_fetch_as(obj, name, Some(cid))
                 } else {
@@ -683,7 +693,7 @@ impl Vm {
                 if key
                     .as_ref()
                     .and_then(|k| self.classes[cid as usize].props.get(k))
-                    .is_some_and(|pe| pe.virt)
+                    .is_some_and(|pe| pe.virt || pe.has_handlers())
                 {
                     return Ok(Value::Bool(true));
                 }
@@ -1024,7 +1034,7 @@ impl Vm {
     }
 
     /// The engine-provided static methods of an enum.
-    fn enum_builtin_names(&self, cid: ClassId) -> Vec<&'static str> {
+    pub(crate) fn enum_builtin_names(&self, cid: ClassId) -> Vec<&'static str> {
         let e = &self.classes[cid as usize];
         if e.kind != ClassKind::Enum {
             return Vec::new();
@@ -1207,13 +1217,9 @@ impl Vm {
         let e = &self.classes[cid as usize];
         let found = if let Some(key) = self.decl_prop_key(cid, name) {
             let pe = &e.props[&key];
-            // A prelude class's hooks stand in for php's handlers.
-            let hooks = match &pe.hooks {
-                Some(h) if !self.is_internal_class(pe.declaring_class) => {
-                    Some((h[0].is_some(), h[1].is_some()))
-                }
-                _ => None,
-            };
+            let hooks = pe
+                .declared_hooks()
+                .map(|h| (h[0].is_some(), h[1].is_some()));
             AccessProp {
                 key: Some(key),
                 decl: pe.declaring_class,
@@ -1422,6 +1428,34 @@ impl Vm {
         Ok(false)
     }
 
+    /// The object and hidden method a callable pair names, if it does
+    /// ([`Vm::public_method_name`]).
+    pub(crate) fn hidden_callable(
+        &self,
+        callable: &Value,
+    ) -> Option<(ObjectHandle, ResolvedMethod)> {
+        let Value::Array(a) = callable else {
+            return None;
+        };
+        let (Some(o), Some(n)) = (a.get(&ArrayKey::Int(0)), a.get(&ArrayKey::Int(1))) else {
+            return None;
+        };
+        let (Value::Object(h), Value::Str(n)) = (deref(o), deref(n)) else {
+            return None;
+        };
+        let cls = h.borrow().class;
+        let m = self.lookup_method(cls, n.as_bytes())?;
+        let name = m.proto.name.as_bytes();
+        (self.public_method_name(m.defining_class, name) != name).then_some((h, m))
+    }
+
+    /// The public name of [`Vm::hidden_callable`].
+    fn hidden_method_name(&self, callable: &Value) -> Option<Value> {
+        let (_, m) = self.hidden_callable(callable)?;
+        let name = m.proto.name.as_bytes();
+        Some(Value::str(self.public_method_name(m.defining_class, name)))
+    }
+
     /// ReflectionProperty::isWritable: `(class, name, object, scope)`.
     fn prop_writable(&mut self, args: &[Value]) -> Result<bool, Thrown> {
         let t = self.access_target(args)?;
@@ -1616,19 +1650,20 @@ impl Vm {
             if pe.is_final {
                 mods |= 32;
             }
-            // A prelude class's hooks stand in for php's property
-            // handlers (DatePeriod): php's property has none.
-            let stand_in = self.is_internal_class(pe.declaring_class);
-            for (kind, h) in pe.hooks.iter().flat_map(|h| h.iter().enumerate()) {
-                if h.is_some() && !stand_in {
+            for (kind, h) in pe
+                .declared_hooks()
+                .iter()
+                .flat_map(|h| h.iter().enumerate())
+            {
+                if h.is_some() {
                     hooks.push(s(if kind == 0 { b"get" } else { b"set" }));
                 }
             }
-            match pe.hooks.as_deref() {
-                Some([_, Some(set)]) if !stand_in => {
+            match pe.declared_hooks().map(|h| &**h) {
+                Some([_, Some(set)]) => {
                     settable = Some(set.proto.params.first().and_then(|p| p.type_hint.clone()));
                 }
-                Some([_, None]) if pe.virt && !stand_in => {
+                Some([_, None]) if pe.virt => {
                     settable = Some(Some(TypeHint {
                         nullable: false,
                         intersection: false,
@@ -2106,7 +2141,7 @@ impl Vm {
 
     /// Resolve a function locator: a function name, a Closure, or a
     /// `[class|object, method]` pair.
-    fn fn_subject(&mut self, loc: &Value) -> Result<Option<FnSubject>, Thrown> {
+    pub(crate) fn fn_subject(&mut self, loc: &Value) -> Result<Option<FnSubject>, Thrown> {
         Ok(match loc {
             // A `Class::method` string (a Closure::fromCallable() target).
             Value::Str(n) if n.as_bytes().windows(2).any(|w| w == b"::") => {
@@ -2136,8 +2171,13 @@ impl Vm {
                     if let Some(inner) = rhp_builtins::zend::closures::closure_invoke_of(&w) {
                         w = inner;
                     }
+                    let public = self.hidden_method_name(&w);
+                    let instance_form = public.is_some();
                     // `self::m(...)`: the class the closure was made in.
                     if let Value::Array(a) = &mut w {
+                        if let Some(name) = public {
+                            a.insert(ArrayKey::Int(1), name);
+                        }
                         let named = match a.get(&ArrayKey::Int(0)) {
                             Some(Value::Str(n)) => {
                                 match n.as_bytes().to_ascii_lowercase().as_slice() {
@@ -2164,6 +2204,11 @@ impl Vm {
                         w = Value::Array(pair);
                     }
                     match self.fn_subject(&w)? {
+                        // (The class declares it static.)
+                        Some(FnSubject::Method { class, mut m }) if instance_form => {
+                            m.is_static = false;
+                            Some(FnSubject::Method { class, m })
+                        }
                         Some(sub) => Some(sub),
                         None => self.trampoline_subject(cd, &w),
                     }
@@ -2187,7 +2232,7 @@ impl Vm {
                 let kind = usize::from(rhp_values::conv::to_string_bytes(&v[2]) == b"set");
                 self.decl_prop_key(cid, &pname)
                     .and_then(|k| self.classes[cid as usize].props.get(&k))
-                    .and_then(|pe| pe.hooks.as_ref())
+                    .and_then(|pe| pe.declared_hooks())
                     .and_then(|h| h[kind].clone())
                     .map(|m| FnSubject::Method {
                         class: m.defining_class,
@@ -2221,7 +2266,7 @@ impl Vm {
                     return Ok(self
                         .decl_prop_key(cid, &pname)
                         .and_then(|k| self.classes[cid as usize].props.get(&k))
-                        .and_then(|pe| pe.hooks.as_ref())
+                        .and_then(|pe| pe.declared_hooks())
                         .and_then(|h| h[kind].clone())
                         .map(|m| FnSubject::Method {
                             class: m.defining_class,
@@ -2264,7 +2309,7 @@ impl Vm {
         })
     }
 
-    fn subject_proto(&self, sub: &FnSubject) -> Option<Rc<FunctionProto>> {
+    pub(crate) fn subject_proto(&self, sub: &FnSubject) -> Option<Rc<FunctionProto>> {
         match sub {
             FnSubject::Func(f) => Some(f.proto.clone()),
             FnSubject::Method { m, .. } => Some(m.proto.clone()),
@@ -2277,7 +2322,7 @@ impl Vm {
 
     /// The unit a user function's nested thunks (parameter defaults,
     /// attribute arguments) run in.
-    fn subject_unit(&self, sub: &FnSubject) -> UnitId {
+    pub(crate) fn subject_unit(&self, sub: &FnSubject) -> UnitId {
         match sub {
             FnSubject::Func(f) => f.unit,
             FnSubject::Method { m, .. } => m.unit,
@@ -2290,7 +2335,7 @@ impl Vm {
 
     /// The stub row of an internal function (native or prelude) or of a
     /// built-in class's method.
-    fn subject_stub_sig(&self, sub: &FnSubject) -> Option<StubSig> {
+    pub(crate) fn subject_stub_sig(&self, sub: &FnSubject) -> Option<StubSig> {
         match sub {
             FnSubject::Builtin(name) => sigs::function(name.as_bytes()).map(StubSig::of_fn),
             FnSubject::Func(f) if f.proto.is_internal() => {
@@ -2299,7 +2344,7 @@ impl Vm {
             FnSubject::Method { m, .. } if self.is_internal_class(m.defining_class) => {
                 sigs::method(
                     self.classes[m.defining_class as usize].name.as_bytes(),
-                    m.proto.name.as_bytes(),
+                    self.public_method_name(m.defining_class, m.proto.name.as_bytes()),
                 )
                 .map(|m| StubSig {
                     ret: m.ret,
@@ -2401,22 +2446,7 @@ impl Vm {
         };
         // `self` / `parent` in a method's types resolve at compile time when
         // the scope is known (not a trait method, closure or anonymous class).
-        let scope_ctx = match sub {
-            FnSubject::Method { m, .. } => {
-                let dc = m.defining_class;
-                let own = self.classes[dc as usize]
-                    .proto
-                    .methods
-                    .iter()
-                    .any(|mp| Rc::ptr_eq(&mp.proto, &m.proto));
-                if own {
-                    self.known_scope(dc)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        };
+        let scope_ctx = self.type_scope(sub);
         put(&mut a, "name", s(&name));
         put(&mut a, "short", s(&short));
         put(&mut a, "ns", s(&ns));
@@ -2544,7 +2574,9 @@ impl Vm {
                             match proto.this_cv {
                                 Some(r) if (r as usize) < cd.captures.len() => {
                                     match deref(&cd.captures[r as usize]) {
-                                        o @ Value::Object(_) => o,
+                                        // (A partially applied method of a
+                                        // Closure has that as `$this`.)
+                                        o @ (Value::Object(_) | Value::Closure(_)) => o,
                                         _ => Value::Null,
                                     }
                                 }
@@ -2632,6 +2664,7 @@ impl Vm {
             put(&mut d, "variadic", Value::Bool(p.variadic));
             put(&mut d, "byref", Value::Bool(p.by_ref));
             put(&mut d, "promoted", Value::Bool(p.promoted));
+            put(&mut d, "doc", opt_str(&p.doc_comment));
             let has_default = p.default.is_some();
             put(&mut d, "hasDefault", Value::Bool(has_default));
             put(
@@ -3079,8 +3112,6 @@ impl Vm {
         Value::Array(d)
     }
 
-    /// A Reflection type descriptor (`kind` = named / union / intersection)
-    /// following php's `reflection_type_factory` rules.
     /// `cid` when php resolves `self`/`parent` types against it at compile
     /// time (a class or interface or enum, not a trait / anonymous class).
     fn known_scope(&self, cid: ClassId) -> Option<ClassId> {
@@ -3089,6 +3120,21 @@ impl Vm {
         (e.kind != ClassKind::Trait && !anon).then_some(cid)
     }
 
+    /// The class `self` and `parent` in a function's types were resolved
+    /// against when it was compiled, if they were.
+    pub(crate) fn type_scope(&self, sub: &FnSubject) -> Option<ClassId> {
+        let FnSubject::Method { m, .. } = sub else {
+            return None;
+        };
+        let own = &self.classes[m.defining_class as usize].proto.methods;
+        own.iter()
+            .any(|mp| Rc::ptr_eq(&mp.proto, &m.proto))
+            .then(|| self.known_scope(m.defining_class))
+            .flatten()
+    }
+
+    /// A Reflection type descriptor (`kind` = named / union / intersection)
+    /// following php's `reflection_type_factory` rules.
     pub(crate) fn type_desc(&self, ty: &TypeHint, ctx: Option<ClassId>) -> Value {
         use TypeKind as K;
         let has = |k: &K| ty.kinds.contains(k);
@@ -3209,11 +3255,11 @@ impl Vm {
 }
 
 /// What Reflection takes from a stub row.
-struct StubSig {
-    ret: &'static str,
+pub(crate) struct StubSig {
+    pub(crate) ret: &'static str,
     tentative: bool,
     deprecated: bool,
-    params: &'static [sigs::Param],
+    pub(crate) params: &'static [sigs::Param],
 }
 
 impl StubSig {

@@ -1,0 +1,88 @@
+404
+copy: 
+  OpenFailed http Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+fopen: 
+  OpenFailed http Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+fopenw: 
+  OpenFailed http Failed to open stream: HTTP wrapper does not support writeable connections
+fgc: 
+  OpenFailed http Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+file: 
+  OpenFailed http Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+readfile: 
+  OpenFailed http Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+copyto: 
+  OpenFailed http Failed to open stream: HTTP wrapper does not support writeable connections
+unlink: 
+Warning: unlink(): http does not allow unlinking in {DIR}/main.php on line 7
+false
+opendir: 
+  NoOpener http Failed to open directory: not implemented
+fgcoff: 
+  OpenFailed http Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+bad
+copy: 
+  OpenFailed http Failed to open stream: HTTP request failed! garbage
+fopen: 
+  OpenFailed http Failed to open stream: HTTP request failed! garbage
+fopenw: 
+  OpenFailed http Failed to open stream: HTTP wrapper does not support writeable connections
+fgc: 
+  OpenFailed http Failed to open stream: HTTP request failed! garbage
+file: 
+  OpenFailed http Failed to open stream: HTTP request failed! garbage
+readfile: 
+  OpenFailed http Failed to open stream: HTTP request failed! garbage
+copyto: 
+  OpenFailed http Failed to open stream: HTTP wrapper does not support writeable connections
+unlink: 
+Warning: unlink(): http does not allow unlinking in {DIR}/main.php on line 7
+false
+opendir: 
+  NoOpener http Failed to open directory: not implemented
+fgcoff: 
+  OpenFailed http Failed to open stream: HTTP request failed! garbage
+redir
+copy: true
+fopen: "res"
+fopenw: 
+  OpenFailed http Failed to open stream: HTTP wrapper does not support writeable connections
+fgc: "body"
+file: ["body"]
+readfile: body4
+copyto: 
+  OpenFailed http Failed to open stream: HTTP wrapper does not support writeable connections
+unlink: 
+Warning: unlink(): http does not allow unlinking in {DIR}/main.php on line 7
+false
+opendir: 
+  NoOpener http Failed to open directory: not implemented
+fgcoff: "dy"
+ok
+copy: true
+fopen: "res"
+fopenw: 
+  OpenFailed http Failed to open stream: HTTP wrapper does not support writeable connections
+fgc: "body"
+file: ["body"]
+readfile: body4
+copyto: 
+  OpenFailed http Failed to open stream: HTTP wrapper does not support writeable connections
+unlink: 
+Warning: unlink(): http does not allow unlinking in {DIR}/main.php on line 7
+false
+opendir: 
+  NoOpener http Failed to open directory: not implemented
+fgcoff: "dy"
+copy: 
+  OpenFailed http Failed to open stream: Connection refused
+fgc: 
+  OpenFailed http Failed to open stream: Connection refused
+fopen: 
+  OpenFailed http Failed to open stream: Connection refused

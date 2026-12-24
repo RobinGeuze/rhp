@@ -8,6 +8,8 @@
 //! carrying a 256-bit chaining value; the final block encodes the total message
 //! bit length. Verified byte-identical to `php` via `rhp-difftest`.
 
+use super::context::Core;
+
 /// Right-rotation amount applied after each of the four inner sub-rounds.
 const SHIFTS: [u32; 4] = [16, 8, 16, 24];
 
@@ -78,37 +80,56 @@ fn transform(state: &mut [u32; 16], block: &[u8; 32]) {
     }
 }
 
-/// Compute the Snefru-2.x 256-bit digest of `data` exactly as PHP does.
-pub fn snefru256(data: &[u8]) -> [u8; 32] {
-    let mut state = [0u32; 16];
-    // Total message length in bits, as a 64-bit value split high/low.
-    let bits = (data.len() as u64).wrapping_mul(8);
-    let count_hi = (bits >> 32) as u32;
-    let count_lo = bits as u32;
+/// A Snefru-2.x computation: the chaining value and, in the upper half, the
+/// block being absorbed (cleared after each).
+#[derive(Default)]
+pub(super) struct Snefru {
+    state: [u32; 16],
+}
 
-    let (blocks, rem) = data.as_chunks::<32>();
-    for block in blocks {
-        transform(&mut state, block);
+impl Core for Snefru {
+    fn blocks(&mut self, data: &[u8]) {
+        for block in data.as_chunks::<32>().0 {
+            transform(&mut self.state, block);
+        }
     }
 
-    // Any trailing partial block is zero-padded and transformed.
-    if !rem.is_empty() {
-        let mut block = [0u8; 32];
-        block[..rem.len()].copy_from_slice(rem);
-        transform(&mut state, &block);
+    fn finish(&mut self, rest: &[u8], total: u64) -> Vec<u8> {
+        // Any trailing partial block is zero-padded and transformed.
+        if !rest.is_empty() {
+            let mut block = [0u8; 32];
+            block[..rest.len()].copy_from_slice(rest);
+            transform(&mut self.state, &block);
+        }
+        // Final block: data half is zero; the message bit length goes in the
+        // last two words, high and low.
+        let bits = total.wrapping_mul(8);
+        self.state[14] = (bits >> 32) as u32;
+        self.state[15] = bits as u32;
+        snefru_block(&mut self.state);
+        self.state[..8]
+            .iter()
+            .flat_map(|w| w.to_be_bytes())
+            .collect()
     }
 
-    // Final block: data half is zero; the message bit length goes in the last
-    // two words.
-    state[14] = count_hi;
-    state[15] = count_lo;
-    snefru_block(&mut state);
-
-    let mut digest = [0u8; 32];
-    for i in 0..8usize {
-        digest[4 * i..4 * i + 4].copy_from_slice(&state[i].to_be_bytes());
+    fn state(&self) -> Vec<u8> {
+        self.state.iter().flat_map(|w| w.to_le_bytes()).collect()
     }
-    digest
+
+    fn set_state(&mut self, state: &[u8], _: u64) {
+        for (w, b) in self.state.iter_mut().zip(state.as_chunks::<4>().0) {
+            *w = u32::from_le_bytes(*b);
+        }
+    }
+}
+
+/// The Snefru-2.x 256-bit digest of `data` exactly as PHP does.
+pub fn snefru256(data: &[u8]) -> Vec<u8> {
+    let mut s = Snefru::default();
+    let (whole, rest) = data.split_at(data.len() & !31);
+    s.blocks(whole);
+    s.finish(rest, data.len() as u64)
 }
 
 /// Standard Snefru 2.x S-boxes: 16 S-boxes of 256 u32 each,

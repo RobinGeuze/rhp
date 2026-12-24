@@ -516,7 +516,7 @@ pub fn push(e: StreamError) {
 
 /// Queue a diagnostic of `level` that has no code yet, or is no stream
 /// error.
-pub(crate) fn push_kind(kind: Kind, severity: i64, message: Vec<u8>) {
+pub fn push_kind(kind: Kind, severity: i64, message: Vec<u8>) {
     push(StreamError {
         kind,
         severity,
@@ -717,6 +717,13 @@ fn enum_option(host: &mut dyn Host, opts: &PhpArray, name: &str, class: &str) ->
 /// The part of `_end()` after the operation was popped: report by the
 /// context's mode, call its handler, store.
 fn report(host: &mut dyn Host, fname: &str, errors: Vec<StreamError>, exiting: Option<i64>) {
+    // (a builtin that serves a method of a prelude class)
+    let active = host.active_function_name();
+    let fname = if active.contains("::") {
+        &active
+    } else {
+        fname
+    };
     // (the value holds the context while its handler runs)
     let ctx = host.stream_error_context();
     let opts = match ctx.as_ref().map(|c| host.stream_context_options(c)) {

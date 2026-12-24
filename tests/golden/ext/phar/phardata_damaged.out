@@ -1,0 +1,56 @@
+-- sound: 2 a.txt="hello" d=dir
+   a.txt:0:0000644:5 d/b.txt:0:0000644:3 zz:0:0000644:3
+-- no closing blocks: 2 a.txt="hello" d=dir
+   a.txt:0:0000644:5 d/b.txt:0:0000644:3 zz:0:0000644:3
+-- bad checksum of the first: UnexpectedValueException: phar error: "3.tar" is a corrupted tar file (checksum mismatch of file "a.txt")
+-- bad checksum of the second: UnexpectedValueException: phar error: "4.tar" is a corrupted tar file (checksum mismatch of file "d/b.txt")
+-- cut by 3: UnexpectedValueException: phar error: "5.tar" is a corrupted tar file (truncated)
+-- cut by 511: UnexpectedValueException: phar error: "6.tar" is a corrupted tar file (truncated)
+-- cut by 512: UnexpectedValueException: phar error: "7.tar" is a corrupted tar file (truncated)
+-- cut by 600: UnexpectedValueException: phar error: "8.tar" is a corrupted tar file (truncated)
+-- cut by 1024: 1 a.txt="hello"
+   a.txt:0:0000644:5 zz:0:0000644:3
+-- cut by 1100: UnexpectedValueException: phar error: "10.tar" is a corrupted tar file (truncated)
+-- cut in the closing blocks: UnexpectedValueException: phar error: "11.tar" is a corrupted tar file (truncated)
+-- signed: 2 a.txt="hello" d=dir
+   a.txt:0:0000644:5 d/b.txt:0:0000644:3 zz:0:0000644:3 .phar/signature.bin:0:0000666:40
+-- bad checksum of the signature, content changed: UnexpectedValueException: phar error: tar-based phar "13.tar" signature cannot be verified: broken signature
+-- size that is no octal number: UnexpectedValueException: phar error: "14.tar" is a corrupted tar file (invalid entry size)
+-- binary size: UnexpectedValueException: phar error: "15.tar" is a corrupted tar file (invalid entry size)
+-- size past the end: UnexpectedValueException: phar error: "16.tar" is a corrupted tar file (truncated)
+-- gz, damaged: UnexpectedValueException: phar error: "17.tar.gz" is a corrupted tar file (truncated)
+-- gz, sound: 2 a.txt="hello" d=dir
+   a.txt:0:0000644:5 d/b.txt:0:0000644:3 zz:0:0000644:3
+-- bz2, truncated: UnexpectedValueException: internal corruption of phar "19.tar.bz2" (truncated entry)
+-- no tar: UnexpectedValueException: phar error: "20.tar" is a corrupted tar file (invalid entry size)
+-- no tar, another name: UnexpectedValueException: internal corruption of phar "21.dat" (__HALT_COMPILER(); not found)
+-- short: UnexpectedValueException: internal corruption of phar "22.tar" (truncated entry)
+-- empty: UnexpectedValueException: internal corruption of phar "23.tar" (truncated entry)
+-- zeros: 0
+   zz:0:0000644:3
+-- a stub: UnexpectedValueException: tar-based phar "25.tar" does not have a signature
+-- a phar without a manifest: UnexpectedValueException: internal corruption of phar "26.dat" (truncated manifest at stub end)
+-- hard link: 2 a.txt="hello" h="hello"
+   a.txt:0:0000644:5 h:1:a.txt:0000644:0 zz:0:0000644:3
+-- hard link to nothing: UnexpectedValueException: phar error: "28.tar" is a corrupted tar file - hard link to non-existent file "/etc/hosts"
+-- symlink: 3 a.txt="hello" d=dir
+   a.txt:0:0000644:5 d/s:2:b.txt:0000644:0 d/b.txt:0:0000644:3 zz:0:0000644:3
+-- symlink to nothing: 2 a.txt="hello" s=""
+   a.txt:0:0000644:5 s:2:/etc/hosts:0000644:0 zz:0:0000644:3
+-- long link: UnexpectedValueException: phar error: "31.tar" is a tar file with an unsupported GNU long link entry
+-- long name, cut: UnexpectedValueException: phar error: "32.tar" is a corrupted tar file (truncated)
+-- long name, empty: UnexpectedValueException: phar error: "33.tar" is a corrupted tar file (invalid entry size)
+-- pax: 1 a.txt="hello"
+   a.txt:0:0000644:5 zz:0:0000644:3
+-- old headers: 2 a.txt="hello" dd=dir
+   a.txt:0:0000644:5 dd:5:0000755:0 zz:0:0000644:3
+-- slash and no slash: 3 a.txt="hello" dir=dir e=""
+   a.txt:0:0000644:5 e:0:0000644:0 dir:5:0000644:0 zz:0:0000644:3
+-- devices: 3 a.txt="hello" chr="" fifo=""
+   a.txt:0:0000644:5 fifo:6:0000644:0 chr:3:0000644:0 zz:0:0000644:3
+-- twice: 2 a.txt="second" b="1"
+   a.txt:0:0000644:6 b:0:0000644:1 zz:0:0000644:3
+-- alias: 2 a.txt="hello"
+   a.txt:0:0000644:5 .phar/alias.txt:0:0000644:2 zz:0:0000644:3
+-- bad alias: UnexpectedValueException: phar error: invalid alias "a/l" in tar-based phar "40.tar"
+-- long alias: UnexpectedValueException: phar error: tar-based phar "41.tar" has alias that is larger than 511 bytes, cannot process

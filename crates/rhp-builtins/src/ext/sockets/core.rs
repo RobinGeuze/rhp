@@ -1134,7 +1134,7 @@ pub(super) fn fn_socket_export_stream(
         v
     };
     let family = s.family.get();
-    let mut ty = "generic_socket";
+    let (mut ty, mut uri) = ("generic_socket", None);
     if family == libc::PF_INET || family == libc::PF_INET6 {
         let st = opt(libc::SO_TYPE);
         if st == libc::SOCK_STREAM {
@@ -1143,17 +1143,18 @@ pub(super) fn fn_socket_export_stream(
             #[cfg(not(target_os = "linux"))]
             let tcp = true;
             if tcp {
-                ty = "tcp_socket";
+                // (ext/openssl's transport took over tcp://)
+                (ty, uri) = ("tcp_socket/ssl", Some("tcp://"));
             }
         } else if st == libc::SOCK_DGRAM {
-            ty = "udp_socket";
+            (ty, uri) = ("udp_socket", Some("udp://"));
         }
     } else if family == libc::PF_UNIX {
         let st = opt(libc::SO_TYPE);
         if st == libc::SOCK_STREAM {
-            ty = "unix_socket";
+            (ty, uri) = ("unix_socket", Some("unix://"));
         } else if st == libc::SOCK_DGRAM {
-            ty = "udg_socket";
+            (ty, uri) = ("udg_socket", Some("udg://"));
         }
     }
     let timeout = crate::main::streams::xp_socket::default_socket_timeout(host);
@@ -1162,6 +1163,7 @@ pub(super) fn fn_socket_export_stream(
         (timeout >= 0).then_some((timeout, 0)),
     );
     info.blocked = s.blocking.get();
+    info.uri = uri.map(|u| u.as_bytes().to_vec());
     let owned = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
     let Some(stream) = host.stream_from_socket(owned, info) else {
         crate::warn(host, f, "Failed to create stream")?;

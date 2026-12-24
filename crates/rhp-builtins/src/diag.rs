@@ -79,9 +79,8 @@ fn stream_error_code(fname: &str, msg: &[u8]) -> Option<Code> {
 
 /// The stream error in `msg`, a notice that a stream function (which
 /// `msg` names) raised with [`notice`] or [`Host::emit_diagnostic`]: a
-/// stopgap like [`stream_error_code`]. The inner `None` is a notice that
-/// php 8.6 lost: its call has no REPORT_ERRORS among its options.
-pub(crate) fn stream_notice(level: i64, msg: &[u8]) -> Option<(String, Option<StreamError>)> {
+/// stopgap like [`stream_error_code`].
+pub(crate) fn stream_notice(level: i64, msg: &[u8]) -> Option<(String, StreamError)> {
     if level != E_NOTICE {
         return None;
     }
@@ -98,12 +97,10 @@ pub(crate) fn stream_notice(level: i64, msg: &[u8]) -> Option<(String, Option<St
     } else if failed && text.starts_with(b"Send of ") {
         // (a warning now; the transport's stream has no wrapper)
         StreamError::warning(Code::NetworkSendFailed, "stream", text)
-    } else if text.starts_with(b"Content-type not specified ") {
-        return Some((fname.to_string(), None));
     } else {
         return None;
     };
-    Some((fname.to_string(), Some(e)))
+    Some((fname.to_string(), e))
 }
 
 /// Whether stream function `fname` raises php_error_docref warning `msg`
@@ -228,6 +225,14 @@ pub fn locate_for_open(
     path: &[u8],
 ) -> Result<Option<Vec<u8>>, Thrown> {
     let located = locate_url(host, fname, path)?;
+    if matches!(located, streams::Located::Wrapper(_))
+        && streams::is_data_url(path)
+        && streams::userspace::locate(host, path).is_none()
+        && !streams::userspace::ini_on(host, b"allow_url_fopen")
+    {
+        url_refused(host, fname, path, "allow_url_fopen")?;
+        return Ok(None);
+    }
     if matches!(
         located,
         streams::Located::Plain(_) | streams::Located::Unknown(_)
@@ -258,8 +263,11 @@ pub fn locate_for_open(
     Ok(match located {
         // the stream layer takes a file:// prefix off itself
         streams::Located::Plain(_) => Some(path.to_vec()),
-        // php://input keeps the uri as given.
-        streams::Located::Wrapper(_) if path.eq_ignore_ascii_case(b"php://input") => {
+        // php://input and php://output keep the uri as given.
+        streams::Located::Wrapper(_)
+            if path.eq_ignore_ascii_case(b"php://input")
+                || path.eq_ignore_ascii_case(b"php://output") =>
+        {
             Some(path.to_vec())
         }
         streams::Located::Wrapper(p) => Some(p),
@@ -276,6 +284,25 @@ pub fn locate_for_open(
             None
         }
     })
+}
+
+/// php_stream_locate_url_wrapper's refusal of a URL wrapper (is_url) while
+/// ini setting `off` is, and the failed open.
+pub(crate) fn url_refused(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+    off: &str,
+) -> Result<(), Thrown> {
+    let n = path.iter().position(|&b| b == b':').unwrap_or(0);
+    let msg = [
+        &path[..n],
+        b":// wrapper is disabled in the server configuration by ",
+        off.as_bytes(),
+        b"=0",
+    ];
+    warn(host, fname, &msg.concat())?;
+    no_wrapper(host, fname)
 }
 
 /// No wrapper opens the path: php_stream_open_wrapper_ex's error for it.
@@ -302,7 +329,12 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
     let scheme = streams::split_scheme(path).0.to_ascii_lowercase();
     let known = host.stream_wrapper_schemes();
     let mut label = stream_errors::wrapper_label(host, path);
-    let reason = if UNKNOWN_WRAPPER_WARNED.with(|w| w.replace(false)) {
+    let served = matches!(&scheme[..], b"php" | b"http" | b"https" | b"data" | b"glob")
+        || known.iter().any(|k| k.eq_ignore_ascii_case(&scheme));
+    // (`compress.zlib://unknown://` fails as itself)
+    let unknown =
+        UNKNOWN_WRAPPER_WARNED.with(|w| w.replace(false)) && !(served && scheme != b"file");
+    let reason = if unknown {
         // locate_url warned; the plain open's errno is the reason
         label = "plainfile";
         streams::last_strerror()
@@ -315,9 +347,7 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
         // Only the plain-files wrapper reports errno; others say
         // "operation failed".
         streams::last_strerror()
-    } else if !matches!(&scheme[..], b"php" | b"http" | b"https" | b"data" | b"glob")
-        && !known.iter().any(|k| k.eq_ignore_ascii_case(&scheme))
-    {
+    } else if !served {
         let mut m = b"Unable to find the wrapper \"".to_vec();
         m.extend_from_slice(&scheme);
         m.extend_from_slice(b"\" - did you forget to enable it when you configured PHP?");
@@ -326,14 +356,16 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
     } else {
         "operation failed".to_string()
     };
+    // (the error has the code of what the wrapper logged)
+    let code = if scheme == b"glob" && label != NO_WRAPPER {
+        Code::NoOpener
+    } else {
+        Code::OpenFailed
+    };
     stream_errors::add(
         host,
         fname,
-        StreamError::warning(
-            Code::OpenFailed,
-            label,
-            format!("Failed to open stream: {reason}"),
-        ),
+        StreamError::warning(code, label, format!("Failed to open stream: {reason}")),
     )
 }
 

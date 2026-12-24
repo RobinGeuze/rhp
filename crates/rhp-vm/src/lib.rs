@@ -39,6 +39,7 @@ mod lvalue;
 mod memory;
 mod opcache;
 mod output;
+mod partial;
 mod props;
 mod reflect;
 mod refsrc;
@@ -117,6 +118,8 @@ pub struct Vm {
     closures: Vec<UnitFn>,
     /// The Closure objects shared between evaluations (`closures`).
     closure_cache: closures::ClosureCache,
+    /// The bodies compiled for partial applications.
+    partials: partial::PartialCache,
     /// Flat table of user class declarations (a unit's `DeclareClass`
     /// operand plus its [`UnitBase::classes`]): each file's top-level
     /// class-likes then its nested ones.
@@ -252,6 +255,9 @@ pub struct Vm {
     /// Set with `cuf_caller` when php binds the callback at compile time
     /// (`CallFlags::CT_BOUND`): its call is a direct one.
     cuf_direct: bool,
+    /// Set with `cuf_caller` when the callback was checked already
+    /// (`CallFlags::CHECKED`): its deprecations were raised.
+    cuf_checked: bool,
     /// The stack depth of the builtin call whose result is unused
     /// (`CallFlags::RESULT_UNUSED`), else `usize::MAX`.
     unused_call_depth: usize,
@@ -381,12 +387,14 @@ pub struct Vm {
     /// The include kind while an include opens its file (php's docref
     /// names the include then).
     include_docref: Option<&'static str>,
-    /// The frame depth a user-wrapper include runs its stream at: php's
-    /// docref names the include there.
+    /// The frame depth an include reads its stream at: php's docref names
+    /// the include there.
     include_docref_depth: usize,
     /// Streams of includes a fatal error cut short: php closes them with
     /// the resource list at shutdown.
     held_streams: Vec<Value>,
+    /// Options for the next stream open (`Host::stream_set_open_options`).
+    open_options: i64,
     /// The end-of-request resource list close is running: filters see a
     /// null stream.
     closing_resources: bool,

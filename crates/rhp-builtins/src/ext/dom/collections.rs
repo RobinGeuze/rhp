@@ -19,7 +19,7 @@ fn class(host: &dyn Host, h: &ObjectHandle) -> String {
     super::class_of(host, &Value::Object(h.clone()))
 }
 
-fn not_array(host: &dyn Host, h: &ObjectHandle) -> Thrown {
+pub(super) fn not_array(host: &dyn Host, h: &ObjectHandle) -> Thrown {
     Thrown::error(
         "Error",
         format!("Cannot use object of type {} as array", class(host, h)),

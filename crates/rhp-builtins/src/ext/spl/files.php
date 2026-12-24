@@ -1,6 +1,6 @@
 
 class SplFileInfo implements Stringable {
-    protected $__path = null; protected $__dir = ''; protected $__infoClass = 'SplFileInfo'; protected $__fileClass = 'SplFileObject';
+    protected $__path = null; protected $__dir = ''; protected $__orig = null; protected $__infoClass = 'SplFileInfo'; protected $__fileClass = 'SplFileObject';
     public function __construct(string $filename) {
         __spl_path_arg('SplFileInfo::__construct', 'filename', $filename);
         $this->__setPath($filename);
@@ -88,15 +88,21 @@ class SplFileInfo implements Stringable {
         $this->__path ?? $this->__bad();
         return __spl_readlink($this->getPathname());
     }
-    public function getRealPath(): string|false { if ($this->__path === null) { $this->__usable(); return false; } return __spl_realpath($this->getPathname() === '' ? '.' : $this->getPathname()); }
+    public function getRealPath(): string|false { if ($this->__path === null) { $this->__usable(); return false; } $p = $this->__orig ?? $this->getPathname(); return __spl_realpath($p === '' ? '.' : $p); }
     public function getFileInfo($class = null): SplFileInfo { $this->__path ?? $this->__bad(); $c = $class === null ? $this->__infoClass : __spl_class_arg('SplFileInfo::getFileInfo', 1, 'class', $this->__infoClass, true, $class); return new $c($this->getPathname()); }
     public function getPathInfo($class = null): ?SplFileInfo {
         $c = $class === null ? $this->__infoClass : __spl_class_arg('SplFileInfo::getPathInfo', 1, 'class', '', true, $class);
         if (!is_a($c, 'SplFileInfo', true)) { throw new TypeError("SplFileInfo::getPathInfo(): Argument #1 (\$class) must be a class name derived from SplFileInfo or null, $c given"); }
-        $p = $this->getPath();
-        return $p === '' ? null : new $c($p);
+        $p = $this->getPathname();
+        return $p === '' ? null : new $c(dirname($p));
+    }
+    // Z_PARAM_RESOURCE_OR_NULL
+    protected static function __contextArg(string $fn, int $arg, $c): void {
+        if ($c === null || str_starts_with(gettype($c), 'resource')) { return; }
+        throw new TypeError("$fn(): Argument #$arg (\$context) must be of type resource or null, " . (is_bool($c) ? ($c ? 'true' : 'false') : get_debug_type($c)) . ' given');
     }
     public function openFile(string $mode = 'r', bool $useIncludePath = false, $context = null): SplFileObject {
+        self::__contextArg('SplFileInfo::openFile', 3, $context);
         $this->__path ?? $this->__bad();
         $c = $this->__fileClass;
         if ((new ReflectionMethod($c, '__construct'))->isUserDefined()) { return new $c($this->getPathname(), $mode, $useIncludePath, $context); }
@@ -238,13 +244,22 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     protected $__d = ','; protected $__e = '"'; protected $__esc = '\\'; protected $__escdef = true;
     public function __construct(string $filename, string $mode = 'r', bool $useIncludePath = false, $context = null) {
         __spl_path_arg('SplFileObject::__construct', 'filename', $filename);
+        self::__contextArg('SplFileObject::__construct', 4, $context);
         $this->__fopen('SplFileObject::__construct', $filename, $mode, $useIncludePath, $context);
+        // the path is the opened stream's
+        $p = $this->__orig ?? ''; $len = strlen($p);
+        if ($len > 1 && $p[$len - 1] === '/') { $len--; }
+        while ($len > 1 && $p[$len - 1] !== '/') { $len--; }
+        $this->__dir = $len ? substr($p, 0, $len - 1) : '';
     }
     protected function __fopen(string $fn, string $filename, string $mode, bool $inc, $ctx): void {
         if ($this->__fp !== null) { throw new Error('Cannot call constructor twice'); }
         $fp = __spl_fopen($fn, $filename, $mode, $inc, $ctx);
         $this->__fp = $fp; $this->__mode = $mode; $this->__fname = $filename;
         $this->__setPath($filename);
+        // stream->orig_path: with $useIncludePath where the file was found
+        // (asking a user wrapper's stream would call its stream_eof())
+        $this->__orig = $inc && !str_contains($filename, '://') ? stream_get_meta_data($fp)['uri'] ?? $filename : $filename;
     }
     protected function __tmp(string $name): void {
         $this->__fp = fopen($name, 'wb'); $this->__mode = 'wb'; $this->__fname = $name; $this->__path = $name; $this->__dir = '';
@@ -304,7 +319,7 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     }
     public function rewind(): void {
         $this->__check();
-        if (!@rewind($this->__fp)) { throw new RuntimeException('Cannot rewind file ' . $this->__fname); }
+        if (!rewind($this->__fp)) { throw new RuntimeException('Cannot rewind file ' . $this->__fname); }
         $this->__free(); $this->__num = 0;
         if ($this->__fflags & self::READ_AHEAD) { $this->__readLine(true); }
     }
@@ -409,7 +424,7 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     public function fscanf(string $format, mixed &...$vars): array|int|null {
         $this->__check();
         $this->__read(false, false);
-        return sscanf($this->__line, $format);
+        return sscanf($this->__line, $format, ...$vars);
     }
     public function fwrite(string $data, int $length = 0): int|false {
         $this->__check();
@@ -426,6 +441,7 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     public function ftruncate(int $size): bool {
         $this->__check();
         if ($size < 0) { throw new ValueError('SplFileObject::ftruncate(): Argument #1 ($size) must be greater than or equal to 0'); }
+        if (!__spl_can_truncate($this->__fp)) { throw new LogicException("Can't truncate file " . $this->__fname); }
         return ftruncate($this->__fp, $size);
     }
     public function seek(int $line): void {

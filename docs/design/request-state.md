@@ -69,7 +69,6 @@ Kinds:
 | `main/sapi.rs` | `SAPI_NAME`, `SAPI_DEF` (its `SapiDef` and bit), `SAPI_INI` | request | `sapi::reset_state`, then `set_sapi` in `Vm::new` |
 | `zend/timeout.rs` | `THREAD_TIMER` (the thread's interrupt and timed-out flags, shared with the watchdog), `THREAD_SECONDS` (`EG(timeout_seconds)`) | thread (flags); request (seconds) | `timeout::request_startup` re-arms or clears them; `request_shutdown` disarms (from `finish_request`, a worker's request end) |
 | `ext/bcmath` | `DEFAULT_SCALE` | request | `bcmath::reset_state` |
-| `ext/bz2` | `BZ_ERRORS` | request | `bz2::reset_state` |
 | `ext/curl/mod.rs` | `EASY`, `MULTI`, `SHARE` (handle tables) | request | `curl::reset_state` |
 | `ext/curl/share.rs` | `PERSISTENT` (php's `CURL_G(persistent_curlsh)`) | thread, as in php | — |
 | `ext/date` | `TIMEZONE`, `TZCACHE`, `LAST_ERRORS` | request | `date::reset_state` |
@@ -83,6 +82,7 @@ Kinds:
 | `ext/intl/grapheme.rs` | `GLOBAL` (break iterator, cloned per call) | thread | — |
 | `ext/libxml/mod.rs` | `STATE` (errors, stream context, entity loader) | request | `libxml::reset_state` |
 | `ext/libxml/mod.rs` | `INSTALLED` (php's handlers set on this thread) | thread | — |
+| `ext/libxml/node.rs` | `LOOSE_NS` (namespaces of nodes without a document) | request | `libxml::reset_state` |
 | `ext/libxml/ffi.rs` | `FRAMES` (hosts of running libxml2 calls) | call | — |
 | `ext/xml` | `LIVE` (parsers, to break their cycles) | request | `xml::reset_state` |
 | `ext/mbstring` | `STATE` | request | `mbstring::reset_state` |

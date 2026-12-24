@@ -952,10 +952,12 @@ fn fn_gmp_fact(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     let n = {
         let n = n.get();
-        if n.sgn() < 0 {
-            return Err(arg_value_error(at, "must be greater than or equal to 0"));
+        if !n.fits_ulong() {
+            return Err(arg_value_error(
+                at,
+                &format!("must be between 0 and {}", u64::MAX),
+            ));
         }
-        // php passes mpz_get_ui: the low limb.
         n.get_ui()
     };
     check_estimate(fact_bits(n), at)?;
@@ -972,7 +974,10 @@ fn fn_gmp_binomial(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
         name: "k",
     };
     if k < 0 {
-        return Err(arg_value_error(at, "must be greater than or equal to 0"));
+        return Err(arg_value_error(
+            at,
+            &format!("must be between 0 and {}", u64::MAX),
+        ));
     }
     let r = {
         let n = n.get();
@@ -992,7 +997,10 @@ fn fn_gmp_pow(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         name: "exponent",
     };
     if exp < 0 {
-        return Err(arg_value_error(at, "must be greater than or equal to 0"));
+        return Err(arg_value_error(
+            at,
+            &format!("must be between 0 and {}", u64::MAX),
+        ));
     }
     let r = {
         let b = base.get();
@@ -1198,7 +1206,7 @@ fn with_rand<R>(f: impl FnOnce(&mut sys::RandState) -> R) -> R {
         let state = r.get_or_insert_with(|| {
             let mut s = sys::RandState::new_mt();
             let mut seed = [0u8; 8];
-            if getrandom::getrandom(&mut seed).is_err() {
+            if getrandom::fill(&mut seed).is_err() {
                 // php_random_generate_fallback_seed
                 let t = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -1734,11 +1742,18 @@ fn shift_operands(
             type_name(host, b)
         ))
     };
+    let range = || {
+        let what = if op == Op::Pow { "Exponent" } else { "Shift" };
+        Thrown::error(
+            "ValueError",
+            format!("{what} must be between 0 and {}", u64::MAX),
+        )
+    };
     let shift = match deref(b) {
-        Value::Int(n) => n,
-        v @ Value::Float(_) => crate::zend::zpp::zval_get_long(host, &v)?,
+        Value::Int(n) => u64::try_from(n).ok(),
+        v @ Value::Float(_) => u64::try_from(crate::zend::zpp::zval_get_long(host, &v)?).ok(),
         Value::Str(s) => match conv::numeric_string(s.as_bytes()) {
-            Some(conv::Num::Int(n)) => n,
+            Some(conv::Num::Int(n)) => u64::try_from(n).ok(),
             _ => {
                 return Err(Thrown::error(
                     "ValueError",
@@ -1746,19 +1761,16 @@ fn shift_operands(
                 ))
             }
         },
-        // zval_get_long of a GMP object: its cast.
         other => match gmp_object(host, &other) {
-            Some(h) => gmp_num(&h).0.borrow().get_si(),
+            Some(h) => {
+                let h = gmp_num(&h);
+                let n = h.0.borrow();
+                n.fits_ulong().then(|| n.get_ui())
+            }
             None => return Err(unsupported(host)),
         },
     };
-    if shift < 0 {
-        let what = if op == Op::Pow { "Exponent" } else { "Shift" };
-        return Err(Thrown::error(
-            "ValueError",
-            format!("{what} must be greater than or equal to 0"),
-        ));
-    }
+    let shift = shift.ok_or_else(range)?;
     // A failed conversion of the number is the operand-type error, with
     // the conversion's exception as its previous one.
     let x = match operand(host, a) {
@@ -1769,7 +1781,7 @@ fn shift_operands(
             return Err(host.chain_thrown(t, e));
         }
     };
-    Ok(Some((x, shift as u64)))
+    Ok(Some((x, shift)))
 }
 
 #[cfg(test)]

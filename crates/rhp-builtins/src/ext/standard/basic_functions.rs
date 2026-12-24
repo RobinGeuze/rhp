@@ -1733,20 +1733,8 @@ fn fn_parse_ini_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     }
     let sections = bool_param(host, args, 1, "parse_ini_file", "process_sections", false)?;
     let mode = int_param(host, args, 2, "parse_ini_file", "scanner_mode", MODE_NORMAL)?;
-    // zend_stream_open: USE_PATH | REPORT_ERRORS
-    crate::main::streams::clear_errno();
-    let target = crate::ext::standard::file::include_path_target(host, &path);
-    if crate::main::streams::split_scheme(&target).0 == b"file"
-        && !crate::main::fopen_wrappers::check_open(
-            host,
-            "parse_ini_file",
-            crate::main::streams::file_path(&target),
-        )?
-    {
-        return Ok(Value::Bool(false));
-    }
-    let Some(src) = host.stream_get_contents(&target) else {
-        crate::open_failed(host, "parse_ini_file", &path)?;
+    let Some(src) = crate::ext::standard::file::read_for_zend(host, "parse_ini_file", &path)?
+    else {
         return Ok(Value::Bool(false));
     };
     if !mode_ok(mode) {
@@ -1762,21 +1750,37 @@ fn fn_parse_ini_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     })
 }
 
+/// The SAPI runs `-s` or `-w` on standard input, which these functions may
+/// read then: it is the primary script, not an include.
+static STDIN_IS_SCRIPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For a SAPI: see [`STDIN_IS_SCRIPT`].
+pub fn highlight_stdin() {
+    STDIN_IS_SCRIPT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The source behind `path` for highlighting / stripping
 /// (php_stream_open_for_zend: include_path, open errors reported).
 fn read_source(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Vec<u8>>, Thrown> {
     if path.is_empty() {
         return Err(Thrown::error("ValueError", "Path must not be empty"));
     }
-    let target = ext::standard::file::include_path_target(host, path);
-    ext::standard::md5::read_file_for_hash(host, fname, &target)
+    if path == b"php://stdin" && STDIN_IS_SCRIPT.load(std::sync::atomic::Ordering::Relaxed) {
+        return ext::standard::md5::read_file_for_hash(host, fname, path);
+    }
+    ext::standard::file::read_for_zend(host, fname, path)
 }
 
 /// Run `f` the way php runs code that prints into a buffer it then reads
-/// back (php_output_start_default … php_output_discard): starting the buffer
-/// inside a running output handler is fatal, and with output deactivated
-/// (after such a fatal) it is an Error.
-fn buffered<T>(host: &mut dyn Host, f: impl FnOnce(&mut dyn Host) -> T) -> Result<T, Thrown> {
+/// back (php_output_start_default … php_output_get_contents,
+/// php_output_discard): what was printed and `f`'s text. Where `f` gives
+/// none, the buffer is flushed (php_output_end). Starting the buffer inside a
+/// running output handler is fatal, and with output deactivated (after such
+/// a fatal) it is an Error.
+fn buffered(
+    host: &mut dyn Host,
+    f: impl FnOnce(&mut dyn Host) -> Result<Option<Vec<u8>>, Thrown>,
+) -> Result<Option<Vec<u8>>, Thrown> {
     let started = matches!(
         host.output_control(crate::ObCall::StartDefault)?,
         Value::Bool(true)
@@ -1787,8 +1791,17 @@ fn buffered<T>(host: &mut dyn Host, f: impl FnOnce(&mut dyn Host) -> T) -> Resul
             .unwrap_or_else(|| Thrown::error("Error", "Unable to start output handler")));
     }
     let r = f(host);
+    if !matches!(r, Ok(Some(_))) {
+        host.output_control(crate::ObCall::EndFlush)?;
+        return r;
+    }
+    let printed = host.output_control(crate::ObCall::GetContents)?;
     host.output_control(crate::ObCall::Discard)?;
-    Ok(r)
+    Ok(r?.map(|html| {
+        let mut all = conv::to_string_bytes(&printed);
+        all.extend_from_slice(&html);
+        all
+    }))
 }
 
 fn fn_highlight_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1815,20 +1828,23 @@ fn highlight_file(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Va
     if path.is_empty() {
         failed(host)?;
     }
-    let Some(src) = read_source(host, fname, &path)? else {
-        failed(host)?;
-        return Ok(Value::Bool(false));
-    };
-    let highlight = |_: &mut dyn Host| {
-        zend::highlight::highlight(
+    let highlight = |host: &mut dyn Host| {
+        let Some(src) = read_source(host, fname, &path)? else {
+            failed(host)?;
+            return Ok(None);
+        };
+        Ok(Some(zend::highlight::highlight(
             zend::highlight::skip_shebang(&src),
             &zend::highlight::Colors::from_ini(),
-        )
+        )))
     };
     if ret {
-        return Ok(Value::str(buffered(host, highlight)?));
+        let html = buffered(host, highlight)?;
+        return Ok(html.map_or(Value::Bool(false), Value::str));
     }
-    let html = highlight(host);
+    let Some(html) = highlight(host)? else {
+        return Ok(Value::Bool(false));
+    };
     host.write_out(&html);
     Ok(Value::Bool(true))
 }
@@ -1836,12 +1852,11 @@ fn highlight_file(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Va
 fn fn_highlight_string(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let src = conv::to_string_bytes(&deref(&args[0]));
     let ret = args.get(1).is_some_and(|v| conv::to_bool(&deref(v)));
-    let highlight =
-        |_: &mut dyn Host| zend::highlight::highlight(&src, &zend::highlight::Colors::from_ini());
+    let html = zend::highlight::highlight(&src, &zend::highlight::Colors::from_ini());
     if ret {
-        return Ok(Value::str(buffered(host, highlight)?));
+        let html = buffered(host, |_| Ok(Some(html)))?;
+        return Ok(html.map_or(Value::Bool(false), Value::str));
     }
-    let html = highlight(host);
     host.write_out(&html);
     Ok(Value::Bool(true))
 }
@@ -1849,13 +1864,11 @@ fn fn_highlight_string(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
 fn fn_php_strip_whitespace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let fname = "php_strip_whitespace";
     let path = zend::zpp::path_param(host, args, 0, fname, "filename")?;
-    buffered(host, |_| ())?;
-    let Some(src) = read_source(host, fname, &path)? else {
-        return Ok(Value::str(""));
-    };
-    Ok(Value::str(zend::highlight::strip(
-        zend::highlight::skip_shebang(&src),
-    )))
+    let code = buffered(host, |host| {
+        let src = read_source(host, fname, &path)?;
+        Ok(src.map(|src| zend::highlight::strip(zend::highlight::skip_shebang(&src))))
+    })?;
+    Ok(Value::str(code.unwrap_or_default()))
 }
 
 pub fn register(m: &mut crate::Registry) {

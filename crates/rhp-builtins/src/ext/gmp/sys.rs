@@ -336,6 +336,11 @@ impl Mpz {
         unsafe { mpz_get_d(self.cptr()) }
     }
 
+    /// `mpz_fits_ulong_p`.
+    pub fn fits_ulong(&self) -> bool {
+        self.sgn() >= 0 && self.bits() <= u64::BITS as u64
+    }
+
     pub fn fits_slong(&self) -> bool {
         // SAFETY: an initialised mpz.
         unsafe { mpz_fits_slong_p(self.cptr()) != 0 }

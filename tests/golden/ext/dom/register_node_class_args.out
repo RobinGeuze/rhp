@@ -1,0 +1,16 @@
+TypeError: DOMDocument::registerNodeClass(): Argument #1 ($baseClass) must be a valid class name, stdClass given
+TypeError: DOMDocument::registerNodeClass(): Argument #1 ($baseClass) must be a valid class name, array given
+TypeError: DOMDocument::registerNodeClass(): Argument #1 ($baseClass) must be a valid class name, int given
+TypeError: DOMDocument::registerNodeClass(): Argument #1 ($baseClass) must be a class name derived from DOMNode, "Nope" given
+TypeError: DOMDocument::registerNodeClass(): Argument #2 ($extendedClass) must be a valid class name or null, array given
+TypeError: DOMDocument::registerNodeClass(): Argument #2 ($extendedClass) must be a valid class name or null, int given
+TypeError: DOMDocument::registerNodeClass(): Argument #1 ($baseClass) must be a valid class name, null given
+bool(true)
+Error: DOMDocument::registerNodeClass(): Argument #2 ($extendedClass) must be a class name derived from DOMElement or null, stdClass given
+TypeError: DOMDocument::registerNodeClass(): Argument #1 ($baseClass) must be a class name derived from DOMNode, "stdClass" given
+Error: DOMDocument::registerNodeClass(): Argument #2 ($extendedClass) must be a class name derived from DOMElement or null, DOMText given
+int(1)
+TypeError: Dom\Document::registerNodeClass(): Argument #1 ($baseClass) must be a class name derived from Dom\Node, "DOMElement" given
+TypeError: Dom\Document::registerNodeClass(): Argument #1 ($baseClass) must be a valid class name, int given
+ValueError: Dom\Document::registerNodeClass(): Argument #1 ($baseClass) must not be an abstract class
+TypeError: Dom\Document::registerNodeClass(): Argument #1 ($baseClass) must be a class name derived from Dom\Node, "Dom\ParentNode" given

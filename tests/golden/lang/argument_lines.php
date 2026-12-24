@@ -1,66 +1,101 @@
 <?php
-// Lines of conversions, of parameter errors and of array_map()'s calls when
-// the code spans several lines.
-set_error_handler(function ($n, $m, $f, $l) { echo "$m @$l\n"; return true; });
-class S { function __toString() { echo '__toString @', debug_backtrace()[0]['line'], "\n"; return 's'; } }
-class K { static function m($x) { echo "m($x) @", debug_backtrace()[0]['line'], "\n"; } }
-function run($f) {
-    try {
-        $f();
-    } catch (Throwable $e) {
-        echo get_class($e), ' @', $e->getLine(), "\n";
-    }
-}
-function p(
-    #[SensitiveParameter]
-    int $x,
-    /** doc */
-    ?string
-    $y = null,
-) {}
-class C {
-    function __construct(
-        #[SensitiveParameter]
-        public readonly
-        int
-        $x,
-        protected
-        string $s = 'a',
-    ) {}
-}
-run(fn() => p('a'));
-run(fn() => p(1, []));
-run(fn() => p());
-run(fn() => new C('x'));
-run(fn() => new C(1, []));
-$s = new S;
-$r = sprintf("%s %s",
-    'x',
-    $s);
-$r = sprintf(
-    '%s-%s', $s,
-    [
-        1,
-        $s
-    ]);
-printf("%s %d\n",
-    $u1,
-    $u2 ?? 1
+// The line a warning about an argument of a call over several lines has: a
+// variable sent to a function php does not know yet has that of the list.
+set_error_handler(function($n,$m,$f,$l){ echo "$m:$l\n"; });
+later(
+    1,
+    $u,
+    $v
 );
-$n = printf("%s\n",
-    $s);
-array_map(
-    K::m(...),
-    ['a', 'b'],
+function early($a, $b, $c = 0) {}
+early(
+    1,
+    $u,
+    $v
 );
-$m = 'm';
-array_map(
-    K::{$m}(...),
-    [
-        'a' => 1,
-    ]
+early($u,
+    1,
+    $v
 );
-$one = 1;
-array_map(K::m(...),
-    [$one,
-     2]);
+later(1,
+    @$u,
+    strlen(
+       $v
+    )
+);
+class Known { function m(...$a) {} }
+$o = new Known;
+$o->m(
+    1,
+    $u,
+    $v);
+\strlen(
+   $u
+);
+later
+(
+   1,
+   $u,
+   2);
+unknownlater::m(
+   1, $u);
+class unknownlater { static function m(...$a) {} function __construct(...$a) {} }
+later(a:
+   $u, b:
+   $v);
+$f = 'later';
+$f(
+  $u,
+  $v
+);
+if (1) { function cond(...$a) {} }
+cond(
+  1,
+  $u
+);
+later($u[
+   'x'],
+   $o
+     ->nope,
+   $o->m(
+     $u));
+function later(...$a) {}
+function lin() { echo debug_backtrace()[0]['line'], "\n"; return 1; }
+strlen(
+  $u
+);
+strlen(
+  null
+);
+try { count(
+  $u
+); } catch (TypeError $e) { echo $e->getLine(), "\n"; }
+call_user_func(
+  'lin',
+  1
+);
+call_user_func_array(
+  'lin',
+  [1,
+   2]
+);
+strtolower(
+  null
+);
+trim(
+  null,
+  'x'
+);
+str_replace(
+  null, 'x',
+  'y'
+);
+$x = strval(
+  [1]
+);
+intval(
+  new stdClass
+);
+htmlspecialchars(
+  null
+);

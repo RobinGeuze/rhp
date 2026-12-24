@@ -19,9 +19,9 @@ use crate::main::network::{parse_network_address, sock_name, sockaddr_text};
 use crate::main::streams::plain_wrapper::{poll_fd, FdStream, SockInfo};
 use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::main::streams::xp_socket::{
-    ctx_socket_opt, default_sock_tv, default_socket_timeout, escape_persistent_key,
-    persistent_lookup, register_stream, setsockopt_int, strerror, timeout_tv, xport_client,
-    xport_server, Opened, TIMEOUT_ERR,
+    default_sock_tv, default_socket_timeout, escape_persistent_key, persistent_lookup,
+    register_stream, set_accepted_options, strerror, timeout_tv, xport_client, xport_server,
+    Opened, TIMEOUT_ERR,
 };
 use crate::main::streams::{errno, split_scheme};
 use crate::zend::zpp::{zpp_double_or_null, zpp_long, zpp_string, zval_value_name};
@@ -298,29 +298,131 @@ fn fn_stream_copy_to_stream(host: &mut dyn Host, args: &[Value]) -> Result<Value
         )?;
         return Ok(Value::Bool(false));
     }
+    let (ok, copied) = copy_to_stream(host, &src, &dst, maxlen);
+    Ok(if ok {
+        Value::Int(copied as i64)
+    } else {
+        Value::Bool(false)
+    })
+}
+
+/// `php_stream_copy_to_stream_ex`: at most `maxlen` bytes (`None`:
+/// PHP_STREAM_COPY_ALL). Whether nothing failed, and how many bytes went
+/// over.
+pub(crate) fn copy_to_stream(
+    host: &mut dyn Host,
+    src: &Value,
+    dst: &Value,
+    maxlen: Option<usize>,
+) -> (bool, usize) {
+    use crate::main::streams::stream_errors;
     if maxlen == Some(0) {
-        return Ok(Value::Int(0));
+        return (true, 0);
     }
+    // php_io_copy(), between two descriptors, reports no failure and does
+    // not note the end of the source, or a timeout, on its stream.
+    let by_fd = copies_by_fd(host, src, dst);
+    let timed_out = host.stream_sock_info(src).map(|s| s.timed_out);
+    let start = host.stream_tell(src);
+    let ended = by_fd && host.stream_eof(src);
+    let queued = if by_fd {
+        stream_errors::abort()
+    } else {
+        Vec::new()
+    };
     let mut total = 0usize;
-    loop {
-        let chunk = match maxlen {
-            Some(m) => (m - total).min(8192),
-            None => 8192,
-        };
+    let ok = 'copy: loop {
+        let chunk = maxlen.map_or(8192, |m| (m - total).min(8192));
         if chunk == 0 {
-            break;
+            break true;
         }
-        match host.stream_read(&src, chunk as i64) {
-            Some(b) if !b.is_empty() => {
-                host.stream_write(&dst, &b);
-                total += b.len();
+        let data = match host.stream_read(src, chunk as i64) {
+            Some(b) if !b.is_empty() => b,
+            // (waiting for a socket's data that did not come is no failure;
+            // a non-blocking read(2) without data is one)
+            None if by_fd => break host.stream_sock_info(src).is_some_and(|s| s.timed_out),
+            Some(_) if by_fd => break host.stream_fd_mut(src).is_none_or(|f| f.eof_flag()),
+            r => break r.is_some(),
+        };
+        let mut rest = &data[..];
+        while !rest.is_empty() {
+            match host.stream_write(dst, rest) {
+                Some(n) if n > 0 => {
+                    total += n;
+                    rest = rest.get(n..).unwrap_or_default();
+                }
+                Some(0) if by_fd => break 'copy sendfile_may_stop(host, src, dst, total),
+                _ => break 'copy false,
             }
-            // a failed read fails the copy
-            None => return Ok(Value::Bool(false)),
-            _ => break,
+        }
+    };
+    if by_fd {
+        stream_errors::abort();
+        for e in queued {
+            stream_errors::push(e);
+        }
+        if let (Some(t), Some(s)) = (
+            timed_out,
+            host.stream_fd_mut(src).and_then(|f| f.sock_mut()),
+        ) {
+            s.timed_out = t;
+        }
+        match host.stream_fd_mut(src) {
+            _ if ended => {}
+            Some(f) => f.eof = false,
+            None => {
+                if let Some(at) = start {
+                    host.stream_seek(src, at + total as i64, libc::SEEK_SET);
+                }
+            }
         }
     }
-    Ok(Value::Int(total as i64))
+    (ok, total)
+}
+
+/// Whether a copy whose target takes nothing right now (EAGAIN) ends well:
+/// php_io_macos_sendfile() and php_io_linux_sendfile(), which copy from a
+/// file to a socket (on Linux to a pipe too), report what went out. Any
+/// other copy fails.
+fn sendfile_may_stop(host: &mut dyn Host, src: &Value, dst: &Value, sent: usize) -> bool {
+    if host.stream_kind(src) != Some(crate::StreamKind::File) {
+        return false;
+    }
+    let socket = host.stream_sock_info(dst).is_some();
+    if cfg!(target_os = "linux") {
+        // (with nothing sent it falls back to write(2))
+        sent > 0 && (socket || host.stream_kind(dst) == Some(crate::StreamKind::Pipe))
+    } else {
+        socket
+    }
+}
+
+/// Whether both streams cast to a descriptor for copying
+/// (PHP_STREAM_AS_FD_FOR_COPY): files, pipes and sockets with nothing read
+/// ahead, no TLS, no filters and no notifier.
+fn copies_by_fd(host: &mut dyn Host, src: &Value, dst: &Value) -> bool {
+    let mut files = 0;
+    for s in [src, dst] {
+        // (php://output has no descriptor, a popen() stream is a FILE*)
+        if !matches!(host.stream_select_fd(s), Some((_, false)))
+            || host.stream_filtered(s, true)
+            || host.stream_filtered(s, false)
+            || super::file::is_popen_stream(host, s)
+            || host.stream_fd_mut(s).is_some_and(|f| f.tls_active())
+            || host
+                .stream_context_of(s)
+                .is_some_and(|c| host.stream_context_notifier(&c).is_some())
+        {
+            return false;
+        }
+        files += (host.stream_kind(s) == Some(crate::StreamKind::File)) as i32;
+    }
+    // (only a stream with read filters, or data read ahead, answers this)
+    if host.stream_get_record(src, 0, b"").is_some() {
+        return false;
+    }
+    // copy_file_range(2) refuses O_APPEND
+    !(files == 2 && host.stream_mode(dst).is_some_and(|m| m.contains(&b'a')))
 }
 
 /// `apply_filter_to_stream`: stream_filter_append / stream_filter_prepend.
@@ -613,9 +715,6 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
         return Ok(Value::Bool(false));
     };
     let srv_ctx = host.stream_context_of(&srv);
-    let nodelay = srv_ctx
-        .as_ref()
-        .is_some_and(|c| ctx_socket_opt(host, c, "tcp_nodelay").is_some_and(|v| conv::to_bool(&v)));
     // php_openssl_tcp_sockop_accept: the client bit leaves the server's
     // method once a client is accepted with enable_on_connect.
     let tls = host.stream_fd_mut(&srv).and_then(|f| {
@@ -649,9 +748,7 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
         accept_failed(host, fname, &strerror(error))?;
         return Ok(Value::Bool(false));
     };
-    if nodelay {
-        setsockopt_int(c.as_raw_fd(), libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
-    }
+    set_accepted_options(host, srv_ctx.as_ref(), c.as_raw_fd());
     let mut ci = SockInfo::new(info.stream_type, info.timeout);
     ci.blocked = info.blocked;
     if cfg!(target_os = "linux") {
@@ -665,7 +762,9 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
             let ok = xp_ssl::crypto_on_connect(host, &mut cs, srv_ctx.as_ref(), method)?;
             crate::flush_stream_diags(host, fname)?;
             if !ok {
-                crate::warn(host, fname, "Failed to enable crypto")?;
+                let msg = "Failed to enable crypto";
+                let e = StreamError::warning(Code::ProtocolError, OF_STREAM, msg);
+                stream_errors::add(host, fname, e)?;
                 // php allocated the client stream before closing it
                 host.consume_resource_ids(1);
                 accept_failed(host, fname, "Cannot enable crypto")?;
@@ -779,6 +878,13 @@ fn fn_stream_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     let (Some(_), Some(fd)) = (host.stream_sock_info(&s), host.stream_fd(&s)) else {
         return Ok(Value::Int(-1));
     };
+    // php_stream_xport_sendto
+    if (flags & STREAM_OOB != 0 || addr.is_some()) && host.stream_filtered(&s, true) {
+        let msg = "Cannot write OOB data, or data to a targeted address on a filtered stream";
+        let e = StreamError::warning(Code::FilterFailed, OF_STREAM, msg);
+        stream_errors::add(host, fname, e)?;
+        return Ok(Value::Int(-1));
+    }
     let f = if flags & STREAM_OOB != 0 {
         libc::MSG_OOB
     } else {
@@ -799,7 +905,8 @@ fn fn_stream_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     };
     if r < 0 {
         let e = errno();
-        crate::warn(host, fname, &format!("{}\n", strerror(e)))?;
+        let e = StreamError::warning(Code::NetworkSendFailed, OF_STREAM, strerror(e));
+        stream_errors::add(host, fname, e)?;
         return Ok(Value::Int(-1));
     }
     Ok(Value::Int(r as i64))
@@ -1226,6 +1333,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
     let mut max_fd: RawFd = 0;
     let mut nsets = 0;
+    let mut spare = None;
     // php's `php_stream_from_zval_no_verify` on an element that is not a
     // stream raises a TypeError but carries on: the select still runs (and
     // rewrites the arrays) before the exception surfaces.
@@ -1234,7 +1342,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         if let Some(a) = a {
             for el in a.values() {
                 let el = deref(el);
-                if let Some((fd, _)) = select_fd(host, &el)? {
+                if let Some((fd, _)) = select_fd(host, &el, &mut spare)? {
                     // (PHP_SAFE_FD_SET: one too large is refused below)
                     if (fd as usize) < libc::FD_SETSIZE {
                         unsafe { libc::FD_SET(fd, &mut sets[i]) };
@@ -1362,7 +1470,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         let Some(a) = a else { continue };
         let mut kept = PhpArray::new();
         for (k, el) in a.iter() {
-            if let Some((fd, _)) = select_fd(host, &deref(el))? {
+            if let Some((fd, _)) = select_fd(host, &deref(el), &mut spare)? {
                 if (fd as usize) < libc::FD_SETSIZE && unsafe { libc::FD_ISSET(fd, &sets[i]) } {
                     kept.insert(k.clone(), el.clone());
                 }
@@ -1374,9 +1482,32 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     pending.map_or(Ok(Value::Int(n as i64)), Err)
 }
 
+/// `php_stream_fopen_tmpfile`, already unlinked.
+fn tmpfile() -> Option<OwnedFd> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::env::temp_dir().join("phpXXXXXX");
+    let mut name = [path.as_os_str().as_bytes(), b"\0"].concat();
+    unsafe {
+        let fd = libc::mkstemp(name.as_mut_ptr() as *mut libc::c_char);
+        if fd < 0 {
+            return None;
+        }
+        libc::unlink(name.as_ptr() as *const libc::c_char);
+        libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+        Some(OwnedFd::from_raw_fd(fd))
+    }
+}
+
 /// php_stream_cast(PHP_STREAM_AS_FD_FOR_SELECT) with errors shown: a user
 /// stream casts to the stream its `stream_cast` returns.
-fn select_fd(host: &mut dyn Host, el: &Value) -> Result<Option<(RawFd, bool)>, Thrown> {
+///
+/// A php://temp stream still in memory (a data: URL is one too) casts to a
+/// temporary file, always ready: `spare` is an empty one for all of them.
+fn select_fd(
+    host: &mut dyn Host,
+    el: &Value,
+    spare: &mut Option<OwnedFd>,
+) -> Result<Option<(RawFd, bool)>, Thrown> {
     let Value::Resource(r) = el else {
         return Ok(None);
     };
@@ -1385,12 +1516,21 @@ fn select_fd(host: &mut dyn Host, el: &Value) -> Result<Option<(RawFd, bool)>, T
     let inner = us::with(host, el, |s, h| s.cast(h, us::CAST_FOR_SELECT, true, me));
     host.stream_no_fclose(el, was);
     let Some(inner) = inner else {
-        return Ok(host.stream_select_fd(el));
+        let temp = |m: &crate::StreamMeta| matches!(m.stream_type, "TEMP" | "RFC2397");
+        return Ok(match host.stream_select_fd(el) {
+            None if host.stream_meta(el).as_ref().is_some_and(temp) => {
+                if spare.is_none() {
+                    *spare = tmpfile();
+                }
+                spare.as_ref().map(|f| (f.as_raw_fd(), false))
+            }
+            fd => fd,
+        });
     };
     let Some(inner) = inner else {
         return Ok(None);
     };
-    let fd = select_fd(host, &inner)?;
+    let fd = select_fd(host, &inner, spare)?;
     if fd.is_none() {
         select_unsupported(host, &inner);
     }
@@ -1602,7 +1742,7 @@ fn get_line(host: &mut dyn Host, h: &Value, max: i64, ending: &[u8]) -> Result<V
     if (out.len() as i64) < max && !eof && host.stream_push_back(h, &out) {
         return Ok(Value::Bool(false));
     }
-    if out.is_empty() && eof {
+    if out.is_empty() {
         return Ok(Value::Bool(false));
     }
     Ok(Value::str(out))
@@ -1636,12 +1776,9 @@ fn fn_stream_is_local(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 /// `stream_supports_lock`: plain-file and fd streams lock (flock).
 fn fn_stream_supports_lock(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, _) = stream_param(host, args, 0, "stream_supports_lock", "stream")?;
-    if let Some(r) = us::set_option(host, &h, us::OPTION_LOCKING, 0, Some(0)) {
-        return Ok(Value::Bool(r == 0));
-    }
-    Ok(Value::Bool(
-        crate::ext::standard::file::plain_fd(host, &h).is_some(),
-    ))
+    Ok(Value::Bool(crate::ext::standard::file::supports_lock(
+        host, &h,
+    )))
 }
 
 fn fn_stream_resolve_include_path(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

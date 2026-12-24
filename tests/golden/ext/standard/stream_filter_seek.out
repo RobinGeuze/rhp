@@ -1,0 +1,203 @@
+--- string.toupper
+string(3) "hel"
+string(58) "4c4f20574f524c440a4c494e452054574f0a4c494e452054485245450a"
+int(32)
+int(0)
+int(3)
+int(0)
+int(0)
+string(64) "48454c4c4f20574f524c440a4c494e452054574f0a4c494e452054485245450a"
+bool(true)
+int(-1)
+int(0)
+int(0)
+--- convert.base64-encode
+string(3) "hel"
+string(80) "62473867643239796247514b62476c755a5342306432384b62476c755a53423061484a6c5a516f3d"
+int(43)
+
+Warning: fseek(): Stream filter convert.* is seekable only to start position in F on line 11
+int(-1)
+int(43)
+int(0)
+int(0)
+string(88) "6147567362473867643239796247514b62476c755a5342306432384b62476c755a53423061484a6c5a516f3d"
+
+Warning: fseek(): Stream filter convert.* is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter convert.* is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter convert.* is seekable only to start position in F on line 12
+bool(true)
+int(-1)
+int(-1)
+int(-1)
+--- consumed
+string(3) "hel"
+
+Warning: stream_get_contents(): Stream filter consumed is seekable only to start position in F on line 10
+string(58) "6c6f20776f726c640a6c696e652074776f0a6c696e652074687265650a"
+int(32)
+
+Warning: fseek(): Stream filter consumed is seekable only to start position in F on line 11
+int(-1)
+int(32)
+int(0)
+int(0)
+
+Warning: stream_get_contents(): Stream filter consumed is seekable only to start position in F on line 11
+string(64) "68656c6c6f20776f726c640a6c696e652074776f0a6c696e652074687265650a"
+
+Warning: fseek(): Stream filter consumed is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter consumed is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter consumed is seekable only to start position in F on line 12
+bool(true)
+int(-1)
+int(-1)
+int(-1)
+--- dechunk
+string(3) "hel"
+string(58) "6c6f20776f726c640a6c696e652074776f0a6c696e652074687265650a"
+int(32)
+
+Warning: fseek(): Stream filter dechunk is seekable only to start position in F on line 11
+int(-1)
+int(32)
+int(0)
+int(0)
+string(64) "68656c6c6f20776f726c640a6c696e652074776f0a6c696e652074687265650a"
+
+Warning: fseek(): Stream filter dechunk is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter dechunk is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter dechunk is seekable only to start position in F on line 12
+bool(true)
+int(-1)
+int(-1)
+int(-1)
+--- zlib.deflate
+string(3) "hel"
+string(50) "cbc95728cf2fca49e1cac9cc4b552829cf8732328a5253b900"
+int(28)
+
+Warning: fseek(): Stream filter zlib.deflate is seekable only to start position in F on line 11
+int(-1)
+int(28)
+int(0)
+int(0)
+string(56) "cb48cdc9c95728cf2fca49e1cac9cc4b552829cf8732328a5253b900"
+
+Warning: fseek(): Stream filter zlib.deflate is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter zlib.deflate is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter zlib.deflate is seekable only to start position in F on line 12
+bool(true)
+int(-1)
+int(-1)
+int(-1)
+--- bzip2.compress
+string(3) "hel"
+string(122) "425a68343141592653594d831805000008d18000104000066594802000310340d01a35346d1a8b9506ca19b40dc68752f1853f1772453850904d831805"
+int(64)
+
+Warning: fseek(): Stream filter bzip2.compress is seekable only to start position in F on line 11
+int(-1)
+int(64)
+int(0)
+int(0)
+string(126) "425a68343141592653595b9c5383000006518000104000066594802000310340d01a9b44c683dc1068d85759221c4be0d2d4b426e1772453850905b9c53830"
+
+Warning: fseek(): Stream filter bzip2.compress is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter bzip2.compress is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter bzip2.compress is seekable only to start position in F on line 12
+bool(true)
+int(-1)
+int(-1)
+int(-1)
+--- convert.iconv.UTF-8/UTF-16LE
+string(3) "hel"
+string(116) "6c006f00200077006f0072006c0064000a006c0069006e0065002000740077006f000a006c0069006e0065002000740068007200650065000a00"
+int(61)
+
+Warning: fseek(): Stream filter convert.iconv.* is seekable only to start position in F on line 11
+int(-1)
+int(61)
+int(0)
+int(0)
+string(128) "680065006c006c006f00200077006f0072006c0064000a006c0069006e0065002000740077006f000a006c0069006e0065002000740068007200650065000a00"
+
+Warning: fseek(): Stream filter convert.iconv.* is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter convert.iconv.* is seekable only to start position in F on line 12
+
+Warning: fseek(): Stream filter convert.iconv.* is seekable only to start position in F on line 12
+bool(true)
+int(-1)
+int(-1)
+int(-1)
+--- write NULL
+int(4)
+int(4)
+int(0)
+int(2)
+int(1)
+int(0)
+int(2)
+string(8) "ZHh6eg=="
+--- write 'preserve'
+int(4)
+int(4)
+int(0)
+int(2)
+int(1)
+int(0)
+int(2)
+string(8) "ZHh6eg=="
+--- write 'reset'
+int(4)
+int(4)
+
+Warning: fseek(): Stream filter convert.* is seekable only to start position in F on line 19
+int(-1)
+int(4)
+int(1)
+int(0)
+int(2)
+string(4) "eno="
+--- write 'strict'
+int(4)
+int(4)
+
+Warning: fseek(): Stream filter convert.* is never seekable in F on line 19
+int(-1)
+int(4)
+int(1)
+
+Warning: fseek(): Stream filter convert.* is never seekable in F on line 19
+int(-1)
+int(2)
+string(12) "YWJjZHh6eg=="
+--- write 'bogus'
+
+Warning: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict" in F on line 17
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 17
+--- write array (
+)
+
+Warning: Array to string conversion in F on line 17
+
+Warning: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict" in F on line 17
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 17
+--- write 1
+
+Warning: stream_filter_append(): "write_seek_mode" filter parameter must be one of "preserve", "reset", or "strict" in F on line 17
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 17

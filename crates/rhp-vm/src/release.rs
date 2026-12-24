@@ -151,6 +151,9 @@ impl Walk<'_> {
     fn closure(&mut self, c: &ClosureHandle) {
         let n = Rc::strong_count(c);
         if self.met(Rc::as_ptr(c).cast(), n) == n {
+            if c.weakly_referenced.get() {
+                self.weak_entries(c.id);
+            }
             self.values(c.captures.iter());
             if let Some(this) = &c.bound_this {
                 self.object(this);
@@ -158,8 +161,29 @@ impl Walk<'_> {
             if let Some(w) = &c.wrapped {
                 self.values(std::iter::once(&**w));
             }
-            if c.weakly_referenced.get() || c.statics.try_borrow().map_or(true, |s| !s.is_empty()) {
+            if c.statics.try_borrow().map_or(true, |s| !s.is_empty()) {
                 self.opaque = true;
+            }
+        }
+    }
+
+    /// The WeakMap entries that go with their key, the object `id`, before
+    /// what it holds (zend_object_std_dtor).
+    fn weak_entries(&mut self, id: u32) {
+        let mut entries = Vec::new();
+        rhp_builtins::zend::weakrefs::key_gc_entries(id, &mut entries);
+        for (_, v) in &entries {
+            match v {
+                // (Less the handle in `entries`.)
+                Value::Object(h) if Rc::strong_count(h) == 3 && self.vm.listed(h) => {
+                    if self.due.len() == self.due.inline_size() {
+                        self.over = true;
+                    } else {
+                        self.due.push(Rc::as_ptr(h));
+                    }
+                }
+                v if handles_of(v) == 0 => {}
+                _ => self.opaque = true,
             }
         }
     }
@@ -412,6 +436,18 @@ impl Vm {
         self.collect_due()
     }
 
+    /// An internal iterator moved on, and may have let go of an element (a
+    /// list in IT_MODE_DELETE): its destructor runs before the next one is
+    /// fetched.
+    #[inline]
+    pub(crate) fn collect_stepped(&mut self) -> Result<(), Thrown> {
+        if self.destructibles.is_empty() || self.filtered_streams > 0 {
+            return Ok(());
+        }
+        self.dtor_check = true;
+        self.collect_due()
+    }
+
     fn walk_drops(&mut self, f: impl FnOnce(&mut Walk<'_>)) {
         let live = self.destructibles.len();
         if live == 0 {
@@ -500,7 +536,7 @@ impl Vm {
         }
         while !self.releases.due.is_empty() {
             let due = std::mem::take(&mut self.releases.due);
-            // Still released, in creation order.
+            // Still released, in the order they were freed.
             let mut at: SmallVec<[usize; 4]> = SmallVec::new();
             for p in due {
                 if let Some(i) = self.destructible_at(p) {
@@ -509,12 +545,11 @@ impl Vm {
                     }
                 }
             }
+            let released: Vec<_> = at.iter().map(|&i| self.destructibles[i].clone()).collect();
             at.sort_unstable();
-            let mut released = Vec::with_capacity(at.len());
             for i in at.into_iter().rev() {
-                released.push(self.destructibles.remove(i));
+                self.destructibles.remove(i);
             }
-            released.reverse();
             // What the objects hold goes with them.
             for h in &released {
                 self.walk_drops(|w| w.contents(h));

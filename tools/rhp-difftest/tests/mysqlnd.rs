@@ -1099,3 +1099,101 @@ id();
     let case = vec![greeting(), ok(2), packet(1, b"\xFB"), refused];
     check("an_empty_file_name", client, vec![case]);
 }
+
+/// The files a server asks for, the directory it may ask them from and the
+/// server's key are streams: which warnings an open gives, and the numbers
+/// of the resources it uses up.
+#[test]
+fn streams_that_a_connection_opens() {
+    let names: [&[u8]; 9] = [
+        b"data:text/plain,a",
+        b"nowrap://x",
+        b"php://memory",
+        b"php://filter/read=nofilter/resource=data:,abc",
+        b"compress.zlib:///nonexistent",
+        b"glob:///nonexistent/*",
+        b"http://127.0.0.1:1/x",
+        b"ftp://127.0.0.1:1/x",
+        b"ww://ok",
+    ];
+    let client = r#"<?php
+error_reporting(E_ALL);
+set_error_handler(function ($no, $str) {
+    echo "W[$no]: $str\n";
+    return true;
+});
+mysqli_report(MYSQLI_REPORT_OFF);
+class W {
+    public $context;
+    private $read = 0;
+    function stream_open($p, $mode, $options) {
+        echo "open $p $mode $options ", gettype($this->context), "\n";
+        return $p != 'ww://fail';
+    }
+    function stream_read($n) { return $this->read++ ? '' : 'row'; }
+    function stream_eof() { return $this->read > 1; }
+    function stream_stat() { return []; }
+    function stream_close() { echo "close\n"; }
+    function dir_opendir($p, $options) {
+        echo "opendir $p $options ", gettype($this->context), "\n";
+        return $p != 'ww://fail';
+    }
+    function dir_closedir() { echo "closedir\n"; }
+}
+stream_wrapper_register('ww', 'W');
+function id() {
+    static $last = 0;
+    $id = (int) fopen('php://memory', 'r');
+    echo 'resources ', $last ? $id - $last : 0, "\n";
+    $last = $id;
+}
+id();
+$dirs = ['/', '/nonexistent', 'data:,x', 'nowrap://x', 'php://memory', 'glob:///*',
+    'http://127.0.0.1:1/', 'file:///', 'compress.zlib://x', 'ww://ok', 'ww://fail'];
+$keys = ['/nonexistent', 'nowrap://x', 'data:,abc', 'http://127.0.0.1:1/', 'ww://ok', 'ww://fail'];
+for ($i = 0; $i < {CASES}; $i++) {
+    if ($i < 9) {
+        $options = [Pdo\Mysql::ATTR_LOCAL_INFILE => true, PDO::ATTR_ERRMODE => PDO::ERRMODE_SILENT];
+        $m = new PDO('mysql:host=127.0.0.1;port={PORT}', 'user', 'secret', $options);
+        var_dump($m->exec('LOAD'));
+        echo json_encode($m->errorInfo()), "\n";
+        $m = null;
+        id();
+        continue;
+    }
+    $m = mysqli_init();
+    if ($dir = array_shift($dirs)) {
+        echo "directory $dir\n";
+        $m->options(MYSQLI_OPT_LOAD_DATA_LOCAL_DIR, $dir);
+    } else {
+        echo 'key ', $key = array_shift($keys), "\n";
+        $m->options(MYSQLI_SERVER_PUBLIC_KEY, $key);
+    }
+    if ($m->real_connect('127.0.0.1', 'user', 'secret', '', {PORT})) {
+        var_dump($m->query('LOAD'));
+        echo json_encode([$m->errno, $m->error]), "\n";
+    } else {
+        echo json_encode([$m->connect_errno, $m->connect_error]), "\n";
+    }
+    $m = null;
+    id();
+}
+"#
+    .replace("$i < 9)", &format!("$i < {})", names.len()));
+    let load = |name: &[u8]| {
+        let request = packet(1, &[b"\xFB", name].concat());
+        vec![greeting(), ok(2), request, ok(3)]
+    };
+    let mut cases: Vec<_> = names.iter().map(|n| load(n)).collect();
+    cases.extend((0..11).map(|_| load(b"/nonexistent/file")));
+    let at = greeting()
+        .windows(21)
+        .position(|w| w == b"mysql_native_password")
+        .expect("the method");
+    let hello = packet(
+        0,
+        &[&greeting()[4..at], b"caching_sha2_password\0"].concat(),
+    );
+    cases.extend((0..6).map(|_| vec![hello.clone(), packet(2, &[1, 4])]));
+    check("streams_that_a_connection_opens", &client, cases);
+}

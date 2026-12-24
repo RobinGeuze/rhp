@@ -237,6 +237,10 @@ impl Host for Vm {
         }
     }
 
+    fn swap_include_docref(&mut self, name: Option<&'static str>) -> Option<&'static str> {
+        std::mem::replace(&mut self.include_docref, name)
+    }
+
     fn set_error_handler(&mut self, handler: Value, mask: i64) -> Value {
         let prev = match self.error_handlers.last() {
             Some((Value::Bool(false), _)) | None => Value::Null,
@@ -601,6 +605,10 @@ impl Host for Vm {
             .unwrap_or(false)
     }
 
+    fn stream_include_contents(&self, url: &[u8]) -> Option<Vec<u8>> {
+        Some(self.wrapper_for(url)?.include_contents(url)?.1)
+    }
+
     fn stream_stat(&self, url: &[u8]) -> Option<builtins::StatInfo> {
         self.wrapper_for(url)?.stat(url)
     }
@@ -908,28 +916,40 @@ impl Host for Vm {
         self.attach_context(stream, ctx);
     }
 
+    fn stream_set_open_options(&mut self, options: i64) -> i64 {
+        std::mem::replace(&mut self.open_options, options)
+    }
+
     fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value> {
+        let options = std::mem::take(&mut self.open_options);
         if !self.user_wrappers.is_empty() {
             if let Some((w, p)) = builtins::main::streams::userspace::locate(self, path) {
-                return self.open_user_stream(&w, path, &p, mode, 0, ctx);
+                return self.open_user_stream(&w, path, &p, mode, options, ctx);
             }
         }
         let writable = mode
             .iter()
             .any(|&b| matches!(b, b'w' | b'a' | b'x' | b'c' | b'+'));
         let append = mode.first() == Some(&b'a');
-        if path == b"php://output" {
-            let v = self.make_stream(StreamState::Stdout, "stream");
+        if path.eq_ignore_ascii_case(b"php://output") {
+            let s = builtins::output_stream(path);
+            let v = self.make_stream(StreamState::Ops(Box::new(s)), "stream");
             if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
                 s.output = true;
             }
             return Some(v);
         }
-        let state = if path == b"php://stdout" {
+        // (php_stream_url_wrap_php compares without case)
+        let php = if builtins::main::streams::is_php_url(path) {
+            path.to_ascii_lowercase()
+        } else {
+            Vec::new()
+        };
+        let state = if php == b"php://stdout" {
             StreamState::Stdout
-        } else if path == b"php://stderr" {
+        } else if php == b"php://stderr" {
             StreamState::Stderr
-        } else if path == b"php://stdin" {
+        } else if php == b"php://stdin" {
             // php opens php://stdin on a dup() of fd 0: its own buffer.
             let v = self.make_stream(
                 StreamState::Fd(builtins::main::streams::plain_wrapper::FdStream::new(
@@ -941,7 +961,7 @@ impl Host for Vm {
                 s.fd_name = Some((path.to_vec(), mode.to_vec()));
             }
             return Some(v);
-        } else if path.eq_ignore_ascii_case(b"php://input") {
+        } else if php == b"php://input" {
             // php-cli has no request body stream until the first open
             // creates an empty php://temp (a temp and a memory stream).
             if !std::mem::replace(&mut self.input_body, true)
@@ -965,12 +985,15 @@ impl Host for Vm {
                 s.input = Some(path.to_vec());
             }
             return Some(v);
-        } else if path == b"php://memory" || path.starts_with(b"php://temp") {
-            let temp = path.starts_with(b"php://temp").then(|| path.to_vec());
+        } else if php == b"php://memory" || php.starts_with(b"php://temp") {
+            let temp = php.starts_with(b"php://temp").then(|| path.to_vec());
             let is_temp = temp.is_some();
             if is_temp && crate::streams::temp_max_memory(path) < 0 {
                 // zend_argument_value_error(2)
-                let func = self.native_calls.last().map_or("fopen", |n| n.name);
+                let func = match self.include_docref {
+                    Some(_) => "main",
+                    None => self.native_calls.last().map_or("fopen", |n| n.name),
+                };
                 let param = rhp_bytecode::signatures::function(func.as_bytes())
                     .and_then(|s| s.params.get(1))
                     .map_or(String::new(), |p| format!(" (${})", p.name));
@@ -1006,7 +1029,7 @@ impl Host for Vm {
                 self.next_resource_id += 1;
             }
             return Some(v);
-        } else if path.len() >= 9 && path[..9].eq_ignore_ascii_case(b"php://fd/") {
+        } else if php.starts_with(b"php://fd/") {
             // php_stream_url_wrap_php's fd/: a dup() of the descriptor
             let fd = builtins::main::streams::plain_wrapper::open_php_fd(&path[9..])?;
             let v = self.make_stream(
@@ -1017,9 +1040,9 @@ impl Host for Vm {
                 s.fd_name = Some((path.to_vec(), mode.to_vec()));
             }
             return Some(v);
-        } else if path.len() >= 13 && path[..13].eq_ignore_ascii_case(b"php://filter/") {
-            return self.open_php_filter(&path[6..], mode, ctx);
-        } else if path.starts_with(b"php://") {
+        } else if php.starts_with(b"php://filter/") {
+            return self.open_php_filter(&path[6..], mode, options, ctx);
+        } else if !php.is_empty() {
             return None; // other php:// streams unsupported
         } else if builtins::main::streams::is_data_url(path) {
             // php_stream_url_wrap_rfc2397: a TEMP stream over a MEMORY one
@@ -1058,25 +1081,15 @@ impl Host for Vm {
             StreamState::File(Box::new(builtins::main::streams::LocalFile::open(
                 path, mode,
             )?))
-        } else if let Some(opened) = self.open_wrapper_stream(path, mode, ctx) {
+        } else if let Some(opened) = {
+            self.open_options = options;
+            let opened = self.open_wrapper_stream(path, mode, ctx);
+            self.open_options = 0;
+            opened
+        } {
             return opened;
         } else if writable {
             let origin = (path.to_vec(), mode.to_vec());
-            let zlib = builtins::main::streams::split_scheme(path).0 == b"compress.zlib";
-            if zlib {
-                // The zlib wrapper opens (creating / truncating) the inner
-                // plain file right away: a resource of its own.
-                let inner = &path[b"compress.zlib://".len()..];
-                if !inner.windows(3).any(|w| w == b"://") {
-                    if !builtins::main::fopen_wrappers::check_queued(inner, true) {
-                        return None;
-                    }
-                    let fmode: &[u8] = if append { b"ab" } else { b"wb" };
-                    let (flags, _, _) = builtins::main::streams::parse_fopen_mode(fmode)?;
-                    builtins::zend::virtual_cwd::open(inner, flags, 0o666).ok()?;
-                }
-                self.next_resource_id += 1;
-            }
             let buf = if append {
                 self.wrapper_for(path)
                     .and_then(|w| w.get_contents(path))
@@ -1097,9 +1110,6 @@ impl Host for Vm {
             return Some(v);
         } else {
             let data = self.wrapper_for(path).and_then(|w| w.get_contents(path))?;
-            if builtins::main::streams::split_scheme(path).0 == b"compress.zlib" {
-                self.next_resource_id += 1; // the inner plain-file stream
-            }
             let v = self.make_stream(
                 StreamState::Mem {
                     buf: data,
@@ -1129,6 +1139,31 @@ impl Host for Vm {
 
     fn stream_from_ops(&mut self, s: builtins::main::streams::ops::OpsStream) -> Option<Value> {
         Some(self.make_stream(StreamState::Ops(Box::new(s)), "stream"))
+    }
+
+    fn stream_ops_error(&self, res: &Value) -> Option<i64> {
+        match self.streams.get(&res_id(res)?)? {
+            StreamState::Ops(s) => s.error(),
+            _ => None,
+        }
+    }
+
+    fn stream_filtered(&self, res: &Value, write: bool) -> bool {
+        res_id(res).is_some_and(|id| self.has_filters_on(id, write))
+    }
+
+    fn stream_seek_refused(&self) -> bool {
+        self.streams.seek_refused
+    }
+
+    fn stream_locked(&self, res: &Value) -> Value {
+        match res_id(res).and_then(|id| self.streams.get(&id)) {
+            Some(StreamState::Ops(s)) => match s.inner() {
+                Some(inner) => self.stream_locked(inner),
+                None => res.clone(),
+            },
+            _ => res.clone(),
+        }
     }
 
     fn stream_filter_add(
@@ -1174,6 +1209,15 @@ impl Host for Vm {
             return None;
         }
         Some(self.get_record_layered(id, maxlen, delim))
+    }
+
+    fn global_slots(&self, cell: &Rc<std::cell::RefCell<Value>>) -> usize {
+        self.stack
+            .iter()
+            .filter(|f| f.global_scope)
+            .flat_map(|f| &f.regs[..f.proto.num_cvs as usize])
+            .filter(|v| matches!(v, Value::Ref(c) if Rc::ptr_eq(c, cell)))
+            .count()
     }
 
     fn active_function_name(&self) -> String {
@@ -1636,6 +1680,7 @@ impl Host for Vm {
             return Err("TEMP");
         }
         match self.streams.get_mut(&id).ok_or("Unknown")? {
+            StreamState::Ops(s) => Err(s.label()),
             StreamState::Stdin => fail(dup_raw(0)),
             StreamState::Stdout => fail(dup_raw(1)),
             StreamState::Stderr => fail(dup_raw(2)),
@@ -1687,6 +1732,9 @@ impl Host for Vm {
             }
             Some(StreamState::Stderr) => {
                 builtins::main::streams::plain_wrapper::set_fd_blocking(2, blocking)
+            }
+            Some(StreamState::File(f)) => {
+                builtins::main::streams::plain_wrapper::set_fd_blocking(f.fd(), blocking)
             }
             Some(_) => true,
             None => false,
@@ -1809,13 +1857,16 @@ impl Host for Vm {
         }) {
             return r;
         }
-        match self.streams.get_mut(&res_id(res)?)? {
+        let id = res_id(res)?;
+        // (the memory stream of a data: URL is not read-only)
+        let is_data = self.streams.record(id)?.data_url.is_some();
+        match self.streams.get_mut(&id)? {
             StreamState::File(f) => Some(f.truncate(size)),
             // A read-only memory stream refuses (TEMP_STREAM_READONLY).
             StreamState::Mem {
                 mode: MemMode::ReadOnly,
                 ..
-            } => Some(false),
+            } if !is_data => Some(false),
             StreamState::Mem { buf, pos, skew, .. } => {
                 // php_stream_memory_set_option(TRUNCATE_SET_SIZE): shrinking
                 // pulls the buffer offset back to the new end; php's stream
@@ -1857,6 +1908,7 @@ impl Host for Vm {
         if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
             return s.stat();
         }
+        let is_data = self.streams.record(id)?.data_url.is_some();
         match self.streams.get(&id)? {
             StreamState::File(f) => f.stat(),
             // php_stream_http_stream_stat fails rather than stat the socket
@@ -1870,7 +1922,7 @@ impl Host for Vm {
                 is_regular: true,
                 size: buf.len() as u64,
                 mode: match mode {
-                    MemMode::ReadOnly => 0o100444,
+                    MemMode::ReadOnly if !is_data => 0o100444,
                     _ => 0o100666,
                 },
                 nlink: 1,
@@ -1922,7 +1974,6 @@ impl Host for Vm {
                 let (scheme, _) = builtins::main::streams::split_scheme(uri);
                 let (wrapper_type, stream_type) = match scheme {
                     b"phar" => ("phar", "phar stream"),
-                    b"compress.zlib" => ("ZLIB", "ZLIB"),
                     _ => ("user-space", "user-space"),
                 };
                 let (unread, eof) = match self.streams.get(&id)? {
@@ -1956,7 +2007,7 @@ impl Host for Vm {
                     uri: s.uri.clone(),
                     unread_bytes: s.unread() as i64,
                     seekable: s.seekable(),
-                    eof: s.eof_flag(),
+                    eof: s.eof(),
                     blocked: true,
                     timed_out: false,
                     crypto: None,
@@ -1992,7 +2043,7 @@ impl Host for Vm {
                     mode: f.mode.clone(),
                     uri: f.uri.clone(),
                     unread_bytes: f.unread() as i64,
-                    seekable: true,
+                    seekable: f.is_seekable(),
                     eof: f.eof(),
                     blocked: true,
                     timed_out: false,
@@ -2157,6 +2208,10 @@ impl Host for Vm {
         }
         if let Some(n) = self.layer_unread(id) {
             m.unread_bytes = n;
+        }
+        if let Some(url) = self.streams.record(id).and_then(|s| s.filter_url.as_ref()) {
+            m.wrapper_type = "PHP";
+            m.uri = url.clone();
         }
         Some(m)
     }
@@ -3084,6 +3139,13 @@ impl Host for Vm {
         }
     }
 
+    fn object_props_dup(&self, obj: &ObjectHandle) -> PhpArray {
+        match self.object_cast_array(obj) {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        }
+    }
+
     fn reflect_invoke(
         &mut self,
         obj: &Value,
@@ -3266,6 +3328,10 @@ impl Vm {
         if !self.spill_temp_stream(id, data.len()) {
             return Some(0);
         }
+        if self.streams.record(id).is_some_and(|s| s.output) {
+            // php_stream_output_write
+            self.write_out(data);
+        }
         enum Act {
             Out,
             Err,
@@ -3294,10 +3360,16 @@ impl Vm {
                 }
                 return r;
             }
-            StreamState::Stdin | StreamState::Dir { .. } | StreamState::User(_) => Act::No,
+            StreamState::Stdin => {
+                // (opened for reading: php_stdiop_write's error)
+                if !data.is_empty() {
+                    builtins::main::streams::plain_wrapper::write_refused(data.len());
+                }
+                return data.is_empty().then_some(0);
+            }
+            StreamState::Dir { .. } | StreamState::User(_) => Act::No,
         };
         match act {
-            Act::Out if self.streams.record(id).is_some_and(|s| s.output) => self.write_out(data),
             Act::Out => return Some(self.emit_raw_stdout(data)),
             Act::Err => return Some(self.sapi.sapi.write_stderr_stream(data)),
             Act::Buf => match self.streams.get_mut(&id)? {
@@ -3356,6 +3428,7 @@ impl Vm {
             self.raise_ops_stream_diags(id);
             return r;
         }
+        let filled = self.streams.record(id).and_then(|r| r.mem_buffered);
         match self.streams.get_mut(&id)? {
             StreamState::Mem {
                 buf,
@@ -3378,10 +3451,9 @@ impl Vm {
                 // A position past the end (fseek beyond EOF) reads nothing.
                 let out = buf.get(*pos..*pos + take).unwrap_or_default().to_vec();
                 *pos += take;
-                // php://temp is a buffered stream over a memory stream: the
-                // buffer fill drains the inner stream, so consuming the last
-                // byte already leaves the stream at eof.
-                if temp.is_some() && *pos >= buf.len() {
+                // php://temp reads on from its inner stream when a line read
+                // fills the buffer: that one met the end already.
+                if temp.is_some() && *pos >= buf.len() && filled >= Some(buf.len()) {
                     *eof = true;
                 }
                 Some(out)
@@ -3410,14 +3482,17 @@ impl Vm {
                     f.read(len as usize)
                 }
             }
+            StreamState::Stdout | StreamState::Stderr => {
+                builtins::main::streams::plain_wrapper::read_refused(8192);
+                None
+            }
             _ => Some(Vec::new()),
         }
     }
 
     pub(crate) fn stream_eof_unfiltered(&self, res: &Value) -> bool {
         match res_id(res).and_then(|id| self.streams.get(&id)) {
-            // Wrapper-backed buffers (phar://, compress.zlib://, …) are
-            // buffered streams in php: eof once everything has been consumed.
+            // Wrapper-backed buffers (phar://) are buffered streams in php: eof once everything has been consumed.
             Some(StreamState::Mem { buf, pos, .. })
                 if res_id(res)
                     .and_then(|id| self.streams.record(id))
@@ -3488,6 +3563,13 @@ impl Vm {
                         }
                         t
                     }
+                    // (past PTRDIFF_MAX the position is negative)
+                    2 if offset > 0 => {
+                        *pos = (buf.len() as i64).wrapping_add(offset) as usize;
+                        *skew = 0;
+                        *eof = false;
+                        return true;
+                    }
                     2 => (buf.len() as i64).saturating_add(offset),
                     _ => {
                         *skew = 0;
@@ -3513,7 +3595,7 @@ impl Vm {
             return Some(r);
         }
         match self.streams.get(&res_id(res)?)? {
-            StreamState::File(f) => Some(f.tell()),
+            StreamState::File(f) => Some(f.tell()).filter(|&p| p != -1),
             // php's ftell(): false while the stream position is -1.
             StreamState::Fd(f) => Some(f.tell()).filter(|&p| p != -1),
             StreamState::Ops(s) => Some(s.tell()).filter(|&p| p != -1),
@@ -3535,7 +3617,7 @@ impl Vm {
             StreamState::Mem { pos, skew, .. } => {
                 // ftell() is false while php's position is -1 (failed seek).
                 let t = *pos as i64 + *skew;
-                (t >= 0).then_some(t)
+                (t != -1).then_some(t)
             }
             StreamState::FileWrite { buf, .. } => Some(buf.len() as i64),
             // php reads a `php_stream_dirent` (char[MAXPATHLEN] + d_type) per
@@ -3577,8 +3659,11 @@ impl Vm {
             let (buf, url) = (buf.clone(), url.clone());
             return self
                 .wrapper_for(&url)
-                .map(|w| w.put_contents(&url, &buf))
+                .and_then(|w| w.put_contents(&url, &buf))
                 .is_some();
+        }
+        if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
+            return s.flush();
         }
         true
     }

@@ -194,8 +194,12 @@ pub(crate) fn literal_array<'a>(
     fn scalar(cx: &FileCtx, e: &Expression) -> Option<Value> {
         match e {
             Expression::Literal(l) => Some(literal_value(l)),
-            Expression::Array(arr) => literal_array(cx, arr.elements.iter()),
-            Expression::LegacyArray(arr) => literal_array(cx, arr.elements.iter()),
+            Expression::Array(arr) => {
+                rhp_values::stack::deep(|| literal_array(cx, arr.elements.iter()))
+            }
+            Expression::LegacyArray(arr) => {
+                rhp_values::stack::deep(|| literal_array(cx, arr.elements.iter()))
+            }
             Expression::Access(a) => class_name_const(cx, a),
             Expression::ConstantAccess(ca) => match identifier_name(&ca.name) {
                 b"true" | b"TRUE" | b"True" => Some(Value::Bool(true)),

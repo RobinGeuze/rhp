@@ -8,6 +8,8 @@
 //! every pass from 2 onward, with the key schedule run between passes. The
 //! three 64-bit state words are emitted little-endian, matching PHP's `hash()`.
 
+use super::context::Core;
+
 /// One Tiger round: mix message word `x` into the `(a, b, c)` triple.
 #[inline(always)]
 fn round(a: &mut u64, b: &mut u64, c: &mut u64, x: u64, mul: u64) {
@@ -86,47 +88,66 @@ fn compress(state: &mut [u64; 3], raw: &[u8; 64], passes: usize) {
     state[2] = c.wrapping_add(cc);
 }
 
-/// Full N-pass Tiger over `data`, returning the three 64-bit state words.
-fn tiger_hash(data: &[u8], passes: usize) -> [u64; 3] {
-    let mut state = [
-        0x0123_4567_89AB_CDEFu64,
-        0xFEDC_BA98_7654_3210u64,
-        0xF096_A5B4_C3B2_E187u64,
-    ];
-
-    let (blocks, rem) = data.as_chunks::<64>();
-    for block in blocks {
-        compress(&mut state, block, passes);
-    }
-
-    // Original-Tiger padding: 0x01 byte, zero fill, little-endian bit length.
-    let bitlen = (data.len() as u64).wrapping_mul(8);
-    let mut buf = [0u8; 64];
-    buf[..rem.len()].copy_from_slice(rem);
-    buf[rem.len()] = 0x01;
-    if rem.len() + 1 > 56 {
-        compress(&mut state, &buf, passes);
-        buf = [0u8; 64];
-    }
-    buf[56..64].copy_from_slice(&bitlen.to_le_bytes());
-    compress(&mut state, &buf, passes);
-
-    state
+/// A `passes`-pass Tiger computation of `width` output bytes (16, 20 or 24).
+pub(super) struct Tiger {
+    state: [u64; 3],
+    passes: usize,
+    width: usize,
 }
 
-/// Serialize the Tiger state to its 24-byte little-endian digest.
-fn digest_bytes(state: [u64; 3]) -> [u8; 24] {
-    let mut out = [0u8; 24];
-    out[0..8].copy_from_slice(&state[0].to_le_bytes());
-    out[8..16].copy_from_slice(&state[1].to_le_bytes());
-    out[16..24].copy_from_slice(&state[2].to_le_bytes());
-    out
+impl Tiger {
+    pub(super) fn new(passes: usize, width: usize) -> Self {
+        Tiger {
+            state: [
+                0x0123_4567_89AB_CDEF,
+                0xFEDC_BA98_7654_3210,
+                0xF096_A5B4_C3B2_E187,
+            ],
+            passes,
+            width,
+        }
+    }
+}
+
+impl Core for Tiger {
+    fn blocks(&mut self, data: &[u8]) {
+        for block in data.as_chunks::<64>().0 {
+            compress(&mut self.state, block, self.passes);
+        }
+    }
+
+    /// Original-Tiger padding: 0x01 byte, zero fill, little-endian bit length.
+    fn finish(&mut self, rest: &[u8], total: u64) -> Vec<u8> {
+        let mut buf = [0u8; 64];
+        buf[..rest.len()].copy_from_slice(rest);
+        buf[rest.len()] = 0x01;
+        if rest.len() + 1 > 56 {
+            self.blocks(&buf);
+            buf = [0u8; 64];
+        }
+        buf[56..64].copy_from_slice(&total.wrapping_mul(8).to_le_bytes());
+        self.blocks(&buf);
+        self.state().into_iter().take(self.width).collect()
+    }
+
+    fn state(&self) -> Vec<u8> {
+        self.state.iter().flat_map(|w| w.to_le_bytes()).collect()
+    }
+
+    fn set_state(&mut self, state: &[u8], _: u64) {
+        for (w, b) in self.state.iter_mut().zip(state.as_chunks::<8>().0) {
+            *w = u64::from_le_bytes(*b);
+        }
+    }
 }
 
 /// `passes`-pass Tiger (`tiger<width*8>,<passes>`), truncated to `width`
 /// bytes (16, 20, or 24).
 pub fn tiger(data: &[u8], passes: usize, width: usize) -> Vec<u8> {
-    digest_bytes(tiger_hash(data, passes))[..width].to_vec()
+    let mut t = Tiger::new(passes, width);
+    let (whole, rest) = data.split_at(data.len() & !63);
+    t.blocks(whole);
+    t.finish(rest, data.len() as u64)
 }
 
 // ---------------------------------------------------------------------------

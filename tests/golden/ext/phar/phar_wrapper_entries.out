@@ -1,0 +1,72 @@
+modes
+f.txt 'x': ["one\n",4,0,"o\n",true,-1,8]
+  [2] fopen(): Failed to open stream: phar error: path "empty" is a directory
+empty 'x': none
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+new 'x': none
+f.txt 'c': ["one\n",4,0,"o\n",true,-1,8]
+  [2] fopen(): Failed to open stream: phar error: path "empty" is a directory
+empty 'c': none
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+new 'c': none
+f.txt 'xb': ["one\n",4,0,"o\n",true,-1,8]
+  [2] fopen(): Failed to open stream: phar error: path "empty" is a directory
+empty 'xb': none
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+new 'xb': none
+f.txt 'c+': ["one\n",4,0,"o\n",true,-1,8]
+  [2] fopen(): Failed to open stream: phar error: path "empty" is a directory
+empty 'c+': none
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+new 'c+': none
+f.txt 'rb+': ["one\n",4,0,"o\n",true,-1,8]
+  [2] fopen(): Failed to open stream: phar error: path "empty" is a directory
+empty 'rb+': none
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+new 'rb+': none
+f.txt '': ["one\n",4,0,"o\n",true,-1,8]
+  [2] fopen(): Failed to open stream: phar error: path "empty" is a directory
+empty '': none
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+new '': none
+f.txt 'z': ["one\n",4,0,"o\n",true,-1,8]
+  [2] fopen(): Failed to open stream: phar error: path "empty" is a directory
+empty 'z': none
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+new 'z': none
+a query
+string(8) "one
+two
+"
+bool(false)
+string(8) "included"
+  [2] file_get_contents(): Failed to open stream: phar error: invalid path "f*t" contains star
+bool(false)
+directories
+'' [true,false,true]
+  40555 1700000000 ["d","empty","f.txt"]
+'/' [true,false,true]
+  40555 1700000000 ["d","empty","f.txt"]
+'/empty' [true,false,true]
+  40555 1700000000 []
+'/d' [true,false,true]
+  40555 1700000000 ["g.php","none"]
+'/d/none' [true,false,true]
+  40555 1700000000 []
+'/none' [false,false,false]
+no extension
+  [2] file_get_contents(): Failed to open stream: phar error: invalid url or non-existent phar "phar://noext/f.txt"
+bool(false)
+bool(false)
+  [2] file_get_contents(): Failed to open stream: internal corruption of phar "stub.phar" (truncated manifest at stub end)
+bool(false)
+tar archives
+t.tar ["fir","st",5,false,true,true,["a.txt","s","void"]]
+u.tar ["fir","st",5,false,true,true,["a.txt","s","void"]]
+v.tar.gz ["fir","st",5,false,true,true,["a.txt","s","void"]]
+bool(true)
+bool(true)
+string(5) "first"
+string(6) "second"
+a.txt 6 6
+b.php 69 69

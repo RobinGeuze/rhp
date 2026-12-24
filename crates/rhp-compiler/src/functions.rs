@@ -150,7 +150,7 @@ pub(crate) fn compile_method(
             type_hint: info.type_hint.clone(),
             meta: rhp_bytecode::DeclMeta {
                 attributes,
-                doc_comment: cx.doc_comment_before(p.variable.span.start.offset),
+                doc_comment: param_doc_comment(cx, p),
                 start_line: cx.line_of(pstart),
                 offset: pstart,
                 end_line: cx.line_of(pend),
@@ -361,7 +361,15 @@ impl ProtoBuilder<'_> {
     /// PHP 8.5's closure name `{closure:<enclosing>:<line>}`, built from the scope
     /// that defines the closure (`self`). Top-level/init closures embed the file.
     fn closure_magic_name(&self, offset: u32) -> PhpStr {
-        let line = self.cx.line_of(offset);
+        self.magic_name_of(b"{closure:", self.cx.line_of(offset))
+    }
+
+    /// zend_compile_partial_name: `{closure:pfa:<enclosing>:<line>}`.
+    pub(crate) fn partial_magic_name(&self, line: u32) -> PhpStr {
+        self.magic_name_of(b"{closure:pfa:", line)
+    }
+
+    fn magic_name_of(&self, prefix: &[u8], line: u32) -> PhpStr {
         let qual: Vec<u8> = match self.scope_kind {
             _ if self.closure_qual.is_some() => self.closure_qual.clone().unwrap_or_default(),
             ScopeKind::Method => {
@@ -387,7 +395,7 @@ impl ProtoBuilder<'_> {
                 .unwrap_or_default(),
             ScopeKind::Main | ScopeKind::Init => self.cx.file_name(),
         };
-        let mut s = b"{closure:".to_vec();
+        let mut s = prefix.to_vec();
         s.extend_from_slice(&qual);
         s.push(b':');
         s.extend_from_slice(line.to_string().as_bytes());
@@ -806,7 +814,10 @@ impl ProtoBuilder<'_> {
             }
             // An optional parameter before a required one is required: it
             // loses its default (php compiles it to RECV).
-            let mut dmeta = param_default_meta(cx, p, class_name);
+            let mut dmeta = {
+                let names = || (self.magic_function_name(), self.magic_method_name());
+                param_default_meta(cx, p, class_name, names)
+            };
             if folded.is_some() && last_required.is_some_and(|r| idx < r) {
                 if !forced_nullable {
                     let r = &list.parameters.iter().nth(last_required.unwrap_or(0));
@@ -828,7 +839,13 @@ impl ProtoBuilder<'_> {
             let default = folded.map(|d| match d {
                 Ok(v) => rhp_bytecode::ParamDefault::Const(self.intern_const(v)),
                 Err(e) => {
-                    crate::constexpr::check_const_expr(cx, e, true, self.scope_known());
+                    // A refused default is not compiled: it may hold variables
+                    // the pre-pass does not look for here.
+                    let e =
+                        match crate::constexpr::check_const_expr(cx, e, true, self.scope_known()) {
+                            true => e,
+                            false => &REFUSED,
+                        };
                     nonconst.push((idx as u16, cv, e, type_hint.is_some().then_some(line)));
                     rhp_bytecode::ParamDefault::Init
                 }
@@ -841,6 +858,7 @@ impl ProtoBuilder<'_> {
                 default,
                 type_hint,
                 line,
+                doc_comment: param_doc_comment(cx, p),
                 attributes: {
                     // `__PROPERTY__` in a promoted parameter's attributes.
                     if promoted {
@@ -876,6 +894,10 @@ impl ProtoBuilder<'_> {
     }
 }
 
+/// What stands for a default value that is a compile error.
+static NOWHERE: mago_span::Span = mago_span::Span::zero();
+static REFUSED: Expression<'static> = Expression::Error(&NOWHERE);
+
 /// zend_get_type_by_const for a constant default's type.
 pub(crate) fn const_type_name(v: &Value) -> &'static str {
     match v {
@@ -887,4 +909,16 @@ pub(crate) fn const_type_name(v: &Value) -> &'static str {
         Value::Array(_) => "array",
         _ => "object",
     }
+}
+
+/// The doc comment of a parameter and of the property it promotes to.
+pub(crate) fn param_doc_comment(
+    cx: &FileCtx,
+    p: &crate::parse::cst::FunctionLikeParameter,
+) -> Option<PhpStr> {
+    let end = p
+        .default_value
+        .as_ref()
+        .map_or(p.variable.span.end.offset, |d| span_of(d).1);
+    cx.doc_comment_around(p.variable.span.start.offset, end)
 }

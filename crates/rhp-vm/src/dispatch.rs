@@ -27,6 +27,16 @@ use crate::{classes, deref, Frame, StaticKey, UnitBase, Vm};
 /// flag's is due.
 static CHECKS_DUE: AtomicBool = AtomicBool::new(true);
 
+/// What the callee of `f(...)` or `f(?)` resolved to.
+struct FccTarget {
+    /// The callable to keep.
+    keep: Value,
+    /// The same with the class and object it means.
+    checked: Value,
+    /// The class and object of a method only a get_method handler finds.
+    hidden: Option<(ClassId, ObjectHandle)>,
+}
+
 impl Vm {
     /// zend_match_unhandled_error's text for the subject: the value as
     /// smart_str_append_zval prints it, else `of type T`.
@@ -156,6 +166,15 @@ impl Vm {
             b"Undefined variable $"
         };
         let msg = [what, &name].concat();
+        if let Some(CursorStep::Prop(_)) = self.cursor_steps.last() {
+            // ZEND_ASSIGN_OBJ_OP reads its value before the object: the
+            // write goes to what the variable holds afterwards.
+            let steps = std::mem::take(&mut self.cursor_steps);
+            let r = self.diag(builtins::E_WARNING, &msg);
+            self.cursor_steps = steps;
+            r?;
+            return Ok(Value::Null);
+        }
         self.diag(builtins::E_WARNING, &msg)?;
         Ok(Value::Null)
     }
@@ -352,7 +371,24 @@ impl Vm {
     }
 
     /// Run `f` (which may call user code) with the open cursor set aside.
+    /// Within a compound assignment (between its FetchLvalRw and its
+    /// AssignLval) php points to the element or property already: the write
+    /// goes there whatever `f` does to the variable.
     pub(crate) fn with_saved_cursor<T>(&mut self, f: impl FnOnce(&mut Vm) -> T) -> T {
+        let mut held = None;
+        if !self.cursor_steps.is_empty() {
+            let top = self.stack.len() - 1;
+            let fr = &self.stack[top];
+            let op = |at: usize| fr.proto.code.get(at);
+            if fr.pc >= 2
+                && matches!(op(fr.pc), Some(Instr::AssignLval { .. }))
+                && matches!(op(fr.pc - 2), Some(Instr::FetchLvalRw { .. }))
+            {
+                let steps = std::mem::take(&mut self.cursor_steps);
+                held = self.hold_target(top, &steps).map(|t| (top, t));
+                self.cursor_steps = steps;
+            }
+        }
         let root = self.cursor_root.clone();
         let steps = std::mem::take(&mut self.cursor_steps);
         let global = self.cursor_global.take();
@@ -376,6 +412,11 @@ impl Vm {
         self.rw_null_keys = nulls;
         self.cursor_null_key = null_key;
         self.cursor_ref_null = ref_null;
+        if let Some((top, t)) = held {
+            let mut steps = std::mem::take(&mut self.cursor_steps);
+            self.follow_target(top, &mut steps, t);
+            self.cursor_steps = steps;
+        }
         r
     }
 
@@ -432,9 +473,9 @@ impl Vm {
             && matches!(f.regs[cv as usize], Value::Ref(_))
         {
             rhp_values::gc::possible_root(&self.stack[top].regs[cv as usize]);
-            self.stack[top].regs[cv as usize] = Value::Undef;
+            let old = std::mem::replace(&mut self.stack[top].regs[cv as usize], Value::Undef);
             self.sync_global_cv(top, cv);
-            self.dtor_check = true;
+            self.note_drop(&old);
         } else {
             self.reg_set(top, cv, Value::Undef);
         }
@@ -1263,6 +1304,8 @@ impl Vm {
                         let v = self.reg_r(top, src)?;
                         let bytes = self.to_string_vm(&v)?;
                         self.echo_out(&bytes)?;
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, src);
                     }
                     Instr::EchoConst { k } => {
                         let bytes = conv::to_string_bytes(&proto.consts[k as usize]);
@@ -1272,6 +1315,8 @@ impl Vm {
                         let v = self.reg_r(top, src)?;
                         let bytes = self.to_string_vm(&v)?;
                         self.echo_out(&bytes)?;
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, src);
                         self.reg_set(top, dst, Value::Int(1));
                     }
 
@@ -1442,6 +1487,7 @@ impl Vm {
                                 .contains(CallFlags::USER_CALL)
                                 .then(|| self.caller_strict());
                             self.cuf_direct = flags.contains(CallFlags::CT_BOUND);
+                            self.cuf_checked = flags.contains(CallFlags::CHECKED);
                             if flags.contains(CallFlags::RESULT_UNUSED) {
                                 self.unused_call_depth = self.stack.len();
                             }
@@ -1449,6 +1495,7 @@ impl Vm {
                                 self.call_builtin(top, builtin, sig, base, argc, inline, icall);
                             self.cuf_caller = None;
                             self.cuf_direct = false;
+                            self.cuf_checked = false;
                             self.unused_call_depth = usize::MAX;
                             let out = out?;
                             self.reg_set(top, dst, out);
@@ -1570,6 +1617,50 @@ impl Vm {
                             static_call,
                             by_name,
                         )?;
+                    }
+                    Instr::InitPartial {
+                        dst,
+                        callee,
+                        ns_name,
+                        const_expr,
+                        static_call,
+                    } => {
+                        self.init_partial(
+                            top,
+                            &proto,
+                            dst,
+                            callee,
+                            ns_name,
+                            const_expr,
+                            static_call,
+                        )?;
+                    }
+                    Instr::MakePartial {
+                        dst,
+                        func,
+                        args,
+                        desc,
+                    } => {
+                        self.make_partial(top, &proto, dst, func, args, desc)?;
+                    }
+                    Instr::SendPartial {
+                        func,
+                        args,
+                        desc,
+                        idx,
+                    } => {
+                        self.send_partial(top, &proto, (func, args), desc, idx)?;
+                    }
+                    Instr::InitMethodPair { obj, name } => {
+                        self.init_method_pair(top, obj, name)?;
+                    }
+                    Instr::InitUserCall { callee, name } => {
+                        let c = self.reg_get(top, callee);
+                        self.init_user_call(&c, &proto.names[name as usize])?;
+                    }
+                    Instr::PartialDefault { dst, idx } => {
+                        let v = self.partial_default(top, idx)?;
+                        self.reg_set(top, dst, v);
                     }
                     Instr::CallDyn {
                         dst,
@@ -1895,8 +1986,11 @@ impl Vm {
                         }
                         // (After a compound assignment's FetchLvalRw raised them
                         // already, `rw_null_keys` counts them.)
-                        if self.cursor_null_key && self.rw_null_keys == 0 {
-                            self.w_null_key_diags(top)?;
+                        if self.has_diag_key() && self.w_key_diags(top)? {
+                            self.cursor_steps.clear();
+                            self.cursor_release();
+                            self.reg_set(top, dst, Value::Null);
+                            continue 'frame;
                         }
                         let mut steps = std::mem::take(&mut self.cursor_steps);
                         let undef_src =
@@ -2038,7 +2132,16 @@ impl Vm {
                             ) {
                                 self.cursor_release();
                                 let key = crate::lvalue::aa_key_opt(&steps[i]);
-                                (d.read)(self, &h, key.as_ref(), DimType::W)?;
+                                let slot = (d.read)(self, &h, key.as_ref(), DimType::W)?;
+                                if !matches!(slot, Some(Value::Ref(_))) {
+                                    if !matches!(slot, Some(Value::Object(_))) {
+                                        self.indirect_overloaded_notice(&h)?;
+                                    }
+                                    return Err(Thrown::error(
+                                        "Error",
+                                        "Cannot assign by reference to an array dimension of an object",
+                                    ));
+                                }
                                 (d.write)(self, &h, key.as_ref(), v)?;
                                 if !self.destructibles.is_empty() {
                                     self.dtor_check = true;
@@ -2808,14 +2911,7 @@ impl Vm {
                     }
                     Instr::ValueArgIsRef { dst, callee, idx } => {
                         let c = self.reg_get(top, callee);
-                        let r = match self.callable_proto(&c) {
-                            Some((p, _)) => self.arg_is_ref(top, &p, idx),
-                            // A builtin's by-reference positions (its stub).
-                            None => {
-                                let name = self.asked_arg_name(top, idx);
-                                self.builtin_callable_arg_is_ref(&c, idx, name)
-                            }
-                        };
+                        let r = self.value_arg_is_ref(top, &c, idx);
                         self.reg_set(top, dst, Value::Bool(r));
                     }
                     Instr::FuncArgIsRef { dst, func, idx } => {
@@ -2903,6 +2999,18 @@ impl Vm {
                         self.do_call_static(top, class, &mname, None, dst, base, argc, false)?;
                     }
                     Instr::InstanceOf { dst, val, class } => {
+                        // ZEND_FETCH_CLASS comes first.
+                        if let ClassRef::Dynamic(r) = class {
+                            if !matches!(
+                                self.reg_r(top, r)?,
+                                Value::Str(_) | Value::Object(_) | Value::Closure(_)
+                            ) {
+                                return Err(Thrown::error(
+                                    "Error",
+                                    "Class name must be a valid object or a string",
+                                ));
+                            }
+                        }
                         let v = self.reg_r(top, val)?;
                         // Closures / arrow fns / first-class callables are
                         // objects of the built-in `Closure` class.
@@ -2927,6 +3035,8 @@ impl Vm {
                             },
                             None => false,
                         };
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, val);
                         self.reg_set(top, dst, Value::Bool(result));
                     }
                     Instr::CloneObj { dst, src } => self.exec_clone(top, dst, src)?,
@@ -3006,7 +3116,7 @@ impl Vm {
                         self.stack[top].regs[dst as usize] = Value::Ref(rc);
                     }
                     Instr::MakeArgRef { dst, cv } => {
-                        let rc = self.promote_slot(top, cv);
+                        let rc = self.promote_storage(top, cv);
                         self.stack[top].regs[dst as usize] = Value::Ref(rc);
                     }
                     Instr::MakeRefVal { dst, src } => {
@@ -3938,6 +4048,9 @@ impl Vm {
                     let st = self.hooked_iter_state(&obj, scope);
                     self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, st);
+                } else if let Some(t) = self.foreach_table(&obj)? {
+                    self.reg_set(top, arr_reg, Value::Array(t));
+                    self.reg_set(top, pos_reg, Value::Int(0));
                 } else {
                     // A plain object iterates its live property table
                     // through a HashTable iterator (FE_RESET_R).
@@ -3965,6 +4078,25 @@ impl Vm {
             }
         }
         Ok(())
+    }
+
+    /// The table foreach walks for an object whose `get_properties` handler
+    /// makes one ([`ObjectHandlers::foreach_properties`]).
+    ///
+    /// [`ObjectHandlers::foreach_properties`]: builtins::zend::object_handlers::ObjectHandlers::foreach_properties
+    fn foreach_table(
+        &mut self,
+        obj: &rhp_values::ObjectHandle,
+    ) -> Result<Option<PhpArray>, Thrown> {
+        use builtins::zend::object_handlers::PropPurpose;
+        let handlers = self.class(obj.borrow().class).handlers;
+        match handlers
+            .filter(|h| h.foreach_properties)
+            .and_then(|h| h.get_properties_for)
+        {
+            Some(f) => f(self, obj, PropPurpose::GetObjectVars),
+            None => Ok(None),
+        }
     }
 
     /// ZEND_FE_RESET_R/RW on something that is neither an array nor an object.
@@ -4295,6 +4427,7 @@ impl Vm {
         use builtins::zend::internal_iterator::{current, step, Step};
         if fetched {
             step(self, it, Step::Next)?;
+            self.collect_stepped()?;
         }
         if !conv::to_bool(&step(self, it, Step::Valid)?) {
             self.stack[top].pc = end as usize;
@@ -4326,6 +4459,7 @@ impl Vm {
         use builtins::zend::internal_iterator::{step, Step};
         if fetched {
             step(self, &it, Step::Next)?;
+            self.collect_stepped()?;
         }
         if !conv::to_bool(&step(self, &it, Step::Valid)?) {
             self.stack[top].pc = end as usize;
@@ -4735,7 +4869,15 @@ impl Vm {
         class: ClassRef,
         const_expr: bool,
     ) -> Result<PhpStr, Thrown> {
-        let scope = self.stack[top].defining_class;
+        let frame = &self.stack[top];
+        let partial = frame
+            .proto
+            .flags
+            .contains(rhp_bytecode::ProtoFlags::PARTIAL);
+        // (`static::m()` in the body of `C::m(?)` made outside a class.)
+        let scope = frame
+            .defining_class
+            .or(if partial { frame.called_class } else { None });
         let kind = match class {
             ClassRef::Dynamic(reg) => {
                 let v = self.reg_r(top, reg)?;
@@ -5261,17 +5403,7 @@ impl Vm {
         static_call: bool,
         by_name: bool,
     ) -> Result<(), Thrown> {
-        // A callee built in a temporary (`[$o, 'm']`) is dead
-        // after this: the closure owns it.
-        let mut c = if callee >= proto.num_cvs {
-            match std::mem::replace(&mut self.stack[top].regs[callee as usize], Value::Null) {
-                Value::Ref(rc) => rc.borrow().clone(),
-                Value::Undef => Value::Null,
-                v => v,
-            }
-        } else {
-            self.reg_r(top, callee)?
-        };
+        let c = self.fcc_callee(top, proto, callee)?;
         // `$closure->__invoke(...)` is that Closure.
         if let Some(cl) = builtins::zend::closures::closure_invoke_of(&c) {
             self.reg_set(top, dst, cl);
@@ -5282,13 +5414,83 @@ impl Vm {
             self.reg_set(top, dst, c);
             return Ok(());
         }
+        let FccTarget {
+            keep: c, hidden, ..
+        } = self.fcc_resolve(top, proto, c, ns_name, const_expr, static_call)?;
+        // A function called by name: one Closure per function
+        // (EG(callable_convert_cache)), which has no scope.
+        if let (true, Value::Str(name)) = (by_name, &c) {
+            if !name.as_bytes().contains(&b':') {
+                let cd = self.fcc_shared(name.clone());
+                self.reg_set(top, dst, Value::Closure(cd));
+                return Ok(());
+            }
+        }
+        // ZEND_CALLABLE_CONVERT keeps the call's object.
+        let mut scope = (self.stack[top].defining_class, self.stack[top].called_class);
+        let this = if let Some((class, h)) = hidden {
+            scope = (Some(class), Some(h.borrow().class));
+            Some(h)
+        } else {
+            match self.resolve_callable(&c) {
+                Ok(
+                    crate::calls::Callee::Method(_, this, _)
+                    | crate::calls::Callee::Magic(_, this, ..),
+                ) => this,
+                _ => None,
+            }
+        };
+        let cd = Rc::new(rhp_values::ClosureData {
+            fnidx: u32::MAX,
+            captures: Vec::new(),
+            bound_this: this,
+            bound_class: scope.0,
+            bound_static: scope.1,
+            wrapped: Some(Box::new(c)),
+            id: rhp_values::alloc_object_id(),
+            statics: Default::default(),
+            weakly_referenced: Default::default(),
+            gc_buffered: Default::default(),
+        });
+        self.reg_set(top, dst, Value::Closure(cd));
+        Ok(())
+    }
+
+    /// The callable `MakeFcc` and `InitPartial` get, moved out of a
+    /// temporary (`[$o, 'm']`), which is dead then.
+    fn fcc_callee(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        callee: Reg,
+    ) -> Result<Value, Thrown> {
+        if callee < proto.num_cvs {
+            return self.reg_r(top, callee);
+        }
+        let r = &mut self.stack[top].regs[callee as usize];
+        Ok(match std::mem::replace(r, Value::Null) {
+            Value::Ref(rc) => rc.borrow().clone(),
+            Value::Undef => Value::Null,
+            v => v,
+        })
+    }
+
+    /// The INIT_*_CALL opcode before ZEND_CALLABLE_CONVERT resolves the
+    /// callee `c` (no Closure): its errors are raised now.
+    fn fcc_resolve(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        mut c: Value,
+        ns_name: NIdx,
+        const_expr: bool,
+        static_call: bool,
+    ) -> Result<FccTarget, Thrown> {
         if let Value::Str(name) = &c {
             if let Some(n) = self.check_fcc_name(top, name, ns_name)? {
                 c = Value::Str(n);
             }
         }
-        // The INIT_*_CALL opcode before ZEND_CALLABLE_CONVERT resolves the
-        // callee: its errors are raised now.
         match &c {
             Value::Str(name) if !name.as_bytes().windows(2).any(|w| w == b"::") => {
                 let ns = (ns_name != rhp_bytecode::NO_NAME)
@@ -5316,8 +5518,8 @@ impl Vm {
                 let named = static_call.then(|| self.fcc_class_named(top, &c)).flatten();
                 let named = named.as_ref().unwrap_or(&c);
                 let on_this = static_call.then(|| self.fcc_on_this(top, named)).flatten();
-                let checked = on_this.as_ref().unwrap_or(named);
-                let callee = self.resolve_dynamic_call(checked)?;
+                let checked = on_this.as_ref().unwrap_or(named).clone();
+                let callee = self.resolve_dynamic_call(&checked)?;
                 // zend_ast_evaluate's ZEND_AST_CALLABLE_CONVERT.
                 if const_expr && matches!(callee, crate::calls::Callee::Magic(_, None, ..)) {
                     return Err(Thrown::error(
@@ -5325,37 +5527,81 @@ impl Vm {
                         "Creating a callable for the magic __callStatic() method is not supported in constant expressions",
                     ));
                 }
+                // The method a get_method handler gave (XMLReader::open()
+                // of an instance): is_callable() finds the static one. The
+                // Closure has the class's scope, which sees it.
+                if let crate::calls::Callee::Method(m, Some(h), _) = &callee {
+                    let name = m.proto.name.as_bytes();
+                    if self.public_method_name(m.defining_class, name) != name {
+                        let mut pair = PhpArray::new();
+                        pair.push(Value::Object(h.clone()));
+                        pair.push(Value::Str(m.proto.name.clone()));
+                        let c = Value::Array(pair);
+                        return Ok(FccTarget {
+                            keep: c.clone(),
+                            checked: c,
+                            hidden: Some((m.defining_class, h.clone())),
+                        });
+                    }
+                }
+                return Ok(FccTarget {
+                    keep: c,
+                    checked,
+                    hidden: None,
+                });
             }
         }
-        // A function called by name: one Closure per function
-        // (EG(callable_convert_cache)), which has no scope.
-        if let (true, Value::Str(name)) = (by_name, &c) {
-            if !name.as_bytes().contains(&b':') {
-                let cd = self.fcc_shared(name.clone());
-                self.reg_set(top, dst, Value::Closure(cd));
-                return Ok(());
-            }
-        }
-        // ZEND_CALLABLE_CONVERT keeps the call's object.
-        let this = match self.resolve_callable(&c) {
-            Ok(
-                crate::calls::Callee::Method(_, this, _) | crate::calls::Callee::Magic(_, this, ..),
-            ) => this,
-            _ => None,
+        Ok(FccTarget {
+            keep: c.clone(),
+            checked: c,
+            hidden: None,
+        })
+    }
+
+    /// `InitPartial`: the function a partial application calls.
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn init_partial(
+        &mut self,
+        top: usize,
+        proto: &Rc<FunctionProto>,
+        dst: Reg,
+        callee: Reg,
+        ns_name: NIdx,
+        const_expr: bool,
+        static_call: bool,
+    ) -> Result<(), Thrown> {
+        let c = self.fcc_callee(top, proto, callee)?;
+        // `self::m()` and `parent::m()` keep the called class.
+        let forwards = static_call && self.fcc_class_named(top, &c).is_some();
+        let func = if matches!(c, Value::Closure(_)) {
+            c
+        } else {
+            let mut scope = self.stack[top].defining_class;
+            let c = if builtins::zend::closures::closure_invoke_of(&c).is_some() {
+                c
+            } else {
+                let t = self.fcc_resolve(top, proto, c, ns_name, const_expr, static_call)?;
+                if let Some((class, _)) = t.hidden {
+                    scope = Some(class);
+                }
+                t.checked
+            };
+            // (No object handle: id 0.)
+            Value::Closure(Rc::new(rhp_values::ClosureData {
+                fnidx: u32::MAX,
+                captures: Vec::new(),
+                bound_this: None,
+                bound_class: scope,
+                bound_static: self.stack[top].called_class.filter(|_| forwards),
+                wrapped: Some(Box::new(c)),
+                id: 0,
+                statics: Default::default(),
+                weakly_referenced: Default::default(),
+                gc_buffered: Default::default(),
+            }))
         };
-        let cd = Rc::new(rhp_values::ClosureData {
-            fnidx: u32::MAX,
-            captures: Vec::new(),
-            bound_this: this,
-            bound_class: self.stack[top].defining_class,
-            bound_static: self.stack[top].called_class,
-            wrapped: Some(Box::new(c)),
-            id: rhp_values::alloc_object_id(),
-            statics: Default::default(),
-            weakly_referenced: Default::default(),
-            gc_buffered: Default::default(),
-        });
-        self.reg_set(top, dst, Value::Closure(cd));
+        self.reg_set(top, dst, func);
         Ok(())
     }
 
@@ -5415,8 +5661,11 @@ impl Vm {
         let scope = self.stack[top].defining_class;
         let found = self
             .lookup_method(cls, &name)
-            .is_some_and(|m| self.method_accessible(&m, scope));
-        if !found && self.lookup_method(cls, b"__call").is_none() {
+            .filter(|m| self.method_accessible(m, scope));
+        // (A static method is called without the object.)
+        if found.as_ref().is_some_and(|m| m.is_static)
+            || (found.is_none() && self.lookup_method(cls, b"__call").is_none())
+        {
             return None;
         }
         let mut a = PhpArray::new();

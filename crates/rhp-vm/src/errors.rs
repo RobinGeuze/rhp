@@ -131,6 +131,9 @@ impl Vm {
     /// A fatal error of type `ty` at the innermost user frame, with the
     /// backtrace; the request bails out.
     pub(crate) fn fatal_error_here(&mut self, ty: i64, msg: &[u8]) -> Thrown {
+        if self.no_code_running() {
+            return self.fatal_error_at(ty, msg, b"Unknown".to_vec(), 0);
+        }
         let (file, line) = match (0..self.stack.len())
             .rev()
             .find(|&i| !self.stack[i].proto.is_internal())
@@ -528,7 +531,10 @@ impl Vm {
         proto: &FunctionProto,
         scope: Option<ClassId>,
     ) -> String {
-        let f = String::from_utf8_lossy(proto.name.as_bytes());
+        let f = String::from_utf8_lossy(match scope {
+            Some(c) => self.public_method_name(c, proto.name.as_bytes()),
+            None => proto.name.as_bytes(),
+        });
         match scope {
             Some(c) => format!(
                 "{}::{}",
@@ -537,6 +543,19 @@ impl Vm {
             ),
             None => f.into_owned(),
         }
+    }
+
+    /// The name php knows a method of `cls` by: a hidden method that stands
+    /// for another through the `get_method` handler has that one's.
+    pub(crate) fn public_method_name<'a>(&self, cls: ClassId, name: &'a [u8]) -> &'a [u8] {
+        if !name.starts_with(b"__") || !self.is_internal_class(cls) {
+            return name;
+        }
+        let table = self.class(cls).handlers.map_or(&[][..], |t| t.get_method);
+        table
+            .iter()
+            .find(|(_, helper)| helper.as_bytes() == name)
+            .map_or(name, |(public, _)| public.as_bytes())
     }
 
     /// The trace `args` of frame `i`: the passed arguments' current values.

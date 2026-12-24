@@ -474,7 +474,10 @@ impl ProtoBuilder<'_> {
 
     /// End the CV pre-pass: CVs occupy `[0, num_cvs)`, temporaries follow.
     pub(crate) fn freeze_cvs(&mut self) {
-        self.num_cvs = self.cv_map.len() as u16;
+        self.num_cvs = u16::try_from(self.cv_map.len()).unwrap_or_else(|_| {
+            self.out_of_registers();
+            0
+        });
         self.next_temp = self.num_cvs;
         self.high_water = self.num_cvs;
         self.temp_floor = self.num_cvs;

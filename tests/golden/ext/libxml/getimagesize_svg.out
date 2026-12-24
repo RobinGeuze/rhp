@@ -1,0 +1,161 @@
+"<?xml version=\"1.0\"?><svg width=\"10\" height=\"20px\"\/>"
+array(7) {
+  [0]=>
+  int(10)
+  [1]=>
+  int(20)
+  [2]=>
+  int(21)
+  [3]=>
+  string(22) "width="10" height="20""
+  ["mime"]=>
+  string(13) "image/svg+xml"
+  ["width_unit"]=>
+  string(2) "px"
+  ["height_unit"]=>
+  string(2) "px"
+}
+"<svg width=\"4cm\" height=\"8\"\/>   "
+array(6) {
+  [0]=>
+  int(4)
+  [1]=>
+  int(8)
+  [2]=>
+  int(21)
+  ["mime"]=>
+  string(13) "image/svg+xml"
+  ["width_unit"]=>
+  string(2) "cm"
+  ["height_unit"]=>
+  string(2) "px"
+}
+"<svg width=\"4px\" height=\"8px\"><\/svg>"
+array(7) {
+  [0]=>
+  int(4)
+  [1]=>
+  int(8)
+  [2]=>
+  int(21)
+  [3]=>
+  string(20) "width="4" height="8""
+  ["mime"]=>
+  string(13) "image/svg+xml"
+  ["width_unit"]=>
+  string(2) "px"
+  ["height_unit"]=>
+  string(2) "px"
+}
+"<svg width=\"99999999999999999999\" height=\"5000000000\"\/>"
+array(7) {
+  [0]=>
+  int(4294967295)
+  [1]=>
+  int(705032704)
+  [2]=>
+  int(21)
+  [3]=>
+  string(29) "width="-1" height="705032704""
+  ["mime"]=>
+  string(13) "image/svg+xml"
+  ["width_unit"]=>
+  string(2) "px"
+  ["height_unit"]=>
+  string(2) "px"
+}
+"<svg width=\"1.5\" height=\"2\"\/>"
+bool(false)
+"<svg width=\" 1\" height=\"2\"\/>"
+bool(false)
+"<svg width=\"1\" height=\"2 \"\/>"
+bool(false)
+"<!DOCTYPE svg [<!ENTITY a \"12\">]><svg width=\"&a;\" height=\"3\"\/>"
+array(7) {
+  [0]=>
+  int(12)
+  [1]=>
+  int(3)
+  [2]=>
+  int(21)
+  [3]=>
+  string(21) "width="12" height="3""
+  ["mime"]=>
+  string(13) "image/svg+xml"
+  ["width_unit"]=>
+  string(2) "px"
+  ["height_unit"]=>
+  string(2) "px"
+}
+" <svg width=\"1\" height=\"2\"\/>"
+bool(false)
+"<svg width=\"1\" height=\"2\"><unclosed"
+array(7) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(21)
+  [3]=>
+  string(20) "width="1" height="2""
+  ["mime"]=>
+  string(13) "image/svg+xml"
+  ["width_unit"]=>
+  string(2) "px"
+  ["height_unit"]=>
+  string(2) "px"
+}
+"<svg width=\"1\"      \/>"
+bool(false)
+"<svg WIDTH=\"1\" height=\"2\"\/>"
+bool(false)
+"\ufeff<svg width='1' height='2'\/>"
+bool(false)
+"\u0000<\u0000s\u0000v\u0000g\u0000 \u0000w\u0000i\u0000d\u0000t\u0000h\u0000=\u0000\"\u00001\u0000\"\u0000 \u0000h\u0000e\u0000i\u0000g\u0000h\u0000t\u0000=\u0000\"\u00002\u0000\"\u0000\/\u0000>"
+bool(false)
+"<svg\/>"
+[8 getimagesizefromstring(): Error reading from <svg/>!]
+bool(false)
+"<!DOCTYPE svg SYSTEM \"http:\/\/localhost:1\/x\"><svg width=\"7\" height=\"2\"\/>"
+array(7) {
+  [0]=>
+  int(7)
+  [1]=>
+  int(2)
+  [2]=>
+  int(21)
+  [3]=>
+  string(20) "width="7" height="2""
+  ["mime"]=>
+  string(13) "image/svg+xml"
+  ["width_unit"]=>
+  string(2) "px"
+  ["height_unit"]=>
+  string(2) "px"
+}
+"<svg width=\"7\" height=\"2\" height=\"3\"\/>"
+bool(false)
+"<a:svg width=\"7\" height=\"2\"\/>"
+bool(false)
+array(0) {
+}
+string(13) "image/svg+xml"
+string(3) "svg"
+bool(false)
+string(24) "application/octet-stream"
+array(6) {
+  [0]=>
+  int(4)
+  [1]=>
+  int(8)
+  [2]=>
+  int(21)
+  ["mime"]=>
+  string(13) "image/svg+xml"
+  ["width_unit"]=>
+  string(2) "cm"
+  ["height_unit"]=>
+  string(2) "px"
+}
+int(21)

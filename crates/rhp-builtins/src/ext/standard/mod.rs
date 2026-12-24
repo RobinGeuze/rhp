@@ -49,6 +49,7 @@ pub mod net;
 pub mod pack;
 pub mod pageinfo;
 pub mod password;
+pub mod php_fopen_wrapper;
 pub mod proc_open;
 pub mod quot_print;
 pub mod scanf;

@@ -9,6 +9,7 @@
 //! SimpleXML and XMLReader.
 
 pub mod ffi;
+pub(crate) mod image_svg;
 pub mod io;
 pub mod mime_sniff;
 pub(crate) mod node;
@@ -115,6 +116,7 @@ pub fn reset_state() {
         s.entity_loader = None;
         s.entity_loader_disabled = false;
     });
+    node::reset_state();
     thread_init();
 }
 

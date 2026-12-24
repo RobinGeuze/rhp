@@ -2,7 +2,7 @@
 //! references, unset, variable variables and ArrayAccess.
 
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use rhp_builtins as builtins;
 use rhp_builtins::zend::object_handlers::DimType;
@@ -45,6 +45,17 @@ pub(crate) enum HeldSrc {
     Write(Option<Thrown>),
     /// The error handler released the string: nothing to write.
     Gone,
+}
+
+/// What an open write points into while user code (an error handler,
+/// `__toString`) runs: php fetched it already, and goes on writing there
+/// when that code gives the variable another value (see [`Vm::hold_target`]).
+pub(crate) enum HeldTarget {
+    /// The array with the element: its address (php takes no reference, so
+    /// neither does this), and the element's own reference.
+    Table(usize, Option<Weak<RefCell<Value>>>),
+    /// The object with the property.
+    Object(Weak<RefCell<ObjectData>>),
 }
 
 /// Where a cursor path first meets a property php routes through `__get`
@@ -308,10 +319,43 @@ impl Vm {
     /// assignment / increment: a magic property along the way reads via `__get`.
     pub(crate) fn cursor_read(&mut self, top: usize) -> Result<Value, Thrown> {
         self.cursor_settle_offsets(top)?;
-        let steps = std::mem::take(&mut self.cursor_steps);
-        let r = self.cursor_read_magic(top, &steps, false);
+        let mut steps = std::mem::take(&mut self.cursor_steps);
+        let r = self.cursor_read_open(top, &mut steps, false);
         self.cursor_steps = steps;
         r
+    }
+
+    /// The value at the open cursor's whole path `steps`. When the error
+    /// handler of an undefined key's warning drops the array missing it,
+    /// php goes on with a null of its own: the cursor moves there.
+    fn cursor_read_open(
+        &mut self,
+        top: usize,
+        steps: &mut CursorSteps,
+        incdec: bool,
+    ) -> Result<Value, Thrown> {
+        loop {
+            match self.cursor_magic_split(top, steps) {
+                MagicSplit::Plain => {}
+                split => return self.cursor_read_split(top, steps, incdec, split),
+            }
+            match self.cursor_rw_checks(top, steps, incdec, true)? {
+                None => {
+                    self.settle_cast_keys(top, steps);
+                    return Ok(self.cursor_read_steps(top, steps));
+                }
+                // (`++` works on the fetched element, an operator with the
+                // fetch of its own is dropped.)
+                Some(level) if incdec || level + 1 < steps.len() => {
+                    self.cursor_detach();
+                    steps.drain(..=level);
+                }
+                Some(_) => {
+                    self.rw_aborted = true;
+                    return Ok(Value::Null);
+                }
+            }
+        }
     }
 
     /// `incdec`: for `++`/`--` (else a compound assignment), which only
@@ -322,11 +366,22 @@ impl Vm {
         steps: &[CursorStep],
         incdec: bool,
     ) -> Result<Value, Thrown> {
-        match self.cursor_magic_split(top, steps) {
+        let split = self.cursor_magic_split(top, steps);
+        self.cursor_read_split(top, steps, incdec, split)
+    }
+
+    fn cursor_read_split(
+        &mut self,
+        top: usize,
+        steps: &[CursorStep],
+        incdec: bool,
+        split: MagicSplit,
+    ) -> Result<Value, Thrown> {
+        match split {
             MagicSplit::Incomplete(h) => Err(self.incomplete_error(&h, "modify a property")),
             MagicSplit::Plain => {
-                self.cursor_rw_checks(top, steps, incdec)?;
-                if self.rw_aborted {
+                if self.cursor_rw_checks(top, steps, incdec, false)?.is_some() {
+                    self.rw_aborted = true;
                     return Ok(Value::Null);
                 }
                 Ok(self.cursor_read_steps(top, steps))
@@ -428,19 +483,23 @@ impl Vm {
     /// for an absent property, and the "must not be accessed before
     /// initialization" Error for an uninitialized typed one. Containers the
     /// write itself rejects (scalars, strings, ArrayAccess) end the walk.
+    /// `Some(level)`: an error handler dropped the array at that level.
+    /// `cast`: also what a float or resource as a key has to say (else the
+    /// write says it, see [`Vm::settle_cast_keys`]).
     fn cursor_rw_checks(
         &mut self,
         top: usize,
         steps: &[CursorStep],
         incdec: bool,
-    ) -> Result<(), Thrown> {
+        cast: bool,
+    ) -> Result<Option<usize>, Thrown> {
         // `None`: the slot does not exist yet (the write creates it as null).
         let mut cur = Some(deref(&self.cursor_root_value(top)));
         let mut warnings: Vec<(i64, String)> = Vec::new();
-        // The container of the first undefined key, held while its warning
-        // runs (zend_undefined_index_write's GC_ADDREF), with the warning's
-        // index.
-        let mut hold: Option<(usize, RwHold)> = None;
+        // The containers of null and undefined keys, held while the warning
+        // runs (GC_ADDREF in slow_index_convert_w and
+        // zend_undefined_index_write), with the warning's index.
+        let mut holds: Vec<(usize, RwHold)> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
             cur = match (cur, step) {
                 // A string container: no read-modify-write through its offsets.
@@ -476,11 +535,14 @@ impl Vm {
                     });
                 }
                 (c @ (None | Some(Value::Null)), CursorStep::Key(k)) => {
-                    self.rw_null_key(k, &mut warnings);
+                    let root = i == 0 && c.is_some();
+                    if self.rw_key_diag(k, cast, &mut warnings) && root {
+                        holds.push((warnings.len() - 1, RwHold::RootNull));
+                    }
                     match ArrayKey::from_value(&deref(k)) {
                         Some(key) => {
-                            if i == 0 && c.is_some() && hold.is_none() {
-                                hold = Some((warnings.len(), RwHold::RootNull));
+                            if root {
+                                holds.push((warnings.len(), RwHold::RootNull));
                             }
                             warnings.push((builtins::E_WARNING, undefined_key_msg(&key)))
                         }
@@ -492,7 +554,9 @@ impl Vm {
                     None
                 }
                 (Some(Value::Array(a)), CursorStep::Key(k)) => {
-                    self.rw_null_key(k, &mut warnings);
+                    if self.rw_key_diag(k, cast, &mut warnings) {
+                        holds.push((warnings.len() - 1, RwHold::Array(i, a.clone())));
+                    }
                     let Some(key) = ArrayKey::from_value(&deref(k)) else {
                         // The fetch for read-write rejects the key before
                         // the operator runs.
@@ -502,9 +566,7 @@ impl Vm {
                     match a.get(&key) {
                         Some(v) => Some(deref(v)),
                         None => {
-                            if hold.is_none() {
-                                hold = Some((warnings.len(), RwHold::Array(i, a.clone())));
-                            }
+                            holds.push((warnings.len(), RwHold::Array(i, a.clone())));
                             warnings.push((builtins::E_WARNING, undefined_key_msg(&key)));
                             None
                         }
@@ -552,37 +614,118 @@ impl Vm {
                 _ => break,
             };
         }
-        let Some((at, hold)) = hold else {
-            return self.flush_rw_warnings(warnings);
-        };
+        if holds.is_empty() {
+            self.flush_rw_warnings(warnings)?;
+            return Ok(None);
+        }
+        let mut holds = holds.into_iter().peekable();
         for (i, (level, w)) in warnings.into_iter().enumerate() {
+            let hold = holds.next_if(|(at, _)| *at == i);
+            let owners = match &hold {
+                Some((_, RwHold::Array(_, a))) => a.ref_count(),
+                _ => 0,
+            };
             self.diag(level, &w)?;
-            if i == at {
-                let destroyed = match &hold {
-                    // php separates the held table on any write to it:
-                    // the path no longer reaches it.
-                    RwHold::Array(level, a) => {
-                        let mut v = deref(&self.cursor_root_value(top));
-                        for step in &steps[..*level] {
-                            let next = match (&v, step) {
-                                (Value::Array(x), CursorStep::Key(k)) => {
-                                    ArrayKey::from_value(k).and_then(|key| x.get(&key).map(deref))
-                                }
-                                _ => None,
-                            };
-                            v = next.unwrap_or(Value::Null);
-                        }
-                        !matches!(&v, Value::Array(x) if x.data_ptr() == a.data_ptr())
-                    }
-                    RwHold::RootNull => !matches!(deref(&self.cursor_root_value(top)), Value::Null),
-                };
-                if destroyed {
-                    self.rw_aborted = true;
-                    return Ok(());
-                }
+            let Some((_, hold)) = hold else {
+                continue;
+            };
+            let gone = match &hold {
+                RwHold::Array(level, a) => (
+                    *level,
+                    a.ref_count() > owners || !self.path_holds(top, &steps[..*level], a),
+                ),
+                RwHold::RootNull => (
+                    0,
+                    !matches!(deref(&self.cursor_root_value(top)), Value::Null),
+                ),
+            };
+            if let (level, true) = gone {
+                return Ok(Some(level));
             }
         }
-        Ok(())
+        Ok(None)
+    }
+
+    /// Whether the path still leads to the array `a`, which the caller
+    /// holds: php separates a held table on any write to it.
+    fn path_holds(&self, top: usize, path: &[CursorStep], a: &PhpArray) -> bool {
+        matches!(deref(&self.cursor_read_steps(top, path)), Value::Array(x) if x.data_ptr() == a.data_ptr())
+    }
+
+    /// Root the open cursor at a null of its own: what is written there is
+    /// lost.
+    fn cursor_detach(&mut self) {
+        self.cursor_reroot(Rc::new(RefCell::new(Value::Null)));
+    }
+
+    fn cursor_reroot(&mut self, cell: Rc<RefCell<Value>>) {
+        let old = std::mem::replace(&mut self.cursor_root, CursorRoot::Cell(cell));
+        self.note_root_drop(&old);
+        self.cursor_static = None;
+        self.cursor_global = None;
+        self.cursor_leaf = None;
+        self.rw_null_keys = 0;
+        self.skip_false_dep = 0;
+    }
+
+    /// The array element or property the open cursor's path `steps` leads
+    /// to, as php holds it between its fetch and the write. Arrays on the
+    /// way are separated, as by php's fetch. `None`: none of the two, or
+    /// something on the way has no plain address.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn hold_target(&mut self, top: usize, steps: &[CursorStep]) -> Option<HeldTarget> {
+        let scope = self.stack[top].defining_class;
+        let classes = &self.classes;
+        match &self.cursor_root {
+            CursorRoot::Cv(r) => hold_path(
+                &mut self.stack[top].regs[*r as usize],
+                steps,
+                classes,
+                scope,
+            ),
+            CursorRoot::Cell(rc) => {
+                hold_path(&mut *rc.try_borrow_mut().ok()?, steps, classes, scope)
+            }
+        }
+    }
+
+    /// User code ran since `held` was taken for `steps`: when the path leads
+    /// elsewhere now, the write goes to what php still points to.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn follow_target(&mut self, top: usize, steps: &mut CursorSteps, held: HeldTarget) {
+        let Some((_, path)) = steps.split_last() else {
+            return;
+        };
+        // (Compared before anything is allocated: a new array could get the
+        // old one's address.)
+        match (&held, deref(&self.cursor_read_steps(top, path))) {
+            (HeldTarget::Table(a, _), Value::Array(b)) if *a == b.data_ptr() => return,
+            (HeldTarget::Object(a), Value::Object(b)) if a.as_ptr() == Rc::as_ptr(&b) => return,
+            _ => {}
+        }
+        match held {
+            HeldTarget::Table(_, elem) => {
+                match elem.and_then(|w| w.upgrade()) {
+                    Some(rc) => self.cursor_reroot(rc),
+                    None => self.cursor_detach(),
+                }
+                steps.clear();
+            }
+            HeldTarget::Object(w) => match w.upgrade() {
+                Some(h) => {
+                    let leaf = self.cursor_leaf.take();
+                    self.cursor_reroot(Rc::new(RefCell::new(Value::Object(h))));
+                    self.cursor_leaf = leaf;
+                    steps.drain(..steps.len() - 1);
+                }
+                None => {
+                    self.cursor_detach();
+                    steps.clear();
+                }
+            },
+        }
     }
 
     fn illegal_array_offset(&self, top: usize, k: &Value) -> Thrown {
@@ -664,7 +807,16 @@ impl Vm {
             Value::Int(_) | Value::Float(_) | Value::Bool(true) | Value::Resource(_) => {}
             c => {
                 let cv = matches!(self.cursor_root, CursorRoot::Cv(_));
+                let owners = |c: &Value| match c {
+                    Value::Array(a) => a.ref_count(),
+                    _ => 0,
+                };
+                let before = owners(&c);
                 self.lval_undef_key(top, key)?;
+                // The handler copied it (GC_DELREF(ht) != 1).
+                if owners(&c) > before {
+                    return Ok(true);
+                }
                 // The handler replaced the variable: php's array is gone.
                 if cv
                     && matches!(self.cursor_root, CursorRoot::Cell(_))
@@ -715,15 +867,19 @@ impl Vm {
     pub(crate) fn undef_src_held(
         &mut self,
         top: usize,
-        steps: &mut [CursorStep],
+        steps: &mut CursorSteps,
         src: Reg,
     ) -> Result<HeldSrc, Thrown> {
         self.cursor_readonly_check(top, steps, false)?;
         let last = steps.len() - 1;
         let mut held = None;
+        let mut table = None;
         for i in 0..steps.len() {
             let container = deref(&self.cursor_read_steps(top, &steps[..i]));
             let CursorStep::Key(k) = &steps[i] else {
+                if let Value::Array(a) = container {
+                    table = Some(a);
+                }
                 continue;
             };
             let cx = PropCtx {
@@ -748,7 +904,21 @@ impl Vm {
             steps[i] = CursorStep::Key(key?);
         }
         let Some(s) = held else {
-            return Ok(HeldSrc::Write(self.undef_cv(top, src).err()));
+            // An append holds the array: any write to it by the handler
+            // leaves it to be destroyed.
+            if let Some(a) = table {
+                let r = self.undef_cv(top, src);
+                return match (self.path_holds(top, &steps[..last], &a), r) {
+                    (true, r) => Ok(HeldSrc::Write(r.err())),
+                    (false, r) => r.map(|_| HeldSrc::Gone),
+                };
+            }
+            let target = self.hold_target(top, steps);
+            let r = self.undef_cv(top, src);
+            if let Some(t) = target {
+                self.follow_target(top, steps, t);
+            }
+            return Ok(HeldSrc::Write(r.err()));
         };
         // zend_assign_to_string_offset holds the string meanwhile: when
         // the error handler released it, nothing is written.
@@ -766,45 +936,99 @@ impl Vm {
         Ok(HeldSrc::Write(None))
     }
 
-    /// The null keys of an assignment's path: php's write fetches convert
-    /// them (with the deprecation) before the assigned value is read; the
-    /// write then converts them quietly.
+    /// The null, float and resource keys of an assignment's path: php's
+    /// write fetches convert them (with the diagnostic) before the assigned
+    /// value is read; the write then converts them quietly. True: the handler
+    /// dropped the array the element is for, nothing is written.
     #[cold]
-    pub(crate) fn w_null_key_diags(&mut self, top: usize) -> Result<(), Thrown> {
-        let mut cur = Some(deref(&self.cursor_root_value(top)));
-        let mut n = 0;
-        for step in self.cursor_steps.iter() {
-            let CursorStep::Key(k) = step else { break };
-            cur = match cur {
-                Some(Value::Array(a)) => {
-                    if matches!(k, Value::Null) {
-                        n += 1;
-                    }
-                    ArrayKey::from_value(k).and_then(|key| a.get(&key).map(deref))
+    pub(crate) fn w_key_diags(&mut self, top: usize) -> Result<bool, Thrown> {
+        let mut i = 0;
+        while let Some(CursorStep::Key(k)) = self.cursor_steps.get(i) {
+            let k = k.clone();
+            let path = CursorSteps::from(&self.cursor_steps[..i]);
+            let mut c = deref(&self.cursor_read_steps(top, &path));
+            if !matches!(c, Value::Array(_) | Value::Null) {
+                break;
+            }
+            i += 1;
+            let msgs = key_diag_msgs(&k, true);
+            if msgs.is_empty() {
+                continue;
+            }
+            // A null variable is an array by now.
+            if let (Value::Null, true, CursorRoot::Cv(cv)) =
+                (&c, path.is_empty(), &self.cursor_root)
+            {
+                let cv = *cv;
+                let slot = &self.stack[top].regs[cv as usize];
+                if !matches!(slot, Value::Ref(rc) if self.typed_refs.has(rc)) {
+                    c = Value::Array(PhpArray::new());
+                    self.cv_assign_raw(top, cv, c.clone());
                 }
-                None | Some(Value::Null) => {
-                    if matches!(k, Value::Null) {
-                        n += 1;
-                    }
-                    None
-                }
-                _ => break,
+            }
+            let owners = match &c {
+                Value::Array(a) => a.ref_count(),
+                _ => 0,
             };
+            for (level, msg) in msgs {
+                self.diag(level, &msg)?;
+            }
+            match cast_key(&k) {
+                Some(n) => self.cursor_steps[i - 1] = CursorStep::Key(n),
+                None => self.rw_null_keys += 1,
+            }
+            let Value::Array(a) = c else { continue };
+            if a.ref_count() > owners || !self.path_holds(top, &path, &a) {
+                // slow_index_convert_w: the array went with the variable, or
+                // is shared now.
+                if i == self.cursor_steps.len() {
+                    return Ok(true);
+                }
+                self.cursor_detach();
+                self.cursor_steps.drain(..i);
+                i = 0;
+            }
         }
-        for _ in 0..n {
-            self.diag(builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION)?;
-            self.rw_null_keys += 1;
-        }
-        Ok(())
+        Ok(false)
     }
 
-    /// A null key on a read-modify-write path: php converts it (with the
-    /// deprecation) when it fetches the element, before the undefined-key
-    /// warning; the write then converts it quietly.
-    fn rw_null_key(&mut self, k: &Value, warnings: &mut Vec<(i64, String)>) {
-        if matches!(deref(k), Value::Null) {
-            warnings.push((builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION.into()));
+    /// Whether [`Vm::w_key_diags`] has something to do.
+    pub(crate) fn has_diag_key(&self) -> bool {
+        self.rw_null_keys == 0
+            && (self.cursor_null_key || self.cursor_steps.iter().any(is_cast_key))
+    }
+
+    /// The diagnostics of a null, float or resource key on a
+    /// read-modify-write path: php converts it when it fetches the element,
+    /// before the undefined-key warning; the write then converts it quietly.
+    /// True: there are some.
+    fn rw_key_diag(&mut self, k: &Value, cast: bool, warnings: &mut Vec<(i64, String)>) -> bool {
+        let k = deref(k);
+        if let Value::Null = k {
             self.rw_null_keys += 1;
+        } else if !cast {
+            return false;
+        }
+        let msgs = key_diag_msgs(&k, true);
+        let any = !msgs.is_empty();
+        warnings.extend(msgs);
+        any
+    }
+
+    /// The float and resource keys of arrays on the path, whose diagnostics
+    /// [`Vm::cursor_rw_checks`] raised, become ints.
+    fn settle_cast_keys(&self, top: usize, steps: &mut CursorSteps) {
+        if !steps.iter().any(is_cast_key) {
+            return;
+        }
+        for i in 0..steps.len() {
+            let c = deref(&self.cursor_read_steps(top, &steps[..i]));
+            let (Value::Array(_) | Value::Null, CursorStep::Key(k)) = (c, &steps[i]) else {
+                return;
+            };
+            if let Some(n) = cast_key(k) {
+                steps[i] = CursorStep::Key(n);
+            }
         }
     }
 
@@ -1208,9 +1432,12 @@ impl Vm {
                                     self.consume_reinit(&h, &key);
                                 }
                             }
-                        } else if ro
-                            || classes::set_access_ok(&self.classes, cls, scope, &key).is_err()
+                        } else if self.class(cls).props[&key].hooks.is_none()
+                            && (ro
+                                || classes::set_access_ok(&self.classes, cls, scope, &key).is_err())
                         {
+                            // (A hooked property is read through its get
+                            // hook, which has no such check.)
                             // The fetch initializes a lazy object first.
                             if val.is_none() && h.borrow().is_lazy() {
                                 let inst = self.lazy_init(&h)?;
@@ -2178,6 +2405,22 @@ impl Vm {
         if let Some(d) = self.handlers_of(h).and_then(|t| t.dimension) {
             return Ok((d.read)(self, h, Some(&key), DimType::R)?.unwrap_or(Value::Null));
         }
+        // spl_array_read_dimension: no call, so no frame.
+        if let Some(owner) = self.spl_array_owner(h, b"offsetget") {
+            let storage = self.spl_array_storage(h, owner)?;
+            let is_array = matches!(&*storage.borrow(), Value::Array(_));
+            if is_array {
+                let akey = self.spl_array_key(h, &key)?;
+                let found = match &*storage.borrow() {
+                    Value::Array(a) => a.get(&akey).map(deref),
+                    _ => None,
+                };
+                if found.is_none() {
+                    self.undefined_key(&akey)?;
+                }
+                return Ok(found.unwrap_or(Value::Null));
+            }
+        }
         let cls = h.borrow().class;
         match self.lookup_method(cls, b"offsetget") {
             Some(m) => self.call_sync(&m, Some(h.clone()), cls, vec![key]),
@@ -2667,6 +2910,18 @@ impl Vm {
         })
     }
 
+    /// zend_undefined_offset / zend_undefined_index.
+    fn undefined_key(&mut self, key: &ArrayKey) -> Result<(), Thrown> {
+        let msg = match key.to_value() {
+            Value::Int(n) => format!("Undefined array key {n}"),
+            k => format!(
+                "Undefined array key \"{}\"",
+                String::from_utf8_lossy(&conv::to_string_bytes(&k))
+            ),
+        };
+        self.diag(builtins::E_WARNING, &msg)
+    }
+
     /// php's spl_array_get_dimension_ptr for a built-in ArrayObject /
     /// ArrayIterator whose `offsetGet` is not overridden: the storage element
     /// itself (created as null for a write; "Undefined array key" first for a
@@ -2708,16 +2963,7 @@ impl Vm {
                     self.indirect_overloaded_notice(h)?;
                     return Ok(Some(Rc::new(RefCell::new(Value::Null))));
                 }
-                DimFetch::Rw => {
-                    let msg = match akey.to_value() {
-                        Value::Int(n) => format!("Undefined array key {n}"),
-                        k => format!(
-                            "Undefined array key \"{}\"",
-                            String::from_utf8_lossy(&conv::to_string_bytes(&k))
-                        ),
-                    };
-                    self.diag(builtins::E_WARNING, &msg)?;
-                }
+                DimFetch::Rw => self.undefined_key(&akey)?,
                 DimFetch::W => {}
             }
         }
@@ -2753,6 +2999,12 @@ impl Vm {
                 }
             }
         }
+        self.promote_storage(top, cv)
+    }
+
+    /// The cell that holds variable `cv` from now on. A global is not a PHP
+    /// reference for it: the callee may take the argument by value.
+    pub(crate) fn promote_storage(&mut self, top: usize, cv: Reg) -> Rc<RefCell<Value>> {
         let slot = &mut self.stack[top].regs[cv as usize];
         match slot {
             Value::Ref(rc) => rc.clone(),
@@ -3371,7 +3623,7 @@ impl Vm {
         delta: i8,
     ) -> Result<(), Thrown> {
         self.cursor_settle_offsets(top)?;
-        let steps = std::mem::take(&mut self.cursor_steps);
+        let mut steps = std::mem::take(&mut self.cursor_steps);
         if self.cursor_static.is_some() {
             if let Err(e) = self.cursor_static_check(top, &steps, StaticOp::Rw, Value::Null) {
                 self.cursor_release();
@@ -3407,7 +3659,7 @@ impl Vm {
                 return Ok(());
             }
         }
-        let old = self.cursor_read_magic(top, &steps, true)?;
+        let old = self.cursor_read_open(top, &mut steps, true)?;
         if self.rw_aborted {
             self.rw_aborted = false;
             self.cursor_release();
@@ -3428,7 +3680,16 @@ impl Vm {
                 return Ok(());
             }
         }
-        let new = match self.inc_dec_vm(&old, delta as i64) {
+        // (Numbers have no diagnostic.)
+        let held = match old {
+            Value::Int(_) | Value::Float(_) => None,
+            _ => self.hold_target(top, &steps),
+        };
+        let new = self.inc_dec_vm(&old, delta as i64);
+        if let Some(t) = held {
+            self.follow_target(top, &mut steps, t);
+        }
+        let new = match new {
             Ok(n) => n,
             // php writes the property even so: a readonly one
             // throws over the operator's TypeError.
@@ -3477,6 +3738,50 @@ fn inc_int(slot: &mut Value, d: i64) -> Option<i64> {
     let old = *n;
     *n = old.checked_add(d)?;
     Some(old)
+}
+
+/// [`Vm::hold_target`] below `slot`.
+fn hold_path(
+    slot: &mut Value,
+    steps: &[CursorStep],
+    classes: &[classes::ClassEntry],
+    scope: Option<ClassId>,
+) -> Option<HeldTarget> {
+    let (step, rest) = steps.split_first()?;
+    match (slot, step) {
+        (Value::Ref(rc), _) => hold_path(&mut *rc.try_borrow_mut().ok()?, steps, classes, scope),
+        (Value::Array(a), CursorStep::Append) if rest.is_empty() => {
+            Some(HeldTarget::Table(a.data_ptr(), None))
+        }
+        (Value::Array(a), CursorStep::Key(k)) => {
+            let key = ArrayKey::from_value(k)?;
+            if a.ref_count() != 1 && a.has_iters() {
+                return None;
+            }
+            if !rest.is_empty() {
+                return hold_path(a.get_mut(&key)?, rest, classes, scope);
+            }
+            let elem = match a.get_mut(&key) {
+                Some(Value::Ref(rc)) => Some(Rc::downgrade(rc)),
+                _ => None,
+            };
+            Some(HeldTarget::Table(a.data_ptr(), elem))
+        }
+        (Value::Object(h), CursorStep::Prop(_)) if rest.is_empty() => {
+            Some(HeldTarget::Object(Rc::downgrade(h)))
+        }
+        (Value::Object(h), CursorStep::Prop(name)) => {
+            let cls = h.borrow().class;
+            let key = match classes::resolve_prop(classes, cls, scope, name) {
+                PropRes::Slot(k) => k,
+                PropRes::Dynamic => name.clone(),
+                PropRes::Denied(_) => return None,
+            };
+            let mut o = h.try_borrow_mut().ok()?;
+            hold_path(o.props_mut().get_mut(&key)?, rest, classes, scope)
+        }
+        _ => None,
+    }
 }
 
 /// The element at `steps` (int or string keys) below `arr`; `None` when
@@ -3605,21 +3910,42 @@ fn path_diag(level: i64, msg: impl Into<Vec<u8>>) {
 /// `k` (null, a float that isn't a whole int, a resource); `null_dep`:
 /// whether null is deprecated here (not for a final unset).
 fn key_diags(k: &Value, null_dep: bool) {
+    for (level, msg) in key_diag_msgs(k, null_dep) {
+        path_diag(level, msg);
+    }
+}
+
+fn key_diag_msgs(k: &Value, null_dep: bool) -> Vec<(i64, String)> {
     match k {
-        Value::Null if null_dep => path_diag(builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION),
-        Value::Float(f) => {
-            for (level, msg) in builtins::zend::operators::dval_to_lval_safe_msgs(*f) {
-                path_diag(level, msg);
-            }
-        }
-        Value::Resource(r) => path_diag(
+        Value::Null if null_dep => vec![(builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION.into())],
+        Value::Float(f) => builtins::zend::operators::dval_to_lval_safe_msgs(*f)
+            .into_iter()
+            .map(|(level, msg)| (level, String::from_utf8_lossy(&msg).into_owned()))
+            .collect(),
+        Value::Resource(r) => vec![(
             builtins::E_WARNING,
             format!(
                 "Resource ID#{} used as offset, casting to integer ({})",
                 r.id, r.id
             ),
-        ),
-        _ => {}
+        )],
+        _ => Vec::new(),
+    }
+}
+
+/// A key php casts to an int, with a diagnostic when that changes it.
+fn is_cast_key(step: &CursorStep) -> bool {
+    matches!(step, CursorStep::Key(Value::Float(_) | Value::Resource(_)))
+}
+
+/// The int a float or resource is as an array key.
+fn cast_key(k: &Value) -> Option<Value> {
+    match k {
+        Value::Float(_) | Value::Resource(_) => match ArrayKey::from_value(k)? {
+            ArrayKey::Int(n) => Some(Value::Int(n)),
+            ArrayKey::Str(_) => None,
+        },
+        _ => None,
     }
 }
 

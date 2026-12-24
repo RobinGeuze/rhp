@@ -222,7 +222,9 @@ impl ProtoBuilder<'_> {
         }
         // Dispatch: compare the subject against each case (loose ==), in order.
         let mut dispatch: Vec<(usize, usize, Reg)> = Vec::new(); // (case idx, jmp pos, cond reg)
+        let mark = self.next_temp;
         for (idx, case) in cases.iter().enumerate() {
+            self.reclaim_temps(mark);
             if let SwitchCase::Expression(c) = case {
                 // The comparison is on the case's line (an undefined subject
                 // warns there).
@@ -285,10 +287,21 @@ impl ProtoBuilder<'_> {
 
     /// The FREE of a temporary its only reader is done with, where it may
     /// hold the last handle of an object: a `switch` or `match` subject after
-    /// the bodies, the operand of `instanceof` or `clone`, a class operand.
+    /// the bodies, a case's value after its comparison, the operand of
+    /// `clone` or a cast, a class operand.
     pub(crate) fn free_operand(&mut self, e: &Expression, r: Reg) {
         if may_own(e) {
             self.free_receiver(e, r);
+        }
+    }
+
+    /// The class operand `e` where php fetches the class first and frees the
+    /// operand then: a static call, the right side of `instanceof`.
+    pub(crate) fn class_of_temp(&mut self, e: &Expression, class: ClassRef) {
+        if let ClassRef::Dynamic(reg) = class {
+            if reg >= self.num_cvs && may_own(e) {
+                self.emit(Instr::ClassOfTemp { reg });
+            }
         }
     }
 
@@ -1079,14 +1092,39 @@ impl ProtoBuilder<'_> {
         } else {
             subject
         };
+        // can_match_use_jumptable folds the conditions, up to the first that
+        // is no int or string: a folded one has the subject's line.
+        let subject_line = self.cur_line;
+        let mut folding = true;
         // Dispatch: strict === against each arm condition, in order.
         let mut dispatch: Vec<(usize, usize, Reg)> = Vec::new();
         let mut default_idx = None;
+        let mark = self.next_temp;
         for (idx, arm) in arms.iter().enumerate() {
             match arm {
                 MatchArm::Expression(a) => {
                     for cond in a.conditions.iter() {
+                        self.reclaim_temps(mark);
                         let c = self.compile_expr(cond)?;
+                        if folding {
+                            let known = match cond {
+                                Expression::ConstantAccess(ca) => {
+                                    crate::fold::ct_constant(self.cx, &ca.name)
+                                }
+                                _ => crate::fold::fold_const(self.cx, cond).ok(),
+                            };
+                            let folded = match cond {
+                                Expression::Literal(l) => {
+                                    use crate::parse::cst::Literal as L;
+                                    matches!(l, L::True(_) | L::False(_) | L::Null(_))
+                                }
+                                _ => known.is_some(),
+                            };
+                            if folded {
+                                self.cur_line = subject_line;
+                            }
+                            folding = matches!(known, Some(Value::Int(_) | Value::Str(_)));
+                        }
                         let t = self.alloc_temp();
                         self.emit(Instr::Cmp {
                             dst: t,
@@ -1112,6 +1150,7 @@ impl ProtoBuilder<'_> {
         let mut end_jumps = Vec::new();
         for (idx, arm) in arms.iter().enumerate() {
             starts[idx] = self.here();
+            self.reclaim_temps(mark);
             let e = match arm {
                 MatchArm::Expression(a) => a.expression,
                 MatchArm::Default(a) => a.expression,

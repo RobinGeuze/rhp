@@ -1,0 +1,75 @@
+bzerrno b: int(0)
+bzerrno p: TypeError: bzerrno(): Argument #1 ($bz) must be a bz2 stream
+bzerrno c: TypeError: bzerrno(): Argument #1 ($bz) must be an open stream resource
+bzerrno bc: TypeError: bzerrno(): Argument #1 ($bz) must be an open stream resource
+bzerrno w: int(0)
+bzerrno m: TypeError: bzerrno(): Argument #1 ($bz) must be a bz2 stream
+bzerrno ctx: TypeError: bzerrno(): Argument #1 ($bz) must be an open stream resource
+bzerrno str: TypeError: bzerrno(): Argument #1 ($bz) must be of type resource, string given
+bzerrno null: TypeError: bzerrno(): Argument #1 ($bz) must be of type resource, null given
+bzerrno std: TypeError: bzerrno(): Argument #1 ($bz) must be of type resource, stdClass given
+bzerrstr b: string(2) "OK"
+bzerrstr p: TypeError: bzerrstr(): Argument #1 ($bz) must be a bz2 stream
+bzerrstr c: TypeError: bzerrstr(): Argument #1 ($bz) must be an open stream resource
+bzerrstr bc: TypeError: bzerrstr(): Argument #1 ($bz) must be an open stream resource
+bzerrstr w: string(2) "OK"
+bzerrstr m: TypeError: bzerrstr(): Argument #1 ($bz) must be a bz2 stream
+bzerrstr ctx: TypeError: bzerrstr(): Argument #1 ($bz) must be an open stream resource
+bzerrstr str: TypeError: bzerrstr(): Argument #1 ($bz) must be of type resource, string given
+bzerrstr null: TypeError: bzerrstr(): Argument #1 ($bz) must be of type resource, null given
+bzerrstr std: TypeError: bzerrstr(): Argument #1 ($bz) must be of type resource, stdClass given
+bzerror b: array(2) {
+  ["errno"]=>
+  int(0)
+  ["errstr"]=>
+  string(2) "OK"
+}
+bzerror p: TypeError: bzerror(): Argument #1 ($bz) must be a bz2 stream
+bzerror c: TypeError: bzerror(): Argument #1 ($bz) must be an open stream resource
+bzerror bc: TypeError: bzerror(): Argument #1 ($bz) must be an open stream resource
+bzerror w: array(2) {
+  ["errno"]=>
+  int(0)
+  ["errstr"]=>
+  string(2) "OK"
+}
+bzerror m: TypeError: bzerror(): Argument #1 ($bz) must be a bz2 stream
+bzerror ctx: TypeError: bzerror(): Argument #1 ($bz) must be an open stream resource
+bzerror str: TypeError: bzerror(): Argument #1 ($bz) must be of type resource, string given
+bzerror null: TypeError: bzerror(): Argument #1 ($bz) must be of type resource, null given
+bzerror std: TypeError: bzerror(): Argument #1 ($bz) must be of type resource, stdClass given
+int(37)
+bzcompress(): Argument #2 ($block_size) must be between 1 and 9
+bzcompress(): Argument #2 ($block_size) must be between 1 and 9
+bzcompress(): Argument #3 ($work_factor) must be between 0 and 250
+bzcompress(): Argument #3 ($work_factor) must be between 0 and 250
+int(37)
+int(0)
+bool(false)
+array(2) {
+  ["errno"]=>
+  int(-1)
+  ["errstr"]=>
+  string(14) "SEQUENCE_ERROR"
+}
+string(0) ""
+string(5) "hello"
+int(0)
+bool(false)
+bool(false)
+string(14) "SEQUENCE_ERROR"
+int(2)
+int(0)
+bool(true)
+bool(false)
+string(2) "ab"
+bool(false)
+array(2) {
+  ["errno"]=>
+  int(-5)
+  ["errstr"]=>
+  string(16) "DATA_ERROR_MAGIC"
+}
+string(0) ""
+bool(false)
+bzread(): Argument #2 ($length) must be greater than or equal to 0

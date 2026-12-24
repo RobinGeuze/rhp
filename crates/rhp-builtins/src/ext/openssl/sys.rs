@@ -57,6 +57,7 @@ pub const EVP_CIPH_GCM_MODE: c_int = 0x6;
 pub const EVP_CIPH_CCM_MODE: c_int = 0x7;
 pub const EVP_CIPH_WRAP_MODE: c_int = 0x10002;
 pub const EVP_CIPH_OCB_MODE: c_int = 0x10003;
+pub const EVP_CIPH_SIV_MODE: c_int = 0x10004;
 pub const EVP_CIPH_MODE: c_ulong = 0xF0007;
 pub const EVP_CTRL_AEAD_SET_IVLEN: c_int = 0x9;
 pub const EVP_CTRL_AEAD_GET_TAG: c_int = 0x10;
@@ -86,6 +87,7 @@ pub type OBJ_NAME_cb = unsafe extern "C" fn(*const OBJ_NAME, *mut c_void);
 extern "C" {
     pub fn BIO_new_file(filename: *const c_char, mode: *const c_char) -> *mut BIO;
     pub fn BIO_free(a: *mut BIO) -> c_int;
+    pub fn X509_EXTENSION_get_critical(ex: *const X509_EXTENSION) -> c_int;
     pub fn BIO_puts(bp: *mut BIO, buf: *const c_char) -> c_int;
     pub fn a2i_ASN1_INTEGER(
         bp: *mut BIO,

@@ -11,6 +11,7 @@ use super::util::*;
 use super::{create_object, int, Cx, DomObject, Kind};
 use crate::ext::libxml::node as lxn;
 use crate::ext::libxml::sys::{self, XmlNode};
+use crate::zend::object_handlers::DimensionHandlers;
 use crate::Thrown;
 
 /// php_dom_obj_map_handler
@@ -387,14 +388,13 @@ pub fn get_item(cx: &mut Cx, d: &DomObject, index: i64) -> Result<Value, Thrown>
     };
     unsafe {
         match handler {
-            Handler::Entities(ht) => ret(cx, hash_iter(ht, index)),
+            Handler::Entities(ht) => ret(cx, hash_iter(ht, index)?),
             Handler::Notations(ht) => {
-                let mut n = hash_iter(ht, index);
-                if !n.is_null() {
-                    let no = n as *mut sys::XmlNotation;
-                    n = create_notation((*no).name, (*no).PublicID, (*no).SystemID);
+                let no = hash_iter(ht, index)? as *mut sys::XmlNotation;
+                match base {
+                    Some(b) if !no.is_null() => notation_value(cx, no, &b),
+                    _ => Ok(Value::Null),
                 }
-                ret(cx, n)
             }
             Handler::Nodeset => {
                 let m = cell.borrow();
@@ -507,7 +507,19 @@ pub fn get_item(cx: &mut Cx, d: &DomObject, index: i64) -> Result<Value, Thrown>
     }
 }
 
-/// The handler's get_ns_named_item.
+/// The object of a notation of the DTD `base`, new on every read.
+fn notation_value(
+    cx: &mut Cx,
+    no: *mut sys::XmlNotation,
+    base: &DomObject,
+) -> Result<Value, Thrown> {
+    let dtd = base.node().cast();
+    let n = unsafe { create_notation(dtd, (*no).name, (*no).PublicID, (*no).SystemID) };
+    super::node::create_notation_object(cx, n, base)
+}
+
+/// The handler's get_ns_named_item; a notation is libxml2's `xmlNotation`,
+/// not yet a node.
 pub fn get_named_item(d: &DomObject, named: &[u8], ns: Option<&[u8]>) -> *mut XmlNode {
     let Some(cell) = map_of(d) else {
         return std::ptr::null_mut();
@@ -516,22 +528,11 @@ pub fn get_named_item(d: &DomObject, named: &[u8], ns: Option<&[u8]>) -> *mut Xm
     let cn = c(named);
     unsafe {
         match m.handler {
-            Handler::Entities(ht) => {
+            Handler::Entities(ht) | Handler::Notations(ht) => {
                 if ht.is_null() {
                     std::ptr::null_mut()
                 } else {
                     sys::xmlHashLookup(ht, cn.as_ptr()).cast()
-                }
-            }
-            Handler::Notations(ht) => {
-                if ht.is_null() {
-                    return std::ptr::null_mut();
-                }
-                let no = sys::xmlHashLookup(ht, cn.as_ptr()) as *mut sys::XmlNotation;
-                if no.is_null() {
-                    std::ptr::null_mut()
-                } else {
-                    create_notation((*no).name, (*no).PublicID, (*no).SystemID)
                 }
             }
             Handler::Attributes => {
@@ -578,21 +579,31 @@ pub fn named_item_value(
     if n.is_null() {
         return Ok(Value::Null);
     }
-    let base = map_of(d).and_then(|m| m.borrow().base.clone());
-    create_object(cx, n, base.as_deref())
+    let (handler, base) = map_of(d).map_or((Handler::Noop, None), |m| {
+        let m = m.borrow();
+        (m.handler, m.base.clone())
+    });
+    match (handler, &base) {
+        (Handler::Notations(_), Some(b)) => notation_value(cx, n.cast(), b),
+        _ => create_object(cx, n, base.as_deref()),
+    }
 }
 
-/// dom_nodemap_or_nodelist_process_offset_as_named: Err(()) for a
+/// dom_nodemap_or_nodelist_process_offset_as_named: None for a
 /// non-numeric string (a name), else the index.
-fn offset_index(v: &Value) -> Result<i64, ()> {
-    match v {
-        Value::Str(s) => match conv::scan_number(s.as_bytes()) {
-            None => Err(()),
-            Some((conv::Num::Int(n), _)) => Ok(n),
-            Some((conv::Num::Float(f), _)) => Ok(f as i64),
-        },
-        other => Ok(conv::to_int(other)),
+fn offset_index(cx: &mut Cx, v: &Value) -> Result<Option<i64>, Thrown> {
+    use crate::zend::object_handlers::{object_to_number, CastTarget};
+    if let Some(n) = object_to_number(cx.host, v, CastTarget::Int)? {
+        return Ok(Some(conv::to_int(&n)));
     }
+    Ok(match v {
+        Value::Str(s) => match conv::scan_number(s.as_bytes()) {
+            None => None,
+            Some((conv::Num::Int(n), _)) => Some(n),
+            Some((conv::Num::Float(f), _)) => Some(f as i64),
+        },
+        other => Some(conv::to_int(other)),
+    })
 }
 
 /// The list's state; a list made with `new` has an empty one.
@@ -611,37 +622,94 @@ pub fn nodelist_item(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
     get_item(cx, &d, int(args, 0))
 }
 
-/// dom_nodelist_read_dimension / dom_nodemap_read_dimension: `$list[]`
-/// below a write (`$list[][] = …`) has no offset.
-fn no_offset(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<(), Thrown> {
-    if matches!(super::arg(args, 0), Value::Null)
-        && cx.host.magic_fetch() == crate::MagicFetch::Write
-    {
+fn has_array_access(host: &dyn crate::Host, h: &rhp_values::ObjectHandle) -> bool {
+    let class = h.borrow().class;
+    host.class_relations(class)
+        .is_some_and(|(_, interfaces, _)| {
+            interfaces
+                .iter()
+                .any(|i| i.eq_ignore_ascii_case(b"ArrayAccess"))
+        })
+}
+
+/// zend_std_write_dimension: offsetSet() of a subclass with ArrayAccess.
+fn std_write_dimension(
+    host: &mut dyn crate::Host,
+    h: &rhp_values::ObjectHandle,
+    offset: Option<&Value>,
+    value: Value,
+) -> Result<(), Thrown> {
+    if !has_array_access(host, h) {
+        return Err(super::collections::not_array(host, h));
+    }
+    let offset = offset.map_or(Value::Null, super::deref);
+    host.call_method(h, b"offsetset", vec![offset, super::deref(&value)])
+        .map(drop)
+}
+
+/// zend_std_unset_dimension
+fn std_unset_dimension(
+    host: &mut dyn crate::Host,
+    h: &rhp_values::ObjectHandle,
+    offset: &Value,
+) -> Result<(), Thrown> {
+    if !has_array_access(host, h) {
+        return Err(super::collections::not_array(host, h));
+    }
+    host.call_method(h, b"offsetunset", vec![super::deref(offset)])
+        .map(drop)
+}
+
+/// php's dimension handlers of DOMNodeList and DOMNamedNodeMap. Writing
+/// is left to the standard handlers.
+pub static NODELIST_DIMENSION: DimensionHandlers = DimensionHandlers {
+    read: |host, h, offset, _| dimension(host, h, offset, nodelist_read_dimension).map(Some),
+    write: std_write_dimension,
+    has: |host, h, offset, _| dimension(host, h, Some(offset), nodelist_has_dimension),
+    unset: std_unset_dimension,
+};
+
+pub static NODEMAP_DIMENSION: DimensionHandlers = DimensionHandlers {
+    read: |host, h, offset, _| dimension(host, h, offset, nodemap_read_dimension).map(Some),
+    write: std_write_dimension,
+    has: |host, h, offset, _| dimension(host, h, Some(offset), nodemap_has_dimension),
+    unset: std_unset_dimension,
+};
+
+/// Run a dimension handler on `h`'s map. No offset is `$list[]` below a
+/// write.
+fn dimension<R>(
+    host: &mut dyn crate::Host,
+    h: &rhp_values::ObjectHandle,
+    offset: Option<&Value>,
+    f: fn(&mut Cx, &DomObject, &Value) -> Result<R, Thrown>,
+) -> Result<R, Thrown> {
+    let this = Value::Object(h.clone());
+    let Some(offset) = offset else {
         return Err(Thrown::error(
             "Error",
             format!(
                 "Cannot access {} without offset",
-                super::class_of(cx.host, this)
+                super::class_of(host, &this)
             ),
         ));
-    }
-    Ok(())
+    };
+    let mut cx = iter_cx(host);
+    let d = this_map(&mut cx, &this)?;
+    f(&mut cx, &d, &super::deref(offset))
 }
 
-pub fn nodelist_offset_get(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
-    no_offset(cx, this, args)?;
-    let d = this_map(cx, this)?;
-    match offset_index(&super::arg(args, 0)) {
-        Err(()) => Ok(Value::Null),
-        Ok(i) => get_item(cx, &d, i),
+fn nodelist_read_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<Value, Thrown> {
+    match offset_index(cx, offset)? {
+        None => Ok(Value::Null),
+        Some(i) => get_item(cx, d, i),
     }
 }
 
-pub fn nodelist_offset_exists(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
-    let d = this_map(cx, this)?;
-    match offset_index(&super::arg(args, 0)) {
-        Err(()) => Ok(Value::Bool(false)),
-        Ok(i) => Ok(Value::Bool(i >= 0 && i < nodelist_length(cx, &d))),
+fn nodelist_has_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<bool, Thrown> {
+    match offset_index(cx, offset)? {
+        None => Ok(false),
+        Some(i) => Ok(i >= 0 && i < nodelist_length(cx, d)),
     }
 }
 
@@ -670,7 +738,7 @@ pub fn map_item(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thro
     let index = int(args, 0);
     if !(0..=INT_MAX).contains(&index) {
         return Err(crate::zend::zpp::value_error(
-            "DOMNamedNodeMap::item",
+            &cx.fname,
             1,
             "index",
             &format!("must be between 0 and {INT_MAX}"),
@@ -685,32 +753,25 @@ pub fn map_count(cx: &mut Cx, this: &Value, _: &[Value]) -> Result<Value, Thrown
     Ok(Value::Int(map_length(cx, &d)))
 }
 
-pub fn map_offset_get(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
-    no_offset(cx, this, args)?;
-    let d = this_map(cx, this)?;
-    let off = super::arg(args, 0);
-    match offset_index(&off) {
-        Err(()) => named_item_value(cx, &d, &conv::to_string_bytes(&off), None),
-        Ok(i) => {
+fn nodemap_read_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<Value, Thrown> {
+    match offset_index(cx, offset)? {
+        None => named_item_value(cx, d, &conv::to_string_bytes(offset), None),
+        Some(i) => {
             if !(0..=INT_MAX).contains(&i) {
                 return Err(Thrown::error(
                     "ValueError",
                     format!("must be between 0 and {INT_MAX}"),
                 ));
             }
-            get_item(cx, &d, i)
+            get_item(cx, d, i)
         }
     }
 }
 
-pub fn map_offset_exists(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
-    let d = this_map(cx, this)?;
-    let off = super::arg(args, 0);
-    match offset_index(&off) {
-        Err(()) => Ok(Value::Bool(
-            !get_named_item(&d, &conv::to_string_bytes(&off), None).is_null(),
-        )),
-        Ok(i) => Ok(Value::Bool(i >= 0 && i < map_length(cx, &d))),
+fn nodemap_has_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<bool, Thrown> {
+    match offset_index(cx, offset)? {
+        None => Ok(!get_named_item(d, &conv::to_string_bytes(offset), None).is_null()),
+        Some(i) => Ok(i >= 0 && i < map_length(cx, d)),
     }
 }
 
@@ -743,8 +804,13 @@ fn next_item(cx: &mut Cx, d: &Rc<DomObject>, cur: &Value, index: i64) -> Result<
         if nn.is_null() {
             return Ok(Value::Null);
         }
-        let base = cell.borrow().base.clone();
-        return create_object(cx, nn, base.as_deref());
+        // The list's node may have moved on to another document, or to none
+        // (a second __construct()), and `nn` must hold its own.
+        let base = cell.borrow().base.clone().filter(|b| {
+            let doc = unsafe { b.document().as_ref() };
+            doc.map_or(std::ptr::null_mut(), |d| d.ptr) == unsafe { (*nn).doc }
+        });
+        return create_object(cx, nn, Some(base.as_deref().unwrap_or(&ci)));
     }
     get_item(cx, d, index)
 }

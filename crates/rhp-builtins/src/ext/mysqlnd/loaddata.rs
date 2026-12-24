@@ -9,15 +9,23 @@ use super::enum_n_def::*;
 use super::protocol_frame_codec::HEADER_SIZE;
 use super::structs::*;
 use super::wireprotocol::send_command_handle_response;
+use crate::ext::standard::file::{builtin_http, open_stream};
+use crate::ext::standard::http_fopen_wrapper;
+use crate::ext::zlib::gz_stream::open_quietly;
+use crate::host::NO_CONTEXT;
+use crate::main::streams::userspace::ini_on;
 
 /// `php_stream_open_wrapper(fname, "rb", REPORT_ERRORS)` and
 /// `php_stream_copy_to_mem`.
 pub(super) fn read_file(cx: &mut Cx, fname: &[u8]) -> Option<Vec<u8>> {
-    let Some(stream) = cx.host.stream_open(fname, b"rb") else {
-        let r = crate::diag::open_failed(cx.host, cx.fname, fname);
-        cx.hold(r);
-        return None;
+    let r = if !builtin_http(cx.host, fname) {
+        open_stream(cx.host, cx.fname, fname, b"rb", &NO_CONTEXT, false)
+    } else if !ini_on(cx.host, b"allow_url_fopen") {
+        crate::url_refused(cx.host, cx.fname, fname, "allow_url_fopen").map(|()| None)
+    } else {
+        http_fopen_wrapper::open(cx.host, cx.fname, fname, b"rb", &Value::Null, false)
     };
+    let stream = cx.hold(r)??;
     let mut out = Vec::new();
     while let Some(b) = cx.host.stream_read(&stream, 8192).filter(|b| !b.is_empty()) {
         out.extend_from_slice(&b);
@@ -42,11 +50,14 @@ fn local_infile_init(cx: &mut Cx, filename: &[u8]) -> Result<Value, (u32, Vec<u8
         cx.hold::<()>(Err(Thrown::error("ValueError", "Path must not be empty")));
         None
     } else {
-        cx.host.stream_open(filename, b"r")
+        let r = open_quietly(cx.host, cx.fname, filename, b"r", &NO_CONTEXT);
+        let opened = cx.hold(r).flatten();
+        // What the wrappers say also without REPORT_ERRORS.
+        let r = crate::flush_stream_diags(cx.host, cx.fname);
+        cx.hold(r);
+        opened
     };
     stream.ok_or_else(|| {
-        // Opened without REPORT_ERRORS.
-        crate::main::streams::plain_wrapper::take_diags();
         (
             MYSQLND_EE_FILENOTFOUND,
             [
@@ -99,6 +110,7 @@ pub(super) fn handle_local_infile(
     let mut empty_packet = [0; HEADER_SIZE];
     // The buffer and what the reader knows.
     let mut blocks = <[Block; 2]>::default();
+    let mut file = None;
     if let Some(e) = refused(conn, cx, filename) {
         set(CR_LOAD_DATA_LOCAL_INFILE_REJECTED, e.as_bytes());
         // An empty packet ends the file that is not sent.
@@ -117,13 +129,16 @@ pub(super) fn handle_local_infile(
             }
             Ok(stream) => {
                 result = send_file(conn, cx, &stream, &mut is_warning);
-                cx.host.stream_close(&stream);
+                file = Some(stream);
             }
         }
     }
     // The server answers, whatever it got.
     if send_command_handle_response(conn, cx, PacketType::Ok, false, COM_QUERY, false).is_err() {
         result = Err(Fail);
+    }
+    if let Some(stream) = file {
+        cx.host.stream_close(&stream);
     }
     drop(blocks);
     result.map_err(|_| is_warning)

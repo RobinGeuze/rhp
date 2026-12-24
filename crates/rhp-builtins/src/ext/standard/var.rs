@@ -764,7 +764,7 @@ fn print_r_value(
                 .map(|(k, val)| (print_r_key(&k), val.clone()))
                 .collect();
             printing.arrays.push(id);
-            print_r_block(host, out, &entries, indent, printing);
+            rhp_values::stack::deep(|| print_r_block(host, out, &entries, indent, printing));
             printing.arrays.pop();
         }
         Value::Object(h) => {
@@ -807,7 +807,7 @@ fn print_r_value(
                 return;
             }
             printing.objects.push(obj_id);
-            print_r_block(host, out, &entries, indent, printing);
+            rhp_values::stack::deep(|| print_r_block(host, out, &entries, indent, printing));
             printing.objects.pop();
         }
         Value::Closure(c) => {
@@ -821,7 +821,7 @@ fn print_r_value(
                 .map(|(k, v)| (key_bytes(&k), v))
                 .collect();
             printing.objects.push(c.id);
-            print_r_block(host, out, &entries, indent, printing);
+            rhp_values::stack::deep(|| print_r_block(host, out, &entries, indent, printing));
             printing.objects.pop();
         }
         scalar => out.extend_from_slice(&conv::to_string_bytes(scalar)),
@@ -2232,7 +2232,7 @@ impl Parser<'_, '_> {
         if !self.enter()? {
             return Ok(false);
         }
-        let r = self.nested_array_inner(arr, elements);
+        let r = rhp_values::stack::deep(|| self.nested_array_inner(arr, elements));
         self.leave();
         r
     }
@@ -2284,7 +2284,7 @@ impl Parser<'_, '_> {
         if !self.enter()? {
             return Ok(false);
         }
-        let r = self.nested_object_inner(obj, elements);
+        let r = rhp_values::stack::deep(|| self.nested_object_inner(obj, elements));
         self.leave();
         r
     }

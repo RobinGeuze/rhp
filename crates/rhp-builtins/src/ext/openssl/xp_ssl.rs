@@ -4,10 +4,11 @@
 //! does, so errno-based errors read the same.
 //!
 //! These functions run on a stream the VM lends out, without a host: their
-//! warnings go to the stream diagnostics queue (`plain_wrapper::push_diag`) and
-//! whoever ran the operation reports them. Peer certificates to capture are
+//! errors go to the running builtin's ([`stream_errors::push`]) and are
+//! reported with them. Peer certificates to capture are
 //! handed back for the caller to wrap in `OpenSSLCertificate` objects.
 
+use std::cell::Cell;
 use std::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_void, CStr, CString};
 use std::os::fd::RawFd;
 use std::ptr;
@@ -18,8 +19,8 @@ use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use super::sys;
 use crate::main::streams::errno;
-use crate::main::streams::plain_wrapper::{poll_fd, push_diag, FdStream, SockInfo};
-use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
+use crate::main::streams::plain_wrapper::{poll_fd, FdStream, SockInfo};
+use crate::main::streams::stream_errors::{self, Code, Kind, StreamError, OF_STREAM};
 use crate::E_WARNING;
 
 // STREAM_CRYPTO_METHOD_* bits
@@ -38,6 +39,11 @@ pub const TLS1_2_CLIENT: i64 = IS_CLIENT | TLS1_2;
 pub const TLS1_3_CLIENT: i64 = IS_CLIENT | TLS1_3;
 /// `STREAM_CRYPTO_METHOD_SSLv23_CLIENT` (the http wrapper's proxy tunnel).
 pub const SSLV23_CLIENT: i64 = 57;
+
+// STREAM_CRYPTO_STATUS_*
+pub(super) const STATUS_NONE: i64 = 0;
+pub(super) const STATUS_WANT_READ: i64 = 1;
+pub(super) const STATUS_WANT_WRITE: i64 = 2;
 
 const DEFAULT_VERIFY_DEPTH: u64 = 9;
 const DEFAULT_RENEG_LIMIT: i64 = 2;
@@ -82,13 +88,14 @@ fn max_proto() -> i64 {
     }
 }
 
-fn warn(msg: impl Into<String>) {
-    push_diag(E_WARNING, true, msg);
+/// `php_stream_warn(stream, code, ...)`.
+fn warn(code: Code, msg: impl Into<Vec<u8>>) {
+    stream_errors::push(StreamError::warning(code, OF_STREAM, msg));
 }
 
-/// `php_error(E_WARNING, ...)`: no function prefix.
-fn warn_plain(msg: impl Into<String>) {
-    push_diag(E_WARNING, false, msg);
+/// `php_error(E_WARNING, ...)`: no function prefix, and no stream error.
+fn warn_plain(msg: impl Into<Vec<u8>>) {
+    stream_errors::push_kind(Kind::Plain, E_WARNING, msg.into());
 }
 
 fn cstr_bytes(p: *const c_char) -> Vec<u8> {
@@ -105,9 +112,13 @@ fn cstring(b: &[u8]) -> CString {
 }
 
 /// What `%s` prints of `b`.
-fn shown(b: &[u8]) -> String {
-    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).into_owned()
+fn shown(b: &[u8]) -> &[u8] {
+    &b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())]
+}
+
+/// `before`, `arg`, `after`: a message quoting bytes.
+fn quoting(before: &str, arg: &[u8], after: &str) -> Vec<u8> {
+    [before.as_bytes(), arg, after.as_bytes()].concat()
 }
 
 // ---------------------------------------------------------------------------
@@ -177,7 +188,7 @@ impl Opts {
 fn string_of(v: &Value) -> Option<Vec<u8>> {
     match v {
         Value::Array(_) => {
-            push_diag(E_WARNING, false, "Array to string conversion");
+            warn_plain("Array to string conversion");
             Some(b"Array".to_vec())
         }
         Value::Object(_) | Value::Resource(_) => None,
@@ -226,6 +237,9 @@ pub struct SslSock {
     pub method: i64,
     pub url_name: Option<Vec<u8>>,
     state_set: bool,
+    /// php's `last_status`: what a non-blocking operation waits for
+    /// (`stream_socket_get_crypto_status`).
+    last_status: Cell<i64>,
     /// The http wrapper's response came from IIS or Google's frontend.
     pub talking_to_iis: bool,
     shared: *mut Shared,
@@ -242,14 +256,10 @@ impl SslSock {
             method,
             url_name,
             state_set: false,
+            last_status: Cell::new(STATUS_NONE),
             talking_to_iis: false,
             shared: Box::into_raw(Box::new(Shared::default())),
         }
-    }
-
-    /// The SSL handle (null before setup), for a session stream.
-    pub fn handle(&self) -> *mut sys::SSL {
-        self.ssl
     }
 
     /// `SSL_pending`.
@@ -391,7 +401,10 @@ unsafe extern "C" fn info_callback(ssl: *const sys::SSL, where_: c_int, _ret: c_
             if reneg.has_callback {
                 reneg.callback_due = true;
             } else {
-                warn("SSL: client-initiated handshake rate limit exceeded by peer");
+                warn(
+                    Code::ProtocolError,
+                    "SSL: client-initiated handshake rate limit exceeded by peer",
+                );
             }
         }
     })
@@ -467,11 +480,18 @@ fn handle_ssl_error(
         sys::SSL_ERROR_WANT_READ | sys::SSL_ERROR_WANT_WRITE => {
             errno_out = libc::EAGAIN;
             retry = is_init || blocked;
+            if !retry {
+                t.last_status.set(if err == sys::SSL_ERROR_WANT_READ {
+                    STATUS_WANT_READ
+                } else {
+                    STATUS_WANT_WRITE
+                });
+            }
         }
         _ if syscall_clean => {
             if nr_bytes == 0 {
                 if !t.talking_to_iis && unsafe { sys::ERR_get_error() } != 0 {
-                    warn("SSL: fatal protocol error");
+                    warn(Code::ProtocolError, "SSL: fatal protocol error");
                 }
                 unsafe {
                     sys::SSL_set_shutdown(
@@ -481,7 +501,10 @@ fn handle_ssl_error(
                 };
                 *eof = true;
             } else {
-                warn(format!("SSL: {}", crate::main::streams::strerror(err_no)));
+                warn(
+                    Code::ProtocolError,
+                    format!("SSL: {}", crate::main::streams::strerror(err_no)),
+                );
             }
             retry = false;
         }
@@ -489,6 +512,7 @@ fn handle_ssl_error(
             let mut ecode = unsafe { sys::ERR_get_error() };
             if sys::ERR_GET_REASON(ecode) == sys::SSL_R_NO_SHARED_CIPHER {
                 warn(
+                    Code::ProtocolError,
                     "SSL_R_NO_SHARED_CIPHER: no suitable shared cipher could be used.  \
                      This could be because the server is missing an SSL certificate \
                      (local_cert context option)",
@@ -504,10 +528,13 @@ fn handle_ssl_error(
                         break;
                     }
                 }
-                warn(format!(
-                    "SSL operation failed with code {err}. OpenSSL Error messages:\n{}",
-                    msgs.join("\n")
-                ));
+                warn(
+                    Code::ProtocolError,
+                    format!(
+                        "SSL operation failed with code {err}. OpenSSL Error messages:\n{}",
+                        msgs.join("\n"),
+                    ),
+                );
             }
             retry = false;
             errno_out = 0;
@@ -655,32 +682,41 @@ fn matches_common_name(peer: *mut sys::X509, subject: &[u8]) -> bool {
             sys::X509_NAME_get_entry(name, i)
         };
         if entry.is_null() {
-            warn("Unable to locate peer certificate CN");
+            warn(
+                Code::NetworkRecvFailed,
+                "Unable to locate peer certificate CN",
+            );
             return false;
         }
         super::backend::asn1_string_bytes(sys::X509_NAME_ENTRY_get_data(entry))
     };
     if cn.contains(&0) {
-        warn(format!("Peer certificate CN=`{}' is malformed", shown(&cn)));
+        warn(
+            Code::AuthFailed,
+            quoting("Peer certificate CN=`", shown(&cn), "' is malformed"),
+        );
         false
     } else if matches_wildcard_name(subject, &cn) {
         true
     } else {
-        warn(format!(
-            "Peer certificate CN=`{}' did not match expected CN=`{}'",
+        let mut m = quoting(
+            "Peer certificate CN=`",
             shown(&cn),
-            shown(subject)
-        ));
+            "' did not match expected CN=`",
+        );
+        m.extend_from_slice(shown(subject));
+        m.push(b'\'');
+        warn(Code::AuthFailed, m);
         false
     }
 }
 
-/// `php_openssl_x509_fingerprint_cmp`: 0 when equal.
-fn fingerprint_cmp(peer: *mut sys::X509, method: &[u8], expected: &[u8]) -> i32 {
+/// `php_openssl_x509_fingerprint_is_equal`.
+fn fingerprint_is_equal(peer: *mut sys::X509, method: &[u8], expected: &[u8]) -> bool {
     let md = super::backend::md_by_name(&cstring(method));
     if md.is_null() {
-        warn("Unknown digest algorithm");
-        return -1;
+        warn(Code::Generic, "Unknown digest algorithm");
+        return false;
     }
     let mut buf = [0u8; sys::EVP_MAX_MD_SIZE as usize];
     let mut n: c_uint = 0;
@@ -688,46 +724,58 @@ fn fingerprint_cmp(peer: *mut sys::X509, method: &[u8], expected: &[u8]) -> i32 
     super::backend::release_md(md);
     if ok == 0 {
         super::store_errors();
-        push_diag(crate::E_ERROR, true, "Could not generate signature");
-        return -1;
+        warn(Code::EncodingFailed, "Could not generate signature");
+        return false;
     }
-    let hex = super::backend::hex(&buf[..n as usize]);
-    if shown(expected).eq_ignore_ascii_case(&hex) {
-        0
-    } else {
-        1
-    }
+    expected.eq_ignore_ascii_case(super::backend::hex(&buf[..n as usize]).as_bytes())
 }
 
 /// `php_openssl_x509_fingerprint_match`.
 fn fingerprint_match(peer: *mut sys::X509, val: &Value) -> bool {
+    const FORM: &str = "Invalid peer_fingerprint array; [algo => fingerprint] form required";
+    const NO_MATCH: &str = "peer_fingerprint match failure";
     match val {
         Value::Str(s) => {
             let method: &[u8] = match s.len() {
                 32 => b"md5",
                 40 => b"sha1",
-                _ => return false,
+                _ => {
+                    warn(
+                        Code::AuthFailed,
+                        "peer_fingerprint length doesn't match a md5 or sha1 hash",
+                    );
+                    return false;
+                }
             };
-            fingerprint_cmp(peer, method, s.as_bytes()) == 0
+            if !fingerprint_is_equal(peer, method, s.as_bytes()) {
+                warn(Code::AuthFailed, NO_MATCH);
+                return false;
+            }
+            true
         }
         Value::Array(a) => {
             if a.is_empty() {
-                warn("Invalid peer_fingerprint array; [algo => fingerprint] form required");
+                warn(Code::Generic, FORM);
                 return false;
             }
             for (k, v) in a.iter() {
-                let (ArrayKey::Str(k), Value::Str(fp)) = (k, rhp_values::ops::deref(v)) else {
-                    warn("Invalid peer_fingerprint array; [algo => fingerprint] form required");
+                // (php does not look through a reference here)
+                let (ArrayKey::Str(k), Value::Str(fp)) = (k, v) else {
+                    warn(Code::Generic, FORM);
                     return false;
                 };
-                if fingerprint_cmp(peer, k.as_bytes(), fp.as_bytes()) != 0 {
+                if !fingerprint_is_equal(peer, k.as_bytes(), fp.as_bytes()) {
+                    warn(Code::AuthFailed, NO_MATCH);
                     return false;
                 }
             }
             true
         }
         _ => {
-            warn("Invalid peer_fingerprint value; fingerprint string or array of the form [algo => fingerprint] required");
+            warn(
+                Code::Generic,
+                "Invalid peer_fingerprint value; fingerprint string or array of the form [algo => fingerprint] required",
+            );
             false
         }
     }
@@ -739,7 +787,7 @@ fn apply_peer_verification_policy(t: &SslSock, peer: *mut sys::X509, opts: &Opts
     let must_verify_peer_name = opts.is_true("verify_peer_name").unwrap_or(t.is_client);
     let fingerprint = opts.get("peer_fingerprint");
     if (must_verify_peer || must_verify_peer_name || fingerprint.is_some()) && peer.is_null() {
-        warn("Could not get peer certificate");
+        warn(Code::NetworkRecvFailed, "Could not get peer certificate");
         return false;
     }
     if must_verify_peer {
@@ -749,21 +797,21 @@ fn apply_peer_verification_policy(t: &SslSock, peer: *mut sys::X509, opts: &Opts
                 && opts.is_true("allow_self_signed") == Some(true));
         if !ok {
             let text = cstr_bytes(unsafe { sys::X509_verify_cert_error_string(err as c_long) });
-            warn(format!(
-                "Could not verify peer: code:{err} {}",
-                String::from_utf8_lossy(&text)
-            ));
+            let before = format!("Could not verify peer: code:{err} ");
+            warn(Code::AuthFailed, quoting(&before, &text, ""));
             return false;
         }
     }
     if let Some(fp) = fingerprint {
         if matches!(fp, Value::Str(_) | Value::Array(_)) {
             if !fingerprint_match(peer, &fp) {
-                warn("peer_fingerprint match failure");
                 return false;
             }
         } else {
-            warn("Expected peer fingerprint must be a string or an array");
+            warn(
+                Code::AuthFailed,
+                "Expected peer fingerprint must be a string or an array",
+            );
             return false;
         }
     }
@@ -780,10 +828,14 @@ fn apply_peer_verification_policy(t: &SslSock, peer: *mut sys::X509, opts: &Opts
         if matched {
             return true;
         } else if has_service_id {
-            warn(format!(
-                "Peer certificate subjectAltName did not match expected name `{}'",
-                shown(name)
-            ));
+            warn(
+                Code::AuthFailed,
+                quoting(
+                    "Peer certificate subjectAltName did not match expected name `",
+                    name,
+                    "'",
+                ),
+            );
             return false;
         }
         return matches_common_name(peer, name);
@@ -806,11 +858,14 @@ fn check_path(path: &[u8], option: &str) -> Option<CString> {
     } else {
         let real = crate::zend::virtual_cwd::expand_filepath(path);
         if path.len() < libc::PATH_MAX as usize && real.len() < libc::PATH_MAX as usize {
+            if !crate::main::fopen_wrappers::check_queued(&real, true) {
+                return None;
+            }
             return Some(CString::new(real).unwrap_or_default());
         }
         "must be a valid file path"
     };
-    warn(format!("Path for {option} option {msg}"));
+    warn(Code::InvalidPath, format!("Path for {option} option {msg}"));
     None
 }
 
@@ -837,9 +892,20 @@ fn load_stream_cafile(store: *mut sys::X509_STORE, cafile: &[u8]) -> i64 {
     );
     let Some(data) = data.filter(|_| !remote) else {
         if remote {
-            warn_plain("remote cafile streams are disabled for security purposes");
+            // (an error of the stream the file would come from)
+            let label = match &scheme.to_ascii_lowercase()[..] {
+                b"data" => "RFC2397",
+                b"ftp" | b"ftps" => "ftp",
+                _ => "http",
+            };
+            let msg = "remote cafile streams are disabled for security purposes";
+            stream_errors::push(StreamError::warning(Code::PermissionDenied, label, msg));
         } else {
-            warn_plain(format!("failed loading cafile stream: `{}'", shown(cafile)));
+            warn_plain(quoting(
+                "failed loading cafile stream: `",
+                shown(cafile),
+                "'",
+            ));
         }
         return 0;
     };
@@ -874,10 +940,8 @@ fn load_stream_cafile(store: *mut sys::X509_STORE, cafile: &[u8]) -> i64 {
         }
     }
     if added == 0 {
-        warn_plain(format!(
-            "no valid certs found cafile stream: `{}'",
-            shown(cafile)
-        ));
+        let msg = quoting("no valid certs found cafile stream: '", shown(cafile), "'");
+        stream_errors::push(StreamError::warning(Code::DecodingFailed, "plainfile", msg));
     }
     added
 }
@@ -892,7 +956,10 @@ fn enable_peer_verification(ctx: *mut sys::SSL_CTX, is_client: bool, opts: &Opts
             let c = cstring(f);
             let names = unsafe { sys::SSL_load_client_CA_file(c.as_ptr()) };
             if names.is_null() {
-                warn_plain("SSL: failed loading CA names from cafile");
+                warn(
+                    Code::InvalidFormat,
+                    "SSL: failed loading CA names from cafile",
+                );
                 return false;
             }
             unsafe { sys::SSL_CTX_set_client_CA_list(ctx, names) };
@@ -921,7 +988,10 @@ fn enable_peer_verification(ctx: *mut sys::SSL_CTX, is_client: bool, opts: &Opts
             }
         }
     } else if is_client && unsafe { sys::SSL_CTX_set_default_verify_paths(ctx) } == 0 {
-        warn("Unable to set default verify locations and no CA settings specified");
+        warn(
+            Code::ProtocolError,
+            "Unable to set default verify locations and no CA settings specified",
+        );
         return false;
     }
     unsafe { sys::SSL_CTX_set_verify(ctx, sys::SSL_VERIFY_PEER, Some(verify_callback)) };
@@ -938,30 +1008,38 @@ fn set_local_cert(ctx: *mut sys::SSL_CTX, opts: &Opts) -> bool {
         return true;
     };
     let Some(mut resolved) = check_path(&certfile, "local_cert in ssl stream context") else {
-        warn(format!(
-            "Unable to get real path of certificate file `{}'",
-            shown(&certfile)
-        ));
+        warn(
+            Code::NotFound,
+            quoting(
+                "Unable to get real path of certificate file `",
+                shown(&certfile),
+                "'",
+            ),
+        );
         return false;
     };
     if super::with_callbacks(|| unsafe {
         sys::SSL_CTX_use_certificate_chain_file(ctx, resolved.as_ptr())
     }) != 1
     {
-        warn(format!(
-            "Unable to set local cert chain file `{}'; Check that your cafile/capath settings include details of your certificate and its issuer",
-            shown(&certfile)
-        ));
+        warn(
+            Code::WriteFailed,
+            quoting("Unable to set local cert chain file `", shown(&certfile), "'; Check that your cafile/capath settings include details of your certificate and its issuer"),
+        );
         return false;
     }
     if let Some(pk) = opts.string("local_pk") {
         match check_path(&pk, "local_pk in ssl stream context") {
             Some(p) => resolved = p,
             None => {
-                warn(format!(
-                    "Unable to get real path of private key file `{}'",
-                    shown(&pk)
-                ));
+                warn(
+                    Code::NotFound,
+                    quoting(
+                        "Unable to get real path of private key file `",
+                        shown(&pk),
+                        "'",
+                    ),
+                );
                 return false;
             }
         }
@@ -970,14 +1048,17 @@ fn set_local_cert(ctx: *mut sys::SSL_CTX, opts: &Opts) -> bool {
         sys::SSL_CTX_use_PrivateKey_file(ctx, resolved.as_ptr(), sys::SSL_FILETYPE_PEM)
     }) != 1
     {
-        warn(format!(
-            "Unable to set private key file `{}'",
-            String::from_utf8_lossy(resolved.as_bytes())
-        ));
+        warn(
+            Code::WriteFailed,
+            quoting("Unable to set private key file `", resolved.as_bytes(), "'"),
+        );
         return false;
     }
     if unsafe { sys::SSL_CTX_check_private_key(ctx) } == 0 {
-        warn("Private key does not match certificate!");
+        warn(
+            Code::PermissionDenied,
+            "Private key does not match certificate!",
+        );
     }
     true
 }
@@ -1034,7 +1115,10 @@ fn proto_version_flags(mut flags: i64, min: i64, max: i64) -> i64 {
 /// `php_openssl_set_server_specific_opts`.
 fn set_server_specific_opts(ctx: *mut sys::SSL_CTX, opts: &Opts) -> bool {
     if opts.get("rsa_key_size").is_some() {
-        warn("rsa_key_size context option has been removed");
+        warn(
+            Code::Generic,
+            "rsa_key_size context option has been removed",
+        );
     }
     if let Some(dh) = opts.get("dh_param") {
         let Some(path) = string_of(&dh) else {
@@ -1043,17 +1127,17 @@ fn set_server_specific_opts(ctx: *mut sys::SSL_CTX, opts: &Opts) -> bool {
         let c = cstring(&path);
         let bio = unsafe { sys::BIO_new_file(c.as_ptr(), c"r".as_ptr()) };
         if bio.is_null() {
-            warn("Invalid dh_param");
+            warn(Code::NotFound, "Invalid dh_param");
             return false;
         }
         let pkey = unsafe { sys::PEM_read_bio_Parameters(bio, ptr::null_mut()) };
         unsafe { sys::BIO_free(bio) };
         if pkey.is_null() {
-            warn("Failed reading DH params");
+            warn(Code::ReadFailed, "Failed reading DH params");
             return false;
         }
         if unsafe { sys::SSL_CTX_set0_tmp_dh_pkey(ctx, pkey) } == 0 {
-            warn("Failed assigning DH params");
+            warn(Code::WriteFailed, "Failed assigning DH params");
             unsafe { sys::EVP_PKEY_free(pkey) };
             return false;
         }
@@ -1073,17 +1157,17 @@ fn set_server_specific_opts(ctx: *mut sys::SSL_CTX, opts: &Opts) -> bool {
 fn create_sni_server_ctx(cert: &CStr, key: &CStr) -> *mut sys::SSL_CTX {
     let ctx = unsafe { sys::SSL_CTX_new(sys::TLS_server_method()) };
     if ctx.is_null() {
-        warn("Failed to create the SSL context");
+        warn(Code::CreateFailed, "Failed to create the SSL context");
         return ptr::null_mut();
     }
     if super::with_callbacks(|| unsafe {
         sys::SSL_CTX_use_certificate_chain_file(ctx, cert.as_ptr())
     }) != 1
     {
-        warn(format!(
-            "Failed setting local cert chain file `{}'; check that your cafile/capath settings include details of your certificate and its issuer",
-            String::from_utf8_lossy(cert.to_bytes())
-        ));
+        warn(
+            Code::ReadFailed,
+            quoting("Failed setting local cert chain file `", cert.to_bytes(), "'; check that your cafile/capath settings include details of your certificate and its issuer"),
+        );
         unsafe { sys::SSL_CTX_free(ctx) };
         return ptr::null_mut();
     }
@@ -1091,10 +1175,14 @@ fn create_sni_server_ctx(cert: &CStr, key: &CStr) -> *mut sys::SSL_CTX {
         sys::SSL_CTX_use_PrivateKey_file(ctx, key.as_ptr(), sys::SSL_FILETYPE_PEM)
     }) != 1
     {
-        warn(format!(
-            "Failed setting private key from file `{}'",
-            String::from_utf8_lossy(key.to_bytes())
-        ));
+        warn(
+            Code::ReadFailed,
+            quoting(
+                "Failed setting private key from file `",
+                key.to_bytes(),
+                "'",
+            ),
+        );
         unsafe { sys::SSL_CTX_free(ctx) };
         return ptr::null_mut();
     }
@@ -1110,23 +1198,32 @@ fn enable_server_sni(t: &mut SslSock, opts: &Opts, verify_peer: bool) -> bool {
         return true;
     };
     let Value::Array(certs) = certs else {
-        warn("SNI_server_certs requires an array mapping host names to cert paths");
+        warn(
+            Code::Generic,
+            "SNI_server_certs requires an array mapping host names to cert paths",
+        );
         return false;
     };
     if certs.is_empty() {
-        warn("SNI_server_certs host cert array must not be empty");
+        warn(
+            Code::Generic,
+            "SNI_server_certs host cert array must not be empty",
+        );
         return false;
     }
     for (key, current) in certs.iter() {
         let ArrayKey::Str(key) = key else {
-            warn("SNI_server_certs array requires string host name keys");
+            warn(
+                Code::Generic,
+                "SNI_server_certs array requires string host name keys",
+            );
             return false;
         };
         let ctx = match rhp_values::ops::deref(current) {
             Value::Array(a) => {
                 let get = |n: &[u8]| a.get(&ArrayKey::from_bytes(n)).map(rhp_values::ops::deref);
                 let Some(cert) = get(b"local_cert") else {
-                    warn("local_cert not present in the array");
+                    warn(Code::Generic, "local_cert not present in the array");
                     return false;
                 };
                 let Some(cert) = string_of(&cert) else {
@@ -1135,14 +1232,18 @@ fn enable_server_sni(t: &mut SslSock, opts: &Opts, verify_peer: bool) -> bool {
                 let Some(cert_path) =
                     check_path(&cert, "SNI_server_certs local_cert in ssl stream context")
                 else {
-                    warn(format!(
-                        "Failed setting local cert chain file `{}'; could not open file",
-                        shown(&cert)
-                    ));
+                    warn(
+                        Code::OpenFailed,
+                        quoting(
+                            "Failed setting local cert chain file `",
+                            &cert,
+                            "'; could not open file",
+                        ),
+                    );
                     return false;
                 };
                 let Some(pk) = get(b"local_pk") else {
-                    warn("local_pk not present in the array");
+                    warn(Code::Generic, "local_pk not present in the array");
                     return false;
                 };
                 let Some(pk) = string_of(&pk) else {
@@ -1151,10 +1252,14 @@ fn enable_server_sni(t: &mut SslSock, opts: &Opts, verify_peer: bool) -> bool {
                 let Some(pk_path) =
                     check_path(&pk, "SNI_server_certs local_pk in ssl stream context")
                 else {
-                    warn(format!(
-                        "Failed setting local private key file `{}';  could not open file",
-                        shown(&pk)
-                    ));
+                    warn(
+                        Code::OpenFailed,
+                        quoting(
+                            "Failed setting local private key file `",
+                            &pk,
+                            "';  could not open file",
+                        ),
+                    );
                     return false;
                 };
                 create_sni_server_ctx(&cert_path, &pk_path)
@@ -1163,16 +1268,23 @@ fn enable_server_sni(t: &mut SslSock, opts: &Opts, verify_peer: bool) -> bool {
                 match check_path(s.as_bytes(), "SNI_server_certs in ssl stream context") {
                     Some(p) => create_sni_server_ctx(&p, &p),
                     None => {
-                        warn(format!(
-                            "Failed setting local cert chain file `{}'; file not found",
-                            shown(s.as_bytes())
-                        ));
+                        warn(
+                            Code::NotFound,
+                            quoting(
+                                "Failed setting local cert chain file `",
+                                s.as_bytes(),
+                                "'; file not found",
+                            ),
+                        );
                         ptr::null_mut()
                     }
                 }
             }
             _ => {
-                warn("SNI_server_certs options values must be of type array|string");
+                warn(
+                    Code::Generic,
+                    "SNI_server_certs options values must be of type array|string",
+                );
                 ptr::null_mut()
             }
         };
@@ -1216,7 +1328,8 @@ fn alpn_protos_parse(input: &[u8]) -> Option<Vec<u8>> {
 pub enum Session {
     /// Not a stream with the TLS ops.
     NotSsl,
-    Ssl(*mut sys::SSL),
+    /// Its SSL_CTX and SSL (null before setup).
+    Ssl(*mut sys::SSL_CTX, *mut sys::SSL),
 }
 
 /// `php_openssl_setup_crypto`: 0 or -1.
@@ -1235,7 +1348,7 @@ pub fn setup_crypto(
     };
     if !t.ssl.is_null() {
         if blocked {
-            warn("SSL/TLS already set-up for this stream");
+            warn(Code::Generic, "SSL/TLS already set-up for this stream");
             return -1;
         }
         return 0;
@@ -1244,6 +1357,32 @@ pub fn setup_crypto(
     unsafe { sys::ERR_clear_error() };
     t.is_client = method & IS_CLIENT != 0;
     let method_flags = method & !IS_CLIENT;
+    let session = match session {
+        None => None,
+        Some(Session::NotSsl) => {
+            warn(
+                Code::SslNotSupported,
+                "Supplied session stream must be an SSL enabled stream",
+            );
+            None
+        }
+        Some(Session::Ssl(ctx, _)) if ctx.is_null() => {
+            warn(
+                Code::SslNotSupported,
+                "Supplied SSL session stream is not set up",
+            );
+            None
+        }
+        Some(Session::Ssl(_, ssl)) if t.is_client && ssl.is_null() => {
+            warn(
+                Code::SslNotSupported,
+                "Supplied SSL session stream is not initialized",
+            );
+            None
+        }
+        // php shares the context; the session is copied to the client below
+        Some(Session::Ssl(_, ssl)) => t.is_client.then_some(ssl),
+    };
     let m = unsafe {
         if t.is_client {
             sys::TLS_client_method()
@@ -1257,7 +1396,7 @@ pub fn setup_crypto(
     }
     t.ctx = unsafe { sys::SSL_CTX_new(m) };
     if t.ctx.is_null() {
-        warn("SSL context creation failure");
+        warn(Code::CreateFailed, "SSL context creation failure");
         return -1;
     }
     let min_version = opts.long("min_proto_version").unwrap_or(0);
@@ -1297,16 +1436,19 @@ pub fn setup_crypto(
     }
     if let Some(level) = opts.long("security_level") {
         if !(0..=5).contains(&level) {
-            warn("Security level must be between 0 and 5");
+            warn(Code::Generic, "Security level must be between 0 and 5");
         }
         unsafe { sys::SSL_CTX_set_security_level(t.ctx, level as c_int) };
     }
     if let Some(protos) = opts.string("alpn_protocols") {
         if !have_tlsext() {
-            warn("alpn_protocols support is not compiled into the OpenSSL library against which PHP is linked");
+            warn(Code::ProtocolUnsupported, "alpn_protocols support is not compiled into the OpenSSL library against which PHP is linked");
         } else {
             let Some(alpn) = alpn_protos_parse(&protos) else {
-                warn("Failed parsing comma-separated TLS ALPN protocol string");
+                warn(
+                    Code::DecodingFailed,
+                    "Failed parsing comma-separated TLS ALPN protocol string",
+                );
                 unsafe { sys::SSL_CTX_free(t.ctx) };
                 t.ctx = ptr::null_mut();
                 return -1;
@@ -1316,11 +1458,10 @@ pub fn setup_crypto(
                     sys::SSL_CTX_set_alpn_protos(t.ctx, alpn.as_ptr(), alpn.len() as c_uint)
                 } != 0
                 {
-                    stream_errors::push(StreamError::warning(
+                    warn(
                         Code::DecodingFailed,
-                        OF_STREAM,
                         "Failed setting TLS ALPN protocols, protocol names must not be empty",
-                    ));
+                    );
                     unsafe { sys::SSL_CTX_free(t.ctx) };
                     t.ctx = ptr::null_mut();
                     return -1;
@@ -1348,11 +1489,14 @@ pub fn setup_crypto(
     if !t.is_client && opts.has_ctx && !set_server_specific_opts(t.ctx, opts) {
         return -1;
     }
+    if !t.is_client && have_tlsext() && !enable_server_sni(t, opts, verify_peer) {
+        return -1;
+    }
     t.ssl = unsafe { sys::SSL_new(t.ctx) };
     if t.ssl.is_null()
         || unsafe { sys::SSL_set_ex_data(t.ssl, data_index(), t.shared as *mut c_void) } == 0
     {
-        warn("SSL handle creation failure");
+        warn(Code::CreateFailed, "SSL handle creation failure");
         unsafe { sys::SSL_CTX_free(t.ctx) };
         t.ctx = ptr::null_mut();
         t.shared().alpn.clear();
@@ -1365,9 +1509,6 @@ pub fn setup_crypto(
         stream.eof = eof;
     }
     let t = stream.tls.as_deref_mut().expect("tls");
-    if !t.is_client && have_tlsext() && !enable_server_sni(t, opts, verify_peer) {
-        return -1;
-    }
     if !t.is_client {
         // php_openssl_init_server_reneg_limit
         let limit = opts.long("reneg_limit").unwrap_or(DEFAULT_RENEG_LIMIT);
@@ -1386,15 +1527,13 @@ pub fn setup_crypto(
         }
     }
     unsafe { sys::SSL_set_mode(t.ssl, sys::SSL_MODE_RELEASE_BUFFERS) };
-    match session {
-        None => {}
-        Some(Session::NotSsl) => warn("Supplied session stream must be an SSL enabled stream"),
-        Some(Session::Ssl(s)) if s.is_null() => {
-            warn("Supplied SSL session stream is not initialized")
+    if let Some(parent) = session {
+        if unsafe { sys::SSL_copy_session_id(t.ssl, parent) } == 0 {
+            warn(
+                Code::CreateFailed,
+                "SSL session copying failed creation failure",
+            );
         }
-        Some(Session::Ssl(s)) => unsafe {
-            sys::SSL_copy_session_id(t.ssl, s);
-        },
     }
     0
 }
@@ -1482,6 +1621,9 @@ pub fn enable_crypto(stream: &mut FdStream, opts: &Opts, activate: bool) -> (i32
         return (-1, cap);
     };
     let active = stream.tls.as_ref().is_some_and(|t| t.active);
+    if let Some(t) = &stream.tls {
+        t.last_status.set(STATUS_NONE);
+    }
     if activate && !active {
         let (Some(t), Some(sock)) = (stream.tls.as_deref_mut(), stream.sock.as_mut()) else {
             return (-1, cap);
@@ -1546,7 +1688,7 @@ pub fn enable_crypto(stream: &mut FdStream, opts: &Opts, activate: bool) -> (i32
             let elapsed = start.elapsed();
             if has_timeout && elapsed > tv_duration(timeout) {
                 set_blocking(raw, sock, blocked);
-                warn("SSL: Handshake timed out");
+                warn(Code::TimeOut, "SSL: Handshake timed out");
                 stream.eof = eof;
                 return (-1, cap);
             }
@@ -1666,6 +1808,7 @@ fn sockop_io(
             return -1;
         }
         unsafe { sys::ERR_clear_error() };
+        t.last_status.set(STATUS_NONE);
         let err_no;
         if read {
             nr_bytes = super::with_callbacks(|| unsafe { sys::SSL_read(t.ssl, buf, count) });
@@ -1733,11 +1876,20 @@ fn sockop_io(
                     libc::POLLIN | libc::POLLPRI
                 };
                 poll_fd(raw, events, left);
+            } else if err == sys::SSL_ERROR_WANT_READ {
+                t.last_status.set(STATUS_WANT_READ);
+            } else if err == sys::SSL_ERROR_WANT_WRITE {
+                t.last_status.set(STATUS_WANT_WRITE);
             }
         }
         if !retry {
             break;
         }
+    }
+    // A read after consuming buffered data that found nothing waits for
+    // nothing.
+    if read && supplemental && nr_bytes <= 0 && t.last_status.get() == STATUS_WANT_READ {
+        t.last_status.set(STATUS_NONE);
     }
     if began_blocked {
         set_blocking(raw, sock, true);
@@ -1816,6 +1968,11 @@ impl SslSock {
             &mut a,
             "cipher_version",
             Value::str(cstr_bytes(unsafe { sys::SSL_CIPHER_get_version(cipher) })),
+        );
+        put(
+            &mut a,
+            "session_reused",
+            Value::Bool(unsafe { sys::SSL_session_reused(self.ssl) } != 0),
         );
         if have_tlsext() {
             let mut p: *const c_uchar = ptr::null();
@@ -1910,9 +2067,12 @@ pub(crate) fn crypto_setup(
     let ctx = host.stream_context_of(res);
     let opts = stream_opts(host, ctx.as_ref());
     let session = session.map(|s| match host.stream_fd_mut(s) {
-        Some(f) if has_tls_ops(f) => {
-            Session::Ssl(f.tls.as_ref().map_or(ptr::null_mut(), |t| t.handle()))
-        }
+        Some(f) if has_tls_ops(f) => f
+            .tls
+            .as_ref()
+            .map_or(Session::Ssl(ptr::null_mut(), ptr::null_mut()), |t| {
+                Session::Ssl(t.ctx, t.ssl)
+            }),
         _ => Session::NotSsl,
     });
     let r = match host.stream_fd_mut(res) {
@@ -1965,6 +2125,37 @@ pub(crate) fn crypto_enable(
     }
 }
 
+/// `stream_socket_get_crypto_status(resource $stream): int`.
+fn fn_stream_socket_get_crypto_status(
+    host: &mut dyn crate::Host,
+    args: &[Value],
+) -> Result<Value, crate::Thrown> {
+    let fname = "stream_socket_get_crypto_status";
+    let (res, _) = crate::ext::standard::file::stream_param(host, args, 0, fname, "stream")?;
+    let status = match host.stream_fd_mut(&res) {
+        Some(f) if has_tls_ops(f) => {
+            Some(f.tls.as_ref().map_or(STATUS_NONE, |t| t.last_status.get()))
+        }
+        _ => None,
+    };
+    if status.is_none() {
+        let msg = "This stream does not support SSL/crypto";
+        let e = StreamError::warning(Code::SslNotSupported, OF_STREAM, msg);
+        stream_errors::add(host, fname, e)?;
+    }
+    Ok(Value::Int(status.unwrap_or(STATUS_NONE)))
+}
+
+pub(crate) fn register(m: &mut crate::Registry) {
+    crate::register(
+        m,
+        &[(
+            "stream_socket_get_crypto_status",
+            fn_stream_socket_get_crypto_status,
+        )],
+    );
+}
+
 /// Setup and enable on a stream not yet registered (a connect with
 /// `enable_on_connect`, an accepted client): whether both worked.
 pub(crate) fn crypto_on_connect(
@@ -2015,9 +2206,12 @@ pub(crate) fn transport(proto: &[u8], opts: &Opts) -> Option<Result<(bool, i64),
             .map_or(default, |m| m | IS_CLIENT)
     };
     let missing = |name: &str| {
-        warn(format!(
+        warn(
+            Code::ProtocolUnsupported,
+            format!(
             "{name} support is not compiled into the OpenSSL library against which PHP is linked"
-        ));
+        ),
+        );
         Some(Err(()))
     };
     match proto {

@@ -1,0 +1,58 @@
+$this->private a:1 b:1
+$this->final a:1 b:1
+$this->public a:1 b:1
+$this->later a:1 b:1
+self:: a:1 b:1
+static:: a:1 b:1
+partial $this->private b:1
+partial $this->public b:1
+t0 a:1 b:2
+p0 b:2
+t1 a:1 b:2
+p1 b:2
+t2 a:1 b:1
+p2 b:1
+t3 a:1 b:1
+p3 b:1
+t4 a:1 b:2
+p4 b:2
+t5 a:1 b:1
+p5 b:1
+t6 a:1 b:2
+p6 b:2
+t7 a:1 b:2
+t8 a:1 b:1
+t9 a:1 b:2
+p9 b:2
+t10 a:1 b:1
+p10 b:1
+t11 a:1 b:1
+p11 b:1
+t12 a:1 b:2
+p12 b:2
+early a:1 b:1
+\Q\early a:1 b:2
+late a:1 b:1
+\Q\late a:1 b:1
+K::st a:1 b:2
+Late::st a:1 b:1
+new K a:1 b:2
+new Late a:1 b:1
+str_replace a:0 b:0
+\str_replace a:0 b:0
+in_array b:2 a:0
+\in_array b:2 c:2 a:0
+\array_key_exists a:2 b:2 TypeError:2
+array_key_exists a:1 b:1 TypeError:0
+\substr_count a:1 b:2 ValueError:0
+substr_count a:1 b:1 ValueError:0
+\usort a:1 Error:1
+named early a:1 b:2
+named builtin a:1 b:2
+spread a:1 b:2
+partial early b:2
+partial early unqualified b:1
+partial late b:1
+partial builtin b:2 TypeError:2
+partial K::st b:2
+partial Late::st a:1

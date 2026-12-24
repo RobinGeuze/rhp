@@ -132,16 +132,24 @@ impl ProtoBuilder<'_> {
                 self.is_builtin_shape(fc.function, &args)
             }
             Expression::Pipe(p) => match crate::util::unparen(p.callable) {
-                callable @ Expression::PartialApplication(Pa::Function(f))
-                    if crate::calls::pa_is_fcc(callable)
-                        && !crate::calls::names_assert(f.function) =>
-                {
+                callable @ Expression::PartialApplication(Pa::Function(f)) => {
                     // The operand is a value already computed.
                     let kw = crate::parse::cst::Keyword {
                         span: mago_span::HasSpan::span(p.input),
                         value: b"static",
                     };
-                    self.is_builtin_shape(f.function, &[&Expression::Static(&kw)])
+                    let operand = Expression::Static(&kw);
+                    let Some(list) = crate::calls::partial_apply(callable, &operand) else {
+                        return false;
+                    };
+                    let mut args = Vec::new();
+                    for a in &list {
+                        match a {
+                            Argument::Positional(p) if p.ellipsis.is_none() => args.push(p.value),
+                            _ => return false,
+                        }
+                    }
+                    self.is_builtin_shape(f.function, &args)
                 }
                 _ => false,
             },
@@ -490,7 +498,9 @@ impl ProtoBuilder<'_> {
         }
         let mut has_elems = false;
         let mut idx: i64 = 0;
+        let mark = self.next_temp;
         for el in elements {
+            self.reclaim_temps(mark);
             match el {
                 ArrayElement::Missing(_) if is_keyed => {
                     return Err(compile_error(
@@ -1014,6 +1024,7 @@ impl ProtoBuilder<'_> {
             if let ClassLikeMemberSelector::Identifier(li) = &pa.property {
                 let obj = self.compile_write_object(pa.object)?;
                 let name = self.intern_name(li.value);
+                let at = self.cx.line_of(li.span.start.offset);
                 let mut rhs = self.compile_expr(a.rhs)?;
                 // The assignment's value is a copy taken before the write
                 // (which may run code that changes the variable).
@@ -1022,11 +1033,14 @@ impl ProtoBuilder<'_> {
                     self.emit(Instr::Mov { dst: t, src: rhs });
                     rhs = t;
                 }
+                // The opline was made before the value was compiled.
+                let after = std::mem::replace(&mut self.cur_line, at);
                 self.emit(Instr::StoreProp {
                     obj,
                     name,
                     src: rhs,
                 });
+                self.cur_line = after;
                 return Ok(rhs);
             }
             // Dynamic `$o->$x = v` / `$o->{expr} = v`.
@@ -1036,7 +1050,14 @@ impl ProtoBuilder<'_> {
             ) {
                 let obj = self.compile_write_object(pa.object)?;
                 let sel = self.compile_prop_selector(&pa.property)?;
-                let rhs = self.compile_expr(a.rhs)?;
+                let at = self.cur_line;
+                let mut rhs = self.compile_expr(a.rhs)?;
+                if !result_unused && rhs < self.num_cvs {
+                    let t = self.alloc_temp();
+                    self.emit(Instr::Mov { dst: t, src: rhs });
+                    rhs = t;
+                }
+                let after = std::mem::replace(&mut self.cur_line, at);
                 match sel {
                     Sel::Dyn(name) => self.emit(Instr::StorePropDyn {
                         obj,
@@ -1049,6 +1070,7 @@ impl ProtoBuilder<'_> {
                         src: rhs,
                     }),
                 }
+                self.cur_line = after;
                 return Ok(rhs);
             }
         }
@@ -1065,8 +1087,10 @@ impl ProtoBuilder<'_> {
         ) {
             let mut steps = Vec::new();
             let root = self.collect_lvalue_steps(a.lhs, &mut steps)?;
+            let at = self.cur_line;
             let rhs = self.compile_expr(a.rhs)?;
-            return match &a.operator {
+            let after = std::mem::replace(&mut self.cur_line, at);
+            let r = match &a.operator {
                 AssignmentOperator::Assign(_) => {
                     self.emit_cursor(root, &steps);
                     let dst = if result_unused {
@@ -1087,6 +1111,8 @@ impl ProtoBuilder<'_> {
                     Ok(res)
                 }
             };
+            self.cur_line = after;
+            return r;
         }
 
         let Expression::Variable(Variable::Direct(d)) = a.lhs else {
@@ -1140,7 +1166,15 @@ impl ProtoBuilder<'_> {
                 return Ok(dst);
             }
         };
+        self.cur_line = self.cx.line_of(d.span.start.offset);
         self.emit(Instr::Assign { cv, src: value_reg });
+        // The value of the expression is a copy: a variable is read (and
+        // warns) once.
+        if !result_unused && value_reg < self.num_cvs {
+            let dst = self.alloc_temp();
+            self.emit(Instr::MovIs { dst, src: cv });
+            return Ok(dst);
+        }
         Ok(value_reg)
     }
 
@@ -1295,8 +1329,7 @@ impl ProtoBuilder<'_> {
                 self.emit(Instr::Nop);
                 let r = self.compile_expr(rhs)?;
                 self.emit_cursor(root, &steps);
-                self.emit(Instr::AssignLval { src: r, dst: r });
-                self.emit(Instr::Mov { dst, src: r });
+                self.emit(Instr::AssignLval { src: r, dst });
                 let end = self.here();
                 self.code[jnn] = Instr::JmpNotNull {
                     src: dst,

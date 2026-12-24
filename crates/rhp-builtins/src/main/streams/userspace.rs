@@ -39,6 +39,8 @@ pub const IS_URL: i64 = 1;
 // stream open options (main/php_streams.h)
 pub const USE_PATH: i64 = 1;
 pub const REPORT_ERRORS: i64 = 8;
+pub const MUST_SEEK: i64 = 16;
+pub const WILL_CAST: i64 = 32;
 pub const STREAM_OPEN_FOR_INCLUDE: i64 = 0x80;
 // url_stat flags
 pub const URL_STAT_LINK: i64 = 1;
@@ -150,7 +152,7 @@ pub(crate) fn reset_state() {
 }
 
 /// An ini flag's boolean value.
-fn ini_on(host: &dyn Host, name: &[u8]) -> bool {
+pub(crate) fn ini_on(host: &dyn Host, name: &[u8]) -> bool {
     host.ini_get(name).is_some_and(|v| {
         let v = v.to_ascii_lowercase();
         matches!(&v[..], b"1" | b"on" | b"yes" | b"true")
@@ -161,6 +163,57 @@ fn ini_on(host: &dyn Host, name: &[u8]) -> bool {
 /// PG(in_user_include).
 pub fn in_user_include() -> bool {
     IN_USER_INCLUDE.with(|c| c.get())
+}
+
+/// Whether the php:// wrapper refuses to open `path` for an include
+/// (STREAM_OPEN_FOR_INCLUDE): the request body, standard input and other
+/// descriptors need allow_url_include, and so does a URL that
+/// `php://filter/.../resource=` or a `compress.*` URL names.
+pub fn include_refused(host: &dyn Host, path: &[u8]) -> bool {
+    // (every include of a plain file comes by here)
+    if protocol_len(path).is_none() {
+        return false;
+    }
+    let is_php = |p: &[u8]| p.len() >= 6 && p[..6].eq_ignore_ascii_case(b"php://");
+    let url_include = ini_on(host, b"allow_url_include");
+    let mut path = path;
+    let mut inner = false;
+    loop {
+        let is_url = match locate(host, path) {
+            Some((w, _)) => return inner && w.is_url && !(url_include && fopen_url_on(host)),
+            None => {
+                crate::ext::standard::file::builtin_http(host, path) || super::is_data_url(path)
+            }
+        };
+        if is_url {
+            return inner && !(url_include && fopen_url_on(host));
+        }
+        if let Some(rest) = super::compressed_url(path) {
+            path = rest;
+            inner = true;
+            continue;
+        }
+        if !is_php(path) {
+            return false;
+        }
+        let rest = &path[6..];
+        if !super::is_filter_url(path) {
+            let fd = rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"fd/");
+            return !url_include
+                && (fd
+                    || rest.eq_ignore_ascii_case(b"stdin")
+                    || rest.eq_ignore_ascii_case(b"input"));
+        }
+        let Some(at) = super::find(rest, b"/resource=") else {
+            return false;
+        };
+        path = &rest[at + 10..];
+        inner = true;
+    }
+}
+
+fn fopen_url_on(host: &dyn Host) -> bool {
+    ini_on(host, b"allow_url_fopen")
 }
 
 /// The length of the `scheme` of a `scheme://` path (php's protocol

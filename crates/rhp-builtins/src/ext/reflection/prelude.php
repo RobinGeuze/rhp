@@ -617,6 +617,7 @@ class ReflectionParameter implements Reflector {
     public function isCallable(): bool { $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'callable'; }
     public function allowsNull(): bool { return $this->__p['type'] === null || $this->__p['type']['nullable']; }
     public function getPosition(): int { return $this->__p['pos']; }
+    public function getDocComment(): string|false { return $this->__p['doc'] ?? false; }
     public function isOptional(): bool { return $this->__p['optional']; }
     public function isDefaultValueAvailable(): bool { return $this->__p['hasDefault']; }
     public function getDefaultValue(): mixed {
@@ -725,7 +726,7 @@ class ReflectionClass implements Reflector {
         $nip = 0;
         foreach ($this->getProperties() as $rp) {
             if ($rp->__dynamic()) { continue; }
-            if ($rp->isStatic()) { $sp .= $sub . $rp; $nsp++; } else { $ip .= $sub . $rp; $nip++; }
+            if ($rp->isStatic()) { $sp .= $rp->__str($sub); $nsp++; } else { $ip .= $rp->__str($sub); $nip++; }
         }
         $s .= "\n" . $indent . '  - Static properties [' . $nsp . "] {\n" . $sp . $indent . "  }\n";
         $sm = '';
@@ -1068,10 +1069,11 @@ class ReflectionProperty implements Reflector {
         $this->name = $i['name'];
         $this->class = $i['class'];
     }
-    public function __toString(): string {
-        if (isset($this->__i['dynamic'])) { return 'Property [ <dynamic> public $' . $this->name . " ]\n"; }
+    public function __toString(): string { return $this->__str(''); }
+    public function __str($indent): string {
+        if (isset($this->__i['dynamic'])) { return $indent . 'Property [ <dynamic> public $' . $this->name . " ]\n"; }
         $m = $this->__i['modifiers'];
-        $s = 'Property [ ';
+        $s = ($this->__i['doc'] !== false ? $indent . $this->__i['doc'] . "\n" : '') . $indent . 'Property [ ';
         if ($m & 64) { $s .= 'abstract '; }
         if ($m & 32) { $s .= 'final '; }
         $s .= ($m & 4) ? 'private ' : (($m & 2) ? 'protected ' : 'public ');
@@ -1129,6 +1131,11 @@ class ReflectionProperty implements Reflector {
         if (func_num_args() < 2) { throw new ArgumentCountError('ReflectionProperty::setValue() expects exactly 2 arguments, ' . func_num_args() . ' given'); }
         if (!is_object($objectOrValue)) { throw new TypeError('ReflectionProperty::setValue(): Argument #1 ($objectOrValue) must be of type object, ' . get_debug_type($objectOrValue) . ' given'); }
         if (!($objectOrValue instanceof $this->__c)) { __reflect('deprecated', 'Calling ReflectionProperty::setValue() with a given object that is not an instance of the class this property was declared in is deprecated'); }
+        // zend_update_property_ex writes from the reflected class, which may
+        // be a child of the one that may set the property.
+        if (($this->__i['modifiers'] & (4096 | 128)) === 4096 && $this->__c !== $this->class) {
+            throw new Error('Cannot modify private(set) property ' . $this->class . '::$' . $this->name . ' from scope ' . $this->__c);
+        }
         __reflect_set_prop($objectOrValue, $this->name, $value, $this->class);
     }
     public function getRawValue(object $object): mixed {

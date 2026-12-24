@@ -28,7 +28,7 @@ in = ["stdout", "stderr", "files"]
 # versions. Those rhp doesn't have are left out; the others must agree.
 [[mask]]
 name = "missing-extensions"
-pattern = '&extensions(?:\[|%5B)(?:dba|FFI|ftp|ldap|mysqli|mysqlnd|odbc|pdo_dblib|pdo_mysql|PDO_ODBC|pdo_pgsql|pgsql|shmop|snmp|soap|sysvmsg|sysvsem|sysvshm|tidy|uri|xsl)(?:\]|%5D)=[^&]*'
+pattern = '&extensions(?:\[|%5B)(?:dba|FFI|ftp|ldap|odbc|pdo_dblib|PDO_ODBC|pdo_pgsql|pgsql|shmop|snmp|soap|sysvmsg|sysvsem|sysvshm|tidy|uri|xsl)(?:\]|%5D)=[^&]*'
 replace = ''
 in = ["stderr"]
 commands = ["corechecks"]

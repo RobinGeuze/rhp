@@ -18,6 +18,7 @@ e-fmt
 e-health
 e-i18n
 e-kses
+e-misc
 e-render
 e-rest
 e-walker

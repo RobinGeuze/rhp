@@ -7,7 +7,7 @@ use super::charset::{find_charset_name, find_charset_nr};
 use super::connection::ConnData;
 use super::enum_n_def::*;
 use super::structs::*;
-use super::wireprotocol::{self as wire, AuthSwitch};
+use super::wireprotocol::{self as wire, AuthSwitch, ERROR_MARKER};
 
 const MYSQLND_OLD_PASSWD: &str = "mysqlnd cannot connect to MySQL 4.1+ using the old insecure authentication. Please use an administration tool to reset your password with the command SET PASSWORD = PASSWORD('your_existing_password'). This will store a new, and more secure, hash value in mysql.user. If this user is used in other scripts executed by PHP 5.2 or earlier you might need to remove the old-passwords flag from your my.cnf file";
 
@@ -461,15 +461,18 @@ fn handle_server_response(
     let Ok(result) = wire::cached_sha2_result_read(conn, cx) else {
         return Ok(());
     };
-    if let Some(e) = &result.error {
-        conn.error_info
-            .set_client_error(e.error_no, UNKNOWN_SQLSTATE, &e.error);
-        return Err(None);
-    }
-    if result.new_auth.is_some() {
-        return Err(result.new_auth);
-    }
     match result.response_code {
+        // (0xFF and 0xFE may be the second byte too: no error, no method.)
+        ERROR_MARKER => {
+            let (no, error) = match &result.error {
+                Some(e) => (e.error_no, &e.error[..]),
+                None => (0, &b""[..]),
+            };
+            conn.error_info
+                .set_client_error(no, UNKNOWN_SQLSTATE, error);
+            return Err(None);
+        }
+        0xFE => return Err(result.new_auth),
         3 => {}
         4 => {
             let answer = if is_secure_transport(conn) {

@@ -4,7 +4,10 @@
 //! and decodes one when it is fetched; an unbuffered one keeps the last row.
 
 use std::cell::{Cell, RefCell};
+use std::collections::hash_map::Entry;
 use std::rc::{Rc, Weak};
+
+use rustc_hash::FxHashMap;
 
 use rhp_values::{mem, ArrayKey, PhpArray, PropTable, Value};
 
@@ -762,15 +765,17 @@ impl Res {
             return t.clone();
         }
         let mut row = PhpArray::with_capacity_mixed(fields.len() * (1 + usize::from(num)));
-        let mut keys: Vec<ArrayKey> = Vec::new();
+        // (Looked up by hash: the server says how many columns there are.)
+        let mut keys: FxHashMap<ArrayKey, usize> = FxHashMap::default();
         let mut add = |k: ArrayKey, unless_there: bool| {
-            let at = keys.iter().position(|x| *x == k);
-            if at.is_some() {
-                return at.filter(|_| !unless_there);
+            let new = keys.len();
+            match keys.entry(k) {
+                Entry::Occupied(at) => (!unless_there).then(|| *at.get()),
+                Entry::Vacant(e) => {
+                    row.insert(e.key().clone(), Value::Null);
+                    Some(*e.insert(new))
+                }
             }
-            keys.push(k.clone());
-            row.insert(k, Value::Null);
-            Some(keys.len() - 1)
         };
         let mut positions = Vec::with_capacity(fields.len());
         for (i, f) in fields.iter().enumerate() {

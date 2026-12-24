@@ -6,7 +6,7 @@ use super::*;
 use crate::ext::mysqlnd::connection::OptionValue;
 use crate::ext::mysqlnd::enum_n_def::*;
 use crate::ext::mysqlnd::ps::ParamBind;
-use crate::ext::mysqlnd::structs::Field;
+use crate::ext::mysqlnd::structs::{c_str, Field};
 
 type R = Result<Value, Thrown>;
 
@@ -783,7 +783,7 @@ pub(super) fn mysqli_select_db(cx: &mut Cx, args: &[Value], _: bool) -> R {
 
 pub(super) fn mysqli_sqlstate(cx: &mut Cx, args: &[Value], _: bool) -> R {
     let conn = valid_link(cx, args)?;
-    Ok(Value::str(conn.error_info.sqlstate_or_null()))
+    Ok(Value::str(c_str(&conn.error_info.sqlstate_or_null())))
 }
 
 pub(super) fn mysqli_ssl_set(cx: &mut Cx, args: &[Value], _: bool) -> R {
@@ -897,7 +897,7 @@ pub(super) fn mysqli_stmt_store_result(cx: &mut Cx, args: &[Value], _: bool) -> 
 
 pub(super) fn mysqli_stmt_sqlstate(cx: &mut Cx, args: &[Value], _: bool) -> R {
     let stmt = valid_stmt(cx, args)?;
-    Ok(Value::str(stmt.error_info.sqlstate_or_null()))
+    Ok(Value::str(c_str(&stmt.error_info.sqlstate_or_null())))
 }
 
 /// What a function that returns a result does with it.

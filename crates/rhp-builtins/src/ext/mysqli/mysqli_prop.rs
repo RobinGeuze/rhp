@@ -5,7 +5,7 @@ use rhp_values::ops::deref;
 use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 
 use super::*;
-use crate::ext::mysqlnd::structs::ErrorInfo;
+use crate::ext::mysqlnd::structs::{c_str, ErrorInfo};
 
 /// Which `*_property_entries` a class has.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -127,7 +127,7 @@ pub(super) fn error_list(error_info: &ErrorInfo) -> Value {
         let mut one = PhpArray::new();
         let mut add = |k: &[u8], v| one.insert(ArrayKey::from_bytes(k), v);
         add(b"errno", Value::Int(i64::from(e.error_no)));
-        add(b"sqlstate", Value::str(e.sqlstate));
+        add(b"sqlstate", Value::str(c_str(&e.sqlstate)));
         add(b"error", Value::str(&*e.error));
         out.push(Value::Array(one));
     }
@@ -194,7 +194,7 @@ fn link_read(
         "insert_id" => long_or_string(upsert.last_insert_id.get()),
         "server_info" => string(conn.server_version.borrow().as_deref()),
         "server_version" => int(conn.get_server_version()),
-        "sqlstate" => Value::str(conn.error_info.sqlstate_or_null()),
+        "sqlstate" => Value::str(c_str(&conn.error_info.sqlstate_or_null())),
         "protocol_version" => int(conn.protocol_version.get().into()),
         "thread_id" => int(conn.thread_id.get()),
         _ => int(upsert.warning_count.get().into()),
@@ -265,7 +265,7 @@ fn stmt_read(
         "errno" => int(error_info.error_no.get()),
         "error" => Value::str(&*error_info.error.borrow()),
         "error_list" => error_list(error_info),
-        "sqlstate" => Value::str(error_info.sqlstate_or_null()),
+        "sqlstate" => Value::str(c_str(&error_info.sqlstate_or_null())),
         _ => int(stmt.stmt_id.get()),
     })
 }

@@ -252,6 +252,8 @@ fn stmt_free_storage(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown
     if let Some(drv) = drv {
         drv.dtor(&mut cx, &stmt);
     }
+    // (It holds the connection, and an object of a cycle stays in memory.)
+    drop(stmt.driver.take());
     stmt.active_query_string.take();
     stmt.reset_columns();
     drop(stmt.fetch.take());

@@ -868,3 +868,104 @@ fn more_than_the_memory_limit() {
         }
     }
 }
+
+/// The answers of caching_sha2_password: the second byte is a status, and the
+/// C takes 0xFF and 0xFE there for an error and a switch without a method.
+#[test]
+fn answers_of_caching_sha2() {
+    let at = greeting()
+        .windows(21)
+        .position(|w| w == b"mysql_native_password")
+        .expect("the method");
+    let hello = packet(
+        0,
+        &[&greeting()[4..at], b"caching_sha2_password\0"].concat(),
+    );
+    let cases = [3, 7, 0xFE, 0xFF].map(|status| {
+        let answer = [packet(2, &[1, status]), ok(3)].concat();
+        vec![hello.clone(), answer, result()]
+    });
+    check("answers_of_caching_sha2", CLIENT, cases.to_vec());
+}
+
+/// php takes these for C strings and numbers.
+#[test]
+fn strings_with_a_nul() {
+    let client = r#"<?php
+mysqli_report(MYSQLI_REPORT_OFF);
+$m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+var_dump($m->server_info, $m->server_version);
+$m->query('INSERT');
+var_dump(bin2hex($m->info), bin2hex(mysqli_info($m)));
+$m->query('FAIL');
+var_dump(bin2hex($m->sqlstate), bin2hex(mysqli_sqlstate($m)), bin2hex($m->error_list[0]['sqlstate']));
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+try {
+    $m->query('FAIL');
+} catch (mysqli_sql_exception $e) {
+    var_dump(bin2hex($e->getSqlState()), bin2hex($e->getMessage()));
+}
+"#;
+    let error = packet(1, b"\xFF\x28\x04#42\x0000no\0thing");
+    let mut cases = Vec::new();
+    for version in [&b"8.4.\t3"[..], b"8.+4.-1", b" x.4.5", b"8..5"] {
+        let hello = packet(0, &[b"\x0a", version, &greeting()[11..]].concat());
+        let info = packet(1, b"\x00\x00\x00\x02\x00\x00\x00\x0bRows\0hidden");
+        cases.push(vec![hello, ok(2), info, error.clone(), error.clone()]);
+    }
+    for case in cases {
+        check("strings_with_a_nul", client, vec![case]);
+    }
+}
+
+/// The keys of a row with very many columns, in a time that grows with them.
+#[test]
+fn very_many_columns() {
+    let count = 60_000u32;
+    let mut packets = vec![[&[0xFD], &count.to_le_bytes()[..3]].concat()];
+    packets.extend((0..count).map(|n| field_payload(format!("c{n}").as_bytes(), 253)));
+    packets.push(EOF.to_vec());
+    packets.push(b"\x01v".repeat(count as usize));
+    packets.push(EOF.to_vec());
+    let client = r#"<?php
+ini_set('memory_limit', '1G');
+$m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+$r = $m->query('SELECT');
+$start = microtime(true);
+$row = $r->fetch_array();
+var_dump(count($row), microtime(true) - $start < 5);
+"#;
+    let case = vec![greeting(), ok(2), numbered(&packets)];
+    check("very_many_columns", client, vec![case]);
+}
+
+/// A persistent connection says goodbye when its thread ends, also when an
+/// object of a reference cycle held it.
+#[test]
+fn a_persistent_connection_in_a_cycle_quits() {
+    for hold in ["$db", "$db->query('SELECT')"] {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("bound").port();
+        let src = format!(
+            "<?php $db = new PDO('mysql:host=127.0.0.1;port={port}', 'user', 'secret', \
+             [PDO::ATTR_PERSISTENT => true]);
+             $o = new stdClass; $o->self = $o; $o->held = {hold}; echo 'done';"
+        );
+        let client = std::thread::spawn(move || run_rhp(src.as_bytes()));
+        let (mut s, _) = listener.accept().expect("a client");
+        s.write_all(&greeting()).expect("sent");
+        assert!(read_packet(&mut s), "the login");
+        s.write_all(&ok(2)).expect("sent");
+        if hold != "$db" {
+            assert!(read_packet(&mut s), "the query");
+            s.write_all(&result()).expect("sent");
+        }
+        let mut rest = Vec::new();
+        s.read_to_end(&mut rest).expect("the end");
+        assert_eq!(
+            client.join().expect("no panic").as_deref(),
+            Ok(&b"done"[..])
+        );
+        assert_eq!(rest, packet(0, b"\x01"), "COM_QUIT, held by {hold}");
+    }
+}

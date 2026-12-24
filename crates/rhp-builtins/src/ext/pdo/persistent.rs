@@ -5,14 +5,29 @@
 //! the script (`persistent_shutdown`), and it refuses a statement class.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
+
+use indexmap::IndexMap;
 
 use super::{Cx, Dbh};
 use crate::ext::mysqlnd::structs::c_str;
 
 thread_local! {
-    static PERSISTENT_LIST: RefCell<HashMap<Vec<u8>, Rc<Dbh>>> = RefCell::default();
+    static PERSISTENT_LIST: RefCell<List> = RefCell::default();
+}
+
+#[derive(Default)]
+struct List(IndexMap<Vec<u8>, Rc<Dbh>>);
+
+impl Drop for List {
+    /// The thread ends: zend_hash_graceful_reverse_destroy. The connections
+    /// close, whoever still holds a handle (an object of a cycle keeps its
+    /// own until its memory goes).
+    fn drop(&mut self) {
+        while let Some((_, dbh)) = self.0.pop() {
+            drop(dbh.driver.take());
+        }
+    }
 }
 
 /// The key of a connection: `PDO:DBH:DSN=…`, of C strings.
@@ -39,7 +54,7 @@ pub(super) fn hash_key(
 
 /// The connection of `key`, if there is one and it still works.
 pub(super) fn find(cx: &mut Cx, key: &[u8]) -> Option<Rc<Dbh>> {
-    let dbh = PERSISTENT_LIST.with(|l| l.borrow().get(key).cloned())?;
+    let dbh = PERSISTENT_LIST.with(|l| l.borrow().0.get(key).cloned())?;
     let drv = dbh.driver()?;
     if drv.check_liveness(cx) {
         return Some(dbh);
@@ -53,7 +68,7 @@ pub(super) fn find(cx: &mut Cx, key: &[u8]) -> Option<Rc<Dbh>> {
 
 /// `zend_register_persistent_resource`
 pub(super) fn register(key: &[u8], dbh: &Rc<Dbh>) {
-    let old = PERSISTENT_LIST.with(|l| l.borrow_mut().insert(key.to_vec(), dbh.clone()));
+    let old = PERSISTENT_LIST.with(|l| l.borrow_mut().0.insert(key.to_vec(), dbh.clone()));
     drop(old);
 }
 
@@ -61,9 +76,9 @@ pub(super) fn register(key: &[u8], dbh: &Rc<Dbh>) {
 pub(super) fn remove(key: &[u8], dbh: &Rc<Dbh>) {
     // (The thread may be ending.)
     let old = PERSISTENT_LIST.try_with(|l| {
-        let mut l = l.borrow_mut();
+        let l = &mut l.borrow_mut().0;
         let listed = l.get(key).is_some_and(|d| Rc::ptr_eq(d, dbh));
-        listed.then(|| l.remove(key)).flatten()
+        listed.then(|| l.shift_remove(key)).flatten()
     });
     if let Ok(Some(dbh)) = old {
         dbh.refcount.set(dbh.refcount.get().saturating_sub(1));

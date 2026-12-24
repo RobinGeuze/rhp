@@ -541,13 +541,13 @@ impl ConnData {
         self.upsert_status.server_status.get()
     }
 
-    /// `mysqlnd_conn_data::info`: `None` for no message.
+    /// `mysqlnd_conn_data::info`, a C string: `None` for no message.
     pub(crate) fn info(&self) -> Option<Vec<u8>> {
         let message = self.last_message.borrow();
         message
             .as_deref()
             .filter(|m| !m.is_empty())
-            .map(<[u8]>::to_vec)
+            .map(|m| c_str(m).to_vec())
     }
 
     /// `mysqlnd_conn_data::charset_name`.
@@ -559,21 +559,12 @@ impl ConnData {
     pub(crate) fn get_server_version(&self) -> u64 {
         let v = self.server_version.borrow();
         let Some(v) = v.as_ref() else { return 0 };
-        // strtol three times, one byte skipped in between.
-        let mut rest: &[u8] = v;
-        let mut next = || {
-            let n = rest.iter().take_while(|c| c.is_ascii_digit()).count();
-            let v = rest[..n].iter().fold(0u64, |v, c| {
-                v.wrapping_mul(10).wrapping_add(u64::from(c - b'0'))
-            });
-            rest = rest.get(n + 1..).unwrap_or_default();
-            v
-        };
-        let (major, minor, patch) = (next(), next(), next());
+        let (major, v) = strtol(v);
+        let (minor, v) = strtol(v.get(1..).unwrap_or_default());
+        let (patch, _) = strtol(v.get(1..).unwrap_or_default());
         major
             .wrapping_mul(10000)
-            .wrapping_add(minor.wrapping_mul(100))
-            .wrapping_add(patch)
+            .wrapping_add(minor.wrapping_mul(100).wrapping_add(patch)) as u64
     }
 
     /// `mysqlnd_conn_data::more_results`.
@@ -924,6 +915,31 @@ impl Drop for ConnData {
         }
         vio.close_stream();
     }
+}
+
+/// `ZEND_STRTOL(s, &rest, 10)`: the number and what follows it, all of `s`
+/// when there is none.
+fn strtol(s: &[u8]) -> (i64, &[u8]) {
+    let space = |c: &&u8| matches!(c, b' ' | 9..=13);
+    let mut p = &s[s.iter().take_while(space).count()..];
+    let negative = p.first() == Some(&b'-');
+    if let Some(b'-' | b'+') = p.first() {
+        p = &p[1..];
+    }
+    let (digits, rest) = p.split_at(p.iter().take_while(|c| c.is_ascii_digit()).count());
+    if digits.is_empty() {
+        return (0, s);
+    }
+    let add = |v: i64, c: &u8| {
+        let d = i64::from(c - b'0');
+        let v = v.saturating_mul(10);
+        if negative {
+            v.saturating_sub(d)
+        } else {
+            v.saturating_add(d)
+        }
+    };
+    (digits.iter().fold(0, add), rest)
 }
 
 /// `mysqlnd_conn_data::tx_cor_options_to_string`.

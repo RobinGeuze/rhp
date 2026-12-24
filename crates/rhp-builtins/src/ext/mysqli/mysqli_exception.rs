@@ -14,7 +14,7 @@ pub(super) fn php_mysqli_throw_sql_exception(
     errorno: u32,
     message: &[u8],
 ) {
-    let message = c_str(message);
+    let (sqlstate, message) = (c_str(sqlstate), c_str(message));
     if report_mode() & MYSQLI_REPORT_STRICT == 0 {
         let no = format!("/{}): ", errorno as i32);
         cx.warn([b"(", sqlstate, no.as_bytes(), message].concat());

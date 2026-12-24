@@ -21,7 +21,7 @@ use super::vio::Vio;
 pub(crate) const MYSQLND_NULL_LENGTH: u64 = u64::MAX;
 /// Used in mysqlnd_wireprotocol.c for a length that does not fit the packet.
 pub(crate) const MYSQLND_INVALID_NET_FIELD_LENGTH: u64 = u64::MAX - 1;
-const ERROR_MARKER: u8 = 0xFF;
+pub(super) const ERROR_MARKER: u8 = 0xFF;
 const EODATA_MARKER: u8 = 0xFE;
 const MARIADB_RPL_VERSION_HACK: &[u8] = b"5.5.5-";
 

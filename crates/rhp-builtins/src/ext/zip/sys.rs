@@ -65,7 +65,6 @@ pub type zip_progress_callback = unsafe extern "C" fn(*mut zip_t, c_double, *mut
 pub type zip_cancel_callback = unsafe extern "C" fn(*mut zip_t, *mut c_void) -> c_int;
 pub type zip_state_free = unsafe extern "C" fn(*mut c_void);
 
-pub const ZIP_CREATE: c_int = 1;
 pub const ZIP_TRUNCATE: c_int = 8;
 pub const ZIP_RDONLY: c_int = 16;
 pub const ZIP_FL_NOCASE: zip_flags_t = 1;

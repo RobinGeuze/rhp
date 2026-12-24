@@ -87,7 +87,7 @@ impl StreamOps for ZipStream {
         let dirname = expand_filepath(dirname).unwrap_or_else(|| dirname.to_vec());
         let d = CString::new(dirname).ok()?;
         let mut err: c_int = 0;
-        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_CREATE, &mut err) };
+        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_RDONLY, &mut err) };
         if za.is_null() {
             return None;
         }
@@ -210,7 +210,7 @@ impl ZipWrapper {
         let dirname = expand_filepath(dirname).unwrap_or_else(|| dirname.to_vec());
         let d = CString::new(dirname).ok()?;
         let mut err: c_int = 0;
-        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_CREATE, &mut err) };
+        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_RDONLY, &mut err) };
         if za.is_null() {
             return None;
         }

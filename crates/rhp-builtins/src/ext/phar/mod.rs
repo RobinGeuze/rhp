@@ -26,6 +26,7 @@ use sha2::{Digest, Sha256, Sha512};
 
 mod tar;
 
+use crate::main::streams::ops::OpsStream;
 use crate::main::streams::{StatInfo, StreamWrapper, WrapperReg};
 use crate::{Host, Thrown};
 
@@ -147,6 +148,8 @@ pub struct PharArchive {
     /// Filesystem path the archive was loaded from (for canonical `phar://` URLs).
     path: Vec<u8>,
     entries: HashMap<Vec<u8>, Entry>,
+    /// The directories the manifest names.
+    dirs: std::collections::HashSet<Vec<u8>>,
     /// Manifest entries, directories included.
     count: usize,
     /// The API version nibbles, as in `1.1.1`.
@@ -225,8 +228,15 @@ impl PharArchive {
         let (src, compression) = decompress_archive(src, path)?;
         // Manifest begins just after `__HALT_COMPILER` + optional `(); ?>` + newline.
         let manifest_start = halt_offset(&src).ok_or_else(|| {
+            // phar_open_from_fp reads 1024 bytes at a time and takes a read
+            // shorter than the token for a truncated file.
+            let what = if src.len() % 1024 < b"__HALT_COMPILER();".len() {
+                "truncated entry"
+            } else {
+                "__HALT_COMPILER(); not found"
+            };
             format!(
-                "internal corruption of phar \"{}\" (__HALT_COMPILER(); not found)",
+                "internal corruption of phar \"{}\" ({what})",
                 String::from_utf8_lossy(path)
             )
         })?;
@@ -322,6 +332,7 @@ impl PharArchive {
         pos += meta_len;
 
         let mut entries = HashMap::with_capacity(num_files);
+        let mut dirs = std::collections::HashSet::new();
         let mut cursor = data_start;
         for _ in 0..num_files {
             let name_len = u32le(data, pos).ok_or("truncated entry name length")? as usize;
@@ -355,7 +366,9 @@ impl PharArchive {
             }
 
             // Directories (trailing '/') carry no data block.
-            if !name.ends_with(b"/") {
+            if let Some(dir) = name.strip_suffix(b"/") {
+                dirs.insert(dir.to_vec());
+            } else {
                 entries.insert(
                     name,
                     Entry {
@@ -378,6 +391,7 @@ impl PharArchive {
             alias,
             path: path.to_vec(),
             entries,
+            dirs,
             count: num_files,
             version,
             signature,
@@ -409,22 +423,10 @@ impl PharArchive {
     }
 
     /// php's `phar_set_inode`: the low 16 bits of zend's DJB string hash of
-    /// archive path + entry name (capped at MAXPATHLEN bytes) — bug for bug:
-    /// php `memcpy`s from the entry's `zend_string *` itself rather than its
-    /// value, so the bytes hashed after the path are the string header
-    /// (refcount=1, type_info=IS_STRING|NOT_COLLECTABLE, hash=0, len) followed
-    /// by the name, truncated to the name's length.
+    /// archive path + entry name (capped at MAXPATHLEN bytes).
     fn entry_inode(&self, entry: &[u8]) -> i64 {
-        let mut hdr: Vec<u8> = Vec::with_capacity(24 + entry.len());
-        hdr.extend_from_slice(&1u32.to_le_bytes());
-        hdr.extend_from_slice(&0x16u32.to_le_bytes());
-        hdr.extend_from_slice(&0u64.to_le_bytes());
-        hdr.extend_from_slice(&(entry.len() as u64).to_le_bytes());
-        hdr.extend_from_slice(entry);
-        let mut tmp: Vec<u8> = self.path.clone();
+        let mut tmp = [&self.path[..], entry].concat();
         tmp.truncate(1024);
-        let room = 1024 - tmp.len();
-        tmp.extend_from_slice(&hdr[..entry.len().min(room)]);
         let mut h: u64 = 5381;
         for &b in &tmp {
             // zend hashes `char`, which is signed on x86-64 (unsigned on arm64).
@@ -766,6 +768,85 @@ impl PharWrapper {
     }
 }
 
+impl PharWrapper {
+    /// Leaves the reason `url` does not open with `mode` for "Failed to
+    /// open stream", when php gives one.
+    fn note_refusal(&self, url: &[u8], mode: &[u8]) {
+        if let Some(why) = self.refusal(url, mode) {
+            crate::main::streams::note_wrapper_error(String::from_utf8_lossy(&why));
+        }
+    }
+
+    /// phar_parse_url's and phar_wrapper_open_url's errors. Archives are
+    /// only read here: where php would write one (`phar.readonly` off), the
+    /// open fails too, saying so.
+    fn refusal(&self, url: &[u8], mode: &[u8]) -> Option<Vec<u8>> {
+        let quote = |parts: &[&[u8]]| Some([b"phar error: ".as_slice(), &parts.concat()].concat());
+        if mode.first() == Some(&b'a') {
+            return quote(&[b"open mode append not supported"]);
+        }
+        let truncates = mode.first() == Some(&b'w');
+        let for_create = if truncates { 2 } else { 0 };
+        let Some((arch, entry)) = split_fname(self, url, 2, for_create) else {
+            let name = url.get(7..).unwrap_or_default();
+            if has_extension(name) {
+                return quote(&[b"invalid url or non-existent phar \"", url, b"\""]);
+            }
+            return quote(&[
+                b"no directory in \"",
+                url,
+                b"\", must have at least phar://",
+                name,
+                b"/ for root directory (always use full path to a new phar)",
+            ]);
+        };
+        if truncates || mode.starts_with(b"r+") {
+            let readonly = crate::ini_value(b"phar.readonly")
+                .flatten()
+                .is_none_or(|v| crate::ini_parse_bool(&v));
+            return quote(&[if readonly {
+                b"write operations disabled by the php.ini setting phar.readonly"
+            } else {
+                b"writing through phar:// is not supported"
+            }]);
+        }
+        let Some((arc, _)) = self.resolve(url) else {
+            // phar_open_from_filename: why the archive is not sound (nothing
+            // for a file that cannot be read)
+            let src = Source::open(&arch)?;
+            let actual = crate::zend::virtual_cwd::expand_filepath(&arch);
+            return PharArchive::parse(src, &actual)
+                .err()
+                .map(String::into_bytes);
+        };
+        let file = &entry[1..];
+        if file.is_empty() {
+            return quote(&[b"file \"\" in phar \"", &arch, b"\" must not be empty"]);
+        }
+        if arc.dirs.contains(file) {
+            return quote(&[b"path \"", file, b"\" is a directory"]);
+        }
+        if arc.entries.contains_key(file) {
+            // (modes x and c read an entry that exists)
+            return quote(&[b"only modes r and rb are supported"])
+                .filter(|_| !matches!(mode, b"r" | b"rb"));
+        }
+        quote(&[b"\"", file, b"\" is not a file in phar \"", &arch, b"\""])
+    }
+}
+
+/// Whether phar_detect_phar_fname_ext, failing on `name`, had an extension
+/// in hand (`ext_str`): its last dot does not begin a segment.
+fn has_extension(name: &[u8]) -> bool {
+    if name.len() <= 1 || name.windows(3).any(|w| w == b"://") {
+        return false;
+    }
+    match name[1..].iter().rposition(|&b| b == b'.') {
+        Some(i) => name[i] != b'/',
+        None => false,
+    }
+}
+
 /// Collapse `.` and `..` segments in a phar-internal entry path.
 fn normalize(entry: &[u8]) -> Vec<u8> {
     let mut out: Vec<&[u8]> = Vec::new();
@@ -872,8 +953,38 @@ impl StreamWrapper for PharWrapper {
         }
     }
     fn get_contents(&self, url: &[u8]) -> Option<Vec<u8>> {
-        let (arc, entry) = self.resolve(url)?;
-        arc.read(&entry)
+        let Some((arc, entry)) = self.resolve(url) else {
+            self.note_refusal(url, b"rb");
+            return None;
+        };
+        let data = arc.read(&entry);
+        if data.is_none() {
+            self.note_refusal(url, b"rb");
+        }
+        data
+    }
+    fn has_stream_opener(&self) -> bool {
+        true
+    }
+    /// phar_wrapper_open_url's refusals; an entry opened for reading is
+    /// left to [`StreamWrapper::get_contents`].
+    fn open_stream(
+        &self,
+        url: &[u8],
+        mode: &[u8],
+        _options: &Value,
+        _diags: &mut Vec<(i64, String)>,
+    ) -> Option<Option<OpsStream>> {
+        let reads = mode.first() == Some(&b'r') && !mode.contains(&b'+');
+        if reads
+            && self
+                .resolve(url)
+                .is_some_and(|(a, e)| a.entries.contains_key(&e))
+        {
+            return None;
+        }
+        self.note_refusal(url, mode);
+        Some(None)
     }
     fn stat(&self, url: &[u8]) -> Option<StatInfo> {
         if self.is_bare_archive(url) {

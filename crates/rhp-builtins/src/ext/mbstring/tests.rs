@@ -390,15 +390,21 @@ fn encoding_cases() {
 
 #[test]
 fn internal_encoding_roundtrip() {
-    assert_eq!(calls(fn_mb_internal_encoding, &[]), "UTF-8");
+    assert_eq!(
+        calls(super::settings::fn_mb_internal_encoding, &[]),
+        "UTF-8"
+    );
     assert!(matches!(
-        call(fn_mb_internal_encoding, &[s("ISO-8859-1")]),
+        call(super::settings::fn_mb_internal_encoding, &[s("ISO-8859-1")]),
         Value::Bool(true)
     ));
-    assert_eq!(calls(fn_mb_internal_encoding, &[]), "ISO-8859-1");
+    assert_eq!(
+        calls(super::settings::fn_mb_internal_encoding, &[]),
+        "ISO-8859-1"
+    );
     // restore so other tests on this thread see the default
-    let _ = call(fn_mb_internal_encoding, &[s("UTF-8")]);
-    assert!(fn_mb_internal_encoding(&mut TestHost::new(), &[s("bogus")]).is_err());
+    let _ = call(super::settings::fn_mb_internal_encoding, &[s("UTF-8")]);
+    assert!(super::settings::fn_mb_internal_encoding(&mut TestHost::new(), &[s("bogus")]).is_err());
 }
 
 #[test]

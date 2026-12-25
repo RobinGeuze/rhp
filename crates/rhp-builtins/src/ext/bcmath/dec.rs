@@ -1,14 +1,17 @@
-//! The decimal arithmetic of the bc functions, on `num-bigint` integers.
+//! The decimal arithmetic of the bc functions.
 //!
 //! This is rhp's own implementation, not php's libbcmath, which is LGPL
-//! (docs/design/libraries.md): every operation is exact integer arithmetic
-//! on `mant / 10^scale`, cut toward zero at the scale asked for, which is
-//! how the PHP manual defines the results. The php goldens, the phpt files
-//! and the differential sweep (tools/rhp-difftest) check it against php.
+//! (docs/design/libraries.md): every operation is exact arithmetic on
+//! numbers in base 10^9, cut toward zero at the scale asked for, which is
+//! how the PHP manual defines the results. In a decimal base, what only
+//! reads, cuts, adds or prints digits takes time linear in them. Products of
+//! two long numbers, roots and modular powers go through `num-bigint`. The
+//! php goldens, the phpt files and the differential sweep
+//! (tools/rhp-difftest) check it against php.
 
-use num_bigint::{BigInt, BigUint, Sign};
-use num_integer::Integer;
-use num_traits::{One, Signed, ToPrimitive, Zero};
+use std::cmp::Ordering;
+
+use num_bigint::BigUint;
 use rhp_values::mem;
 
 /// php's `RoundingMode`.
@@ -43,15 +46,183 @@ pub(super) enum PowModError {
     ModulusIsZero,
 }
 
-/// `mant / 10^scale`, with the smallest `scale` that holds the value.
+/// The digits of a limb, and its base.
+const DIGITS: usize = 9;
+const BASE: u32 = 1_000_000_000;
+
+/// The limbs the shorter factor has when a product goes through
+/// `num-bigint`.
+const LONG_PRODUCT: usize = 40;
+
+const TENS: [u32; DIGITS] = [
+    1,
+    10,
+    100,
+    1_000,
+    10_000,
+    100_000,
+    1_000_000,
+    10_000_000,
+    100_000_000,
+];
+
+/// The sum of `limbs[i] * BASE^(lo + i)`, negated when `neg`. No limb at
+/// either end is zero, so that a number has one form and the zeros that end
+/// it take no space; zero has no limb, `lo` 0 and no sign.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Dec {
-    mant: BigInt,
-    scale: usize,
+    neg: bool,
+    limbs: Vec<u32>,
+    lo: i64,
 }
 
-fn ten_pow(n: usize) -> BigUint {
-    BigUint::from(10u32).pow(n as u32)
+/// The limb and the digit in it of the digit with the weight `10^at`.
+fn place(at: i64) -> (i64, usize) {
+    let digits = DIGITS as i64;
+    (at.div_euclid(digits), at.rem_euclid(digits) as usize)
+}
+
+/// The value of up to [`DIGITS`] digits.
+fn limb_of(digits: &[u8]) -> u32 {
+    digits.iter().fold(0, |n, &c| n * 10 + u32::from(c - b'0'))
+}
+
+/// The digits of a limb, with its leading zeros.
+fn limb_digits(mut limb: u32) -> [u8; DIGITS] {
+    let mut out = [b'0'; DIGITS];
+    for c in out.iter_mut().rev() {
+        *c += (limb % 10) as u8;
+        limb /= 10;
+    }
+    out
+}
+
+fn limb_len(limb: u32) -> usize {
+    TENS.iter().take_while(|&&t| t <= limb).count()
+}
+
+/// `a * b`, limb by limb.
+fn short_product(a: &[u32], b: &[u32]) -> Vec<u32> {
+    let mut out = vec![0u32; a.len() + b.len()];
+    for (i, &x) in a.iter().enumerate() {
+        let mut carry = 0u64;
+        for (o, &y) in out[i..].iter_mut().zip(b) {
+            let t = u64::from(*o) + u64::from(x) * u64::from(y) + carry;
+            *o = (t % u64::from(BASE)) as u32;
+            carry = t / u64::from(BASE);
+        }
+        out[i + b.len()] = carry as u32;
+    }
+    out
+}
+
+/// `a * b` as one product of binary integers that hold a limb in every 96
+/// bits: room for the sum of 2^36 products of two limbs, so that no column
+/// of the product runs into the next one.
+fn long_product(a: &[u32], b: &[u32]) -> Vec<u32> {
+    let spread = |v: &[u32]| BigUint::new(v.iter().flat_map(|&l| [l, 0, 0]).collect());
+    let columns = (spread(a) * spread(b)).to_u32_digits();
+    let mut out = Vec::with_capacity(a.len() + b.len());
+    let mut carry = 0u128;
+    for column in columns.chunks(3) {
+        let sum = column
+            .iter()
+            .rev()
+            .fold(0u128, |n, &w| n << 32 | u128::from(w));
+        let t = sum + carry;
+        out.push((t % u128::from(BASE)) as u32);
+        carry = t / u128::from(BASE);
+    }
+    while carry > 0 {
+        out.push((carry % u128::from(BASE)) as u32);
+        carry /= u128::from(BASE);
+    }
+    out
+}
+
+/// `v * by`, one limb longer.
+fn scaled_limbs(v: &[u32], by: u32) -> Vec<u32> {
+    short_product(&[by], v)
+}
+
+/// The limbs of `num * BASE^pad / den`, the highest first, and how many
+/// more there would be, all zero, when the division came out even.
+fn quotient(num: &[u32], pad: usize, den: &[u32]) -> (Vec<u32>, usize) {
+    let base = u64::from(BASE);
+    let mut out = Vec::new();
+    if let [den] = *den {
+        let den = u64::from(den);
+        let mut rem = 0u64;
+        for i in (0..num.len() + pad).rev() {
+            if rem == 0 && i < pad {
+                return (out, i + 1);
+            }
+            let digit = if i < pad { 0 } else { num[i - pad] };
+            let t = rem * base + u64::from(digit);
+            out.push((t / den) as u32);
+            rem = t % den;
+        }
+        return (out, 0);
+    }
+    // Long division (Knuth's algorithm D): with the top limb of the divisor
+    // at least BASE / 2, the two top limbs of the remainder guess a limb of
+    // the quotient at most two too high.
+    let n = den.len();
+    let by = BASE / (den[n - 1] + 1);
+    let den = &scaled_limbs(den, by)[..n];
+    let num = scaled_limbs(num, by);
+    let len = num.len() + pad;
+    if len < n {
+        return (out, 0);
+    }
+    let digit = |i: usize| if i < pad { 0 } else { num[i - pad] };
+    let (d1, d2) = (u64::from(den[n - 1]), u64::from(den[n - 2]));
+    // The remainder, and the limb brought down below it.
+    let mut rem = vec![0u32; n + 1];
+    for (k, r) in rem[1..n].iter_mut().enumerate() {
+        *r = digit(len - n + 1 + k);
+    }
+    for i in (0..=len - n).rev() {
+        if i < pad && rem.iter().all(|&r| r == 0) {
+            return (out, i + 1);
+        }
+        rem[0] = digit(i);
+        let top = u64::from(rem[n]) * base + u64::from(rem[n - 1]);
+        let (mut q, mut r) = (top / d1, top % d1);
+        while q >= base || q * d2 > r * base + u64::from(rem[n - 2]) {
+            q -= 1;
+            r += d1;
+            if r >= base {
+                break;
+            }
+        }
+        // rem -= q * den; `owed` is what the limbs above still lose.
+        let mut owed = 0u64;
+        for (r, &d) in rem.iter_mut().zip(den) {
+            let t = q * u64::from(d) + owed;
+            let low = (t % base) as u32;
+            owed = t / base;
+            if *r < low {
+                *r += BASE;
+                owed += 1;
+            }
+            *r -= low;
+        }
+        if u64::from(rem[n]) < owed {
+            // One too high after all: the divisor goes back in.
+            q -= 1;
+            let mut carry = 0;
+            for (r, &d) in rem.iter_mut().zip(den) {
+                let t = *r + d + carry;
+                carry = u32::from(t >= BASE);
+                *r = t - carry * BASE;
+            }
+        }
+        out.push(q as u32);
+        rem.copy_within(..n, 1);
+        rem[0] = 0;
+    }
+    (out, 0)
 }
 
 /// Whether php could allocate a string of about `len` bytes: past its hard
@@ -77,46 +248,56 @@ fn power_ok(words: usize, exponent: usize) -> bool {
 
 impl Dec {
     pub(super) fn zero() -> Dec {
-        Dec {
-            mant: BigInt::zero(),
-            scale: 0,
-        }
+        Dec::new(false, Vec::new(), 0)
     }
 
     fn one() -> Dec {
-        Dec {
-            mant: BigInt::one(),
-            scale: 0,
-        }
+        Dec::from_int(1)
     }
 
     pub(super) fn from_int(n: i64) -> Dec {
+        let mut rest = n.unsigned_abs();
+        let mut limbs = Vec::new();
+        while rest > 0 {
+            limbs.push((rest % u64::from(BASE)) as u32);
+            rest /= u64::from(BASE);
+        }
+        Dec::new(n < 0, limbs, 0)
+    }
+
+    /// The number without the zero limbs at its ends.
+    fn new(neg: bool, mut limbs: Vec<u32>, lo: i64) -> Dec {
+        while limbs.last() == Some(&0) {
+            limbs.pop();
+        }
+        let zeros = limbs.iter().take_while(|&&l| l == 0).count();
+        limbs.drain(..zeros);
+        if limbs.is_empty() {
+            return Dec {
+                neg: false,
+                limbs,
+                lo: 0,
+            };
+        }
         Dec {
-            mant: n.into(),
-            scale: 0,
+            neg,
+            limbs,
+            lo: lo + zeros as i64,
         }
     }
 
-    /// `mant / 10^scale` in lowest terms: the zeros that end the fraction
-    /// go, in steps of falling powers of ten.
-    fn new(mut mant: BigInt, mut scale: usize) -> Dec {
-        if mant.is_zero() {
-            return Dec::zero();
-        }
-        // 10^k divides the mantissa only if 2^k does.
-        let twos = |m: &BigInt| m.trailing_zeros().unwrap_or(0) as usize;
-        let mut step = scale.min(twos(&mant));
-        while step > 0 {
-            let (q, r) = mant.div_rem(&ten_pow(step).into());
-            if r.is_zero() {
-                mant = q;
-                scale -= step;
-                step = step.min(scale).min(twos(&mant));
-            } else {
-                step /= 2;
-            }
-        }
-        Dec { mant, scale }
+    /// The number written with the digits `int`, a point and `frac`.
+    fn from_digits(neg: bool, int: &[u8], frac: &[u8]) -> Dec {
+        let used = frac.iter().rposition(|&c| c != b'0').map_or(0, |i| i + 1);
+        let frac = frac[..used].chunks(DIGITS);
+        let lo = -(frac.len() as i64);
+        let mut limbs = Vec::with_capacity(frac.len() + int.len().div_ceil(DIGITS));
+        limbs.extend(frac.rev().map(|c| match DIGITS - c.len() {
+            0 => limb_of(c),
+            missing => limb_of(c) * TENS[missing],
+        }));
+        limbs.extend(int.rchunks(DIGITS).map(limb_of));
+        Dec::new(neg, limbs, lo)
     }
 
     /// A number string, `[+-]?[0-9]*(\.[0-9]*)?` over the whole string (an
@@ -133,62 +314,150 @@ impl Dec {
         if !int.iter().chain(frac).all(u8::is_ascii_digit) {
             return None;
         }
-        let used = frac.iter().rposition(|&c| c != b'0').map_or(0, |i| i + 1);
-        let mut digits: Vec<u8> = int.iter().skip_while(|&&c| c == b'0').copied().collect();
-        digits.extend_from_slice(&frac[..used]);
-        if digits.iter().all(|&c| c == b'0') {
-            return Some((Dec::zero(), frac.len()));
-        }
-        digits.iter_mut().for_each(|c| *c -= b'0');
-        let sign = if neg { Sign::Minus } else { Sign::Plus };
-        let mant = BigInt::from_radix_be(sign, &digits, 10)?;
-        Some((Dec { mant, scale: used }, frac.len()))
+        Some((Dec::from_digits(neg, int, frac), frac.len()))
     }
 
     pub(super) fn is_zero(&self) -> bool {
-        self.mant.is_zero()
+        self.limbs.is_empty()
     }
 
     pub(super) fn is_negative(&self) -> bool {
-        self.mant.is_negative()
+        self.neg
+    }
+
+    /// The position above the highest limb.
+    fn hi(&self) -> i64 {
+        self.lo + self.limbs.len() as i64
     }
 
     /// The digits its fraction needs.
     pub(super) fn scale(&self) -> usize {
-        self.scale
+        match self.limbs.first() {
+            Some(low) if self.lo < 0 => {
+                let zeros = TENS.iter().rposition(|t| low % t == 0).unwrap_or(0);
+                self.lo.unsigned_abs() as usize * DIGITS - zeros
+            }
+            _ => 0,
+        }
+    }
+
+    /// The digits before the point, less the zeros between the point and
+    /// the first digit of a number below 0.1.
+    fn magnitude(&self) -> i64 {
+        self.limbs.last().map_or(0, |&top| {
+            (self.hi() - 1) * DIGITS as i64 + limb_len(top) as i64
+        })
+    }
+
+    /// The digits before the point (at least one).
+    fn int_digits(&self) -> usize {
+        self.magnitude().max(1) as usize
+    }
+
+    /// The digit with the weight `10^at`.
+    fn digit(&self, at: i64) -> u32 {
+        let (limb, digit) = place(at);
+        usize::try_from(limb - self.lo)
+            .ok()
+            .and_then(|i| self.limbs.get(i))
+            .map_or(0, |l| l / TENS[digit] % 10)
+    }
+
+    /// Cut toward zero to a multiple of `10^at`.
+    fn cut(&self, at: i64) -> Dec {
+        let (limb, digit) = place(at);
+        if limb < self.lo {
+            return self.clone();
+        }
+        if limb >= self.hi() {
+            return Dec::zero();
+        }
+        let mut limbs = self.limbs[(limb - self.lo) as usize..].to_vec();
+        limbs[0] -= limbs[0] % TENS[digit];
+        Dec::new(self.neg, limbs, limb)
     }
 
     /// Cut toward zero to at most `scale` fractional digits.
     pub(super) fn trunc(&self, scale: usize) -> Dec {
-        if self.scale <= scale {
-            return self.clone();
-        }
-        let cut = &self.mant / BigInt::from(ten_pow(self.scale - scale));
-        Dec::new(cut, scale)
+        self.cut(-(scale as i64))
     }
 
-    /// The two mantissas at the larger of the scales, and that scale.
-    fn align(&self, other: &Dec) -> (BigInt, BigInt, usize) {
-        let scale = self.scale.max(other.scale);
-        let at = |d: &Dec| match scale - d.scale {
-            0 => d.mant.clone(),
-            n => &d.mant * BigInt::from(ten_pow(n)),
+    fn cmp_magnitude(&self, other: &Dec) -> Ordering {
+        if self.is_zero() || other.is_zero() {
+            return self.limbs.len().cmp(&other.limbs.len());
+        }
+        // Behind equal limbs, the number with more of them is larger: its
+        // lowest one is not zero.
+        self.hi()
+            .cmp(&other.hi())
+            .then_with(|| self.limbs.iter().rev().cmp(other.limbs.iter().rev()))
+    }
+
+    /// `self + other`, `other` taken with the sign `neg`.
+    fn sum(&self, other: &Dec, neg: bool) -> Dec {
+        if other.is_zero() {
+            return self.clone();
+        }
+        if self.is_zero() {
+            return Dec {
+                neg,
+                ..other.clone()
+            };
+        }
+        let same = self.neg == neg;
+        let (big, big_neg, small) = if same || self.cmp_magnitude(other).is_ge() {
+            (self, self.neg, other)
+        } else {
+            (other, neg, self)
         };
-        (at(self), at(other), scale)
+        let lo = big.lo.min(small.lo);
+        let len = (big.hi().max(small.hi()) - lo) as usize + usize::from(same);
+        let mut limbs = vec![0u32; len];
+        let from = (big.lo - lo) as usize;
+        limbs[from..from + big.limbs.len()].copy_from_slice(&big.limbs);
+        let mut by = small.limbs.iter();
+        let mut carry = 0;
+        for limb in &mut limbs[(small.lo - lo) as usize..] {
+            let n = match by.next() {
+                Some(l) => l + carry,
+                None if carry == 0 => break,
+                None => carry,
+            };
+            if same {
+                let t = *limb + n;
+                carry = u32::from(t >= BASE);
+                *limb = t - carry * BASE;
+            } else {
+                carry = u32::from(*limb < n);
+                *limb = *limb + carry * BASE - n;
+            }
+        }
+        Dec::new(big_neg, limbs, lo)
     }
 
     pub(super) fn add(&self, other: &Dec) -> Dec {
-        let (a, b, scale) = self.align(other);
-        Dec::new(a + b, scale)
+        self.sum(other, other.neg)
     }
 
     pub(super) fn sub(&self, other: &Dec) -> Dec {
-        let (a, b, scale) = self.align(other);
-        Dec::new(a - b, scale)
+        self.sum(other, !other.neg)
     }
 
     pub(super) fn mul(&self, other: &Dec) -> Dec {
-        Dec::new(&self.mant * &other.mant, self.scale + other.scale)
+        if self.is_zero() || other.is_zero() {
+            return Dec::zero();
+        }
+        let (short, long) = if self.limbs.len() < other.limbs.len() {
+            (&self.limbs, &other.limbs)
+        } else {
+            (&other.limbs, &self.limbs)
+        };
+        let limbs = if short.len() < LONG_PRODUCT {
+            short_product(short, long)
+        } else {
+            long_product(short, long)
+        };
+        Dec::new(self.neg != other.neg, limbs, self.lo + other.lo)
     }
 
     /// The quotient cut to `scale` digits; `None` for a zero divisor.
@@ -199,40 +468,49 @@ impl Dec {
         if self.is_zero() || !string_ok(scale) {
             return Some(Dec::zero());
         }
-        // a / 10^x over b / 10^y, times 10^scale.
-        let (mut num, mut den) = (self.mant.clone(), other.mant.clone());
-        let up = other.scale + scale;
-        match up.cmp(&self.scale) {
-            std::cmp::Ordering::Greater => num *= BigInt::from(ten_pow(up - self.scale)),
-            std::cmp::Ordering::Less => den *= BigInt::from(ten_pow(self.scale - up)),
-            std::cmp::Ordering::Equal => {}
+        // Limbs down to the one that holds the last digit: the dividend
+        // gets zeros for them, or loses limbs that cannot matter.
+        let (low, _) = place(-(scale as i64));
+        let shift = self.lo - other.lo - low;
+        let (pad, lost) = if shift >= 0 {
+            (shift as usize, 0)
+        } else {
+            (0, shift.unsigned_abs() as usize)
+        };
+        let num = self.limbs.get(lost..).unwrap_or_default();
+        if num.is_empty() {
+            return Some(Dec::zero());
         }
-        Some(Dec::new(num / den, scale))
+        let (mut limbs, even) = quotient(num, pad, &other.limbs);
+        limbs.reverse();
+        let q = Dec::new(self.neg != other.neg, limbs, low + even as i64);
+        Some(q.trunc(scale))
     }
 
     /// The integer quotient and the remainder (its sign is the dividend's)
     /// cut to `scale` digits; `None` for a zero divisor.
     pub(super) fn divmod(&self, other: &Dec, scale: usize) -> Option<(Dec, Dec)> {
-        if other.is_zero() {
-            return None;
-        }
-        let (a, b, common) = self.align(other);
-        let (q, r) = a.div_rem(&b);
-        Some((Dec::new(q, 0), Dec::new(r, common).trunc(scale)))
+        let q = self.div(other, 0)?;
+        let r = self.sub(&q.mul(other)).trunc(scale);
+        Some((q, r))
     }
 
     /// The exponent as php's `long`: 0 when its magnitude is above
     /// `LONG_MAX`.
     pub(super) fn to_long(&self) -> i64 {
-        match self.trunc(0).mant.to_i64() {
-            Some(i64::MIN) | None => 0,
-            Some(n) => n,
+        // Three limbs are above it already.
+        if self.hi() > 3 {
+            return 0;
         }
-    }
-
-    /// The digits before the point (at least one).
-    fn int_digits(&self) -> usize {
-        self.digits().len().saturating_sub(self.scale).max(1)
+        let n = (0..self.hi()).rev().fold(0i128, |n, p| {
+            let limb = usize::try_from(p - self.lo).ok().map(|i| self.limbs[i]);
+            n * i128::from(BASE) + i128::from(limb.unwrap_or(0))
+        });
+        match i64::try_from(n) {
+            Ok(n) if self.neg => -n,
+            Ok(n) => n,
+            Err(_) => 0,
+        }
     }
 
     /// `self^exponent` cut to `scale` digits.
@@ -248,37 +526,30 @@ impl Dec {
             };
         }
         let e = exponent.unsigned_abs() as usize;
-        let int = self.int_digits();
+        let (int, digits) = (self.int_digits(), self.scale());
         let full = int
             .checked_mul(e)
-            .zip(self.scale.checked_mul(e))
+            .zip(digits.checked_mul(e))
             .and_then(|(i, f)| i.checked_add(f));
         let Some(full) = full else {
             return Err(PowError::TooManyDigits);
         };
         // The memory php asks for: three buffers of 8 bytes for every 8
         // digits of the full power. Past memory_limit the request ends here.
-        let small = int + self.scale <= 8 && full <= 16;
-        let words = self.digits().len().div_ceil(8);
+        let small = int + digits <= 8 && full <= 16;
+        let words = (self.magnitude() + digits as i64) as usize;
+        let words = words.div_ceil(8);
         if !small && !power_ok(words, e) {
             return Ok(Dec::zero());
         }
-        let Ok(e) = u32::try_from(e) else {
-            // Only ±1 fits in memory: its power is ±1.
-            let odd = e % 2 == 1;
-            let one = Dec::one();
-            return Ok(if odd && self.is_negative() {
-                Dec::zero().sub(&one)
-            } else {
-                one
-            });
-        };
-        let power = Dec {
-            // In lowest terms like self: a mantissa that 10 does not divide
-            // lacks 2 or 5, and so do its powers.
-            mant: self.mant.pow(e),
-            scale: self.scale * e as usize,
-        };
+        // Square for every bit of the exponent below the highest one.
+        let mut power = self.clone();
+        for bit in (0..e.ilog2()).rev() {
+            power = power.mul(&power);
+            if e >> bit & 1 == 1 {
+                power = power.mul(self);
+            }
+        }
         if exponent < 0 {
             // self is not zero.
             Ok(Dec::one().div(&power, scale).unwrap_or_else(Dec::zero))
@@ -287,30 +558,47 @@ impl Dec {
         }
     }
 
+    /// `self * 10^digits` as an integer, without its sign: a whole number
+    /// for `digits` of at least [`Dec::scale`].
+    fn integer(&self, digits: usize) -> BigUint {
+        let mut out = Vec::new();
+        self.write(&mut out, digits, b"");
+        BigUint::parse_bytes(&out, 10).unwrap_or_default()
+    }
+
+    /// `n / 10^scale`.
+    fn from_integer(neg: bool, n: &BigUint, scale: usize) -> Dec {
+        let mut digits = n.to_str_radix(10).into_bytes();
+        if digits.len() < scale {
+            let zeros = scale - digits.len();
+            digits.splice(..0, std::iter::repeat_n(b'0', zeros));
+        }
+        let (int, frac) = digits.split_at(digits.len() - scale);
+        Dec::from_digits(neg, int, frac)
+    }
+
     /// `self^exponent mod modulus`, with the sign of the full power.
     pub(super) fn powmod(&self, exponent: &Dec, modulus: &Dec) -> Result<Dec, PowModError> {
-        if self.scale != 0 {
+        if self.scale() != 0 {
             return Err(PowModError::BaseHasFraction);
         }
-        if exponent.scale != 0 {
+        if exponent.scale() != 0 {
             return Err(PowModError::ExponentHasFraction);
         }
         if exponent.is_negative() {
             return Err(PowModError::ExponentIsNegative);
         }
-        if modulus.scale != 0 {
+        if modulus.scale() != 0 {
             return Err(PowModError::ModulusHasFraction);
         }
         if modulus.is_zero() {
             return Err(PowModError::ModulusIsZero);
         }
         let r = self
-            .mant
-            .magnitude()
-            .modpow(exponent.mant.magnitude(), modulus.mant.magnitude());
-        let neg = self.is_negative() && exponent.mant.is_odd();
-        let r = BigInt::from(r);
-        Ok(Dec::new(if neg { -r } else { r }, 0))
+            .integer(0)
+            .modpow(&exponent.integer(0), &modulus.integer(0));
+        let neg = self.neg && exponent.digit(0) % 2 == 1;
+        Ok(Dec::from_integer(neg, &r, 0))
     }
 
     /// The square root cut to `scale` digits; `None` for a negative number.
@@ -322,16 +610,27 @@ impl Dec {
             return Some(Dec::zero());
         }
         // floor(sqrt(v) * 10^s) = floor(sqrt(v * 10^2s)), for an s that
-        // keeps the radicand whole.
-        let s = scale.max(self.scale.div_ceil(2));
-        let radicand = &self.mant * BigInt::from(ten_pow(2 * s - self.scale));
-        Some(Dec::new(radicand.sqrt(), s).trunc(scale))
+        // keeps the radicand whole. A root that ends does so within the
+        // smallest such s.
+        let s = self.scale().div_ceil(2);
+        let radicand = self.integer(2 * s);
+        let root = radicand.sqrt();
+        if s >= scale || &root * &root == radicand {
+            return Some(Dec::from_integer(false, &root, s).trunc(scale));
+        }
+        let root = self.integer(2 * scale).sqrt();
+        Some(Dec::from_integer(false, &root, scale))
     }
 
     /// Compare the numbers cut to `scale` digits: -1, 0 or 1.
     pub(super) fn cmp_at(&self, other: &Dec, scale: usize) -> i64 {
-        let (a, b, _) = self.trunc(scale).align(&other.trunc(scale));
-        a.cmp(&b) as i64
+        let (a, b) = (self.trunc(scale), other.trunc(scale));
+        let order = match (a.neg, b.neg) {
+            (false, false) => a.cmp_magnitude(&b),
+            (true, true) => b.cmp_magnitude(&a),
+            (a_neg, b_neg) => b_neg.cmp(&a_neg),
+        };
+        order as i64
     }
 
     pub(super) fn floor(&self) -> Dec {
@@ -346,70 +645,92 @@ impl Dec {
     /// negative): the number, and the digits php shows after its point.
     pub(super) fn round(&self, precision: i64, mode: Rounding) -> (Dec, usize) {
         let shown = usize::try_from(precision).unwrap_or(0);
-        let cut = self.scale as i128 - i128::from(precision);
-        if cut <= 0 || self.is_zero() {
-            return (self.clone(), shown);
+        // Decide between the multiples of 10^at next to the number: the one
+        // toward zero, and the one after it.
+        let at = precision.saturating_neg();
+        let low = self.cut(at);
+        if low == *self {
+            return (low, shown);
         }
-        // Decide between the multiples of 10^-precision below and above the
-        // magnitude: `rest` is how it compares with half the way.
-        let digits = self.digits().len() as i128;
-        let (low, exact, half) = if cut > digits {
-            (BigUint::zero(), false, std::cmp::Ordering::Less)
-        } else {
-            let unit = ten_pow(cut as usize);
-            let (q, r) = self.mant.magnitude().div_rem(&unit);
-            let half = (&r * 2u32).cmp(&unit);
-            (q, r.is_zero(), half)
+        let half = self.digit(at - 1).cmp(&5).then_with(|| {
+            if self.cut(at - 1) == *self {
+                Ordering::Equal
+            } else {
+                Ordering::Greater
+            }
+        });
+        let up = match mode {
+            Rounding::TowardsZero => false,
+            Rounding::AwayFromZero => true,
+            Rounding::NegativeInfinity => self.is_negative(),
+            Rounding::PositiveInfinity => !self.is_negative(),
+            _ if half.is_ne() => half.is_gt(),
+            Rounding::HalfAwayFromZero => true,
+            Rounding::HalfTowardsZero => false,
+            Rounding::HalfEven => self.digit(at) % 2 == 1,
+            Rounding::HalfOdd => self.digit(at) % 2 == 0,
         };
-        let up = !exact
-            && match mode {
-                Rounding::TowardsZero => false,
-                Rounding::AwayFromZero => true,
-                Rounding::NegativeInfinity => self.is_negative(),
-                Rounding::PositiveInfinity => !self.is_negative(),
-                _ if half.is_ne() => half.is_gt(),
-                Rounding::HalfAwayFromZero => true,
-                Rounding::HalfTowardsZero => false,
-                Rounding::HalfEven => low.is_odd(),
-                Rounding::HalfOdd => low.is_even(),
-            };
-        let n = if up { low + 1u32 } else { low };
-        if n.is_zero() {
-            return (Dec::zero(), shown);
-        }
-        let mut n = BigInt::from(n);
-        if self.is_negative() {
-            n = -n;
-        }
-        if precision >= 0 {
-            return (Dec::new(n, shown), shown);
+        if !up && low.is_zero() {
+            return (low, shown);
         }
         // Past memory_limit the request ends here.
-        let zeros = precision.unsigned_abs() as usize;
-        if !string_ok(zeros) {
+        if precision < 0 && !string_ok(precision.unsigned_abs() as usize) {
             return (Dec::zero(), 0);
         }
-        (Dec::new(n * BigInt::from(ten_pow(zeros)), 0), 0)
+        if !up {
+            return (low, shown);
+        }
+        let (limb, digit) = place(at);
+        let unit = Dec::new(self.neg, vec![TENS[digit]], limb);
+        (low.add(&unit), shown)
     }
 
-    /// The mantissa's decimal digits.
-    fn digits(&self) -> Vec<u8> {
-        self.mant.magnitude().to_str_radix(10).into_bytes()
+    /// Write the digits without a sign: those before the point (at least
+    /// one), `point`, and `scale` digits, which must be enough, after it.
+    fn write(&self, out: &mut Vec<u8>, scale: usize, point: &[u8]) {
+        let (lo, hi) = (self.lo, self.hi());
+        // The limbs before the point.
+        let whole = usize::try_from(hi - lo.max(0)).unwrap_or(0);
+        let mut limbs = self.limbs.iter().rev();
+        match limbs.next().filter(|_| whole > 0) {
+            Some(&top) => {
+                out.extend_from_slice(&limb_digits(top)[DIGITS - limb_len(top)..]);
+                for &l in limbs.by_ref().take(whole - 1) {
+                    out.extend_from_slice(&limb_digits(l));
+                }
+                out.resize(out.len() + lo.max(0) as usize * DIGITS, b'0');
+            }
+            None => {
+                out.push(b'0');
+                limbs = self.limbs.iter().rev();
+            }
+        }
+        if scale == 0 {
+            return;
+        }
+        out.extend_from_slice(point);
+        let end = out.len() + scale;
+        if lo < 0 {
+            out.resize(out.len() + hi.min(0).unsigned_abs() as usize * DIGITS, b'0');
+            for &l in limbs {
+                let room = (end - out.len()).min(DIGITS);
+                out.extend_from_slice(&limb_digits(l)[..room]);
+            }
+        }
+        out.resize(end, b'0');
     }
 
     /// The number with exactly `scale` digits after the point, cut or
     /// padded with zeros; what is cut to zero has no sign.
     pub(super) fn format(&self, scale: usize) -> Vec<u8> {
         let cut;
-        let d = if self.scale > scale {
+        let d = if self.scale() > scale {
             cut = self.trunc(scale);
             &cut
         } else {
             self
         };
-        let digits = d.digits();
-        let int_len = digits.len().saturating_sub(d.scale);
-        let (int, frac) = digits.split_at(int_len);
+        let int_len = d.magnitude().max(0) as usize;
         if !string_ok(int_len + scale) {
             return Vec::new();
         }
@@ -417,14 +738,7 @@ impl Dec {
         if d.is_negative() {
             out.push(b'-');
         }
-        out.extend_from_slice(if int.is_empty() { b"0" } else { int });
-        if scale > 0 {
-            out.push(b'.');
-            let point = out.len();
-            out.resize(point + d.scale - frac.len(), b'0');
-            out.extend_from_slice(frac);
-            out.resize(point + scale, b'0');
-        }
+        d.write(&mut out, scale, b".");
         out
     }
 }

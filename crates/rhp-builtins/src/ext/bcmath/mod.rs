@@ -1,6 +1,6 @@
 //! The `bcmath` extension: php-src's ext/bcmath/bcmath.c, the bc functions
 //! here and `BcMath\Number` in `number.rs` (`prelude.php` declares it). The
-//! arithmetic under them is rhp's own, on `num-bigint` (`dec.rs`): php's
+//! arithmetic under them is rhp's own, in base 10^9 (`dec.rs`): php's
 //! libbcmath is LGPL and is neither compiled nor translated
 //! (docs/design/libraries.md).
 //!

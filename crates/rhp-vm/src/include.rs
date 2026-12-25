@@ -363,8 +363,11 @@ impl Vm {
     /// data:). `path` may name no wrapper there is.
     fn stream_include_kind(&self, path: &[u8]) -> Option<IncludeUrl> {
         use builtins::main::streams;
-        let schemes = builtins::Host::stream_wrapper_schemes(self);
-        let known = |s: &[u8]| schemes.iter().any(|k| k == s);
+        // (Asked only about a path that has a scheme.)
+        let known = |s: &[u8]| {
+            let schemes = builtins::Host::stream_wrapper_schemes(self);
+            schemes.iter().any(|k| k == s)
+        };
         Some(match streams::locate_url_wrapper(path, known) {
             streams::Located::Unknown(name) => IncludeUrl::Unknown(name),
             streams::Located::Wrapper(url) => {

@@ -43,7 +43,7 @@ fn unix_time(time: usize, date: usize) -> i64 {
         tm.tm_hour = ((time >> 11) & 31) as i32;
         tm.tm_min = ((time >> 5) & 63) as i32;
         tm.tm_sec = ((time << 1) & 62) as i32;
-        i64::from(libc::mktime(&mut tm))
+        libc::mktime(&mut tm)
     }
 }
 

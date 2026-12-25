@@ -590,7 +590,7 @@ fn arg_bytes(args: &[Value], i: usize) -> Vec<u8> {
 enum Data {
     /// With its compression as a whole.
     Tar(i64, Tar),
-    Zip(PharArchive),
+    Zip(Box<PharArchive>),
 }
 
 /// The archive in the file `path`; none when the file does not open, or
@@ -608,7 +608,7 @@ fn open(path: &[u8]) -> Result<Option<Data>, String> {
         let zip = super::zip::read(src, path, true)?;
         return match zip.tar {
             Some(true) if !by_name => Err(NOT_DATA.to_string()),
-            _ => Ok(Some(Data::Zip(zip))),
+            _ => Ok(Some(Data::Zip(Box::new(zip)))),
         };
     }
     if is_tar(&raw, path) {

@@ -707,6 +707,24 @@ impl Vm {
             self.included_files.insert(realpath.clone());
         }
 
+        if realpath.starts_with(b"phar://") {
+            builtins::phar_included(self, &realpath);
+        }
+        // php's phar extension compiles an archive's stub for the archive.
+        let source = match builtins::phar_compiled(self, &realpath) {
+            None => source,
+            Some(builtins::PharCompiled::Code(code)) => IncludeSource::Bytes(code),
+            Some(builtins::PharCompiled::NoStub(url, reason)) => {
+                let reason = reason.unwrap_or_else(|| {
+                    if let Some(res) = self.open_for_include(kind, &url) {
+                        builtins::Host::stream_close(self, &res);
+                    }
+                    wrapper_reason()
+                });
+                self.include_open_failed(kind.name(), "phar", &reason)?;
+                source
+            }
+        };
         let prog = self.compile_included_file(&realpath, raw_path.as_slice(), source, primary);
         // zend_destroy_file_handle: the stream closes after compiling
         if let Some(s) = user_stream.take() {
@@ -732,7 +750,13 @@ impl Vm {
         let ret = if primary {
             self.run_as_primary(main, unit)?
         } else {
-            self.run_included(main, unit, top, kind.name())?
+            // zend_execute() by an internal function: the file runs in the
+            // scope of the code that called it (zend_rebuild_symbol_table).
+            let scope = match self.stack[top].proto.is_internal() {
+                true => (0..top).rev().find(|&i| !self.is_internal_frame(i)),
+                false => None,
+            };
+            self.run_included(main, unit, scope.unwrap_or(top), kind.name())?
         };
         // A file with no `return` yields int(1).
         Ok(match ret {
@@ -891,6 +915,11 @@ impl Vm {
         source: Vec<u8>,
         compile: impl FnOnce(&[u8]) -> Result<Program, IncludeError>,
     ) -> Result<Rc<Program>, IncludeError> {
+        if let Some(builtins::PharCompiled::Code(code)) =
+            builtins::phar_compiled(self, path.as_bytes())
+        {
+            return compile(&code).map(Rc::new);
+        }
         let mut source = Some(source);
         let mut compile = Some(compile);
         self.opcache_compile(
@@ -964,6 +993,9 @@ impl Vm {
     fn resolve_in_wrapper(&mut self, top: usize, name: &[u8]) -> Option<Vec<u8>> {
         if userspace::protocol_len(name).is_some() {
             return None;
+        }
+        if let Some(found) = builtins::phar_find_in_include_path(self, name) {
+            return Some(found);
         }
         if self.user_wrappers.is_empty() {
             let local = matches!(name.first(), None | Some(b'/'))
@@ -1140,8 +1172,11 @@ impl Vm {
         let mut frame = self.new_frame(main.clone(), unit, 0);
         frame.capture = true;
         frame.include = Some((kind, caller_top));
-        frame.defining_class = self.stack[caller_top].defining_class;
-        frame.called_class = self.stack[caller_top].called_class;
+        // (code an internal function runs has no class scope)
+        if caller_top + 1 == self.stack.len() {
+            frame.defining_class = self.stack[caller_top].defining_class;
+            frame.called_class = self.stack[caller_top].called_class;
+        }
 
         // Bind each CV to the caller's same-named variable (shared via a Ref).
         // From the global scope, the included file's variables are the global

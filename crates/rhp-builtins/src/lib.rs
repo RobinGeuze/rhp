@@ -34,6 +34,10 @@ pub use diag::{
     open_failed, warn, NO_SUITABLE_WRAPPER,
 };
 pub use ext::pcre;
+pub use ext::phar::{
+    compiled as phar_compiled, find_in_include_path as phar_find_in_include_path,
+    included as phar_included, Compiled as PharCompiled,
+};
 /// php -a's shell (readline_cli.c) and php-cli's write hook into it.
 pub use ext::readline::cli::{
     shell_output as readline_shell_output, shell_run as readline_shell_run,

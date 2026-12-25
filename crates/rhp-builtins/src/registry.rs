@@ -164,11 +164,12 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
 
 /// The compiler's `Builtins::prelude_flags`: what php's body of prelude
 /// function `class::name` (or `name`) does that its PHP declaration can't
-/// say: intl's functions, and the SPL and Reflection methods whose
+/// say: intl's functions, and the SPL, Reflection and Phar methods whose
 /// callable parameter is php's Z_PARAM_FUNC.
 pub fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::ProtoFlags {
     const ZPP_FUNC: &[(&[u8], &[u8])] = &[
         (b"", b"iterator_apply"),
+        (b"phar", b"webphar"),
         (b"callbackfilteriterator", b"__construct"),
         (b"recursivecallbackfilteriterator", b"__construct"),
         (b"reflectionclass", b"newlazyghost"),

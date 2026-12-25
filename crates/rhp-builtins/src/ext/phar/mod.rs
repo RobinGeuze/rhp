@@ -688,6 +688,9 @@ pub struct PharWrapper {
     writable: RefCell<HashSet<Vec<u8>>>,
     /// The archive itself was asked for as a script, and has no stub.
     no_stub: Cell<bool>,
+    /// PHAR_G(cwd): the directory in its archive of the first file that ran
+    /// from one, if it is in one.
+    cwd: RefCell<Option<Option<Vec<u8>>>>,
     /// How many Phar, PharData and PharFileInfo objects there are of an
     /// archive, by its path (php's `phar->refcount`).
     refs: RefCell<HashMap<Vec<u8>, i64>>,
@@ -709,6 +712,7 @@ impl PharWrapper {
             quiet: Cell::new(false),
             writable: RefCell::new(HashSet::new()),
             no_stub: Cell::new(false),
+            cwd: RefCell::new(None),
             refs: RefCell::default(),
             sources: RefCell::default(),
             last_source: Cell::new(0),
@@ -1192,6 +1196,82 @@ fn fix_filepath(path: &[u8]) -> Vec<u8> {
     [b"/", &out.join(&b"/"[..])[..]].concat()
 }
 
+/// phar_fix_filepath for a name in the directory `cwd` of an archive,
+/// which php takes from there only if it begins with `./`.
+fn fix_filepath_in(path: &[u8], cwd: &[u8]) -> Vec<u8> {
+    if !path.starts_with(b"./") || path.len() == 2 {
+        return fix_filepath(path);
+    }
+    let mut out = cwd.to_vec();
+    for seg in path.split(|&b| b == b'/') {
+        match seg {
+            b"" | b"." => {}
+            b".." => {
+                while out.len() > 1 && out.last() != Some(&b'/') {
+                    out.pop();
+                }
+                if out[0] == b'/' && out.len() > 1 {
+                    out.pop();
+                }
+            }
+            s => {
+                if out.len() > 1 {
+                    out.push(b'/');
+                }
+                out.extend_from_slice(s);
+            }
+        }
+    }
+    out
+}
+
+/// phar_wrapper_open_url for an include: the first file that runs from an
+/// archive (its stub does not count) sets the directory that names are
+/// looked up in.
+pub fn included(host: &dyn Host, url: &[u8]) {
+    let _ = with_phar_wrapper(host, |pw| {
+        if pw.cwd.borrow().is_none() {
+            if let Some((arc, entry)) = pw.resolve(url) {
+                if arc.tar.is_none() || entry != b".phar/stub.php" {
+                    let dir = entry.iter().rposition(|&b| b == b'/');
+                    *pw.cwd.borrow_mut() = Some(dir.map(|i| entry[..i].to_vec()));
+                }
+            }
+        }
+        Ok(())
+    });
+}
+
+/// phar_find_in_include_path: where a file that runs from an archive finds
+/// `name` in it.
+pub fn find_in_include_path(host: &mut dyn Host, name: &[u8]) -> Option<Vec<u8>> {
+    let w = host.stream_wrapper(b"phar")?;
+    let pw = w.as_any().downcast_ref::<PharWrapper>()?;
+    let cwd = pw.cwd.borrow().clone()??;
+    let file = host.executing_file()?;
+    if !file.get(..7)?.eq_ignore_ascii_case(b"phar://") {
+        return None;
+    }
+    let (arc, _) = pw.resolve(&file)?;
+    let test = fix_filepath_in(name, &cwd);
+    let test = test.strip_prefix(b"/").unwrap_or(&test);
+    let base = [b"phar://", &arc.path[..], b"/"].concat();
+    if arc.entries.contains_key(test) || arc.dirs.contains_key(test) {
+        return Some([&base[..], test].concat());
+    }
+    let ini = host.ini_get(b"include_path").unwrap_or_default();
+    let path = [&base[..], &cwd, b":", &ini].concat();
+    crate::ext::standard::file::resolve_path(host, name, &path)
+}
+
+/// `__phar_leave()`: no file of an archive has run (Phar::webPhar()).
+fn fn_phar_leave(host: &mut dyn Host, _: &[Value]) -> Result<Value, Thrown> {
+    with_phar_wrapper(host, |pw| {
+        *pw.cwd.borrow_mut() = None;
+        Ok(Value::Null)
+    })
+}
+
 impl PharWrapper {
     /// The length of the registered archive key that `rest` (a `phar://` URL
     /// without the scheme) lies in, opening the archive by path if needed.
@@ -1590,6 +1670,55 @@ fn phar_loadphar(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
 }
 
+/// PHAR_G(readonly).
+fn readonly() -> bool {
+    crate::ini_value(b"phar.readonly")
+        .flatten()
+        .is_some_and(|v| crate::ini_parse_bool(&v))
+}
+
+/// What phar_open_parsed_phar says of an archive without a stub.
+const USE: &str =
+    "is not a phar archive. Use PharData::__construct() for a standard zip or tar archive";
+
+/// What phar_compile_file has compiled instead of a file.
+pub enum Compiled {
+    /// This code: an archive's stub, or the file decompressed.
+    Code(Vec<u8>),
+    /// The file itself: its stub at this URL does not open, for this reason
+    /// or what the wrapper says.
+    NoStub(Vec<u8>, Option<String>),
+}
+
+/// phar_compile_file: a file with `.phar` in its name that is a tar or zip
+/// archive runs its stub, a phar compressed as a whole the phar in it.
+pub fn compiled(host: &mut dyn Host, path: &[u8]) -> Option<Compiled> {
+    let has = |what: &[u8]| path.windows(what.len()).any(|w| w == what);
+    if !has(b".phar") || has(b"://") {
+        return None;
+    }
+    let known = with_phar_wrapper(host, |pw| Ok(pw.archives.borrow().contains_key(path)));
+    let arc = open_existing(host, path, None).ok()??;
+    if arc.tar.is_none() {
+        let src = arc.src.clone();
+        return (arc.compression != 0)
+            .then(|| src.read_at(0, src.len()).map(|c| c.into_owned()))?
+            .map(Compiled::Code);
+    }
+    let stub = match arc.tar {
+        Some(true) => arc.read(b".phar/stub.php"),
+        _ => None,
+    };
+    Some(match stub {
+        Some(stub) => Compiled::Code(stub),
+        None if readonly() && known.is_ok_and(|k| k) => return None,
+        None => Compiled::NoStub(
+            [b"phar://", path, b"/.phar/stub.php"].concat(),
+            readonly().then(|| format!("'{}' {USE}", String::from_utf8_lossy(path))),
+        ),
+    })
+}
+
 /// An optional alias argument; an empty one is none.
 fn alias_arg(v: Option<&Value>) -> Option<Vec<u8>> {
     v.map(|v| conv::to_string_bytes(&deref(v)))
@@ -1882,8 +2011,13 @@ fn phar_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (fname, entry, found) = with_phar_wrapper(host, |pw| Ok(pw.recognise(fname, 1)))?;
     crate::flush_stream_diags(host, CTOR)?;
     let shown = String::from_utf8_lossy(&fname).into_owned();
-    // (an alias names an archive that is open)
-    let alias_known = with_phar_wrapper(host, |pw| Ok(pw.archives.borrow().contains_key(&fname)))?;
+    // (an alias names an archive that is open, as the name of an executable
+    // one does)
+    let alias_known = with_phar_wrapper(host, |pw| {
+        let m = pw.archives.borrow();
+        let named = |a: &Rc<PharArchive>| a.tar != Some(false) || a.path != fname;
+        Ok(m.get(&fname).is_some_and(named))
+    })?;
     if !matches!(found, Detected::Archive(_)) && !alias_known {
         return Err(refuse(not_recognised(&fname, &found)));
     }
@@ -1891,9 +2025,7 @@ fn phar_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let known = with_phar_wrapper(host, |pw| Ok(pw.archives.borrow().contains_key(&real)))?;
     let opened = open_existing(host, &fname, alias.as_deref());
     crate::flush_stream_diags(host, CTOR)?;
-    let readonly = crate::ini_value(b"phar.readonly")
-        .flatten()
-        .is_some_and(|v| crate::ini_parse_bool(&v));
+    let readonly = readonly();
     let Some(arc) = opened.map_err(refuse)? else {
         return Err(refuse(if readonly {
             format!("creating archive \"{shown}\" disabled by the php.ini setting phar.readonly")
@@ -1902,8 +2034,6 @@ fn phar_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         }));
     };
     if arc.tar == Some(false) {
-        const USE: &str =
-            "is not a phar archive. Use PharData::__construct() for a standard zip or tar archive";
         if !known && !named_like(&fname, b"zip") && !named_like(&fname, b"tar") {
             let why = "Phar class can only be used for executable tar and zip archives";
             return Err(refuse(why.to_string()));
@@ -2130,6 +2260,58 @@ fn fn_phar_has(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     })
 }
 
+/// `__phar_request()`: the request's method and the executing file, or null
+/// when a SAPI has no request.
+fn fn_phar_request(host: &mut dyn Host, _: &[Value]) -> Result<Value, Thrown> {
+    let method = host.request_info().and_then(|r| r.method.clone());
+    let (Some(method), Some(file)) = (method, host.executing_file()) else {
+        return Ok(Value::Null);
+    };
+    let mut r = PhpArray::new();
+    r.push(Value::str(method));
+    r.push(Value::str(file));
+    Ok(Value::Array(r))
+}
+
+/// `__phar_file_size(string $file, string $name)`: the size of the entry
+/// `$name`, null if it is not a file.
+fn fn_phar_file_size(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = conv::to_string_bytes(&deref(&args[0]));
+    let name = conv::to_string_bytes(&deref(&args[1]));
+    with_phar_wrapper(host, |pw| {
+        let arc = pw.archives.borrow().get(&path).cloned();
+        let size = arc.and_then(|a| Some(a.entries.get(&name)?.usize_));
+        Ok(size.map_or(Value::Null, |n| Value::Int(n as i64)))
+    })
+}
+
+/// `__phar_send(string $file, string $name)`: prints an entry; returns what
+/// is wrong with it.
+fn fn_phar_send(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = conv::to_string_bytes(&deref(&args[0]));
+    let name = conv::to_string_bytes(&deref(&args[1]));
+    let contents = with_phar_wrapper(host, |pw| {
+        let arc = pw.archives.borrow().get(&path).cloned();
+        Ok(arc.map(|a| a.contents(&name, false, true)))
+    })?;
+    match contents {
+        Some(Ok(contents)) => {
+            let mut buf = [0; 8192];
+            let mut pos = 0;
+            loop {
+                let n = contents.read_at(pos, &mut buf);
+                if n == 0 {
+                    return Ok(Value::Null);
+                }
+                host.write_out(&buf[..n]);
+                pos += n;
+            }
+        }
+        Some(Err(why)) => Ok(Value::str(source::raw(&why))),
+        None => Ok(Value::Null),
+    }
+}
+
 /// `Phar::isValidPharFilename($filename, $executable)`.
 fn fn_phar_valid_filename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let class = conv::to_string_bytes(&deref(&args[2]));
@@ -2189,6 +2371,10 @@ pub fn register(m: &mut crate::Registry) {
             ("__phardata_open", tar::fn_open, 3, Some(3)),
             ("__phar_unserialize", fn_phar_unserialize, 3, Some(3)),
             ("__phar_expand", fn_phar_expand, 1, Some(1)),
+            ("__phar_leave", fn_phar_leave, 0, Some(0)),
+            ("__phar_request", fn_phar_request, 0, Some(0)),
+            ("__phar_file_size", fn_phar_file_size, 2, Some(2)),
+            ("__phar_send", fn_phar_send, 2, Some(2)),
             ("__phar_has", fn_phar_has, 2, Some(2)),
             ("__phar_entries", tar::fn_entries, 1, Some(1)),
             ("__phar_content", tar::fn_content, 3, Some(3)),

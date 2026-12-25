@@ -776,6 +776,12 @@ impl Vm {
             {
                 caller -= 1;
             }
+            // a file run by an internal function (Phar::webPhar(),
+            // spl_autoload()) has no frame of its own
+            if f.include_kind().is_some() && self.stack[i - 1].proto.is_internal() {
+                include_file = None;
+                continue;
+            }
             let mut e = PhpArray::new();
             if !self.is_internal_frame(caller)
                 && self.traced_through(self.native_calls.len(), caller)

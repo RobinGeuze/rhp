@@ -1773,6 +1773,16 @@ fn exec_dir(host: &dyn Host) -> Option<Vec<u8>> {
 /// first include_path entry (then the executing script's directory) that
 /// holds `name`.
 pub(crate) fn resolve_include_path(host: &mut dyn Host, name: &[u8]) -> Option<Vec<u8>> {
+    // (zend_resolve_path is phar_resolve_path)
+    if let Some(found) = crate::ext::phar::find_in_include_path(host, name) {
+        return Some(found);
+    }
+    let path = host.ini_get(b"include_path").unwrap_or_default();
+    resolve_path(host, name, &path)
+}
+
+/// `php_resolve_path(filename, path)`.
+pub(crate) fn resolve_path(host: &mut dyn Host, name: &[u8], path: &[u8]) -> Option<Vec<u8>> {
     if name.contains(&0) {
         return None;
     }
@@ -1786,7 +1796,6 @@ pub(crate) fn resolve_include_path(host: &mut dyn Host, name: &[u8]) -> Option<V
             _ => None,
         };
     }
-    let path = host.ini_get(b"include_path").unwrap_or_default();
     if name.starts_with(b"./")
         || name.starts_with(b"../")
         || name.starts_with(b"/")
@@ -1811,7 +1820,7 @@ pub(crate) fn resolve_include_path(host: &mut dyn Host, name: &[u8]) -> Option<V
         }
         realpath_bytes(trypath)
     };
-    let mut rest: &[u8] = &path;
+    let mut rest: &[u8] = path;
     while !rest.is_empty() {
         // `.://` and `..://` are not wrappers
         let mut skip = 0;

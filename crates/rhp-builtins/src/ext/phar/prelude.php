@@ -88,6 +88,148 @@ class Phar extends RecursiveDirectoryIterator implements Countable, ArrayAccess 
     public function offsetSet($localName, $value): void { $this->__arc(); $this->__readonly(); }
     public function offsetUnset($localName): void { $this->__arc(); $this->__readonly(); }
     final public static function mapPhar($alias = null, $dataoffset = 0) { return __phar_mapphar($alias); }
+    // The $_SERVER variables mungServer() named, and phar.c's mime types with
+    // what is done to such a file (2: PHAR_MIME_OTHER, sent as it is).
+    private static $__mung = [];
+    private const __MIMES = ['phps' => ['text/html', self::PHPS], 'c' => ['text/plain', 2], 'cc' => ['text/plain', 2], 'cpp' => ['text/plain', 2], 'c++' => ['text/plain', 2], 'dtd' => ['text/plain', 2], 'h' => ['text/plain', 2], 'log' => ['text/plain', 2], 'rng' => ['text/plain', 2], 'txt' => ['text/plain', 2], 'xsd' => ['text/plain', 2], 'php' => ['', self::PHP], 'inc' => ['', self::PHP], 'avi' => ['video/avi', 2], 'bmp' => ['image/bmp', 2], 'css' => ['text/css', 2], 'gif' => ['image/gif', 2], 'htm' => ['text/html', 2], 'html' => ['text/html', 2], 'htmls' => ['text/html', 2], 'ico' => ['image/x-ico', 2], 'jpe' => ['image/jpeg', 2], 'jpg' => ['image/jpeg', 2], 'jpeg' => ['image/jpeg', 2], 'js' => ['application/x-javascript', 2], 'midi' => ['audio/midi', 2], 'mid' => ['audio/midi', 2], 'mod' => ['audio/mod', 2], 'mov' => ['movie/quicktime', 2], 'mp3' => ['audio/mp3', 2], 'mpg' => ['video/mpeg', 2], 'mpeg' => ['video/mpeg', 2], 'pdf' => ['application/pdf', 2], 'png' => ['image/png', 2], 'swf' => ['application/shockwave-flash', 2], 'tif' => ['image/tiff', 2], 'tiff' => ['image/tiff', 2], 'wav' => ['audio/wav', 2], 'xbm' => ['image/xbm', 2], 'xml' => ['text/xml', 2]];
+    final public static function mungServer(array $variables): void {
+        $list = ', expecting an array of any of these strings: PHP_SELF, REQUEST_URI, SCRIPT_FILENAME, SCRIPT_NAME';
+        if (!$variables) { throw new PharException('No values passed to Phar::mungServer()' . $list); }
+        if (count($variables) > 4) { throw new PharException('Too many values passed to Phar::mungServer()' . $list); }
+        foreach ($variables as $name) {
+            if (!is_string($name)) { throw new PharException('Non-string value passed to Phar::mungServer()' . $list); }
+            if (!in_array($name, ['PHP_SELF', 'REQUEST_URI', 'SCRIPT_NAME', 'SCRIPT_FILENAME'], true)) { throw new PharException('Invalid value passed to Phar::mungServer()' . $list); }
+            self::$__mung[$name] = true;
+        }
+    }
+    final public static function webPhar(?string $alias = null, ?string $index = null, ?string $fileNotFoundScript = null, array $mimeTypes = [], ?callable $rewrite = null): void {
+        __phar_mapphar($alias, 'Phar::webPhar');
+        // the requested file
+        $request = __phar_request();
+        if ($request === null || !in_array($request[0], ['GET', 'POST', 'DELETE', 'HEAD', 'OPTIONS', 'PATCH', 'PUT'], true)) { return; }
+        $file = $request[1];
+        $base = substr($file, (int) strrpos('/' . $file, '/'));
+        $web = !in_array(php_sapi_name(), ['cgi-fcgi', 'fpm-fcgi', 'cgi', 'litespeed'], true);
+        if ($web) {
+            $path = (string) ($_SERVER['REQUEST_URI'] ?? '');
+            $at = strpos($path, $base);
+            // (rewrite rules: no way to know)
+            if ($at === false) { return; }
+            $at += strlen($base);
+            $entry = substr($path, $at);
+            $script = substr($path, 0, $at);
+        } else {
+            $script = $_SERVER['SCRIPT_NAME'] ?? null;
+            if (!is_string($script) || !str_contains($script, $base)) { return; }
+            $entry = is_string($_SERVER['PATH_INFO'] ?? null) ? $_SERVER['PATH_INFO'] : '';
+            $path = $script . $entry;
+        }
+        if ($rewrite) {
+            try {
+                $entry = $rewrite($entry);
+            } catch (Exception|Error $e) {
+                throw new PharException('phar error: rewrite callback must return a string or false', 0, $e);
+            }
+            if (is_bool($entry)) { self::__status('403 Access Denied', 'Access Denied', '403 - File Access Denied'); exit; }
+            if (!is_string($entry)) { throw new PharException('phar error: rewrite callback must return a string or false'); }
+        }
+        $rest = '';
+        if ($entry !== '') { [$entry, $rest] = self::__webEntry($file, $entry); }
+        if ($entry === '' || $entry === '/') {
+            // a direct request
+            $entry = (string) $index === '' ? '/index.php' : ($index[0] === '/' ? $index : '/' . $index);
+            if (self::__webFile($file, $entry) === null) {
+                self::__notFound($file, $fileNotFoundScript);
+            } else {
+                header('HTTP/1.1 301 Moved Permanently', true, 301);
+                $to = $web ? $script : $path;
+                header('Location: ' . $to . (str_ends_with($to, '/') ? substr($entry, 1) : $entry));
+            }
+            exit;
+        }
+        $size = self::__webFile($file, $entry);
+        if ($size === null) { self::__notFound($file, $fileNotFoundScript); exit; }
+        $dot = strrpos($entry, '.');
+        $ext = $dot === false ? null : substr($entry, $dot + 1);
+        $mime = $ext === null ? null : ($mimeTypes[$ext] ?? null);
+        if ($mime !== null || $ext !== null && array_key_exists($ext, $mimeTypes)) {
+            if (is_int($mime)) {
+                if ($mime !== self::PHP && $mime !== self::PHPS) { throw new PharException('Unknown mime type specifier used, only Phar::PHP, Phar::PHPS and a mime type string are allowed'); }
+                $mime = ['', $mime];
+            } elseif (is_string($mime)) {
+                $mime = [$mime, 2];
+            } else {
+                throw new PharException('Unknown mime type specifier used (not a string or int), only Phar::PHP, Phar::PHPS and a mime type string are allowed');
+            }
+        } else {
+            $mime = $ext === null ? ['text/plain', 2] : (self::__MIMES[$ext] ?? ['application/octet-stream', 2]);
+        }
+        $url = 'phar://' . $file . ($entry[0] === '/' ? '' : '/') . $entry;
+        if ($mime[1] === self::PHPS) { highlight_file($url); exit; }
+        if ($mime[1] === 2) {
+            header('Content-type: ' . $mime[0]);
+            header('Content-length: ' . $size);
+            $why = __phar_send($file, __phar_path($entry)[0]);
+            if ($why !== null) { throw new PharException($why); }
+            exit;
+        }
+        self::__munge($file, $entry, $script, strlen($rest));
+        self::__webRun($url);
+    }
+    // PHAR_MIME_PHP of phar_file_action: a file that has run already does not
+    // run again, and webPhar() returns.
+    private static function __webRun(string $url): void {
+        if (in_array($url, get_included_files(), true)) { return; }
+        __phar_leave();
+        require $url;
+        exit;
+    }
+    // phar_get_entry_info: the size of file $entry, null if there is none.
+    private static function __webFile(string $file, string $entry, bool $security = false): ?int {
+        if ($security && self::__magic($entry)) { return null; }
+        $p = __phar_path($entry);
+        return is_string($p) ? null : __phar_file_size($file, $p[0]);
+    }
+    // phar_postprocess_ru_web: /path/to/file.php/extra/stuff is file
+    // /path/to/file.php with the PATH_INFO /extra/stuff.
+    private static function __webEntry(string $file, string $entry): array {
+        $name = $entry;
+        while (__phar_has($file, substr($name, 1)) !== true) {
+            $at = strrpos(substr($name, 1), '/');
+            if ($at === false) { return [$entry, '']; }
+            $name = substr($name, 0, $at + 1);
+        }
+        return [$name, substr($entry, strlen($name))];
+    }
+    private static function __status(string $status, string $title, string $heading): void {
+        header('HTTP/1.0 ' . $status, true, (int) $status);
+        echo "<html>\n <head>\n  <title>$title</title>\n </head>\n <body>\n  <h1>$heading</h1>\n </body>\n</html>";
+    }
+    private static function __notFound(string $file, ?string $script): void {
+        if ((string) $script !== '' && self::__webFile($file, $script, true) !== null) {
+            self::__webRun('phar://' . $file . ($script[0] === '/' ? '' : '/') . $script);
+            return;
+        }
+        self::__status('404 Not Found', 'File Not Found', '404 - File Not Found');
+    }
+    // phar_mung_server_vars
+    private static function __munge(string $file, string $entry, string $script, int $rest): void {
+        $set = function (string $name, string $value) {
+            $_SERVER['PHAR_' . $name] = $_SERVER[$name];
+            $_SERVER[$name] = $value;
+        };
+        $after = function (string $name, string $prefix, ?int $length = null) use ($set) {
+            $v = (string) ($_SERVER[$name] ?? '');
+            if (strlen($v) > strlen($prefix) && str_starts_with($v, $prefix)) { $set($name, substr($v, strlen($prefix), $length)); }
+        };
+        $url = substr('phar://' . $file . $entry, 0, 4096);
+        $after('PATH_INFO', $entry, $rest);
+        if (isset($_SERVER['PATH_TRANSLATED'])) { $set('PATH_TRANSLATED', $url); }
+        if (isset(self::$__mung['REQUEST_URI'])) { $after('REQUEST_URI', $script); }
+        if (isset(self::$__mung['PHP_SELF'])) { $after('PHP_SELF', $script); }
+        if (isset(self::$__mung['SCRIPT_NAME'], $_SERVER['SCRIPT_NAME'])) { $set('SCRIPT_NAME', $entry); }
+        if (isset(self::$__mung['SCRIPT_FILENAME'], $_SERVER['SCRIPT_FILENAME'])) { $set('SCRIPT_FILENAME', $url); }
+    }
     final public static function loadPhar($filename, $alias = null) { return __phar_loadphar($filename, $alias); }
     final public static function running($retphar = true) { return __phar_running($retphar); }
     // !PHAR_G(readonly): phar.readonly as zend_ini_parse_bool reads it.

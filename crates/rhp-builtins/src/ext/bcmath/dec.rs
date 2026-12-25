@@ -54,6 +54,27 @@ fn ten_pow(n: usize) -> BigUint {
     BigUint::from(10u32).pow(n as u32)
 }
 
+/// Whether php could allocate a string of about `len` bytes: past its hard
+/// memory limit the request ends (recorded for the VM), and the caller
+/// must not compute it.
+fn string_ok(len: usize) -> bool {
+    mem::alloc_check(mem::zstr_size(len.saturating_add(2).min(usize::MAX / 2)))
+}
+
+/// [`string_ok`] for the buffers php takes for a power whose full result
+/// has `words * exponent` groups of 8 digits.
+fn power_ok(words: usize, exponent: usize) -> bool {
+    match words.checked_mul(exponent) {
+        Some(n) => match n.checked_mul(24) {
+            Some(bytes) => mem::alloc_check(bytes),
+            // Records php's "Possible integer overflow in memory
+            // allocation".
+            None => mem::reserve_safe(n, 24, 0),
+        },
+        None => mem::reserve_safe(words, exponent, 0),
+    }
+}
+
 impl Dec {
     pub(super) fn zero() -> Dec {
         Dec {
@@ -175,7 +196,7 @@ impl Dec {
         if other.is_zero() {
             return None;
         }
-        if self.is_zero() || !mem::reserve_str(scale) {
+        if self.is_zero() || !string_ok(scale) {
             return Some(Dec::zero());
         }
         // a / 10^x over b / 10^y, times 10^scale.
@@ -239,7 +260,7 @@ impl Dec {
         // digits of the full power. Past memory_limit the request ends here.
         let small = int + self.scale <= 8 && full <= 16;
         let words = self.digits().len().div_ceil(8);
-        if !small && !(words.checked_mul(e)).is_some_and(|n| mem::reserve_safe(n, 24, 0)) {
+        if !small && !power_ok(words, e) {
             return Ok(Dec::zero());
         }
         let Ok(e) = u32::try_from(e) else {
@@ -297,7 +318,7 @@ impl Dec {
         if self.is_negative() {
             return None;
         }
-        if self.is_zero() || !mem::reserve_str(scale) {
+        if self.is_zero() || !string_ok(scale) {
             return Some(Dec::zero());
         }
         // floor(sqrt(v) * 10^s) = floor(sqrt(v * 10^2s)), for an s that
@@ -365,7 +386,7 @@ impl Dec {
         }
         // Past memory_limit the request ends here.
         let zeros = precision.unsigned_abs() as usize;
-        if !mem::reserve_str(zeros.saturating_add(1)) {
+        if !string_ok(zeros) {
             return (Dec::zero(), 0);
         }
         (Dec::new(n * BigInt::from(ten_pow(zeros)), 0), 0)
@@ -389,7 +410,7 @@ impl Dec {
         let digits = d.digits();
         let int_len = digits.len().saturating_sub(d.scale);
         let (int, frac) = digits.split_at(int_len);
-        if !mem::reserve_str(int_len.max(1) + scale + 2) {
+        if !string_ok(int_len + scale) {
             return Vec::new();
         }
         let mut out = Vec::with_capacity(int_len.max(1) + scale + 2);

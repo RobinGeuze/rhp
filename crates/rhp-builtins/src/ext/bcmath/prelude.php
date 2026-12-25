@@ -1,8 +1,8 @@
 namespace BcMath {
     final class Number implements \Stringable {
         // The stub's @virtual properties, served by the object handlers.
-        public string $value { get => __bcmath_number('value', $this); set(mixed $value) { } }
-        public int $scale { get => __bcmath_number('scale', $this); set(mixed $value) { } }
+        public string $value { get => __bcmath_number('value', $this); set(mixed $value) { __bcmath_number('set', $this, 'value'); } }
+        public int $scale { get => __bcmath_number('scale', $this); set(mixed $value) { __bcmath_number('set', $this, 'scale'); } }
         public function __construct($num) { __bcmath_number('__construct', $this, $num); }
         public function add($num, $scale = null) { return __bcmath_number('add', $this, $num, $scale); }
         public function sub($num, $scale = null) { return __bcmath_number('sub', $this, $num, $scale); }
@@ -15,7 +15,8 @@ namespace BcMath {
         public function sqrt($scale = null) { return __bcmath_number('sqrt', $this, $scale); }
         public function floor() { return __bcmath_number('floor', $this); }
         public function ceil() { return __bcmath_number('ceil', $this); }
-        public function round($precision = 0, $mode = \RoundingMode::HalfAwayFromZero) { return __bcmath_number('round', $this, $precision, $mode); }
+        // An omitted $mode stays out of the call: php makes no enum case for it.
+        public function round($precision = 0, $mode = null) { return __bcmath_number('round', $this, ...func_get_args()); }
         public function compare($num, $scale = null) { return __bcmath_number('compare', $this, $num, $scale); }
         public function __toString(): string { return __bcmath_number('value', $this); }
         public function __serialize() { return ['value' => __bcmath_number('value', $this)]; }

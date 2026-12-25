@@ -54,6 +54,20 @@ fn scale_arg(host: &mut dyn Host, args: &[Value], func: &str, n: usize) -> Resul
     }
 }
 
+/// The optional `$precision` argument.
+fn precision_or_0(
+    host: &mut dyn Host,
+    args: &[Value],
+    i: usize,
+    func: &str,
+) -> Result<i64, Thrown> {
+    if i < args.len() {
+        zpp::long_arg(host, args, i, func, "precision")
+    } else {
+        Ok(0)
+    }
+}
+
 /// `bcmath_check_precision`.
 fn precision_arg(precision: i64, func: &str, n: usize) -> Result<(), Thrown> {
     if precision > INT_MAX as i64 {
@@ -237,10 +251,7 @@ fn fn_bcceil(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_bcround(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "bcround";
-    let precision = match args.len() {
-        0 | 1 => 0,
-        _ => zpp::long_arg(host, args, 1, f, "precision")?,
-    };
+    let precision = precision_or_0(host, args, 1, f)?;
     let mode = rounding_mode_arg(host, args, 2, f)?;
     precision_arg(precision, f, 2)?;
     let (num, scale) = operand(args, f, 1, "num")?.round(precision, mode);

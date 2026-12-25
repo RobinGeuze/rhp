@@ -91,7 +91,6 @@ static HANDLERS: ObjectHandlers = ObjectHandlers {
     compare: Some(compare),
     do_operation: Some(do_operation),
     cast_object: Some(cast_object),
-    write_property: Some(write_property),
     unset_property: Some(unset_property),
     ..ObjectHandlers::STD
 };
@@ -112,12 +111,8 @@ fn clone_obj(_: &mut dyn Host, src: &ObjectHandle, dst: &ObjectHandle) -> Result
 fn get_properties_for(
     _: &mut dyn Host,
     h: &ObjectHandle,
-    purpose: PropPurpose,
+    _: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
-    // get_object_vars() asks get_properties, which has no virtual ones.
-    if purpose == PropPurpose::GetObjectVars {
-        return Ok(None);
-    }
     let n = number_of(h);
     let mut props = PhpArray::new();
     props.insert(ArrayKey::Str("value".into()), Value::Str(n.value()));
@@ -125,21 +120,9 @@ fn get_properties_for(
     Ok(Some(props))
 }
 
-fn is_prop(name: &[u8]) -> bool {
-    matches!(name, b"value" | b"scale")
-}
-
-/// `bcmath_number_write_property`.
-fn write_property(_: &mut dyn Host, _: &ObjectHandle, name: &[u8]) -> Result<(), Thrown> {
-    if is_prop(name) {
-        return Err(readonly_error(&String::from_utf8_lossy(name)));
-    }
-    Ok(())
-}
-
 /// `bcmath_number_unset_property`.
 fn unset_property(_: &mut dyn Host, _: &ObjectHandle, name: &[u8]) -> Result<(), Thrown> {
-    if is_prop(name) {
+    if matches!(name, b"value" | b"scale") {
         return Err(Thrown::error(
             "Error",
             format!(
@@ -409,7 +392,7 @@ fn str_or_long(
     Ok(Some(match long_weak(host, v, None, ty)? {
         Some(n) => Input::Long(n),
         // A float out of the int range is a string.
-        None => Input::Str(PhpStr::from_bytes(&conv::to_string_bytes(v))),
+        None => Input::Str(PhpStr::from_bytes(&zpp::zval_get_string(host, v)?)),
     }))
 }
 
@@ -480,6 +463,11 @@ pub(super) fn fn_bcmath_number(host: &mut dyn Host, args: &[Value]) -> Result<Va
     match method.as_str() {
         "value" => return Ok(Value::Str(number_of(&this).value())),
         "scale" => return Ok(Value::Int(number_of(&this).scale as i64)),
+        // bcmath_number_write_property
+        "set" => {
+            let name = args.first().map(conv::to_string_bytes).unwrap_or_default();
+            return Err(readonly_error(&String::from_utf8_lossy(&name)));
+        }
         "__construct" => {
             let v = args.first().map(deref).unwrap_or(Value::Null);
             let num = str_or_long(host, &v, f, 1, "num", "string|int")?.ok_or_else(|| {
@@ -573,7 +561,7 @@ pub(super) fn fn_bcmath_number(host: &mut dyn Host, args: &[Value]) -> Result<Va
         "floor" => (n1.num.floor(), 0),
         "ceil" => (n1.num.ceil(), 0),
         "round" => {
-            let precision = zpp::long_arg(host, args, 0, f, "precision")?;
+            let precision = super::precision_or_0(host, args, 0, f)?;
             let mode = rounding_mode_arg(host, args, 1, f)?;
             precision_arg(precision, f, 1)?;
             n1.num.round(precision, mode)

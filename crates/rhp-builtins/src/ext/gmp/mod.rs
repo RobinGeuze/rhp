@@ -351,7 +351,7 @@ fn str_or_long_arg(
     match long_weak(host, &v, Some(at), "string|int")? {
         Some(n) => Ok(Err(n)),
         // zend_parse_arg_str_weak of a float out of the int range.
-        None => Ok(Ok(conv::to_string_bytes(&v))),
+        None => zpp::zval_get_string(host, &v).map(Ok),
     }
 }
 

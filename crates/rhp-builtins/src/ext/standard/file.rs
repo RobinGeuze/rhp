@@ -796,7 +796,10 @@ fn fn_fclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )?;
         return Ok(Value::Bool(false));
     }
-    Ok(Value::Bool(host.stream_close(&h)))
+    let closed = host.stream_close(&h);
+    // (php_stdiop_close hands on the exit code of a popen()ed command)
+    let exit = popen_exit(host, &h).unwrap_or(0);
+    Ok(Value::Bool(closed && exit == 0))
 }
 
 fn fn_feof(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -2690,30 +2693,29 @@ fn fn_pclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )?;
         return Ok(Value::Int(-1));
     }
-    let id = match &h {
-        Value::Resource(r) => r.id,
-        _ => 0,
-    };
     if host.stream_must_not_close(&h) {
         // stream_close warns
         host.stream_close(&h);
         return Ok(Value::Int(-1));
     }
     host.stream_close(&h);
-    let child = popen_state(host).and_then(|st| st.0.remove(&id));
-    let Some(mut child) = child else {
-        // Any other stream: what its close op returns.
-        return Ok(Value::Int(0));
-    };
-    Ok(Value::Int(match child.wait() {
+    // Any other stream: what its close op returns.
+    Ok(Value::Int(popen_exit(host, &h).unwrap_or(0)))
+}
+
+/// What pclose(3) tells of the command behind the closed stream `h`, if
+/// popen() opened it.
+fn popen_exit(host: &mut dyn Host, h: &Value) -> Option<i64> {
+    let Value::Resource(r) = h else { return None };
+    let mut child = popen_state(host)?.0.remove(&r.id)?;
+    Some(match child.wait() {
         Ok(st) => {
             use std::os::unix::process::ExitStatusExt;
             st.code()
-                .map(|c| c as i64)
-                .unwrap_or_else(|| st.into_raw() as i64)
+                .map_or_else(|| i64::from(st.into_raw()), i64::from)
         }
         Err(_) => -1,
-    }))
+    })
 }
 
 // --- filesystem --------------------------------------------------------------

@@ -1,0 +1,137 @@
+
+Deprecated: Directive 'allow_url_include' is deprecated in Unknown on line 0
+include php://fd/N
+from the file
+int(5)
+include_once php://fd/N
+bool(true)
+include_once php://fd/N
+bool(true)
+include php://filter/resource=php://stdin
+  [include(): Unable to locate filter "resource=php:"]
+  [include(): Unable to create filter (resource=php:)]
+  [include(): Unable to locate filter "stdin"]
+  [include(): Unable to create filter (stdin)]
+from stdin
+string(33) "php://filter/resource=php://stdin"
+include_once php://filter/resource=php://stdin
+  [include_once(): Unable to locate filter "resource=php:"]
+  [include_once(): Unable to create filter (resource=php:)]
+  [include_once(): Unable to locate filter "stdin"]
+  [include_once(): Unable to create filter (stdin)]
+bool(true)
+include_once php://filter/resource=php://stdin
+  [include_once(): Unable to locate filter "resource=php:"]
+  [include_once(): Unable to create filter (resource=php:)]
+  [include_once(): Unable to locate filter "stdin"]
+  [include_once(): Unable to create filter (stdin)]
+bool(true)
+include php://stdin
+int(1)
+include_once php://stdin
+bool(true)
+include_once php://stdin
+bool(true)
+include php://input
+int(1)
+include_once php://input
+bool(true)
+include_once php://input
+bool(true)
+include PHP://INPUT
+int(1)
+include_once PHP://INPUT
+bool(true)
+include_once PHP://INPUT
+bool(true)
+include php://filter/resource=php://input
+  [include(): Unable to locate filter "resource=php:"]
+  [include(): Unable to create filter (resource=php:)]
+  [include(): Unable to locate filter "input"]
+  [include(): Unable to create filter (input)]
+int(1)
+include_once php://filter/resource=php://input
+  [include_once(): Unable to locate filter "resource=php:"]
+  [include_once(): Unable to create filter (resource=php:)]
+  [include_once(): Unable to locate filter "input"]
+  [include_once(): Unable to create filter (input)]
+bool(true)
+include_once php://filter/resource=php://input
+  [include_once(): Unable to locate filter "resource=php:"]
+  [include_once(): Unable to create filter (resource=php:)]
+  [include_once(): Unable to locate filter "input"]
+  [include_once(): Unable to create filter (input)]
+bool(true)
+include php://fd/x
+  [include(): Failed to open stream: php://fd/ stream must be specified in the form php://fd/<orig fd>]
+  [include(): Failed opening 'php://fd/x' for inclusion (include_path='.')]
+bool(false)
+include_once php://fd/x
+  [include_once(): Failed to open stream: php://fd/ stream must be specified in the form php://fd/<orig fd>]
+  [include_once(): Failed opening 'php://fd/x' for inclusion (include_path='.')]
+bool(false)
+include_once php://fd/x
+  [include_once(): Failed to open stream: php://fd/ stream must be specified in the form php://fd/<orig fd>]
+  [include_once(): Failed opening 'php://fd/x' for inclusion (include_path='.')]
+bool(false)
+include php://nope
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://nope' for inclusion (include_path='.')]
+bool(false)
+include_once php://nope
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://nope' for inclusion (include_path='.')]
+bool(false)
+include_once php://nope
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://nope' for inclusion (include_path='.')]
+bool(false)
+include php://filter/resource=php://nope
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://filter/resource=php://nope' for inclusion (include_path='.')]
+bool(false)
+include_once php://filter/resource=php://nope
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=php://nope' for inclusion (include_path='.')]
+bool(false)
+include_once php://filter/resource=php://nope
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=php://nope' for inclusion (include_path='.')]
+bool(false)
+include php://filter/resource=foo://x
+  [include(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://filter/resource=foo://x' for inclusion (include_path='.')]
+bool(false)
+include_once php://filter/resource=foo://x
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=foo://x' for inclusion (include_path='.')]
+bool(false)
+include_once php://filter/resource=foo://x
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=foo://x' for inclusion (include_path='.')]
+bool(false)
+include data:,<?php a b c
+ParseError: syntax error, unexpected identifier "b"
+include_once data:,<?php a b c
+ParseError: syntax error, unexpected identifier "b"
+include_once data:,<?php a b c
+bool(true)
+include BAD
+ParseError: syntax error, unexpected identifier "b"
+include_once BAD
+ParseError: syntax error, unexpected identifier "b"
+include_once BAD
+bool(true)
+include php://filter/string.tolower/resource=BAD
+ParseError: syntax error, unexpected identifier "b"
+include_once php://filter/string.tolower/resource=BAD
+bool(true)
+include_once php://filter/string.tolower/resource=BAD
+bool(true)
+9

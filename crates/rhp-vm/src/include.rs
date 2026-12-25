@@ -703,7 +703,9 @@ impl Vm {
             self.opcache_note_once(&raw_path, &realpath);
             return Ok(Value::Bool(true));
         }
-        self.included_files.insert(realpath.clone());
+        if kind.is_once() {
+            self.included_files.insert(realpath.clone());
+        }
 
         let prog = self.compile_included_file(&realpath, raw_path.as_slice(), source, primary);
         // zend_destroy_file_handle: the stream closes after compiling
@@ -720,6 +722,8 @@ impl Vm {
             }
         }
         let prog = prog?;
+        // (compile_filename lists what compiled)
+        self.included_files.insert(realpath.clone());
         self.report_compiled(&prog, false);
         let (main, unit) = self.install_file(&realpath, &prog)?;
         if let Some(t) = self.pending_throw.take() {

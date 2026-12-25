@@ -117,6 +117,10 @@ pub fn builtin_constant_deprecation(name: &[u8]) -> Option<String> {
 
 /// The module that registers built-in constant `name`.
 pub(crate) fn constant_module(name: &[u8]) -> Option<&'static str> {
+    // (ext/standard's, though the openssl module has their values)
+    if name.starts_with(b"STREAM_CRYPTO_STATUS_") {
+        return Some("standard");
+    }
     modules()
         .iter()
         .filter(|md| loaded(md))

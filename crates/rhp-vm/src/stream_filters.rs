@@ -1568,7 +1568,10 @@ impl Vm {
                     None
                 },
             )
-        } else if self.no_wrapper_for(url) {
+        } else if self.no_wrapper_for(url)
+            // (the plain files opener of an include looks for one again)
+            && (self.include_docref.is_none() || self.no_wrapper_for(url))
+        {
             None
         } else {
             self.open_options = options;

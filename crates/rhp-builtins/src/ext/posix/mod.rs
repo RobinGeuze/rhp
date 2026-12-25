@@ -10,7 +10,9 @@ use rhp_values::ops::deref;
 use rhp_values::{ArrayKey, PhpArray, Value};
 
 use crate::main::streams::errno;
-use crate::zend::zpp::{long_value, zpp_long, zpp_string, zval_get_long, zval_value_name};
+use crate::zend::zpp::{
+    long_value, value_error, zpp_long, zpp_string, zval_get_long, zval_value_name,
+};
 use crate::{Host, Thrown};
 
 /// php's `PHP_POSIX_CHECK_PID`: ValueError unless `lower <= pid <= upper`.
@@ -433,27 +435,63 @@ fn fn_getcwd(host: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_access(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = zpp_string(host, args, 0, "posix_access", "filename")?;
+    access(host, args, "posix_access", libc::access, |host| {
+        set_last_error(host, libc::EIO);
+        Ok(Value::Bool(false))
+    })
+}
+
+/// `posix_eaccess($filename, $flags)`: with the effective ids (macOS has no
+/// eaccess()).
+#[cfg(target_os = "linux")]
+fn fn_eaccess(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    extern "C" {
+        fn eaccess(path: *const libc::c_char, mode: libc::c_int) -> libc::c_int;
+    }
+    // php blames a path it cannot expand on its being empty.
+    access(host, args, "posix_eaccess", eaccess, |_| {
+        Err(empty_filename("posix_eaccess"))
+    })
+}
+
+fn empty_filename(f: &str) -> Thrown {
+    value_error(f, 1, "filename", "must not be empty")
+}
+
+fn access(
+    host: &mut dyn Host,
+    args: &[Value],
+    f: &str,
+    call: unsafe extern "C" fn(*const libc::c_char, libc::c_int) -> libc::c_int,
+    not_expanded: fn(&mut dyn Host) -> Result<Value, Thrown>,
+) -> Result<Value, Thrown> {
+    let path = zpp_string(host, args, 0, f, "filename")?;
     if path.contains(&0) {
-        return Err(Thrown::error(
-            "ValueError",
-            "posix_access(): Argument #1 ($filename) must not contain any null bytes",
+        return Err(value_error(
+            f,
+            1,
+            "filename",
+            "must not contain any null bytes",
         ));
     }
     let mode = match args.get(1) {
-        Some(_) => zpp_long(host, args, 1, "posix_access", "flags")?,
+        Some(_) => zpp_long(host, args, 1, f, "flags")?,
         None => 0,
     };
     if path.is_empty() {
-        return Err(Thrown::error(
-            "ValueError",
-            "posix_access(): Argument #1 ($filename) must not be empty",
-        ));
+        return Err(empty_filename(f));
+    }
+    let Ok(path) = crate::zend::virtual_cwd::expand_filepath_checked(&path) else {
+        return not_expanded(host);
+    };
+    if !crate::main::fopen_wrappers::check(host, f, &path, false)? {
+        set_last_error(host, libc::EPERM);
+        return Ok(Value::Bool(false));
     }
     let Some(c) = crate::zend::virtual_cwd::c_path(&path) else {
         return Ok(Value::Bool(false));
     };
-    if unsafe { libc::access(c.as_ptr(), mode as i32) } != 0 {
+    if unsafe { call(c.as_ptr(), mode as i32) } != 0 {
         set_last_error(host, errno());
         return Ok(Value::Bool(false));
     }
@@ -470,6 +508,9 @@ fn fn_mkfifo(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         ));
     }
     let mode = zpp_long(host, args, 1, "posix_mkfifo", "permissions")?;
+    if !crate::main::fopen_wrappers::check(host, "posix_mkfifo", &path, false)? {
+        return Ok(Value::Bool(false));
+    }
     let Some(c) = crate::zend::virtual_cwd::c_path(&path) else {
         return Ok(Value::Bool(false));
     };
@@ -497,7 +538,7 @@ fn fn_mknod(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(_) => zpp_long(host, args, 3, F, "minor")?,
         None => 0,
     };
-    if !crate::main::fopen_wrappers::check(host, F, &path, true)? {
+    if !crate::main::fopen_wrappers::check(host, F, &path, false)? {
         return Ok(Value::Bool(false));
     }
     let mut dev = 0;
@@ -853,6 +894,8 @@ pub fn register(m: &mut crate::Registry) {
             ("posix_uname", fn_uname),
             ("posix_getcwd", fn_getcwd),
             ("posix_access", fn_access),
+            #[cfg(target_os = "linux")]
+            ("posix_eaccess", fn_eaccess),
             ("posix_mkfifo", fn_mkfifo),
             ("posix_mknod", fn_mknod),
             ("posix_getrlimit", fn_getrlimit),

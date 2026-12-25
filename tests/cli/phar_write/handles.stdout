@@ -1,0 +1,22 @@
+== a.phar
+bool(true)
+int(0)
+bool(false)
+bool(true)
+bool(true)
+== a.phar.tar
+bool(true)
+int(0)
+bool(false)
+bool(true)
+bool(true)
+== a.phar.zip
+bool(true)
+int(0)
+bool(false)
+bool(true)
+bool(true)
+[8] include(): zlib: data error
+[2] include(): Failed to open stream: phar error: internal corruption of phar "DIR/bad.phar" (actual filesize mismatch on file "i.php")
+[2] include(): Failed opening 'phar://DIR/bad.phar/i.php' for inclusion (include_path='.')
+bool(false)

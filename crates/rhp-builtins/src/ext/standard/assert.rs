@@ -160,7 +160,14 @@ fn fn_assert(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         })
     };
     if exception {
-        let err = Thrown::error("AssertionError", message().unwrap_or_default());
+        // (E_ERROR is the code)
+        let err = crate::zend::exceptions::exception_with_code(
+            host,
+            b"AssertionError",
+            b"Error",
+            &message().unwrap_or_default(),
+            i64::from(crate::E_ERROR),
+        );
         let err = match pending.take() {
             Some(prev) => host.chain_thrown(err, prev),
             None => err,

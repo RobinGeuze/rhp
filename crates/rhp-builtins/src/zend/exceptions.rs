@@ -321,3 +321,26 @@ pub fn register(m: &mut crate::Registry) {
         ],
     );
 }
+
+/// zend_throw_exception(`class`, `message`, `code`): no constructor runs.
+/// `base` declares the properties (`Exception` or `Error`).
+pub fn exception_with_code(
+    host: &mut dyn Host,
+    class: &[u8],
+    base: &[u8],
+    message: &str,
+    code: i64,
+) -> Thrown {
+    let obj = match host.reflect_new_instance(class, Vec::new(), false) {
+        Ok(o) => o,
+        Err(t) => return t,
+    };
+    let r = host
+        .reflect_set_prop(&obj, base, b"message", Value::str(message))
+        .and_then(|()| host.reflect_set_prop(&obj, base, b"code", Value::Int(code)));
+    match (r, obj) {
+        (Err(t), _) => t,
+        (Ok(()), Value::Object(h)) => Thrown::Object(h),
+        (Ok(()), _) => Thrown::error("Exception", message.to_string()),
+    }
+}

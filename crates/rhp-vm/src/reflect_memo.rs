@@ -9,7 +9,7 @@
 
 use std::rc::Rc;
 
-use rhp_values::{ArrayKey, ClassId, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
+use rhp_values::{gc, ArrayKey, ClassId, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
 use rustc_hash::FxHashMap;
 
 use crate::classes::with_lc;
@@ -40,6 +40,21 @@ struct ClassMemo {
     list: Option<Rc<[Rc<MethodMemo>]>>,
 }
 
+/// The key of a property descriptor that holds a value of the script's.
+const SCRIPT_VALUE: &str = "default";
+
+impl Drop for ClassMemo {
+    fn drop(&mut self) {
+        for v in self.info.iter().chain(self.props.values()) {
+            gc::unexempt(v, SCRIPT_VALUE);
+        }
+        for m in self.methods.values() {
+            gc::unexempt(&m.info, SCRIPT_VALUE);
+            gc::unexempt(&m.loc, SCRIPT_VALUE);
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ReflectMemo {
     classes: FxHashMap<ClassId, ClassMemo>,
@@ -57,13 +72,14 @@ impl ReflectMemo {
         *self = ReflectMemo::default();
     }
 
-    /// The memo of class `cid`, with room for `n` more descriptors.
-    fn class(&mut self, cid: ClassId, n: usize) -> &mut ClassMemo {
-        if self.len + n > MAX {
+    /// The memo of class `cid`, about to keep the descriptor `info`.
+    fn class(&mut self, cid: ClassId, info: &Value) -> &mut ClassMemo {
+        if self.len >= MAX {
             self.classes.clear();
             self.len = 0;
         }
-        self.len += n;
+        self.len += 1;
+        gc::exempt(info, SCRIPT_VALUE);
         self.classes.entry(cid).or_default()
     }
 }
@@ -86,7 +102,7 @@ impl Vm {
             return v.clone();
         }
         let v = self.class_info(cid);
-        self.reflect_memo.class(cid, 1).info = Some(v.clone());
+        self.reflect_memo.class(cid, &v).info = Some(v.clone());
         v
     }
 
@@ -128,8 +144,9 @@ impl Vm {
         // A property hook's own name (`$prop::get`) finds it too, but is no
         // method's: those are not kept.
         if !name.as_bytes().starts_with(b"$") {
+            gc::exempt(&memo.loc, SCRIPT_VALUE);
             self.reflect_memo
-                .class(cid, 1)
+                .class(cid, &memo.info)
                 .methods
                 .insert(name.as_bytes().to_ascii_lowercase(), memo.clone());
         }
@@ -190,7 +207,7 @@ impl Vm {
             .is_some_and(|k| self.classes[cid as usize].props[&k].init.is_none());
         if fixed && !matches!(v, Value::Null) {
             self.reflect_memo
-                .class(cid, 1)
+                .class(cid, &v)
                 .props
                 .insert(name.clone(), v.clone());
         }

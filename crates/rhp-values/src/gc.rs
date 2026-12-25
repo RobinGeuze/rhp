@@ -648,6 +648,8 @@ pub fn object_freed(id: u32) {
 
 /// The index mark of a root waiting for the due run.
 const DEFERRED: u32 = u32::MAX - 1;
+/// The index of an array [`exempt`] keeps out of the buffer.
+const EXEMPT: u32 = u32::MAX;
 
 /// An array at `addr` is being freed (see [`object_freed`]).
 #[inline]
@@ -791,7 +793,48 @@ pub fn slot_of(v: &Value) -> u32 {
         Value::Array(a) => Node::Arr(Rc::downgrade(&a.0)),
         _ => return 0,
     };
-    with(|st| st.buf.try_borrow().map(|b| b.slot_of(&node)).unwrap_or(0))
+    match with(|st| st.buf.try_borrow().map(|b| b.slot_of(&node)).unwrap_or(0)) {
+        EXEMPT => 0,
+        idx => idx,
+    }
+}
+
+/// `v`, an array of the engine's own that the caller keeps, and the arrays
+/// in it are no possible roots: php has no such value to release. Not what
+/// is under the string key `skip` (a value of the script's). The caller must
+/// [`unexempt`] it before letting go of it.
+pub fn exempt(v: &Value, skip: &str) {
+    each_array(v, skip, &mut |b, key| {
+        if b.index_of(key) == 0 {
+            b.set_index(key, EXEMPT);
+        }
+    });
+}
+
+/// Ends [`exempt`].
+pub fn unexempt(v: &Value, skip: &str) {
+    each_array(v, skip, &mut |b, key| {
+        if b.index_of(key) == EXEMPT {
+            b.set_index(key, 0);
+        }
+    });
+}
+
+fn each_array(v: &Value, skip: &str, f: &mut dyn FnMut(&mut Buf, Key)) {
+    let Value::Array(a) = v else { return };
+    if a.0.is_empty() {
+        return;
+    }
+    with(|st| {
+        if let Ok(mut b) = st.buf.try_borrow_mut() {
+            f(&mut b, Key::Addr(Rc::as_ptr(&a.0) as usize));
+        }
+    });
+    for (k, v) in a.iter() {
+        if !matches!(k, crate::ArrayKey::Str(k) if k.as_bytes() == skip.as_bytes()) {
+            each_array(v, skip, f);
+        }
+    }
 }
 
 /// gc_add_garbage: put `v` in the buffer as garbage; its slot.

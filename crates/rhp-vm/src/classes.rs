@@ -21,6 +21,7 @@ use rhp_values::{
 use rhp_builtins::zend::object_handlers::{CloneObj, ObjectHandlers};
 
 use crate::calls::Args;
+use crate::direct::{CallRegs, Target};
 use crate::{DeclSlot, UnitFn, UnitId, Vm};
 
 /// A linked class's method table.
@@ -136,6 +137,12 @@ pub struct ResolvedMethod {
     /// php's ZEND_ACC_CHANGED: it overrides a private (or changed) parent
     /// method, so a call from that parent's scope may run the parent's.
     pub changed: bool,
+}
+
+impl ResolvedMethod {
+    pub(crate) fn unit_fn(&self) -> UnitFn {
+        unit_fn(&self.proto, self.unit)
+    }
 }
 
 #[derive(Clone)]
@@ -2785,6 +2792,23 @@ impl Vm {
         self.push_method_frame(method, this, called_class, args, dst)
     }
 
+    /// Push a frame for the method that a call site remembers, the general
+    /// way.
+    #[inline(never)]
+    pub(crate) fn enter_target(
+        &mut self,
+        top: usize,
+        t: &'static Target,
+        this: Option<ObjectHandle>,
+        called_class: ClassId,
+        call: CallRegs,
+    ) -> Result<(), Thrown> {
+        let CallRegs { dst, base, argc } = call;
+        let args = Args::Window { top, base, argc };
+        let class = t.class.expect("a method's class");
+        self.push_method_of(&t.f.proto, t.f.unit, class, this, called_class, args, dst)
+    }
+
     /// Push a method frame.
     pub(crate) fn push_method_frame(
         &mut self,
@@ -2794,12 +2818,34 @@ impl Vm {
         args: Args<'_>,
         dst: Reg,
     ) -> Result<(), Thrown> {
-        let callee = method.proto.clone();
-        let mut frame = self.new_frame(callee.clone(), method.unit, dst);
+        let class = method.defining_class;
+        self.push_method_of(
+            &method.proto,
+            method.unit,
+            class,
+            this,
+            called_class,
+            args,
+            dst,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_method_of(
+        &mut self,
+        callee: &Rc<FunctionProto>,
+        unit: UnitId,
+        class: ClassId,
+        this: Option<ObjectHandle>,
+        called_class: ClassId,
+        args: Args<'_>,
+        dst: Reg,
+    ) -> Result<(), Thrown> {
+        let mut frame = self.new_frame(callee.clone(), unit, dst);
         if let (Some(this_cv), Some(obj)) = (callee.this_cv, this) {
             frame.regs[this_cv as usize] = Value::Object(obj);
         }
-        frame.defining_class = Some(method.defining_class);
+        frame.defining_class = Some(class);
         frame.called_class = Some(called_class);
         frame.internal_caller = self.stack.last().is_some_and(|f| f.proto.is_internal());
         self.bind_frame(&mut frame, args, Some(self.caller_strict()))?;

@@ -341,16 +341,13 @@ impl Vm {
     #[inline(always)]
     pub(crate) fn release_frame_held(&mut self, frame: &mut Frame) -> bool {
         if self.filtered_streams > 0
-            || !frame.pending.is_empty()
-            || frame.dyn_vars.0.is_some()
-            || !frame.extra_args.is_empty()
-            || frame.fe_live.is_some()
+            || frame.rare.get().is_some_and(|r| !r.holds_nothing())
             || frame.closure.is_some()
         {
             return false;
         }
         let (mut held, mut fewest) = (0, usize::MAX);
-        for v in &frame.regs {
+        for v in frame.regs.iter() {
             let n = handles_of(v);
             if n > 0 {
                 held += 1;
@@ -376,7 +373,8 @@ impl Vm {
     /// so a value the frame holds twice is freed with its second handle.
     #[inline(never)]
     pub(crate) fn release_frame_noted(&mut self, frame: &mut Frame) {
-        if self.filtered_streams > 0 || !frame.pending.is_empty() || frame.dyn_vars.0.is_some() {
+        let unseen = |r: &crate::Rare| !r.pending.is_empty() || r.dyn_vars.0.is_some();
+        if self.filtered_streams > 0 || frame.rare.get().is_some_and(unseen) {
             self.dtor_check = true;
         }
         let gc = self.gc;
@@ -385,14 +383,16 @@ impl Vm {
                 self.note_drops(std::iter::once(v));
             }
         });
-        for slot in &mut frame.regs {
+        for slot in frame.regs.iter_mut() {
             if handles_of(slot) > 0 {
                 let v = std::mem::replace(slot, Value::Null);
                 self.note_drop(&v);
             }
         }
-        for v in std::mem::take(&mut frame.extra_args) {
-            self.note_drop(&v);
+        if let Some(r) = frame.rare.get_mut() {
+            for v in std::mem::take(&mut r.extra_args) {
+                self.note_drop(&v);
+            }
         }
         self.pay_scan();
     }

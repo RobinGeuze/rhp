@@ -1,6 +1,7 @@
 //! Calls: user frames and returns, argument binding, methods, callables and
 //! builtins.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use rhp_builtins::main::streams::stream_errors;
@@ -12,7 +13,7 @@ use rhp_values::{
 
 use crate::callables::{trampoline_name, Found};
 use crate::errors::UnwindResult;
-use crate::sites::{BuiltinTarget, CallTarget};
+use crate::sites::{BuiltinTarget, CallTarget, Site};
 use crate::streams::PhpLevel;
 use crate::{classes, deref, Frame, UnitFn, UnitId, Vm};
 
@@ -319,6 +320,7 @@ impl Vm {
         cls: ClassId,
         mname: &[u8],
         key: Option<&PhpStr>,
+        site: Option<&Cell<Site>>,
         dst: Reg,
         base: Reg,
         argc: u16,
@@ -341,6 +343,9 @@ impl Vm {
         let scope = self.stack[top].defining_class;
         match self.get_method_by(cls, mname, key, scope)? {
             Some(Found::Method(m)) => {
+                if let Some(site) = site {
+                    self.remember_method(top, site, cls, &m);
+                }
                 self.enter_method(top, &m, Some(h), cls, dst, base, argc)?;
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
@@ -497,13 +502,18 @@ impl Vm {
         class: ClassRef,
         mname: &[u8],
         key: Option<&PhpStr>,
+        site: Option<&Cell<Site>>,
         dst: Reg,
         base: Reg,
         argc: u16,
         ctor: bool,
     ) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
+        let named = (class, cls);
         if let Some((m, this, called)) = self.static_call_fast(top, class, cls, mname, key, ctor) {
+            if let Some(site) = site {
+                self.remember_static(top, site, named, &m, (this.as_ref(), called));
+            }
             return self.enter_method(top, &m, this, called, dst, base, argc);
         }
         match self.static_call_target(top, class, cls, mname, ctor)? {
@@ -521,6 +531,9 @@ impl Vm {
                 Ok(())
             }
             StaticTarget::Method(m, this, called) => {
+                if let Some(site) = site {
+                    self.remember_static(top, site, named, &m, (this.as_ref(), called));
+                }
                 self.enter_method(top, &m, this, called, dst, base, argc)
             }
         }
@@ -665,7 +678,7 @@ impl Vm {
             self.call_attr_checks(frame, first.as_ref())?;
         }
         let argc = args.len();
-        frame.argc = argc;
+        frame.argc = argc as u32;
         let count_error = self.internal_arg_count_error(&proto, frame, argc);
         let bound = match args {
             Args::Slice(s) => bind_params(
@@ -2200,7 +2213,7 @@ impl Vm {
         } else if !self.release_frame_held(&mut frame) {
             self.release_frame_noted(&mut frame);
         }
-        let mut regs = std::mem::take(&mut frame.regs);
+        let mut regs = frame.regs.take_vec();
         // The temporaries go before the rest of the frame (field order).
         regs.clear();
         drop(frame);
@@ -2247,7 +2260,7 @@ impl Vm {
                         let dst = frame.ret_dst;
                         let mut frame = frame;
                         if self.release_pending() {
-                            self.note_drops(std::iter::once(&value).chain(&frame.regs));
+                            self.note_drops(std::iter::once(&value).chain(frame.regs.iter()));
                         }
                         drop(value);
                         // The returned temporary still holds it.
@@ -3420,7 +3433,7 @@ impl Vm {
         let arr = self.reg_get(top, args);
         let (argv, named) = self.split_call_args(&arr)?;
         match target {
-            CallTarget::User(t) => {
+            CallTarget::User(t, _) => {
                 let callee = t.f.clone();
                 let argv = self.place_named_args(&callee.proto, None, argv, named)?;
                 self.push_user_frame(callee, Args::Slice(&argv), dst)?;
@@ -3460,7 +3473,7 @@ impl Vm {
 /// names, which a variadic parameter collects under their names.
 #[cold]
 fn bind_named_extra(proto: &FunctionProto, frame: &mut Frame, holes: u64, extra: NamedArgs) {
-    frame.holes = holes;
+    frame.rare.make().holes = holes;
     let Some(p) = proto.params.iter().find(|p| p.variadic) else {
         return;
     };
@@ -3657,7 +3670,7 @@ fn bind_params(
         }
     }
     if n > proto.params.len() {
-        frame.extra_args = (proto.params.len()..n).map(|j| arg(j, false)).collect();
+        frame.rare.make().extra_args = (proto.params.len()..n).map(|j| arg(j, false)).collect();
     }
     Ok(())
 }

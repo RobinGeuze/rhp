@@ -279,7 +279,7 @@ impl Vm {
                     }
                 }
             }
-            for &(pos, _, by_ref, _) in f.fe_live.iter().flat_map(|l| l.iter()) {
+            for &(pos, _, by_ref, _) in f.fe_live() {
                 if let (true, Some(Value::Ref(r))) = (by_ref, f.regs.get(pos as usize + 1)) {
                     if let Ok(v) = r.try_borrow() {
                         out.push(v.clone());

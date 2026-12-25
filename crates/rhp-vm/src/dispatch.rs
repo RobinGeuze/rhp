@@ -15,6 +15,7 @@ use rhp_values::{
 
 use crate::calls::{dyn_method_name, Args};
 use crate::closures::LambdaCache;
+use crate::direct::{CallRegs, This};
 use crate::errors::{FinallyCont, UnwindResult};
 use crate::lvalue::StaticOp;
 use crate::lvalue::{
@@ -469,7 +470,7 @@ impl Vm {
             }
         }
         // An include's variables are its caller's, which hold the cell too.
-        if (f.global_scope || f.include.is_some())
+        if (f.global_scope || f.include_kind().is_some())
             && (cv as usize) < f.proto.cv_var_names.len()
             && matches!(f.regs[cv as usize], Value::Ref(_))
         {
@@ -827,14 +828,18 @@ impl Vm {
         let mut sites: *const std::cell::Cell<Site>;
         macro_rules! load_body {
             () => {
-                proto = unsafe { &*Rc::as_ptr(&self.stack[top].proto) };
-                sites = self.stack[top].sites;
+                load_frame!();
+                proto = unsafe { &*Rc::as_ptr(&(*fp).proto) };
+                sites = unsafe { (*fp).sites };
                 if sites.is_null() {
                     sites = self.frame_sites(top);
                 }
             };
         }
-        load_body!();
+        #[allow(unused_assignments)] // (`regs`: the loop starts by loading it)
+        {
+            load_body!();
+        }
         // What the inner loop polls: the interrupt flag, or a flag that is
         // always set while a memory limit crossing, a collection or a
         // release waits (see `run_checks`). Only arms that go around the
@@ -867,13 +872,14 @@ impl Vm {
             if self.stack.len() != top + 1 {
                 top = self.stack.len() - 1;
                 load_body!();
+            } else {
+                load_frame!();
             }
             debug_assert!(
                 std::ptr::eq(proto, Rc::as_ptr(&self.stack[top].proto))
                     && sites == self.stack[top].sites
             );
             let code: &[Instr] = &proto.code;
-            load_frame!();
             // SAFETY: the compiler numbers a body's sites below `num_sites`.
             macro_rules! site {
                 ($n:expr) => {{
@@ -1354,9 +1360,7 @@ impl Vm {
 
                     Instr::JmpIfArg { index, target } => {
                         let f = &self.stack[top];
-                        if f.argc > index as usize
-                            && (index >= 64 || f.holes & (1u64 << index) == 0)
-                        {
+                        if f.passed(index as usize) {
                             self.stack[top].pc = target as usize;
                         }
                         continue 'next;
@@ -1507,8 +1511,15 @@ impl Vm {
                         fallback,
                         flags,
                         site,
-                    } => match self.call_target(site!(site), proto, name, fallback)? {
-                        CallTarget::User(t) => {
+                    } => match self.call_target(top, site!(site), proto, name, fallback)? {
+                        CallTarget::User(t, discard) => {
+                            let call = CallRegs { dst, base, argc };
+                            // SAFETY: `fp` is the running frame: finding the
+                            // target pushed none.
+                            if unsafe { self.enter_direct(fp, t, This::None, None, call, discard) }
+                            {
+                                continue 'frame;
+                            }
                             // User function: push a frame (args bound to its CVs).
                             self.enter_user_call(top, t.f.clone(), dst, base, argc)?;
                         }
@@ -2387,11 +2398,7 @@ impl Vm {
                             .iter()
                             .find(|r| r.finally.is_some() && r.finally_end == pc)
                             .and_then(|r| r.finally);
-                        let cont = fin.and_then(|f| {
-                            let pend = &mut self.stack[top].pending;
-                            let i = pend.iter().position(|(k, _)| *k == f)?;
-                            Some(pend.remove(i).1)
-                        });
+                        let cont = fin.and_then(|f| self.stack[top].take_pending(f));
                         match cont {
                             Some(FinallyCont::Rethrow(t)) => return Err(t),
                             Some(FinallyCont::Return(v)) => {
@@ -2623,7 +2630,7 @@ impl Vm {
                             ));
                         };
                         let cls = h.borrow().class;
-                        self.invoke_method(top, h, cls, &mname, None, dst, base, argc)?;
+                        self.invoke_method(top, h, cls, &mname, None, None, dst, base, argc)?;
                     }
                     Instr::StoreProp { obj, name, src } => {
                         let val = match self.reg_r(top, src) {
@@ -2867,8 +2874,44 @@ impl Vm {
                         name,
                         base,
                         argc,
-                        ..
+                        site,
                     } => {
+                        let site = site!(site);
+                        let o: *const Value = match &*reg!(obj) {
+                            // SAFETY: the variable keeps the cell; nothing
+                            // writes to it before the callee runs.
+                            Value::Ref(rc) => rc.as_ptr(),
+                            v => v,
+                        };
+                        if let Value::Object(h) = unsafe { &*o } {
+                            let cls = h.borrow().class;
+                            if let Some((t, discard)) =
+                                Self::method_target(site, unsafe { &*fp }, cls)
+                            {
+                                let call = CallRegs { dst, base, argc };
+                                let taken = obj >= proto.num_cvs
+                                    && (!self.release_pending()
+                                        || !self.holds_destructible(top, obj));
+                                let this = if taken && matches!(reg!(obj), Value::Object(_)) {
+                                    This::Take(reg!(obj))
+                                } else {
+                                    This::Copy(o)
+                                };
+                                // SAFETY: `fp` is the running frame, `o` an
+                                // object it holds.
+                                if unsafe {
+                                    self.enter_direct(fp, t, this, Some(cls), call, discard)
+                                } {
+                                    continue 'frame;
+                                }
+                                let h = h.clone();
+                                if taken {
+                                    self.take_temp(top, obj);
+                                }
+                                self.enter_target(top, t, Some(h), cls, call)?;
+                                continue 'frame;
+                            }
+                        }
                         // An object in a temporary (`(new A)->m()`) is released
                         // by the call (php frees it when the call returns).
                         let o = if obj >= proto.num_cvs && !self.holds_destructible(top, obj) {
@@ -2893,7 +2936,7 @@ impl Vm {
                         };
                         let cls = h.borrow().class;
                         let key = Some(&proto.names[name as usize]);
-                        self.invoke_method(top, h, cls, mname, key, dst, base, argc)?;
+                        self.invoke_method(top, h, cls, mname, key, Some(site), dst, base, argc)?;
                     }
                     Instr::MethodArgIsRef {
                         dst,
@@ -3001,12 +3044,40 @@ impl Vm {
                         name,
                         base,
                         argc,
-                        ..
+                        site,
                     } => {
+                        let site = site!(site);
+                        let known = Self::static_target(site, unsafe { &*fp }, class);
+                        if let Some((t, discard, this, called)) = known {
+                            let call = CallRegs { dst, base, argc };
+                            // SAFETY: `fp` is the running frame, and `this`
+                            // its `$this`.
+                            if unsafe {
+                                self.enter_direct(fp, t, this, Some(called), call, discard)
+                            } {
+                                continue 'frame;
+                            }
+                            let this = match this {
+                                This::None => None,
+                                _ => self.current_this(top),
+                            };
+                            self.enter_target(top, t, this, called, call)?;
+                            continue 'frame;
+                        }
                         let key = &proto.names[name as usize];
                         let mname = key.as_bytes();
                         let ctor = mname.eq_ignore_ascii_case(b"__construct");
-                        self.do_call_static(top, class, mname, Some(key), dst, base, argc, ctor)?;
+                        self.do_call_static(
+                            top,
+                            class,
+                            mname,
+                            Some(key),
+                            Some(site),
+                            dst,
+                            base,
+                            argc,
+                            ctor,
+                        )?;
                     }
                     Instr::CallParentHook {
                         dst,
@@ -3032,7 +3103,9 @@ impl Vm {
                     } => {
                         self.check_class_operand(top, class)?;
                         let mname = dyn_method_name(&self.reg_r(top, name)?)?;
-                        self.do_call_static(top, class, &mname, None, dst, base, argc, false)?;
+                        self.do_call_static(
+                            top, class, &mname, None, None, dst, base, argc, false,
+                        )?;
                     }
                     Instr::InstanceOf { dst, val, class } => {
                         // ZEND_FETCH_CLASS comes first.
@@ -3163,7 +3236,7 @@ impl Vm {
                         fallback,
                         site,
                     } => {
-                        let target = self.call_target(site!(site), proto, name, fallback)?;
+                        let target = self.call_target(top, site!(site), proto, name, fallback)?;
                         self.call_v(top, dst, args, target)?;
                     }
                     Instr::NewV { dst, class, args } => self.exec_new_v(top, dst, class, args)?,
@@ -3243,6 +3316,10 @@ impl Vm {
                     } => self.fetch_const(top, proto, dst, name, fallback)?,
 
                     Instr::Ret { src } => {
+                        // SAFETY: `fp` is the running frame.
+                        if unsafe { self.return_direct(fp, src) } {
+                            continue 'frame;
+                        }
                         let mut v = self.reg_r(top, src)?;
                         // Enforce a declared return type (the callee's own file decides
                         // strict vs coercive).
@@ -3262,6 +3339,10 @@ impl Vm {
                         }
                     }
                     Instr::RetNull | Instr::Halt => {
+                        // SAFETY: `fp` is the running frame.
+                        if unsafe { self.return_direct(fp, Reg::MAX) } {
+                            continue 'frame;
+                        }
                         if proto.return_type.is_some() && !proto.is_generator {
                             self.check_implicit_return(proto, top)?;
                         }
@@ -4597,7 +4678,7 @@ impl Vm {
     /// earlier run of it: its iterator goes now.
     fn fe_track(&mut self, top: usize, pos_reg: Reg, arr: Reg, by_ref: bool, id: u32) {
         let f = &mut self.stack[top];
-        let live = f.fe_live.get_or_insert_default();
+        let live = &mut f.rare.make().fe_live;
         if let Some(i) = live.iter().position(|l| l.0 == pos_reg) {
             let (_, arr, by_ref, old) = live.swap_remove(i);
             // `pos_reg + 1` already holds the new loop's reference.
@@ -4646,8 +4727,8 @@ impl Vm {
                 }
             }
         }
-        if let Some(live) = self.stack[top].fe_live.as_deref_mut() {
-            live.retain(|l| l.0 != pos_reg);
+        if let Some(r) = self.stack[top].rare.get_mut() {
+            r.fe_live.retain(|l| l.0 != pos_reg);
         }
         let regs = &mut self.stack[top].regs;
         regs[pos_reg as usize] = Value::Null;
@@ -5792,7 +5873,17 @@ impl Vm {
                 .lookup_method(cls, b"__invoke")
                 .is_some_and(|m| !m.is_static && m.visibility == rhp_values::Visibility::Public)
             {
-                self.invoke_method(top, h.clone(), cls, b"__invoke", None, dst, base, argc)?;
+                self.invoke_method(
+                    top,
+                    h.clone(),
+                    cls,
+                    b"__invoke",
+                    None,
+                    None,
+                    dst,
+                    base,
+                    argc,
+                )?;
                 return Ok(());
             }
         }
@@ -5870,7 +5961,7 @@ impl Vm {
         rhp_values::gc::possible_root(&old);
         self.note_drop(&old);
         let f = &self.stack[top];
-        if (f.global_scope || f.include.is_some())
+        if (f.global_scope || f.include_kind().is_some())
             && matches!(old, Value::Ref(_))
             && self.release_pending()
         {
@@ -6086,7 +6177,7 @@ fn loop_body_start(code: &[Instr], pc: usize) -> Option<usize> {
 /// Drop HashTable iterator `id` of a foreach left without its `FeFree` (an
 /// exception, or a jump through a finally) from the array or object in
 /// `arr` (a by-reference loop: the reference held in `pos + 1`): php's
-/// live range cleanup. See `Frame::fe_live`.
+/// live range cleanup. See `Rare::fe_live`.
 pub(crate) fn release_fe_iter(regs: &mut [Value], pos: Reg, arr: Reg, by_ref: bool, id: u32) {
     let release = |v: &mut Value| match v {
         Value::Array(a) if by_ref => {

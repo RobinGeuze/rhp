@@ -1110,7 +1110,7 @@ impl Vm {
     ) -> Result<Value, Thrown> {
         let mut frame = self.new_frame(main.clone(), unit, 0);
         frame.capture = true;
-        frame.include = Some((kind, caller_top));
+        frame.rare.make().include = Some((kind, caller_top));
         frame.defining_class = self.stack[caller_top].defining_class;
         frame.called_class = self.stack[caller_top].called_class;
 

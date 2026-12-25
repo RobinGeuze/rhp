@@ -361,7 +361,7 @@ impl Vm {
     /// and the including function's variables when `top` is an include.
     pub(crate) fn sync_global_cv(&mut self, top: usize, cv: Reg) {
         let f = &self.stack[top];
-        if !f.global_scope && f.include.is_some() {
+        if !f.global_scope && f.include_kind().is_some() {
             self.sync_include_cv(top, cv);
             return;
         }
@@ -411,7 +411,7 @@ impl Vm {
             match crate::scope::named_cv(&self.stack[i].proto, name) {
                 Some(r) => self.stack[i].regs[r as usize] = Value::Ref(cell.clone()),
                 None if i == owner => {
-                    let dyn_vars = &mut self.stack[i].dyn_vars;
+                    let dyn_vars = &mut self.stack[i].rare.make().dyn_vars;
                     dyn_vars.insert(name.to_vec(), cell.clone());
                 }
                 None => {}

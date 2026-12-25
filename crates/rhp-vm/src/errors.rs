@@ -587,12 +587,12 @@ impl Vm {
                 }
                 break;
             }
-            if k >= f.argc {
+            if k >= f.argc as usize {
                 break;
             }
             args.push(shown(k, deref(&f.regs[p.cv as usize])));
         }
-        for v in &f.extra_args {
+        for v in f.extra_args() {
             args.push(deref(v));
         }
         args
@@ -1471,14 +1471,11 @@ impl Vm {
             for region in regions {
                 if !(throw_pc >= region.start && throw_pc < region.end) {
                     let fin = region.finally.unwrap_or(0);
-                    let pend = &mut self.stack[top].pending;
-                    if let Some(i) = pend.iter().position(|(k, _)| *k == fin) {
-                        if let (_, FinallyCont::Rethrow(prev)) = pend.remove(i) {
-                            if crate::fibers::is_graceful_exit(&thrown) {
-                                drop(prev);
-                            } else {
-                                self.chain_previous(&thrown, prev);
-                            }
+                    if let Some(FinallyCont::Rethrow(prev)) = self.stack[top].take_pending(fin) {
+                        if crate::fibers::is_graceful_exit(&thrown) {
+                            drop(prev);
+                        } else {
+                            self.chain_previous(&thrown, prev);
                         }
                     }
                     continue;
@@ -1603,8 +1600,8 @@ impl Vm {
     pub(crate) fn free_try_temps(&mut self, top: usize, from: rhp_bytecode::Reg) -> bool {
         // The loops inside the try give up their iterators.
         let f = &mut self.stack[top];
-        if let Some(live) = f.fe_live.as_deref_mut() {
-            for (pos, arr, by_ref, id) in live.extract_if(.., |l| l.0 >= from) {
+        if let Some(r) = f.rare.get_mut() {
+            for (pos, arr, by_ref, id) in r.fe_live.extract_if(.., |l| l.0 >= from) {
                 crate::dispatch::release_fe_iter(&mut f.regs, pos, arr, by_ref, id);
             }
         }
@@ -1623,7 +1620,7 @@ impl Vm {
 
     /// Record what the finally block starting at `fin` does when it ends.
     pub(crate) fn push_pending(&mut self, top: usize, fin: u32, cont: FinallyCont) {
-        let pend = &mut self.stack[top].pending;
+        let pend = &mut self.stack[top].rare.make().pending;
         pend.retain(|(k, _)| *k != fin);
         pend.push((fin, cont));
     }
@@ -1657,7 +1654,7 @@ impl Vm {
                 if target.is_some_and(in_body) {
                     return None;
                 }
-                self.stack[top].pending.retain(|(k, _)| *k != f);
+                self.stack[top].take_pending(f);
             }
         }
         None

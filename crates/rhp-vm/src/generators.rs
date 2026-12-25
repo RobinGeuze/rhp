@@ -961,11 +961,8 @@ impl Vm {
                 return Ok(None);
             }
             if pc >= f && pc < r.finally_end {
-                let pend = &mut self.stack[top].pending;
-                if let Some(i) = pend.iter().position(|(k, _)| *k == f) {
-                    if let (_, FinallyCont::Rethrow(t)) = pend.remove(i) {
-                        return Err(t);
-                    }
+                if let Some(FinallyCont::Rethrow(t)) = self.stack[top].take_pending(f) {
+                    return Err(t);
                 }
             }
         }
@@ -1018,8 +1015,9 @@ impl Vm {
                 // live (zend_generator_cleanup_unfinished_execution).
                 let mut frame = self.gen(id).frame.take().expect("suspended frame");
                 self.forget_unfinished_news(&frame);
-                frame.pending.retain(|(k, _)| *k != f);
-                frame.pending.push((f, FinallyCont::ForcedClose));
+                frame.take_pending(f);
+                let pend = &mut frame.rare.make().pending;
+                pend.push((f, FinallyCont::ForcedClose));
                 frame.pc = f as usize;
                 let at = self.stack.len();
                 self.stack.push(frame);
@@ -1037,7 +1035,7 @@ impl Vm {
             if op >= f && op < r.finally_end {
                 // A running finally block: what it was finishing goes.
                 if let Some(fr) = self.gen(id).frame.as_mut() {
-                    fr.pending.retain(|(k, _)| *k != f);
+                    fr.take_pending(f);
                 }
             }
         }
@@ -1246,8 +1244,8 @@ impl Frame {
     /// The values a suspended frame holds.
     pub(crate) fn gc_children(&self, out: &mut Vec<Value>) {
         out.extend(self.regs.iter().map(Value::copy_slot));
-        out.extend(self.extra_args.iter().cloned());
-        out.extend(self.dyn_vars.iter().map(|(_, r)| Value::Ref(r.clone())));
+        out.extend(self.extra_args().iter().cloned());
+        out.extend(self.dyn_vars().map(|(_, r)| Value::Ref(r.clone())));
         if let Some(c) = &self.closure {
             out.push(Value::Closure(c.clone()));
         }

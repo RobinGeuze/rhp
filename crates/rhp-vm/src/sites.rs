@@ -18,32 +18,58 @@
 use std::cell::Cell;
 
 use rhp_builtins as builtins;
-use rhp_bytecode::{signatures, FunctionProto, NIdx, SiteIdx, NO_NAME};
-use rhp_values::Thrown;
+use rhp_bytecode::{signatures, ClassRef, FunctionProto, NIdx, SiteIdx, NO_NAME};
+use rhp_values::{ClassId, ObjectHandle, Thrown, Value};
 
 use crate::calls::undefined_function;
+use crate::classes::ResolvedMethod;
+use crate::direct::{Target, This};
 use crate::{Frame, UnitFn, Vm};
 
-/// What one call site last resolved to.
+/// What one call site last resolved to, and for whom.
 #[derive(Clone, Copy)]
 pub(crate) struct Site {
-    /// [`EMPTY`], or for a call by name what `ptr` is.
-    pub(crate) key: u32,
+    /// 0: nothing yet. A call by name: what `ptr` is ([`FUNCTION`],
+    /// [`BUILTIN`]). A method call: the id of the object's class plus one. A
+    /// static call: that of the class named or, where `$this` is passed on or
+    /// the call is `static::m()`, the called class, plus one.
+    key: u32,
+    /// Method and static calls: the calling scope ([`scope_key`]). It
+    /// decides which methods are visible and what `self` and `parent` are;
+    /// classes that use one trait share the body and so its sites.
+    scope: u32,
+    /// A [`Target`] or [`BuiltinTarget`]; with [`DISCARDS`] when the call's
+    /// result is unused.
     ptr: usize,
 }
 
-/// `Site::key` of a site not resolved yet.
-const EMPTY: u32 = 0;
 /// `Site::key` of a call by name: a user function.
 const FUNCTION: u32 = 1;
 /// `Site::key` of a call by name: a builtin.
 const BUILTIN: u32 = 2;
 
-const EMPTY_SITE: Site = Site { key: EMPTY, ptr: 0 };
+/// See `Site::ptr`.
+const DISCARDS: usize = 1;
 
-/// A user function that sites call.
-pub(crate) struct Target {
-    pub(crate) f: UnitFn,
+const EMPTY: Site = Site {
+    key: 0,
+    scope: 0,
+    ptr: 0,
+};
+
+#[inline(always)]
+fn scope_key(scope: Option<ClassId>) -> u32 {
+    scope.unwrap_or(u32::MAX)
+}
+
+impl Site {
+    /// # Safety
+    /// The site is a method or static call's, or its key is [`FUNCTION`].
+    #[inline(always)]
+    unsafe fn target(self) -> (&'static Target, bool) {
+        let t = (self.ptr & !DISCARDS) as *const Target;
+        (&*t, self.ptr & DISCARDS != 0)
+    }
 }
 
 /// A builtin that sites call, with its stub signature.
@@ -55,7 +81,8 @@ pub(crate) struct BuiltinTarget {
 /// What a call by name (`Call`, `CallV`) runs.
 #[derive(Clone, Copy)]
 pub(crate) enum CallTarget {
-    User(&'static Target),
+    /// The bool: the call's result is unused.
+    User(&'static Target, bool),
     Builtin(&'static BuiltinTarget),
 }
 
@@ -69,13 +96,14 @@ pub(crate) struct Sites {
     bodies: rustc_hash::FxHashMap<u64, Body>,
     /// Those of the include and eval `{main}`s that run, innermost last.
     includes: Vec<Body>,
-    /// By the address of the proto, which the target keeps alive.
-    targets: rustc_hash::FxHashMap<usize, &'static Target>,
+    /// By the class a method runs as and the address of the proto, which
+    /// the target keeps alive.
+    targets: rustc_hash::FxHashMap<(u32, usize), &'static Target>,
     builtins: rustc_hash::FxHashMap<usize, &'static BuiltinTarget>,
 }
 
 fn new_body(n: SiteIdx) -> Body {
-    Box::leak(vec![Cell::new(EMPTY_SITE); n as usize].into_boxed_slice())
+    Box::leak(vec![Cell::new(EMPTY); n as usize].into_boxed_slice())
 }
 
 /// # Safety
@@ -88,7 +116,7 @@ impl Drop for Sites {
     fn drop(&mut self) {
         rhp_values::mem::uncounted(|| {
             // SAFETY: all were leaked by this module; the VM is going, and
-            // with it the frames and sites that refer to them.
+            // its frames, which refer to them, went before.
             unsafe {
                 self.bodies.drain().for_each(|(_, b)| free(b));
                 self.includes.drain(..).for_each(|b| free(b));
@@ -108,10 +136,8 @@ impl Vm {
     #[inline(never)]
     pub(crate) fn frame_sites(&mut self, top: usize) -> *const Cell<Site> {
         let f = &self.stack[top];
-        let n = f.proto.num_sites;
-        let p = if n == 0 {
-            std::ptr::NonNull::dangling().as_ptr()
-        } else if f.include_kind().is_some() {
+        let p = if f.include_kind().is_some() && f.proto.num_sites > 0 {
+            let n = f.proto.num_sites;
             let body = self.mem.uncounted(|| {
                 let b = new_body(n);
                 self.sites.includes.push(b);
@@ -119,23 +145,33 @@ impl Vm {
             });
             body.as_ptr()
         } else {
-            let id = f.proto.cache_id.get();
-            let sites = &mut self.sites;
-            match sites.bodies.get(&id) {
-                Some(b) => b.as_ptr(),
-                None => self
-                    .mem
-                    .uncounted(|| *sites.bodies.entry(id).or_insert(new_body(n)))
-                    .as_ptr(),
-            }
+            let proto = f.proto.clone();
+            self.body_sites(&proto)
         };
         self.stack[top].sites = p;
         p
     }
 
+    /// The sites of `proto`, made when it is first met.
+    fn body_sites(&mut self, proto: &FunctionProto) -> *const Cell<Site> {
+        if proto.num_sites == 0 {
+            return std::ptr::NonNull::dangling().as_ptr();
+        }
+        let id = proto.cache_id.get();
+        let bodies = &mut self.sites.bodies;
+        if let Some(b) = bodies.get(&id) {
+            return b.as_ptr();
+        }
+        let b = self.mem.uncounted(|| {
+            let b = new_body(proto.num_sites);
+            bodies.insert(id, b);
+            b
+        });
+        b.as_ptr()
+    }
+
     /// `frame` is gone from the stack: an include's or eval's sites go too,
     /// as nothing runs that `{main}` again.
-    #[inline]
     pub(crate) fn free_include_sites(&mut self, frame: &Frame) {
         if frame.include_kind().is_some() && frame.proto.num_sites > 0 && !frame.sites.is_null() {
             let l = &mut self.sites.includes;
@@ -147,31 +183,49 @@ impl Vm {
         }
     }
 
-    /// A class id is about to name another class: no site may remember it.
+    /// A class id is about to name another class: nothing may remember it.
+    /// (Running frames keep their pointers: the sites stay, emptied.)
     pub(crate) fn flush_sites(&mut self) {
         let s = &self.sites;
         for b in s.bodies.values().chain(&s.includes) {
-            b.iter().for_each(|c| c.set(EMPTY_SITE));
+            b.iter().for_each(|c| c.set(EMPTY));
         }
+        s.targets.values().for_each(|t| t.forget_classes());
     }
 
-    fn target(&mut self, f: &UnitFn) -> &'static Target {
-        let at = std::rc::Rc::as_ptr(&f.proto) as usize;
-        let sites = &mut self.sites;
+    /// What sites that call `f`, as a method of `class`, point to.
+    fn target(&mut self, f: &UnitFn, class: Option<ClassId>, is_static: bool) -> &'static Target {
+        let key = (scope_key(class), std::rc::Rc::as_ptr(&f.proto) as usize);
+        if let Some(t) = self.sites.targets.get(&key) {
+            return t;
+        }
+        let sites = self.body_sites(&f.proto);
+        let targets = &mut self.sites.targets;
         self.mem.uncounted(|| {
-            *sites
-                .targets
-                .entry(at)
-                .or_insert_with(|| Box::leak(Box::new(Target { f: f.clone() })))
+            let t = Target::new(f.clone(), class, is_static, sites);
+            let t: &'static Target = Box::leak(Box::new(t));
+            targets.insert(key, t);
+            t
         })
     }
 
-    /// What the call by name at `pc` of `proto` runs. A site keeps what it
-    /// resolved to for the request, also when a function that a call in a
+    /// Remember `t` at `site`, the call frame `top` is at.
+    fn remember(&self, top: usize, site: &Cell<Site>, key: u32, t: &'static Target) {
+        let discards = self.frame_at_discarded_call(top);
+        site.set(Site {
+            key,
+            scope: scope_key(self.stack[top].defining_class),
+            ptr: std::ptr::from_ref(t) as usize | if discards { DISCARDS } else { 0 },
+        });
+    }
+
+    /// What the call by name that frame `top` is at runs. A site keeps what
+    /// it resolved to for the request, also when a function that a call in a
     /// namespace would have found first is declared later.
     #[inline(always)]
     pub(crate) fn call_target(
         &mut self,
+        top: usize,
         site: &Cell<Site>,
         proto: &FunctionProto,
         name: NIdx,
@@ -180,11 +234,14 @@ impl Vm {
         let s = site.get();
         // SAFETY: `ptr` is what `key` says, and lives as long as the VM.
         match s.key {
-            FUNCTION => Ok(CallTarget::User(unsafe { &*(s.ptr as *const Target) })),
+            FUNCTION => {
+                let (t, discards) = unsafe { s.target() };
+                Ok(CallTarget::User(t, discards))
+            }
             BUILTIN => Ok(CallTarget::Builtin(unsafe {
                 &*(s.ptr as *const BuiltinTarget)
             })),
-            _ => self.resolve_call(site, proto, name, fallback),
+            _ => self.resolve_call(top, site, proto, name, fallback),
         }
     }
 
@@ -195,6 +252,7 @@ impl Vm {
     #[inline(never)]
     fn resolve_call(
         &mut self,
+        top: usize,
         site: &Cell<Site>,
         proto: &FunctionProto,
         name: NIdx,
@@ -219,12 +277,10 @@ impl Vm {
         }
         if let Some(i) = user {
             let f = self.functions[i].clone();
-            let t = self.target(&f);
-            site.set(Site {
-                key: FUNCTION,
-                ptr: std::ptr::from_ref(t) as usize,
-            });
-            return Ok(CallTarget::User(t));
+            let t = self.target(&f, None, false);
+            self.remember(top, site, FUNCTION, t);
+            let discards = self.frame_at_discarded_call(top);
+            return Ok(CallTarget::User(t, discards));
         }
         let Some(b) = builtins::lookup_lc(std::str::from_utf8(&fname).unwrap_or("")) else {
             return Err(undefined_function(&names[name as usize]));
@@ -240,8 +296,108 @@ impl Vm {
         });
         site.set(Site {
             key: BUILTIN,
+            scope: 0,
             ptr: std::ptr::from_ref(t) as usize,
         });
         Ok(CallTarget::Builtin(t))
+    }
+
+    /// The method that `$o->m()` run by the frame `f` calls on an object of
+    /// class `cls`, if the site knows it.
+    #[inline(always)]
+    pub(crate) fn method_target(
+        site: &Cell<Site>,
+        f: &Frame,
+        cls: ClassId,
+    ) -> Option<(&'static Target, bool)> {
+        let s = site.get();
+        if s.key != cls.wrapping_add(1) || s.scope != scope_key(f.defining_class) {
+            return None;
+        }
+        // SAFETY: a method call's site, with a key.
+        Some(unsafe { s.target() })
+    }
+
+    /// Let the site of the method call that frame `top` is at remember `m`,
+    /// found for objects of class `cls`.
+    #[inline(never)]
+    pub(crate) fn remember_method(
+        &mut self,
+        top: usize,
+        site: &Cell<Site>,
+        cls: ClassId,
+        m: &ResolvedMethod,
+    ) {
+        // (A static method gets no `$this`. A generator's methods are the
+        // engine's while it lives.)
+        if !m.is_static && self.class(cls).name.as_bytes() != b"Generator" {
+            let t = self.target(&m.unit_fn(), Some(m.defining_class), false);
+            self.remember(top, site, cls + 1, t);
+        }
+    }
+
+    /// The method that `C::m()` run by the frame `f` calls, with its `$this`
+    /// and called class, if the site knows it.
+    #[inline(always)]
+    pub(crate) fn static_target(
+        site: &Cell<Site>,
+        f: &Frame,
+        class: ClassRef,
+    ) -> Option<(&'static Target, bool, This, ClassId)> {
+        let s = site.get();
+        if s.key == 0 || s.scope != scope_key(f.defining_class) {
+            return None;
+        }
+        let cls = s.key - 1;
+        // SAFETY: a static call's site, with a key.
+        let (t, discards) = unsafe { s.target() };
+        if let ClassRef::StaticClass = class {
+            if f.called_class != Some(cls) {
+                return None;
+            }
+        }
+        if !t.is_static {
+            // `parent::m()`: the caller's `$this`.
+            let this = &f.regs[f.proto.this_cv? as usize];
+            return match this {
+                Value::Object(h) if h.borrow().class == cls => {
+                    Some((t, discards, This::Copy(this), cls))
+                }
+                _ => None,
+            };
+        }
+        let called = match class {
+            ClassRef::SelfClass | ClassRef::ParentClass => f.called_class.unwrap_or(cls),
+            _ => cls,
+        };
+        Some((t, discards, This::None, called))
+    }
+
+    /// Let the site of the static call that frame `top` is at remember `m`,
+    /// found in the class `cls` that `class` named, with its `$this` and
+    /// called class.
+    #[inline(never)]
+    pub(crate) fn remember_static(
+        &mut self,
+        top: usize,
+        site: &Cell<Site>,
+        (class, cls): (ClassRef, ClassId),
+        m: &ResolvedMethod,
+        (this, called): (Option<&ObjectHandle>, ClassId),
+    ) {
+        let key = match (class, this) {
+            // (Its class may be another next time.)
+            (ClassRef::Dynamic(_), _) => return,
+            (_, Some(_)) | (ClassRef::StaticClass, None) => called + 1,
+            _ => cls + 1,
+        };
+        // (A trait's method is deprecated each time.)
+        if m.is_static != this.is_none()
+            || self.class(m.defining_class).kind == rhp_values::ClassKind::Trait
+        {
+            return;
+        }
+        let t = self.target(&m.unit_fn(), Some(m.defining_class), m.is_static);
+        self.remember(top, site, key, t);
     }
 }

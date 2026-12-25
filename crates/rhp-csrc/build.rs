@@ -181,7 +181,9 @@ fn main() {
             }
         }
         assert!(n > 100, "no lexbor sources found in config.m4");
-        b.file("glue/lexbor.c").compile("rhp_csrc_lexbor");
+        b.file("glue/lexbor.c")
+            .file("glue/lexbor_url.c")
+            .compile("rhp_csrc_lexbor");
         println!("cargo:lexbor_include={}", manifest.join(dir).display());
         println!("cargo:lexbor_prefix={}", glue("prefix_lexbor.h").display());
         rerun(&["glue", "vendor/php-src"]);

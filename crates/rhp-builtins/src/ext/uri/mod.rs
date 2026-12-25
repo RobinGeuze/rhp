@@ -5,12 +5,11 @@
 //! | `mod.rs`, `prelude.php` | php_uri.c and its stub: the classes, the parser registry, the object handlers |
 //! | `php_uri_common.rs` | php_uri_common.h, php_uri_common.c: the parser interface |
 //! | `uri_parser_rfc3986.rs` | uri_parser_rfc3986.c, over uriparser (rhp-csrc) |
+//! | `uri_parser_whatwg.rs` | uri_parser_whatwg.c, over lexbor's url module (rhp-csrc) |
 //! | `uri_parser_php_parse_url.rs` | uri_parser_php_parse_url.c |
 //!
-//! `Uri\WhatWg\Url`, `UrlBuilder` and `url_percent_encode()` are not here
-//! yet: uri_parser_whatwg.c, over lexbor's url module (rhp-csrc compiles
-//! it), becomes a third [`UriParser`] in [`PARSERS`]. The helpers below
-//! that are not named after RFC 3986 serve both classes.
+//! The helpers below that are not named after RFC 3986 or WHATWG serve both
+//! classes.
 //!
 //! The prelude declares the classes; a method's body is one call of a
 //! `__uri*` helper with `$this`. An object's URI is its payload: a deep
@@ -24,12 +23,13 @@ use rhp_values::ops::deref;
 use rhp_values::{mem, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
 use crate::zend::object_handlers::{self, ClassHandlers, CloneObj, ObjectHandlers};
-use crate::zend::zpp::zval_value_name;
+use crate::zend::zpp::{self, zval_value_name};
 use crate::{Host, Thrown};
 
 pub mod php_uri_common;
 mod uri_parser_php_parse_url;
 mod uri_parser_rfc3986;
+mod uri_parser_whatwg;
 
 use php_uri_common::{
     set_uri, uri_of, Failure, ParsedUri, Property, ReadMode, RecompositionMode, UriParser, ERROR,
@@ -37,6 +37,7 @@ use php_uri_common::{
 };
 use uri_parser_php_parse_url::PhpParseUrl;
 use uri_parser_rfc3986::{Components, Rfc3986, Uris};
+use uri_parser_whatwg::WhatWg;
 
 #[cfg(test)]
 mod tests;
@@ -50,7 +51,7 @@ const URL_VALIDATION_ERROR: &str = "Uri\\WhatWg\\UrlValidationError";
 // --- the parsers ----------------------------------------------------------------
 
 /// `uri_parsers`, in MINIT's order.
-static PARSERS: &[&dyn UriParser] = &[&Rfc3986, &PhpParseUrl];
+static PARSERS: &[&dyn UriParser] = &[&Rfc3986, &WhatWg, &PhpParseUrl];
 
 /// `php_uri_get_parser`: the parser a `uri_parser_class` option names, or
 /// parse_url()'s without one.
@@ -60,6 +61,73 @@ pub fn get_parser(name: Option<&[u8]>) -> Option<&'static dyn UriParser> {
         .iter()
         .copied()
         .find(|p| p.name().as_bytes() == name)
+}
+
+/// `php_uri`: the components as `PHP_URI_COMPONENT_READ_MODE_RAW` reads
+/// them, for the engine's own use.
+#[derive(Default)]
+pub struct PhpUri {
+    pub scheme: Option<PhpStr>,
+    pub user: Option<PhpStr>,
+    pub password: Option<PhpStr>,
+    pub host: Option<PhpStr>,
+    /// 0 when there is none.
+    pub port: i64,
+    pub path: Option<PhpStr>,
+    pub query: Option<PhpStr>,
+    pub fragment: Option<PhpStr>,
+}
+
+/// `php_uri_parse_to_struct`, silent; `None` when `uri` is not valid.
+pub fn parse_to_struct(host: &mut dyn Host, parser: &dyn UriParser, uri: &[u8]) -> Option<PhpUri> {
+    let uri = parser.parse(host, uri, None, None, true).ok()?;
+    let mut out = PhpUri::default();
+    for property in Property::ALL {
+        let value = uri.read(property, ReadMode::Raw)?;
+        let text = match property {
+            Property::Scheme => &mut out.scheme,
+            Property::Username => &mut out.user,
+            Property::Password => &mut out.password,
+            Property::Host => &mut out.host,
+            Property::Path => &mut out.path,
+            Property::Query => &mut out.query,
+            Property::Fragment => &mut out.fragment,
+            Property::Port => {
+                if let Value::Int(port) = value {
+                    out.port = port;
+                }
+                continue;
+            }
+        };
+        if let Value::Str(s) = value {
+            *text = Some(s);
+        }
+    }
+    Some(out)
+}
+
+/// `php_stream_context_get_uri_parser`: `option` is the wrapper's
+/// `uri_parser_class`. The error is for a name that is no parser's.
+pub fn stream_context_parser(
+    fname: &str,
+    option: Option<&Value>,
+) -> Result<&'static dyn UriParser, Thrown> {
+    let parser = match option.map(deref) {
+        None | Some(Value::Null) => get_parser(None),
+        Some(Value::Str(name)) => get_parser(Some(name.as_bytes())),
+        Some(_) => None,
+    };
+    parser.ok_or_else(|| {
+        Thrown::error(
+            "ValueError",
+            format!("{fname}(): Provided stream context has invalid value for the \"uri_parser_class\" option"),
+        )
+    })
+}
+
+/// The module's request state.
+pub fn reset_state() {
+    uri_parser_whatwg::reset_state();
 }
 
 /// `object->parser`.
@@ -78,14 +146,23 @@ fn object_clone(_: &mut dyn Host, src: &ObjectHandle, dst: &ObjectHandle) -> Res
     Ok(())
 }
 
-pub(crate) static CLASSES: &[ClassHandlers] = &[ClassHandlers {
-    class: "Uri\\Rfc3986\\Uri",
-    handlers: &ObjectHandlers {
-        clone_obj: CloneObj::Custom(object_clone),
-        ..ObjectHandlers::STD
+static HANDLERS: ObjectHandlers = ObjectHandlers {
+    clone_obj: CloneObj::Custom(object_clone),
+    ..ObjectHandlers::STD
+};
+
+pub(crate) static CLASSES: &[ClassHandlers] = &[
+    ClassHandlers {
+        class: "Uri\\Rfc3986\\Uri",
+        handlers: &HANDLERS,
+        create_object: true,
     },
-    create_object: true,
-}];
+    ClassHandlers {
+        class: "Uri\\WhatWg\\Url",
+        handlers: &HANDLERS,
+        create_object: true,
+    },
+];
 
 /// `object_init_ex` of a class with a native state.
 fn object_init(host: &mut dyn Host, class: &str) -> Result<ObjectHandle, Thrown> {
@@ -169,8 +246,76 @@ fn readonly_object(host: &dyn Host, h: &ObjectHandle) -> Thrown {
     )
 }
 
-/// `__uri_construct($this, $uri, $base)`: php_uri_instantiate_uri for a
-/// constructor.
+/// `pass_errors_by_ref_and_free`: `args[i]` is `[&$errors]`, or null when the
+/// caller did not pass the parameter.
+fn pass_errors(host: &mut dyn Host, args: &[Value], i: usize, errors: Value) -> Result<(), Thrown> {
+    match args.get(i) {
+        Some(Value::Array(a)) => match a.get(&ArrayKey::Int(0)) {
+            Some(r) => zpp::try_assign_ref(host, std::slice::from_ref(r), 0, errors),
+            None => Ok(()),
+        },
+        _ => Ok(()),
+    }
+}
+
+/// [`fail`], with the errors parameter `args[i]` set to an empty array.
+fn fail_without_errors(
+    host: &mut dyn Host,
+    failure: Failure,
+    args: &[Value],
+    i: usize,
+) -> Result<Value, Thrown> {
+    let failed = fail(host, failure);
+    match (
+        pass_errors(host, args, i, Value::Array(PhpArray::new())),
+        failed,
+    ) {
+        (Ok(()), failed) => failed,
+        (Err(t), Err(previous)) => Err(host.chain_thrown(t, previous)),
+        (Err(t), Ok(_)) => Err(t),
+    }
+}
+
+/// php_uri_instantiate_uri from the parser on: `args[errors_at]` is the
+/// errors parameter; with `silent` a failure is `None`.
+fn instantiate(
+    host: &mut dyn Host,
+    parser: &dyn UriParser,
+    object: &ObjectHandle,
+    args: &[Value],
+    errors_at: usize,
+    silent: bool,
+) -> Result<Option<()>, Thrown> {
+    let uri = str_arg(args, 1);
+    let base = object_arg(args, 2).and_then(|h| uri_of(&h));
+    let mut errors = None;
+    let wanted = matches!(args.get(errors_at), Some(Value::Array(_)));
+    let parsed = parser.parse(
+        host,
+        uri.as_bytes(),
+        base.as_deref(),
+        wanted.then_some(&mut errors),
+        silent,
+    );
+    match parsed {
+        Err(e) if !silent => {
+            return fail_without_errors(host, e, args, errors_at).map(|_| None);
+        }
+        parsed => {
+            if let Some(errors) = errors {
+                pass_errors(host, args, errors_at, errors)?;
+            }
+            match parsed {
+                Ok(uri) => set_uri(object, uri),
+                Err(e) => return fail(host, e).map(|_| None),
+            }
+        }
+    }
+    Ok(Some(()))
+}
+
+/// `__uri_construct($this, $uri, $base, $errors)`: php_uri_instantiate_uri
+/// for a constructor.
 fn fn_construct(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some(this) = object_arg(args, 0) else {
         return Ok(Value::Null);
@@ -178,47 +323,24 @@ fn fn_construct(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if uri_of(&this).is_some() {
         return Err(readonly_object(host, &this));
     }
-    let base = object_arg(args, 2).and_then(|h| uri_of(&h));
     let Some(parser) = parser_of(host, &this) else {
         return Ok(Value::Null);
     };
-    match parser.parse(
-        host,
-        str_arg(args, 1).as_bytes(),
-        base.as_deref(),
-        None,
-        false,
-    ) {
-        Ok(uri) => {
-            set_uri(&this, uri);
-            Ok(Value::Null)
-        }
-        Err(e) => fail(host, e),
-    }
+    instantiate(host, parser, &this, args, 3, false)?;
+    Ok(Value::Null)
 }
 
-/// `__uri_parse($class, $uri, $base, $throw)`: php_uri_instantiate_uri for
-/// `parse()` (null when it fails) and `resolve()`.
+/// `__uri_parse($class, $uri, $base, $throw, $errors)`:
+/// php_uri_instantiate_uri for `parse()` (null when it fails) and
+/// `resolve()`.
 fn fn_parse(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some(parser) = get_parser(Some(str_arg(args, 0).as_bytes())) else {
         return Ok(Value::Null);
     };
-    let base = object_arg(args, 2).and_then(|h| uri_of(&h));
     let silent = !matches!(args.get(3), Some(Value::Bool(true)));
     let new = object_init(host, parser.name())?;
-    match parser.parse(
-        host,
-        str_arg(args, 1).as_bytes(),
-        base.as_deref(),
-        None,
-        silent,
-    ) {
-        Ok(uri) => {
-            set_uri(&new, uri);
-            Ok(Value::Object(new))
-        }
-        Err(e) => fail(host, e),
-    }
+    let done = instantiate(host, parser, &new, args, 4, silent)?;
+    Ok(done.map_or(Value::Null, |()| Value::Object(new)))
 }
 
 /// `__uri_read($this, $property, $mode)`: php_uri_property_read_helper.
@@ -462,6 +584,92 @@ fn fn_rfc3986_build(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 
 // --- Uri\WhatWg -----------------------------------------------------------------
 
+/// `__uri_whatwg($method, $this)`: what only `Uri\WhatWg\Url` has.
+fn fn_whatwg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let (_, uri) = uri_arg(args, 1)?;
+    let Some(url) = uri_parser_whatwg::url(&*uri) else {
+        return Ok(Value::Null);
+    };
+    match str_arg(args, 0).as_bytes() {
+        b"isSpecialScheme" => Ok(Value::Bool(url.is_special())),
+        // getHostType
+        _ => match uri_parser_whatwg::host_type(url) {
+            Some(case) => enum_case(host, "Uri\\WhatWg\\UrlHostType", case),
+            None => Ok(Value::Null),
+        },
+    }
+}
+
+/// `__uri_whatwg_validate($component, $value)`: the check of a `UrlBuilder`
+/// setter. Null needs none.
+fn fn_whatwg_validate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let valid = match (str_arg(args, 0).as_bytes(), args.get(1).map(deref)) {
+        (b"scheme", Some(Value::Str(s))) => uri_parser_whatwg::check_scheme(host, s.as_bytes()),
+        (b"host", Some(Value::Str(s))) => uri_parser_whatwg::check_host(host, s.as_bytes()),
+        (_, Some(Value::Int(port))) => uri_parser_whatwg::check_port(host, port),
+        _ => Ok(()),
+    };
+    match valid {
+        Ok(()) => Ok(Value::Null),
+        Err(e) => fail(host, e),
+    }
+}
+
+/// `__uri_whatwg_build($base, $errors, $scheme, $username, $password, $host,
+/// $port, $path, $query, $fragment)`: `UrlBuilder::build()` with the
+/// builder's properties.
+fn fn_whatwg_build(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let base = object_arg(args, 0).and_then(|h| uri_of(&h));
+    let base = base.as_deref().and_then(uri_parser_whatwg::url);
+    let c: Vec<Value> = args.iter().skip(2).map(deref).collect();
+    let [scheme, username, password, host_text, port, path, query, fragment] = c.as_slice() else {
+        return Ok(Value::Null);
+    };
+    let components = uri_parser_whatwg::Components {
+        scheme,
+        username,
+        password,
+        host: host_text,
+        port,
+        path,
+        query,
+        fragment,
+    };
+    let built = match uri_parser_whatwg::build(host, base, &components) {
+        // (a failed assignment is reported again by the one that follows
+        // every failure)
+        Ok((url, errors)) => match pass_errors(host, args, 1, errors) {
+            Ok(()) => Ok(url),
+            Err(t) => Err(Some(t)),
+        },
+        Err(e) => Err(e),
+    };
+    match built {
+        Ok(url) => {
+            let new = object_init(host, WhatWg.name())?;
+            set_uri(&new, Box::new(url));
+            Ok(Value::Object(new))
+        }
+        Err(e) => fail_without_errors(host, e, args, 1),
+    }
+}
+
+/// `Uri\WhatWg\url_percent_encode()`.
+fn fn_url_percent_encode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let mode = args.get(1).map(deref).unwrap_or(Value::Null);
+    let mode = match host.object_prop(&mode, b"name") {
+        Some(Value::Str(s)) => s,
+        _ => PhpStr::from_slice(b""),
+    };
+    match uri_parser_whatwg::percent_encode(str_arg(args, 0).as_bytes(), mode.as_bytes()) {
+        Some(s) => Ok(Value::str(s)),
+        None => fail(
+            host,
+            php_uri_common::failure(ERROR, "Cannot percent-encode input"),
+        ),
+    }
+}
+
 /// `__uri_check_validation_errors($errors)`: InvalidUrlException's check of
 /// its second argument (is_list_of_whatwg_validation_errors).
 fn fn_check_validation_errors(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -481,7 +689,7 @@ fn fn_check_validation_errors(host: &mut dyn Host, args: &[Value]) -> Result<Val
     if is_list && errors.values().all(is_error) {
         return Ok(Value::Null);
     }
-    Err(crate::zend::zpp::value_error(
+    Err(zpp::value_error(
         "Uri\\WhatWg\\InvalidUrlException::__construct",
         2,
         "errors",
@@ -490,11 +698,15 @@ fn fn_check_validation_errors(host: &mut dyn Host, args: &[Value]) -> Result<Val
 }
 
 pub fn register(m: &mut crate::Registry) {
+    crate::register(
+        m,
+        &[("Uri\\WhatWg\\url_percent_encode", fn_url_percent_encode)],
+    );
     crate::register_helpers(
         m,
         &[
-            ("__uri_construct", fn_construct, 3, Some(3)),
-            ("__uri_parse", fn_parse, 4, Some(4)),
+            ("__uri_construct", fn_construct, 4, Some(4)),
+            ("__uri_parse", fn_parse, 5, Some(5)),
             ("__uri_read", fn_read, 3, Some(3)),
             ("__uri_with", fn_with, 3, Some(3)),
             ("__uri_equals", fn_equals, 4, Some(4)),
@@ -504,6 +716,9 @@ pub fn register(m: &mut crate::Registry) {
             ("__uri_rfc3986", fn_rfc3986, 2, Some(3)),
             ("__uri_rfc3986_validate", fn_rfc3986_validate, 2, Some(2)),
             ("__uri_rfc3986_build", fn_rfc3986_build, 8, Some(8)),
+            ("__uri_whatwg", fn_whatwg, 2, Some(2)),
+            ("__uri_whatwg_validate", fn_whatwg_validate, 2, Some(2)),
+            ("__uri_whatwg_build", fn_whatwg_build, 10, Some(10)),
             (
                 "__uri_check_validation_errors",
                 fn_check_validation_errors,

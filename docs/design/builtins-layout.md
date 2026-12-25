@@ -167,7 +167,7 @@ One directory per php-src extension, `ext/<name>/`:
 | `ext/session/` | ext/session: session.c, mod_user.c and mod_user_class.c (`mod.rs`, SessionHandler in `prelude.php`), mod_files.c (`mod_files.rs`); trans-sid goes through `ext/standard/url_scanner_ex.rs` |
 | `ext/spl/` | ext/spl: php_spl.c, spl_iterators.c's `iterator_to_array`, the prelude classes |
 | `ext/date/` | ext/date: php_date.c over timelib |
-| `ext/uri/` | ext/uri: php_uri.c (`mod.rs`, the classes in `prelude.php`), php_uri_common.c's parser interface, uri_parser_rfc3986.c over uriparser (rhp-csrc), uri_parser_php_parse_url.c |
+| `ext/uri/` | ext/uri: php_uri.c (`mod.rs`, the classes in `prelude.php`), php_uri_common.c's parser interface, uri_parser_rfc3986.c over uriparser (rhp-csrc), uri_parser_whatwg.c over lexbor (rhp-csrc), uri_parser_php_parse_url.c. filter_var() and the http, ftp and TLS streams parse through its registry (`uri_parser_class`) |
 | `ext/mysqlnd/`, `ext/mysqli/`, `ext/pdo_mysql/` | ext/mysqlnd, ext/mysqli and ext/pdo_mysql, ported file by file; [`mysql.md`](./mysql.md) maps the files |
 
 The library-backed extensions (bcmath, bz2, ctype, curl, dom, gmp, hash,

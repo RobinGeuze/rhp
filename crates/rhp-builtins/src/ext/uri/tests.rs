@@ -8,7 +8,7 @@ fn parsers_by_name() {
     assert!(get_parser(Some(b"uri\\rfc3986\\uri")).is_none());
     let mut host = TestHost::default();
     let text = b"https://%65x:p@%65x.com:12/%65";
-    for name in ["parse_url", "Uri\\Rfc3986\\Uri"] {
+    for name in ["parse_url", "Uri\\Rfc3986\\Uri", "Uri\\WhatWg\\Url"] {
         let parser = get_parser(Some(name.as_bytes())).unwrap();
         let Ok(uri) = parser.parse(&mut host, text, None, None, true) else {
             panic!("{name} parses it");
@@ -29,4 +29,26 @@ fn parsers_by_name() {
             Err(None)
         ));
     }
+}
+
+/// What the engine reads: null and empty components stay apart.
+#[test]
+fn structs() {
+    let mut host = TestHost::default();
+    let mut path = |name: &[u8], text: &[u8]| {
+        let parser = get_parser(Some(name)).unwrap();
+        parse_to_struct(&mut host, parser, text).map(|uri| (uri.port, uri.path, uri.query))
+    };
+    let some = |s: &str| Some(s.as_bytes().to_vec());
+    let text = b"https://h:443?";
+    assert_eq!(path(b"parse_url", text), Some((443, None, some(""))));
+    assert_eq!(
+        path(b"Uri\\Rfc3986\\Uri", text),
+        Some((443, some(""), some("")))
+    );
+    assert_eq!(
+        path(b"Uri\\WhatWg\\Url", text),
+        Some((0, some("/"), some("")))
+    );
+    assert_eq!(path(b"Uri\\WhatWg\\Url", b"/x"), None);
 }

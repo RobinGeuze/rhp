@@ -6,7 +6,7 @@ var_dump(extension_loaded('uri'), $loaded[array_search('uri', $loaded) - 1]);
 var_dump((new ReflectionExtension('uri'))->getDependencies());
 foreach ([Uri\Rfc3986\Uri::class, Uri\Rfc3986\UriBuilder::class, Uri\Rfc3986\UriType::class, Uri\Rfc3986\UriHostType::class,
     Uri\UriComparisonMode::class, Uri\UriException::class, Uri\UriError::class, Uri\InvalidUriException::class,
-    Uri\WhatWg\InvalidUrlException::class, Uri\WhatWg\UrlPercentEncodingMode::class, Uri\WhatWg\UrlHostType::class,
+    Uri\WhatWg\Url::class, Uri\WhatWg\UrlBuilder::class, Uri\WhatWg\InvalidUrlException::class, Uri\WhatWg\UrlPercentEncodingMode::class, Uri\WhatWg\UrlHostType::class,
     Uri\WhatWg\UrlValidationError::class, Uri\WhatWg\UrlValidationErrorType::class] as $class) {
     $c = new ReflectionClass($class);
     echo implode(' ', Reflection::getModifierNames($c->getModifiers())), " $class : ", $c->getParentClass() ? $c->getParentClass()->name : '-',

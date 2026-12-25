@@ -84,6 +84,54 @@ final Uri\Rfc3986\UriBuilder : -  uri true
  Uri\UriException : Exception Throwable,Stringable uri false
  Uri\UriError : Error Throwable,Stringable uri false
  Uri\InvalidUriException : Uri\UriException Stringable,Throwable uri false
+final readonly Uri\WhatWg\Url : -  uri true
+  public static parse(Parameter #0 [ <required> string $uri ]; Parameter #1 [ <optional> ?Uri\WhatWg\Url $baseUrl = null ]; Parameter #2 [ <optional> &$errors = null ]; ): ?static
+  public __construct(Parameter #0 [ <required> string $uri ]; Parameter #1 [ <optional> ?Uri\WhatWg\Url $baseUrl = null ]; Parameter #2 [ <optional> &$softErrors = null ]; ): 
+  public getScheme(): string
+  public withScheme(Parameter #0 [ <required> string $scheme ]; ): static
+  public isSpecialScheme(): bool
+  public getUsername(): ?string
+  public withUsername(Parameter #0 [ <required> ?string $username ]; ): static
+  public getPassword(): ?string
+  public withPassword(Parameter #0 [ <required> ?string $password ] sensitive; ): static
+  public getAsciiHost(): ?string
+  public getUnicodeHost(): ?string
+  public getHostType(): ?Uri\WhatWg\UrlHostType
+  public withHost(Parameter #0 [ <required> ?string $host ]; ): static
+  public getPort(): ?int
+  public withPort(Parameter #0 [ <required> ?int $port ]; ): static
+  public getPath(): string
+  public withPath(Parameter #0 [ <required> string $path ]; ): static
+  public getQuery(): ?string
+  public withQuery(Parameter #0 [ <required> ?string $query ]; ): static
+  public getFragment(): ?string
+  public withFragment(Parameter #0 [ <required> ?string $fragment ]; ): static
+  public equals(Parameter #0 [ <required> Uri\WhatWg\Url $url ]; Parameter #1 [ <optional> Uri\UriComparisonMode $comparisonMode = Uri\UriComparisonMode::ExcludeFragment ]; ): bool
+  public toAsciiString(): string
+  public toUnicodeString(): string
+  public resolve(Parameter #0 [ <required> string $uri ]; Parameter #1 [ <optional> &$softErrors = null ]; ): static
+  public __serialize(): array
+  public __unserialize(Parameter #0 [ <required> array $data ]; ): void
+  public __debugInfo(): array
+final Uri\WhatWg\UrlBuilder : -  uri true
+  private string $scheme
+  private ?string $username
+  private ?string $password
+  private ?string $host
+  private ?int $port
+  private string $path
+  private ?string $query
+  private ?string $fragment
+  public reset(): static
+  public setScheme(Parameter #0 [ <required> string $scheme ]; ): static
+  public setUsername(Parameter #0 [ <required> ?string $username ]; ): static
+  public setPassword(Parameter #0 [ <required> ?string $password ] sensitive; ): static
+  public setHost(Parameter #0 [ <required> ?string $host ]; ): static
+  public setPort(Parameter #0 [ <required> ?int $port ]; ): static
+  public setPath(Parameter #0 [ <required> string $path ]; ): static
+  public setQuery(Parameter #0 [ <required> ?string $query ]; ): static
+  public setFragment(Parameter #0 [ <required> ?string $fragment ]; ): static
+  public build(Parameter #0 [ <optional> ?Uri\WhatWg\Url $baseUrl = null ]; Parameter #1 [ <optional> &$softErrors = null ]; ): Uri\WhatWg\Url
  Uri\WhatWg\InvalidUrlException : Uri\InvalidUriException Throwable,Stringable uri false
   public protected(set) readonly array $errors
   public __construct(Parameter #0 [ <optional> string $message = "" ]; Parameter #1 [ <optional> array $errors = [] ]; Parameter #2 [ <optional> int $code = 0 ]; Parameter #3 [ <optional> ?Throwable $previous = null ]; ): 

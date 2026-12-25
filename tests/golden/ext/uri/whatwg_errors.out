@@ -1,0 +1,196 @@
+"https:\/\/example.com\/": https://example.com/ []
+"https:\/\/example.com\/" with a base: https://example.com/ []
+" https:\/a.b\/ ": https://a.b/ [InvalidUrlUnit(" https:/a.b/ "), InvalidUrlUnit(" "), SpecialSchemeMissingFollowingSolidus("/a.b/ "), SpecialSchemeMissingFollowingSolidus("/a.b/ ")]
+" https:\/a.b\/ " with a base: https://example.com/a.b/ [InvalidUrlUnit(" https:/a.b/ "), InvalidUrlUnit(" "), SpecialSchemeMissingFollowingSolidus("/a.b/ ")]
+"ht\ttps:\/a.b\/c d": https://a.b/c%20d [InvalidUrlUnit("\ttps:/a.b/c d"), SpecialSchemeMissingFollowingSolidus("/a.b/c d"), SpecialSchemeMissingFollowingSolidus("/a.b/c d"), InvalidUrlUnit(" d")]
+"ht\ttps:\/a.b\/c d" with a base: https://example.com/a.b/c%20d [InvalidUrlUnit("\ttps:/a.b/c d"), SpecialSchemeMissingFollowingSolidus("/a.b/c d"), InvalidUrlUnit(" d")]
+"https:\\\\a\\b": https://a/b [SpecialSchemeMissingFollowingSolidus("\\\\a\\b"), SpecialSchemeMissingFollowingSolidus("\\\\a\\b"), SpecialSchemeMissingFollowingSolidus("\\a\\b"), InvalidReverseSoldius("\\b")]
+"https:\\\\a\\b" with a base: https://a/b [SpecialSchemeMissingFollowingSolidus("\\\\a\\b"), InvalidReverseSoldius("\\a\\b"), InvalidReverseSoldius("\\a\\b"), InvalidReverseSoldius("\\b")]
+"https:\/\/u:p@h\/": https://u:p@h/ [InvalidCredentials("@h/")]
+"https:\/\/u:p@h\/" with a base: https://u:p@h/ [InvalidCredentials("@h/")]
+"\/\/h": - [MissingSchemeNonRelativeUrl!("//h")]
+  The specified URI is malformed (MissingSchemeNonRelativeUrl) same errors, soft []
+"\/\/h" with a base: https://h/ []
+"\/x": - [MissingSchemeNonRelativeUrl!("/x")]
+  The specified URI is malformed (MissingSchemeNonRelativeUrl) same errors, soft []
+"\/x" with a base: https://example.com/x []
+"x": - [MissingSchemeNonRelativeUrl!("x")]
+  The specified URI is malformed (MissingSchemeNonRelativeUrl) same errors, soft []
+"x" with a base: https://example.com/a/x []
+"": - [MissingSchemeNonRelativeUrl!("")]
+  The specified URI is malformed (MissingSchemeNonRelativeUrl) same errors, soft []
+"" with a base: https://example.com/a/b?c []
+"https:\/\/": - [HostMissing!("")]
+  The specified URI is malformed (HostMissing) same errors, soft []
+"https:\/\/" with a base: - [HostMissing!("")]
+  The specified URI is malformed (HostMissing) same errors, soft []
+"https:\/\/a b\/": - [DomainInvalidCodePoint!(" b")]
+  The specified URI is malformed (DomainInvalidCodePoint) same errors, soft []
+"https:\/\/a b\/" with a base: - [DomainInvalidCodePoint!(" b")]
+  The specified URI is malformed (DomainInvalidCodePoint) same errors, soft []
+"https:\/\/a\u0000b\/": - [DomainInvalidCodePoint!("")]
+  The specified URI is malformed (DomainInvalidCodePoint) same errors, soft []
+"https:\/\/a\u0000b\/" with a base: - [DomainInvalidCodePoint!("")]
+  The specified URI is malformed (DomainInvalidCodePoint) same errors, soft []
+"https:\/\/a%62.c\/": https://ab.c/ []
+"https:\/\/a%62.c\/" with a base: https://ab.c/ []
+"https:\/\/xn--a\/": - []
+  The specified URI is malformed same errors, soft []
+"https:\/\/xn--a\/" with a base: - []
+  The specified URI is malformed same errors, soft []
+"https:\/\/\u00ad\/": - []
+  The specified URI is malformed same errors, soft []
+"https:\/\/\u00ad\/" with a base: - []
+  The specified URI is malformed same errors, soft []
+"https:\/\/1..2\/": - [Ipv4NonNumericPart!(".2")]
+  The specified URI is malformed (Ipv4NonNumericPart) same errors, soft []
+"https:\/\/1..2\/" with a base: - [Ipv4NonNumericPart!(".2")]
+  The specified URI is malformed (Ipv4NonNumericPart) same errors, soft []
+"https:\/\/1.2.3.4.5\/": - [Ipv4TooManyParts!("5")]
+  The specified URI is malformed (Ipv4TooManyParts) same errors, soft []
+"https:\/\/1.2.3.4.5\/" with a base: - [Ipv4TooManyParts!("5")]
+  The specified URI is malformed (Ipv4TooManyParts) same errors, soft []
+"https:\/\/1.2.3.400\/": - [Ipv4OutOfRangePart!("400")]
+  The specified URI is malformed (Ipv4OutOfRangePart) same errors, soft []
+"https:\/\/1.2.3.400\/" with a base: - [Ipv4OutOfRangePart!("400")]
+  The specified URI is malformed (Ipv4OutOfRangePart) same errors, soft []
+"https:\/\/1.2.3.08\/": - [Ipv4NonNumericPart!("08")]
+  The specified URI is malformed (Ipv4NonNumericPart) same errors, soft []
+"https:\/\/1.2.3.08\/" with a base: - [Ipv4NonNumericPart!("08")]
+  The specified URI is malformed (Ipv4NonNumericPart) same errors, soft []
+"https:\/\/0x7f.1\/": https://127.0.0.1/ [Ipv4NonDecimalPart("/")]
+"https:\/\/0x7f.1\/" with a base: https://127.0.0.1/ [Ipv4NonDecimalPart("/")]
+"https:\/\/1.2.3.4.\/": https://1.2.3.4/ [Ipv4EmptyPart("")]
+"https:\/\/1.2.3.4.\/" with a base: https://1.2.3.4/ [Ipv4EmptyPart("")]
+"https:\/\/[::1": - [Ipv6Unclosed!("1")]
+  The specified URI is malformed (Ipv6Unclosed) same errors, soft []
+"https:\/\/[::1" with a base: - [Ipv6Unclosed!("1")]
+  The specified URI is malformed (Ipv6Unclosed) same errors, soft []
+"https:\/\/[:1]\/": - [Ipv6InvalidCompression!("1]/")]
+  The specified URI is malformed (Ipv6InvalidCompression) same errors, soft []
+"https:\/\/[:1]\/" with a base: - [Ipv6InvalidCompression!("1]/")]
+  The specified URI is malformed (Ipv6InvalidCompression) same errors, soft []
+"https:\/\/[1:2:3:4:5:6:7:8:9]\/": - [Ipv6TooManyPieces!("9]/")]
+  The specified URI is malformed (Ipv6TooManyPieces) same errors, soft []
+"https:\/\/[1:2:3:4:5:6:7:8:9]\/" with a base: - [Ipv6TooManyPieces!("9]/")]
+  The specified URI is malformed (Ipv6TooManyPieces) same errors, soft []
+"https:\/\/[1::2::3]\/": - [Ipv6MultipleCompression!(":3]/")]
+  The specified URI is malformed (Ipv6MultipleCompression) same errors, soft []
+"https:\/\/[1::2::3]\/" with a base: - [Ipv6MultipleCompression!(":3]/")]
+  The specified URI is malformed (Ipv6MultipleCompression) same errors, soft []
+"https:\/\/[1:2:3!:4]\/": - [Ipv6InvalidCodePoint!("!:4]/")]
+  The specified URI is malformed (Ipv6InvalidCodePoint) same errors, soft []
+"https:\/\/[1:2:3!:4]\/" with a base: - [Ipv6InvalidCodePoint!("!:4]/")]
+  The specified URI is malformed (Ipv6InvalidCodePoint) same errors, soft []
+"https:\/\/[1:2:3]\/": - [Ipv6TooFewPieces!("]/")]
+  The specified URI is malformed (Ipv6TooFewPieces) same errors, soft []
+"https:\/\/[1:2:3]\/" with a base: - [Ipv6TooFewPieces!("]/")]
+  The specified URI is malformed (Ipv6TooFewPieces) same errors, soft []
+"https:\/\/[1:1:1:1:1:1:1:127.0.0.1]\/": - [Ipv4InIpv6TooManyPieces!("127.0.0.1]/")]
+  The specified URI is malformed (Ipv4InIpv6TooManyPieces) same errors, soft []
+"https:\/\/[1:1:1:1:1:1:1:127.0.0.1]\/" with a base: - [Ipv4InIpv6TooManyPieces!("127.0.0.1]/")]
+  The specified URI is malformed (Ipv4InIpv6TooManyPieces) same errors, soft []
+"https:\/\/[ffff::.0.0.1]\/": - [Ipv4InIpv6InvalidCodePoint!(".0.0.1]/")]
+  The specified URI is malformed (Ipv4InIpv6InvalidCodePoint) same errors, soft []
+"https:\/\/[ffff::.0.0.1]\/" with a base: - [Ipv4InIpv6InvalidCodePoint!(".0.0.1]/")]
+  The specified URI is malformed (Ipv4InIpv6InvalidCodePoint) same errors, soft []
+"https:\/\/[ffff::127.0.0.4000]\/": - [Ipv4InIpv6OutOfRangePart!("00]/")]
+  The specified URI is malformed (Ipv4InIpv6OutOfRangePart) same errors, soft []
+"https:\/\/[ffff::127.0.0.4000]\/" with a base: - [Ipv4InIpv6OutOfRangePart!("00]/")]
+  The specified URI is malformed (Ipv4InIpv6OutOfRangePart) same errors, soft []
+"https:\/\/[ffff::127.0.0]\/": - [Ipv4InIpv6TooFewParts!("]/")]
+  The specified URI is malformed (Ipv4InIpv6TooFewParts) same errors, soft []
+"https:\/\/[ffff::127.0.0]\/" with a base: - [Ipv4InIpv6TooFewParts!("]/")]
+  The specified URI is malformed (Ipv4InIpv6TooFewParts) same errors, soft []
+"foo:\/\/a^b\/": - [HostInvalidCodePoint!("^b/")]
+  The specified URI is malformed (HostInvalidCodePoint) same errors, soft []
+"foo:\/\/a^b\/" with a base: - [HostInvalidCodePoint!("^b/")]
+  The specified URI is malformed (HostInvalidCodePoint) same errors, soft []
+"https:\/\/h:x\/": - [PortInvalid!("x/")]
+  The specified URI is malformed (PortInvalid) same errors, soft []
+"https:\/\/h:x\/" with a base: - [PortInvalid!("x/")]
+  The specified URI is malformed (PortInvalid) same errors, soft []
+"https:\/\/h:65536\/": - [PortOutOfRange!("/")]
+  The specified URI is malformed (PortOutOfRange) same errors, soft []
+"https:\/\/h:65536\/" with a base: - [PortOutOfRange!("/")]
+  The specified URI is malformed (PortOutOfRange) same errors, soft []
+"file:c:\/x": file:///c:/x [SpecialSchemeMissingFollowingSolidus("c:/x")]
+"file:c:\/x" with a base: file:///c:/x [SpecialSchemeMissingFollowingSolidus("c:/x")]
+"file:\/\/c:\/x": file:///c:/x [FileInvalidWindowsDriveLetterHost("c:/x")]
+"file:\/\/c:\/x" with a base: file:///c:/x [FileInvalidWindowsDriveLetterHost("c:/x")]
+"file:\/\/h:1\/": - [DomainInvalidCodePoint!(":1")]
+  The specified URI is malformed (DomainInvalidCodePoint) same errors, soft []
+"file:\/\/h:1\/" with a base: - [DomainInvalidCodePoint!(":1")]
+  The specified URI is malformed (DomainInvalidCodePoint) same errors, soft []
+"foo:bar": foo:bar []
+"foo:bar" with a base: foo:bar []
+"mailto:a@b": mailto:a@b []
+"mailto:a@b" with a base: mailto:a@b []
+"https:\/\/h\/%zz\ufdd0#a`b": https://h/%zz%EF%B7%90#a%60b [InvalidUrlUnit("%zz﷐#a`b"), InvalidUrlUnit("﷐#a`b"), InvalidUrlUnit("`b")]
+"https:\/\/h\/%zz\ufdd0#a`b" with a base: https://h/%zz%EF%B7%90#a%60b [InvalidUrlUnit("%zz﷐#a`b"), InvalidUrlUnit("﷐#a`b"), InvalidUrlUnit("`b")]
+"https:\/\/h\/\ufffd": https://h/%FF [InvalidUrlUnit("�")]
+"https:\/\/h\/\ufffd" with a base: https://h/%FF [InvalidUrlUnit("�")]
+-- resolve
+string(23) "https://example.com/d/e"
+string(61) "[InvalidReverseSoldius("d\\e"), InvalidReverseSoldius("\\e")]"
+string(45) "The specified URI is malformed (Ipv6Unclosed)"
+string(20) "[Ipv6Unclosed!("[")]"
+array(0) {
+}
+int(0)
+NULL
+-- writes
+Scheme "" Scheme "" The specified scheme is malformed []
+Scheme "1" Scheme "1" The specified scheme is malformed []
+Scheme "foo" https://user:pass@example.com:8080/p?q#f
+Scheme "file" https://user:pass@example.com:8080/p?q#f
+Host "" Host "" The specified host is malformed (HostMissing) [HostMissing!("")]
+Host "a b" Host "a b" The specified host is malformed (DomainInvalidCodePoint) [DomainInvalidCodePoint!(" b")]
+Host "[1" Host "[1" The specified host is malformed (Ipv6Unclosed) [Ipv6Unclosed!("1")]
+Host "1.2.3.400" Host "1.2.3.400" The specified host is malformed (Ipv4OutOfRangePart) [Ipv4OutOfRangePart!("400")]
+Host "a\/b" https://user:pass@a:8080/p?q#f
+Port -1 Port -1 The specified port is malformed []
+Port 65536 Port 65536 The specified port is malformed (PortOutOfRange) [PortOutOfRange!("")]
+Username "\u0000" https://%00:pass@example.com:8080/p?q#f
+Path "?#" https://user:pass@example.com:8080/%3F%23?q#f
+-- references with a type
+string(10) "https://a/"
+int(1)
+Cannot assign array to reference held by property T::$int of type int
+TypeError: Cannot assign array to reference held by property T::$s of type string
+Cannot assign array to reference held by property T::$int of type int
+TypeError: Cannot assign array to reference held by property T::$s of type string
+Uri\WhatWg\InvalidUrlException: The specified URI is malformed (Ipv6Unclosed)
+int(1)
+string(1) "s"
+-- objects
+array(3) {
+  [0]=>
+  object(Uri\WhatWg\UrlValidationError)#16 (3) {
+    ["context"]=>
+    string(9) " https:/a"
+    ["type"]=>
+    enum(Uri\WhatWg\UrlValidationErrorType::InvalidUrlUnit)
+    ["failure"]=>
+    bool(false)
+  }
+  [1]=>
+  object(Uri\WhatWg\UrlValidationError)#35 (3) {
+    ["context"]=>
+    string(2) "/a"
+    ["type"]=>
+    enum(Uri\WhatWg\UrlValidationErrorType::SpecialSchemeMissingFollowingSolidus)
+    ["failure"]=>
+    bool(false)
+  }
+  [2]=>
+  object(Uri\WhatWg\UrlValidationError)#37 (3) {
+    ["context"]=>
+    string(2) "/a"
+    ["type"]=>
+    enum(Uri\WhatWg\UrlValidationErrorType::SpecialSchemeMissingFollowingSolidus)
+    ["failure"]=>
+    bool(false)
+  }
+}
+Error: Cannot modify readonly object of class Uri\WhatWg\Url

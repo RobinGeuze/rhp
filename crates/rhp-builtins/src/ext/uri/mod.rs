@@ -47,6 +47,7 @@ mod tests;
 pub const PRELUDE_PHP: &str = include_str!("prelude.php");
 
 const COMPARISON_MODE: &str = "Uri\\UriComparisonMode";
+const URL_PERCENT_ENCODING_MODE: &str = "Uri\\WhatWg\\UrlPercentEncodingMode";
 const URL_VALIDATION_ERROR: &str = "Uri\\WhatWg\\UrlValidationError";
 
 // --- the parsers ----------------------------------------------------------------
@@ -250,13 +251,23 @@ fn readonly_object(host: &dyn Host, h: &ObjectHandle) -> Thrown {
 /// `pass_errors_by_ref_and_free`: `args[i]` is `[&$errors]`, or null when the
 /// caller did not pass the parameter.
 fn pass_errors(host: &mut dyn Host, args: &[Value], i: usize, errors: Value) -> Result<(), Thrown> {
-    match args.get(i) {
-        Some(Value::Array(a)) => match a.get(&ArrayKey::Int(0)) {
-            Some(r) => zpp::try_assign_ref(host, std::slice::from_ref(r), 0, errors),
-            None => Ok(()),
-        },
-        _ => Ok(()),
-    }
+    let Some(Value::Array(a)) = args.get(i) else {
+        return Ok(());
+    };
+    let Some(r) = a.get(&ArrayKey::Int(0)) else {
+        return Ok(());
+    };
+    // A refused assignment makes its exception while the errors live.
+    let assigned = zpp::try_assign_ref(host, std::slice::from_ref(r), 0, errors.clone());
+    assigned.map_err(|t| {
+        let before = host.take_pending_throw();
+        host.set_pending_throw(t.clone());
+        let thrown = host.take_pending_throw();
+        if let Some(before) = before {
+            host.set_pending_throw(before);
+        }
+        thrown.unwrap_or(t)
+    })
 }
 
 /// [`fail`], with the errors parameter `args[i]` set to an empty array.
@@ -657,7 +668,18 @@ fn fn_whatwg_build(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
 
 /// `Uri\WhatWg\url_percent_encode()`.
 fn fn_url_percent_encode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    // Z_PARAM_ENUM
     let mode = args.get(1).map(deref).unwrap_or(Value::Null);
+    let is_mode = host
+        .object_class_name(&mode)
+        .is_some_and(|class| class.eq_ignore_ascii_case(URL_PERCENT_ENCODING_MODE.as_bytes()));
+    if !is_mode {
+        let given = zval_value_name(host, &mode);
+        return Err(Thrown::type_error(format!(
+            "Uri\\WhatWg\\url_percent_encode(): Argument #2 ($mode) must be of type \
+             {URL_PERCENT_ENCODING_MODE}, {given} given"
+        )));
+    }
     let mode = match host.object_prop(&mode, b"name") {
         Some(Value::Str(s)) => s,
         _ => PhpStr::from_slice(b""),

@@ -192,7 +192,12 @@ impl Host for Vm {
     }
 
     fn result_unused(&self) -> bool {
-        self.unused_call_depth == self.stack.len()
+        if self.unused_call_depth == self.stack.len() {
+            return true;
+        }
+        // The body of a built-in class's method: that method's call.
+        let n = self.stack.len();
+        n >= 2 && self.stack[n - 1].proto.is_internal() && self.frame_at_discarded_call(n - 2)
     }
 
     fn stream_error_context(&mut self) -> Option<Value> {

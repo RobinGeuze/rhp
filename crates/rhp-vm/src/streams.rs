@@ -117,6 +117,9 @@ pub(crate) struct Stream {
     pub(crate) input: Option<Vec<u8>>,
     /// The `php://filter` URL that opened it: the stream is that wrapper's.
     pub(crate) filter_url: Option<Vec<u8>>,
+    /// The php://temp stream this one stands for the inner stream of
+    /// ([`Vm::live_resources`] lists it).
+    pub(crate) inner_of: Option<u32>,
 }
 
 impl StreamTable {
@@ -138,6 +141,7 @@ impl StreamTable {
             temp_file: None,
             input: None,
             filter_url: None,
+            inner_of: None,
         };
         self.open.insert(id, s);
     }
@@ -334,6 +338,13 @@ impl Vm {
         });
         self.close_flush_filters(id);
         let mut rec = self.streams.remove(&id);
+        if self
+            .streams
+            .record(id + 1)
+            .is_some_and(|r| r.inner_of == Some(id))
+        {
+            self.streams.remove(&(id + 1));
+        }
         let mut flushed = true;
         if builtins::main::poll::io_poll::is_watched(id) {
             // What a user stream was written is flushed first.
@@ -887,6 +898,9 @@ impl Vm {
     /// `get_resources()`: the live resources in id order. A stream context
     /// also lives while a stream uses it, and the default one always.
     pub(crate) fn live_resources(&mut self) -> Vec<Value> {
+        self.reap_dropped_streams().unwrap_or_else(|t| {
+            self.pending_throw.get_or_insert(t);
+        });
         let mut out: std::collections::BTreeMap<u32, Value> = self
             .resource_list
             .iter()
@@ -896,6 +910,33 @@ impl Vm {
                     .map(|r| (id, Value::Resource(r)))
             })
             .collect();
+        // The memory stream in a php://temp or data: one: allocated right
+        // after it, and not to be closed by itself (php_stream_encloses).
+        for id in self.streams.ids() {
+            let inner = id + 1;
+            if out.contains_key(&inner)
+                || !matches!(
+                    self.streams.get(&id),
+                    Some(StreamState::Mem { temp: Some(_), .. })
+                )
+            {
+                continue;
+            }
+            let state = StreamState::Mem {
+                buf: Vec::new(),
+                pos: 0,
+                skew: 0,
+                eof: false,
+                temp: None,
+                mode: MemMode::ReadWrite,
+            };
+            self.streams.insert(inner, state);
+            if let Some(r) = self.streams.record_mut(inner) {
+                r.no_fclose = true;
+                r.inner_of = Some(id);
+            }
+            out.insert(inner, self.listed_resource(inner, "stream"));
+        }
         let held: Vec<u32> = self
             .stream_contexts
             .keys()

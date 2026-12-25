@@ -1160,6 +1160,23 @@ impl Vm {
             m.extend_from_slice(&tail);
             self.log_error(ty, &m);
         }
+        if !matches!(mode, DisplayErrors::Off) && ini_bool(&ini(self, b"xmlrpc_errors")) {
+            let code = builtins::c_atol(&ini(self, b"xmlrpc_error_number"));
+            let mut m = format!(
+                "<?xml version=\"1.0\"?><methodResponse><fault><value><struct><member>\
+                 <name>faultCode</name><value><int>{code}</int></value></member><member>\
+                 <name>faultString</name><value><string>{label}:"
+            )
+            .into_bytes();
+            m.extend_from_slice(message);
+            // (without the newline that ends the other forms)
+            m.extend_from_slice(&tail[..tail.len() - 1]);
+            m.extend_from_slice(
+                b"</string></value></member></struct></value></fault></methodResponse>",
+            );
+            self.write_out(&m);
+            return;
+        }
         let html = ini_bool(&ini(self, b"html_errors"));
         if html && !matches!(mode, DisplayErrors::Off) {
             // php_error_cb's html branch: E_ERROR / E_PARSE escape the

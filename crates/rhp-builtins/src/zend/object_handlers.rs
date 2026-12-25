@@ -124,7 +124,8 @@ pub struct DimensionHandlers {
     pub unset: fn(&mut dyn Host, &ObjectHandle, &Value) -> Result<(), Thrown>,
 }
 
-/// `ce->get_iterator`: the iterator `foreach` drives, an `InternalIterator`
+/// `ce->get_iterator`: the iterator `foreach` drives, an `InternalIterator`,
+/// or the object itself when its `Iterator` methods are the iterator's funcs
 /// object (zend/internal_iterator.rs); `by_ref` for `foreach (… as &$v)`.
 pub type GetIteratorFn = fn(&mut dyn Host, &ObjectHandle, bool) -> Result<ObjectHandle, Thrown>;
 
@@ -132,6 +133,32 @@ pub type GetIteratorFn = fn(&mut dyn Host, &ObjectHandle, bool) -> Result<Object
 /// handlers, run before the standard write or unset of property `name`
 /// (PDOStatement's read-only `queryString`); an error stops it.
 pub type PropCheckFn = fn(&mut dyn Host, &ObjectHandle, &[u8]) -> Result<(), Thrown>;
+
+/// See [`ObjectHandlers::property`]: php's `write_property`,
+/// `get_property_ptr_ptr` and `unset_property` for names that live in the
+/// object's native state. The object's property table holds a copy of what
+/// `read_property` answers, so that reads need no handler.
+pub struct PropertyHandlers {
+    /// Whether the native state holds `name`. A write fetch of one (`&$o->p`,
+    /// `$o->p[] = …`) works on a copy (`get_property_ptr_ptr` gives NULL).
+    pub owns: fn(&ObjectHandle, &[u8]) -> bool,
+    /// The write: `None` when it is done, else the value back for
+    /// zend_std_write_property.
+    pub write: WritePropFn,
+    /// Whether php's own property table has the names yet (its
+    /// `get_properties` ran): a standard write or unset finds them only then.
+    pub in_table: fn(&ObjectHandle) -> bool,
+    /// Write the state into the property table again, after a standard write
+    /// or unset of an owned name (given).
+    pub refresh: fn(&ObjectHandle, &[u8]),
+    /// Whether `has_property` reads the property first: isset() of a name
+    /// only magic methods know then calls `__get` as well.
+    pub has_reads: fn(&ObjectHandle) -> bool,
+}
+
+/// See [`PropertyHandlers::write`].
+pub type WritePropFn =
+    fn(&mut dyn Host, &ObjectHandle, &[u8], Value) -> Result<Option<Value>, Thrown>;
 
 /// See [`ObjectHandlers::has_property`]. The flag is php's `check_empty`:
 /// the caller is `empty()` (ZEND_PROPERTY_NOT_EMPTY).
@@ -205,6 +232,8 @@ pub struct ObjectHandlers {
     pub write_property: Option<PropCheckFn>,
     /// Checks before a property unset (`unset_property`).
     pub unset_property: Option<PropCheckFn>,
+    /// Properties kept in the native state (DateInterval).
+    pub property: Option<&'static PropertyHandlers>,
     /// php has its own `read_property` and `write_property` here, but the
     /// standard `get_property_ptr_ptr` and `unset_property`: a reference, a
     /// compound assignment and an unset reach the declared slot, which no
@@ -226,6 +255,11 @@ pub struct ObjectHandlers {
 }
 
 impl ObjectHandlers {
+    /// Whether a property write has to ask the class first.
+    #[inline(always)]
+    pub fn checks_writes(&self) -> bool {
+        self.write_property.is_some() || self.property.is_some()
+    }
     /// php's `std_object_handlers`.
     pub const STD: ObjectHandlers = ObjectHandlers {
         get_properties_for: None,
@@ -246,6 +280,7 @@ impl ObjectHandlers {
         count_elements: None,
         write_property: None,
         unset_property: None,
+        property: None,
         hooks_leave_slot: false,
         unset_leaves_hooks: false,
         has_property: None,

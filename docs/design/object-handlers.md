@@ -94,6 +94,7 @@ one. A class with a `create_object` and the default handlers registers
 | `count_elements` | `count_elements(host, obj)` | `count($o)` on that class, instead of calling its `count()` method; for a class that can be extended it calls an overriding `count()` itself (SplFixedArray, php's `fptr_count`) |
 | `get_method` (methods the class does not declare) | `get_method: &[(name, helper)]`: calling `name` on an object runs the class's hidden `__`-prefixed prelude method `helper`; a `__call` answers first, as zend_std_get_method's trampoline does | `$o->name()`, `method_exists($o, …)` (not on a class name), is_callable; a trace shows the frame as `name` (PDO's driver methods `sqliteCreateFunction`…) |
 | `write_property`, `unset_property` (the class's own part) | `write_property(host, obj, name)` / `unset_property(host, obj, name)`: a check run before the standard write or unset; an error stops it | every property write and unset on the class (PDOStatement's write-once `queryString`) |
+| `write_property`, `get_property_ptr_ptr`, `unset_property`, `has_property` of properties in native state | `property: &PropertyHandlers { owns, write, in_table, refresh, has_reads }` | writes, write fetches (`&$o->p`, `$o->p[]`: a copy), unsets and `isset()` of the names it owns (DateInterval) |
 | `free_obj` | the payload's `Drop`; work that may call PHP goes in `free_obj_host(host, obj)`, run once right after `__destruct` (in its place without one) unless the destructor kept a reference | the object's storage being freed; the engine's destructor pass |
 
 Notes:
@@ -180,9 +181,10 @@ Notes:
   - `$sxe->new .= 'x'` and `$sxe->new++` on a missing element write the
     result through `__set`; php's `get_property_ptr_ptr` hands out a
     temporary and leaves an empty element.
-- DateInterval keeps its fields as real properties instead, which its
-  `get_properties_for` and methods read back into the payload
-  (ext/date/objects.rs).
+- DateInterval's payload is the truth, as in php: the `property` handler
+  converts a write and stores it there, and the property table holds a copy
+  of the fields for reads (ext/date/objects.rs). A by-reference `foreach`
+  over it runs on a copy too.
 - php's `ce->unserialize` (the `C:` format) is a class field, not a
   handler: `unserialize` calls GMP's (`gmp::is_gmp_class`) or a
   `Serializable` class's `unserialize()` itself (ext/standard/var.rs).

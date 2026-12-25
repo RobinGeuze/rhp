@@ -3410,8 +3410,15 @@ impl Vm {
             StreamState::Dir { .. } | StreamState::User(_) => Act::No,
         };
         match act {
-            Act::Out => return Some(self.emit_raw_stdout(data)),
-            Act::Err => return Some(self.sapi.sapi.write_stderr_stream(data)),
+            Act::Out | Act::Err => {
+                let n = match act {
+                    Act::Out => self.emit_raw_stdout(data),
+                    _ => self.sapi.sapi.write_stderr_stream(data),
+                };
+                // (a failed write queued its notice; EAGAIN is 0 bytes)
+                let failed = n < data.len() && builtins::main::streams::plain_wrapper::has_diags();
+                return (n > 0 || !failed).then_some(n);
+            }
             Act::Buf => match self.streams.get_mut(&id)? {
                 StreamState::Mem {
                     mode: MemMode::ReadOnly,

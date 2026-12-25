@@ -4455,8 +4455,12 @@ impl Vm {
                 // accessible properties (snapshotted to an array).
                 // A get_iterator iterator object already holds the handle.
                 let internal = self.native_get_iterator(&h).is_some();
+                let id = h.borrow().id;
                 let obj = self.unwrap_aggregate(h)?;
                 let oid = obj.borrow().id;
+                // (a get_iterator that only checks answers the object: its
+                // methods are the funcs)
+                let internal = internal && oid != id;
                 let ocls = obj.borrow().class;
                 if self.generators.contains_key(&oid) {
                     // (`yield from` an aggregate's Generator iterates it
@@ -4829,6 +4833,21 @@ impl Vm {
                     let st = self.hooked_iter_state(&h, scope);
                     self.reg_set(top, pos_reg, st);
                     return Ok(());
+                }
+                if self
+                    .class(cls)
+                    .handlers
+                    .is_some_and(|t| t.property.is_some())
+                {
+                    // The references would be to php's copies of the native
+                    // state, which no read shows.
+                    if let Some(t) = self.foreach_table(&h)? {
+                        let mut st = PhpArray::new();
+                        st.push(Value::Ref(Rc::new(RefCell::new(Value::Array(t)))));
+                        st.push(Value::Int(0));
+                        self.reg_set(top, pos_reg, Value::Array(st));
+                        return Ok(());
+                    }
                 }
                 if h.borrow().props().is_empty() {
                     self.reg_set(top, pos_reg, Value::Null);

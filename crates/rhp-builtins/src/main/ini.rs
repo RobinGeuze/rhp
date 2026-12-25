@@ -785,7 +785,10 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
             None,
         )
     } else if name == b"date.timezone" && !tz_valid(v) {
-        (vec![invalid_timezone(v, "PHP Startup")], None)
+        (
+            vec![String::from_utf8_lossy(&invalid_timezone(v, "PHP Startup")).into_owned()],
+            None,
+        )
     } else if name == b"openssl.libctx" && !matches!(v, b"default" | b"custom") {
         // OnUpdateLibCtx: an E_ERROR at startup, and the entry keeps
         // "custom". (PHP_INI_PERDIR: ini_set can't reach the handler.)
@@ -1203,7 +1206,7 @@ pub(crate) fn alter_ini_entry_ex(
     }
     if name == b"date.timezone" && !tz_valid(&newv) {
         let func = format!("{func}()");
-        host.emit_diagnostic(crate::E_WARNING, invalid_timezone(&newv, &func).as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &invalid_timezone(&newv, &func))?;
         return Ok(None);
     }
     if ini_validate(name, &newv).is_err() {
@@ -1249,7 +1252,7 @@ pub(crate) fn tz_valid(id: &[u8]) -> bool {
 /// OnUpdate_date_timezone's warning (a docref from `func`): it names
 /// `DATEG(default_timezone)`, the date.timezone value in effect as stored,
 /// which is unset at startup (then "UTC").
-fn invalid_timezone(v: &[u8], func: &str) -> String {
+fn invalid_timezone(v: &[u8], func: &str) -> Vec<u8> {
     let fallback = if func == "PHP Startup" {
         None
     } else {
@@ -1259,13 +1262,16 @@ fn invalid_timezone(v: &[u8], func: &str) -> String {
         .filter(|z| !z.is_empty())
         .unwrap_or_else(|| b"UTC".to_vec());
     // Both are printed with %s.
-    let c =
-        |s: &[u8]| String::from_utf8_lossy(s.split(|&b| b == 0).next().unwrap_or(s)).into_owned();
-    format!(
-        "{func}: Invalid date.timezone value '{}', using '{}' instead",
-        c(v),
-        c(&fallback)
-    )
+    let c = |s: &[u8]| s.split(|&b| b == 0).next().unwrap_or(s).to_vec();
+    [
+        func.as_bytes(),
+        b": Invalid date.timezone value '",
+        &c(v),
+        b"', using '",
+        &c(&fallback),
+        b"' instead",
+    ]
+    .concat()
 }
 
 // ---------------------------------------------------------------------------

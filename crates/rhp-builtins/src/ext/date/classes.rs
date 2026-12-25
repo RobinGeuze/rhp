@@ -853,7 +853,8 @@ fn date_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<Valu
 // --- DateTimeZone ---------------------------------------------------------------
 
 /// `timezone_initialize`: the zone, or the warning text.
-fn timezone_initialize(tz: &[u8]) -> Result<TzKind, String> {
+fn timezone_initialize(tz: &[u8]) -> Result<TzKind, Vec<u8>> {
+    let unknown = || [b"Unknown or bad timezone (", tz, b")"].concat();
     let c = CString::new(tz).expect("checked for NUL bytes");
     let mut t = Time::new();
     let mut dst: c_int = 0;
@@ -873,15 +874,15 @@ fn timezone_initialize(tz: &[u8]) -> Result<TzKind, String> {
     super::resume_callback_panic();
     t.z = z as c_int;
     if t.z >= 100 * 60 * 60 || t.z <= -100 * 60 * 60 {
-        return Err(format!("Timezone offset is out of range ({})", s(tz)));
+        return Err([b"Timezone offset is out of range (", tz, b")"].concat());
     }
     t.dst = dst;
     // SAFETY: `p` points into `c`.
     let rest = unsafe { *p };
     if not_found != 0 || rest != 0 {
-        return Err(format!("Unknown or bad timezone ({})", s(tz)));
+        return Err(unknown());
     }
-    TzKind::from_time(&t, None).ok_or_else(|| format!("Unknown or bad timezone ({})", s(tz)))
+    TzKind::from_time(&t, None).ok_or_else(unknown)
 }
 
 /// `php_date_timezone_initialize_from_hash`.
@@ -1031,10 +1032,8 @@ fn timezone_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
             match timezone_initialize(&tz) {
                 Ok(k) => set_tz(&h, Some(k)),
                 Err(msg) => {
-                    return Err(Thrown::error(
-                        "DateInvalidTimeZoneException",
-                        format!("DateTimeZone::__construct(): {msg}"),
-                    ))
+                    let msg = [b"DateTimeZone::__construct(): ", &msg[..]].concat();
+                    return Err(error_bytes(host, "DateInvalidTimeZoneException", &msg));
                 }
             }
             Value::Null
@@ -1168,12 +1167,14 @@ fn timezone_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
 // --- DateInterval ----------------------------------------------------------------
 
 /// `date_interval_initialize`.
-fn date_interval_initialize(format: &[u8]) -> Result<RelTime, Thrown> {
+fn date_interval_initialize(host: &mut dyn Host, format: &[u8]) -> Result<RelTime, Thrown> {
     let iv = timelib::strtointerval(format);
     if iv.errors.error_count() > 0 {
-        return Err(Thrown::error(
+        let msg = [b"Unknown or bad format (", c_str(format), b")"].concat();
+        return Err(error_bytes(
+            host,
             "DateMalformedIntervalStringException",
-            format!("Unknown or bad format ({})", s(c_str(format))),
+            &msg,
         ));
     }
     if let Some(p) = iv.period {
@@ -1186,10 +1187,14 @@ fn date_interval_initialize(format: &[u8]) -> Result<RelTime, Thrown> {
             // SAFETY: both alive; the result is owned.
             Ok(unsafe { RelTime::from_raw(sys::timelib_diff(b.as_ptr(), e.as_ptr())) })
         }
-        _ => Err(Thrown::error(
-            "DateMalformedIntervalStringException",
-            format!("Failed to parse interval ({})", s(c_str(format))),
-        )),
+        _ => {
+            let msg = [b"Failed to parse interval (", c_str(format), b")"].concat();
+            Err(error_bytes(
+                host,
+                "DateMalformedIntervalStringException",
+                &msg,
+            ))
+        }
     }
 }
 
@@ -1393,7 +1398,7 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
     Ok(Some(match op {
         b"iv_construct" => {
             let h = obj(args, 0)?;
-            let diff = date_interval_initialize(&bytes(args, 1))?;
+            let diff = date_interval_initialize(host, &bytes(args, 1))?;
             set_interval(
                 &h,
                 IntervalState {
@@ -1514,28 +1519,27 @@ const MAX_RECURRENCES: i64 = i32::MAX as i64 - 8;
 
 /// `date_period_init_iso8601_string` into `st`.
 fn period_init_iso8601(
+    host: &mut dyn Host,
     st: &mut PeriodState,
     base_ce: &[u8],
     isostr: &[u8],
     fname: &str,
 ) -> Result<i64, Thrown> {
     let iv = timelib::strtointerval(isostr);
-    let shown = s(c_str(isostr));
+    let shown = c_str(isostr);
+    const MALFORMED: &str = "DateMalformedPeriodStringException";
     if iv.errors.error_count() > 0 {
-        return Err(Thrown::error(
-            "DateMalformedPeriodStringException",
-            format!("Unknown or bad format ({shown})"),
-        ));
+        let msg = [b"Unknown or bad format (", shown, b")"].concat();
+        return Err(error_bytes(host, MALFORMED, &msg));
     }
     st.start = iv.begin.map(ZTime::new);
     st.end = iv.end.map(ZTime::new);
     st.interval = iv.period;
     let recurrences = iv.recurrences as i64;
-    let missing = |what: &str| {
-        Thrown::error(
-            "DateMalformedPeriodStringException",
-            format!("{fname}(): ISO interval must contain {what}, \"{shown}\" given"),
-        )
+    let mut missing = |what: &str| {
+        let head = format!("{fname}(): ISO interval must contain {what}, \"");
+        let msg = [head.as_bytes(), shown, b"\" given"].concat();
+        error_bytes(host, MALFORMED, &msg)
     };
     if st.start.is_none() {
         return Err(missing("a start date"));
@@ -1932,7 +1936,7 @@ fn period_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<Va
                         crate::E_DEPRECATED,
                         b"Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead",
                     )?;
-                    let r = period_init_iso8601(&mut st, b"DateTime", &isostr, fname);
+                    let r = period_init_iso8601(host, &mut st, b"DateTime", &isostr, fname);
                     match r {
                         Ok(r) => (r, options),
                         Err(e) => {
@@ -1978,8 +1982,9 @@ fn period_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<Va
             let h = instantiate(host, &bytes(args, 0))?;
             let fname = "DatePeriod::createFromISO8601String";
             let mut st = PeriodState::default();
-            let r = period_init_iso8601(&mut st, b"DateTimeImmutable", &bytes(args, 1), fname)
-                .and_then(|rec| period_init_finish(&mut st, long(args, 2), rec, fname));
+            let r =
+                period_init_iso8601(host, &mut st, b"DateTimeImmutable", &bytes(args, 1), fname)
+                    .and_then(|rec| period_init_finish(&mut st, long(args, 2), rec, fname));
             set_period(&h, st);
             r?;
             Value::Object(h)

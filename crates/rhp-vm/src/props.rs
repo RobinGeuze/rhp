@@ -424,11 +424,13 @@ impl Vm {
                             {
                                 return Err(e);
                             }
-                            let msg = format!(
-                                "Undefined property: {}::${}",
-                                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                                String::from_utf8_lossy(pname.as_bytes())
-                            );
+                            let msg = [
+                                b"Undefined property: ",
+                                self.class(cls).name.as_bytes(),
+                                b"::$",
+                                pname.as_bytes(),
+                            ]
+                            .concat();
                             self.diag(builtins::E_WARNING, &msg)?;
                             Value::Null
                         }
@@ -436,19 +438,19 @@ impl Vm {
                 }
             }
             Value::Closure(_) => {
-                let msg = format!(
-                    "Undefined property: Closure::${}",
-                    String::from_utf8_lossy(pname.as_bytes())
-                );
+                let msg = [b"Undefined property: Closure::$", pname.as_bytes()].concat();
                 self.diag(builtins::E_WARNING, &msg)?;
                 Value::Null
             }
             other => {
-                let msg = format!(
-                    "Attempt to read property \"{}\" on {}",
-                    String::from_utf8_lossy(pname.as_bytes()),
-                    rhp_builtins::zval_value_name(self, &other)
-                );
+                let name = rhp_builtins::zval_value_name(self, &other);
+                let msg = [
+                    b"Attempt to read property \"",
+                    pname.as_bytes(),
+                    b"\" on ",
+                    name.as_bytes(),
+                ]
+                .concat();
                 self.diag(builtins::E_WARNING, &msg)?;
                 Value::Null
             }

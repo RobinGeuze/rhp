@@ -1,0 +1,38 @@
+assign_ref: [2,2]
+[1,2]
+assign_ref_dyn: [2,2]
+assign_ref_nested: [2,2]
+list_ref: [2,[2]]
+[1,5]
+string(3) "set"
+string(3) "set"
+
+Warning: Undefined variable $u in arg_send_rebound.php on line 19
+printed
+[null,1]
+extract: NULL
+NULL
+spill: int(7)
+int(7)
+[1,3]
+string(3) "set"
+int(2)
+eval: bool(false)
+include: int(2)
+int(2)
+[1,1]
+int(2)
+[["set"],2]
+array(1) {
+  [0]=>
+  string(3) "set"
+}
+[1,null]
+[1,2]
+string(3) "set"
+forget: bool(false)
+[1,1]
+bool(false)
+[1,1]
+string(7) "changed"
+string(3) "set"

@@ -1295,11 +1295,12 @@ pub enum Instr {
         dst: Reg,
         cv: Reg,
     },
-    /// [`Instr::MakeRef`] for an argument whose by-reference-ness the callee
-    /// decides when it binds it (a method's window): an undefined variable
-    /// stays undefined until then (php's SEND_VAR_EX): a by-reference
-    /// parameter creates it, a by-value one warns.
-    MakeArgRef {
+    /// php's SEND_VAR_EX to a callee known only at run time: a copy of
+    /// variable `cv` into the argument window, listed in the proto's
+    /// `sent_vars`. The call makes the variable a reference if the
+    /// parameter turns out to be one. Only an undefined variable asks the
+    /// callee here: by reference it becomes null, by value it warns.
+    SendVar {
         dst: Reg,
         cv: Reg,
     },
@@ -1678,6 +1679,20 @@ pub struct FunctionProto {
     /// SEND_VAL_EX / SEND_VAR_NO_REF_EX checks, made when such an argument
     /// meets a by-reference parameter.
     pub send_kinds: Vec<(Pc, u16, u8)>,
+    /// The arguments sent by [`Instr::SendVar`], ascending by call and index.
+    pub sent_vars: Vec<SentVar>,
+}
+
+/// A variable sent as a copy ([`Instr::SendVar`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SentVar {
+    /// The call that takes the argument window.
+    pub call: Pc,
+    /// The `SendVar`.
+    pub send: Pc,
+    /// The argument's position.
+    pub idx: u16,
+    pub cv: Reg,
 }
 
 /// `FunctionProto::send_kinds`: a temporary value; a by-reference parameter
@@ -1705,6 +1720,13 @@ impl FunctionProto {
     /// Built-in (prelude) code: see [`ProtoFlags::INTERNAL`].
     pub fn is_internal(&self) -> bool {
         self.flags.contains(ProtoFlags::INTERNAL)
+    }
+
+    /// The variables sent as copies to the call at `call`.
+    pub fn sent_to(&self, call: Pc) -> &[SentVar] {
+        let from = self.sent_vars.partition_point(|s| s.call < call);
+        let n = self.sent_vars[from..].partition_point(|s| s.call == call);
+        &self.sent_vars[from..from + n]
     }
 
     /// For a property hook (`$prop::get`), the property's name.
@@ -1744,6 +1766,7 @@ impl FunctionProto {
             discard_calls: Vec::new(),
             new_ranges: Vec::new(),
             send_kinds: Vec::new(),
+            sent_vars: Vec::new(),
         }
     }
 }

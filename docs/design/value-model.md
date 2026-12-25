@@ -378,6 +378,9 @@ decides when it runs:
   `FunctionProto::send_kinds` (call pc, index, `SEND_VAL`/`SEND_VAR`) and
   `bind_frame` checks it when a by-reference parameter meets a value, so
   ordinary calls pay nothing.
+  A variable goes to such a callee as a copy (`SendVar`), and becomes a
+  reference only when the parameter is one (bytecode.md, "Sending
+  variables").
 - `[&$a, [&$b]] = $src`: the source is fetched for writing and made a
   reference, then each element is fetched as one (`FetchListW`, php's
   FETCH_LIST_W); a by-value call result notices "Attempting to set

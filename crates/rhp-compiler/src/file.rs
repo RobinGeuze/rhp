@@ -5,7 +5,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::parse::cst::{ClassLikeMember, Program as AstProgram, Statement};
+use crate::parse::cst::{Program as AstProgram, Statement};
 use rhp_bytecode::{ClassProto, FunctionProto};
 use rhp_values::{PhpStr, Thrown, Value};
 
@@ -66,11 +66,6 @@ pub(crate) struct FileCtx<'s> {
     /// The byte offset after `__halt_compiler();`: this file's
     /// `__COMPILER_HALT_OFFSET__`.
     pub(crate) halt_offset: Option<i64>,
-    /// Method name (lowercase) -> per-position "could be by-reference" mask:
-    /// true at position i if ANY method of that name declares `&` there. A
-    /// call site passes those positions by reference; by-value callees simply
-    /// deref, so over-approximation across classes is safe.
-    method_ref: HashMap<Vec<u8>, Vec<bool>>,
     /// The namespace context of the statement being compiled.
     ns: RefCell<Rc<NsContext>>,
     /// A trait body is being compiled: `__CLASS__` there names the *using*
@@ -165,7 +160,6 @@ impl<'s> FileCtx<'s> {
             const_functions: Default::default(),
             early_classes: HashMap::new(),
             halt_offset: None,
-            method_ref: HashMap::new(),
             ns: RefCell::new(Rc::new(NsContext::default())),
             in_trait: Cell::new(false),
             in_interface: Cell::new(false),
@@ -234,7 +228,6 @@ impl<'s> FileCtx<'s> {
                 cx.sigs.insert(fqn, flags);
             }
         }
-        cx.method_ref = collect_method_refs(flat);
         cx.early_classes = crate::known::early_classes(flat);
         cx.halt_offset = flat.iter().find_map(|(_, st)| match st {
             Statement::HaltCompiler(h) => {
@@ -259,15 +252,10 @@ impl<'s> FileCtx<'s> {
         cx
     }
 
-    /// The prelude: no file name, source or line map, and only its own
-    /// method signatures (`flat` is its statements).
-    pub(crate) fn prelude(
-        builtins: &'s Builtins,
-        flat: &[(Rc<NsContext>, &Statement)],
-    ) -> FileCtx<'s> {
+    /// The prelude: no file name, source or line map.
+    pub(crate) fn prelude(builtins: &'s Builtins) -> FileCtx<'s> {
         let mut cx = FileCtx::empty(builtins, PhpStr::from_bytes(Vec::new()), b"");
         cx.is_prelude = true;
-        cx.method_ref = collect_method_refs(flat);
         cx
     }
 
@@ -476,11 +464,6 @@ impl<'s> FileCtx<'s> {
         let mut v = self.cond_classes.borrow_mut();
         v.push(proto);
         self.num_top_classes + v.len() as u32 - 1
-    }
-
-    /// The by-ref mask for a method/constructor name (empty if none).
-    pub(crate) fn method_ref_mask(&self, name_lc: &[u8]) -> Vec<bool> {
-        self.method_ref.get(name_lc).cloned().unwrap_or_default()
     }
 }
 
@@ -719,36 +702,6 @@ fn build_line_starts(source: &[u8]) -> Vec<u32> {
         }
     }
     v
-}
-
-/// Scan every class-like's methods, OR-ing their by-ref parameter flags by name.
-/// (Method names are not namespaced, so this ignores the namespace context.)
-fn collect_method_refs(flat: &[(Rc<NsContext>, &Statement)]) -> HashMap<Vec<u8>, Vec<bool>> {
-    let mut map: HashMap<Vec<u8>, Vec<bool>> = HashMap::new();
-    let mut add = |name: &[u8], pl: &crate::parse::cst::FunctionLikeParameterList| {
-        let entry = map.entry(name.to_ascii_lowercase()).or_default();
-        for (i, p) in pl.parameters.iter().enumerate() {
-            if entry.len() <= i {
-                entry.resize(i + 1, false);
-            }
-            entry[i] |= p.ampersand.is_some();
-        }
-    };
-    for (_ctx, stmt) in flat {
-        let members = match stmt {
-            Statement::Class(c) => &c.members,
-            Statement::Trait(t) => &t.members,
-            Statement::Enum(e) => &e.members,
-            Statement::Interface(i) => &i.members,
-            _ => continue,
-        };
-        for m in members.iter() {
-            if let ClassLikeMember::Method(method) = m {
-                add(method.name.value, &method.parameter_list);
-            }
-        }
-    }
-    map
 }
 
 /// See [`FileCtx::attr_scope`].

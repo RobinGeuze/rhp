@@ -330,10 +330,9 @@ impl ProtoBuilder<'_> {
         }
         // By-reference constructor parameters (SEND_VAR_EX / SEND_FUNC_ARG),
         // as for a named class.
-        let mask = self.method_ref_mask(b"__construct");
         let ctor = self.intern_name(b"__construct");
         let (base, argc) =
-            self.compile_arg_window_of(&v, &mask, true, Some(ArgRefTarget::Static(class, ctor)))?;
+            self.compile_arg_window_of(&v, Some(ArgRefTarget::Static(class, ctor)))?;
         if let Some((dst, start)) = obj {
             self.new_ranges
                 .push((start, self.code.len() as rhp_bytecode::Pc, dst));
@@ -389,14 +388,9 @@ impl ProtoBuilder<'_> {
             self.emit(Instr::NewCallV { dst, args });
             return Ok(dst);
         }
-        let mask = self.method_ref_mask(b"__construct");
         let ctor = self.intern_name(b"__construct");
-        let (base, argc) = self.compile_arg_window_t(
-            Some(list),
-            &mask,
-            true,
-            Some(ArgRefTarget::Static(class, ctor)),
-        )?;
+        let (base, argc) =
+            self.compile_arg_window_t(Some(list), Some(ArgRefTarget::Static(class, ctor)))?;
         self.new_ranges
             .push((start, self.code.len() as rhp_bytecode::Pc, dst));
         self.emit(Instr::NewCall { dst, base, argc });

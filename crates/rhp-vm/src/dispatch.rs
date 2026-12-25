@@ -928,6 +928,16 @@ impl Vm {
                         let v = self.reg_r(top, src)?;
                         self.reg_set(top, dst, v);
                     }
+                    Instr::SendVar { dst, cv } => {
+                        let v = match &*reg!(cv) {
+                            Value::Ref(rc) => plain_copy(&rc.borrow()),
+                            v => plain_copy(v),
+                        };
+                        if let Some(v) = v {
+                            set!(dst, v);
+                        }
+                        self.send_undef_var(top, dst, cv)?;
+                    }
                     Instr::MovTake { dst, src } => {
                         let s = reg!(src);
                         if let Some(v) = scalar_copy(s) {
@@ -3119,10 +3129,6 @@ impl Vm {
                     }
                     Instr::MakeRef { dst, cv } => {
                         let rc = self.promote(top, cv);
-                        self.stack[top].regs[dst as usize] = Value::Ref(rc);
-                    }
-                    Instr::MakeArgRef { dst, cv } => {
-                        let rc = self.promote_storage(top, cv);
                         self.stack[top].regs[dst as usize] = Value::Ref(rc);
                     }
                     Instr::MakeRefVal { dst, src } => {
@@ -5982,6 +5988,10 @@ impl Vm {
         // arguments before the closure it was called on.
         let ncv = self.stack[top].proto.num_cvs;
         let invoke = mname.eq_ignore_ascii_case(b"__invoke");
+        if invoke {
+            let refs = self.by_ref_args(o, argc as usize);
+            self.refer_sent_vars(top, base, |i| refs[i as usize]);
+        }
         let args: Vec<Value> = (0..argc)
             .map(|i| match base + i {
                 // A by-reference parameter of what the closure was made from.

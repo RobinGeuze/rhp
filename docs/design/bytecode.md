@@ -407,12 +407,9 @@ as in php, each instruction decides how it fetches its operands.
   the variable is null; `LvalGlobalRw` / `LvalVarVarRw` do the same for
   `$GLOBALS['x']` ("Undefined global variable") and `$$n`.
 - UNSET (`unset($a[$k])`): `LvalCvUnset` warns and unsets nothing.
-- A method's argument window passes variables as `MakeArgRef` (the callee
-  is only known when the call runs): an undefined one stays undefined in a
-  shared cell, and binding decides (`bind_undef_args`): a by-reference
-  parameter creates it as null, a by-value one (or `__call`) warns. A
-  dynamic call (`$f($x)`) to a function, builtin or method by name does the
-  same once it has resolved the callee (`settle_dyn_undef_args`).
+- `SendVar` asks the callee whether an undefined variable goes to a
+  by-reference parameter, which creates it as null, or to a by-value one,
+  which warns (see "Sending variables" below).
 - A user error handler run in the middle of an lvalue write keeps the open
   cursor (`with_saved_cursor`). When the handler gives the variable another
   value, php goes on writing to the container it had fetched, so the write
@@ -834,6 +831,37 @@ assignment to an element or property has its target's, made first. A plain
 variable as an argument is read on its own line if php's compiler knows the
 function (`known.rs` for methods), else on that of the first argument. A
 frameless call and `array_key_exists` read theirs last, on their own line.
+
+**Sending variables.** php's SEND_VAR_EX asks the callee when a plain
+variable is an argument of a call whose callee the compiler does not know
+(a method, a static method, a constructor, `$f()`): a by-reference
+parameter makes the variable a reference, a by-value one gets a copy. rhp
+has not looked the callee up by then, and by-reference parameters are rare,
+so `SendVar { dst, cv }` copies the value and leaves the variable alone:
+
+- `FunctionProto::sent_vars` lists each `SendVar` with its call, position
+  and variable, ascending by call. A call that finds a by-reference
+  parameter looks the argument up there (`sent_to`), makes the variable a
+  reference then and puts that in the window (`Vm::refer_sent_vars`, from
+  `bind_frame` and `Closure::__invoke`; `Vm::refer_args` for `$f()`, whose
+  arguments have left the window). Every other reader of a window sees plain
+  values.
+- An undefined variable asks at the send (`Vm::send_undef_var`, which finds
+  the call through the table and resolves its callee): by reference it
+  becomes null, by value it warns, once and at its own line, and a callee
+  that cannot be called fails first. So no window holds `Undef`.
+- A variable is sent before the next argument runs. The window is therefore
+  allocated before the arguments' temporaries when a variable is among them.
+- Making the reference at the call instead of the send shows only if a later
+  argument gives the variable's slot another cell or drops its value. The
+  compiler asks the callee at the send then (`*ArgIsRef`, `MakeRef` or
+  `Mov`): `later_arg_may_rebind` lists when, and golden
+  `lang/arg_send_rebound` has a case of each.
+
+A function called by name that is not known yet has `SendVarEx`, which asks
+the function `ResolveFunc` found. Arguments that travel in an array (named
+ones, unpacking) have no window: a variable that has a value goes in as a
+reference there.
 
 An expression of more than `MANY_TEMPS` temporaries uses those of finished
 operands again, and more than `MANY_ARGS` arguments travel in an array. A

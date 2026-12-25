@@ -416,8 +416,6 @@ impl Vm {
     ) -> Result<(), Thrown> {
         let gid = h.borrow().id;
         if !self.generators.is_empty() && self.generators.contains_key(&gid) {
-            // (Its arguments are by value: an undefined variable warns.)
-            self.bind_undef_args(top, base, argc, |_| false)?;
             let args: Vec<Value> = (0..argc).map(|i| self.reg_get(top, base + i)).collect();
             let lc = mname.to_ascii_lowercase();
             if crate::generators::generator_method_name(&lc).is_some() {
@@ -437,7 +435,6 @@ impl Vm {
                 self.enter_method(top, &m, Some(h), cls, dst, base, argc)?;
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
-                self.bind_undef_args(top, base, argc, |_| false)?;
                 let args = self.trampoline_args(top, mname, base, argc);
                 let r = self.call_sync(&magic, Some(h), cls, args)?;
                 self.reg_set(top, dst, r);
@@ -609,7 +606,6 @@ impl Vm {
                 Ok(())
             }
             StaticTarget::Magic(m, this, called) => {
-                self.bind_undef_args(top, base, argc, |_| false)?;
                 let args = self.trampoline_args(top, mname, base, argc);
                 let r = self.call_sync(&m, this, called, args)?;
                 self.reg_set(top, dst, r);
@@ -770,12 +766,14 @@ impl Vm {
                 frame,
             ),
             Args::Window { top, base, argc } => {
-                if !self.stack[top].proto.send_kinds.is_empty()
-                    && proto.params.iter().any(|p| p.by_ref)
-                {
-                    self.check_sends(top, &proto, frame.defining_class, base)?;
+                if proto.params.iter().any(|p| p.by_ref) {
+                    if !self.stack[top].proto.sent_vars.is_empty() {
+                        self.refer_sent_vars(top, base, |i| param_is_ref(&proto, i));
+                    }
+                    if !self.stack[top].proto.send_kinds.is_empty() {
+                        self.check_sends(top, &proto, frame.defining_class, base)?;
+                    }
                 }
-                self.bind_undef_args(top, base, argc, |i| param_is_ref(&proto, i))?;
                 // The window's temporaries move into the callee (php moves
                 // arguments into the callee's frame, so they die with it).
                 let f = &mut self.stack[top];
@@ -927,82 +925,152 @@ impl Vm {
         Ok(())
     }
 
-    /// Arguments sent as [`Instr::MakeArgRef`] of an undefined variable: a
-    /// by-reference parameter creates it as null, a by-value one reads it
-    /// ("Undefined variable $x", in the caller, before the call).
-    #[inline]
-    fn bind_undef_args(
-        &mut self,
-        top: usize,
-        base: Reg,
-        argc: u16,
-        by_ref: impl Fn(u16) -> bool,
-    ) -> Result<(), Thrown> {
-        if self.stack[top].global_scope {
-            for i in 0..argc {
-                if let Value::Ref(rc) = &self.stack[top].regs[(base + i) as usize] {
-                    if by_ref(i) {
-                        let rc = rc.clone();
-                        self.note_sent_global(top, &rc);
-                    }
-                }
+    /// The variables the caller, frame `top`, sent as copies
+    /// ([`rhp_bytecode::Instr::SendVar`]) in the window at `base` to
+    /// parameters that turn out to be by reference: each becomes a
+    /// reference, and the window holds that.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn refer_sent_vars(&mut self, top: usize, base: Reg, by_ref: impl Fn(u16) -> bool) {
+        let caller = self.stack[top].proto.clone();
+        for s in caller.sent_to(self.stack[top].pc as u32 - 1) {
+            let at = (base + s.idx) as usize;
+            // (A reference already: the variable was undefined.)
+            if by_ref(s.idx) && !matches!(self.stack[top].regs[at], Value::Ref(_)) {
+                let rc = self.promote(top, s.cv);
+                self.stack[top].regs[at] = Value::Ref(rc);
             }
         }
-        let w = &self.stack[top].regs[base as usize..(base + argc) as usize];
-        if !w.iter().any(|v| v.is_undef()) {
-            return Ok(());
-        }
-        for i in 0..argc {
-            let Value::Ref(rc) = &self.stack[top].regs[(base + i) as usize] else {
-                continue;
-            };
-            if !matches!(*rc.borrow(), Value::Undef) {
-                continue;
-            }
-            let rc = rc.clone();
-            if by_ref(i) {
-                crate::dispatch::cell_define(&rc);
-                continue;
-            }
-            let f = &self.stack[top];
-            let cv = (0..f.proto.num_cvs)
-                .find(|&r| matches!(&f.regs[r as usize], Value::Ref(c) if Rc::ptr_eq(c, &rc)));
-            if let Some(cv) = cv {
-                self.undef_sent_cv(top, cv)?;
-            }
-        }
+    }
+
+    /// `SendVar` of a variable that is undefined. php's SEND_VAR_EX knows
+    /// the callee: a by-reference parameter creates the variable as null, a
+    /// by-value one reads it ("Undefined variable $x").
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn send_undef_var(&mut self, top: usize, dst: Reg, cv: Reg) -> Result<(), Thrown> {
+        let v = match self.undef_send_is_ref(top)? {
+            Some(true) => Value::Ref(self.promote(top, cv)),
+            Some(false) => self.undef_cv(top, cv)?,
+            None => Value::Null,
+        };
+        self.reg_set(top, dst, v);
         Ok(())
     }
 
-    /// The global variable of frame `top` whose cell a by-reference
-    /// parameter takes is a PHP reference from now on (`ref_globals`).
-    #[cold]
-    fn note_sent_global(&mut self, top: usize, rc: &Rc<std::cell::RefCell<Value>>) {
-        let f = &self.stack[top];
-        let cv = f.regs[..f.proto.num_cvs as usize]
-            .iter()
-            .position(|v| matches!(v, Value::Ref(c) if Rc::ptr_eq(c, rc)));
-        if let Some(n) = cv.and_then(|cv| f.proto.cv_var_names.get(cv)) {
-            let n = n.as_bytes().to_vec();
-            self.ref_globals.insert(n);
+    /// Whether the argument the `SendVar` frame `top` is at sends goes to a
+    /// by-reference parameter. `None`: the call will fail, as php's has
+    /// already, without reading the variable.
+    fn undef_send_is_ref(&mut self, top: usize) -> Result<Option<bool>, Thrown> {
+        use rhp_bytecode::Instr;
+        let proto = self.stack[top].proto.clone();
+        let send = self.stack[top].pc as u32 - 1;
+        let Some(&s) = proto.sent_vars.iter().find(|s| s.send == send) else {
+            return Ok(Some(false));
+        };
+        let name = |n: NIdx| proto.names[n as usize].as_bytes().to_vec();
+        Ok(match proto.code[s.call as usize] {
+            Instr::CallMethod { obj, name: n, .. } => {
+                self.method_send_is_ref(top, obj, &name(n), s.idx)
+            }
+            Instr::CallMethodDyn { obj, name: n, .. } => {
+                let Value::Str(n) = self.reg_get(top, n) else {
+                    return Ok(None);
+                };
+                self.method_send_is_ref(top, obj, n.as_bytes(), s.idx)
+            }
+            Instr::CallStatic { class, name: n, .. } => {
+                let n = name(n);
+                let ctor = n.eq_ignore_ascii_case(b"__construct");
+                self.static_send_is_ref(top, s.call, class, &n, ctor, s.idx)?
+            }
+            Instr::CallStaticDyn { class, name: n, .. } => {
+                let Value::Str(n) = self.reg_get(top, n) else {
+                    return Ok(None);
+                };
+                self.static_send_is_ref(top, s.call, class, n.as_bytes(), false, s.idx)?
+            }
+            Instr::CallDyn { callee, .. } => {
+                let c = self.reg_get(top, callee);
+                if !matches!(c, Value::Closure(_)) {
+                    // (The call would fail the same way.)
+                    self.at_call(top, s.call, |vm| vm.resolve_dynamic_call(&c).map(|_| ()))?;
+                }
+                Some(self.value_arg_is_ref(top, &c, s.idx)?)
+            }
+            Instr::NewCall { dst, .. } => {
+                let m = match self.reg_get(top, dst) {
+                    Value::Object(h) => self.lookup_method(h.borrow().class, b"__construct"),
+                    _ => None,
+                };
+                // (Without a constructor php sends to a function that takes
+                // anything.)
+                Some(m.is_some_and(|m| param_is_ref(&m.proto, s.idx)))
+            }
+            // A parent hook's parameter.
+            _ => Some(false),
+        })
+    }
+
+    /// Run `f` with frame `top` at the call at `call`, whose error it is if
+    /// it fails.
+    fn at_call<T>(
+        &mut self,
+        top: usize,
+        call: u32,
+        f: impl FnOnce(&mut Self) -> Result<T, Thrown>,
+    ) -> Result<T, Thrown> {
+        let pc = std::mem::replace(&mut self.stack[top].pc, call as usize + 1);
+        let r = f(self);
+        // (An error is raised where the frame stands.)
+        if r.is_ok() {
+            self.stack[top].pc = pc;
+        }
+        r
+    }
+
+    /// [`Vm::undef_send_is_ref`] for `$o->m()`, `$o` in register `obj`.
+    fn method_send_is_ref(&self, top: usize, obj: Reg, name: &[u8], idx: u16) -> Option<bool> {
+        match self.reg_get(top, obj) {
+            Value::Object(h) => {
+                let cls = h.borrow().class;
+                let scope = self.stack[top].defining_class;
+                match self.get_method(cls, name, scope).ok()?? {
+                    Found::Method(m) => Some(param_is_ref(&m.proto, idx)),
+                    _ => Some(false),
+                }
+            }
+            c @ Value::Closure(_) => {
+                if name.eq_ignore_ascii_case(b"__invoke") {
+                    return self.value_arg_is_ref(top, &c, idx).ok();
+                }
+                let mut pair = PhpArray::new();
+                pair.push(c);
+                pair.push(Value::str(name));
+                self.resolve_callable(&Value::Array(pair))
+                    .is_ok()
+                    .then_some(false)
+            }
+            _ => None,
         }
     }
 
-    /// [`Vm::undef_cv`] for a variable sent with [`Instr::MakeArgRef`], at
-    /// that instruction: php's SEND_VAR_EX has a line of its own.
-    #[cold]
-    fn undef_sent_cv(&mut self, top: usize, cv: Reg) -> Result<Value, Thrown> {
-        let f = &self.stack[top];
-        let pc = f.pc;
-        let sent = f.proto.code[..pc.min(f.proto.code.len())]
-            .iter()
-            .rposition(|i| matches!(i, rhp_bytecode::Instr::MakeArgRef { cv: c, .. } if *c == cv));
-        if let Some(at) = sent {
-            self.stack[top].pc = at + 1;
-        }
-        let r = self.undef_cv(top, cv);
-        self.stack[top].pc = pc;
-        r
+    /// [`Vm::undef_send_is_ref`] for the `C::m()` at `call`.
+    fn static_send_is_ref(
+        &mut self,
+        top: usize,
+        call: u32,
+        class: ClassRef,
+        name: &[u8],
+        ctor: bool,
+        idx: u16,
+    ) -> Result<Option<bool>, Thrown> {
+        let cls = self.at_call(top, call, |vm| vm.resolve_class_autoload(top, class))?;
+        Ok(match self.static_call_target(top, class, cls, name, ctor) {
+            Ok(StaticTarget::Method(m, ..)) => Some(param_is_ref(&m.proto, idx)),
+            Ok(_) => Some(false),
+            Err(_) => None,
+        })
     }
 
     /// zend_std_get_constructor's visibility check for `new C` run by frame
@@ -1764,7 +1832,7 @@ impl Vm {
     pub(crate) fn call_callable_value_mode(
         &mut self,
         callable: &Value,
-        args: Vec<Value>,
+        mut args: Vec<Value>,
         caller: Option<bool>,
     ) -> Result<Value, Thrown> {
         // `$f()` (CallDyn) resolves as a dynamic call, not a callable check.
@@ -1773,6 +1841,10 @@ impl Vm {
         // `[$closure, '__invoke']`: Closure::__invoke is internal, so the
         // closure runs as called from internal code.
         if let Some(cl) = builtins::zend::closures::closure_invoke_of(&c) {
+            if dynamic {
+                let refs = self.by_ref_args(&cl, args.len());
+                self.refer_args(&mut args, |i| refs[i as usize]);
+            }
             let args = match &cl {
                 Value::Closure(cd) if cd.wrapped.is_none() => {
                     let proto = self.closures[cd.fnidx as usize].proto.clone();
@@ -1797,20 +1869,11 @@ impl Vm {
                 // A dynamic call's raw arguments: references for the
                 // wrapped callee's by-reference parameters, else values.
                 let args = if dynamic {
-                    let proto = self.callable_proto(&w).map(|(p, _)| p);
-                    let refs: Vec<bool> = (0..args.len() as u16)
-                        .map(|i| match &proto {
-                            Some(p) => param_is_ref(p, i),
-                            None => {
-                                matches!(self.builtin_callable_arg_is_ref(&w, i, 0, None), Ok(true))
-                            }
-                        })
-                        .collect();
-                    let is_ref = |i: usize| refs.get(i).copied().unwrap_or(false);
-                    let args = self.settle_undef_args(args, is_ref)?;
+                    let refs = self.by_ref_args(&w, args.len());
+                    self.refer_args(&mut args, |i| refs[i as usize]);
                     args.into_iter()
-                        .enumerate()
-                        .map(|(i, a)| if is_ref(i) { a } else { deref(&a) })
+                        .zip(refs)
+                        .map(|(a, is_ref)| if is_ref { a } else { deref(&a) })
                         .collect()
                 } else {
                     args
@@ -1846,7 +1909,8 @@ impl Vm {
         };
         // zend_call_function: a value for a by-reference parameter.
         let args = if dynamic {
-            self.settle_dyn_undef_args(&callee, args)?
+            self.refer_dyn_args(&callee, &mut args);
+            args
         } else {
             self.callee_by_ref_args(&callee, args)?
         };
@@ -1862,6 +1926,20 @@ impl Vm {
             args
         };
         self.run_callee(callee, args, caller, dynamic)
+    }
+
+    /// Which of the first `n` parameters of `callable` are by reference.
+    pub(crate) fn by_ref_args(&self, callable: &Value, n: usize) -> Vec<bool> {
+        let proto = self.callable_proto(callable).map(|(p, _)| p);
+        (0..n as u16)
+            .map(|i| match &proto {
+                Some(p) => param_is_ref(p, i),
+                None => matches!(
+                    self.builtin_callable_arg_is_ref(callable, i, 0, None),
+                    Ok(true)
+                ),
+            })
+            .collect()
     }
 
     /// Run a resolved callable (zend_call_known_function) with arguments
@@ -1952,75 +2030,43 @@ impl Vm {
         self.call_callable_value_mode(callable, args, None)
     }
 
-    /// A dynamic call's raw arguments (`$f($x)`): an undefined variable
-    /// sent to a by-reference parameter is created, to a by-value one it
-    /// warns (php's SEND_VAR_EX, which knows the callee).
-    fn settle_dyn_undef_args(
-        &mut self,
-        callee: &Callee,
-        args: Vec<Value>,
-    ) -> Result<Vec<Value>, Thrown> {
-        let global = self.stack.last().is_some_and(|f| f.global_scope);
-        if !global && !args.iter().any(|a| a.is_undef()) {
-            return Ok(args);
-        }
-        match callee {
-            Callee::Closure(cd) => {
-                let proto = self.closures[cd.fnidx as usize].proto.clone();
-                self.settle_undef_args(args, |i| param_is_ref(&proto, i as u16))
-            }
-            Callee::Function(f) => {
-                let proto = f.proto.clone();
-                self.settle_undef_args(args, |i| param_is_ref(&proto, i as u16))
-            }
-            Callee::Method(m, ..) => {
-                let proto = m.proto.clone();
-                self.settle_undef_args(args, |i| param_is_ref(&proto, i as u16))
-            }
+    /// A dynamic call's raw arguments (`$f($x)`), moved out of the window:
+    /// a variable sent as a copy to a by-reference parameter of `callee`
+    /// becomes a reference (as [`Vm::refer_sent_vars`]).
+    fn refer_dyn_args(&mut self, callee: &Callee, args: &mut [Value]) {
+        let proto = match callee {
+            Callee::Closure(cd) => self.closures[cd.fnidx as usize].proto.clone(),
+            Callee::Function(f) => f.proto.clone(),
+            Callee::Method(m, ..) => m.proto.clone(),
             Callee::Builtin(name) => {
                 use rhp_bytecode::signatures::Signature;
-                let sig = rhp_bytecode::signatures::function(name.as_bytes());
-                self.settle_undef_args(args, |i| sig.is_some_and(|s| s.by_ref(i)))
+                if let Some(sig) = rhp_bytecode::signatures::function(name.as_bytes()) {
+                    self.refer_args(args, |i| sig.by_ref(i as usize));
+                }
+                return;
             }
-            Callee::Magic(..) | Callee::EnumStatic(..) | Callee::ClosureMethod(..) => {
-                self.settle_undef_args(args, |_| false)
-            }
+            Callee::Magic(..) | Callee::EnumStatic(..) | Callee::ClosureMethod(..) => return,
+        };
+        if proto.params.iter().any(|p| p.by_ref) {
+            self.refer_args(args, |i| param_is_ref(&proto, i));
         }
     }
 
-    /// Arguments that are a reference to an undefined variable of the
-    /// calling frame: a by-reference parameter creates it as null, a
-    /// by-value one gets null after "Undefined variable $x".
-    fn settle_undef_args(
-        &mut self,
-        mut args: Vec<Value>,
-        by_ref: impl Fn(usize) -> bool,
-    ) -> Result<Vec<Value>, Thrown> {
+    /// The variables the running frame sent as copies to the call it is at,
+    /// for by-reference parameters: `args` gets references to them.
+    fn refer_args(&mut self, args: &mut [Value], by_ref: impl Fn(u16) -> bool) {
         let Some(top) = self.stack.len().checked_sub(1) else {
-            return Ok(args);
+            return;
         };
-        for (i, a) in args.iter_mut().enumerate() {
-            let Value::Ref(rc) = a else { continue };
-            if self.stack[top].global_scope && by_ref(i) {
-                self.note_sent_global(top, rc);
-            }
-            if !matches!(*rc.borrow(), Value::Undef) {
-                continue;
-            }
-            if by_ref(i) {
-                crate::dispatch::cell_define(rc);
-                continue;
-            }
-            let rc = rc.clone();
-            *a = Value::Null;
-            let f = &self.stack[top];
-            let cv = (0..f.proto.num_cvs)
-                .find(|&r| matches!(&f.regs[r as usize], Value::Ref(c) if Rc::ptr_eq(c, &rc)));
-            if let Some(cv) = cv {
-                self.undef_sent_cv(top, cv)?;
+        let caller = self.stack[top].proto.clone();
+        for s in caller.sent_to((self.stack[top].pc as u32).wrapping_sub(1)) {
+            let Some(a) = args.get_mut(s.idx as usize) else {
+                break;
+            };
+            if by_ref(s.idx) && !matches!(a, Value::Ref(_)) {
+                *a = Value::Ref(self.promote(top, s.cv));
             }
         }
-        Ok(args)
     }
 
     /// [`Vm::wrap_by_ref_args`] for a resolved callee.

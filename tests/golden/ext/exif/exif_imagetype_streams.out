@@ -1,0 +1,54 @@
+bool(false)
+int(16)
+bool(false)
+int(16)
+
+Notice: exif_imagetype(): Error reading from TMP!
+bool(false)
+int(1)
+
+Warning: exif_imagetype(): Stream does not support seeking
+int(20)
+
+Warning: exif_imagetype(): Stream does not support seeking
+
+Warning: exif_imagetype(): Stream does not support seeking
+
+Warning: exif_imagetype(): Stream does not support seeking
+
+Warning: exif_imagetype(): Stream does not support seeking
+bool(false)
+
+Warning: exif_imagetype(): Stream does not support seeking
+
+Warning: exif_imagetype(): Stream does not support seeking
+
+Notice: exif_imagetype(): Error reading from TMP!
+bool(false)
+
+Notice: exif_imagetype(): Error reading from TMP!
+bool(false)
+int(18)
+
+Warning: exif_imagetype(): Stream does not support seeking
+
+Warning: exif_imagetype(): Stream does not support seeking
+
+Warning: exif_imagetype(): Stream does not support seeking
+
+Warning: exif_imagetype(): Stream does not support seeking
+bool(false)
+
+Warning: exif_read_data(): Stream does not support seeking
+
+Warning: exif_read_data(): Not a file
+
+Warning: exif_read_data(): Stream does not support seeking
+bool(false)
+
+Warning: exif_read_data(): Stream does not support seeking
+
+Warning: exif_read_data(): Stream does not support seeking
+
+Warning: exif_read_data(): File too small (0)
+bool(false)

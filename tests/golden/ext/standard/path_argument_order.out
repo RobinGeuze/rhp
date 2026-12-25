@@ -1,0 +1,18 @@
+ValueError: chmod(): Argument #1 ($filename) must not contain any null bytes
+TypeError: chmod(): Argument #1 ($filename) must be of type string, array given
+ValueError: touch(): Argument #1 ($filename) must not contain any null bytes
+ValueError: mkdir(): Argument #1 ($directory) must not contain any null bytes
+ValueError: file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: file_get_contents(): Argument #1 ($filename) must not contain any null bytes
+ValueError: fopen(): Argument #1 ($filename) must not contain any null bytes
+ValueError: file_put_contents(): Argument #1 ($filename) must not contain any null bytes
+ValueError: scandir(): Argument #1 ($directory) must not contain any null bytes
+Error: getimagesize(): Argument #2 ($image_info) could not be passed by reference
+ValueError: copy(): Argument #1 ($from) must not contain any null bytes
+ValueError: copy(): Argument #2 ($to) must not contain any null bytes
+ValueError: rename(): Argument #1 ($from) must not contain any null bytes
+ValueError: readfile(): Argument #1 ($filename) must not contain any null bytes
+ValueError: md5_file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: parse_ini_file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: tempnam(): Argument #1 ($directory) must not contain any null bytes
+ValueError: glob(): Argument #1 ($pattern) must not contain any null bytes

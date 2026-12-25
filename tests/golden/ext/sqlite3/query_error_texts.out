@@ -1,0 +1,12 @@
+[2] SQLite3::query(): no such table: nope
+[2] SQLite3::query(): Unable to prepare statement: no such table: nope
+[2] SQLite3::querySingle(): no such table: nope
+[2] SQLite3::querySingle(): Unable to prepare statement: no such table: nope
+[2] SQLite3::querySingle(): Unable to prepare statement: no such table: nope
+[2] SQLite3::exec(): near "bad": syntax error
+[2] SQLite3::prepare(): Unable to prepare statement: near "bad": syntax error
+SQLite3Exception 1: no such table: nope
+SQLite3Exception 1: Unable to prepare statement: no such table: nope
+SQLite3Exception 1: no such table: nope
+SQLite3Exception 1: Unable to prepare statement: no such table: nope
+SQLite3Exception 1: near "bad": syntax error

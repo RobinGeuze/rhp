@@ -46,6 +46,21 @@ PHP_FUNCTION(raises_first)
 	}
 	ZEND_PARSE_PARAMETERS_START(2, 2) Z_PARAM_RESOURCE(a) Z_PARAM_ZVAL(b) ZEND_PARSE_PARAMETERS_END();
 }
+
+PHP_FUNCTION(paths)
+{
+	ZEND_PARSE_PARAMETERS_START(1, 2)
+		Z_PARAM_PATH(filename, filename_len)
+		Z_PARAM_PATH_STR_OR_NULL(other)
+	ZEND_PARSE_PARAMETERS_END();
+}
+
+PHP_FUNCTION(old_paths)
+{
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "pP|s", &a, &al, &b, &c, &cl) == FAILURE) {
+		RETURN_THROWS();
+	}
+}
 "#;
 
 #[test]
@@ -65,6 +80,8 @@ fn reads_each_bodys_one_parse() {
             ("helper".into(), None),
             ("none".into(), Some(vec![])),
             ("raises_first".into(), None),
+            ("paths".into(), Some(vec![Path, Path])),
+            ("old_paths".into(), Some(vec![Path, Path, Other])),
         ]
     );
 }

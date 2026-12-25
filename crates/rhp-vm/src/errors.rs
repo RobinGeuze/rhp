@@ -404,7 +404,32 @@ impl Vm {
                 || f.proto.name.as_bytes().starts_with(b"$")
                 || f.defining_class.is_some_and(|c| {
                     is_handler_accessor(self.class(c).name.as_bytes(), f.proto.name.as_bytes())
-                }))
+                })
+                || self.is_iterator_func_frame(i))
+    }
+
+    /// Frame `i` is a prelude method that `foreach`, or an iterator of the
+    /// prelude, runs in place of an iterator func
+    /// (`ObjectHandlers::frameless_foreach`).
+    fn is_iterator_func_frame(&self, i: usize) -> bool {
+        use rhp_bytecode::Instr;
+        let has_handlers = |c: ClassId| self.class(c).handlers.is_some();
+        if i == 0 || !self.stack[i].defining_class.is_some_and(has_handlers) {
+            return false;
+        }
+        let Some(this) = self.current_this(i) else {
+            return false;
+        };
+        if !self.handlers_of(&this).is_some_and(|t| t.frameless_foreach) {
+            return false;
+        }
+        let name = self.stack[i].proto.name.as_bytes();
+        let f = &self.stack[i - 1];
+        let at = f.pc().checked_sub(1).and_then(|pc| f.proto.code.get(pc));
+        (self.is_internal_frame(i - 1)
+            && matches!(name, b"rewind" | b"valid" | b"key" | b"current" | b"next")
+            || matches!(at, Some(Instr::FeReset { .. } | Instr::FeFetch { .. })))
+            && self.native_get_iterator(&this).is_some()
     }
 
     /// For a stand-in `__call`/`__callStatic` frame (XMLReader's `open` and

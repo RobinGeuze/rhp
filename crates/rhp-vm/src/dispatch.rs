@@ -4342,7 +4342,7 @@ impl Vm {
     /// `getIterator()` (zend_implement_aggregate then switches to
     /// zend_user_it_get_new_iterator), or, for an Iterator, one of its
     /// methods (zend_implement_iterator: zend_user_it_get_iterator).
-    fn native_get_iterator(
+    pub(crate) fn native_get_iterator(
         &self,
         h: &ObjectHandle,
     ) -> Option<rhp_builtins::zend::object_handlers::GetIteratorFn> {

@@ -147,6 +147,17 @@ impl Vm {
             .filter(|m| m.visibility == Visibility::Private && m.defining_class == scope)
     }
 
+    /// The class's `method_check`, for a call in PHP code: the prelude's own
+    /// calls are php's C code, which does not look methods up.
+    pub(crate) fn method_check(
+        &self,
+        cls: ClassId,
+        scope: Option<ClassId>,
+    ) -> Option<rhp_builtins::zend::object_handlers::MethodCheckFn> {
+        let f = self.class(cls).handlers?.method_check?;
+        (!scope.is_some_and(|s| self.is_internal_class(s))).then_some(f)
+    }
+
     /// zend_std_get_method: the method `$obj->name()` runs from `scope` on
     /// an object of class `cls`. `Ok(None)`: no such method and no
     /// `__call`.
@@ -551,7 +562,21 @@ impl Vm {
                     via_handler = true;
                 } else {
                     let oc = obj.borrow().class;
-                    if let Ok(Some(f)) = self.get_method(oc, mname, frame.scope) {
+                    let found = self.get_method(oc, mname, frame.scope).ok().flatten();
+                    // (the prelude's `__call` of SPL's outer iterators)
+                    let found = found.filter(|f| match f {
+                        Found::Call(m) if self.hidden_method(m.defining_class, b"__call") => {
+                            let class = self.class(m.defining_class).name.as_bytes();
+                            !matches!(class, b"IteratorIterator" | b"RecursiveIteratorIterator")
+                                || rhp_builtins::zend::builtin_functions::spl_forwards(
+                                    self,
+                                    &Value::Object(obj.clone()),
+                                    mname,
+                                )
+                        }
+                        _ => true,
+                    });
+                    if let Some(f) = found {
                         let ok = match &f {
                             Found::Method(m) | Found::Call(m) | Found::CallStatic(m) => {
                                 !strict_class || self.instance_of(org, m.defining_class)

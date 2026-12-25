@@ -170,6 +170,9 @@ pub type PropHasFn = fn(&mut dyn Host, &ObjectHandle, &[u8], bool) -> Result<Opt
 /// one out only keeps garbage alive.
 pub type GetGcFn = fn(&ObjectHandle, &mut Vec<Value>);
 
+/// See [`ObjectHandlers::method_check`].
+pub type MethodCheckFn = fn(&dyn Host, &ObjectHandle) -> Result<(), Thrown>;
+
 /// See [`ObjectHandlers::count_elements`].
 pub type CountFn = fn(&mut dyn Host, &ObjectHandle) -> Result<i64, Thrown>;
 
@@ -256,6 +259,14 @@ pub struct ObjectHandlers {
     /// on an object runs the class's hidden `__`-prefixed prelude method
     /// `helper`.
     pub get_method: &'static [(&'static str, &'static str)],
+    /// The part of php's `get_method` handler that refuses every `$o->m()`
+    /// of an object whose constructor did not run (SplFileObject,
+    /// RecursiveIteratorIterator), the methods of a subclass included.
+    pub method_check: Option<MethodCheckFn>,
+    /// `get_iterator` answers the object itself, whose methods stand for
+    /// iterator funcs that php runs without a call frame: a trace leaves
+    /// out the frames `foreach` made (RecursiveIteratorIterator).
+    pub frameless_foreach: bool,
 }
 
 impl ObjectHandlers {
@@ -290,6 +301,8 @@ impl ObjectHandlers {
         unset_leaves_hooks: false,
         has_property: None,
         get_method: &[],
+        method_check: None,
+        frameless_foreach: false,
     };
     /// `clone_obj = NULL`.
     pub const UNCLONEABLE: ObjectHandlers = ObjectHandlers {

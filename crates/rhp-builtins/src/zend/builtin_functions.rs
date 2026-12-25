@@ -530,10 +530,17 @@ fn enum_has_builtin_method(host: &dyn Host, cid: u32, method: &[u8]) -> bool {
     }
 }
 
+/// Whether the inner iterators of the SPL iterator `obj` answer `method`,
+/// with a `__call` of theirs if need be. Its own `__call` in the prelude
+/// takes every name.
+pub fn spl_forwards(host: &dyn Host, obj: &Value, method: &[u8]) -> bool {
+    spl_inner_has_method(host, obj, method, 0) || spl_inner_has_method(host, obj, b"__call", 0)
+}
+
 /// spl_dual_it_get_method / spl_recursive_it_get_method: an SPL outer
 /// iterator answers for the methods of its inner (or current sub-)
 /// iterator, so method_exists() finds them.
-fn spl_inner_has_method(host: &mut dyn Host, obj: &Value, method: &[u8], depth: u32) -> bool {
+fn spl_inner_has_method(host: &dyn Host, obj: &Value, method: &[u8], depth: u32) -> bool {
     let Some(name) = host.object_class_name(obj) else {
         return false;
     };
@@ -550,13 +557,12 @@ fn spl_inner_has_method(host: &mut dyn Host, obj: &Value, method: &[u8], depth: 
     } else {
         return false;
     };
-    let Some(inner @ Value::Object(_)) = inner.map(|v| deref(&v)) else {
+    let inner = inner.map_or(Value::Null, |v| deref(&v));
+    let Value::Object(h) = &inner else {
         return false;
     };
-    let Ok(Some(cid)) = class_id_of(host, &inner) else {
-        return false;
-    };
-    host.class_has_method(cid, method)
+    let cid = h.borrow().class;
+    (host.class_has_method(cid, method) && !host.class_method_hidden(cid, method))
         || (depth < 64 && spl_inner_has_method(host, &inner, method, depth + 1))
 }
 

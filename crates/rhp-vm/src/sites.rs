@@ -705,6 +705,10 @@ impl Vm {
         name: NIdx,
     ) -> Option<(&'static Target, bool)> {
         let f = &self.stack[top];
+        // (It asks the object each time.)
+        if self.method_check(cls, f.defining_class).is_some() {
+            return None;
+        }
         let key = &f.proto.names[name as usize];
         let m = match self.get_method_by(cls, key.as_bytes(), Some(key), f.defining_class) {
             Ok(Some(Found::Method(m))) => m,

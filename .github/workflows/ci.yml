@@ -279,6 +279,8 @@ jobs:
         with:
           name: release
       - run: tar -xf release.tar
+      # Two of the tests skip without a German locale.
+      - run: sudo locale-gen de_DE de_DE.UTF-8
       - name: Known-passing MySQL tests still match
         run: >-
           target/release/rhp-difftest phpt --php-src php-src
@@ -380,6 +382,7 @@ jobs:
             /ext/standard/html_tables/
             /ext/standard/html_tables.h
             /ext/curl/curl_private.h
+            /ext/mysqlnd/*.h
             **/*.phpt
       - uses: actions/cache@v6
         with:

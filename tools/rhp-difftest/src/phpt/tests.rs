@@ -644,3 +644,18 @@ fn shell_quoting_matches_php() {
     assert_eq!(escapeshellarg("/a b/it's"), r"'/a b/it'\''s'");
     assert_eq!(addslashes(r#"a"b'c\d"#), r#"a\"b\'c\\d"#);
 }
+
+#[test]
+fn a_spec_is_matched_byte_for_byte() {
+    let phpt = Phpt::parse(
+        b"--TEST--\nt\n--FILE--\n<?php\n--EXPECTF--\n'a' and '\x80' is int(-%d)\n\xc3\xa9%s\n",
+    );
+    let is = |out: &[u8]| spec_matches(&phpt, out);
+    assert_eq!(is(b"'a' and '\x80' is int(-1)\n\xc3\xa9x\n"), Some(true));
+    assert_eq!(
+        is(b"'a' and '\x80' is int(-31)\n\xc3\xa9\xff\n"),
+        Some(true)
+    );
+    // Another byte that is not UTF-8 either.
+    assert_eq!(is(b"'a' and '\x81' is int(-1)\n\xc3\xa9x\n"), Some(false));
+}

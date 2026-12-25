@@ -1095,7 +1095,8 @@ fn query_single(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown>
                 for i in 0..n {
                     let v = column_value(cx, Some(&d), st, i);
                     let name = unsafe { sys::cstr(sys::sqlite3_column_name(st, i)) };
-                    out.insert(ArrayKey::Str(name.into()), v);
+                    // (add_assoc_zval: a numeric name is an integer key)
+                    out.insert(ArrayKey::from_bytes(name), v);
                 }
                 Ok(Value::Array(out))
             }
@@ -1569,10 +1570,15 @@ fn bind_params(cx: &mut Cx, s: &Stmt, d: &Db) -> Result<bool, Thrown> {
                     }
                     let mut all = Vec::new();
                     while let Some(chunk) = cx.host.stream_read(&v, 8192) {
-                        if chunk.is_empty() {
+                        if chunk.is_empty() || rhp_values::mem::has_oom() {
                             break;
                         }
                         all.extend_from_slice(&chunk);
+                    }
+                    // php_stream_copy_to_mem: NULL when nothing was read.
+                    if all.is_empty() {
+                        fail(cx, unsafe { sys::sqlite3_bind_null(st, n) })?;
+                        continue;
                     }
                     all
                 } else {
@@ -2048,6 +2054,8 @@ unsafe extern "C" fn collation_callback(
     })
 }
 
+const AUTHORIZER_FAILED: &str = "An error occurred while invoking the authorizer callback";
+
 /// php_sqlite3_authorizer: open_basedir for ATTACH, then the user's
 /// callback.
 unsafe extern "C" fn authorizer(
@@ -2093,15 +2101,20 @@ unsafe extern "C" fn authorizer(
             if ffi::aborted() {
                 None
             } else {
-                ffi::call_host(|h| h.call_callable(&cb, &args))
+                ffi::call_host(|h| match h.call_callable(&cb, &args) {
+                    // php_sqlite3_error's exception has the callback's as
+                    // its previous.
+                    Err(t) if d.exception.get() && t.is_catchable() => {
+                        let e = exception(h, b"SQLite3Exception", AUTHORIZER_FAILED, 0);
+                        Err(h.chain_thrown(e, t))
+                    }
+                    r => r,
+                })
             }
         };
         match r.map(|v| rhp_values::ops::deref(&v)) {
             None => {
-                callback_error(
-                    Some(d),
-                    "An error occurred while invoking the authorizer callback",
-                );
+                callback_error(Some(d), AUTHORIZER_FAILED);
                 sys::SQLITE_DENY
             }
             Some(Value::Int(n)) => {

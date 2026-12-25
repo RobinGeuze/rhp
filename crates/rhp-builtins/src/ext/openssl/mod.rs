@@ -41,6 +41,11 @@ pub(crate) static CLASSES: &[crate::zend::object_handlers::ClassHandlers] = &[
         handlers: &crate::zend::object_handlers::ObjectHandlers::OPAQUE,
         create_object: true,
     },
+    crate::zend::object_handlers::ClassHandlers {
+        class: session::SESSION_CLASS,
+        handlers: &crate::zend::object_handlers::ObjectHandlers::OPAQUE,
+        create_object: true,
+    },
 ];
 
 mod backend;
@@ -48,6 +53,7 @@ mod cipher;
 mod csr;
 mod pkcs;
 pub(crate) mod pkey;
+mod session;
 mod smime;
 pub(crate) mod sys;
 mod x509;
@@ -868,6 +874,7 @@ pub fn register(m: &mut crate::Registry) {
     pkcs::register(m);
     smime::register(m);
     xp_ssl::register(m);
+    session::register(m);
     crate::register(
         m,
         &[

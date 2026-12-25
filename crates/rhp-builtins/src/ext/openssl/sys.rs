@@ -490,3 +490,58 @@ pub unsafe fn SSL_CTX_set_servername_cb(ctx: *mut SSL_CTX, cb: ServernameCallbac
     let f: unsafe extern "C" fn() = unsafe { std::mem::transmute(cb) };
     unsafe { SSL_CTX_callback_ctrl__fixed_rust(ctx, SSL_CTRL_SET_TLSEXT_SERVERNAME_CB, Some(f)) }
 }
+
+// --- TLS sessions, PSK and early data (session.rs, xp_ssl/callbacks.rs) ---
+
+pub const SSL_CTRL_GET_SESS_CACHE_MODE: c_int = 45;
+pub const SSL_EARLY_DATA_REJECTED: c_int = 1;
+pub const SSL_EARLY_DATA_ACCEPTED: c_int = 2;
+
+pub type PskUseSessionCallback = unsafe extern "C" fn(
+    ssl: *mut SSL,
+    md: *const EVP_MD,
+    id: *mut *const c_uchar,
+    idlen: *mut usize,
+    sess: *mut *mut SSL_SESSION,
+) -> c_int;
+pub type PskFindSessionCallback = unsafe extern "C" fn(
+    ssl: *mut SSL,
+    identity: *const c_uchar,
+    identity_len: usize,
+    sess: *mut *mut SSL_SESSION,
+) -> c_int;
+
+extern "C" {
+    pub fn SSL_CTX_set_psk_use_session_callback(
+        ctx: *mut SSL_CTX,
+        cb: Option<PskUseSessionCallback>,
+    );
+    pub fn SSL_CTX_set_psk_find_session_callback(
+        ctx: *mut SSL_CTX,
+        cb: Option<PskFindSessionCallback>,
+    );
+    pub fn SSL_CIPHER_find(ssl: *mut SSL, ptr: *const c_uchar) -> *const SSL_CIPHER;
+    pub fn SSL_CTX_set_recv_max_early_data(ctx: *mut SSL_CTX, recv_max: u32) -> c_int;
+    pub fn SSL_CTX_set_timeout(ctx: *mut SSL_CTX, t: c_long) -> c_long;
+    pub fn SSL_get_early_data_status(s: *const SSL) -> c_int;
+
+    pub fn SSL_SESSION_new() -> *mut SSL_SESSION;
+    pub fn SSL_SESSION_set1_master_key(
+        sess: *mut SSL_SESSION,
+        in_: *const c_uchar,
+        len: usize,
+    ) -> c_int;
+    pub fn SSL_SESSION_set_cipher(s: *mut SSL_SESSION, cipher: *const SSL_CIPHER) -> c_int;
+    pub fn SSL_SESSION_set_protocol_version(s: *mut SSL_SESSION, version: c_int) -> c_int;
+    pub fn SSL_SESSION_is_resumable(s: *const SSL_SESSION) -> c_int;
+    pub fn SSL_SESSION_get0_cipher(s: *const SSL_SESSION) -> *const SSL_CIPHER;
+    pub fn SSL_SESSION_has_ticket(s: *const SSL_SESSION) -> c_int;
+    pub fn SSL_SESSION_get_ticket_lifetime_hint(s: *const SSL_SESSION) -> c_ulong;
+    pub fn PEM_read_bio_SSL_SESSION(
+        bp: *mut BIO,
+        x: *mut *mut SSL_SESSION,
+        cb: Option<PasswdCallback>,
+        u: *mut c_void,
+    ) -> *mut SSL_SESSION;
+    pub fn PEM_write_bio_SSL_SESSION(bp: *mut BIO, x: *const SSL_SESSION) -> c_int;
+}

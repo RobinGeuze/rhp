@@ -447,7 +447,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $this->class = $i['class'];
     }
     // common.prototype's class.
-    private function __proto() {
+    public function __proto() {
         $i = $this->__i;
         return array_key_exists('prototype', $i) ? $i['prototype'] : __reflect('method_prototype', $this->__r ?? $this->class, $this->name);
     }

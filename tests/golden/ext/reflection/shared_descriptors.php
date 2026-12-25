@@ -63,3 +63,16 @@ echo (new ReflectionMethod('Alias', 'm'))->class, ' ', (new ReflectionClass('Ali
 $f = function (int $q) {};
 echo $names((new ReflectionClass($f))->getMethods()), "\n";
 echo count((new ReflectionObject($f))->getMethod('__invoke')->getParameters()), "\n";
+
+// What depends on the class a method was looked up in.
+interface J { public static function make(self|null $x, string ...$r): static; public function getId(); }
+class Q { public function getId() { return static::class; } public static function who() { return static::class; } }
+class D extends Q implements J { public static function make(J|null $x, string ...$r): static { return new self; } }
+class DD extends D {}
+foreach (['Q', 'D', 'DD'] as $c) {
+    foreach ((new ReflectionClass($c))->getMethods() as $m) {
+        echo $c, ' ', $m->class, '::', $m->name, ' ', $m->hasPrototype() ? $m->getPrototype()->class : '-', ' ', strtok((string) $m, '{'), "\n";
+    }
+    try { (new ReflectionMethod($c, 'who'))->getPrototype(); } catch (ReflectionException $e) { echo $e->getMessage(), "\n"; }
+    echo (new ReflectionMethod($c, 'who'))->invoke(null), ' ', (new ReflectionClass($c))->getMethod('who')->invoke(null), "\n";
+}

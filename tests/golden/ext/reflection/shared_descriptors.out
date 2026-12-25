@@ -50,3 +50,17 @@ stdClass::x stdClass::y
 C C
 Closure::__construct Closure::bind Closure::bindTo Closure::call Closure::fromCallable Closure::getCurrent Closure::__invoke
 1
+Q Q::getId - Method [ <user> public method getId ] 
+Q Q::who - Method [ <user> static public method who ] 
+Method Q::who() does not have a prototype
+Q Q
+D D::make J Method [ <user, prototype J> static public method make ] 
+D Q::getId J Method [ <user, inherits Q, prototype J> public method getId ] 
+D Q::who - Method [ <user, inherits Q> static public method who ] 
+Method D::who() does not have a prototype
+D D
+DD D::make J Method [ <user, inherits D, prototype J> static public method make ] 
+DD Q::getId J Method [ <user, inherits Q, prototype J> public method getId ] 
+DD Q::who - Method [ <user, inherits Q> static public method who ] 
+Method DD::who() does not have a prototype
+DD DD

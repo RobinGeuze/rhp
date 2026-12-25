@@ -223,7 +223,7 @@ pub(crate) struct Target {
     /// The class whose body it is.
     pub(crate) class: Option<ClassId>,
     /// The body's call sites (`Frame::sites`).
-    sites: *const Cell<Site>,
+    pub(crate) sites: *const Cell<Site>,
     shape: Option<Shape>,
 }
 
@@ -375,9 +375,44 @@ impl Vm {
         true
     }
 
+    /// Give the int `v`, which does not fit the type `ty` (`t`'s), the float
+    /// or (`weak`) the string that it converts to with nothing to report.
+    #[inline(never)]
+    fn convert_int(
+        &self,
+        t: &TypeMask,
+        ty: Option<&TypeHint>,
+        v: &mut Value,
+        weak: bool,
+        class: Option<ClassId>,
+    ) -> bool {
+        let Value::Int(n) = *v else {
+            return false;
+        };
+        if t.only {
+            return false;
+        }
+        if t.kinds & FLOAT != 0 {
+            *v = Value::Float(n as f64);
+            return true;
+        }
+        if !weak || t.kinds & STR == 0 {
+            return false;
+        }
+        match ty.map(|ty| self.check_one(v, ty, false, class)) {
+            Some(Ok(Some(s))) => {
+                *v = s;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Whether a call of `t` with the `argc` arguments at `window` needs
     /// nothing of the general path. A reference to a by-value argument is
-    /// read.
+    /// read, and an int converted (php converts the arguments in their order
+    /// too, up to the first that is refused). `weak`: the caller is known to
+    /// be in coercive typing mode.
     ///
     /// # Safety
     /// There are `argc` values at `window`.
@@ -389,6 +424,7 @@ impl Vm {
         window: *mut Value,
         argc: u16,
         called: Option<ClassId>,
+        weak: bool,
     ) -> bool {
         if argc > s.nparams || argc < s.required {
             return false;
@@ -400,7 +436,10 @@ impl Vm {
             }
             if s.typed {
                 let ty = t.f.proto.params.get_unchecked(i).type_hint.as_ref();
-                if !self.fits(s.params.get_unchecked(i), ty, v, t.class, called) {
+                let mask = s.params.get_unchecked(i);
+                if !self.fits(mask, ty, v, t.class, called)
+                    && (s.internal || !self.convert_int(mask, ty, v, weak, t.class))
+                {
                     return false;
                 }
             }
@@ -472,6 +511,7 @@ impl Vm {
             argc: argc as u32,
             global_scope: false,
             closure: how.closure.cloned(),
+            variadic_args: None,
             rare: RareBox::default(),
             internal_caller: how.internal_caller,
             direct: (u8::from(how.discard) * DISCARDED)
@@ -512,7 +552,7 @@ impl Vm {
         }
         let window = caller.regs.base().add(base as usize);
         debug_assert!(s.this != Reg::MAX || matches!(this, This::None));
-        if !self.args_fit(t, s, window, argc, called) {
+        if !self.args_fit(t, s, window, argc, called, !caller.proto.strict_types) {
             return false;
         }
         let this = match this {
@@ -550,7 +590,14 @@ impl Vm {
             return false;
         }
         let window = caller.regs.base().add(base as usize);
-        if !self.args_fit(t, s, window, argc, cd.bound_static) {
+        if !self.args_fit(
+            t,
+            s,
+            window,
+            argc,
+            cd.bound_static,
+            !caller.proto.strict_types,
+        ) {
             return false;
         }
         let how = Entry {
@@ -594,7 +641,7 @@ impl Vm {
         // SAFETY: `argc` is at most the length. What the arguments leave
         // behind is null.
         unsafe {
-            if !self.args_fit(t, s, window, argc, called) {
+            if !self.args_fit(t, s, window, argc, called, false) {
                 return false;
             }
             let how = Entry {
@@ -616,7 +663,7 @@ impl Vm {
     /// Put the value that the frame `f` returns from register `src`
     /// (`Reg::MAX`: null, from the end of the body) in `v`, which is null;
     /// it is taken from a temporary. False, with nothing done: it has to be
-    /// converted or refused.
+    /// converted (more than an int is) or refused.
     #[inline(always)]
     unsafe fn result(&self, f: &Frame, t: &Target, s: &Shape, src: Reg, v: &mut Value) -> bool {
         if src == Reg::MAX {
@@ -629,8 +676,14 @@ impl Vm {
         let val = if let Value::Null = v { &*slot } else { &*v };
         let ty = f.proto.return_type.as_ref();
         if !self.fits(&s.ret, ty, val, t.class, f.called_class) {
-            *v = Value::Null;
-            return false;
+            let mut c = val.clone();
+            let weak = !f.proto.strict_types;
+            if s.internal || !self.convert_int(&s.ret, ty, &mut c, weak, t.class) {
+                *v = Value::Null;
+                return false;
+            }
+            *v = c;
+            return true;
         }
         if let Value::Null = v {
             *v = if src >= f.proto.num_cvs {

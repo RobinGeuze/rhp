@@ -556,7 +556,7 @@ impl Vm {
         dst: Reg,
     ) -> Result<(), Thrown> {
         let o = self.reg_r(top, obj)?;
-        let arr = self.reg_get(top, args);
+        let arr = self.take_args(top, args);
         if let Value::Closure(_) = o {
             let (argv, named) = self.split_call_args(&arr)?;
             let r = self.closure_method_named(&o, &mname, argv, named)?;
@@ -622,7 +622,7 @@ impl Vm {
         ctor: bool,
     ) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
-        let arr = self.reg_get(top, args);
+        let arr = self.take_args(top, args);
         match self.static_call_target(top, class, cls, &mname, ctor)? {
             StaticTarget::Enum(lc) => {
                 let (argv, _named) = self.split_call_args(&arr)?;
@@ -750,8 +750,7 @@ impl Vm {
             if let Some(p) = proto.params.last().filter(|p| p.variadic) {
                 if let Value::Array(a) = &frame.regs[p.cv as usize] {
                     if !a.is_empty() {
-                        let a = a.clone();
-                        frame.rare.make().variadic_args = Some(a);
+                        frame.variadic_args = Some(a.clone());
                     }
                 }
             }
@@ -2463,13 +2462,33 @@ impl Vm {
     ) -> Result<(), Thrown> {
         // Raw window: by-ref args arrive as `Value::Ref` and must be kept as
         // references; by-value binding derefs in `bind_params`.
-        self.push_user_frame(callee, Args::Window { top, base, argc }, dst)
+        let args = Args::Window { top, base, argc };
+        self.push_user_frame(callee, args, dst, std::ptr::null())
     }
 
-    /// Push a frame for a user function.
-    fn push_user_frame(&mut self, callee: UnitFn, args: Args<'_>, dst: Reg) -> Result<(), Thrown> {
+    /// [`Vm::enter_user_call`] for the function that a call site remembers.
+    pub(crate) fn enter_known(
+        &mut self,
+        top: usize,
+        t: &'static Target,
+        CallRegs { dst, base, argc }: CallRegs,
+    ) -> Result<(), Thrown> {
+        let args = Args::Window { top, base, argc };
+        self.push_user_frame(t.f.clone(), args, dst, t.sites)
+    }
+
+    /// Push a frame for a user function. `sites`: the body's, or null when
+    /// they have to be looked up.
+    fn push_user_frame(
+        &mut self,
+        callee: UnitFn,
+        args: Args<'_>,
+        dst: Reg,
+        sites: *const Cell<Site>,
+    ) -> Result<(), Thrown> {
         let is_generator = callee.proto.is_generator;
         let mut frame = self.new_frame(callee.proto, callee.unit, dst);
+        frame.sites = sites;
         self.bind_frame(&mut frame, args, Some(self.caller_strict()))?;
         self.bind_superglobals(&mut frame);
         if is_generator {
@@ -2485,6 +2504,18 @@ impl Vm {
         }
         self.stack.push(frame);
         Ok(())
+    }
+
+    /// Take a call's argument array out of its register: the arguments go
+    /// with the call, as those of a window do.
+    pub(crate) fn take_args(&mut self, top: usize, r: Reg) -> Value {
+        let f = &mut self.stack[top];
+        if r < f.proto.num_cvs {
+            return self.reg_get(top, r);
+        }
+        let v = std::mem::replace(&mut f.regs[r as usize], Value::Null);
+        self.note_drop(&v);
+        v
     }
 
     /// Split a call's argument array (a spread / named-argument call) into
@@ -2809,7 +2840,8 @@ impl Vm {
         class: ClassRef,
         args: Reg,
     ) -> Result<(), Thrown> {
-        let obj = self.new_alloc(top, class, None)?;
+        let obj = self.new_alloc(top, class, None);
+        let obj = self.new_or_none(top, dst, obj)?;
         self.reg_set(top, dst, Value::Object(obj));
         self.exec_new_call_v(top, dst, args)
     }
@@ -2853,14 +2885,14 @@ impl Vm {
 
     /// zend_object_store_ctor_failed: `obj` will not be destructed.
     #[cold]
-    fn ctor_failed(&mut self, obj: &ObjectHandle) {
+    pub(crate) fn ctor_failed(&mut self, obj: &ObjectHandle) {
         self.destructibles.retain(|d| !Rc::ptr_eq(d, obj));
     }
 
     fn new_construct_v(&mut self, top: usize, obj: &ObjectHandle, args: Reg) -> Result<(), Thrown> {
         let cls = obj.borrow().class;
         if let Some(m) = self.lookup_method(cls, b"__construct") {
-            let arr = self.reg_get(top, args);
+            let arr = self.take_args(top, args);
             let (argv, named) = self.split_call_args(&arr)?;
             let argv = self.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
             // As new_construct: a constructor that throws skips __destruct.
@@ -2882,7 +2914,7 @@ impl Vm {
     /// zend_pass_function, which has no parameters.
     #[cold]
     pub(crate) fn new_without_ctor(&mut self, top: usize, args: Reg) -> Result<(), Thrown> {
-        let arr = self.reg_get(top, args);
+        let arr = self.take_args(top, args);
         let (_, named) = self.split_call_args(&arr)?;
         match named.first() {
             Some((name, _)) => Err(unknown_named_param(name)),
@@ -3505,6 +3537,21 @@ impl Vm {
         self.new_alloc_slow(top, class, site)
     }
 
+    /// The object that a `new` made for `dst`. When it failed nothing is left
+    /// there: unwinding takes what it finds for the object.
+    #[inline]
+    fn new_or_none(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        obj: Result<ObjectHandle, Thrown>,
+    ) -> Result<ObjectHandle, Thrown> {
+        if obj.is_err() {
+            self.reg_set(top, dst, Value::Null);
+        }
+        obj
+    }
+
     /// Make an object of the class `t`.
     #[inline(always)]
     fn new_object_of(&mut self, t: &NewTarget) -> ObjectHandle {
@@ -3592,7 +3639,8 @@ impl Vm {
         let (obj, t) = match known {
             Some(t) => (self.new_object_of(t), t),
             None => {
-                let obj = self.new_alloc_slow(top, class, Some(site))?;
+                let obj = self.new_alloc_slow(top, class, Some(site));
+                let obj = self.new_or_none(top, call.dst, obj)?;
                 let cls = obj.borrow().class;
                 (obj, self.new_target(cls))
             }
@@ -3622,7 +3670,17 @@ impl Vm {
         t: &'static NewTarget,
         CallRegs { dst, base, argc }: CallRegs,
     ) -> Result<(), Thrown> {
-        let Some(ctor) = t.ctor else {
+        // (Copied: what the arguments' conversions run may free `t`.)
+        let NewTarget {
+            class,
+            ctor,
+            tracked,
+            ..
+        } = *t;
+        let Some(ctor) = ctor else {
+            if argc > 0 {
+                self.drop_window(top, base, argc);
+            }
             return Ok(());
         };
         let call = CallRegs {
@@ -3634,19 +3692,30 @@ impl Vm {
         // SAFETY: `fp` is the running frame, and holds the object.
         let entered = unsafe {
             let this = This::Copy((*fp).regs.base().add(dst as usize));
-            self.enter_direct(fp, ctor, this, Some(t.class), call, false)
+            self.enter_direct(fp, ctor, this, Some(class), call, false)
         };
         if !entered {
-            self.new_construct_general(top, dst, ctor, t.class, call)?;
+            self.new_construct_general(top, dst, ctor, class, call)?;
         }
         // (A generator's body has no frame yet.)
-        if t.tracked && self.stack.len() > top + 1 {
+        if tracked && self.stack.len() > top + 1 {
             if let Value::Object(h) = &self.stack[top].regs[dst as usize] {
                 let ptr = Rc::as_ptr(h) as usize;
                 self.ctor_frames.push((self.stack.len() - 1, ptr));
             }
         }
         Ok(())
+    }
+
+    /// zend_pass_function, which php calls for a class without a
+    /// constructor: the arguments go, in their order.
+    #[inline(never)]
+    fn drop_window(&mut self, top: usize, base: Reg, argc: u16) {
+        for r in base..base + argc {
+            let slot = &mut self.stack[top].regs[r as usize];
+            let v = std::mem::replace(slot, Value::Null);
+            self.note_drop(&v);
+        }
     }
 
     #[inline(never)]
@@ -3681,13 +3750,13 @@ impl Vm {
         args: Reg,
         target: CallTarget,
     ) -> Result<(), Thrown> {
-        let arr = self.reg_get(top, args);
+        let arr = self.take_args(top, args);
         let (argv, named) = self.split_call_args(&arr)?;
         match target {
             CallTarget::User(t, _) => {
                 let callee = t.f.clone();
                 let argv = self.place_named_args(&callee.proto, None, argv, named)?;
-                self.push_user_frame(callee, Args::Slice(&argv), dst)?;
+                self.push_user_frame(callee, Args::Slice(&argv), dst, t.sites)?;
             }
             CallTarget::Builtin(t)
                 if !named.is_empty() && t.b.name == "call_user_func" && !argv.is_empty() =>

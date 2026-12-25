@@ -315,7 +315,9 @@ impl Vm {
         let Some(at) = self.prop_swap_cached(top, r, name, &mut val) else {
             return Err(val);
         };
-        self.remember_write(top, at, site);
+        if self.store_site_learns(site) {
+            self.remember_write(top, at, site);
+        }
         self.note_drop(&val);
         rhp_values::gc::possible_root(&val);
         Ok(())

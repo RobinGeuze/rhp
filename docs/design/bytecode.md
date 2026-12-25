@@ -590,7 +590,7 @@ SpreadArgs { src }                    dynamic argc: switch to the *_V path (Call
 ```
 Param binding in `CallUser` is driven by `ParamInfo` (by-value clone / by-ref
 bind to the passed `Ref` / variadic collects window tail into a `PhpArray`,
-which the frame also keeps (`Rare::variadic_args`) for `func_get_args()`,
+which the frame also keeps (`Frame::variadic_args`) for `func_get_args()`,
 traces and the arguments' lifetime /
 default `Const` copy or `Init` block; missing+no-default ⇒ `ArgumentCountError`).
 An `Init` block is guarded by `JmpIfArg { index, target }`; for a typed
@@ -713,8 +713,11 @@ its body's array, so an instruction reaches its site without a lookup.
   to (`Vm::closure_target`), not on a site, so every call of it has one:
   `$f()`, a callback and `call_user_func`.
 - `flush_lookup_caches` empties every site, as a class id is about to name
-  another class. The arrays and targets themselves stay allocated until the
-  VM goes, so a running frame's pointers stay good.
+  another class. The arrays and the `Target`s stay allocated until the VM
+  goes, so a running frame's pointers stay good. The `PropTarget`s and
+  `NewTarget`s are freed with it: whoever has one copies what it needs before
+  PHP code may run (an argument's `__toString()` can declare the class that
+  fails to link).
 - The `{main}` of an include or eval runs once. Its array belongs to its
   frame and is freed with it, so an eval in a loop does not grow.
 - None of it counts in `memory_get_usage()`: php allocates an op_array's
@@ -1093,7 +1096,9 @@ register borrow and `&mut self`.
 >   by `check_one`. Only when everything fits as it is does it move the
 >   arguments into new registers of the arena and write the frame in place.
 >   Otherwise nothing has changed and the general path makes the call, with
->   its conversions, errors and notices.
+>   its conversions, errors and notices. One conversion is made here, in the
+>   arguments' order as php does it: an int for a float parameter, or, called
+>   from coercive code, for a string one. A returned int is treated the same.
 > - Functions with by-reference or variadic parameters or superglobals,
 >   generators and those with `#[Deprecated]` or `#[NoDiscard]` have no direct
 >   form (`Shape::of`).

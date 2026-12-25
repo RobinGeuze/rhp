@@ -571,6 +571,11 @@ struct Frame {
     /// The Closure object this frame runs (`Closure::getCurrent()`, the
     /// closure's own static variables).
     closure: Option<Rc<rhp_values::ClosureData>>,
+    /// What a variadic parameter collected, as bound: php copies those
+    /// arguments into the parameter's array and keeps them in the frame
+    /// until it goes, so `func_get_args()` and traces show them and their
+    /// objects live whatever the function does to the parameter.
+    variadic_args: Option<rhp_values::PhpArray>,
     /// What few frames have.
     rare: RareBox,
     /// Called by a prelude function: php has no such call, so its `$this`
@@ -596,11 +601,6 @@ struct Rare {
     /// Arguments passed beyond the declared parameters (non-variadic callee):
     /// kept for `func_get_args()` and exception-trace `args`.
     extra_args: Vec<Value>,
-    /// What a variadic parameter collected, as bound: php copies those
-    /// arguments into the parameter's array and keeps them in the frame
-    /// until it goes, so `func_get_args()` and traces show them and their
-    /// objects live whatever the function does to the parameter.
-    variadic_args: Option<rhp_values::PhpArray>,
     /// `include`/`require`/`eval` frame: the construct name shown in
     /// traces, and the frame whose variable scope it runs in.
     include: Option<(&'static str, usize)>,
@@ -618,7 +618,6 @@ impl Rare {
     fn holds_nothing(&self) -> bool {
         self.pending.is_empty()
             && self.extra_args.is_empty()
-            && self.variadic_args.is_none()
             && self.dyn_vars.0.is_none()
             && self.fe_live.is_empty()
             && self.include.is_none()
@@ -787,12 +786,6 @@ impl Frame {
         self.rare.get().map_or(&[], |r| &r.extra_args)
     }
 
-    /// See [`Rare::variadic_args`].
-    #[inline(always)]
-    fn variadic_args(&self) -> Option<&rhp_values::PhpArray> {
-        self.rare.get()?.variadic_args.as_ref()
-    }
-
     /// See [`Rare::dyn_vars`].
     fn dyn_vars(&self) -> impl Iterator<Item = (&Vec<u8>, &Rc<RefCell<Value>>)> {
         self.rare.get().into_iter().flat_map(|r| r.dyn_vars.iter())
@@ -873,6 +866,7 @@ impl Frame {
             argc: 0,
             global_scope: false,
             closure: None,
+            variadic_args: None,
             rare: RareBox::default(),
             internal_caller: false,
             vm_size: 0,

@@ -1895,10 +1895,12 @@ impl Vm {
                         }
                     }
                     Instr::ArgSpreadRef { arr, src, sig } => {
-                        self.arg_spread_ref(top, proto, arr, src, sig)?
+                        self.arg_spread_ref(top, proto, arr, src, sig)?;
+                        self.free_tmp(top, proto.num_cvs, src);
                     }
                     Instr::ArgSpreadRefDyn { arr, src, callee } => {
-                        self.arg_spread_ref_dyn(top, arr, src, callee)?
+                        self.arg_spread_ref_dyn(top, arr, src, callee)?;
+                        self.free_tmp(top, proto.num_cvs, src);
                     }
                     Instr::ArgSpread { arr, src } => {
                         let entries = self.unpack_entries(top, src, true, &mut |_, _| Ok(()))?;
@@ -1926,6 +1928,7 @@ impl Vm {
                             }
                         }
                         self.stack[top].regs[arr as usize] = Value::Array(a);
+                        self.free_tmp(top, proto.num_cvs, src);
                     }
 
                     Instr::Call {
@@ -1946,7 +1949,7 @@ impl Vm {
                                 continue 'frame;
                             }
                             // User function: push a frame (args bound to its CVs).
-                            self.enter_user_call(top, t.f.clone(), dst, base, argc)?;
+                            self.enter_known(top, t, call)?;
                         }
                         CallTarget::Builtin(t) => {
                             // (A window below the temporaries would hold
@@ -2168,7 +2171,7 @@ impl Vm {
                     }
                     Instr::CallDynV { dst, callee, args } => {
                         let c = self.reg_r(top, callee)?;
-                        let arr = self.reg_r(top, args)?;
+                        let arr = self.take_args(top, args);
                         let (argvec, named) = self.split_call_args(&arr)?;
                         let strict = self.caller_strict();
                         self.dyn_call = true;
@@ -6207,6 +6210,9 @@ impl Vm {
         let args: Vec<Value> = (0..argc)
             .map(|i| std::mem::replace(&mut self.stack[top].regs[(base + i) as usize], Value::Null))
             .collect();
+        if self.release_pending() {
+            self.note_builtin_args(top, &args);
+        }
         let strict = self.caller_strict();
         self.dyn_call = true;
         let out = self.call_callable_value_mode(&c, args, Some(strict));

@@ -1581,8 +1581,9 @@ impl Vm {
         throw_pc: u32,
         proto: &rhp_bytecode::FunctionProto,
     ) {
-        // The live range of NEW's result: an object whose constructor
-        // threw is released before the handler runs.
+        // The live range of NEW's result (ZEND_LIVE_NEW): an object whose
+        // constructor, or a destructor run as that returned, threw is
+        // released before the handler runs, and never destructed.
         if let Some(
             Instr::New { dst, .. }
             | Instr::NewV { dst, .. }
@@ -1590,6 +1591,9 @@ impl Vm {
             | Instr::NewCallV { dst, .. },
         ) = proto.code.get(throw_pc as usize)
         {
+            if let Value::Object(h) = self.reg_get(top, *dst) {
+                self.ctor_failed(&h);
+            }
             self.reg_set(top, *dst, Value::Null);
         }
         // Thrown while its arguments ran: the object is released

@@ -347,7 +347,10 @@ impl Vm {
     /// more handles than the frame can hold. False: nothing was done.
     #[inline(always)]
     pub(crate) fn release_frame_held(&mut self, frame: &mut Frame) -> bool {
-        if self.filtered_streams > 0 || frame.rare.get().is_some_and(|r| !r.holds_nothing()) {
+        if self.filtered_streams > 0
+            || frame.variadic_args.is_some()
+            || frame.rare.get().is_some_and(|r| !r.holds_nothing())
+        {
             return false;
         }
         let (mut held, mut fewest) = (0, usize::MAX);
@@ -400,9 +403,9 @@ impl Vm {
             for v in std::mem::take(&mut r.extra_args) {
                 self.note_drop(&v);
             }
-            if let Some(a) = r.variadic_args.take() {
-                self.note_drop(&Value::Array(a));
-            }
+        }
+        if let Some(a) = frame.variadic_args.take() {
+            self.note_drop(&Value::Array(a));
         }
         self.pay_scan();
     }

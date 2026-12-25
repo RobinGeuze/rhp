@@ -130,6 +130,11 @@ impl Site {
         }
     }
 
+    #[inline(always)]
+    fn is_empty(self) -> bool {
+        self.key == 0
+    }
+
     /// [`Site::read_slot`] for the site of a store.
     #[inline(always)]
     pub(crate) fn write_target(
@@ -336,6 +341,8 @@ pub(crate) struct Sites {
     props: rustc_hash::FxHashMap<(ClassId, usize), &'static PropTarget>,
     /// By a closure's number: its body in the class it was last bound to.
     closures: Vec<Option<&'static Target>>,
+    /// Stores that met another class than their site remembers.
+    misses: u8,
     /// By class.
     news: Vec<Option<&'static NewTarget>>,
 }
@@ -436,7 +443,8 @@ impl Vm {
         s.targets.values().for_each(|t| t.forget_classes());
         let props = std::mem::take(&mut self.sites.props);
         let news = std::mem::take(&mut self.sites.news);
-        // SAFETY: only the sites pointed to them.
+        // SAFETY: only the sites pointed to them: whoever has one copies what
+        // it needs before PHP code may run (`Vm::new_construct`).
         self.mem.uncounted(|| unsafe {
             props.into_values().for_each(|t| free(t));
             news.into_iter().flatten().for_each(|t| free(t));
@@ -473,6 +481,16 @@ impl Vm {
             news[cls as usize] = Some(t);
             t
         })
+    }
+
+    /// Whether the site of a store is to remember the class just met. One
+    /// that knows another does so only now and then: finding the
+    /// [`PropTarget`] pays when the class comes again, not where many take
+    /// turns.
+    #[inline(always)]
+    pub(crate) fn store_site_learns(&mut self, site: &Cell<Site>) -> bool {
+        self.sites.misses = self.sites.misses.wrapping_add(1);
+        site.get().is_empty() || self.sites.misses % 8 == 0
     }
 
     /// What sites that store to slot `at` of the class `cls` point to.

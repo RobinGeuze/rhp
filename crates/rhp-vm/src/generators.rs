@@ -1245,7 +1245,7 @@ impl Frame {
     /// The arguments the variadic parameter `cv` collected: the frame's own
     /// copy, or the parameter's array while the call is being bound.
     pub(crate) fn collected(&self, cv: Reg) -> Option<PhpArray> {
-        match (self.variadic_args(), deref(&self.regs[cv as usize])) {
+        match (&self.variadic_args, deref(&self.regs[cv as usize])) {
             (Some(a), _) => Some(a.clone()),
             (None, Value::Array(a)) if self.pc() == 0 => Some(a),
             _ => None,
@@ -1255,7 +1255,7 @@ impl Frame {
     /// How many positional arguments a variadic parameter collected.
     #[inline(always)]
     pub(crate) fn variadic_len(&self) -> usize {
-        match self.variadic_args() {
+        match &self.variadic_args {
             Some(_) => (self.argc as usize + 1).saturating_sub(self.proto.params.len()),
             None => 0,
         }
@@ -1278,7 +1278,7 @@ impl Frame {
         let regs = self.regs.iter().filter(|r| !in_window(*r));
         out.extend(regs.map(Value::copy_slot));
         out.extend(self.extra_args().iter().cloned());
-        out.extend(self.variadic_args().cloned().map(Value::Array));
+        out.extend(self.variadic_args.iter().cloned().map(Value::Array));
         out.extend(self.dyn_vars().map(|(_, r)| Value::Ref(r.clone())));
         if let Some(c) = &self.closure {
             out.push(Value::Closure(c.clone()));

@@ -5,7 +5,7 @@
 //! Inheritance is flattened at link time (parent merged first, own members
 //! override) for O(1) dispatch.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -22,6 +22,7 @@ use rhp_builtins::zend::object_handlers::{CloneObj, ObjectHandlers};
 
 use crate::calls::Args;
 use crate::direct::{CallRegs, Target};
+use crate::sites::Site;
 use crate::{DeclSlot, UnitFn, UnitId, Vm};
 
 /// A linked class's method table.
@@ -2821,7 +2822,17 @@ impl Vm {
         let CallRegs { dst, base, argc } = call;
         let args = Args::Window { top, base, argc };
         let class = t.class.expect("a method's class");
-        self.push_method_of(&t.f.proto, t.f.unit, class, this, called_class, args, dst)
+        let sites = t.sites;
+        self.push_method_of(
+            &t.f.proto,
+            t.f.unit,
+            sites,
+            class,
+            this,
+            called_class,
+            args,
+            dst,
+        )
     }
 
     /// Push a method frame.
@@ -2837,6 +2848,7 @@ impl Vm {
         self.push_method_of(
             &method.proto,
             method.unit,
+            std::ptr::null(),
             class,
             this,
             called_class,
@@ -2850,6 +2862,7 @@ impl Vm {
         &mut self,
         callee: &Rc<FunctionProto>,
         unit: UnitId,
+        sites: *const Cell<Site>,
         class: ClassId,
         this: Option<ObjectHandle>,
         called_class: ClassId,
@@ -2857,6 +2870,7 @@ impl Vm {
         dst: Reg,
     ) -> Result<(), Thrown> {
         let mut frame = self.new_frame(callee.clone(), unit, dst);
+        frame.sites = sites;
         if let (Some(this_cv), Some(obj)) = (callee.this_cv, this) {
             frame.regs[this_cv as usize] = Value::Object(obj);
         }

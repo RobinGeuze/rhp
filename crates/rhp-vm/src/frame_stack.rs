@@ -192,7 +192,9 @@ impl FrameStack {
             let f = &mut *self.frames.as_mut_ptr().add(at);
             let (regs, size, page) = (f.regs.base(), f.vm_size, f.vm_page);
             debug_assert!(f.regs.borrowed() || f.proto.num_registers == 0);
-            debug_assert!(f.closure.is_none() && f.rare.get().is_none());
+            debug_assert!(
+                f.closure.is_none() && f.rare.get().is_none() && f.variadic_args.is_none()
+            );
             std::ptr::drop_in_place(&mut f.proto);
             self.release_raw(size, page);
             self.arena.release(regs);

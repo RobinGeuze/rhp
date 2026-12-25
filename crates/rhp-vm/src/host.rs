@@ -3207,7 +3207,7 @@ impl Host for Vm {
         let shown = || format!("{}::{}", lossless(class), lossless(method));
         let Some(m) = self.lookup_method(cls, method) else {
             if let Some(callee) = self.enum_static(cls, method) {
-                let (argv, named) = self.split_call_args(&args)?;
+                let (argv, named) = self.split_call_args(args.clone())?;
                 let lc = method.to_ascii_lowercase();
                 let argv = self.enum_builtin_args(cls, &lc, argv, named)?;
                 return self.run_callee(callee, argv, None, false);
@@ -3219,7 +3219,7 @@ impl Host for Vm {
         };
         let place = |vm: &mut Self| -> Result<Vec<Value>, Thrown> {
             // zend_call_function's own wording (no unpacking here).
-            let (argv, named) = vm.split_call_args(&args).map_err(|_| {
+            let (argv, named) = vm.split_call_args(args.clone()).map_err(|_| {
                 Thrown::error(
                     "Error",
                     "Cannot use positional argument after named argument",
@@ -3267,7 +3267,7 @@ impl Host for Vm {
             }
             // A closure is a Closure object: bindTo()/call() run on it.
             Value::Closure(cd) if Some(cls) == self.closure_class() => {
-                let (argv, named) = self.split_call_args(&args)?;
+                let (argv, named) = self.split_call_args(args.clone())?;
                 self.closure_method_named(&Value::Closure(cd), method, argv, named)
             }
             _ => Err(Thrown::error(

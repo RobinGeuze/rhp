@@ -2069,7 +2069,7 @@ impl Vm {
         self.update_class_constants(cid)?;
         let obj = self.new_object(cid);
         self.check_ctor_access(top, cid)?;
-        let (argv, named) = self.split_call_args(&argv)?;
+        let (argv, named) = self.split_call_args(argv)?;
         match self.lookup_method(cid, b"__construct") {
             Some(m) => {
                 let argv = self.place_named_args(

@@ -90,7 +90,7 @@ impl Vm {
         self.update_class_constants(cid)?;
         let obj = self.new_object(cid);
         if let Some(m) = self.lookup_method(cid, b"__construct") {
-            let (argv, named) = self.split_call_args(args)?;
+            let (argv, named) = self.split_call_args(args.clone())?;
             let argv =
                 self.place_named_args(&m.proto, (Some(m.defining_class), Some(&obj)), argv, named)?;
             let strict = self.caller_strict();

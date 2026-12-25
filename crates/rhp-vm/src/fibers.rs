@@ -244,7 +244,7 @@ impl Vm {
                     ));
                 }
                 let size = builtins::zend::fibers::stack_size()?;
-                let (pos, named) = self.split_call_args(&arg(0))?;
+                let (pos, named) = self.split_call_args(arg(0))?;
                 self.fiber_init(&cell, size, pos, named)?;
                 self.fiber_switch(h, &cell, Ok(Value::Null))
             }

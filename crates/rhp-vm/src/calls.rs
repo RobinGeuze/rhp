@@ -595,7 +595,7 @@ impl Vm {
         let o = self.reg_r(top, obj)?;
         let arr = self.take_args(top, args);
         if let Value::Closure(_) = o {
-            let (argv, named) = self.split_call_args(&arr)?;
+            let (argv, named) = self.split_call_args(arr)?;
             let r = self.closure_method_named(&o, &mname, argv, named)?;
             self.reg_set(top, dst, r);
             return Ok(());
@@ -612,7 +612,7 @@ impl Vm {
         };
         let gid = h.borrow().id;
         if self.generators.contains_key(&gid) {
-            let (argv, named) = self.split_call_args(&arr)?;
+            let (argv, named) = self.split_call_args(arr.clone())?;
             let argv = if named.is_empty() {
                 argv
             } else {
@@ -637,7 +637,7 @@ impl Vm {
         let scope = self.stack[top].defining_class;
         match self.get_method(cls, &mname, scope)? {
             Some(Found::Method(m)) => {
-                let (argv, named) = self.split_call_args(&arr)?;
+                let (argv, named) = self.split_call_args(arr)?;
                 let of = (Some(m.defining_class), Some(&h));
                 let argv = self.place_named_args(&m.proto, of, argv, named)?;
                 self.push_method_frame(&m, Some(h.clone()), cls, Args::Slice(&argv), dst)
@@ -652,7 +652,7 @@ impl Vm {
             None => match self.enum_static(cls, &mname) {
                 Some(callee) => {
                     let lc = mname.to_ascii_lowercase();
-                    let (argv, named) = self.split_call_args(&arr)?;
+                    let (argv, named) = self.split_call_args(arr)?;
                     let argv = self.enum_builtin_args(cls, &lc, argv, named)?;
                     let strict = self.stack[top].proto.strict_types;
                     let r = self.run_callee(callee, argv, Some(strict), false)?;
@@ -680,7 +680,7 @@ impl Vm {
         let arr = self.take_args(top, args);
         match self.static_call_target(top, class, cls, &mname, ctor)? {
             StaticTarget::Enum(lc) => {
-                let (argv, named) = self.split_call_args(&arr)?;
+                let (argv, named) = self.split_call_args(arr)?;
                 let argv = self.enum_builtin_args(cls, &lc, argv, named)?;
                 let strict = self.stack[top].proto.strict_types;
                 let r = self.enum_builtin_static(cls, &lc, argv, strict)?;
@@ -695,7 +695,7 @@ impl Vm {
                 Ok(())
             }
             StaticTarget::Method(m, this, called) => {
-                let (argv, named) = self.split_call_args(&arr)?;
+                let (argv, named) = self.split_call_args(arr)?;
                 let of = (Some(m.defining_class), this.as_ref());
                 let argv = self.place_named_args(&m.proto, of, argv, named)?;
                 self.push_method_frame(&m, this, called, Args::Slice(&argv), dst)
@@ -2683,10 +2683,14 @@ impl Vm {
 
     /// Split a call's argument array (a spread / named-argument call) into
     /// positional arguments and named ones (string keys).
-    pub(crate) fn split_call_args(&self, arr: &Value) -> Result<(Vec<Value>, NamedArgs), Thrown> {
+    pub(crate) fn split_call_args(&self, arr: Value) -> Result<(Vec<Value>, NamedArgs), Thrown> {
         let mut pos = Vec::new();
         let mut named: NamedArgs = Vec::new();
-        if let Value::Array(a) = deref(arr) {
+        if let Value::Array(a) = if let Value::Ref(_) = arr {
+            deref(&arr)
+        } else {
+            arr
+        } {
             for (k, v) in a.iter() {
                 match k {
                     ArrayKey::Int(_) => {
@@ -3119,7 +3123,7 @@ impl Vm {
         let cls = obj.borrow().class;
         if let Some(m) = self.lookup_method(cls, b"__construct") {
             let arr = self.take_args(top, args);
-            let (argv, named) = self.split_call_args(&arr)?;
+            let (argv, named) = self.split_call_args(arr)?;
             let of = (Some(m.defining_class), Some(obj));
             let argv = self.place_named_args(&m.proto, of, argv, named)?;
             // As new_construct: a constructor that throws skips __destruct.
@@ -3142,7 +3146,7 @@ impl Vm {
     #[cold]
     pub(crate) fn new_without_ctor(&mut self, top: usize, args: Reg) -> Result<(), Thrown> {
         let arr = self.take_args(top, args);
-        let (_, named) = self.split_call_args(&arr)?;
+        let (_, named) = self.split_call_args(arr)?;
         match named.first() {
             Some((name, _)) => Err(unknown_named_param(name)),
             None => Ok(()),
@@ -4069,7 +4073,7 @@ impl Vm {
         target: CallTarget,
     ) -> Result<(), Thrown> {
         let arr = self.take_args(top, args);
-        let (argv, named) = self.split_call_args(&arr)?;
+        let (argv, named) = self.split_call_args(arr)?;
         match target {
             CallTarget::User(t, _) => {
                 let callee = t.f.clone();

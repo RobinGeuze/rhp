@@ -2209,7 +2209,7 @@ impl Vm {
                     Instr::CallDynV { dst, callee, args } => {
                         let c = self.reg_r(top, callee)?;
                         let arr = self.take_args(top, args);
-                        let (argvec, named) = self.split_call_args(&arr)?;
+                        let (argvec, named) = self.split_call_args(arr)?;
                         let strict = self.caller_strict();
                         self.dyn_call = true;
                         let out = self.call_named(&c, argvec, named, Some(strict));

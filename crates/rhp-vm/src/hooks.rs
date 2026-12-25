@@ -396,7 +396,7 @@ impl Vm {
                 }
                 HookArgs::Array(r) => {
                     let arr = self.take_args(top, r);
-                    let (argv, named) = self.split_call_args(&arr)?;
+                    let (argv, named) = self.split_call_args(arr)?;
                     let argv = self.place_named_args(
                         &hook.proto,
                         (Some(hook.defining_class), Some(&obj)),
@@ -420,7 +420,7 @@ impl Vm {
             }
             HookArgs::Array(r) => {
                 let arr = self.take_args(top, r);
-                let (mut argv, named) = self.split_call_args(&arr)?;
+                let (mut argv, named) = self.split_call_args(arr)?;
                 for (n, v) in named {
                     let shown = lossless(n.as_bytes()).into_owned();
                     if kind != HookKind::Set || n.as_bytes() != b"value" {

@@ -3025,9 +3025,10 @@ pub(crate) enum ArgAt {
 
 /// The variable name (without `$`) of a plain-variable argument php sends
 /// with SEND_VAR_EX to a function it cannot resolve (`$this` and `$GLOBALS`
-/// are passed by value).
+/// are passed by value). Parentheses change nothing.
 fn send_var_ex_name<'a>(e: &Expression<'a>) -> Option<&'a [u8]> {
     match e {
+        Expression::Parenthesized(p) => send_var_ex_name(p.expression),
         Expression::Variable(Variable::Direct(d))
             if !matches!(strip_dollar(d.name), b"GLOBALS" | b"this") =>
         {

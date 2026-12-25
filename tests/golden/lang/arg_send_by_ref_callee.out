@@ -28,13 +28,19 @@
 "gen"
 "gen2"
 1
+"r"
+"f"
+"r5"
+"r6"
+"r7"
+"later"
 int(1)
 int(3)
 int(2)
 int(4)
 [3,2,1,0]
 
-Notice: Only variables should be passed by reference in arg_send_by_ref_callee.php on line 61
+Notice: Only variables should be passed by reference in arg_send_by_ref_callee.php on line 68
 A::r(): Argument #1 ($a) could not be passed by reference
 sort(): Argument #1 ($array) could not be passed by reference
 ["r","r"]

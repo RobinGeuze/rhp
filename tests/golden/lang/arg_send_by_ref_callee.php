@@ -47,8 +47,15 @@ function local()
     $x = 1; $y = 2; $o->va($x, $y, $z); $out[] = [$x, $y, $z];
     $x = 1; $g = $o->gen($x); $out[] = $x; $g->current(); $out[] = $x; $g->next(); $out[] = $x;
     $x = 1; (new M)->foo($x); M::bar($x); $out[] = $x;
+    $x = 1; $o->r(($x)); $out[] = $x;
+    $f = 'f'; $x = 1; $f((($x))); $out[] = $x;
+    $o->r(($new), 5); $out[] = $new;
+    $x = 1; $o->r(b: 6, a: ($x)); $out[] = $x;
+    $x = 1; $o->r(($x), ...[7]); $out[] = $x;
+    $x = 1; later(($x)); $out[] = $x;
     foreach ($out as $v) echo json_encode($v), "\n";
 }
+function later(&$a) { $a = 'later'; }
 local();
 // The reference lasts as long as the callee keeps it; a copy sent before does not.
 function kept() { $o = new A; $x = 1; $copy = $x; $o->keep($x); $o->kept = 2; $y = $x; $o->kept = 3; var_dump($copy, $x, $y); $x = 4; var_dump($o->kept); }

@@ -1,0 +1,450 @@
+=== H
+-- ins
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 1
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- extract
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 1
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- next
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 1
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- top
+bool(false)
+int(4)
+top 1
+extract 1
+next null
+current 3
+valid true
+key 1
+__serialize [{"cb":null},{"flags":0,"heap_elements":[3,9]}]
+rewind null
+fe 3
+fe 9
+bool(false)
+bool(false)
+int(2)
+top 2
+extract 2
+next null
+current null
+valid false
+key -1
+__serialize [{"cb":null},{"flags":0,"heap_elements":[]}]
+rewind null
+bool(false)
+-- count
+int(3)
+bool(false)
+int(4)
+top 1
+extract 1
+next null
+current 3
+valid true
+key 1
+__serialize [{"cb":null},{"flags":0,"heap_elements":[3,9]}]
+rewind null
+fe 3
+fe 9
+bool(false)
+int(2)
+bool(false)
+int(2)
+top 2
+extract 2
+next null
+current null
+valid false
+key -1
+__serialize [{"cb":null},{"flags":0,"heap_elements":[]}]
+rewind null
+bool(false)
+-- ser
+RuntimeException: Cannot serialize heap while it is being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 1
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Cannot serialize heap while it is being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- throw
+Exception: x
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 1
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+Exception: x
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- clone
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 1
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- empty top
+RuntimeException: Can't peek at an empty heap
+-- empty extract
+RuntimeException: Can't extract from an empty heap
+-- empty next
+-- empty current
+-- empty key
+int(-1)
+-- empty valid
+bool(false)
+=== PQ
+-- ins
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 3
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- extract
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 3
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- next
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 3
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- top
+bool(false)
+int(4)
+top 9
+extract 9
+next null
+current 2
+valid true
+key 1
+__serialize [{"cb":null},{"flags":1,"heap_elements":[{"data":2,"priority":2},{"data":1,"priority":1}]}]
+rewind null
+fe 2
+fe 1
+bool(false)
+bool(false)
+int(2)
+top 2
+extract 2
+next null
+current null
+valid false
+key -1
+__serialize [{"cb":null},{"flags":1,"heap_elements":[]}]
+rewind null
+bool(false)
+-- count
+int(3)
+bool(false)
+int(4)
+top 9
+extract 9
+next null
+current 2
+valid true
+key 1
+__serialize [{"cb":null},{"flags":1,"heap_elements":[{"data":2,"priority":2},{"data":1,"priority":1}]}]
+rewind null
+fe 2
+fe 1
+bool(false)
+int(2)
+bool(false)
+int(2)
+top 2
+extract 2
+next null
+current null
+valid false
+key -1
+__serialize [{"cb":null},{"flags":1,"heap_elements":[]}]
+rewind null
+bool(false)
+-- ser
+RuntimeException: Cannot serialize heap while it is being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 3
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Cannot serialize heap while it is being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- throw
+Exception: x
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 3
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+Exception: x
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- clone
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(4)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 3
+valid true
+key 3
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+RuntimeException: Heap cannot be changed when it is already being modified.
+bool(true)
+int(2)
+top RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+extract RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+next RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+current 2
+valid true
+key 1
+__serialize RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+rewind null
+fe Heap is corrupted, heap properties are no longer ensured.
+bool(false)
+-- empty top
+RuntimeException: Can't peek at an empty heap
+-- empty extract
+RuntimeException: Can't extract from an empty heap
+-- empty next
+-- empty current
+-- empty key
+int(-1)
+-- empty valid
+bool(false)

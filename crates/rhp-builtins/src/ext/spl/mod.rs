@@ -104,6 +104,96 @@ fn spl_object_storage_clone(
         .map(|_| ())
 }
 
+/// spl_handlers_rec_it_it, and spl_recursive_it_get_iterator.
+static RECURSIVE_IT_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(recursive_it_get_iterator),
+    ..ObjectHandlers::UNCLONEABLE
+};
+
+fn no_foreach_by_reference(by_ref: bool) -> Result<(), Thrown> {
+    if by_ref {
+        return Err(Thrown::error(
+            "Error",
+            "An iterator cannot be used with foreach by reference",
+        ));
+    }
+    Ok(())
+}
+
+/// The checks only: the prelude's methods are the iterator's funcs.
+fn recursive_it_get_iterator(
+    _: &mut dyn Host,
+    h: &ObjectHandle,
+    by_ref: bool,
+) -> Result<ObjectHandle, Thrown> {
+    no_foreach_by_reference(by_ref)?;
+    if !recursive_it_ready(h) {
+        return Err(Thrown::error("Error", "Object is not initialized"));
+    }
+    Ok(h.clone())
+}
+
+fn recursive_it_ready(h: &ObjectHandle) -> bool {
+    let its = PhpStr::from("__its");
+    let b = h.borrow();
+    matches!(b.props().get(&its).map(deref), Some(Value::Array(_)))
+}
+
+/// RecursiveTreeIterator iterates through its methods.
+static RECURSIVE_TREE_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(recursive_tree_get_iterator),
+    ..ObjectHandlers::UNCLONEABLE
+};
+
+fn recursive_tree_get_iterator(
+    _: &mut dyn Host,
+    h: &ObjectHandle,
+    by_ref: bool,
+) -> Result<ObjectHandle, Thrown> {
+    no_foreach_by_reference(by_ref)?;
+    if !recursive_it_ready(h) {
+        return Err(Thrown::error(
+            "Error",
+            "The object is in an invalid state as the parent constructor was not called",
+        ));
+    }
+    Ok(h.clone())
+}
+
+/// spl_heap_get_iterator, spl_pqueue_get_iterator.
+static HEAP_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(heap_get_iterator),
+    ..ObjectHandlers::STD
+};
+
+/// Its `get_current_data` refuses a corrupted heap, which `current()` does
+/// not; `next()` finds one that is corrupted later.
+fn heap_get_iterator(
+    _: &mut dyn Host,
+    h: &ObjectHandle,
+    by_ref: bool,
+) -> Result<ObjectHandle, Thrown> {
+    no_foreach_by_reference(by_ref)?;
+    let slot = |n: &str| {
+        let b = h.borrow();
+        ["SplHeap", "SplPriorityQueue"]
+            .iter()
+            .find_map(|c| {
+                b.props()
+                    .get(&PhpStr::from(format!("\0{c}\0{n}").as_str()))
+                    .map(deref)
+            })
+            .unwrap_or(Value::Null)
+    };
+    if conv::to_bool(&slot("__corrupt")) && conv::to_int(&slot("__n")) > 0 {
+        return Err(Thrown::error(
+            "RuntimeException",
+            "Heap is corrupted, heap properties are no longer ensured.",
+        ));
+    }
+    Ok(h.clone())
+}
+
 pub(crate) static CLASSES: &[ClassHandlers] = &[
     ClassHandlers {
         class: "SplDoublyLinkedList",
@@ -138,7 +228,22 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "RecursiveIteratorIterator",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &RECURSIVE_IT_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
+        class: "RecursiveTreeIterator",
+        handlers: &RECURSIVE_TREE_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
+        class: "SplHeap",
+        handlers: &HEAP_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
+        class: "SplPriorityQueue",
+        handlers: &HEAP_HANDLERS,
         create_object: true,
     },
     ClassHandlers {
@@ -367,6 +472,12 @@ fn fn_spl_not_array(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 fn fn_spl_deprecated(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let msg = conv::to_string_bytes(&deref(&args[0]));
     host.emit_diagnostic(crate::E_DEPRECATED, &msg)?;
+    Ok(Value::Null)
+}
+
+/// `__spl_warning($message)`: an E_WARNING of an SPL prelude method.
+fn fn_spl_warning(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    host.emit_diagnostic(crate::E_WARNING, &conv::to_string_bytes(&deref(&args[0])))?;
     Ok(Value::Null)
 }
 
@@ -697,6 +808,7 @@ pub fn register(m: &mut crate::Registry) {
         m,
         &[
             ("__spl_deprecated", fn_spl_deprecated, 1, Some(1)),
+            ("__spl_warning", fn_spl_warning, 1, Some(1)),
             ("__spl_not_array", fn_spl_not_array, 2, Some(2)),
             ("__spl_user_props", fn_spl_user_props, 1, Some(1)),
             (

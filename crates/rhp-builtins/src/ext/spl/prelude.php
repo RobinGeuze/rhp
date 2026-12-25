@@ -429,19 +429,25 @@ function iterator_to_array(Traversable|array $iterator, bool $preserve_keys = tr
 function iterator_count(Traversable|array $iterator) {
     if (is_array($iterator)) { return count($iterator); }
     $count = 0;
-    foreach ($iterator as $_) { unset($_); $count++; }
+    // (its foreach has a position of its own)
+    if ($iterator instanceof SplDoublyLinkedList) { foreach ($iterator as $_) { unset($_); $count++; } return $count; }
+    $iterator = IteratorIterator::__newIterator($iterator);
+    for ($iterator->rewind(); $iterator->valid(); $iterator->next()) { $count++; }
     return $count;
 }
 
 function iterator_apply(Traversable $iterator, callable $callback, ?array $args = null) {
     $callback = __spl_fcc($callback);
-    if ($iterator instanceof IteratorAggregate) { $iterator = $iterator->getIterator(); }
     $count = 0;
-    $iterator->rewind();
-    while ($iterator->valid()) {
-        if (call_user_func_array($callback, $args ?? []) === false) { break; }
+    if ($iterator instanceof SplDoublyLinkedList) {
+        foreach ($iterator as $_) { unset($_); $count++; if (!call_user_func_array($callback, $args ?? [])) { break; } }
+        return $count;
+    }
+    $iterator = IteratorIterator::__newIterator($iterator);
+    for ($iterator->rewind(); $iterator->valid(); $iterator->next()) {
+        // spl_iterator_func_apply: the call that stops it counts too.
         $count++;
-        $iterator->next();
+        if (!call_user_func_array($callback, $args ?? [])) { break; }
     }
     return $count;
 }

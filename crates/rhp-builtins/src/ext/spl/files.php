@@ -136,9 +136,8 @@ class DirectoryIterator extends SplFileInfo implements SeekableIterator {
         $this->__path = '';
         $this->__flags = $flags;
         $list = __spl_scandir("$cls::__construct", $directory);
-        $len = strlen($directory);
-        while ($len > 1 && $directory[$len - 1] === '/') { $len--; }
-        $this->__dir = substr($directory, 0, $len);
+        // spl_filesystem_dir_open takes off one slash: "public://" is "public:/".
+        $this->__dir = strlen($directory) > 1 && $directory[-1] === '/' ? substr($directory, 0, -1) : $directory;
         $this->__entries = $list;
         $this->__pos = 0;
         $this->__skip();

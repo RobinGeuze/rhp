@@ -69,11 +69,9 @@ array(7) {
 open rb 16;read 8192;seek 0 0;tell;read 8192;seek 0 0;tell;read 8192;seek 0 0;tell;read 8192;read 8192;read 8192;seek 0 0;tell;read 8192;read 8192;read 8192;close;
 int(16)
 open rb 0;read 8192;seek 0 0;tell;read 8192;seek 0 0;tell;read 8192;seek 0 0;tell;read 8192;read 8192;read 8192;close;
-
-Notice: getimagesize(): Error reading from uw://x! in /Users/robing/gits/rhp/.claude/worktrees/rest/w4-leftovers/tests/golden/stdlib/file/getimagesize_reads.php on line 13
+[getimagesize(): Error reading from uw://x!]
 bool(false)
 open rb 16;read 8192;close;
-
-Notice: exif_imagetype(): Error reading from uw://x! in /Users/robing/gits/rhp/.claude/worktrees/rest/w4-leftovers/tests/golden/stdlib/file/getimagesize_reads.php on line 13
+[exif_imagetype(): Error reading from uw://x!]
 bool(false)
 open rb 0;read 8192;close;

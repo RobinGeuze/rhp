@@ -919,7 +919,7 @@ impl PharWrapper {
         let why = self.refusal(url, mode);
         self.quiet.set(again);
         if let Some(why) = why {
-            crate::main::streams::note_wrapper_error(String::from_utf8_lossy(&why));
+            crate::main::streams::note_wrapper_error(rhp_values::text::lossless(&why));
         }
     }
 
@@ -1456,7 +1456,7 @@ impl StreamWrapper for PharWrapper {
             msg.extend_from_slice(b"phar url \"");
             msg.extend_from_slice(url);
             msg.extend_from_slice(b"\" is unknown");
-            crate::main::streams::note_wrapper_error(String::from_utf8_lossy(&msg));
+            crate::main::streams::note_wrapper_error(rhp_values::text::lossless(&msg));
             return None;
         }
         if self.is_bare_archive(url) {
@@ -1675,7 +1675,7 @@ fn phar_loadphar(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "PharException",
             format!(
                 "unable to open phar for reading \"{}\"",
-                String::from_utf8_lossy(&filename)
+                rhp_values::text::lossless(&filename)
             ),
         )),
         Err(e) => Err(Thrown::error("PharException", e)),

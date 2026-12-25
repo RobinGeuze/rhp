@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use rhp_builtins as builtins;
 use rhp_bytecode::{Reg, TypeHint, TypeKind};
+use rhp_values::text::lossless;
 use rhp_values::{
     ArrayKey, ClassId, ClassKind, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown, Value,
 };
@@ -520,8 +521,8 @@ impl Vm {
                         if write && !matches!(r, Value::Ref(_) | Value::Object(_)) {
                             let msg = format!(
                                 "Indirect modification of overloaded property {}::${} has no effect",
-                                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                                String::from_utf8_lossy(pname.as_bytes())
+                                lossless(self.class(cls).name.as_bytes()),
+                                lossless(pname.as_bytes())
                             );
                             self.diag(builtins::E_NOTICE, &msg)?;
                         }
@@ -655,7 +656,7 @@ impl Vm {
                     "Error",
                     format!(
                         "Attempt to modify property \"{}\" on {}",
-                        String::from_utf8_lossy(pname.as_bytes()),
+                        lossless(pname.as_bytes()),
                         rhp_builtins::zval_value_name(self, other)
                     ),
                 ))
@@ -680,8 +681,8 @@ impl Vm {
                 "Error",
                 format!(
                     "Cannot indirectly modify readonly property {}::${}",
-                    String::from_utf8_lossy(self.class(pe.declaring_class).name.as_bytes()),
-                    String::from_utf8_lossy(pe.name.as_bytes())
+                    lossless(self.class(pe.declaring_class).name.as_bytes()),
+                    lossless(pe.name.as_bytes())
                 ),
             );
         }
@@ -1003,7 +1004,7 @@ impl Vm {
                 "Error",
                 format!(
                     "Cannot unset readonly property Directory::${}",
-                    String::from_utf8_lossy(pname.as_bytes())
+                    lossless(pname.as_bytes())
                 ),
             ));
         }
@@ -1111,8 +1112,8 @@ impl Vm {
         }
         let msg = format!(
             "Accessing static property {}::${} as non static",
-            String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-            String::from_utf8_lossy(pname.as_bytes())
+            lossless(self.class(cls).name.as_bytes()),
+            lossless(pname.as_bytes())
         );
         self.diag(builtins::E_NOTICE, &msg)
     }
@@ -1312,7 +1313,7 @@ impl Vm {
                 && !(scope == Some(cls) && self.class(cls).prop_visible.contains_key(&pname))
             {
                 let declared = self.class(cls).prop_visible.contains_key(&pname);
-                let p = String::from_utf8_lossy(pname.as_bytes());
+                let p = lossless(pname.as_bytes());
                 return Err(Thrown::error(
                     "Error",
                     if declared {
@@ -1431,8 +1432,8 @@ impl Vm {
                     "Error",
                     format!(
                         "Cannot modify readonly property {}::${}",
-                        String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                        String::from_utf8_lossy(pname.as_bytes())
+                        lossless(self.class(cls).name.as_bytes()),
+                        lossless(pname.as_bytes())
                     ),
                 ));
             }
@@ -1456,10 +1457,8 @@ impl Vm {
                             "Error",
                             format!(
                                 "Object was released while assigning to property {}::${}",
-                                String::from_utf8_lossy(
-                                    self.class(pe.declaring_class).name.as_bytes()
-                                ),
-                                String::from_utf8_lossy(pe.name.as_bytes())
+                                lossless(self.class(pe.declaring_class).name.as_bytes()),
+                                lossless(pe.name.as_bytes())
                             ),
                         ));
                     }
@@ -1505,7 +1504,7 @@ impl Vm {
             "Error",
             format!(
                 "Attempt to assign property \"{}\" on {}",
-                String::from_utf8_lossy(pname.as_bytes()),
+                lossless(pname.as_bytes()),
                 rhp_builtins::zval_value_name(self, &o)
             ),
         ))
@@ -1521,8 +1520,8 @@ impl Vm {
         pname: &PhpStr,
     ) -> Result<(), Thrown> {
         let e = self.class(cls);
-        let cname = String::from_utf8_lossy(e.name.as_bytes()).into_owned();
-        let p = String::from_utf8_lossy(pname.as_bytes()).into_owned();
+        let cname = lossless(e.name.as_bytes()).into_owned();
+        let p = lossless(pname.as_bytes()).into_owned();
         // Engine-internal (prelude) code manages its own objects, except
         // that a stand-in `__set` writes on behalf of the user's code, and
         // PDO's methods fill the user's fetch objects.
@@ -1571,12 +1570,12 @@ impl Vm {
         self.check_dynamic_prop(top, cls, pname)?;
         if before > locals && Rc::strong_count(h) == locals {
             self.dtor_check = true;
-            let cname = String::from_utf8_lossy(self.class(cls).name.as_bytes()).into_owned();
+            let cname = lossless(self.class(cls).name.as_bytes()).into_owned();
             return Err(Thrown::error(
                 "Error",
                 format!(
                     "Cannot create dynamic property {cname}::${}",
-                    String::from_utf8_lossy(pname.as_bytes())
+                    lossless(pname.as_bytes())
                 ),
             ));
         }
@@ -1591,7 +1590,7 @@ impl Vm {
             .props()
             .get(&PhpStr::from("__PHP_Incomplete_Class_Name"))
         {
-            Some(Value::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
+            Some(Value::Str(s)) => lossless(s.as_bytes()).into_owned(),
             _ => "unknown".to_string(),
         };
         format!(
@@ -1607,7 +1606,7 @@ impl Vm {
     /// incomplete_class_message: reads and isset() warn.
     pub(crate) fn incomplete_warning(&mut self, h: &ObjectHandle) -> Result<(), Thrown> {
         let msg = self.incomplete_msg(h, "access a property");
-        builtins::Host::docref_diagnostic(self, builtins::E_WARNING, msg.as_bytes())
+        builtins::Host::docref_diagnostic(self, builtins::E_WARNING, &rhp_values::text::bytes(&msg))
     }
 
     /// The internal `Directory` class (readonly props, not dynamic, not
@@ -1692,8 +1691,8 @@ impl Vm {
             "Error",
             format!(
                 "Typed property {}::${} must not be accessed before initialization",
-                String::from_utf8_lossy(self.class(pe.declaring_class).name.as_bytes()),
-                String::from_utf8_lossy(pe.name.as_bytes())
+                lossless(self.class(pe.declaring_class).name.as_bytes()),
+                lossless(pe.name.as_bytes())
             ),
         ))
     }
@@ -1748,8 +1747,8 @@ impl Vm {
             Err(()) => Err(Thrown::type_error(format!(
                 "Cannot assign {} to property {}::${} of type {}",
                 rhp_builtins::zval_value_name(self, &deref(&val)),
-                String::from_utf8_lossy(self.class(decl).name.as_bytes()),
-                String::from_utf8_lossy(name),
+                lossless(self.class(decl).name.as_bytes()),
+                lossless(name),
                 self.prop_type_string(ty, decl, Some(cls))
             ))),
         }
@@ -1801,11 +1800,11 @@ impl Vm {
                 c
             }
             Err(()) => {
-                let dn = String::from_utf8_lossy(self.class(decl).name.as_bytes()).into_owned();
+                let dn = lossless(self.class(decl).name.as_bytes()).into_owned();
                 return Err(Thrown::type_error(format!(
                     "Value of type {} returned from {dn}::__get() must be compatible with unset property {dn}::${} of type {}",
                     rhp_builtins::zval_type_name(self, &val),
-                    String::from_utf8_lossy(name.as_bytes()),
+                    lossless(name.as_bytes()),
                     self.prop_type_string(&ty, decl, Some(cls))
                 )));
             }
@@ -1872,8 +1871,8 @@ impl Vm {
         };
         Err(Thrown::type_error(format!(
             "Cannot {what} property {}::${} of type {} past its {end} value",
-            String::from_utf8_lossy(self.class(decl).name.as_bytes()),
-            String::from_utf8_lossy(name.as_bytes()),
+            lossless(self.class(decl).name.as_bytes()),
+            lossless(name.as_bytes()),
             self.prop_type_string(&ty, decl, Some(cls))
         )))
     }
@@ -1909,8 +1908,8 @@ impl Vm {
                 "Error",
                 format!(
                     "Cannot {what} readonly property {}::${}",
-                    String::from_utf8_lossy(self.class(pe.declaring_class).name.as_bytes()),
-                    String::from_utf8_lossy(pe.name.as_bytes())
+                    lossless(self.class(pe.declaring_class).name.as_bytes()),
+                    lossless(pe.name.as_bytes())
                 ),
             ));
         }
@@ -2125,7 +2124,7 @@ impl Vm {
             "Error",
             format!(
                 "Trying to clone an uncloneable object of class {}",
-                String::from_utf8_lossy(self.class(cls).name.as_bytes())
+                lossless(self.class(cls).name.as_bytes())
             ),
         )
     }
@@ -2233,7 +2232,7 @@ pub(crate) fn closure_prop_error(name: &[u8]) -> Thrown {
         "Error",
         format!(
             "Cannot create dynamic property Closure::${}",
-            String::from_utf8_lossy(name)
+            lossless(name)
         ),
     )
 }

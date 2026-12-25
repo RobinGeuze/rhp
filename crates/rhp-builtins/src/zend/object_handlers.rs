@@ -617,11 +617,10 @@ pub fn object_to_number(
     };
     host.emit_diagnostic(
         crate::E_WARNING,
-        format!(
+        &rhp_values::text::bytes(&format!(
             "Object of class {} could not be converted to {ty}",
-            String::from_utf8_lossy(&class)
-        )
-        .as_bytes(),
+            rhp_values::text::lossless(&class)
+        )),
     )?;
     Ok(Some(one))
 }

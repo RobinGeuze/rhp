@@ -387,9 +387,6 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             $this->class = $i['class'];
             return;
         }
-        if (func_num_args() === 1) {
-            __reflect('deprecated', 'Calling ReflectionMethod::__construct() with 1 argument is deprecated, use ReflectionMethod::createFromMethodName() instead');
-        }
         if ($method === null && !is_string($objectOrMethod)) {
             throw new ValueError('ReflectionMethod::__construct(): Argument #2 ($method) cannot be null when argument #1 ($objectOrMethod) is an object');
         }
@@ -934,32 +931,32 @@ class ReflectionClass implements Reflector {
         if ($options & 16) { throw new ReflectionException('ReflectionClass::newLazyProxy(): Argument #2 ($options) does not accept ReflectionClass::SKIP_DESTRUCTOR'); }
         return __reflect('lazy_make', $this->name, null, $factory, 1 | $options);
     }
-    public function resetAsLazyGhost(object $object, callable $initializer, int $options = 0): void {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::resetAsLazyGhost(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function resetAsLazyGhost($object, callable $initializer, int $options = 0): void {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::resetAsLazyGhost', 1, 'object', $this->name, $object); }
         if ($options & ~24) { throw new ReflectionException('ReflectionClass::resetAsLazyGhost(): Argument #3 ($options) contains invalid flags'); }
         if (__reflect('lazy_state', $object) === 1) { throw new ReflectionException('Object is already lazy'); }
         __reflect('lazy_make', $this->name, $object, $initializer, 2 | $options);
     }
-    public function resetAsLazyProxy(object $object, callable $factory, int $options = 0): void {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::resetAsLazyProxy(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function resetAsLazyProxy($object, callable $factory, int $options = 0): void {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::resetAsLazyProxy', 1, 'object', $this->name, $object); }
         if ($options & ~24) { throw new ReflectionException('ReflectionClass::resetAsLazyProxy(): Argument #3 ($options) contains invalid flags'); }
         if (__reflect('lazy_state', $object) === 1) { throw new ReflectionException('Object is already lazy'); }
         __reflect('lazy_make', $this->name, $object, $factory, 1 | $options);
     }
-    public function isUninitializedLazyObject(object $object): bool {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::isUninitializedLazyObject(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function isUninitializedLazyObject($object): bool {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::isUninitializedLazyObject', 1, 'object', $this->name, $object); }
         return __reflect('lazy_state', $object) === 1;
     }
-    public function initializeLazyObject(object $object): object {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::initializeLazyObject(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function initializeLazyObject($object): object {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::initializeLazyObject', 1, 'object', $this->name, $object); }
         return __reflect('lazy_init', $object);
     }
-    public function markLazyObjectAsInitialized(object $object): object {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::markLazyObjectAsInitialized(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function markLazyObjectAsInitialized($object): object {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::markLazyObjectAsInitialized', 1, 'object', $this->name, $object); }
         return __reflect('lazy_mark', $object);
     }
-    public function getLazyInitializer(object $object): ?callable {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::getLazyInitializer(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function getLazyInitializer($object): ?callable {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::getLazyInitializer', 1, 'object', $this->name, $object); }
         return __reflect('lazy_initializer', $object);
     }
     public function getParentClass(): ReflectionClass|false { return $this->__c['parent'] === false ? false : Reflection::__class($this->__c['parent']); }
@@ -1135,7 +1132,7 @@ class ReflectionProperty implements Reflector {
             return;
         }
         if (func_num_args() < 2) { throw new ArgumentCountError('ReflectionProperty::setValue() expects exactly 2 arguments, ' . func_num_args() . ' given'); }
-        if (!is_object($objectOrValue)) { throw new TypeError('ReflectionProperty::setValue(): Argument #1 ($objectOrValue) must be of type object, ' . get_debug_type($objectOrValue) . ' given'); }
+        if (!is_object($objectOrValue)) { __zpp_arg('ReflectionProperty::setValue', 1, 'objectOrValue', 'object', $objectOrValue); }
         if (!($objectOrValue instanceof $this->__c)) { __reflect('deprecated', 'Calling ReflectionProperty::setValue() with a given object that is not an instance of the class this property was declared in is deprecated'); }
         // zend_update_property_ex writes from the reflected class, which may
         // be a child of the one that may set the property.
@@ -1154,18 +1151,18 @@ class ReflectionProperty implements Reflector {
         if ($this->__i['static'] && __reflect('static_in', $this->__c, $this->name, $object)) { throw new ReflectionException('May not use setRawValue on static properties'); }
         __reflect('raw_set', $object, $this->class, $this->name, $value);
     }
-    public function setRawValueWithoutLazyInitialization(object $object, mixed $value): void {
-        if (!($object instanceof $this->__c)) { throw new TypeError('ReflectionProperty::setRawValueWithoutLazyInitialization(): Argument #1 ($object) must be of type ' . $this->__c . ', ' . get_debug_type($object) . ' given'); }
+    public function setRawValueWithoutLazyInitialization($object, mixed $value): void {
+        if (!($object instanceof $this->__c)) { __zpp_arg('ReflectionProperty::setRawValueWithoutLazyInitialization', 1, 'object', $this->__c, $object); }
         __reflect('eager_check', $this->__c, $this->name, $object, 'setRawValueWithoutLazyInitialization');
         __reflect('lazy_prop', 'set', $object, $this->class, $this->name, $value);
     }
-    public function skipLazyInitialization(object $object): void {
-        if (!($object instanceof $this->__c)) { throw new TypeError('ReflectionProperty::skipLazyInitialization(): Argument #1 ($object) must be of type ' . $this->__c . ', ' . get_debug_type($object) . ' given'); }
+    public function skipLazyInitialization($object): void {
+        if (!($object instanceof $this->__c)) { __zpp_arg('ReflectionProperty::skipLazyInitialization', 1, 'object', $this->__c, $object); }
         __reflect('eager_check', $this->__c, $this->name, $object, 'skipLazyInitialization');
         __reflect('lazy_prop', 'skip', $object, $this->class, $this->name);
     }
-    public function isLazy(object $object): bool {
-        if (!($object instanceof $this->__c)) { throw new TypeError('ReflectionProperty::isLazy(): Argument #1 ($object) must be of type ' . $this->__c . ', ' . get_debug_type($object) . ' given'); }
+    public function isLazy($object): bool {
+        if (!($object instanceof $this->__c)) { __zpp_arg('ReflectionProperty::isLazy', 1, 'object', $this->__c, $object); }
         return __reflect('lazy_prop', 'is', $object, $this->class, $this->name);
     }
     public function isInitialized(?object $object = null): bool {

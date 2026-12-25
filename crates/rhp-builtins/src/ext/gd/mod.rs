@@ -908,11 +908,10 @@ fn font_arg(
         Value::Null if !host.caller_strict_types() => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{f}(): Passing null to parameter #{} ($font) of type GdFont|int is deprecated",
                     i + 1
-                )
-                .as_bytes(),
+                )),
             )?;
             0
         }
@@ -2762,11 +2761,10 @@ fn filter_null(host: &mut dyn Host, i: usize, f: &str, ty: &str) -> Result<(), T
     }
     host.emit_diagnostic(
         crate::E_DEPRECATED,
-        format!(
+        &rhp_values::text::bytes(&format!(
             "{f}(): Passing null to parameter #{} of type {ty} is deprecated",
             i + 1
-        )
-        .as_bytes(),
+        )),
     )
 }
 

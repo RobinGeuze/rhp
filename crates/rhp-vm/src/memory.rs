@@ -82,13 +82,19 @@ impl Vm {
                 line: line as i64,
                 at: (depth, pc),
             }));
-            return Ok(());
+            return match self.leaves_prelude(top, pc) {
+                Some(true) => Err(self.raise_oom()),
+                _ => Ok(()),
+            };
         }
         let Some(d) = self.delayed_oom.as_deref() else {
             return Ok(());
         };
         let (d0, p0) = d.at;
-        let interrupt = depth != d0 || pc != p0 + 1 || self.jump_checks(top, p0);
+        let interrupt = match self.leaves_prelude(top, pc) {
+            Some(leaves) => leaves,
+            None => depth != d0 || pc != p0 + 1 || self.jump_checks(top, p0),
+        };
         if interrupt {
             return Err(self.raise_oom());
         }
@@ -96,6 +102,20 @@ impl Vm {
             d.at = (depth, pc);
         }
         Ok(())
+    }
+
+    /// Frame `top` runs a method php has in C (`None`: it does not), and
+    /// returns to the program next: php's interrupt check comes then, with
+    /// the method on the trace.
+    fn leaves_prelude(&self, top: usize, pc: usize) -> Option<bool> {
+        if !self.stack[top].proto.is_internal() {
+            return None;
+        }
+        let returns = matches!(
+            self.stack[top].proto.code.get(pc),
+            Some(Instr::Ret { .. } | Instr::RetRef { .. } | Instr::RetNull)
+        );
+        Some(returns && (top == 0 || !self.stack[top - 1].proto.is_internal()))
     }
 
     /// Did the instruction at `pc` in frame `top`, which went on to the next

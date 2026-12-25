@@ -5,6 +5,7 @@ use std::rc::Rc;
 use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
 use rhp_builtins::zend::object_handlers::CastTarget;
 use rhp_builtins::{self as builtins, Host};
+use rhp_values::text::lossless;
 use rhp_values::{
     ArrayKey, ClassId, ClassKind, ObjectHandle, PhpArray, PhpStr, Thrown, Value, Visibility,
 };
@@ -234,6 +235,22 @@ impl Host for Vm {
 
     fn docref_text(&mut self, msg: &[u8]) -> Vec<u8> {
         self.docref_message(msg).into_owned()
+    }
+
+    fn undefined_operand(&self, name: &[u8], idx: usize) -> bool {
+        use rhp_bytecode::{CallFlags, Instr};
+        let Some(top) = self.stack.len().checked_sub(1) else {
+            return false;
+        };
+        let f = &self.stack[top];
+        let call = (f.pc() as usize)
+            .checked_sub(1)
+            .and_then(|at| f.proto.code.get(at));
+        matches!(call, Some(Instr::Call { name: n, flags, .. })
+            if flags.contains(CallFlags::INLINE)
+                && f.proto.names[*n as usize].as_bytes().eq_ignore_ascii_case(name))
+            && !self.native_active_from(top)
+            && self.undefined_operand(top, idx)
     }
 
     fn is_stream_context(&self, v: &Value) -> bool {
@@ -1341,7 +1358,12 @@ impl Host for Vm {
         self.stream_eof_filtered(res)
     }
 
-    fn backtrace(&mut self, provide_object: bool, ignore_args: bool) -> Option<Value> {
+    fn backtrace(
+        &mut self,
+        provide_object: bool,
+        ignore_args: bool,
+        limit: usize,
+    ) -> Option<Value> {
         // Leave out the running debug_backtrace()/debug_print_backtrace().
         let skip = self
             .native_calls
@@ -1351,6 +1373,7 @@ impl Host for Vm {
             provide_object,
             ignore_args,
             skip,
+            limit,
         )))
     }
 
@@ -1789,7 +1812,7 @@ impl Host for Vm {
             let msg = format!(
                 "{func}(): cannot close the provided stream, as it must not be manually closed"
             );
-            self.raise_diagnostic(builtins::E_WARNING, msg.as_bytes());
+            self.raise_diagnostic(builtins::E_WARNING, &rhp_values::text::bytes(&msg));
             return false;
         }
         if self.last_dir.as_ref().and_then(res_id) == Some(id) {
@@ -2344,7 +2367,7 @@ impl Host for Vm {
                 Err(Thrown::error("Error", msg))
             }
         };
-        let s = String::from_utf8_lossy;
+        let s = lossless;
         // A builtin runs on its caller's frame.
         let (scope, called) = self
             .stack
@@ -2453,7 +2476,7 @@ impl Host for Vm {
                 format!(
                     "Cannot instantiate {} {}",
                     kind_word(entry.kind),
-                    String::from_utf8_lossy(entry.name.as_bytes())
+                    lossless(entry.name.as_bytes())
                 ),
             ));
         }
@@ -2785,9 +2808,9 @@ impl Host for Vm {
         if crate::link_checks::is_reserved_class_name(tail) {
             let msg = format!(
                 "Cannot use \"{}\" as a class alias as it is reserved",
-                String::from_utf8_lossy(&key)
+                lossless(&key)
             );
-            return Err(self.fatal_compile_error(msg.as_bytes()));
+            return Err(self.fatal_compile_error(&rhp_values::text::bytes(&msg)));
         }
         if let Some((name, since)) = builtins::zend::builtin_functions::deprecated_identifier(&key)
         {
@@ -2798,13 +2821,13 @@ impl Host for Vm {
             // zend_class_redeclaration_error_ex(E_WARNING, alias, ce)
             let ce = &self.classes[class_id as usize];
             let kind = crate::link_checks::kind_uc(ce.kind).to_ascii_lowercase();
-            let alias = String::from_utf8_lossy(alias);
+            let alias = lossless(alias);
             let msg = if ce.decl_file.is_empty() {
                 format!("Cannot redeclare {kind} {alias}")
             } else {
                 format!(
                     "Cannot redeclare {kind} {alias} (previously declared in {}:{})",
-                    String::from_utf8_lossy(ce.decl_file.as_bytes()),
+                    lossless(ce.decl_file.as_bytes()),
                     ce.decl_line
                 )
             };
@@ -3038,7 +3061,7 @@ impl Host for Vm {
                     f.proto.is_internal() && matches!(name, b"__unserialize" | b"__loadMembers")
                 });
                 if loading {
-                    let msg = String::from_utf8_lossy(&msg["unserialize(): ".len()..]).into_owned();
+                    let msg = lossless(&msg["unserialize(): ".len()..]).into_owned();
                     return Err(Thrown::error("Error", msg));
                 }
                 self.emit_diagnostic(builtins::E_WARNING, &msg)?;
@@ -3074,8 +3097,8 @@ impl Host for Vm {
         } else {
             key
         };
-        let cname = String::from_utf8_lossy(entry.name.as_bytes()).into_owned();
-        let p = String::from_utf8_lossy(shown).into_owned();
+        let cname = lossless(entry.name.as_bytes()).into_owned();
+        let p = lossless(shown).into_owned();
         if entry.kind == ClassKind::Enum || entry.flags.is_readonly || entry.flags.no_dynamic {
             return Err(Thrown::error(
                 "Error",
@@ -3117,9 +3140,8 @@ impl Host for Vm {
                 .map(|t| vm.type_string_resolved(t, Some(pe.declaring_class), Some(c)))
                 .unwrap_or_default();
             (
-                String::from_utf8_lossy(vm.classes[pe.declaring_class as usize].name.as_bytes())
-                    .into_owned(),
-                String::from_utf8_lossy(pe.name.as_bytes()).into_owned(),
+                lossless(vm.classes[pe.declaring_class as usize].name.as_bytes()).into_owned(),
+                lossless(pe.name.as_bytes()).into_owned(),
                 ty,
             )
         };
@@ -3180,14 +3202,14 @@ impl Host for Vm {
         args: Value,
     ) -> Result<Value, Thrown> {
         let cls = self.resolve_class_by_name(class)?;
-        let shown = || {
-            format!(
-                "{}::{}",
-                String::from_utf8_lossy(class),
-                String::from_utf8_lossy(method)
-            )
-        };
+        let shown = || format!("{}::{}", lossless(class), lossless(method));
         let Some(m) = self.lookup_method(cls, method) else {
+            if let Some(callee) = self.enum_static(cls, method) {
+                let (argv, named) = self.split_call_args(&args)?;
+                let lc = method.to_ascii_lowercase();
+                let argv = self.enum_builtin_args(cls, &lc, argv, named)?;
+                return self.run_callee(callee, argv, None, false);
+            }
             return Err(Thrown::error(
                 "ReflectionException",
                 format!("Method {}() does not exist", shown()),
@@ -3201,12 +3223,17 @@ impl Host for Vm {
                     "Cannot use positional argument after named argument",
                 )
             })?;
-            let argv = vm.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
+            let this = match deref(obj) {
+                Value::Object(h) if !m.is_static => Some(h),
+                _ => None,
+            };
+            let of = (Some(m.defining_class), this.as_ref());
+            let argv = vm.place_named_args(&m.proto, of, argv, named)?;
             // zend_call_function: a value for a by-reference parameter.
             let name = format!(
                 "{}::{}",
-                String::from_utf8_lossy(vm.class(m.defining_class).name.as_bytes()),
-                String::from_utf8_lossy(m.proto.name.as_bytes())
+                lossless(vm.class(m.defining_class).name.as_bytes()),
+                lossless(m.proto.name.as_bytes())
             );
             vm.wrap_by_ref_args(&m.proto, &name, argv)
         };

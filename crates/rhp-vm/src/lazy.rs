@@ -11,12 +11,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use rhp_values::text::lossless;
 use rhp_values::{ClassId, ClassKind, LazyInfo, ObjectData, ObjectHandle, PhpStr, Thrown, Value};
 
 use crate::{deref, Vm};
 
 fn cname(vm: &Vm, cls: ClassId) -> String {
-    String::from_utf8_lossy(vm.class(cls).name.as_bytes()).into_owned()
+    lossless(vm.class(cls).name.as_bytes()).into_owned()
 }
 
 impl Vm {
@@ -578,7 +579,7 @@ impl Vm {
             ),
             _ => Err(Thrown::error(
                 "Error",
-                format!("unknown reflection op {}", String::from_utf8_lossy(op)),
+                format!("unknown reflection op {}", lossless(op)),
             )),
         }
     }
@@ -629,7 +630,7 @@ impl Vm {
         } else {
             "setRawValueWithoutLazyInitialization"
         };
-        let n = String::from_utf8_lossy(name.as_bytes()).into_owned();
+        let n = lossless(name.as_bytes()).into_owned();
         if is_static {
             let decl = self
                 .class(rcls)

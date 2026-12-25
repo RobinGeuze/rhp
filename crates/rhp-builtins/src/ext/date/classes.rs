@@ -374,12 +374,11 @@ fn update_property(
         if !host.class_has_property(id, key) {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "Creation of dynamic property {}::${} is deprecated",
                     s(c_str(&class)),
                     s(key)
-                )
-                .as_bytes(),
+                )),
             )?;
         }
         (class.clone(), key)
@@ -1615,8 +1614,9 @@ fn quiet_long(
                     String::from_utf8_lossy(&rhp_values::fmt::float_serialize(*f)).into_owned();
                 host.emit_diagnostic(
                     crate::E_DEPRECATED,
-                    format!("Implicit conversion from float {shown} to int loses precision")
-                        .as_bytes(),
+                    &rhp_values::text::bytes(&format!(
+                        "Implicit conversion from float {shown} to int loses precision"
+                    )),
                 )?;
             }
             Some(*f as i64)
@@ -1627,11 +1627,10 @@ fn quiet_long(
                 if f.fract() != 0.0 {
                     host.emit_diagnostic(
                         crate::E_DEPRECATED,
-                        format!(
+                        &rhp_values::text::bytes(&format!(
                             "Implicit conversion from float-string \"{}\" to int loses precision",
-                            String::from_utf8_lossy(st.as_bytes())
-                        )
-                        .as_bytes(),
+                            rhp_values::text::lossless(st.as_bytes())
+                        )),
                     )?;
                 }
                 Some(f as i64)
@@ -1641,8 +1640,7 @@ fn quiet_long(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!("DatePeriod::__construct(): Passing null to parameter #{n} (${pname}) of type int is deprecated").as_bytes(),
-            )?;
+                &rhp_values::text::bytes(&format!("DatePeriod::__construct(): Passing null to parameter #{n} (${pname}) of type int is deprecated")))?;
             Some(0)
         }
         _ => None,

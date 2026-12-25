@@ -905,7 +905,7 @@ fn fn_dom(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "Error",
             format!(
                 "Call to undefined method {}()",
-                String::from_utf8_lossy(&name)
+                rhp_values::text::lossless(&name)
             ),
         ));
     };
@@ -1151,7 +1151,7 @@ fn unset_property(host: &mut dyn Host, h: &ObjectHandle, name: &[u8]) -> Result<
             format!(
                 "Cannot unset {}::${}",
                 class_of(host, &Value::Object(h.clone())),
-                String::from_utf8_lossy(name)
+                rhp_values::text::lossless(name)
             ),
         ));
     }

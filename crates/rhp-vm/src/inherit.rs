@@ -312,7 +312,7 @@ fn vis_word(v: Visibility) -> &'static str {
 }
 
 fn lossy(b: &[u8]) -> std::borrow::Cow<'_, str> {
-    String::from_utf8_lossy(b)
+    rhp_values::text::lossless(b)
 }
 
 /// A class name as messages print it (an anonymous class's name stops at
@@ -1127,7 +1127,7 @@ impl Vm {
     /// recorded so far (shown without the user error handler).
     fn lsp_fatal(&mut self, msg: &str, file: &[u8], line: u32) -> Thrown {
         self.flush_recorded(false);
-        self.fatal_compile_error_at(msg.as_bytes(), file.to_vec(), line as i64)
+        self.fatal_compile_error_at(&rhp_values::text::bytes(&msg), file.to_vec(), line as i64)
     }
 
     /// Emit the recorded diagnostics; `handler`: whether the user error
@@ -1176,7 +1176,7 @@ impl Vm {
                         "Return type of {cp} should either be compatible with {pp}, or the #[\\ReturnTypeWillChange] attribute should be used to temporarily suppress the notice"
                     );
                     self.inherit.recorded.push((
-                        msg.into_bytes(),
+                        rhp_values::text::bytes(&msg).into_owned(),
                         child.file.clone(),
                         child.line as i64,
                     ));
@@ -1665,9 +1665,11 @@ impl Vm {
             let msg = format!(
                 "{name} implements the Serializable interface, which is deprecated. Implement __serialize() and __unserialize() instead (or in addition, if support for old PHP versions is necessary)"
             );
-            self.inherit
-                .recorded
-                .push((msg.into_bytes(), file.clone(), line as i64));
+            self.inherit.recorded.push((
+                rhp_values::text::bytes(&msg).into_owned(),
+                file.clone(),
+                line as i64,
+            ));
         }
         if is_enum {
             let msg = format!("Enum {name} cannot implement the Serializable interface");

@@ -6,7 +6,8 @@ use std::rc::{Rc, Weak};
 
 use rhp_builtins as builtins;
 use rhp_builtins::zend::object_handlers::DimType;
-use rhp_bytecode::{FunctionProto, Reg, TypeKind};
+use rhp_bytecode::{FunctionProto, Instr, Reg, TypeKind};
+use rhp_values::text::lossless;
 use rhp_values::{
     conv, ArrayKey, ClassId, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown, Value,
 };
@@ -240,8 +241,8 @@ impl PropCtx<'_> {
                 builtins::E_NOTICE,
                 format!(
                     "Accessing static property {}::${} as non static",
-                    String::from_utf8_lossy(entry.name.as_bytes()),
-                    String::from_utf8_lossy(name.as_bytes())
+                    lossless(entry.name.as_bytes()),
+                    lossless(name.as_bytes())
                 ),
             );
         }
@@ -450,6 +451,62 @@ impl Vm {
         }
     }
 
+    /// Put `v` where the open cursor starts. False, changing nothing, when
+    /// a type or set visibility has a say in it.
+    fn cursor_root_replace(&mut self, top: usize, v: Value) -> bool {
+        let rc = match &self.cursor_root {
+            CursorRoot::Cv(cv) => match &mut self.stack[top].regs[*cv as usize] {
+                Value::Ref(rc) => rc.clone(),
+                slot => {
+                    *slot = v;
+                    return true;
+                }
+            },
+            CursorRoot::Cell(rc) => rc.clone(),
+        };
+        if self.typed_refs.has(&rc) || self.cursor_static.is_some() {
+            return false;
+        }
+        *rc.borrow_mut() = v;
+        true
+    }
+
+    /// The error handler of an undefined variable's warning threw `e` while
+    /// the variable was fetched to be worked on: php goes on to the next
+    /// step, which makes it an array, or refuses it as an object.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn undef_rw_root_threw(&mut self, top: usize, cv: Reg, e: Thrown) -> Thrown {
+        use rhp_builtins::Host;
+        if !e.is_catchable() || !self.stack[top].regs[cv as usize].is_undef() {
+            return e;
+        }
+        let f = &self.stack[top];
+        let code = &f.proto.code;
+        let pc = f.pc() as usize;
+        match code.get(pc) {
+            Some(Instr::LvalKey { .. } | Instr::LvalAppend) => {
+                self.stack[top].regs[cv as usize] = Value::Array(PhpArray::new());
+                self.cv_define(top, cv);
+                e
+            }
+            Some(Instr::LvalProp { name }) => {
+                let what = match code.get(pc + 1) {
+                    Some(Instr::FetchLvalRw { .. }) => "assign",
+                    Some(Instr::IncDecLval { .. }) => "increment/decrement",
+                    _ => "modify",
+                };
+                let name = lossless(f.proto.names[*name as usize].as_bytes()).into_owned();
+                let refused = Thrown::error(
+                    "Error",
+                    format!("Attempt to {what} property \"{name}\" on null"),
+                );
+                self.chain_thrown(refused, e)
+            }
+            _ => e,
+        }
+    }
+
     /// Drop the cursor's hold on a by-name / static-property cell once the
     /// write is done, so a value released later (`unset($$n)`) is freed then.
     pub(crate) fn cursor_release(&mut self) {
@@ -572,6 +629,37 @@ impl Vm {
                         }
                     }
                 }
+                // The array false becomes is in place before its deprecation.
+                (Some(Value::Bool(false)), CursorStep::Key(_) | CursorStep::Append) => {
+                    self.flush_rw_warnings(std::mem::take(&mut warnings))?;
+                    let made = PhpArray::new();
+                    if i == 0 && self.cursor_root_replace(top, Value::Array(made.clone())) {
+                        self.diag(builtins::E_DEPRECATED, FALSE_TO_ARRAY)?;
+                        // (GC_DELREF(ht) == 0: the handler replaced it.)
+                        if made.ref_count() < 2 {
+                            return Ok(Some(i));
+                        }
+                    } else {
+                        self.diag(builtins::E_DEPRECATED, FALSE_TO_ARRAY)?;
+                        self.skip_false_dep += 1;
+                    }
+                    match step {
+                        CursorStep::Key(k) => {
+                            self.rw_key_diag(k, cast, &mut warnings);
+                            match ArrayKey::from_value(&deref(k)) {
+                                Some(key) => {
+                                    warnings.push((builtins::E_WARNING, undefined_key_msg(&key)))
+                                }
+                                None => {
+                                    self.flush_rw_warnings(warnings)?;
+                                    return Err(self.illegal_array_offset(top, k));
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                    None
+                }
                 (None | Some(Value::Null) | Some(Value::Array(_)), CursorStep::Append) => None,
                 (Some(Value::Object(h)), CursorStep::Prop(name)) => {
                     let cls = h.borrow().class;
@@ -603,8 +691,8 @@ impl Vm {
                                 builtins::E_WARNING,
                                 format!(
                                     "Undefined property: {}::${}",
-                                    String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                                    String::from_utf8_lossy(name.as_bytes())
+                                    lossless(self.class(cls).name.as_bytes()),
+                                    lossless(name.as_bytes())
                                 ),
                             ));
                             None
@@ -1779,8 +1867,8 @@ impl Vm {
             "Error",
             format!(
                 "Typed static property {}::${} must not be accessed before initialization",
-                String::from_utf8_lossy(self.class(decl).name.as_bytes()),
-                String::from_utf8_lossy(name)
+                lossless(self.class(decl).name.as_bytes()),
+                lossless(name)
             ),
         )
     }
@@ -1846,18 +1934,15 @@ impl Vm {
                         "protected(set)"
                     };
                     let from = match self.stack[top].called_class {
-                        Some(c) => format!(
-                            "scope {}",
-                            String::from_utf8_lossy(self.class(c).name.as_bytes())
-                        ),
+                        Some(c) => format!("scope {}", lossless(self.class(c).name.as_bytes())),
                         None => "global scope".into(),
                     };
                     return Err(Thrown::error(
                         "Error",
                         format!(
                             "Cannot {what} {vis} property {}::${} from {from}",
-                            String::from_utf8_lossy(self.class(decl).name.as_bytes()),
-                            String::from_utf8_lossy(name.as_bytes())
+                            lossless(self.class(decl).name.as_bytes()),
+                            lossless(name.as_bytes())
                         ),
                     ));
                 }
@@ -1874,8 +1959,8 @@ impl Vm {
                     "Error",
                     format!(
                         "Cannot access uninitialized non-nullable property {}::${} by reference",
-                        String::from_utf8_lossy(self.class(decl).name.as_bytes()),
-                        String::from_utf8_lossy(name.as_bytes())
+                        lossless(self.class(decl).name.as_bytes()),
+                        lossless(name.as_bytes())
                     ),
                 ));
             }
@@ -2058,8 +2143,8 @@ impl Vm {
         }
         Err(Thrown::type_error(format!(
             "Cannot auto-initialize an array inside property {}::${} of type {}",
-            String::from_utf8_lossy(self.class(s.decl).name.as_bytes()),
-            String::from_utf8_lossy(s.name.as_bytes()),
+            lossless(self.class(s.decl).name.as_bytes()),
+            lossless(s.name.as_bytes()),
             self.prop_type_string(&s.ty, s.decl, Some(s.cls))
         )))
     }
@@ -2361,7 +2446,7 @@ impl Vm {
                     "Error",
                     format!(
                         "Cannot use object of type {} as array",
-                        String::from_utf8_lossy(name.as_bytes())
+                        lossless(name.as_bytes())
                     ),
                 ));
             }
@@ -2774,14 +2859,14 @@ impl Vm {
                     String::new()
                 } else {
                     let n = &m.proto.names[p.name as usize];
-                    format!(" (${})", String::from_utf8_lossy(n.as_bytes()))
+                    format!(" (${})", lossless(n.as_bytes()))
                 };
                 Err(Thrown::error(
                     "ArgumentCountError",
                     format!(
                         "{}::{}(): Argument #1{pname} not passed",
                         self.class_name_lossy(m.defining_class),
-                        String::from_utf8_lossy(m.proto.name.as_bytes()),
+                        lossless(m.proto.name.as_bytes()),
                     ),
                 ))
             }
@@ -2807,7 +2892,7 @@ impl Vm {
         let cls = h.borrow().class;
         let msg = format!(
             "Indirect modification of overloaded element of {} has no effect",
-            String::from_utf8_lossy(self.class(cls).name.as_bytes())
+            lossless(self.class(cls).name.as_bytes())
         );
         self.diag(builtins::E_NOTICE, &msg)
     }
@@ -2920,7 +3005,7 @@ impl Vm {
             Value::Int(n) => format!("Undefined array key {n}"),
             k => format!(
                 "Undefined array key \"{}\"",
-                String::from_utf8_lossy(&conv::to_string_bytes(&k))
+                lossless(&conv::to_string_bytes(&k))
             ),
         };
         self.diag(builtins::E_WARNING, &msg)
@@ -3172,7 +3257,7 @@ impl Vm {
                     "Error",
                     format!(
                         "Cannot use object of type {} as array",
-                        String::from_utf8_lossy(self.class(cls).name.as_bytes())
+                        lossless(self.class(cls).name.as_bytes())
                     ),
                 ))
             }
@@ -3207,10 +3292,9 @@ impl Vm {
                         if !quiet {
                             let msg = match &k {
                                 ArrayKey::Int(n) => format!("Undefined array key {n}"),
-                                ArrayKey::Str(s) => format!(
-                                    "Undefined array key \"{}\"",
-                                    String::from_utf8_lossy(s.as_bytes())
-                                ),
+                                ArrayKey::Str(s) => {
+                                    format!("Undefined array key \"{}\"", lossless(s.as_bytes()))
+                                }
                             };
                             self.diag(builtins::E_WARNING, &msg)?;
                         }
@@ -3245,7 +3329,7 @@ impl Vm {
                     "Error",
                     format!(
                         "Cannot use object of type {} as array",
-                        String::from_utf8_lossy(self.class(cls).name.as_bytes())
+                        lossless(self.class(cls).name.as_bytes())
                     ),
                 ))
             }
@@ -3874,10 +3958,7 @@ fn autovivify(slot: &mut Value, cx: &PropCtx) -> Result<(), Thrown> {
             format!(
                 "Cannot use object of type {} as array",
                 h.try_borrow()
-                    .map(
-                        |b| String::from_utf8_lossy(cx.classes[b.class as usize].name.as_bytes())
-                            .into_owned()
-                    )
+                    .map(|b| lossless(cx.classes[b.class as usize].name.as_bytes()).into_owned())
                     .unwrap_or_default()
             ),
         )),
@@ -3915,7 +3996,7 @@ fn key_diag_msgs(k: &Value, null_dep: bool) -> Vec<(i64, String)> {
         Value::Null if null_dep => vec![(builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION.into())],
         Value::Float(f) => builtins::zend::operators::dval_to_lval_safe_msgs(*f)
             .into_iter()
-            .map(|(level, msg)| (level, String::from_utf8_lossy(&msg).into_owned()))
+            .map(|(level, msg)| (level, lossless(&msg).into_owned()))
             .collect(),
         Value::Resource(r) => vec![(
             builtins::E_WARNING,
@@ -4249,7 +4330,7 @@ fn assign_path(
                     "Error",
                     format!(
                         "Attempt to {op} property \"{}\" on {shown}",
-                        String::from_utf8_lossy(name.as_bytes())
+                        lossless(name.as_bytes())
                     ),
                 ));
             }
@@ -4373,7 +4454,7 @@ fn make_ref_path(
                     "Error",
                     format!(
                         "Attempt to modify property \"{}\" on {}",
-                        String::from_utf8_lossy(name.as_bytes()),
+                        lossless(name.as_bytes()),
                         cx.value_name(other)
                     ),
                 ))
@@ -4395,10 +4476,10 @@ fn make_ref_path(
                             "Error",
                             format!(
                                 "Cannot access uninitialized non-nullable property {}::${} by reference",
-                                String::from_utf8_lossy(
+                                lossless(
                                     cx.classes[pe.declaring_class as usize].name.as_bytes()
                                 ),
-                                String::from_utf8_lossy(pe.name.as_bytes())
+                                lossless(pe.name.as_bytes())
                             ),
                         ));
                     }
@@ -4507,10 +4588,7 @@ fn unset_path(slot: &mut Value, steps: &[CursorStep], cx: &PropCtx) -> Result<()
                     .unwrap_or_else(|| b"Closure".to_vec());
                     return Err(Thrown::error(
                         "Error",
-                        format!(
-                            "Cannot use object of type {} as array",
-                            String::from_utf8_lossy(&name)
-                        ),
+                        format!("Cannot use object of type {} as array", lossless(&name)),
                     ));
                 }
                 _ => return Ok(()),
@@ -4583,10 +4661,7 @@ pub(crate) fn foreach_next_ref(
 fn undefined_key_msg(k: &ArrayKey) -> String {
     match k {
         ArrayKey::Int(n) => format!("Undefined array key {n}"),
-        ArrayKey::Str(s) => format!(
-            "Undefined array key \"{}\"",
-            String::from_utf8_lossy(s.as_bytes())
-        ),
+        ArrayKey::Str(s) => format!("Undefined array key \"{}\"", lossless(s.as_bytes())),
     }
 }
 

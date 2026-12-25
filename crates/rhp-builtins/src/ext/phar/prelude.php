@@ -87,7 +87,7 @@ class Phar extends RecursiveDirectoryIterator implements Countable, ArrayAccess 
     }
     public function offsetSet($localName, $value): void { $this->__arc(); $this->__readonly(); }
     public function offsetUnset($localName): void { $this->__arc(); $this->__readonly(); }
-    final public static function mapPhar($alias = null, $dataoffset = 0) { return __phar_mapphar($alias); }
+    final public static function mapPhar(?string $alias = null, int $offset = 0) { return __phar_mapphar($alias); }
     // The $_SERVER variables mungServer() named, and phar.c's mime types with
     // what is done to such a file (2: PHAR_MIME_OTHER, sent as it is).
     private static $__mung = [];
@@ -230,11 +230,11 @@ class Phar extends RecursiveDirectoryIterator implements Countable, ArrayAccess 
         if (isset(self::$__mung['SCRIPT_NAME'], $_SERVER['SCRIPT_NAME'])) { $set('SCRIPT_NAME', $entry); }
         if (isset(self::$__mung['SCRIPT_FILENAME'], $_SERVER['SCRIPT_FILENAME'])) { $set('SCRIPT_FILENAME', $url); }
     }
-    final public static function loadPhar($filename, $alias = null) { return __phar_loadphar($filename, $alias); }
-    final public static function running($retphar = true) { return __phar_running($retphar); }
+    final public static function loadPhar(string $filename, ?string $alias = null) { return __phar_loadphar($filename, $alias); }
+    final public static function running(bool $returnPhar = true) { return __phar_running($returnPhar); }
     // !PHAR_G(readonly): phar.readonly as zend_ini_parse_bool reads it.
     final public static function canWrite(): bool { $v = strtolower((string) ini_get('phar.readonly')); return !(in_array($v, ['true', 'yes', 'on'], true) || (int) $v !== 0); }
-    final public static function canCompress($type = 0) { return $type === self::GZ || $type === self::BZ2 || $type === 0; }
+    final public static function canCompress(int $compression = 0) { return $compression === self::GZ || $compression === self::BZ2 || $compression === 0; }
     final public static function isValidPharFilename(string $filename, bool $executable = true): bool { return __phar_valid_filename($filename, $executable, 'Phar'); }
     final public static function interceptFileFuncs() {}
     final public static function createDefaultStub(?string $index = null, ?string $webIndex = null): string {

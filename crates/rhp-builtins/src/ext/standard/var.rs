@@ -215,11 +215,10 @@ fn debug_info(
             let cname = host.class_name(class).unwrap_or_default();
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "Returning null from {}::__debugInfo() is deprecated, return an empty array instead",
-                    String::from_utf8_lossy(&cname)
-                ).as_bytes(),
-            )?;
+                    rhp_values::text::lossless(&cname)
+                )))?;
             Ok(rhp_values::PhpArray::new())
         }
         // zend_std_get_debug_info: E_ERROR, no exception.
@@ -1326,7 +1325,7 @@ impl Serializer {
                 "Exception",
                 format!(
                     "Serialization of '{}' is not allowed",
-                    String::from_utf8_lossy(&cname)
+                    rhp_values::text::lossless(&cname)
                 ),
             ));
         }
@@ -1356,7 +1355,7 @@ impl Serializer {
                 _ => {
                     return Err(Thrown::type_error(format!(
                         "{}::__serialize() must return an array",
-                        String::from_utf8_lossy(&cname)
+                        rhp_values::text::lossless(&cname)
                     )))
                 }
             };
@@ -1389,7 +1388,7 @@ impl Serializer {
                         "Exception",
                         format!(
                             "{}::serialize() must return a string or NULL",
-                            String::from_utf8_lossy(&cname)
+                            rhp_values::text::lossless(&cname)
                         ),
                     ))
                 }
@@ -1430,11 +1429,10 @@ impl Serializer {
                 _ => {
                     host.emit_diagnostic(
                         crate::E_WARNING,
-                        format!(
+                        &rhp_values::text::bytes(&format!(
                             "serialize(): {}::__sleep() should return an array only containing the names of instance-variables to serialize",
-                            String::from_utf8_lossy(&cname)
-                        ).as_bytes(),
-                    )?;
+                            rhp_values::text::lossless(&cname)
+                        )))?;
                     out.extend_from_slice(b"N;");
                     return Ok(());
                 }
@@ -1470,11 +1468,10 @@ impl Serializer {
                 if !matches!(n, Value::Str(_)) {
                     host.emit_diagnostic(
                         crate::E_WARNING,
-                        format!(
+                        &rhp_values::text::bytes(&format!(
                             "serialize(): {}::__sleep() should return an array only containing the names of instance-variables to serialize",
-                            String::from_utf8_lossy(&cname)
-                        ).as_bytes(),
-                    )?;
+                            rhp_values::text::lossless(&cname)
+                        )))?;
                 }
                 let n = conv::to_string_bytes(&n);
                 let priv_ = [&b"\0"[..], &cname[..], b"\0", &n[..]].concat();
@@ -2208,7 +2205,7 @@ impl Parser<'_, '_> {
             self.fname
         );
         self.host
-            .emit_diagnostic(crate::E_DEPRECATED, msg.as_bytes())?;
+            .emit_diagnostic(crate::E_DEPRECATED, &rhp_values::text::bytes(&msg))?;
         Ok(true)
     }
 
@@ -2473,7 +2470,7 @@ impl Parser<'_, '_> {
                 "Exception",
                 format!(
                     "Unserialization of '{}' is not allowed",
-                    String::from_utf8_lossy(&name)
+                    rhp_values::text::lossless(&name)
                 ),
             ));
         }
@@ -2511,7 +2508,7 @@ impl Parser<'_, '_> {
                 String::from_utf8_lossy(&name)
             );
             self.host
-                .emit_diagnostic(crate::E_WARNING, msg.as_bytes())?;
+                .emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&msg))?;
             return Ok(false);
         }
         let obj = match ce {
@@ -2554,7 +2551,10 @@ impl Parser<'_, '_> {
             if let Some(why) = self.host.check_callable(&f)? {
                 return Err(Thrown::error(
                     "Error",
-                    format!("Invalid callback {}, {why}", String::from_utf8_lossy(&func)),
+                    format!(
+                        "Invalid callback {}, {why}",
+                        rhp_values::text::lossless(&func)
+                    ),
                 ));
             }
             self.host.call_callable(&f, &[arg])?;
@@ -2565,7 +2565,7 @@ impl Parser<'_, '_> {
             None => {
                 self.warn(&format!(
                     "Function {}() hasn't defined the class it was called for",
-                    String::from_utf8_lossy(&func)
+                    rhp_values::text::lossless(&func)
                 ))?;
                 Ok(None)
             }
@@ -2648,7 +2648,7 @@ impl Parser<'_, '_> {
                 "Insufficient data for unserializing - {datalen} required, {present} present"
             );
             self.host
-                .emit_diagnostic(crate::E_WARNING, msg.as_bytes())?;
+                .emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&msg))?;
             return Ok(false);
         }
         let end = self.p + datalen as usize;
@@ -2682,7 +2682,7 @@ impl Parser<'_, '_> {
                     return Err(Thrown::unsupported(
                         format!(
                             "unserialize() of a C: {} payload",
-                            String::from_utf8_lossy(name)
+                            rhp_values::text::lossless(name)
                         ),
                         "the class does not implement Serializable yet",
                     ));
@@ -2695,7 +2695,7 @@ impl Parser<'_, '_> {
                     String::from_utf8_lossy(name)
                 );
                 self.host
-                    .emit_diagnostic(crate::E_WARNING, msg.as_bytes())?;
+                    .emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&msg))?;
                 // __PHP_Incomplete_Class has no internal state, an empty
                 // instance is safe (without a class name to remember when
                 // the payload names that class itself).
@@ -2805,7 +2805,7 @@ impl Parser<'_, '_> {
         let Some(colon) = body.iter().position(|&c| c == b':') else {
             self.warn(&format!(
                 "Invalid enum name '{}' (missing colon)",
-                String::from_utf8_lossy(&body)
+                rhp_values::text::lossless(&body)
             ))?;
             return Ok(false);
         };
@@ -3073,7 +3073,7 @@ fn unserialize_options(
                         "ValueError",
                         format!(
                             "{fname}(): Option \"allowed_classes\" must be an array of class names, \"{}\" given",
-                            String::from_utf8_lossy(&s)
+                            rhp_values::text::lossless(&s)
                         ),
                     ));
                 }

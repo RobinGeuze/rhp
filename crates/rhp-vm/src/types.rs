@@ -4,6 +4,7 @@
 use rhp_builtins::zend::object_handlers::CastTarget;
 use rhp_builtins::Host;
 use rhp_bytecode::{FunctionProto, Pc};
+use rhp_values::text::lossless;
 use rhp_values::{conv, ArrayKey, ClassId, PhpStr, Thrown, Value};
 use std::rc::Rc;
 
@@ -177,9 +178,8 @@ impl Vm {
             for k in keys {
                 let cur = a.get(&k).cloned().unwrap_or(Value::Null);
                 if matches!(cur, Value::Object(_)) {
-                    let v = self.in_callee(proto, frame, |vm| {
-                        vm.coerce_stringable(cur, ty, false, ctx)
-                    })?;
+                    let v = self
+                        .in_callee(proto, frame, |vm| vm.coerce_stringable(cur, ty, false, ctx))?;
                     a.insert(k, v);
                     // (What fails later shows this one converted.)
                     frame.regs[cv] = Value::Array(a.clone());
@@ -196,9 +196,7 @@ impl Vm {
             Some(rc) => rc.borrow().clone(),
             None => frame.regs[cv].clone(),
         };
-        let v = self.in_callee(proto, frame, |vm| {
-            vm.coerce_stringable(cur, ty, false, ctx)
-        })?;
+        let v = self.in_callee(proto, frame, |vm| vm.coerce_stringable(cur, ty, false, ctx))?;
         match cell {
             Some(rc) => *rc.borrow_mut() = v,
             None => frame.regs[cv] = v,
@@ -350,8 +348,7 @@ impl Vm {
                 {
                     let (tname, zero) = prelude_null_coercion(ty).unwrap();
                     let fname = self.func_display_name(proto, ctx);
-                    let pname = String::from_utf8_lossy(proto.names[p.name as usize].as_bytes())
-                        .into_owned();
+                    let pname = lossless(proto.names[p.name as usize].as_bytes()).into_owned();
                     let msg = format!(
                         "{fname}(): Passing null to parameter #{} (${pname}) of type {tname} is deprecated",
                         i + 1
@@ -365,10 +362,8 @@ impl Vm {
                     frame.regs[p.cv as usize] = zero;
                 }
                 Err(()) => {
-                    let label = format!(
-                        " (${})",
-                        String::from_utf8_lossy(proto.names[p.name as usize].as_bytes())
-                    );
+                    let label =
+                        format!(" (${})", lossless(proto.names[p.name as usize].as_bytes()));
                     // Z_PARAM_FUNC's own error (zend_wrong_callback_error).
                     if proto.flags.contains(rhp_bytecode::ProtoFlags::ZPP_CALLABLE)
                         && ty.kinds.contains(&rhp_bytecode::TypeKind::Callable)
@@ -417,20 +412,21 @@ impl Vm {
         let site = caller
             .filter(|_| !proto.is_internal())
             .and_then(|_| self.user_call_site())
-            .map(|(file, line)| {
-                format!(
-                    ", called in {} on line {}",
-                    String::from_utf8_lossy(&file),
-                    line
-                )
-            });
+            .map(|(file, line)| format!(", called in {} on line {}", lossless(&file), line));
+        let fname = self.func_display_name(proto, ctx);
+        let own = proto
+            .is_internal()
+            .then(|| lossless(proto.names[p.name as usize].as_bytes()))
+            .and_then(|p| rhp_bytecode::signatures::zpp_type_of(&fname, &p));
         Thrown::error(
             "TypeError",
             format!(
-                "{}(): Argument #{}{label} must be of type {}, {} given{}",
-                self.func_display_name(proto, ctx),
+                "{fname}(): Argument #{}{label} must be of type {}, {} given{}",
                 i + 1,
-                self.type_string_resolved(ty, ctx, frame.called_class),
+                own.map_or_else(
+                    || self.type_string_resolved(ty, ctx, frame.called_class),
+                    str::to_owned,
+                ),
                 rhp_builtins::zval_value_name(self, &deref(cur)),
                 site.unwrap_or_default(),
             ),
@@ -555,11 +551,11 @@ impl Vm {
             }
             Err(()) => {
                 let fname = self.func_display_name(&proto, ctx);
-                let pname = String::from_utf8_lossy(proto.names[p.name as usize].as_bytes());
+                let pname = lossless(proto.names[p.name as usize].as_bytes());
                 let site = if from_user && !self.is_internal_frame(top - 1) {
                     format!(
                         ", called in {} on line {}",
-                        String::from_utf8_lossy(&self.current_file(top - 1)),
+                        lossless(&self.current_file(top - 1)),
                         self.current_line(top - 1)
                     )
                 } else {
@@ -851,7 +847,7 @@ impl Vm {
         // resolve_class_name cuts an anonymous class's name at the NUL.
         let cname = |c: ClassId| {
             let name = crate::errors::c_name(self.class(c).name.as_bytes());
-            String::from_utf8_lossy(name).into_owned()
+            lossless(name).into_owned()
         };
         let has = |k: &K| ty.kinds.contains(k);
         if has(&K::Mixed) {
@@ -860,7 +856,7 @@ impl Vm {
         let mut parts: Vec<String> = Vec::new();
         for k in &ty.kinds {
             match k {
-                K::Named(n) => parts.push(String::from_utf8_lossy(n.as_bytes()).into_owned()),
+                K::Named(n) => parts.push(lossless(n.as_bytes()).into_owned()),
                 K::SelfType => parts.push(scope.map(cname).unwrap_or_else(|| "self".into())),
                 K::Parent => parts.push(
                     scope
@@ -1002,7 +998,7 @@ impl Vm {
                 "Error",
                 format!(
                     "Object of class {} could not be converted to string",
-                    String::from_utf8_lossy(self.class(cls).name.as_bytes())
+                    lossless(self.class(cls).name.as_bytes())
                 ),
             ));
         }
@@ -1234,7 +1230,7 @@ fn dnf_group_strings(ty: &rhp_bytecode::TypeHint) -> Vec<String> {
         .map(|g| {
             let names: Vec<String> = g
                 .iter()
-                .map(|n| String::from_utf8_lossy(n.as_bytes()).into_owned())
+                .map(|n| lossless(n.as_bytes()).into_owned())
                 .collect();
             format!("({})", names.join("&"))
         })
@@ -1289,10 +1285,7 @@ fn prelude_null_coercion(ty: &rhp_bytecode::TypeHint) -> Option<(String, Value)>
             return Some(("object|string".into(), Value::str("")));
         }
         [K::Named(c), K::String] | [K::String, K::Named(c)] => {
-            return Some((
-                format!("{}|string", String::from_utf8_lossy(c.as_bytes())),
-                Value::str(""),
-            ));
+            return Some((format!("{}|string", lossless(c.as_bytes())), Value::str("")));
         }
         _ => {}
     }

@@ -6,6 +6,7 @@ use rhp_builtins as builtins;
 use rhp_builtins::zend::object_handlers::CastTarget;
 use rhp_builtins::E_DEPRECATED;
 use rhp_bytecode::signatures::{ScalarParam, Zpp};
+use rhp_values::text::lossless;
 use rhp_values::{conv, fmt, ArrayKey, Thrown, Value};
 
 use crate::{deref, Vm};
@@ -157,6 +158,7 @@ impl Vm {
                     // referenced value must already be an array.
                     match deref(&args[i]) {
                         Value::Array(_) => Got::Keep,
+                        Value::Null if sp.nullable => Got::Keep,
                         Value::Object(_) | Value::Closure(_) if sp.kind == Zpp::ArrayOrObject => {
                             Got::Keep
                         }
@@ -181,7 +183,9 @@ impl Vm {
                         use Zpp::*;
                         let in_place = !frameless
                             && match sp.kind {
-                                Str | ArrayOrStr | Number | NumberOrStr | Class => true,
+                                Str | ArrayOrStr | ObjectOrStr | Number | NumberOrStr | Class => {
+                                    true
+                                }
                                 StrOrLong => matches!(v, Value::Str(_)),
                                 _ => false,
                             };
@@ -192,7 +196,9 @@ impl Vm {
                     }
                     Got::Fail => {
                         let given = rhp_builtins::zval_value_name(self, &deref(&args[i]));
-                        let ty = sp.kind.expected(sp.nullable).unwrap_or(sp.ty);
+                        let ty = rhp_bytecode::signatures::zpp_type_of(name, sp.name)
+                            .or_else(|| sp.kind.expected(sp.nullable))
+                            .unwrap_or(sp.ty);
                         return Err(Thrown::type_error(format!(
                             "{name}(): Argument #{}{} must be of type {ty}, {given} given",
                             i + 1,
@@ -249,7 +255,14 @@ impl Vm {
         match sp.kind {
             Class => return self.zpp_class(name, sp, i, v, strict),
             Resource | Stream => return self.zpp_resource(name, sp, i, v),
+            Object => {
+                let ok = matches!(v, Value::Null) && sp.nullable || self.is_a_named(v, sp.class());
+                return Ok(if ok { Got::Keep } else { Got::Fail });
+            }
             _ => {}
+        }
+        if matches!(sp.kind, ObjectOrStr | ObjectOrLong) && self.is_a_named(v, sp.class()) {
+            return Ok(Got::Keep);
         }
         if let Value::Null = v {
             if sp.nullable {
@@ -266,16 +279,21 @@ impl Vm {
             );
             self.diag(E_DEPRECATED, &msg)?;
             return Ok(match sp.kind {
-                Long | Number | StrOrLong | NumberOrStr | ArrayOrLong => Got::Set(Value::Int(0)),
+                Long | Number | StrOrLong | NumberOrStr | ArrayOrLong | ObjectOrLong => {
+                    Got::Set(Value::Int(0))
+                }
                 Double => Got::Set(Value::Float(0.0)),
                 Bool => Got::Set(Value::Bool(false)),
                 Str | ArrayOrStr | Array | ArrayOrObject | Class | Resource | Stream | Callable
-                | Other => Got::Keep,
+                | Object | ObjectOrStr | Other => Got::Keep,
             });
         }
         let ok = match (sp.kind, v) {
-            (Str | StrOrLong | NumberOrStr | ArrayOrStr, Value::Str(_)) => true,
-            (Long | Number | StrOrLong | NumberOrStr | ArrayOrLong, Value::Int(_)) => true,
+            (Str | StrOrLong | NumberOrStr | ArrayOrStr | ObjectOrStr, Value::Str(_)) => true,
+            (
+                Long | Number | StrOrLong | NumberOrStr | ArrayOrLong | ObjectOrLong,
+                Value::Int(_),
+            ) => true,
             (Double | Number | NumberOrStr, Value::Float(_)) => true,
             (Bool, Value::Bool(_)) => true,
             (Array | ArrayOrStr | ArrayOrLong, Value::Array(_)) => true,
@@ -291,7 +309,7 @@ impl Vm {
             return Ok(Got::Fail);
         }
         Ok(match sp.kind {
-            Str | ArrayOrStr => match v {
+            Str | ArrayOrStr | ObjectOrStr => match v {
                 Value::Float(f) => {
                     self.nan_coerced(*f, "string")?;
                     Got::KeepStr
@@ -299,7 +317,7 @@ impl Vm {
                 Value::Int(_) | Value::Bool(_) => Got::KeepStr,
                 _ => self.zpp_str_object(v)?,
             },
-            Long | ArrayOrLong => self.zpp_long(v)?,
+            Long | ArrayOrLong | ObjectOrLong => self.zpp_long(v)?,
             StrOrLong => match self.zpp_long(v)? {
                 Got::Fail => match v {
                     // Not an int (NAN, INF, out of range): a string.
@@ -342,8 +360,28 @@ impl Vm {
                 Value::Bool(b) => Got::Set(Value::Int(*b as i64)),
                 _ => self.zpp_str_object(v)?,
             },
-            Array | ArrayOrObject | Class | Resource | Stream | Callable | Other => Got::Fail,
+            Array | ArrayOrObject | Class | Resource | Stream | Callable | Object | Other => {
+                Got::Fail
+            }
         })
+    }
+
+    /// Whether `v` is an object of the class `class` (or any, for
+    /// `object`).
+    #[inline]
+    pub(crate) fn is_a_named(&self, v: &Value, class: &str) -> bool {
+        match v {
+            Value::Object(h) => {
+                let c = h.borrow().class;
+                class == "object"
+                    || self.class(c).name.as_bytes() == class.as_bytes()
+                    || self
+                        .resolve_class_by_name(class.as_bytes())
+                        .is_ok_and(|id| self.instance_of(c, id))
+            }
+            Value::Closure(_) => matches!(class, "object" | "Closure"),
+            _ => false,
+        }
     }
 
     /// Z_PARAM_RESOURCE, or PHP_Z_PARAM_STREAM, which also wants the
@@ -424,12 +462,12 @@ impl Vm {
                 builtins::Host::reflect_is_a(self, &class, base.as_bytes())
             });
             if !derived {
-                let given = format!("\"{}\"", String::from_utf8_lossy(crate::errors::c_name(&s)));
+                let given = format!("\"{}\"", lossless(crate::errors::c_name(&s)));
                 return fail(&format!("a class name derived from {base}"), &given);
             }
         } else if found.is_none() {
             let shown = s.split(|&b| b == 0).next().unwrap_or_default();
-            let given = format!("\"{}\"", String::from_utf8_lossy(shown));
+            let given = format!("\"{}\"", lossless(shown));
             return fail("a valid class name", &given);
         }
         Ok(Got::Set(Value::str(s)))
@@ -481,7 +519,7 @@ impl Vm {
                 None => Got::Fail,
                 Some(n) => {
                     if n as f64 != *f {
-                        let shown = String::from_utf8_lossy(&fmt::float_serialize(*f)).into_owned();
+                        let shown = lossless(&fmt::float_serialize(*f)).into_owned();
                         self.diag(
                             E_DEPRECATED,
                             &format!(
@@ -500,7 +538,7 @@ impl Vm {
                         if n as f64 != f {
                             let msg = format!(
                                 "Implicit conversion from float-string \"{}\" to int loses precision",
-                                String::from_utf8_lossy(s.as_bytes())
+                                lossless(s.as_bytes())
                             );
                             self.diag(E_DEPRECATED, &msg)?;
                         }

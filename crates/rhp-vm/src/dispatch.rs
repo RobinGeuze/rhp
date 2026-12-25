@@ -9,6 +9,7 @@ use rhp_builtins as builtins;
 use rhp_builtins::zend::object_handlers::{CastTarget, DimType, Op};
 use rhp_bytecode::{CallFlags, ClassRef, CmpKind, FunctionProto, Instr, NIdx, Pc, Reg, NO_PC};
 use rhp_values::ops::{self, cast_to_array, inc_dec_value};
+use rhp_values::text::lossless;
 use rhp_values::{
     conv, ArrayKey, ClassId, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown, Value,
 };
@@ -52,7 +53,7 @@ impl Vm {
         {
             return format!("of type {}", rhp_builtins::zval_type_name(self, v));
         }
-        String::from_utf8_lossy(&out).into_owned()
+        lossless(&out).into_owned()
     }
 
     /// Key of a function-static slot: the proto plus, for a method, the class
@@ -641,8 +642,8 @@ impl Vm {
             "Error",
             format!(
                 "Attempt to unset static property {}::${}",
-                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                String::from_utf8_lossy(&pname)
+                lossless(self.class(cls).name.as_bytes()),
+                lossless(&pname)
             ),
         ))
     }
@@ -704,7 +705,7 @@ impl Vm {
         let v = match self.globals.get(&n[..]) {
             Some(c) if !c.borrow().is_undef() => deref(&c.borrow()),
             _ => {
-                let msg = format!("Undefined global variable ${}", String::from_utf8_lossy(&n));
+                let msg = format!("Undefined global variable ${}", lossless(&n));
                 self.diag(builtins::E_WARNING, &msg)?;
                 Value::Null
             }
@@ -735,7 +736,7 @@ impl Vm {
                 "Error",
                 format!(
                     "Call to a member function {}() on {}",
-                    String::from_utf8_lossy(&mname),
+                    lossless(&mname),
                     rhp_builtins::zval_value_name(self, &o)
                 ),
             ));
@@ -781,7 +782,7 @@ impl Vm {
             }
             // do_bind_function_error at run time: E_ERROR.
             let msg = self.redeclare_function_msg(&lc, &f.proto.name);
-            return Err(self.fatal_error_here(1, msg.as_bytes()));
+            return Err(self.fatal_error_here(1, &rhp_values::text::bytes(&msg)));
         }
         let i = self.functions.len();
         self.functions.push(f);
@@ -824,7 +825,7 @@ impl Vm {
                 "Error",
                 format!(
                     "Cannot use object of type {} as array",
-                    String::from_utf8_lossy(n.as_bytes())
+                    lossless(n.as_bytes())
                 ),
             ));
         }
@@ -1070,7 +1071,7 @@ impl Vm {
                         // Located at this instruction (pc + 1, as when it
                         // runs).
                         self.stack[top].set_pc(pc + 1);
-                        return Err(self.fatal_error_here(1, msg.as_bytes()));
+                        return Err(self.fatal_error_here(1, &rhp_values::text::bytes(&msg)));
                     }
                 }
                 self.timeout_prev = Some((top, pc));
@@ -1919,7 +1920,7 @@ impl Vm {
                                             "Error",
                                             format!(
                                                 "Named parameter ${} overwrites previous argument",
-                                                String::from_utf8_lossy(s.as_bytes())
+                                                lossless(s.as_bytes())
                                             ),
                                         ));
                                     }
@@ -2159,6 +2160,16 @@ impl Vm {
                     } => {
                         self.call_dyn(top, dst, callee, base, argc)?;
                     }
+                    Instr::InitCall {
+                        name,
+                        fallback,
+                        site,
+                    } => {
+                        if site!(site).get().is_empty() {
+                            self.callee_exists(proto, name, fallback, name)?;
+                            site!(site).set(Site::checked());
+                        }
+                    }
                     Instr::InitDynCall { callee } => {
                         let closure = match &self.stack[top].regs[callee as usize] {
                             Value::Closure(_) => true,
@@ -2273,7 +2284,9 @@ impl Vm {
                     // -- lvalue cursor --
                     Instr::LvalCvRw { cv } => {
                         if self.stack[top].regs[cv as usize].is_undef() {
-                            self.undef_cv(top, cv)?;
+                            if let Err(e) = self.undef_cv(top, cv) {
+                                return Err(self.undef_rw_root_threw(top, cv, e));
+                            }
                         }
                         self.cv_define(top, cv);
                         self.cursor_root = CursorRoot::Cv(cv);
@@ -2742,7 +2755,7 @@ impl Vm {
                     }
                     Instr::ThrowError { k } => {
                         let msg = match &proto.consts[k as usize] {
-                            Value::Str(m) => String::from_utf8_lossy(m.as_bytes()).into_owned(),
+                            Value::Str(m) => lossless(m.as_bytes()).into_owned(),
                             _ => String::new(),
                         };
                         return Err(Thrown::error("Error", msg));
@@ -3238,7 +3251,7 @@ impl Vm {
                                 "Error",
                                 format!(
                                     "Call to a member function {}() on {}",
-                                    String::from_utf8_lossy(mname),
+                                    lossless(mname),
                                     rhp_builtins::zval_value_name(self, &o)
                                 ),
                             ));
@@ -3283,6 +3296,7 @@ impl Vm {
                         dst,
                         name,
                         fallback,
+                        shown,
                     } => {
                         let f = self
                             .fn_names
@@ -3295,6 +3309,9 @@ impl Vm {
                                     .flatten()
                             })
                             .map_or(-1, |&i| i as i64);
+                        if f < 0 {
+                            self.callee_exists(proto, name, fallback, shown)?;
+                        }
                         self.reg_set(top, dst, Value::Int(f));
                     }
                     Instr::ValueArgIsRef { dst, callee, idx } => {
@@ -3855,7 +3872,7 @@ impl Vm {
         let c = builtins::zend::closures::closure_invoke_of(&c).unwrap_or(c);
         let (fname, variadic, flags, names) = match self.callable_proto(&c) {
             Some((p, scope)) if p.params.iter().any(|q| q.by_ref) => (
-                self.func_display_name(&p, scope).into_bytes(),
+                rhp_values::text::bytes(&self.func_display_name(&p, scope)).into_owned(),
                 p.params.last().is_some_and(|q| q.variadic),
                 p.params.iter().map(|q| q.by_ref).collect::<Vec<_>>(),
                 p.params
@@ -3927,7 +3944,7 @@ impl Vm {
             let msg = format!(
                 "Cannot pass by-reference argument {} of {}() by unpacking a Traversable, passing by-value instead",
                 p + 1,
-                String::from_utf8_lossy(fname)
+                lossless(fname)
             );
             vm.diag(builtins::E_WARNING, &msg)
         })?;
@@ -3949,7 +3966,7 @@ impl Vm {
                             "Error",
                             format!(
                                 "Named parameter ${} overwrites previous argument",
-                                String::from_utf8_lossy(s.as_bytes())
+                                lossless(s.as_bytes())
                             ),
                         ));
                     }
@@ -4436,7 +4453,7 @@ impl Vm {
                         "Exception",
                         format!(
                             "Objects returned by {}::getIterator() must be traversable or implement interface Iterator",
-                            String::from_utf8_lossy(self.class(cls).name.as_bytes())
+                            lossless(self.class(cls).name.as_bytes())
                         ),
                     ));
                 }
@@ -4737,7 +4754,7 @@ impl Vm {
                             "Exception",
                             format!(
                                 "Objects returned by {}::getIterator() must be traversable or implement interface Iterator",
-                                String::from_utf8_lossy(self.class(cls).name.as_bytes())
+                                lossless(self.class(cls).name.as_bytes())
                             ),
                         ));
                     }
@@ -4987,8 +5004,8 @@ impl Vm {
                     "Error",
                     format!(
                         "Cannot acquire reference to readonly property {}::${}",
-                        String::from_utf8_lossy(self.class(pe.declaring_class).name.as_bytes()),
-                        String::from_utf8_lossy(pe.name.as_bytes())
+                        lossless(self.class(pe.declaring_class).name.as_bytes()),
+                        lossless(pe.name.as_bytes())
                     ),
                 ));
             }
@@ -5475,8 +5492,8 @@ impl Vm {
                             "Error",
                             format!(
                                 "Cannot access trait constant {}::{} directly",
-                                String::from_utf8_lossy(&display),
-                                String::from_utf8_lossy(&name_b)
+                                lossless(&display),
+                                lossless(&name_b)
                             ),
                         ));
                     }
@@ -5506,8 +5523,8 @@ impl Vm {
                         "Error",
                         format!(
                             "Undefined constant {}::{}",
-                            String::from_utf8_lossy(&display),
-                            String::from_utf8_lossy(&name_b)
+                            lossless(&display),
+                            lossless(&name_b)
                         ),
                     ))
                 }
@@ -5558,7 +5575,7 @@ impl Vm {
             None => {
                 return Err(Thrown::error(
                     "Error",
-                    format!("Undefined constant \"{}\"", String::from_utf8_lossy(cname)),
+                    format!("Undefined constant \"{}\"", lossless(cname)),
                 ))
             }
         }

@@ -719,7 +719,13 @@ impl Vm {
             FiberOp::ReflectTrace => {
                 let provide_object = opts & 1 != 0;
                 let ignore_args = opts & 2 != 0;
-                Value::Array(self.build_trace_part(provide_object, ignore_args, active, active))
+                Value::Array(self.build_trace_part(
+                    provide_object,
+                    ignore_args,
+                    active,
+                    active,
+                    &mut Vec::new(),
+                ))
             }
             _ => {
                 use rhp_bytecode::ProtoFlags as F;
@@ -766,7 +772,8 @@ impl Vm {
             std::mem::swap(&mut self.stack, &mut ctx.stack);
             std::mem::swap(&mut self.native_calls, &mut ctx.native_calls);
             std::mem::swap(&mut self.gen_resumes, &mut ctx.gen_resumes);
-            let part = self.build_trace_part(provide_object, ignore_args, false, false);
+            let part =
+                self.build_trace_part(provide_object, ignore_args, false, false, &mut Vec::new());
             std::mem::swap(&mut self.stack, &mut ctx.stack);
             std::mem::swap(&mut self.native_calls, &mut ctx.native_calls);
             std::mem::swap(&mut self.gen_resumes, &mut ctx.gen_resumes);

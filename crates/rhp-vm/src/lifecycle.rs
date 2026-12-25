@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use rhp_builtins as builtins;
 use rhp_bytecode::{FunctionProto, Program, Reg};
+use rhp_values::text::lossless;
 use rhp_values::{ObjectHandle, Thrown, Value, Visibility};
 
 use crate::lvalue::CursorRoot;
@@ -740,7 +741,7 @@ impl Vm {
                     );
                     self.raise_error_at(
                         rhp_values::E_WARNING,
-                        msg.as_bytes(),
+                        &rhp_values::text::bytes(&msg),
                         b"Unknown".to_vec(),
                         0,
                     );
@@ -1371,7 +1372,12 @@ impl Vm {
         let checked = real.as_deref().unwrap_or(path.as_bytes());
         if let Some(m) = builtins::main::fopen_wrappers::refusal(checked) {
             let msg = format!("Unknown: {m}");
-            self.raise_error_at(builtins::E_WARNING, msg.as_bytes(), b"Unknown".to_vec(), 0);
+            self.raise_error_at(
+                builtins::E_WARNING,
+                &rhp_values::text::bytes(&msg),
+                b"Unknown".to_vec(),
+                0,
+            );
         }
         let errno = builtins::main::streams::last_errno().unwrap_or(2);
         let reason = builtins::main::streams::strerror(errno);
@@ -1385,9 +1391,9 @@ impl Vm {
         let ip = builtins::Host::ini_get(self, b"include_path").unwrap_or_default();
         let msg = format!(
             "Failed opening required '{path}' (include_path='{}')",
-            String::from_utf8_lossy(&ip)
+            lossless(&ip)
         );
-        self.fatal_error_at(1, msg.as_bytes(), b"Unknown".to_vec(), 0)
+        self.fatal_error_at(1, &rhp_values::text::bytes(&msg), b"Unknown".to_vec(), 0)
     }
 
     pub fn run_main(&mut self, prog: &Program) -> Result<i32, Thrown> {

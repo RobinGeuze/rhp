@@ -35,7 +35,7 @@ pub(crate) const INT: Kinds = 1 << 2;
 pub(crate) const FLOAT: Kinds = 1 << 3;
 pub(crate) const STR: Kinds = 1 << 4;
 pub(crate) const ARRAY: Kinds = 1 << 5;
-const OBJECT: Kinds = 1 << 6;
+pub(crate) const OBJECT: Kinds = 1 << 6;
 pub(crate) const CLOSURE: Kinds = 1 << 7;
 pub(crate) const RESOURCE: Kinds = 1 << 8;
 /// `true` or `false` alone, looked at when `BOOL` is not in the set.

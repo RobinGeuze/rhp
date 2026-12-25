@@ -242,7 +242,7 @@ fn xml_load(cx: &mut Cx, args: &[Value], file: bool) -> Result<Value, Thrown> {
             if file {
                 return Err(Thrown::error(
                     "Exception",
-                    format!("Cannot open file '{}'", String::from_utf8_lossy(source)),
+                    format!("Cannot open file '{}'", rhp_values::text::lossless(source)),
                 ));
             }
             return Err(dom_err(cx, INVALID_STATE_ERR));
@@ -663,7 +663,7 @@ pub fn html_create_from_file(cx: &mut Cx, _: &Value, args: &[Value]) -> Result<V
     let Some((data, opened, charset)) = read_file(cx, &path)? else {
         return Err(Thrown::error(
             "Exception",
-            format!("Cannot open file '{}'", String::from_utf8_lossy(&path)),
+            format!("Cannot open file '{}'", rhp_values::text::lossless(&path)),
         ));
     };
     // A charset from the transport (an http Content-Type) when no

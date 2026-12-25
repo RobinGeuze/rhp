@@ -141,7 +141,7 @@ fn fn_assert(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 "Error",
                 format!(
                     "Invalid callback {}, {why}",
-                    String::from_utf8_lossy(&crate::ext::libxml::io::callable_name(host, &cb))
+                    rhp_values::text::lossless(&crate::ext::libxml::io::callable_name(host, &cb))
                 ),
             )),
             None => host.call_callable(&cb, &cargs),
@@ -232,7 +232,7 @@ fn fn_assert_options(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
                         "Error",
                         format!(
                             "Object of class {} could not be converted to string",
-                            String::from_utf8_lossy(&cls)
+                            rhp_values::text::lossless(&cls)
                         ),
                     ));
                 }

@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use rhp_builtins as builtins;
 use rhp_bytecode::Program;
+use rhp_values::text::lossless;
 use rhp_values::{ArrayKey, PhpArray, Value};
 
 use super::{ini_flag, now, os_path, path_bytes, program_size, with_cache, Cache, Request, Script};
@@ -158,7 +159,7 @@ impl Vm {
                 let ip = builtins::Host::ini_get(self, b"include_path").unwrap_or_default();
                 let msg = format!(
                     "Failed opening required '{path}' (include_path='{}')",
-                    String::from_utf8_lossy(&ip)
+                    lossless(&ip)
                 );
                 self.compile_error(&msg, b"Unknown", 0);
                 return false;
@@ -268,7 +269,7 @@ impl Vm {
             // A C string: an anonymous class's name stops at its NUL.
             let raw = proto.name.as_bytes();
             let shown = &raw[..raw.iter().position(|&c| c == 0).unwrap_or(raw.len())];
-            let name = String::from_utf8_lossy(shown).into_owned();
+            let name = lossless(shown).into_owned();
             let file = proto.decl_file.as_bytes().to_vec();
             let line = proto.decl_line as i64;
             let anon = crate::classes::is_anon_name(proto.name.as_bytes());
@@ -296,7 +297,7 @@ impl Vm {
                         .map(|n| ("Unknown trait ", n)),
                 )
                 .next()
-                .map(|(k, n)| format!("{k}{}", String::from_utf8_lossy(n.as_bytes())));
+                .map(|(k, n)| format!("{k}{}", lossless(n.as_bytes())));
             let (msg, file, line) = if !anon
                 && self
                     .class_ids
@@ -321,7 +322,7 @@ impl Vm {
             self.display_error(
                 rhp_builtins::E_WARNING,
                 "Warning",
-                msg.as_bytes(),
+                &rhp_values::text::bytes(&msg),
                 &file,
                 line,
             );
@@ -341,7 +342,7 @@ impl Vm {
                         .get(&rhp_values::PhpStr::from("message"))
                         .cloned()
                         .unwrap_or(Value::Null);
-                    String::from_utf8_lossy(&rhp_values::conv::to_string_bytes(&m)).into_owned()
+                    lossless(&rhp_values::conv::to_string_bytes(&m)).into_owned()
                 }
                 rhp_values::Thrown::Error { message, .. } => message,
                 _ => String::new(),

@@ -721,7 +721,10 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
                 .or_else(|| ini_default_value(&name).flatten());
             if let Some((diags, ok)) = crate::ext::mbstring::ini_on_modify(&name, v.as_deref()) {
                 for (level, msg) in diags {
-                    host.emit_diagnostic(level, format!("ini_restore(): {msg}").as_bytes())?;
+                    host.emit_diagnostic(
+                        level,
+                        &rhp_values::text::bytes(&format!("ini_restore(): {msg}")),
+                    )?;
                 }
                 if !ok {
                     return Ok(Value::Null);
@@ -730,7 +733,7 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         }
     }
     for w in restore.flatten().unwrap_or_default() {
-        host.emit_diagnostic(crate::E_WARNING, w.as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&w))?;
     }
     // Back to the startup value (`-d`), else the default.
     let startup = INI_STARTUP.with(|m| m.borrow().get(&key).cloned());
@@ -761,7 +764,10 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     #[cfg(feature = "mbstring-libmbfl")]
     if modified && !name.starts_with(b"mbstring.") {
         for (level, msg) in crate::ext::mbstring::ini_changed(&name) {
-            host.emit_diagnostic(level, format!("ini_restore(): {msg}").as_bytes())?;
+            host.emit_diagnostic(
+                level,
+                &rhp_values::text::bytes(&format!("ini_restore(): {msg}")),
+            )?;
         }
     }
     Ok(Value::Null)
@@ -1310,7 +1316,7 @@ fn fn_ini_parse_quantity(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
     let s = str_param(host, args, 0, "ini_parse_quantity", "shorthand")?;
     let n = crate::main::ini::ini_parse_quantity(&s);
     if let Some(e) = crate::main::ini::quantity_error(&s) {
-        host.emit_diagnostic(crate::E_WARNING, e.as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&e))?;
     }
     Ok(Value::Int(n))
 }
@@ -1624,7 +1630,7 @@ fn report_syntax_error(
         " in {} on line {line}\n",
         String::from_utf8_lossy(file)
     ));
-    host.emit_diagnostic(crate::E_WARNING, m.as_bytes())?;
+    host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&m))?;
     Ok(true)
 }
 

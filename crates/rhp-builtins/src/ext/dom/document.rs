@@ -1484,8 +1484,8 @@ pub fn register_node_class(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<
         format!(
             "{}(): Argument #2 ($extendedClass) must be a class name derived from {} or null, {} given",
             cx.fname,
-            String::from_utf8_lossy(&basece),
-            String::from_utf8_lossy(&ce.map(|(c, _)| c).unwrap_or_default())
+            rhp_values::text::lossless(&basece),
+            rhp_values::text::lossless(&ce.map(|(c, _)| c).unwrap_or_default())
         ),
     ))
 }

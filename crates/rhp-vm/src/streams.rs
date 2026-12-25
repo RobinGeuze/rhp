@@ -951,7 +951,11 @@ impl Vm {
 
     fn raise_ops_diags(&mut self, diags: Vec<(i64, String)>) {
         for (level, msg) in diags {
-            stream_errors::push_kind(stream_errors::Kind::Docref, level, msg.into_bytes());
+            stream_errors::push_kind(
+                stream_errors::Kind::Docref,
+                level,
+                rhp_values::text::bytes(&msg).into_owned(),
+            );
         }
         if stream_errors::pending() {
             self.settle_stream_errors();

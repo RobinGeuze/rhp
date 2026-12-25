@@ -178,6 +178,9 @@ impl ProtoBuilder<'_> {
             if let Some(k) = &mut known {
                 k.by_name = fallback.is_some() || is_late(self.cx, None);
             }
+            if known.is_none() {
+                self.init_call(&fc.argument_list, &name_bytes, &fallback);
+            }
             // An unknown function asked about by-reference parameters:
             // resolved (INIT_FCALL_BY_NAME) before the arguments run.
             let target = (known.is_none() && self.needs_ref_target(&fc.argument_list)).then(|| {
@@ -302,6 +305,9 @@ impl ProtoBuilder<'_> {
                 .is_some_and(|g| self.cx.sigs.contains_key(g)))
         .then(|| builtin_sig(self.cx, global_lc.as_deref().unwrap_or(&name_lc)))
         .flatten();
+        if sig.is_none() && builtin.is_none() {
+            self.init_call(&fc.argument_list, &name_bytes, &fallback);
+        }
         // `@prefer-ref` positions of the builtin (array_multisort, extract): a
         // non-variable argument is passed by value, silently.
         let prefer_ref = |i: usize| {
@@ -635,6 +641,25 @@ impl ProtoBuilder<'_> {
             self.call_lines.pop();
         }
         Ok(dst)
+    }
+
+    /// The check of an unknown callee, where the arguments can show that it
+    /// comes before them.
+    fn init_call(
+        &mut self,
+        args: &crate::parse::cst::ArgumentList,
+        name: &[u8],
+        fallback: &Option<Vec<u8>>,
+    ) {
+        if args_run_code(args.arguments.iter()) {
+            let name = self.intern_name(name);
+            let fallback = self.intern_fallback(fallback);
+            self.emit(Instr::InitCall {
+                name,
+                fallback,
+                site: 0,
+            });
+        }
     }
 
     /// Whether all these builtins can be called: disable_functions may have

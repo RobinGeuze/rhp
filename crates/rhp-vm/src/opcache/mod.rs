@@ -21,6 +21,7 @@ use std::rc::Rc;
 
 use rhp_builtins::{self as builtins, Host};
 use rhp_bytecode::{ClassProto, ConstInitProto, FunctionProto, Program, PropDefaultProto};
+use rhp_values::text::lossless;
 use rhp_values::{ArrayKey, PhpArray, Value};
 
 use crate::{IncludeError, Vm};
@@ -1146,7 +1147,7 @@ impl Vm {
         let top = self.stack.len().saturating_sub(1);
         let p = String::from_utf8_lossy(path).into_owned();
         let Some((real, file)) = self.resolve_include_file(top, &p) else {
-            let ip = String::from_utf8_lossy(&self.ini(b"include_path")).into_owned();
+            let ip = lossless(&self.ini(b"include_path")).into_owned();
             self.include_open_failed(
                 "opcache_compile_file",
                 "plainfile",

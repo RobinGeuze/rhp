@@ -557,12 +557,14 @@ impl<'c> ProtoBuilder<'c> {
             return r;
         }
         let dst = self.alloc_temp();
+        let shown = self.intern_name(name);
         let name = self.intern_name(&name.to_ascii_lowercase());
         let fallback = self.intern_fallback(&fallback.as_ref().map(|f| f.to_ascii_lowercase()));
         self.emit(Instr::ResolveFunc {
             dst,
             name,
             fallback,
+            shown,
         });
         *callee = Some(dst);
         dst

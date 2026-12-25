@@ -847,7 +847,7 @@ fn fatal(vm: &mut Vm, t: Thrown) -> i32 {
         Thrown::Object(_) => "PHP Fatal error:  Uncaught exception".to_string(),
         t @ Thrown::Unsupported { .. } => t.unsupported_message().unwrap_or_default(),
     };
-    vm.write_error_stream(format!("{msg}\n").as_bytes());
+    vm.write_error_stream(&rhp_values::text::bytes(&format!("{msg}\n")));
     255
 }
 

@@ -300,11 +300,10 @@ fn fn_settype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         if matches!(cur, Value::Object(_) | Value::Closure(_)) {
             host.emit_diagnostic(
                 crate::E_WARNING,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "Object of class {} could not be converted to {to}",
                     zval_value_name(host, &cur)
-                )
-                .as_bytes(),
+                )),
             )?;
         }
         Ok(())

@@ -692,8 +692,8 @@ fn check_string_method_arg(
             pname,
             &format!(
                 "method {}::{}() does not exist",
-                String::from_utf8_lossy(&class),
-                String::from_utf8_lossy(method)
+                rhp_values::text::lossless(&class),
+                rhp_values::text::lossless(method)
             ),
         ));
     }
@@ -742,8 +742,7 @@ fn parse_string(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!("{fname}(): Passing null to parameter #{n} (${pname}) of type string is deprecated").as_bytes(),
-            )?;
+                &rhp_values::text::bytes(&format!("{fname}(): Passing null to parameter #{n} (${pname}) of type string is deprecated")))?;
             Some(Vec::new())
         }
         Value::Object(_) => crate::zend::object_handlers::to_string(host, v)?,
@@ -993,8 +992,8 @@ fn fn_set_object(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     "object",
                     &format!(
                         "cannot safely swap to object of class {} as method \"{}\" does not exist, which was set via {via}",
-                        String::from_utf8_lossy(&class),
-                        String::from_utf8_lossy(&name)
+                        rhp_values::text::lossless(&class),
+                        rhp_values::text::lossless(&name)
                     ),
                 ));
             }
@@ -1287,7 +1286,7 @@ fn fn_dispatch(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "Error",
             format!(
                 "Call to undefined function {}()",
-                String::from_utf8_lossy(&name)
+                rhp_values::text::lossless(&name)
             ),
         ));
     };

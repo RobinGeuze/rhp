@@ -602,7 +602,9 @@ fn set_zval_key(host: &mut dyn Host, v: &Value) -> Result<ArrayKey, Thrown> {
             let id = r.id as i64;
             host.emit_diagnostic(
                 E_WARNING,
-                format!("Resource ID#{id} used as offset, casting to integer ({id})").as_bytes(),
+                &rhp_values::text::bytes(&format!(
+                    "Resource ID#{id} used as offset, casting to integer ({id})"
+                )),
             )?;
             ArrayKey::Int(id)
         }
@@ -703,7 +705,7 @@ fn count_recursive(
     if seen.contains(&a.data_ptr()) {
         host.emit_diagnostic(
             E_WARNING,
-            format!("{fname}(): Recursion detected").as_bytes(),
+            &rhp_values::text::bytes(&format!("{fname}(): Recursion detected")),
         )?;
         return Ok(0);
     }
@@ -1207,7 +1209,10 @@ fn range_input(
     };
     if s.is_empty() {
         let msg = format!("Argument #{n} (${name}) must not be empty, casted to 0");
-        host.emit_diagnostic(E_WARNING, format!("range(): {msg}").as_bytes())?;
+        host.emit_diagnostic(
+            E_WARNING,
+            &rhp_values::text::bytes(&format!("range(): {msg}")),
+        )?;
         return Ok((RangeIn::Long, 0, 0.0));
     }
     match conv::numeric_string(s) {
@@ -1219,7 +1224,10 @@ fn range_input(
                 let msg = format!(
                     "Argument #{n} (${name}) must be a single byte, subsequent bytes are ignored"
                 );
-                host.emit_diagnostic(E_WARNING, format!("range(): {msg}").as_bytes())?;
+                host.emit_diagnostic(
+                    E_WARNING,
+                    &rhp_values::text::bytes(&format!("range(): {msg}")),
+                )?;
             }
             Ok((RangeIn::Char, 0, 0.0))
         }
@@ -1497,6 +1505,8 @@ fn fn_array_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
     };
     let k = deref(&args[0]);
     match &k {
+        // (zend_array_key_exists_fast: IS_UNDEF was reported as such.)
+        Value::Null if host.undefined_operand(b"array_key_exists", 0) => {}
         Value::Null => host.emit_diagnostic(
             crate::E_DEPRECATED,
             b"Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead",
@@ -1514,12 +1524,11 @@ fn fn_array_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
         }
         Value::Resource(r) => host.emit_diagnostic(
             E_WARNING,
-            format!(
+            &rhp_values::text::bytes(&format!(
                 "Resource ID#{} used as offset, casting to integer ({})",
                 r.id, r.id
             )
-            .as_bytes(),
-        )?,
+            ))?,
         _ => {}
     }
     let Some(key) = rhp_values::ArrayKey::from_value(&k) else {
@@ -2804,11 +2813,10 @@ fn usort_impl(
                     warned = true;
                     if let Err(e) = host.emit_diagnostic(
                         crate::E_DEPRECATED,
-                        format!(
+                        &rhp_values::text::bytes(&format!(
                             "{fname}(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero"
                         )
-                        .as_bytes(),
-                    ) {
+                        )) {
                         err.get_or_insert(e);
                     }
                 }

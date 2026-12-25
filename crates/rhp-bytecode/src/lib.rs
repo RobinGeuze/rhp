@@ -577,6 +577,14 @@ pub enum Instr {
     InitDynCall {
         callee: Reg,
     },
+    /// INIT_FCALL_BY_NAME before arguments that run code, for a function the
+    /// compiler does not know: throw if neither `name` nor `fallback`
+    /// exists. Its site remembers that one does.
+    InitCall {
+        name: NIdx,
+        fallback: NIdx,
+        site: SiteIdx,
+    },
     /// Build a closure value: read `ncaptures` capture values from
     /// `regs[base..base+ncaptures]` and pair them with closure proto `fnidx`.
     MakeClosure {
@@ -940,11 +948,13 @@ pub enum Instr {
     /// The user function a call the compiler could not resolve runs
     /// (another file's, or declared later), looked up once before its
     /// arguments as php's INIT_FCALL_BY_NAME: `name`, then `fallback`, both
-    /// lowercase. `dst` gets its index, or -1 (none, or a builtin).
+    /// lowercase. `dst` gets its index, or -1 for a builtin; with neither,
+    /// the Error names `shown`.
     ResolveFunc {
         dst: Reg,
         name: NIdx,
         fallback: NIdx,
+        shown: NIdx,
     },
     /// The same question for the function [`Instr::ResolveFunc`] put in
     /// `func`.
@@ -1827,6 +1837,7 @@ impl FunctionProto {
         for i in &mut self.code {
             if let Instr::Call { site, .. }
             | Instr::CallV { site, .. }
+            | Instr::InitCall { site, .. }
             | Instr::CallMethod { site, .. }
             | Instr::CallStatic { site, .. }
             | Instr::FetchProp { site, .. }

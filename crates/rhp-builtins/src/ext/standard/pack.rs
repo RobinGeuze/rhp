@@ -15,7 +15,7 @@ fn value_error(msg: String) -> Thrown {
 }
 
 fn warn(host: &mut dyn Host, msg: String) -> Result<(), Thrown> {
-    host.docref_diagnostic(crate::E_WARNING, msg.as_bytes())
+    host.docref_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&msg))
 }
 
 /// C `atoi` as php's pack() uses it: `strtol` truncated to `int`.

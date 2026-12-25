@@ -19,6 +19,7 @@ pub mod ops;
 mod phpstr;
 pub mod props;
 pub mod stack;
+pub mod text;
 pub mod thrown;
 
 pub use array::{ArrayData, PhpArray};

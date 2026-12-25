@@ -7,6 +7,7 @@ use std::rc::Rc;
 use rhp_builtins::main::streams::stream_errors;
 use rhp_builtins::{self as builtins};
 use rhp_bytecode::{ClassRef, FunctionProto, NIdx, ParamDefault, Reg};
+use rhp_values::text::lossless;
 use rhp_values::{
     conv, ArrayKey, ClassId, ClassKind, ObjectHandle, PhpArray, PhpStr, Thrown, Value,
 };
@@ -136,9 +137,13 @@ impl NativeCall {
     }
 
     /// What prelude code can run as its callback: a builtin function (its
-    /// direct calls of builtins are not in `native_calls`) or a closure.
+    /// direct calls of builtins are not in `native_calls`), an enum's
+    /// `from()` or a closure.
     pub(crate) fn is_callback(&self) -> bool {
-        self.method_of.is_none() && self.hook.is_none() || self.is_closure_invoke()
+        match &self.method_of {
+            None => self.hook.is_none(),
+            Some((_, this)) => matches!(this, Value::Null) || self.is_closure_invoke(),
+        }
     }
 }
 
@@ -243,7 +248,7 @@ impl Vm {
         if pos.is_some_and(|i| sent.get(&ArrayKey::Int(i as i64)).is_some())
             || sent.get(&ArrayKey::Str(name.clone())).is_some()
         {
-            let name = String::from_utf8_lossy(name.as_bytes());
+            let name = lossless(name.as_bytes());
             let msg = format!("Named parameter ${name} overwrites previous argument");
             return Err(Thrown::error("Error", msg));
         }
@@ -366,7 +371,15 @@ impl Vm {
             None if Some(cls) == self.incomplete_class => {
                 return Err(self.incomplete_error(&h, "call a method"))
             }
-            None => return Err(self.undefined_method(cls, mname)),
+            None => match self.enum_static(cls, mname) {
+                Some(callee) => {
+                    let args = (0..argc).map(|i| self.reg_get(top, base + i)).collect();
+                    let strict = self.stack[top].proto.strict_types;
+                    let r = self.run_callee(callee, args, Some(strict), false)?;
+                    self.reg_set(top, dst, r);
+                }
+                None => return Err(self.undefined_method(cls, mname)),
+            },
         }
         Ok(())
     }
@@ -402,6 +415,7 @@ impl Vm {
             None => self.lookup_method(cls, if ctor { b"__construct" } else { mname })?,
         };
         let ok = !m.is_abstract
+            && !self.hidden_to(self.stack[top].defining_class, &m)
             && (m.visibility == rhp_values::Visibility::Public
                 || (!ctor && Some(m.defining_class) == self.stack[top].defining_class))
             && self.classes[m.defining_class as usize].kind != ClassKind::Trait;
@@ -448,7 +462,7 @@ impl Vm {
                         "Error",
                         format!(
                             "Cannot call private {}::__construct()",
-                            String::from_utf8_lossy(self.class(cls).name.as_bytes())
+                            lossless(self.class(cls).name.as_bytes())
                         ),
                     ));
                 }
@@ -574,7 +588,7 @@ impl Vm {
                 "Error",
                 format!(
                     "Call to a member function {}() on {}",
-                    String::from_utf8_lossy(&mname),
+                    lossless(&mname),
                     rhp_builtins::zval_value_name(self, &o)
                 ),
             ));
@@ -585,8 +599,14 @@ impl Vm {
             let argv = if named.is_empty() {
                 argv
             } else {
-                self.place_method_named_args("Generator", &mname, argv, named)?
-                    .0
+                self.place_method_named_args(
+                    "Generator",
+                    &Value::Object(h.clone()),
+                    &mname,
+                    argv,
+                    named,
+                )?
+                .0
             };
             let lc = mname.to_ascii_lowercase();
             if crate::generators::generator_method_name(&lc).is_some() {
@@ -601,7 +621,8 @@ impl Vm {
         match self.get_method(cls, &mname, scope)? {
             Some(Found::Method(m)) => {
                 let (argv, named) = self.split_call_args(&arr)?;
-                let argv = self.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
+                let of = (Some(m.defining_class), Some(&h));
+                let argv = self.place_named_args(&m.proto, of, argv, named)?;
                 self.push_method_frame(&m, Some(h.clone()), cls, Args::Slice(&argv), dst)
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
@@ -611,7 +632,18 @@ impl Vm {
                 self.reg_set(top, dst, r);
                 Ok(())
             }
-            None => Err(self.undefined_method(cls, &mname)),
+            None => match self.enum_static(cls, &mname) {
+                Some(callee) => {
+                    let lc = mname.to_ascii_lowercase();
+                    let (argv, named) = self.split_call_args(&arr)?;
+                    let argv = self.enum_builtin_args(cls, &lc, argv, named)?;
+                    let strict = self.stack[top].proto.strict_types;
+                    let r = self.run_callee(callee, argv, Some(strict), false)?;
+                    self.reg_set(top, dst, r);
+                    Ok(())
+                }
+                None => Err(self.undefined_method(cls, &mname)),
+            },
         }
     }
 
@@ -631,7 +663,8 @@ impl Vm {
         let arr = self.take_args(top, args);
         match self.static_call_target(top, class, cls, &mname, ctor)? {
             StaticTarget::Enum(lc) => {
-                let (argv, _named) = self.split_call_args(&arr)?;
+                let (argv, named) = self.split_call_args(&arr)?;
+                let argv = self.enum_builtin_args(cls, &lc, argv, named)?;
                 let strict = self.stack[top].proto.strict_types;
                 let r = self.enum_builtin_static(cls, &lc, argv, strict)?;
                 self.reg_set(top, dst, r);
@@ -646,7 +679,8 @@ impl Vm {
             }
             StaticTarget::Method(m, this, called) => {
                 let (argv, named) = self.split_call_args(&arr)?;
-                let argv = self.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
+                let of = (Some(m.defining_class), this.as_ref());
+                let argv = self.place_named_args(&m.proto, of, argv, named)?;
                 self.push_method_frame(&m, this, called, Args::Slice(&argv), dst)
             }
         }
@@ -685,7 +719,7 @@ impl Vm {
                     (*argc > 0).then(|| self.stack[*top].regs[*base as usize].clone())
                 }
             };
-            self.call_attr_checks(frame, first.as_ref())?;
+            self.call_attr_checks(frame, first.as_ref(), args.len())?;
         }
         let argc = args.len();
         frame.argc = argc as u32;
@@ -789,10 +823,9 @@ impl Vm {
         end: u16,
     ) -> Result<(), Thrown> {
         let label = |i: u16| match proto.params.get(i as usize) {
-            Some(p) if !p.variadic => format!(
-                " (${})",
-                String::from_utf8_lossy(proto.names[p.name as usize].as_bytes())
-            ),
+            Some(p) if !p.variadic => {
+                format!(" (${})", lossless(proto.names[p.name as usize].as_bytes()))
+            }
             _ => String::new(),
         };
         let fname = self.func_display_name(proto, scope);
@@ -1084,18 +1117,15 @@ impl Vm {
             "protected"
         };
         let from = match scope {
-            Some(c) => format!(
-                "scope {}",
-                String::from_utf8_lossy(self.class(c).name.as_bytes())
-            ),
+            Some(c) => format!("scope {}", lossless(self.class(c).name.as_bytes())),
             None => "global scope".to_string(),
         };
         Err(Thrown::error(
             "Error",
             format!(
                 "Call to {v} {}::{}() from {from}",
-                String::from_utf8_lossy(self.class(m.defining_class).name.as_bytes()),
-                String::from_utf8_lossy(m.proto.name.as_bytes())
+                lossless(self.class(m.defining_class).name.as_bytes()),
+                lossless(m.proto.name.as_bytes())
             ),
         ))
     }
@@ -1201,7 +1231,7 @@ impl Vm {
         }
         // The message name, built only on the way to an error.
         let name = match (cname, fname) {
-            (Some(c), n) => format!("{}::{n}", String::from_utf8_lossy(c)),
+            (Some(c), n) => format!("{}::{n}", lossless(c)),
             (None, n) => n.to_string(),
         };
         if let Some(e) = zpp_count_error(&name, min, max, passed) {
@@ -1250,7 +1280,7 @@ impl Vm {
         let msg = match self.user_call_site() {
             Some((file, line)) => format!(
                 "Too few arguments to function {name}(), {passed} passed in {} on line {line} and {which} {required} expected",
-                String::from_utf8_lossy(&file)
+                lossless(&file)
             ),
             None => format!(
                 "Too few arguments to function {name}(), {passed} passed and {which} {required} expected"
@@ -1617,40 +1647,83 @@ impl Vm {
         args: Vec<Value>,
         strict: bool,
     ) -> Result<Value, Thrown> {
-        let want = usize::from(method_lc != b"cases");
-        if args.len() != want {
-            let name = String::from_utf8_lossy(self.class(cls).name.as_bytes()).into_owned();
-            let m = match method_lc {
-                b"from" => "from",
-                b"tryfrom" => "tryFrom",
-                _ => "cases",
-            };
-            return Err(
-                zpp_count_error(&format!("{name}::{m}"), want, Some(want), args.len())
-                    .expect("count mismatch"),
-            );
-        }
+        let (name, of) = self.enum_method(cls, method_lc);
+        let of = |v| Some((of.clone().into(), v));
         // zend_enum_from_base parses its argument (int for an int-backed
         // enum, else string, or int|string in coercive mode) before it
         // loads the class.
-        let mut args = args;
-        if let (b"from" | b"tryfrom", Some(backing)) = (method_lc, self.class(cls).enum_backing) {
-            let fname = format!(
-                "{}::{}",
-                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                if method_lc == b"from" {
-                    "from"
-                } else {
-                    "tryFrom"
-                }
-            );
-            let v = args.first().map(deref).unwrap_or(Value::Null);
-            let int = backing == rhp_bytecode::EnumBacking::Int;
-            let parsed = self.zpp_enum_value(&fname, int, &v, strict)?;
-            if let Some(a) = args.first_mut() {
-                *a = parsed;
+        let int = self.class(cls).enum_backing == Some(rhp_bytecode::EnumBacking::Int);
+        let parsed = self.in_native_call(name, of(Value::Null), &args, &[], |vm| {
+            let want = usize::from(name != "cases");
+            let fname = vm.enum_method_name(cls, name);
+            if let Some(e) = zpp_count_error(&fname, want, Some(want), args.len()) {
+                return Err(e);
             }
+            args.first()
+                .map(|v| vm.zpp_enum_value(&fname, int, &deref(v), strict))
+                .transpose()
+        })?;
+        // A conversion to string is made in the argument itself.
+        let shown = match (args.first().map(deref), &parsed) {
+            (Some(v @ Value::Float(f)), Some(s @ Value::Str(b)))
+                if f.fract() != 0.0 && b.as_bytes() == conv::to_string_bytes(&v) =>
+            {
+                vec![s.clone()]
+            }
+            (Some(Value::Object(_)), Some(s @ Value::Str(_))) => vec![s.clone()],
+            _ => args,
+        };
+        self.in_native_call(name, of(Value::Null), &shown, &[], |vm| {
+            vm.run_enum_builtin(cls, method_lc, parsed)
+        })
+    }
+
+    /// The name of an enum's built-in method, and of its class.
+    fn enum_method(&self, cls: ClassId, method_lc: &[u8]) -> (&'static str, String) {
+        let m = match method_lc {
+            b"from" => "from",
+            b"tryfrom" => "tryFrom",
+            _ => "cases",
+        };
+        (m, lossless(self.class(cls).name.as_bytes()).into_owned())
+    }
+
+    fn enum_method_name(&self, cls: ClassId, name: &str) -> String {
+        format!("{}::{name}", lossless(self.class(cls).name.as_bytes()))
+    }
+
+    /// The arguments of an enum's built-in method, the named ones placed.
+    pub(crate) fn enum_builtin_args(
+        &mut self,
+        cls: ClassId,
+        method_lc: &[u8],
+        args: Vec<Value>,
+        named: NamedArgs,
+    ) -> Result<Vec<Value>, Thrown> {
+        use rhp_bytecode::signatures::{self, Signature};
+        if named.is_empty() {
+            return Ok(args);
         }
+        let stub: &[u8] = if method_lc == b"cases" {
+            b"UnitEnum"
+        } else {
+            b"BackedEnum"
+        };
+        let m = signatures::method(stub, method_lc).expect("the enum interfaces' stubs");
+        let (name, class) = self.enum_method(cls, method_lc);
+        let of = Some((class.into(), Value::Null));
+        Ok(self
+            .place_stub_named_args(name, of, m.params, m.min_args(), args, named)?
+            .0)
+    }
+
+    /// The enum method itself; `input`: its parsed argument.
+    fn run_enum_builtin(
+        &mut self,
+        cls: ClassId,
+        method_lc: &[u8],
+        input: Option<Value>,
+    ) -> Result<Value, Thrown> {
         // Case values may be pending constant expressions: cases() evaluates
         // just the pending case constants (php's zend_enum_cases_func), while
         // from()/tryFrom() load the whole class (building the value table).
@@ -1670,7 +1743,7 @@ impl Vm {
             self.update_class_constants(cls)?;
         }
         self.touch_enum_cases(cls);
-        let enum_name = || String::from_utf8_lossy(self.class(cls).name.as_bytes()).into_owned();
+        let enum_name = || lossless(self.class(cls).name.as_bytes()).into_owned();
         match method_lc {
             b"cases" => {
                 let mut arr = rhp_values::PhpArray::new();
@@ -1691,11 +1764,7 @@ impl Vm {
                         ),
                     )
                 })?;
-                let input = match args.first() {
-                    Some(Value::Ref(r)) => r.borrow().clone(),
-                    Some(v) => v.clone(),
-                    None => Value::Null,
-                };
+                let input = input.unwrap_or(Value::Null);
                 // The declared parameter type is int|string; other types are a TypeError.
                 use rhp_bytecode::EnumBacking;
                 let matches = |cv: &Value| -> bool {
@@ -1723,8 +1792,8 @@ impl Vm {
                 }
                 // from(): no match -> ValueError.
                 let shown = match &input {
-                    Value::Str(s) => format!("\"{}\"", String::from_utf8_lossy(s.as_bytes())),
-                    other => String::from_utf8_lossy(&conv::to_string_bytes(other)).into_owned(),
+                    Value::Str(s) => format!("\"{}\"", lossless(s.as_bytes())),
+                    other => lossless(&conv::to_string_bytes(other)).into_owned(),
                 };
                 Err(Thrown::error(
                     "ValueError",
@@ -1756,7 +1825,7 @@ impl Vm {
         let (argv, named) = if named.is_empty() || invoke {
             (argv, named)
         } else {
-            self.place_method_named_args("Closure", mname, argv, named)?
+            self.place_method_named_args("Closure", o, mname, argv, named)?
         };
         Ok(match mname.to_ascii_lowercase().as_slice() {
             b"__invoke" if !named.is_empty() => {
@@ -1794,6 +1863,21 @@ impl Vm {
         named: &[(PhpStr, Value)],
         f: impl FnOnce(&mut Self) -> Result<Value, Thrown>,
     ) -> Result<Value, Thrown> {
+        let of = Some(("Closure".into(), closure.clone()));
+        self.in_native_call(name, of, args, named, f)
+    }
+
+    /// Run `f` as the internal function `name`, or as that method of
+    /// `method_of` (its class and object; null for a static one): a frame
+    /// of the trace.
+    pub(crate) fn in_native_call<R>(
+        &mut self,
+        name: &'static str,
+        method_of: Option<(std::borrow::Cow<'static, str>, Value)>,
+        args: &[Value],
+        named: &[(PhpStr, Value)],
+        f: impl FnOnce(&mut Self) -> Result<R, Thrown>,
+    ) -> Result<R, Thrown> {
         self.native_calls.push(NativeCall {
             name,
             args: args as *const [Value],
@@ -1801,7 +1885,7 @@ impl Vm {
             caller: self.stack.len() - 1,
             frameless_icall: false,
             named: named as *const [(PhpStr, Value)],
-            method_of: Some(("Closure".into(), closure.clone())),
+            method_of,
             hook: None,
         });
         let r = match f(self) {
@@ -1862,10 +1946,7 @@ impl Vm {
             // zend_bad_method_call on Closure's private constructor.
             b"__construct" => {
                 let from = match self.stack.last().and_then(|f| f.defining_class) {
-                    Some(c) => format!(
-                        "scope {}",
-                        String::from_utf8_lossy(self.class(c).name.as_bytes())
-                    ),
+                    Some(c) => format!("scope {}", lossless(self.class(c).name.as_bytes())),
                     None => "global scope".to_string(),
                 };
                 Err(Thrown::error(
@@ -1875,10 +1956,7 @@ impl Vm {
             }
             _ => Err(Thrown::error(
                 "Error",
-                format!(
-                    "Call to undefined method Closure::{}()",
-                    String::from_utf8_lossy(mname)
-                ),
+                format!("Call to undefined method Closure::{}()", lossless(mname)),
             )),
         }
     }
@@ -2230,7 +2308,7 @@ impl Vm {
                     return Ok(args);
                 }
                 let proto = proto.clone();
-                let name = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
+                let name = lossless(proto.name.as_bytes()).into_owned();
                 self.wrap_by_ref_args(&proto, &name, args)
             }
             Callee::Function(f) => {
@@ -2238,7 +2316,7 @@ impl Vm {
                     return Ok(args);
                 }
                 let proto = f.proto.clone();
-                let name = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
+                let name = lossless(proto.name.as_bytes()).into_owned();
                 self.wrap_by_ref_args(&proto, &name, args)
             }
             Callee::Method(m, ..) => {
@@ -2248,8 +2326,8 @@ impl Vm {
                 let proto = m.proto.clone();
                 let name = format!(
                     "{}::{}",
-                    String::from_utf8_lossy(self.class(m.defining_class).name.as_bytes()),
-                    String::from_utf8_lossy(proto.name.as_bytes())
+                    lossless(self.class(m.defining_class).name.as_bytes()),
+                    lossless(proto.name.as_bytes())
                 );
                 self.wrap_by_ref_args(&proto, &name, args)
             }
@@ -2341,10 +2419,9 @@ impl Vm {
             }
             // get_function_arg_name: a variadic position has no name.
             let label = match proto.params.get(i) {
-                Some(p) if !p.variadic => format!(
-                    " (${})",
-                    String::from_utf8_lossy(proto.names[p.name as usize].as_bytes())
-                ),
+                Some(p) if !p.variadic => {
+                    format!(" (${})", lossless(proto.names[p.name as usize].as_bytes()))
+                }
                 _ => String::new(),
             };
             self.diag(
@@ -2551,49 +2628,61 @@ impl Vm {
     /// their default (a constant one directly; a non-constant one through the
     /// prologue, via the hole mask); unknown names go to a variadic
     /// parameter. Arms `pending_named` for the frame push that must follow.
+    /// `of`: the method's class and object.
     pub(crate) fn place_named_args(
         &mut self,
-        proto: &FunctionProto,
-        class: Option<ClassId>,
-        mut args: Vec<Value>,
+        proto: &Rc<FunctionProto>,
+        of: (Option<ClassId>, Option<&ObjectHandle>),
+        args: Vec<Value>,
         named: Vec<(PhpStr, Value)>,
     ) -> Result<Vec<Value>, Thrown> {
+        use rhp_bytecode::signatures::{Signature, U};
         if named.is_empty() {
             return Ok(args);
         }
-        let positional = args.len();
-        let variadic = proto.params.iter().position(|p| p.variadic);
-        let mut slots: Vec<Option<Value>> = args.drain(..).map(Some).collect();
+        // A prelude method's parameters are those of its stub.
+        let stub = of.0.filter(|_| proto.is_internal()).and_then(|c| {
+            let name = self.public_method_name(c, proto.name.as_bytes());
+            rhp_bytecode::signatures::method(self.class(c).name.as_bytes(), name)
+        });
+        let own = proto.params.iter().position(|p| p.variadic);
+        let variadic = match stub {
+            Some(m) => m.params.last().is_some_and(|p| p.variadic()),
+            None => own.is_some(),
+        };
+        let find = |name: &[u8]| match stub {
+            Some(m) => m
+                .params
+                .iter()
+                .position(|p| !p.variadic() && p.name.as_bytes() == name),
+            None => proto
+                .params
+                .iter()
+                .position(|p| !p.variadic && proto.names[p.name as usize].as_bytes() == name),
+        };
+        let mut slots: Vec<Option<Value>> = args.into_iter().map(Some).collect();
         let mut extra: Vec<(PhpStr, Value)> = Vec::new();
         for (name, v) in named {
-            let idx = proto.params.iter().position(|p| {
-                !p.variadic && proto.names[p.name as usize].as_bytes() == name.as_bytes()
-            });
-            match idx {
+            let taken = || {
+                Err(Thrown::error(
+                    "Error",
+                    format!(
+                        "Named parameter ${} overwrites previous argument",
+                        lossless(name.as_bytes())
+                    ),
+                ))
+            };
+            match find(name.as_bytes()) {
+                Some(i) if i < slots.len() && slots[i].is_some() => return taken(),
                 Some(i) => {
-                    if i < slots.len() && slots[i].is_some() {
-                        return Err(Thrown::error(
-                            "Error",
-                            format!(
-                                "Named parameter ${} overwrites previous argument",
-                                String::from_utf8_lossy(name.as_bytes())
-                            ),
-                        ));
-                    }
                     if slots.len() <= i {
                         slots.resize(i + 1, None);
                     }
                     slots[i] = Some(v);
                 }
-                None if variadic.is_some() => {
+                None if variadic => {
                     if extra.iter().any(|(k, _)| k.as_bytes() == name.as_bytes()) {
-                        return Err(Thrown::error(
-                            "Error",
-                            format!(
-                                "Named parameter ${} overwrites previous argument",
-                                String::from_utf8_lossy(name.as_bytes())
-                            ),
-                        ));
+                        return taken();
                     }
                     extra.push((name, v));
                 }
@@ -2601,46 +2690,84 @@ impl Vm {
             }
         }
         let mut holes = 0u64;
-        let mut out = Vec::with_capacity(slots.len());
-        for (i, slot) in slots.into_iter().enumerate() {
-            match slot {
-                Some(v) => out.push(v),
-                None if i < positional => unreachable!("positional slots are filled"),
-                None => {
-                    let p = &proto.params[i];
-                    match &p.default {
-                        Some(ParamDefault::Const(k)) => out.push(proto.consts[*k as usize].clone()),
-                        Some(ParamDefault::Init) => out.push(Value::Null),
-                        None => {
-                            let fname = match class {
-                                Some(c) => format!(
-                                    "{}::{}",
-                                    String::from_utf8_lossy(self.class(c).name.as_bytes()),
-                                    String::from_utf8_lossy(proto.name.as_bytes())
-                                ),
-                                None => String::from_utf8_lossy(proto.name.as_bytes()).into_owned(),
-                            };
-                            return Err(Thrown::error(
-                                "ArgumentCountError",
-                                format!(
-                                    "{}(): Argument #{} (${}) not passed",
-                                    fname,
-                                    i + 1,
-                                    String::from_utf8_lossy(
-                                        proto.names[p.name as usize].as_bytes()
-                                    )
-                                ),
-                            ));
-                        }
-                    }
-                    if i < 64 {
-                        holes |= 1u64 << i;
-                    }
-                }
+        for i in 0..slots.len() {
+            if slots[i].is_some() {
+                continue;
+            }
+            // (What a prelude method takes as `...$args` has only the
+            // stub's default.)
+            let default = match proto.params.get(i).filter(|p| !p.variadic) {
+                _ if stub.is_some_and(|m| i < m.min_args()) => None,
+                Some(p) => match &p.default {
+                    Some(ParamDefault::Const(k)) => Some(proto.consts[*k as usize].clone()),
+                    Some(ParamDefault::Init) => Some(Value::Null),
+                    None => None,
+                },
+                None => match stub.and_then(|m| m.params.get(i)).and_then(|p| p.default()) {
+                    Some(text) => Some(self.stub_default(text)?),
+                    None => None,
+                },
+            };
+            let unknown = stub
+                .and_then(|m| m.params.get(i).filter(|_| i >= m.min_args()))
+                .is_some_and(|p| p.flags & U != 0 || p.default().is_none());
+            let v = match default {
+                Some(v) if !unknown => v,
+                _ => return Err(self.arg_not_passed(proto, of, &slots, (i, unknown))),
+            };
+            slots[i] = Some(v);
+            if i < 64 && proto.params.get(i).is_some_and(|p| !p.variadic) {
+                holes |= 1u64 << i;
             }
         }
         self.pending_named = Some((holes, extra));
-        Ok(out)
+        Ok(slots.into_iter().flatten().collect())
+    }
+
+    /// zend_handle_undef_args' error for the argument `at.0`, thrown with
+    /// the call on the trace. `at.1`: only its default is unknown.
+    #[cold]
+    fn arg_not_passed(
+        &mut self,
+        proto: &Rc<FunctionProto>,
+        (class, this): (Option<ClassId>, Option<&ObjectHandle>),
+        slots: &[Option<Value>],
+        at: (usize, bool),
+    ) -> Thrown {
+        let (i, unknown) = at;
+        let stub = class.filter(|_| proto.is_internal()).and_then(|c| {
+            rhp_bytecode::signatures::method(self.class(c).name.as_bytes(), proto.name.as_bytes())
+        });
+        let param = match stub.and_then(|m| m.params.get(i)) {
+            Some(p) => p.name.into(),
+            None => lossless(proto.names[proto.params[i].name as usize].as_bytes()),
+        };
+        let what = if unknown {
+            "must be passed explicitly, because the default value is not known"
+        } else {
+            "not passed"
+        };
+        let fname = self.func_display_name(proto, class);
+        let err = Thrown::error(
+            "ArgumentCountError",
+            format!("{fname}(): Argument #{} (${param}) {what}", i + 1),
+        );
+        let unit = self.stack.last().map_or(0, |f| f.unit);
+        let mut frame = Frame::new(proto.clone(), unit, Reg::MAX);
+        frame.argc = slots.len() as u32;
+        frame.defining_class = class;
+        for (p, v) in proto.params.iter().zip(slots).filter(|(p, _)| !p.variadic) {
+            frame.regs[p.cv as usize] = v.clone().unwrap_or(Value::Null);
+        }
+        if let (Some(cv), Some(o)) = (proto.this_cv, this) {
+            frame.regs[cv as usize] = Value::Object(o.clone());
+        }
+        let at = (!proto.is_internal())
+            .then(|| (proto.debug.file.as_bytes().to_vec(), proto.params[i].line));
+        self.stack.push(frame);
+        let t = self.materialize(err, at);
+        self.stack.pop();
+        t
     }
 
     /// [`Vm::place_named_args`] for a builtin, from its stub arginfo
@@ -2656,13 +2783,14 @@ impl Vm {
         named: NamedArgs,
     ) -> Result<(Vec<Value>, NamedArgs), Thrown> {
         use rhp_bytecode::signatures::Signature;
-        self.place_stub_named_args(sig.name, sig.params, sig.min_args(), args, named)
+        self.place_stub_named_args(sig.name, None, sig.params, sig.min_args(), args, named)
     }
 
     /// [`Vm::place_builtin_named_args`] for a native method's stub row.
     fn place_method_named_args(
         &mut self,
-        class: &str,
+        class: &'static str,
+        this: &Value,
         method: &[u8],
         args: Vec<Value>,
         named: NamedArgs,
@@ -2674,13 +2802,15 @@ impl Vm {
                 "deferred",
             ));
         };
-        let fname = format!("{class}::{}", m.name);
-        self.place_stub_named_args(&fname, m.params, m.min_args(), args, named)
+        let of = Some((class.into(), this.clone()));
+        self.place_stub_named_args(m.name, of, m.params, m.min_args(), args, named)
     }
 
+    /// `name`, `of`: the function, as [`Vm::in_native_call`] takes it.
     fn place_stub_named_args(
         &mut self,
-        fname: &str,
+        name: &'static str,
+        of: Option<(std::borrow::Cow<'static, str>, Value)>,
         params: &'static [rhp_bytecode::signatures::Param],
         required: usize,
         args: Vec<Value>,
@@ -2691,7 +2821,7 @@ impl Vm {
         let mut slots: Vec<Option<Value>> = args.into_iter().map(Some).collect();
         let mut extra: NamedArgs = Vec::new();
         for (name, v) in named {
-            let lossy = || String::from_utf8_lossy(name.as_bytes()).into_owned();
+            let lossy = || lossless(name.as_bytes()).into_owned();
             let idx = params
                 .iter()
                 .position(|p| !p.variadic() && p.name.as_bytes() == name.as_bytes());
@@ -2733,36 +2863,46 @@ impl Vm {
                 *v = deref(v);
             }
         }
-        let mut out = Vec::with_capacity(slots.len());
-        for (i, slot) in slots.into_iter().enumerate() {
-            if let Some(v) = slot {
-                out.push(if by_ref(i) { v } else { deref(&v) });
-                continue;
-            }
+        // The call is on the trace already, a missing argument as null.
+        let holes: Vec<bool> = slots.iter().map(Option::is_none).collect();
+        let mut out: Vec<Value> = slots
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| match v {
+                Some(v) if by_ref(i) => v,
+                Some(v) => deref(&v),
+                None => Value::Null,
+            })
+            .collect();
+        for (i, _) in holes.iter().enumerate().filter(|(_, hole)| **hole) {
             let p = &params[i];
-            let fail = |what: &str| {
-                Thrown::error(
-                    "ArgumentCountError",
-                    format!("{fname}(): Argument #{} (${}) {what}", i + 1, p.name),
-                )
-            };
-            if i < required {
-                return Err(fail("not passed"));
-            }
-            let text = match p.default() {
-                Some(t) if p.flags & U == 0 => t,
-                _ => {
-                    return Err(fail(
-                        "must be passed explicitly, because the default value is not known",
-                    ))
+            let v = self.in_native_call(name, of.clone(), &out, &extra, |vm| {
+                match (i < required, p.default()) {
+                    (false, Some(text)) if p.flags & U == 0 => vm.stub_default(text),
+                    (missing, _) => {
+                        let class = of.as_ref().map_or("", |(c, _)| c);
+                        let sep = if of.is_some() { "::" } else { "" };
+                        let what = if missing {
+                            "not passed"
+                        } else {
+                            "must be passed explicitly, because the default value is not known"
+                        };
+                        Err(Thrown::error(
+                            "ArgumentCountError",
+                            format!(
+                                "{class}{sep}{name}(): Argument #{} (${}) {what}",
+                                i + 1,
+                                p.name
+                            ),
+                        ))
+                    }
                 }
-            };
-            let v = self.stub_default(text)?;
-            out.push(if p.by_ref() {
+            })?;
+            out[i] = if p.by_ref() {
                 Value::Ref(Rc::new(std::cell::RefCell::new(v)))
             } else {
                 v
-            });
+            };
         }
         Ok((out, extra))
     }
@@ -2898,7 +3038,8 @@ impl Vm {
         if let Some(m) = self.lookup_method(cls, b"__construct") {
             let arr = self.take_args(top, args);
             let (argv, named) = self.split_call_args(&arr)?;
-            let argv = self.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
+            let of = (Some(m.defining_class), Some(obj));
+            let argv = self.place_named_args(&m.proto, of, argv, named)?;
             // As new_construct: a constructor that throws skips __destruct.
             let tracked = !self.destructibles.is_empty()
                 && self.destructibles.iter().rev().any(|d| Rc::ptr_eq(d, obj));
@@ -2941,7 +3082,8 @@ impl Vm {
                 if let Some((b, sig)) = self.callable_builtin(&cl) {
                     use rhp_bytecode::signatures::Signature;
                     let (args, extra) = self.place_stub_named_args(
-                        "Closure::__invoke",
+                        "__invoke",
+                        Some(("Closure".into(), cl.clone())),
                         sig.params,
                         sig.min_args(),
                         args,
@@ -2952,7 +3094,10 @@ impl Vm {
             }
             self.autoload_callable_class(c)?;
             match self.callable_proto(c) {
-                Some((p, cls)) => args = self.place_named_args(&p, cls, args, named)?,
+                Some((p, cls)) => {
+                    let this = self.callable_this(c);
+                    args = self.place_named_args(&p, (cls, this.as_ref()), args, named)?
+                }
                 None => match self.callable_builtin(c) {
                     Some((b, sig)) => {
                         let args =
@@ -2961,7 +3106,9 @@ impl Vm {
                         let (args, extra) = self.place_builtin_named_args(sig, args, named)?;
                         // Z_PARAM_VARIADIC_WITH_NAMED: forwarded.
                         if b.name == "call_user_func" && !args.is_empty() {
-                            return self.call_named(&args[0], args[1..].to_vec(), extra, None);
+                            return self.in_native_call(b.name, None, &args, &extra, |vm| {
+                                vm.call_named(&args[0], args[1..].to_vec(), extra.clone(), None)
+                            });
                         }
                         let strict = caller == Some(true);
                         return self.run_builtin_sig(
@@ -3046,6 +3193,20 @@ impl Vm {
         }
     }
 
+    /// The object the callable value `c` runs on.
+    fn callable_this(&self, c: &Value) -> Option<ObjectHandle> {
+        if let Value::Closure(cd) = deref(c) {
+            return match &cd.wrapped {
+                Some(w) => self.callable_this(w),
+                None => cd.bound_this.clone(),
+            };
+        }
+        match self.resolve_callable(c).ok()? {
+            Callee::Method(_, this, _) => this,
+            _ => None,
+        }
+    }
+
     /// The user-code proto a callable value would run (for named-argument
     /// placement before a dynamic call), with its scope class.
     pub(crate) fn callable_proto(&self, c: &Value) -> Option<(Rc<FunctionProto>, Option<ClassId>)> {
@@ -3060,7 +3221,10 @@ impl Vm {
                     self.fcc_scope.set(saved);
                     r
                 }
-                None => Some((self.closures[cd.fnidx as usize].proto.clone(), None)),
+                None => Some((
+                    self.closures[cd.fnidx as usize].proto.clone(),
+                    cd.bound_class,
+                )),
             };
         }
         match self.resolve_callable(c).ok()? {
@@ -3378,13 +3542,23 @@ impl Vm {
         };
         // And its interrupt function: queued async signals are dispatched
         // with the call still on the trace.
-        if r.is_ok()
-            && self.interrupt.load(std::sync::atomic::Ordering::Relaxed)
-            && !builtins::zend::timeout::timed_out()
+        if !self.interrupt.load(std::sync::atomic::Ordering::Relaxed)
+            || builtins::zend::timeout::timed_out()
         {
-            self.dispatch_interrupt().and(r)
-        } else {
-            r
+            return r;
+        }
+        match r {
+            Ok(v) => self.dispatch_interrupt().map(|()| v),
+            // An exception the call threw is set aside meanwhile, and is
+            // the previous one of what a handler throws.
+            Err(e) if e.is_catchable() => match self.dispatch_interrupt() {
+                Ok(()) => Err(e),
+                Err(t) if t.is_catchable() => {
+                    Err(rhp_builtins::Host::chain_thrown(self, t, e))
+                }
+                Err(t) => Err(t),
+            },
+            r => r,
         }
     }
 
@@ -3526,7 +3700,7 @@ impl Vm {
         let msg = builtins::zend::timeout::take_timed_out()?;
         self.timeout_prev = None;
         self.timeout_wait = None;
-        Some(self.fatal_error_here(1, msg.as_bytes()))
+        Some(self.fatal_error_here(1, &rhp_values::text::bytes(&msg)))
     }
 
     /// ZEND_NEW's half before the constructor: resolve `class`, check it
@@ -3593,7 +3767,7 @@ impl Vm {
                 format!(
                     "Cannot instantiate {} {}",
                     what,
-                    String::from_utf8_lossy(entry.name.as_bytes())
+                    lossless(entry.name.as_bytes())
                 ),
             ));
         }
@@ -3761,14 +3935,16 @@ impl Vm {
         match target {
             CallTarget::User(t, _) => {
                 let callee = t.f.clone();
-                let argv = self.place_named_args(&callee.proto, None, argv, named)?;
+                let argv = self.place_named_args(&callee.proto, (None, None), argv, named)?;
                 self.push_user_frame(callee, Args::Slice(&argv), dst, t.sites)?;
             }
             CallTarget::Builtin(t)
                 if !named.is_empty() && t.b.name == "call_user_func" && !argv.is_empty() =>
             {
                 // Z_PARAM_VARIADIC_WITH_NAMED: forwarded to the callback.
-                let out = self.call_named(&argv[0], argv[1..].to_vec(), named, None)?;
+                let out = self.in_native_call(t.b.name, None, &argv, &named, |vm| {
+                    vm.call_named(&argv[0], argv[1..].to_vec(), named.clone(), None)
+                })?;
                 self.reg_set(top, dst, out);
             }
             CallTarget::Builtin(&BuiltinTarget {
@@ -3825,7 +4001,7 @@ pub(crate) fn is_helper_function(name: &[u8]) -> bool {
 
 /// Whether `name` is a builtin visible to user code (not an engine helper).
 pub(crate) fn user_visible_builtin(name: &[u8]) -> bool {
-    !is_helper_function(name) && builtins::lookup(&String::from_utf8_lossy(name)).is_some()
+    !is_helper_function(name) && builtins::lookup(&lossless(name)).is_some()
 }
 
 /// "Call to undefined function NAME()" with the name as written at the call
@@ -3833,10 +4009,7 @@ pub(crate) fn user_visible_builtin(name: &[u8]) -> bool {
 pub(crate) fn undefined_function(name: &rhp_values::PhpStr) -> Thrown {
     Thrown::error(
         "Error",
-        format!(
-            "Call to undefined function {}()",
-            String::from_utf8_lossy(name.as_bytes())
-        ),
+        format!("Call to undefined function {}()", lossless(name.as_bytes())),
     )
 }
 
@@ -4014,7 +4187,7 @@ fn required_params(proto: &FunctionProto) -> usize {
 /// zend_handle_named_arg: a callee without such a parameter.
 #[cold]
 fn unknown_named_param(name: &PhpStr) -> Thrown {
-    let name = String::from_utf8_lossy(name.as_bytes());
+    let name = lossless(name.as_bytes());
     Thrown::error("Error", format!("Unknown named parameter ${name}"))
 }
 

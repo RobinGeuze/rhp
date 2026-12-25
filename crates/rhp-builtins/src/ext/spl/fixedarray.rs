@@ -231,7 +231,9 @@ fn offset_index_slow(host: &mut dyn Host, offset: &Value) -> Result<usize, Throw
             let id = r.id;
             host.emit_diagnostic(
                 crate::E_WARNING,
-                format!("Resource ID#{id} used as offset, casting to integer ({id})").as_bytes(),
+                &rhp_values::text::bytes(&format!(
+                    "Resource ID#{id} used as offset, casting to integer ({id})"
+                )),
             )?;
             return Ok(id as usize);
         }

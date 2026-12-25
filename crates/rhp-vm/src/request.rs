@@ -247,7 +247,7 @@ impl Vm {
                 (rhp_builtins::E_WARNING, "Warning")
             };
             if shown {
-                self.display_error(level, label, msg.as_bytes(), b"Unknown", 0);
+                self.display_error(level, label, &rhp_values::text::bytes(&msg), b"Unknown", 0);
             } else {
                 let line = format!("PHP {label}:  {msg} in Unknown on line 0\n");
                 self.log_error(level, line.as_bytes());
@@ -257,7 +257,7 @@ impl Vm {
         if builtins::zend::builtin_functions::error_reporting_level() & level == 0 {
             return;
         }
-        let mut msg = msg.as_bytes().to_vec();
+        let mut msg = rhp_values::text::bytes(&msg).into_owned();
         if crate::ini_bool(&ini(self, b"html_errors")) {
             msg = builtins::main::sapi::escape_html(self, &msg);
         }

@@ -24,7 +24,8 @@ use rhp_values::{Thrown, Value};
 
 use crate::calls::{builtin_arg_count_error, NativeCall};
 use crate::direct::{
-    clear, kind_of, settle, Kinds, ANY, ARRAY, BOOL, CLOSURE, FLOAT, INT, NULL, RESOURCE, STR,
+    clear, kind_of, settle, Kinds, ANY, ARRAY, BOOL, CLOSURE, FLOAT, INT, NULL, OBJECT, RESOURCE,
+    STR,
 };
 use crate::dispatch::is_scalar;
 use crate::Vm;
@@ -38,6 +39,8 @@ pub(crate) struct OnWindow {
     b: &'static builtins::Builtin,
     /// Per argument: the kinds that its parameter takes as they are.
     takes: Box<[Kinds]>,
+    /// The objects among them that have to be of a class.
+    classes: Box<[(usize, &'static str)]>,
     /// Answers without a call, or `None` for whatever is not plain.
     plain: Option<Plain>,
     /// `CallFlags::INLINE`: no frame, and no interrupt check after it.
@@ -90,6 +93,10 @@ impl OnWindow {
                 Some(sig) => takes(sig, argc, icall)?,
                 None => vec![ANY; argc].into(),
             },
+            classes: match sig {
+                Some(sig) => classes(sig, argc, icall),
+                None => Box::default(),
+            },
             plain: plain(b.name).filter(|_| argc == 1),
             inline: flags.contains(CallFlags::INLINE),
             internal,
@@ -131,12 +138,32 @@ fn takes(sig: &'static Func, argc: usize, icall: bool) -> Option<Box<[Kinds]>> {
                     Zpp::ArrayOrLong => ARRAY | INT,
                     Zpp::Other => SCALAR | array,
                     Zpp::Resource => RESOURCE,
+                    Zpp::Object => OBJECT | CLOSURE,
+                    Zpp::ObjectOrStr => OBJECT | STR,
+                    Zpp::ObjectOrLong => OBJECT | INT,
                     // An open stream, an existing class.
                     Zpp::Stream | Zpp::Class | Zpp::ArrayOrObject => return None,
                 };
         }
     }
     Some(takes.into())
+}
+
+/// The arguments of [`takes`]' `OBJECT`s that have a class, with it.
+fn classes(sig: &'static Func, argc: usize, icall: bool) -> Box<[(usize, &'static str)]> {
+    let Some(sps) = signatures::scalar_params_for(sig, argc, icall) else {
+        return Box::default();
+    };
+    sps.params
+        .iter()
+        .filter(|sp| matches!(sp.kind, Zpp::Object | Zpp::ObjectOrStr | Zpp::ObjectOrLong))
+        .map(|sp| (sp, sp.class()))
+        .filter(|(_, class)| *class != "object")
+        .flat_map(|(sp, class)| {
+            let end = if sp.variadic { argc } else { sp.pos + 1 };
+            (sp.pos..end.min(argc)).map(move |i| (i, class))
+        })
+        .collect()
 }
 
 /// The builtins with a [`Plain`] answer.
@@ -228,6 +255,12 @@ impl Vm {
         for (i, takes) in d.takes.iter().enumerate() {
             let v = &mut *w.add(i);
             if takes & kind_of(v) == 0 && !(settle(v) && takes & kind_of(v) != 0) {
+                return None;
+            }
+        }
+        for &(i, class) in &d.classes {
+            let v = &*w.add(i);
+            if matches!(v, Value::Object(_) | Value::Closure(_)) && !self.is_a_named(v, class) {
                 return None;
             }
         }

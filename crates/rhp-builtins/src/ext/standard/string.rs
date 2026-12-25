@@ -2331,7 +2331,7 @@ fn out_of_range(s: &[u8]) -> Thrown {
         "ValueError",
         format!(
             "str_decrement(): Argument #1 ($string) \"{}\" is out of decrement range",
-            String::from_utf8_lossy(s)
+            rhp_values::text::lossless(s)
         ),
     )
 }

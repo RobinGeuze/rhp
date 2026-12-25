@@ -435,7 +435,7 @@ pub(crate) fn exception(
     }
     match obj {
         Value::Object(h) => Thrown::Object(h),
-        _ => Thrown::error("Error", String::from_utf8_lossy(message).into_owned()),
+        _ => Thrown::error("Error", rhp_values::text::lossless(message).into_owned()),
     }
 }
 

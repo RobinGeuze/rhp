@@ -357,7 +357,7 @@ fn fn_spl_not_array(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     let func = conv::to_string_bytes(&deref(&args[0]));
     Err(Thrown::type_error(format!(
         "{}(): Argument #1 ($array) must be of type array, {} given",
-        String::from_utf8_lossy(&func),
+        rhp_values::text::lossless(&func),
         crate::zval_value_name(host, &deref(&args[1]))
     )))
 }
@@ -388,8 +388,8 @@ fn fn_spl_path_arg(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "ValueError",
             format!(
                 "{}(): Argument #{num} (${}) must not contain any null bytes",
-                String::from_utf8_lossy(&arg(0)),
-                String::from_utf8_lossy(&arg(1))
+                rhp_values::text::lossless(&arg(0)),
+                rhp_values::text::lossless(&arg(1))
             ),
         ));
     }
@@ -405,7 +405,7 @@ fn fn_spl_readlink(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "RuntimeException",
             format!(
                 "Unable to read link {}, error: {}",
-                String::from_utf8_lossy(&path),
+                rhp_values::text::lossless(&path),
                 crate::main::streams::strerror(e.raw_os_error().unwrap_or(0))
             ),
         )),
@@ -439,7 +439,7 @@ fn fn_spl_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "RuntimeException",
             format!(
                 "Cannot open file '{}'",
-                String::from_utf8_lossy(&conv::to_string_bytes(&path))
+                rhp_values::text::lossless(&conv::to_string_bytes(&path))
             ),
         )),
         v => Ok(v),
@@ -468,7 +468,7 @@ fn fn_spl_scandir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             "UnexpectedValueException",
             format!(
                 "Failed to open directory \"{}\"",
-                String::from_utf8_lossy(&path)
+                rhp_values::text::lossless(&path)
             ),
         )),
     }
@@ -614,9 +614,9 @@ fn fn_spl_class_arg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     let Some(class) = class else {
         return Err(Thrown::type_error(format!(
             "{}(): Argument #{} (${}) must be a valid class name{or_null}, {} given",
-            String::from_utf8_lossy(&arg(0)),
-            String::from_utf8_lossy(&arg(1)),
-            String::from_utf8_lossy(&arg(2)),
+            rhp_values::text::lossless(&arg(0)),
+            rhp_values::text::lossless(&arg(1)),
+            rhp_values::text::lossless(&arg(2)),
             zval_value_name(host, &given)
         )));
     };

@@ -1378,7 +1378,7 @@ fn extract_file(
         if code != sys::ZIP_ER_OK {
             cx.warn(&format!(
                 "Cannot extract \"{}\": \"{msg}\"",
-                String::from_utf8_lossy(file_c)
+                rhp_values::text::lossless(file_c)
             ))?;
         }
         cx.host.stream_close(&stream);

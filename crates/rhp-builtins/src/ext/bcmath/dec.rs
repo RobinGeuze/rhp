@@ -650,7 +650,11 @@ impl Dec {
         let at = precision.saturating_neg();
         let low = self.cut(at);
         if low == *self {
-            return (low, shown);
+            // php takes the digits shown at once.
+            return match string_ok(low.int_digits() + shown) {
+                true => (low, shown),
+                false => (Dec::zero(), 0),
+            };
         }
         let half = self.digit(at - 1).cmp(&5).then_with(|| {
             if self.cut(at - 1) == *self {

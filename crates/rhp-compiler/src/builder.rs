@@ -131,6 +131,8 @@ pub(crate) struct ProtoBuilder<'c> {
     /// Compiling a parameter's default value: each node reports at its own
     /// line, as in a constant-expression thunk.
     pub(crate) in_param_default: bool,
+    /// The keys [`ProtoBuilder::note_owned_key`] noted.
+    pub(crate) owned_keys: Vec<Reg>,
     pub(crate) param_defaults: Vec<rhp_bytecode::ParamDefaultCode>,
     /// CV 0 is `$this`, always set (instance methods and hooks).
     pub(crate) this_bound: bool,
@@ -232,6 +234,7 @@ impl<'c> ProtoBuilder<'c> {
             this_bound: false,
             in_const_decl: false,
             in_param_default: false,
+            owned_keys: Vec::new(),
             param_defaults: Vec::new(),
             sc_inner: 0,
             sc_jumps: Vec::new(),

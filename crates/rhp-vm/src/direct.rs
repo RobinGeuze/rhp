@@ -753,7 +753,7 @@ impl Vm {
         pending: bool,
     ) {
         if pending && !self.release_frame_held(f) {
-            self.release_frame_noted(f);
+            self.release_frame_noted(f, false);
         }
         let regs = f.regs.base();
         let ncvs = f.proto.num_cvs;

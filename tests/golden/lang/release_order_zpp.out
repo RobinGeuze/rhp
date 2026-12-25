@@ -1,0 +1,164 @@
+is_a
+tsb ~b
+~a
+bool(true)
+~A1
+int(3)
+~A1
+~A2
+string(3) "abc"
+~A1
+~A2
+bool(true)
+~A3
+~A4
+~A5
+string(9) "abcabcabc"
+~A6
+bool(true)
+~A7
+~A8
+string(0) ""
+~A10
+~A9
+bool(false)
+~A9
+~A10
+bool(false)
+~A10
+~A9
+bool(false)
+ts1 ~B1
+ts2 ~B2
+cb
+axc
+ts4 ~B4
+bool(false)
+ts6 ~B5
+~B6
+bool(false)
+ts8 ~B8
+~B7
+ts8 ~B8
+~B7
+ts10 ~B9
+~B10
+ts12 ~B12
+~B11
+ts14 ~B14
+~B13
+ts15 ~B15
+~B16
+ts18 ~B18
+~B17
+ts19 ~B19
+ts20 ~B20
+string(9) "/b//b//B/"
+~B21
+x
+~B22
+string(1) "B"
+int(1)
+ts23 ~B23
+defined
+~B25
+~B26
+bool(true)
+ts27 ~B27
+ts28 ~B28
+/b//b/
+ts29 ~B29
+~B30
+bool(true)
+ts31 ~B31
+~B32
+ts33 ~B33
+dt
+ts34 ~B34
+ts35 ~B35
+2020
+ts36 ~B36
+ex
+ts37 ~B37
+ts38 ~B38
+ts1 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(43): str_replace(Object(C), 'x', Object(C))
+ts2 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(43): str_replace(Object(C), 'x', Object(C))
+~C1
+~C2
+tst #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(44): str_pad(Object(C), '5', Object(C))
+~Ct
+dtor
+~C3
+ts4 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(46): str_pad(Object(C), Object(C), Object(C))
+~C4
+str_pad(): Argument #2 ($length) must be of type int, C given
+
+~C5
+~C6
+~Q
+~C7
+~C8
+bool(false)
+ts9 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(50): str_contains(Object(C), Object(C))
+ts9 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(50): str_contains(Object(C), Object(C))
+bool(true)
+~C9
+ts10 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(51): ucwords(Object(C), Object(C))
+~C10
+ts11 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(51): ucwords('a b', Object(C))
+~C11
+string(3) "A B"
+ts12 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(52): explode(Object(C), Object(C), '1')
+~C12
+ts13 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(52): explode(',', Object(C), '1')
+~C13
+array(1) {
+  [0]=>
+  string(3) "a,b"
+}
+ts14 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(53): number_format(12, '1', Object(C), Object(C))
+~C14
+ts15 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(53): number_format(12, '1', ',', Object(C))
+~C15
+string(4) "12,0"
+ts16 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(54): str_starts_with(Object(C), Object(C))
+ts17 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(54): str_starts_with(Object(C), Object(C))
+~C16
+~C17
+bool(true)
+ts19 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(55): trim(Object(C), Object(C))
+~C19
+ts20 #0 [internal function]: C->__toString()
+#1 release_order_zpp.php(55): trim('b', Object(C))
+~C20
+ts21 #0 [internal function]: C->__toString()
+#1 [internal function]: trim(Object(C))
+#2 release_order_zpp.php(56): array_map('trim', Array)
+ts22 #0 [internal function]: C->__toString()
+#1 [internal function]: trim(Object(C))
+#2 release_order_zpp.php(56): array_map('trim', Array)
+~C21
+~C22
+array(2) {
+  [0]=>
+  string(1) "b"
+  [1]=>
+  string(1) "b"
+}
+~B3
+~B24

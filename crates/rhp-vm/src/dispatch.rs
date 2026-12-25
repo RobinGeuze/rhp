@@ -791,12 +791,100 @@ impl Vm {
         Ok(())
     }
 
+    /// `DimFetch` of anything but a plain element of a variable.
+    #[inline(never)]
+    fn dim_fetch(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
+        let n = self.stack[top].proto.num_cvs;
+        if arr >= n {
+            let regs = &self.stack[top].regs;
+            if let Some(Some(v)) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
+                self.free_tmp_slot(top, arr);
+                self.reg_set(top, dst, v);
+                return Ok(());
+            }
+        }
+        let a = self.reg_r(top, arr)?;
+        let k = match self.reg_r(top, key) {
+            Ok(k) => k,
+            Err(e) => {
+                return Err(self.go_on(e, |vm| {
+                    vm.dim_read(&a, &Value::Null, DimMode::Read).map(|_| ())
+                }))
+            }
+        };
+        let r = self.dim_read(&a, &k, DimMode::Read)?;
+        drop((a, k));
+        self.free_dim_temps(top, n, key, arr);
+        self.reg_set(top, dst, r);
+        Ok(())
+    }
+
+    /// `DimFetchIs`, likewise.
+    #[inline(never)]
+    fn dim_fetch_is(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
+        let n = self.stack[top].proto.num_cvs;
+        let a = self.reg_get(top, arr);
+        let k = self.reg_r(top, key)?;
+        let r = self.dim_read(&a, &k, DimMode::Is)?;
+        drop((a, k));
+        self.free_dim_temps(top, n, key, arr);
+        self.reg_set(top, dst, r);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn empty_dim(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
+        let n = self.stack[top].proto.num_cvs;
+
+        let a = self.reg_get(top, arr);
+        let k = self.reg_r(top, key)?;
+        let v = match &a {
+            Value::Object(h) if self.spl_array_base(h).is_some() => {
+                let base = self.spl_array_base(h).unwrap_or_default();
+                let r = self.spl_array_has_dim(h, base, k, true)?;
+                drop(a);
+                self.free_dim_temps(top, n, key, arr);
+                self.reg_set(top, dst, Value::Bool(!r));
+                return Ok(());
+            }
+            // zend_std_has_dimension(check_empty = 1).
+            Value::Object(h) if self.handlers_of(h).is_some_and(|t| t.dimension.is_some()) => {
+                let d = self.handlers_of(h).and_then(|t| t.dimension).unwrap();
+                let r = (d.has)(self, h, &k, true)?;
+                drop(a);
+                self.free_dim_temps(top, n, key, arr);
+                self.reg_set(top, dst, Value::Bool(!r));
+                return Ok(());
+            }
+            Value::Object(h) if self.class_implements(h.borrow().class, b"ArrayAccess") => {
+                self.pending_magic_fetch = builtins::MagicFetch::Empty;
+                if self.aa_offset_exists(h, k.clone())? {
+                    self.aa_offset_get(h, k)?
+                } else {
+                    Value::Null
+                }
+            }
+            _ => {
+                let r = self.isset_isempty_dim(&a, &k, true)?;
+                drop(a);
+                self.free_dim_temps(top, n, key, arr);
+                self.reg_set(top, dst, Value::Bool(r));
+                return Ok(());
+            }
+        };
+        let b = self.truthy(&v)?;
+        drop((a, v));
+        self.free_dim_temps(top, n, key, arr);
+        self.reg_set(top, dst, Value::Bool(!b));
+        Ok(())
+    }
+
     /// `isset($c[$k])` on what is no array, or with an unusual key.
     #[inline(never)]
     fn isset_dim(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
         let r = self.isset_dim_value(top, arr, key)?;
         let n = self.stack[top].proto.num_cvs;
-        self.free_tmp(top, n, arr);
+        self.free_dim_temps(top, n, key, arr);
         self.reg_set(top, dst, Value::Bool(r));
         Ok(())
     }
@@ -2226,19 +2314,7 @@ impl Vm {
                                 set!(dst, v);
                             }
                         }
-                        let a = self.reg_r(top, arr)?;
-                        let k = match self.reg_r(top, key) {
-                            Ok(k) => k,
-                            Err(e) => {
-                                return Err(self.go_on(e, |vm| {
-                                    vm.dim_read(&a, &Value::Null, DimMode::Read).map(|_| ())
-                                }))
-                            }
-                        };
-                        let r = self.dim_read(&a, &k, DimMode::Read)?;
-                        drop(a);
-                        self.free_tmp(top, proto.num_cvs, arr);
-                        self.reg_set(top, dst, r);
+                        self.dim_fetch(top, dst, arr, key)?;
                     }
                     Instr::DimFetchW { dst, arr, key } => {
                         let a = self.reg_get(top, arr);
@@ -2294,12 +2370,7 @@ impl Vm {
                                 set!(dst, v.unwrap_or(Value::Null));
                             }
                         }
-                        let a = self.reg_get(top, arr);
-                        let k = self.reg_r(top, key)?;
-                        let r = self.dim_read(&a, &k, DimMode::Is)?;
-                        drop(a);
-                        self.free_tmp(top, proto.num_cvs, arr);
-                        self.reg_set(top, dst, r);
+                        self.dim_fetch_is(top, dst, arr, key)?;
                     }
                     Instr::DimFetchList { dst, arr, key } => {
                         let a = self.reg_get(top, arr);
@@ -3070,50 +3141,7 @@ impl Vm {
                         self.isset_dim(top, dst, arr, key)?;
                     }
                     Instr::EmptyDim { dst, arr, key } => {
-                        let a = self.reg_get(top, arr);
-                        let k = self.reg_r(top, key)?;
-                        let v = match &a {
-                            Value::Object(h) if self.spl_array_base(h).is_some() => {
-                                let base = self.spl_array_base(h).unwrap_or_default();
-                                let r = self.spl_array_has_dim(h, base, k, true)?;
-                                drop(a);
-                                self.free_tmp(top, proto.num_cvs, arr);
-                                self.reg_set(top, dst, Value::Bool(!r));
-                                continue 'frame;
-                            }
-                            // zend_std_has_dimension(check_empty = 1).
-                            Value::Object(h)
-                                if self.handlers_of(h).is_some_and(|t| t.dimension.is_some()) =>
-                            {
-                                let d = self.handlers_of(h).and_then(|t| t.dimension).unwrap();
-                                let r = (d.has)(self, h, &k, true)?;
-                                drop(a);
-                                self.free_tmp(top, proto.num_cvs, arr);
-                                self.reg_set(top, dst, Value::Bool(!r));
-                                continue 'frame;
-                            }
-                            Value::Object(h)
-                                if self.class_implements(h.borrow().class, b"ArrayAccess") =>
-                            {
-                                self.pending_magic_fetch = builtins::MagicFetch::Empty;
-                                if self.aa_offset_exists(h, k.clone())? {
-                                    self.aa_offset_get(h, k)?
-                                } else {
-                                    Value::Null
-                                }
-                            }
-                            _ => {
-                                let r = self.isset_isempty_dim(&a, &k, true)?;
-                                drop(a);
-                                self.free_tmp(top, proto.num_cvs, arr);
-                                self.reg_set(top, dst, Value::Bool(r));
-                                continue 'frame;
-                            }
-                        };
-                        let b = self.truthy(&v)?;
-                        drop((a, v));
-                        self.free_tmp(top, proto.num_cvs, arr);
-                        self.reg_set(top, dst, Value::Bool(!b));
+                        self.empty_dim(top, dst, arr, key)?;
                     }
                     Instr::IssetProp { dst, obj, name } => {
                         if let Some(r) =
@@ -5780,9 +5808,24 @@ fn plain_copy(v: &Value) -> Option<Value> {
 /// none), read without a copy of the array. `None`: not such an operation.
 #[inline(never)]
 fn elem_plain(arr: &Value, key: &Value) -> Option<Option<Value>> {
-    let Value::Array(a) = arr else {
-        return None;
+    let a = match arr {
+        Value::Array(a) => a,
+        // (A global variable.)
+        Value::Ref(rc) => return elem_plain_in(&*rc.borrow(), key),
+        _ => return None,
     };
+    elem_of(a, key)
+}
+
+fn elem_plain_in(arr: &Value, key: &Value) -> Option<Option<Value>> {
+    match arr {
+        Value::Array(a) => elem_of(a, key),
+        _ => None,
+    }
+}
+
+#[inline(always)]
+fn elem_of(a: &PhpArray, key: &Value) -> Option<Option<Value>> {
     let v = match key {
         Value::Int(n) => a.get(&ArrayKey::Int(*n)),
         Value::Str(s) => a.get(&ArrayKey::from_php_str(s)),
@@ -6500,6 +6543,21 @@ impl Vm {
         if r >= num_cvs {
             self.free_tmp_slot(top, r);
         }
+    }
+
+    /// FREE_OP2 and FREE_OP1 of a dimension read: the key goes before the
+    /// container.
+    #[inline(always)]
+    fn free_dim_temps(&mut self, top: usize, num_cvs: Reg, key: Reg, arr: Reg) {
+        if key.max(arr) >= num_cvs {
+            self.free_dim_slots(top, num_cvs, key, arr);
+        }
+    }
+
+    #[inline(never)]
+    fn free_dim_slots(&mut self, top: usize, num_cvs: Reg, key: Reg, arr: Reg) {
+        self.free_tmp(top, num_cvs, key);
+        self.free_tmp(top, num_cvs, arr);
     }
 
     #[inline]

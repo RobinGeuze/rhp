@@ -746,6 +746,7 @@ impl ProtoBuilder<'_> {
                     let root = self.collect_lvalue_steps(v, &mut steps)?;
                     self.emit_cursor_mode(root, &steps, crate::assign::LvalMode::Unset);
                     self.emit(Instr::UnsetLval);
+                    self.free_write_path(crate::assign::path_root(v), &root, &steps, None);
                 }
                 // `unset($o->prop)`: remove a declared property, else `__unset`.
                 Expression::Access(Access::Property(pa)) => {

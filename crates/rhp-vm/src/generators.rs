@@ -1324,7 +1324,7 @@ impl Vm {
                     self.note_drops(f.values_at(r));
                 }
                 f.free_yielded_array();
-                self.release_frame_noted(&mut f);
+                self.release_frame_noted(&mut f, true);
             }
         }
     }

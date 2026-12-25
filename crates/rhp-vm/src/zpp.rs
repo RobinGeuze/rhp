@@ -2,6 +2,8 @@
 //! `zend_parse_parameters` applies to a builtin's scalar and array
 //! parameters, driven by the stub signatures.
 
+use std::ptr::NonNull;
+
 use rhp_builtins as builtins;
 use rhp_builtins::zend::object_handlers::CastTarget;
 use rhp_builtins::E_DEPRECATED;
@@ -35,6 +37,11 @@ impl Vm {
     /// shows the string. What the C variables were parsed from stays in
     /// `passed_args` until [`Vm::forget_passed`]: a trace shows the argument
     /// as it was passed.
+    ///
+    /// `shown`: the copy of `args` that the call's frame shows meanwhile. An
+    /// object made a string in place is let go of there too, and destructed
+    /// before the next argument is parsed.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn coerce_builtin_args(
         &mut self,
         name: &str,
@@ -43,6 +50,7 @@ impl Vm {
         user: bool,
         strict: bool,
         frameless: bool,
+        shown: Option<NonNull<Value>>,
     ) -> Result<u64, (Thrown, u64)> {
         let mut undo = Vec::new();
         let mut shown_str = 0;
@@ -53,6 +61,7 @@ impl Vm {
             user,
             strict,
             frameless,
+            shown,
             &mut undo,
             &mut shown_str,
         );
@@ -134,6 +143,7 @@ impl Vm {
         user: bool,
         strict: bool,
         frameless: bool,
+        shown: Option<NonNull<Value>>,
         undo: &mut Vec<(usize, Value)>,
         shown_str: &mut u64,
     ) -> Result<(), Thrown> {
@@ -199,6 +209,16 @@ impl Vm {
                         let old = std::mem::replace(&mut args[i], v);
                         if !in_place {
                             undo.push((i, old));
+                            continue;
+                        }
+                        if let Some(shown) = shown {
+                            // SAFETY: `shown` points at a copy of the
+                            // arguments, which lives through this call, and
+                            // no reference into it is held here.
+                            unsafe { *shown.as_ptr().add(i) = args[i].clone() };
+                        }
+                        if matches!(old, Value::Object(_)) {
+                            self.zpp_freed(old);
                         }
                     }
                     Got::Fail => {
@@ -233,6 +253,20 @@ impl Vm {
             }
         }
         Ok(())
+    }
+
+    /// zend_parse_arg_str_weak's zval_ptr_dtor of an argument whose string
+    /// took its place. What the destructor throws is there when the builtin
+    /// returns, unless another object is to be made a string.
+    #[cold]
+    #[inline(never)]
+    fn zpp_freed(&mut self, old: Value) {
+        drop(old);
+        if self.release_pending() {
+            if let Err(t) = self.collect_released_now() {
+                self.pending_throw.get_or_insert(t);
+            }
+        }
     }
 
     /// An object with `__toString()` or an internal class's `cast_object`.
@@ -598,6 +632,10 @@ impl Vm {
     /// zend_parse_arg_str_weak for an object: its `cast_object` to string.
     fn zpp_str_object(&mut self, v: &Value) -> Result<Got, Thrown> {
         if let Value::Object(h) = v {
+            // (zend_call_function calls nothing with an exception around.)
+            if let Some(t) = self.pending_throw.take() {
+                return Err(t);
+            }
             if let Some(s) = self.cast_object_vm(h, CastTarget::Str)? {
                 return Ok(Got::Set(Value::str(conv::to_string_bytes(&s))));
             }

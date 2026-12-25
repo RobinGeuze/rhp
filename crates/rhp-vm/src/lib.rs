@@ -735,9 +735,8 @@ type FeLive = (Reg, Reg, bool, u32);
 impl Drop for Frame {
     fn drop(&mut self) {
         if !self.regs.is_empty() || self.closure.is_some() {
-            self.release(rhp_values::gc::state(), |_| {});
+            self.release(rhp_values::gc::state());
         }
-        self.release_arguments();
         // Temporaries go with the register file.
         self.regs = Regs::from(Vec::new());
     }
@@ -745,7 +744,7 @@ impl Drop for Frame {
 
 impl Frame {
     /// The extra arguments and what a variadic parameter collected: they go
-    /// after the variables and before the temporaries.
+    /// after the variables, and before `$this` and the temporaries.
     #[inline(always)]
     fn release_arguments(&mut self) {
         if let Some(r) = self.rare.get_mut() {
@@ -754,11 +753,20 @@ impl Frame {
         drop(self.variadic_args.take());
     }
 
-    /// Free the frame's variables, `$this` and Closure as php's
-    /// leave helper does (what dropping it starts with; done again, it
-    /// does nothing). `note` sees each value before it is dropped.
+    /// Free the frame's variables, extra arguments, `$this` and Closure as
+    /// php's leave helper does (what dropping it starts with; done again, it
+    /// does nothing).
     #[inline(always)]
-    fn release(&mut self, gc: &rhp_values::gc::State, mut note: impl FnMut(&Value)) {
+    fn release(&mut self, gc: &rhp_values::gc::State) {
+        self.release_variables(gc, |_| {});
+        self.release_arguments();
+        self.release_this(gc, |_| {});
+    }
+
+    /// The first step of [`Frame::release`]. `note` sees each value before
+    /// it is dropped.
+    #[inline(always)]
+    fn release_variables(&mut self, gc: &rhp_values::gc::State, mut note: impl FnMut(&Value)) {
         if let Some(r) = self.rare.get_mut() {
             for (pos, arr, by_ref, id) in std::mem::take(&mut r.fe_live) {
                 dispatch::release_fe_iter(&mut self.regs, pos, arr, by_ref, id);
@@ -769,16 +777,13 @@ impl Frame {
         // a cycle as it goes (a prelude function is internal in php: it
         // has none). Scalars and temporaries go with the register file.
         let proto = &*self.proto;
-        let this = match proto.this_cv {
-            Some(cv) => self
-                .regs
-                .get_mut(cv as usize)
-                .map(|s| std::mem::replace(s, Value::Null)),
-            None => None,
-        };
+        let this = proto.this_cv.map_or(usize::MAX, usize::from);
         if !proto.is_internal() {
             let n = (proto.num_cvs as usize).min(self.regs.len());
-            for slot in &mut self.regs[..n] {
+            for (i, slot) in self.regs[..n].iter_mut().enumerate() {
+                if i == this {
+                    continue;
+                }
                 if let Value::Object(_)
                 | Value::Array(_)
                 | Value::Ref(_)
@@ -792,14 +797,23 @@ impl Frame {
                 }
             }
         }
-        if let Some(this) = this {
+        if this < self.regs.len() {
             // A prelude method's variables go before its `$this` too.
-            for slot in &mut *self.regs {
-                if !dispatch::is_scalar(slot) {
+            for (i, slot) in self.regs.iter_mut().enumerate() {
+                if i != this && !dispatch::is_scalar(slot) {
                     let v = std::mem::replace(slot, Value::Null);
                     note(&v);
                 }
             }
+        }
+    }
+
+    /// The last step of [`Frame::release`]: `$this`, then the Closure.
+    #[inline(always)]
+    fn release_this(&mut self, gc: &rhp_values::gc::State, mut note: impl FnMut(&Value)) {
+        let this = self.proto.this_cv;
+        let this = this.and_then(|cv| self.regs.get_mut(cv as usize));
+        if let Some(this) = this.map(|s| std::mem::replace(s, Value::Null)) {
             if self.closure.is_none() && !self.internal_caller {
                 rhp_values::gc::possible_root_in(gc, &this);
             }

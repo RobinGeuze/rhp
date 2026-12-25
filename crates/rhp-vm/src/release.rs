@@ -491,26 +491,31 @@ impl Vm {
         {
             return false;
         }
-        frame.release(self.gc, |_| {});
+        frame.release(self.gc);
         self.pay_scan();
         true
     }
 
-    /// Release `frame`'s values ([`Frame::release`], then its temporaries
-    /// and extra arguments), noting each as it goes: one after the other,
-    /// so a value the frame holds twice is freed with its second handle.
+    /// Release `frame`'s values ([`Frame::release`], then its temporaries),
+    /// noting each as it goes: one after the other, so a value the frame
+    /// holds twice is freed with its second handle. `generator`:
+    /// zend_generator_close frees `$this` before the extra arguments.
     #[inline(never)]
-    pub(crate) fn release_frame_noted(&mut self, frame: &mut Frame) {
+    pub(crate) fn release_frame_noted(&mut self, frame: &mut Frame, generator: bool) {
         let unseen = |r: &crate::Rare| !r.pending.is_empty() || r.dyn_vars.0.is_some();
         if self.filtered_streams > 0 || frame.rare.get().is_some_and(unseen) {
             self.dtor_check = true;
         }
         let gc = self.gc;
-        frame.release(gc, |v| {
+        let mut note = |v: &Value| {
             if self.drop_matters(v) {
                 self.note_drops(std::iter::once(v));
             }
-        });
+        };
+        frame.release_variables(gc, &mut note);
+        if generator {
+            frame.release_this(gc, &mut note);
+        }
         if let Some(r) = frame.rare.get_mut() {
             for v in std::mem::take(&mut r.extra_args) {
                 self.note_drop(&v);
@@ -519,6 +524,11 @@ impl Vm {
         if let Some(a) = frame.variadic_args.take() {
             self.walk_drops(|w| w.variadic(&a));
         }
+        frame.release_this(gc, |v| {
+            if self.drop_matters(v) {
+                self.note_drops(std::iter::once(v));
+            }
+        });
         for slot in frame.regs.iter_mut() {
             if handles_of(slot) > 0 {
                 let v = std::mem::replace(slot, Value::Null);
@@ -531,7 +541,7 @@ impl Vm {
     /// An exception or `exit` left `frame`: let go of what it holds.
     pub(crate) fn release_left_frame(&mut self, mut frame: Frame) {
         if self.release_pending() {
-            self.release_frame_noted(&mut frame);
+            self.release_frame_noted(&mut frame, false);
         }
     }
 

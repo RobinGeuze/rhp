@@ -2626,12 +2626,11 @@ impl Vm {
     #[inline]
     pub(crate) fn recycle_frame(&mut self, mut frame: Frame) {
         if !self.release_pending() {
-            frame.release(self.gc, |_| {});
+            frame.release(self.gc);
         } else if !self.release_frame_held(&mut frame) {
-            self.release_frame_noted(&mut frame);
+            self.release_frame_noted(&mut frame, false);
         }
         let mut regs = frame.regs.take_vec();
-        frame.release_arguments();
         // The temporaries go before the rest of the frame (field order).
         regs.clear();
         if frame.rare.get().is_some() {
@@ -3919,7 +3918,7 @@ impl Vm {
                 a => shows(i, a),
             });
         if !framed {
-            return self.coerce_builtin_args(builtin.name, sig, args, user, strict, icall);
+            return self.coerce_builtin_args(builtin.name, sig, args, user, strict, icall, None);
         }
         self.coerce_framed_cold(builtin, sig, args, strict, icall)
     }
@@ -3941,11 +3940,13 @@ impl Vm {
         strict: bool,
         icall: bool,
     ) -> Result<u64, (Thrown, u64)> {
-        let snapshot = args.to_vec();
+        let mut snapshot = args.to_vec();
+        let shown = std::ptr::NonNull::new(snapshot.as_mut_ptr());
+        let shown_args = std::ptr::slice_from_raw_parts(snapshot.as_mut_ptr(), snapshot.len());
         let depth = self.native_calls.len();
         self.native_calls.push(NativeCall {
             name: builtin.name,
-            args: snapshot.as_slice() as *const [Value],
+            args: shown_args,
             shown_str: 0,
             caller: self.stack.len().saturating_sub(1),
             frameless_icall: icall,
@@ -3955,7 +3956,7 @@ impl Vm {
         });
         // (a stream function's operation begins after its zpp)
         let was = stream_errors::set_outside(true);
-        let r = self.coerce_builtin_args(builtin.name, sig, args, true, strict, icall);
+        let r = self.coerce_builtin_args(builtin.name, sig, args, true, strict, icall, shown);
         stream_errors::set_outside(was);
         self.native_calls.truncate(depth);
         // `snapshot` outlives the entry just removed.

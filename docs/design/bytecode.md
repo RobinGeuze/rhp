@@ -563,10 +563,10 @@ CallUser    { dst, fnidx, base, argc, cache }     push frame for functions[fnidx
 CallByName  { dst, name: NIdx, base, argc, cache} resolve name at runtime (Err if undefined), then as CallUser/Builtin
 CallDyn     { dst, callee, base, argc }           callee is a runtime callable (Closure/"fn" string/[obj,method]); resolve+dispatch
 InitDynCall { callee }                            INIT_DYNAMIC_CALL's checks before the arguments run (throws what the call would)
--- InitDynCall is emitted only when an argument is more than a literal or
-   a plain variable (otherwise running the arguments first can't be seen);
-   a call by name to an undefined function still runs its arguments first
-   (php's INIT_FCALL_BY_NAME throws before them)
+InitCall    { name, fallback }                    INIT_FCALL_BY_NAME's check: throws "Call to undefined function" before the arguments run
+-- InitDynCall and InitCall are emitted only when an argument is more than a
+   literal or a plain variable (otherwise running the arguments first can't
+   be seen)
 Ret         { src }                               return deref(src); run pending finallys (§3.5); pop frame
 RetNull     {}                                    return Null
 -- argument temporaries move into the callee as they are bound (and a builtin
@@ -656,7 +656,9 @@ FetchConst { dst, name: NIdx }        read a user/engine constant (Err "Undefine
 DeclareFn  { fnidx }                  install functions[fnidx] into the live table (conditional/non-hoisted declarations)
 MagicConst { dst, which: u8 }         __LINE__/__FILE__/__FUNCTION__/… from frame/proto
 Halt       {}                         __halt_compiler(): stop this proto as top-level return
-                                      (__COMPILER_HALT_OFFSET__ is folded to the file's offset at compile time)
+                                      (__COMPILER_HALT_OFFSET__ is folded to the file's offset at compile time;
+                                      for a script that zend.multibyte converted, `compile_converted` maps it back
+                                      to the bytes of the file)
 Refuse     { feature: NIdx, reason: NIdx }  emitted ONLY for a structurally-refused node reachable at runtime (§4); raises Thrown::Unsupported
 ```
 OOP opcodes (`New`, `FetchProp`/`AssignProp`, `CallMethod`, `CallStatic`,
@@ -1187,6 +1189,12 @@ register borrow and `&mut self`.
 > too early for what the builtin around it still holds, so `run_builtin_sig`
 > asks for another. A debug build checks before every instruction that no
 > release was missed.
+> A method of the prelude is one C function in php, so interrupts (async
+> signals, a memory limit crossing) wait inside it and are taken as it returns
+> to the program, with the method still on the trace (`Vm::leaves_prelude`,
+> `Vm::called_by_program`). Signals queued while a builtin threw run with its
+> exception set aside, and it becomes the previous one of what a handler
+> throws (`Vm::signals_after_throw`).
 
 ### 3.4 Exception-table unwinding
 
@@ -1194,6 +1202,11 @@ register borrow and `&mut self`.
 pub struct ExRegion { pub start: PC, pub end: PC, pub catches: Vec<CatchArm>, pub finally: Option<PC> } // protects [start,end)
 pub struct CatchArm { pub classes: Vec<PhpStr>, pub var_reg: Option<Reg>, pub target: PC }              // catch(A|B $e)
 ```
+
+Error texts are Rust `String`s, but quote names and values of any bytes:
+`rhp_values::text::lossless` writes a byte that is not UTF-8 as a private-use
+character, and `text::bytes` turns it back where the message leaves the
+engine. A message must not go through `from_utf8_lossy`.
 
 Both real throws and refusals ride `Err(Thrown)`, so Rust `?` does per-opcode
 unwinding for free; cross-frame unwinding is driven by the table, not by scanning

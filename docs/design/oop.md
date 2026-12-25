@@ -1,8 +1,8 @@
 # rhp OOP — authoritative build spec (phase 7, VM-only)
 
-Status: **build spec. Implement from this.** Target semantics: PHP 8.5 (ground
+Status: **build spec. Implement from this.** Target semantics: PHP 8.6 (ground
 truth: the reference `php`, see `crates/rhp-builtins/src/version.rs`; every behavior below was probed
-against it, originally 8.5.8). This is
+against it, originally 8.5.8, and again on 8.6.1). This is
 the single, non-contradictory synthesis of the four research docs
 ([`oop-ast.md`](./history/oop-ast.md), [`oop-model.md`](./oop-model.md),
 [`oop-isa.md`](./history/oop-isa.md), [`oop-prior-art.md`](./history/oop-prior-art.md)) and the
@@ -549,7 +549,7 @@ Resolution:
   runs the ancestor's body even though the object is a subclass).
 - **`static::`** → `called_class`.
 
-How the two are set when a frame is pushed (verified against `php` 8.5.8):
+How the two are set when a frame is pushed (verified against `php` 8.6.1):
 
 | Call form | new `called_class` | new `defining_class` | `$this` |
 |---|---|---|---|

@@ -3,8 +3,9 @@
 **Status:** design / research. No engine behavior changes here.
 **Question:** can `rhp` reuse native C code to get byte-exact PHP behavior with
 less reimplementation, and if so, *which* native code and *how*?
-**Ground truth:** the reference `php` (8.5.14, PCRE 10.50 2026-12-14; every
-version is in `crates/rhp-builtins/src/version.rs`). Written against 8.5.8 / PCRE 10.47.
+**Ground truth:** the reference `php` (8.6.1, PCRE 10.50; every
+version is in `crates/rhp-builtins/src/version.rs`). Written against 8.5.8 / PCRE 10.47: a result that
+names 8.5.8 below is a measurement of that time.
 
 > **Superseded in part (Phase L, 2026-11).** [`libraries.md`](./libraries.md)
 > is the current policy: rhp links the C libraries php links, statically where
@@ -170,7 +171,7 @@ exposed to Rust via maintained `-sys` crates (or is trivially bindgen-able):
 
 | PHP surface | Underlying C lib | Rust binding |
 |---|---|---|
-| `preg_*` | **PCRE2** (`libpcre2-8`) | none: rhp links the system library and declares what it calls (`src/pcre/sys.rs`) |
+| `preg_*` | **PCRE2** (`libpcre2-8`) | none: rhp links the system library and declares what it calls (`ext/pcre/sys.rs`) |
 | `intl`, parts of `mbstring` (casing, collation, normalization), `IntlDateFormatter` | **ICU** (`libicui18n`/`libicuuc`) | `icu`/`rust_icu_*` (bindgen over system ICU), or ICU4X (pure Rust, *different data*) |
 | `mb_ereg*` | **Oniguruma** (`libonig`) | none: rhp links it and calls it through a small C shim (`ext/mbstring/onig_shim.c`) |
 | `dom`, `simplexml`, `xml` | **libxml2** | `libxml`/bindgen |
@@ -375,8 +376,8 @@ against real php output, never against each other alone.
 
 ## 5. `json_decode` — concrete recommendation
 
-`json_decode` is **not implemented today** (only `json_encode`, in
-`crates/rhp-builtins/src/misc_fns.rs:133`). So this is a greenfield decision.
+`json_decode` was not implemented when this was written (only `json_encode`
+was). It is now, in `ext/json/`, as option (c) below.
 
 **Recommendation: option (c) — reimplement in Rust** as a byte-oriented
 recursive-descent decoder in `rhp-builtins`, no external crate, pinned by
@@ -387,24 +388,24 @@ is rejected because retrofitting PHP's big-int/array-key/error semantics onto it
 is more fragile than a purpose-built decoder; vendoring `ext/json` C is rejected
 for the zval-shim cost (§3a).
 
-### PHP quirks a naive Rust crate would miss (all verified against php 8.5.8)
+### PHP quirks a naive Rust crate would miss (all verified against php 8.6.1)
 
-| Quirk | PHP 8.5.8 behavior (observed) |
+| Quirk | PHP 8.6.1 behavior (observed) |
 |---|---|
 | **assoc flag** | `$assoc=true` (or `JSON_OBJECT_AS_ARRAY` flag) → objects become arrays; default → `stdClass` with dynamic props. `json_decode('{"a":1}')` → `object(stdClass)`; with `true` → `array`. |
 | **object key normalization** | When assoc, string keys that look like canonical ints are normalized to int keys: `json_decode('{"0":"a","1":"b"}', true)` → `[0=>"a", 1=>"b"]` (int keys, like all PHP arrays). A JSON-crate map keeps them as strings. |
 | **big ints → float** | Integers that overflow `i64` become `float` by default: `12345678901234567890` → `float(1.23…E+19)`; `9223372036854775808` (INT_MAX+1) → float. `PHP_INT_MAX` itself stays `int`. |
 | **`JSON_BIGINT_AS_STRING`** | Same overflow input → `string(20) "12345678901234567890"` instead of float. |
-| **int vs float distinction** | `1` → `int(1)`; `1.0` → `float(1)`; `1e3` → `float(1000)`; `-0` → `float(-0)`; `-0.0` → `float(-0)`. A crate that yields one numeric type, or parses `-0` as int, diverges. |
-| **depth limit (default 512)** | Counts *nesting*, and the top container counts: `json_decode('[1]', true, 1)` → `NULL` + error 1 "Maximum stack depth exceeded"; `json_decode('1', true, 1)` is fine (scalar). `json_decode('[[[1]]]', true, 2)` → error. Off-by-one vs most crates. |
-| **trailing data** | `json_decode('1 2')` → `NULL`, error 4 "Syntax error". Leading/trailing *whitespace* is OK; trailing *tokens* are not. |
+| **int vs float distinction** | `1` → `int(1)`; `1.0` → `float(1)`; `1e3` → `float(1000)`; `-0` → `int(0)`; `-0.0` → `float(-0)`. A crate that yields one numeric type, or parses `-0` as a float, diverges. |
+| **depth limit (default 512)** | Counts *nesting*, and the top container counts: `json_decode('[1]', true, 1)` → `NULL` + error 1 "Maximum stack depth exceeded near location 1:1"; `json_decode('1', true, 1)` is fine (scalar). `json_decode('[[[1]]]', true, 2)` → error. Off-by-one vs most crates. |
+| **trailing data** | `json_decode('1 2')` → `NULL`, error 4 "Syntax error near location 1:3" (php 8.6 adds the line and column; 8.5 did not). Leading/trailing *whitespace* is OK; trailing *tokens* are not. |
 | **strict grammar** | No trailing commas (`[1,]` → NULL/syntax), no leading zeros (`01` → NULL/syntax), no comments, no single quotes, no bare/unquoted keys. Stricter than JSON5-ish crates. |
 | **bare scalars** | Top-level `true`/`null`/`"x"`/`42` all decode (RFC 7159). Note `null` input is indistinguishable from failure by return value → **must** check `json_last_error()`. |
 | **duplicate keys** | Last wins: `{"a":1,"a":2}` → `a=2`. (serde_json default also last-wins, but confirm.) |
 | **UTF-8 validation** | Invalid UTF-8 in the *input* → `NULL`, error 5 "Malformed UTF-8 characters…". `"\xff\xfe"` fails. PHP validates the whole input is UTF-8. |
-| **`\uXXXX` / surrogates** | Decodes `\u` escapes incl. surrogate pairs to UTF-8 bytes; lone/invalid surrogates are errors (code 5/6 depending). |
-| **empty string** | `json_decode('')` → `NULL`, error 4 "Syntax error" (not error-free null). |
-| **error codes** | `json_last_error()` / `json_last_error_msg()` return a specific code: `0` none, `1` max depth, `3` ctrl char, `4` syntax, `5` UTF-8, `6` UTF-16, `10` invalid property name. These are observable API. |
+| **`\uXXXX` / surrogates** | Decodes `\u` escapes incl. surrogate pairs to UTF-8 bytes; a lone surrogate, high or low, is error 10 ("Single unpaired UTF-16 surrogate in unicode escape"). |
+| **empty string** | `json_decode('')` → `NULL`, error 4 "Syntax error" (not error-free null, and no location). |
+| **error codes** | `json_last_error()` / `json_last_error_msg()` return a specific code: `0` none, `1` max depth, `3` ctrl char, `4` syntax, `5` UTF-8, `9` invalid property name (`{"\u0000a":1}` decoded to an object; to an array it is a key like any other), `10` UTF-16 (a lone surrogate). These are observable API. |
 | **`JSON_THROW_ON_ERROR`** | Throws `JsonException` instead of returning `NULL` + setting last-error. Needs the exception prelude hookup. |
 | **`json_last_error` is global state** | Set per-call, read later. Needs a place to live (see below). |
 

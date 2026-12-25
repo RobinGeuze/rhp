@@ -15,7 +15,7 @@ The crates are in `crates/`, the test tooling in `tools/`.
 - **rhp-bytecode**: the register-based instruction set, as plain data: the compiler emits it and the VM
   runs it, without either depending on the other. Also holds php's stub signatures of the builtins.
 - **rhp-compiler**: parses PHP 8.6 with [mago-syntax](https://github.com/carthage-software/mago) and compiles
-  the AST to bytecode. Refuses what rhp does not support (property hooks, `|>`, ...) with the file and line.
+  the AST to bytecode. Refuses what rhp does not support with the file and line (`RHP_UNSUPPORTED: ...`).
 - **rhp-builtins**: the runtime library: php's functions, constants and classes and about 30 extensions, laid
   out like php-src. Links PCRE2, OpenSSL, libcurl, libxml2, ICU, zlib, bzip2, libzip, GMP, libsodium, oniguruma, libintl and iconv, and opens libgd on first use.
   mysqli and pdo_mysql run on a Rust port of php's own MySQL client, mysqlnd ([docs/design/mysql.md](docs/design/mysql.md)).
@@ -44,9 +44,8 @@ need a MySQL server; see [tests/phpt/README.md](tests/phpt/README.md)).
 A test that php skips, or that the harness does not run, counts as not
 passing, so the percentages are of all php-src tests.
 
-The move from php 8.5 to 8.6 is in progress: 61 of the listed tests passed
-against php 8.5.14 and do not match 8.6.1 yet (measured 2026-12-24). They stay
-on the list, and in these counts, until rhp prints the new output.
+On 2026-12-25 every test of `known-passing.txt` matched php 8.6.1 on macOS,
+except the 46 whose own `--SKIPIF--` skips them there.
 
 <!-- phpt-table start: written by `rhp-difftest gen readme`; edit only the notes -->
 | area | passing | total | % | notes |
@@ -55,7 +54,7 @@ on the list, and in these counts, until rhp prints the new output.
 | tests | 868 | 910 | 95.4% | php-src's tests of the language, functions, classes and output |
 | sapi/cli | 118 | 131 | 90.1% | tests that spawn the php binary run rhp, the `-S` server tests included |
 | sapi/cgi | 25 | 26 | 96.2% | `rhp --cgi` against php-cgi |
-| ext/standard | 3,618 | 4,111 | 88.0% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
+| ext/standard | 3,618 | 4,111 | 88.0% | |
 | ext/bcmath | 168 | 171 | 98.2% | the `bc*` functions and `BcMath\Number` |
 | ext/bz2 | 32 | 36 | 88.9% | libbz2 1.0.8, linked statically |
 | ext/calendar | 49 | 55 | 89.1% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
@@ -65,7 +64,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/dom | 909 | 928 | 98.0% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
 | ext/exif | 107 | 107 | 100.0% | a port of exif.c, reading through the stream layer |
 | ext/fileinfo | 63 | 68 | 92.6% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 5 others skip |
-| ext/filter | 127 | 130 | 97.7% | all functions and filters; `uri_parser_class` knows only `parse_url` (no ext/uri) |
+| ext/filter | 127 | 130 | 97.7% | all functions and filters; `uri_parser_class` takes the parsers of ext/uri |
 | ext/gd | 287 | 345 | 83.2% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
 | ext/gettext | 20 | 20 | 100.0% | on libintl (glibc's on Linux) |
 | ext/gmp | 103 | 106 | 97.2% | on libgmp |
@@ -90,7 +89,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/reflection | 548 | 582 | 94.2% | |
 | ext/session | 276 | 293 | 94.2% | |
 | ext/simplexml | 166 | 169 | 98.2% | on libxml2 |
-| ext/sockets | 109 | 140 | 77.9% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
+| ext/sockets | 109 | 140 | 77.9% | the socket calls, `socket_sendmsg`/`socket_recvmsg` and the multicast options included, `AddressInfo` and the constants |
 | ext/sodium | 43 | 44 | 97.7% | on libsodium, linked statically |
 | ext/spl | 729 | 823 | 88.6% | |
 | ext/sqlite3 | 101 | 108 | 93.5% | `SQLite3` on the libsqlite3 pdo_sqlite links |

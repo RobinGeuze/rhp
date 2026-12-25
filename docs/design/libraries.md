@@ -193,10 +193,10 @@ dynamically (zlib1g-dev, libzstd-dev). The native-deps action installs them.
 
 php reports `OPENSSL_VERSION_TEXT` from the headers it was compiled against.
 A Homebrew bottle built before an openssl@4 update reports the older headers
-(php 8.5.12_1: 4.0.3, while the library and the headers rhp builds against
-are 4.1.0), so tests do not compare the header constants; the "linked" check
+(the php 8.5.12_1 bottle: 4.0.3, while the library and the headers rhp built against
+were 4.1.0; php 8.6.1's agree at 4.1.1), so tests do not compare the header constants; the "linked" check
 compares the library version. `PCRE_VERSION_MINOR` is a header constant too
-(the 8.5.14 bottle has 49 and loads PCRE2 10.50): `ref_build.rs` compares it
+(the php 8.6.1 bottle, like 8.5.14's, has 49 and loads PCRE2 10.50): `ref_build.rs` compares it
 only when php's header and library agree.
 
 **Never a silent fallback.** A missing library or static archive is a build
@@ -236,7 +236,7 @@ and libcrypto), so each library is linked once.
 
 **Checks.** `crates/rhp-cli/tests/ref_build.rs` requires the "linked" section
 of `tools/capture-ref-build.php` to print the same under rhp and the host's
-php 8.5. CI prints what its php links (the setup-php action's last step).
+php 8.6. CI prints what its php links (the setup-php action's last step).
 
 On CI, php is not always the distro's build. setup-php's php on Ubuntu 26.04
 ships its own `libpcre2-8.so` (PCRE2 10.47, against which it was compiled)
@@ -406,7 +406,7 @@ racy in php's ZTS builds too.
 
 **Memory.** The shim's `emalloc`, `erealloc` and `ecalloc` go through Rust's
 global allocator, so C allocations count against `memory_limit` as php's
-do. php 8.5's libmbfl grows its buffers with the fallible
+do. php's libmbfl grows its buffers with the fallible
 `safe_ferealloc`: past the limit it fails, the conversion stops, and the
 error waits for the VM's next check, as php delays it. The shim's version
 does the same (`rhp_values::mem::reserve_realloc`). emalloc blocks are
@@ -420,7 +420,7 @@ place: its big blocks get uncounted room when they grow, and stop growing
 past the limit (`rhp_csrc_erealloc_room`).
 
 **timelib's tz database.** rhp always uses php's embedded database
-(`timezone_version_get()` is its version, 2026.6 for php 8.5.14), as php.net
+(`timezone_version_get()` is its version, 2026.6 for php 8.6.1), as php.net
 and Homebrew builds do. CI's php is Debian/Ubuntu's build, patched to read the
 system zoneinfo: it reports `"Olson" Timezone Database Version => 0.system`
 (and `Timezone Database => internal`; setup-php's library report, run
@@ -583,7 +583,7 @@ One VM per OS thread (see the web SAPI plan). For C libraries:
     before `__destruct`, as php does. The payload's `Drop` (php's `free_obj`) has
     no host; it frees only what `dtor_obj` would have skipped. See
     [object-handlers.md](./object-handlers.md).
-- **OpenSSL's library context.** php 8.5 runs ext/openssl in its own
+- **OpenSSL's library context.** php runs ext/openssl in its own
   `OSSL_LIB_CTX` (`openssl.libctx=custom`, the default): one per thread
   (module globals under ZTS), loaded with `CONF_modules_load_file_ex` from
   the default openssl.cnf, and passed to the `*_ex` calls and fetches. rhp
@@ -605,6 +605,14 @@ One VM per OS thread (see the web SAPI plan). For C libraries:
   What php calls back into PHP from inside a read (the context notifier's
   progress and completed events, `reneg_limit_callback`) is recorded by the
   read (`plain_wrapper::NotifyEvent`) and delivered right after it.
+  The session, PSK and early data options (`session_new_cb`,
+  `psk_client_cb`, `early_data_cb`, ...; `ext/openssl/xp_ssl/callbacks.rs`,
+  with `Openssl\Session` and `Openssl\Psk` in `session.rs`) call PHP in the
+  middle of the handshake, as php does: the handshake owns the session and
+  borrows neither the stream nor the host while it runs. A session ticket
+  that arrives with a read, or a session OpenSSL drops during one, is queued
+  and delivered where the stream was read: its callback runs once the read
+  has ended, where php runs it inside the read.
   The verify, passphrase, SNI and ALPN callbacks read their data from a
   per-session allocation behind the SSL's ex_data and run under
   ext/openssl's `guard`. `SSL_CTX_new` takes no library context, as in php.
@@ -615,8 +623,9 @@ One VM per OS thread (see the web SAPI plan). For C libraries:
   extensions) are read from the headers' configuration.h by build.rs.
 - **The http:// wrapper** (`ext/standard/http_fopen_wrapper.rs`) opens
   its connection through the socket transports, so https:// is the TLS
-  layer above. URLs are parsed by `ext/standard/url.rs`, a port of
-  `php_url_parse_ex2`.
+  layer above. URLs are parsed by the parser the `uri_parser_class`
+  context option names (ext/uri's registry), by default
+  `ext/standard/url.rs`, a port of `php_url_parse_ex2`.
 - **Guard aborts.** A C library that can abort the process needs size
   checks first: with one VM per thread, an abort kills every request.
   libgmp aborts when a number would need more than `INT_MAX` limbs (php

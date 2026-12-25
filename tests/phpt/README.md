@@ -65,11 +65,11 @@ How it compares, mirroring `run-tests.php`:
   rhp's, `PHP_BINARY` is each engine's own binary, and
   `TEST_PHP_CGI_EXECUTABLE` is php-cgi for php and a shim running the CGI
   candidate (`rhp --cgi`) for rhp. `TEST_PHP_EXTRA_ARGS` is run-tests'
-  ` -n` plus the `-d` settings. Tests that start php's CLI server (`-S`,
-  which rhp lacks) are skipped, except where the server is only the HTTP
-  peer of the client code under test (ext/curl, and ext/standard's `http`,
-  `streams` and `url` tests): both engines get `TEST_PHP_EXECUTABLE=php`
-  there.
+  ` -n` plus the `-d` settings. Tests that start the CLI server (`-S`) do
+  the same, each engine starting its own, except where the server is only
+  the HTTP peer of the client code under test (ext/curl, and ext/standard's
+  `http`, `streams` and `url` tests): both engines get
+  `TEST_PHP_EXECUTABLE=php` there.
 - `--REDIRECTTEST--` (ext/pdo_sqlite/tests/common.phpt): php evaluates the
   section as run-tests does, and each test of the directory it names runs
   with its `ENV` (`PDOTEST_DSN`) and `REDIR_TEST_DIR`, under the name
@@ -221,23 +221,24 @@ rebuild it after an edit.
   lists an ignored test or an ignored test is missing from `--php-src`.
 
 A test belongs here only if no change to rhp could make it match. Today that
-is the 61 tests that set `opcache.opt_debug_level`: they print Zend's
-optimizer listing. A missing feature (the JIT, the file cache, an extension)
+is 76 of the 97 tests that set `opcache.opt_debug_level`: they print Zend's
+optimizer listing (the other 21 are not listed yet; the runner skips them). A missing feature (the JIT, the file cache, an extension)
 is a skip or a failure, not an ignore. When an ignored test also prints
 script output and rhp matches php on it, that part is kept as a golden
-(`tests/golden/lang/opt_*.php`). Twenty of the 61 print script output; 14 are
-goldens. The others, with what blocks them:
+(`tests/golden/lang/opt_*.php`). Of the 76, 35 print script output; 14 of
+those are goldens. Run without the dump, and without preloading, dl_test.so
+and zend_test, all 35 scripts print the same under rhp and php 8.6.1
+(2026-12-25), so these could become goldens too:
 
-- `ext/opcache/tests/ct_eval_frameless_002.phpt`: the "Undefined
-  variable" warning.
-- `ext/opcache/tests/dump_property_hooks.phpt`: property hooks.
-- `ext/opcache/tests/pipe_optimizations.phpt`: piping into a first-class
-  callable (`5 |> f(...)`).
-- `ext/opcache/tests/nodiscard_001.phpt`: the `(void)` cast; the
-  `zend_test_nodiscard()` part needs zend_test.
-- `ext/opcache/tests/preload_optimizer.phpt` (`opcache.preload`) and
-  `ext/dl_test/tests/frameless_temporary_opcache.phpt` (dl_test.so): not
-  portable to a golden.
+- `Zend/tests/partial_application/pipe_optimization_001.phpt` to `_015.phpt`.
+- `ext/opcache/tests/ct_eval_frameless_002.phpt`,
+  `dump_property_hooks.phpt` and `pipe_optimizations.phpt`.
+- `ext/opcache/tests/nodiscard_001.phpt`, but for the
+  `zend_test_nodiscard()` part, which needs zend_test.
+
+Two are not portable to a golden: `ext/opcache/tests/preload_optimizer.phpt`
+(`opcache.preload`) and
+`ext/dl_test/tests/frameless_temporary_opcache.phpt` (dl_test.so).
 
 ## Hunting bugs in php itself
 

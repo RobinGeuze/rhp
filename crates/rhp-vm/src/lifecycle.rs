@@ -154,6 +154,7 @@ impl Vm {
             class_ids: Default::default(),
             class_names: Default::default(),
             class_bytes: Default::default(),
+            reflect_memo: Default::default(),
             globals: Default::default(),
             jit_globals: HashMap::new(),
             unset_typed_props: HashMap::new(),

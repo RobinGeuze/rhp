@@ -44,6 +44,7 @@ mod output;
 mod partial;
 mod props;
 mod reflect;
+mod reflect_memo;
 mod refsrc;
 mod regs;
 mod release;
@@ -184,6 +185,8 @@ pub struct Vm {
     /// What class names in protos resolved to (`lookup_cache`).
     class_names: lookup_cache::ClassNameCache,
     class_bytes: lookup_cache::ClassBytesCache,
+    /// The descriptors Reflection built (`reflect_memo`).
+    reflect_memo: reflect_memo::ReflectMemo,
     // The global symbol table (php's EG(symbol_table)), in insertion order:
     // one shared cell per global variable. {main}'s CVs, top-level included
     // files, `global $x` and `$GLOBALS[...]` all alias these cells.

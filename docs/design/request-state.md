@@ -159,6 +159,7 @@ them. rhp resets them, so each request starts as a fresh php process does.
 | compiler `decl.rs` | `ANON_CLASS_COUNTER` (the number in an anonymous class's name) | thread, only grows | — |
 | vm `classes.rs` | `LINKED_PRELUDE`, `PRELUDE_LINKED_ONCE` | thread | — |
 | vm `link_cache.rs` | `CACHE` (linked user classes), `NEXT_STAMP`, `STATS`, `STATE_KEYS` (the state digests' key) | thread, as php's inheritance cache | — |
+| vm `reflect.rs` | `KEYS` (the key strings of Reflection's descriptor arrays) | thread | — |
 | vm `lvalue.rs` | `PATH_DIAGS` (warnings of a cursor walk) | call | `lvalue::reset_path_diags` via `lifecycle::reset_request_state` |
 | vm `lvalue.rs` | `STRING_OFFSET_RESULT`, `STRING_OFFSET_OBJECT` (what the last string offset write did), `DEFERRED_WRITE`, `REPLACED` (writes and releases that wait for a path's borrows to end) | call | taken by the caller |
 | vm `props.rs` | `CLONE_WITH` (the object a `clone()` with properties is writing) | call | — |

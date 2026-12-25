@@ -275,9 +275,7 @@ abstract class ReflectionFunctionAbstract implements Reflector {
     public function getNumberOfParameters(): int { return count($this->__i['params']); }
     public function getNumberOfRequiredParameters(): int { return $this->__i['nreq']; }
     public function getParameters(): array {
-        $o = [];
-        foreach ($this->__i['params'] as $p) { $o[] = ReflectionParameter::__make($this->__l, $this->__i, $p); }
-        return $o;
+        return __reflect('param_objects', $this->__l, $this->__i);
     }
     public function getShortName(): string { return $this->__i['short']; }
     public function getStaticVariables(): array { return $this->__i['internal'] ? [] : __reflect('statics', $this->__l); }
@@ -527,55 +525,45 @@ class ReflectionParameter implements Reflector {
     private function __clone(): void { throw new ReflectionException('Cannot clone object using __clone()'); }
     public string $name;
     private $__l; private $__f; private $__p;
-    private static $__mk = null;
-    public static function __make($l, $f, $p) {
-        self::$__mk = [$l, $f, $p];
-        try { return new ReflectionParameter(null, 0); } finally { self::$__mk = null; }
-    }
     public function __construct($function, int|string $param) {
-        if (self::$__mk !== null) {
-            [$this->__l, $this->__f, $this->__p] = self::$__mk;
-            self::$__mk = null;
-        } else {
-            if (is_string($function)) {
-                $f = new ReflectionFunction($function);
-            } elseif (is_array($function)) {
-                if (!array_key_exists(0, $function) || !array_key_exists(1, $function)) {
-                    throw new ReflectionException('Expected array($object, $method) or array($classname, $method)');
-                }
-                $c = $function[0];
-                if (is_object($c)) {
-                    $cn = __reflect('class_of', $c);
-                } else {
-                    $c = (string)$c;
-                    $cr = __reflect('class', $c, true);
-                    if ($cr === null) { throw new ReflectionException('Class "' . $c . '" does not exist'); }
-                    $cn = $cr['name'];
-                }
-                $m = (string)$function[1];
-                if ($c instanceof Closure && strcasecmp($m, '__invoke') === 0) {
-                    $f = new ReflectionMethod($c, '__invoke');
-                } else {
-                    if (__reflect('fn', [$cn, $m]) === null) { throw new ReflectionException('Method ' . $cn . '::' . $m . '() does not exist'); }
-                    $f = new ReflectionMethod($cn, $m);
-                }
-            } elseif ($function instanceof Closure) {
-                $f = new ReflectionFunction($function);
-            } elseif (is_object($function)) {
-                $cn = __reflect('class_of', $function);
-                if (__reflect('fn', [$cn, '__invoke']) === null) { throw new ReflectionException('Method ' . $cn . '::__invoke() does not exist'); }
-                $f = new ReflectionMethod($cn, '__invoke');
+        if (is_string($function)) {
+            $f = new ReflectionFunction($function);
+        } elseif (is_array($function)) {
+            if (!array_key_exists(0, $function) || !array_key_exists(1, $function)) {
+                throw new ReflectionException('Expected array($object, $method) or array($classname, $method)');
+            }
+            $c = $function[0];
+            if (is_object($c)) {
+                $cn = __reflect('class_of', $c);
             } else {
-                $t = match (true) { $function === null => 'null', is_bool($function) => var_export($function, true), default => get_debug_type($function) };
-                throw new ReflectionException('ReflectionParameter::__construct(): Argument #1 ($function) must be a string, an array(class, method), or a callable object, ' . $t . ' given');
+                $c = (string)$c;
+                $cr = __reflect('class', $c, true);
+                if ($cr === null) { throw new ReflectionException('Class "' . $c . '" does not exist'); }
+                $cn = $cr['name'];
             }
-            $found = null;
-            foreach ($f->getParameters() as $rp) {
-                if (is_int($param) ? $rp->getPosition() === $param : $rp->name === $param) { $found = $rp; break; }
+            $m = (string)$function[1];
+            if ($c instanceof Closure && strcasecmp($m, '__invoke') === 0) {
+                $f = new ReflectionMethod($c, '__invoke');
+            } else {
+                if (__reflect('fn', [$cn, $m]) === null) { throw new ReflectionException('Method ' . $cn . '::' . $m . '() does not exist'); }
+                $f = new ReflectionMethod($cn, $m);
             }
-            if ($found === null) { throw new ReflectionException('The parameter specified by its ' . (is_int($param) ? 'offset' : 'name') . ' could not be found'); }
-            [$this->__l, $this->__f, $this->__p] = [$found->__l, $found->__f, $found->__p];
+        } elseif ($function instanceof Closure) {
+            $f = new ReflectionFunction($function);
+        } elseif (is_object($function)) {
+            $cn = __reflect('class_of', $function);
+            if (__reflect('fn', [$cn, '__invoke']) === null) { throw new ReflectionException('Method ' . $cn . '::__invoke() does not exist'); }
+            $f = new ReflectionMethod($cn, '__invoke');
+        } else {
+            $t = match (true) { $function === null => 'null', is_bool($function) => var_export($function, true), default => get_debug_type($function) };
+            throw new ReflectionException('ReflectionParameter::__construct(): Argument #1 ($function) must be a string, an array(class, method), or a callable object, ' . $t . ' given');
         }
+        $found = null;
+        foreach ($f->getParameters() as $rp) {
+            if (is_int($param) ? $rp->getPosition() === $param : $rp->name === $param) { $found = $rp; break; }
+        }
+        if ($found === null) { throw new ReflectionException('The parameter specified by its ' . (is_int($param) ? 'offset' : 'name') . ' could not be found'); }
+        [$this->__l, $this->__f, $this->__p] = [$found->__l, $found->__f, $found->__p];
         $this->name = $this->__p['name'];
     }
     public function getName(): string { return $this->__p['name']; }
@@ -762,10 +750,10 @@ class ReflectionClass implements Reflector {
     public function getStartLine(): int|false { return $this->__c['start']; }
     public function getEndLine(): int|false { return $this->__c['end']; }
     public function getDocComment(): string|false { return $this->__c['doc']; }
-    public function getConstructor(): ?ReflectionMethod { return $this->hasMethod('__construct') ? new ReflectionMethod($this->name, '__construct') : null; }
+    public function getConstructor(): ?ReflectionMethod { return __reflect('method_object', $this->name, '__construct'); }
     public function hasMethod(string $name): bool {
         if ($this->name === 'Closure' && strcasecmp($name, '__invoke') === 0) { return true; }
-        return __reflect('fn', [$this->name, $name]) !== null;
+        return __reflect('has_method', $this->name, $name);
     }
     private function __closureInvoke(): ReflectionMethod {
         $m = new ReflectionMethod($this->__o ?? static function () {}, '__invoke');
@@ -774,15 +762,11 @@ class ReflectionClass implements Reflector {
     }
     public function getMethod(string $name): ReflectionMethod {
         if ($this->name === 'Closure' && strcasecmp($name, '__invoke') === 0) { return $this->__closureInvoke(); }
-        if (__reflect('fn', [$this->name, $name]) !== null) { return new ReflectionMethod($this->__o ?? $this->name, $name); }
-        throw new ReflectionException('Method ' . $this->name . '::' . $name . '() does not exist');
+        return __reflect('method_object', $this->name, $name)
+            ?? throw new ReflectionException('Method ' . $this->name . '::' . $name . '() does not exist');
     }
     public function getMethods(?int $filter = null): array {
-        $o = [];
-        foreach (__reflect('methods', $this->name) as $m) {
-            $rm = new ReflectionMethod($this->name, $m[0]);
-            if ($filter === null || ($rm->getModifiers() & $filter)) { $o[] = $rm; }
-        }
+        $o = __reflect('method_objects', $this->name, $filter);
         // The closure invoke handler (an empty one without an object).
         if ($this->name === 'Closure' && ($filter === null || ($filter & ReflectionMethod::IS_PUBLIC))) {
             $o[] = $this->__closureInvoke();

@@ -5,6 +5,7 @@
 //! class, function/method/closure, property, constant or attribute; the PHP
 //! side wraps them in the Reflection objects.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_bytecode::{AttributeProto, ConstInitProto, DeclMeta, FunctionProto, TypeHint, TypeKind};
@@ -12,13 +13,40 @@ use rhp_values::{
     ArrayKey, ClassId, ClassKind, ObjectHandle, PhpArray, PhpStr, Thrown, Value, Visibility,
 };
 
+use rustc_hash::FxHashMap;
+
 use crate::classes::ResolvedMethod;
 use crate::{deref, UnitFn, UnitId, Vm};
 
 use rhp_bytecode::signatures::{self as sigs, Signature};
 
-fn put(a: &mut PhpArray, k: &str, v: Value) {
-    a.insert(ArrayKey::from_bytes(k.as_bytes()), v);
+thread_local! {
+    /// The descriptors' keys, by the address of the literal: every array has
+    /// the same few dozen, which share their strings (and those their hash).
+    static KEYS: RefCell<FxHashMap<(usize, usize), PhpStr>> = RefCell::default();
+}
+
+fn put(a: &mut PhpArray, k: &'static str, v: Value) {
+    let key = KEYS.with_borrow_mut(|keys| {
+        keys.entry((k.as_ptr() as usize, k.len()))
+            .or_insert_with(|| PhpStr::from(k))
+            .clone()
+    });
+    // (No key is a number.)
+    a.insert(ArrayKey::Str(key), v);
+}
+
+/// The class and method of a `[class, method]` locator of names.
+fn method_locator(loc: &Value) -> Option<(PhpStr, PhpStr)> {
+    let Value::Array(a) = loc else { return None };
+    let name = |i| match a.get(&ArrayKey::Int(i)).map(deref) {
+        Some(Value::Str(s)) => Some(s),
+        _ => None,
+    };
+    if a.len() != 2 {
+        return None;
+    }
+    Some((name(0)?, name(1)?))
 }
 
 fn s(b: &[u8]) -> Value {
@@ -142,7 +170,7 @@ impl Vm {
                     self.resolve_class_by_name(&name).ok()
                 };
                 Ok(match cid {
-                    Some(c) => self.class_info(c),
+                    Some(c) => self.class_info_memo(c),
                     None => Value::Null,
                 })
             }
@@ -154,10 +182,32 @@ impl Vm {
                 Value::Closure(_) => Ok(s(b"Closure")),
                 _ => Ok(Value::Null),
             },
-            b"methods" => {
+            // getMethods([filter]): the ReflectionMethod objects.
+            b"method_objects" => {
                 let cid = self.refl_class(args)?;
-                Ok(self.class_methods(cid))
+                let filter = match arg(args, 1) {
+                    Value::Int(f) => Some(f),
+                    _ => None,
+                };
+                self.method_objects(cid, filter)
             }
+            // getMethod(), getConstructor(): the object, null without one.
+            b"method_object" => {
+                let cid = self.refl_class(args)?;
+                let name = rhp_values::conv::to_str(&arg(args, 1));
+                match self.method_memo(cid, &name)? {
+                    Some(m) => self.method_object(&m),
+                    None => Ok(Value::Null),
+                }
+            }
+            b"has_method" => {
+                let cid = self.refl_class(args)?;
+                let mut pair = PhpArray::new();
+                pair.push(Value::Str(self.classes[cid as usize].name.clone()));
+                pair.push(arg(args, 1));
+                Ok(Value::Bool(self.fn_subject(&Value::Array(pair))?.is_some()))
+            }
+            b"param_objects" => self.param_objects(&arg(args, 0), &arg(args, 1)),
             b"methods_visible" => {
                 // get_class_methods(): names callable from the calling scope.
                 let cid = self.refl_class(args)?;
@@ -194,7 +244,7 @@ impl Vm {
                 };
                 // is_ignorable_reference: one nothing else holds, unless
                 // it is the array itself.
-                let alone = |r: &Rc<std::cell::RefCell<Value>>| {
+                let alone = |r: &Rc<RefCell<Value>>| {
                     Rc::strong_count(r) == 1
                         && !matches!(&*r.borrow(), Value::Array(i) if i.data_ptr() == a.data_ptr())
                 };
@@ -286,6 +336,13 @@ impl Vm {
             }
             b"fn" => {
                 let loc = arg(args, 0);
+                if let Some((class, name)) = method_locator(&loc) {
+                    let Ok(cid) = self.resolve_class_by_name(class.as_bytes()) else {
+                        return Ok(Value::Null);
+                    };
+                    let m = self.method_memo(cid, &name)?;
+                    return Ok(m.map_or(Value::Null, |m| m.info.clone()));
+                }
                 match self.fn_subject(&loc)? {
                     Some(sub) => {
                         let mut info = self.fn_info(&sub);
@@ -865,7 +922,7 @@ impl Vm {
         Some(sigs::class(n).map_or("Core", |c| c.ext))
     }
 
-    fn class_info(&self, cid: ClassId) -> Value {
+    pub(crate) fn class_info(&self, cid: ClassId) -> Value {
         let e = &self.classes[cid as usize];
         let p = &e.proto;
         let full = e.name.as_bytes().to_vec();
@@ -1041,10 +1098,10 @@ impl Vm {
                 ))
     }
 
-    /// `[name, declaringClass]` pairs in php's `getMethods()` order (own,
-    /// trait, inherited; a parent's private methods are not listed).
-    fn class_methods(&self, cid: ClassId) -> Value {
-        let mut out = PhpArray::new();
+    /// The names of `getMethods()`, in php's order (own, trait, inherited; a
+    /// parent's private methods are not listed).
+    pub(crate) fn class_method_names(&self, cid: ClassId) -> Vec<PhpStr> {
+        let mut out = Vec::new();
         for m in self.classes[cid as usize].methods.values() {
             if m.visibility == Visibility::Private && m.defining_class != cid {
                 // php does not list a parent's private methods.
@@ -1053,18 +1110,12 @@ impl Vm {
             if self.hidden_method(m.defining_class, m.proto.name.as_bytes()) {
                 continue; // engine plumbing of a prelude class
             }
-            let mut d = PhpArray::new();
-            d.push(Value::Str(m.proto.name.clone()));
-            d.push(s(self.classes[m.defining_class as usize].name.as_bytes()));
-            out.push(Value::Array(d));
+            out.push(m.proto.name.clone());
         }
         for n in self.enum_builtin_names(cid) {
-            let mut d = PhpArray::new();
-            d.push(s(n.as_bytes()));
-            d.push(Value::Str(self.classes[cid as usize].name.clone()));
-            out.push(Value::Array(d));
+            out.push(PhpStr::from(n));
         }
-        Value::Array(out)
+        out
     }
 
     /// The engine-provided static methods of an enum.
@@ -2447,7 +2498,7 @@ impl Vm {
         }
     }
 
-    fn fn_info(&self, sub: &FnSubject) -> Value {
+    pub(crate) fn fn_info(&self, sub: &FnSubject) -> Value {
         let mut a = PhpArray::new();
         let (proto, internal) = match sub {
             FnSubject::Builtin(name) => return self.builtin_fn_info(name),

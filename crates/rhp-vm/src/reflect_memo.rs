@@ -1,0 +1,248 @@
+//! What Reflection keeps of the classes a request reflects.
+//!
+//! php's `ReflectionMethod` points at the engine's own `zend_function`; ours
+//! holds a descriptor array (`Vm::fn_info`), which is far more work to build
+//! than the object. A class does not change once it is linked, so its
+//! descriptors are built once and shared: the prelude's objects take them
+//! copy-on-write. The descriptors hold names, types and flags and no object
+//! or closure, so keeping one keeps nothing of the script's alive.
+
+use std::rc::Rc;
+
+use rhp_values::{ArrayKey, ClassId, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
+use rustc_hash::FxHashMap;
+
+use crate::classes::with_lc;
+use crate::Vm;
+
+/// How many descriptors are kept; past it the memo starts over, so a script
+/// that walks thousands of classes does not hold all of them.
+const MAX: usize = 512;
+
+/// A method's descriptor and what `ReflectionMethod`'s own slots hold.
+pub(crate) struct MethodMemo {
+    pub(crate) info: Value,
+    /// `[class, name]`, the locator `Vm::fn_subject` resolves.
+    loc: Value,
+    name: Value,
+    class: Value,
+    modifiers: i64,
+}
+
+#[derive(Default)]
+struct ClassMemo {
+    info: Option<Value>,
+    /// By lowercase name.
+    methods: FxHashMap<Vec<u8>, Rc<MethodMemo>>,
+    /// `getMethods()`, in its order.
+    list: Option<Rc<[Rc<MethodMemo>]>>,
+}
+
+#[derive(Default)]
+pub(crate) struct ReflectMemo {
+    classes: FxHashMap<ClassId, ClassMemo>,
+    len: usize,
+    /// The slots of `ReflectionMethod` and `ReflectionParameter` that the
+    /// natively made objects fill, in the order `make` is given values.
+    method_slots: Option<(ClassId, [usize; 4])>,
+    param_slots: Option<(ClassId, [usize; 4])>,
+}
+
+impl ReflectMemo {
+    /// Forget everything (a class id may name another class now).
+    pub(crate) fn flush(&mut self) {
+        *self = ReflectMemo::default();
+    }
+
+    /// The memo of class `cid`, with room for `n` more descriptors.
+    fn class(&mut self, cid: ClassId, n: usize) -> &mut ClassMemo {
+        if self.len + n > MAX {
+            self.classes.clear();
+            self.len = 0;
+        }
+        self.len += n;
+        self.classes.entry(cid).or_default()
+    }
+}
+
+fn field(info: &PhpArray, key: &str) -> Value {
+    info.get(&ArrayKey::from_bytes(key.as_bytes()))
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+impl Vm {
+    /// [`Vm::class_info`], built once per class.
+    pub(crate) fn class_info_memo(&mut self, cid: ClassId) -> Value {
+        if let Some(v) = self
+            .reflect_memo
+            .classes
+            .get(&cid)
+            .and_then(|c| c.info.as_ref())
+        {
+            return v.clone();
+        }
+        let v = self.class_info(cid);
+        self.reflect_memo.class(cid, 1).info = Some(v.clone());
+        v
+    }
+
+    /// Method `name` of class `cid` as Reflection sees it.
+    pub(crate) fn method_memo(
+        &mut self,
+        cid: ClassId,
+        name: &PhpStr,
+    ) -> Result<Option<Rc<MethodMemo>>, Thrown> {
+        if let Some(c) = self.reflect_memo.classes.get(&cid) {
+            if let Some(m) = with_lc(name.as_bytes(), |k| c.methods.get(k).cloned()) {
+                return Ok(Some(m));
+            }
+        }
+        let mut pair = PhpArray::new();
+        pair.push(Value::Str(self.classes[cid as usize].name.clone()));
+        pair.push(Value::Str(name.clone()));
+        let Some(sub) = self.fn_subject(&Value::Array(pair))? else {
+            return Ok(None);
+        };
+        let info = self.fn_info(&sub);
+        let Value::Array(a) = &info else {
+            return Ok(None);
+        };
+        let (name_v, class) = (field(a, "name"), field(a, "class"));
+        let mut loc = PhpArray::new();
+        loc.push(class.clone());
+        loc.push(name_v.clone());
+        let memo = Rc::new(MethodMemo {
+            loc: Value::Array(loc),
+            name: name_v,
+            class,
+            modifiers: match field(a, "modifiers") {
+                Value::Int(m) => m,
+                _ => 0,
+            },
+            info,
+        });
+        // A property hook's own name (`$prop::get`) finds it too, but is no
+        // method's: those are not kept.
+        if !name.as_bytes().starts_with(b"$") {
+            self.reflect_memo
+                .class(cid, 1)
+                .methods
+                .insert(name.as_bytes().to_ascii_lowercase(), memo.clone());
+        }
+        Ok(Some(memo))
+    }
+
+    /// `ReflectionClass::getMethods()`: the objects, natively made.
+    pub(crate) fn method_objects(
+        &mut self,
+        cid: ClassId,
+        filter: Option<i64>,
+    ) -> Result<Value, Thrown> {
+        let kept = self
+            .reflect_memo
+            .classes
+            .get(&cid)
+            .and_then(|c| c.list.clone());
+        let list = match kept {
+            Some(l) => l,
+            None => {
+                let mut l = Vec::new();
+                for name in self.class_method_names(cid) {
+                    l.extend(self.method_memo(cid, &name)?);
+                }
+                let l: Rc<[Rc<MethodMemo>]> = l.into();
+                // (With its class still in the memo; it holds what `methods`
+                // counted.)
+                if let Some(c) = self.reflect_memo.classes.get_mut(&cid) {
+                    c.list = Some(l.clone());
+                }
+                l
+            }
+        };
+        let mut out = PhpArray::new();
+        for m in list.iter() {
+            if filter.is_none_or(|f| m.modifiers & f != 0) {
+                out.push(self.method_object(m)?);
+            }
+        }
+        Ok(Value::Array(out))
+    }
+
+    /// A `ReflectionMethod` for `m`, as its constructor leaves one.
+    pub(crate) fn method_object(&mut self, m: &MethodMemo) -> Result<Value, Thrown> {
+        let at = match self.reflect_memo.method_slots {
+            Some(at) => at,
+            None => {
+                let at = self.slots_of(b"ReflectionMethod", ["name", "class", "__i", "__l"])?;
+                self.reflect_memo.method_slots = Some(at);
+                at
+            }
+        };
+        let values = [
+            m.name.clone(),
+            m.class.clone(),
+            m.info.clone(),
+            m.loc.clone(),
+        ];
+        Ok(Value::Object(self.object_with(at, values)))
+    }
+
+    /// `ReflectionFunctionAbstract::getParameters()` of the function `info`
+    /// describes and `loc` locates.
+    pub(crate) fn param_objects(&mut self, loc: &Value, info: &Value) -> Result<Value, Thrown> {
+        let mut out = PhpArray::new();
+        let Value::Array(a) = info else {
+            return Ok(Value::Array(out));
+        };
+        let Value::Array(params) = field(a, "params") else {
+            return Ok(Value::Array(out));
+        };
+        let at = match self.reflect_memo.param_slots {
+            Some(at) => at,
+            None => {
+                let at = self.slots_of(b"ReflectionParameter", ["name", "__l", "__f", "__p"])?;
+                self.reflect_memo.param_slots = Some(at);
+                at
+            }
+        };
+        for p in params.values() {
+            let p = crate::deref(p);
+            let name = match &p {
+                Value::Array(p) => field(p, "name"),
+                _ => Value::Null,
+            };
+            let obj = self.object_with(at, [name, loc.clone(), info.clone(), p]);
+            out.push(Value::Object(obj));
+        }
+        Ok(Value::Array(out))
+    }
+
+    fn object_with(
+        &mut self,
+        (cid, slots): (ClassId, [usize; 4]),
+        values: [Value; 4],
+    ) -> ObjectHandle {
+        let obj = self.new_object(cid);
+        {
+            let mut o = obj.borrow_mut();
+            let props = o.props_mut();
+            for (i, v) in slots.into_iter().zip(values) {
+                if let Some(slot) = props.slot_mut(i) {
+                    *slot = v;
+                }
+            }
+        }
+        obj
+    }
+
+    fn slots_of(&self, class: &[u8], names: [&str; 4]) -> Result<(ClassId, [usize; 4]), Thrown> {
+        let cid = self.resolve_class_by_name(class)?;
+        let slot = |name: &str| {
+            self.decl_prop_key(cid, &PhpStr::from(name))
+                .and_then(|k| self.classes[cid as usize].props.get_index_of(&k))
+                .expect("a declared property of the prelude's class")
+        };
+        Ok((cid, names.map(slot)))
+    }
+}

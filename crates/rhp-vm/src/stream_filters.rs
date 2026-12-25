@@ -696,7 +696,11 @@ impl Vm {
                     break;
                 }
                 let l = self.layer_mut(id)?;
-                let more = l.take(size - out.len());
+                let n = l.avail().min(size - out.len());
+                if !mem::grow_buffer(&mut out, n) {
+                    break;
+                }
+                let more = l.take(n);
                 out.extend_from_slice(&more);
                 more.len()
             };
@@ -730,6 +734,7 @@ impl Vm {
         let mut out = Vec::new();
         loop {
             match self.read_layered(res, id, buflen - out.len()) {
+                Some(d) if out.is_empty() && !d.is_empty() => out = d,
                 Some(d) if !d.is_empty() && mem::grow_buffer(&mut out, d.len()) => {
                     out.extend_from_slice(&d)
                 }

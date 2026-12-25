@@ -82,7 +82,7 @@ pub(super) fn fix_filepath(path: &[u8]) -> Vec<u8> {
 /// phar_fix_filepath for a name in the directory `cwd` of an archive,
 /// which php takes from there only if it begins with `./`.
 pub(super) fn fix_filepath_in(path: &[u8], cwd: &[u8]) -> Vec<u8> {
-    if !path.starts_with(b"./") || path.len() == 2 {
+    if !path.starts_with(b"./") || path.len() == 2 || cwd.is_empty() {
         return fix_filepath(path);
     }
     let mut out = cwd.to_vec();

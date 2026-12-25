@@ -11,7 +11,7 @@ use super::model::{
 };
 use super::native::now;
 use super::path::{is_magic, path_check};
-use super::source::{raw, Fp};
+use super::source::{raw, shown, Fp};
 use super::tar::STUB;
 use super::util::{Dir, Open};
 use super::COMPRESSED;
@@ -637,6 +637,10 @@ impl Phar {
         }
         names.sort_unstable();
         names.dedup();
+        // (reading ends at one that does not fit a php_stream_dirent)
+        let fits = |name: &Vec<u8>| name.len() < libc::PATH_MAX as usize;
+        let end = names.iter().position(|name| !fits(name));
+        names.truncate(end.unwrap_or(names.len()));
         names
     }
 }
@@ -747,9 +751,10 @@ impl EntryStream {
     /// The entry that is read, and its size; none for one that is gone.
     fn source(&self) -> Option<(&EntryData, usize)> {
         let data = self.data.as_ref()?;
-        let link = match data.entry.borrow().symlink {
-            Some(_) => self.phar.upgrade()?.link_source(&data.phar, &data.entry),
-            None => None,
+        let is_link = data.entry.borrow().symlink.is_some();
+        let link = match is_link {
+            true => self.phar.upgrade()?.link_source(&data.phar, &data.entry),
+            false => None,
         };
         let e = link.as_ref().unwrap_or(&data.entry).borrow();
         (!e.is_deleted).then_some((data, e.uncompressed_filesize as usize))
@@ -897,6 +902,15 @@ impl StreamWrapper for Wrapper {
             .phar
             .open_url(None, url, b"rb", &Value::Null, &mut log)
             .ok()?;
+        // (what an include of the archive itself says if its file is gone)
+        let archive = self.phar.parse_url(url, b"rb", &mut Log::new());
+        let archive = archive.filter(|(_, entry)| entry == b"/");
+        let archive = archive.and_then(|(arch, _)| self.phar.get_archive(&arch, None).ok());
+        if let Some(phar) = archive.filter(|phar| self.phar.archive_fp(phar).is_none()) {
+            let fname = shown(&phar.borrow().fname);
+            let why = format!("phar error: could not reopen phar \"{fname}\"");
+            log = vec![(Code::OpenFailed, why)];
+        }
         note(log);
         let opened = opened?;
         let contents = whole(&opened);
@@ -915,7 +929,10 @@ impl StreamWrapper for Wrapper {
         let fname = phar.borrow().fname.clone();
         if !(phar.borrow().is_tar || phar.borrow().is_zip) {
             let fp = self.phar.archive_fp(&phar)?;
-            return Some((fname, fp.read_some(0, phar.borrow().halt_offset)));
+            phar.borrow_mut().refcount += 1;
+            let stub = fp.read_some(0, phar.borrow().halt_offset);
+            self.phar.archive_delref(&phar);
+            return Some((fname, stub));
         }
         let url = [b"phar://", &fname[..], b"/", STUB].concat();
         Some((fname, self.get_contents(&url)?))

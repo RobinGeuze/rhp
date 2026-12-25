@@ -150,12 +150,7 @@ fn list(items: impl IntoIterator<Item = Value>) -> Value {
 
 /// The mode of a new entry whose contents come from no file.
 fn unmasked(flags: u32) -> u32 {
-    let mask = unsafe {
-        let mask = libc::umask(0);
-        libc::umask(mask);
-        mask
-    };
-    flags & !u32::from(mask)
+    flags & !virtual_cwd::umask()
 }
 
 /// `error ? ": " : ""` and the like

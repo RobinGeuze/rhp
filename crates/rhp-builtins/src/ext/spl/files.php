@@ -71,24 +71,25 @@ class SplFileInfo implements Stringable {
     public function getCTime(): int|false { return $this->__stat('getCTime', 'filectime'); }
     public function getType(): string|false {
         $this->__path ?? $this->__bad();
-        $r = @filetype($this->getPathname());
-        if ($r === false && $this->getPathname() !== '') { throw new RuntimeException('SplFileInfo::getType(): Lstat failed for ' . $this->getPathname()); }
+        $r = @filetype(self::getPathname());
+        if ($r === false && self::getPathname() !== '') { throw new RuntimeException('SplFileInfo::getType(): Lstat failed for ' . self::getPathname()); }
         return $r;
     }
-    // php_stat: an empty name is false, with no error.
+    // php_stat of the object's own name, whatever a subclass's getPathname()
+    // says: an empty one is false, with no error.
     private function __stat(string $m, string $f) {
         $this->__path ?? $this->__bad();
-        if ($this->getPathname() === '') { return false; }
-        $r = @$f($this->getPathname());
-        if ($r === false) { throw new RuntimeException("SplFileInfo::$m(): stat failed for " . $this->getPathname()); }
+        if (self::getPathname() === '') { return false; }
+        $r = @$f(self::getPathname());
+        if ($r === false) { throw new RuntimeException("SplFileInfo::$m(): stat failed for " . self::getPathname()); }
         return $r;
     }
-    public function isWritable(): bool { $this->__path ?? $this->__bad(); return is_writable($this->getPathname()); }
-    public function isReadable(): bool { $this->__path ?? $this->__bad(); return is_readable($this->getPathname()); }
-    public function isExecutable(): bool { $this->__path ?? $this->__bad(); return is_executable($this->getPathname()); }
-    public function isFile(): bool { $this->__path ?? $this->__bad(); return is_file($this->getPathname()); }
-    public function isDir(): bool { $this->__path ?? $this->__bad(); return is_dir($this->getPathname()); }
-    public function isLink(): bool { $this->__path ?? $this->__bad(); return is_link($this->getPathname()); }
+    public function isWritable(): bool { $this->__path ?? $this->__bad(); return is_writable(self::getPathname()); }
+    public function isReadable(): bool { $this->__path ?? $this->__bad(); return is_readable(self::getPathname()); }
+    public function isExecutable(): bool { $this->__path ?? $this->__bad(); return is_executable(self::getPathname()); }
+    public function isFile(): bool { $this->__path ?? $this->__bad(); return is_file(self::getPathname()); }
+    public function isDir(): bool { $this->__path ?? $this->__bad(); return is_dir(self::getPathname()); }
+    public function isLink(): bool { $this->__path ?? $this->__bad(); return is_link(self::getPathname()); }
     public function getLinkTarget(): string|false {
         $this->__path ?? $this->__bad();
         return __spl_readlink($this->getPathname());

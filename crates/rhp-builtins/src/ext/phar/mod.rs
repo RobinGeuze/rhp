@@ -8,6 +8,7 @@
 //! - `util.rs`, `sig.rs`: util.c, entries and signatures;
 //! - `tar.rs`, `zip.rs`: tar.c and zip.c;
 //! - `stream.rs`: stream.c and dirstream.c;
+//! - `intercept.rs`: func_interceptors.c;
 //! - `object.rs`, the `.php` files: phar_object.c.
 //!
 //! The format is `[stub] [manifest] [file data] [signature]`, little-endian
@@ -23,8 +24,9 @@
 //! such an archive's copy in place.
 
 use rhp_values::ops::deref;
-use rhp_values::{conv, PhpArray, Value};
+use rhp_values::{conv, PhpArray, PhpStr, Value};
 
+mod intercept;
 mod model;
 mod native;
 mod object;
@@ -36,6 +38,7 @@ mod tar;
 mod util;
 mod zip;
 
+pub(crate) use intercept::reset;
 pub(crate) use object::CLASSES;
 
 use model::{s, Meta, Phar, Why};
@@ -267,6 +270,10 @@ fn static_method(
         url.then(|| phar.split_fname(&file, 2, 0).ok()).flatten()
     };
     Ok(match method {
+        "interceptFileFuncs" => {
+            intercept::intercept();
+            Value::Null
+        }
         "canWrite" => Value::Bool(!phar.readonly()),
         "mapPhar" | "webPhar" => {
             let mapped = map_phar(host, phar, string(0).as_deref());
@@ -430,6 +437,24 @@ fn static_method(
             Ok(path) => Value::str(path),
             Err(_) => Value::Null,
         },
+        // An exception of a RecursiveDirectoryIterator that this method made:
+        // php has the iterator's own name in it.
+        "renamed" => {
+            if let Some(Value::Object(e)) = args.first().map(deref) {
+                let key = PhpStr::from("message");
+                let message = e.borrow().props().get(&key).map(conv::to_string_bytes);
+                let class = name.split("::").next().unwrap_or_default();
+                let message = message.unwrap_or_default();
+                let at = message.windows(4).position(|w| w == b"(): ");
+                if let Some(at) = at.filter(|_| message.starts_with(class.as_bytes())) {
+                    let new = [b"RecursiveDirectoryIterator::__construct", &message[at..]];
+                    e.borrow_mut()
+                        .props_mut()
+                        .insert(key, Value::str(new.concat()));
+                }
+            }
+            Value::Null
+        }
         "expand" => Value::str(crate::zend::virtual_cwd::expand_filepath(&text(0))),
         "basedir" => Value::Bool(crate::main::fopen_wrappers::check_queued(&text(0), true)),
         _ => return Err(exception(format!("Unknown method {method}"))),
@@ -437,6 +462,7 @@ fn static_method(
 }
 
 pub fn register(m: &mut crate::Registry) {
+    intercept::register(m);
     crate::register_helpers(
         m,
         &[

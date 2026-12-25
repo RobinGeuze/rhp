@@ -2696,9 +2696,10 @@ fn fn_pclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         host.stream_close(&h);
         return Ok(Value::Int(-1));
     }
-    host.stream_close(&h);
+    let closed = host.stream_close(&h);
     // Any other stream: what its close op returns.
-    Ok(Value::Int(popen_exit(host, &h).unwrap_or(0)))
+    let other = if closed { 0 } else { -1 };
+    Ok(Value::Int(popen_exit(host, &h).unwrap_or(other)))
 }
 
 /// What pclose(3) tells of the command behind the closed stream `h`, if

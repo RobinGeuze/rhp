@@ -3,7 +3,12 @@
     private function __init(string $filename, int $flags, ?string $alias, int $format): void {
         __spl_path_arg(self::class . '::__construct', 'filename', $filename);
         $url = $this->__do('__construct', $filename, $alias, $format);
-        parent::__construct($url, $flags);
+        try {
+            parent::__construct($url, $flags);
+        } catch (UnexpectedValueException $e) {
+            __phar_static(self::class, 'renamed', $e);
+            throw $e;
+        }
         $this->__infoClass = 'PharFileInfo';
     }
     // [file, whether it is a data archive]
@@ -42,9 +47,14 @@
     public function buildFromDirectory(string $directory, string $pattern = ''): array {
         __spl_path_arg(self::class . '::buildFromDirectory', 'directory', $directory);
         $this->__do('building', 'buildFromDirectory');
-        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS));
-        if ($pattern !== '') { $it = new RegexIterator($it, $pattern); }
-        return $this->__build('buildFromDirectory', $it, $directory);
+        try {
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS));
+            if ($pattern !== '') { $it = new RegexIterator($it, $pattern); }
+            return $this->__build('buildFromDirectory', $it, $directory);
+        } catch (UnexpectedValueException $e) {
+            __phar_static(self::class, 'renamed', $e);
+            throw $e;
+        }
     }
     public function buildFromIterator(Traversable $iterator, ?string $baseDirectory = null): array {
         __spl_path_arg(self::class . '::buildFromIterator', 'baseDirectory', (string) $baseDirectory, 2);
@@ -169,7 +179,7 @@
         if ($directory === '') { throw new InvalidArgumentException('Invalid argument, extraction path must be non-zero length'); }
         if (strlen($directory) >= PHP_MAXPATHLEN) { throw new InvalidArgumentException('Cannot extract to "' . substr($directory, 0, 50) . '...", destination directory is too long for filesystem'); }
         if (@stat($directory) === false) {
-            if (!mkdir($directory, 0777, true)) { throw new RuntimeException('Unable to create path "' . $directory . '" for extraction'); }
+            if (!@mkdir($directory, 0777, true)) { throw new RuntimeException('Unable to create path "' . $directory . '" for extraction'); }
         } elseif (!is_dir($directory)) {
             throw new RuntimeException('Unable to use path "' . $directory . '" for extraction, it is a file, must be a directory');
         }
@@ -214,7 +224,7 @@
         // The entry's *parent* directory is made (with the entry's mode for a
         // directory entry), never the entry itself.
         $parent = substr($full, 0, strrpos($full, '/'));
-        if (@stat($parent) === false && !mkdir($parent, $dir ? $mode : 0777, true)) { return 'Cannot extract "' . $name . '", could not create directory "' . $parent . '"'; }
+        if (@stat($parent) === false && !@mkdir($parent, $dir ? $mode : 0777, true)) { return 'Cannot extract "' . $name . '", could not create directory "' . $parent . '"'; }
         if ($dir) { return null; }
         if (!str_contains($full, '://')) { return $this->__do('extract', $entry, $full)[0] ?? null; }
         $contents = $this->__do('extract', $entry);
@@ -284,7 +294,7 @@
     }
     final public static function getSupportedCompression(): array { return ['GZ', 'BZIP2']; }
     final public static function getSupportedSignatures(): array { return ['MD5', 'SHA-1', 'SHA-256', 'SHA-512', 'OpenSSL', 'OpenSSL_SHA256', 'OpenSSL_SHA512']; }
-    final public static function interceptFileFuncs(): void {}
+    final public static function interceptFileFuncs(): void { __phar_static(self::class, 'interceptFileFuncs'); }
     final public static function isValidPharFilename(string $filename, bool $executable = true): bool {
         __spl_path_arg(self::class . '::isValidPharFilename', 'filename', $filename);
         return __phar_static(self::class, 'isValidPharFilename', $filename, $executable);

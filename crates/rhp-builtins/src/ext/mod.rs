@@ -349,7 +349,7 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             constants: no_constants,
             prelude_php: phar::PRELUDE_PHP,
             wrappers: phar::wrappers,
-            reset: no_state,
+            reset: phar::reset,
             object_freed: None,
         },
         ModuleDef {

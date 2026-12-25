@@ -54,7 +54,7 @@ Kinds:
 | `ext/json/mod.rs` | `SERIALIZING` (objects whose `jsonSerialize()` runs: php's JSON guard) | call | emptied as each call returns |
 | `ext/filter/mod.rs` | `INPUT` (the raw GET/POST/COOKIE/SERVER/ENV arrays filter_input reads, set by the engine as it builds the superglobals) | request | `filter::reset_state` |
 | `ext/pcre/php_pcre.rs` | `LAST_ERROR` | request | `php_pcre::reset_state` |
-| `ext/pcre/mod.rs` | `STATE` (contexts, JIT stack, `pcre.*` settings, pattern cache) | request (settings); thread (contexts; the cache, up to 4096 patterns, as php keeps it across requests: an entry keeps the JIT state it was compiled with, and its key names the locale `setlocale` gave LC_CTYPE, see `CTYPE_STRING`) | `pcre::reset` via `php_pcre::reset_state` (settings only) |
+| `ext/pcre/mod.rs` | `STATE` (contexts, JIT stack, `pcre.*` settings, pattern cache, character tables) | request (settings); thread (contexts; the cache, up to 4096 patterns, as php keeps it across requests: an entry keeps the JIT state it was compiled with, and its key names the locale `setlocale` gave LC_CTYPE, see `CTYPE_STRING`; that locale's character tables) | `pcre::reset` via `php_pcre::reset_state` (settings only) |
 | `ext/standard/string.rs` | `STRTOK` | request | `string::reset_state` |
 | `ext/random/mod.rs` | `MT` (mt_rand state) | request | `random::reset_state` |
 | `sapi/cli.rs` | `TITLE` (`cli_set_process_title` in a host's process; the `rhp` command writes to its argument area, `sapi/ps_title.rs`) | request | `cli::reset_state` (php-cli's `SapiDef` reset, run whatever the SAPI) |

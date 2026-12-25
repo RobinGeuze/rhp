@@ -1020,19 +1020,35 @@ fn column_value(cx: &mut Cx, db: Option<&Db>, st: *mut sqlite3_stmt, i: c_int) -
             sys::SQLITE_TEXT => {
                 let p = sys::sqlite3_column_text(st, i);
                 if p.is_null() {
-                    let _ = error(
+                    if let Err(t) = error(
                         cx,
                         db,
                         sys::SQLITE_NOMEM,
                         "Failed to retrieve column value due to out of memory",
-                    );
+                    ) {
+                        cx.pending = Some(t);
+                    }
                     return Value::Null;
                 }
-                Value::str(sys::cstr(p.cast()))
+                let n = sys::sqlite3_column_bytes(st, i).max(0) as usize;
+                Value::str(std::slice::from_raw_parts(p, n))
             }
             _ => {
                 let p = sys::sqlite3_column_blob(st, i);
                 if p.is_null() {
+                    if sys::sqlite3_errcode(sys::sqlite3_db_handle(st)) == sys::SQLITE_NOMEM {
+                        // As above; an exception is the method's.
+                        if let Err(t) = error(
+                            cx,
+                            db,
+                            sys::SQLITE_NOMEM,
+                            "Failed to retrieve column value due to out of memory",
+                        ) {
+                            cx.pending = Some(t);
+                        }
+                        return Value::Null;
+                    }
+                    // Zero-length BLOB
                     return Value::str("");
                 }
                 let n = sys::sqlite3_column_bytes(st, i).max(0) as usize;
@@ -1079,7 +1095,8 @@ fn query_single(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown>
                 for i in 0..n {
                     let v = column_value(cx, Some(&d), st, i);
                     let name = unsafe { sys::cstr(sys::sqlite3_column_name(st, i)) };
-                    out.insert(ArrayKey::Str(name.into()), v);
+                    // (add_assoc_zval: a numeric name is an integer key)
+                    out.insert(ArrayKey::from_bytes(name), v);
                 }
                 Ok(Value::Array(out))
             }
@@ -1205,9 +1222,9 @@ impl BlobStream {
         let size = self.size as i64;
         let pos = self.position as i64;
         let target = match whence {
-            libc::SEEK_CUR => pos + offset,
+            libc::SEEK_CUR => pos.saturating_add(offset),
             libc::SEEK_SET => offset,
-            libc::SEEK_END => size + offset,
+            libc::SEEK_END => size.saturating_add(offset),
             _ => return (-1, pos),
         };
         if target < 0 {
@@ -1553,10 +1570,15 @@ fn bind_params(cx: &mut Cx, s: &Stmt, d: &Db) -> Result<bool, Thrown> {
                     }
                     let mut all = Vec::new();
                     while let Some(chunk) = cx.host.stream_read(&v, 8192) {
-                        if chunk.is_empty() {
+                        if chunk.is_empty() || rhp_values::mem::has_oom() {
                             break;
                         }
                         all.extend_from_slice(&chunk);
+                    }
+                    // php_stream_copy_to_mem: NULL when nothing was read.
+                    if all.is_empty() {
+                        fail(cx, unsafe { sys::sqlite3_bind_null(st, n) })?;
+                        continue;
                     }
                     all
                 } else {
@@ -2032,6 +2054,8 @@ unsafe extern "C" fn collation_callback(
     })
 }
 
+const AUTHORIZER_FAILED: &str = "An error occurred while invoking the authorizer callback";
+
 /// php_sqlite3_authorizer: open_basedir for ATTACH, then the user's
 /// callback.
 unsafe extern "C" fn authorizer(
@@ -2077,15 +2101,20 @@ unsafe extern "C" fn authorizer(
             if ffi::aborted() {
                 None
             } else {
-                ffi::call_host(|h| h.call_callable(&cb, &args))
+                ffi::call_host(|h| match h.call_callable(&cb, &args) {
+                    // php_sqlite3_error's exception has the callback's as
+                    // its previous.
+                    Err(t) if d.exception.get() && t.is_catchable() => {
+                        let e = exception(h, b"SQLite3Exception", AUTHORIZER_FAILED, 0);
+                        Err(h.chain_thrown(e, t))
+                    }
+                    r => r,
+                })
             }
         };
         match r.map(|v| rhp_values::ops::deref(&v)) {
             None => {
-                callback_error(
-                    Some(d),
-                    "An error occurred while invoking the authorizer callback",
-                );
+                callback_error(Some(d), AUTHORIZER_FAILED);
                 sys::SQLITE_DENY
             }
             Some(Value::Int(n)) => {

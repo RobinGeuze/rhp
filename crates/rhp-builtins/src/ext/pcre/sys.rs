@@ -43,6 +43,12 @@ extern "C" {
         gcontext: *mut pcre2_general_context_8,
     ) -> *mut pcre2_compile_context_8;
     pub fn pcre2_compile_context_free_8(ccontext: *mut pcre2_compile_context_8);
+    pub fn pcre2_maketables_8(gcontext: *mut pcre2_general_context_8) -> *const u8;
+    pub fn pcre2_maketables_free_8(gcontext: *mut pcre2_general_context_8, tables: *const u8);
+    pub fn pcre2_set_character_tables_8(
+        ccontext: *mut pcre2_compile_context_8,
+        tables: *const u8,
+    ) -> c_int;
     pub fn pcre2_set_compile_extra_options_8(
         ccontext: *mut pcre2_compile_context_8,
         extra_options: u32,

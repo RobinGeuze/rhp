@@ -1,0 +1,22 @@
+
+Warning: preg_match(): Unknown modifier 'Ã' in preg_pattern_bytes.php on line 5
+bool(false)
+Internal error
+
+Warning: preg_match(): No ending delimiter '¤' found in preg_pattern_bytes.php on line 5
+bool(false)
+Internal error
+
+Warning: preg_match(): Unknown modifier 'ÿ' in preg_pattern_bytes.php on line 5
+bool(false)
+Internal error
+int(1)
+No error
+
+Warning: preg_match(): Unknown modifier '€' in preg_pattern_bytes.php on line 5
+bool(false)
+Internal error
+
+Warning: preg_match(): No ending matching delimiter ')' found in preg_pattern_bytes.php on line 5
+bool(false)
+Internal error

@@ -111,6 +111,7 @@ const IMAGE_FILETYPE_UNKNOWN: i64 = 0;
 const IMAGE_FILETYPE_JPEG: i64 = 2;
 const IMAGE_FILETYPE_TIFF_II: i64 = 7;
 const IMAGE_FILETYPE_TIFF_MM: i64 = 8;
+const IMAGE_FILETYPE_WEBP: i64 = 18;
 const IMAGE_FILETYPE_HEIF: i64 = 20;
 
 const M_SOF0: u8 = 0xC0;
@@ -657,9 +658,6 @@ impl Infile<'_> {
     fn seek(&mut self, pos: i64) -> bool {
         self.host.stream_seek(&self.res, pos, libc::SEEK_SET)
     }
-    fn seek_end(&mut self) -> bool {
-        self.host.stream_seek(&self.res, 0, libc::SEEK_END)
-    }
     fn tell(&mut self) -> i64 {
         self.host.stream_tell(&self.res).unwrap_or(-1)
     }
@@ -721,8 +719,7 @@ struct ImageInfo<'h> {
     ifd_nesting_level: i32,
     ifd_count: i32,
     num_errors: i32,
-    /// The diagnostics raised, in order: (level, the file name php puts
-    /// in the call's parentheses, message).
+    /// The diagnostics raised, in order: (level, message).
     diags: Vec<(i64, Vec<u8>)>,
     /// The JPEG sections read (php keeps them until the end).
     sections: Vec<Rc<[u8]>>,
@@ -830,10 +827,7 @@ impl<'h> ImageInfo<'h> {
         match format {
             FMT_STRING => {
                 if length > value_len {
-                    self.warn(format!(
-                        "length > value_len: {} > {value_len}",
-                        length as i32
-                    ));
+                    self.warn(format!("length > value_len: {length} > {value_len}"));
                     value = None;
                 }
                 match value {
@@ -884,10 +878,7 @@ impl<'h> ImageInfo<'h> {
                 }
                 if length > 0 || format == FMT_UNDEFINED {
                     if length > value_len {
-                        self.warn(format!(
-                            "length > value_len: {} > {value_len}",
-                            length as i32
-                        ));
+                        self.warn(format!("length > value_len: {length} > {value_len}"));
                         value = None;
                     }
                     match value {
@@ -1242,10 +1233,10 @@ impl ImageInfo<'_> {
                         self.warn(format!(
                             "Process tag(x{tag:04X}={}): Illegal pointer offset(x{:04X} + x{:04X} = x{:04X} > x{:04X})",
                             tagname_debug(tag, table),
-                            offset_val as u32,
-                            byte_count as u32,
-                            (offset_val + byte_count) as u32,
-                            fs as u32
+                            offset_val,
+                            byte_count,
+                            offset_val + byte_count,
+                            fs
                         ));
                         return false;
                     }
@@ -1256,7 +1247,7 @@ impl ImageInfo<'_> {
                     if fgot != target {
                         self.warn(format!(
                             "Wrong file pointer: 0x{:08X} != 0x{:08X}",
-                            fgot as u32, target as u32
+                            fgot, target
                         ));
                         return false;
                     }
@@ -1707,10 +1698,10 @@ impl ImageInfo<'_> {
             if got.len() != itemlen - 2 {
                 self.warn(format!(
                     "Error reading from file: got=x{:04X}(={}) != itemlen-2=x{:04X}(={})",
-                    got.len() as u32,
-                    got.len() as i32,
-                    (itemlen - 2) as u32,
-                    (itemlen - 2) as i32
+                    got.len(),
+                    got.len(),
+                    itemlen - 2,
+                    itemlen - 2
                 ));
                 return false;
             }
@@ -1951,8 +1942,8 @@ impl ImageInfo<'_> {
         if !(fs >= 2 && fs - 2 >= dir_offset) {
             self.warn(format!(
                 "Error in TIFF: filesize(x{:04X}) less than start of IFD dir(x{:04X})",
-                fs as u32,
-                (dir_offset + 2) as u32
+                fs,
+                dir_offset + 2
             ));
             return false;
         }
@@ -1967,8 +1958,8 @@ impl ImageInfo<'_> {
         if !(fs >= dir_size && fs - dir_size >= dir_offset) {
             self.warn(format!(
                 "Error in TIFF: filesize(x{:04X}) less than size of IFD dir(x{:04X})",
-                fs as u32,
-                (dir_offset + dir_size) as u32
+                fs,
+                dir_offset + dir_size
             ));
             return false;
         }
@@ -1995,10 +1986,15 @@ impl ImageInfo<'_> {
                 );
                 entry_type = u32::from(FMT_BYTE);
             }
-            // unsigned arithmetic, as in C.
-            let entry_length = get32u(&data, e + 4, mi)
-                .wrapping_mul(BYTES_PER_FORMAT[entry_type as usize] as u32)
-                as usize;
+            let entry_length =
+                i64::from(get32u(&data, e + 4, mi)) * BYTES_PER_FORMAT[entry_type as usize] as i64;
+            if entry_length > i64::from(i32::MAX) {
+                self.warn(format!(
+                    "Read from TIFF: entry length of {entry_length} exceeds INT32_MAX"
+                ));
+                return false;
+            }
+            let entry_length = entry_length as usize;
             if entry_length <= 4 {
                 match entry_type as u16 {
                     FMT_USHORT => entry_value = get16u(&data, e + 8, mi) as usize,
@@ -2020,6 +2016,12 @@ impl ImageInfo<'_> {
                 }
             } else {
                 let entry_offset = get32u(&data, e + 8, mi) as usize;
+                if entry_length + entry_offset > i32::MAX as usize {
+                    self.warn(format!(
+                        "Read from TIFF: entry length of {entry_length} exceeds INT32_MAX when combined with entry offset"
+                    ));
+                    return false;
+                }
                 // Grow the cache only for values right after it.
                 if entry_offset + entry_length > dir_offset + ifd_size
                     && entry_offset == dir_offset + ifd_size
@@ -2031,8 +2033,8 @@ impl ImageInfo<'_> {
         if !(fs >= data.len() && fs - data.len() >= dir_offset) {
             self.warn(format!(
                 "Error in TIFF: filesize(x{:04X}) less than size of IFD(x{:04X})",
-                fs as u32,
-                (dir_offset + data.len()) as u32
+                fs,
+                dir_offset + data.len()
             ));
             return false;
         }
@@ -2040,7 +2042,7 @@ impl ImageInfo<'_> {
             if fs < ifd_size || dir_offset > fs - ifd_size {
                 self.warn(format!(
                     "Error in TIFF: filesize(x{:04X}) less than size of IFD(x{:04X} + x{:04X})",
-                    fs as u32, dir_offset as u32, ifd_size as u32
+                    fs, dir_offset, ifd_size
                 ));
                 return false;
             }
@@ -2169,11 +2171,57 @@ impl ImageInfo<'_> {
         false
     }
 
+    /// exif_scan_WEBP_header.
+    fn scan_webp_header(&mut self, riff_size: usize) -> bool {
+        let fs = self.file_size;
+        let mut offset = 12;
+        let riff_end = if riff_size <= fs - 8 {
+            riff_size + 8
+        } else {
+            fs
+        };
+        while offset + 8 <= riff_end {
+            if !self.infile.seek(offset as i64) {
+                return false;
+            }
+            let chunk_header = self.infile.read(8);
+            if chunk_header.len() != 8 {
+                return false;
+            }
+            let chunk_size = get32u(&chunk_header, 4, false) as usize;
+            let payload_offset = offset + 8;
+            if chunk_size > riff_end - payload_offset {
+                return false;
+            }
+            if chunk_header[..4] == *b"EXIF" {
+                if chunk_size < 8 {
+                    return false;
+                }
+                let data = self.infile.read(chunk_size);
+                if data.len() != chunk_size {
+                    return false;
+                }
+                let skip = if chunk_size >= 6 + 8 && data[..6] == *b"Exif\0\0" {
+                    6
+                } else {
+                    0
+                };
+                let mem: Rc<[u8]> = Rc::from(data);
+                self.process_tiff_in_jpeg(&mem, skip, chunk_size - skip, payload_offset + skip);
+                return true;
+            }
+            // RIFF chunks are word-aligned: an odd payload is followed by a
+            // pad byte.
+            offset = payload_offset + chunk_size + (chunk_size & 1);
+        }
+        false
+    }
+
     /// exif_scan_FILE_header.
     fn scan_file_header(&mut self) -> bool {
         self.file_type = IMAGE_FILETYPE_UNKNOWN;
         if self.file_size < 2 {
-            self.warn(format!("File too small ({})", self.file_size as i32));
+            self.warn(format!("File too small ({})", self.file_size));
             return false;
         }
         self.infile.seek(0);
@@ -2227,6 +2275,17 @@ impl ImageInfo<'_> {
                     self.warn("Invalid HEIF file");
                     return false;
                 }
+            }
+        }
+        if self.file_size >= 16 && header[..4] == *b"RIFF" {
+            let got = self.infile.read(4);
+            if got == b"WEBP" {
+                if self.scan_webp_header(get32u(&header, 4, false) as usize) {
+                    self.file_type = IMAGE_FILETYPE_WEBP;
+                    return true;
+                }
+                self.warn("Invalid WebP file");
+                return false;
             }
         }
         self.warn("File not supported");
@@ -2349,6 +2408,15 @@ fn parse_meta(data: &[u8]) -> (u32, u32) {
 // reading a file
 // ---------------------------------------------------------------------------
 
+impl ImageInfo<'_> {
+    /// php_stream_seek(infile, 0, whence), with its warning.
+    fn seek_reporting(&mut self, whence: i32) {
+        if !seek_silently(&mut *self.infile.host, &self.infile.res, 0, whence) {
+            self.diags.push(no_seeking());
+        }
+    }
+}
+
 /// exif_read_from_impl over an open stream.
 fn read_from_impl(
     host: &mut dyn Host,
@@ -2359,7 +2427,9 @@ fn read_from_impl(
     let is_stdio = matches!(
         host.stream_kind(&res),
         Some(crate::StreamKind::File | crate::StreamKind::Stdio | crate::StreamKind::Pipe)
-    );
+    ) && host
+        .stream_meta(&res)
+        .is_some_and(|m| m.stream_type == "STDIO");
     let mut ii = ImageInfo::new(Infile { host, res });
     if is_stdio {
         if let Some(path) = orig_path.filter(|p| !p.is_empty()) {
@@ -2377,13 +2447,44 @@ fn read_from_impl(
             }
         }
     } else {
-        ii.infile.seek_end();
+        ii.seek_reporting(libc::SEEK_END);
         ii.file_size = ii.infile.tell().max(0) as usize;
-        ii.infile.seek(0);
+        ii.seek_reporting(libc::SEEK_SET);
     }
     ii.read_thumbnail = read_thumbnail;
     let ret = ii.scan_file_header();
     (ret, ImageInfoOut::from(ii))
+}
+
+/// exif_read_from_stream: from the stream's start, then back to where it was
+/// (nowhere, -1, for one that cannot seek).
+fn read_from_stream(
+    host: &mut dyn Host,
+    res: Value,
+    orig_path: Option<Vec<u8>>,
+    read_thumbnail: bool,
+) -> (bool, ImageInfoOut) {
+    let old_pos = host.stream_tell(&res).unwrap_or(-1);
+    let before = old_pos != 0 && !seek_silently(host, &res, 0, libc::SEEK_SET);
+    let (ok, mut out) = read_from_impl(host, res.clone(), orig_path, read_thumbnail);
+    if before {
+        out.diags.insert(0, no_seeking());
+    }
+    if old_pos != 0 && !seek_silently(host, &res, old_pos, libc::SEEK_SET) {
+        out.diags.push(no_seeking());
+    }
+    (ok, out)
+}
+
+/// _php_stream_seek; false where it warns that the stream cannot seek.
+fn seek_silently(host: &mut dyn Host, res: &Value, pos: i64, whence: i32) -> bool {
+    host.stream_seek(res, pos, whence)
+        || host.stream_seek_refused()
+        || host.stream_meta(res).is_none_or(|m| m.seekable)
+}
+
+fn no_seeking() -> (i64, Vec<u8>) {
+    (E_WARNING, b"Stream does not support seeking".to_vec())
 }
 
 /// What the PHP functions use once the file is read (the stream's host
@@ -2491,16 +2592,7 @@ fn read_file(
             )));
         }
         let uri = host.stream_meta(&arg).map(|m| m.uri);
-        // exif_read_from_stream: from the start, then back.
-        let old_pos = host.stream_tell(&arg).unwrap_or(0);
-        if old_pos != 0 {
-            host.stream_seek(&arg, 0, libc::SEEK_SET);
-        }
-        let out = read_from_impl(host, arg.clone(), uri, read_thumbnail);
-        if old_pos != 0 {
-            host.stream_seek(&arg, old_pos, libc::SEEK_SET);
-        }
-        return Ok(out);
+        return Ok(read_from_stream(host, arg, uri, read_thumbnail));
     }
     let path = zpp::zval_get_string(host, &arg)?;
     let pname = rhp_bytecode::signatures::function(fname.as_bytes())
@@ -2524,9 +2616,11 @@ fn read_file(
         };
         return Ok((false, out));
     };
-    let out = read_from_impl(host, res.clone(), Some(path), read_thumbnail);
+    let mut out = read_from_stream(host, res.clone(), Some(path), read_thumbnail);
+    // php raises them while it reads: before a user stream's stream_close().
+    let emitted = out.1.emit(host, fname);
     host.stream_close(&res);
-    Ok(out)
+    emitted.map(|()| out)
 }
 
 impl ImageInfoOut {
@@ -3031,6 +3125,107 @@ fn fn_exif_tagname(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     }
 }
 
+/// php_getimagetype on an open stream. Every signature is at the start; only
+/// php_get_xbm goes on, line by line, and of those lines it uses the
+/// `#define`s, so nothing else of a large file is kept.
+fn image_type_of(host: &mut dyn Host, f: &str, res: &Value, path: &[u8]) -> Result<i64, Thrown> {
+    use crate::ext::standard::image::getimagetype;
+    const HEAD: usize = 1 << 16;
+    if host.stream_meta(res).is_some_and(|m| !m.seekable) {
+        return image_type_unseekable(host, f, res, path);
+    }
+    let next = |host: &mut dyn Host| {
+        host.stream_read(res, 8192)
+            .filter(|b| !b.is_empty() && !rhp_values::mem::has_oom())
+    };
+    let mut data = Vec::new();
+    while data.len() < HEAD {
+        let Some(b) = next(host) else {
+            return getimagetype(host, f, &data, path);
+        };
+        data.extend_from_slice(&b);
+    }
+    let t = getimagetype(host, f, &data, path)?;
+    // These two end php's checks, the first with a warning.
+    if t != IMAGE_FILETYPE_UNKNOWN || data.starts_with(b"\x89PN") || data.starts_with(b"RIF") {
+        return Ok(t);
+    }
+    let mut line = match data.iter().rposition(|&c| c == b'\n') {
+        Some(i) => data.split_off(i + 1),
+        None => std::mem::take(&mut data),
+    };
+    let mut lines = Vec::new();
+    let mut keep = |line: &[u8]| {
+        if line.starts_with(b"#define") {
+            lines.extend_from_slice(line);
+        }
+    };
+    data.split_inclusive(|&c| c == b'\n').for_each(&mut keep);
+    while let Some(b) = next(host) {
+        line.extend_from_slice(&b);
+        if let Some(i) = b.iter().rposition(|&c| c == b'\n') {
+            let rest = line.split_off(line.len() - b.len() + i + 1);
+            line.split_inclusive(|&c| c == b'\n').for_each(&mut keep);
+            line = rest;
+        }
+    }
+    keep(&line);
+    if lines.is_empty() {
+        return Ok(t);
+    }
+    // (Padded: php needs 12 bytes before it looks for an XBM.)
+    lines.extend_from_slice(b"\n            ");
+    getimagetype(host, f, &lines, path)
+}
+
+/// php_getimagetype on a stream that cannot seek: each check that starts by
+/// rewinding fails, with a warning.
+fn image_type_unseekable(
+    host: &mut dyn Host,
+    f: &str,
+    res: &Value,
+    path: &[u8],
+) -> Result<i64, Thrown> {
+    use crate::ext::standard::image::getimagetype;
+    let mut d = Vec::new();
+    while d.len() < 12 {
+        match host.stream_read(res, 12 - d.len() as i64) {
+            Some(b) if !b.is_empty() => d.extend_from_slice(&b),
+            _ => break,
+        }
+    }
+    let heif =
+        d.len() == 12 && d[4..8] == *b"ftyp" && matches!(&d[8..], b"mif1" | b"heic" | b"heix");
+    let rewinds = d.len() >= 4
+        && !d.starts_with(b"\x89PN")
+        && !d.starts_with(b"RIF")
+        && (heif || {
+            // (Padded, so that nothing is reported.) GIF to IFF, ICO and
+            // WEBP have their signature at the start.
+            let mut head = d.clone();
+            head.resize(12, 0);
+            !matches!(getimagetype(host, f, &head, path)?, 1..=14 | 17 | 18)
+        });
+    if !rewinds {
+        return getimagetype(host, f, &d, path);
+    }
+    let rewind = |host: &mut dyn Host| {
+        crate::ext::standard::file::stream_seek(host, f, res, 0, libc::SEEK_SET)
+    };
+    rewind(host)?;
+    if heif {
+        return Ok(IMAGE_FILETYPE_HEIF);
+    }
+    rewind(host)?;
+    if d.len() < 12 {
+        crate::diag::notice(host, f, &[b"Error reading from ", path, b"!"].concat())?;
+        return Ok(IMAGE_FILETYPE_UNKNOWN);
+    }
+    rewind(host)?;
+    rewind(host)?;
+    Ok(IMAGE_FILETYPE_UNKNOWN)
+}
+
 /// `exif_imagetype(string $filename): int|false`.
 fn fn_exif_imagetype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "exif_imagetype";
@@ -3044,9 +3239,9 @@ fn fn_exif_imagetype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     else {
         return Ok(Value::Bool(false));
     };
-    let data = host.stream_read(&res, -1).unwrap_or_default();
+    let t = image_type_of(host, f, &res, &path);
     host.stream_close(&res);
-    let t = crate::ext::standard::image::getimagetype(host, f, &data, &path)?;
+    let t = t?;
     Ok(if t == IMAGE_FILETYPE_UNKNOWN {
         Value::Bool(false)
     } else {
@@ -3074,12 +3269,9 @@ pub(crate) fn ini_refused(name: &[u8], v: &[u8]) -> Option<Vec<String>> {
         Some(vec![
             format!(
                 "INI setting contains invalid encoding \"{}\"",
-                String::from_utf8_lossy(&item)
+                String::from_utf8_lossy(cstr(&item))
             ),
-            format!(
-                "Illegal encoding ignored: '{}'",
-                String::from_utf8_lossy(cstr(v))
-            ),
+            format!("Illegal encoding ignored: '{}'", String::from_utf8_lossy(v)),
         ])
     }
     #[cfg(not(feature = "mbstring-libmbfl"))]
@@ -3098,7 +3290,7 @@ pub(crate) fn info_rows() -> Vec<(&'static str, String)> {
     vec![
         ("EXIF Support", "enabled".into()),
         ("Supported EXIF Version", "0220".into()),
-        ("Supported filetypes", "JPEG, TIFF".into()),
+        ("Supported filetypes", "JPEG, TIFF, HEIF, WebP".into()),
         ("Multibyte decoding support using mbstring", mb.into()),
         (
             "Extended EXIF tag formats",

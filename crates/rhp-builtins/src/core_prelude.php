@@ -112,7 +112,7 @@ class Exception implements Throwable {
     private function __clone(): void { throw new Exception('Cannot clone object using __clone()'); }
     public function __construct($message = "", $code = 0, $previous = null) {
         $n = func_num_args();
-        if ($n >= 1) { $this->message = __zpp_arg("Exception::__construct", 1, "message", "string", $message); }
+        if ($n >= 1) { $this->message = $message = __zpp_arg("Exception::__construct", 1, "message", "string", $message); }
         if ($n >= 2) { $c = __zpp_arg("Exception::__construct", 2, "code", "int", $code); if ($c) { $this->code = $c; } }
         if ($n >= 3) { $p = __zpp_arg("Exception::__construct", 3, "previous", "?Throwable", $previous); if ($p !== null) { $this->previous = $p; } }
     }
@@ -144,7 +144,7 @@ class Error implements Throwable {
     private function __clone(): void { throw new Exception('Cannot clone object using __clone()'); }
     public function __construct($message = "", $code = 0, $previous = null) {
         $n = func_num_args();
-        if ($n >= 1) { $this->message = __zpp_arg("Error::__construct", 1, "message", "string", $message); }
+        if ($n >= 1) { $this->message = $message = __zpp_arg("Error::__construct", 1, "message", "string", $message); }
         if ($n >= 2) { $c = __zpp_arg("Error::__construct", 2, "code", "int", $code); if ($c) { $this->code = $c; } }
         if ($n >= 3) { $p = __zpp_arg("Error::__construct", 3, "previous", "?Throwable", $previous); if ($p !== null) { $this->previous = $p; } }
     }
@@ -167,7 +167,7 @@ class ErrorException extends Exception {
     public function __construct($message = "", $code = 0, $severity = 1, $filename = null, $line = null, $previous = null) {
         $n = func_num_args();
         $f = "ErrorException::__construct";
-        if ($n >= 1) { $this->message = __zpp_arg($f, 1, "message", "string", $message); }
+        if ($n >= 1) { $this->message = $message = __zpp_arg($f, 1, "message", "string", $message); }
         if ($n >= 2) { $c = __zpp_arg($f, 2, "code", "int", $code); if ($c) { $this->code = $c; } }
         if ($n >= 3) { $severity = __zpp_arg($f, 3, "severity", "int", $severity); }
         if ($n >= 4) { $filename = __zpp_arg($f, 4, "filename", "?string", $filename); }

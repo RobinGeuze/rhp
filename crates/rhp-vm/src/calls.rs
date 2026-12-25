@@ -134,6 +134,12 @@ impl NativeCall {
     pub(crate) fn is_closure_invoke(&self) -> bool {
         self.method_of.is_some() && self.name == "__invoke"
     }
+
+    /// What prelude code can run as its callback: a builtin function (its
+    /// direct calls of builtins are not in `native_calls`) or a closure.
+    pub(crate) fn is_callback(&self) -> bool {
+        self.method_of.is_none() && self.hook.is_none() || self.is_closure_invoke()
+    }
 }
 
 impl Vm {
@@ -732,10 +738,7 @@ impl Vm {
             // the first missing one raises the count error.
             let typed = if proto.params.iter().any(|p| p.type_hint.is_some()) {
                 let scope = frame.defining_class;
-                match self.coerce_stringable_args(&proto, frame, caller, scope) {
-                    Err(e) => Some((0, e)),
-                    Ok(()) => self.check_arg_types(&proto, frame, caller, scope).err(),
-                }
+                self.check_arg_types(&proto, frame, caller, scope).err()
             } else {
                 None
             };
@@ -1099,7 +1102,7 @@ impl Vm {
 
     /// zpp's ArgumentCountError for a prelude function or a built-in class's
     /// prelude method called with an argument count its stub signature
-    /// rejects (prelude code calling it is not checked).
+    /// rejects (prelude code calling it is not checked, a callback is).
     #[inline]
     fn internal_arg_count_error(
         &mut self,
@@ -1111,7 +1114,7 @@ impl Vm {
             return None;
         }
         let caller = self.stack.len().checked_sub(1)?;
-        if self.is_internal_frame(caller) {
+        if self.is_internal_frame(caller) && !frame.capture {
             return None;
         }
         // The signature's counts, looked up once per method or function
@@ -1411,15 +1414,16 @@ impl Vm {
         }
         frame.defining_class = defining_class;
         frame.called_class = called_class;
+        frame.capture = true;
         self.bind_frame(&mut frame, Args::Slice(&args), caller)?;
         // The frame holds the arguments now: what only it holds is freed
         // before its `$this`.
         drop(args);
         self.bind_superglobals(&mut frame);
         if proto.is_generator {
+            frame.capture = false;
             return Ok(Err(self.make_generator(frame)));
         }
-        frame.capture = true;
         let level = self.enter_php(self.stack.len());
         self.stack.push(frame);
         Ok(Ok(level))
@@ -2764,7 +2768,7 @@ impl Vm {
     }
 
     /// The builtin a callable value names, with its stub signature.
-    fn callable_builtin(
+    pub(crate) fn callable_builtin(
         &self,
         c: &Value,
     ) -> Option<(
@@ -3231,7 +3235,9 @@ impl Vm {
         // when its refcount drops to zero; what that throws is thrown there).
         self.reap_dropped_streams()?;
         let caller = self.stack.len().saturating_sub(1);
-        let user = !self.stack.is_empty() && !self.is_internal_frame(caller);
+        // A callback is a user's call also below a prelude method; only what
+        // the prelude's own code calls is the engine's.
+        let user = !self.stack.is_empty() && (dynamic || !self.is_internal_frame(caller));
         // ZEND_DO_FCALL's zend_deprecated_function, before the arguments
         // are parsed (also for a callback or a Reflection invoke).
         if let Some(f) = sig.filter(|f| f.flags & rhp_bytecode::signatures::DEPRECATED != 0) {

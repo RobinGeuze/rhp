@@ -151,59 +151,57 @@ impl Vm {
         })
     }
 
-    /// [`Vm::coerce_stringable`] over a just-bound frame's passed parameters.
-    pub(crate) fn coerce_stringable_args(
+    /// [`Vm::coerce_stringable`] for passed parameter `i` of a call that is
+    /// being bound: its `__toString` runs in the callee's frame.
+    #[cold]
+    #[inline(never)]
+    fn coerce_stringable_param(
         &mut self,
-        proto: &FunctionProto,
+        proto: &std::rc::Rc<FunctionProto>,
         frame: &mut Frame,
-        caller: Option<bool>,
+        i: usize,
         ctx: Option<ClassId>,
     ) -> Result<(), Thrown> {
-        let strict = caller.unwrap_or(false);
-        if strict {
+        let p = &proto.params[i];
+        let Some(ty) = &p.type_hint else {
+            return Ok(());
+        };
+        let cv = p.cv as usize;
+        if p.variadic && !p.by_ref {
+            // `string ...$xs`: each collected argument.
+            let Value::Array(a) = &frame.regs[cv] else {
+                return Ok(());
+            };
+            let mut a = a.clone();
+            let keys: Vec<ArrayKey> = a.iter().map(|(k, _)| k.clone()).collect();
+            for k in keys {
+                let cur = a.get(&k).cloned().unwrap_or(Value::Null);
+                if matches!(cur, Value::Object(_)) {
+                    let v = self.in_callee(proto, frame, |vm| {
+                        vm.coerce_stringable(cur, ty, false, ctx)
+                    })?;
+                    a.insert(k, v);
+                    // (What fails later shows this one converted.)
+                    frame.regs[cv] = Value::Array(a.clone());
+                }
+            }
             return Ok(());
         }
-        for (i, p) in proto.params.iter().enumerate() {
-            let Some(ty) = &p.type_hint else { continue };
-            if p.variadic && !p.by_ref {
-                // `string ...$xs`: each collected argument.
-                let Value::Array(a) = &frame.regs[p.cv as usize] else {
-                    continue;
-                };
-                if !a.iter().any(|(_, v)| matches!(v, Value::Object(_))) {
-                    continue;
-                }
-                let mut a = a.clone();
-                let keys: Vec<ArrayKey> = a.iter().map(|(k, _)| k.clone()).collect();
-                for k in keys {
-                    let cur = a.get(&k).cloned().unwrap_or(Value::Null);
-                    if matches!(cur, Value::Object(_)) {
-                        let v = self.coerce_stringable(cur, ty, false, ctx)?;
-                        a.insert(k, v);
-                    }
-                }
-                frame.regs[p.cv as usize] = Value::Array(a);
-                continue;
-            }
-            if p.variadic || !frame.passed(i) {
-                continue;
-            }
-            if p.by_ref {
-                // the referenced value is converted in place
-                if let Value::Ref(rc) = &frame.regs[p.cv as usize] {
-                    let rc = rc.clone();
-                    let cur = rc.borrow().clone();
-                    if matches!(cur, Value::Object(_)) {
-                        let v = self.coerce_stringable(cur, ty, false, ctx)?;
-                        *rc.borrow_mut() = v;
-                    }
-                }
-                continue;
-            }
-            let cur = frame.regs[p.cv as usize].clone();
-            if matches!(cur, Value::Object(_)) {
-                frame.regs[p.cv as usize] = self.coerce_stringable(cur, ty, false, ctx)?;
-            }
+        // (By reference, the referenced value is converted in place.)
+        let cell = match &frame.regs[cv] {
+            Value::Ref(rc) if p.by_ref => Some(rc.clone()),
+            _ => None,
+        };
+        let cur = match &cell {
+            Some(rc) => rc.borrow().clone(),
+            None => frame.regs[cv].clone(),
+        };
+        let v = self.in_callee(proto, frame, |vm| {
+            vm.coerce_stringable(cur, ty, false, ctx)
+        })?;
+        match cell {
+            Some(rc) => *rc.borrow_mut() = v,
+            None => frame.regs[cv] = v,
         }
         Ok(())
     }
@@ -241,6 +239,21 @@ impl Vm {
         let strict = caller.unwrap_or(false);
         for (i, p) in proto.params.iter().enumerate() {
             let Some(ty) = &p.type_hint else { continue };
+            if !strict
+                && ty.kinds.contains(&rhp_bytecode::TypeKind::String)
+                && match &frame.regs[p.cv as usize] {
+                    Value::Object(_) => true,
+                    Value::Ref(rc) => p.by_ref && matches!(&*rc.borrow(), Value::Object(_)),
+                    Value::Array(a) => {
+                        p.variadic && a.iter().any(|(_, v)| matches!(v, Value::Object(_)))
+                    }
+                    _ => false,
+                }
+                && (p.variadic || frame.passed(i))
+            {
+                self.coerce_stringable_param(proto, frame, i, ctx)
+                    .map_err(|t| (i, t))?;
+            }
             if p.variadic {
                 self.check_variadic_types(proto, frame, i, caller, ctx)
                     .map_err(|t| (i, t))?;
@@ -318,7 +331,12 @@ impl Vm {
                     }
                     match &frame.regs[p.cv as usize] {
                         Value::Ref(rc) if p.by_ref => *rc.borrow_mut() = coerced,
-                        _ => frame.regs[p.cv as usize] = coerced,
+                        _ => {
+                            if proto.is_internal() {
+                                keep_as_passed(frame, i, cur, &coerced, ty);
+                            }
+                            frame.regs[p.cv as usize] = coerced;
+                        }
                     }
                 }
                 // A prelude (built-in) function takes null for a scalar
@@ -343,6 +361,7 @@ impl Vm {
                     if let Err(t) = raised {
                         return Err((i, t));
                     }
+                    keep_as_passed(frame, i, cur, &zero, ty);
                     frame.regs[p.cv as usize] = zero;
                 }
                 Err(()) => {
@@ -1231,6 +1250,23 @@ pub(crate) fn interleave_groups<T>(classes: &mut Vec<T>, groups: Vec<T>, pos: &[
     }
 }
 
+/// zpp parses an int, float or bool parameter into a C variable, so a trace
+/// shows the argument as it was passed; a number (`int|float`) and a string
+/// it converts in place.
+fn keep_as_passed(
+    frame: &mut Frame,
+    i: usize,
+    passed: Value,
+    coerced: &Value,
+    ty: &rhp_bytecode::TypeHint,
+) {
+    use rhp_bytecode::TypeKind as K;
+    let number = ty.kinds.contains(&K::Int) && ty.kinds.contains(&K::Float);
+    if !number && matches!(coerced, Value::Int(_) | Value::Float(_) | Value::Bool(_)) {
+        frame.rare.make().as_passed.push((i, passed));
+    }
+}
+
 /// The type name and zero value a null argument coerces to for a scalar
 /// parameter of an internal function, or `None` when the type accepts null
 /// or is not a single scalar (unions print in php's own order).
@@ -1242,6 +1278,10 @@ fn prelude_null_coercion(ty: &rhp_bytecode::TypeHint) -> Option<(String, Value)>
     // Z_PARAM_NUMBER
     if let [K::Int, K::Float] | [K::Float, K::Int] = ty.kinds[..] {
         return Some(("int|float".into(), Value::Int(0)));
+    }
+    // Z_PARAM_STR_OR_LONG
+    if let [K::Int, K::String] | [K::String, K::Int] = ty.kinds[..] {
+        return Some(("string|int".into(), Value::Int(0)));
     }
     // Z_PARAM_OBJ_OR_STR / Z_PARAM_OBJ_OF_CLASS_OR_STR
     match &ty.kinds[..] {

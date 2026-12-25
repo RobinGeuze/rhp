@@ -590,7 +590,8 @@ impl Vm {
             if k >= f.argc as usize {
                 break;
             }
-            args.push(shown(k, deref(&f.regs[p.cv as usize])));
+            let v = f.as_passed(k).unwrap_or(&f.regs[p.cv as usize]);
+            args.push(shown(k, deref(v)));
         }
         for v in f.extra_args() {
             args.push(deref(v));
@@ -695,11 +696,11 @@ impl Vm {
                 .flags
                 .contains(rhp_bytecode::ProtoFlags::SHUTDOWN_SCOPE);
             // The prelude's own calls are php's C code, except for a
-            // closure's `__invoke()` (ReflectionMethod::invoke()).
+            // callback it runs, a builtin or a closure's `__invoke()`.
             let internal = self.is_internal_frame(i) && !no_frame;
             {
                 for (at, n) in self.native_calls.iter().enumerate().rev() {
-                    if n.caller != i || internal && !n.is_closure_invoke() {
+                    if n.caller != i || internal && !n.is_callback() {
                         continue;
                     }
                     if std::mem::take(&mut skip_native) {

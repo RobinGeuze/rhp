@@ -56,18 +56,19 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
     #[\Deprecated(since: '8.6')]
     public function setFlags(int $flags): void { $this->__f = $flags; }
     #[\Deprecated(since: '8.6')]
-    public function asort(int $flags = SORT_REGULAR): true { $this->__n++; try { asort($this->__s, $flags); } finally { $this->__n--; } return true; }
+    public function asort(int $flags = SORT_REGULAR): true { $this->__n++; try { ('asort')($this->__s, $flags); } finally { $this->__n--; } return true; }
     #[\Deprecated(since: '8.6')]
-    public function ksort(int $flags = SORT_REGULAR): true { $this->__n++; try { ksort($this->__s, $flags); } finally { $this->__n--; } return true; }
-    // spl_array_method parses the callback as "z": uasort() checks it.
+    public function ksort(int $flags = SORT_REGULAR): true { $this->__n++; try { ('ksort')($this->__s, $flags); } finally { $this->__n--; } return true; }
+    // spl_array_method: a call of its own (hence the string), on traces too.
+    // The callback is parsed as "z": uasort() checks it.
     #[\Deprecated(since: '8.6')]
-    public function uasort($callback): true { $this->__n++; try { uasort($this->__s, $callback); } finally { $this->__n--; } return true; }
+    public function uasort($callback): true { $this->__n++; try { ('uasort')($this->__s, $callback); } finally { $this->__n--; } return true; }
     #[\Deprecated(since: '8.6')]
-    public function uksort($callback): true { $this->__n++; try { uksort($this->__s, $callback); } finally { $this->__n--; } return true; }
+    public function uksort($callback): true { $this->__n++; try { ('uksort')($this->__s, $callback); } finally { $this->__n--; } return true; }
     #[\Deprecated(since: '8.6')]
-    public function natsort(): true { $this->__n++; try { natsort($this->__s); } finally { $this->__n--; } return true; }
+    public function natsort(): true { $this->__n++; try { ('natsort')($this->__s); } finally { $this->__n--; } return true; }
     #[\Deprecated(since: '8.6')]
-    public function natcasesort(): true { $this->__n++; try { natcasesort($this->__s); } finally { $this->__n--; } return true; }
+    public function natcasesort(): true { $this->__n++; try { ('natcasesort')($this->__s); } finally { $this->__n--; } return true; }
     public function __serialize(): array { return [$this->__f & 0xffff, $this->__w ?? $this->__s, get_mangled_object_vars($this), null]; }
     public function __unserialize(array $data): void {
         self::__checkData($data);
@@ -147,13 +148,14 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
     public function append($v): void { if ($this->__n) { self::__sorting(); } if ($this->__o !== null) { throw new Error('Cannot append properties to objects, use ' . get_class($this) . '::offsetSet() instead'); } $this->__s[] = $v; }
     public function getFlags(): int { return $this->__f; }
     public function setFlags(int $flags): void { $this->__f = $flags; }
-    public function asort(int $flags = SORT_REGULAR): true { $this->__n++; try { asort($this->__s, $flags); } finally { $this->__n--; } return true; }
-    public function ksort(int $flags = SORT_REGULAR): true { $this->__n++; try { ksort($this->__s, $flags); } finally { $this->__n--; } return true; }
-    // spl_array_method parses the callback as "z": uasort() checks it.
-    public function uasort($callback): true { $this->__n++; try { uasort($this->__s, $callback); } finally { $this->__n--; } return true; }
-    public function uksort($callback): true { $this->__n++; try { uksort($this->__s, $callback); } finally { $this->__n--; } return true; }
-    public function natsort(): true { $this->__n++; try { natsort($this->__s); } finally { $this->__n--; } return true; }
-    public function natcasesort(): true { $this->__n++; try { natcasesort($this->__s); } finally { $this->__n--; } return true; }
+    public function asort(int $flags = SORT_REGULAR): true { $this->__n++; try { ('asort')($this->__s, $flags); } finally { $this->__n--; } return true; }
+    public function ksort(int $flags = SORT_REGULAR): true { $this->__n++; try { ('ksort')($this->__s, $flags); } finally { $this->__n--; } return true; }
+    // spl_array_method: a call of its own (hence the string), on traces too.
+    // The callback is parsed as "z": uasort() checks it.
+    public function uasort($callback): true { $this->__n++; try { ('uasort')($this->__s, $callback); } finally { $this->__n--; } return true; }
+    public function uksort($callback): true { $this->__n++; try { ('uksort')($this->__s, $callback); } finally { $this->__n--; } return true; }
+    public function natsort(): true { $this->__n++; try { ('natsort')($this->__s); } finally { $this->__n--; } return true; }
+    public function natcasesort(): true { $this->__n++; try { ('natcasesort')($this->__s); } finally { $this->__n--; } return true; }
     public function __serialize(): array { return [$this->__f & 0xffff, $this->__w ?? $this->__s, get_mangled_object_vars($this), $this->__i === 'ArrayIterator' ? null : $this->__i]; }
     public function __unserialize(array $data): void {
         self::__checkData($data);
@@ -434,13 +436,13 @@ function iterator_count(Traversable|array $iterator) {
 }
 
 function iterator_apply(Traversable $iterator, callable $callback, ?array $args = null) {
-    $callback = __spl_fcc($callback);
+    $call = __spl_fcc($callback);
     if ($iterator instanceof IteratorAggregate) { $iterator = $iterator->getIterator(); }
     $count = 0;
     $iterator->rewind();
     while ($iterator->valid()) {
-        if (call_user_func_array($callback, $args ?? []) === false) { break; }
         $count++;
+        if (!call_user_func_array($call, $args ?? [])) { break; }
         $iterator->next();
     }
     return $count;

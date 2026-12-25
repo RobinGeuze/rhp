@@ -601,6 +601,9 @@ struct Rare {
     /// Arguments passed beyond the declared parameters (non-variadic callee):
     /// kept for `func_get_args()` and exception-trace `args`.
     extra_args: Vec<Value>,
+    /// Arguments of a prelude function as they were passed, where zpp
+    /// converts a copy (parameter, scalar): what a trace shows.
+    as_passed: Vec<(usize, Value)>,
     /// `include`/`require`/`eval` frame: the construct name shown in
     /// traces, and the frame whose variable scope it runs in.
     include: Option<(&'static str, usize)>,
@@ -784,6 +787,12 @@ impl Frame {
     /// See [`Rare::extra_args`].
     fn extra_args(&self) -> &[Value] {
         self.rare.get().map_or(&[], |r| &r.extra_args)
+    }
+
+    /// See [`Rare::as_passed`].
+    fn as_passed(&self, i: usize) -> Option<&Value> {
+        let kept = &self.rare.get()?.as_passed;
+        kept.iter().find(|(k, _)| *k == i).map(|(_, v)| v)
     }
 
     /// See [`Rare::dyn_vars`].

@@ -192,7 +192,18 @@ impl Host for Vm {
     }
 
     fn result_unused(&self) -> bool {
+        // A prelude method that only returns what this builtin gives it.
+        let forwarded = || {
+            let top = self.stack.len() - 1;
+            let f = &self.stack[top];
+            matches!(
+                f.proto.code.get(f.pc()),
+                Some(rhp_bytecode::Instr::Ret { .. })
+            ) && self.frame_at_discarded_call(top - 1)
+                && !self.native_active_from(top - 1)
+        };
         self.unused_call_depth == self.stack.len()
+            || self.stack.len() > 1 && self.is_internal_frame(self.stack.len() - 1) && forwarded()
     }
 
     fn stream_error_context(&mut self) -> Option<Value> {

@@ -3863,7 +3863,19 @@ impl Vm {
                     .map(|q| p.names[q.name as usize].as_bytes().to_vec())
                     .collect::<Vec<_>>(),
             ),
-            _ => (Vec::new(), false, Vec::new(), Vec::new()),
+            Some(_) => (Vec::new(), false, Vec::new(), Vec::new()),
+            None => match self.callable_builtin(&c) {
+                Some((_, sig)) => (
+                    sig.name.as_bytes().to_vec(),
+                    sig.params.last().is_some_and(|q| q.variadic()),
+                    sig.params.iter().map(|q| q.by_ref()).collect(),
+                    sig.params
+                        .iter()
+                        .map(|q| q.name.as_bytes().to_vec())
+                        .collect(),
+                ),
+                None => (Vec::new(), false, Vec::new(), Vec::new()),
+            },
         };
         self.spread_by_ref(top, arr, src, &fname, variadic, &flags, &names)
     }

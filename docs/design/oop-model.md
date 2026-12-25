@@ -729,7 +729,8 @@ zend_object_handlers.c (vm/src/lazy.rs).
   a source is the slot, so initializing or resetting an object needs no
   bookkeeping.
 - **Not done.** php's "Can not reset an object during property iteration"
-  check is missing.
+  check is missing: a `foreach` whose body resets the object goes on with
+  the reset object, by value from its first property again.
 
 ---
 

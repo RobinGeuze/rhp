@@ -19,11 +19,11 @@ have, which the top-level README lists under its test table.
 | # | What | Breaks | Effort | Priority |
 |---|---|---|---|---|
 | 1 | Writing executable phars | building or changing a `.phar`, `composer self-update` | high | low |
-| 2 | ArrayObject / ArrayIterator over an object | later changes to the object, nested writes | med | low |
+| 2 | ArrayObject / ArrayIterator over an object | later changes to the object, nested writes, integer keys | med | low |
 | 3 | Typed class constants: no autoload in the check | a redeclaration that names a class not loaded yet | low | low |
 | 4 | `unserialize()` references to typed properties | the type is not enforced through the reference | low | low |
-| 5 | Resetting a lazy object during `foreach` over it | an Error php throws | low | low |
-| 6 | Cycles through generators | freed at the end, not by `gc_collect_cycles()` | med | low |
+| 5 | Resetting a lazy object during `foreach` over it | an Error php throws; the loop may not end | low | low |
+| 6 | Cycles through generators made from closures | freed at the end, not by `gc_collect_cycles()` | med | low |
 | 7 | open_basedir in SplFileInfo's stat methods | the exception's text, or a warning instead of it | low | low |
 | 8 | A user stream wrapper's `$context` | visibility, readonly | low | low |
 | 9 | Attributes: names and texts | a deprecation's text, `ReflectionAttribute::__toString()` | low | low |
@@ -48,14 +48,15 @@ have, which the top-level README lists under its test table.
   the ArrayObject is made. Offset writes, unsets and `exchangeArray()` also
   write through to the object (`__spl_obj_store`), and `append()` throws as
   php's does.
-- **Breaks:** properties the object gains afterwards are not seen through the
-  ArrayObject; `$ao[5] = v` is a string key in the object (php keeps an
-  integer key in its properties table); nested writes (`$ao['a']['b'] = v`)
+- **Breaks:** properties the object gains or changes afterwards are not seen
+  through the ArrayObject; after `$ao[5] = v`, iterating or copying `$ao`
+  gives the key `5` where php gives `"5"`; `$ao['z'] = v` writes a protected
+  property `z` of the object, which php leaves alone; `serialize($ao)` writes
+  the array instead of the object; nested writes (`$ao['a']['b'] = v`)
   and `foreach ($ao as &$v)` do not reach the object; an ArrayIterator, and an
   ArrayObject over another object-backed one, do not write through at all.
 - **Full impl:** let the storage be the object's property table itself
-  (`spl_array_get_hash_table`), which needs a properties table that can hold
-  integer keys. php 8.5 deprecated an object as the backing array.
+  (`spl_array_get_hash_table`). php 8.5 deprecated an object as the backing array.
 
 ## 3. Typed class constant compatibility: no autoload
 
@@ -77,29 +78,33 @@ checked (value-model.md §4).
 ## 5. Lazy objects
 
 `resetAsLazyGhost()` on an object a running `foreach` iterates throws "Can not
-reset an object during property iteration" in php; rhp resets it.
+reset an object during property iteration" in php; rhp resets it and goes on
+with the reset object. A by-value loop starts at the first property again, so
+one that resets on every pass never ends.
 
 ## 6. Cycles through generators
 
-A generator that holds the object holding it is freed by
-`gc_collect_cycles()`, but counted differently (1 where php returns 2). A cycle
-of an object and two generators suspended in a `try` is not collected at all: the
+`$o->g = (function () use ($o) { yield 1; })()`: a generator made from a
+closure that captures the object holding it, or is bound to it, is not
+collected. `gc_collect_cycles()` returns 0 where php frees 3, and pending
 `finally` blocks run at the end of the request, where php runs them in the
-call.
+call. The same cycle through a generator function's or closure's parameter is
+collected, but counted lower when the function is a closure or the generator's
+current key or value is part of the cycle (1 where php returns 2 or 3).
 
 ## 7. open_basedir in SplFileInfo
 
-Outside open_basedir, php's `SplFileInfo::getSize()` throws "open_basedir
-restriction in effect", rhp's "stat failed for ..."; `isFile()` throws in php
-and warns as `is_file()` in rhp. `openFile()`, `SplFileObject`,
+Outside open_basedir, php's stat methods of `SplFileInfo` throw "open_basedir
+restriction in effect". In rhp `getSize()`, `getPerms()`, `getMTime()` and the
+other getters throw "stat failed for ..." (`getType()`: "Lstat failed"), and
+`isFile()`, `isReadable()` and the other `is*()` warn as `is_file()` does. `openFile()`, `SplFileObject`,
 `DirectoryIterator` and `CURLFile` uploads agree.
 
 ## 8. User stream wrappers: `$context`
 
 The `context` property is written without php's visibility and readonly
-checks: a wrapper that declares it `private` or `readonly` gets the resource,
-or another error, where php throws "Cannot access private property
-W::$context" or "Cannot modify protected(set) readonly property W::$context
+checks: a wrapper that declares it `private`, `protected` or `readonly` gets
+the resource where php throws "Cannot access private property W::$context" or "Cannot modify protected(set) readonly property W::$context
 from global scope".
 
 ## 9. Attributes
@@ -109,7 +114,7 @@ from global scope".
   trampoline does; php names `__call` there.
 - `ReflectionAttribute::__toString()` prints a constant php substitutes at
   compile time (`K::Y` of a class declared earlier in the file,
-  `PHP_INT_SIZE`) as the expression, not its value.
+  `PHP_INT_SIZE`, `E_ALL | 1`) as the expression, not its value.
 - `stdClass` and `__PHP_Incomplete_Class` do not list their
   `#[\AllowDynamicProperties]` in Reflection.
 

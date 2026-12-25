@@ -268,7 +268,8 @@ true => Int 1   false => Int 0   null => Str ""   2.9 => Int 2 (toward zero)
 `trunc(f)` for float keys follows PHP's `zend_dval_to_lval`: toward-zero
 truncation, with `NAN`/±`INF` giving `0` and a finite float out of range taken
 modulo 2^64 (`$a[1e30]` is key `5076964154930102272`, with the warning "The
-float 1.0E+30 is not representable as an int, cast occurred"). We match PHP's
+float 1.0E+30 is not representable as an int, cast occurred", which `NAN` and
+±`INF` give too). We match PHP's
 observed result rather than Rust's `as i64` saturation; a shared
 `float_to_int(f64) -> i64` helper encodes this and is reused by `(int)` casts.
 

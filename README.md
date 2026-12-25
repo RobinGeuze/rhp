@@ -54,7 +54,7 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | tests | 868 | 910 | 95.4% | php-src's tests of the language, functions, classes and output |
 | sapi/cli | 118 | 131 | 90.1% | tests that spawn the php binary run rhp, the `-S` server tests included |
 | sapi/cgi | 25 | 26 | 96.2% | `rhp --cgi` against php-cgi |
-| ext/standard | 3,618 | 4,111 | 88.0% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
+| ext/standard | 3,618 | 4,111 | 88.0% | |
 | ext/bcmath | 168 | 171 | 98.2% | the `bc*` functions and `BcMath\Number` |
 | ext/bz2 | 32 | 36 | 88.9% | libbz2 1.0.8, linked statically |
 | ext/calendar | 49 | 55 | 89.1% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
@@ -64,7 +64,7 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/dom | 909 | 928 | 98.0% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
 | ext/exif | 107 | 107 | 100.0% | a port of exif.c, reading through the stream layer |
 | ext/fileinfo | 63 | 68 | 92.6% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 5 others skip |
-| ext/filter | 127 | 130 | 97.7% | all functions and filters; `uri_parser_class` knows only `parse_url` (no ext/uri) |
+| ext/filter | 127 | 130 | 97.7% | all functions and filters; `uri_parser_class` takes the parsers of ext/uri |
 | ext/gd | 287 | 345 | 83.2% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
 | ext/gettext | 20 | 20 | 100.0% | on libintl (glibc's on Linux) |
 | ext/gmp | 103 | 106 | 97.2% | on libgmp |
@@ -89,7 +89,7 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/reflection | 548 | 582 | 94.2% | |
 | ext/session | 276 | 293 | 94.2% | |
 | ext/simplexml | 166 | 169 | 98.2% | on libxml2 |
-| ext/sockets | 109 | 140 | 77.9% | the socket calls, `AddressInfo` and the constants; no `socket_sendmsg`/`socket_recvmsg`, no multicast options |
+| ext/sockets | 109 | 140 | 77.9% | the socket calls, `socket_sendmsg`/`socket_recvmsg` and the multicast options included, `AddressInfo` and the constants |
 | ext/sodium | 43 | 44 | 97.7% | on libsodium, linked statically |
 | ext/spl | 729 | 823 | 88.6% | |
 | ext/sqlite3 | 101 | 108 | 93.5% | `SQLite3` on the libsqlite3 pdo_sqlite links |

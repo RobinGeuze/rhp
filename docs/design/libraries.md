@@ -196,7 +196,7 @@ A Homebrew bottle built before an openssl@4 update reports the older headers
 (the php 8.5.12_1 bottle: 4.0.3, while the library and the headers rhp built against
 were 4.1.0; php 8.6.1's agree at 4.1.1), so tests do not compare the header constants; the "linked" check
 compares the library version. `PCRE_VERSION_MINOR` is a header constant too
-(the php 8.5.14 bottle had 49 and loaded PCRE2 10.50): `ref_build.rs` compares it
+(the php 8.6.1 bottle, like 8.5.14's, has 49 and loads PCRE2 10.50): `ref_build.rs` compares it
 only when php's header and library agree.
 
 **Never a silent fallback.** A missing library or static archive is a build
@@ -610,9 +610,9 @@ One VM per OS thread (see the web SAPI plan). For C libraries:
   with `Openssl\Session` and `Openssl\Psk` in `session.rs`) call PHP in the
   middle of the handshake, as php does: the handshake owns the session and
   borrows neither the stream nor the host while it runs. A session ticket
-  that arrives with a read is queued and delivered where the stream was
-  read, so its callback runs once the read has ended, where php runs it
-  inside the read.
+  that arrives with a read, or a session OpenSSL drops during one, is queued
+  and delivered where the stream was read: its callback runs once the read
+  has ended, where php runs it inside the read.
   The verify, passphrase, SNI and ALPN callbacks read their data from a
   per-session allocation behind the SSL's ex_data and run under
   ext/openssl's `guard`. `SSL_CTX_new` takes no library context, as in php.

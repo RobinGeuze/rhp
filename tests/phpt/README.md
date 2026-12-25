@@ -221,13 +221,14 @@ rebuild it after an edit.
   lists an ignored test or an ignored test is missing from `--php-src`.
 
 A test belongs here only if no change to rhp could make it match. Today that
-is 76 of the tests that set `opcache.opt_debug_level`: they print Zend's
-optimizer listing. A missing feature (the JIT, the file cache, an extension)
+is 76 of the 97 tests that set `opcache.opt_debug_level`: they print Zend's
+optimizer listing (the other 21 are not listed yet; the runner skips them). A missing feature (the JIT, the file cache, an extension)
 is a skip or a failure, not an ignore. When an ignored test also prints
 script output and rhp matches php on it, that part is kept as a golden
 (`tests/golden/lang/opt_*.php`). Of the 76, 35 print script output; 14 of
-those are goldens. Run without the dump, all 35 scripts print the same under
-rhp and php 8.6.1 (2026-12-25), so these could become goldens too:
+those are goldens. Run without the dump, and without preloading, dl_test.so
+and zend_test, all 35 scripts print the same under rhp and php 8.6.1
+(2026-12-25), so these could become goldens too:
 
 - `Zend/tests/partial_application/pipe_optimization_001.phpt` to `_015.phpt`.
 - `ext/opcache/tests/ct_eval_frameless_002.phpt`,

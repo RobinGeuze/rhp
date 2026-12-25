@@ -403,9 +403,9 @@ for the zval-shim cost (§3a).
 | **bare scalars** | Top-level `true`/`null`/`"x"`/`42` all decode (RFC 7159). Note `null` input is indistinguishable from failure by return value → **must** check `json_last_error()`. |
 | **duplicate keys** | Last wins: `{"a":1,"a":2}` → `a=2`. (serde_json default also last-wins, but confirm.) |
 | **UTF-8 validation** | Invalid UTF-8 in the *input* → `NULL`, error 5 "Malformed UTF-8 characters…". `"\xff\xfe"` fails. PHP validates the whole input is UTF-8. |
-| **`\uXXXX` / surrogates** | Decodes `\u` escapes incl. surrogate pairs to UTF-8 bytes; a lone surrogate is error 10 ("Single unpaired high surrogate"). |
+| **`\uXXXX` / surrogates** | Decodes `\u` escapes incl. surrogate pairs to UTF-8 bytes; a lone surrogate, high or low, is error 10 ("Single unpaired UTF-16 surrogate in unicode escape"). |
 | **empty string** | `json_decode('')` → `NULL`, error 4 "Syntax error" (not error-free null, and no location). |
-| **error codes** | `json_last_error()` / `json_last_error_msg()` return a specific code: `0` none, `1` max depth, `3` ctrl char, `4` syntax, `5` UTF-8, `9` invalid property name (`{"\u0000a":1}`), `10` UTF-16 (a lone surrogate). These are observable API. |
+| **error codes** | `json_last_error()` / `json_last_error_msg()` return a specific code: `0` none, `1` max depth, `3` ctrl char, `4` syntax, `5` UTF-8, `9` invalid property name (`{"\u0000a":1}` decoded to an object; to an array it is a key like any other), `10` UTF-16 (a lone surrogate). These are observable API. |
 | **`JSON_THROW_ON_ERROR`** | Throws `JsonException` instead of returning `NULL` + setting last-error. Needs the exception prelude hookup. |
 | **`json_last_error` is global state** | Set per-call, read later. Needs a place to live (see below). |
 

@@ -151,9 +151,11 @@ that the memory stays level.
   but still iterates the variable live; only that loop's reference is a
   live temporary for the run (php's other live ranges are not modelled).
 
-- Generators: php's generator destructor runs pending `finally` blocks.
-  rhp's does when the last reference goes (generators.rs `gen_dtor`), but
-  a generator the cycle collector destroys only drops its frame.
+- Generators: a cycle through a generator made from a closure that captures
+  the cycle's object, or is bound to it, is not collected (it goes at the
+  end of the request). Where a collected generator's function is a closure,
+  or its current key or value is part of the cycle, `gc_collect_cycles()`
+  returns less than php's (1 for php's 2 or 3).
 - A generator running inside a suspended fiber is also held by the Rust
   call that resumed it (a method call's handle), so it is kept.
 - A fiber whose callable is not a plain closure (`[$obj, 'method']`, a

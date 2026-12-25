@@ -9,7 +9,8 @@ $real = realpath($d);
 register_shutdown_function(function () use ($d) {
     exec('chmod -R u+w ' . escapeshellarg($d) . '; rm -rf ' . escapeshellarg($d));
 });
-ob_start(fn($s) => str_replace([$real, $d], 'DIR', $s));
+// (The length of a string with a path in it is the machine's.)
+ob_start(fn($s) => preg_replace('/string\(\d+\)(?= "[^"\n]*DIR)/', 'string(N)', str_replace([$real, $d], 'DIR', $s)));
 function t($n,$f){ echo "== $n\n"; try{ var_dump($f()); }catch(Throwable $e){ echo get_class($e),': ',$e->getMessage(),"\n"; } }
 set_error_handler(function($n,$m){ echo "   [$n] $m\n"; return true; });
 $a=new PharData('a.tar'); $a['one']='1'; $a->addFromString('dir/two','22');

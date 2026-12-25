@@ -1,21 +1,21 @@
-deflate: [1,null,{"a":["hello hello hello","100666",315529200,true]}]
+deflate: [1,null,{"a":["hello hello hello","100666","1980-01-01",true]}]
   phar://: "hello hello hello"
-stored: [1,null,{"a":["hello","100666",315529200,false]}]
+stored: [1,null,{"a":["hello","100666","1980-01-01",false]}]
   phar://: "hello"
-bzip2: [1,null,{"a":["hello hello hello","100666",315529200,true]}]
+bzip2: [1,null,{"a":["hello hello hello","100666","1980-01-01",true]}]
   phar://: "hello hello hello"
-directories: [3,null,{"a":["hello",0,315529200,false],"d":"dir"}]
+directories: [3,null,{"a":["hello",0,"1980-01-01",false],"d":"dir"}]
   phar://: "hello"
-comment: [1,"c",{"a":["hello","100666",315529200,false]}]
+comment: [1,"c",{"a":["hello","100666","1980-01-01",false]}]
   phar://: "hello"
 time and mode: [1,null,{"a":["x","100600",86400,false]}]
   phar://: "x"
-mode without crc: [1,null,{"a":["x","100640",315529200,false]}]
+mode without crc: [1,null,{"a":["x","100640","1980-01-01",false]}]
   phar://: "x"
 bad extra: UnexpectedValueException: phar error: Unable to process extra field header for file in central directory in zip-based phar "DIR/t8.zip"
   phar://: false
   file_get_contents(): Failed to open stream: phar error: Unable to process extra field header for file in central directory in zip-based phar "DIR/t8.zip"
-metadata: [1,null,{"a":["x","100666",315529200,false]}]
+metadata: [1,null,{"a":["x","100666","1980-01-01",false]}]
   phar://: "x"
 method 1: UnexpectedValueException: phar error: unsupported compression method (Shrunk) used in this zip in zip-based phar "DIR/t10.zip"
   phar://: false
@@ -74,7 +74,7 @@ empty name: UnexpectedValueException: phar error: Cannot process zips created fr
 no end: UnexpectedValueException: phar error: end of central directory not found in zip-based phar "DIR/t28.zip"
   phar://: false
   file_get_contents(): Failed to open stream: phar error: end of central directory not found in zip-based phar "DIR/t28.zip"
-crc: [1,null,{"a":["hello","100666",315529200,false]}]
+crc: [1,null,{"a":["hello","100666","1980-01-01",false]}]
   phar://: false
   file_get_contents(): Failed to open stream: phar error: internal corruption of phar "DIR/t29.zip" (crc32 mismatch on file "a")
 crc deflate: BadMethodCallException: phar error: Cannot retrieve contents, "a" in phar "DIR/t30.zip": phar error: internal corruption of phar "DIR/t30.zip" (crc32 mismatch on file "a")
@@ -86,9 +86,9 @@ local crc: BadMethodCallException: phar error: Cannot retrieve contents, "a" in 
 local name: UnexpectedValueException: phar error: phar error: internal corruption (local file header does not match central directory) in zip-based phar "DIR/t32.zip"
   phar://: false
   file_get_contents(): Failed to open stream: phar error: phar error: internal corruption (local file header does not match central directory) in zip-based phar "DIR/t32.zip"
-descriptor: [1,null,{"a":["hello hello hello","100666",315529200,true]}]
+descriptor: [1,null,{"a":["hello hello hello","100666","1980-01-01",true]}]
   phar://: "hello hello hello"
-old descriptor: [1,null,{"a":["hello hello hello","100666",315529200,true]}]
+old descriptor: [1,null,{"a":["hello hello hello","100666","1980-01-01",true]}]
   phar://: "hello hello hello"
 bad alias: UnexpectedValueException: phar error: invalid alias "a/b" in zip-based phar "DIR/t35.zip"
   phar://: false
@@ -99,9 +99,9 @@ empty alias: UnexpectedValueException: phar error: unable to read in alias, trun
 bad signature: UnexpectedValueException: phar error: signature cannot be verified: broken signature in zip-based phar "DIR/t37.zip"
   phar://: false
   file_get_contents(): Failed to open stream: phar error: signature cannot be verified: broken signature in zip-based phar "DIR/t37.zip"
-signature: [1,"c",{"a":["hello","100666",315529200,false]}]
+signature: [1,"c",{"a":["hello","100666","1980-01-01",false]}]
   phar://: "hello"
-stub: [2,null,{"a":["hello",0,315529200,false]}]
+stub: [2,null,{"a":["hello",0,"1980-01-01",false]}]
   phar://: "hello"
 Phar zip: ["<?php echo 'stub ',basename(__FILE__),\"\\n\"; __HALT_COMPILER(); ?>\r\n","ali",3,"",true,false,false,"SHA-256","m","hello",false,["a"],true,[".","..","a"]]
 alias: "hello"

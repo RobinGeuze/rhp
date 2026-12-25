@@ -27,8 +27,10 @@ function zip(array $files, string $comment='', array $o=[]): string {
   return $l.$c."PK\5\6".pack('vvvvVVv',$o['disk']??0,0,$n,$n+($o['more']??0),strlen($c),strlen($l)+($o['off']??0),strlen($comment)).$comment;
 }
 $n=0;
-$try=function(string $what, string $zip) use(&$n) { $f='t'.++$n.'.zip'; file_put_contents($f,$zip);
-  t($what,function() use($f){ $p=new PharData($f); $r=[]; foreach($p as $k=>$e) $r[basename($k)]=$e->isDir()?'dir':[$e->getContent(),isset($p['.phar/stub.php'])||count($p)>1?0:decoct($e->getPerms()),$e->getMTime(),$e->isCompressed()]; return [count($p),$p->hasMetadata()?$p->getMetadata():null,$r]; });
+// (A zip's own dates are in the time zone of the machine.)
+$when=fn(int $t)=>abs($t-315532800)<=86400?'1980-01-01':$t;
+$try=function(string $what, string $zip) use(&$n,$when) { $f='t'.++$n.'.zip'; file_put_contents($f,$zip);
+  t($what,function() use($f,$when){ $p=new PharData($f); $r=[]; foreach($p as $k=>$e) $r[basename($k)]=$e->isDir()?'dir':[$e->getContent(),isset($p['.phar/stub.php'])||count($p)>1?0:decoct($e->getPerms()),$when($e->getMTime()),$e->isCompressed()]; return [count($p),$p->hasMetadata()?$p->getMetadata():null,$r]; });
   t('  phar://',fn()=>@file_get_contents("phar://$f/a")); if(error_get_last()) echo '  ',error_get_last()['message'],"\n"; error_clear_last(); };
 $a=['a','hello hello hello',8,'','']; $s=['a','hello',0,'',''];
 $try('deflate',zip([$a])); $try('stored',zip([$s])); $try('bzip2',zip([['a','hello hello hello',12,'','']]));

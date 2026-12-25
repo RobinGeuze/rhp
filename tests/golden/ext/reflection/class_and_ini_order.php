@@ -13,7 +13,11 @@ foreach (['classes', 'interfaces', 'traits'] as $k) {
         $r = new ReflectionClass($c);
         return $r->isUserDefined() || in_array($r->getExtensionName(), $exts, true) && !in_array($c, $skip, true);
     });
-    echo "$k: ", implode(' ', $names), "\n";
+    // (Which extension comes first depends on which ones php loads as shared modules.)
+    $by = [];
+    foreach ($names as $c) $by[(new ReflectionClass($c))->getExtensionName() ?: 'user'][] = $c;
+    ksort($by);
+    foreach ($by as $e => $list) echo "$k of $e: ", implode(' ', $list), "\n";
 }
 function show($name) {
     preg_match_all('/    Entry \[ (.*) \]\n((?:      .*\n)*)/', (string) new ReflectionExtension($name), $m, PREG_SET_ORDER);

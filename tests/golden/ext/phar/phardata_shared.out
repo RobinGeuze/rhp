@@ -76,7 +76,7 @@ bool(false)
 == get three?q
 array(3) {
   [0]=>
-  string(103) "phar://DIR/a.tar/three?q"
+  string(N) "phar://DIR/a.tar/three?q"
   [1]=>
   string(7) "three?q"
   [2]=>
@@ -99,7 +99,7 @@ bool(false)
 == get dir
 array(3) {
   [0]=>
-  string(99) "phar://DIR/a.tar/dir"
+  string(N) "phar://DIR/a.tar/dir"
   [1]=>
   string(3) "dir"
   [2]=>
@@ -110,7 +110,7 @@ bool(true)
 == get dir/
 array(3) {
   [0]=>
-  string(99) "phar://DIR/a.tar/dir"
+  string(N) "phar://DIR/a.tar/dir"
   [1]=>
   string(3) "dir"
   [2]=>
@@ -121,7 +121,7 @@ bool(false)
 == get /dir/
 array(3) {
   [0]=>
-  string(100) "phar://DIR/a.tar//dir"
+  string(N) "phar://DIR/a.tar//dir"
   [1]=>
   string(3) "dir"
   [2]=>
@@ -132,7 +132,7 @@ bool(false)
 == get /dir/two
 array(3) {
   [0]=>
-  string(104) "phar://DIR/a.tar//dir/two"
+  string(N) "phar://DIR/a.tar//dir/two"
   [1]=>
   string(3) "two"
   [2]=>
@@ -147,7 +147,7 @@ bool(false)
 == get three/
 array(3) {
   [0]=>
-  string(101) "phar://DIR/a.tar/three"
+  string(N) "phar://DIR/a.tar/three"
   [1]=>
   string(5) "three"
   [2]=>

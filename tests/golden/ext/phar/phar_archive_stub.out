@@ -23,7 +23,7 @@ Array
 two
 int(2)
 -- without a stub
-int(3288)
+int(3215)
 string(10) "no archive"
 -- mungServer, webPhar
 No values passed to Phar::mungServer(), expecting an array of any of these strings: PHP_SELF, REQUEST_URI, SCRIPT_FILENAME, SCRIPT_NAME

@@ -124,6 +124,9 @@ pub struct DimensionHandlers {
     pub unset: fn(&mut dyn Host, &ObjectHandle, &Value) -> Result<(), Thrown>,
 }
 
+/// See [`ObjectHandlers::unset_dimension`]: whether the element is unset.
+pub type UnsetDimFn = fn(&mut dyn Host, &ObjectHandle, &Value) -> Result<bool, Thrown>;
+
 /// `ce->get_iterator`: the iterator `foreach` drives, an `InternalIterator`,
 /// or the object itself when its `Iterator` methods are the iterator's funcs
 /// object (zend/internal_iterator.rs); `by_ref` for `foreach (… as &$v)`.
@@ -231,7 +234,7 @@ pub struct ObjectHandlers {
     pub dimension: Option<&'static DimensionHandlers>,
     /// `unset_dimension` of a class without the other three; `false` leaves
     /// the unset to its offsetUnset().
-    pub unset_dimension: Option<fn(&mut dyn Host, &ObjectHandle, &Value) -> Result<bool, Thrown>>,
+    pub unset_dimension: Option<UnsetDimFn>,
     /// php's property handlers of ArrayObject: while this says so for the
     /// object, a property that does not exist (`zend_std_has_property` with
     /// ZEND_PROPERTY_EXISTS) is the dimension of that name.

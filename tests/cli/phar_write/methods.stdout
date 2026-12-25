@@ -415,14 +415,14 @@ buf: [true,true]
 f: 12474
 list: a.php a.php b.txt buf buf2 c.bin copied/ deep/ e1/ e2/ e3/ empty i/ lead/ q r.txt res s/ src/ sub/ t/ x.php y
 reopen: [17,null,"SHA-256","1.1.1"]
-f.phar: 6e239784282ebb9780c5a7a2b691ce69
-metadata: dd9d9a41018f1f5cba137f47fec199b9
-signed: ec6cac3a9b21206e8ac479a016ab8a1e
-signed: 4c1d1f43250e14824d0eca45acfb61fb
-signed: dd9d9a41018f1f5cba137f47fec199b9
-signed: 6b1b44564cd4393bed9274a00b61b7a7
-packed: fd05faee91bf160f451e0da36928cc64
-packed: f9f898d55d9aede90b51eb1943df5dd0
+f.phar: sha256 valid 3b31c8c55e09d10d32a23fe2484b560a
+metadata: sha256 valid 84df9fe2bd0f0f1e9a8e9fd2add14ba3
+signed: md5 valid 84df9fe2bd0f0f1e9a8e9fd2add14ba3
+signed: sha1 valid 84df9fe2bd0f0f1e9a8e9fd2add14ba3
+signed: sha256 valid 84df9fe2bd0f0f1e9a8e9fd2add14ba3
+signed: sha512 valid 84df9fe2bd0f0f1e9a8e9fd2add14ba3
+packed: sha512 valid 35134034737e1f7d10aa3d28e437271c
+packed: sha512 valid 3829894c14c71b9cc4afb0f89f5ac90b
 f.tar: d7e4ac922b83cca0ce58b1a6deb68452
 f.zip: a9bdbc34c8c0707b9440b3974f3d8bad
 packed: 7e373db15e9a1cc6235854bd8839164b

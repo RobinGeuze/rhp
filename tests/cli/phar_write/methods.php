@@ -118,6 +118,20 @@ foreach (['x.phar', 'x.phar.tar', 'x.phar.zip'] as $name) {
 }
 // with files of a known time, an archive is the same bytes each time
 class Dated extends SplFileInfo { public function getMTime(): int { return parent::getMTime() + 1; } }
+// (the phar format takes the time of writing for each entry instead)
+$start = time();
+function fixed(string $file): string {
+    global $start;
+    $data = file_get_contents($file);
+    if ($file !== 'f.phar') { return md5($data); }
+    [1 => $flag] = unpack('V', substr($data, -8));
+    $algo = [1 => 'md5', 2 => 'sha1', 3 => 'sha256', 4 => 'sha512'][$flag];
+    $end = strlen($data) - 8 - strlen(hash($algo, '', true));
+    $signed = substr($data, 0, $end);
+    $valid = hash($algo, $signed, true) === substr($data, $end, -8);
+    for ($t = $start; $t <= time(); $t++) { $signed = str_replace(pack('V', $t), 'time', $signed); }
+    return "$algo " . ($valid ? 'valid ' : 'INVALID ') . md5($signed);
+}
 $files = [];
 foreach (['a.php', 'empty', 'sub/b.txt', 'sub/deep/c.bin'] as $f) { $files[] = new Dated("$d/src/$f"); }
 foreach (['f.phar', 'f.tar', 'f.zip'] as $name) {
@@ -126,12 +140,12 @@ foreach (['f.phar', 'f.tar', 'f.zip'] as $name) {
     $p->buildFromIterator(new ArrayIterator($files), "$d/src");
     if ($name === 'f.phar') { $p->setStub('<?php __HALT_COMPILER();'); }
     $p->stopBuffering();
-    t($name, fn() => md5_file($name));
+    t($name, fn() => fixed($name));
     if ($name === 'f.phar') {
         $p->setMetadata([1, 'x' => null]);
         $p['a.php']->setMetadata('of a file');
-        t('metadata', fn() => md5_file($name));
-        foreach ([Phar::MD5, Phar::SHA1, Phar::SHA256, Phar::SHA512] as $alg) { $p->setSignatureAlgorithm($alg); t('signed', fn() => md5_file($name)); }
+        t('metadata', fn() => fixed($name));
+        foreach ([Phar::MD5, Phar::SHA1, Phar::SHA256, Phar::SHA512] as $alg) { $p->setSignatureAlgorithm($alg); t('signed', fn() => fixed($name)); }
     }
-    if ($name !== 'f.tar') { foreach ([Phar::GZ, Phar::BZ2] as $c) { $p->compressFiles($c); t('packed', fn() => md5_file($name)); } }
+    if ($name !== 'f.tar') { foreach ([Phar::GZ, Phar::BZ2] as $c) { $p->compressFiles($c); t('packed', fn() => fixed($name)); } }
 }

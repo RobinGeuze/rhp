@@ -259,6 +259,17 @@ impl Walk<'_> {
             self.opaque = true;
             return;
         };
+        // Most objects: nothing but scalars and strings.
+        if !o.has_extra()
+            && self.vm.class(o.class).handlers.is_none()
+            && o.props().values().all(|v| handles_of(v) == 0)
+        {
+            self.put(Due::Handle {
+                id: o.id,
+                freed: false,
+            });
+            return;
+        }
         rhp_values::stack::deep(|| {
             if o.is_weakly_referenced() {
                 self.weak_entries(o.id);

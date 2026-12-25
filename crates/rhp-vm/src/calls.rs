@@ -3488,6 +3488,7 @@ impl Vm {
     }
 
     /// See [`Vm::cuf_args`]; `name` is the builtin with the arguments `args`.
+    #[inline(never)]
     fn take_cuf_args(&mut self, name: &str, args: &mut Vec<Value>) {
         let taken = match (name, &mut args[..]) {
             ("call_user_func", [_, ..]) => Some((args.split_off(1), Vec::new())),
@@ -3521,11 +3522,35 @@ impl Vm {
         // By-ref builtins (sort/array_push/preg_match/…) need their by-reference
         // positions kept as the `Value::Ref` the call site built, so they can
         // write back to the caller's variable. Other args deref to plain values.
+        let mut args = self.builtin_window(top, sig, base, argc);
+        if self.cuf_caller.is_some() && (self.cuf_checked || self.cuf_direct) {
+            self.take_cuf_args(builtin.name, &mut args);
+        }
+        // A moved-in object or array dies when the call returns: check for
+        // released destructible objects then, as a register overwrite would.
+        if self.release_pending() {
+            self.note_builtin_args(top, &args);
+        }
+        let strict = self.stack[top].proto.strict_types;
+        self.call_direct = true;
+        self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict)
+    }
+
+    /// The arguments of a builtin call, from the registers they are sent in.
+    /// (Out of line: the call itself keeps no stack for it.)
+    #[inline(never)]
+    fn builtin_window(
+        &mut self,
+        top: usize,
+        sig: Option<&'static rhp_bytecode::signatures::Func>,
+        base: Reg,
+        argc: u16,
+    ) -> Vec<Value> {
         use rhp_bytecode::signatures::Signature;
         // Arguments in temporaries move to the call (php frees them when the
         // call returns, so their object handles come back then).
         let ncv = self.stack[top].proto.num_cvs as usize;
-        let mut args: Vec<Value> = (0..argc)
+        (0..argc)
             .map(|i| {
                 let r = (base + i) as usize;
                 let by_ref = sig.is_some_and(|s| s.by_ref(i as usize));
@@ -3542,18 +3567,7 @@ impl Vm {
                     self.reg_get(top, base + i)
                 }
             })
-            .collect();
-        if self.cuf_caller.is_some() && (self.cuf_checked || self.cuf_direct) {
-            self.take_cuf_args(builtin.name, &mut args);
-        }
-        // A moved-in object or array dies when the call returns: check for
-        // released destructible objects then, as a register overwrite would.
-        if self.release_pending() {
-            self.note_builtin_args(top, &args);
-        }
-        let strict = self.stack[top].proto.strict_types;
-        self.call_direct = true;
-        self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict)
+            .collect()
     }
 
     /// The releases of a builtin call: its arguments, dropped when it

@@ -378,15 +378,16 @@ fn fn_spl_realpath(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(crate::zend::virtual_cwd::realpath(&p).map_or(Value::Bool(false), Value::str))
 }
 
-/// `__spl_path_arg($fn, $name, $path)`: zpp's `P` for a constructor's first
-/// argument.
+/// `__spl_path_arg($fn, $name, $path, $num = 1)`: zpp's `P` for the argument
+/// `$num` of a method.
 fn fn_spl_path_arg(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let arg = |i: usize| conv::to_string_bytes(&deref(&args[i]));
     if arg(2).contains(&0) {
+        let num = args.get(3).map_or(1, |n| conv::to_int(&deref(n)));
         return Err(Thrown::error(
             "ValueError",
             format!(
-                "{}(): Argument #1 (${}) must not contain any null bytes",
+                "{}(): Argument #{num} (${}) must not contain any null bytes",
                 String::from_utf8_lossy(&arg(0)),
                 String::from_utf8_lossy(&arg(1))
             ),
@@ -707,7 +708,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__spl_class_arg", fn_spl_class_arg, 6, Some(6)),
             ("__spl_fgetcsv", fn_spl_fgetcsv, 5, Some(5)),
             ("__spl_realpath", fn_spl_realpath, 1, Some(1)),
-            ("__spl_path_arg", fn_spl_path_arg, 3, Some(3)),
+            ("__spl_path_arg", fn_spl_path_arg, 3, Some(4)),
             ("__spl_readlink", fn_spl_readlink, 1, Some(1)),
             ("__spl_fopen", fn_spl_fopen, 5, Some(5)),
             ("__spl_scandir", fn_spl_scandir, 2, Some(2)),

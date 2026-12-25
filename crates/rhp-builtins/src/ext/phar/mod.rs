@@ -9,9 +9,9 @@
 //!
 //! Scope: READ-ONLY. Compressed entries use raw DEFLATE (via `flate2`) or bzip2
 //! (via the `bzip2` crate over C libbz2). Tar archives are read by `phar://` and
-//! by `PharData` (`tar.rs`), which also writes them; zip-based phars and
-//! `new Phar()` on a tar are not yet supported. Writing, extraction, iteration, and the
-//! compression APIs are deferred.
+//! by `PharData` (`tar.rs`), which also writes them, and so are zip archives
+//! (`zip.rs`). Writing executable phars and writing through `phar://` are
+//! deferred.
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -26,6 +26,7 @@ use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 
 mod tar;
+mod zip;
 
 use crate::main::streams::ops::{OpsStream, StreamOps};
 use crate::main::streams::stream_errors::{self, Code, Kind, StreamError, OF_STREAM};
@@ -49,6 +50,8 @@ struct Entry {
     timestamp: u32,
     crc32: u32,
     meta: Vec<u8>,
+    /// In a zip archive, where its local header is.
+    header: Option<usize>,
 }
 
 /// Where an archive's bytes are. php keeps only the manifest in memory and
@@ -159,6 +162,10 @@ pub struct PharArchive {
     entries: HashMap<Vec<u8>, Entry>,
     /// The directories the manifest names: their flags and time.
     dirs: HashMap<Vec<u8>, (u32, u32)>,
+    /// The metadata of the directories that have some.
+    dir_meta: HashMap<Vec<u8>, Vec<u8>>,
+    /// The entries and directories in the manifest's order.
+    names: Vec<Vec<u8>>,
     /// Manifest entries, directories included.
     count: usize,
     /// The API version nibbles, as in `1.1.1`.
@@ -171,8 +178,10 @@ pub struct PharArchive {
     meta: Vec<u8>,
     /// The end of the stub.
     halt_offset: usize,
-    /// For a tar archive: whether it is an executable one.
+    /// For a tar or zip archive: whether it is an executable one.
     tar: Option<bool>,
+    /// A zip archive.
+    zip: bool,
 }
 
 const COMPRESSED_GZ: u32 = 0x1000;
@@ -233,16 +242,24 @@ fn unpack(mut src: Source, path: &[u8], notice: bool) -> Result<(Source, u32), S
 }
 
 impl PharArchive {
+    /// `Phar::PHAR`, `Phar::TAR` or `Phar::ZIP`.
+    fn format(&self) -> i64 {
+        match (self.zip, self.tar) {
+            (true, _) => 3,
+            (_, Some(_)) => 2,
+            _ => 1,
+        }
+    }
+
     /// Parse a native phar, verifying the signature. Only the manifest is
     /// read into memory.
     fn parse(src: Source, path: &[u8], notice: bool) -> Result<PharArchive, String> {
         let (src, compression) = unpack(src, path, notice)?;
         let head = src.head();
         if head.starts_with(b"PK\x03\x04") {
-            return Err(format!(
-                "zip-based phar \"{}\" is not supported",
-                String::from_utf8_lossy(path)
-            ));
+            let mut zip = zip::read(src, path, true)?;
+            zip.compression = compression;
+            return Ok(zip);
         }
         if tar::is_tar(&head, path) {
             let tar = {
@@ -327,10 +344,7 @@ impl PharArchive {
         pos += 4;
         let signature = if global_flags & SIG_PRESENT != 0 {
             Some(verify_signature(&src, path)?)
-        } else if crate::ini_value(b"phar.require_hash")
-            .flatten()
-            .is_some_and(|v| crate::ini_parse_bool(&v))
-        {
+        } else if require_hash() {
             return Err(format!(
                 "phar \"{}\" does not have a signature",
                 String::from_utf8_lossy(path)
@@ -361,6 +375,8 @@ impl PharArchive {
 
         let mut entries = HashMap::with_capacity(num_files);
         let mut dirs = HashMap::new();
+        let mut dir_meta = HashMap::new();
+        let mut names = Vec::with_capacity(num_files);
         let mut cursor = data_start;
         for _ in 0..num_files {
             let name_len = u32le(data, pos).ok_or("truncated entry name length")? as usize;
@@ -396,7 +412,12 @@ impl PharArchive {
             // Directories (trailing '/') carry no data block.
             if let Some(dir) = name.strip_suffix(b"/") {
                 dirs.insert(dir.to_vec(), (flags, timestamp));
+                names.push(dir.to_vec());
+                if !meta.is_empty() {
+                    dir_meta.insert(dir.to_vec(), meta);
+                }
             } else {
+                names.push(name.clone());
                 entries.insert(
                     name,
                     Entry {
@@ -407,6 +428,7 @@ impl PharArchive {
                         timestamp,
                         crc32,
                         meta,
+                        header: None,
                     },
                 );
                 cursor += csize;
@@ -420,6 +442,8 @@ impl PharArchive {
             path: path.to_vec(),
             entries,
             dirs,
+            dir_meta,
+            names,
             count: num_files,
             version,
             signature,
@@ -427,28 +451,60 @@ impl PharArchive {
             meta,
             halt_offset: manifest_start,
             tar: None,
+            zip: false,
         })
     }
 
-    /// The raw (decompressed) bytes of an internal entry.
+    /// The contents of an entry, as `phar://` reads it.
     fn read(&self, entry: &[u8]) -> Option<Vec<u8>> {
-        let e = self.entries.get(entry)?;
-        let raw = self.src.read_at(e.offset, e.csize)?;
-        if e.flags & COMPRESSED_GZ != 0 {
-            use std::io::Read;
-            let mut out = Vec::with_capacity(e.usize_);
-            DeflateDecoder::new(&raw[..]).read_to_end(&mut out).ok()?;
-            Some(out)
-        } else if e.flags & COMPRESSED_BZ2 != 0 {
-            use std::io::Read;
-            let mut out = Vec::with_capacity(e.usize_);
-            bzip2::read::BzDecoder::new(&raw[..])
-                .read_to_end(&mut out)
-                .ok()?;
-            Some(out)
-        } else {
-            Some(raw.into_owned())
+        self.open(entry, true).ok()
+    }
+
+    /// phar_open_entry_fp: the contents of the entry `name`, or what is
+    /// wrong with it (nothing if it is not there). An entry that is not
+    /// compressed has its crc32 checked only by `phar://` (`verify`).
+    fn open(&self, name: &[u8], verify: bool) -> Result<Vec<u8>, String> {
+        let e = self.entries.get(name).ok_or_else(String::new)?;
+        if let Some(header) = e.header {
+            self.check_local(name, e, header)?;
         }
+        let packed = e.flags & (COMPRESSED_GZ | COMPRESSED_BZ2) != 0;
+        let corrupt = |what: &str| {
+            format!(
+                "phar error: internal corruption of phar \"{}\" ({what} on file \"{}\")",
+                String::from_utf8_lossy(&self.path),
+                String::from_utf8_lossy(name)
+            )
+        };
+        let data = match self.unpacked(e) {
+            Some(data) if data.len() == e.usize_ => data,
+            _ if packed => return Err(corrupt("actual filesize mismatch")),
+            Some(data) => data,
+            None => return Err(String::new()),
+        };
+        // (a tar's entries have none)
+        let summed = self.tar.is_none() || self.zip;
+        // (what a phar's signature covers is sound)
+        let verify = verify && (self.zip || self.signature.is_none());
+        if summed && (packed || verify) && crate::ext::zlib::zraw::crc32(&data) != e.crc32 {
+            return Err(corrupt("crc32 mismatch"));
+        }
+        Ok(data)
+    }
+
+    /// The bytes of an entry, decompressed as far as they are sound.
+    fn unpacked(&self, e: &Entry) -> Option<Vec<u8>> {
+        use std::io::Read;
+        let raw = self.src.read_at(e.offset, e.csize)?;
+        let mut out = Vec::new();
+        if e.flags & COMPRESSED_GZ != 0 {
+            let _ = DeflateDecoder::new(&raw[..]).read_to_end(&mut out);
+        } else if e.flags & COMPRESSED_BZ2 != 0 {
+            let _ = bzip2::read::BzDecoder::new(&raw[..]).read_to_end(&mut out);
+        } else {
+            return Some(raw.into_owned());
+        }
+        Some(out)
     }
 
     /// php's `phar_set_inode`: the low 16 bits of zend's DJB string hash of
@@ -565,6 +621,13 @@ impl PharArchive {
                 .chain(self.dirs.keys())
                 .any(|k| k.starts_with(&p))
     }
+}
+
+/// Whether an executable archive has to be signed.
+fn require_hash() -> bool {
+    crate::ini_value(b"phar.require_hash")
+        .flatten()
+        .is_some_and(|v| crate::ini_parse_bool(&v))
 }
 
 /// Whether the file ends where its stub does: fewer than three bytes after
@@ -1041,6 +1104,10 @@ impl PharWrapper {
         }
         if let Err(what) = path_check(file) {
             return quote(&[b"invalid path \"", file, b"\" contains ", what.as_bytes()]);
+        }
+        match arc.open(before_query(file), true) {
+            Err(why) if !why.is_empty() => return Some(why.into_bytes()),
+            _ => {}
         }
         if arc.dirs.contains_key(before_query(file)) {
             return quote(&[b"path \"", before_query(file), b"\" is a directory"]);
@@ -1704,6 +1771,16 @@ impl PharWrapper {
     }
 }
 
+/// Whether phar_open_or_create_filename goes by the extension of `fname`
+/// and takes the file for a tar (`tar`) or a zip archive, executable or not.
+fn named_like(fname: &[u8], what: &[u8]) -> bool {
+    let base = fname.rsplit(|&b| b == b'/').next().unwrap_or_default();
+    let dot = base.iter().skip(1).position(|&b| b == b'.');
+    let ext = dot.map_or(&b""[..], |i| &base[i + 1..]);
+    let at = ext.iter().position(|b| Some(b) == what.first());
+    ext.len() > 3 && at.is_some_and(|at| ext[at..].starts_with(what))
+}
+
 /// phar_open_or_create_filename's error for a name that is no archive's.
 fn not_recognised(fname: &[u8], found: &Detected) -> String {
     let shown = String::from_utf8_lossy(fname);
@@ -1760,35 +1837,39 @@ fn fn_phar_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if !matches!(found, Detected::Archive(_)) && !alias_known {
         return Err(refuse(not_recognised(&fname, &found)));
     }
+    let real = crate::zend::virtual_cwd::expand_filepath(&fname);
+    let known = with_phar_wrapper(host, |pw| Ok(pw.archives.borrow().contains_key(&real)))?;
     let opened = open_existing(host, &fname, alias.as_deref());
     crate::flush_stream_diags(host, CTOR)?;
+    let readonly = crate::ini_value(b"phar.readonly")
+        .flatten()
+        .is_some_and(|v| crate::ini_parse_bool(&v));
     let Some(arc) = opened.map_err(refuse)? else {
-        let readonly = crate::ini_value(b"phar.readonly")
-            .flatten()
-            .is_some_and(|v| crate::ini_parse_bool(&v));
         return Err(refuse(if readonly {
             format!("creating archive \"{shown}\" disabled by the php.ini setting phar.readonly")
         } else {
             format!("creating archive \"{shown}\" is not supported")
         }));
     };
-    // (tar archives are only read, by `phar://` and PharData)
-    match arc.tar {
-        Some(true) => {
-            return Err(refuse(format!(
-                "tar-based phar \"{shown}\" is not supported"
-            )))
+    if arc.tar == Some(false) {
+        const USE: &str =
+            "is not a phar archive. Use PharData::__construct() for a standard zip or tar archive";
+        if !known && !named_like(&fname, b"zip") && !named_like(&fname, b"tar") {
+            let why = "Phar class can only be used for executable tar and zip archives";
+            return Err(refuse(why.to_string()));
         }
-        Some(false) => {
-            return Err(refuse(format!(
-                "'{shown}' is not a phar archive. Use PharData::__construct() for a standard zip or tar archive"
-            )))
+        if readonly && known {
+            return Err(refuse(format!("'{shown}' {USE}")));
         }
-        None => {}
+        if readonly {
+            // (it opens, and is refused when the iterator asks for it)
+            let path = String::from_utf8_lossy(&arc.path);
+            let at = String::from_utf8_lossy(if entry.is_empty() { b"/" } else { &entry });
+            return Err(refuse(format!(
+                "RecursiveDirectoryIterator::__construct(): Failed to open directory: '{path}' {USE}\nphar url \"phar://{path}{at}\" is unknown"
+            )));
+        }
     }
-    let readonly = crate::ini_value(b"phar.readonly")
-        .flatten()
-        .is_some_and(|v| crate::ini_parse_bool(&v));
     if !readonly {
         with_phar_wrapper(host, |pw| {
             pw.note_writable(&arc.path);
@@ -1822,15 +1903,21 @@ fn fn_phar_info(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     put("count", Value::Int(arc.count as i64));
     put(
         "version",
-        Value::str(format!(
-            "{}.{}.{}",
-            arc.version >> 12,
-            (arc.version >> 8) & 0xF,
-            (arc.version >> 4) & 0xF
-        )),
+        // (php sets none for a tar or zip archive it reads)
+        Value::str(match arc.format() {
+            1 => format!(
+                "{}.{}.{}",
+                arc.version >> 12,
+                (arc.version >> 8) & 0xF,
+                (arc.version >> 4) & 0xF
+            ),
+            _ => String::new(),
+        }),
     );
     put("compression", Value::Int(i64::from(arc.compression)));
     put("meta", Value::str(arc.meta.clone()));
+    put("format", Value::Int(arc.format()));
+    put("data", Value::Bool(arc.tar == Some(false)));
     put("stub", Value::Int(arc.halt_offset as i64));
     if let Some((kind, sig)) = &arc.signature {
         put("hash", Value::str(signature_hex(sig)));
@@ -1861,17 +1948,39 @@ fn signature_name(kind: u32) -> &'static str {
 fn fn_phar_stub(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = conv::to_string_bytes(&deref(&args[0]));
     let arc = with_phar_wrapper(host, |pw| Ok(pw.archives.borrow().get(&path).cloned()))?;
-    Ok(arc
-        .and_then(|a| {
-            a.src
-                .read_at(0, a.halt_offset)
-                .map(|s| Value::str(s.into_owned()))
-        })
-        .unwrap_or(Value::Bool(false)))
+    let stub = arc.and_then(|a| match a.tar {
+        Some(_) => a.unpacked(a.entries.get(&b".phar/stub.php"[..])?),
+        None => a.src.read_at(0, a.halt_offset).map(|s| s.into_owned()),
+    });
+    Ok(stub.map_or(Value::Bool(false), Value::str))
+}
+
+/// `__phar_default_stub(string $index, string $web)`: phar_get_stub. The
+/// text is what php's own stub.h makes, which is generated from its
+/// shortarc.php.
+fn fn_default_stub(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let mut rest: &[u8] = include_bytes!("default_stub.txt");
+    let index = conv::to_string_bytes(&deref(&args[0]));
+    let web = conv::to_string_bytes(&deref(&args[1]));
+    let marks: [&[u8]; 3] = [b"@@WEB@@", b"@@INDEX@@", b"@@LEN@@"];
+    let fixed = rest.len() - marks.iter().map(|m| m.len()).sum::<usize>();
+    // (php counts four digits of the length, and both names' final NUL)
+    let len = (fixed + 4 + index.len() + web.len() + 2).to_string();
+    let mut out = Vec::with_capacity(fixed + 1024);
+    for (mark, text) in marks.into_iter().zip([&web[..], &index, len.as_bytes()]) {
+        let at = rest.windows(mark.len()).position(|w| w == mark);
+        let (before, after) = rest.split_at(at.unwrap_or(rest.len()));
+        out.extend_from_slice(before);
+        out.extend_from_slice(text);
+        rest = after.get(mark.len()..).unwrap_or_default();
+    }
+    out.extend_from_slice(rest);
+    Ok(Value::str(out))
 }
 
 /// `__phar_entry($url)`: PharFileInfo's entry, `[archive, entry, null for a
-/// directory or [compressed size, crc32, flags, metadata, crc checked]]`.
+/// directory other entries are in, the metadata of one that is an entry
+/// itself, or [compressed size, crc32, flags, metadata, crc checked]]`.
 fn fn_phar_entry(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let url =
         crate::ext::standard::file::path_param(args, 0, "PharFileInfo::__construct", "filename")?;
@@ -1924,8 +2033,15 @@ fn fn_phar_entry(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             a.push(Value::Int(i64::from(e.crc32)));
             a.push(Value::Int(i64::from(e.flags)));
             a.push(Value::str(e.meta.clone()));
-            a.push(Value::Bool(arc.signature.is_some() || arc.tar.is_some()));
+            // (a zip's entry is checked when it is read)
+            a.push(Value::Bool(
+                !arc.zip && (arc.signature.is_some() || arc.tar.is_some()),
+            ));
             Value::Array(a)
+        }
+        // (one that is in the manifest itself has metadata)
+        None if arc.dirs.contains_key(name) => {
+            Value::str(arc.dir_meta.get(name).cloned().unwrap_or_default())
         }
         None if !name.is_empty() && arc.has_dir(name) => Value::Null,
         None => return Err(missing(String::new())),
@@ -1994,7 +2110,13 @@ pub fn register(m: &mut crate::Registry) {
             ("__phar_fix_path", fn_phar_fix_path, 1, Some(1)),
             ("__phar_basedir", fn_phar_basedir, 2, Some(2)),
             ("__phardata_open", tar::fn_open, 2, Some(2)),
-            ("__phardata_save", tar::fn_save, 6, Some(6)),
+            ("__phar_entries", tar::fn_entries, 1, Some(1)),
+            ("__phar_content", tar::fn_content, 2, Some(2)),
+            ("__phar_load", tar::fn_load, 1, Some(1)),
+            ("__phar_forget", tar::fn_forget, 1, Some(1)),
+            ("__phar_default_stub", fn_default_stub, 2, Some(2)),
+            ("__phar_pack", tar::fn_pack, 2, Some(2)),
+            ("__phardata_save", tar::fn_save, 7, Some(7)),
             ("__phardata_extract", tar::fn_extract, 4, Some(4)),
             ("__phardata_mkdir", tar::fn_mkdir, 3, Some(3)),
         ],

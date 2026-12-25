@@ -1,0 +1,53 @@
+TypeError: StreamPollHandle::__construct(): Argument #1 ($stream) must be of type resource, string given c0 l8
+ArgumentCountError: StreamPollHandle::__construct() expects exactly 1 argument, 0 given c0 l9
+TypeError: StreamPollHandle::__construct(): Argument #1 ($stream) must be an open stream resource c0 l10
+TypeError: StreamPollHandle::__construct(): Argument #1 ($stream) must be an open stream resource c0 l12
+Error: Call to private Io\Poll\Watcher::__construct() from global scope c0 l13
+TypeError: Io\Poll\Context::add(): Argument #2 ($events) must be array of Event enums c0 l17
+TypeError: Io\Poll\Context::add(): Argument #2 ($events) must be array of Event enums c0 l18
+TypeError: Io\Poll\Context::add(): Argument #2 ($events) must be array of Event enums c0 l19
+ArgumentCountError: Io\Poll\Context::add() expects at least 2 arguments, 1 given c0 l20
+TypeError: Io\Poll\Context::add(): Argument #1 ($handle) must be of type Io\Poll\Handle, resource given c0 l21
+TypeError: Io\Poll\Context::add(): Argument #2 ($events) must be of type array, int given c0 l22
+Io\Poll\FailedHandleAddException: Failed to add handle c11 l23
+Warning: Io\Poll\Context::add(): Cannot represent a stream of type MEMORY as a pollable descriptor
+Io\Poll\InvalidHandleException: Invalid handle for polling c0 l25
+H Io\Poll\Context::add(): Cannot represent a stream of type MEMORY as a pollable descriptor
+Io\Poll\InvalidHandleException: Invalid handle for polling c0 l27
+Exception: from handler c0 l26
+object(Io\Poll\Watcher)#10 (0) {
+}
+array(1) {
+  [0]=>
+  object(Io\Poll\Watcher)#10 (0) {
+  }
+}
+resource(13) of type (stream)
+NULL
+object(Io\Poll\Watcher)#8 (0) {
+}
+object(Io\Poll\Context)#2 (0) {
+}
+object(StreamPollHandle)#3 (0) {
+}
+string(1) "d"
+NULL
+NULL
+TypeError: Io\Poll\Watcher::modify(): Argument #1 ($events) must be array of Event enums c0 l38
+TypeError: Io\Poll\Watcher::modifyEvents(): Argument #1 ($events) must be array of Event enums c0 l39
+TypeError: Io\Poll\Watcher::hasTriggered(): Argument #1 ($event) must be of type Io\Poll\Event, Io\Poll\Backend given c0 l40
+Io\Poll\FailedWatcherModificationException: Failed to modify watcher in polling system c11 l41
+NULL
+Io\Poll\InactiveWatcherException: Cannot remove inactive watcher c0 l43
+Io\Poll\InactiveWatcherException: Cannot modify inactive watcher c0 l44
+TypeError: Io\Poll\Context::wait(): Argument #1 ($timeout) must be of type ?Time\Duration, int given c0 l45
+TypeError: Io\Poll\Context::wait(): Argument #2 ($maxEvents) must be of type ?int, string given c0 l46
+ArgumentCountError: Io\Poll\Context::getBackend() expects exactly 0 arguments, 1 given c0 l47
+Exception: Serialization of 'Io\Poll\Context' is not allowed c0 l48
+Error: Cannot create dynamic property Io\Poll\Context::$x c0 l49
+ReflectionException: Class Io\Poll\Context is an internal class marked as final that cannot be instantiated without invoking its constructor c0 l50
+ReflectionException: Class Io\Poll\Watcher is an internal class marked as final that cannot be instantiated without invoking its constructor c0 l51
+Exception: Unserialization of 'Io\Poll\Context' is not allowed c0 l52
+bool(true)
+bool(true)
+bool(true)

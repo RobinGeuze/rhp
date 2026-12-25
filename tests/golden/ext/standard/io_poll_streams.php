@@ -1,6 +1,9 @@
 <?php
 // Io\Poll over php's streams: casts, buffered data, the close hook, flags.
 use Io\Poll\{Backend, Context, Event};
+set_error_handler(function ($no, $message) {
+    echo "Warning: $message\n";
+});
 
 function attempt(callable $f): void
 {

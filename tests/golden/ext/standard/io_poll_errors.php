@@ -1,6 +1,9 @@
 <?php
 // Io\Poll: argument errors, exceptions and what the objects refuse.
 use Io\Poll\{Context,Event,Backend,Watcher};
+set_error_handler(function ($no, $message) {
+    echo "Warning: $message\n";
+});
 function t($f){ try { var_dump($f()); } catch (Throwable $e) { do { echo get_class($e), ': ', $e->getMessage(), ' c', $e->getCode(), ' l', $e->getLine(),"\n"; } while ($e = $e->getPrevious()); } }
 t(fn() => new StreamPollHandle("x"));
 t(fn() => new StreamPollHandle());

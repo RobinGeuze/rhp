@@ -16,18 +16,18 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
     #[\Deprecated(since: '8.6')]
     public function setFlags(int $flags): void { __spl_array_flags($this, $flags); }
     #[\Deprecated(since: '8.6')]
-    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this); try { asort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'asort'); try { asort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this); try { ksort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'ksort'); try { ksort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
     // spl_array_method parses the callback as "z": uasort() checks it.
     #[\Deprecated(since: '8.6')]
-    public function uasort($callback): true { $a = __spl_array_sort($this); try { uasort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function uasort($callback): true { $a = __spl_array_sort($this, 'uasort'); try { uasort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function uksort($callback): true { $a = __spl_array_sort($this); try { uksort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function uksort($callback): true { $a = __spl_array_sort($this, 'uksort'); try { uksort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function natsort(): true { $a = __spl_array_sort($this); try { natsort($a); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natsort(): true { $a = __spl_array_sort($this, 'natsort'); try { natsort($a); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function natcasesort(): true { $a = __spl_array_sort($this); try { natcasesort($a); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natcasesort(): true { $a = __spl_array_sort($this, 'natcasesort'); try { natcasesort($a); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
     public function serialize(): string {
         __serialize_init();
@@ -106,13 +106,13 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
     public function count(): int { return __spl_array_count($this); }
     public function getFlags(): int { return __spl_array_flags($this); }
     public function setFlags(int $flags): void { __spl_array_flags($this, $flags); }
-    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this); try { asort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
-    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this); try { ksort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'asort'); try { asort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'ksort'); try { ksort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
     // spl_array_method parses the callback as "z": uasort() checks it.
-    public function uasort($callback): true { $a = __spl_array_sort($this); try { uasort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
-    public function uksort($callback): true { $a = __spl_array_sort($this); try { uksort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
-    public function natsort(): true { $a = __spl_array_sort($this); try { natsort($a); } finally { __spl_array_sort($this, $a); } return true; }
-    public function natcasesort(): true { $a = __spl_array_sort($this); try { natcasesort($a); } finally { __spl_array_sort($this, $a); } return true; }
+    public function uasort($callback): true { $a = __spl_array_sort($this, 'uasort'); try { uasort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function uksort($callback): true { $a = __spl_array_sort($this, 'uksort'); try { uksort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natsort(): true { $a = __spl_array_sort($this, 'natsort'); try { natsort($a); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natcasesort(): true { $a = __spl_array_sort($this, 'natcasesort'); try { natcasesort($a); } finally { __spl_array_sort($this, $a); } return true; }
     public function serialize(): string {
         __serialize_init();
         try {

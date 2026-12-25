@@ -1357,12 +1357,20 @@ fn fn_lock(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Null)
 }
 
-/// `spl_array_method` around the array function: with one argument the
-/// table to sort, which locks the object; then the sorted one.
+/// `spl_array_method` around the array function: given its name, the table
+/// to sort, and the object is locked; then the sorted one.
 fn fn_sort(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, st) = this(host, args)?;
     let t = table(host, &h, &st)?;
-    let Some(sorted) = args.get(1) else {
+    let sorted = deref(&args[1]);
+    if let Value::Str(f) = &sorted {
+        if !host.is_callable_value(&sorted) {
+            let f = String::from_utf8_lossy(f.as_bytes());
+            return Err(Thrown::error(
+                "Error",
+                format!("Cannot call method {f} when function {f} is disabled"),
+            ));
+        }
         st.sorting.set(st.sorting.get() + 1);
         return Ok(Value::Array(match &t {
             Table::Array(root) => match &*root.array.borrow() {
@@ -1371,9 +1379,9 @@ fn fn_sort(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             },
             t => copy_table(host, t),
         }));
-    };
+    }
     st.sorting.set(st.sorting.get().saturating_sub(1));
-    let Value::Array(sorted) = deref(sorted) else {
+    let Value::Array(sorted) = sorted else {
         return Ok(Value::Null);
     };
     match &t {
@@ -1550,7 +1558,7 @@ pub(super) fn register(m: &mut crate::Registry) {
             ("__spl_array_copy", fn_copy, 1, Some(1)),
             ("__spl_array_count", fn_count, 1, Some(1)),
             ("__spl_array_lock", fn_lock, 1, Some(1)),
-            ("__spl_array_sort", fn_sort, 1, Some(2)),
+            ("__spl_array_sort", fn_sort, 2, Some(2)),
             ("__spl_array_state", fn_state, 1, Some(1)),
             ("__spl_array_restore", fn_restore, 4, Some(4)),
             ("__spl_array_debug_info", fn_debug_info, 1, Some(1)),

@@ -10,6 +10,7 @@ use super::http_fopen_wrapper::{
     NOTIFY_CONNECT, NOTIFY_FAILURE, NOTIFY_FILE_SIZE_IS,
 };
 use crate::ext::openssl::xp_ssl;
+use crate::ext::uri::{self, PhpUri, UriParser};
 use crate::main::streams::plain_wrapper::FdStream;
 use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::main::streams::xp_socket::{default_socket_timeout, xport_client, Opened};
@@ -184,64 +185,24 @@ fn atoi(s: &[u8]) -> i64 {
     strtol(s) as i32 as i64
 }
 
-/// The parts of the URL php's ftp wrapper uses.
-struct Resource {
-    scheme: Option<Vec<u8>>,
-    host: Option<Vec<u8>>,
-    port: i64,
-    user: Option<Vec<u8>>,
-    pass: Option<Vec<u8>>,
-    path: Option<Vec<u8>>,
-}
-
-fn parse(url: &[u8]) -> Option<Resource> {
-    let u = crate::ext::standard::url::parse(url)?;
-    Some(Resource {
-        scheme: u.scheme,
-        host: u.host,
-        port: u.port as i64,
-        user: u.user,
-        pass: u.pass,
-        path: u.path,
-    })
-}
-
 /// What a successful login hands back.
 struct Connected {
     stream: FdStream,
-    resource: Resource,
+    resource: PhpUri,
     use_ssl_on_data: bool,
 }
 
-/// The `uri_parser_class` option check.
-fn check_uri_parser(op: &mut Op) -> Result<(), Thrown> {
-    match op.opt("uri_parser_class") {
-        None | Some(Value::Null) => Ok(()),
-        Some(Value::Str(s)) if s.as_bytes() == b"parse_url" => Ok(()),
-        Some(Value::Str(s))
-            if s.as_bytes() == b"Uri\\Rfc3986\\Uri" || s.as_bytes() == b"Uri\\WhatWg\\Url" =>
-        {
-            Err(Thrown::unsupported(
-                "ftp stream context option uri_parser_class",
-                "ext/uri is not implemented",
-            ))
-        }
-        Some(_) => Err(Thrown::error(
-            "ValueError",
-            format!(
-                "{}(): Provided stream context has invalid value for the \"uri_parser_class\" option",
-                op.fname
-            ),
-        )),
-    }
+/// The parser of the `uri_parser_class` option.
+fn uri_parser(op: &Op) -> Result<&'static dyn UriParser, Thrown> {
+    uri::stream_context_parser(op.fname, op.opt("uri_parser_class").as_ref())
 }
 
 /// `php_ftp_fopen_connect`: connect and log in. `Err` only for a thrown
 /// exception; `Ok(Err(resource))` for a failure (the parsed URL when it had
 /// a path).
 fn fopen_connect(op: &mut Op, path: &[u8]) -> Result<Option<Connected>, Thrown> {
-    check_uri_parser(op)?;
-    let Some(mut resource) = parse(path) else {
+    let parser = uri_parser(op)?;
+    let Some(mut resource) = uri::parse_to_struct(op.host, parser, path) else {
         return Ok(None);
     };
     if resource.path.is_none() {
@@ -312,7 +273,7 @@ fn fopen_connect(op: &mut Op, path: &[u8]) -> Result<Option<Connected>, Thrown> 
     if (300..=399).contains(&result) {
         op.notify(NOTIFY_AUTH_REQUIRED, SEVERITY_INFO, Some(&line), 0)?;
         let mut cmd = b"PASS ".to_vec();
-        match &resource.pass {
+        match &resource.password {
             Some(p) => {
                 let d = crate::main::php_variables::raw_url_decode(p);
                 let p = c_str(&d).to_vec();
@@ -892,8 +853,11 @@ pub fn rename(
     ctx: &Value,
 ) -> Result<bool, Thrown> {
     let mut op = quiet_op(host, fname, ctx);
-    check_uri_parser(&mut op)?;
-    let (Some(rf), Some(rt)) = (parse(from), parse(to)) else {
+    let parser = uri_parser(&op)?;
+    let Some(rf) = uri::parse_to_struct(op.host, parser, from) else {
+        return Ok(false);
+    };
+    let Some(rt) = uri::parse_to_struct(op.host, parser, to) else {
         return Ok(false);
     };
     let same = rf.scheme.is_some()

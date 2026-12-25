@@ -31,8 +31,9 @@ mod uri_parser_php_parse_url;
 mod uri_parser_rfc3986;
 mod uri_parser_whatwg;
 
+pub use php_uri_common::UriParser;
 use php_uri_common::{
-    set_uri, uri_of, Failure, ParsedUri, Property, ReadMode, RecompositionMode, UriParser, ERROR,
+    set_uri, uri_of, Failure, ParsedUri, Property, ReadMode, RecompositionMode, ERROR,
     EXCEPTION_INVALID_URI,
 };
 use uri_parser_php_parse_url::PhpParseUrl;
@@ -67,15 +68,15 @@ pub fn get_parser(name: Option<&[u8]>) -> Option<&'static dyn UriParser> {
 /// them, for the engine's own use.
 #[derive(Default)]
 pub struct PhpUri {
-    pub scheme: Option<PhpStr>,
-    pub user: Option<PhpStr>,
-    pub password: Option<PhpStr>,
-    pub host: Option<PhpStr>,
+    pub scheme: Option<Vec<u8>>,
+    pub user: Option<Vec<u8>>,
+    pub password: Option<Vec<u8>>,
+    pub host: Option<Vec<u8>>,
     /// 0 when there is none.
     pub port: i64,
-    pub path: Option<PhpStr>,
-    pub query: Option<PhpStr>,
-    pub fragment: Option<PhpStr>,
+    pub path: Option<Vec<u8>>,
+    pub query: Option<Vec<u8>>,
+    pub fragment: Option<Vec<u8>>,
 }
 
 /// `php_uri_parse_to_struct`, silent; `None` when `uri` is not valid.
@@ -100,7 +101,7 @@ pub fn parse_to_struct(host: &mut dyn Host, parser: &dyn UriParser, uri: &[u8]) 
             }
         };
         if let Value::Str(s) = value {
-            *text = Some(s);
+            *text = Some(s.as_bytes().to_vec());
         }
     }
     Some(out)
@@ -702,6 +703,10 @@ pub fn register(m: &mut crate::Registry) {
         m,
         &[("Uri\\WhatWg\\url_percent_encode", fn_url_percent_encode)],
     );
+    // The registry is keyed by lowercase name.
+    if let Some(b) = m.remove("Uri\\WhatWg\\url_percent_encode") {
+        m.insert("uri\\whatwg\\url_percent_encode", b);
+    }
     crate::register_helpers(
         m,
         &[

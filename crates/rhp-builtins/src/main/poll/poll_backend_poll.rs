@@ -67,7 +67,7 @@ impl Backend for Poll {
         max_events: usize,
         timeout: Option<&libc::timespec>,
     ) -> Result<Vec<PollEvent>, PollError> {
-        if self.fds.len() == 0 {
+        if self.fds.is_empty() {
             if let Some(t) = timeout.filter(|t| t.tv_sec > 0 || t.tv_nsec > 0) {
                 // SAFETY: a valid timespec, and no remainder asked for.
                 unsafe { libc::nanosleep(t, std::ptr::null_mut()) };

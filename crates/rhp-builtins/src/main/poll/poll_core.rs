@@ -67,7 +67,7 @@ pub(super) fn current_error() -> PollError {
 pub(super) fn timespec_to_ms(timeout: Option<&libc::timespec>) -> i32 {
     let Some(t) = timeout else { return -1 };
     // Capped: a timeout that long is as good as none.
-    if i64::from(t.tv_sec) >= (i64::from(i32::MAX) - 1000) / 1000 {
+    if t.tv_sec >= (i64::from(i32::MAX) - 1000) / 1000 {
         return i32::MAX;
     }
     // Rounded up, not to return too early.

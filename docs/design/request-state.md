@@ -46,6 +46,8 @@ Kinds:
 | `main/streams/stream_errors.rs` | `STATE` (the errors running stream operations collected, and whether the running builtin is outside its operation, call; the errors of the operations that ended, for `stream_last_errors()`, request), `PENDING` (whether there are any to report) | request | `stream_errors::reset_state` |
 | `ext/standard/var.rs` | `VIEWS` (`__debugInfo` / handler views while formatting) | call | `var::clear_views` |
 | `ext/standard/var.rs` | `DUMPING` (the arrays and objects `var_dump` / `debug_zval_dump` are inside of: php's recursion guards) | call | emptied as each dump returns |
+| `main/poll/io_poll.rs` | `WATCHED` (the active watchers of each watched stream, by stream id) | request | `poll::io_poll::reset_state` |
+| `main/poll/io_poll.rs` | `CASTING` (the stream a cast error is about) | call | `poll::io_poll::reset_state` |
 | `ext/standard/array.rs` | `OBJECT_POS` (objects' internal array pointers, by object id) | request | `array::reset_state` |
 | `main/streams/filter.rs` | `VOLATILE` (the filter patterns `stream_filter_register` added: php's volatile filter hash) | request | `filter::reset_state` via `user_filters::reset_state` |
 | `ext/standard/user_filters.rs` | `USER_FILTERS` (registered filter names and their classes) | request | `user_filters::reset_state` |

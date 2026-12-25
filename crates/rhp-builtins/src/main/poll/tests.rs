@@ -10,7 +10,7 @@ use super::poll_fd_table::FdTable;
 
 fn ts(sec: i64, nsec: i64) -> libc::timespec {
     libc::timespec {
-        tv_sec: sec as libc::time_t,
+        tv_sec: sec as _,
         tv_nsec: nsec as libc::c_long,
     }
 }

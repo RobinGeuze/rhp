@@ -61,7 +61,7 @@ fn epoll_pwait2(
     max_events: i32,
     timeout: Option<&libc::timespec>,
 ) -> i32 {
-    let timeout = timeout.map(|t| [i64::from(t.tv_sec), i64::from(t.tv_nsec)]);
+    let timeout = timeout.map(|t| [t.tv_sec, t.tv_nsec]);
     // SAFETY: `events` has room for `max_events`, the timeout is a
     // __kernel_timespec (two 64-bit numbers) or null, and so is the mask.
     unsafe {

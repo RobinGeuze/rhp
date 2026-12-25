@@ -675,6 +675,10 @@ impl Vm {
         let worked_on = match &self.streams.source {
             Source::Closed(c) => Some((c.id, Some((c.ctx.clone(), c.label)))),
             Source::Open(id, call) if *call == self.call_id() => Some((*id, None)),
+            // (a method of the prelude's Io\Poll\Context)
+            _ if name.is_empty() => {
+                builtins::main::poll::io_poll::take_casting().map(|id| (id, None))
+            }
             _ => None,
         };
         let of_stream = match (first, worked_on) {

@@ -94,11 +94,20 @@ thread_local! {
     /// php's `stream->poll_watchers`, by resource id: the watchers to
     /// deactivate when the stream closes.
     static WATCHED: RefCell<FxHashMap<u32, Vec<Weak<Watcher>>>> = RefCell::default();
+    /// The stream whose cast is being reported.
+    static CASTING: Cell<Option<u32>> = const { Cell::new(None) };
+}
+
+/// The stream the error about to be reported is of (its context says how
+/// errors are reported); asked once.
+pub fn take_casting() -> Option<u32> {
+    CASTING.take()
 }
 
 /// A new request.
 pub(crate) fn reset_state() {
     WATCHED.with(|w| w.take());
+    CASTING.set(None);
 }
 
 impl Watcher {
@@ -400,7 +409,10 @@ fn cast_for_poll(host: &mut dyn Host, stream: &Value) -> Option<RawFd> {
             );
             let e = StreamError::warning(Code::CastNotSupported, label, msg);
             let fname = host.active_function_name();
-            if let Err(t) = stream_errors::add(host, &fname, e) {
+            CASTING.set(Some(me));
+            let reported = stream_errors::add(host, &fname, e);
+            CASTING.set(None);
+            if let Err(t) = reported {
                 host.set_pending_throw(t);
             }
         }
@@ -682,7 +694,7 @@ fn context_wait(host: &mut dyn Host, context: &Context, args: &[Value]) -> Resul
             }
             let int = |name| prop(name).map_or(0, |v| conv::to_int(&v));
             Some(libc::timespec {
-                tv_sec: int("seconds") as libc::time_t,
+                tv_sec: int("seconds") as _,
                 tv_nsec: int("nanoseconds") as libc::c_long,
             })
         }
@@ -725,16 +737,16 @@ fn context_wait(host: &mut dyn Host, context: &Context, args: &[Value]) -> Resul
             }
         }
     }
-    // The blocks C allocates: php_poll_watcher_object pointers,
-    // php_poll_events and the backend's events.
+    // The blocks C allocates: pointers to the buffered watchers,
+    // php_poll_events and the backend's own events.
     let (had, needs) = context
         .ctx
         .borrow()
         .events_block(max_events - buffered.len());
-    if !(buffered.is_empty() || mem::reserve(max_events * 8))
-        || !mem::reserve(max_events * 24)
-        || !mem::reserve_realloc(had, needs)
-    {
+    let fits = (buffered.is_empty() || mem::alloc_check(max_events * 8))
+        && mem::alloc_check(max_events * 24)
+        && mem::realloc_check(had, needs);
+    if !fits {
         return Ok(Value::Null);
     }
 

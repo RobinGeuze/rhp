@@ -28,6 +28,10 @@ impl<T> FdTable<T> {
         self.entries.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     pub fn get(&self, fd: RawFd) -> Option<&T> {
         let at = self.by_fd.get(&fd)?;
         self.entries.get(at).map(|(_, e)| e)

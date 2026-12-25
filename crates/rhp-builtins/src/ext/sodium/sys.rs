@@ -96,6 +96,95 @@ extern "C" {
     pub fn rhp_sodium_generichash_statebytes() -> usize;
     pub fn rhp_sodium_secretstream_statebytes() -> usize;
 
+    pub fn rhp_sodium_ip2bin(bin: *mut U8, ip: *const c_char, len: usize) -> c_int;
+    pub fn rhp_sodium_bin2ip(ip: *mut c_char, maxlen: usize, bin: *const U8) -> *mut c_char;
+    pub fn rhp_sodium_ipcrypt_keygen(k: *mut U8) -> c_int;
+    pub fn rhp_sodium_ipcrypt_ndx_keygen(k: *mut U8) -> c_int;
+    pub fn rhp_sodium_ipcrypt_pfx_keygen(k: *mut U8) -> c_int;
+    pub fn rhp_sodium_ipcrypt_encrypt(out: *mut U8, input: *const U8, k: *const U8) -> c_int;
+    pub fn rhp_sodium_ipcrypt_decrypt(out: *mut U8, input: *const U8, k: *const U8) -> c_int;
+    pub fn rhp_sodium_ipcrypt_pfx_encrypt(out: *mut U8, input: *const U8, k: *const U8) -> c_int;
+    pub fn rhp_sodium_ipcrypt_pfx_decrypt(out: *mut U8, input: *const U8, k: *const U8) -> c_int;
+    pub fn rhp_sodium_ipcrypt_nd_encrypt(
+        out: *mut U8,
+        input: *const U8,
+        tweak: *const U8,
+        k: *const U8,
+    ) -> c_int;
+    pub fn rhp_sodium_ipcrypt_nd_decrypt(out: *mut U8, input: *const U8, k: *const U8) -> c_int;
+    pub fn rhp_sodium_ipcrypt_ndx_encrypt(
+        out: *mut U8,
+        input: *const U8,
+        tweak: *const U8,
+        k: *const U8,
+    ) -> c_int;
+    pub fn rhp_sodium_ipcrypt_ndx_decrypt(out: *mut U8, input: *const U8, k: *const U8) -> c_int;
+
+    pub fn rhp_sodium_xof_shake128(out: *mut U8, outlen: usize, m: *const U8, mlen: Ull) -> c_int;
+    pub fn rhp_sodium_xof_shake128_init(state: *mut c_void) -> c_int;
+    pub fn rhp_sodium_xof_shake128_init_with_domain(state: *mut c_void, domain: U8) -> c_int;
+    pub fn rhp_sodium_xof_shake128_update(state: *mut c_void, m: *const U8, mlen: Ull) -> c_int;
+    pub fn rhp_sodium_xof_shake128_squeeze(
+        state: *mut c_void,
+        out: *mut U8,
+        outlen: usize,
+    ) -> c_int;
+    pub fn rhp_sodium_xof_shake256(out: *mut U8, outlen: usize, m: *const U8, mlen: Ull) -> c_int;
+    pub fn rhp_sodium_xof_shake256_init(state: *mut c_void) -> c_int;
+    pub fn rhp_sodium_xof_shake256_init_with_domain(state: *mut c_void, domain: U8) -> c_int;
+    pub fn rhp_sodium_xof_shake256_update(state: *mut c_void, m: *const U8, mlen: Ull) -> c_int;
+    pub fn rhp_sodium_xof_shake256_squeeze(
+        state: *mut c_void,
+        out: *mut U8,
+        outlen: usize,
+    ) -> c_int;
+    pub fn rhp_sodium_xof_turboshake128(
+        out: *mut U8,
+        outlen: usize,
+        m: *const U8,
+        mlen: Ull,
+    ) -> c_int;
+    pub fn rhp_sodium_xof_turboshake128_init(state: *mut c_void) -> c_int;
+    pub fn rhp_sodium_xof_turboshake128_init_with_domain(state: *mut c_void, domain: U8) -> c_int;
+    pub fn rhp_sodium_xof_turboshake128_update(
+        state: *mut c_void,
+        m: *const U8,
+        mlen: Ull,
+    ) -> c_int;
+    pub fn rhp_sodium_xof_turboshake128_squeeze(
+        state: *mut c_void,
+        out: *mut U8,
+        outlen: usize,
+    ) -> c_int;
+    pub fn rhp_sodium_xof_turboshake256(
+        out: *mut U8,
+        outlen: usize,
+        m: *const U8,
+        mlen: Ull,
+    ) -> c_int;
+    pub fn rhp_sodium_xof_turboshake256_init(state: *mut c_void) -> c_int;
+    pub fn rhp_sodium_xof_turboshake256_init_with_domain(state: *mut c_void, domain: U8) -> c_int;
+    pub fn rhp_sodium_xof_turboshake256_update(
+        state: *mut c_void,
+        m: *const U8,
+        mlen: Ull,
+    ) -> c_int;
+    pub fn rhp_sodium_xof_turboshake256_squeeze(
+        state: *mut c_void,
+        out: *mut U8,
+        outlen: usize,
+    ) -> c_int;
+
+    pub fn rhp_sodium_kem_keypair(pk: *mut U8, sk: *mut U8) -> c_int;
+    pub fn rhp_sodium_kem_seed_keypair(pk: *mut U8, sk: *mut U8, seed: *const U8) -> c_int;
+    pub fn rhp_sodium_kem_enc(ct: *mut U8, ss: *mut U8, pk: *const U8) -> c_int;
+    pub fn rhp_sodium_kem_dec(ss: *mut U8, ct: *const U8, sk: *const U8) -> c_int;
+
+    pub fn rhp_sodium_mlkem768_keypair(pk: *mut U8, sk: *mut U8) -> c_int;
+    pub fn rhp_sodium_mlkem768_seed_keypair(pk: *mut U8, sk: *mut U8, seed: *const U8) -> c_int;
+    pub fn rhp_sodium_mlkem768_enc(ct: *mut U8, ss: *mut U8, pk: *const U8) -> c_int;
+    pub fn rhp_sodium_mlkem768_dec(ss: *mut U8, ct: *const U8, sk: *const U8) -> c_int;
+
     pub fn sodium_init() -> c_int;
     pub fn sodium_version_string() -> *const c_char;
     pub fn sodium_library_version_major() -> c_int;

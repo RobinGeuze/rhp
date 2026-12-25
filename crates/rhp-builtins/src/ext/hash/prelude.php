@@ -33,6 +33,7 @@ final class HashContext {
         $c->__c = __hash_context_new($algo, $init);
         if ($key !== null) {
             $c->__k = __hash_hmac_key($algo, $key);
+            __hash_key_guard($c);
             $c->__c = __hash_context_update($algo, $c->__c, $c->__k);
         }
         return $c;
@@ -42,7 +43,8 @@ final class HashContext {
     }
     public static function __final(HashContext $c, bool $binary): string {
         $r = $c->__d !== null ? __hash_digest($c->__algo, $c->__d, $c->__init) : __hash_context_final($c->__algo, $c->__c, $c->__k);
-        $c->__c = $c->__d = $c->__k = null;
+        $c->__c = $c->__d = null;
+        if ($c->__k !== null) { __hash_key_free($c); }
         return $binary ? $r : bin2hex($r);
     }
 }
@@ -68,5 +70,7 @@ function hash_final(HashContext $context, bool $binary = false): string {
 }
 function hash_copy(HashContext $context): HashContext {
     HashContext::__verify($context, 'hash_copy');
-    return clone $context;
+    $copy = clone $context;
+    __hash_key_guard($copy);
+    return $copy;
 }

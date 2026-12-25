@@ -14,6 +14,8 @@
 //! (3- and 4-pass, one N-pass implementation) in their own files. `context`
 //! holds the incremental contexts and their serialized form.
 
+use std::rc::Rc;
+
 use digest::Digest;
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, PhpStr, Value};
@@ -28,6 +30,7 @@ mod xxhash;
 use crate::ext::standard::file::path_param;
 use crate::ext::standard::string::to_hex;
 use crate::ext::zlib::zraw as zlib;
+use crate::zend::object_handlers::{object_of, set_payload};
 use crate::{Host, Thrown};
 
 // ---------------------------------------------------------------------------
@@ -42,38 +45,140 @@ fn as_int(v: &Value) -> i64 {
     conv::to_int(&deref(v))
 }
 
-/// Run a RustCrypto `Digest` over `data`.
-fn dg<D: Digest>(data: &[u8]) -> Vec<u8> {
-    D::digest(data).to_vec()
+/// A string argument without a copy of its bytes.
+fn str_arg(v: &Value) -> PhpStr {
+    match deref(v) {
+        Value::Str(s) => s,
+        v => PhpStr::from_slice(&conv::to_string_bytes(&v)),
+    }
 }
 
 // ---------------------------------------------------------------------------
 // the algorithm dispatch — raw (binary) digest for a lowercased algo name
 // ---------------------------------------------------------------------------
 
+/// `$e` with `$d` the RustCrypto type of `$algo`, `$other` for an algorithm
+/// that has none.
+macro_rules! with_digest {
+    ($algo:expr, $d:ident => $e:expr, _ => $other:expr) => {
+        match $algo {
+            b"md2" => {
+                type $d = md2::Md2;
+                $e
+            }
+            b"md4" => {
+                type $d = md4::Md4;
+                $e
+            }
+            b"md5" => {
+                type $d = ::md5::Md5;
+                $e
+            }
+            b"sha1" => {
+                type $d = ::sha1::Sha1;
+                $e
+            }
+            b"sha224" => {
+                type $d = sha2::Sha224;
+                $e
+            }
+            b"sha256" => {
+                type $d = sha2::Sha256;
+                $e
+            }
+            b"sha384" => {
+                type $d = sha2::Sha384;
+                $e
+            }
+            b"sha512/224" => {
+                type $d = sha2::Sha512_224;
+                $e
+            }
+            b"sha512/256" => {
+                type $d = sha2::Sha512_256;
+                $e
+            }
+            b"sha512" => {
+                type $d = sha2::Sha512;
+                $e
+            }
+            b"sha3-224" => {
+                type $d = sha3::Sha3_224;
+                $e
+            }
+            b"sha3-256" => {
+                type $d = sha3::Sha3_256;
+                $e
+            }
+            b"sha3-384" => {
+                type $d = sha3::Sha3_384;
+                $e
+            }
+            b"sha3-512" => {
+                type $d = sha3::Sha3_512;
+                $e
+            }
+            b"ripemd128" => {
+                type $d = ripemd::Ripemd128;
+                $e
+            }
+            b"ripemd160" => {
+                type $d = ripemd::Ripemd160;
+                $e
+            }
+            b"ripemd256" => {
+                type $d = ripemd::Ripemd256;
+                $e
+            }
+            b"ripemd320" => {
+                type $d = ripemd::Ripemd320;
+                $e
+            }
+            b"whirlpool" => {
+                type $d = whirlpool::Whirlpool;
+                $e
+            }
+            b"gost" => {
+                type $d = gost94::Gost94Test;
+                $e
+            }
+            b"gost-crypto" => {
+                type $d = gost94::Gost94CryptoPro;
+                $e
+            }
+            _ => $other,
+        }
+    };
+}
+
 /// Compute the raw binary digest of `data` under `algo` (already lowercased).
 /// Returns `None` for an unknown algorithm name.
 pub(crate) fn digest(algo: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    with_digest!(algo, D => Some(D::digest(data).to_vec()), _ => other_digest(algo, data))
+}
+
+/// The digest of `head` and `tail` one after the other, without a copy of
+/// either.
+fn digest2(algo: &[u8], head: &[u8], tail: &[u8]) -> Option<Vec<u8>> {
+    with_digest!(
+        algo,
+        D => {
+            let mut c = D::new();
+            c.update(head);
+            c.update(tail);
+            Some(c.finalize().to_vec())
+        },
+        _ => {
+            let mut c = context::new(algo, 0)?;
+            c.update(head);
+            c.update(tail);
+            Some(c.finish())
+        }
+    )
+}
+
+fn other_digest(algo: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     Some(match algo {
-        b"md2" => dg::<md2::Md2>(data),
-        b"md4" => dg::<md4::Md4>(data),
-        b"md5" => dg::<::md5::Md5>(data),
-        b"sha1" => dg::<::sha1::Sha1>(data),
-        b"sha224" => dg::<sha2::Sha224>(data),
-        b"sha256" => dg::<sha2::Sha256>(data),
-        b"sha384" => dg::<sha2::Sha384>(data),
-        b"sha512/224" => dg::<sha2::Sha512_224>(data),
-        b"sha512/256" => dg::<sha2::Sha512_256>(data),
-        b"sha512" => dg::<sha2::Sha512>(data),
-        b"sha3-224" => dg::<sha3::Sha3_224>(data),
-        b"sha3-256" => dg::<sha3::Sha3_256>(data),
-        b"sha3-384" => dg::<sha3::Sha3_384>(data),
-        b"sha3-512" => dg::<sha3::Sha3_512>(data),
-        b"ripemd128" => dg::<ripemd::Ripemd128>(data),
-        b"ripemd160" => dg::<ripemd::Ripemd160>(data),
-        b"ripemd256" => dg::<ripemd::Ripemd256>(data),
-        b"ripemd320" => dg::<ripemd::Ripemd320>(data),
-        b"whirlpool" => dg::<whirlpool::Whirlpool>(data),
         b"tiger128,3" => tiger::tiger(data, 3, 16),
         b"tiger160,3" => tiger::tiger(data, 3, 20),
         b"tiger192,3" => tiger::tiger(data, 3, 24),
@@ -81,8 +186,6 @@ pub(crate) fn digest(algo: &[u8], data: &[u8]) -> Option<Vec<u8>> {
         b"tiger160,4" => tiger::tiger(data, 4, 20),
         b"tiger192,4" => tiger::tiger(data, 4, 24),
         b"snefru" | b"snefru256" => snefru::snefru256(data),
-        b"gost" => dg::<gost94::Gost94Test>(data),
-        b"gost-crypto" => dg::<gost94::Gost94CryptoPro>(data),
         b"adler32" => zlib::adler32(data).to_be_bytes().to_vec(),
         b"crc32b" => zlib::crc32(data).to_be_bytes().to_vec(),
         b"crc32" | b"crc32c" | b"fnv132" | b"fnv1a32" | b"fnv164" | b"fnv1a64" | b"joaat" => {
@@ -378,23 +481,68 @@ fn joaat_final(state: u64) -> u64 {
 // HMAC (generic, over any block-based crypto algorithm)
 // ---------------------------------------------------------------------------
 
+/// Key material, wiped when it goes (ZEND_SECURE_ZERO).
+struct Wiped(Vec<u8>);
+
+impl Drop for Wiped {
+    fn drop(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+fn wipe(bytes: &mut [u8]) {
+    for b in bytes {
+        // Volatile, or the compiler drops the writes to freed memory.
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
+/// A context's HMAC key block (`$__k`), as the object's payload: the last
+/// owner of the string wipes it (php_hashcontext_dtor). A copy shares the
+/// string; one made by `clone` instead of hash_copy() has no guard, so its key
+/// is wiped by hash_final only.
+struct ContextKey(PhpStr);
+
+impl Drop for ContextKey {
+    fn drop(&mut self) {
+        if let Some(mut k) = self.0.get_mut() {
+            wipe(&mut k);
+        }
+    }
+}
+
+impl Wiped {
+    /// The key as one block (php_hash_hmac_prep_key): one longer than that
+    /// is hashed first.
+    fn key(
+        block: usize,
+        key: &[u8],
+        digest: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+    ) -> Option<Self> {
+        let mut k = Wiped(vec![0; block]);
+        if key.len() > block {
+            let d = Wiped(digest(key)?);
+            k.0[..d.0.len()].copy_from_slice(&d.0);
+        } else {
+            k.0[..key.len()].copy_from_slice(key);
+        }
+        Some(k)
+    }
+
+    /// The key over a pad, with room for `more` bytes (a buffer that grew
+    /// would leave the key in the old one).
+    fn pad(&self, pad: u8, more: usize) -> Self {
+        let mut v = Vec::with_capacity(self.0.len() + more);
+        v.extend(self.0.iter().map(|b| b ^ pad));
+        Wiped(v)
+    }
+}
+
 fn hmac(algo: &[u8], key: &[u8], msg: &[u8]) -> Option<Vec<u8>> {
-    let block = hmac_block_size(algo)?;
-    // keys longer than the block size are hashed first
-    let mut k = if key.len() > block {
-        digest(algo, key)?
-    } else {
-        key.to_vec()
-    };
-    k.resize(block, 0);
-    let ipad: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
-    let opad: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
-    let mut inner = ipad;
-    inner.extend_from_slice(msg);
-    let inner_digest = digest(algo, &inner)?;
-    let mut outer = opad;
-    outer.extend_from_slice(&inner_digest);
-    digest(algo, &outer)
+    let k = Wiped::key(hmac_block_size(algo)?, key, |key| digest(algo, key))?;
+    let inner = digest2(algo, &k.pad(0x36, 0).0, msg)?;
+    digest2(algo, &k.pad(0x5c, 0).0, &inner)
 }
 
 // ---------------------------------------------------------------------------
@@ -413,16 +561,12 @@ fn pbkdf2_with<D: Digest + Clone>(
     iterations: i64,
     out_len: usize,
 ) -> Vec<u8> {
-    let mut k = if pass.len() > block {
-        D::digest(pass).to_vec()
-    } else {
-        pass.to_vec()
-    };
-    k.resize(block, 0);
     let mut inner = D::new();
-    inner.update(k.iter().map(|b| b ^ 0x36).collect::<Vec<u8>>());
     let mut outer = D::new();
-    outer.update(k.iter().map(|b| b ^ 0x5c).collect::<Vec<u8>>());
+    if let Some(k) = Wiped::key(block, pass, |p| Some(D::digest(p).to_vec())) {
+        inner.update(&k.pad(0x36, 0).0);
+        outer.update(&k.pad(0x5c, 0).0);
+    }
     let prf = |parts: &[&[u8]]| {
         let mut c = inner.clone();
         for p in parts {
@@ -451,43 +595,6 @@ fn pbkdf2_with<D: Digest + Clone>(
     out
 }
 
-/// [`pbkdf2_with`] for the algorithms backed by a RustCrypto digest; `None`
-/// sends the rest (tiger, snefru, haval) down the generic path.
-fn pbkdf2_fast(
-    algo: &[u8],
-    pass: &[u8],
-    salt: &[u8],
-    iterations: i64,
-    out_len: usize,
-) -> Option<Vec<u8>> {
-    let b = hmac_block_size(algo)?;
-    let (p, s, n, l) = (pass, salt, iterations, out_len);
-    Some(match algo {
-        b"md2" => pbkdf2_with::<md2::Md2>(b, p, s, n, l),
-        b"md4" => pbkdf2_with::<md4::Md4>(b, p, s, n, l),
-        b"md5" => pbkdf2_with::<::md5::Md5>(b, p, s, n, l),
-        b"sha1" => pbkdf2_with::<::sha1::Sha1>(b, p, s, n, l),
-        b"sha224" => pbkdf2_with::<sha2::Sha224>(b, p, s, n, l),
-        b"sha256" => pbkdf2_with::<sha2::Sha256>(b, p, s, n, l),
-        b"sha384" => pbkdf2_with::<sha2::Sha384>(b, p, s, n, l),
-        b"sha512/224" => pbkdf2_with::<sha2::Sha512_224>(b, p, s, n, l),
-        b"sha512/256" => pbkdf2_with::<sha2::Sha512_256>(b, p, s, n, l),
-        b"sha512" => pbkdf2_with::<sha2::Sha512>(b, p, s, n, l),
-        b"sha3-224" => pbkdf2_with::<sha3::Sha3_224>(b, p, s, n, l),
-        b"sha3-256" => pbkdf2_with::<sha3::Sha3_256>(b, p, s, n, l),
-        b"sha3-384" => pbkdf2_with::<sha3::Sha3_384>(b, p, s, n, l),
-        b"sha3-512" => pbkdf2_with::<sha3::Sha3_512>(b, p, s, n, l),
-        b"ripemd128" => pbkdf2_with::<ripemd::Ripemd128>(b, p, s, n, l),
-        b"ripemd160" => pbkdf2_with::<ripemd::Ripemd160>(b, p, s, n, l),
-        b"ripemd256" => pbkdf2_with::<ripemd::Ripemd256>(b, p, s, n, l),
-        b"ripemd320" => pbkdf2_with::<ripemd::Ripemd320>(b, p, s, n, l),
-        b"whirlpool" => pbkdf2_with::<whirlpool::Whirlpool>(b, p, s, n, l),
-        b"gost" => pbkdf2_with::<gost94::Gost94Test>(b, p, s, n, l),
-        b"gost-crypto" => pbkdf2_with::<gost94::Gost94CryptoPro>(b, p, s, n, l),
-        _ => return None,
-    })
-}
-
 fn pbkdf2(
     algo: &[u8],
     pass: &[u8],
@@ -495,10 +602,12 @@ fn pbkdf2(
     iterations: i64,
     out_len: usize,
 ) -> Option<Vec<u8>> {
-    if let Some(out) = pbkdf2_fast(algo, pass, salt, iterations, out_len) {
-        return Some(out);
-    }
-    pbkdf2_generic(algo, pass, salt, iterations, out_len)
+    let block = hmac_block_size(algo)?;
+    with_digest!(
+        algo,
+        D => Some(pbkdf2_with::<D>(block, pass, salt, iterations, out_len)),
+        _ => pbkdf2_generic(algo, pass, salt, iterations, out_len)
+    )
 }
 
 /// PBKDF2 for the digests without a RustCrypto implementation, the HMAC key
@@ -512,21 +621,16 @@ fn pbkdf2_generic(
 ) -> Option<Vec<u8>> {
     let h_len = digest(algo, b"")?.len();
     let block = hmac_block_size(algo)?;
-    let mut k = if pass.len() > block {
-        digest(algo, pass)?
-    } else {
-        pass.to_vec()
-    };
-    k.resize(block, 0);
-    let mut inner: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
-    let mut outer: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
+    let k = Wiped::key(block, pass, |p| digest(algo, p))?;
+    let mut inner = k.pad(0x36, h_len.max(salt.len() + 4));
+    let mut outer = k.pad(0x5c, h_len);
     let mut mac = |msg: &[u8]| -> Option<Vec<u8>> {
-        inner.truncate(block);
-        inner.extend_from_slice(msg);
-        let d = digest(algo, &inner)?;
-        outer.truncate(block);
-        outer.extend_from_slice(&d);
-        digest(algo, &outer)
+        inner.0.truncate(block);
+        inner.0.extend_from_slice(msg);
+        let d = digest(algo, &inner.0)?;
+        outer.0.truncate(block);
+        outer.0.extend_from_slice(&d);
+        digest(algo, &outer.0)
     };
     let blocks = out_len.div_ceil(h_len);
     let mut out = Vec::with_capacity(blocks * h_len);
@@ -561,13 +665,13 @@ fn invalid_algo(func: &str) -> Thrown {
 
 fn fn_hash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let data = conv::to_string_bytes(&args[1]);
+    let data = str_arg(&args[1]);
     let binary = as_bool(args.get(2));
     if digest(&algo, b"").is_none() {
         return Err(invalid_algo("hash"));
     }
     let init = hash_options(host, "hash", &algo, args.get(3))?;
-    let raw = digest_init(&algo, &data, init.as_ref()).unwrap_or_default();
+    let raw = digest_init(&algo, data.as_bytes(), init.as_ref()).unwrap_or_default();
     Ok(Value::str(if binary { raw } else { to_hex(&raw) }))
 }
 
@@ -645,9 +749,9 @@ fn fn_hash_context_final(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     let mut raw = c.finish();
     if let Some(Value::Str(key)) = args.get(2).map(crate::deref) {
         // K to opad: 0x6A = 0x36 ^ 0x5C
-        let opad: Vec<u8> = key.as_bytes().iter().map(|b| b ^ 0x6a).collect();
+        let opad = Wiped(key.as_bytes().iter().map(|b| b ^ 0x6a).collect());
         let mut outer = context::new(&algo, 0).ok_or_else(fail)?;
-        outer.update(&opad);
+        outer.update(&opad.0);
         outer.update(&raw);
         raw = outer.finish();
     }
@@ -656,14 +760,40 @@ fn fn_hash_context_final(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 
 /// `__hash_hmac_key($algo, $key)`: the key as one block over HMAC's inner pad.
 fn fn_hash_hmac_key(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (algo, mut key) = (bytes(args, 0), bytes(args, 1));
-    let block = hmac_block_size(&algo).ok_or_else(|| invalid_algo("hash_init"))?;
-    if key.len() > block {
-        key = digest(&algo, &key).unwrap_or_default();
+    let (algo, key) = (bytes(args, 0), Wiped(bytes(args, 1)));
+    let fail = || invalid_algo("hash_init");
+    let block = hmac_block_size(&algo).ok_or_else(fail)?;
+    let k = Wiped::key(block, &key.0, |k| digest(&algo, k)).ok_or_else(fail)?;
+    Ok(Value::Str(PhpStr::from_slice(&k.pad(0x36, 0).0)))
+}
+
+/// `__hash_key_guard($context)`: see that the context's key block is wiped
+/// with the object.
+fn fn_hash_key_guard(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(h) = object_of(&args[0]) {
+        if let Value::Str(k) = ContextObject(h.clone()).get(KEY) {
+            set_payload(&h, Rc::new(ContextKey(k)));
+        }
     }
-    key.resize(block, 0);
-    key.iter_mut().for_each(|b| *b ^= 0x36);
-    Ok(Value::str(key))
+    Ok(Value::Null)
+}
+
+/// `__hash_key_free($context)`: "Zero the key" of hash_final, unless a copy
+/// of the context still needs it.
+fn fn_hash_key_free(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(h) = object_of(&args[0]) {
+        let k = ContextObject(h.clone()).get(KEY);
+        let guard = {
+            let mut o = h.borrow_mut();
+            o.props_mut().insert(PhpStr::from_bytes(KEY), Value::Null);
+            o.take_payload()
+        };
+        drop(guard);
+        if let Value::Str(k) = k {
+            drop(ContextKey(k));
+        }
+    }
+    Ok(Value::Null)
 }
 
 /// `__hash_context_serialize($algo, $context, $object)`: `[state, magic,
@@ -683,13 +813,16 @@ fn fn_hash_context_serialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, 
     Ok(Value::Array(out))
 }
 
+/// HMAC's key block of a context.
+const KEY: &[u8] = b"\0HashContext\0__k";
+
 /// The private properties a context keeps its state in. php has none: they
 /// are no members, and no member may overwrite them.
 const INTERNAL: [&[u8]; 6] = [
     b"\0HashContext\0__algo",
     b"\0HashContext\0__c",
     b"\0HashContext\0__d",
-    b"\0HashContext\0__k",
+    KEY,
     b"\0HashContext\0__o",
     b"\0HashContext\0__init",
 ];
@@ -906,11 +1039,10 @@ fn fn_hash_context_unserialize(_: &mut dyn Host, args: &[Value]) -> Result<Value
 
 fn fn_hash_hmac(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let data = conv::to_string_bytes(&args[1]);
-    let key = conv::to_string_bytes(&args[2]);
+    let (data, key) = (str_arg(&args[1]), str_arg(&args[2]));
     let binary = as_bool(args.get(3));
     // hash_hmac rejects non-crypto algorithms (crc32/adler/fnv/…)
-    match hmac(&algo, &key, &data) {
+    match hmac(&algo, key.as_bytes(), data.as_bytes()) {
         Some(raw) => Ok(Value::str(if binary { raw } else { to_hex(&raw) })),
         None => Err(Thrown::error(
             "ValueError",
@@ -1048,7 +1180,7 @@ fn fn_hash_hkdf(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     let fail = || invalid_algo("hash_hkdf");
     // Extract, then expand.
-    let prk = hmac(&algo, &salt, &ikm).ok_or_else(fail)?;
+    let prk = Wiped(hmac(&algo, &salt, &ikm).ok_or_else(fail)?);
     let mut out = Vec::with_capacity(length);
     let mut t: Vec<u8> = Vec::new();
     let mut i: u8 = 1;
@@ -1056,7 +1188,7 @@ fn fn_hash_hkdf(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let mut msg = std::mem::take(&mut t);
         msg.extend_from_slice(&info);
         msg.push(i);
-        t = hmac(&algo, &prk, &msg).ok_or_else(fail)?;
+        t = hmac(&algo, &prk.0, &msg).ok_or_else(fail)?;
         let n = (length - out.len()).min(t.len());
         out.extend_from_slice(&t[..n]);
         i = i.wrapping_add(1);
@@ -1260,6 +1392,8 @@ pub fn register(m: &mut crate::Registry) {
             ("__hash_context_final", fn_hash_context_final, 3, Some(3)),
             ("__hash_context_load", fn_hash_context_load, 2, Some(2)),
             ("__hash_hmac_key", fn_hash_hmac_key, 2, Some(2)),
+            ("__hash_key_guard", fn_hash_key_guard, 1, Some(1)),
+            ("__hash_key_free", fn_hash_key_free, 1, Some(1)),
             (
                 "__hash_context_serialize",
                 fn_hash_context_serialize,

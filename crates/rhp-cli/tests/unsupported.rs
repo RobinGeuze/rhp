@@ -195,28 +195,16 @@ fn partial_application_placeholders_parse() {
     }
 }
 
-/// Parameters php 8.6 added that rhp's signatures accept but its code does
-/// not implement yet: a value php would act on is a refusal, never ignored.
-/// (Move a case to a golden once its parameter works, as openssl_86 has
-/// `$salt_length`.)
+/// A parameter php 8.6 added, with values that change nothing. (Every new
+/// parameter has code now, and a golden: openssl_86 for `$salt_length`,
+/// sendmsg_recvmsg for socket_addrinfo_lookup()'s `$error_code`. One without
+/// would be refused here, never ignored.)
 #[test]
-fn new_parameters_without_code_are_refused() {
+fn new_parameters_that_change_nothing() {
     let c = Case::new("new_params");
     let key = "$k = openssl_pkey_new(['private_key_bits' => 2048]);\n\
                $pub = openssl_pkey_get_details($k)['key'];\n\
                $pss = OPENSSL_PKCS1_PSS_PADDING;\n";
-    let main = c.file(
-        "main.php",
-        "<?php\nsocket_addrinfo_lookup('no.such.invalid', null, [], $e);\necho 'on';\n",
-    );
-    let (out, err, _) = run(&main);
-    assert_eq!(out, "");
-    assert!(
-        refusal(&err).starts_with(
-            "RHP_UNSUPPORTED: socket_addrinfo_lookup() with $error_code is not supported"
-        ),
-        "{err}"
-    );
     // $salt_length: the default, and a length no PSS padding uses, change nothing.
     let main = c.file(
         "main.php",

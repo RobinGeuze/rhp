@@ -18,7 +18,10 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicUsize, Ordering}
 use rhp_values::ops::deref;
 use rhp_values::{conv, Value};
 
-use crate::zend::zpp::{zpp_long, zval_value_name};
+#[cfg(target_os = "linux")]
+mod linux;
+
+use crate::zend::zpp::{try_get_long, value_error, zpp_long, zval_value_name};
 use crate::{Host, Thrown};
 
 #[derive(Default)]
@@ -231,7 +234,7 @@ fn siginfo_array(si: &SigInfo) -> Value {
             put("uid", Value::Int(si.uid));
         }
         libc::SIGILL | libc::SIGFPE | libc::SIGSEGV | libc::SIGBUS => {
-            put("addr", Value::Float(si.addr as f64));
+            put("addr", Value::Int(si.addr));
         }
         #[cfg(target_os = "linux")]
         libc::SIGPOLL => {
@@ -354,7 +357,15 @@ fn install(signo: i32, disp: libc::sighandler_t, restart: bool, mask_all: bool) 
         if restart {
             act.sa_flags |= libc::SA_RESTART;
         }
-        libc::sigaction(signo, &act, std::ptr::null_mut()) == 0
+        if libc::sigaction(signo, &act, std::ptr::null_mut()) != 0 {
+            return false;
+        }
+        // zend_sigaction: a signal with a new handler is not blocked.
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, signo);
+        libc::pthread_sigmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut());
+        true
     }
 }
 
@@ -397,6 +408,14 @@ fn fn_async_signals(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     Ok(Value::Bool(old))
 }
 
+/// Z_PARAM_BOOL_OR_NULL's refusal of pcntl_signal's third argument.
+fn not_bool(host: &dyn Host, v: &Value) -> Thrown {
+    Thrown::type_error(format!(
+        "pcntl_signal(): Argument #3 ($restart_syscalls) must be of type ?bool, {} given",
+        zval_value_name(host, v)
+    ))
+}
+
 fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let signo = zpp_long(host, args, 0, "pcntl_signal", "signal")?;
     if signo < 1 {
@@ -416,11 +435,10 @@ fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // false for SIGALRM).
     let restart = match args.get(2).map(deref) {
         None | Some(Value::Null) => signo != libc::SIGALRM as i64,
+        Some(Value::Bool(b)) => b,
+        Some(v) if host.caller_strict_types() => return Err(not_bool(host, &v)),
         Some(v @ (Value::Array(_) | Value::Object(_) | Value::Resource(_) | Value::Closure(_))) => {
-            return Err(Thrown::type_error(format!(
-                "pcntl_signal(): Argument #3 ($restart_syscalls) must be of type ?bool, {} given",
-                zval_value_name(host, &v)
-            )));
+            return Err(not_bool(host, &v));
         }
         Some(v) => conv::to_bool(&v),
     };
@@ -500,6 +518,15 @@ fn fn_signal_dispatch(host: &mut dyn Host, _args: &[Value]) -> Result<Value, Thr
 /// `pcntl_alarm($seconds)`: alarm(2); returns the seconds left on the previous alarm.
 fn fn_alarm(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let secs = zpp_long(host, args, 0, "pcntl_alarm", "seconds")?;
+    if !(0..=i64::from(u32::MAX)).contains(&secs) {
+        return Err(Thrown::error(
+            "ValueError",
+            format!(
+                "pcntl_alarm(): Argument #1 ($seconds) must be between 0 and {}",
+                u32::MAX
+            ),
+        ));
+    }
     Ok(Value::Int(
         unsafe { libc::alarm(secs as libc::c_uint) } as i64
     ))
@@ -587,10 +614,19 @@ fn rusage_array(ru: &libc::rusage) -> Value {
     Value::Array(a)
 }
 
+/// The function [`wait_common`] runs for.
+enum Wait {
+    /// pcntl_waitpid
+    Pid,
+    /// pcntl_wait
+    Any,
+}
+
 /// Shared body of `pcntl_waitpid` / `pcntl_wait`: wait4(2), writing the
 /// status (and, when asked for, the resource usage) back.
 fn wait_common(
     host: &mut dyn Host,
+    f: Wait,
     pid: i64,
     status_arg: Option<&Value>,
     options: i64,
@@ -603,7 +639,13 @@ fn wait_common(
     }
     // Our queueing handlers carry SA_RESTART like php's, so a signal only
     // interrupts the wait (EINTR, -1) when a handler asked for no restart.
-    let child = unsafe { libc::wait4(pid as libc::pid_t, &mut status, options as i32, &mut ru) };
+    let (pid, options) = (pid as libc::pid_t, options as i32);
+    let child = match (f, rusage_arg) {
+        // (macOS's waitpid() refuses unknown options, its wait3() and wait4()
+        // do not)
+        (Wait::Pid, None) => unsafe { libc::waitpid(pid, &mut status, options) },
+        _ => unsafe { libc::wait4(pid, &mut status, options, &mut ru) },
+    };
     if child < 0 {
         let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
         set_last_error(host, e);
@@ -621,7 +663,14 @@ fn fn_waitpid(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(_) => zpp_long(host, args, 2, "pcntl_waitpid", "flags")?,
         None => 0,
     };
-    Ok(wait_common(host, pid, args.get(1), options, args.get(3)))
+    Ok(wait_common(
+        host,
+        Wait::Pid,
+        pid,
+        args.get(1),
+        options,
+        args.get(3),
+    ))
 }
 
 fn fn_wait(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -629,7 +678,48 @@ fn fn_wait(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(_) => zpp_long(host, args, 1, "pcntl_wait", "flags")?,
         None => 0,
     };
-    Ok(wait_common(host, -1, args.first(), options, args.get(2)))
+    Ok(wait_common(
+        host,
+        Wait::Any,
+        -1,
+        args.first(),
+        options,
+        args.get(2),
+    ))
+}
+
+/// php_pcntl_set_user_signal_infos: the set of the signals in argument `n`.
+fn user_signals(
+    host: &mut dyn Host,
+    f: &str,
+    n: usize,
+    signals: &rhp_values::PhpArray,
+    may_be_empty: bool,
+) -> Result<libc::sigset_t, Thrown> {
+    if !may_be_empty && signals.is_empty() {
+        return Err(value_error(f, n, "signals", "must not be empty"));
+    }
+    let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
+    unsafe { libc::sigemptyset(&mut set) };
+    for v in signals.values() {
+        let v = deref(v);
+        let Some(signo) = try_get_long(host, &v)? else {
+            return Err(Thrown::type_error(format!(
+                "{f}(): Argument #{n} ($signals) signals must be of type int, {} given",
+                zval_value_name(host, &v)
+            )));
+        };
+        if !(1..NUM_SIGNALS).contains(&signo) {
+            return Err(value_error(
+                f,
+                n,
+                "signals",
+                &format!("signals must be between 1 and {}", NUM_SIGNALS - 1),
+            ));
+        }
+        unsafe { libc::sigaddset(&mut set, signo as i32) };
+    }
+    Ok(set)
 }
 
 /// `pcntl_sigprocmask($mode, $signals, &$old_signals)`.
@@ -645,37 +735,10 @@ fn fn_sigprocmask(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         ));
     }
     let sigs = crate::zend::zpp::array_param(host, args, 1, "pcntl_sigprocmask")?;
-    if sigs.is_empty() && how != libc::SIG_SETMASK as i64 {
-        return Err(Thrown::error(
-            "ValueError",
-            "pcntl_sigprocmask(): Argument #2 ($signals) must not be empty",
-        ));
-    }
-    let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
+    let may_be_empty = how == libc::SIG_SETMASK as i64;
+    let set = user_signals(host, "pcntl_sigprocmask", 2, &sigs, may_be_empty)?;
     let mut old: libc::sigset_t = unsafe { std::mem::zeroed() };
-    unsafe {
-        libc::sigemptyset(&mut set);
-        libc::sigemptyset(&mut old);
-    }
-    for v in sigs.values() {
-        let v = deref(v);
-        let Some(n) = crate::zend::zpp::try_get_long(host, &v)? else {
-            return Err(Thrown::type_error(format!(
-                "pcntl_sigprocmask(): Argument #2 ($signals) signals must be of type int, {} given",
-                crate::zend::zpp::zval_value_name(host, &v)
-            )));
-        };
-        if !(1..NUM_SIGNALS).contains(&n) {
-            return Err(Thrown::error(
-                "ValueError",
-                format!(
-                    "pcntl_sigprocmask(): Argument #2 ($signals) signals must be between 1 and {}",
-                    NUM_SIGNALS - 1
-                ),
-            ));
-        }
-        unsafe { libc::sigaddset(&mut set, n as i32) };
-    }
+    unsafe { libc::sigemptyset(&mut old) };
     if unsafe { libc::sigprocmask(how as i32, &set, &mut old) } != 0 {
         let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
         set_last_error(host, e);
@@ -696,6 +759,31 @@ fn fn_sigprocmask(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         write_ref(args.get(2), Value::Array(a));
     }
     Ok(Value::Bool(true))
+}
+
+/// The `$info` array of a waiting function: php takes the fields of
+/// `signo` and shows si_signo.
+fn siginfo_value(signo: i32, info: &libc::siginfo_t) -> Value {
+    let [pid, uid, status, addr, band, utime, stime] = unsafe { siginfo_fields(info) };
+    let mut v = siginfo_array(&SigInfo {
+        signo,
+        errno: info.si_errno,
+        code: info.si_code,
+        pid,
+        uid,
+        status,
+        addr,
+        band,
+        utime,
+        stime,
+    });
+    if let Value::Array(a) = &mut v {
+        a.insert(
+            rhp_values::ArrayKey::from_bytes(b"signo"),
+            Value::Int(info.si_signo as i64),
+        );
+    }
+    v
 }
 
 /// `pcntl_waitid($idtype, $id, &$info, $flags, &$resource_usage)`.
@@ -757,28 +845,7 @@ fn fn_waitid(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Bool(false));
     }
     if let Some(arg) = args.get(2) {
-        // php passes SIGCHLD for the fields to take, and shows si_signo
-        let [pid, uid, status, addr, band, utime, stime] = unsafe { siginfo_fields(&info) };
-        let si = SigInfo {
-            signo: libc::SIGCHLD,
-            errno: info.si_errno,
-            code: info.si_code,
-            pid,
-            uid,
-            status,
-            addr,
-            band,
-            utime,
-            stime,
-        };
-        let mut v = siginfo_array(&si);
-        if let Value::Array(a) = &mut v {
-            a.insert(
-                rhp_values::ArrayKey::from_bytes(b"signo"),
-                Value::Int(info.si_signo as i64),
-            );
-        }
-        write_ref(Some(arg), v);
+        write_ref(Some(arg), siginfo_value(libc::SIGCHLD, &info));
     }
     Ok(Value::Bool(true))
 }
@@ -1024,11 +1091,15 @@ fn fn_qos(_: &mut dyn Host, _: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Null)
 }
 
-/// `Pcntl\QosClass` and its two functions, where the system has them.
+/// `Pcntl\QosClass`, and its two functions where the system has them
+/// (HAVE_PTHREAD_SET_QOS_CLASS_SELF_NP).
 pub const PRELUDE_PHP: &str = if cfg!(target_os = "macos") {
-    include_str!("prelude.php")
+    concat!(
+        include_str!("prelude_qos_class.php"),
+        include_str!("prelude.php")
+    )
 } else {
-    ""
+    include_str!("prelude_qos_class.php")
 };
 
 macro_rules! wfn {
@@ -1064,7 +1135,6 @@ wfn!(fn_wstopsig, "pcntl_wstopsig", |s| Value::Int(
 
 pub fn constants() -> Vec<(&'static str, Value)> {
     let i = |n: i32| Value::Int(n as i64);
-    #[allow(unused_mut)]
     let mut v = vec![
         ("WNOHANG", i(libc::WNOHANG)),
         ("WUNTRACED", i(libc::WUNTRACED)),
@@ -1075,6 +1145,8 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("P_ALL", Value::Int(libc::P_ALL as i64)),
         ("P_PID", Value::Int(libc::P_PID as i64)),
         ("P_PGID", Value::Int(libc::P_PGID as i64)),
+        #[cfg(target_os = "linux")]
+        ("P_PIDFD", Value::Int(libc::P_PIDFD as i64)),
         ("SIG_IGN", Value::Int(1)),
         ("SIG_DFL", Value::Int(0)),
         ("SIG_ERR", Value::Int(-1)),
@@ -1094,6 +1166,10 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("SIGPIPE", i(libc::SIGPIPE)),
         ("SIGALRM", i(libc::SIGALRM)),
         ("SIGTERM", i(libc::SIGTERM)),
+        #[cfg(target_os = "linux")]
+        ("SIGSTKFLT", i(libc::SIGSTKFLT)),
+        #[cfg(target_os = "linux")]
+        ("SIGCLD", i(libc::SIGCHLD)),
         ("SIGCHLD", i(libc::SIGCHLD)),
         ("SIGCONT", i(libc::SIGCONT)),
         ("SIGSTOP", i(libc::SIGSTOP)),
@@ -1106,11 +1182,19 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("SIGVTALRM", i(libc::SIGVTALRM)),
         ("SIGPROF", i(libc::SIGPROF)),
         ("SIGWINCH", i(libc::SIGWINCH)),
+        #[cfg(target_os = "linux")]
+        ("SIGPOLL", i(libc::SIGPOLL)),
         ("SIGIO", i(libc::SIGIO)),
+        #[cfg(target_os = "linux")]
+        ("SIGPWR", i(libc::SIGPWR)),
         #[cfg(target_os = "macos")]
         ("SIGINFO", i(libc::SIGINFO)),
         ("SIGSYS", i(libc::SIGSYS)),
         ("SIGBABY", i(libc::SIGSYS)),
+        #[cfg(target_os = "linux")]
+        ("SIGRTMIN", i(libc::SIGRTMIN())),
+        #[cfg(target_os = "linux")]
+        ("SIGRTMAX", i(libc::SIGRTMAX())),
         ("SIG_BLOCK", i(libc::SIG_BLOCK)),
         ("SIG_UNBLOCK", i(libc::SIG_UNBLOCK)),
         ("SIG_SETMASK", i(libc::SIG_SETMASK)),
@@ -1121,6 +1205,10 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("PRIO_DARWIN_BG", i(libc::PRIO_DARWIN_BG)),
         #[cfg(target_os = "macos")]
         ("PRIO_DARWIN_THREAD", i(libc::PRIO_DARWIN_THREAD)),
+    ];
+    #[cfg(target_os = "linux")]
+    v.extend(linux::CONSTANTS.iter().map(|&(n, c)| (n, i(c))));
+    v.extend([
         ("PCNTL_EINTR", i(libc::EINTR)),
         ("PCNTL_ECHILD", i(libc::ECHILD)),
         ("PCNTL_EINVAL", i(libc::EINVAL)),
@@ -1133,6 +1221,8 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("PCNTL_EFAULT", i(libc::EFAULT)),
         ("PCNTL_EIO", i(libc::EIO)),
         ("PCNTL_EISDIR", i(libc::EISDIR)),
+        #[cfg(target_os = "linux")]
+        ("PCNTL_ELIBBAD", i(libc::ELIBBAD)),
         ("PCNTL_ELOOP", i(libc::ELOOP)),
         ("PCNTL_EMFILE", i(libc::EMFILE)),
         ("PCNTL_ENAMETOOLONG", i(libc::ENAMETOOLONG)),
@@ -1143,17 +1233,7 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("PCNTL_ETXTBSY", i(libc::ETXTBSY)),
         ("PCNTL_ENOSPC", i(libc::ENOSPC)),
         ("PCNTL_EUSERS", i(libc::EUSERS)),
-    ];
-    #[cfg(target_os = "linux")]
-    {
-        v.push(("P_PIDFD", Value::Int(libc::P_PIDFD as i64)));
-        v.push(("SIGSTKFLT", i(libc::SIGSTKFLT)));
-        v.push(("SIGCLD", i(libc::SIGCHLD)));
-        v.push(("SIGPOLL", i(libc::SIGPOLL)));
-        v.push(("SIGPWR", i(libc::SIGPWR)));
-        v.push(("SIGRTMIN", i(libc::SIGRTMIN())));
-        v.push(("SIGRTMAX", i(libc::SIGRTMAX())));
-    }
+    ]);
     v
 }
 
@@ -1186,5 +1266,7 @@ pub fn register(m: &mut crate::Registry) {
             ("pcntl_wstopsig", fn_wstopsig),
         ],
     );
+    #[cfg(target_os = "linux")]
+    crate::register(m, linux::FUNCTIONS);
     crate::register_helpers(m, &[("__pcntl_qos", fn_qos, 1, Some(1))]);
 }

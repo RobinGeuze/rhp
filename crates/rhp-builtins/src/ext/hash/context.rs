@@ -67,6 +67,14 @@ struct Blocks<C> {
 
 const MD5_KEEPS_BLOCK: bool = !cfg!(any(target_arch = "x86", target_arch = "x86_64"));
 
+/// (The buffer may hold an HMAC key's pad.)
+impl<C> Drop for Blocks<C> {
+    fn drop(&mut self) {
+        super::wipe(&mut self.buffer);
+        super::wipe(&mut self.md5_block);
+    }
+}
+
 impl<C: Core> Blocks<C> {
     fn boxed(core: C, block: usize, style: Style) -> Box<dyn Context>
     where

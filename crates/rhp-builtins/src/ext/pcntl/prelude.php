@@ -1,12 +1,3 @@
-namespace Pcntl {
-    enum QosClass {
-        case UserInteractive;
-        case UserInitiated;
-        case Default;
-        case Utility;
-        case Background;
-    }
-}
 namespace {
     function pcntl_getqos_class(): Pcntl\QosClass {
         return match (__pcntl_qos(null)) {

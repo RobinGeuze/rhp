@@ -3,8 +3,17 @@
 //! from sodium.h through shim.c. Password hashing (sodium_pwhash.c) is not
 //! registered: php registers it only when the standard module has no
 //! argon2, and rhp's has.
+//!
+//! What php leaves out with an older libsodium is absent here too
+//! (`feat`, the state classes' prelude): ipcrypt with bin2ip/ip2bin and the
+//! XOFs need 1.0.21, the KEMs 1.0.22. Ubuntu 24.04 has 1.0.18.
 
+mod ipcrypt;
+mod kem;
 mod sys;
+#[cfg(test)]
+mod tests;
+mod xof;
 
 use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void};
@@ -12,14 +21,41 @@ use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 
 use rhp_values::ops::deref;
-use rhp_values::{PhpArray, Value};
+use rhp_values::{PhpArray, PhpStr, Value};
 
-use crate::zend::zpp::{int_arg, set_ref, str_arg};
+use crate::zend::zpp::{int_arg, set_ref, str_arg, value_error};
 use crate::{Host, Thrown, E_WARNING};
 
 use sys::{AeadDecrypt, AeadEncrypt};
 
-pub const PRELUDE_PHP: &str = include_str!("prelude.php");
+// For ext/mod.rs's class_handlers().
+#[allow(unused_imports)]
+pub(crate) use xof::CLASSES;
+
+/// SodiumException, and the XOF states where php has them.
+pub const PRELUDE_PHP: &str = if at_least_1_0_21(env!("RHP_SODIUM_VERSION_STRING")) {
+    concat!(include_str!("prelude.php"), include_str!("prelude_xof.php"))
+} else {
+    include_str!("prelude.php")
+};
+
+/// Whether sodium.h's version is 1.0.21 or later: the first with
+/// `crypto_xof_shake128_STATEBYTES`, which php tests ([`feat::XOF`]).
+const fn at_least_1_0_21(version: &str) -> bool {
+    let v = version.as_bytes();
+    let mut part = [0u32; 3];
+    let (mut i, mut n) = (0, 0);
+    while i < v.len() && n < 3 {
+        match v[i] {
+            b'0'..=b'9' => part[n] = part[n] * 10 + (v[i] - b'0') as u32,
+            b'.' => n += 1,
+            _ => break,
+        }
+        i += 1;
+    }
+    let [major, minor, patch] = part;
+    major > 1 || (major == 1 && (minor > 0 || patch >= 21))
+}
 
 /// `ZSTR_MAX_LEN` on 64-bit.
 const ZSTR_MAX_LEN: usize = usize::MAX - 32;
@@ -37,6 +73,14 @@ mod feat {
     pub const NEEDS_REHASH: u32 = 1 << 10;
     pub const ARGON2ID: u32 = 1 << 11;
     pub const KDF_PRIMITIVE: u32 = 1 << 12;
+    /// libsodium 1.0.21
+    pub const IPCRYPT: u32 = 1 << 13;
+    /// libsodium 1.0.21
+    pub const XOF: u32 = 1 << 14;
+    /// libsodium 1.0.22
+    pub const KEM: u32 = 1 << 15;
+    /// libsodium 1.0.22
+    pub const MLKEM768: u32 = 1 << 16;
 }
 
 fn features() -> u32 {
@@ -447,6 +491,101 @@ pub fn register(m: &mut crate::Registry) {
             fn_box_publickey_from_secretkey_alias,
         )],
     );
+    add(
+        has(feat::IPCRYPT),
+        &[
+            ("sodium_crypto_ipcrypt_keygen", ipcrypt::fn_keygen),
+            ("sodium_crypto_ipcrypt_encrypt", ipcrypt::fn_encrypt),
+            ("sodium_crypto_ipcrypt_decrypt", ipcrypt::fn_decrypt),
+            ("sodium_crypto_ipcrypt_nd_keygen", ipcrypt::fn_nd_keygen),
+            ("sodium_crypto_ipcrypt_nd_encrypt", ipcrypt::fn_nd_encrypt),
+            ("sodium_crypto_ipcrypt_nd_decrypt", ipcrypt::fn_nd_decrypt),
+            ("sodium_crypto_ipcrypt_ndx_keygen", ipcrypt::fn_ndx_keygen),
+            ("sodium_crypto_ipcrypt_ndx_encrypt", ipcrypt::fn_ndx_encrypt),
+            ("sodium_crypto_ipcrypt_ndx_decrypt", ipcrypt::fn_ndx_decrypt),
+            ("sodium_crypto_ipcrypt_pfx_keygen", ipcrypt::fn_pfx_keygen),
+            ("sodium_crypto_ipcrypt_pfx_encrypt", ipcrypt::fn_pfx_encrypt),
+            ("sodium_crypto_ipcrypt_pfx_decrypt", ipcrypt::fn_pfx_decrypt),
+            ("sodium_bin2ip", ipcrypt::fn_bin2ip),
+            ("sodium_ip2bin", ipcrypt::fn_ip2bin),
+        ],
+    );
+    add(
+        has(feat::XOF),
+        &[
+            ("sodium_crypto_xof_shake128", xof::fn_shake128),
+            ("sodium_crypto_xof_shake128_init", xof::fn_shake128_init),
+            ("sodium_crypto_xof_shake128_update", xof::fn_shake128_update),
+            (
+                "sodium_crypto_xof_shake128_squeeze",
+                xof::fn_shake128_squeeze,
+            ),
+            ("sodium_crypto_xof_shake256", xof::fn_shake256),
+            ("sodium_crypto_xof_shake256_init", xof::fn_shake256_init),
+            ("sodium_crypto_xof_shake256_update", xof::fn_shake256_update),
+            (
+                "sodium_crypto_xof_shake256_squeeze",
+                xof::fn_shake256_squeeze,
+            ),
+            ("sodium_crypto_xof_turboshake128", xof::fn_turboshake128),
+            (
+                "sodium_crypto_xof_turboshake128_init",
+                xof::fn_turboshake128_init,
+            ),
+            (
+                "sodium_crypto_xof_turboshake128_update",
+                xof::fn_turboshake128_update,
+            ),
+            (
+                "sodium_crypto_xof_turboshake128_squeeze",
+                xof::fn_turboshake128_squeeze,
+            ),
+            ("sodium_crypto_xof_turboshake256", xof::fn_turboshake256),
+            (
+                "sodium_crypto_xof_turboshake256_init",
+                xof::fn_turboshake256_init,
+            ),
+            (
+                "sodium_crypto_xof_turboshake256_update",
+                xof::fn_turboshake256_update,
+            ),
+            (
+                "sodium_crypto_xof_turboshake256_squeeze",
+                xof::fn_turboshake256_squeeze,
+            ),
+        ],
+    );
+    add(
+        has(feat::KEM),
+        &[
+            ("sodium_crypto_kem_keypair", kem::fn_keypair),
+            ("sodium_crypto_kem_seed_keypair", kem::fn_seed_keypair),
+            ("sodium_crypto_kem_secretkey", kem::fn_secretkey),
+            ("sodium_crypto_kem_publickey", kem::fn_publickey),
+            ("sodium_crypto_kem_enc", kem::fn_enc),
+            ("sodium_crypto_kem_dec", kem::fn_dec),
+        ],
+    );
+    add(
+        has(feat::MLKEM768),
+        &[
+            ("sodium_crypto_kem_mlkem768_keypair", kem::fn_mlkem_keypair),
+            (
+                "sodium_crypto_kem_mlkem768_seed_keypair",
+                kem::fn_mlkem_seed_keypair,
+            ),
+            (
+                "sodium_crypto_kem_mlkem768_secretkey",
+                kem::fn_mlkem_secretkey,
+            ),
+            (
+                "sodium_crypto_kem_mlkem768_publickey",
+                kem::fn_mlkem_publickey,
+            ),
+            ("sodium_crypto_kem_mlkem768_enc", kem::fn_mlkem_enc),
+            ("sodium_crypto_kem_mlkem768_dec", kem::fn_mlkem_dec),
+        ],
+    );
     crate::register(m, &fns);
 }
 
@@ -485,6 +624,36 @@ fn sarg(host: &mut dyn Host, args: &[Value], i: usize, f: &str) -> Result<Vec<u8
         Some(Value::Str(s)) => Ok(s.as_bytes().to_vec()),
         _ => str_arg(host, args, i, f, pname(f, i + 1)),
     }
+}
+
+/// [`sarg`] without a copy of the bytes (keys, seeds).
+fn zarg(host: &mut dyn Host, args: &[Value], i: usize, f: &str) -> Result<PhpStr, Thrown> {
+    match args.get(i).map(deref) {
+        Some(Value::Str(s)) => Ok(s),
+        _ => str_arg(host, args, i, f, pname(f, i + 1)).map(PhpStr::from_vec),
+    }
+}
+
+/// A buffer for key material, wiped when it goes.
+struct Secret(Vec<u8>);
+
+impl Secret {
+    fn new(len: usize) -> Secret {
+        Secret(vec![0; len])
+    }
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        unsafe { sys::sodium_memzero(self.0.as_mut_ptr().cast(), self.0.len()) };
+    }
+}
+
+/// `len` bytes of key material that `fill` writes, or "internal error".
+fn secret(len: usize, fill: impl FnOnce(*mut u8) -> c_int) -> Result<Value, Thrown> {
+    let mut out = Secret::new(len);
+    ok(fill(out.0.as_mut_ptr()))?;
+    Ok(Value::str(&out.0[..]))
 }
 
 /// An optional string argument.
@@ -601,8 +770,17 @@ fn secretstream_statebytes() -> usize {
 // ---------------------------------------------------------------------------
 
 fn fn_memzero(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    if !matches!(args.first().map(deref), Some(Value::Str(_))) {
-        return Err(exc("a PHP string is required"));
+    match args.first() {
+        // php wipes the string when the variable is its only owner.
+        Some(Value::Ref(r)) if matches!(&*r.borrow(), Value::Str(_)) => {
+            if let Value::Str(s) = &mut *r.borrow_mut() {
+                if let Some(mut b) = s.get_mut() {
+                    unsafe { sys::sodium_memzero(b.as_mut_ptr().cast(), b.len()) };
+                }
+            }
+        }
+        Some(Value::Str(_)) => {}
+        _ => return Err(exc("a PHP string is required")),
     }
     set_ref(args, 0, Value::Null);
     Ok(Value::Null)
@@ -629,7 +807,7 @@ fn fn_add(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Err(arg_err(
             f,
             1,
-            "and argument #2 ($string_2) must have the same length",
+            "and argument #2 ($string2) must have the same length",
         ));
     }
     unsafe { sys::sodium_add(v.as_mut_ptr(), p(&addv), v.len()) };
@@ -648,7 +826,7 @@ fn same_len_pair(
         return Err(arg_err(
             f,
             1,
-            "and argument #2 ($string_2) must have the same length",
+            "and argument #2 ($string2) must have the same length",
         ));
     }
     Ok((a, b))
@@ -668,10 +846,15 @@ fn fn_compare(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_bin2hex(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let bin = sarg(host, args, 0, "sodium_bin2hex")?;
+    bytes(bin2hex(&bin))
+}
+
+/// `sodium_bin2hex`, whose time does not depend on the bytes.
+fn bin2hex(bin: &[u8]) -> Vec<u8> {
     let mut hex = vec![0u8; bin.len() * 2 + 1];
-    unsafe { sys::sodium_bin2hex(hex.as_mut_ptr().cast(), hex.len(), p(&bin), bin.len()) };
+    unsafe { sys::sodium_bin2hex(hex.as_mut_ptr().cast(), hex.len(), p(bin), bin.len()) };
     hex.pop();
-    bytes(hex)
+    hex
 }
 
 fn fn_hex2bin(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1982,6 +2165,20 @@ fn empty_password(host: &mut dyn Host, pw: &[u8]) -> Result<(), Thrown> {
     Ok(())
 }
 
+/// The ValueError 8.6 raises for a pwhash argument (`zend_argument_value_error`,
+/// with the arguments left out of its trace: `Vm::sodium_hides_args`).
+fn val_err(f: &str, n: usize, msg: &str) -> Thrown {
+    value_error(f, n, pname(f, n), msg)
+}
+
+/// The salt, argument 3, has to be `name` bytes long.
+fn need_salt(f: &str, salt: &[u8], name: &str) -> Result<(), Thrown> {
+    if salt.len() != c(name) {
+        return Err(val_err(f, 3, &format!("must be {name} bytes long")));
+    }
+    Ok(())
+}
+
 fn fn_pwhash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "sodium_crypto_pwhash";
     let hash_len = iarg(host, args, 0, f)?;
@@ -1995,19 +2192,19 @@ fn fn_pwhash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         .unwrap_or(0);
     let alg = iarg_or(host, args, 5, f, alg_default)?;
     if hash_len <= 0 {
-        return Err(arg_err(f, 1, "must be greater than 0"));
+        return Err(val_err(f, 1, "must be greater than 0"));
     }
     if hash_len >= 0xffff_ffff {
-        return Err(arg_err(f, 1, "is too large"));
+        return Err(val_err(f, 1, "must be less than 4294967295 bytes"));
     }
     if pw.len() >= 0xffff_ffff {
-        return Err(arg_err(f, 2, "is too long"));
+        return Err(val_err(f, 2, "must be less than 4294967295 bytes"));
     }
     if ops <= 0 {
-        return Err(arg_err(f, 4, "must be greater than 0"));
+        return Err(val_err(f, 4, "must be greater than 0"));
     }
     if mem <= 0 {
-        return Err(arg_err(f, 5, "must be greater than 0"));
+        return Err(val_err(f, 5, "must be greater than 0"));
     }
     let i13 = c("SODIUM_CRYPTO_PWHASH_ALG_ARGON2I13") as i64;
     let id13 = table().get("SODIUM_CRYPTO_PWHASH_ALG_ARGON2ID13").copied();
@@ -2015,10 +2212,10 @@ fn fn_pwhash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Err(exc("unsupported password hashing algorithm"));
     }
     empty_password(host, &pw)?;
-    need(f, 3, &salt, "SODIUM_CRYPTO_PWHASH_SALTBYTES")?;
+    need_salt(f, &salt, "SODIUM_CRYPTO_PWHASH_SALTBYTES")?;
     let ops_min = c("crypto_pwhash_OPSLIMIT_MIN") as i64;
     if ops < ops_min {
-        return Err(arg_err(
+        return Err(val_err(
             f,
             4,
             &format!("must be greater than or equal to {ops_min}"),
@@ -2026,7 +2223,7 @@ fn fn_pwhash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     let mem_min = c("crypto_pwhash_MEMLIMIT_MIN") as i64;
     if mem < mem_min {
-        return Err(arg_err(
+        return Err(val_err(
             f,
             5,
             &format!("must be greater than or equal to {mem_min}"),
@@ -2078,13 +2275,13 @@ fn str_limits(
     let ops = iarg(host, args, 1, f)?;
     let mem = iarg(host, args, 2, f)?;
     if ops <= 0 {
-        return Err(arg_err(f, 2, "must be greater than 0"));
+        return Err(val_err(f, 2, "must be greater than 0"));
     }
     if mem <= 0 {
-        return Err(arg_err(f, 3, "must be greater than 0"));
+        return Err(val_err(f, 3, "must be greater than 0"));
     }
     if argon && pw.len() >= 0xffff_ffff {
-        return Err(arg_err(f, 1, "is too long"));
+        return Err(val_err(f, 1, "must be less than 4294967295 bytes"));
     }
     empty_password(host, &pw)?;
     let (ops_min, mem_min) = if argon {
@@ -2099,14 +2296,14 @@ fn str_limits(
         )
     };
     if ops < ops_min {
-        return Err(arg_err(
+        return Err(val_err(
             f,
             2,
             &format!("must be greater than or equal to {ops_min}"),
         ));
     }
     if mem < mem_min {
-        return Err(arg_err(
+        return Err(val_err(
             f,
             3,
             &format!("must be greater than or equal to {mem_min}"),
@@ -2168,24 +2365,23 @@ fn fn_scrypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let ops = iarg(host, args, 3, f)?;
     let mem = iarg(host, args, 4, f)?;
     if hash_len <= 0 || hash_len > 0x1f_ffff_ffe0 {
-        return Err(arg_err(f, 1, "must be greater than 0"));
+        return Err(val_err(f, 1, "must be greater than 0"));
     }
     if ops <= 0 {
-        return Err(arg_err(f, 4, "must be greater than 0"));
+        return Err(val_err(f, 4, "must be greater than 0"));
     }
     if mem <= 0 {
-        return Err(arg_err(f, 5, "must be greater than 0"));
+        return Err(val_err(f, 5, "must be greater than 0"));
     }
     empty_password(host, &pw)?;
-    need(
+    need_salt(
         f,
-        3,
         &salt,
         "SODIUM_CRYPTO_PWHASH_SCRYPTSALSA208SHA256_SALTBYTES",
     )?;
     let ops_min = c("SODIUM_CRYPTO_PWHASH_SCRYPTSALSA208SHA256_OPSLIMIT_INTERACTIVE") as i64;
     if ops < ops_min {
-        return Err(arg_err(
+        return Err(val_err(
             f,
             4,
             &format!("must be greater than or equal to {ops_min}"),
@@ -2193,7 +2389,7 @@ fn fn_scrypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     let mem_min = c("SODIUM_CRYPTO_PWHASH_SCRYPTSALSA208SHA256_MEMLIMIT_INTERACTIVE") as i64;
     if mem < mem_min {
-        return Err(arg_err(
+        return Err(val_err(
             f,
             5,
             &format!("must be greater than or equal to {mem_min}"),

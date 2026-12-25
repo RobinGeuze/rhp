@@ -1,6 +1,7 @@
 //! stream.c and dirstream.c: the `phar://` wrapper.
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use rhp_values::ops::deref;
@@ -401,7 +402,7 @@ impl Phar {
                 is_modified = true;
                 new.is_modified = true;
                 let is_dir = new.is_dir;
-                let new = Rc::new(std::cell::RefCell::new(new));
+                let new = Rc::new(RefCell::new(new));
                 phar.borrow_mut().manifest.update(&to_file, new);
                 is_dir
             }
@@ -528,7 +529,7 @@ impl Phar {
         let added = phar
             .borrow_mut()
             .manifest
-            .add(&dir, Rc::new(std::cell::RefCell::new(entry)));
+            .add(&dir, Rc::new(RefCell::new(entry)));
         if !added {
             return refuse(log, Code::MkdirFailed, "adding to manifest failed");
         }
@@ -889,6 +890,8 @@ impl StreamOps for EntryStream {
 #[derive(Default)]
 pub(super) struct Wrapper {
     pub phar: Rc<Phar>,
+    /// The archive that an include just now could not open again.
+    gone: RefCell<Option<Vec<u8>>>,
 }
 
 impl StreamWrapper for Wrapper {
@@ -902,15 +905,6 @@ impl StreamWrapper for Wrapper {
             .phar
             .open_url(None, url, b"rb", &Value::Null, &mut log)
             .ok()?;
-        // (what an include of the archive itself says if its file is gone)
-        let archive = self.phar.parse_url(url, b"rb", &mut Log::new());
-        let archive = archive.filter(|(_, entry)| entry == b"/");
-        let archive = archive.and_then(|(arch, _)| self.phar.get_archive(&arch, None).ok());
-        if let Some(phar) = archive.filter(|phar| self.phar.archive_fp(phar).is_none()) {
-            let fname = shown(&phar.borrow().fname);
-            let why = format!("phar error: could not reopen phar \"{fname}\"");
-            log = vec![(Code::OpenFailed, why)];
-        }
         note(log);
         let opened = opened?;
         let contents = whole(&opened);
@@ -928,7 +922,11 @@ impl StreamWrapper for Wrapper {
         let phar = self.phar.get_archive(&arch, None).ok()?;
         let fname = phar.borrow().fname.clone();
         if !(phar.borrow().is_tar || phar.borrow().is_zip) {
-            let fp = self.phar.archive_fp(&phar)?;
+            let Some(fp) = self.phar.archive_fp(&phar) else {
+                // (what the include says comes from opening the URL)
+                *self.gone.borrow_mut() = Some(fname);
+                return None;
+            };
             phar.borrow_mut().refcount += 1;
             let stub = fp.read_some(0, phar.borrow().halt_offset);
             self.phar.archive_delref(&phar);
@@ -951,6 +949,11 @@ impl StreamWrapper for Wrapper {
         _diags: &mut Vec<(i64, String)>,
     ) -> Result<Option<Option<OpsStream>>, Thrown> {
         let mut log = Log::new();
+        if let Some(fname) = self.gone.take() {
+            let why = format!("phar error: could not reopen phar \"{}\"", shown(&fname));
+            note(vec![(Code::OpenFailed, why)]);
+            return Ok(Some(None));
+        }
         let opened = self.phar.open_url(Some(host), url, mode, ctx, &mut log)?;
         note(log);
         Ok(Some(opened.map(|data| {

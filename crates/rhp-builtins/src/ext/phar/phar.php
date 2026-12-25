@@ -52,10 +52,13 @@
             $entry = substr($path, $at);
             $script = substr($path, 0, $at);
         } else {
-            $script = $_SERVER['SCRIPT_NAME'] ?? null;
+            // (the environment if variables_order leaves $_SERVER out)
+            $server = $_SERVER ?: ['SCRIPT_NAME' => getenv('SCRIPT_NAME'), 'PATH_INFO' => getenv('PATH_INFO')];
+            $script = $server['SCRIPT_NAME'] ?? null;
             if (!is_string($script) || !str_contains($script, $base)) { return; }
-            $entry = is_string($_SERVER['PATH_INFO'] ?? null) ? $_SERVER['PATH_INFO'] : '';
+            $entry = is_string($server['PATH_INFO'] ?? null) ? $server['PATH_INFO'] : '';
             $path = $script . $entry;
+            if (!$_SERVER) { $script = strstr($script, $base, true) . $base; }
         }
         if ($rewrite) {
             try {

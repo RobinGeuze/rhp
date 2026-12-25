@@ -247,9 +247,8 @@ pub type ObjectHandle = Rc<RefCell<ObjectData>>;    // Value::Object(ObjectHandl
    is id 1 again). No reuse once shutdown destructors start. Closures and
    generators take handles too. Ids match php where objects die when php frees
    them: argument temporaries move into the call (`MovTake`), a method call's
-   temporary object is released by the call. Objects that only php's cycle
-   collector frees, and objects whose destructor rhp runs later than php, still
-   give their handle back later than php does.
+   temporary object is released by the call, and a handle freed around a
+   destructor waits its turn (bytecode.md, "Destructors and handles").
 3. **Property initialization**, in `classes[cid].props` order (parent-first,
    verified below): slot `i` of `PropEntry` `i` gets `v`, where `v` is
    `default.clone()` (`PropDefault::Value`), the result of running the `Init`

@@ -157,10 +157,9 @@ that the memory stays level.
 - Generators: php's generator destructor runs pending `finally` blocks.
   rhp's does when the last reference goes (generators.rs `gen_dtor`), but
   a generator the cycle collector destroys only drops its frame.
-- A generator running inside a suspended fiber is also held by the Rust
-  call that resumed it (a method call's handle), so it is kept.
-- A fiber whose callable is not a plain closure (`[$obj, 'method']`, a
-  function name, a closure given named arguments) is started through
-  `call_callable_named`, whose holds are not counted: a suspended one in a
-  cycle is kept.
+- A fiber suspended inside a callable that Rust code called
+  (`call_user_func`, `[$obj, 'method']()`, a `foreach` over a generator that
+  suspends, or the fiber's own function given by name or as `f(...)`) is held by that call's handles, which the walk does not see: such
+  a cycle is kept until the end. A generator's own methods, however they are
+  called, are seen.
 - "GC buffer overflow (GC disabled)" at a billion roots.

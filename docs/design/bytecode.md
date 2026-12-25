@@ -588,9 +588,10 @@ RetNull     {}                                    return Null
 -- argument temporaries move into the callee as they are bound (and a builtin
    takes them), so an object passed as a temporary is freed when the call
    returns and its handle comes back as in php (oop-model.md, "Fresh id")
--- php's FREE_OP, approximated: an instruction that consumes a temporary
-   holding an object or array (binary operators and concatenation past
-   their scalar fast paths, `(string)`, property and dimension reads)
+-- php's FREE_OP: an instruction that consumes a temporary holding an object
+   or array (operators, unary ones too, and concatenation past their scalar
+   fast paths, casts, `??`, `?->`, array literals and unpacking, property and
+   dimension reads)
    clears it (`Vm::free_tmp`), so its destructor runs before the next
    instruction, reported at this one; a compound assignment's operands go
    after its store, as php frees OP_DATA last (`AssignLval` frees them; a
@@ -1194,11 +1195,19 @@ register borrow and `&mut self`.
 >   (`Vm::plain_answer`), unless something is due or freeing the argument may
 >   run a destructor.
 >
-> **Destructors.** `Vm::destructibles` holds a reference to every object with a
+> **Destructors and handles.** `Vm::destructibles` holds a reference to every object with a
 > destructor, so such an object is released when only that one is left. Code
 > that drops a value the program held calls `Vm::note_drop` first
-> (`release.rs`): it follows what the drop frees and queues the objects left to
-> the list, and their destructors run before the next instruction. A write or
+> (`release.rs`): it follows what the drop frees, in php's order (what an
+> object holds, depth first, then its handle), and queues the objects left to
+> the list; their destructors run before the next instruction, each followed by
+> what its object held. The handles freed around them wait in the same queue
+> (`rhp_values::handles::Due`), so the next `new` takes the one php would give.
+> The order in which a call lets go of things is php's as well: an unused result
+> of a user function goes first, then the variables, extra named arguments,
+> `$this` or the closure, extra arguments; after an internal function (a prelude
+> method too) the arguments, the unused result, then `$this`
+> (`Vm::release_unused_internal`). A write or
 > unset by path keeps what it replaced until its borrows are over, then notes
 > it (`Vm::note_replaced`). A returning frame whose every value has more
 > handles than the frame could hold frees nothing and is not followed
@@ -1316,7 +1325,13 @@ when it is already in the chain). A `return` or jump discards the pending
 work of each finally block it leaves only after the inner finally blocks
 it must run first have run (`Vm::leave_finallies`).
 
-Generators (generators.rs) follow zend_generators.c. A suspended
+Generators (generators.rs) follow zend_generators.c. `CreateGenerator`
+(ZEND_GENERATOR_CREATE) stands after the code of the parameters when that has
+any (defaults that are no constants, promoted properties): the call runs up to
+it, and what throws there throws from the call. Without such code the call
+makes the generator at once (`FunctionProto::starts_as_generator`). A call
+whose result is not used makes none. The state is the object's payload
+(`GenOwner`): it goes with the object, its last yielded value too. A suspended
 generator's `Frame` lives in its `GenState`; resuming pushes it and runs
 it until `Yield`/`YieldValues` (a yielded value) or `YieldFrom` (attached
 to another generator) hands `yield_out` to the driver. `yield from` over

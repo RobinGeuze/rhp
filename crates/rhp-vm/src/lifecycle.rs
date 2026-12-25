@@ -791,7 +791,7 @@ impl Vm {
     }
 
     /// Destruct every tracked object nothing else references any more (php
-    /// destructs on the refcount reaching zero), in creation order.
+    /// destructs on the refcount reaching zero): the scan, in list order.
     pub(crate) fn collect_released(&mut self) -> Result<(), Thrown> {
         if self.scan_waits() {
             return self.collect_put_off();

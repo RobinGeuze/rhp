@@ -677,7 +677,8 @@ its body's array, so an instruction reaches its site without a lookup.
 
 - A site holds a key, the calling scope and a pointer to a `Target` (the
   function, the class it runs as, and how it can be called directly, §3.3) or
-  to a builtin with its signature. The key is the object's class for a method
+  to a builtin with its signature and how it runs on the argument window
+  (§3.3). The key is the object's class for a method
   call and the class named for a static call, or the called class where
   `$this` is passed on or the call is `static::m()`. The scope is part of it
   because classes that use one trait share the trait's bodies.
@@ -1069,6 +1070,35 @@ register borrow and `&mut self`.
 >   `do_return`.
 > - A direct frame is never the first of a nested run, so its caller is
 >   always the frame below it.
+>
+> **Builtins on the window** (`builtin_calls.rs`). The site of a `Call` of a
+> builtin has, for its number of arguments and its flags, the set of value
+> kinds that zpp keeps as they are for each argument, in either typing mode
+> (`OnWindow::takes`, from the same `scalar_params_for` that
+> `coerce_builtin_args` uses). When every argument is in its set
+> (`Vm::call_on_window`), the builtin gets the caller's argument window
+> itself as its `&[Value]`: no list, arity check or conversion. Otherwise
+> `call_builtin` makes the call as before.
+>
+> - While the builtin runs, the window is its argument list
+>   (`NativeCall::args`), also for traces. It lies above the caller's
+>   variables, so no PHP code can reach it, and registers do not move while
+>   their frame is on the stack. The arguments are freed in place, in order,
+>   after the call has left the trace.
+> - A suspended fiber's registers are walked by the cycle collector, but php
+>   does not look at an internal function's arguments there. So
+>   `fiber_gc_values` leaves the windows of running builtins out.
+> - Never on the window (`OnWindow::of`): deprecated functions, by-reference
+>   arguments, `USER_CALL`, `CT_BOUND`, `CHECKED` and `RESULT_UNUSED` calls,
+>   calls by the prelude, parameters that want an open stream or a class name,
+>   and `implode`, `strtr` and `array_key_exists`.
+> - What can be due when the builtin returns (an exception, a memory limit
+>   crossing, a timeout, a signal) is one test; `builtin_returns` then does it
+>   in php's order, for both paths.
+> - `strlen`, `count`, `ord` and the `is_*` checks answer the plain case (a
+>   string, an array, ...) before any of this, in the inner loop
+>   (`Vm::plain_answer`), unless something is due or freeing the argument may
+>   run a destructor.
 >
 > **Destructors.** `Vm::destructibles` holds a reference to every object with a
 > destructor, so such an object is released when only that one is left. Code

@@ -801,8 +801,8 @@ impl Vm {
         // register file or run PHP code, which any `&mut self` method may.
         // So an arm uses them (`reg!`, `set!`, `jump!`) before it calls into
         // `self`, and after such a call only leaves by `continue 'frame` or
-        // the end of the match, which load them again. Only an arm that
-        // made no such call may `continue 'next`; a plain `continue` would
+        // the end of the match, which load them again. (`call_target` and
+        // `plain_answer` do none of it.) Only an arm that made no such call may `continue 'next`; a plain `continue` would
         // mean the same, so every one names its loop. A debug build compares
         // them with the real frame before every instruction.
         let mut top = self.stack.len() - 1;

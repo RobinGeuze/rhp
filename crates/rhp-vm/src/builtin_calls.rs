@@ -186,13 +186,15 @@ impl Vm {
         if self.dropped_streams.get() || self.call_owes() {
             return None;
         }
-        if !is_scalar(v) {
-            if self.release_pending() {
-                if self.release_matters(v) {
-                    return None;
-                }
-                self.pay_scan();
+        let held = !is_scalar(v);
+        if self.release_pending() {
+            // (So nothing the dispatch loop polls for becomes due.)
+            if self.releases.owed || held && self.release_matters(v) {
+                return None;
             }
+            self.pay_scan();
+        }
+        if held {
             clear(w);
         }
         Some(r)

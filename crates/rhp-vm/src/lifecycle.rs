@@ -1272,7 +1272,7 @@ impl Vm {
             None => status,
         };
         let status = self.primary_script_done(status)?;
-        let status = self.shutdown_sequence(status, &mut |vm, t| vm.top_level_throw(t))?;
+        let status = self.shutdown_sequence(status, &mut |vm, t| vm.shutdown_throw(t))?;
         // php_request_shutdown sends the headers if no output did: a throw
         // from the header_register_callback callback is reported there.
         self.sapi_send_headers();
@@ -1296,7 +1296,27 @@ impl Vm {
             self.dtor_pending_checks = usize::MAX / 2;
             let _ = self.collect_released();
         }
-        self.top_level_throw(t)
+        // Reporting it does not bail out (E_DONT_BAIL), but an exception from
+        // the handler does: no code was running.
+        let handler =
+            matches!(self.exception_handlers.last(), Some(h) if !matches!(h, Value::Null));
+        if handler {
+            self.shutdown_throw(t)
+        } else {
+            self.top_level_throw(t)
+        }
+    }
+
+    /// [`Self::top_level_throw`] for a throwable from a call made while no
+    /// code was running (zend_throw_exception_internal): the fatal error for
+    /// it bails out, which sets CG(unclean_shutdown).
+    fn shutdown_throw(&mut self, t: Thrown) -> Result<Option<i32>, Thrown> {
+        let catchable = t.is_catchable();
+        let ended = self.top_level_throw(t)?;
+        if catchable && ended == Some(255) {
+            self.unclean_shutdown = true;
+        }
+        Ok(ended)
     }
 
     /// php_execute_script's auto_append_file, once the primary script

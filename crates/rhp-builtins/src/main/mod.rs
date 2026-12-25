@@ -10,6 +10,7 @@ pub mod fopen_wrappers;
 pub mod ini;
 #[rustfmt::skip]
 pub mod ini_order;
+#[rustfmt::skip]
 pub mod ini_table;
 pub mod network;
 pub mod output;

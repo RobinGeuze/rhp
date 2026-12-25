@@ -1289,7 +1289,6 @@ impl Vm {
                 Some(Thrown::Exit(c)) => Ok(Some(c)),
                 Some(t) if t.is_catchable() => {
                     self.report_uncaught(t);
-                    self.unclean_shutdown = true;
                     Ok(Some(255))
                 }
                 Some(t) => Err(t),

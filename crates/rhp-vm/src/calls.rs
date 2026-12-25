@@ -1186,7 +1186,7 @@ impl Vm {
     /// takes it that bails out, and nothing more runs for this resource.
     #[cold]
     #[inline(never)]
-    fn closing_call_done(&mut self, r: Result<Value, Thrown>) -> Result<Value, Thrown> {
+    pub(crate) fn closing_call_done(&mut self, r: Result<Value, Thrown>) -> Result<Value, Thrown> {
         let Some(t) = r
             .as_ref()
             .err()
@@ -1207,6 +1207,7 @@ impl Vm {
         Ok(Value::Null)
     }
 
+    #[inline(always)]
     fn run_proto_frame(
         &mut self,
         f: UnitFn,
@@ -1216,6 +1217,26 @@ impl Vm {
         args: Vec<Value>,
         caller: Option<bool>,
     ) -> Result<Value, Thrown> {
+        match self.push_proto_frame(f, this, defining_class, called_class, args, caller)? {
+            Ok(level) => self.run_nested(level),
+            Err(generator) => Ok(generator),
+        }
+    }
+
+    /// Bind a call's frame and push it (`Ok`: [`Vm::enter_php`]'s level), or
+    /// make the generator the call returns (`Err`). A function of its own:
+    /// the frame it builds must not stay on the native stack while the call
+    /// runs, where nested calls count against zend.max_allowed_stack_size.
+    #[inline(never)]
+    fn push_proto_frame(
+        &mut self,
+        f: UnitFn,
+        this: Option<ObjectHandle>,
+        defining_class: Option<ClassId>,
+        called_class: Option<ClassId>,
+        args: Vec<Value>,
+        caller: Option<bool>,
+    ) -> Result<Result<Option<Box<PhpLevel>>, Value>, Thrown> {
         let proto = f.proto;
         let mut frame = self.new_frame(proto.clone(), f.unit, 0);
         if let (Some(cv), Some(obj)) = (proto.this_cv, this) {
@@ -1229,12 +1250,12 @@ impl Vm {
         drop(args);
         self.bind_superglobals(&mut frame);
         if proto.is_generator {
-            return Ok(self.make_generator(frame));
+            return Ok(Err(self.make_generator(frame)));
         }
         frame.capture = true;
         let level = self.enter_php(self.stack.len());
         self.stack.push(frame);
-        self.run_nested(level)
+        Ok(Ok(level))
     }
 
     /// Run the frame just pushed to its end from Rust code (`level` is

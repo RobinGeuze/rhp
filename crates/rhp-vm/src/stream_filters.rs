@@ -1379,7 +1379,20 @@ impl Vm {
             }
             ids.sort_unstable();
             for id in ids.into_iter().rev() {
-                if let Err(t) = self.free_stream(id) {
+                let closed = self.free_stream(id).map(|_| Value::Null);
+                // A call that failed before it ran any code (a filter class
+                // without a filter()) is reported here.
+                let left = closed
+                    .as_ref()
+                    .err()
+                    .or(self.pending_throw.as_ref())
+                    .is_some_and(Thrown::is_catchable);
+                let closed = if left {
+                    self.closing_call_done(closed)
+                } else {
+                    closed
+                };
+                if let Err(t) = closed {
                     r = r.and(Err(t));
                 }
                 // zend_close_rsrc_list: a bailout in one close leaves the

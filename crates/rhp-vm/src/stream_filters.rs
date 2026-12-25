@@ -1577,6 +1577,9 @@ impl Vm {
             // (the plain files opener of an include looks for one again)
             && (self.include_docref.is_none() || self.no_wrapper_for(url))
         {
+            builtins::main::fopen_wrappers::check_queued(url, true);
+            None
+        } else if !self.may_open_plain(url) {
             None
         } else {
             self.open_options = options;
@@ -1645,6 +1648,16 @@ impl Vm {
                 true
             }
         }
+    }
+
+    /// The plain files opener's open_basedir check, when `url` is a local
+    /// path.
+    fn may_open_plain(&self, url: &[u8]) -> bool {
+        use builtins::main::streams;
+        let local = streams::split_scheme(url).0 == b"file"
+            && !streams::is_data_url(url)
+            && streams::userspace::locate(self, url).is_none();
+        !local || builtins::main::fopen_wrappers::check_queued(streams::file_path(url), true)
     }
 
     /// Whether an include of php://filter may read `url`: a URL wrapper

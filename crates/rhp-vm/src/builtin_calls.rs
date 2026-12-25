@@ -42,6 +42,9 @@ pub(crate) struct OnWindow {
     plain: Option<Plain>,
     /// `CallFlags::INLINE`: no frame, and no interrupt check after it.
     inline: bool,
+    /// The prelude calls it: no frame either, but what php has there
+    /// returns to a timeout check.
+    internal: bool,
     /// `CallFlags::ICALL`.
     icall: bool,
 }
@@ -51,16 +54,21 @@ pub(crate) struct OnWindow {
 const BY_ARGUMENTS: &[&str] = &["implode", "join", "strtr", "array_key_exists"];
 
 impl OnWindow {
-    /// For the call `at`. `None`: always the general path.
+    /// For the call `at`, in prelude code when `internal`. `None`: always
+    /// the general path.
     pub(crate) fn of(
         b: &'static builtins::Builtin,
         sig: Option<&'static Func>,
         at: &Instr,
+        internal: bool,
     ) -> Option<OnWindow> {
         let &Instr::Call { argc, flags, .. } = at else {
             return None;
         };
-        let sig = sig?;
+        // (The engine's helpers, which only the prelude calls, have none.)
+        if sig.is_none() && !internal {
+            return None;
+        }
         let general = [
             CallFlags::USER_CALL,
             CallFlags::CT_BOUND,
@@ -69,9 +77,8 @@ impl OnWindow {
         ];
         let argc = argc as usize;
         if general.iter().any(|&f| flags.contains(f))
-            || sig.deprecated()
+            || sig.is_some_and(|s| s.deprecated() || (0..argc).any(|i| s.by_ref(i)))
             || BY_ARGUMENTS.contains(&b.name)
-            || (0..argc).any(|i| sig.by_ref(i))
             || builtin_arg_count_error(b, argc).is_some()
         {
             return None;
@@ -79,9 +86,13 @@ impl OnWindow {
         let icall = flags.contains(CallFlags::ICALL);
         Some(OnWindow {
             b,
-            takes: takes(sig, argc, icall)?,
+            takes: match sig {
+                Some(sig) => takes(sig, argc, icall)?,
+                None => vec![ANY; argc].into(),
+            },
             plain: plain(b.name).filter(|_| argc == 1),
             inline: flags.contains(CallFlags::INLINE),
+            internal,
             icall,
         })
     }
@@ -246,7 +257,8 @@ impl Vm {
         self.cuf_checked = false;
         self.call_direct = false;
         self.zpp_fcc = None;
-        if !d.inline {
+        let framed = !(d.inline || d.internal);
+        if framed {
             self.native_calls.push(NativeCall {
                 name: d.b.name,
                 args,
@@ -260,9 +272,14 @@ impl Vm {
         }
         let mut r = self.run_builtin_fn(d.b, args, false, d.icall);
         self.flush_stream_diags(d.b.name, args);
-        if d.inline {
+        if !framed {
             if let Some(t) = self.pending_throw.take() {
                 r = Err(t);
+            }
+            if !d.inline {
+                if let Some(e) = self.fcall_timeout() {
+                    r = Err(e);
+                }
             }
         } else {
             if r.is_err() || self.call_owes() {

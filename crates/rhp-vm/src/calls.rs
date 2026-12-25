@@ -3319,7 +3319,7 @@ impl Vm {
     /// zend_fcall_interrupt's zend_timeout: the fatal error, when
     /// max_execution_time ran out.
     #[inline]
-    fn fcall_timeout(&mut self) -> Option<Thrown> {
+    pub(crate) fn fcall_timeout(&mut self) -> Option<Thrown> {
         if !self.interrupt.load(std::sync::atomic::Ordering::Relaxed)
             || !builtins::zend::timeout::timed_out()
         {

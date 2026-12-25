@@ -20,7 +20,9 @@
 use std::cell::{Cell, RefCell};
 
 use rhp_builtins as builtins;
-use rhp_bytecode::{signatures, ClassRef, FunctionProto, Instr, NIdx, SiteIdx, TypeHint, NO_NAME};
+use rhp_bytecode::{
+    signatures, ClassRef, FunctionProto, Instr, NIdx, ProtoFlags, SiteIdx, TypeHint, NO_NAME,
+};
 use rhp_values::{ClassId, ObjectHandle, Thrown, Value};
 
 use crate::builtin_calls::OnWindow;
@@ -608,11 +610,14 @@ impl Vm {
         b: &'static builtins::Builtin,
         name: &[u8],
     ) -> &'static BuiltinTarget {
-        // A call by user code. (The engine's own shows on no trace and has
-        // rules of its own.)
+        let internal = self.is_internal_frame(top);
+        // (The engine's calls with no function of the prelude running have
+        // rules of their own.)
+        let engine = internal && proto.flags.contains(ProtoFlags::SHUTDOWN_SCOPE);
         let call = match proto.code.get(self.stack[top].pc().wrapping_sub(1)) {
-            Some(i @ &Instr::Call { argc, flags, .. }) if !self.is_internal_frame(top) => {
-                Some((i, (u32::from(argc) + 1) << 8 | u32::from(flags.bits())))
+            Some(i @ &Instr::Call { argc, flags, .. }) if !engine => {
+                let key = (u32::from(argc) + 1) << 8 | u32::from(flags.bits());
+                Some((i, key | u32::from(internal) << 31))
             }
             _ => None,
         };
@@ -621,7 +626,7 @@ impl Vm {
         self.mem.uncounted(|| {
             *known.entry(key).or_insert_with(|| {
                 let sig = signatures::function(name);
-                let on_window = call.and_then(|(i, _)| OnWindow::of(b, sig, i));
+                let on_window = call.and_then(|(i, _)| OnWindow::of(b, sig, i, internal));
                 Box::leak(Box::new(BuiltinTarget { b, sig, on_window }))
             })
         })

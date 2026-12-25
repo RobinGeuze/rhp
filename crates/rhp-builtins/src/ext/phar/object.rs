@@ -15,7 +15,7 @@ use super::path::{is_magic, path_check, Ext};
 use super::source::{self, raw, shown, Fp, Stream};
 use super::tar::{named, ALIAS, STUB};
 use super::util::{Dir, Open};
-use super::{COMPRESSED, COMPRESSED_BZ2, COMPRESSED_GZ};
+use super::{COMPRESSED, COMPRESSED_BZ2, COMPRESSED_GZ, WHOLE, WHOLE_BZ2, WHOLE_GZ};
 use crate::zend::object_handlers::{self, ClassHandlers, CloneObj, ObjectHandlers};
 use crate::zend::virtual_cwd;
 use crate::{Host, Thrown};
@@ -193,6 +193,7 @@ pub(super) fn fn_archive(host: &mut dyn Host, args: &[Value]) -> Done {
     let name = match method.as_str() {
         "build" => string(&rest, 0),
         "built" | "building" => string(&rest, 0),
+        "extract" | "extracted" => b"extractTo".to_vec(),
         _ => method.trim_start_matches('_').as_bytes().to_vec(),
     };
     let name = match method.as_str() {
@@ -291,8 +292,8 @@ impl Call<'_> {
                 _ => return Err(exception("Unknown file format specified")),
             }),
             "isCompressed" => match p.borrow().flags {
-                f if f & COMPRESSED_GZ != 0 => Value::Int(COMPRESSED_GZ.into()),
-                f if f & COMPRESSED_BZ2 != 0 => Value::Int(COMPRESSED_BZ2.into()),
+                f if f & WHOLE_GZ != 0 => Value::Int(COMPRESSED_GZ.into()),
+                f if f & WHOLE_BZ2 != 0 => Value::Int(COMPRESSED_BZ2.into()),
                 _ => Value::Bool(false),
             },
             "isWritable" => {
@@ -997,7 +998,7 @@ impl Call<'_> {
     fn convert(&self, method: &str, args: &[Value]) -> Done {
         let (is_tar, is_zip, flags) = {
             let p = self.p.borrow();
-            (p.is_tar, p.is_zip, p.flags & COMPRESSED)
+            (p.is_tar, p.is_zip, p.flags & WHOLE)
         };
         const COMPRESSION: &str =
             "Unknown compression specified, please pass one of Phar::GZ or Phar::BZ2";
@@ -1020,7 +1021,7 @@ impl Call<'_> {
                 return Err(bad_call(COMPRESSION));
             }
             let format = if is_tar { TAR } else { PHAR };
-            return self.convert_to_other(format, ext, comp as u32);
+            return self.convert_to_other(format, ext, (comp as u32) << 8);
         }
         let data = method == "convertToData";
         if !data && self.phar.readonly() {
@@ -1052,7 +1053,7 @@ impl Call<'_> {
                 let name = if comp == gz { "gzip" } else { "bz2" };
                 return Err(bad_call(format!("Cannot compress entire archive with {name}, zip archives do not support whole-archive compression")));
             }
-            comp if comp == gz || comp == bz2 => comp as u32,
+            comp if comp == gz || comp == bz2 => (comp as u32) << 8,
             _ => return Err(bad_call(COMPRESSION)),
         };
         let was = std::mem::replace(&mut self.p.borrow_mut().is_data, data);
@@ -1101,8 +1102,7 @@ impl Call<'_> {
             e.header_offset = 0;
             e.is_modified = true;
             e.old_flags = e.flags & !COMPRESSED;
-            e.fp_refcount = 0;
-            e.fileinfo_lock_count = 0;
+            // (its counts of users are copied too, and stay)
             e.set_inode(&new.fname);
             new.add_virtual_dirs(&name);
             new.manifest.add(&name, Rc::new(RefCell::new(e)));
@@ -1178,8 +1178,8 @@ impl Call<'_> {
             None => {
                 let p = phar.borrow();
                 let comp = match p.flags {
-                    COMPRESSED_GZ if !p.is_zip => ".gz",
-                    COMPRESSED_BZ2 if !p.is_zip => ".bz2",
+                    WHOLE_GZ if !p.is_zip => ".gz",
+                    WHOLE_BZ2 if !p.is_zip => ".bz2",
                     _ => "",
                 };
                 let own = match (p.is_zip, p.is_tar) {

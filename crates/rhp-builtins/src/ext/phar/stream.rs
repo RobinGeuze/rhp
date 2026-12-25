@@ -890,8 +890,8 @@ impl StreamOps for EntryStream {
 #[derive(Default)]
 pub(super) struct Wrapper {
     pub phar: Rc<Phar>,
-    /// The archive that an include just now could not open again.
-    gone: RefCell<Option<Vec<u8>>>,
+    /// Why an include just now got no stub from an archive.
+    stubless: RefCell<Option<(Code, String)>>,
 }
 
 impl StreamWrapper for Wrapper {
@@ -924,7 +924,8 @@ impl StreamWrapper for Wrapper {
         if !(phar.borrow().is_tar || phar.borrow().is_zip) {
             let Some(fp) = self.phar.archive_fp(&phar) else {
                 // (what the include says comes from opening the URL)
-                *self.gone.borrow_mut() = Some(fname);
+                let why = format!("phar error: could not reopen phar \"{}\"", shown(&fname));
+                *self.stubless.borrow_mut() = Some((Code::OpenFailed, why));
                 return None;
             };
             phar.borrow_mut().refcount += 1;
@@ -933,7 +934,12 @@ impl StreamWrapper for Wrapper {
             return Some((fname, stub));
         }
         let url = [b"phar://", &fname[..], b"/", STUB].concat();
-        Some((fname, self.get_contents(&url)?))
+        let stub = self.get_contents(&url);
+        if stub.is_none() {
+            let why = format!("phar error: \"\" is not a file in phar \"{}\"", s(&arch));
+            *self.stubless.borrow_mut() = Some((Code::NotFound, why));
+        }
+        Some((fname, stub?))
     }
 
     fn has_stream_opener(&self) -> bool {
@@ -949,9 +955,8 @@ impl StreamWrapper for Wrapper {
         _diags: &mut Vec<(i64, String)>,
     ) -> Result<Option<Option<OpsStream>>, Thrown> {
         let mut log = Log::new();
-        if let Some(fname) = self.gone.take() {
-            let why = format!("phar error: could not reopen phar \"{}\"", shown(&fname));
-            note(vec![(Code::OpenFailed, why)]);
+        if let Some(why) = self.stubless.take() {
+            note(vec![why]);
             return Ok(Some(None));
         }
         let opened = self.phar.open_url(Some(host), url, mode, ctx, &mut log)?;

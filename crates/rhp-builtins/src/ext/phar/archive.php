@@ -178,8 +178,8 @@
         if (!is_file($file)) { throw new InvalidArgumentException('Invalid argument, ' . $file . ' cannot be found'); }
         if ($directory === '') { throw new InvalidArgumentException('Invalid argument, extraction path must be non-zero length'); }
         if (strlen($directory) >= PHP_MAXPATHLEN) { throw new InvalidArgumentException('Cannot extract to "' . substr($directory, 0, 50) . '...", destination directory is too long for filesystem'); }
-        if (@stat($directory) === false) {
-            if (!@mkdir($directory, 0777, true)) { throw new RuntimeException('Unable to create path "' . $directory . '" for extraction'); }
+        if (!self::__there($directory)) {
+            if (!self::__mkdir($directory, 0777)) { throw new RuntimeException('Unable to create path "' . $directory . '" for extraction'); }
         } elseif (!is_dir($directory)) {
             throw new RuntimeException('Unable to use path "' . $directory . '" for extraction, it is a file, must be a directory');
         }
@@ -202,6 +202,13 @@
         }
         return true;
     }
+    // php_stream_stat_path, without a warning but open_basedir's
+    private static function __there(string $path): bool {
+        return str_contains($path, '://') ? file_exists($path) : __phar_static(self::class, 'there', $path);
+    }
+    private static function __mkdir(string $path, int $mode): bool {
+        return str_contains($path, '://') ? @mkdir($path, $mode, true) : __phar_static(self::class, 'mkdir', $path, $mode);
+    }
     // phar_extract_file: what is wrong, if something is.
     private function __extract(string $entry, string $directory, bool $overwrite): ?string {
         [$skip, $dir, $mode] = $this->__do('extracted', $entry);
@@ -220,11 +227,11 @@
         $full = $directory . '/' . implode('/', $parts);
         if (strlen($full) >= PHP_MAXPATHLEN) { return 'Cannot extract "' . $short . '" to "' . substr($full, 0, 50) . '...", extracted filename is too long for filesystem'; }
         if (!__phar_static(self::class, 'basedir', $full)) { return 'Cannot extract "' . $name . '" to "' . $full . '", open_basedir restrictions in effect'; }
-        if (!$overwrite && @stat($full) !== false) { return 'Cannot extract "' . $name . '" to "' . $full . '", path already exists'; }
+        if (!$overwrite && self::__there($full)) { return 'Cannot extract "' . $name . '" to "' . $full . '", path already exists'; }
         // The entry's *parent* directory is made (with the entry's mode for a
         // directory entry), never the entry itself.
         $parent = substr($full, 0, strrpos($full, '/'));
-        if (@stat($parent) === false && !@mkdir($parent, $dir ? $mode : 0777, true)) { return 'Cannot extract "' . $name . '", could not create directory "' . $parent . '"'; }
+        if (!self::__there($parent) && !self::__mkdir($parent, $dir ? $mode : 0777)) { return 'Cannot extract "' . $name . '", could not create directory "' . $parent . '"'; }
         if ($dir) { return null; }
         if (!str_contains($full, '://')) { return $this->__do('extract', $entry, $full)[0] ?? null; }
         $contents = $this->__do('extract', $entry);

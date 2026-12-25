@@ -383,9 +383,9 @@ impl Phar {
                 self.forget_last();
                 // a new archive that was never flushed
                 let mut gone = p.manifest.is_empty();
-                if p.fp.is_some() && (p.flags & super::COMPRESSED == 0 || p.alias.is_none()) {
+                if p.fp.is_some() && (p.flags & super::WHOLE == 0 || p.alias.is_none()) {
                     p.fp = None;
-                    gone |= p.flags & super::COMPRESSED != 0;
+                    gone |= p.flags & super::WHOLE != 0;
                 }
                 (gone, p.fname.clone())
             }

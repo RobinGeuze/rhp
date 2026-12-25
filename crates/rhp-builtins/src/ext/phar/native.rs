@@ -9,7 +9,7 @@ use std::rc::Rc;
 use super::model::{limited, s, Archive, ArchiveRef, Entry, FpType, Meta, Phar, Why};
 use super::path::Ext;
 use super::source::{self, Fp, Stream};
-use super::{sig, tar, COMPRESSED, COMPRESSED_BZ2, COMPRESSED_GZ, HALT};
+use super::{sig, tar, COMPRESSED, COMPRESSED_BZ2, COMPRESSED_GZ, HALT, WHOLE, WHOLE_GZ};
 use crate::main::streams::stream_errors::{self, Code, StreamError};
 use crate::zend::virtual_cwd::expand_filepath;
 
@@ -56,10 +56,11 @@ pub(super) fn end_of_stub(stub: &[u8]) -> Option<usize> {
 
 /// php_stream_open_wrapper(fname, "w+b", REPORT_ERRORS)
 pub(super) fn create(fname: &[u8]) -> Option<Fp> {
-    if !crate::main::fopen_wrappers::check_queued(fname, true) {
-        return None;
-    }
-    let e = match Stream::create(fname) {
+    let created = match crate::main::fopen_wrappers::check_queued(fname, true) {
+        true => Stream::create(fname),
+        false => Err(std::io::Error::from_raw_os_error(libc::EPERM)),
+    };
+    let e = match created {
         Ok(fp) => return Some(fp),
         Err(e) => e,
     };
@@ -83,12 +84,12 @@ pub(super) fn create(fname: &[u8]) -> Option<Fp> {
 pub(super) fn write_file(newfile: Fp, fname: &[u8], flags: u32) -> Option<Fp> {
     let file = create(fname)?;
     let len = newfile.len();
-    let comp = match flags & COMPRESSED {
+    let comp = match flags & WHOLE {
         0 => {
             let _ = newfile.copy(0, len, &file);
             return Some(file);
         }
-        f if f & COMPRESSED_GZ != 0 => COMPRESSED_GZ,
+        f if f & WHOLE_GZ != 0 => COMPRESSED_GZ,
         _ => COMPRESSED_BZ2,
     };
     let _ = source::pack(&newfile, 0, len, comp, true, &file);
@@ -421,7 +422,7 @@ impl Phar {
                 name()
             ));
         }
-        let mut flags = m.u32().ok_or_else(header)? & !COMPRESSED | compression;
+        let mut flags = m.u32().ok_or_else(header)? & !WHOLE | compression;
         let mut signature = None;
         let mut sig_flags = 0;
         if flags & SIGNED != 0 {

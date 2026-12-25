@@ -331,7 +331,7 @@ pub(super) fn unpack(mut fp: Fp, fname: &[u8]) -> Result<(Fp, u32), String> {
             ));
         }
         fp = out;
-        compression = flag;
+        compression = flag << 8;
     }
     Ok((fp, compression))
 }

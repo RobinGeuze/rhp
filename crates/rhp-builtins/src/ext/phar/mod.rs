@@ -57,6 +57,11 @@ use std::rc::Rc;
 const COMPRESSED: u32 = 0xF000;
 const COMPRESSED_GZ: u32 = 0x1000;
 const COMPRESSED_BZ2: u32 = 0x2000;
+/// PHAR_FILE_COMPRESSION_MASK: the bits of an archive's flags that say how
+/// its whole file is compressed; its other flags hold those of its entries.
+const WHOLE: u32 = COMPRESSED << 8;
+const WHOLE_GZ: u32 = COMPRESSED_GZ << 8;
+const WHOLE_BZ2: u32 = COMPRESSED_BZ2 << 8;
 const HALT: &[u8] = b"__HALT_COMPILER();";
 
 /// PHAR_G(readonly), PHAR_G(require_hash)
@@ -174,7 +179,7 @@ pub fn compiled(host: &mut dyn Host, path: &[u8]) -> Option<Compiled> {
     let archive = phar.open_filename(path, None, false).ok()?;
     let (stubbed, packed) = {
         let p = archive.borrow();
-        (p.is_tar || p.is_zip, p.flags & COMPRESSED != 0)
+        (p.is_tar || p.is_zip, p.flags & WHOLE != 0)
     };
     if !stubbed {
         let fp = archive.borrow().fp.clone().filter(|_| packed)?;
@@ -243,7 +248,12 @@ fn fn_static(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let phar = globals(host)?;
     phar.sync();
     let done = static_method(host, &phar, &name, &method, &args[2..]);
-    crate::flush_stream_diags(host, &name)?;
+    // (extractTo() is several calls)
+    let shown = match method.as_str() {
+        "basedir" | "mkdir" | "there" => format!("{}::extractTo", String::from_utf8_lossy(&class)),
+        _ => name,
+    };
+    crate::flush_stream_diags(host, &shown)?;
     done.map_err(|e| with_raw_names(host, e))
 }
 
@@ -456,6 +466,27 @@ fn static_method(
             Value::Null
         }
         "expand" => Value::str(crate::zend::virtual_cwd::expand_filepath(&text(0))),
+        // php_stream_mkdir(path, mode, PHP_STREAM_MKDIR_RECURSIVE) of a plain
+        // path: open_basedir's warning only
+        "mkdir" => {
+            use std::os::unix::ffi::OsStrExt;
+            use std::os::unix::fs::DirBuilderExt;
+            let path = crate::zend::virtual_cwd::expand_path(&text(0));
+            let mode = given(1).map_or(0o777, |v| conv::to_int(&v)) as u32;
+            let mode = crate::zend::virtual_cwd::create_mode(mode);
+            Value::Bool(
+                crate::main::fopen_wrappers::check_queued(&path, true)
+                    && std::fs::DirBuilder::new()
+                        .recursive(true)
+                        .mode(mode)
+                        .create(std::ffi::OsStr::from_bytes(&path))
+                        .is_ok(),
+            )
+        }
+        "there" => Value::Bool(
+            crate::main::fopen_wrappers::check_queued(&text(0), true)
+                && crate::main::streams::sys_stat(&text(0), false).is_some(),
+        ),
         "basedir" => Value::Bool(crate::main::fopen_wrappers::check_queued(&text(0), true)),
         _ => return Err(exception(format!("Unknown method {method}"))),
     })

@@ -85,10 +85,7 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     .map_or(&[][..], |(_, names)| names);
                 let mut rows = (md.constants)();
                 rows.sort_by_cached_key(|(k, _)| {
-                    order
-                        .iter()
-                        .position(|n| n == &**k)
-                        .unwrap_or(usize::MAX)
+                    order.iter().position(|n| n == &**k).unwrap_or(usize::MAX)
                 });
                 for (k, v) in rows {
                     out.insert(rhp_values::ArrayKey::from_bytes(k.as_bytes()), v);

@@ -3549,16 +3549,25 @@ impl Vm {
         }
         match r {
             Ok(v) => self.dispatch_interrupt().map(|()| v),
-            // An exception the call threw is set aside meanwhile, and is
-            // the previous one of what a handler throws.
-            Err(e) if e.is_catchable() => match self.dispatch_interrupt() {
-                Ok(()) => Err(e),
-                Err(t) if t.is_catchable() => {
-                    Err(rhp_builtins::Host::chain_thrown(self, t, e))
-                }
-                Err(t) => Err(t),
-            },
-            r => r,
+            Err(e) => Err(self.signals_after_throw(e)),
+        }
+    }
+
+    /// The queued async signals of a call that threw `e`: the exception is
+    /// set aside while they are dispatched, and is the previous one of what
+    /// a handler throws.
+    #[inline]
+    pub(crate) fn signals_after_throw(&mut self, e: Thrown) -> Thrown {
+        if !self.interrupt.load(std::sync::atomic::Ordering::Relaxed)
+            || builtins::zend::timeout::timed_out()
+            || !e.is_catchable()
+        {
+            return e;
+        }
+        match self.dispatch_interrupt() {
+            Ok(()) => e,
+            Err(t) if t.is_catchable() => rhp_builtins::Host::chain_thrown(self, t, e),
+            Err(t) => t,
         }
     }
 

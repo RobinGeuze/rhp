@@ -1081,6 +1081,12 @@ impl Vm {
         // pcntl async signals (php's `EG(vm_interrupt)` check): a throwing
         // handler raises at this (not yet run) instruction; otherwise the
         // instruction then runs as usual.
+        // A method that is C in php checks once, when it is done.
+        if self.leaves_prelude(top, pc) == Some(false)
+            || proto.is_internal() && !self.called_by_program(top)
+        {
+            return Ok(false);
+        }
         // (It may come between the instructions of a compound assignment.)
         self.with_saved_cursor(Vm::dispatch_interrupt)?;
         self.stack[top].set_pc(pc);

@@ -107,7 +107,7 @@ impl Vm {
     /// Frame `top` runs a method php has in C (`None`: it does not), and
     /// returns to the program next: php's interrupt check comes then, with
     /// the method on the trace.
-    fn leaves_prelude(&self, top: usize, pc: usize) -> Option<bool> {
+    pub(crate) fn leaves_prelude(&self, top: usize, pc: usize) -> Option<bool> {
         if !self.stack[top].proto.is_internal() {
             return None;
         }
@@ -116,6 +116,14 @@ impl Vm {
             Some(Instr::Ret { .. } | Instr::RetRef { .. } | Instr::RetNull)
         );
         Some(returns && (top == 0 || !self.stack[top - 1].proto.is_internal()))
+    }
+
+    /// Whether the program's code called frame `top` itself, not a builtin
+    /// it is waiting for (which checks for interrupts when it returns).
+    pub(crate) fn called_by_program(&self, top: usize) -> bool {
+        top > 0
+            && !self.stack[top - 1].proto.is_internal()
+            && self.native_calls.last().is_none_or(|n| n.caller != top - 1)
     }
 
     /// Did the instruction at `pc` in frame `top`, which went on to the next

@@ -1572,6 +1572,11 @@ impl Vm {
                     }
                 }
             }
+            // A method that is C in php leaves through its call's interrupt
+            // check.
+            if proto.is_internal() && self.called_by_program(top) {
+                thrown = self.signals_after_throw(thrown);
+            }
             let popped = self.stack.pop();
             if let Some(f) = &popped {
                 self.include_writeback(f);

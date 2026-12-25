@@ -1,0 +1,8 @@
+
+Deprecated: Making a constructor a Generator is deprecated in generator_unused_result.php on line 3
+~Foo#1 ~Foo#2 3 2 1 4 5 6 
+~Foo#6 ~Foo#5 5 6 4 1 2 3 
+~Foo#3 ~Foo#2 ~Foo#4 1 4 2 3 6 5 
+~Foo#6 ~Foo#3 5 3 6 2 4 1 
+~Foo#4 1 4 2 6 3 5 
+~Foo#3 Unknown named parameter $c6 5 3 2 4 1 

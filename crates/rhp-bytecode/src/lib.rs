@@ -670,6 +670,10 @@ pub enum Instr {
         kind: u8,
     },
     RetNull,
+    /// The parameters of a generator are done (ZEND_GENERATOR_CREATE): the
+    /// call returns the generator, whose body goes on from here. Only where
+    /// they need code ([`ProtoFlags::CREATES_GENERATOR`]).
+    CreateGenerator,
     /// `yield` / `yield $v` / `yield $k => $v` (only inside a generator). Suspends
     /// the frame, handing `(key, value)` to the driver; `dst` receives the value
     /// passed to `->send()` when the generator resumes. `key == Reg::MAX` means
@@ -1626,6 +1630,10 @@ impl ProtoFlags {
     /// A [`ProtoFlags::PARTIAL`] of a Closure, its first bound variable
     /// (ZEND_PARTIAL_OF_CLOSURE).
     pub const PARTIAL_OF_CLOSURE: ProtoFlags = ProtoFlags(4096);
+    /// A generator whose parameters need code (a default that is no
+    /// constant, a promoted property): the call runs it up to
+    /// [`Instr::CreateGenerator`].
+    pub const CREATES_GENERATOR: ProtoFlags = ProtoFlags(8192);
 
     pub const fn contains(self, other: ProtoFlags) -> bool {
         self.0 & other.0 == other.0
@@ -1641,6 +1649,14 @@ impl ProtoFlags {
 
     pub fn insert(&mut self, other: ProtoFlags) {
         self.0 |= other.0;
+    }
+}
+
+impl FunctionProto {
+    /// Whether a call of it is a generator at once, with nothing run.
+    #[inline(always)]
+    pub fn starts_as_generator(&self) -> bool {
+        self.is_generator && !self.flags.contains(ProtoFlags::CREATES_GENERATOR)
     }
 }
 
@@ -1674,6 +1690,9 @@ pub struct FunctionProto {
     /// (the body runs lazily, driven by the generator protocol) instead of
     /// running immediately.
     pub is_generator: bool,
+    /// The line of a generator's last parameter, where it stands before it
+    /// starts; 0 without parameters.
+    pub params_line: u32,
     /// CVs that name a superglobal (`$_SERVER`, `$GLOBALS`, …), paired with the
     /// name; the VM binds each to the shared global cell at frame entry so they
     /// are visible in every scope without an explicit `global`.
@@ -1814,6 +1833,7 @@ impl FunctionProto {
             is_static: false,
             num_captures: 0,
             is_generator: false,
+            params_line: 0,
             superglobals: Vec::new(),
             return_type: None,
             strict_types: false,

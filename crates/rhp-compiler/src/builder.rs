@@ -323,6 +323,16 @@ impl<'c> ProtoBuilder<'c> {
         if !matches!(self.code.last(), Some(Instr::RetNull)) {
             self.code.push(Instr::RetNull);
         }
+        if self.is_generator
+            && self
+                .code
+                .iter()
+                .any(|i| matches!(i, Instr::CreateGenerator))
+        {
+            proto
+                .flags
+                .insert(rhp_bytecode::ProtoFlags::CREATES_GENERATOR);
+        }
         proto.code = self.code;
         proto.number_sites();
         proto.consts = self.consts;
@@ -585,6 +595,15 @@ impl<'c> ProtoBuilder<'c> {
                     (global, Some(primary))
                 }
             }
+        }
+    }
+
+    /// After the code of the parameters, if there is any (`needed`).
+    pub(crate) fn emit_create_generator(&mut self, line: u32, needed: bool) {
+        if self.is_generator && needed {
+            let was = std::mem::replace(&mut self.cur_line, line);
+            self.emit(Instr::CreateGenerator);
+            self.cur_line = was;
         }
     }
 

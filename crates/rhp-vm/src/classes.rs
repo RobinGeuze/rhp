@@ -2884,15 +2884,8 @@ impl Vm {
         frame.internal_caller = self.stack.last().is_some_and(|f| f.proto.is_internal());
         self.bind_frame(&mut frame, args, Some(self.caller_strict()))?;
         self.bind_superglobals(&mut frame);
-        if callee.is_generator {
-            let gen = self.make_generator(frame);
-            let caller = self.stack.len() - 1;
-            if dst != Reg::MAX {
-                self.reg_set(caller, dst, gen);
-            } else {
-                // (`new C` drops what its constructor returns.)
-                self.note_drop(&gen);
-            }
+        if callee.starts_as_generator() {
+            self.deliver_generator(frame);
             return Ok(());
         }
         self.stack.push(frame);

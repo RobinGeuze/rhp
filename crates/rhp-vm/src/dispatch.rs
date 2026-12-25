@@ -3690,6 +3690,11 @@ impl Vm {
                             return Ok(done);
                         }
                     }
+                    Instr::CreateGenerator => {
+                        if let Some(done) = self.create_generator() {
+                            return Ok(done);
+                        }
+                    }
                     Instr::Include { dst, path, kind } => {
                         let pv = self.reg_r(top, path)?;
                         let raw = match &pv {

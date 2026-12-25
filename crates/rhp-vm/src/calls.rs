@@ -1583,7 +1583,7 @@ impl Vm {
         // before its `$this`.
         drop(args);
         self.bind_superglobals(&mut frame);
-        if proto.is_generator {
+        if proto.starts_as_generator() {
             frame.capture = false;
             return Ok(Err(self.make_generator(frame)));
         }
@@ -1716,7 +1716,7 @@ impl Vm {
     }
 
     fn run_closure_frame(&mut self, mut frame: Frame) -> Result<Value, Thrown> {
-        if frame.proto.is_generator {
+        if frame.proto.starts_as_generator() {
             return Ok(self.make_generator(frame));
         }
         frame.capture = true;
@@ -1761,9 +1761,8 @@ impl Vm {
         let args = Args::Window { top, base, argc };
         let strict = self.caller_strict();
         let frame = self.closure_frame(cd, args, Some(strict), dst)?;
-        if frame.proto.is_generator {
-            let gen = self.make_generator(frame);
-            self.reg_set(top, dst, gen);
+        if frame.proto.starts_as_generator() {
+            self.deliver_generator(frame);
         } else {
             self.stack.push(frame);
         }
@@ -2699,6 +2698,43 @@ impl Vm {
         }
     }
 
+    /// ZEND_GENERATOR_CREATE: the running frame leaves the stack and is the
+    /// generator that its call returns ([`Vm::do_return`]'s result).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn create_generator(&mut self) -> Option<Value> {
+        let mut frame = self.stack.pop().expect("a running frame");
+        let depth = self.stack.len();
+        if self.ctor_frames.last().is_some_and(|c| c.0 == depth) {
+            self.ctor_frames.pop();
+        }
+        if !self.readonly_reinit.is_empty() {
+            self.close_reinit(depth);
+        }
+        if std::mem::replace(&mut frame.capture, false) {
+            return Some(self.make_generator(frame));
+        }
+        self.deliver_generator(frame);
+        None
+    }
+
+    /// The call of `frame`, a generator function's, returns to the frame on
+    /// top. When that does not use the result (`new C` never does), no
+    /// generator is made: the frame just goes.
+    pub(crate) fn deliver_generator(&mut self, frame: Frame) {
+        let caller = self.stack.len() - 1;
+        let dst = frame.ret_dst;
+        if dst == Reg::MAX {
+            self.recycle_frame(frame);
+        } else if self.frame_at_discarded_call(caller) {
+            self.recycle_frame(frame);
+            self.reg_set(caller, dst, Value::Null);
+        } else {
+            let gen = self.make_generator(frame);
+            self.reg_set(caller, dst, gen);
+        }
+    }
+
     /// Enter a user function: bind args to the callee's CV registers and push.
     pub(crate) fn enter_user_call(
         &mut self,
@@ -2734,20 +2770,13 @@ impl Vm {
         dst: Reg,
         sites: *const Cell<Site>,
     ) -> Result<(), Thrown> {
-        let is_generator = callee.proto.is_generator;
+        let is_generator = callee.proto.starts_as_generator();
         let mut frame = self.new_frame(callee.proto, callee.unit, dst);
         frame.sites = sites;
         self.bind_frame(&mut frame, args, Some(self.caller_strict()))?;
         self.bind_superglobals(&mut frame);
         if is_generator {
-            let gen = self.make_generator(frame);
-            let caller = self.stack.len() - 1;
-            if dst != Reg::MAX {
-                self.reg_set(caller, dst, gen);
-            } else {
-                // (`new C` drops what its constructor returns.)
-                self.note_drop(&gen);
-            }
+            self.deliver_generator(frame);
             return Ok(());
         }
         self.stack.push(frame);

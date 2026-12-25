@@ -1,0 +1,119 @@
+
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 3
+
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 8
+
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 9
+
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 10
+
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 11
+
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 18
+
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 19
+
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 20
+object(G)#1 (4) {
+  ["a"]=>
+  int(1)
+  ["b":protected]=>
+  int(5)
+  ["c"]=>
+  string(1) "x"
+  ["d"]=>
+  array(0) {
+  }
+}
+G::__construct(): Argument #2 ($b) must be of type int, string given, called in generator_constructor_promotes.php on line 5
+G Object
+(
+    [a] => G Object
+        (
+            [a] => 2
+            [b:protected] => 5
+            [c] => x
+            [d] => Array
+                (
+                )
+
+        )
+
+    [b:protected] => 7
+    [c] => c
+    [d] => Array
+        (
+            [0] => 1
+        )
+
+)
+v1
+ran 3
+object(H)#1 (4) {
+  ["a"]=>
+  int(3)
+  ["b":protected]=>
+  int(5)
+  ["c"]=>
+  string(1) "x"
+  ["d"]=>
+  array(0) {
+  }
+}
+object(K)#1 (2) {
+  ["a"]=>
+  object(stdClass)#6 (0) {
+  }
+  ["q"]=>
+  string(2) "x!"
+}
+object(R)#1 (1) {
+  ["r"]=>
+  &int(7)
+}
+object(Q)#6 (1) {
+  ["n"]=>
+  int(12)
+}
+object(H1)#6 (2) {
+  ["a"]=>
+  int(3)
+  ["b":protected]=>
+  int(5)
+}
+object(G1)#5 (2) {
+  ["a"]=>
+  int(4)
+  ["b":protected]=>
+  int(5)
+}
+object(G1)#7 (2) {
+  ["a"]=>
+  int(2)
+  ["b":protected]=>
+  int(1)
+}
+object(G1)#5 (1) {
+  ["a"]=>
+  NULL
+  ["b":protected]=>
+  uninitialized(int)
+}
+object(G1)#5 (2) {
+  ["a"]=>
+  int(1)
+  ["b":protected]=>
+  int(2)
+}
+8
+11
+12
+13
+14
+15
+hook h 18
+#0 generator_constructor_promotes.php(18): T->$a::set(1)
+#1 generator_constructor_promotes.php(18): T->__construct(1)
+#2 {main}
+Class "Foo" not found
+3Undefined constant "undefined_const"

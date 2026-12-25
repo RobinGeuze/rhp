@@ -1579,8 +1579,11 @@ impl Vm {
             return Ok(Value::Null);
         };
         Ok(match op {
-            // An unstarted generator stands at its declaration.
-            b"line" if not_started => Value::Int(f.proto.meta.start_line as i64),
+            // An unstarted generator stands at the last parameter.
+            b"line" if not_started => Value::Int(i64::from(match f.proto.params_line {
+                0 => f.proto.meta.start_line,
+                n => n,
+            })),
             b"line" => Value::Int(crate::errors::frame_line(&f) as i64),
             b"file" => Value::Str(f.proto.debug.file.clone()),
             b"this" => match frame_this(&f) {

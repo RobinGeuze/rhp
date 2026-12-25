@@ -1,0 +1,50 @@
+k1
+Bar1 Undefined constant "X"
+Bar2 k2
+body 2
+Bar3 k3
+Bar4 k4
+Bar5 k5
+Bar6 k6
+Bar7 k7
+Bar8 1k8
+Bar9 k9
+Bar10 k10
+Bar11 k11
+Bar12 k12
+Bar13 k13
+Foo__construct:15,gg:22 Foo__construct:16,gg:22 
+int(16)
+1
+Array
+(
+    [0] => Array
+        (
+            [0] => 3
+        )
+
+)
+object(Generator)#9 (1) {
+  ["function"]=>
+  string(2) "gg"
+}
+int(1)
+array(1) {
+  [0]=>
+  int(3)
+}
+19
+20
+~Foo ~Foo gone
+Foo__construct:15,gg:24 Foo__construct:16,gg:24 ~Foo ~Foo gone2
+Foo__construct:15,gg:24 Foo__construct:16,gg:24 ~Foo ~Foo gone3
+Foo__construct:25,h:25 ~Foo #0 generator_parameters_first.php(25): T->__construct()
+#1 generator_parameters_first.php(25): h()
+#2 {main}
+Foo__construct:26,w:26 ~Foo gone4
+Foo__construct:26,w:26 fin ~Foo gone5
+Foo__construct:27,rr:27 ~Foo 5
+Foo__construct:28,s:28 1~Foo Foo__construct:28,s:28 2~Foo 
+Foo__construct:29,inner:29,outer:29 0=>1 1=>2 ~Foo r3
+Foo__construct:29,inner:30,{closure:generator_parameters_first.php:30}:,Fiberstart:30 12~Foo 
+Foo__construct:31,{closure:generator_parameters_first.php:31}:31 ~Foo 1,2

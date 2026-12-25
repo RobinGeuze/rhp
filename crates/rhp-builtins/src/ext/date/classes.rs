@@ -76,7 +76,7 @@ fn path_check(fname: &str, n: usize, pname: &str, v: &[u8]) -> Result<(), Thrown
 /// character is one byte, of UTF-8 text perhaps the first of several.
 fn first_error(what: &str, text: &[u8], note: &str, err: &timelib::Errors) -> Vec<u8> {
     let m = err.errors().next().expect("an error");
-    let c = match m.character as u8 {
+    let c = match m.character {
         0 => b' ',
         c => c,
     };

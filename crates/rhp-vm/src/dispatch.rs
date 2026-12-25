@@ -5776,15 +5776,7 @@ impl Vm {
             }
         }
         if !self.stack[top].proto.send_kinds.is_empty() {
-            if let Some((p, scope)) = self.callable_proto(&c) {
-                if p.params.iter().any(|q| q.by_ref) {
-                    self.check_sends(top, &p, scope, base)?;
-                }
-            } else if let Ok(crate::calls::Callee::Builtin(name)) = self.resolve_callable(&c) {
-                if let Some(sig) = rhp_bytecode::signatures::function(name.as_bytes()) {
-                    self.check_sends_builtin(top, sig, base)?;
-                }
-            }
+            self.check_dyn_sends(top, &c, base, argc)?;
         }
         // Passed raw (the window's references kept): the callee's
         // by-reference parameters bind them, by-value ones dereference.

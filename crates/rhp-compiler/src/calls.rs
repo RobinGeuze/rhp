@@ -2048,106 +2048,71 @@ impl ProtoBuilder<'_> {
         list: &[Argument],
         target: Option<ArgRefTarget>,
     ) -> Result<(Reg, u16), Thrown> {
-        enum Slot {
-            Value(Reg),
-            Pass(Reg),
-            /// In the window already.
-            Sent,
-        }
-        let mut slots = Vec::new();
-        let mut vars = Vec::new();
-        // A variable is sent before the next argument runs, straight into
-        // the window, which then lies below the arguments' temporaries.
-        let sends_vars = list
-            .iter()
-            .any(|a| send_var_ex_name(arg_value(a)).is_some());
-        let window = (sends_vars && u16::try_from(list.len()).is_ok())
-            .then(|| self.alloc_temps(list.len() as u16));
+        // Each argument moves into the window before the next one runs: the
+        // window lies below their temporaries.
+        let argc = list.len() as u16;
+        let base = self.alloc_temps(argc);
         // Where php reads each argument: a variable it sends to a callee it
         // does not know has the line of the list.
-        let mut lines = Vec::new();
         let list_line = self.arg_list_line(list.first());
         let known = std::mem::take(&mut self.known_callee);
-        let mut kinds = Vec::new();
-        {
-            for (i, arg) in list.iter().enumerate() {
-                let p = match arg {
-                    Argument::Positional(p) if p.ellipsis.is_none() => p,
-                    Argument::Positional(_) => {
-                        return Err(Thrown::unsupported("argument spread", "deferred"))
-                    }
-                    Argument::Named(_) => {
-                        return Err(Thrown::unsupported("named arguments", "deferred"))
-                    }
+        let (mut kinds, mut vars) = (Vec::new(), Vec::new());
+        for (i, arg) in list.iter().enumerate() {
+            let e = match arg {
+                Argument::Positional(p) if p.ellipsis.is_none() => p.value,
+                Argument::Positional(_) => {
+                    return Err(Thrown::unsupported("argument spread", "deferred"))
+                }
+                Argument::Named(_) => {
+                    return Err(Thrown::unsupported("named arguments", "deferred"))
+                }
+            };
+            let idx = i as u16;
+            let dst = base.wrapping_add(idx);
+            if let Some(var) = send_var_ex_name(e) {
+                let cv = self.cv(var);
+                self.cur_line = match target {
+                    Some(_) if !known => list_line,
+                    _ => self.cx.line_of(e.span().start.offset),
                 };
-                if let (Some(window), Some(var)) = (window, send_var_ex_name(p.value)) {
-                    let cv = self.cv(var);
-                    self.cur_line = match target {
-                        Some(_) if !known => list_line,
-                        _ => self.cx.line_of(p.value.span().start.offset),
-                    };
-                    lines.push(self.cur_line);
-                    if let (Some(t), true) = (target, self.later_arg_may_rebind(list, i, var)) {
-                        let r = self.send_var_ex_now(cv, t, ArgAt::Pos(i as u16));
-                        slots.push(Slot::Pass(r));
-                        continue;
-                    }
-                    let idx = i as u16;
-                    vars.push(rhp_bytecode::SentVar {
-                        call: 0,
-                        send: self.code.len() as rhp_bytecode::Pc,
-                        idx,
-                        cv,
-                    });
-                    let dst = window + idx;
-                    self.emit(Instr::SendVar { dst, cv });
-                    slots.push(Slot::Sent);
+                if let (Some(t), true) = (target, self.later_arg_may_rebind(list, i, var)) {
+                    let src = self.send_var_ex_now(cv, t, ArgAt::Pos(idx));
+                    self.emit(Instr::PassArg { dst, src });
                     continue;
                 }
-                if let Some(t) = target {
-                    if self.sends_func_arg(p.value) {
-                        // The temp moves into the window (as the function
-                        // path's PassArg), so it holds nothing after the call.
-                        let r = self.compile_func_arg(p.value, t, ArgAt::Pos(i as u16))?;
-                        self.reclaim_temps(r + 1);
-                        lines.push(self.cur_line);
-                        slots.push(Slot::Pass(r));
-                        continue;
-                    }
-                }
-                let kind = self.send_kind(p.value);
-                if let Some(k) = kind {
-                    kinds.push((i as u16, k));
-                }
-                let r = self.compile_expr(p.value)?;
-                lines.push(self.cur_line);
-                if kind == Some(rhp_bytecode::SEND_VAR) {
-                    // a reference the call returned goes on as one
-                    slots.push(Slot::Pass(r));
-                    continue;
-                }
-                let r = self.snapshot_arg(later_arg_may_write(list, i), p.value, r);
-                slots.push(Slot::Value(r));
+                vars.push(rhp_bytecode::SentVar {
+                    call: 0,
+                    send: self.code.len() as rhp_bytecode::Pc,
+                    idx,
+                    cv,
+                });
+                self.emit(Instr::SendVar { dst, cv });
+                continue;
             }
-        }
-        let argc = slots.len() as u16;
-        let base = window.unwrap_or_else(|| self.alloc_temps(argc));
-        if !kinds.is_empty() || !vars.is_empty() {
-            self.pending_sends = Some(PendingSends { base, kinds, vars });
-        }
-        for (i, (slot, line)) in slots.into_iter().zip(lines).enumerate() {
-            self.cur_line = line;
-            let dst = base + i as Reg;
-            match slot {
+            if let Some(t) = target.filter(|_| self.sends_func_arg(e)) {
+                // The temp moves into the window (as the function path's
+                // PassArg), so it holds nothing after the call.
+                let src = self.compile_func_arg(e, t, ArgAt::Pos(idx))?;
+                self.reclaim_temps(src + 1);
+                self.emit(Instr::PassArg { dst, src });
+                continue;
+            }
+            let kind = self.send_kind(e);
+            kinds.extend(kind.map(|k| (idx, k)));
+            let src = self.compile_expr(e)?;
+            self.emit(if kind == Some(rhp_bytecode::SEND_VAR) {
+                // a reference the call returned goes on as one
+                Instr::PassArg { dst, src }
+            } else if src as usize >= self.cv_map.len() {
                 // A temporary holding the argument is dead once it is in
                 // the window.
-                Slot::Value(r) if r as usize >= self.cv_map.len() => {
-                    self.emit(Instr::MovTake { dst, src: r })
-                }
-                Slot::Value(r) => self.emit(Instr::Mov { dst, src: r }),
-                Slot::Sent => {}
-                Slot::Pass(src) => self.emit(Instr::PassArg { dst, src }),
-            }
+                Instr::MovTake { dst, src }
+            } else {
+                Instr::Mov { dst, src }
+            });
+        }
+        if !kinds.is_empty() || !vars.is_empty() {
+            self.pending_sends = Some(PendingSends { base, kinds, vars });
         }
         Ok((base, argc))
     }

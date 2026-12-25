@@ -52,6 +52,23 @@ enum StaticTarget {
     Enum(Vec<u8>),
 }
 
+/// What a call that is still sending its arguments will run, as far as the
+/// sends need it (see `Vm::send_undef_var`).
+enum SendTo {
+    /// A user function or method, with its scope.
+    Proto(Rc<FunctionProto>, Option<ClassId>),
+    /// A callable value (`$f()`, `Closure::__invoke`).
+    Callable(Value),
+    /// Something without by-reference parameters.
+    Values,
+}
+
+impl SendTo {
+    fn method(m: classes::ResolvedMethod) -> SendTo {
+        SendTo::Proto(m.proto.clone(), Some(m.defining_class))
+    }
+}
+
 /// A call's arguments: a slice, or the caller's argument window (`argc`
 /// registers from `base` in frame `top`, read raw: by-reference arguments
 /// are `Value::Ref`s), bound without copying it first.
@@ -771,7 +788,7 @@ impl Vm {
                         self.refer_sent_vars(top, base, |i| param_is_ref(&proto, i));
                     }
                     if !self.stack[top].proto.send_kinds.is_empty() {
-                        self.check_sends(top, &proto, frame.defining_class, base)?;
+                        self.check_sends(top, &proto, frame.defining_class, base, argc)?;
                     }
                 }
                 // The window's temporaries move into the callee (php moves
@@ -840,7 +857,8 @@ impl Vm {
 
     /// php's SEND_VAL_EX / SEND_VAR_NO_REF_EX for the call frame `top` is
     /// making to `proto` (its `send_kinds`): a temporary for a by-reference
-    /// parameter throws, a call result that is no reference notices.
+    /// parameter throws, a call result that is no reference notices. The
+    /// arguments below `end` are checked.
     #[cold]
     #[inline(never)]
     pub(crate) fn check_sends(
@@ -849,6 +867,7 @@ impl Vm {
         proto: &FunctionProto,
         scope: Option<ClassId>,
         base: Reg,
+        end: u16,
     ) -> Result<(), Thrown> {
         let label = |i: u16| match proto.params.get(i as usize) {
             Some(p) if !p.variadic => format!(
@@ -858,7 +877,8 @@ impl Vm {
             _ => String::new(),
         };
         let fname = self.func_display_name(proto, scope);
-        self.check_sends_with(top, base, &fname, |i| param_is_ref(proto, i), label)
+        let is_ref = |i: u16| i < end && param_is_ref(proto, i);
+        self.check_sends_with(top, base, &fname, is_ref, label)
     }
 
     /// [`Vm::check_sends`] for a builtin called through a callable value.
@@ -869,18 +889,39 @@ impl Vm {
         top: usize,
         sig: &rhp_bytecode::signatures::Func,
         base: Reg,
+        end: u16,
     ) -> Result<(), Thrown> {
         let param = |i: u16| {
             sig.params
                 .get(i as usize)
                 .or_else(|| sig.params.last().filter(|p| p.variadic()))
         };
-        let is_ref = |i: u16| param(i).is_some_and(|p| p.by_ref() && !p.prefer_ref());
+        let is_ref = |i: u16| i < end && param(i).is_some_and(|p| p.by_ref() && !p.prefer_ref());
         let label = |i: u16| match param(i) {
             Some(p) if !p.variadic() => format!(" (${})", p.name),
             _ => String::new(),
         };
         self.check_sends_with(top, base, sig.name, is_ref, label)
+    }
+
+    /// [`Vm::check_sends`] for what the callable `c` runs.
+    pub(crate) fn check_dyn_sends(
+        &mut self,
+        top: usize,
+        c: &Value,
+        base: Reg,
+        end: u16,
+    ) -> Result<(), Thrown> {
+        if let Some((p, scope)) = self.callable_proto(c) {
+            if p.params.iter().any(|q| q.by_ref) {
+                self.check_sends(top, &p, scope, base, end)?;
+            }
+        } else if let Ok(Callee::Builtin(name)) = self.resolve_callable(c) {
+            if let Some(sig) = rhp_bytecode::signatures::function(name.as_bytes()) {
+                self.check_sends_builtin(top, sig, base, end)?;
+            }
+        }
+        Ok(())
     }
 
     fn check_sends_with(
@@ -949,54 +990,85 @@ impl Vm {
     #[cold]
     #[inline(never)]
     pub(crate) fn send_undef_var(&mut self, top: usize, dst: Reg, cv: Reg) -> Result<(), Thrown> {
-        let v = match self.undef_send_is_ref(top)? {
-            Some(true) => Value::Ref(self.promote(top, cv)),
-            Some(false) => self.undef_cv(top, cv)?,
-            None => Value::Null,
+        let proto = self.stack[top].proto.clone();
+        let send = self.stack[top].pc as u32 - 1;
+        let sent = proto.sent_vars.iter().find(|s| s.send == send);
+        let v = match sent {
+            Some(s) => match self.sent_to(top, &proto.code[s.call as usize], s.call)? {
+                Some(to) if self.send_is_ref(top, &to, s, dst - s.idx)? => {
+                    Value::Ref(self.promote(top, cv))
+                }
+                Some(_) => self.undef_cv(top, cv)?,
+                // php's call has failed already.
+                None => Value::Null,
+            },
+            None => self.undef_cv(top, cv)?,
         };
         self.reg_set(top, dst, v);
         Ok(())
     }
 
-    /// Whether the argument the `SendVar` frame `top` is at sends goes to a
-    /// by-reference parameter. `None`: the call will fail, as php's has
-    /// already, without reading the variable.
-    fn undef_send_is_ref(&mut self, top: usize) -> Result<Option<bool>, Thrown> {
+    /// Whether the argument `s` goes to a by-reference parameter of `to`.
+    /// php has checked the arguments sent before it (the window at `base`).
+    fn send_is_ref(
+        &mut self,
+        top: usize,
+        to: &SendTo,
+        s: &rhp_bytecode::SentVar,
+        base: Reg,
+    ) -> Result<bool, Thrown> {
+        let checked = !self.stack[top].proto.send_kinds.is_empty();
+        match to {
+            SendTo::Proto(p, scope) => {
+                if checked && p.params.iter().any(|p| p.by_ref) {
+                    self.at_call(top, s.call, |vm| {
+                        vm.check_sends(top, p, *scope, base, s.idx)
+                    })?;
+                }
+                Ok(param_is_ref(p, s.idx))
+            }
+            SendTo::Callable(c) => {
+                if checked {
+                    self.at_call(top, s.call, |vm| vm.check_dyn_sends(top, c, base, s.idx))?;
+                }
+                self.value_arg_is_ref(top, c, s.idx)
+            }
+            SendTo::Values => Ok(false),
+        }
+    }
+
+    /// What the call `instr` at `call`, which frame `top` is sending
+    /// arguments to, will run. `None`: it will fail.
+    fn sent_to(
+        &mut self,
+        top: usize,
+        instr: &rhp_bytecode::Instr,
+        call: u32,
+    ) -> Result<Option<SendTo>, Thrown> {
         use rhp_bytecode::Instr;
         let proto = self.stack[top].proto.clone();
-        let send = self.stack[top].pc as u32 - 1;
-        let Some(&s) = proto.sent_vars.iter().find(|s| s.send == send) else {
-            return Ok(Some(false));
-        };
-        let name = |n: NIdx| proto.names[n as usize].as_bytes().to_vec();
-        Ok(match proto.code[s.call as usize] {
-            Instr::CallMethod { obj, name: n, .. } => {
-                self.method_send_is_ref(top, obj, &name(n), s.idx)
-            }
-            Instr::CallMethodDyn { obj, name: n, .. } => {
-                let Value::Str(n) = self.reg_get(top, n) else {
-                    return Ok(None);
-                };
-                self.method_send_is_ref(top, obj, n.as_bytes(), s.idx)
-            }
+        let name = |n: NIdx| proto.names[n as usize].as_bytes();
+        Ok(match *instr {
+            Instr::CallMethod { obj, name: n, .. } => self.method_sent_to(top, obj, name(n)),
+            Instr::CallMethodDyn { obj, name: n, .. } => match self.reg_get(top, n) {
+                Value::Str(n) => self.method_sent_to(top, obj, n.as_bytes()),
+                _ => None,
+            },
             Instr::CallStatic { class, name: n, .. } => {
-                let n = name(n);
-                let ctor = n.eq_ignore_ascii_case(b"__construct");
-                self.static_send_is_ref(top, s.call, class, &n, ctor, s.idx)?
+                let ctor = name(n).eq_ignore_ascii_case(b"__construct");
+                self.static_sent_to(top, call, class, name(n), ctor)?
             }
-            Instr::CallStaticDyn { class, name: n, .. } => {
-                let Value::Str(n) = self.reg_get(top, n) else {
-                    return Ok(None);
-                };
-                self.static_send_is_ref(top, s.call, class, n.as_bytes(), false, s.idx)?
-            }
+            Instr::CallStaticDyn { class, name: n, .. } => match self.reg_get(top, n) {
+                Value::Str(n) => self.static_sent_to(top, call, class, n.as_bytes(), false)?,
+                _ => None,
+            },
             Instr::CallDyn { callee, .. } => {
                 let c = self.reg_get(top, callee);
                 if !matches!(c, Value::Closure(_)) {
                     // (The call would fail the same way.)
-                    self.at_call(top, s.call, |vm| vm.resolve_dynamic_call(&c).map(|_| ()))?;
+                    self.at_call(top, call, |vm| vm.resolve_dynamic_call(&c).map(|_| ()))?;
                 }
-                Some(self.value_arg_is_ref(top, &c, s.idx)?)
+                Some(SendTo::Callable(c))
             }
             Instr::NewCall { dst, .. } => {
                 let m = match self.reg_get(top, dst) {
@@ -1005,10 +1077,10 @@ impl Vm {
                 };
                 // (Without a constructor php sends to a function that takes
                 // anything.)
-                Some(m.is_some_and(|m| param_is_ref(&m.proto, s.idx)))
+                Some(m.map_or(SendTo::Values, SendTo::method))
             }
             // A parent hook's parameter.
-            _ => Some(false),
+            _ => Some(SendTo::Values),
         })
     }
 
@@ -1029,46 +1101,43 @@ impl Vm {
         r
     }
 
-    /// [`Vm::undef_send_is_ref`] for `$o->m()`, `$o` in register `obj`.
-    fn method_send_is_ref(&self, top: usize, obj: Reg, name: &[u8], idx: u16) -> Option<bool> {
+    /// [`Vm::sent_to`] for `$o->m()`, `$o` in register `obj`.
+    fn method_sent_to(&self, top: usize, obj: Reg, name: &[u8]) -> Option<SendTo> {
         match self.reg_get(top, obj) {
             Value::Object(h) => {
-                let cls = h.borrow().class;
                 let scope = self.stack[top].defining_class;
-                match self.get_method(cls, name, scope).ok()?? {
-                    Found::Method(m) => Some(param_is_ref(&m.proto, idx)),
-                    _ => Some(false),
+                match self.get_method(h.borrow().class, name, scope).ok()?? {
+                    Found::Method(m) => Some(SendTo::method(m)),
+                    _ => Some(SendTo::Values),
                 }
             }
             c @ Value::Closure(_) => {
                 if name.eq_ignore_ascii_case(b"__invoke") {
-                    return self.value_arg_is_ref(top, &c, idx).ok();
+                    return Some(SendTo::Callable(c));
                 }
                 let mut pair = PhpArray::new();
                 pair.push(c);
                 pair.push(Value::str(name));
-                self.resolve_callable(&Value::Array(pair))
-                    .is_ok()
-                    .then_some(false)
+                let found = self.resolve_callable(&Value::Array(pair)).is_ok();
+                found.then_some(SendTo::Values)
             }
             _ => None,
         }
     }
 
-    /// [`Vm::undef_send_is_ref`] for the `C::m()` at `call`.
-    fn static_send_is_ref(
+    /// [`Vm::sent_to`] for the `C::m()` at `call`.
+    fn static_sent_to(
         &mut self,
         top: usize,
         call: u32,
         class: ClassRef,
         name: &[u8],
         ctor: bool,
-        idx: u16,
-    ) -> Result<Option<bool>, Thrown> {
+    ) -> Result<Option<SendTo>, Thrown> {
         let cls = self.at_call(top, call, |vm| vm.resolve_class_autoload(top, class))?;
         Ok(match self.static_call_target(top, class, cls, name, ctor) {
-            Ok(StaticTarget::Method(m, ..)) => Some(param_is_ref(&m.proto, idx)),
-            Ok(_) => Some(false),
+            Ok(StaticTarget::Method(m, ..)) => Some(SendTo::method(m)),
+            Ok(_) => Some(SendTo::Values),
             Err(_) => None,
         })
     }

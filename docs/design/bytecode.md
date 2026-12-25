@@ -849,9 +849,10 @@ so `SendVar { dst, cv }` copies the value and leaves the variable alone:
 - An undefined variable asks at the send (`Vm::send_undef_var`, which finds
   the call through the table and resolves its callee): by reference it
   becomes null, by value it warns, once and at its own line, and a callee
-  that cannot be called fails first. So no window holds `Undef`.
-- A variable is sent before the next argument runs. The window is therefore
-  allocated before the arguments' temporaries when a variable is among them.
+  that cannot be called fails first, as does an earlier argument that a
+  by-reference parameter refuses (`send_kinds`). So no window holds `Undef`.
+- Each argument moves into the window before the next one runs. The window
+  is therefore allocated before the arguments' temporaries.
 - Making the reference at the call instead of the send shows only if a later
   argument gives the variable's slot another cell or drops its value. The
   compiler asks the callee at the send then (`*ArgIsRef`, `MakeRef` or

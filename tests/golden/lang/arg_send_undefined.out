@@ -95,5 +95,16 @@ invoke
 [Undefined variable $undef @67]
 [Undefined variable $second @67]
 v:[null,null]
-ErrorException: Undefined variable $undef @73
-ErrorException: Undefined variable $a @74
+Error: A::mix(): Argument #2 ($b) could not be passed by reference @73
+[Only variables should be passed by reference @74]
+[Undefined variable $undef @74]
+Error: A::mix(): Argument #2 ($b) could not be passed by reference @75
+Error: {closure:{closure:arg_send_undefined.php:76}:76}(): Argument #1 ($a) could not be passed by reference @76
+[Only variables should be passed by reference @77]
+[Undefined variable $undef @77]
+Error: sort(): Argument #1 ($array) could not be passed by reference @78
+Error: C::__construct(): Argument #2 ($b) could not be passed by reference @79
+[Undefined variable $undef @80]
+sv:[1,2]
+ErrorException: Undefined variable $undef @83
+ErrorException: Undefined variable $a @84

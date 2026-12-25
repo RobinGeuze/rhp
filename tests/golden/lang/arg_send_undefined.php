@@ -19,7 +19,7 @@ class P extends A { function go() { parent::v($undef, print("p\n")); parent::r($
 class H { public $h { set { $this->h = $value; } } }
 class H2 extends H { public $h { set { parent::$h::set($undef); } } }
 enum E: int { case X = 1; }
-function t($f) { try { $f(); } catch (\Throwable $e) { echo get_class($e), ": ", $e->getMessage(), " @", $e->getLine(), "\n"; } }
+function t($f) { try { $f(); } catch (\Throwable $e) { echo get_class($e), ": ", str_replace(__DIR__ . "/", "", $e->getMessage()), " @", $e->getLine(), "\n"; } }
 t(function () { $o = new A; $o->v($undef, print("printed\n")); });
 t(function () { $o = new A; $o->r($undef, print("printed\n")); var_dump($undef); });
 t(function () { $o = new A; $e = []; $o->v($undef, $e[5]); });
@@ -68,6 +68,16 @@ t(function () {
         $second
     );
 });
+// An earlier argument that a by-reference parameter refuses comes first.
+function one() { return 1; }
+t(function () { $o = new A; $o->mix(1, 2, $undef); });
+t(function () { $o = new A; $o->mix(1, one(), $undef); });
+t(function () { $f = [new A, 'mix']; $f(1, 2, $undef); });
+t(function () { $c = function (&$a, $b) {}; $c(1, $undef); });
+t(function () { $c = function (&$a, $b) {}; $c(one(), $undef); });
+t(function () { $f = 'sort'; $f([1], $undef); });
+t(function () { new C(1, 2, $undef); });
+t(function () { A::sv(1, 2, $undef); });
 // A handler that throws: no later argument runs, nothing is called.
 set_error_handler(function ($no, $msg, $file, $line) { throw new ErrorException($msg, 0, $no, $file, $line); });
 t(function () { $o = new A; $o->v($undef, print("not printed\n")); });

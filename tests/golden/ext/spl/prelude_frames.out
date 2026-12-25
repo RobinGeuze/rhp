@@ -1,0 +1,192 @@
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(3)
+}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(3)
+}
+LogicException: item bad @16
+   Odd->accept() internal
+   FilterIterator->next() internal
+   iterator_to_array(Odd, false) @27
+   {closure:prelude_frames.php:27}() @14
+   run(Closure) @27
+LogicException: item bad @16
+   Odd->accept() internal
+   FilterIterator->next() internal
+   iterator_to_array(Odd, false) @27
+   {closure:prelude_frames.php:27}() @14
+   run(Closure) @27
+0=>1
+1=>3
+DomainException: nine @19
+   Thrower->current() internal
+   FilterIterator->next() @28
+   {closure:prelude_frames.php:28}() @14
+   run(Closure) @28
+0=>1
+1=>3
+DomainException: nine @19
+   Thrower->current() internal
+   FilterIterator->next() @28
+   {closure:prelude_frames.php:28}() @14
+   run(Closure) @28
+OutOfBoundsException: Seek position 5 is out of range @29
+   ArrayIterator->seek(5) @29
+   {closure:prelude_frames.php:29}() @14
+   run(Closure) @29
+OutOfBoundsException: Seek position 5 is out of range @29
+   ArrayIterator->seek(5) @29
+   {closure:prelude_frames.php:29}() @14
+   run(Closure) @29
+TypeError: ArrayIterator::seek(): Argument #1 ($offset) must be of type int, string given @30
+   ArrayIterator->seek("x") @30
+   {closure:prelude_frames.php:30}() @14
+   run(Closure) @30
+TypeError: ArrayIterator::seek(): Argument #1 ($offset) must be of type int, string given @30
+   ArrayIterator->seek("x") @30
+   {closure:prelude_frames.php:30}() @14
+   run(Closure) @30
+ArgumentCountError: ArrayIterator::count() expects exactly 0 arguments, 1 given @31
+   ArrayIterator->count(1) @31
+   {closure:prelude_frames.php:31}() @14
+   run(Closure) @31
+ArgumentCountError: ArrayIterator::count() expects exactly 0 arguments, 1 given @31
+   ArrayIterator->count(1) @31
+   {closure:prelude_frames.php:31}() @14
+   run(Closure) @31
+array(3) {
+  [0]=>
+  int(102)
+  [1]=>
+  int(102)
+  [2]=>
+  int(2)
+}
+array(3) {
+  [0]=>
+  int(102)
+  [1]=>
+  int(102)
+  [2]=>
+  int(2)
+}
+array(4) {
+  [0]=>
+  string(5) "got 1"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  string(5) "got 1"
+}
+array(4) {
+  [0]=>
+  string(5) "got 1"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  string(5) "got 1"
+}
+OutOfRangeException: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range @34
+   SplDoublyLinkedList->offsetGet(7) @34
+   {closure:prelude_frames.php:34}() @14
+   run(Closure) @34
+OutOfRangeException: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range @34
+   SplDoublyLinkedList->offsetGet(7) @34
+   {closure:prelude_frames.php:34}() @14
+   run(Closure) @34
+OutOfBoundsException: Index invalid or out of range @35
+   {closure:prelude_frames.php:35}() @14
+   run(Closure) @35
+OutOfBoundsException: Index invalid or out of range @35
+   {closure:prelude_frames.php:35}() @14
+   run(Closure) @35
+
+Deprecated: Method SplObjectStorage::contains() is deprecated since 8.5, use method SplObjectStorage::offsetExists() instead in prelude_frames.php on line 36
+array(3) {
+  [0]=>
+  int(5)
+  [1]=>
+  int(1)
+  [2]=>
+  bool(true)
+}
+
+Deprecated: Method SplObjectStorage::contains() is deprecated since 8.5, use method SplObjectStorage::offsetExists() instead in prelude_frames.php on line 36
+array(3) {
+  [0]=>
+  int(5)
+  [1]=>
+  int(1)
+  [2]=>
+  bool(true)
+}
+RuntimeException: Can't extract from an empty heap @37
+   SplPriorityQueue->extract() @37
+   {closure:prelude_frames.php:37}() @14
+   run(Closure) @37
+RuntimeException: Can't extract from an empty heap @37
+   SplPriorityQueue->extract() @37
+   {closure:prelude_frames.php:37}() @14
+   run(Closure) @37
+string(5) "3,4,5"
+string(5) "3,4,5"
+ValueError: LimitIterator::__construct(): Argument #2 ($offset) must be greater than or equal to 0 @39
+   LimitIterator->__construct(ArrayIterator, -1) @39
+   {closure:prelude_frames.php:39}() @14
+   run(Closure) @39
+ValueError: LimitIterator::__construct(): Argument #2 ($offset) must be greater than or equal to 0 @39
+   LimitIterator->__construct(ArrayIterator, -1) @39
+   {closure:prelude_frames.php:39}() @14
+   run(Closure) @39
+Exception: no string @24
+   BadStr->__toString() internal
+   CachingIterator->rewind() @40
+   {closure:prelude_frames.php:40}() @14
+   run(Closure) @40
+Exception: no string @24
+   BadStr->__toString() internal
+   CachingIterator->rewind() @40
+   {closure:prelude_frames.php:40}() @14
+   run(Closure) @40
+string(3) "1,2"
+string(3) "1,2"
+string(16) "0:1 1:2 2:3 0:4 "
+string(16) "0:1 1:2 2:3 0:4 "
+2
+Exception: ArrayIterator @43
+   {closure:{closure:prelude_frames.php:43}:43}(3, 2, ArrayIterator) internal
+   CallbackFilterIterator->accept() internal
+   FilterIterator->next() @43
+   {closure:prelude_frames.php:43}() @14
+   run(Closure) @43
+2
+Exception: ArrayIterator @43
+   {closure:{closure:prelude_frames.php:43}:43}(3, 2, ArrayIterator) internal
+   CallbackFilterIterator->accept() internal
+   FilterIterator->next() @43
+   {closure:prelude_frames.php:43}() @14
+   run(Closure) @43
+ArgumentCountError: ArrayObject::offsetGet() expects exactly 1 argument, 0 given @44
+   ArrayObject->offsetGet() @44
+   {closure:prelude_frames.php:44}() @14
+   run(Closure) @44
+ArgumentCountError: ArrayObject::offsetGet() expects exactly 1 argument, 0 given @44
+   ArrayObject->offsetGet() @44
+   {closure:prelude_frames.php:44}() @14
+   run(Closure) @44
+
+Deprecated: ArrayObject::setFlags(): Passing null to parameter #1 ($flags) of type int is deprecated in prelude_frames.php on line 45
+NULL
+
+Deprecated: ArrayObject::setFlags(): Passing null to parameter #1 ($flags) of type int is deprecated in prelude_frames.php on line 45
+NULL

@@ -198,11 +198,14 @@ extern "C" fn rhp_gd_error(kind: c_int, msg: *const std::ffi::c_char, len: usize
                 crate::E_ERROR
             }
         };
-        if ffi::aborted() {
-            return;
-        }
+        let aborted = ffi::aborted();
         let fname = ffi::fname();
         ffi::call_host(|h| {
+            // With an exception pending a message is still printed, but
+            // zend_error can call no user handler.
+            if aborted && h.user_error_handler_mask() & level != 0 {
+                return Ok(());
+            }
             if level == crate::E_ERROR {
                 let mut m = fname.clone().into_bytes();
                 m.extend_from_slice(b"(): ");
@@ -212,7 +215,14 @@ extern "C" fn rhp_gd_error(kind: c_int, msg: *const std::ffi::c_char, len: usize
             let mut m = fname.clone().into_bytes();
             m.extend_from_slice(b"(): ");
             m.extend_from_slice(&msg);
-            h.emit_diagnostic(level, &m)
+            match h.emit_diagnostic(level, &m) {
+                // What was pending stays so.
+                Err(t) if aborted => {
+                    h.set_pending_throw(t);
+                    Ok(())
+                }
+                r => r,
+            }
         });
     })
 }
@@ -1102,6 +1112,11 @@ impl Kind {
 fn with_ctx(data: &[u8], f: impl FnOnce(*mut sys::GdIoCtx) -> Im) -> Im {
     let ctx =
         unsafe { sys::gdNewDynamicCtxEx(data.len() as c_int, data.as_ptr() as *mut c_void, 0) };
+    read_ctx(ctx, f)
+}
+
+/// The image `f` reads through `ctx`, which is freed.
+fn read_ctx(ctx: *mut sys::GdIoCtx, f: impl FnOnce(*mut sys::GdIoCtx) -> Im) -> Im {
     if ctx.is_null() {
         return ptr::null_mut();
     }
@@ -1119,7 +1134,7 @@ fn read_all(host: &mut dyn Host, res: &Value) -> Vec<u8> {
     let mut buf = Vec::new();
     loop {
         match host.stream_read(res, 8192) {
-            Some(d) if !d.is_empty() => buf.extend_from_slice(&d),
+            Some(d) if !d.is_empty() && !rhp_values::mem::has_oom() => buf.extend_from_slice(&d),
             _ => break,
         }
     }
@@ -1152,50 +1167,129 @@ fn create_from(
     let Some(res) = open_stream(host, f, &file, b"rb", &Value::Null, false)? else {
         return Ok(Value::Bool(false));
     };
-    // A plain file is read through a FILE* in php; other streams through a
-    // memory context. Only JPEG's ignore_warning and XBM tell them apart.
-    let plain = host.stream_kind(&res) == Some(StreamKind::File);
-    let data = read_all(host, &res);
-    if data.len() as u64 > INT_MAX as u64 && !plain {
-        host.stream_close(&res);
-        crate::warn(
-            host,
-            f,
-            &format!("Cannot read images with more than {INT_MAX} bytes"),
-        )?;
-        return Ok(Value::Bool(false));
-    }
-    let ignore_warning = crate::ini_value(b"gd.jpeg_ignore_warning")
-        .flatten()
-        .is_some_and(|v| crate::ini_parse_bool(&v)) as c_int;
-    let xpm_path = CString::new(crate::zend::virtual_cwd::absolute(&file)).unwrap_or_default();
-    let im = gd(host, f, || unsafe {
-        match kind {
-            Kind::Xbm => sys::rhp_gd_from_xbm(data.as_ptr().cast(), data.len()),
-            // gdImageCreateFromXpm(file): libXpm reads the path itself.
-            Kind::Xpm if plain => sys::rhp_gd_from_xpm(xpm_path.as_ptr()),
-            Kind::Xpm => ptr::null_mut(),
-            Kind::Gd2Part => with_ctx(&data, |c| {
-                sys::gdImageCreateFromGd2PartCtx(c, part.0, part.1, part.2, part.3)
-            }),
-            Kind::Jpg if plain => with_ctx(&data, |c| {
-                sys::gdImageCreateFromJpegCtxEx(c, ignore_warning)
-            }),
-            k => {
-                let r = k.ctx_reader().expect("ctx reader");
-                with_ctx(&data, |c| r(c))
-            }
+    let im = load_image(host, f, kind, &file, part, &res);
+    let failed = match im {
+        Ok(Some(im)) if !im.is_null() => {
+            host.stream_close(&res);
+            return new_image(host, im);
         }
-    })?;
+        Ok(Some(_)) => {
+            let mut m = b"\"".to_vec();
+            m.extend_from_slice(&file);
+            m.extend_from_slice(format!("\" is not a valid {tn} file").as_bytes());
+            crate::warn(host, f, &m)
+        }
+        Ok(None) => Ok(()),
+        Err(t) => Err(t),
+    };
     host.stream_close(&res);
-    if !im.is_null() {
-        return new_image(host, im);
+    failed.map(|()| Value::Bool(false))
+}
+
+/// The image in the open stream `res`; `None` once its failure is reported
+/// (or memory ran out reading it, which the engine reports).
+fn load_image(
+    host: &mut dyn Host,
+    f: &str,
+    kind: Kind,
+    file: &[u8],
+    part: (c_int, c_int, c_int, c_int),
+    res: &Value,
+) -> Result<Option<Im>, Thrown> {
+    // php_stream_is(stream, PHP_STREAM_IS_STDIO): libgd reads the file
+    // itself, through a FILE*. Other streams are read into memory.
+    let plain = matches!(
+        host.stream_kind(res),
+        Some(StreamKind::File | StreamKind::Pipe | StreamKind::Stdio)
+    ) && host
+        .stream_meta(res)
+        .is_some_and(|m| m.stream_type == "STDIO");
+    let read = |c: *mut sys::GdIoCtx| unsafe {
+        match kind {
+            Kind::Gd2Part => sys::gdImageCreateFromGd2PartCtx(c, part.0, part.1, part.2, part.3),
+            Kind::Jpg if plain => {
+                let ignore_warning = crate::ini_value(b"gd.jpeg_ignore_warning")
+                    .flatten()
+                    .is_some_and(|v| crate::ini_parse_bool(&v));
+                sys::gdImageCreateFromJpegCtxEx(c, ignore_warning as c_int)
+            }
+            k => k.ctx_reader().expect("ctx reader")(c),
+        }
+    };
+    // The cast of a filtered stream (php://filter) reads through its filters.
+    let filtered = crate::main::streams::split_scheme(file).0;
+    let filtered = plain && filtered.eq_ignore_ascii_case(b"php") && kind != Kind::Xpm && {
+        let rest = &file[filtered.len()..];
+        rest.len() >= 9 && rest[..9].eq_ignore_ascii_case(b"://filter")
+    };
+    if plain && !filtered {
+        // gdImageCreateFromXpm(file): libXpm reads the path itself.
+        if kind == Kind::Xpm {
+            let path = CString::new(crate::zend::virtual_cwd::absolute(file)).unwrap_or_default();
+            return gd(host, f, || unsafe { sys::rhp_gd_from_xpm(path.as_ptr()) }).map(Some);
+        }
+        let Some(fp) = host.stream_dup_fd(res).ok().and_then(CFile::new) else {
+            return Ok(None);
+        };
+        return gd(host, f, || unsafe {
+            if kind == Kind::Xbm {
+                return sys::gdImageCreateFromXbm(fp.0);
+            }
+            let ctx = sys::gdNewFileCtx(fp.0);
+            read_ctx(ctx, read)
+        })
+        .map(Some);
     }
-    let mut m = b"\"".to_vec();
-    m.extend_from_slice(&file);
-    m.extend_from_slice(format!("\" is not a valid {tn} file").as_bytes());
-    crate::warn(host, f, &m)?;
-    Ok(Value::Bool(false))
+    if matches!(kind, Kind::Xpm) {
+        return Ok(Some(ptr::null_mut()));
+    }
+    if kind == Kind::Xbm && !plain {
+        // The cast to a FILE* starts at the stream's position.
+        crate::ext::standard::file::stream_seek(host, f, res, 0, libc::SEEK_SET)?;
+    }
+    let data = read_all(host, res);
+    if rhp_values::mem::has_oom() {
+        return Ok(None);
+    }
+    if kind == Kind::Xbm {
+        return gd(host, f, || unsafe {
+            sys::rhp_gd_from_xbm(data.as_ptr().cast(), data.len())
+        })
+        .map(Some);
+    }
+    if data.is_empty() && !plain {
+        crate::warn(host, f, "Cannot read image data")?;
+        return Ok(None);
+    }
+    if data.len() as u64 > INT_MAX as u64 {
+        let m = format!("Cannot read images with more than {INT_MAX} bytes");
+        crate::warn(host, f, &m)?;
+        return Ok(None);
+    }
+    gd(host, f, || with_ctx(&data, read)).map(Some)
+}
+
+/// A `FILE*` of its own on a stream's file.
+struct CFile(*mut libc::FILE);
+
+impl CFile {
+    fn new(fd: std::os::fd::OwnedFd) -> Option<CFile> {
+        use std::os::fd::{AsRawFd, IntoRawFd};
+        // SAFETY: an open descriptor, which the FILE* owns from here on.
+        let fp = unsafe { libc::fdopen(fd.as_raw_fd(), c"rb".as_ptr()) };
+        if fp.is_null() {
+            return None;
+        }
+        let _ = fd.into_raw_fd();
+        Some(CFile(fp))
+    }
+}
+
+impl Drop for CFile {
+    fn drop(&mut self) {
+        // SAFETY: opened by `new`, closed once.
+        unsafe { libc::fclose(self.0) };
+    }
 }
 
 macro_rules! create_from_fn {
@@ -1506,7 +1600,16 @@ fn fn_imagexbm(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let im = img(host, args, 0, f, "image")?;
     let file = match arg(args, 1) {
         Value::Null => None,
-        _ => Some(zpp::path_param(host, args, 1, f, "filename")?),
+        _ => Some(
+            zpp::path_param(host, args, 1, f, "filename").map_err(|t| match t {
+                Thrown::Error {
+                    class: "TypeError",
+                    message,
+                    ..
+                } => Thrown::type_error(message.replacen("type string", "type ?string", 1)),
+                t => t,
+            })?,
+        ),
     };
     let fg = lng_or_null(host, args, 2, f, "foreground_color")?;
     let mut out = match &file {

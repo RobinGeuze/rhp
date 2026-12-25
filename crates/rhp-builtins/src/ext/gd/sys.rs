@@ -232,7 +232,9 @@ libgd! {
     pub fn gdImageCreateTrueColor(sx: c_int, sy: c_int) -> Im;
     pub fn gdImageDestroy(im: Im);
     pub fn gdNewDynamicCtxEx(size: c_int, data: *mut c_void, free_flag: c_int) -> *mut GdIoCtx;
+    pub fn gdNewFileCtx(f: *mut libc::FILE) -> *mut GdIoCtx;
 
+    pub fn gdImageCreateFromXbm(f: *mut libc::FILE) -> Im;
     pub fn gdImageCreateFromPngCtx(c: *mut GdIoCtx) -> Im;
     pub fn gdImageCreateFromGifCtx(c: *mut GdIoCtx) -> Im;
     pub fn gdImageCreateFromWBMPCtx(c: *mut GdIoCtx) -> Im;

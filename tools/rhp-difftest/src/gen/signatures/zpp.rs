@@ -32,8 +32,8 @@ pub(super) enum Parse {
 /// The parse of each parameter, by C function name.
 pub(super) type Parses = BTreeMap<String, Vec<Parse>>;
 
-/// Scan the `.c` files below `dirs` (relative to `php_src`; a file entry
-/// means the `.c` files next to it).
+/// Scan the `.c` and `.cpp` files below `dirs` (relative to `php_src`; a
+/// file entry means those next to it).
 pub(super) fn scan(php_src: &Path, dirs: &[&str]) -> Result<Parses, String> {
     let mut files = Vec::new();
     for rel in dirs {
@@ -63,10 +63,13 @@ pub(super) fn scan(php_src: &Path, dirs: &[&str]) -> Result<Parses, String> {
                 .or_insert(parse);
         }
     }
-    let out: Parses = seen
+    let mut out: Parses = seen
         .into_iter()
         .filter_map(|(k, v)| v.map(|v| (k, v)))
         .collect();
+    for (name, parse) in TWO_BLOCKS {
+        out.insert(name.to_string(), parse.to_vec());
+    }
     // A stub-only checkout has no C sources: say so instead of generating
     // a table without them.
     if !out.contains_key("fwrite") {
@@ -78,6 +81,25 @@ pub(super) fn scan(php_src: &Path, dirs: &[&str]) -> Result<Parses, String> {
     Ok(out)
 }
 
+/// Functions whose helper has one parse for each of its callers.
+const TWO_BLOCKS: &[(&str, &[Parse])] = &[
+    (
+        "imagecreatefromgd2part",
+        &[
+            Parse::Path,
+            Parse::Other,
+            Parse::Other,
+            Parse::Other,
+            Parse::Other,
+        ],
+    ),
+    ("locale_get_display_keyword", &[Parse::Path, Parse::Path]),
+    (
+        "locale_get_display_keyword_value",
+        &[Parse::Path, Parse::Path, Parse::Path],
+    ),
+];
+
 fn walk(dir: &Path, deep: bool, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
@@ -88,7 +110,7 @@ fn walk(dir: &Path, deep: bool, out: &mut Vec<PathBuf>) {
             if deep && p.file_name().is_some_and(|n| n != "tests") {
                 walk(&p, deep, out);
             }
-        } else if p.extension().is_some_and(|x| x == "c") {
+        } else if p.extension().is_some_and(|x| x == "c" || x == "cpp") {
             out.push(p);
         }
     }
@@ -139,8 +161,9 @@ fn strip_comments(src: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Each `PHP_FUNCTION(name) {…}` / `ZEND_FUNCTION(name) {…}` at the start
-/// of a line (optionally `PHPAPI` or `static`), with its body.
+/// Each `PHP_FUNCTION(name) {…}` / `ZEND_FUNCTION(name) {…}` (and intl's
+/// `PHP_INTL_FUNCTION_WITH_ERROR_RESET`) at the start of a line
+/// (optionally after `PHPAPI` or the like), with its body.
 fn functions(src: &[u8]) -> Vec<(String, &[u8])> {
     let mut out = Vec::new();
     let mut line = 0;
@@ -150,21 +173,25 @@ fn functions(src: &[u8]) -> Vec<(String, &[u8])> {
             .position(|&c| c == b'\n')
             .map_or(src.len(), |n| line + n);
         let mut l = &src[line..end];
-        for pre in [&b"PHPAPI "[..], b"static "] {
+        for pre in [&b"PHPAPI "[..], b"static ", b"U_CFUNC "] {
             if let Some(rest) = l.strip_prefix(pre) {
                 l = rest;
             }
         }
-        let name = [&b"PHP_FUNCTION("[..], b"ZEND_FUNCTION("]
-            .iter()
-            .find_map(|m| l.strip_prefix(*m))
-            .and_then(|rest| {
-                let close = rest.iter().position(|&c| c == b')')?;
-                let n = &rest[..close];
-                n.iter()
-                    .all(|c| c.is_ascii_alphanumeric() || *c == b'_')
-                    .then(|| String::from_utf8_lossy(n).into_owned())
-            });
+        let name = [
+            &b"PHP_FUNCTION("[..],
+            b"ZEND_FUNCTION(",
+            b"PHP_INTL_FUNCTION_WITH_ERROR_RESET(",
+        ]
+        .iter()
+        .find_map(|m| l.strip_prefix(*m))
+        .and_then(|rest| {
+            let close = rest.iter().position(|&c| c == b')')?;
+            let n = rest[..close].trim_ascii();
+            n.iter()
+                .all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+                .then(|| String::from_utf8_lossy(n).into_owned())
+        });
         if let Some(name) = name {
             if let Some(body) = body_after(src, end) {
                 out.push((name, body));
@@ -175,7 +202,7 @@ fn functions(src: &[u8]) -> Vec<(String, &[u8])> {
     out
 }
 
-/// For a body that is one call `helper(INTERNAL_FUNCTION_PARAM_PASSTHRU…);`:
+/// For a body that is one call `helper(…INTERNAL_FUNCTION_PARAM_PASSTHRU…);`:
 /// the body of `helper`, defined in the same file. (lchown() sets its return
 /// value first.)
 fn passthru<'s>(src: &'s [u8], body: &[u8]) -> Option<&'s [u8]> {
@@ -187,20 +214,24 @@ fn passthru<'s>(src: &'s [u8], body: &[u8]) -> Option<&'s [u8]> {
     let ident = |c: &u8| c.is_ascii_alphanumeric() || *c == b'_';
     if name.is_empty()
         || !name.iter().all(ident)
-        || !body[open + 1..].starts_with(b"INTERNAL_FUNCTION_PARAM_PASSTHRU")
+        || idents(&body[open..], b"INTERNAL_FUNCTION_PARAM_PASSTHRU").len() != 1
         || matching(body, open, b'(', b')')? + 2 != body.len()
         || !body.ends_with(b";")
     {
         return None;
     }
-    let def = [name, b"(INTERNAL_FUNCTION_PARAMETERS"].concat();
-    let mut from = 0;
-    while let Some(at) = find(src, &def, from) {
-        let close = matching(src, at + name.len(), b'(', b')')?;
+    for at in idents(src, name) {
+        let open = at + name.len();
+        if src.get(open) != Some(&b'(') {
+            continue;
+        }
+        let close = matching(src, open, b'(', b')')?;
+        if idents(&src[open..close], b"INTERNAL_FUNCTION_PARAMETERS").is_empty() {
+            continue;
+        }
         if let Some(body) = body_after(src, close + 1) {
             return Some(body);
         }
-        from = close;
     }
     None
 }
@@ -215,7 +246,9 @@ fn body_after(src: &[u8], at: usize) -> Option<&[u8]> {
     if src[open] != b'{' {
         return None;
     }
-    let close = matching(src, open, b'{', b'}')?;
+    // (its closing brace starts a line: #if branches may leave the braces
+    // of a body uneven)
+    let close = find(src, b"\n}", open)?;
     Some(&src[open + 1..close])
 }
 

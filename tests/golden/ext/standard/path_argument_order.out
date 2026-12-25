@@ -27,3 +27,9 @@ ValueError: finfo_file(): Argument #2 ($filename) must not contain any null byte
 ValueError: opendir(): Argument #1 ($directory) must not contain any null bytes
 ValueError: dir(): Argument #1 ($directory) must not contain any null bytes
 TypeError: finfo_buffer(): Argument #4 ($context) must be of type resource or null, int given
+ArgumentCountError: imagecreatefromgd2part() expects exactly 5 arguments, 2 given
+ValueError: imagecreatefromgd2part(): Argument #1 ($filename) must not contain any null bytes
+ValueError: putenv(): Argument #1 ($assignment) must not contain any null bytes
+ValueError: socket_addrinfo_lookup(): Argument #1 ($host) must not contain any null bytes
+ValueError: socket_addrinfo_lookup(): Argument #2 ($service) must not contain any null bytes
+ValueError: shell_exec(): Argument #1 ($command) must not contain any null bytes

@@ -77,6 +77,18 @@ PHP_FUNCTION(old_paths)
 		RETURN_THROWS();
 	}
 }
+
+static void by_tag(const char* tag, INTERNAL_FUNCTION_PARAMETERS)
+{
+	ZEND_PARSE_PARAMETERS_START(1, 1)
+		Z_PARAM_PATH(name, name_len)
+	ZEND_PARSE_PARAMETERS_END();
+}
+
+U_CFUNC PHP_FUNCTION( in_cpp )
+{
+	by_tag( TAG , INTERNAL_FUNCTION_PARAM_PASSTHRU );
+}
 "#;
 
 #[test]
@@ -102,6 +114,7 @@ fn reads_each_bodys_one_parse() {
             ("raises_first".into(), None),
             ("paths".into(), Some(vec![Path, Path])),
             ("old_paths".into(), Some(vec![Path, Path, Other])),
+            ("in_cpp".into(), Some(vec![Path])),
         ]
     );
 }

@@ -414,7 +414,10 @@ allocated byte-aligned (the system allocator still returns them
 malloc-aligned; a block that isn't is allocated again 16-aligned), so a
 string the C returns becomes a Rust `Vec<u8>` in place
 (`rhp_csrc::emalloc_into_vec`), and mbstring reads its string arguments
-without copying them: a call holds its data once, as in php.
+without copying them: a call holds its data once, as in php. lexbor grows
+arrays by a constant, which is cheap only while php's huge blocks grow in
+place: its big blocks get uncounted room when they grow, and stop growing
+past the limit (`rhp_csrc_erealloc_room`).
 
 **timelib's tz database.** rhp always uses php's embedded database
 (`timezone_version_get()` is its version, 2026.6 for php 8.5.14), as php.net

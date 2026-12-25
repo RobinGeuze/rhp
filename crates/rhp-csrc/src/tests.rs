@@ -36,6 +36,56 @@ fn emalloc_block_becomes_a_vec() {
     }
 }
 
+/// lexbor grows its error log by 3 KB a time: the block moves a few times
+/// only, `memory_get_usage()` sees the exact sizes, and nothing grows once
+/// memory_limit is crossed.
+#[test]
+fn blocks_with_room() {
+    use rhp_values::mem;
+    const STEP: usize = 3072;
+    std::thread::spawn(|| {
+        mem::begin_request();
+        mem::force_limit(8 * mem::CHUNK_SIZE);
+        let mut p = super::rhp_csrc_emalloc(STEP);
+        let (mut size, mut moves) = (STEP, 0);
+        // SAFETY: each call gets the block the last one returned, and the
+        // last word of the block is written before it grows.
+        unsafe {
+            loop {
+                let last = |p: *mut c_void, size: usize| (p as *mut usize).byte_add(size - 8);
+                last(p, size).write(size);
+                let base = (p as *mut u8).sub(super::EMALLOC_HEADER);
+                let had = super::block_layout(base).size() + super::block_room(base);
+                let q = super::rhp_csrc_erealloc_room(p, size + STEP);
+                if q.is_null() {
+                    break;
+                }
+                p = q;
+                moves += usize::from(size + STEP + super::EMALLOC_HEADER > had);
+                assert_eq!(last(p, size).read(), size);
+                size += STEP;
+                assert_eq!(super::block_size(p), size);
+            }
+            assert!(mem::has_oom());
+            let limit = 8 * mem::CHUNK_SIZE;
+            assert!((limit / 2..=limit).contains(&size), "{size}");
+            // One a step up to ROOM_FROM, then half as much again.
+            assert!(moves < super::ROOM_FROM / STEP + 15, "{moves}");
+            // The plain functions know such a block.
+            let used = mem::usage(false);
+            assert!(used >= size && used < size + (64 << 10));
+            let q = super::rhp_csrc_erealloc(p, 4 << 20);
+            assert_eq!(*(q as *mut usize).byte_add(STEP - 8), STEP);
+            let text = super::emalloc_into_vec(q, STEP - 8, 8);
+            assert_eq!(text, STEP.to_ne_bytes());
+        }
+        assert!(mem::usage(false) < 64 << 10);
+        mem::end_request();
+    })
+    .join()
+    .unwrap();
+}
+
 #[test]
 fn fallible_realloc_stops_at_the_limit() {
     use rhp_values::mem;

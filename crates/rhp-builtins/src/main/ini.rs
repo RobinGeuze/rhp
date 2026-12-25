@@ -304,6 +304,22 @@ const QUANTITY_DIRECTIVES: &[&str] = &[
     "mysqlnd.mempool_default_size",
     "mysqlnd.net_read_buffer_size",
     "mysqlnd.net_read_timeout",
+    "default_socket_timeout",
+    "error_log_mode",
+    "intl.error_level",
+    "unserialize_max_depth",
+    "xmlrpc_error_number",
+    "opcache.file_update_protection",
+    "opcache.revalidate_freq",
+    "opcache.jit_bisect_limit",
+    "opcache.jit_blacklist_root_trace",
+    "opcache.jit_blacklist_side_trace",
+    "opcache.jit_debug",
+    "opcache.jit_hot_side_exit",
+    "opcache.jit_max_loop_unrolls",
+    "opcache.jit_max_polymorphic_calls",
+    "opcache.jit_max_recursive_calls",
+    "opcache.jit_max_trace_length",
 ];
 
 /// The warnings a directive's OnModify handler raises for `v`, and the
@@ -317,6 +333,10 @@ fn on_modify_check(name: &[u8], v: &[u8]) -> (Vec<String>, Option<Vec<u8>>) {
         return memory_limit_modify(v);
     }
     if crate::ext::iconv::ini_refuses(name, v) || (v.is_empty() && STRING_UNEMPTY.contains(&name)) {
+        return (Vec::new(), None);
+    }
+    // OnSetLogFilter
+    if name == b"syslog.filter" && !matches!(v, b"all" | b"no-ctrl" | b"ascii" | b"raw") {
         return (Vec::new(), None);
     }
     // Their handlers refuse a value without a word.

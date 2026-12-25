@@ -573,7 +573,7 @@ fn decode_with(host: &mut dyn Host, s: Serializer, val: &[u8]) -> Result<bool, T
         }
         Ok(())
     })();
-    let values = u.take_values();
+    let values = u.take_values(host);
     if let Err(t) = r {
         u.end(host, true)?;
         return Err(t);
@@ -614,14 +614,13 @@ fn session_encode(host: &mut dyn Host) -> Result<Option<Vec<u8>>, Thrown> {
     encode_with(host, s)
 }
 
+const CANCELLED: &str = "Failed to decode session object. Session has been destroyed";
+
 /// php_session_cancel_decode.
 fn cancel_decode(host: &mut dyn Host) -> Result<(), Thrown> {
     session_destroy(host)?;
     track_init(host);
-    warn(
-        host,
-        "Failed to decode session object. Session has been destroyed",
-    )
+    warn(host, CANCELLED)
 }
 
 /// php_session_decode: whether it succeeded.
@@ -641,7 +640,10 @@ fn session_decode(host: &mut dyn Host, data: &[u8]) -> Result<bool, Thrown> {
             Ok(false)
         }
         Err(t) => {
-            let _ = cancel_decode(host);
+            // (zend_catch: no function is active any more)
+            session_destroy(host).ok();
+            track_init(host);
+            let _ = docref(host, "Unknown", E_WARNING, CANCELLED);
             Err(t)
         }
     }

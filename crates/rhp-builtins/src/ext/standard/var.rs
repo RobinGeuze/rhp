@@ -2938,6 +2938,8 @@ struct Unwrap<'a> {
     objs: rustc_hash::FxHashSet<u32>,
     /// Referenced cells already unwrapped.
     done: HashSet<usize>,
+    /// The properties that hold a reference.
+    prop_refs: Vec<(Cell, ObjectHandle, PhpStr)>,
 }
 
 impl Unwrap<'_> {
@@ -3042,12 +3044,19 @@ impl Unwrap<'_> {
                 if self.visit(&h) {
                     let mut i = 0;
                     loop {
-                        let Some(val) = h.borrow().props().get_index(i).map(|(_, v)| v.clone())
+                        let Some((key, val)) = h
+                            .borrow()
+                            .props()
+                            .get_index(i)
+                            .map(|(k, v)| (k.clone(), v.clone()))
                         else {
                             break;
                         };
                         if matches!(val, Value::Ref(_) | Value::Array(_) | Value::Object(_)) {
                             let u = self.value(val);
+                            if let Value::Ref(r) = &u {
+                                self.prop_refs.push((r.clone(), h.clone(), key));
+                            }
                             if let Some((_, slot)) = h.borrow_mut().props_mut().get_index_mut(i) {
                                 *slot = u;
                             }
@@ -3065,8 +3074,9 @@ impl Unwrap<'_> {
 /// Unwrap the result `root`, the pending `__unserialize` data and the
 /// objects whose `__wakeup` is pending (after a failure nothing else may
 /// hold them). `count`:
-/// the outermost call (references are counted).
-fn unwrap_all(d: &Rc<RefCell<UnserData>>, root: &Cell, count: bool) {
+/// the outermost call (references are counted). A reference in a typed
+/// property gets it as a type source (ZEND_REF_ADD_TYPE_SOURCE).
+fn unwrap_all(host: &mut dyn Host, d: &Rc<RefCell<UnserData>>, root: &Cell, count: bool) {
     let data: Vec<Cell> = d
         .borrow()
         .dtor
@@ -3083,6 +3093,7 @@ fn unwrap_all(d: &Rc<RefCell<UnserData>>, root: &Cell, count: bool) {
         counts: None,
         objs: Default::default(),
         done: HashSet::new(),
+        prop_refs: Vec::new(),
     };
     let rootv = Value::Ref(root.clone());
     if count && !dref.referenced.is_empty() {
@@ -3101,6 +3112,9 @@ fn unwrap_all(d: &Rc<RefCell<UnserData>>, root: &Cell, count: bool) {
         let v = c.borrow().clone();
         let v = u.value(v);
         *c.borrow_mut() = v;
+    }
+    for (r, obj, key) in u.prop_refs {
+        host.add_ref_type_source(&r, &obj, &key);
     }
 }
 
@@ -3230,7 +3244,7 @@ pub(crate) fn unserialize_with_options(
     let ok = match r {
         Ok(ok) => ok,
         Err(t) => {
-            unwrap_all(&d, &root, !nested);
+            unwrap_all(host, &d, &root, !nested);
             restore(&d);
             unser_destroy(host, &d, true)?;
             return Err(t);
@@ -3251,7 +3265,7 @@ pub(crate) fn unserialize_with_options(
     } else {
         Ok(())
     };
-    unwrap_all(&d, &root, !nested);
+    unwrap_all(host, &d, &root, !nested);
     restore(&d);
     if let Err(t) = warned {
         unser_destroy(host, &d, true)?;
@@ -3304,7 +3318,7 @@ fn fn_unserialize_value(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let r = p.unserialize(&cell);
     let end = p.p;
     let host = p.host;
-    unwrap_all(&d, &cell, !nested);
+    unwrap_all(host, &d, &cell, !nested);
     let ok = match r {
         Ok(ok) => ok,
         Err(t) => {
@@ -3441,7 +3455,7 @@ fn fn_spl_array_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value
     };
     let cells: Vec<Cell> = r.iter().flatten().flatten().cloned().collect();
     for c in &cells {
-        unwrap_all(&d, c, !nested);
+        unwrap_all(host, &d, c, !nested);
     }
     unser_destroy(host, &d, false)?;
     let Some([flags, storage, members]) = r else {
@@ -3704,13 +3718,13 @@ impl SessionUnser {
 
     /// The values parsed so far, in order (a value an `R:` shares is a
     /// reference).
-    pub(crate) fn take_values(&mut self) -> Vec<Value> {
+    pub(crate) fn take_values(&mut self, host: &mut dyn Host) -> Vec<Value> {
         let mut a = PhpArray::new();
         for c in self.cells.drain(..) {
             a.push(Value::Ref(c));
         }
         let root: Cell = Rc::new(RefCell::new(Value::Array(a)));
-        unwrap_all(&self.d, &root, !self.nested);
+        unwrap_all(host, &self.d, &root, !self.nested);
         let v = root.borrow().clone();
         match v {
             Value::Array(a) => a.values().cloned().collect(),

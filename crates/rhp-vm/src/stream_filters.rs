@@ -789,6 +789,9 @@ impl Vm {
                     Some(i) => (i + 1, true),
                     None => (window.len(), false),
                 };
+                if !mem::grow_buffer(&mut out, n) {
+                    break;
+                }
                 let part = l.take(n);
                 l.position += part.len() as i64;
                 out.extend_from_slice(&part);

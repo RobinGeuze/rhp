@@ -900,6 +900,9 @@ impl LocalFile {
                 n = n.min(m - out.len());
             }
             let found_nl = eol.is_some_and(|i| i < n);
+            if !rhp_values::mem::grow_buffer(&mut out, n) {
+                break;
+            }
             let more = self.take(n);
             out.extend_from_slice(&more);
             if found_nl {

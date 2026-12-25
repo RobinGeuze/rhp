@@ -268,6 +268,7 @@ impl Vm {
         self.last_error = Some((64, message.as_bytes().to_vec(), file.to_vec(), line));
         self.display_error_trace(64, "Fatal error", message.as_bytes(), file, line, &trace);
         self.destructibles.clear();
+        self.unclean_shutdown = true;
     }
 
     /// The main script failed to parse: php reports the uncaught `class`

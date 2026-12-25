@@ -189,6 +189,7 @@ impl Vm {
                     self.finished_main = self.stack.pop();
                 }
                 self.in_shutdown_scope = false;
+                self.unclean_shutdown = false;
             }
             Err(_) => self.sapi.exit_status = 255,
         }

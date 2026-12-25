@@ -54,6 +54,12 @@ thread_local! {
     static USER_FILTERS: RefCell<Vec<(Vec<u8>, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// PHP_RSHUTDOWN(user_filters): the streams closed after it make no new
+/// filters.
+pub(crate) fn rshutdown() {
+    USER_FILTERS.with(|m| m.borrow_mut().clear());
+}
+
 pub(crate) fn reset_state() {
     USER_FILTERS.with(|m| m.borrow_mut().clear());
     filter::reset_state();

@@ -191,6 +191,8 @@ impl Vm {
             .find(|&i| !self.stack[i].proto.is_internal() && !self.is_const_expr_frame(i))
         {
             None if self.sapi.startup => (b"Unknown".to_vec(), 0),
+            // After a fatal error's bailout no code is running.
+            _ if self.unclean_shutdown && !self.in_shutdown_scope => (b"Unknown".to_vec(), 0),
             None => match self.fiber_resumer_site() {
                 Some((_, _, true)) => (b"Unknown".to_vec(), 0),
                 Some((file, line, false)) => (file, line as i64),

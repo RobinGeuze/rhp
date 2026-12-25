@@ -1273,6 +1273,9 @@ impl UserStream {
                         done = true;
                     }
                 }
+                if !mem::grow_buffer(&mut out, cpysz) {
+                    break;
+                }
                 out.extend_from_slice(&chunk[..cpysz]);
                 self.position += cpysz as i64;
                 self.readpos += cpysz;

@@ -28,6 +28,8 @@ pub(crate) static STMT_HANDLERS: ObjectHandlers = ObjectHandlers {
 pub(crate) static ROW_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(row_get_properties_for),
     dimension: Some(&ROW_DIMS),
+    unset_property: Some(row_prop_delete),
+    has_property: Some(row_prop_exists),
     ..ObjectHandlers::OPAQUE
 };
 
@@ -1960,6 +1962,22 @@ fn row_read(host: &mut dyn Host, row: &Row, name: &Value) -> Result<Option<Value
         Some(c) if c >= 0 && c < n => Ok(Some(fetch_value(&mut cx, stmt, c, None)?)),
         _ => Ok(None),
     }
+}
+
+/// row_prop_delete, of the declared `queryString`
+fn row_prop_delete(_: &mut dyn Host, _: &ObjectHandle, _: &[u8]) -> Result<(), Thrown> {
+    Err(Thrown::error("Error", "Cannot unset PDORow property"))
+}
+
+/// row_prop_exists, of the declared `queryString`: it looks at the columns
+/// only.
+fn row_prop_exists(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    name: &[u8],
+    check_empty: bool,
+) -> Result<Option<bool>, Thrown> {
+    row_dim_exists(host, h, &Value::str(name), check_empty).map(Some)
 }
 
 /// `__pdo_row($op, $this, $name)`: PDORow's property handlers (0 read,

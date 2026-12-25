@@ -14,3 +14,9 @@ object(PDORow)#3 (3) {
 }
 Cannot write to PDORow property
 Cannot unset PDORow property
+Property [ public string $queryString ]
+string
+bool(true)
+bool(true)
+array(0) {
+}

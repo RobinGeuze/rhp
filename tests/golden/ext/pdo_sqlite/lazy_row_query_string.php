@@ -11,3 +11,8 @@ foreach ([function () use ($row) { $row->queryString = 1; }, function () use ($r
         echo $e->getMessage(), "\n";
     }
 }
+
+// It is a declared property.
+$p = new ReflectionProperty('PDORow', 'queryString');
+echo $p, get_debug_type($p->getValue($row)), "\n";
+var_dump(property_exists('PDORow', 'queryString'), isset($row->queryString), get_object_vars($row));

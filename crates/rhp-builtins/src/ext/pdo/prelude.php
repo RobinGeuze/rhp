@@ -154,6 +154,7 @@ class PDOStatement implements IteratorAggregate
 
 final class PDORow
 {
+    public string $queryString { get { return __pdo_row(0, $this, 'queryString'); return $this->queryString; } set(mixed $value) { __pdo_row(1, $this, 'queryString'); $this->queryString = $value; } }
     public function __construct() { __pdo_row(4, $this, null); }
     public function __get($name) { return __pdo_row(0, $this, $name); }
     public function __set($name, $value) { __pdo_row(1, $this, $name); }

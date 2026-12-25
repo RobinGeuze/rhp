@@ -921,6 +921,44 @@ pub fn reserve_realloc(old: usize, new: usize) -> bool {
     reserve(new)
 }
 
+/// Room for `more` bytes in `buf`, which grows by itself (doubling), but
+/// near `memory_limit` in smaller steps, so that a buffer may take all
+/// there is. `false` when they do not fit: recorded as [`reserve`] does,
+/// and what reads into the buffer must stop.
+pub fn grow_buffer(buf: &mut Vec<u8>, more: usize) -> bool {
+    let old = buf.capacity();
+    let need = buf.len().saturating_add(more);
+    if need <= old {
+        return true;
+    }
+    let mut new = need.max(old.saturating_mul(2));
+    let s = state();
+    if s.active.get() {
+        let room = s.limit().saturating_sub(s.real());
+        if new - old > room {
+            new = need.max(old + room / 2);
+        }
+        if !reserve_realloc(old, new) {
+            return false;
+        }
+    }
+    buf.reserve_exact(new - buf.len());
+    true
+}
+
+/// Read `r` to its end into `out`, or as far as `memory_limit` allows
+/// ([`grow_buffer`]).
+pub fn read_to_end(r: &mut dyn std::io::Read, out: &mut Vec<u8>) -> std::io::Result<()> {
+    use std::io::Read;
+    while grow_buffer(out, 8192) {
+        let room = out.capacity() - out.len();
+        if r.take(room as u64).read_to_end(out)? < room {
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// [`reserve`] for `n * size + offset` bytes, computed as zend_safe_address
 /// does: an overflow records php's "Possible integer overflow in memory
 /// allocation" error instead.

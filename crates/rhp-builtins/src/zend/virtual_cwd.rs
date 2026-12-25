@@ -289,7 +289,12 @@ pub fn read_file(path: &[u8]) -> io::Result<Vec<u8>> {
     };
     let mut f = std::fs::File::from(fd);
     let mut out = Vec::new();
-    f.read_to_end(&mut out)?;
+    if f.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
+        f.read_to_end(&mut out)?;
+    } else {
+        // (a device may never end)
+        rhp_values::mem::read_to_end(&mut f, &mut out)?;
+    }
     Ok(out)
 }
 

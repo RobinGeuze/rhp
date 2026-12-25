@@ -20,6 +20,9 @@ pub(super) fn read_file(cx: &mut Cx, fname: &[u8]) -> Option<Vec<u8>> {
     let stream = cx.hold(r)??;
     let mut out = Vec::new();
     while let Some(b) = cx.host.stream_read(&stream, 8192).filter(|b| !b.is_empty()) {
+        if !rhp_values::mem::grow_buffer(&mut out, b.len()) {
+            break;
+        }
         out.extend_from_slice(&b);
     }
     cx.host.stream_close(&stream);

@@ -340,7 +340,7 @@ pub(crate) fn read_for_zend(
             let mut data = Some(Vec::new());
             while let Some(d) = &mut data {
                 match host.stream_read(&s, 8192) {
-                    Some(b) if b.is_empty() => break,
+                    Some(b) if b.is_empty() || !rhp_values::mem::grow_buffer(d, b.len()) => break,
                     Some(b) => d.extend_from_slice(&b),
                     None => data = None,
                 }

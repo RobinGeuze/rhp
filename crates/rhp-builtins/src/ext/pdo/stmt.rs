@@ -366,7 +366,7 @@ pub(crate) fn copy_to_mem(cx: &mut Cx, v: &Value) -> Option<Vec<u8>> {
     }
     let mut all = Vec::new();
     while let Some(chunk) = cx.host.stream_read(v, 8192) {
-        if chunk.is_empty() {
+        if chunk.is_empty() || !rhp_values::mem::grow_buffer(&mut all, chunk.len()) {
             break;
         }
         all.extend_from_slice(&chunk);
@@ -2005,6 +2005,10 @@ fn row_dim_read(
     let Some(row) = row_of(h) else {
         return Ok(Some(Value::Null));
     };
+    // (a name is read as the property)
+    if !matches!(off, Value::Int(_)) && conv::to_string_bytes(off) == b"queryString" {
+        return Ok(Some(Value::str(row.stmt.query_string.borrow().clone())));
+    }
     Ok(Some(row_read(host, &row, off)?.unwrap_or(Value::Null)))
 }
 

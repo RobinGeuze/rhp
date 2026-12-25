@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rhp_values::{conv, ArrayKey, PhpArray, Thrown, Value};
+use rhp_values::{conv, mem, ArrayKey, PhpArray, Thrown, Value};
 
 use super::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use super::{StatInfo, StreamWrapper};
@@ -1282,7 +1282,7 @@ impl UserStream {
                 if done {
                     break;
                 }
-            } else if self.eof {
+            } else if self.eof || mem::has_oom() {
                 break;
             } else {
                 let toread = match maxlen {
@@ -1547,7 +1547,7 @@ impl UserStream {
         let min_room = CHUNK / 4;
         loop {
             let b = match self.read(host, buflen - out.len()) {
-                Some(b) if !b.is_empty() => b,
+                Some(b) if !b.is_empty() && mem::grow_buffer(&mut out, b.len()) => b,
                 _ => break,
             };
             out.extend_from_slice(&b);

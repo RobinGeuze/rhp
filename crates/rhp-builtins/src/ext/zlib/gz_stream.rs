@@ -173,7 +173,7 @@ fn rest_in_temp_file(host: &mut dyn Host, res: &Value) -> Option<OwnedFd> {
     let mut data = Vec::new();
     loop {
         match host.stream_read(res, 8192) {
-            Some(b) if b.is_empty() => break,
+            Some(b) if b.is_empty() || !rhp_values::mem::grow_buffer(&mut data, b.len()) => break,
             Some(b) => data.extend_from_slice(&b),
             // (_php_stream_copy_to_stream_ex: only a failed first read fails)
             None if data.is_empty() => return None,

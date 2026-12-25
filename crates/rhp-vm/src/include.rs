@@ -880,7 +880,7 @@ impl Vm {
                 let mut read = || {
                     opened.set(true);
                     let mut src = Vec::new();
-                    let _ = std::io::Read::read_to_end(&mut f, &mut src);
+                    let _ = rhp_values::mem::read_to_end(&mut f, &mut src);
                     src
                 };
                 self.opcache_compile(

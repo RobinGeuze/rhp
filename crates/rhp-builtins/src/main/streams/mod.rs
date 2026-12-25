@@ -844,6 +844,9 @@ impl LocalFile {
                 break;
             }
             let more = self.take(len - out.len());
+            if !rhp_values::mem::grow_buffer(&mut out, more.len()) {
+                break;
+            }
             out.extend_from_slice(&more);
         }
         if out.is_empty() && self.failed {

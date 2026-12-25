@@ -12,7 +12,7 @@ use rhp_builtins::main::streams::filter::{
 };
 use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
 use rhp_values::ops::deref;
-use rhp_values::{ArrayKey, Thrown, Value};
+use rhp_values::{mem, ArrayKey, Thrown, Value};
 
 use crate::streams::{res_id, StreamState};
 use crate::Vm;
@@ -730,7 +730,9 @@ impl Vm {
         let mut out = Vec::new();
         loop {
             match self.read_layered(res, id, buflen - out.len()) {
-                Some(d) if !d.is_empty() => out.extend_from_slice(&d),
+                Some(d) if !d.is_empty() && mem::grow_buffer(&mut out, d.len()) => {
+                    out.extend_from_slice(&d)
+                }
                 // a failed first read is an error (include fails)
                 None if out.is_empty() => return None,
                 _ => break,
@@ -793,7 +795,7 @@ impl Vm {
                 if done || max.is_some_and(|m| out.len() >= m) {
                     break;
                 }
-            } else if l.eof {
+            } else if l.eof || mem::has_oom() {
                 break;
             } else {
                 if l.read.is_empty() && memory {

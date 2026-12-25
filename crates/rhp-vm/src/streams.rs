@@ -333,6 +333,10 @@ impl Vm {
             std::mem::replace(&mut self.streams.source, closed)
         });
         self.close_flush_filters(id);
+        // Watchers unregister while the descriptor is still open.
+        for watcher in builtins::main::poll::io_poll::stream_notify_close(id) {
+            self.note_drop(&watcher);
+        }
         let rec = self.streams.remove(&id);
         let (state, layer, temp_name) = match rec {
             Some(r) => (Some(r.state), r.filters, r.temp_name),

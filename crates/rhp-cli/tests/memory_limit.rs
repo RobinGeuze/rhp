@@ -389,3 +389,14 @@ hash_pbkdf2('md5', 'password', 'salt', 1, PHP_INT_MAX);
         true,
     );
 }
+
+/// BcMath\Number::round() takes the digits its scale shows, though rhp
+/// stores none of them.
+#[test]
+fn bcmath_round_past_the_hard_limit() {
+    assert_same(
+        "bcmath_round",
+        "<?php echo 'a'; var_dump((new BcMath\\Number('5'))->round(2147483647)->scale);\n",
+        true,
+    );
+}

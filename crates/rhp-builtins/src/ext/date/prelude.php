@@ -1,3 +1,4 @@
+namespace {
 class DateError extends Error {}
 class DateObjectError extends DateError {}
 class DateRangeError extends DateError {}
@@ -192,3 +193,29 @@ function timezone_transitions_get(DateTimeZone $object, int $timestampBegin = PH
 function timezone_location_get(DateTimeZone $object) { return __date('tz_location', $object); }
 function date_interval_create_from_date_string(string $datetime) { return __date('iv_from_string', $datetime, false); }
 function date_interval_format(DateInterval $object, string $format) { return __date('iv_format', $object, $format); }
+}
+namespace Time {
+    class TimeException extends \Exception {}
+
+    final readonly class Duration {
+        public int $seconds;
+        public int $nanoseconds;
+        public bool $negative;
+        private function __construct() { throw new \Error('Cannot directly construct Time\Duration, use Time\Duration::from*() methods instead'); }
+        public function __unserialize($data) { __time_duration('__unserialize', $this, $data); }
+        public static function fromSeconds($seconds, $nanoseconds = 0) { return __time_duration('fromSeconds', $seconds, $nanoseconds); }
+        public static function fromNanoseconds($nanoseconds) { return __time_duration('fromNanoseconds', $nanoseconds); }
+        public static function fromMicroseconds($microseconds) { return __time_duration('fromMicroseconds', $microseconds); }
+        public static function fromMilliseconds($milliseconds) { return __time_duration('fromMilliseconds', $milliseconds); }
+        public static function fromMinutes($minutes) { return __time_duration('fromMinutes', $minutes); }
+        public static function fromHours($hours) { return __time_duration('fromHours', $hours); }
+        public static function fromIso8601DurationString($specification) { return __time_duration('fromIso8601DurationString', $specification); }
+        public function negate() { return __time_duration('negate', $this); }
+        public function absolute() { return __time_duration('absolute', $this); }
+        public function add($duration) { return __time_duration('add', $this, $duration); }
+        public function sub($duration) { return __time_duration('sub', $this, $duration); }
+        public function multiplyBy($factor) { return __time_duration('multiplyBy', $this, $factor); }
+        public function divideBy($divisor) { return __time_duration('divideBy', $this, $divisor); }
+        public static function compare($a, $b) { return __time_duration('compare', $a, $b); }
+    }
+}

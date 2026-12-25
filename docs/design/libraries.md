@@ -448,6 +448,9 @@ the "linked" section for that reason.
   crate gets an exact licence expression (libmbfl: `rhp-mbfl-sys`,
   `LGPL-2.1-only AND BSD-3-Clause AND MIT`).
   Never compile or transliterate libbcmath's LGPL arithmetic.
+  ext/bcmath ports bcmath.c (BSD-3-Clause) and does its arithmetic itself,
+  in base 10^9, with num-bigint for long products, roots and modular
+  powers (`ext/bcmath/dec.rs`).
 - On macOS a linked library's own dependencies are linked statically when
   Homebrew ships an archive for them, but only those in `STATIC_DEPS`
   (`crates/rhp-builtins/build/native.rs`); any other fails the build until

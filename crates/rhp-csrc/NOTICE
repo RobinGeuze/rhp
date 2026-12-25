@@ -91,9 +91,17 @@ sapi/cli/mime_type_map.h
 ext/lexbor/lexbor/
   Apache-2.0 (ext/lexbor/LICENSE, ext/lexbor/NOTICE). Lexbor: Copyright
   2018-2020 Alexander Borisov, with php's patches (ext/lexbor/patches in
-  php-src). ext/dom's HTML5 parser, encodings and CSS selector parser; the
-  url, punycode and unicode modules (ext/uri's) are not vendored.
+  php-src). ext/dom's HTML5 parser, encodings and CSS selector parser, and
+  ext/uri's WHATWG URL parser (url, punycode, unicode; unicode/res.h is
+  generated from the Unicode Character Database, Unicode License V3).
   ext/lexbor/config.m4 (BSD-3-Clause) lists the sources build.rs compiles.
+
+ext/uri/uriparser/
+  BSD-3-Clause (ext/uri/uriparser/COPYING.BSD-3-Clause). uriparser 1.0.3:
+  Copyright (C) 2007, Weijia Song <songweijia@gmail.com>, Copyright (C) 2007,
+  Sebastian Pipping <sebastian@pipping.org>, all rights reserved; later
+  changes also by Máté Kocsis. ext/uri's RFC 3986 parser. The full licence is
+  in THIRD-PARTY-NOTICES section 41.
 
 
 vendor/argon2

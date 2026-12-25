@@ -67,6 +67,7 @@ software is linked into rhp or distributed with it.
 38. libsodium       ISC
 39. libintl         macOS: LGPL-2.1-or-later; Linux: glibc (LGPL-2.1-or-later)
 40. Oniguruma       BSD-2-Clause
+41. uriparser       BSD-3-Clause
 
 
 ------------------------------------------------------------------------------
@@ -813,7 +814,8 @@ The Unicode License V3 that opens ICU's LICENSE also covers the tables
 crates/rhp-mbfl-sys compiles from the Unicode Character Database (php-src's
 ext/mbstring/unicode_data.h and libmbfl's mbfl/eaw_table.h, both generated
 by ext/mbstring/ucgendat/ucgendat.php) and, as far as they derive from
-Unicode data, libmbfl's conversion tables (filters/unicode_table_*.h).
+Unicode data, libmbfl's conversion tables (filters/unicode_table_*.h), and
+the tables of lexbor's unicode module (section 36).
 
 UNICODE LICENSE V3
 
@@ -3047,9 +3049,11 @@ under php-src's Modified BSD License (section 4). The parser's licence:
 
 Lexbor (https://github.com/lexbor/lexbor), the copy php-src bundles in
 ext/lexbor with php's patches: ext/dom's HTML5 parser, character encodings
-and CSS selector parser. Compiled by crates/rhp-csrc from
-vendor/php-src/ext/lexbor (the core, css, dom, encoding, html, ns, tag and
-selectors modules), linked statically.
+and CSS selector parser, ext/uri's WHATWG URL parser. Compiled by
+crates/rhp-csrc from vendor/php-src/ext/lexbor (the core, css, dom, encoding,
+html, ns, punycode, selectors, tag, unicode and url modules), linked
+statically. The tables in unicode/res.h are generated from the Unicode
+Character Database (Unicode License V3, section 13).
 
    Lexbor.
 
@@ -3165,3 +3169,52 @@ from it; ext/mbstring calls it through a shim compiled against oniguruma.h.
   LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
   OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
   SUCH DAMAGE.
+
+
+------------------------------------------------------------------------------
+41. uriparser
+------------------------------------------------------------------------------
+
+uriparser 1.0.3 (https://github.com/uriparser/uriparser), the copy php-src
+bundles in ext/uri/uriparser: ext/uri's RFC 3986 parser. Compiled unmodified
+by crates/rhp-csrc from vendor/php-src/ext/uri/uriparser, linked statically.
+Some files are also Copyright (C) 2018 and 2025, Sebastian Pipping
+<sebastian@pipping.org>, (C) 2018, Weijia Song <songweijia@gmail.com>, and
+(C) 2025, Máté Kocsis <kocsismate@php.net>.
+
+  uriparser - RFC 3986 URI parsing library
+
+  Copyright (C) 2007, Weijia Song <songweijia@gmail.com>
+  Copyright (C) 2007, Sebastian Pipping <sebastian@pipping.org>
+  All rights reserved.
+
+  Redistribution and use in source  and binary forms, with or without
+  modification, are permitted provided  that the following conditions
+  are met:
+
+      1. Redistributions  of  source  code   must  retain  the  above
+         copyright notice, this list  of conditions and the following
+         disclaimer.
+
+      2. Redistributions  in binary  form  must  reproduce the  above
+         copyright notice, this list  of conditions and the following
+         disclaimer  in  the  documentation  and/or  other  materials
+         provided with the distribution.
+
+      3. Neither the  name of the  copyright holder nor the  names of
+         its contributors may be used  to endorse or promote products
+         derived from  this software  without specific  prior written
+         permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+  "AS IS" AND  ANY EXPRESS OR IMPLIED WARRANTIES,  INCLUDING, BUT NOT
+  LIMITED TO,  THE IMPLIED WARRANTIES OF  MERCHANTABILITY AND FITNESS
+  FOR  A  PARTICULAR  PURPOSE  ARE  DISCLAIMED.  IN  NO  EVENT  SHALL
+  THE  COPYRIGHT HOLDER  OR CONTRIBUTORS  BE LIABLE  FOR ANY  DIRECT,
+  INDIRECT, INCIDENTAL, SPECIAL,  EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+  (INCLUDING, BUT NOT LIMITED TO,  PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA,  OR PROFITS; OR BUSINESS INTERRUPTION)
+  HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+  STRICT  LIABILITY,  OR  TORT (INCLUDING  NEGLIGENCE  OR  OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+  OF THE POSSIBILITY OF SUCH DAMAGE.

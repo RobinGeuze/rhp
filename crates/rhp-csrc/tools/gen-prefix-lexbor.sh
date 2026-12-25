@@ -12,8 +12,7 @@ dir=$crate/vendor/php-src/ext/lexbor
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-srcs=$(grep -oE '\$LEXBOR_DIR/[^ ]+\.c' "$dir/config.m4" | sed 's|\$LEXBOR_DIR/||' |
-	grep -v -e '^url/' -e '^punycode/' -e '^unicode/')
+srcs=$(grep -oE '\$LEXBOR_DIR/[^ ]+\.c' "$dir/config.m4" | sed 's|\$LEXBOR_DIR/||')
 i=0
 for f in $srcs; do
 	i=$((i + 1))

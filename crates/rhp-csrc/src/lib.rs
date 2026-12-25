@@ -26,6 +26,8 @@ pub mod fileinfo;
 pub mod lexbor;
 #[cfg(feature = "timelib")]
 pub mod timelib;
+#[cfg(feature = "uriparser")]
+pub mod uriparser;
 
 use std::alloc::{alloc, dealloc, handle_alloc_error, realloc, Layout};
 use std::ffi::{c_char, c_int, c_void};

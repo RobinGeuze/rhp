@@ -127,6 +127,9 @@ fn archives_define_only_prefixed_symbols() {
     if cfg!(feature = "timelib") {
         want.push("librhp_csrc_timelib.a");
     }
+    if cfg!(feature = "uriparser") {
+        want.push("librhp_csrc_uriparser.a");
+    }
     want.push("librhp_csrc_zend.a");
     assert_eq!(seen, want);
     assert!(bad.is_empty(), "unprefixed symbols:\n{}", bad.join("\n"));

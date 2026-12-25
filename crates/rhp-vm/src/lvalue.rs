@@ -2506,11 +2506,42 @@ impl Vm {
                 return Ok(found.unwrap_or(Value::Null));
             }
         }
+        if let Some(v) = self.storage_dim(h, &key) {
+            return v;
+        }
         let cls = h.borrow().class;
         match self.lookup_method(cls, b"offsetget") {
             Some(m) => self.call_sync(&m, Some(h.clone()), cls, vec![key]),
             None => Ok(Value::Null),
         }
+    }
+
+    /// spl_object_storage_read_dimension of a SplObjectStorage (not of a
+    /// subclass) and an object: no call, so no frame.
+    fn storage_dim(&self, h: &ObjectHandle, key: &Value) -> Option<Result<Value, Thrown>> {
+        let cls = h.borrow().class;
+        let id = match key {
+            Value::Object(k) if self.class(cls).name.as_bytes() == b"SplObjectStorage" => {
+                k.borrow().id as i64
+            }
+            _ => return None,
+        };
+        let element = |name: &str| -> Option<Value> {
+            let name = PhpStr::from(name);
+            let k = classes::resolve_prop(&self.classes, cls, Some(cls), &name);
+            let PropRes::Slot(k) = k else { return None };
+            match h.borrow().props().get(&k).map(deref)? {
+                Value::Array(a) => a.get(&ArrayKey::Int(id)).map(deref),
+                _ => None,
+            }
+        };
+        Some(match element("__v") {
+            Some(v) => Ok(v),
+            None => Err(Thrown::error(
+                "UnexpectedValueException",
+                "Object not found",
+            )),
+        })
     }
 
     /// `offsetExists($key)` on an ArrayAccess object, as a bool.

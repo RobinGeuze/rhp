@@ -50,6 +50,8 @@ pub(crate) struct OnWindow {
     internal: bool,
     /// `CallFlags::ICALL`.
     icall: bool,
+    /// `CallFlags::RESULT_UNUSED`.
+    unused: bool,
 }
 
 /// zpp of these depends on more than the kinds of the arguments: `implode`
@@ -76,7 +78,6 @@ impl OnWindow {
             CallFlags::USER_CALL,
             CallFlags::CT_BOUND,
             CallFlags::CHECKED,
-            CallFlags::RESULT_UNUSED,
         ];
         let argc = argc as usize;
         if general.iter().any(|&f| flags.contains(f))
@@ -101,6 +102,7 @@ impl OnWindow {
             inline: flags.contains(CallFlags::INLINE),
             internal,
             icall,
+            unused: flags.contains(CallFlags::RESULT_UNUSED),
         })
     }
 }
@@ -302,6 +304,9 @@ impl Vm {
                 method_of: None,
                 hook: None,
             });
+        }
+        if d.unused {
+            self.unused_call_depth = self.stack.len();
         }
         let mut r = self.run_builtin_fn(d.b, args, false, d.icall);
         self.flush_stream_diags(d.b.name, args);

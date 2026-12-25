@@ -225,7 +225,7 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
     private function __flags(): int {
         return $this->__fl ??= ($this instanceof SplStack ? 6 : ($this instanceof SplQueue ? 4 : 0));
     }
-    private function __push($v): void {
+    protected function __push($v): void {
         $id = ++$this->__id;
         $this->__v[$id] = $v;
         if ($this->__t !== null) { $this->__pv[$id] = $this->__t; $this->__nx[$this->__t] = $id; } else { $this->__h = $id; }
@@ -240,7 +240,8 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
         $v = $this->__v[$t]; $this->__drop($t);
         return $v;
     }
-    private function __shift() {
+    protected function __shift() {
+        if ($this->__n === 0) { throw new RuntimeException("Can't shift from an empty datastructure"); }
         $h = $this->__h;
         $nx = $this->__nx[$h] ?? null;
         if ($nx !== null) { unset($this->__pv[$nx]); } else { $this->__t = null; }
@@ -270,7 +271,7 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
         $this->__n++;
     }
     public function pop(): mixed { if ($this->__n === 0) { throw new RuntimeException("Can't pop from an empty datastructure"); } return $this->__pop(); }
-    public function shift(): mixed { if ($this->__n === 0) { throw new RuntimeException("Can't shift from an empty datastructure"); } return $this->__shift(); }
+    public function shift(): mixed { return $this->__shift(); }
     public function push(mixed $value): void { $this->__push($value); }
     public function unshift(mixed $value): void {
         $id = ++$this->__id;
@@ -387,8 +388,8 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
 }
 
 class SplQueue extends SplDoublyLinkedList {
-    public function enqueue(mixed $value): void { $this->push($value); }
-    public function dequeue(): mixed { return $this->shift(); }
+    public function enqueue(mixed $value): void { $this->__push($value); }
+    public function dequeue(): mixed { return $this->__shift(); }
 }
 
 class SplStack extends SplDoublyLinkedList {}

@@ -1,0 +1,276 @@
+UnexpectedValueException: Object not found
+#0 /traces_of_methods.php(3): {closure:/traces_of_methods.php:8}()
+#1 /traces_of_methods.php(8): t(Object(Closure))
+#2 {main}
+TypeError: SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(9): SplObjectStorage->offsetGet(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:9}()
+#2 /traces_of_methods.php(9): t(Object(Closure))
+#3 {main}
+TypeError: SplObjectStorage::offsetSet(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(10): SplObjectStorage->offsetSet(1, 1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:10}()
+#2 /traces_of_methods.php(10): t(Object(Closure))
+#3 {main}
+null
+TypeError: SplObjectStorage::offsetExists(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(12): SplObjectStorage->offsetExists(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:12}()
+#2 /traces_of_methods.php(12): t(Object(Closure))
+#3 {main}
+false
+TypeError: SplObjectStorage::offsetUnset(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(14): SplObjectStorage->offsetUnset(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:14}()
+#2 /traces_of_methods.php(14): t(Object(Closure))
+#3 {main}
+null
+UnexpectedValueException: Object not found
+#0 /traces_of_methods.php(8): SplObjectStorage->offsetGet(Object(stdClass))
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:8}()
+#2 /traces_of_methods.php(8): t(Object(Closure))
+#3 {main}
+TypeError: SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(9): SplObjectStorage->offsetGet(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:9}()
+#2 /traces_of_methods.php(9): t(Object(Closure))
+#3 {main}
+TypeError: SplObjectStorage::offsetSet(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(10): SplObjectStorage->offsetSet(1, 1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:10}()
+#2 /traces_of_methods.php(10): t(Object(Closure))
+#3 {main}
+null
+TypeError: SplObjectStorage::offsetExists(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(12): SplObjectStorage->offsetExists(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:12}()
+#2 /traces_of_methods.php(12): t(Object(Closure))
+#3 {main}
+false
+TypeError: SplObjectStorage::offsetUnset(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(14): SplObjectStorage->offsetUnset(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:14}()
+#2 /traces_of_methods.php(14): t(Object(Closure))
+#3 {main}
+null
+Exception: h
+#0 [internal function]: S3->getHash(Object(stdClass))
+#1 /traces_of_methods.php(8): SplObjectStorage->offsetGet(Object(stdClass))
+#2 /traces_of_methods.php(3): {closure:/traces_of_methods.php:8}()
+#3 /traces_of_methods.php(8): t(Object(Closure))
+#4 {main}
+TypeError: SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(9): SplObjectStorage->offsetGet(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:9}()
+#2 /traces_of_methods.php(9): t(Object(Closure))
+#3 {main}
+TypeError: SplObjectStorage::offsetSet(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(10): SplObjectStorage->offsetSet(1, 1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:10}()
+#2 /traces_of_methods.php(10): t(Object(Closure))
+#3 {main}
+Exception: h
+#0 [internal function]: S3->getHash(Object(stdClass))
+#1 /traces_of_methods.php(11): SplObjectStorage->offsetSet(Object(stdClass), 1)
+#2 /traces_of_methods.php(3): {closure:/traces_of_methods.php:11}()
+#3 /traces_of_methods.php(11): t(Object(Closure))
+#4 {main}
+TypeError: SplObjectStorage::offsetExists(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(12): SplObjectStorage->offsetExists(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:12}()
+#2 /traces_of_methods.php(12): t(Object(Closure))
+#3 {main}
+Exception: h
+#0 [internal function]: S3->getHash(Object(stdClass))
+#1 /traces_of_methods.php(13): SplObjectStorage->offsetExists(Object(stdClass))
+#2 /traces_of_methods.php(3): {closure:/traces_of_methods.php:13}()
+#3 /traces_of_methods.php(13): t(Object(Closure))
+#4 {main}
+TypeError: SplObjectStorage::offsetUnset(): Argument #1 ($object) must be of type object, int given
+#0 /traces_of_methods.php(14): SplObjectStorage->offsetUnset(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:14}()
+#2 /traces_of_methods.php(14): t(Object(Closure))
+#3 {main}
+Exception: h
+#0 [internal function]: S3->getHash(Object(stdClass))
+#1 /traces_of_methods.php(15): SplObjectStorage->offsetUnset(Object(stdClass))
+#2 /traces_of_methods.php(3): {closure:/traces_of_methods.php:15}()
+#3 /traces_of_methods.php(15): t(Object(Closure))
+#4 {main}
+OutOfBoundsException: Index invalid or out of range
+#0 /traces_of_methods.php(3): {closure:/traces_of_methods.php:17}()
+#1 /traces_of_methods.php(17): t(Object(Closure))
+#2 {main}
+OutOfBoundsException: Index invalid or out of range
+#0 /traces_of_methods.php(3): {closure:/traces_of_methods.php:18}()
+#1 /traces_of_methods.php(18): t(Object(Closure))
+#2 {main}
+Error: [] operator not supported for SplFixedArray
+#0 /traces_of_methods.php(3): {closure:/traces_of_methods.php:19}()
+#1 /traces_of_methods.php(19): t(Object(Closure))
+#2 {main}
+OutOfRangeException: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range
+#0 /traces_of_methods.php(20): SplDoublyLinkedList->offsetGet(5)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:20}()
+#2 /traces_of_methods.php(20): t(Object(Closure))
+#3 {main}
+OutOfRangeException: SplDoublyLinkedList::offsetSet(): Argument #1 ($index) is out of range
+#0 /traces_of_methods.php(21): SplDoublyLinkedList->offsetSet(5, 1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:21}()
+#2 /traces_of_methods.php(21): t(Object(Closure))
+#3 {main}
+OutOfRangeException: SplDoublyLinkedList::offsetUnset(): Argument #1 ($index) is out of range
+#0 /traces_of_methods.php(22): SplDoublyLinkedList->offsetUnset(5)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:22}()
+#2 /traces_of_methods.php(22): t(Object(Closure))
+#3 {main}
+TypeError: SplDoublyLinkedList::offsetExists(): Argument #1 ($index) must be of type int, array given
+#0 /traces_of_methods.php(23): SplDoublyLinkedList->offsetExists(Array)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:23}()
+#2 /traces_of_methods.php(23): t(Object(Closure))
+#3 {main}
+RuntimeException: Can't shift from an empty datastructure
+#0 /traces_of_methods.php(24): SplQueue->dequeue()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:24}()
+#2 /traces_of_methods.php(24): t(Object(Closure))
+#3 {main}
+RuntimeException: Can't pop from an empty datastructure
+#0 /traces_of_methods.php(25): SplDoublyLinkedList->pop()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:25}()
+#2 /traces_of_methods.php(25): t(Object(Closure))
+#3 {main}
+RuntimeException: Can't shift from an empty datastructure
+#0 /traces_of_methods.php(26): SplQueue->dequeue()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:26}()
+#2 /traces_of_methods.php(26): t(Object(Closure))
+#3 {main}
+UnexpectedValueException: Object not found
+#0 /traces_of_methods.php(27): SplObjectStorage->offsetGet(Object(stdClass))
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:27}()
+#2 /traces_of_methods.php(27): t(Object(Closure))
+#3 {main}
+RuntimeException: Can't extract from an empty heap
+#0 /traces_of_methods.php(28): SplHeap->extract()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:28}()
+#2 /traces_of_methods.php(28): t(Object(Closure))
+#3 {main}
+RuntimeException: Can't peek at an empty heap
+#0 /traces_of_methods.php(29): SplHeap->top()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:29}()
+#2 /traces_of_methods.php(29): t(Object(Closure))
+#3 {main}
+RuntimeException: Can't extract from an empty heap
+#0 /traces_of_methods.php(30): SplPriorityQueue->extract()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:30}()
+#2 /traces_of_methods.php(30): t(Object(Closure))
+#3 {main}
+RuntimeException: Can't peek at an empty heap
+#0 /traces_of_methods.php(31): SplPriorityQueue->top()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:31}()
+#2 /traces_of_methods.php(31): t(Object(Closure))
+#3 {main}
+RuntimeException: Can't peek at an empty datastructure
+#0 /traces_of_methods.php(32): SplDoublyLinkedList->top()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:32}()
+#2 /traces_of_methods.php(32): t(Object(Closure))
+#3 {main}
+OutOfRangeException: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range
+#0 /traces_of_methods.php(33): SplDoublyLinkedList->offsetGet(1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:33}()
+#2 /traces_of_methods.php(33): t(Object(Closure))
+#3 {main}
+OutOfRangeException: SplDoublyLinkedList::add(): Argument #1 ($index) is out of range
+#0 /traces_of_methods.php(34): SplDoublyLinkedList->add(5, 1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:34}()
+#2 /traces_of_methods.php(34): t(Object(Closure))
+#3 {main}
+3
+RuntimeException: Iterators' LIFO/FIFO modes for SplStack/SplQueue objects are frozen
+#0 /traces_of_methods.php(36): SplDoublyLinkedList->setIteratorMode(0)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:36}()
+#2 /traces_of_methods.php(36): t(Object(Closure))
+#3 {main}
+ValueError: SplFileObject::seek(): Argument #1 ($line) must be greater than or equal to 0
+#0 /traces_of_methods.php(37): SplFileObject->seek(-1)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:37}()
+#2 /traces_of_methods.php(37): t(Object(Closure))
+#3 {main}
+OutOfBoundsException: Cannot seek to 5 which is behind offset 1 plus count 1
+#0 /traces_of_methods.php(38): LimitIterator->seek(5)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:38}()
+#2 /traces_of_methods.php(38): t(Object(Closure))
+#3 {main}
+BadMethodCallException: CachingIterator does not use a full cache (see CachingIterator::__construct)
+#0 /traces_of_methods.php(39): CachingIterator->offsetGet('1')
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:39}()
+#2 /traces_of_methods.php(39): t(Object(Closure))
+#3 {main}
+BadMethodCallException: CachingIterator does not use a full cache (see CachingIterator::__construct)
+#0 /traces_of_methods.php(40): CachingIterator->getCache()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:40}()
+#2 /traces_of_methods.php(40): t(Object(Closure))
+#3 {main}
+TypeError: AppendIterator::append(): Argument #1 ($iterator) must be of type Iterator, ArrayObject given
+#0 /traces_of_methods.php(41): AppendIterator->append(Object(ArrayObject))
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:41}()
+#2 /traces_of_methods.php(41): t(Object(Closure))
+#3 {main}
+TypeError: MultipleIterator::attachIterator(): Argument #2 ($info) must be of type string|int|null, array given
+#0 /traces_of_methods.php(42): MultipleIterator->attachIterator(Object(ArrayIterator), Array)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:42}()
+#2 /traces_of_methods.php(42): t(Object(Closure))
+#3 {main}
+InvalidArgumentException: Key duplication error
+#0 /traces_of_methods.php(43): MultipleIterator->attachIterator(Object(ArrayIterator), 'a')
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:43}()
+#2 /traces_of_methods.php(43): t(Object(Closure))
+#3 {main}
+RuntimeException: Called current() with non valid sub iterator
+#0 /traces_of_methods.php(44): MultipleIterator->current()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:44}()
+#2 /traces_of_methods.php(44): t(Object(Closure))
+#3 {main}
+BadMethodCallException: Accessing the value of an EmptyIterator
+#0 /traces_of_methods.php(45): EmptyIterator->current()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:45}()
+#2 /traces_of_methods.php(45): t(Object(Closure))
+#3 {main}
+ValueError: RegexIterator::__construct(): Argument #3 ($mode) must be RegexIterator::MATCH, RegexIterator::GET_MATCH, RegexIterator::ALL_MATCHES, RegexIterator::SPLIT, or RegexIterator::REPLACE
+#0 /traces_of_methods.php(46): RegexIterator->__construct(Object(ArrayIterator), '/a/', 9)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:46}()
+#2 /traces_of_methods.php(46): t(Object(Closure))
+#3 {main}
+ValueError: DirectoryIterator::__construct(): Argument #1 ($directory) must not be empty
+#0 /traces_of_methods.php(47): DirectoryIterator->__construct('')
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:47}()
+#2 /traces_of_methods.php(47): t(Object(Closure))
+#3 {main}
+RuntimeException: SplFileInfo::getSize(): stat failed for /nonexist
+#0 /traces_of_methods.php(48): SplFileInfo->getSize()
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:48}()
+#2 /traces_of_methods.php(48): t(Object(Closure))
+#3 {main}
+UnexpectedValueException: Error at offset 1 of 1 bytes
+#0 /traces_of_methods.php(49): SplObjectStorage->unserialize('x')
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:49}()
+#2 /traces_of_methods.php(49): t(Object(Closure))
+#3 {main}
+UnexpectedValueException: Error at offset 1 of 1 bytes
+#0 /traces_of_methods.php(50): ArrayObject->unserialize('x')
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:50}()
+#2 /traces_of_methods.php(50): t(Object(Closure))
+#3 {main}
+UnexpectedValueException: Incomplete or ill-typed serialization data
+#0 /traces_of_methods.php(51): SplDoublyLinkedList->__unserialize(Array)
+#1 /traces_of_methods.php(3): {closure:/traces_of_methods.php:51}()
+#2 /traces_of_methods.php(51): t(Object(Closure))
+#3 {main}
+Exception: g
+#0 [internal function]: {closure:{closure:/traces_of_methods.php:52}:52}()
+#1 [internal function]: NoRewindIterator->next()
+#2 /traces_of_methods.php(52): iterator_to_array(Object(NoRewindIterator))
+#3 /traces_of_methods.php(3): {closure:/traces_of_methods.php:52}()
+#4 /traces_of_methods.php(52): t(Object(Closure))
+#5 {main}
+[]
+1

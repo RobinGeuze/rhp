@@ -897,13 +897,14 @@ class CachingIterator extends IteratorIterator implements ArrayAccess, Countable
         }
     }
     public function offsetGet($key): mixed {
+        $key = __zpp_arg('CachingIterator::offsetGet', 1, 'key', 'string', $key);
         $this->__full();
         if (!array_key_exists($key, $this->__cache)) { trigger_error("Undefined array key \"$key\"", E_USER_WARNING); return null; }
         return $this->__cache[$key];
     }
-    public function offsetSet($key, mixed $value): void { $this->__full(); $this->__cache[$key] = $value; }
-    public function offsetUnset($key): void { $this->__full(); unset($this->__cache[$key]); }
-    public function offsetExists($key): bool { $this->__full(); return isset($this->__cache[$key]); }
+    public function offsetSet($key, mixed $value): void { $key = __zpp_arg('CachingIterator::offsetSet', 1, 'key', 'string', $key); $this->__full(); $this->__cache[$key] = $value; }
+    public function offsetUnset($key): void { $key = __zpp_arg('CachingIterator::offsetUnset', 1, 'key', 'string', $key); $this->__full(); unset($this->__cache[$key]); }
+    public function offsetExists($key): bool { $key = __zpp_arg('CachingIterator::offsetExists', 1, 'key', 'string', $key); $this->__full(); return isset($this->__cache[$key]); }
     public function getCache(): array { $this->__full(); return $this->__cache; }
     public function count(): int { $this->__full(); return count($this->__cache); }
 }

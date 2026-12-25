@@ -285,9 +285,13 @@ pub fn compile_file(file: &str, src: &[u8], mode: Mode) -> Result<Program, Inclu
         .as_ref()
         .and_then(|f| f.source.as_deref())
         .unwrap_or(src);
-    let mut r = compile_source(file, src, mode);
-    if let (Ok(p), Some(out)) = (&mut r, filtered.and_then(|f| f.output)) {
-        output_filter(p, &out);
+    let original = |n: usize| match &filtered {
+        Some(f) => f.original_offset(n),
+        None => n,
+    };
+    let mut r = compile_source(file, src, mode, &original);
+    if let (Ok(p), Some(out)) = (&mut r, filtered.as_ref().and_then(|f| f.output.as_ref())) {
+        output_filter(p, out);
     }
     r
 }
@@ -318,8 +322,13 @@ fn output_filter(p: &mut Program, f: &rhp_builtins::zend::multibyte::OutputFilte
 
 /// [`compile_source_checked`] as php compiles: past the hard memory limit
 /// it stops ([`IncludeError::HardLimit`]).
-fn compile_source(file: &str, src: &[u8], mode: Mode) -> Result<Program, IncludeError> {
-    rhp_values::mem::compiling(|| compile_source_checked(file, src, mode))
+fn compile_source(
+    file: &str,
+    src: &[u8],
+    mode: Mode,
+    original: &dyn Fn(usize) -> usize,
+) -> Result<Program, IncludeError> {
+    rhp_values::mem::compiling(|| compile_source_checked(file, src, mode, original))
 }
 
 /// Went past the hard memory limit while scanning or parsing: php stops
@@ -333,7 +342,12 @@ fn parse_hard_limit(src: &[u8]) -> Result<(), IncludeError> {
     Ok(())
 }
 
-fn compile_source_checked(file: &str, src: &[u8], mode: Mode) -> Result<Program, IncludeError> {
+fn compile_source_checked(
+    file: &str,
+    src: &[u8],
+    mode: Mode,
+    original: &dyn Fn(usize) -> usize,
+) -> Result<Program, IncludeError> {
     let short_tags = rhp_builtins::short_open_tag();
     // php's own grammar decides what parses (its scanner, grammar and
     // grammar action errors), with the warnings its parser raised. It runs
@@ -377,7 +391,7 @@ fn compile_source_checked(file: &str, src: &[u8], mode: Mode) -> Result<Program,
             });
         }
     }
-    let r = rhp_compiler::compile(&BUILTINS, parsed.program(), src, file, mode);
+    let r = rhp_compiler::compile_converted(&BUILTINS, parsed.program(), src, file, mode, original);
     if rhp_values::mem::hard_oom_pending() {
         // The compiler stopped at a line, or went past the limit finishing.
         let line = match r {

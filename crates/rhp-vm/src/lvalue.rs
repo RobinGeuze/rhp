@@ -1340,7 +1340,7 @@ impl Vm {
         self.with_cursor_root(cell, |vm| vm.cursor_make_ref(top, rest))
     }
 
-    fn cursor_read_steps(&self, top: usize, steps: &[CursorStep]) -> Value {
+    pub(crate) fn cursor_read_steps(&self, top: usize, steps: &[CursorStep]) -> Value {
         let cx = PropCtx {
             classes: &self.classes,
             typed: &self.typed_refs,
@@ -3700,10 +3700,7 @@ impl Vm {
                 if let MagicSplit::Leaf(h, _) = self.cursor_magic_split(top, &steps) {
                     let cls = h.borrow().class;
                     if self.lookup_method(cls, b"__set").is_none() {
-                        if let Err(w) = self.cursor_write(top, &steps, old) {
-                            use rhp_builtins::Host;
-                            return Err(self.chain_thrown(w, e));
-                        }
+                        return Err(self.go_on(e, |vm| vm.cursor_write(top, &steps, old)));
                     }
                     return Err(e);
                 }

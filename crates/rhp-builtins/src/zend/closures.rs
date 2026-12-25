@@ -18,12 +18,19 @@ fn fn_closure_from_callable(host: &mut dyn Host, args: &[Value]) -> Result<Value
         return Ok(cl);
     }
     // zend_create_closure_from_callable's error (a TypeError).
-    if let Some(err) = host.check_callable(&c)? {
-        return Err(Thrown::type_error(format!(
-            "Failed to create closure from callable: {err}"
-        )));
+    let refused = |why: Option<String>| {
+        Thrown::type_error(match why {
+            Some(why) => format!("Failed to create closure from callable: {why}"),
+            None => "Failed to create closure from callable".to_string(),
+        })
+    };
+    match host.check_callable_noted(&c) {
+        (Ok(None), _) => Ok(host.wrap_callable(c)),
+        (Ok(Some(why)), _) => Err(refused(Some(why))),
+        // (The handler of a deprecation threw, and it is no callable.)
+        (Err(t), Some(why)) => Err(host.chain_thrown(refused(why), t)),
+        (Err(t), None) => Err(t),
     }
-    Ok(host.wrap_callable(c))
 }
 
 /// `Closure::bind($closure, $newThis, $newScope)` and the `bindTo` instance form.

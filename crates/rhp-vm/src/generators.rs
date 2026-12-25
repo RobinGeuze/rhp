@@ -478,11 +478,12 @@ impl Vm {
                     }
                 }
                 Err(thrown) => {
-                    if !thrown.is_catchable() {
-                        self.gen(id).status = GenStatus::Finished;
-                        break Err(thrown);
-                    }
-                    match self.unwind(thrown, base) {
+                    let r = if thrown.is_catchable() {
+                        self.unwind(thrown, base)
+                    } else {
+                        self.unwind_exit(thrown, base, false)
+                    };
+                    match r {
                         Ok(UnwindResult::Caught) => {}
                         Ok(UnwindResult::Escaped(t)) => {
                             self.gen(id).status = GenStatus::Finished;
@@ -1243,10 +1244,30 @@ impl Vm {
 }
 
 impl Frame {
+    /// The arguments the variadic parameter `cv` collected: the frame's own
+    /// copy, or the parameter's array while the call is being bound.
+    pub(crate) fn collected(&self, cv: Reg) -> Option<PhpArray> {
+        match (&self.variadic_args, deref(&self.regs[cv as usize])) {
+            (Some(a), _) => Some(a.clone()),
+            (None, Value::Array(a)) if self.pc == 0 => Some(a),
+            _ => None,
+        }
+    }
+
+    /// How many positional arguments a variadic parameter collected.
+    #[inline(always)]
+    pub(crate) fn variadic_len(&self) -> usize {
+        match &self.variadic_args {
+            Some(_) => (self.argc + 1).saturating_sub(self.proto.params.len()),
+            None => 0,
+        }
+    }
+
     /// The values a suspended frame holds.
     pub(crate) fn gc_children(&self, out: &mut Vec<Value>) {
         out.extend(self.regs.iter().map(Value::copy_slot));
         out.extend(self.extra_args.iter().cloned());
+        out.extend(self.variadic_args.iter().cloned().map(Value::Array));
         out.extend(self.dyn_vars.iter().map(|(_, r)| Value::Ref(r.clone())));
         if let Some(c) = &self.closure {
             out.push(Value::Closure(c.clone()));

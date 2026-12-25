@@ -364,10 +364,15 @@ impl Vm {
                     .iter()
                     .position(|n| *rhp_builtins::zend::builtin_functions::const_key(n) == *key);
                 let mut flags = PhpArray::new();
-                // php-cli registers its streams per request.
-                if user.is_none() && !matches!(&key[..], b"STDIN" | b"STDOUT" | b"STDERR") {
+                // php-cli registers its own per request.
+                if user.is_none()
+                    && !matches!(
+                        &key[..],
+                        b"STDIN" | b"STDOUT" | b"STDERR" | b"PHP_CLI_PROCESS_TITLE"
+                    )
+                {
                     flags.push(s(b"persistent"));
-                    if key == b"PHP_SAPI" {
+                    if key == b"PHP_SAPI" || key == b"PHP_BINARY" {
                         flags.push(s(b"no_file_cache"));
                     }
                 }
@@ -417,33 +422,20 @@ impl Vm {
             }
             b"declared" => {
                 let want = arg_bytes(args, 0);
-                // Built-in classes first, then class-table (compile) order;
-                // a class_alias() entry lists under its lowercased key, at
-                // the point it was added.
-                // An internal alias lists under its lowercased key, after
-                // its class.
-                let mut ids: Vec<(bool, usize, usize, Option<Vec<u8>>)> = (0..self.classes.len())
-                    .map(|id| {
-                        let user = id >= self.internal_classes;
-                        let order = if user {
-                            2 * self.class_order[id] + 1
-                        } else {
-                            0
-                        };
-                        (user, order, id, None)
-                    })
+                // Built-in classes first, in php's order, then class-table
+                // (compile) order; a class_alias() entry lists under its
+                // lowercased key, at the point it was added.
+                let mut ids: Vec<(bool, usize, usize, Option<Vec<u8>>)> = self
+                    .internal_class_table()
+                    .into_iter()
+                    .map(|(rank, id, alias)| (false, rank, id, alias))
+                    .chain(
+                        (self.internal_classes..self.classes.len())
+                            .map(|id| (true, 2 * self.class_order[id] + 1, id, None)),
+                    )
                     .collect();
                 for (alias, cid, at) in &self.class_aliases {
                     ids.push((true, 2 * at, *cid as usize, Some(alias.clone())));
-                }
-                for (alias, class) in rhp_builtins::zend::object_handlers::class_aliases() {
-                    let key = class.to_ascii_lowercase().into_bytes();
-                    if let Some(&id) = self.class_ids.get(&key) {
-                        if (id as usize) < self.internal_classes {
-                            let alias = alias.to_ascii_lowercase().into_bytes();
-                            ids.push((false, 0, id as usize, Some(alias)));
-                        }
-                    }
                 }
                 ids.sort();
                 let mut out = PhpArray::new();
@@ -505,13 +497,15 @@ impl Vm {
             b"ext_classes" => {
                 let want = arg_bytes(args, 0);
                 let mut out = PhpArray::new();
-                for cid in 0..self.internal_classes {
-                    let cid = cid as ClassId;
+                for (_, id, alias) in self.internal_class_table() {
                     if self
-                        .class_extension(cid)
+                        .class_extension(id as ClassId)
                         .is_some_and(|x| x.as_bytes().eq_ignore_ascii_case(&want))
                     {
-                        out.push(Value::Str(self.classes[cid as usize].name.clone()));
+                        out.push(match alias {
+                            Some(alias) => Value::str(alias),
+                            None => Value::Str(self.classes[id].name.clone()),
+                        });
                     }
                 }
                 Ok(Value::Array(out))
@@ -820,6 +814,28 @@ impl Vm {
 
     pub(crate) fn is_internal_class(&self, cid: ClassId) -> bool {
         (cid as usize) < self.internal_classes
+    }
+
+    /// The internal classes and their aliases (under the lowercased key) in
+    /// the order of php's class table: (rank, class, alias).
+    fn internal_class_table(&self) -> Vec<(usize, usize, Option<Vec<u8>>)> {
+        let mut rows: Vec<_> = (0..self.internal_classes)
+            .map(|id| {
+                let rank = rhp_builtins::class_rank(self.classes[id].name.as_bytes());
+                (rank, id, None)
+            })
+            .collect();
+        for (alias, class) in rhp_builtins::zend::object_handlers::class_aliases() {
+            match self.class_ids.get(class.to_ascii_lowercase().as_bytes()) {
+                Some(&id) if (id as usize) < self.internal_classes => {
+                    let alias = alias.to_ascii_lowercase().into_bytes();
+                    rows.push((rhp_builtins::class_rank(&alias), id as usize, Some(alias)));
+                }
+                _ => {}
+            }
+        }
+        rows.sort();
+        rows
     }
 
     /// Reflection's extension name for a built-in class.

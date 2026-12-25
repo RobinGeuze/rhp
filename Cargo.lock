@@ -1067,6 +1067,7 @@ version = "0.0.0"
 dependencies = [
  "corosensei",
  "indexmap",
+ "libc",
  "rhp-builtins",
  "rhp-bytecode",
  "rhp-sapi",

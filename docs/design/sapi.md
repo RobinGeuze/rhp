@@ -144,6 +144,7 @@ let outcome = run_request(
 | `write_raw_stdout` | a write to php-cli's `STDOUT` stream, past the output layer; returns the bytes written | `flush`, then write(2) on fd 1 (a non-blocking pipe may take part) |
 | `write_stderr_stream` | a write to the `STDERR` stream; returns the bytes written | `write_stderr`, all of it (the CLI: write(2) on fd 2) |
 | `exits_on_hard_limit` | whether the hard memory limit ends the process (php-cli and php-cgi: exit 137) rather than just the request | `false` |
+| `owns_std_fds` | descriptors 0, 1 and 2 are the script's own (php-cli): closing `STDIN`/`STDOUT`/`STDERR` closes them, and `fopen('php://stdout')` opens a dup; otherwise the process keeps them | `false` |
 
 The SAPI decides the wire format. `CgiSapi` writes `Status:` (when not
 200) + header lines + a blank line + the body to stdout, each write as it
@@ -321,6 +322,12 @@ php's core defaults). It works as php's does:
 - One thread polls the listening socket and its clients (`poll(2)` in fd
   order, as php's `select` loop); `PHP_CLI_SERVER_WORKERS=N` forks N
   workers that all accept, and the log lines then carry the pid.
+  Each has an opcode cache of its own; a shared page
+  (`rhp-vm/src/opcache/shared.rs`) carries `opcache_reset()` and forced
+  invalidations to all of them, as php's shared memory does.
+- A body above `post_max_size` is refused with a 413 page: a declared one
+  before `100 Continue` answers an `Expect: 100-continue`, a chunked one once
+  it grows past the limit.
 - Requests are read with php's own parser, sapi/cli/php_http_parser.c,
   compiled from source by rhp-csrc (`cli_server` feature), with
   mime_type_map.h for static files. The path is decoded and normalised
@@ -329,12 +336,12 @@ php's core defaults). It works as php's does:
   (`translate_vpath`).
 - A `.php` file, or any request when there is a router, runs as one PHP
   request (`run_request`) through `ServerSapi`, which writes the status
-  line, `Host`, `Date`, `Connection: close` and the header list straight
+  line, `Date`, `Connection: close` and the header list straight
   to the socket. The router runs without a chdir; when it returns `false`
   (`Sapi::script_done`), a static file is served after the request ends
   with its headers dropped, and a `.php` file runs next in the same
   request (same globals and functions, its directory as cwd).
-- Static files and the error pages (400, 404, 405, 500, 501, php's HTML)
+- Static files and the error pages (400, 404, 405, 413, 500, 501, php's HTML)
   go out through a per-client chunk queue on writable events, the file
   read 128 KiB at a time.
 - The log on stderr: `[asctime] addr Accepted`, `addr [status]: METHOD

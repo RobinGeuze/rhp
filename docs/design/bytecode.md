@@ -592,7 +592,9 @@ ArgName    { slot, name: NIdx }       tag a window slot named (CallUser rebinds 
 SpreadArgs { src }                    dynamic argc: switch to the *_V path (CallUserV{dst,fnidx,argsvec}) materializing Vec<Value>
 ```
 Param binding in `CallUser` is driven by `ParamInfo` (by-value clone / by-ref
-bind to the passed `Ref` / variadic collects window tail into a `PhpArray` /
+bind to the passed `Ref` / variadic collects window tail into a `PhpArray`,
+which the frame also keeps (`Frame::variadic_args`) for `func_get_args()`,
+traces and the arguments' lifetime /
 default `Const` copy or `Init` block; missing+no-default ⇒ `ArgumentCountError`).
 An `Init` block is guarded by `JmpIfArg { index, target }`; for a typed
 parameter it ends in `RecvInitCheck { index }`, php's RECV_INIT check of the
@@ -904,7 +906,7 @@ pub struct Frame {
 Explicit frame stack (not native recursion): deep PHP recursion takes no
 machine stack. Frames count toward `memory_limit` as php's VM stack pages
 do (`frame_stack.rs`, zend_vm_stack_extend): a frame takes
-`(5 + registers + extra args)` zvals of a 256 KiB page, a frame that does
+`(5 + registers + extra or variadic args)` zvals of a 256 KiB page, a frame that does
 not fit charges a new page, and its return gives the page back. So
 runaway recursion ends in php's "Allowed memory size ... exhausted (tried
 to allocate 2097152 bytes)", and there is no depth limit. The `Vec<Frame>`

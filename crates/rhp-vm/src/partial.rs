@@ -638,14 +638,17 @@ impl Vm {
                 lossy(name.as_bytes())
             ))
         };
-        self.callable_dep_thrown = false;
+        self.callable_refused = None;
         match self.check_callable_ex(callee, false) {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(why)) => Err(error(&why)),
-            Err(t) if std::mem::take(&mut self.callable_dep_thrown) => {
-                Err(rhp_builtins::Host::chain_thrown(self, error("(null)"), t))
-            }
-            Err(t) => Err(t),
+            Err(t) => Err(match self.callable_refused.take() {
+                Some(why) => {
+                    let e = error(why.as_deref().unwrap_or("(null)"));
+                    rhp_builtins::Host::chain_thrown(self, e, t)
+                }
+                None => t,
+            }),
         }
     }
 

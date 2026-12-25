@@ -91,6 +91,7 @@ fn run_with(
             php_binary: None,
             cwd: None,
             ini_files: None,
+            hide_script: false,
         },
     );
     let events = rec.events.borrow().clone();
@@ -798,6 +799,7 @@ fn run_worker(code: &str, queue: Vec<RequestInfo>) -> (Vec<String>, Outcome) {
             php_binary: None,
             cwd: None,
             ini_files: None,
+            hide_script: false,
         },
     );
     let ev = events.borrow().clone();
@@ -980,6 +982,7 @@ fn each_primary_script_gets_the_prepend_and_append_files() {
                 php_binary: None,
                 cwd: None,
                 ini_files: None,
+                hide_script: false,
             },
         );
         let out = events.borrow().concat();

@@ -659,9 +659,30 @@ fn fn_ini_alter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     ini_set_impl(host, args, "ini_alter")
 }
 
+/// The directives registered without a handler. zend_restore_ini_entry_cb
+/// takes that for a failed one, so ini_restore() leaves them as they are.
+const INI_WITHOUT_HANDLER: &[&str] = &[
+    "date.default_latitude",
+    "date.default_longitude",
+    "date.sunrise_zenith",
+    "date.sunset_zenith",
+    "gd.jpeg_ignore_warning",
+    "highlight.comment",
+    "highlight.default",
+    "highlight.html",
+    "highlight.keyword",
+    "highlight.string",
+    "sendmail_from",
+    "SMTP",
+    "smtp_port",
+];
+
 fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let name = str_param(host, args, 0, "ini_restore", "option")?;
     let key = String::from_utf8_lossy(&name).into_owned();
+    if INI_WITHOUT_HANDLER.contains(&key.as_str()) {
+        return Ok(Value::Null);
+    }
     if name == b"open_basedir" && STARTUP_DIAGS.with(|d| d.borrow().changed.contains(&key)) {
         // OnUpdateBaseDir runs at run time on the startup value: a loosening
         // fails, and the entry keeps its value.
@@ -754,6 +775,7 @@ fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             return Ok(Value::Bool(false));
         }
     }
+    crate::main::ini::ini_sort_entries();
     let mut entries: Vec<_> = INI_TABLE
         .iter()
         .filter(|e| module_loaded(e.0))

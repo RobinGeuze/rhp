@@ -15,9 +15,10 @@
 //
 //     php -n tools/capture-ref-build.php tables
 //
-// prints the reference build's ini directives, constant modules and function
-// modules instead (php-cgi: `php-cgi -n -q -f tools/capture-ref-build.php --
-// tables`), which `rhp-difftest gen dumps` turns into main/ini_table.rs,
+// prints the reference build's ini directives (their order too), classes,
+// constant modules and function modules instead (php-cgi: `php-cgi -n -q -f
+// tools/capture-ref-build.php -- tables`), which `rhp-difftest gen dumps`
+// turns into main/ini_table.rs, main/ini_order.rs, class_modules.rs,
 // const_modules.rs and func_modules.rs.
 
 function row(string $key, mixed $value): void
@@ -62,6 +63,16 @@ function ext_row(string $ext, string $key, callable $value): void
 }
 
 if (($argv[1] ?? '') === 'tables') {
+    // (Before ini_get_all(), which sorts the directives.)
+    echo "# ini order\n";
+    foreach (get_loaded_extensions() as $module) {
+        echo strtolower($module), "\t",
+            implode(' ', array_keys((new ReflectionExtension($module))->getINIEntries())), "\n";
+    }
+    echo "# classes\n";
+    foreach (get_loaded_extensions() as $module) {
+        echo $module, "\t", implode(' ', (new ReflectionExtension($module))->getClassNames()), "\n";
+    }
     // ini_get_all() with each directive's owning module: the (lowercase)
     // name ini_get_all() takes; "core" lists every directive
     $owner = [];

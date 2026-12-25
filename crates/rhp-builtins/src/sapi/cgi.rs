@@ -29,9 +29,17 @@ pub(crate) fn fn_apache_request_headers(
     host: &mut dyn Host,
     _args: &[Value],
 ) -> Result<Value, Thrown> {
+    // The built-in server returns a copy of its header table, whose keys
+    // are all strings (the registry keeps one function per name).
+    let table = crate::main::sapi::sapi_module().is_some_and(|d| d.name == "cli-server");
     let mut a = PhpArray::new();
     for (k, v) in host.request_headers() {
-        a.insert(ArrayKey::from_bytes(&k), Value::str(v));
+        let key = if table {
+            ArrayKey::Str(k.as_slice().into())
+        } else {
+            ArrayKey::from_bytes(&k)
+        };
+        a.insert(key, Value::str(v));
     }
     Ok(Value::Array(a))
 }

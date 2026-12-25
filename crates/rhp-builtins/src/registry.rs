@@ -457,6 +457,22 @@ pub fn sapi_function_module(name_lc: &str) -> Option<&'static str> {
     fns.iter().any(|(n, _)| *n == name_lc).then_some(module)
 }
 
+/// The place in php's class table of the internal class `name` (an alias:
+/// its lowercased key); one php does not have comes last.
+pub fn class_rank(name: &[u8]) -> usize {
+    use std::collections::HashMap;
+    static RANKS: std::sync::OnceLock<HashMap<&[u8], usize>> = std::sync::OnceLock::new();
+    let ranks = RANKS.get_or_init(|| {
+        crate::class_modules::CLASS_MODULES
+            .iter()
+            .flat_map(|(_, names)| names.split(' '))
+            .enumerate()
+            .map(|(i, n)| (n.as_bytes(), i))
+            .collect()
+    });
+    ranks.get(name).copied().unwrap_or(usize::MAX)
+}
+
 /// Whether some SAPI has a builtin `name_lc` (lowercase): what the compiler
 /// asks, so that compiling does not depend on the SAPI.
 pub fn native_function(name_lc: &str) -> bool {

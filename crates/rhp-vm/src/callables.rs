@@ -772,7 +772,12 @@ impl Vm {
             if let Err(t) = self.diag(rhp_builtins::E_DEPRECATED, &d) {
                 // zend_is_callable_check_class stops there, the check of
                 // a method named `parent::m` in an array goes on.
-                self.callable_dep_thrown = d.starts_with("Use of ");
+                self.callable_refused = if d.starts_with("Use of ") {
+                    Some(None)
+                } else {
+                    let why = r.err();
+                    why.map(|e| Some(String::from_utf8_lossy(&e).into_owned()))
+                };
                 return Err(t);
             }
         }

@@ -823,6 +823,13 @@ impl Vm {
             }
         };
         let Some((idx, err)) = failed else {
+            if let Some(p) = proto.params.last().filter(|p| p.variadic) {
+                if let Value::Array(a) = &frame.regs[p.cv as usize] {
+                    if !a.is_empty() {
+                        frame.variadic_args = Some(a.clone());
+                    }
+                }
+            }
             return Ok(());
         };
         // A prelude callee has no file of its own: like an internal function,
@@ -1280,9 +1287,40 @@ impl Vm {
         let saved = std::mem::replace(&mut self.magic_fetch, (self.stack.len(), mode));
         let r = self.run_proto_frame(f, this, defining_class, called_class, args, caller);
         self.magic_fetch = saved;
+        if self.closing_resources && self.stack.len() <= 1 {
+            return self.closing_call_done(r);
+        }
         r
     }
 
+    /// A call the closing resource list made has ended. No code is running
+    /// that could catch its exception, so zend_call_function reports it at
+    /// once (zend_throw_exception_internal). Unless the exception handler
+    /// takes it that bails out, and nothing more runs for this resource.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn closing_call_done(&mut self, r: Result<Value, Thrown>) -> Result<Value, Thrown> {
+        let Some(t) = r
+            .as_ref()
+            .err()
+            .cloned()
+            .or_else(|| self.pending_throw.take())
+        else {
+            return r;
+        };
+        self.closing_resources = false;
+        let ended = self.top_level_throw(t);
+        self.closing_resources = true;
+        self.enter_shutdown_scope();
+        if let Some(status) = ended? {
+            self.closing_status = Some(status);
+            self.unclean_shutdown = true;
+            self.hold_throw = true;
+        }
+        Ok(Value::Null)
+    }
+
+    #[inline(always)]
     fn run_proto_frame(
         &mut self,
         f: UnitFn,
@@ -1292,6 +1330,26 @@ impl Vm {
         args: Vec<Value>,
         caller: Option<bool>,
     ) -> Result<Value, Thrown> {
+        match self.push_proto_frame(f, this, defining_class, called_class, args, caller)? {
+            Ok(level) => self.run_nested(level),
+            Err(generator) => Ok(generator),
+        }
+    }
+
+    /// Bind a call's frame and push it (`Ok`: [`Vm::enter_php`]'s level), or
+    /// make the generator the call returns (`Err`). A function of its own:
+    /// the frame it builds must not stay on the native stack while the call
+    /// runs, where nested calls count against zend.max_allowed_stack_size.
+    #[inline(never)]
+    fn push_proto_frame(
+        &mut self,
+        f: UnitFn,
+        this: Option<ObjectHandle>,
+        defining_class: Option<ClassId>,
+        called_class: Option<ClassId>,
+        args: Vec<Value>,
+        caller: Option<bool>,
+    ) -> Result<Result<Option<Box<PhpLevel>>, Value>, Thrown> {
         let proto = f.proto;
         let mut frame = self.new_frame(proto.clone(), f.unit, 0);
         if let (Some(cv), Some(obj)) = (proto.this_cv, this) {
@@ -1305,12 +1363,12 @@ impl Vm {
         drop(args);
         self.bind_superglobals(&mut frame);
         if proto.is_generator {
-            return Ok(self.make_generator(frame));
+            return Ok(Err(self.make_generator(frame)));
         }
         frame.capture = true;
         let level = self.enter_php(self.stack.len());
         self.stack.push(frame);
-        self.run_nested(level)
+        Ok(Ok(level))
     }
 
     /// Run the frame just pushed to its end from Rust code (`level` is
@@ -1334,10 +1392,10 @@ impl Vm {
                     if !thrown.is_catchable() {
                         // php's unwind_exit pops the callback's frames, so
                         // what the calling builtin raises next is its own.
-                        if matches!(thrown, Thrown::Exit(_)) {
-                            self.stack.truncate(base);
+                        if let UnwindResult::Escaped(t) = self.unwind_exit(thrown, base, false)? {
+                            return Err(t);
                         }
-                        return Err(thrown);
+                        continue;
                     }
                     match self.unwind(thrown, base)? {
                         UnwindResult::Caught => {}

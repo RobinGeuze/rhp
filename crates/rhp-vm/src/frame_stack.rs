@@ -124,7 +124,8 @@ impl FrameStack {
     /// (zend_vm_stack_push_call_frame_ex).
     #[inline]
     pub(crate) fn push(&mut self, mut frame: Frame) {
-        let size = (FRAME_SLOTS + frame.regs.len() + frame.extra_args.len()) * 16;
+        let size =
+            (FRAME_SLOTS + frame.regs.len() + frame.extra_args.len() + frame.variadic_len()) * 16;
         frame.vm_size = size as u32;
         frame.vm_page = size > self.room;
         if frame.vm_page {

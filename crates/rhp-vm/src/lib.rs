@@ -74,6 +74,7 @@ use streams::StreamTable;
 pub use cli_modes::CliMode;
 pub use include::IncludeError;
 pub use link_cache::link_cache_stats;
+pub use opcache::share_with_workers as share_opcache_with_workers;
 
 /// [`Vm`]'s `recv_init_cache` key: proto address, parameter, scope.
 type RecvInitKey = (usize, u16, Option<ClassId>);
@@ -275,8 +276,10 @@ pub struct Vm {
     builtin_dynamic: bool,
     /// The running builtin's call is a ZEND_FRAMELESS_ICALL.
     builtin_frameless: bool,
-    /// A callable check's deprecation threw (see `Vm::check_callable_ex`).
-    callable_dep_thrown: bool,
+    /// A callable check's deprecation threw, and the value is no callable
+    /// either: php's reason, which is null when the check stopped at the
+    /// exception (see `Vm::check_callable_ex`).
+    callable_refused: Option<Option<String>>,
     /// The callable argument the running builtin's zpp resolved, by its
     /// address in the builtin's argument vector (alive and unmodified for
     /// the call), so calling it needs no second lookup. Cleared before
@@ -398,6 +401,12 @@ pub struct Vm {
     /// The end-of-request resource list close is running: filters see a
     /// null stream.
     closing_resources: bool,
+    /// The exit status an exception, a fatal error or `exit` in PHP code
+    /// run by that close left behind.
+    closing_status: Option<i32>,
+    /// `CG(unclean_shutdown)`: a fatal error bailed out. User filters no
+    /// longer run.
+    unclean_shutdown: bool,
     /// Open streams with a filter layer, plus user wrapper streams (their
     /// release is checked at once: php frees a resource on its last
     /// reference, and their close runs PHP code).
@@ -447,6 +456,12 @@ pub struct Vm {
     // The main script's compile error (with its file), raised after
     // auto_prepend_file ran: php compiles the main script after it.
     main_compile_error: Option<(Vec<u8>, include::IncludeError)>,
+    /// The main script, when it did not open ([`Vm::defer_main_unopened`]).
+    main_unopened: Option<String>,
+    /// php-cli's `script_filename`: the script as the command line names it.
+    script_filename: Vec<u8>,
+    /// php-cli's -H: `$_SERVER` names no script.
+    hide_script: bool,
     // The shutdown sequence's stack ({main} as an internal frame) is set up.
     in_shutdown_scope: bool,
     // Per-run extension state (`Host::module_state`), by module key.
@@ -543,6 +558,11 @@ struct Frame {
     /// Arguments passed beyond the declared parameters (non-variadic callee):
     /// kept for `func_get_args()` and exception-trace `args`.
     extra_args: Vec<Value>,
+    /// What a variadic parameter collected, as bound: php copies those
+    /// arguments into the parameter's array and keeps them in the frame
+    /// until it goes, so `func_get_args()` and traces show them and their
+    /// objects live whatever the function does to the parameter.
+    variadic_args: Option<rhp_values::PhpArray>,
     /// `include`/`require`/`eval` frame: the construct name shown in
     /// traces, and the frame whose variable scope it runs in.
     include: Option<(&'static str, usize)>,
@@ -722,6 +742,7 @@ impl Frame {
             argc: 0,
             holes: 0,
             extra_args: Vec::new(),
+            variadic_args: None,
             include: None,
             dyn_vars: DynVars::default(),
             global_scope: false,

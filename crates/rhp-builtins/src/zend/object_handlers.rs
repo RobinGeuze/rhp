@@ -375,67 +375,67 @@ const CORE: &[ClassHandlers] = &[
 const REFLECTION: &[ClassHandlers] = &[
     ClassHandlers {
         class: "ReflectionFunctionAbstract",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionGenerator",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionParameter",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionType",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionClass",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionProperty",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionClassConstant",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionExtension",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionZendExtension",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionReference",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionAttribute",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionFiber",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ReflectionConstant",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &crate::ext::reflection::HANDLERS,
         create_object: true,
     },
 ];

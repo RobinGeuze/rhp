@@ -1,0 +1,33 @@
+Z
+W1
+string(4) "mine"
+string(1) "Y"
+bool(false)
+bool(true)
+string(1) "Z"
+ReflectionMethod __r false false
+ReflectionMethod __i false false
+ReflectionMethod __l false false
+ReflectionClass __c false false
+ReflectionClass __o false false
+ReflectionProperty __i false false
+ReflectionProperty __c false false
+W1 __r true true
+W1 __i false false
+W2 __r true true
+W2 __l false false
+bool(false)
+bool(true)
+Parameter #0 [ <optional> $x = 'R' ] bool(false)
+NULL
+Parameter #1 [ <optional> $y = self::K ] bool(true)
+string(7) "self::K"
+Parameter #2 [ <optional> $z = 'R' ] bool(false)
+NULL
+Parameter #0 [ <optional> $x = self::class ] bool(false)
+NULL
+Parameter #1 [ <optional> $y = [self::class] ] bool(false)
+NULL
+int(1086480)
+int(1086480)
+bool(true)

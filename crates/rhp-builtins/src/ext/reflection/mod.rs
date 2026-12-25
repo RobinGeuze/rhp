@@ -7,7 +7,36 @@
 use rhp_values::ops::deref;
 use rhp_values::{conv, PhpStr, Value};
 
+use crate::zend::object_handlers::{CloneObj, ObjectHandlers};
 use crate::{Host, Thrown};
+
+/// reflection_object_handlers.
+pub static HANDLERS: ObjectHandlers = ObjectHandlers {
+    clone_obj: CloneObj::None,
+    write_property: Some(write_property),
+    ..ObjectHandlers::STD
+};
+
+/// _reflection_write_property: a declared `$name` or `$class` is read-only
+/// (a reference to it and unset() are not refused).
+fn write_property(
+    host: &mut dyn Host,
+    h: &rhp_values::ObjectHandle,
+    name: &[u8],
+) -> Result<(), Thrown> {
+    let class = h.borrow().class;
+    if matches!(name, b"name" | b"class") && host.class_has_property(class, name) {
+        return Err(Thrown::error(
+            "ReflectionException",
+            format!(
+                "Cannot set read-only property {}::${}",
+                String::from_utf8_lossy(&host.class_name(class).unwrap_or_default()),
+                String::from_utf8_lossy(name)
+            ),
+        ));
+    }
+    Ok(())
+}
 
 fn str_arg(args: &[Value], i: usize) -> PhpStr {
     conv::to_str(&args[i])

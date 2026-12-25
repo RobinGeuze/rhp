@@ -134,7 +134,10 @@ class Reflection {
         return (string) self::__type($t);
     }
     public static function __fn($loc) {
-        return is_array($loc) ? new ReflectionMethod($loc[0], $loc[1]) : new ReflectionFunction($loc);
+        if (!is_array($loc)) { return new ReflectionFunction($loc); }
+        // (a property hook, `$prop::get`, is in no function table)
+        if ($loc[1][0] === '$') { return ReflectionMethod::__hook($loc[0], substr($loc[1], 1, -5), substr($loc[1], -3)); }
+        return new ReflectionMethod($loc[0], $loc[1]);
     }
 }
 
@@ -308,7 +311,7 @@ abstract class ReflectionFunctionAbstract implements Reflector {
                 if (strcasecmp($pm->class, $fscope) !== 0 && !$pm->isPrivate()) { $s .= ', overwrites ' . $pm->class; }
             }
         }
-        if ($m && ($p = $this->__proto()) !== null) { $s .= ', prototype ' . $p; }
+        if ($m && ($p = array_key_exists('prototype', $i) ? $i['prototype'] : __reflect('method_prototype', $scope ?? $fscope, $i['name'])) !== null) { $s .= ', prototype ' . $p; }
         if ($m && strcasecmp($i['name'], '__construct') === 0) { $s .= ', ctor'; }
         $s .= '> ';
         if ($i['abstract'] ?? false) { $s .= 'abstract '; }
@@ -376,7 +379,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     const IS_FINAL = 32;
     public string $class;
     // The reflected class (intern->ce): $class or one that inherits from it.
-    protected $__r;
+    private $__r;
     public function __construct(object|string $objectOrMethod, ?string $method = null) {
         if (self::$__hookOf !== null) {
             $i = __reflect('fn', self::$__hookOf);
@@ -436,7 +439,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             if ($c === null) { throw new ReflectionException('Class "' . $objectOrMethod . '" does not exist'); }
             $cn = $c['name'];
         }
-        $i = __reflect('fn', [$cn, $method]);
+        $i = str_starts_with($method, '$') ? null : __reflect('fn', [$cn, $method]);
         if ($i === null) {
             throw new ReflectionException('Method ' . $cn . '::' . $method . '() does not exist');
         }
@@ -447,7 +450,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $this->class = $i['class'];
     }
     // common.prototype's class.
-    public function __proto() {
+    private function __proto() {
         $i = $this->__i;
         return array_key_exists('prototype', $i) ? $i['prototype'] : __reflect('method_prototype', $this->__r ?? $this->class, $this->name);
     }
@@ -522,7 +525,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function getPrototype(): ReflectionMethod {
         $p = $this->__proto();
         if ($p === null) { throw new ReflectionException('Method ' . ($this->__r ?? $this->class) . '::' . $this->name . '() does not have a prototype'); }
-        return new ReflectionMethod($p, $this->name);
+        return Reflection::__fn([$p, $this->name]);
     }
     public function hasPrototype(): bool { return $this->__proto() !== null; }
     #[\Deprecated(since: '8.5', message: "as it has no effect since PHP 8.1")]
@@ -553,7 +556,7 @@ class ReflectionParameter implements Reflector {
             if ($c instanceof Closure && strcasecmp($m, '__invoke') === 0) {
                 $f = new ReflectionMethod($c, '__invoke');
             } else {
-                if (__reflect('fn', [$cn, $m]) === null) { throw new ReflectionException('Method ' . $cn . '::' . $m . '() does not exist'); }
+                if (str_starts_with($m, '$') || __reflect('fn', [$cn, $m]) === null) { throw new ReflectionException('Method ' . $cn . '::' . $m . '() does not exist'); }
                 $f = new ReflectionMethod($cn, $m);
             }
         } elseif ($function instanceof Closure) {
@@ -566,6 +569,7 @@ class ReflectionParameter implements Reflector {
             $t = match (true) { $function === null => 'null', is_bool($function) => var_export($function, true), default => get_debug_type($function) };
             throw new ReflectionException('ReflectionParameter::__construct(): Argument #1 ($function) must be a string, an array(class, method), or a callable object, ' . $t . ' given');
         }
+        if (is_int($param) && $param < 0) { throw new ValueError('ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0'); }
         $found = null;
         foreach ($f->getParameters() as $rp) {
             if (is_int($param) ? $rp->getPosition() === $param : $rp->name === $param) { $found = $rp; break; }
@@ -1077,9 +1081,7 @@ class ReflectionProperty implements Reflector {
         if ($m & 512) { $s .= 'virtual '; }
         if ($this->__i['type'] !== null) { $s .= Reflection::__tstr($this->__i['type']) . ' '; }
         $s .= '$' . $this->name;
-        if ($this->__i['hasDefault'] && !($m & 512)) { $s .= ' = ' . ($this->__i['defaultAst'] ?? Reflection::__fmt($this->__i['pending'] ? $this->getDefaultValue() : $this->__i['default'])); }
-        // (an untyped promoted property's default slot is null)
-        elseif ($this->__i['promoted'] && $this->__i['type'] === null && !($m & 512)) { $s .= ' = NULL'; }
+        if ($this->__i['hasDefault']) { $s .= ' = ' . ($this->__i['defaultAst'] ?? Reflection::__fmt($this->__i['pending'] ? $this->getDefaultValue() : $this->__i['default'])); }
         $hooks = $this->__i['hooks'] ?? [];
         if ($hooks !== []) {
             $s .= ' {';

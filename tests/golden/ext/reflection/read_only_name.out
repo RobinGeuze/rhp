@@ -1,0 +1,285 @@
+ReflectionProperty
+ name set ReflectionException: Cannot set read-only property ReflectionProperty::$name
+ name cat "xz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionProperty::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionProperty::$name
+ class set ReflectionException: Cannot set read-only property ReflectionProperty::$class
+ class cat "Bz"
+ class ref "r"
+ class refl ReflectionException: Cannot set read-only property ReflectionProperty::$class
+ class unset null
+ class again ReflectionException: Cannot set read-only property ReflectionProperty::$class
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+RP
+ name set ReflectionException: Cannot set read-only property RP::$name
+ name cat "xz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property RP::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property RP::$name
+ class set ReflectionException: Cannot set read-only property RP::$class
+ class cat "Bz"
+ class ref "r"
+ class refl ReflectionException: Cannot set read-only property RP::$class
+ class unset null
+ class again ReflectionException: Cannot set read-only property RP::$class
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+RC
+ name set ReflectionException: Cannot set read-only property RC::$name
+ name cat "Bz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property RC::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property RC::$name
+ class set ReflectionException: Cannot set read-only property RC::$class
+ class cat "kz"
+ class ref "r"
+ class refl ReflectionException: Cannot set read-only property RC::$class
+ class unset null
+ class again ReflectionException: Cannot set read-only property RC::$class
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+ReflectionClass
+ name set ReflectionException: Cannot set read-only property ReflectionClass::$name
+ name cat "Bz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionClass::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionClass::$name
+ class set "z"
+ class cat "zz"
+ class ref "r"
+ class refl "s"
+ class unset null
+ class again "z"
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+ReflectionObject
+ name set ReflectionException: Cannot set read-only property ReflectionObject::$name
+ name cat "Bz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionObject::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionObject::$name
+ class set "z"
+ class cat "zz"
+ class ref "r"
+ class refl "s"
+ class unset null
+ class again "z"
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+ReflectionMethod
+ name set ReflectionException: Cannot set read-only property ReflectionMethod::$name
+ name cat "mz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionMethod::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionMethod::$name
+ class set ReflectionException: Cannot set read-only property ReflectionMethod::$class
+ class cat "Bz"
+ class ref "r"
+ class refl ReflectionException: Cannot set read-only property ReflectionMethod::$class
+ class unset null
+ class again ReflectionException: Cannot set read-only property ReflectionMethod::$class
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+ReflectionParameter
+ name set ReflectionException: Cannot set read-only property ReflectionParameter::$name
+ name cat "az"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionParameter::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionParameter::$name
+ class set "z"
+ class cat "zz"
+ class ref "r"
+ class refl "s"
+ class unset null
+ class again "z"
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+ReflectionFunction
+ name set ReflectionException: Cannot set read-only property ReflectionFunction::$name
+ name cat "strlenz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionFunction::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionFunction::$name
+ class set "z"
+ class cat "zz"
+ class ref "r"
+ class refl "s"
+ class unset null
+ class again "z"
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+ReflectionClassConstant
+ name set ReflectionException: Cannot set read-only property ReflectionClassConstant::$name
+ name cat "Cz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionClassConstant::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionClassConstant::$name
+ class set ReflectionException: Cannot set read-only property ReflectionClassConstant::$class
+ class cat "Bz"
+ class ref "r"
+ class refl ReflectionException: Cannot set read-only property ReflectionClassConstant::$class
+ class unset null
+ class again ReflectionException: Cannot set read-only property ReflectionClassConstant::$class
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+ReflectionEnumUnitCase
+ name set ReflectionException: Cannot set read-only property ReflectionEnumUnitCase::$name
+ name cat "Az"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionEnumUnitCase::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionEnumUnitCase::$name
+ class set ReflectionException: Cannot set read-only property ReflectionEnumUnitCase::$class
+ class cat "Ez"
+ class ref "r"
+ class refl ReflectionException: Cannot set read-only property ReflectionEnumUnitCase::$class
+ class unset null
+ class again ReflectionException: Cannot set read-only property ReflectionEnumUnitCase::$class
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+ReflectionExtension
+ name set ReflectionException: Cannot set read-only property ReflectionExtension::$name
+ name cat "jsonz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionExtension::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionExtension::$name
+ class set "z"
+ class cat "zz"
+ class ref "r"
+ class refl "s"
+ class unset null
+ class again "z"
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+ReflectionConstant
+ name set ReflectionException: Cannot set read-only property ReflectionConstant::$name
+ name cat "E_ALLz"
+ name ref "r"
+ name refl ReflectionException: Cannot set read-only property ReflectionConstant::$name
+ name unset null
+ name again ReflectionException: Cannot set read-only property ReflectionConstant::$name
+ class set Error: Cannot create dynamic property ReflectionConstant::$class
+ class cat Error: Cannot create dynamic property ReflectionConstant::$class
+ class ref Error: Cannot create dynamic property ReflectionConstant::$class
+ class refl ReflectionException: Property ReflectionConstant::$class does not exist
+ class unset null
+ class again Error: Cannot create dynamic property ReflectionConstant::$class
+ other set Error: Cannot create dynamic property ReflectionConstant::$other
+ other cat Error: Cannot create dynamic property ReflectionConstant::$other
+ other ref Error: Cannot create dynamic property ReflectionConstant::$other
+ other refl ReflectionException: Property ReflectionConstant::$other does not exist
+ other unset null
+ other again Error: Cannot create dynamic property ReflectionConstant::$other
+ReflectionNamedType
+ name set "z"
+ name cat "zz"
+ name ref "r"
+ name refl "s"
+ name unset null
+ name again "z"
+ class set "z"
+ class cat "zz"
+ class ref "r"
+ class refl "s"
+ class unset null
+ class again "z"
+ other set "z"
+ other cat "zz"
+ other ref "r"
+ other refl "s"
+ other unset null
+ other again "z"
+Cannot set read-only property RP::$name
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+Property [ public $x = 1 ]
+bool(true)
+int(1)
+Property [ public $y = NULL ]
+bool(true)
+NULL
+Property [ public $pr = NULL ]
+bool(true)
+NULL
+Property [ protected int $q ]
+
+Deprecated: ReflectionProperty::getDefaultValue() for a property without a default value is deprecated, use ReflectionProperty::hasDefaultValue() to check if the default value exists in /Users/robing/gits/rhp/.claude/worktrees/rest/w6-strings/tests/golden/ext/reflection/read_only_name.php on line 19
+bool(false)
+NULL
+Property [ public $w = NULL ]
+bool(true)
+NULL
+Property [ public virtual $v { get; } ]
+
+Deprecated: ReflectionProperty::getDefaultValue() for a property without a default value is deprecated, use ReflectionProperty::hasDefaultValue() to check if the default value exists in /Users/robing/gits/rhp/.claude/worktrees/rest/w6-strings/tests/golden/ext/reflection/read_only_name.php on line 19
+bool(false)
+NULL
+array(4) {
+  ["x"]=>
+  int(1)
+  ["y"]=>
+  NULL
+  ["pr"]=>
+  NULL
+  ["w"]=>
+  NULL
+}

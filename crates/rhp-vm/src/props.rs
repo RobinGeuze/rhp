@@ -1420,7 +1420,7 @@ impl Vm {
                     ));
                 }
                 if is_dyn {
-                    if let Err(e) = self.check_dynamic_prop(top, cls, &pname) {
+                    if let Err(e) = self.check_dynamic_prop_held(top, &h, 1, &pname) {
                         if !std::mem::take(&mut self.dyn_prop_threw) {
                             return Err(e);
                         }
@@ -1570,11 +1570,19 @@ impl Vm {
         locals: usize,
         pname: &PhpStr,
     ) -> Result<(), Thrown> {
+        // (The destructor list holds it too.)
+        let id = h.borrow().id;
+        let tracked = rhp_values::gc::flags(id) & rhp_values::gc::TRACKED != 0;
+        let locals = locals + usize::from(tracked);
         let before = Rc::strong_count(h);
         let cls = h.borrow().class;
         self.check_dynamic_prop(top, cls, pname)?;
         if before > locals && Rc::strong_count(h) == locals {
-            self.dtor_check = true;
+            // (It is destructed before the Error is made.)
+            if let Some(at) = self.destructibles.iter().rposition(|o| Rc::ptr_eq(o, h)) {
+                self.destructibles.remove(at);
+                self.call_destructor(h.clone())?;
+            }
             let cname = lossless(self.class(cls).name.as_bytes()).into_owned();
             return Err(Thrown::error(
                 "Error",

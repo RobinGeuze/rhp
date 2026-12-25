@@ -1,0 +1,175 @@
+== null
+assign: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 5 6 ]
+assign tmp: [Creation of dynamic property D::$x is deprecated] ~D0 ~D0 Error: Cannot create dynamic property D::$x [5 6 4 2 3 ]
+op: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [2 3 4 6 5 ]
+op??: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [6 5 4 3 2 ]
+inc: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 5 6 ]
+preinc: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [5 6 4 2 3 ]
+dim: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [2 3 4 6 5 ]
+dim2: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [6 5 4 3 2 ]
+ref: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 5 6 ]
+ref2: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [5 6 4 2 3 ]
+dyn: [Creation of dynamic property D::$x1 is deprecated] ~D0 Error: Cannot create dynamic property D::$x1 [2 3 4 6 5 ]
+fn: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [6 5 4 3 2 ]
+foreach: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 5 6 ]
+list: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [5 6 4 2 3 ]
+== other
+assign: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [2 3 6 5 7 ]
+assign tmp: [Creation of dynamic property D::$x is deprecated] ~D0 ~D0 Error: Cannot create dynamic property D::$x [5 7 4 3 2 ]
+op: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 7 5 ]
+op??: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [7 5 4 2 3 ]
+inc: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [2 3 4 5 7 ]
+preinc: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [5 7 4 3 2 ]
+dim: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 7 5 ]
+dim2: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [7 5 4 2 3 ]
+ref: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [2 3 4 5 7 ]
+ref2: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [5 7 4 3 2 ]
+dyn: [Creation of dynamic property D::$x1 is deprecated] ~D0 Error: Cannot create dynamic property D::$x1 [3 2 4 7 5 ]
+fn: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [7 5 6 2 3 ]
+foreach: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [2 3 6 5 7 ]
+list: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [5 7 6 3 2 ]
+== arr
+assign: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 6 7 ]
+assign tmp: [Creation of dynamic property D::$x is deprecated] ~D0 ~D0 Error: Cannot create dynamic property D::$x [6 7 4 2 3 ]
+op: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [2 3 4 7 6 ]
+op??: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [7 6 4 3 2 ]
+inc: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 6 7 ]
+preinc: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [6 7 4 2 3 ]
+dim: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [2 3 4 7 6 ]
+dim2: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [7 6 4 3 2 ]
+ref: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 6 7 ]
+ref2: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [6 7 4 2 3 ]
+dyn: [Creation of dynamic property D::$x1 is deprecated] ~D0 Error: Cannot create dynamic property D::$x1 [2 3 4 7 6 ]
+fn: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [7 6 4 3 2 ]
+foreach: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [3 2 4 6 7 ]
+list: [Creation of dynamic property D::$x is deprecated] ~D0 Error: Cannot create dynamic property D::$x [6 7 4 2 3 ]
+== throw
+assign: [Creation of dynamic property D::$x is deprecated] Exception: t [4 3 7 6 5 ]
+assign tmp: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [7 5 3 4 8 ]
+op: ~D0 ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [6 8 2 3 5 ]
+op??: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [4 5 2 8 6 ]
+inc: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [3 6 2 5 4 ]
+preinc: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [8 4 2 6 3 ]
+dim: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [5 3 2 4 8 ]
+dim2: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [6 8 2 3 5 ]
+ref: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [4 5 2 8 6 ]
+ref2: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [3 6 2 5 4 ]
+dyn: ~D0 [Creation of dynamic property D::$x1 is deprecated] Exception: t [8 4 2 6 3 ]
+fn: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [2 3 5 4 8 ]
+foreach: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [6 8 5 3 2 ]
+list: ~D0 [Creation of dynamic property D::$x is deprecated] Exception: t [4 2 5 8 6 ]
+== none
+assign: ~D0 [Creation of dynamic property D::$x is deprecated] int(1)
+object(D)#8 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  int(1)
+}
+ [6 3 5 2 4 ]
+assign tmp: ~D0 [Creation of dynamic property D::$x is deprecated] object [4 5 3 6 7 ]
+op: ~D0 ~D0 [Creation of dynamic property D::$x is deprecated] [Undefined property: D::$x] string(1) "a"
+object(D)#6 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  string(1) "a"
+}
+ [7 2 8 3 5 ]
+op??: ~D0 [Creation of dynamic property D::$x is deprecated] string(1) "a"
+object(D)#3 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  string(1) "a"
+}
+ [5 6 8 2 7 ]
+inc: ~D0 [Creation of dynamic property D::$x is deprecated] [Undefined property: D::$x] NULL
+object(D)#2 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  int(1)
+}
+ [7 3 8 6 5 ]
+preinc: ~D0 [Creation of dynamic property D::$x is deprecated] [Undefined property: D::$x] int(1)
+object(D)#6 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  int(1)
+}
+ [5 2 8 3 7 ]
+dim: ~D0 [Creation of dynamic property D::$x is deprecated] int(3)
+object(D)#3 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  array(1) {
+    [0]=>
+    int(3)
+  }
+}
+ [7 6 8 2 5 ]
+dim2: ~D0 [Creation of dynamic property D::$x is deprecated] int(3)
+object(D)#2 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  array(1) {
+    ["a"]=>
+    array(1) {
+      ["b"]=>
+      int(3)
+    }
+  }
+}
+ [5 3 8 6 7 ]
+ref: ~D0 [Creation of dynamic property D::$x is deprecated] object(D)#6 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  &int(5)
+}
+ [7 2 8 3 5 ]
+ref2: ~D0 [Creation of dynamic property D::$x is deprecated] object(D)#3 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  &int(4)
+}
+ [5 6 8 2 7 ]
+dyn: ~D0 [Creation of dynamic property D::$x1 is deprecated] object(D)#2 (2) {
+  ["n"]=>
+  int(0)
+  ["x1"]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+ [7 3 8 6 5 ]
+fn: ~D0 [Creation of dynamic property D::$x is deprecated] object(D)#6 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  int(3)
+}
+ [5 2 8 3 7 ]
+foreach: ~D0 [Creation of dynamic property D::$x is deprecated] object object object(D)#3 (2) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  int(2)
+}
+ [7 6 8 2 5 ]
+list: ~D0 [Creation of dynamic property D::$x is deprecated] [Creation of dynamic property D::$y is deprecated] object(D)#2 (3) {
+  ["n"]=>
+  int(0)
+  ["x"]=>
+  int(1)
+  ["y"]=>
+  int(2)
+}
+ [5 3 8 6 7 ]
+~D0 

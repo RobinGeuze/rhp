@@ -47,3 +47,11 @@ var_dump(file_get_contents('slow://a', false, null, 0, 3));
 $dir = sys_get_temp_dir();
 file_get_contents($dir, false, null, 0, 4);
 file_get_contents($dir, false, null, 0, 20000);
+// a filtered read of a file takes little more memory than its result
+$f = tempnam($dir, 'rhp');
+$h = fopen($f, 'w');
+ftruncate($h, 9 << 20);
+fclose($h);
+ini_set('memory_limit', '20M');
+var_dump(strlen(file_get_contents("php://filter/read=string.toupper/resource=$f")));
+unlink($f);

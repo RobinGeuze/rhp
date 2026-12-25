@@ -40,7 +40,7 @@ stream_wrapper_register('vfs', 'V');
 stream_wrapper_register('nostat', 'NoStat');
 set_error_handler(function ($no, $msg) {
     // (not libxml2's own messages, which vary)
-    if (preg_match('/stream|phar|not implemented/', $msg)) {
+    if (preg_match('/open stream|phar error|not implemented/', $msg)) {
         echo "  [$no] $msg\n";
     }
     return true;

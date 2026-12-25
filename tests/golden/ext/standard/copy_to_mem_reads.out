@@ -35,3 +35,4 @@ string(10) "xyxyxyxyxy"
 string(3) "xyx"
 [8] file_get_contents(): Read of 4 bytes failed with errno=21 Is a directory
 [8] file_get_contents(): Read of 20000 bytes failed with errno=21 Is a directory
+int(9437184)

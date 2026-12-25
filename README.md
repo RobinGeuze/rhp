@@ -55,13 +55,13 @@ on the list, and in these counts, until rhp prints the new output.
 | tests | 868 | 910 | 95.4% | php-src's tests of the language, functions, classes and output |
 | sapi/cli | 118 | 131 | 90.1% | tests that spawn the php binary run rhp, the `-S` server tests included |
 | sapi/cgi | 25 | 26 | 96.2% | `rhp --cgi` against php-cgi |
-| ext/standard | 3,616 | 4,111 | 88.0% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
+| ext/standard | 3,615 | 4,111 | 87.9% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
 | ext/bcmath | 168 | 171 | 98.2% | the `bc*` functions and `BcMath\Number` |
 | ext/bz2 | 32 | 36 | 88.9% | libbz2 1.0.8, linked statically |
 | ext/calendar | 49 | 55 | 89.1% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
 | ext/ctype | 48 | 49 | 98.0% | |
 | ext/curl | 184 | 206 | 89.3% | on libcurl |
-| ext/date | 729 | 748 | 97.5% | on timelib, compiled in (rhp-csrc) |
+| ext/date | 727 | 748 | 97.2% | on timelib, compiled in (rhp-csrc) |
 | ext/dom | 909 | 928 | 98.0% | the `DOMDocument` API and the `Dom\` API on libxml2, HTML5 parsing and CSS selectors on lexbor (rhp-csrc) |
 | ext/exif | 107 | 107 | 100.0% | a port of exif.c, reading through the stream layer |
 | ext/fileinfo | 63 | 68 | 92.6% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 5 others skip |
@@ -73,7 +73,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/iconv | 82 | 84 | 97.6% | the system iconv |
 | ext/intl | 523 | 571 | 91.6% | on ICU: every class and function, reported as loaded |
 | ext/json | 111 | 111 | 100.0% | |
-| ext/libxml | 25 | 32 | 78.1% | on libxml2 |
+| ext/libxml | 24 | 32 | 75.0% | on libxml2 |
 | ext/mbstring | 454 | 458 | 99.1% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
 | ext/mysqli | 476 | 500 | 95.2% | on a Rust port of mysqlnd, checked against MySQL 8.4; php skips the others (PAM, MySQL 9, debug builds, ...), except one that prints a thread id |
 | ext/opcache | 955 | 1,037 | 92.1% | the compiled-script cache only; no optimizer, JIT or file cache |
@@ -102,7 +102,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/zlib | 160 | 172 | 93.0% | system zlib |
 | other ext/ | 1 | 2,527 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **19,476** | **24,006** | **81.1%** | |
+| **total** | **19,472** | **24,006** | **81.1%** | |
 
 Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, odbc, pdo_dblib, pdo_firebird, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->

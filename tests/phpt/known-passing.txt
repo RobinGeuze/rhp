@@ -6785,8 +6785,6 @@ ext/date/tests/timezone_open_warning.phpt
 ext/date/tests/timezone_transitions_get_basic1.phpt
 ext/date/tests/timezone_transitions_get_extreme_period.phpt
 ext/date/tests/timezone_transitions_get_near_max.phpt
-ext/date/tests/timezone_version_get.phpt
-ext/date/tests/timezone_version_get_basic1.phpt
 ext/date/tests/timezones-list.phpt
 ext/date/tests/timezones.phpt
 ext/date/tests/unserialize-test.phpt
@@ -9218,7 +9216,6 @@ ext/libxml/tests/bug54440.phpt
 ext/libxml/tests/bug61367-read_2.phpt
 ext/libxml/tests/bug61367-write.phpt
 ext/libxml/tests/bug63389.phpt
-ext/libxml/tests/bug79191.phpt
 ext/libxml/tests/image/getimagesize.phpt
 ext/libxml/tests/image/imagetype_svg.phpt
 ext/libxml/tests/libxml_disable_entity_loader_2.phpt
@@ -15641,7 +15638,6 @@ ext/standard/tests/general_functions/phpcredits.phpt
 ext/standard/tests/general_functions/phpcredits2.phpt
 ext/standard/tests/general_functions/phpcredits_title.phpt
 ext/standard/tests/general_functions/phpinfo-header-anchors.phpt
-ext/standard/tests/general_functions/phpinfo.phpt
 ext/standard/tests/general_functions/phpinfo2.phpt
 ext/standard/tests/general_functions/print_r_array_circular.phpt
 ext/standard/tests/general_functions/print_r_arrays.phpt

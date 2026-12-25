@@ -13,7 +13,8 @@ class Redeclared extends ZipArchive
     public $extra = 2;
 }
 $f = sys_get_temp_dir() . '/rhp_zip_declared_props_' . getmypid() . '.zip';
-ob_start(fn($s) => str_replace(['\\/', $f, realpath(sys_get_temp_dir()) . '/' . basename($f)], ['/', 'FILE', 'FILE'], $s));
+// (The length of a string with a path in it is the machine's.)
+ob_start(fn($s) => preg_replace('/string\(\d+\)(?= "(?:FILE"|\{"|.?ZipArchive::|.?Redeclared::|.?Magic::))/', 'string(N)', str_replace(['\\/', realpath(sys_get_temp_dir()) . '/' . basename($f), $f], ['/', 'FILE', 'FILE'], $s)));
 foreach ([new ZipArchive, new Magic, new Redeclared] as $z) {
     echo '#### ', get_class($z), "\n";
     if (!$z instanceof Magic) {

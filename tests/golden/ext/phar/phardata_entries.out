@@ -297,7 +297,7 @@ true
 0
 == scandir phar://l.tar/zz
    [2] scandir(): Failed to open directory: operation failed
-   [2] scandir(): (errno 2): No such file or directory
+   [2] scandir(): (errno N)
 0
 == file_get_contents phar://l.tar//one
 "abc"
@@ -317,7 +317,7 @@ true
 0
 == scandir phar://l.tar//one
    [2] scandir(): Failed to open directory: operation failed
-   [2] scandir(): (errno 2): No such file or directory
+   [2] scandir(): (errno N)
 0
 == file_get_contents phar://l.tar///one
    [2] file_get_contents(): Failed to open stream: phar error: invalid path "//one" contains double slash
@@ -341,7 +341,7 @@ true
 0
 == scandir phar://l.tar///one
    [2] scandir(): Failed to open directory: operation failed
-   [2] scandir(): (errno 2): No such file or directory
+   [2] scandir(): (errno N)
 0
 == file_get_contents phar://l.tar/one?q
 "abc"
@@ -361,7 +361,7 @@ true
 0
 == scandir phar://l.tar/one?q
    [2] scandir(): Failed to open directory: operation failed
-   [2] scandir(): (errno 2): No such file or directory
+   [2] scandir(): (errno N)
 0
 == file_get_contents phar://l.tar/./one
 "abc"
@@ -379,7 +379,7 @@ true
 33188
 == scandir phar://l.tar/./one
    [2] scandir(): Failed to open directory: operation failed
-   [2] scandir(): (errno 2): No such file or directory
+   [2] scandir(): (errno N)
 0
 == file_get_contents phar://l.tar/dir/../one
 "abc"
@@ -397,7 +397,7 @@ true
 33188
 == scandir phar://l.tar/dir/../one
    [2] scandir(): Failed to open directory: operation failed
-   [2] scandir(): (errno 2): No such file or directory
+   [2] scandir(): (errno N)
 0
 == file_get_contents phar://l.tar/a//b
    [2] file_get_contents(): Failed to open stream: phar error: "a/b" is not a file in phar "l.tar"
@@ -421,5 +421,5 @@ true
 0
 == scandir phar://l.tar/a//b
    [2] scandir(): Failed to open directory: operation failed
-   [2] scandir(): (errno 2): No such file or directory
+   [2] scandir(): (errno N)
 0

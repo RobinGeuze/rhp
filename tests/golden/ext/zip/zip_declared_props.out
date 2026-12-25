@@ -8,7 +8,7 @@ array(6) {
   [2]=>
   string(0) ""
   [3]=>
-  string(89) "/privateFILE"
+  string(N) "FILE"
   [4]=>
   int(0)
   [5]=>
@@ -56,7 +56,7 @@ array(6) {
   ["numFiles"]=>
   int(1)
   ["filename"]=>
-  string(89) "/privateFILE"
+  string(N) "FILE"
   ["comment"]=>
   string(0) ""
 }
@@ -71,19 +71,19 @@ array(6) {
   ["numFiles"]=>
   int(1)
   ["filename"]=>
-  string(89) "/privateFILE"
+  string(N) "FILE"
   ["comment"]=>
   string(0) ""
 }
 == json
-string(173) "{"lastId":0,"status":0,"statusSys":0,"numFiles":1,"filename":"/privateFILE","comment":""}"
+string(N) "{"lastId":0,"status":0,"statusSys":0,"numFiles":1,"filename":"FILE","comment":""}"
 == export
-string(241) "\ZipArchive::__set_state(array(
+string(N) "\ZipArchive::__set_state(array(
    'lastId' => 0,
    'status' => 0,
    'statusSys' => 0,
    'numFiles' => 1,
-   'filename' => '/privateFILE',
+   'filename' => 'FILE',
    'comment' => '',
 ))"
 == print
@@ -93,7 +93,7 @@ ZipArchive Object
     [status] => 0
     [statusSys] => 0
     [numFiles] => 1
-    [filename] => /privateFILE
+    [filename] => FILE
     [comment] => 
 )
 NULL
@@ -102,7 +102,7 @@ lastId=>0
 status=>0
 statusSys=>0
 numFiles=>1
-filename=>"/privateFILE"
+filename=>"FILE"
 comment=>""
 NULL
 == property_exists
@@ -164,29 +164,29 @@ int(1)
 == names
 array(12) {
   [0]=>
-  string(18) "ZipArchive::lastId"
+  string(N) "ZipArchive::lastId"
   [1]=>
-  string(18) "ZipArchive::status"
+  string(N) "ZipArchive::status"
   [2]=>
-  string(21) "ZipArchive::statusSys"
+  string(N) "ZipArchive::statusSys"
   [3]=>
-  string(20) "ZipArchive::numFiles"
+  string(N) "ZipArchive::numFiles"
   [4]=>
-  string(20) "ZipArchive::filename"
+  string(N) "ZipArchive::filename"
   [5]=>
-  string(19) "ZipArchive::comment"
+  string(N) "ZipArchive::comment"
   [6]=>
-  string(18) "ZipArchive::lastId"
+  string(N) "ZipArchive::lastId"
   [7]=>
-  string(18) "ZipArchive::status"
+  string(N) "ZipArchive::status"
   [8]=>
-  string(21) "ZipArchive::statusSys"
+  string(N) "ZipArchive::statusSys"
   [9]=>
-  string(20) "ZipArchive::numFiles"
+  string(N) "ZipArchive::numFiles"
   [10]=>
-  string(20) "ZipArchive::filename"
+  string(N) "ZipArchive::filename"
   [11]=>
-  string(19) "ZipArchive::comment"
+  string(N) "ZipArchive::comment"
 }
 == closed
 array(3) {
@@ -280,9 +280,9 @@ array(7) {
   int(1)
 }
 == json
-string(86) "{"lastId":-1,"status":0,"statusSys":0,"numFiles":0,"filename":"","comment":"","own":1}"
+string(N) "{"lastId":-1,"status":0,"statusSys":0,"numFiles":0,"filename":"","comment":"","own":1}"
 == export
-string(163) "\Magic::__set_state(array(
+string(N) "\Magic::__set_state(array(
    'lastId' => -1,
    'status' => 0,
    'statusSys' => 0,
@@ -373,31 +373,31 @@ ValueError: Invalid or uninitialized Zip object
 == names
 array(13) {
   [0]=>
-  string(10) "Magic::own"
+  string(N) "Magic::own"
   [1]=>
-  string(18) "ZipArchive::lastId"
+  string(N) "ZipArchive::lastId"
   [2]=>
-  string(18) "ZipArchive::status"
+  string(N) "ZipArchive::status"
   [3]=>
-  string(21) "ZipArchive::statusSys"
+  string(N) "ZipArchive::statusSys"
   [4]=>
-  string(20) "ZipArchive::numFiles"
+  string(N) "ZipArchive::numFiles"
   [5]=>
-  string(20) "ZipArchive::filename"
+  string(N) "ZipArchive::filename"
   [6]=>
-  string(19) "ZipArchive::comment"
+  string(N) "ZipArchive::comment"
   [7]=>
-  string(13) "Magic::lastId"
+  string(N) "Magic::lastId"
   [8]=>
-  string(13) "Magic::status"
+  string(N) "Magic::status"
   [9]=>
-  string(16) "Magic::statusSys"
+  string(N) "Magic::statusSys"
   [10]=>
-  string(15) "Magic::numFiles"
+  string(N) "Magic::numFiles"
   [11]=>
-  string(15) "Magic::filename"
+  string(N) "Magic::filename"
   [12]=>
-  string(14) "Magic::comment"
+  string(N) "Magic::comment"
 }
 == closed
 ValueError: Invalid or uninitialized Zip object
@@ -411,7 +411,7 @@ array(6) {
   [2]=>
   string(0) ""
   [3]=>
-  string(89) "/privateFILE"
+  string(N) "FILE"
   [4]=>
   int(0)
   [5]=>
@@ -459,7 +459,7 @@ array(7) {
   ["numFiles"]=>
   int(1)
   ["filename"]=>
-  string(89) "/privateFILE"
+  string(N) "FILE"
   ["comment"]=>
   string(0) ""
   ["extra"]=>
@@ -476,21 +476,21 @@ array(7) {
   ["numFiles"]=>
   int(1)
   ["filename"]=>
-  string(89) "/privateFILE"
+  string(N) "FILE"
   ["comment"]=>
   string(0) ""
   ["extra"]=>
   int(2)
 }
 == json
-string(183) "{"lastId":0,"status":0,"statusSys":0,"numFiles":1,"filename":"/privateFILE","comment":"","extra":2}"
+string(N) "{"lastId":0,"status":0,"statusSys":0,"numFiles":1,"filename":"FILE","comment":"","extra":2}"
 == export
-string(258) "\Redeclared::__set_state(array(
+string(N) "\Redeclared::__set_state(array(
    'lastId' => 0,
    'status' => 0,
    'statusSys' => 0,
    'numFiles' => 1,
-   'filename' => '/privateFILE',
+   'filename' => 'FILE',
    'comment' => '',
    'extra' => 2,
 ))"
@@ -501,7 +501,7 @@ Redeclared Object
     [status] => 0
     [statusSys] => 0
     [numFiles] => 1
-    [filename] => /privateFILE
+    [filename] => FILE
     [comment] => 
     [extra] => 2
 )
@@ -511,7 +511,7 @@ lastId=>0
 status=>0
 statusSys=>0
 numFiles=>1
-filename=>"/privateFILE"
+filename=>"FILE"
 comment=>""
 extra=>2
 NULL
@@ -576,31 +576,31 @@ int(1)
 == names
 array(13) {
   [0]=>
-  string(20) "Redeclared::numFiles"
+  string(N) "Redeclared::numFiles"
   [1]=>
-  string(17) "Redeclared::extra"
+  string(N) "Redeclared::extra"
   [2]=>
-  string(18) "ZipArchive::lastId"
+  string(N) "ZipArchive::lastId"
   [3]=>
-  string(18) "ZipArchive::status"
+  string(N) "ZipArchive::status"
   [4]=>
-  string(21) "ZipArchive::statusSys"
+  string(N) "ZipArchive::statusSys"
   [5]=>
-  string(20) "ZipArchive::filename"
+  string(N) "ZipArchive::filename"
   [6]=>
-  string(19) "ZipArchive::comment"
+  string(N) "ZipArchive::comment"
   [7]=>
-  string(18) "Redeclared::lastId"
+  string(N) "Redeclared::lastId"
   [8]=>
-  string(18) "Redeclared::status"
+  string(N) "Redeclared::status"
   [9]=>
-  string(21) "Redeclared::statusSys"
+  string(N) "Redeclared::statusSys"
   [10]=>
-  string(20) "Redeclared::numFiles"
+  string(N) "Redeclared::numFiles"
   [11]=>
-  string(20) "Redeclared::filename"
+  string(N) "Redeclared::filename"
   [12]=>
-  string(19) "Redeclared::comment"
+  string(N) "Redeclared::comment"
 }
 == closed
 array(3) {

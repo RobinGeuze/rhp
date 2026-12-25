@@ -11,7 +11,8 @@ register_shutdown_function(function () use ($d) {
 });
 ob_start(fn($s) => str_replace([$real, $d], 'DIR', $s));
 function t($n,$f){ echo "== $n\n"; try{ echo json_encode($f(),JSON_UNESCAPED_SLASHES),"\n"; }catch(Throwable $e){ echo get_class($e),': ',$e->getMessage(),"\n"; } }
-set_error_handler(function($n,$m){ echo "   [$n] $m\n"; return true; });
+// (scandir() reports an errno left by an earlier call, not the same on every system.)
+set_error_handler(function($n,$m){ $m=preg_replace('/^(scandir\(\): \(errno ).*/','$1N)',$m); echo "   [$n] $m\n"; return true; });
 foreach(['data:,x','php://memory','php://temp'] as $u) foreach(['r','r+','w'] as $m) t("fstat $u $m",fn()=>sprintf('%o',fstat(fopen($u,$m))['mode']));
 function hdr($n,$size,$type,$link='',$mode='0000644'){ $h=str_pad($n,100,"\0").str_pad($mode,8,"\0").str_repeat("\0",16).sprintf('%011o',$size)."\0".sprintf('%011o',1000)."\0".'        '.$type.str_pad($link,100,"\0")."ustar\0"."00"; $h=str_pad($h,512,"\0"); $s=0; for($i=0;$i<512;$i++)$s+=ord($h[$i]); return substr_replace($h,sprintf('%07o',$s)."\0",148,8); }
 file_put_contents('l.tar',hdr('one',3,'0').str_pad('abc',512,"\0").hdr('ln',7,'2','one').hdr('hl',9,'1','one').hdr('bad',4,'2','nope').hdr('dir',0,'5','','0000755').str_repeat("\0",1024));

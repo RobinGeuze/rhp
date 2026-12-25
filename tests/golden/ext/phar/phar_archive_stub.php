@@ -34,7 +34,7 @@ var_dump(include $real . '/two.phar.tar.gz');
 
 echo "-- without a stub\n";
 file_put_contents('none.phar.tar', $tar(['a.txt' => 'text']));
-var_dump(strlen((function () use ($real) { ob_start(); include $real . '/none.phar.tar'; return ob_get_clean(); })()));
+var_dump(strlen((function () use ($real) { ob_start(); include $real . '/none.phar.tar'; return str_replace($real, 'DIR', ob_get_clean()); })()));
 file_put_contents('plain.phar.php', '<?php return "no archive";');
 var_dump(include $real . '/plain.phar.php');
 

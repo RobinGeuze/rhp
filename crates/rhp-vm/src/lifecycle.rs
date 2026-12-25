@@ -784,7 +784,18 @@ impl Vm {
                 self.free_at_end.push(h.clone());
                 Ok(())
             }
-            Some(f) if !kept => f(self, h),
+            Some(f) if !kept => {
+                // What the storage held goes with it, before the handle.
+                let mut held = Vec::new();
+                if let Some(get_gc) = handlers.and_then(|t| t.get_gc) {
+                    get_gc(h, &mut held);
+                }
+                let r = f(self, h);
+                for v in held {
+                    self.note_drop(&v);
+                }
+                r
+            }
             _ => Ok(()),
         };
         native.and(freed)

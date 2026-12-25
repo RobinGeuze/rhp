@@ -785,7 +785,7 @@ impl Item {
         }
         if e.flags == 0 && e.header.is_none() {
             // (what a file that has shrunk still holds)
-            return Ok(Contents::of(src, e.offset, e.usize_));
+            return Ok(Contents::of(src, e.offset, e.stored()));
         }
         open_entry(src, path, &self.bytes(b"name"), &e, check)
     }
@@ -1051,7 +1051,7 @@ pub fn fn_extract(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     let contents = match (&src, item.int(b"pack")) {
         (Some(src), 0) if item.get(b"content").is_none() => {
             let e = item.packed();
-            Ok(Contents::of(src, e.offset, e.usize_))
+            Ok(Contents::of(src, e.offset, e.stored()))
         }
         _ => item.open(src.as_ref(), &arg_bytes(args, 2)),
     };

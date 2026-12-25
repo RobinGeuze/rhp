@@ -531,7 +531,7 @@ pub(super) fn open_entry(
         if offset >= super::LOST {
             return Err(String::new());
         }
-        Contents::of(src, offset, e.usize_)
+        Contents::of(src, offset, e.stored())
     } else {
         let mut out = Spool::default();
         if e.usize_ != 0 {

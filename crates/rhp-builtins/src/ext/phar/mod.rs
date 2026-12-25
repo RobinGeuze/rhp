@@ -58,6 +58,18 @@ struct Entry {
     header: Option<usize>,
 }
 
+impl Entry {
+    /// How much php reads of an entry that is not compressed: its size, which
+    /// a zip archive may give wrong. (A link in a tar archive has a size of
+    /// its own.)
+    fn stored(&self) -> usize {
+        match self.header {
+            Some(_) => self.usize_,
+            None => self.csize,
+        }
+    }
+}
+
 /// A parsed, read-only native phar.
 pub struct PharArchive {
     src: Rc<Source>,

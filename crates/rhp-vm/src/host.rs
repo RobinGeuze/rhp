@@ -3214,7 +3214,8 @@ impl Host for Vm {
     ) -> Result<Value, Thrown> {
         let cls = self.resolve_class_by_name(class)?;
         let shown = || format!("{}::{}", lossless(class), lossless(method));
-        let Some(m) = self.lookup_method(cls, method) else {
+        let found = self.lookup_method(cls, method);
+        let Some(m) = found.or_else(|| self.hook_method(cls, method)) else {
             if let Some(callee) = self.enum_static(cls, method) {
                 let (argv, named) = self.split_call_args(args.clone())?;
                 let lc = method.to_ascii_lowercase();

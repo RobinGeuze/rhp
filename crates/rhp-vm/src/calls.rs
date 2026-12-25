@@ -2076,6 +2076,10 @@ impl Vm {
                     vm.call_callable_value(&bound, rest)
                 });
                 self.closure_call_done(closure, &bound);
+                drop(bound);
+                if self.release_pending() {
+                    self.note_drops(args.iter());
+                }
                 r
             }
             b"__invoke" => {
@@ -2661,9 +2665,19 @@ impl Vm {
                     if matches!(
                         value,
                         Value::Object(_) | Value::Array(_) | Value::Closure(_)
-                    ) && !frame.proto.is_internal()
-                        && self.frame_at_discarded_call(caller)
+                    ) && self.frame_at_discarded_call(caller)
                     {
+                        if frame.proto.is_internal() {
+                            let (dst, mut frame) = (frame.ret_dst, frame);
+                            let this = frame.proto.this_cv;
+                            let this = this.map(|cv| {
+                                std::mem::replace(&mut frame.regs[cv as usize], Value::Null)
+                            });
+                            self.recycle_frame(frame);
+                            self.release_unused_internal(value, this.unwrap_or(Value::Null));
+                            self.reg_set(caller, dst, Value::Null);
+                            return None;
+                        }
                         // ZEND_RETURN frees an unused result before the
                         // callee's variables and `$this` (the handles come
                         // back in that order).

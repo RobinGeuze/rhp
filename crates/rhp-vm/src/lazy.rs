@@ -525,7 +525,14 @@ impl Vm {
                 // php calls the fcc its zpp resolved in the caller's scope.
                 let call = match arg(2) {
                     v @ (Value::Str(_) | Value::Array(_)) => {
-                        Some(rhp_builtins::Host::wrap_callable(self, v))
+                        let mut call = rhp_builtins::Host::wrap_callable(self, v);
+                        // Not an object php makes: no handle.
+                        if let Value::Closure(c) = &mut call {
+                            if let Some(c) = Rc::get_mut(c) {
+                                rhp_values::release_object_id(std::mem::take(&mut c.id));
+                            }
+                        }
+                        Some(call)
                     }
                     _ => None,
                 };

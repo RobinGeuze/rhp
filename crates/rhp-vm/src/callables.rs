@@ -734,7 +734,16 @@ impl Vm {
                         deps,
                     )?,
                     Value::Object(h) => {
-                        fcc.calling = Some(h.borrow().class);
+                        let called = h.borrow().class;
+                        // ReflectionMethod::getClosure() of a property hook.
+                        if let (b"$", Some((Some(c), _))) =
+                            (&m.as_bytes()[..m.len().min(1)], self.fcc_scope.get())
+                        {
+                            if let Some(hook) = self.hook_method(c, m.as_bytes()) {
+                                return Ok(Callee::Method(hook, Some(h), called));
+                            }
+                        }
+                        fcc.calling = Some(called);
                         fcc.object = Some(h);
                     }
                     _ => unreachable!(),

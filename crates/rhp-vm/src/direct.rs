@@ -835,7 +835,8 @@ impl Vm {
         {
             // ZEND_RETURN frees an unused result before the callee's
             // variables and `$this` (the handles come back in that order);
-            // ZEND_DO_FCALL that of an internal function after them.
+            // ZEND_DO_FCALL that of an internal function after its
+            // arguments, but before `$this`.
             if pending {
                 let temps = f.regs.iter().skip(f.proto.num_cvs as usize);
                 self.note_drops(std::iter::once(&v).chain(temps));
@@ -848,6 +849,17 @@ impl Vm {
                     clear(p);
                 }
             }
+        }
+        if s.internal
+            && s.this != Reg::MAX
+            && f.direct & DISCARDED != 0
+            && matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_))
+        {
+            let this = std::mem::replace(&mut *f.regs.base().add(s.this as usize), Value::Null);
+            self.release_direct::<CLOSURE>(f, s, pending);
+            self.stack.pop_direct();
+            self.release_unused_internal(v, this);
+            return true;
         }
         let mut unwanted = std::mem::MaybeUninit::<Value>::uninit();
         let wanted = f.ret_dst != Reg::MAX;
@@ -873,6 +885,40 @@ impl Vm {
             unwanted.assume_init_drop();
         }
         true
+    }
+
+    /// The arguments of the call `call` that frame `top` made go, then as
+    /// [`Vm::release_unused_internal`] its result.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn release_unused_of(&mut self, top: usize, call: CallRegs, this: Value) {
+        if self.stack.len() != top + 1 {
+            return;
+        }
+        let mut take = |r: Reg| {
+            let slot = &mut self.stack[top].regs[r as usize];
+            std::mem::replace(slot, Value::Null)
+        };
+        let v = take(call.dst);
+        let args: Vec<Value> = (0..call.argc).map(|i| take(call.base + i)).collect();
+        if self.release_pending() {
+            self.note_drops(args.iter());
+        }
+        drop(args);
+        self.release_unused_internal(v, this);
+    }
+
+    /// ZEND_DO_FCALL after an internal function whose arguments are gone:
+    /// its unused result `v` goes, then the `$this` the call held.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn release_unused_internal(&mut self, v: Value, this: Value) {
+        if self.release_pending() {
+            self.note_drops([&v, &this].into_iter());
+        }
+        drop(v);
+        gc::possible_root_in(self.gc, &this);
+        drop(this);
     }
 
     /// [`Vm::return_direct`] for a frame that [`Vm::enter_captured`] pushed:

@@ -3287,6 +3287,11 @@ impl Vm {
                         let mname = proto.names[name as usize].as_bytes();
                         if let Value::Closure(_) = o {
                             self.call_closure_method(top, &o, mname, dst, base, argc)?;
+                            if self.frame_at_discarded_call(top) {
+                                self.release_unused_of(top, CallRegs { dst, base, argc }, o);
+                            } else {
+                                self.note_drop(&o);
+                            }
                             continue 'frame;
                         }
                         let Value::Object(h) = o else {

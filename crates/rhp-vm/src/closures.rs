@@ -310,7 +310,8 @@ impl Vm {
             return Some((name, params, this.map(Value::Object)));
         }
         let method = |cid: u32, m: &[u8], this: Option<Value>| {
-            let rm = self.lookup_method(cid, m)?;
+            let hook = || self.hook_method(cd.bound_class?, m);
+            let rm = self.lookup_method(cid, m).or_else(hook)?;
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();
             let mname = self.public_method_name(rm.defining_class, rm.proto.name.as_bytes());
             let name = [cname, b"::", mname].concat();
@@ -494,7 +495,8 @@ impl Vm {
                     Value::Closure(_) => return None,
                     other => self.scoped_class(&rhp_values::conv::to_string_bytes(other), cd)?,
                 };
-                self.lookup_method(cid, &m)
+                let hook = || self.hook_method(cd.bound_class?, &m);
+                self.lookup_method(cid, &m).or_else(hook)
             }
             Value::Object(h) => {
                 let cid = h.borrow().class;

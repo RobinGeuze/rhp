@@ -2285,23 +2285,11 @@ impl Vm {
                     }
                 };
                 let mname = rhp_values::conv::to_string_bytes(&v[1]);
-                if let Some(rest) = mname.strip_prefix(b"$") {
-                    // A hook's own name, `$prop::get`.
-                    let (prop, kind) = match rest.len().checked_sub(5).map(|i| rest.split_at(i)) {
-                        Some((p, b"::get")) => (p, 0),
-                        Some((p, b"::set")) => (p, 1),
-                        _ => return Ok(None),
-                    };
-                    let pname = PhpStr::from_bytes(prop);
-                    return Ok(self
-                        .decl_prop_key(cid, &pname)
-                        .and_then(|k| self.classes[cid as usize].props.get(&k))
-                        .and_then(|pe| pe.declared_hooks())
-                        .and_then(|h| h[kind].clone())
-                        .map(|m| FnSubject::Method {
-                            class: m.defining_class,
-                            m,
-                        }));
+                if mname.starts_with(b"$") {
+                    return Ok(self.hook_method(cid, &mname).map(|m| FnSubject::Method {
+                        class: m.defining_class,
+                        m,
+                    }));
                 }
                 match self.lookup_method(cid, &mname) {
                     // An engine-internal helper of a prelude class is not a
@@ -2319,6 +2307,23 @@ impl Vm {
             }
             _ => None,
         })
+    }
+
+    /// The hook of class `cid` with the name `$prop::get` or `$prop::set`,
+    /// which is no name for a method call, but a ReflectionMethod's.
+    pub(crate) fn hook_method(&self, cid: ClassId, name: &[u8]) -> Option<ResolvedMethod> {
+        let rest = name.strip_prefix(b"$")?;
+        let (prop, kind) = match rest.split_at(rest.len().checked_sub(5)?) {
+            (p, b"::get") => (p, 0),
+            (p, b"::set") => (p, 1),
+            _ => return None,
+        };
+        let key = self.decl_prop_key(cid, &PhpStr::from_bytes(prop))?;
+        let hooks = self.classes[cid as usize]
+            .props
+            .get(&key)?
+            .declared_hooks()?;
+        hooks[kind].clone()
     }
 
     /// What two closures must share for a ReflectionMethod of one's

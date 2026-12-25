@@ -283,8 +283,13 @@ impl Walk<'_> {
                 } else if !generator || !crate::generators::walk_generator(&o, self) {
                     self.opaque = true;
                 }
-            } else if o.is_lazy() {
-                self.opaque = true;
+            } else if let Some(l) = o.lazy() {
+                // zend_lazy_object_info_dtor: an initialized proxy's object,
+                // else the initializer.
+                self.values(std::iter::once(&l.initializer).chain(&l.call));
+                if let Some(i) = &l.instance {
+                    self.object(i);
+                }
             }
             for v in o.props().values() {
                 match v {

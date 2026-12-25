@@ -18,11 +18,11 @@ use crate::calls::{dyn_method_name, Args};
 use crate::closures::LambdaCache;
 use crate::direct::{CallRegs, This};
 use crate::errors::{FinallyCont, UnwindResult};
-use crate::lvalue::StaticOp;
 use crate::lvalue::{
     foreach_next_ref, foreach_promote, CursorRoot, CursorStep, DimFetch, DimMode, HeldSrc,
     MagicSplit, UndefSrc,
 };
+use crate::lvalue::{PathOp, StaticOp};
 use crate::sites::{BuiltinTarget, CallTarget, Site};
 use crate::{classes, deref, Frame, StaticKey, UnitBase, Vm};
 
@@ -350,7 +350,7 @@ impl Vm {
     pub(crate) fn lval_undef_key(&mut self, top: usize, key: Reg) -> Result<Value, Thrown> {
         let target = match self.cursor_root {
             CursorRoot::Cv(cv) => match self.reg_get(top, cv) {
-                Value::Null => {
+                Value::Null if self.path_op(top) != PathOp::Unset => {
                     let a = Value::Array(PhpArray::new());
                     self.cv_assign_raw(top, cv, a.clone());
                     Some((cv, a))
@@ -4206,37 +4206,86 @@ impl Vm {
         };
         self.go_on(e, |vm| {
             let (x, y) = (vm.reg_r(top, a)?, vm.reg_r(top, b)?);
-            let v = match proto.code[pc - 1] {
-                Instr::Add { .. } => vm.bin_slow(Op::Add, ops::add, &x, &y),
-                Instr::Sub { .. } => vm.bin_slow(Op::Sub, ops::sub, &x, &y),
-                Instr::Mul { .. } => vm.bin_slow(Op::Mul, ops::mul, &x, &y),
-                Instr::Div { .. } => vm.bin_slow(Op::Div, ops::div, &x, &y),
-                Instr::Mod { .. } => vm.long_op(Op::Mod, &x, &y),
-                Instr::BitAnd { .. } => vm.long_op(Op::BitAnd, &x, &y),
-                Instr::BitOr { .. } => vm.long_op(Op::BitOr, &x, &y),
-                Instr::BitXor { .. } => vm.long_op(Op::BitXor, &x, &y),
-                Instr::Shl { .. } => vm.long_op(Op::Shl, &x, &y),
-                Instr::Shr { .. } => vm.long_op(Op::Shr, &x, &y),
-                Instr::Pow { .. } => vm.pow_op(&x, &y),
-                _ => vm.concat_object(&x, &y),
-            };
-            let v = match v {
-                Ok(v) => v,
-                Err(n) => return Err(vm.compound_failed(top, dst, a, n)),
-            };
-            if let Some(cv) = cv {
-                return vm.cv_assign(top, cv, v);
-            }
-            let steps = std::mem::take(&mut vm.cursor_steps);
-            let v = if vm.cursor_static.is_some() {
-                vm.cursor_static_check(top, &steps, StaticOp::Assign, v)?
-            } else {
-                v
-            };
-            let r = vm.cursor_write(top, &steps, v);
-            vm.cursor_release();
-            r
+            vm.compound_compute(top, pc, (dst, a), cv, x, y)
         })
+    }
+
+    /// `$o->p <op>= $undef`, with the open cursor at `$o->p`: the operand's
+    /// warning, the read (into `cur`), the operator and the write, up to
+    /// and with its `AssignLval`.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn compound_undef_operand(
+        &mut self,
+        top: usize,
+        cur: Reg,
+        res: Reg,
+        operand: Reg,
+    ) -> Result<(), Thrown> {
+        let pc = self.stack[top].pc() + 1;
+        let run = |vm: &mut Self| {
+            let x = vm.cursor_read(top)?;
+            vm.reg_set(top, cur, x.clone());
+            vm.compound_compute(top, pc, (res, cur), None, x, Value::Null)
+        };
+        let steps = self.cursor_steps.clone();
+        if let Err(e) = self.undef_cv(top, operand) {
+            self.cursor_steps = steps;
+            return Err(self.go_on(e, run));
+        }
+        self.cursor_steps = steps;
+        run(self)?;
+        self.stack[top].set_pc(pc + 1);
+        Ok(())
+    }
+
+    /// The operator before `pc` on `x` and `y`, and its compound
+    /// assignment's write: to the variable `cv`, or where the open cursor
+    /// is. The registers are the operator's result and first operand.
+    fn compound_compute(
+        &mut self,
+        top: usize,
+        pc: usize,
+        (dst, a): (Reg, Reg),
+        cv: Option<Reg>,
+        x: Value,
+        y: Value,
+    ) -> Result<(), Thrown> {
+        let vm = self;
+        let proto = vm.stack[top].proto.clone();
+        let v = match proto.code[pc - 1] {
+            Instr::Add { .. } => vm.bin_slow(Op::Add, ops::add, &x, &y),
+            Instr::Sub { .. } => vm.bin_slow(Op::Sub, ops::sub, &x, &y),
+            Instr::Mul { .. } => vm.bin_slow(Op::Mul, ops::mul, &x, &y),
+            Instr::Div { .. } => vm.bin_slow(Op::Div, ops::div, &x, &y),
+            Instr::Mod { .. } => vm.long_op(Op::Mod, &x, &y),
+            Instr::BitAnd { .. } => vm.long_op(Op::BitAnd, &x, &y),
+            Instr::BitOr { .. } => vm.long_op(Op::BitOr, &x, &y),
+            Instr::BitXor { .. } => vm.long_op(Op::BitXor, &x, &y),
+            Instr::Shl { .. } => vm.long_op(Op::Shl, &x, &y),
+            Instr::Shr { .. } => vm.long_op(Op::Shr, &x, &y),
+            Instr::Pow { .. } => vm.pow_op(&x, &y),
+            _ => vm.concat_object(&x, &y),
+        };
+        let v = match v {
+            Ok(v) => v,
+            Err(n) => return Err(vm.compound_failed(top, dst, a, n)),
+        };
+        if let Some(cv) = cv {
+            return vm.cv_assign(top, cv, v);
+        }
+        let steps = std::mem::take(&mut vm.cursor_steps);
+        let v = if vm.cursor_static.is_some() {
+            vm.cursor_static_check(top, &steps, StaticOp::Assign, v)?
+        } else {
+            v
+        };
+        vm.typed_write_result = None;
+        let r = vm.cursor_write(top, &steps, v.clone());
+        let v = vm.typed_write_result.take().unwrap_or(v);
+        vm.cursor_release();
+        vm.reg_set(top, dst, v);
+        r
     }
 
     /// The fetch of a compound assignment's property threw `e` from the
@@ -6583,7 +6632,7 @@ pub(crate) fn release_fe_iter(regs: &mut [Value], pos: Reg, arr: Reg, by_ref: bo
 }
 
 /// The registers of a binary operator that a compound assignment runs.
-fn bin_regs(i: &Instr) -> Option<(Reg, Reg, Reg)> {
+pub(crate) fn bin_regs(i: &Instr) -> Option<(Reg, Reg, Reg)> {
     match *i {
         Instr::Add { dst, a, b }
         | Instr::Sub { dst, a, b }

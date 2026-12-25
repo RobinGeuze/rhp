@@ -931,14 +931,16 @@ class ReflectionClass implements Reflector {
         if ($options & 16) { throw new ReflectionException('ReflectionClass::newLazyProxy(): Argument #2 ($options) does not accept ReflectionClass::SKIP_DESTRUCTOR'); }
         return __reflect('lazy_make', $this->name, null, $factory, 1 | $options);
     }
-    public function resetAsLazyGhost($object, callable $initializer, int $options = 0): void {
+    public function resetAsLazyGhost($object, $initializer, int $options = 0): void {
         if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::resetAsLazyGhost', 1, 'object', $this->name, $object); }
+        __reflect('lazy_callable', 'ReflectionClass::resetAsLazyGhost(): Argument #2 ($initializer)', $initializer);
         if ($options & ~24) { throw new ReflectionException('ReflectionClass::resetAsLazyGhost(): Argument #3 ($options) contains invalid flags'); }
         if (__reflect('lazy_state', $object) === 1) { throw new ReflectionException('Object is already lazy'); }
         __reflect('lazy_make', $this->name, $object, $initializer, 2 | $options);
     }
-    public function resetAsLazyProxy($object, callable $factory, int $options = 0): void {
+    public function resetAsLazyProxy($object, $factory, int $options = 0): void {
         if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::resetAsLazyProxy', 1, 'object', $this->name, $object); }
+        __reflect('lazy_callable', 'ReflectionClass::resetAsLazyProxy(): Argument #2 ($factory)', $factory);
         if ($options & ~24) { throw new ReflectionException('ReflectionClass::resetAsLazyProxy(): Argument #3 ($options) contains invalid flags'); }
         if (__reflect('lazy_state', $object) === 1) { throw new ReflectionException('Object is already lazy'); }
         __reflect('lazy_make', $this->name, $object, $factory, 1 | $options);

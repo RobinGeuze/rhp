@@ -644,9 +644,12 @@ impl Vm {
                     && self.lookup_method(cls, b"__get").is_none()
                 {
                     self.static_as_instance_notice(cls, scope, &pname, b"__get")?;
-                    self.check_dynamic_prop(top, cls, &pname)?;
-                    h.borrow_mut().props_mut().insert(pname, Value::Null);
-                    return Ok(Value::Null);
+                    let r = self.check_dynamic_prop(top, cls, &pname);
+                    // (Made even when the deprecation's handler threw.)
+                    if r.is_ok() || std::mem::take(&mut self.dyn_prop_threw) {
+                        h.borrow_mut().props_mut().insert(pname, Value::Null);
+                    }
+                    return r.map(|_| Value::Null);
                 }
             }
             Value::Closure(_) => {}

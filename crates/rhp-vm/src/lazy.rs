@@ -535,6 +535,16 @@ impl Vm {
                 }
                 Ok(Value::Object(h))
             }
+            // Z_PARAM_FUNC of a method whose earlier argument is checked in
+            // its body: ("F(): Argument #N ($name)", value).
+            b"lazy_callable" => match rhp_builtins::Host::check_callable(self, &arg(1))? {
+                Some(e) => {
+                    let head = rhp_values::conv::to_string_bytes(&arg(0));
+                    let head = format!("{} must be a valid callback, ", lossless(&head));
+                    Err(e.type_error(self, &head))
+                }
+                None => Ok(Value::Null),
+            },
             // 0: not lazy, 1: uninitialized, 2: initialized proxy
             b"lazy_state" => {
                 let h = obj(0)?;

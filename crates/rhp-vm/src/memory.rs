@@ -293,7 +293,8 @@ impl Vm {
             return false;
         }
         let regs = &mut self.stack[top].regs;
-        let Some(tail) = str_operand(&regs[b as usize]) else {
+        let mut digits = [0; 20];
+        let Some(tail) = concat_operand(&regs[b as usize], &mut digits) else {
             return false;
         };
         let Value::Str(head) = &mut regs[a as usize] else {
@@ -302,7 +303,7 @@ impl Vm {
         let Some(buf) = head.get_mut() else {
             return false;
         };
-        append(buf, Some(tail.as_bytes()));
+        append(buf, Some(tail.bytes()));
         let v = std::mem::replace(&mut regs[a as usize], Value::Null);
         self.reg_set(top, dst, v);
         true
@@ -314,15 +315,16 @@ impl Vm {
         // `dst` may still hold the previous `.=`'s result (the same string).
         self.reg_set(top, dst, Value::Null);
         let regs = &mut self.stack[top].regs;
+        let mut digits = [0; 20];
         let tail = if a == b {
             None
         } else {
-            match str_operand(&regs[b as usize]) {
+            match concat_operand(&regs[b as usize], &mut digits) {
                 Some(s) => Some(s),
                 None => return false,
             }
         };
-        let tail = tail.as_ref().map(|t| t.as_bytes());
+        let tail = tail.as_ref().map(Operand::bytes);
         let result = match &mut regs[a as usize] {
             Value::Ref(rc) => {
                 let rc = rc.clone();
@@ -400,21 +402,43 @@ impl Vm {
     }
 }
 
-/// A register's string, also through a reference (a global variable).
-fn str_operand(v: &Value) -> Option<PhpStr> {
-    match v {
-        Value::Str(s) => Some(s.clone()),
-        Value::Ref(rc) => match &*rc.borrow() {
-            Value::Str(s) => Some(s.clone()),
-            _ => None,
-        },
-        _ => None,
+/// What a concatenation appends.
+pub(crate) enum Operand<'a> {
+    Str(PhpStr),
+    Digits(&'a [u8]),
+    Text(Vec<u8>),
+}
+
+impl Operand<'_> {
+    pub(crate) fn bytes(&self) -> &[u8] {
+        match self {
+            Operand::Str(s) => s.as_bytes(),
+            Operand::Digits(d) => d,
+            Operand::Text(t) => t,
+        }
     }
+}
+
+/// A register's string, or its number, bool or null as one, also through a
+/// reference (a global variable). `None`: the conversion has something to
+/// say or to run.
+pub(crate) fn concat_operand<'a>(v: &Value, digits: &'a mut [u8; 20]) -> Option<Operand<'a>> {
+    Some(match v {
+        Value::Str(s) => Operand::Str(s.clone()),
+        Value::Int(n) => Operand::Digits(rhp_values::conv::int_digits(*n, digits)),
+        Value::Float(f) if !f.is_nan() => Operand::Text(rhp_values::conv::to_string_bytes(v)),
+        Value::Bool(_) | Value::Null => Operand::Text(rhp_values::conv::to_string_bytes(v)),
+        Value::Ref(rc) => match &*rc.borrow() {
+            Value::Ref(_) => return None,
+            v => return concat_operand(v, digits),
+        },
+        _ => return None,
+    })
 }
 
 /// Append `tail` (`None`: the string itself) to a string only `v` holds;
 /// the new value, or `None` when `v` is not such a string.
-fn append_unique(v: &mut Value, tail: Option<&[u8]>) -> Option<PhpStr> {
+pub(crate) fn append_unique(v: &mut Value, tail: Option<&[u8]>) -> Option<PhpStr> {
     let Value::Str(s) = v else {
         return None;
     };

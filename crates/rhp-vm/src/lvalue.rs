@@ -140,6 +140,17 @@ pub(crate) enum DimFetch {
     Unset,
 }
 
+/// What an lvalue path is opened for ([`Vm::path_op`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PathOp {
+    Write,
+    /// A compound assignment, or `++`/`--`.
+    Rw {
+        incdec: bool,
+    },
+    Unset,
+}
+
 /// Where an lvalue cursor is rooted.
 /// A typed slot a reference is being bound to.
 enum RefBind {
@@ -1060,71 +1071,103 @@ impl Vm {
     }
 
     fn settle_path(&mut self, top: usize) -> Result<(), Thrown> {
-        let mut steps = self.cursor_steps.clone();
-        if self.cursor_static.is_some()
-            || !matches!(self.cursor_magic_split(top, &steps), MagicSplit::Plain)
-        {
-            return Ok(());
+        let op = self.path_op(top);
+        let dim = match op {
+            PathOp::Write => DimFetch::W,
+            PathOp::Rw { .. } => DimFetch::Rw,
+            PathOp::Unset => DimFetch::Unset,
+        };
+        // What `__get` or offsetGet hands out for a step: the path goes on there.
+        loop {
+            let steps = self.cursor_steps.clone();
+            let (cell, at) = match self.cursor_magic_split(top, &steps) {
+                MagicSplit::Plain => break,
+                MagicSplit::Incomplete(_) => return Ok(()),
+                MagicSplit::Leaf(h, name) => (self.magic_write_cell(top, h, name)?, steps.len()),
+                MagicSplit::Nested(i, h, name) => (self.magic_write_cell(top, h, name)?, i + 1),
+                MagicSplit::Offset(i, h) => {
+                    let key = aa_key(&steps[i]).unwrap_or(Value::Null);
+                    (self.aa_fetch_w(&h, &steps[i], key, dim)?, i + 1)
+                }
+                MagicSplit::Lazy(i, h) => (self.lazy_cursor_cell(&h)?, i),
+            };
+            self.cursor_reroot(cell);
+            self.cursor_steps = CursorSteps::from(&steps[at..]);
+            self.cursor_null_key = false;
+            self.cursor_ref_null = self.cursor_ref_null.checked_shr(at as u32).unwrap_or(0);
         }
-        let f = &self.stack[top];
-        let is_step = |i: &&Instr| {
-            !matches!(
-                i,
-                Instr::LvalKey { .. }
-                    | Instr::LvalAppend
-                    | Instr::LvalProp { .. }
-                    | Instr::LvalPropDyn { .. }
-            )
+        let mut steps = self.cursor_steps.clone();
+        // The path with some key: its write or unset fails as php's fetches
+        // of the steps before that key do.
+        let mut probe = steps.clone();
+        probe.push(CursorStep::Key(Value::Int(0)));
+        let kind = match op {
+            PathOp::Unset => StaticOp::Unset,
+            _ => StaticOp::Fetch,
         };
-        let (rw, incdec) = match f.proto.code[f.pc()..].iter().find(is_step) {
-            Some(Instr::FetchLvalRw { .. }) => (true, false),
-            Some(Instr::IncDecLval { .. }) => (true, true),
-            Some(Instr::AssignLval { .. } | Instr::AssignLvalRef { .. }) => (false, false),
-            _ if steps.is_empty() => return Ok(()),
-            _ => (false, false),
-        };
-        // A container on the way that takes no key (or property): the write
-        // says so, and nothing after it is read.
+        self.cursor_static_check(top, &probe, kind, Value::Null)?;
+        if op != PathOp::Unset {
+            self.cursor_readonly_check(top, &probe, false)?;
+            self.cursor_static_auto_init(top, &probe)?;
+        }
         for i in 0..=steps.len() {
             let c = deref(&self.cursor_read_steps(top, &steps[..i]));
             let refused = match (&c, steps.get(i)) {
-                (Value::Null | Value::Undef, Some(CursorStep::Prop(_))) => true,
                 (Value::Object(h), Some(CursorStep::Prop(p))) => {
-                    let missing = !h.borrow().props().contains_key(p);
-                    if missing {
-                        let cls = h.borrow().class;
-                        let scope = self.stack[top].defining_class;
-                        let made = matches!(
-                            classes::resolve_prop(&self.classes, cls, scope, p),
-                            PropRes::Dynamic
-                        );
-                        // (Any other: the write has its own order.)
-                        if rw || !made || self.lookup_method(cls, b"__set").is_some() {
+                    let cls = h.borrow().class;
+                    let scope = self.stack[top].defining_class;
+                    match classes::resolve_prop(&self.classes, cls, scope, p) {
+                        PropRes::Denied(_) => true,
+                        PropRes::Slot(k) if !h.borrow().props().contains_key(&k) => {
+                            // (Unset or uninitialized: the write has its own order.)
                             return Ok(());
                         }
-                        self.cursor_write(top, &steps[..=i], Value::Null)?;
+                        PropRes::Dynamic if !h.borrow().props().contains_key(p) => {
+                            if op != PathOp::Write {
+                                return Ok(());
+                            }
+                            let r = self.check_dynamic_prop(top, cls, p);
+                            if r.is_err() && !std::mem::take(&mut self.dyn_prop_threw) {
+                                return r;
+                            }
+                            h.borrow_mut().props_mut().get_or_insert_null(p.clone());
+                            r?;
+                            false
+                        }
+                        _ => false,
                     }
-                    false
                 }
-                (Value::Str(_), Some(_)) => true,
+                (Value::Object(_) | Value::Closure(_), _) => false,
+                (_, Some(CursorStep::Prop(_))) | (Value::Str(_), Some(_)) => true,
                 (Value::Int(_) | Value::Float(_) | Value::Bool(true) | Value::Resource(_), _) => {
                     true
                 }
-                (Value::Array(_) | Value::Null, Some(CursorStep::Key(k))) => {
-                    ArrayKey::from_value(&deref(k)).is_none()
+                (Value::Array(_), Some(CursorStep::Key(k)))
+                | (Value::Null, Some(CursorStep::Key(k))) => {
+                    op != PathOp::Unset && ArrayKey::from_value(&deref(k)).is_none()
+                }
+                (Value::Null | Value::Bool(false), None) => {
+                    op != PathOp::Unset && self.takes_no_array(top, &steps)
                 }
                 _ => false,
             };
             if refused {
-                let mut path = CursorSteps::from(&steps[..steps.len().min(i + 1)]);
-                path.push(CursorStep::Key(Value::Int(0)));
-                return self.cursor_write(top, &path, Value::Null);
+                probe.truncate(i + 1);
+                if i < steps.len() {
+                    probe.push(CursorStep::Key(Value::Int(0)));
+                }
+                return match op {
+                    PathOp::Unset => self.cursor_unset(top, &probe),
+                    _ => self.cursor_write(top, &probe, Value::Null),
+                };
             }
         }
-        if rw && !steps.is_empty() {
+        if op == PathOp::Unset {
+            return self.settle_unset(top);
+        }
+        if let (PathOp::Rw { incdec }, false) = (op, steps.is_empty()) {
             self.cursor_read_open(top, &mut steps, incdec)?;
-            if self.rw_aborted {
-                self.rw_aborted = false;
+            if std::mem::take(&mut self.rw_aborted) {
                 self.cursor_detach();
                 steps.clear();
             }
@@ -1139,20 +1182,124 @@ impl Vm {
         }
         self.rw_null_keys = 0;
         self.cursor_null_key = false;
-        if rw && !steps.is_empty() && matches!(self.cursor_read_steps(top, &steps), Value::Null) {
-            // The elements exist (as null) once their warnings are out.
-            self.cursor_write(top, &steps, Value::Null)?;
-        }
-        if let Value::Bool(false) = deref(&self.cursor_read_steps(top, &steps)) {
-            // (The last key of an assignment: `assign_undef_key`.)
-            let f = &self.stack[top];
-            let last = matches!(f.proto.code.get(f.pc()), Some(Instr::AssignLval { .. }));
-            if !last && !rw {
-                self.false_to_array(top, &steps)?;
-            }
-        }
+        self.make_containers(top, &mut steps)?;
+        self.typed_write_result = None;
         self.cursor_steps = steps;
         Ok(())
+    }
+
+    /// [`Vm::settle_path`] for an unset: only arrays have something to say
+    /// about a key, and what is not there stays so.
+    fn settle_unset(&mut self, top: usize) -> Result<(), Thrown> {
+        for i in 0..=self.cursor_steps.len() {
+            let path = CursorSteps::from(&self.cursor_steps[..i]);
+            match (
+                deref(&self.cursor_read_steps(top, &path)),
+                self.cursor_steps.get(i),
+            ) {
+                (Value::Array(_), Some(CursorStep::Key(k))) => {
+                    let k = deref(k);
+                    let Some(key) = ArrayKey::from_value(&k) else {
+                        return Err(self.illegal_array_offset(top, &k));
+                    };
+                    for (level, msg) in key_diag_msgs(&k, true) {
+                        self.diag(level, &msg)?;
+                    }
+                    self.cursor_steps[i] = CursorStep::Key(match key {
+                        ArrayKey::Int(n) => Value::Int(n),
+                        ArrayKey::Str(s) => Value::Str(s),
+                    });
+                }
+                (Value::Bool(false), _) => {
+                    self.diag(builtins::E_DEPRECATED, FALSE_TO_ARRAY)?;
+                    self.cursor_detach();
+                    self.cursor_steps.clear();
+                    return Ok(());
+                }
+                (Value::Object(_), Some(CursorStep::Prop(_))) => {}
+                _ => break,
+            }
+        }
+        Ok(())
+    }
+
+    /// What the path being opened is for: the instruction after its steps.
+    pub(crate) fn path_op(&self, top: usize) -> PathOp {
+        let f = &self.stack[top];
+        let is_step = |i: &&Instr| {
+            matches!(
+                i,
+                Instr::LvalKey { .. }
+                    | Instr::LvalAppend
+                    | Instr::LvalProp { .. }
+                    | Instr::LvalPropDyn { .. }
+            )
+        };
+        match f.proto.code[f.pc()..].iter().find(|i| !is_step(i)) {
+            Some(Instr::FetchLvalRw { .. }) => PathOp::Rw { incdec: false },
+            Some(Instr::IncDecLval { .. }) => PathOp::Rw { incdec: true },
+            Some(Instr::UnsetLval) => PathOp::Unset,
+            _ => PathOp::Write,
+        }
+    }
+
+    /// Whether the null or false at `path` is in a typed property or
+    /// reference that cannot become an array.
+    fn takes_no_array(&mut self, top: usize, path: &[CursorStep]) -> bool {
+        if let Some(rc) = self.cursor_leaf_ref(top, path) {
+            return !self.typed_refs.accepts_array(&self.classes, &rc);
+        }
+        self.cursor_leaf_slot(top, path).is_some_and(|(h, k)| {
+            self.class(h.borrow().class)
+                .props
+                .get(&k)
+                .and_then(|p| p.ty.as_ref())
+                .is_some_and(|t| !crate::refsrc::takes_array(t))
+        })
+    }
+
+    /// The array at the end of `steps`, for a key that follows: php's
+    /// fetches have made it, and what leads to it, by the time that key is
+    /// read. An append on the way becomes the key it got.
+    fn make_containers(&mut self, top: usize, steps: &mut CursorSteps) -> Result<(), Thrown> {
+        for i in 0..steps.len() {
+            if !matches!(steps[i], CursorStep::Append) {
+                continue;
+            }
+            if !matches!(
+                deref(&self.cursor_read_steps(top, &steps[..i])),
+                Value::Array(_) | Value::Null
+            ) {
+                return Ok(());
+            }
+            self.cursor_write(top, &steps[..=i], Value::Null)?;
+            if let Value::Array(a) = deref(&self.cursor_read_steps(top, &steps[..i])) {
+                if let Some((k, _)) = a.last() {
+                    steps[i] = CursorStep::Key(match k {
+                        ArrayKey::Int(n) => Value::Int(n),
+                        ArrayKey::Str(s) => Value::Str(s),
+                    });
+                }
+            }
+        }
+        match deref(&self.cursor_read_steps(top, steps)) {
+            Value::Null if !steps.is_empty() => {
+                self.cursor_write(top, steps, Value::Array(PhpArray::new()))
+            }
+            Value::Null if matches!(self.cursor_root, CursorRoot::Cell(_)) => {
+                self.cursor_root_replace(top, Value::Array(PhpArray::new()));
+                Ok(())
+            }
+            Value::Bool(false) => {
+                // (The last key of an assignment: `assign_undef_key`.)
+                let f = &self.stack[top];
+                if matches!(f.proto.code.get(f.pc()), Some(Instr::AssignLval { .. })) {
+                    return Ok(());
+                }
+                self.false_to_array(top, steps)
+            }
+            _ => Ok(()),
+        }
     }
 
     /// The false at `path` becomes an array, with the deprecation; not one
@@ -1528,7 +1675,16 @@ impl Vm {
                     crate::dispatch::cell_define(&rc);
                     return Ok(rc);
                 }
-                self.cursor_dyn_check(top, steps, true)?;
+                if let Err(e) = self.cursor_dyn_check(top, steps, true) {
+                    // (The property is made all the same.)
+                    let at = self.missing_prop_at(top, steps);
+                    return Err(match at {
+                        Some(n) if std::mem::take(&mut self.dyn_prop_threw) => {
+                            self.go_on(e, |vm| vm.cursor_write(top, &steps[..n], Value::Null))
+                        }
+                        _ => e,
+                    });
+                }
                 // ZEND_FETCH_REF on a typed property: the reference gets
                 // it as a type source.
                 let leaf = if steps.is_empty() {
@@ -1776,10 +1932,17 @@ impl Vm {
     fn missing_prop_at(&self, top: usize, steps: &[CursorStep]) -> Option<usize> {
         (0..steps.len())
             .find(|&i| {
-                matches!(
-                    (deref(&self.cursor_read_steps(top, &steps[..i])), &steps[i]),
-                    (Value::Object(h), CursorStep::Prop(p)) if !h.borrow().props().contains_key(p)
-                )
+                let (Value::Object(h), CursorStep::Prop(p)) =
+                    (deref(&self.cursor_read_steps(top, &steps[..i])), &steps[i])
+                else {
+                    return false;
+                };
+                let o = h.borrow();
+                let scope = self.stack[top].defining_class;
+                match classes::resolve_prop(&self.classes, o.class, scope, p) {
+                    PropRes::Slot(k) => !o.props().contains_key(&k),
+                    _ => !o.props().contains_key(p),
+                }
             })
             .map(|i| i + 1)
     }
@@ -1841,7 +2004,9 @@ impl Vm {
                     // (A property on the way is made, and that is all.)
                     let at = self.missing_prop_at(top, steps);
                     return Err(self.go_on(e, |vm| match at {
-                        Some(n) if n < steps.len() => vm.cursor_write(top, &steps[..n], Value::Null),
+                        Some(n) if n < steps.len() => {
+                            vm.cursor_write(top, &steps[..n], Value::Null)
+                        }
                         _ => vm.cursor_write(top, steps, v),
                     }));
                 }
@@ -1931,6 +2096,10 @@ impl Vm {
                         key = Value::str(Vec::new());
                     }
                     let cls = h.borrow().class;
+                    // (Its handler throws, without a frame of a method.)
+                    if let Some(owner) = self.spl_array_owner(&h, b"offsetset") {
+                        self.spl_array_check_sorting(&h, owner)?;
+                    }
                     if let Some(m) = self.lookup_method(cls, b"offsetset") {
                         self.call_sync(&m, Some(h), cls, vec![key, v])?;
                     }
@@ -2424,6 +2593,7 @@ impl Vm {
                         return Ok(());
                     }
                     if let Some(base) = self.spl_array_owner(&h, b"offsetunset") {
+                        self.spl_array_check_sorting(&h, base)?;
                         // ArrayIterator's own offsetUnset keeps its position.
                         if self.class(base).name.as_bytes() == b"ArrayObject" {
                             return self.spl_array_unset_dim(&h, base, &key);
@@ -2477,7 +2647,8 @@ impl Vm {
         v: Option<Value>,
         r: Result<(), Thrown>,
     ) -> Result<(), Thrown> {
-        let string = |vm: &Self| match deref(&vm.cursor_read_steps(top, &steps[..steps.len() - 1])) {
+        let string = |vm: &Self| match deref(&vm.cursor_read_steps(top, &steps[..steps.len() - 1]))
+        {
             Value::Str(s) => Some(s),
             _ => None,
         };
@@ -2501,7 +2672,9 @@ impl Vm {
             STRING_OFFSET_SHOWN.set(shown);
             let r = self.string_offset_assign(top, steps, v.clone());
             STRING_OFFSET_SHOWN.set(0);
-            let waits = STRING_OFFSET_WAITS.with(|w| w.borrow_mut().take()).is_some();
+            let waits = STRING_OFFSET_WAITS
+                .with(|w| w.borrow_mut().take())
+                .is_some();
             if waits {
                 held = string(self);
             }
@@ -2791,6 +2964,13 @@ impl Vm {
                     let key = aa_key(&steps[i]).unwrap_or(Value::Null);
                     let cell = self.aa_fetch_w(&h, &steps[i], key, DimFetch::Rw)?;
                     self.cursor_root = CursorRoot::Cell(cell);
+                    self.cursor_steps = CursorSteps::from(&steps[i + 1..]);
+                }
+                // (`__get` runs once, and what it returns by reference is
+                // read and written.)
+                MagicSplit::Nested(i, h, name) => {
+                    let cell = self.magic_write_cell(top, h, name)?;
+                    self.cursor_reroot(cell);
                     self.cursor_steps = CursorSteps::from(&steps[i + 1..]);
                 }
                 MagicSplit::Lazy(i, h) => {
@@ -3701,6 +3881,13 @@ impl Vm {
         proto: &FunctionProto,
         dst: Reg,
     ) -> Result<(), Thrown> {
+        let pc = self.stack[top].pc();
+        if let Some(&Instr::Concat { dst: res, a, b }) = proto.code.get(pc) {
+            if a == dst && b != res && self.append_to_lval(top, res, b) {
+                self.stack[top].set_pc(pc + 2);
+                return Ok(());
+            }
+        }
         let direct = if self.cursor_one_prop() {
             self.with_cursor_prop_slot(top, |slot, _| Some(slot.clone()))
         } else if self.cursor_steps.is_empty() {
@@ -3717,6 +3904,38 @@ impl Vm {
         }
     }
 
+    /// `lval .= $b` on a string only the open cursor's place holds: extend
+    /// it there, as php does (a copy each time makes a loop of appends
+    /// quadratic). Leaves the result in `res`, with the work of the
+    /// `Concat` and the `AssignLval` done. False, changing nothing, when
+    /// anything else has a say.
+    #[inline(never)]
+    fn append_to_lval(&mut self, top: usize, res: Reg, b: Reg) -> bool {
+        let mut digits = [0; 20];
+        let Some(tail) =
+            crate::memory::concat_operand(&self.stack[top].regs[b as usize], &mut digits)
+        else {
+            return false;
+        };
+        // (It may hold the last append's result: the same string.)
+        self.reg_set(top, res, Value::Null);
+        let tail = Some(tail.bytes());
+        let done = if self.cursor_one_prop() {
+            self.with_cursor_prop_slot(top, |slot, _| crate::memory::append_unique(slot, tail))
+        } else if self.cursor_steps.is_empty() {
+            self.with_cursor_cell(|slot| crate::memory::append_unique(slot, tail))
+        } else {
+            self.with_cursor_array(top, |a, steps| append_elem(a, steps, tail))
+        };
+        let Some(s) = done else {
+            return false;
+        };
+        self.cursor_steps.clear();
+        self.cursor_release();
+        self.reg_set(top, res, Value::Str(s));
+        true
+    }
+
     #[inline(never)]
     fn fetch_lval_rw_slow(
         &mut self,
@@ -3729,6 +3948,25 @@ impl Vm {
             let r = self.cursor_static_check(top, &steps, StaticOp::Rw, Value::Null);
             self.cursor_steps = steps;
             r?;
+        }
+        // ZEND_ASSIGN_OBJ_OP, and ZEND_ASSIGN_DIM_OP on an object, read the
+        // operand before the property or element.
+        let next = self.stack[top].proto.code.get(self.stack[top].pc());
+        if let Some((res, _, b)) = next.and_then(crate::dispatch::bin_regs) {
+            if self.stack[top].regs[b as usize].is_undef() {
+                self.cursor_settle_offsets(top)?;
+                let steps = self.cursor_steps.clone();
+                let object = match steps.last() {
+                    Some(CursorStep::Prop(_)) => true,
+                    Some(_) => {
+                        matches!(self.cursor_magic_split(top, &steps), MagicSplit::Offset(..))
+                    }
+                    None => false,
+                };
+                if object {
+                    return self.compound_undef_operand(top, dst, res, b);
+                }
+            }
         }
         let v = match self.cursor_read(top) {
             Ok(v) => v,
@@ -4153,12 +4391,31 @@ fn elem_at<'a>(arr: &'a PhpArray, steps: &[CursorStep]) -> Option<&'a Value> {
 /// on the way.
 #[inline(always)]
 fn inc_elem(arr: &mut PhpArray, steps: &[CursorStep], d: i64) -> Option<i64> {
+    let wanted = |v: &Value| matches!(v, Value::Int(n) if n.checked_add(d).is_some());
+    inc_int(elem_mut(arr, steps, wanted)?, d)
+}
+
+/// [`crate::memory::append_unique`] on the element at `steps` below `arr`.
+#[inline(always)]
+fn append_elem(
+    arr: &mut PhpArray,
+    steps: &[CursorStep],
+    tail: Option<&[u8]>,
+) -> Option<rhp_values::PhpStr> {
+    let slot = elem_mut(arr, steps, |v| matches!(v, Value::Str(_)))?;
+    crate::memory::append_unique(slot, tail)
+}
+
+/// The element at `steps` below `arr`, separating each array on the way.
+#[inline(always)]
+fn elem_mut<'a>(
+    arr: &'a mut PhpArray,
+    steps: &[CursorStep],
+    wanted: impl Fn(&Value) -> bool,
+) -> Option<&'a mut Value> {
     // (A shared array is copied only for a write that goes through.)
-    if arr.ref_count() != 1 || steps.len() > 1 {
-        let Value::Int(n) = elem_at(arr, steps)? else {
-            return None;
-        };
-        n.checked_add(d)?;
+    if (arr.ref_count() != 1 || steps.len() > 1) && !wanted(elem_at(arr, steps)?) {
+        return None;
     }
     let (last, path) = steps.split_last()?;
     let mut arr = arr;
@@ -4174,7 +4431,7 @@ fn inc_elem(arr: &mut PhpArray, steps: &[CursorStep], d: i64) -> Option<i64> {
     if arr.has_iters() {
         return None;
     }
-    inc_int(arr.get_mut(&plain_key(last)?)?, d)
+    arr.get_mut(&plain_key(last)?)
 }
 
 fn read_path(slot: &Value, steps: &[CursorStep], cx: &PropCtx) -> Value {

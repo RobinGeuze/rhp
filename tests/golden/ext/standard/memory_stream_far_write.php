@@ -8,7 +8,8 @@ $t = fopen('php://temp', 'w+');
 var_dump(fseek($t, PHP_INT_MAX), ftell($t)); // (what a write does there is up to the file system)
 register_shutdown_function(function () use ($m) {
     $e = error_get_last();
-    echo $e['message'], "\n";
+    // (The size is rounded up to the machine's memory pages.)
+    echo preg_replace('/allocate \d+/', 'allocate N', $e['message']), "\n";
     var_dump(fstat($m)['size']);
 });
 ini_set('display_errors', '0');

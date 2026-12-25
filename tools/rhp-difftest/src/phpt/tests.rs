@@ -106,11 +106,8 @@ fn ini_noops_run_others_skip() {
     let test_ini = |p: &Phpt| rules.test_ini(p, dir, false);
     let p = Phpt::parse(b"--INI--\nprecision=14\nopcache.enable=0\n--FILE--\n");
     assert_eq!(test_ini(&p).unwrap().len(), 2);
-    let p = Phpt::parse(b"--INI--\nmbstring.substitute_character=none\n--FILE--\n");
-    assert_eq!(
-        test_ini(&p).unwrap_err(),
-        "ini:mbstring.substitute_character"
-    );
+    let p = Phpt::parse(b"--INI--\nsyslog.ident=x\n--FILE--\n");
+    assert_eq!(test_ini(&p).unwrap_err(), "ini:syslog.ident");
     let p = Phpt::parse(b"--INI--\noutput_buffering=0\ndisplay_errors=On\n--FILE--\n");
     assert_eq!(test_ini(&p).unwrap().len(), 2);
     let p = Phpt::parse(b"--INI--\nauto_append_file=tail.inc\n--FILE--\n");

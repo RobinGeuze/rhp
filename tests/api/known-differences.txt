@@ -27,8 +27,6 @@
 - K Phar::OPENSSL_SHA512 public = 18
 - K Phar::PHP public = 0
 - K Phar::PHPS public = 1
-- M HashContext::__serialize public
-- M HashContext::__unserialize public
 - M Phar::__destruct public
 - M Phar::addEmptyDir public
 - M Phar::addFile public

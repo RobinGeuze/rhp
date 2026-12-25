@@ -273,6 +273,13 @@ impl Vm {
                 let name = arg_bytes(args, 1);
                 self.const_info(cid, &name)
             }
+            b"const_value" => {
+                let cid = self.refl_class(args)?;
+                let name = arg_bytes(args, 1);
+                let display = self.classes[cid as usize].name.clone();
+                let v = self.class_const_value(cid, &name, display.as_bytes(), false)?;
+                Ok(v.unwrap_or(Value::Null))
+            }
             b"prop" => {
                 let cid = self.refl_class(args)?;
                 let name = arg_bytes(args, 1);
@@ -1788,17 +1795,6 @@ impl Vm {
         {
             return Ok(Value::Null);
         }
-        let display = self.classes[cid as usize].name.as_bytes().to_vec();
-        if c.init.is_some() {
-            // Evaluate a pending constant expression (php's
-            // zend_update_class_constant).
-            self.class_const_value(cid, name, &display, false)?;
-        }
-        let value = self.classes[cid as usize]
-            .constants
-            .get(name)
-            .map(|c| c.value.clone())
-            .unwrap_or(Value::Null);
         let (meta, is_final, _) = self.find_const_meta(decl, name).unwrap_or_default();
         let is_case = self.classes[decl as usize]
             .proto
@@ -1813,7 +1809,8 @@ impl Vm {
             "class",
             s(self.classes[decl as usize].name.as_bytes()),
         );
-        put(&mut a, "value", value);
+        let of = self.classes[cid as usize].name.clone();
+        put(&mut a, "of", Value::Str(of));
         put(&mut a, "vis", Value::Int(vis_flag(c.visibility)));
         let mut mods = vis_flag(c.visibility);
         // A case is public only (ZEND_CLASS_CONST_IS_CASE is not final).

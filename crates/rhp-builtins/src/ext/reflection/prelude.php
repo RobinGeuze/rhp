@@ -828,8 +828,8 @@ class ReflectionClass implements Reflector {
     public function getConstants(?int $filter = null): array {
         $o = [];
         foreach (__reflect('consts', $this->name) as $c) {
-            $i = __reflect('const', $this->name, $c[0]);
-            if ($filter === null || ($i['modifiers'] & $filter)) { $o[$c[0]] = $i['value']; }
+            $v = __reflect('const_value', $this->name, $c[0]);
+            if ($filter === null || (__reflect('const', $this->name, $c[0])['modifiers'] & $filter)) { $o[$c[0]] = $v; }
         }
         return $o;
     }
@@ -842,12 +842,12 @@ class ReflectionClass implements Reflector {
         return $o;
     }
     public function getConstant(string $name): mixed {
-        $i = __reflect('const', $this->name, $name);
-        if ($i === null) {
+        $o = $this->getConstants();
+        if (!array_key_exists($name, $o)) {
             __reflect('deprecated', 'ReflectionClass::getConstant() for a non-existent constant is deprecated, use ReflectionClass::hasConstant() to check if the constant exists');
             return false;
         }
-        return $i['value'];
+        return $o[$name];
     }
     public function getReflectionConstant(string $name): ReflectionClassConstant|false {
         return $this->hasConstant($name) ? new ReflectionClassConstant($this->name, $name) : false;
@@ -1247,7 +1247,7 @@ class ReflectionClassConstant implements Reflector {
     /** php_reflection.c _class_const_string. */
     public function __str($indent) {
         $i = $this->__i;
-        $v = $i['value'];
+        $v = $this->__value();
         $m = $i['modifiers'];
         $s = $i['doc'] !== false ? $indent . $i['doc'] . "\n" : '';
         $type = ($i['type'] ?? null) !== null ? Reflection::__tstr($i['type']) : match (true) {
@@ -1262,12 +1262,14 @@ class ReflectionClassConstant implements Reflector {
         $i = $this->__i;
         $s = $i['doc'] !== false ? $indent . $i['doc'] . "\n" : '';
         $s .= $indent . 'Case ' . $this->name;
-        $v = $i['value'];
+        $v = $this->__value();
         if ($v instanceof BackedEnum) { $s .= ' = ' . $v->value; }
         return $s . "\n";
     }
     public function getName(): string { return $this->name; }
-    public function getValue(): mixed { return $this->__i['value']; }
+    public function getValue(): mixed { return $this->__value(); }
+    /** zend_update_class_constant: evaluated on first use. */
+    protected function __value(): mixed { return __reflect('const_value', $this->__i['of'], $this->name); }
     public function isPublic(): bool { return $this->__i['vis'] === 1; }
     public function isPrivate(): bool { return $this->__i['vis'] === 4; }
     public function isProtected(): bool { return $this->__i['vis'] === 2; }
@@ -1289,15 +1291,15 @@ class ReflectionEnumUnitCase extends ReflectionClassConstant {
         if (!$this->__i['case']) { throw new ReflectionException('Constant ' . $this->class . '::' . $constant . ' is not a case'); }
     }
     public function getEnum(): ReflectionEnum { return new ReflectionEnum($this->class); }
-    public function getValue(): UnitEnum { return $this->__i['value']; }
+    public function getValue(): UnitEnum { return $this->__value(); }
 }
 
 class ReflectionEnumBackedCase extends ReflectionEnumUnitCase {
     public function __construct(object|string $class, string $constant) {
         parent::__construct($class, $constant);
-        if (!($this->__i['value'] instanceof BackedEnum)) { throw new ReflectionException('Enum case ' . $this->class . '::' . $this->name . ' is not a backed case'); }
+        if (!__reflect('is_a', $this->class, 'BackedEnum')) { throw new ReflectionException('Enum case ' . $this->class . '::' . $this->name . ' is not a backed case'); }
     }
-    public function getBackingValue(): int|string { return $this->__i['value']->value; }
+    public function getBackingValue(): int|string { return $this->__value()->value; }
 }
 
 class ReflectionConstant implements Reflector {

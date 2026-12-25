@@ -243,7 +243,10 @@ fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Reg
         .position(|b| !b" \t\n\r\x0b\x0c".contains(b))
         .ok_or_else(|| b"Empty regular expression".to_vec())?;
     let delim = pattern[start];
-    if crate::ext::ctype::is_alnum(delim) || delim == b'\\' || delim == 0 {
+    // SAFETY: isalnum takes an unsigned char's value. (It reads the locale
+    // setlocale() set, as pcre2_maketables does.)
+    let alnum = unsafe { libc::isalnum(delim as libc::c_int) } != 0;
+    if alnum || delim == b'\\' || delim == 0 {
         return Err("Delimiter must not be alphanumeric, backslash, or NUL byte".into());
     }
     let close = match delim {

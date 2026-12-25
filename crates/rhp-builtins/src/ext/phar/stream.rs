@@ -892,7 +892,10 @@ impl StreamOps for EntryStream {
 pub(super) struct Wrapper {
     pub phar: Rc<Phar>,
     /// Why an include just now got no stub from an archive.
-    stubless: RefCell<Option<(Code, String)>>,
+    stubless: RefCell<Option<Log>>,
+    /// The URL that an include just now looks for: what is wrong with it is
+    /// said once, by the open that follows.
+    including: RefCell<Vec<u8>>,
 }
 
 impl StreamWrapper for Wrapper {
@@ -906,8 +909,14 @@ impl StreamWrapper for Wrapper {
             .phar
             .open_url(None, url, b"rb", &Value::Null, &mut log)
             .ok()?;
-        note(log);
-        let opened = opened?;
+        let including = self.including.take() == url;
+        let Some(opened) = opened else {
+            if including {
+                *self.stubless.borrow_mut() = Some(log.clone());
+            }
+            note(log);
+            return None;
+        };
         let contents = whole(&opened);
         self.phar.entry_delref(opened);
         Some(contents)
@@ -917,6 +926,7 @@ impl StreamWrapper for Wrapper {
         let mut log = Log::new();
         let (arch, entry) = self.phar.parse_url(url, b"rb", &mut log)?;
         if entry != b"/" {
+            *self.including.borrow_mut() = url.to_vec();
             return None;
         }
         // retrieve the stub
@@ -926,7 +936,7 @@ impl StreamWrapper for Wrapper {
             let Some(fp) = self.phar.archive_fp(&phar) else {
                 // (what the include says comes from opening the URL)
                 let why = format!("phar error: could not reopen phar \"{}\"", shown(&fname));
-                *self.stubless.borrow_mut() = Some((Code::OpenFailed, why));
+                *self.stubless.borrow_mut() = Some(vec![(Code::OpenFailed, why)]);
                 return None;
             };
             phar.borrow_mut().refcount += 1;
@@ -938,7 +948,7 @@ impl StreamWrapper for Wrapper {
         let stub = self.get_contents(&url);
         if stub.is_none() {
             let why = format!("phar error: \"\" is not a file in phar \"{}\"", s(&arch));
-            *self.stubless.borrow_mut() = Some((Code::NotFound, why));
+            *self.stubless.borrow_mut() = Some(vec![(Code::NotFound, why)]);
         }
         Some((fname, stub?))
     }
@@ -956,8 +966,9 @@ impl StreamWrapper for Wrapper {
         _diags: &mut Vec<(i64, String)>,
     ) -> Result<Option<Option<OpsStream>>, Thrown> {
         let mut log = Log::new();
+        self.including.take();
         if let Some(why) = self.stubless.take() {
-            note(vec![why]);
+            note(why);
             return Ok(Some(None));
         }
         let opened = self.phar.open_url(Some(host), url, mode, ctx, &mut log)?;

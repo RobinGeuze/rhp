@@ -67,8 +67,10 @@ static ORIGINALS: OnceLock<Vec<NativeFn>> = OnceLock::new();
 pub(super) fn register(m: &mut crate::Registry) {
     let mut originals = Vec::new();
     for (name, handler) in NAMES.iter().zip(HANDLERS) {
-        let function = m.get_mut(name);
-        let function = function.expect("ext/standard registers before ext/phar");
+        // (ext/standard registers before; alone this module has none)
+        let Some(function) = m.get_mut(name) else {
+            return;
+        };
         originals.push(std::mem::replace(&mut function.func, *handler));
     }
     let _ = ORIGINALS.set(originals);

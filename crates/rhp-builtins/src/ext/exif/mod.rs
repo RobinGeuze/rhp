@@ -2616,9 +2616,11 @@ fn read_file(
         };
         return Ok((false, out));
     };
-    let out = read_from_stream(host, res.clone(), Some(path), read_thumbnail);
+    let mut out = read_from_stream(host, res.clone(), Some(path), read_thumbnail);
+    // php raises them while it reads: before a user stream's stream_close().
+    let emitted = out.1.emit(host, fname);
     host.stream_close(&res);
-    Ok(out)
+    emitted.map(|()| out)
 }
 
 impl ImageInfoOut {

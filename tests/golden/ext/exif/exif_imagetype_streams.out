@@ -52,3 +52,10 @@ Warning: exif_read_data(): Stream does not support seeking
 
 Warning: exif_read_data(): File too small (0)
 bool(false)
+
+Warning: exif_read_data(): Stream does not support seeking
+
+Warning: exif_read_data(): Stream does not support seeking
+
+Warning: exif_read_data(): File too small (0)
+close

@@ -33,3 +33,17 @@ $read('exif_read_data', 'GIF89a');
 fwrite($a, 'GIF89a');
 fclose($a);
 var_dump(exif_read_data($b));
+// The warnings come before the stream is closed.
+class W {
+    public $context;
+    function stream_open() { return true; }
+    function stream_read() { return ''; }
+    function stream_eof() { return true; }
+    function stream_close() { throw new Exception('close'); }
+}
+stream_wrapper_register('sw', 'W');
+try {
+    exif_read_data('sw://x');
+} catch (Exception $e) {
+    echo $e->getMessage(), "\n";
+}

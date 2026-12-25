@@ -708,7 +708,11 @@ its body's array, so an instruction reaches its site without a lookup.
 - `New` remembers a `NewTarget` for its class: the constructor's `Target`,
   whether objects of the class are destructed, and whether they are
   Throwables. `NewCall` finds it by the object's class (`Vm::new_target`). A
-  constructor the scope may not call never gets into a site.
+  constructor the scope may not call never gets into a site. A class without a
+  constructor drops its arguments from the window at once, as php does.
+- A store site that already remembers another class learns the new one only on
+  every eighth miss (`Vm::store_site_learns`): a site that meets many classes
+  would otherwise pay for remembering each time.
 - A closure's `Target` hangs on the closure's body and the class it is bound
   to (`Vm::closure_target`), not on a site, so every call of it has one:
   `$f()`, a callback and `call_user_func`.

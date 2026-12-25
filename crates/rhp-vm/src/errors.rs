@@ -470,7 +470,7 @@ impl Vm {
     pub(crate) fn undefined_operand(&self, at: usize, idx: usize) -> bool {
         use rhp_bytecode::Instr;
         let f = &self.stack[at];
-        let code = &f.proto.code[..f.pc() as usize];
+        let code = &f.proto.code[..f.pc()];
         let Some((&Instr::Call { base, argc, .. }, before)) = code.split_last() else {
             return false;
         };

@@ -1180,7 +1180,7 @@ pub(crate) fn alter_ini_entry_ex(
     }
     let (warnings, stored) = on_modify_check(name, &newv);
     for w in &warnings {
-        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&w))?;
+        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(w))?;
     }
     let Some(newv) = stored else {
         return Ok(None);

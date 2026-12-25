@@ -223,7 +223,7 @@ fn properties_load(host: &mut dyn Host, h: &ObjectHandle, data: &PhpArray) -> Re
             _ => (bytes, None),
         };
         if let Some(msg) = bad {
-            host.emit_diagnostic(crate::E_NOTICE, &rhp_values::text::bytes(&msg))?;
+            host.emit_diagnostic(crate::E_NOTICE, &rhp_values::text::bytes(msg))?;
         }
         let Some(prop) = PROPS.into_iter().find(|p| p.as_bytes() == name) else {
             return Err(dynamic(name));

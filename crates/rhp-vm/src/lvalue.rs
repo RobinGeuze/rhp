@@ -483,7 +483,7 @@ impl Vm {
         }
         let f = &self.stack[top];
         let code = &f.proto.code;
-        let pc = f.pc() as usize;
+        let pc = f.pc();
         match code.get(pc) {
             Some(Instr::LvalKey { .. } | Instr::LvalAppend) => {
                 self.stack[top].regs[cv as usize] = Value::Array(PhpArray::new());
@@ -643,20 +643,17 @@ impl Vm {
                         self.diag(builtins::E_DEPRECATED, FALSE_TO_ARRAY)?;
                         self.skip_false_dep += 1;
                     }
-                    match step {
-                        CursorStep::Key(k) => {
-                            self.rw_key_diag(k, cast, &mut warnings);
-                            match ArrayKey::from_value(&deref(k)) {
-                                Some(key) => {
-                                    warnings.push((builtins::E_WARNING, undefined_key_msg(&key)))
-                                }
-                                None => {
-                                    self.flush_rw_warnings(warnings)?;
-                                    return Err(self.illegal_array_offset(top, k));
-                                }
+                    if let CursorStep::Key(k) = step {
+                        self.rw_key_diag(k, cast, &mut warnings);
+                        match ArrayKey::from_value(&deref(k)) {
+                            Some(key) => {
+                                warnings.push((builtins::E_WARNING, undefined_key_msg(&key)))
+                            }
+                            None => {
+                                self.flush_rw_warnings(warnings)?;
+                                return Err(self.illegal_array_offset(top, k));
                             }
                         }
-                        _ => {}
                     }
                     None
                 }

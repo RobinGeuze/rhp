@@ -856,7 +856,7 @@ fn deprecated(cx: &mut Cx, msg: &str) -> Result<(), Thrown> {
         return Ok(());
     }
     cx.host
-        .emit_diagnostic(crate::E_DEPRECATED, &rhp_values::text::bytes(&msg))
+        .emit_diagnostic(crate::E_DEPRECATED, &rhp_values::text::bytes(msg))
 }
 
 fn some(v: Value) -> Result<Option<Value>, Thrown> {

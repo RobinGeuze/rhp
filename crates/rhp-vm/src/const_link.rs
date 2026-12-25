@@ -141,7 +141,7 @@ impl Vm {
     /// A compile error raised while linking `proto`: at its declaration.
     fn fatal_link_error(&mut self, proto: &ClassProto, msg: &str) -> Thrown {
         self.fatal_compile_error_at(
-            &rhp_values::text::bytes(&msg),
+            &rhp_values::text::bytes(msg),
             proto.decl_file.as_bytes().to_vec(),
             proto.decl_line as i64,
         )

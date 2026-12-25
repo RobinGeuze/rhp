@@ -1127,7 +1127,7 @@ impl Vm {
     /// recorded so far (shown without the user error handler).
     fn lsp_fatal(&mut self, msg: &str, file: &[u8], line: u32) -> Thrown {
         self.flush_recorded(false);
-        self.fatal_compile_error_at(&rhp_values::text::bytes(&msg), file.to_vec(), line as i64)
+        self.fatal_compile_error_at(&rhp_values::text::bytes(msg), file.to_vec(), line as i64)
     }
 
     /// Emit the recorded diagnostics; `handler`: whether the user error

@@ -2286,14 +2286,14 @@ impl Vm {
         let line = proto.decl_line as i64;
         self.last_error = Some((
             level,
-            rhp_values::text::bytes(&msg).into_owned(),
+            rhp_values::text::bytes(msg).into_owned(),
             file.clone(),
             line,
         ));
         self.display_error_trace(
             level,
             "Fatal error",
-            &rhp_values::text::bytes(&msg),
+            &rhp_values::text::bytes(msg),
             &file,
             line,
             &trace,

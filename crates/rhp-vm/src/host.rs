@@ -243,9 +243,7 @@ impl Host for Vm {
             return false;
         };
         let f = &self.stack[top];
-        let call = (f.pc() as usize)
-            .checked_sub(1)
-            .and_then(|at| f.proto.code.get(at));
+        let call = f.pc().checked_sub(1).and_then(|at| f.proto.code.get(at));
         matches!(call, Some(Instr::Call { name: n, flags, .. })
             if flags.contains(CallFlags::INLINE)
                 && f.proto.names[*n as usize].as_bytes().eq_ignore_ascii_case(name))

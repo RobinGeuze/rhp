@@ -102,7 +102,7 @@ impl Vm {
         }
         for (level, msg, line) in &prog.compile_diags {
             let file = prog.main.debug.file.as_bytes().to_vec();
-            self.raise_error_at(*level, &rhp_values::text::bytes(&msg), file, *line as i64);
+            self.raise_error_at(*level, &rhp_values::text::bytes(msg), file, *line as i64);
         }
     }
 
@@ -130,7 +130,7 @@ impl Vm {
         for (level, msg, l) in prog.compile_diags.iter().filter(|d| d.2 <= line) {
             self.raise_error_at_ex(
                 *level,
-                &rhp_values::text::bytes(&msg),
+                &rhp_values::text::bytes(msg),
                 file.clone(),
                 *l as i64,
                 eval,
@@ -239,7 +239,7 @@ impl Vm {
         for (level, msg, l) in diags {
             self.raise_error_at(
                 *level,
-                &rhp_values::text::bytes(&msg),
+                &rhp_values::text::bytes(msg),
                 file.to_vec(),
                 *l as i64,
             );
@@ -261,7 +261,7 @@ impl Vm {
         for (level, msg, l) in diags {
             self.raise_error_at_ex(
                 *level,
-                &rhp_values::text::bytes(&msg),
+                &rhp_values::text::bytes(msg),
                 file.to_vec(),
                 *l as i64,
                 user_handler,
@@ -279,14 +279,14 @@ impl Vm {
         let line = line as i64;
         self.last_error = Some((
             64,
-            rhp_values::text::bytes(&message).into_owned(),
+            rhp_values::text::bytes(message).into_owned(),
             file.to_vec(),
             line,
         ));
         self.display_error_trace(
             64,
             "Fatal error",
-            &rhp_values::text::bytes(&message),
+            &rhp_values::text::bytes(message),
             file,
             line,
             &trace,
@@ -347,14 +347,14 @@ impl Vm {
         self.display_error(
             ty,
             label,
-            &rhp_values::text::bytes(&message),
+            &rhp_values::text::bytes(message),
             file.as_bytes(),
             line as i64,
         );
         // php_error_cb records it (error_get_last(), the cli-server's log).
         self.last_error = Some((
             ty,
-            rhp_values::text::bytes(&message).into_owned(),
+            rhp_values::text::bytes(message).into_owned(),
             file.as_bytes().to_vec(),
             line as i64,
         ));

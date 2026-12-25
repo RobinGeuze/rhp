@@ -19,7 +19,7 @@ have, which the top-level README lists under its test table.
 | # | What | Breaks | Effort | Priority |
 |---|---|---|---|---|
 | 1 | Writing executable phars | building or changing a `.phar`, `composer self-update` | high | low |
-| 2 | ArrayObject over an object: protected names, `[]` | a dynamic property beside a protected one; integer keys in the object | med | low |
+| 2 | ArrayObject over an object: protected names, `[]`, sorting | a dynamic property beside a protected one; integer keys in the object | med | low |
 | 3 | Typed class constants: no autoload in the check | a redeclaration that names a class not loaded yet | low | low |
 | 4 | `unserialize()` references to typed properties | the type is not enforced through the reference | low | low |
 | 5 | Resetting a lazy object during `foreach` over it | an Error php throws; the loop may not end | low | low |
@@ -50,7 +50,9 @@ have, which the top-level README lists under its test table.
   object, overwrites that property: php's table then holds a second, dynamic
   property `z`, which rhp's (keyed by the plain name) cannot. `$ao[] = v`
   makes the property `"0"`; php makes the integer key `0`, which `var_dump`
-  of the object shows and `$ao[0]` does not find.
+  of the object shows and `$ao[0]` does not find. Sorting the storage
+  (`$ao->ksort()`) leaves declared properties in their slots' order, where
+  php reorders the table.
 - **Full impl:** protected properties under their mangled name, and integer
   keys, in `PropTable`. php 8.5 deprecated an object as the backing array.
 

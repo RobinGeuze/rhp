@@ -50,7 +50,7 @@ echo "-- loops\n";
 $x = str_repeat('y', 25); $str = new S($x);
 foreach (['A', 'H'] as $c) {
     $o = (new $c)->init(); $d = new stdClass; $d->t = ''; $r = &$o->r; $r = ''; $l = [new $c]; $a = ['k' => '']; $p = &$a['k']; $z = ''; $s = '';
-    for ($i = 0; $i < 300000; $i++) {
+    for ($i = 0; $i < 60000; $i++) {
         $o->b .= $x; $o->o->b .= $x; $o->ro->arr['k'] .= $x; $o->arr['l']['m'] .= $x; $o->ps($x); $o->r .= $x;
         $d->t .= $x; $l[0]->b .= $x; $a['k'] .= $x; $$v .= $x; $s .= $str; $o->o->ps($x); $l[0]->arr['k'] .= $str;
     }

@@ -214,3 +214,6 @@ pub fn reset_object_ids() {
         }
     });
 }
+
+#[cfg(test)]
+mod tests;

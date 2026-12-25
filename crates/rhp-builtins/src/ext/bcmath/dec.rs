@@ -5,8 +5,8 @@
 //! numbers in base 10^9, cut toward zero at the scale asked for, which is
 //! how the PHP manual defines the results. In a decimal base, what only
 //! reads, cuts, adds or prints digits takes time linear in them. Products of
-//! two long numbers, roots and modular powers go through `num-bigint`. The
-//! php goldens, the phpt files and the differential sweep
+//! two long numbers, their quotients, roots and modular powers go through
+//! `num-bigint`. The php goldens, the phpt files and the differential sweep
 //! (tools/rhp-difftest) check it against php.
 
 use std::cmp::Ordering;
@@ -145,9 +145,44 @@ fn scaled_limbs(v: &[u32], by: u32) -> Vec<u32> {
     short_product(&[by], v)
 }
 
+/// The binary integer the limbs stand for: halves first, so that long
+/// numbers gain from `num-bigint`'s fast products.
+fn binary(limbs: &[u32]) -> BigUint {
+    if limbs.len() <= LONG_PRODUCT {
+        return limbs
+            .iter()
+            .rev()
+            .fold(BigUint::ZERO, |n, &limb| n * BASE + limb);
+    }
+    let (low, high) = limbs.split_at(limbs.len() / 2);
+    binary(high) * BigUint::from(BASE).pow(low.len() as u32) + binary(low)
+}
+
+/// Whether `num-bigint` divides `num` limbs by `den` limbs faster than the
+/// loop in [`quotient`] does. That one takes a step for every limb of the
+/// divisor and every limb of the quotient; what the other one takes is
+/// mostly the change of base and back, measured to grow like the length to
+/// the power 1.5, two steps for each.
+fn long_division(num: usize, den: usize) -> bool {
+    let steps = num.saturating_sub(den) as f64 * den as f64;
+    den >= LONG_PRODUCT && steps > 2.0 * (num as f64).powf(1.5)
+}
+
+/// [`quotient`] as one division of binary integers.
+fn long_quotient(num: &[u32], pad: usize, den: &[u32]) -> Vec<u32> {
+    let num = [vec![0; pad].as_slice(), num].concat();
+    let digits = (binary(&num) / binary(den)).to_str_radix(10).into_bytes();
+    let mut limbs: Vec<u32> = digits.rchunks(DIGITS).map(limb_of).collect();
+    limbs.reverse();
+    limbs
+}
+
 /// The limbs of `num * BASE^pad / den`, the highest first, and how many
 /// more there would be, all zero, when the division came out even.
 fn quotient(num: &[u32], pad: usize, den: &[u32]) -> (Vec<u32>, usize) {
+    if long_division(num.len() + pad, den.len()) {
+        return (long_quotient(num, pad, den), 0);
+    }
     let base = u64::from(BASE);
     let mut out = Vec::new();
     if let [den] = *den {
@@ -232,17 +267,22 @@ fn string_ok(len: usize) -> bool {
     mem::alloc_check(mem::zstr_size(len.saturating_add(2).min(usize::MAX / 2)))
 }
 
-/// [`string_ok`] for the buffers php takes for a power whose full result
-/// has `words * exponent` groups of 8 digits.
-fn power_ok(words: usize, exponent: usize) -> bool {
-    match words.checked_mul(exponent) {
-        Some(n) => match n.checked_mul(24) {
-            Some(bytes) => mem::alloc_check(bytes),
-            // Records php's "Possible integer overflow in memory
-            // allocation".
-            None => mem::reserve_safe(n, 24, 0),
-        },
-        None => mem::reserve_safe(words, exponent, 0),
+/// What php asks of its allocator for a power, as bcpow() shows it when
+/// memory runs out ("tried to allocate N bytes", "Possible integer overflow
+/// in memory allocation (E * 24 + 0)"): this many bytes, times the exponent,
+/// for every started group of this many significant digits of the base.
+const POWER_BLOCK: usize = 24;
+const POWER_GROUP: usize = 8;
+
+/// Whether php could allocate what a power takes. If not, the error is
+/// recorded for the VM, and the caller must not compute the power, which
+/// would run for hours. rhp's own numbers are smaller than php's and are
+/// counted by the allocator as they grow.
+fn power_ok(digits: usize, exponent: usize) -> bool {
+    let block = digits.div_ceil(POWER_GROUP) * POWER_BLOCK;
+    match exponent.checked_mul(block) {
+        Some(bytes) => mem::alloc_check(bytes),
+        None => mem::reserve_safe(digits.div_ceil(POWER_GROUP) * exponent, POWER_BLOCK, 0),
     }
 }
 
@@ -513,36 +553,31 @@ impl Dec {
         }
     }
 
-    /// `self^exponent` cut to `scale` digits.
+    /// `self^exponent` cut to `scale` digits: the full power for an exponent
+    /// of at least 0, and one divided by the full power for a negative one.
     pub(super) fn pow(&self, exponent: i64, scale: usize) -> Result<Dec, PowError> {
         if exponent == 0 {
             return Ok(Dec::one());
         }
         if self.is_zero() {
-            return if exponent < 0 {
-                Err(PowError::DivideByZero)
-            } else {
-                Ok(Dec::zero())
+            return match exponent {
+                1.. => Ok(Dec::zero()),
+                _ => Err(PowError::DivideByZero),
             };
         }
+        // The length the full power may have must fit a size_t: every factor
+        // adds the digits before its point, at least one, and those after it.
         let e = exponent.unsigned_abs() as usize;
-        let (int, digits) = (self.int_digits(), self.scale());
-        let full = int
-            .checked_mul(e)
-            .zip(digits.checked_mul(e))
-            .and_then(|(i, f)| i.checked_add(f));
-        let Some(full) = full else {
+        let written = self.int_digits() + self.scale();
+        if written.checked_mul(e).is_none() {
             return Err(PowError::TooManyDigits);
-        };
-        // The memory php asks for: three buffers of 8 bytes for every 8
-        // digits of the full power. Past memory_limit the request ends here.
-        let small = int + digits <= 8 && full <= 16;
-        let words = (self.magnitude() + digits as i64) as usize;
-        let words = words.div_ceil(8);
-        if !small && !power_ok(words, e) {
+        }
+        let significant = (self.magnitude() + self.scale() as i64) as usize;
+        if !power_ok(significant, e) {
             return Ok(Dec::zero());
         }
-        // Square for every bit of the exponent below the highest one.
+        // Square for every bit of the exponent below the top one, and
+        // multiply where it is set.
         let mut power = self.clone();
         for bit in (0..e.ilog2()).rev() {
             power = power.mul(&power);
@@ -551,11 +586,9 @@ impl Dec {
             }
         }
         if exponent < 0 {
-            // self is not zero.
-            Ok(Dec::one().div(&power, scale).unwrap_or_else(Dec::zero))
-        } else {
-            Ok(power.trunc(scale))
+            return Ok(Dec::one().div(&power, scale).unwrap_or_else(Dec::zero));
         }
+        Ok(power.trunc(scale))
     }
 
     /// `self * 10^digits` as an integer, without its sign: a whole number

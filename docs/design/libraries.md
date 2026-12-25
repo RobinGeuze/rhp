@@ -449,8 +449,10 @@ the "linked" section for that reason.
   `LGPL-2.1-only AND BSD-3-Clause AND MIT`).
   Never compile or transliterate libbcmath's LGPL arithmetic.
   ext/bcmath ports bcmath.c (BSD-3-Clause) and does its arithmetic itself,
-  in base 10^9, with num-bigint for long products, roots and modular
-  powers (`ext/bcmath/dec.rs`).
+  in base 10^9, with num-bigint for long products and quotients, roots and
+  modular powers (`ext/bcmath/dec.rs`). What it says when a power is too big
+  comes from bcmath.c and from what the installed php prints, not from
+  libbcmath's sources.
 - On macOS a linked library's own dependencies are linked statically when
   Homebrew ships an archive for them, but only those in `STATIC_DEPS`
   (`crates/rhp-builtins/build/native.rs`); any other fails the build until

@@ -400,3 +400,21 @@ fn bcmath_round_past_the_hard_limit() {
         true,
     );
 }
+
+/// bcpow() says what php would have allocated before it computes anything.
+#[test]
+fn bcpow_past_the_hard_limit() {
+    for (base, exponent) in [
+        ("2", "100000000"),
+        ("0.5", "100000000"),
+        ("123456789", "-100000000"),
+        ("0.0000000012", "1000000000000"),
+        ("1234567812345678.9", "10000000"),
+    ] {
+        assert_same(
+            "bcpow",
+            &format!("<?php echo 'a'; echo bcpow('{base}', '{exponent}', 3);\n"),
+            true,
+        );
+    }
+}

@@ -139,3 +139,31 @@ fn sum_sign(d: &Dec) -> i64 {
         (_, neg) => 1 - 2 * i64::from(neg),
     }
 }
+
+/// Both ways to divide long numbers give the same limbs.
+#[test]
+fn long_quotients() {
+    let mut seed = 7u64;
+    let mut number = |len: usize| -> Vec<u32> {
+        let mut limbs: Vec<u32> = (0..len)
+            .map(|_| {
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                (seed >> 33) as u32 % BASE
+            })
+            .collect();
+        limbs[len - 1] |= 1;
+        limbs
+    };
+    for (n, pad, d) in [(200, 0, 100), (300, 7, 90), (50, 400, 120), (120, 0, 119)] {
+        let (num, den) = (number(n), number(d));
+        let long = long_quotient(&num, pad, &den);
+        let num = binary(&num) * BigUint::from(BASE).pow(pad as u32);
+        let q = binary(&long.iter().rev().copied().collect::<Vec<_>>());
+        let den = binary(&den);
+        assert!(&q * &den <= num && num < (q + 1u32) * den, "{n} {pad} {d}");
+    }
+    assert!(!long_division(200, 1) && !long_division(200, 199));
+    assert!(long_division(2000, 1000) && !long_division(2000, 45));
+}

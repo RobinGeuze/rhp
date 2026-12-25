@@ -427,7 +427,8 @@ pub struct Vm {
     /// `CG(unclean_shutdown)`: a fatal error bailed out. User filters no
     /// longer run.
     unclean_shutdown: bool,
-    /// Open streams with a filter layer, plus user wrapper streams (their
+    /// Open streams with a filter layer, plus user wrapper streams and
+    /// others whose close may run PHP code (their
     /// release is checked at once: php frees a resource on its last
     /// reference, and their close runs PHP code).
     filtered_streams: u32,

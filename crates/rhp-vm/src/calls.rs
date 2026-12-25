@@ -1465,6 +1465,9 @@ impl Vm {
         if self.hold_throw {
             return Ok(Value::Null); // zend_call_function with an exception set
         }
+        if self.closing_resources && self.stack.len() <= 1 && self.mem.oom_handled() {
+            return self.closing_call_refused(&f.proto, defining_class);
+        }
         let saved = std::mem::replace(&mut self.magic_fetch, (self.stack.len(), mode));
         let r = self.run_proto_frame(f, this, defining_class, called_class, args, caller);
         self.magic_fetch = saved;
@@ -1472,6 +1475,37 @@ impl Vm {
             return self.closing_call_done(r);
         }
         r
+    }
+
+    /// zend_call_known_function: once the request is out of memory
+    /// zend_call_function refuses every call, which is a fatal error; nothing
+    /// more runs for this resource.
+    #[cold]
+    #[inline(never)]
+    fn closing_call_refused(
+        &mut self,
+        proto: &FunctionProto,
+        class: Option<ClassId>,
+    ) -> Result<Value, Thrown> {
+        let mut msg = b"Couldn't execute method ".to_vec();
+        if let Some(c) = class {
+            msg.extend_from_slice(self.class(c).name.as_bytes());
+            msg.extend_from_slice(b"::");
+        }
+        msg.extend_from_slice(proto.name.as_bytes());
+        let backtraces =
+            rhp_builtins::Host::ini_get(self, b"fatal_error_backtraces").unwrap_or_default();
+        let trace: &[u8] = if crate::ini_bool(&backtraces) {
+            b"#0 {main}"
+        } else {
+            b""
+        };
+        self.last_error = Some((16, msg.clone(), b"Unknown".to_vec(), 0));
+        self.display_error_trace(16, "Fatal error", &msg, b"Unknown", 0, trace);
+        self.closing_status = Some(255);
+        self.unclean_shutdown = true;
+        self.hold_throw = true;
+        Ok(Value::Null)
     }
 
     /// A call the closing resource list made has ended. No code is running

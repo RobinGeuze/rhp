@@ -683,12 +683,9 @@ impl Vm {
     /// Whether objects of class `cls` are only tracked for their
     /// `free_obj_host`: php runs no destructor for them.
     pub(crate) fn only_freed(&self, cls: rhp_values::ClassId) -> bool {
-        self.class(cls)
-            .handlers
-            .is_some_and(|t| {
-                t.dtor_obj.is_none() && t.dtor_obj_after.is_none() && t.free_obj_host.is_some()
-            })
-            && self.lookup_method(cls, b"__destruct").is_none()
+        self.class(cls).handlers.is_some_and(|t| {
+            t.dtor_obj.is_none() && t.dtor_obj_after.is_none() && t.free_obj_host.is_some()
+        }) && self.lookup_method(cls, b"__destruct").is_none()
     }
 
     /// The object's `free_obj_host`.

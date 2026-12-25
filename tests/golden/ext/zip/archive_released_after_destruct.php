@@ -6,7 +6,12 @@ class Z extends ZipArchive {
     function __construct(public string $n, public string $file) {
         $this->open($file, ZipArchive::CREATE | ZipArchive::OVERWRITE);
         $this->addFromString('a', 'b');
-        $this->registerCancelCallback(static function () use ($n) { echo "cancel $n\n"; return 0; });
+        $this->registerCancelCallback(static function () use ($n) {
+            static $called = false;
+            if (!$called) echo "cancel $n\n";
+            $called = true;
+            return 0;
+        });
     }
     function __destruct() {
         echo "destruct {$this->n} {$this->numFiles}\n";

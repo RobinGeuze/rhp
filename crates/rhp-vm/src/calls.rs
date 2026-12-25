@@ -3155,15 +3155,34 @@ impl Vm {
                             return self.call_sync_mode(&m, this, called, argv, caller);
                         }
                         None => {
-                            if let Ok(Callee::ClosureMethod(cd, lc)) = self.resolve_callable(c) {
-                                let args = args.iter().map(deref).collect();
-                                let cl = Value::Closure(cd);
-                                return self.closure_method_named(&cl, &lc, args, named);
-                            }
-                            return Err(Thrown::unsupported(
-                                "named arguments to this callable",
-                                "deferred",
-                            ));
+                            // `E::from(...)` holds the callable it was made of.
+                            let wrapped = match c {
+                                Value::Closure(cd) => cd.wrapped.as_deref(),
+                                _ => None,
+                            };
+                            let Ok(callee) = self.resolve_callable(wrapped.unwrap_or(c)) else {
+                                return self.call_callable_value_mode(c, args, caller);
+                            };
+                            return match callee {
+                                Callee::ClosureMethod(cd, lc) => {
+                                    let args = args.iter().map(deref).collect();
+                                    let cl = Value::Closure(cd);
+                                    self.closure_method_named(&cl, &lc, args, named)
+                                }
+                                Callee::EnumStatic(cls, lc) => {
+                                    let args = self.enum_builtin_args(cls, &lc, args, named)?;
+                                    self.run_callee(
+                                        Callee::EnumStatic(cls, lc),
+                                        args,
+                                        caller,
+                                        false,
+                                    )
+                                }
+                                _ => Err(Thrown::unsupported(
+                                    "named arguments to this callable",
+                                    "deferred",
+                                )),
+                            };
                         }
                     },
                 },
@@ -3966,10 +3985,17 @@ impl Vm {
                 let argv = self.place_named_args(&callee.proto, (None, None), argv, named)?;
                 self.push_user_frame(callee, Args::Slice(&argv), dst, t.sites)?;
             }
-            CallTarget::Builtin(t)
-                if !named.is_empty() && t.b.name == "call_user_func" && !argv.is_empty() =>
-            {
-                // Z_PARAM_VARIADIC_WITH_NAMED: forwarded to the callback.
+            CallTarget::Builtin(t) if !named.is_empty() && t.b.name == "call_user_func" => {
+                // Z_PARAM_VARIADIC_WITH_NAMED: forwarded to the callback,
+                // which may be named itself.
+                let sig = rhp_bytecode::signatures::function(b"call_user_func")
+                    .expect("call_user_func's stub");
+                let (argv, named) = self.place_builtin_named_args(sig, argv, named)?;
+                if argv.is_empty() {
+                    let strict = self.caller_strict();
+                    self.run_builtin_sig(t.b, Some(sig), argv, &[], false, false, strict)?;
+                    return Ok(());
+                }
                 let out = self.in_native_call(t.b.name, None, &argv, &named, |vm| {
                     vm.call_named(&argv[0], argv[1..].to_vec(), named.clone(), None)
                 })?;

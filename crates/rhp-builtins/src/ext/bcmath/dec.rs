@@ -430,5 +430,4 @@ impl Dec {
 }
 
 #[cfg(test)]
-#[path = "dec_tests.rs"]
 mod tests;

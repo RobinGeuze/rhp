@@ -46,7 +46,7 @@ impl Num {
     /// `bcmath_number_value_to_str`.
     fn value(&self) -> PhpStr {
         self.value
-            .get_or_init(|| PhpStr::from_bytes(&self.num.format(self.scale)))
+            .get_or_init(|| PhpStr::from_bytes(self.num.format(self.scale)))
             .clone()
     }
 }
@@ -384,7 +384,7 @@ fn str_or_long(
         Value::Object(_) | Value::Closure(_) => {
             // zend_parse_arg_str_weak: the object's string cast.
             let s = object_handlers::to_string(host, v)?;
-            return Ok(s.map(|s| Input::Str(PhpStr::from_bytes(&s))));
+            return Ok(s.map(|s| Input::Str(PhpStr::from_bytes(s))));
         }
         Value::Bool(_) | Value::Float(_) => {}
         _ => return Ok(None),
@@ -392,7 +392,7 @@ fn str_or_long(
     Ok(Some(match long_weak(host, v, None, ty)? {
         Some(n) => Input::Long(n),
         // A float out of the int range is a string.
-        None => Input::Str(PhpStr::from_bytes(&zpp::zval_get_string(host, v)?)),
+        None => Input::Str(PhpStr::from_bytes(zpp::zval_get_string(host, v)?)),
     }))
 }
 

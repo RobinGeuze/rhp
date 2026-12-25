@@ -1296,7 +1296,7 @@ fn interval_initialize_from_hash(
                 "Error",
                 format!(
                     "Unknown or bad format ({}) at position {pos} ({c}) while unserializing: {msg}",
-                    s(c_str(ds.as_bytes()))
+                    s(ds.as_bytes())
                 ),
             ));
         }
@@ -1416,7 +1416,7 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
             let time_str = bytes(args, 0);
             let method = conv::to_bool(&arg(args, 1));
             let (time, err) = super::strtotime(&time_str);
-            let shown = s(c_str(&time_str));
+            let shown = s(&time_str);
             let fail = |host: &mut dyn Host, msg: String| -> Result<Option<Value>, Thrown> {
                 if method {
                     Err(Thrown::error("DateMalformedIntervalStringException", msg))

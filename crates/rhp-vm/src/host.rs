@@ -2702,10 +2702,18 @@ impl Host for Vm {
     }
 
     fn call_callable(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown> {
+        self.call_callable_consumed(callable, args.to_vec())
+    }
+
+    fn call_callable_consumed(
+        &mut self,
+        callable: &Value,
+        args: Vec<Value>,
+    ) -> Result<Value, Thrown> {
         // `call_user_func[_array]` compiled as a user call (see `cuf_caller`).
         let caller = self.cuf_caller.take();
         self.call_direct = std::mem::take(&mut self.cuf_direct);
-        let r = self.call_callable_value_mode(callable, args.to_vec(), caller);
+        let r = self.call_callable_value_mode(callable, args, caller);
         self.call_direct = false;
         r
     }

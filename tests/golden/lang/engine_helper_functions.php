@@ -2,6 +2,8 @@
 // rhp's prelude classes call engine helpers named `__…`. php has no such
 // functions, so user code can neither see nor reach any of them, by any path.
 $helpers = [
+    '__uri_check_validation_errors', '__uri_construct', '__uri_debug_info', '__uri_equals', '__uri_parse', '__uri_read', '__uri_rfc3986', '__uri_rfc3986_build',
+    '__uri_rfc3986_validate', '__uri_to_string', '__uri_unserialize', '__uri_with',
     '__bcmath_number', '__closure_bind', '__closure_current', '__closure_from_callable', '__collator', '__date',
     '__directory_handle', '__directory_op', '__dom', '__dom_prop', '__exception_trace_string', '__fiber', '__finfo', '__generator',
     '__gmp_construct', '__gmp_serialize', '__gmp_unserialize', '__hash_context_final', '__hash_context_load', '__hash_context_new', '__hash_context_serialize', '__hash_context_unserialize', '__hash_context_update', '__hash_digest', '__hash_hmac_key', '__internal_iterator', '__io_poll', '__io_poll_context', '__io_poll_watcher', '__time_duration', '__weakmap', '__weakref',

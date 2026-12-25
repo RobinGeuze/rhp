@@ -94,17 +94,23 @@ jobs:
       # The PHP prelude files (crates/rhp-builtins/src/**/*.php, without an
       # open tag; the *.stub.php have one) must stay valid php. Some declare functions under php's own
       # names, which php would refuse to redeclare: they are disabled.
+      # A `final readonly class` there may have hooked properties, as php's
+      # internal classes do; php refuses that in scripts, so it is checked
+      # without the `readonly`.
       - name: Prelude files pass php -l
         run: |
           rc=0
           for f in $(git ls-files 'crates/rhp-builtins/src/*.php'); do
             fns=$({ grep -oE '^function +&?[A-Za-z_][A-Za-z0-9_]*' "$f" || true; } | sed -E 's/^function +&?//' | paste -sd, -)
-            out=$({ head -n 1 "$f" | grep -q '^<?php' || echo '<?php'; cat "$f"; } | php -n -d "disable_functions=$fns" -l 2>&1) || { echo "$f: $out"; rc=1; }
+            out=$({ head -n 1 "$f" | grep -q '^<?php' || echo '<?php'; sed -E 's/^( *final )readonly (class )/\1\2/' "$f"; } | php -n -d "disable_functions=$fns" -l 2>&1) || { echo "$f: $out"; rc=1; }
           done
           exit $rc
       - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !cancelled() }}
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !cancelled() }}
       - name: rhp-difftest's live-php tests
+        if: ${{ !cancelled() }}
         run: cargo test -p rhp-difftest --tests --no-fail-fast
       # The CGI fixtures run the real php-cgi, not the shim: the shim's
       # extra `-d extension=…` arguments change php-cgi's option parsing

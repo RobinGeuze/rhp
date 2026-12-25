@@ -357,12 +357,12 @@ impl Vm {
                         let why =
                             not_callable.unwrap_or_else(|| b"no array or string given".to_vec());
                         let null = if ty.nullable { " or null" } else { "" };
-                        let e = Thrown::type_error(format!(
-                            "{}(): Argument #{}{label} must be a valid callback{null}, {}",
+                        let head = format!(
+                            "{}(): Argument #{}{label} must be a valid callback{null}, ",
                             self.func_display_name(proto, ctx),
                             i + 1,
-                            String::from_utf8_lossy(&why)
-                        ));
+                        );
+                        let e = rhp_builtins::NotCallable(why).type_error(self, &head);
                         return Err((i, e));
                     }
                     return Err((
@@ -1191,6 +1191,21 @@ fn weak_scalar_coerce(d: &Value, ty: &rhp_bytecode::TypeHint) -> Option<Value> {
         return Some(Value::Bool(conv::to_bool(d)));
     }
     None
+}
+
+/// What zend_verify_weak_scalar_type_hint makes of IS_UNDEF (the result of
+/// an operator that threw): the zero of an int or float type. Its string
+/// and bool conversions fail while an exception is pending.
+pub(crate) fn undef_coerced(ty: &rhp_bytecode::TypeHint) -> Option<Value> {
+    use rhp_bytecode::TypeKind as K;
+    let has = |want: fn(&K) -> bool| ty.kinds.iter().any(want);
+    if has(|k| matches!(k, K::Int | K::Mixed)) {
+        Some(Value::Int(0))
+    } else if has(|k| matches!(k, K::Float)) {
+        Some(Value::Float(0.0))
+    } else {
+        None
+    }
 }
 
 /// The `(A&B)` members of a DNF type, as php prints them.

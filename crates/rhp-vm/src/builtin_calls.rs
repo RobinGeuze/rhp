@@ -290,7 +290,11 @@ impl Vm {
         }
         self.zpp_fcc = None;
         self.unused_call_depth = usize::MAX;
-        self.call_ends(args.as_ptr());
+        if framed {
+            self.call_ends(args.as_ptr());
+        } else {
+            self.unframed_call_ends();
+        }
         debug_assert!(self.stack.len() > top);
         for i in 0..n {
             let p = w.add(i);

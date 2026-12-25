@@ -1,8 +1,8 @@
 == stream modes
-r   FILE: curl_setopt(): The provided file handle must be writable | WRITEHEADER: curl_setopt(): The provided file handle must be writable | STDERR: curl_setopt(): The provided file handle must be writable | INFILE=true
-rb  FILE: curl_setopt(): The provided file handle must be writable | WRITEHEADER: curl_setopt(): The provided file handle must be writable | STDERR: curl_setopt(): The provided file handle must be writable | INFILE=true
+r   FILE: curl_setopt(): The file handle provided for CURLOPT_FILE must be writable | WRITEHEADER: curl_setopt(): The file handle provided for CURLOPT_WRITEHEADER must be writable | STDERR: curl_setopt(): The file handle provided for CURLOPT_STDERR must be writable | INFILE=true
+rb  FILE: curl_setopt(): The file handle provided for CURLOPT_FILE must be writable | WRITEHEADER: curl_setopt(): The file handle provided for CURLOPT_WRITEHEADER must be writable | STDERR: curl_setopt(): The file handle provided for CURLOPT_STDERR must be writable | INFILE=true
 r+  FILE=true | WRITEHEADER=true | STDERR=true | INFILE=true
-rb+ FILE: curl_setopt(): The provided file handle must be writable | WRITEHEADER: curl_setopt(): The provided file handle must be writable | STDERR: curl_setopt(): The provided file handle must be writable | INFILE=true
+rb+ FILE: curl_setopt(): The file handle provided for CURLOPT_FILE must be writable | WRITEHEADER: curl_setopt(): The file handle provided for CURLOPT_WRITEHEADER must be writable | STDERR: curl_setopt(): The file handle provided for CURLOPT_STDERR must be writable | INFILE=true
 w   FILE=true | WRITEHEADER=true | STDERR=true | INFILE=true
 wb  FILE=true | WRITEHEADER=true | STDERR=true | INFILE=true
 a   FILE=true | WRITEHEADER=true | STDERR=true | INFILE=true
@@ -13,7 +13,7 @@ TypeError: curl_setopt(): supplied argument is not a valid File-Handle resource
 TypeError: curl_setopt(): supplied argument is not a valid File-Handle resource
 TypeError: curl_setopt(): supplied argument is not a valid File-Handle resource
 bool(true)
-array: curl_setopt_array(): The provided file handle must be writable
+array: curl_setopt_array(): The file handle provided for CURLOPT_FILE must be writable
 == string conversion
 URL stdClass: Error: Object of class stdClass could not be converted to string
 URL Closure: Error: Object of class Closure could not be converted to string

@@ -187,7 +187,7 @@ impl Vm {
             call_direct: false,
             builtin_dynamic: false,
             builtin_frameless: false,
-            callable_dep_thrown: false,
+            callable_refused: None,
             zpp_fcc: None,
             wrappers,
             wrappers_off: HashMap::new(),
@@ -235,6 +235,8 @@ impl Vm {
             held_streams: Vec::new(),
             open_options: 0,
             closing_resources: false,
+            closing_status: None,
+            unclean_shutdown: false,
             filtered_streams: 0,
             native_resources: HashMap::new(),
             stdin_reader: None,
@@ -252,6 +254,9 @@ impl Vm {
             primary_next: false,
             cli_mode: None,
             main_compile_error: None,
+            main_unopened: None,
+            script_filename: Vec::new(),
+            hide_script: false,
             in_shutdown_scope: false,
             module_states: HashMap::new(),
             sapi: request::SapiState::new(sapi),
@@ -492,7 +497,7 @@ impl Vm {
             a
         };
         let argc = self.argv.len() as i64;
-        let script = self.argv.first().cloned().unwrap_or_default();
+        let mut script = self.argv.first().cloned().unwrap_or_default();
 
         // variables_order: $_SERVER needs 'S', $_ENV 'E'.
         let order = builtins::ini_value(b"variables_order")
@@ -508,8 +513,13 @@ impl Vm {
                 Value::str(v.into_bytes()),
             );
         }
-        // `-r` code / a script read from stdin has no script file.
-        let script_fn = self.main_script_path.clone().unwrap_or_default();
+        // sapi_cli_register_variables: filenames are empty for stdin (and
+        // for `-r` code).
+        let mut script_fn = std::mem::take(&mut self.script_filename);
+        if self.hide_script {
+            script.clear();
+            script_fn.clear();
+        }
         for (k, v) in [
             (&b"PHP_SELF"[..], &script[..]),
             (b"SCRIPT_NAME", &script),
@@ -598,6 +608,18 @@ impl Vm {
         self.main_script_path = Some(path.into());
     }
 
+    /// php-cli's `script_filename`, `$_SERVER['SCRIPT_FILENAME']`: the
+    /// script's name as it was given.
+    pub fn set_script_filename(&mut self, name: impl Into<Vec<u8>>) {
+        self.script_filename = name.into();
+    }
+
+    /// php-cli's -H wipes the command line before `$_SERVER` is made, the
+    /// script's name with it.
+    pub fn hide_script_name(&mut self) {
+        self.hide_script = true;
+    }
+
     /// php -a: after the (empty) main script, the readline shell reads and
     /// runs statements until its input ends.
     pub fn set_interactive(&mut self) {
@@ -613,6 +635,7 @@ impl Vm {
     /// zend_objects_store_mark_destructed): no object alive now runs its
     /// destructor. Objects created later (by shutdown functions) still do.
     pub(crate) fn mark_objects_destructed(&mut self) {
+        self.unclean_shutdown = true;
         let marked = std::mem::take(&mut self.destructibles);
         self.marked_destructed.extend(marked);
     }
@@ -866,14 +889,13 @@ impl Vm {
         }
         // php_free_shutdown_functions is step 7: the callbacks (and their
         // object handles) live until after the destructors.
-        let _registered = std::mem::take(&mut self.shutdown_functions);
+        let registered = std::mem::take(&mut self.shutdown_functions);
         self.shutdown_names.clear();
         // 2. destructors
         self.enter_shutdown_scope();
-        if let Err(t) = self
-            .shutdown_destructors()
-            .and_then(|_| self.oom_interrupt())
-        {
+        if let Some(c) = self.shutdown_destructors(on_throw)? {
+            status = c;
+        } else if let Err(t) = self.oom_interrupt() {
             self.enter_shutdown_scope();
             if let Some(c) = on_throw(self, t)? {
                 status = c;
@@ -900,13 +922,34 @@ impl Vm {
                 status = c;
             }
         }
+        // 7. the shutdown functions and 8. the autoloaders go, with what only
+        // their closures hold.
+        drop(registered);
+        for autoloaders in [false, true] {
+            if autoloaders {
+                self.autoloaders.clear();
+            }
+            self.enter_shutdown_scope();
+            let r = self
+                .collect_released_now()
+                .and_then(|()| self.reap_dropped_streams());
+            if let Some(t) = r.err().or_else(|| self.pending_throw.take()) {
+                self.enter_shutdown_scope();
+                if let Some(c) = on_throw(self, t)? {
+                    status = c;
+                }
+            }
+        }
         // zend_deactivate closes the resource list: streams still open with
         // filters run them a last time.
         self.enter_shutdown_scope();
         let r = self
             .close_filtered_streams()
             .and_then(|()| self.free_object_storage());
-        // A filter throwing there is reported as uncaught.
+        // (What PHP code threw there has been reported.)
+        if let Some(c) = self.closing_status.take() {
+            status = c;
+        }
         if let Some(t) = r.err().or_else(|| self.pending_throw.take()) {
             self.enter_shutdown_scope();
             if let Some(c) = on_throw(self, t)? {
@@ -968,10 +1011,19 @@ impl Vm {
         self.in_shutdown_scope = true;
     }
 
-    /// php's `zend_call_destructors`.
-    fn shutdown_destructors(&mut self) -> Result<(), Thrown> {
+    /// php's `shutdown_destructors`. With no code running an exception from
+    /// a destructor goes to the exception handler at once, and the other
+    /// destructors still run; the fatal error for one without a handler
+    /// bails out. The status `on_throw` ended with, if it did.
+    fn shutdown_destructors(
+        &mut self,
+        on_throw: &mut ShutdownThrow,
+    ) -> Result<Option<i32>, Thrown> {
         self.dtor_pending_checks = usize::MAX / 2;
-        self.collect_released()?;
+        let r = self.collect_released();
+        if let Some(c) = self.destructor_threw(r, on_throw)? {
+            return Ok(Some(c));
+        }
         // Globals holding the sole reference to an object, last first, until
         // nothing changes (php's `zval_call_destructor` sweep over the global
         // symbol table).
@@ -1005,7 +1057,10 @@ impl Vm {
                     self.globals.shift_remove(&name[..]);
                     let v = std::mem::replace(&mut *cell.borrow_mut(), Value::Null);
                     drop(v);
-                    self.collect_released_now()?;
+                    let r = self.collect_released_now();
+                    if let Some(c) = self.destructor_threw(r, on_throw)? {
+                        return Ok(Some(c));
+                    }
                     changed = true;
                     continue;
                 }
@@ -1027,11 +1082,17 @@ impl Vm {
                 let v = std::mem::replace(&mut *cell.borrow_mut(), Value::Null);
                 if let Some(i) = idx {
                     let h = self.destructibles.remove(i);
-                    self.call_destructor(h)?;
+                    let r = self.call_destructor(h);
+                    if let Some(c) = self.destructor_threw(r, on_throw)? {
+                        return Ok(Some(c));
+                    }
                 }
                 drop(v);
                 // Objects only the freed one held die with it.
-                self.collect_released_now()?;
+                let r = self.collect_released_now();
+                if let Some(c) = self.destructor_threw(r, on_throw)? {
+                    return Ok(Some(c));
+                }
                 changed = true;
             }
             if !changed {
@@ -1050,14 +1111,28 @@ impl Vm {
                 let r = self.destroy_object(h, true);
                 let left = weak.upgrade().map(Value::Object);
                 self._request_state.left.extend(left);
-                if let Err(e) = r {
+                if let Some(c) = self.destructor_threw(r, on_throw)? {
                     let rest: Vec<_> = it.collect();
                     self.destructibles.splice(0..0, rest);
-                    return Err(e);
+                    return Ok(Some(c));
                 }
             }
         }
-        Ok(())
+        Ok(None)
+    }
+
+    /// A destructor [`Self::shutdown_destructors`] ran ended with `r`:
+    /// `Some` status when no more of them run.
+    fn destructor_threw(
+        &mut self,
+        r: Result<(), Thrown>,
+        on_throw: &mut ShutdownThrow,
+    ) -> Result<Option<i32>, Thrown> {
+        let Err(t) = r else { return Ok(None) };
+        self.enter_shutdown_scope();
+        let ended = on_throw(self, t)?;
+        self.enter_shutdown_scope();
+        Ok(ended)
     }
 
     /// Execute a compiled program; returns the process exit code.
@@ -1070,23 +1145,23 @@ impl Vm {
         if self.streams.is_empty() {
             // Forget drops left over from a previous VM on this thread.
             rhp_values::take_dropped_streams();
-            let stdin = self.make_stream(StreamState::Stdin, "stream");
-            let stdout = self.make_stream(StreamState::Stdout, "stream");
-            let stderr = self.make_stream(StreamState::Stderr, "stream");
-            if builtins::main::sapi::sapi_name() == "cli" {
+            let stdin = self.std_stream(StreamState::Stdin, 0, b"php://stdin", b"rb");
+            let stdout = self.std_stream(StreamState::Stdout, 1, b"php://stdout", b"wb");
+            let stderr = self.std_stream(StreamState::Stderr, 2, b"php://stderr", b"wb");
+            // (php-cli's --rf, --rc, --re and --rz run without them.)
+            let reflects = matches!(self.cli_mode, Some(CliMode::Reflection { .. }));
+            if builtins::main::sapi::sapi_name() == "cli" && !reflects {
                 self.constants.insert(b"STDIN".to_vec(), stdin);
                 self.constants.insert(b"STDOUT".to_vec(), stdout);
                 self.constants.insert(b"STDERR".to_vec(), stderr);
             } else {
                 // Only php-cli defines the standard stream constants (web
                 // code tests `defined('STDIN')` to detect a console).
-                for k in [
-                    &b"STDIN"[..],
-                    b"STDOUT",
-                    b"STDERR",
-                    b"PHP_CLI_PROCESS_TITLE",
-                ] {
+                for k in [&b"STDIN"[..], b"STDOUT", b"STDERR"] {
                     self.constants.remove(k);
+                }
+                if !reflects {
+                    self.constants.remove(&b"PHP_CLI_PROCESS_TITLE"[..]);
                 }
             }
             // php_request_startup: the output_handler / output_buffering
@@ -1156,19 +1231,24 @@ impl Vm {
             Some(path) => self.run_auto_prepend(path),
             None => Ok(()),
         };
-        // php compiles the main script only now.
-        let prepended = prepended.and_then(|_| match self.main_compile_error.take() {
-            Some((file, e)) => Err(self.main_compile_failed(&file, e)),
-            None => {
-                // (No frame runs while it compiles.)
-                let mut main_frame = self.stack.pop().expect("{main}");
-                self.push_internal_main();
-                let r = self.declare_main(prog, top);
-                self.stack.pop();
-                self.bind_global_scope(&mut main_frame);
-                self.stack.push(main_frame);
-                r
+        // php opens and compiles the main script only now.
+        let prepended = prepended.and_then(|_| {
+            if let Some(path) = self.main_unopened.take() {
+                // (looked up again for its errno)
+                self.unopenable(0, &path);
+                return Err(self.required_unopened(&path));
             }
+            if let Some((file, e)) = self.main_compile_error.take() {
+                return Err(self.main_compile_failed(&file, e));
+            }
+            // (No frame runs while it compiles.)
+            let mut main_frame = self.stack.pop().expect("{main}");
+            self.push_internal_main();
+            let r = self.declare_main(prog, top);
+            self.stack.pop();
+            self.bind_global_scope(&mut main_frame);
+            self.stack.push(main_frame);
+            r
         });
         // zend_execute_script raises an out-of-memory error still pending
         // when the script ends.
@@ -1257,11 +1337,8 @@ impl Vm {
     fn run_auto_prepend(&mut self, path: Vec<u8>) -> Result<(), Thrown> {
         let depth = self.stack.len();
         let path_str = String::from_utf8_lossy(&path).into_owned();
-        builtins::main::streams::clear_errno();
-        if !builtins::main::streams::is_data_url(&path)
-            && self.resolve_include_file(depth - 1, &path_str).is_none()
-        {
-            return Err(self.auto_file_missing(&path_str));
+        if self.unopenable(depth - 1, &path_str) {
+            return Err(self.required_unopened(&path_str));
         }
         let r = self.do_include(depth - 1, path, rhp_bytecode::IncludeKind::Require);
         if r.is_err() {
@@ -1270,9 +1347,32 @@ impl Vm {
         r.map(|_| ())
     }
 
-    /// An auto_prepend_file / auto_append_file that won't open: the stream
-    /// warning and the failed require, in Unknown on line 0.
-    fn auto_file_missing(&mut self, path: &str) -> Thrown {
+    /// Whether a file php_execute_script is to run, `path`, does not open
+    /// (it is missing or unreadable, or open_basedir forbids it).
+    fn unopenable(&self, top: usize, path: &str) -> bool {
+        builtins::main::streams::clear_errno();
+        if builtins::main::streams::is_data_url(path.as_bytes()) {
+            return false;
+        }
+        match self.resolve_include_file(top, path) {
+            None => true,
+            Some((real, crate::include::IncludeSource::File(_))) => {
+                builtins::main::fopen_wrappers::refusal(&real).is_some()
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// A file php_execute_script was to run and that does not open: the
+    /// opener's warnings and the failed require, in Unknown on line 0.
+    fn required_unopened(&mut self, path: &str) -> Thrown {
+        // (php_check_open_basedir names the path it resolved, if any)
+        let real = builtins::zend::virtual_cwd::realpath(path.as_bytes());
+        let checked = real.as_deref().unwrap_or(path.as_bytes());
+        if let Some(m) = builtins::main::fopen_wrappers::refusal(checked) {
+            let msg = format!("Unknown: {m}");
+            self.raise_error_at(builtins::E_WARNING, msg.as_bytes(), b"Unknown".to_vec(), 0);
+        }
         let errno = builtins::main::streams::last_errno().unwrap_or(2);
         let reason = builtins::main::streams::strerror(errno);
         let warning = format!("Unknown: Failed to open stream: {reason}");
@@ -1307,7 +1407,7 @@ impl Vm {
             Err(t) => match self.uncaught_in_main_handled(t)? {
                 // The exception handler took it: zend_execute_script
                 // succeeded, so the append file still runs.
-                None => self.auto_append(0)?,
+                None => self.auto_append(self.sapi.exit_status)?,
                 Some(c) => c,
             },
         };
@@ -1316,7 +1416,7 @@ impl Vm {
             None => status,
         };
         let status = self.primary_script_done(status)?;
-        let status = self.shutdown_sequence(status, &mut |vm, t| vm.top_level_throw(t))?;
+        let status = self.shutdown_sequence(status, &mut |vm, t| vm.shutdown_throw(t))?;
         // php_request_shutdown sends the headers if no output did: a throw
         // from the header_register_callback callback is reported there.
         self.sapi_send_headers();
@@ -1340,7 +1440,24 @@ impl Vm {
             self.dtor_pending_checks = usize::MAX / 2;
             let _ = self.collect_released();
         }
-        self.top_level_throw(t)
+        // Reporting it does not bail out (E_DONT_BAIL), but an exception from
+        // the handler does: no code was running.
+        let handler =
+            matches!(self.exception_handlers.last(), Some(h) if !matches!(h, Value::Null));
+        if handler {
+            self.shutdown_throw(t)
+        } else {
+            self.top_level_throw(t)
+        }
+    }
+
+    /// [`Self::top_level_throw`] for a throwable from a call made while no
+    /// code was running (zend_throw_exception_internal): the fatal error for
+    /// it bails out, which sets CG(unclean_shutdown); so does an `exit`.
+    fn shutdown_throw(&mut self, t: Thrown) -> Result<Option<i32>, Thrown> {
+        let ended = self.top_level_throw(t)?;
+        self.unclean_shutdown |= ended.is_some();
+        Ok(ended)
     }
 
     /// php_execute_script's auto_append_file, once the primary script
@@ -1391,37 +1508,38 @@ impl Vm {
         }
         let depth = self.stack.len();
         let path_str = String::from_utf8_lossy(&path).into_owned();
-        builtins::main::streams::clear_errno();
-        Some(
-            if !builtins::main::streams::is_data_url(&path)
-                && self.resolve_include_file(depth - 1, &path_str).is_none()
-            {
-                // Reported with no script running.
-                let stack = std::mem::replace(
-                    &mut self.stack,
-                    crate::frame_stack::FrameStack::new(self.mem),
-                );
-                let t = self.auto_file_missing(&path_str);
-                self.stack = stack;
-                if pushed {
-                    self.finished_main = self.stack.pop();
-                }
-                Err(t)
-            } else {
-                // Run as php runs it (zend_execute_script): its {main} in place
-                // of the finished one, in the global scope.
-                let main_ret = self.main_ret.take();
-                self.primary_next = true;
-                let r = self.do_include(depth - 1, path, rhp_bytecode::IncludeKind::Require);
-                self.primary_next = false;
-                self.main_ret = main_ret;
-                if pushed && self.stack.len() >= depth {
-                    self.stack.truncate(depth);
-                    self.finished_main = self.stack.pop();
-                }
-                r.map(|_| ())
-            },
-        )
+        Some(if self.unopenable(depth - 1, &path_str) {
+            let t = self.unopened_alone(&path_str);
+            if pushed {
+                self.finished_main = self.stack.pop();
+            }
+            Err(t)
+        } else {
+            // Run as php runs it (zend_execute_script): its {main} in place
+            // of the finished one, in the global scope.
+            let main_ret = self.main_ret.take();
+            self.primary_next = true;
+            let r = self.do_include(depth - 1, path, rhp_bytecode::IncludeKind::Require);
+            self.primary_next = false;
+            self.main_ret = main_ret;
+            if pushed && self.stack.len() >= depth {
+                self.stack.truncate(depth);
+                self.finished_main = self.stack.pop();
+            }
+            r.map(|_| ())
+        })
+    }
+
+    /// [`Self::required_unopened`] with {main} set aside: no script runs
+    /// then.
+    fn unopened_alone(&mut self, path: &str) -> Thrown {
+        let stack = std::mem::replace(
+            &mut self.stack,
+            crate::frame_stack::FrameStack::new(self.mem),
+        );
+        let t = self.required_unopened(path);
+        self.stack = stack;
+        t
     }
 
     /// php_execute_script returned: tell the SAPI ([`Sapi::script_done`]),
@@ -1492,6 +1610,10 @@ impl Vm {
             None => Ok(()),
         };
         let r = r.and_then(|_| {
+            let name = String::from_utf8_lossy(&path);
+            if self.unopenable(depth - 1, &name) {
+                return Err(self.unopened_alone(&name));
+            }
             self.primary_next = true;
             let r = self.do_include(depth - 1, path, rhp_bytecode::IncludeKind::Require);
             self.primary_next = false;

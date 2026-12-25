@@ -254,12 +254,18 @@ impl Vm {
     fn internal_virtual_prop(&self, top: usize, h: &ObjectHandle, name: &PhpStr) -> bool {
         let cls = h.borrow().class;
         let scope = self.stack[top].defining_class;
-        match classes::resolve_prop(&self.classes, cls, scope, name) {
-            PropRes::Slot(k) => self
-                .hooked_entry(cls, &k)
-                .is_some_and(|pe| self.is_internal_class(pe.declaring_class)),
-            _ => false,
+        let PropRes::Slot(k) = classes::resolve_prop(&self.classes, cls, scope, name) else {
+            return false;
+        };
+        // (php's handler goes by the name: a class may redeclare it)
+        let mut cls = Some(cls);
+        while let Some(pe) = cls.and_then(|c| self.hooked_entry(c, &k)) {
+            if self.is_internal_class(pe.declaring_class) {
+                return true;
+            }
+            cls = self.class(pe.declaring_class).parent;
         }
+        false
     }
 
     /// A read of `$h->name` that keeps a by-reference get hook's reference.
@@ -320,6 +326,7 @@ impl Vm {
         };
         match self.hooked_entry(cls, &k) {
             Some(pe) if self.hooks_leave_slot(pe) => false,
+            Some(pe) if self.unhooked_unset(pe) => true,
             Some(pe) => pe.virt || self.should_call_hook(h, pe),
             None => false,
         }
@@ -332,6 +339,13 @@ impl Vm {
         self.class(pe.declaring_class)
             .handlers
             .is_some_and(|t| t.hooks_leave_slot)
+    }
+
+    /// Whether unset() of `pe` reaches the slot behind the prelude's hooks.
+    pub(crate) fn unhooked_unset(&self, pe: &PropEntry) -> bool {
+        self.class(pe.declaring_class)
+            .handlers
+            .is_some_and(|t| t.hooks_leave_slot || t.unset_leaves_hooks)
     }
 
     /// `parent::$prop::get()` / `::set()` (INIT_PARENT_PROPERTY_HOOK_CALL):
@@ -562,15 +576,19 @@ impl Vm {
                         out.insert(ArrayKey::from_php_str(&shown), v.unwrap_or(Value::Null));
                         continue;
                     }
-                    let mut v = self.prop_fetch_as(
-                        Value::Object(h.clone()),
-                        pe.name.clone(),
-                        Some(pe.declaring_class),
-                    )?;
-                    if let Value::Ref(rc) = v {
-                        v = rc.borrow().clone();
+                    let read = match self.hooked_read(h, cls, &key) {
+                        Some(r) => r?,
+                        None => self.prop_fetch_as(
+                            Value::Object(h.clone()),
+                            pe.name.clone(),
+                            Some(pe.declaring_class),
+                        )?,
+                    };
+                    match read {
+                        // (a by-reference get hook's reference is kept)
+                        Value::Ref(rc) if Rc::strong_count(&rc) == 1 => rc.borrow().clone(),
+                        v => v,
                     }
-                    v
                 }
                 None => match h.borrow().props().get(&key) {
                     Some(Value::Ref(rc)) if Rc::strong_count(rc) == 1 => rc.borrow().clone(),

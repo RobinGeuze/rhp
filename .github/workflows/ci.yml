@@ -279,6 +279,8 @@ jobs:
         with:
           name: release
       - run: tar -xf release.tar
+      # Two of the tests skip without a German locale.
+      - run: sudo locale-gen de_DE de_DE.UTF-8
       - name: Known-passing MySQL tests still match
         run: >-
           target/release/rhp-difftest phpt --php-src php-src
@@ -380,6 +382,7 @@ jobs:
             /ext/standard/html_tables/
             /ext/standard/html_tables.h
             /ext/curl/curl_private.h
+            /ext/mysqlnd/*.h
             **/*.phpt
       - uses: actions/cache@v6
         with:
@@ -507,10 +510,12 @@ jobs:
         options: >-
           --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -proot"
           --health-interval 5s --health-timeout 5s --health-retries 30
-    env:
-      RHP_MYSQL_CLIENT: docker exec -i ${{ job.services.mysql.id }}
     steps:
       - uses: actions/checkout@v7
+      # A step: the job's own env cannot name the service's container.
+      - run: echo "RHP_MYSQL_CLIENT=docker exec -i $SERVER" >> "$GITHUB_ENV"
+        env:
+          SERVER: ${{ job.services.mysql.id }}
       - uses: ./.github/actions/setup-php
         with:
           php-version: '8.6'

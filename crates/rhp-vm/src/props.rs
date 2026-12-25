@@ -549,11 +549,13 @@ impl Vm {
                             {
                                 return Err(e);
                             }
-                            let msg = format!(
-                                "Undefined property: {}::${}",
-                                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                                String::from_utf8_lossy(pname.as_bytes())
-                            );
+                            let msg = [
+                                b"Undefined property: ",
+                                self.class(cls).name.as_bytes(),
+                                b"::$",
+                                pname.as_bytes(),
+                            ]
+                            .concat();
                             self.diag(builtins::E_WARNING, &msg)?;
                             Value::Null
                         }
@@ -561,19 +563,19 @@ impl Vm {
                 }
             }
             Value::Closure(_) => {
-                let msg = format!(
-                    "Undefined property: Closure::${}",
-                    String::from_utf8_lossy(pname.as_bytes())
-                );
+                let msg = [b"Undefined property: Closure::$", pname.as_bytes()].concat();
                 self.diag(builtins::E_WARNING, &msg)?;
                 Value::Null
             }
             other => {
-                let msg = format!(
-                    "Attempt to read property \"{}\" on {}",
-                    String::from_utf8_lossy(pname.as_bytes()),
-                    rhp_builtins::zval_value_name(self, &other)
-                );
+                let name = rhp_builtins::zval_value_name(self, &other);
+                let msg = [
+                    b"Attempt to read property \"",
+                    pname.as_bytes(),
+                    b"\" on ",
+                    name.as_bytes(),
+                ]
+                .concat();
                 self.diag(builtins::E_WARNING, &msg)?;
                 Value::Null
             }
@@ -594,6 +596,9 @@ impl Vm {
         let o = deref(&o);
         match &o {
             Value::Object(h) => {
+                if self.cursor_hooked(top, h, &pname) {
+                    return Ok(deref(&self.hook_write_fetch(top, h, &pname)?));
+                }
                 let cls = h.borrow().class;
                 let scope = self.stack[top].defining_class;
                 // A readonly / set-restricted property (zend_std_read_property
@@ -690,17 +695,18 @@ impl Vm {
         }
     }
 
-    /// The class's `has_property` handler says a hooked property is not
-    /// set (DatePeriod made without its constructor).
-    fn handler_says_unset(
+    /// What the class's `has_property` handler says about a hooked property,
+    /// for empty() with `check_empty`.
+    fn handler_has_property(
         &mut self,
         h: &ObjectHandle,
         cls: ClassId,
         k: &PhpStr,
-    ) -> Result<bool, Thrown> {
+        check_empty: bool,
+    ) -> Result<Option<bool>, Thrown> {
         match self.class(cls).handlers.and_then(|t| t.has_property) {
-            Some(f) => Ok(f(self, h, k.as_bytes())? == Some(false)),
-            None => Ok(false),
+            Some(f) => f(self, h, k.as_bytes(), check_empty),
+            None => Ok(None),
         }
     }
 
@@ -722,8 +728,8 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
-                if self.handler_says_unset(&h, cls, k)? {
-                    return Ok(false);
+                if let Some(set) = self.handler_has_property(&h, cls, k, false)? {
+                    return Ok(set);
                 }
                 match self.hooked_read(&h, cls, k) {
                     Some(r) => return Ok(!matches!(deref(&r?), Value::Null)),
@@ -840,8 +846,8 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
-                if self.handler_says_unset(&h, cls, k)? {
-                    return Ok(true);
+                if let Some(set) = self.handler_has_property(&h, cls, k, true)? {
+                    return Ok(!set);
                 }
                 match self.hooked_read(&h, cls, k) {
                     Some(r) => return Ok(!self.truthy(&deref(&r?))?),
@@ -914,7 +920,7 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
-                if self.handler_says_unset(&h, cls, k)? {
+                if self.handler_has_property(&h, cls, k, false)? == Some(false) {
                     return Ok(Value::Null);
                 }
                 match self.hooked_read(&h, cls, k) {
@@ -1009,7 +1015,7 @@ impl Vm {
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
         if let PropRes::Slot(k) = &res {
             if let Some(pe) = self.hooked_entry(cls, k) {
-                if !self.hooks_leave_slot(pe) {
+                if !self.unhooked_unset(pe) {
                     return Err(self.hooked_unset_err(cls, pe));
                 }
             }

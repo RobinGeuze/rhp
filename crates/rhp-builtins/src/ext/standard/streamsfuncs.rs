@@ -134,9 +134,7 @@ fn parse_context_params(
             } else {
                 "context"
             };
-            return Err(Thrown::type_error(format!(
-                "{fname}(): Argument #1 (${arg}) must be an array with valid callbacks as values, {err}"
-            )));
+            return Err(err.type_error(host, &format!("{fname}(): Argument #1 (${arg}) must be an array with valid callbacks as values, ")));
         }
         host.set_stream_context_notifier(ctx, Some(cb));
         crate::ext::standard::http_fopen_wrapper::reset_progress(host, ctx);
@@ -1079,6 +1077,9 @@ fn fn_stream_set_read_buffer(host: &mut dyn Host, args: &[Value]) -> Result<Valu
     if let Some(r) = us::set_option(host, &s, us::OPTION_READ_BUFFER, mode, ptr) {
         return Ok(Value::Int(if r == 0 { 0 } else { -1 }));
     }
+    if let Some(f) = host.stream_fd_mut(&s) {
+        f.unbuffered = size == 0;
+    }
     Ok(Value::Int(0))
 }
 
@@ -1483,7 +1484,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 }
 
 /// `php_stream_fopen_tmpfile`, already unlinked.
-fn tmpfile() -> Option<OwnedFd> {
+pub(crate) fn tmpfile() -> Option<OwnedFd> {
     use std::os::unix::ffi::OsStrExt;
     let path = std::env::temp_dir().join("phpXXXXXX");
     let mut name = [path.as_os_str().as_bytes(), b"\0"].concat();

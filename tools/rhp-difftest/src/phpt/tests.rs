@@ -106,11 +106,8 @@ fn ini_noops_run_others_skip() {
     let test_ini = |p: &Phpt| rules.test_ini(p, dir, false);
     let p = Phpt::parse(b"--INI--\nprecision=14\nopcache.enable=0\n--FILE--\n");
     assert_eq!(test_ini(&p).unwrap().len(), 2);
-    let p = Phpt::parse(b"--INI--\nmbstring.substitute_character=none\n--FILE--\n");
-    assert_eq!(
-        test_ini(&p).unwrap_err(),
-        "ini:mbstring.substitute_character"
-    );
+    let p = Phpt::parse(b"--INI--\nsyslog.ident=x\n--FILE--\n");
+    assert_eq!(test_ini(&p).unwrap_err(), "ini:syslog.ident");
     let p = Phpt::parse(b"--INI--\noutput_buffering=0\ndisplay_errors=On\n--FILE--\n");
     assert_eq!(test_ini(&p).unwrap().len(), 2);
     let p = Phpt::parse(b"--INI--\nauto_append_file=tail.inc\n--FILE--\n");
@@ -643,4 +640,19 @@ fn conflicts_and_flakiness_follow_run_tests() {
 fn shell_quoting_matches_php() {
     assert_eq!(escapeshellarg("/a b/it's"), r"'/a b/it'\''s'");
     assert_eq!(addslashes(r#"a"b'c\d"#), r#"a\"b\'c\\d"#);
+}
+
+#[test]
+fn a_spec_is_matched_byte_for_byte() {
+    let phpt = Phpt::parse(
+        b"--TEST--\nt\n--FILE--\n<?php\n--EXPECTF--\n'a' and '\x80' is int(-%d)\n\xc3\xa9%s\n",
+    );
+    let is = |out: &[u8]| spec_matches(&phpt, out);
+    assert_eq!(is(b"'a' and '\x80' is int(-1)\n\xc3\xa9x\n"), Some(true));
+    assert_eq!(
+        is(b"'a' and '\x80' is int(-31)\n\xc3\xa9\xff\n"),
+        Some(true)
+    );
+    // Another byte that is not UTF-8 either.
+    assert_eq!(is(b"'a' and '\x81' is int(-1)\n\xc3\xa9x\n"), Some(false));
 }

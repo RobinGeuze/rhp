@@ -1,0 +1,10 @@
+bool(true)
+bool(false)
+int(3)
+bool(false)
+string(7) "Unknown"
+pclose(): Argument #1 ($handle) must be an open stream resource
+bool(true)
+STREAM_CRYPTO_STATUS_NONE standard
+STREAM_CRYPTO_METHOD_ANY_CLIENT standard
+OPENSSL_VERSION_TEXT openssl

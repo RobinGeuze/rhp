@@ -301,8 +301,9 @@ impl Host for Vm {
     fn chain_thrown(&mut self, thrown: Thrown, previous: Thrown) -> Thrown {
         match previous {
             Thrown::Error { .. } | Thrown::Object(_) => {
-                let thrown = self.materialize(thrown, None);
+                // (php made the object of the one pending first)
                 let previous = self.materialize(previous, None);
+                let thrown = self.materialize(thrown, None);
                 self.chain_previous(&thrown, previous);
                 thrown
             }
@@ -834,10 +835,9 @@ impl Host for Vm {
             if out.len() == f.argc as usize {
                 break;
             }
-            let v = deref(&f.regs[p.cv as usize]);
             if !p.variadic {
-                out.push(v);
-            } else if let Value::Array(a) = &v {
+                out.push(deref(&f.regs[p.cv as usize]));
+            } else if let Some(a) = f.collected(p.cv) {
                 // The variadic array's positional entries (named extras
                 // are not counted).
                 for (k, v) in a.iter() {
@@ -945,22 +945,24 @@ impl Host for Vm {
         } else {
             Vec::new()
         };
+        let std_fd = match &php[..] {
+            b"php://stdin" => Some(0),
+            // Where descriptors 1 and 2 belong to a host, writes to them
+            // go through its SAPI.
+            b"php://stdout" if self.sapi.sapi.owns_std_fds() => Some(1),
+            b"php://stderr" if self.sapi.sapi.owns_std_fds() => Some(2),
+            _ => None,
+        };
+        if let Some(fd) = std_fd {
+            // php opens it on a dup(): its own buffer, and open for as long
+            // as the stream is, whatever becomes of the descriptor.
+            let fd = builtins::main::streams::plain_wrapper::dup_raw(fd)?;
+            return Some(self.php_fd_stream(fd, path, mode));
+        }
         let state = if php == b"php://stdout" {
             StreamState::Stdout
         } else if php == b"php://stderr" {
             StreamState::Stderr
-        } else if php == b"php://stdin" {
-            // php opens php://stdin on a dup() of fd 0: its own buffer.
-            let v = self.make_stream(
-                StreamState::Fd(builtins::main::streams::plain_wrapper::FdStream::new(
-                    builtins::main::streams::plain_wrapper::dup_raw(0)?,
-                )),
-                "stream",
-            );
-            if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
-                s.fd_name = Some((path.to_vec(), mode.to_vec()));
-            }
-            return Some(v);
         } else if php == b"php://input" {
             // php-cli has no request body stream until the first open
             // creates an empty php://temp (a temp and a memory stream).
@@ -1032,14 +1034,7 @@ impl Host for Vm {
         } else if php.starts_with(b"php://fd/") {
             // php_stream_url_wrap_php's fd/: a dup() of the descriptor
             let fd = builtins::main::streams::plain_wrapper::open_php_fd(&path[9..])?;
-            let v = self.make_stream(
-                StreamState::Fd(builtins::main::streams::plain_wrapper::FdStream::new(fd)),
-                "stream",
-            );
-            if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
-                s.fd_name = Some((path.to_vec(), mode.to_vec()));
-            }
-            return Some(v);
+            return Some(self.php_fd_stream(fd, path, mode));
         } else if php.starts_with(b"php://filter/") {
             return self.open_php_filter(&path[6..], mode, options, ctx);
         } else if !php.is_empty() {
@@ -1237,6 +1232,10 @@ impl Host for Vm {
             }
             None => self.pending_throw = Some(t),
         }
+    }
+
+    fn unclean_shutdown(&self) -> bool {
+        self.unclean_shutdown
     }
 
     fn has_pending_throw(&self) -> bool {
@@ -1785,14 +1784,28 @@ impl Host for Vm {
         if self.last_dir.as_ref().and_then(res_id) == Some(id) {
             self.last_dir = None;
         }
-        match self.free_stream(id) {
+        let std_fd = match self.streams.get(&id) {
+            Some(StreamState::Stdin) => Some(0),
+            Some(StreamState::Stdout) => Some(1),
+            Some(StreamState::Stderr) => Some(2),
+            // (Vm::std_stream's sockets: the request's first resources)
+            Some(StreamState::Fd(_)) if id <= 3 && self.sapi.sapi.owns_std_fds() => {
+                Some(id as i32 - 1)
+            }
+            _ => None,
+        };
+        let closed = match self.free_stream(id) {
             Ok(closed) => closed,
             // php's EG(exception): thrown once the builtin returns.
             Err(t) => {
                 self.pending_throw.get_or_insert(t);
                 true
             }
+        };
+        if let Some(fd) = std_fd {
+            self.close_std_fd(fd);
         }
+        closed
     }
 
     fn stream_flush(&mut self, res: &Value) -> bool {
@@ -2176,14 +2189,16 @@ impl Host for Vm {
                         StreamState::Stdout => (1, b"wb", b"php://stdout"),
                         _ => (2, b"wb", b"php://stderr"),
                     };
-                    // php: seekable unless a fifo or character device.
-                    let seekable = builtins::main::streams::sys_fstat(fd).is_some_and(|s| {
-                        let fmt = s.mode & 0o170000;
-                        fmt != 0o010000 && fmt != 0o020000
-                    });
+                    // php: seekable unless a fifo or character device. A
+                    // socket is a socket stream.
+                    let fmt =
+                        builtins::main::streams::sys_fstat(fd).map_or(0, |s| s.mode & 0o170000);
+                    let socket = fmt == 0o140000;
+                    let seekable = !matches!(fmt, 0 | 0o010000 | 0o020000 | 0o140000);
+                    let mode = if socket { b"r+" } else { mode };
                     M {
                         wrapper_type: "PHP",
-                        stream_type: "STDIO",
+                        stream_type: if socket { "tcp_socket" } else { "STDIO" },
                         mode: mode.to_vec(),
                         uri: uri.to_vec(),
                         unread_bytes: 0,
@@ -3241,13 +3256,28 @@ impl Host for Vm {
         self.resolve_callable(callable).is_ok()
     }
 
-    fn callable_error(&self, callable: &Value) -> Option<String> {
+    fn callable_error(&self, callable: &Value) -> Option<builtins::NotCallable> {
         let e = self.resolve_callable(callable).err()?;
-        Some(String::from_utf8_lossy(&e).into_owned())
+        Some(builtins::NotCallable(e))
     }
 
-    fn check_callable(&mut self, callable: &Value) -> Result<Option<String>, Thrown> {
+    fn check_callable(
+        &mut self,
+        callable: &Value,
+    ) -> Result<Option<builtins::NotCallable>, Thrown> {
         Ok(self.check_callable_ex(callable, false)?.err())
+    }
+
+    fn check_callable_noted(
+        &mut self,
+        callable: &Value,
+    ) -> (
+        Result<Option<builtins::NotCallable>, Thrown>,
+        Option<Option<builtins::NotCallable>>,
+    ) {
+        self.callable_refused = None;
+        let r = rhp_builtins::Host::check_callable(self, callable);
+        (r, self.callable_refused.take())
     }
 
     fn wrap_callable(&self, callable: Value) -> Value {
@@ -3393,8 +3423,15 @@ impl Vm {
                 }
                 StreamState::Mem { buf, pos, .. } => {
                     // php://memory writes at the current position.
-                    let end = *pos + data.len();
+                    let end = pos.saturating_add(data.len());
                     if end > buf.len() {
+                        // zend_string_frealloc(…, fallible)
+                        if !rhp_values::mem::reserve_realloc(
+                            rhp_values::mem::zstr_size(buf.len()),
+                            rhp_values::mem::zstr_size(end),
+                        ) {
+                            return None;
+                        }
                         buf.resize(end, 0);
                     }
                     buf[*pos..end].copy_from_slice(data);

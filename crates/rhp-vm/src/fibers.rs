@@ -216,9 +216,10 @@ impl Vm {
             FiberOp::Construct => {
                 // Z_PARAM_FUNC.
                 if let Some(err) = builtins::Host::check_callable(self, &arg(0))? {
-                    return Err(Thrown::type_error(format!(
-                        "Fiber::__construct(): Argument #1 ($callback) must be a valid callback, {err}"
-                    )));
+                    return Err(err.type_error(
+                        self,
+                        "Fiber::__construct(): Argument #1 ($callback) must be a valid callback, ",
+                    ));
                 }
                 let constructed = {
                     let d = cell.borrow();

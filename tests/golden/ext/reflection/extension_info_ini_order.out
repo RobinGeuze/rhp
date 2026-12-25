@@ -1,0 +1,36 @@
+Core: Directive highlight.comment highlight.default highlight.html highlight.keyword highlight.string display_errors display_startup_errors enable_dl error_include_args expose_php docref_root docref_ext html_errors xmlrpc_errors xmlrpc_error_number max_input_time ignore_user_abort implicit_flush log_errors ignore_repeated_errors ignore_repeated_source report_memleaks report_zend_debug output_buffering output_handler register_argc_argv auto_globals_jit short_open_tag unserialize_callback_func serialize_precision arg_separator.output arg_separator.input auto_append_file auto_prepend_file doc_root default_charset default_mimetype internal_encoding input_encoding output_encoding error_log error_log_mode extension_dir sys_temp_dir include_path max_execution_time open_basedir file_uploads upload_max_filesize post_max_size upload_tmp_dir max_input_nesting_level max_input_vars user_dir variables_order request_order error_append_string error_prepend_string SMTP smtp_port mail.add_x_header mail.mixed_lf_and_crlf mail.cr_lf_mode mail.log browscap max_memory_limit memory_limit memory_hard_limit_percent precision sendmail_from sendmail_path mail.force_extra_parameters disable_functions max_file_uploads max_multipart_body_parts allow_url_fopen allow_url_include enable_post_data_reading realpath_cache_size realpath_cache_ttl user_ini.filename user_ini.cache_ttl hard_timeout syslog.facility syslog.ident syslog.filter error_reporting fatal_error_backtraces zend.assertions zend.enable_gc zend.multibyte zend.script_encoding zend.detect_unicode zend.signal_check zend.exception_ignore_args zend.exception_string_param_max_len fiber.stack_size zend.max_allowed_stack_size zend.reserved_stack_size
+exif: Directive exif.encode_unicode exif.decode_unicode_motorola exif.decode_unicode_intel exif.encode_jis exif.decode_jis_motorola exif.decode_jis_intel
+sqlite3: Directive sqlite3.extension_dir sqlite3.defensive
+date: Directive date.timezone date.default_latitude date.default_longitude date.sunset_zenith date.sunrise_zenith
+pcre: Directive pcre.backtrack_limit pcre.recursion_limit pcre.jit
+mbstring: Directive mbstring.language mbstring.detect_order mbstring.http_input mbstring.http_output mbstring.internal_encoding mbstring.substitute_character mbstring.encoding_translation mbstring.http_output_conv_mimetypes mbstring.strict_detection mbstring.regex_stack_limit mbstring.regex_retry_limit
+mysqli: Directive mysqli.max_links mysqli.max_persistent mysqli.allow_persistent mysqli.rollback_on_cached_plink mysqli.default_host mysqli.default_user mysqli.default_pw mysqli.default_port mysqli.default_socket mysqli.allow_local_infile mysqli.local_infile_directory
+Phar: Directive phar.readonly phar.require_hash phar.cache_list
+standard: Directive unserialize_max_depth user_agent from default_socket_timeout auto_detect_line_endings assert.active assert.bail assert.warning assert.callback assert.exception session.trans_sid_tags session.trans_sid_hosts url_rewriter.tags url_rewriter.hosts
+
+exif
+
+EXIF Support => enabled
+Supported EXIF Version => 0220
+Supported filetypes => JPEG, TIFF, HEIF, WebP
+Multibyte decoding support using mbstring => enabled
+Extended EXIF tag formats => Canon, Casio, Fujifilm, Nikon, Olympus, Samsung, Panasonic, DJI, Sony, Pentax, Minolta, Sigma, Foveon, Kyocera, Ricoh, AGFA, Epson
+
+Directive => Local Value => Master Value
+exif.encode_unicode => ISO-8859-15 => ISO-8859-15
+exif.decode_unicode_motorola => UCS-2BE => UCS-2BE
+exif.decode_unicode_intel => UCS-2LE => UCS-2LE
+exif.encode_jis => no value => no value
+exif.decode_jis_motorola => JIS => JIS
+exif.decode_jis_intel => JIS => JIS
+
+after ini_get_all()
+Core: Directive allow_url_fopen allow_url_include arg_separator.input arg_separator.output auto_append_file auto_globals_jit auto_prepend_file browscap default_charset default_mimetype disable_functions display_errors display_startup_errors doc_root docref_ext docref_root enable_dl enable_post_data_reading error_append_string error_include_args error_log error_log_mode error_prepend_string error_reporting expose_php extension_dir fatal_error_backtraces fiber.stack_size file_uploads hard_timeout highlight.comment highlight.default highlight.html highlight.keyword highlight.string html_errors ignore_repeated_errors ignore_repeated_source ignore_user_abort implicit_flush include_path input_encoding internal_encoding log_errors mail.add_x_header mail.cr_lf_mode mail.force_extra_parameters mail.log mail.mixed_lf_and_crlf max_execution_time max_file_uploads max_input_nesting_level max_input_time max_input_vars max_memory_limit max_multipart_body_parts memory_hard_limit_percent memory_limit open_basedir output_buffering output_encoding output_handler post_max_size precision realpath_cache_size realpath_cache_ttl register_argc_argv report_memleaks report_zend_debug request_order sendmail_from sendmail_path serialize_precision short_open_tag SMTP smtp_port sys_temp_dir syslog.facility syslog.filter syslog.ident unserialize_callback_func upload_max_filesize upload_tmp_dir user_dir user_ini.cache_ttl user_ini.filename variables_order xmlrpc_error_number xmlrpc_errors zend.assertions zend.detect_unicode zend.enable_gc zend.exception_ignore_args zend.exception_string_param_max_len zend.max_allowed_stack_size zend.multibyte zend.reserved_stack_size zend.script_encoding zend.signal_check
+exif: Directive exif.decode_jis_intel exif.decode_jis_motorola exif.decode_unicode_intel exif.decode_unicode_motorola exif.encode_jis exif.encode_unicode
+sqlite3: Directive sqlite3.defensive sqlite3.extension_dir
+date: Directive date.default_latitude date.default_longitude date.sunrise_zenith date.sunset_zenith date.timezone
+pcre: Directive pcre.backtrack_limit pcre.jit pcre.recursion_limit
+mbstring: Directive mbstring.detect_order mbstring.encoding_translation mbstring.http_input mbstring.http_output mbstring.http_output_conv_mimetypes mbstring.internal_encoding mbstring.language mbstring.regex_retry_limit mbstring.regex_stack_limit mbstring.strict_detection mbstring.substitute_character
+mysqli: Directive mysqli.allow_local_infile mysqli.allow_persistent mysqli.default_host mysqli.default_port mysqli.default_pw mysqli.default_socket mysqli.default_user mysqli.local_infile_directory mysqli.max_links mysqli.max_persistent mysqli.rollback_on_cached_plink
+Phar: Directive phar.cache_list phar.readonly phar.require_hash
+standard: Directive assert.active assert.bail assert.callback assert.exception assert.warning auto_detect_line_endings default_socket_timeout from session.trans_sid_hosts session.trans_sid_tags unserialize_max_depth url_rewriter.hosts url_rewriter.tags user_agent

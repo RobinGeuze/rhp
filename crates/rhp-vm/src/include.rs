@@ -280,6 +280,12 @@ impl Vm {
         self.main_compile_error = Some((file.to_vec(), e));
     }
 
+    /// The main script does not open: the request runs auto_prepend_file,
+    /// then fails to require `path`.
+    pub fn defer_main_unopened(&mut self, path: &str) {
+        self.main_unopened = Some(path.to_string());
+    }
+
     /// Report the main script's compile error `e`; the request then ends
     /// as after a fatal error (shutdown functions still run).
     pub(crate) fn main_compile_failed(&mut self, file: &[u8], e: IncludeError) -> Thrown {
@@ -527,13 +533,18 @@ impl Vm {
         // data: URLs (php's rfc2397 wrapper, a URL wrapper): only with
         // allow_url_fopen and allow_url_include.
         let mut reason_override = None;
-        let mut quiet_open = false;
+        // zend_include_or_eval opens no name with a NUL.
+        let nul = raw_path.iter().position(|&b| b == 0);
+        let mut quiet_open = nul.is_some();
         let mut user_stream = None;
-        let resolved = self.resolve_in_wrapper(top, &raw_path);
+        let resolved = match nul {
+            Some(_) => None,
+            None => self.resolve_in_wrapper(top, &raw_path),
+        };
         if let Some(t) = self.pending_throw.take() {
             return Err(t);
         }
-        let user = if self.user_wrappers.is_empty() {
+        let user = if self.user_wrappers.is_empty() || nul.is_some() {
             None
         } else {
             self.user_include(&raw_path, resolved.as_deref(), kind)?
@@ -557,6 +568,8 @@ impl Vm {
                 }
                 crate::user_streams::UserInclude::AlreadyIncluded => return Ok(Value::Bool(true)),
             }
+        } else if nul.is_some() {
+            None
         } else if let builtins::main::streams::Located::RemoteHost =
             builtins::main::streams::locate_url_wrapper(&raw_path, |_| true)
         {
@@ -631,6 +644,7 @@ impl Vm {
             }
             // Not found: the plain opener still checks the name as given.
             None if reason_override.is_none()
+                && nul.is_none()
                 && !path_str.is_empty()
                 && builtins::main::fopen_wrappers::active()
                 && builtins::main::streams::split_scheme(&raw_path).0 == b"file"
@@ -666,7 +680,8 @@ impl Vm {
                     let label = stream_errors::wrapper_label(self, &raw_path);
                     self.include_open_failed(fname, label, &reason)?;
                 }
-                let shown = builtins::http_fopen_wrapper::strip_url_passwd(&raw_path);
+                let shown = &raw_path[..nul.unwrap_or(raw_path.len())];
+                let shown = builtins::http_fopen_wrapper::strip_url_passwd(shown);
                 if kind.is_require() {
                     let path_str = String::from_utf8_lossy(&shown);
                     return Err(Thrown::error(
@@ -688,9 +703,29 @@ impl Vm {
             self.opcache_note_once(&raw_path, &realpath);
             return Ok(Value::Bool(true));
         }
-        self.included_files.insert(realpath.clone());
+        if kind.is_once() {
+            self.included_files.insert(realpath.clone());
+        }
 
-        let prog = self.compile_included_file(&realpath, raw_path.as_slice(), source);
+        if realpath.starts_with(b"phar://") {
+            builtins::phar_included(self, &realpath);
+        }
+        // php's phar extension compiles an archive's stub for the archive.
+        let source = match builtins::phar_compiled(self, &realpath) {
+            None => source,
+            Some(builtins::PharCompiled::Code(code)) => IncludeSource::Bytes(code),
+            Some(builtins::PharCompiled::NoStub(url, reason)) => {
+                let reason = reason.unwrap_or_else(|| {
+                    if let Some(res) = self.open_for_include(kind, &url) {
+                        builtins::Host::stream_close(self, &res);
+                    }
+                    wrapper_reason()
+                });
+                self.include_open_failed(kind.name(), "phar", &reason)?;
+                source
+            }
+        };
+        let prog = self.compile_included_file(&realpath, raw_path.as_slice(), source, primary);
         // zend_destroy_file_handle: the stream closes after compiling
         if let Some(s) = user_stream.take() {
             if let Err(Thrown::Exit(c)) = &prog {
@@ -705,6 +740,8 @@ impl Vm {
             }
         }
         let prog = prog?;
+        // (compile_filename lists what compiled)
+        self.included_files.insert(realpath.clone());
         self.report_compiled(&prog, false);
         let (main, unit) = self.install_file(&realpath, &prog)?;
         if let Some(t) = self.pending_throw.take() {
@@ -713,7 +750,13 @@ impl Vm {
         let ret = if primary {
             self.run_as_primary(main, unit)?
         } else {
-            self.run_included(main, unit, top, kind.name())?
+            // zend_execute() by an internal function: the file runs in the
+            // scope of the code that called it (zend_rebuild_symbol_table).
+            let scope = match self.stack[top].proto.is_internal() {
+                true => (0..top).rev().find(|&i| !self.is_internal_frame(i)),
+                false => None,
+            };
+            self.run_included(main, unit, scope.unwrap_or(top), kind.name())?
         };
         // A file with no `return` yields int(1).
         Ok(match ret {
@@ -775,12 +818,15 @@ impl Vm {
     }
 
     /// Compile an included file through the compiled-script cache (a
-    /// local file) or directly (a stream wrapper's contents).
+    /// local file) or directly (a stream wrapper's contents). With no code
+    /// running (`primary`: php_execute_script's files) a parse error is no
+    /// exception a handler could get.
     pub(crate) fn compile_included_file(
         &mut self,
         realpath: &[u8],
         given: &[u8],
         source: IncludeSource,
+        primary: bool,
     ) -> Result<Rc<Program>, Thrown> {
         let rp_str = String::from_utf8_lossy(realpath).into_owned();
         let mut compile = |vm: &mut Vm, src: &[u8]| -> Result<Program, IncludeError> {
@@ -850,7 +896,13 @@ impl Vm {
         if opened.get() {
             self.next_resource_id += 1;
         }
-        compiled.map_err(|e| self.include_error(e, &rp_str, false))
+        compiled.map_err(|e| {
+            if primary {
+                self.main_compile_failed(realpath, e)
+            } else {
+                self.include_error(e, &rp_str, false)
+            }
+        })
     }
 
     /// Compile a request's main script (`path` resolved, `given` as named,
@@ -863,6 +915,11 @@ impl Vm {
         source: Vec<u8>,
         compile: impl FnOnce(&[u8]) -> Result<Program, IncludeError>,
     ) -> Result<Rc<Program>, IncludeError> {
+        if let Some(builtins::PharCompiled::Code(code)) =
+            builtins::phar_compiled(self, path.as_bytes())
+        {
+            return compile(&code).map(Rc::new);
+        }
         let mut source = Some(source);
         let mut compile = Some(compile);
         self.opcache_compile(
@@ -922,6 +979,7 @@ impl Vm {
             // php_resolve_path stops at the first name that resolves; a
             // directory then fails to open.
             let f = std::fs::File::open(real_path)
+                .inspect_err(builtins::main::streams::note_io_err)
                 .ok()
                 .filter(|f| !f.metadata().is_ok_and(|m| m.is_dir()));
             return f.map(|f| (real, IncludeSource::File(f)));
@@ -935,6 +993,9 @@ impl Vm {
     fn resolve_in_wrapper(&mut self, top: usize, name: &[u8]) -> Option<Vec<u8>> {
         if userspace::protocol_len(name).is_some() {
             return None;
+        }
+        if let Some(found) = builtins::phar_find_in_include_path(self, name) {
+            return Some(found);
         }
         if self.user_wrappers.is_empty() {
             let local = matches!(name.first(), None | Some(b'/'))
@@ -1111,8 +1172,11 @@ impl Vm {
         let mut frame = self.new_frame(main.clone(), unit, 0);
         frame.capture = true;
         frame.rare.make().include = Some((kind, caller_top));
-        frame.defining_class = self.stack[caller_top].defining_class;
-        frame.called_class = self.stack[caller_top].called_class;
+        // (code an internal function runs has no class scope)
+        if caller_top + 1 == self.stack.len() {
+            frame.defining_class = self.stack[caller_top].defining_class;
+            frame.called_class = self.stack[caller_top].called_class;
+        }
 
         // Bind each CV to the caller's same-named variable (shared via a Ref).
         // From the global scope, the included file's variables are the global
@@ -1148,10 +1212,12 @@ impl Vm {
             match self.run_frames() {
                 Ok(v) => break Ok(v),
                 Err(thrown) => {
-                    if !thrown.is_catchable() {
-                        break Err(thrown);
-                    }
-                    match self.unwind(thrown, base) {
+                    let r = if thrown.is_catchable() {
+                        self.unwind(thrown, base)
+                    } else {
+                        self.unwind_exit(thrown, base, false)
+                    };
+                    match r {
                         Ok(UnwindResult::Caught) => {}
                         Ok(UnwindResult::Escaped(t)) | Err(t) => break Err(t),
                     }

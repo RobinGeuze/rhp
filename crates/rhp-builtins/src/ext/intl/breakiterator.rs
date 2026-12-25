@@ -338,13 +338,10 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         "getLocale" => {
             let t = call.long(0, 0);
             if t != sys::ULOC_ACTUAL_LOCALE as i64 && t != sys::ULOC_VALID_LOCALE as i64 {
-                error::set(
-                    host,
-                    &f,
-                    sys::U_ILLEGAL_ARGUMENT_ERROR,
-                    "invalid locale type",
-                )?;
-                return Ok(Value::Bool(false));
+                return Err(call.value_error(
+                    0,
+                    "must be either Locale::ACTUAL_LOCALE or Locale::VALID_LOCALE",
+                ));
             }
         }
         "getPartsIterator" => {

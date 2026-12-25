@@ -333,13 +333,23 @@ impl Vm {
             std::mem::replace(&mut self.streams.source, closed)
         });
         self.close_flush_filters(id);
-        let rec = self.streams.remove(&id);
+        let mut rec = self.streams.remove(&id);
+        let mut flushed = true;
+        if builtins::main::poll::io_poll::is_watched(id) {
+            // What a user stream was written is flushed first.
+            if let Some(StreamState::User(Some(s))) = rec.as_mut().map(|r| &mut r.state) {
+                flushed = s.flush_written(self);
+            }
+            self.unwatch_stream(id);
+        }
         let (state, layer, temp_name) = match rec {
             Some(r) => (Some(r.state), r.filters, r.temp_name),
             None => (None, None, None),
         };
         let write_filters = layer.as_ref().is_some_and(|l| !l.write.is_empty());
-        let r = self.free_stream_state(state, write_filters);
+        let r = self
+            .free_stream_state(state, write_filters)
+            .map(|closed| closed && flushed);
         // php_stdiop_close: a temporary file goes with its stream.
         if let Some(n) = temp_name {
             builtins::main::php_open_temporary_file::remove(&n);
@@ -360,6 +370,21 @@ impl Vm {
             }
         }
         r
+    }
+
+    /// The watchers of a closing stream unregister while its descriptor is
+    /// still open. Each one's data is released before the next watcher's.
+    fn unwatch_stream(&mut self, id: u32) {
+        for watcher in builtins::main::poll::io_poll::stream_notify_close(id) {
+            self.note_drop(&watcher);
+            drop(watcher);
+            let held = self.pending_throw.take();
+            let thrown = self.collect_released_now().err();
+            self.pending_throw = match (thrown, held) {
+                (Some(t), Some(prev)) => Some(self.chain_thrown(t, prev)),
+                (t, held) => t.or(held),
+            };
+        }
     }
 
     /// Close a stream's backing state; `write_filters`: it had some.
@@ -518,6 +543,17 @@ impl Vm {
     pub(crate) fn call_ends(&mut self, args: *const Value) {
         if matches!(self.streams.source, Source::Open(_, a) if a == args) {
             self.streams.source = Source::None;
+        }
+    }
+
+    /// [`Vm::call_ends`] for a call without an entry of its own (the
+    /// prelude's): it worked under the last one's.
+    #[inline(always)]
+    pub(crate) fn unframed_call_ends(&mut self) {
+        if let Source::Open(_, a) = self.streams.source {
+            if a == self.call_id() {
+                self.streams.source = Source::None;
+            }
         }
     }
 
@@ -699,6 +735,10 @@ impl Vm {
         let worked_on = match &self.streams.source {
             Source::Closed(c) => Some((c.id, Some((c.ctx.clone(), c.label)))),
             Source::Open(id, call) if *call == self.call_id() => Some((*id, None)),
+            // (a method of the prelude's Io\Poll\Context)
+            _ if name.is_empty() => {
+                builtins::main::poll::io_poll::take_casting().map(|id| (id, None))
+            }
             _ => None,
         };
         let of_stream = match (first, worked_on) {
@@ -799,7 +839,7 @@ impl Vm {
             return true;
         };
         let max = temp_max_memory(uri);
-        let end = *pos as i64 + *skew + count as i64;
+        let end = (*pos as i64 + *skew).saturating_add(count as i64);
         if end < max || self.temp_stream_to_file(id) {
             return true;
         }
@@ -936,6 +976,72 @@ impl Vm {
     pub(crate) fn wrapper_for(&self, url: &[u8]) -> Option<&Rc<dyn builtins::StreamWrapper>> {
         let (scheme, _) = builtins::main::streams::split_scheme(url);
         self.wrappers.get(scheme)
+    }
+
+    /// php_stream_url_wrap_php's end for a descriptor it dup()ed
+    /// (`php://stdin`, `php://fd/3`): a socket becomes a socket stream
+    /// (php_stream_sock_open_from_socket), the rest a STDIO one.
+    pub(crate) fn php_fd_stream(
+        &mut self,
+        fd: std::os::fd::OwnedFd,
+        uri: &[u8],
+        mode: &[u8],
+    ) -> Value {
+        use builtins::main::streams::plain_wrapper::{FdStream, SockInfo};
+        use std::os::fd::AsRawFd;
+        let socket = builtins::main::streams::sys_fstat(fd.as_raw_fd())
+            .is_some_and(|s| s.mode & 0o170000 == 0o140000);
+        let stream = if socket {
+            let ini = builtins::Host::ini_get(self, b"default_socket_timeout");
+            let timeout = builtins::c_atol(&ini.unwrap_or_default());
+            let mut info = SockInfo::new("tcp_socket", (timeout >= 0).then_some((timeout, 0)));
+            info.wrapper = Some("PHP");
+            info.uri = Some(uri.to_vec());
+            FdStream::new_socket(fd, info)
+        } else {
+            FdStream::new(fd)
+        };
+        let v = self.make_stream(StreamState::Fd(stream), "stream");
+        if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
+            s.fd_name = Some((uri.to_vec(), mode.to_vec()));
+        }
+        v
+    }
+
+    /// The stream of `STDIN`, `STDOUT` or `STDERR`: `state`, or a socket
+    /// stream where the script's descriptor `fd` is a socket.
+    pub(crate) fn std_stream(
+        &mut self,
+        state: StreamState,
+        fd: std::os::fd::RawFd,
+        uri: &[u8],
+        mode: &[u8],
+    ) -> Value {
+        let socket = self.sapi.sapi.owns_std_fds()
+            && builtins::main::streams::sys_fstat(fd)
+                .is_some_and(|s| s.mode & 0o170000 == 0o140000);
+        if socket {
+            if let Some(dup) = builtins::main::streams::plain_wrapper::dup_raw(fd) {
+                return self.php_fd_stream(dup, uri, mode);
+            }
+        }
+        self.make_stream(state, "stream")
+    }
+
+    /// `fclose()` of `STDIN`, `STDOUT` or `STDERR` closes the descriptor
+    /// (php_stdiop_close), where it is the script's.
+    pub(crate) fn close_std_fd(&mut self, fd: std::os::fd::RawFd) {
+        if fd == 0 {
+            self.stdin_reader = None;
+        }
+        if self.sapi.sapi.owns_std_fds() {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+            // SAFETY: one of the three standard descriptors, which the
+            // script closes for good; everything that uses them goes through
+            // write(2) and dup(2), which report EBADF.
+            unsafe { libc::close(fd) };
+        }
     }
 
     /// The `STDIN` reader (a dup of fd 0), created on first use.

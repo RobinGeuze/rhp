@@ -866,9 +866,8 @@ fn throw(host: &mut dyn Host, errors: &[StreamError]) {
 /// `php_stream_call_error_handler`.
 fn call_handler(host: &mut dyn Host, handler: &Value, errors: &[StreamError]) {
     if let Some(why) = host.callable_error(handler) {
-        host.set_pending_throw(Thrown::type_error(format!(
-            "stream error handler must be a valid callback, {why}"
-        )));
+        let e = why.type_error(host, "stream error handler must be a valid callback, ");
+        host.set_pending_throw(e);
         return;
     }
     // zend_call_function does nothing while an exception is pending

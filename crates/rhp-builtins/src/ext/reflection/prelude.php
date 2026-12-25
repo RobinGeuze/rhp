@@ -820,7 +820,7 @@ class ReflectionClass implements Reflector {
             if ($filter === null || ($rp->getModifiers() & $filter)) { $o[] = $rp; }
         }
         if ($this->__o !== null && ($filter === null || ($filter & 1))) {
-            foreach (__reflect('obj_props', $this->__o) as $n) { $o[] = new ReflectionProperty($this->__o, $n); }
+            foreach (__reflect('obj_props', $this->__o) as $n) { $o[] = ReflectionProperty::__ofTable($this->__o, $n); }
         }
         return $o;
     }
@@ -1045,6 +1045,12 @@ class ReflectionProperty implements Reflector {
     private $__i;
     // The reflected class (intern->ce): $class or one that inherits from it.
     private $__c;
+    private static $__dyn = false;
+    // One that get_properties() has beside the class's own.
+    public static function __ofTable($object, $property) {
+        self::$__dyn = true;
+        try { return new ReflectionProperty($object, $property); } finally { self::$__dyn = false; }
+    }
     public function __construct(object|string $class, string $property) {
         if (is_object($class)) {
             $obj = $class;
@@ -1055,7 +1061,7 @@ class ReflectionProperty implements Reflector {
             if ($c === null) { throw new ReflectionException('Class "' . $class . '" does not exist'); }
             $cn = $c['name'];
         }
-        $i = __reflect('prop', $cn, $property);
+        $i = self::$__dyn ? null : __reflect('prop', $cn, $property);
         if ($i === null) {
             if ($obj !== null && in_array($property, __reflect('obj_props', $obj), true)) {
                 $i = ['name' => $property, 'class' => $cn, 'static' => false, 'vis' => 1, 'modifiers' => 1, 'readonly' => false,
@@ -1397,17 +1403,60 @@ class ReflectionExtension implements Reflector {
         return $o;
     }
     public function getClassNames(): array { return __reflect('ext_classes', $this->name); }
-    public function getConstants(): array { return __reflect_ext('constants', $this->name); }
+    public function getConstants(): array {
+        $c = __reflect_ext('constants', $this->name);
+        // php-cli registers these per request, for a script or -r code.
+        foreach (['STDIN', 'STDOUT', 'STDERR', 'PHP_CLI_PROCESS_TITLE'] as $n) {
+            if (!defined($n)) { unset($c[$n]); }
+        }
+        return $c;
+    }
     public function getFunctions(): array {
         $o = [];
-        foreach (__reflect('ext_functions', $this->name) as $f) { $r = new ReflectionFunction($f); $o[$r->name] = $r; }
+        foreach (get_extension_funcs($this->name) ?: [] as $f) { $r = new ReflectionFunction($f); $o[$r->name] = $r; }
         return $o;
     }
     public function getINIEntries(): array { return __reflect_ext('ini', $this->name); }
     public function getDependencies(): array { return self::__deps()[$this->name] ?? []; }
     public function isPersistent(): bool { return true; }
     public function isTemporary(): bool { return false; }
-    public function __toString(): string { return 'Extension [ <persistent> extension #0 ' . $this->name . " ] {\n}\n"; }
+    /** php_reflection.c _extension_string; the number is the module's place in the list (php's module_number). */
+    public function __toString(): string {
+        $n = $this->name;
+        $s = 'Extension [ <persistent> extension #' . array_search($n, get_loaded_extensions(), true) . ' ' . $n . ' version ' . ($this->getVersion() ?? '<no_version>') . " ] {\n";
+        if ($deps = $this->getDependencies()) {
+            $s .= "\n  - Dependencies {\n";
+            foreach ($deps as $d => $kind) { $s .= '    Dependency [ ' . $d . ' (' . $kind . ") ]\n"; }
+            $s .= "  }\n";
+        }
+        if ($ini = __reflect_ext('ini_rows', $n)) {
+            $s .= "\n  - INI {\n";
+            foreach ($ini as $k => $row) {
+                $access = $row[0];
+                $may = $access === INI_ALL ? 'ALL' : implode(',', array_filter([$access & INI_USER ? 'USER' : '', $access & INI_PERDIR ? 'PERDIR' : '', $access & INI_SYSTEM ? 'SYSTEM' : '']));
+                $s .= '    Entry [ ' . $k . ' <' . $may . "> ]\n      Current = '" . $row[1] . "'\n";
+                if (isset($row[2])) { $s .= "      Default = '" . $row[2] . "'\n"; }
+                $s .= "    }\n";
+            }
+            $s .= "  }\n";
+        }
+        if ($names = array_keys($this->getConstants())) {
+            $s .= "\n  - Constants [" . count($names) . "] {\n";
+            foreach ($names as $k) { $s .= '    ' . new ReflectionConstant($k); }
+            $s .= "  }\n";
+        }
+        if ($functions = $this->getFunctions()) {
+            $s .= "\n  - Functions {\n";
+            foreach ($functions as $f) { $s .= $f->__str(null, '    '); }
+            $s .= "  }\n";
+        }
+        if ($classes = $this->getClasses()) {
+            $s .= "\n  - Classes [" . count($classes) . '] {';
+            foreach ($classes as $c) { $s .= "\n" . $c->__str('    '); }
+            $s .= "  }\n";
+        }
+        return $s . "}\n";
+    }
 }
 
 /** php's zend_extension list: rhp reports Zend OPcache only. */

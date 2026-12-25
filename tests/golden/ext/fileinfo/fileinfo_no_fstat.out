@@ -1,0 +1,98 @@
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 22
+string(9) "image/png"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 23
+string(9) "image/png"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 25
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 25
+string(9) "image/png"
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 22
+string(9) "image/gif"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 23
+string(9) "image/gif"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 25
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 25
+string(9) "image/gif"
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 22
+string(10) "text/plain"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 23
+string(10) "text/plain"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 25
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 25
+string(10) "text/plain"
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 22
+string(15) "application/pdf"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 23
+string(15) "application/pdf"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 25
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 25
+string(15) "application/pdf"
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 22
+
+Warning: finfo::file(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 22
+string(19) "application/x-empty"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 23
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 23
+string(19) "application/x-empty"
+
+Warning: mime_content_type(): NoStat::stream_stat is not implemented! in fileinfo_no_fstat.php on line 25
+
+Warning: mime_content_type(): NoStat::stream_cast is not implemented! in fileinfo_no_fstat.php on line 25
+string(19) "application/x-empty"
+
+Warning: mime_content_type(): Failed identify data 0:cannot read `(null)' in fileinfo_no_fstat.php on line 28
+bool(false)

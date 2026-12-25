@@ -245,7 +245,7 @@ fn fetch(
             // SAFETY: a live bundle; `child` is reused or NULL.
             let c = unsafe { sys::ures_getByKey(rb.me(), ck.as_ptr(), rb.child(), &mut status) };
             rb.child.set(c as usize);
-            format!("'{}'", String::from_utf8_lossy(k))
+            format!("'{}'", String::from_utf8_lossy(ck.as_bytes()))
         }
         Offset::Index(i) => {
             if *i < i32::MIN as i64 || *i > i32::MAX as i64 {
@@ -285,7 +285,7 @@ fn fetch(
         let actual =
             unsafe { sys::ures_getLocaleByType(rb.me(), sys::ULOC_ACTUAL_LOCALE, &mut st) };
         let msg = format!(
-            "Cannot load element {what} without fallback from to {}",
+            "Cannot load element {what} without fallback to {}",
             String::from_utf8_lossy(&super::c_bytes(actual))
         );
         error::errors_set_custom_msg(host, &rb.err, f, &msg)?;

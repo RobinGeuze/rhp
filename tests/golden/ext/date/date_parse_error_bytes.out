@@ -1,0 +1,45 @@
+0: DateMalformedStringException Failed to parse time string (\303\251) at position 0 (\303): Unexpected character
+0: DateMalformedStringException Failed to parse time string (2020 \377 x) at position 5 (\377): Unexpected character
+0: DateMalformedStringException Failed to parse time string (\342\202\254 5) at position 0 (\342): Unexpected character
+0: DateMalformedStringException Failed to parse time string (@) at position 0 (@): Unexpected character
+0: DateMalformedStringException Failed to parse time string (1 day \265) at position 6 (\265): Unexpected character
+1: DateMalformedStringException Failed to parse time string (\303\251) at position 0 (\303): Unexpected character
+1: DateMalformedStringException Failed to parse time string (2020 \377 x) at position 5 (\377): Unexpected character
+1: DateMalformedStringException Failed to parse time string (\342\202\254 5) at position 0 (\342): Unexpected character
+1: DateMalformedStringException Failed to parse time string (@) at position 0 (@): Unexpected character
+1: DateMalformedStringException Failed to parse time string (1 day \265) at position 6 (\265): Unexpected character
+2: DateMalformedStringException DateTime::modify(): Failed to parse time string (\303\251) at position 0 (\303): Unexpected character
+2: DateMalformedStringException DateTime::modify(): Failed to parse time string (2020 \377 x) at position 5 (\377): Unexpected character
+2: DateMalformedStringException DateTime::modify(): Failed to parse time string (\342\202\254 5) at position 0 (\342): Unexpected character
+2: DateMalformedStringException DateTime::modify(): Failed to parse time string (@) at position 0 (@): Unexpected character
+2: DateMalformedStringException DateTime::modify(): Failed to parse time string (1 day \265) at position 6 (\265): Unexpected character
+3 [2] date_modify(): Failed to parse time string (\303\251) at position 0 (\303): Unexpected character
+3: false
+3 [2] date_modify(): Failed to parse time string (2020 \377 x) at position 5 (\377): Unexpected character
+3: false
+3 [2] date_modify(): Failed to parse time string (\342\202\254 5) at position 0 (\342): Unexpected character
+3: false
+3 [2] date_modify(): Failed to parse time string (@) at position 0 (@): Unexpected character
+3: false
+3 [2] date_modify(): Failed to parse time string (1 day \265) at position 6 (\265): Unexpected character
+3: false
+4: DateMalformedIntervalStringException Unknown or bad format (\303\251) at position 0 (\303): Unexpected character
+4: DateMalformedIntervalStringException Unknown or bad format (2020 \377 x) at position 5 (\377): Unexpected character
+4: DateMalformedIntervalStringException Unknown or bad format (\342\202\254 5\000 days) at position 0 (\342): Unexpected character
+4: DateMalformedIntervalStringException Unknown or bad format (@) at position 0 (@): Unexpected character
+4: DateMalformedIntervalStringException Unknown or bad format (1 day \265) at position 6 (\265): Unexpected character
+5 [2] date_interval_create_from_date_string(): Unknown or bad format (\303\251) at position 0 (\303): Unexpected character
+5: false
+5 [2] date_interval_create_from_date_string(): Unknown or bad format (2020 \377 x) at position 5 (\377): Unexpected character
+5: false
+5 [2] date_interval_create_from_date_string(): Unknown or bad format (\342\202\254 5\000 days) at position 0 (\342): Unexpected character
+5: false
+5 [2] date_interval_create_from_date_string(): Unknown or bad format (@) at position 0 (@): Unexpected character
+5: false
+5 [2] date_interval_create_from_date_string(): Unknown or bad format (1 day \265) at position 6 (\265): Unexpected character
+5: false
+6: Error Unknown or bad format (\303\251) at position 0 (\303) while unserializing: Unexpected character
+6: Error Unknown or bad format (2020 \377 x) at position 5 (\377) while unserializing: Unexpected character
+6: Error Unknown or bad format (\342\202\254 5\000 days) at position 0 (\342) while unserializing: Unexpected character
+6: Error Unknown or bad format (@) at position 0 (@) while unserializing: Unexpected character
+6: Error Unknown or bad format (1 day \265) at position 6 (\265) while unserializing: Unexpected character

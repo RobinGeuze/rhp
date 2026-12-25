@@ -793,6 +793,9 @@ pub(crate) fn set_access_ok(
     };
     if sv == Visibility::Public
         || scope == Some(pe.declaring_class)
+        // (the hooks of a prelude class's readonly property stand in for
+        // php's write_property handler, which refuses by itself)
+        || (pe.readonly && pe.hooks.is_some())
         || (sv == Visibility::Protected && protected_ok(classes, scope, pe.prototype))
     {
         return Ok(());

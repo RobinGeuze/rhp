@@ -72,6 +72,39 @@ pub const ZIP_FL_UNCHANGED: zip_flags_t = 8;
 pub const ZIP_FL_ENC_RAW: zip_flags_t = 64;
 pub const ZIP_EM_NONE: u16 = 0;
 pub const ZIP_ER_OK: c_int = 0;
+pub const ZIP_ER_MEMORY: c_int = 14;
+pub const ZIP_ER_INVAL: c_int = 18;
+pub const ZIP_ER_OPNOTSUPP: c_int = 28;
+pub const ZIP_ER_TELL: c_int = 30;
+pub const ZIP_CM_STORE: u16 = 0;
+pub const ZIP_STAT_SIZE: u64 = 0x0004;
+pub const ZIP_STAT_COMP_SIZE: u64 = 0x0008;
+pub const ZIP_STAT_MTIME: u64 = 0x0010;
+pub const ZIP_STAT_COMP_METHOD: u64 = 0x0040;
+pub const ZIP_STAT_ENCRYPTION_METHOD: u64 = 0x0080;
+
+/// `enum zip_source_cmd`, as an int: libzip may send a command this list
+/// does not have.
+pub type zip_source_cmd_t = c_int;
+pub const ZIP_SOURCE_OPEN: zip_source_cmd_t = 0;
+pub const ZIP_SOURCE_READ: zip_source_cmd_t = 1;
+pub const ZIP_SOURCE_CLOSE: zip_source_cmd_t = 2;
+pub const ZIP_SOURCE_STAT: zip_source_cmd_t = 3;
+pub const ZIP_SOURCE_ERROR: zip_source_cmd_t = 4;
+pub const ZIP_SOURCE_FREE: zip_source_cmd_t = 5;
+pub const ZIP_SOURCE_SEEK: zip_source_cmd_t = 6;
+pub const ZIP_SOURCE_TELL: zip_source_cmd_t = 7;
+pub const ZIP_SOURCE_BEGIN_WRITE: zip_source_cmd_t = 8;
+pub const ZIP_SOURCE_COMMIT_WRITE: zip_source_cmd_t = 9;
+pub const ZIP_SOURCE_ROLLBACK_WRITE: zip_source_cmd_t = 10;
+pub const ZIP_SOURCE_WRITE: zip_source_cmd_t = 11;
+pub const ZIP_SOURCE_SEEK_WRITE: zip_source_cmd_t = 12;
+pub const ZIP_SOURCE_TELL_WRITE: zip_source_cmd_t = 13;
+pub const ZIP_SOURCE_SUPPORTS: zip_source_cmd_t = 14;
+pub const ZIP_SOURCE_REMOVE: zip_source_cmd_t = 15;
+
+pub type zip_source_callback =
+    unsafe extern "C" fn(*mut c_void, *mut c_void, u64, zip_source_cmd_t) -> i64;
 
 extern "C" {
     pub fn zip_open(path: *const c_char, flags: c_int, errorp: *mut c_int) -> *mut zip_t;
@@ -178,12 +211,25 @@ extern "C" {
     pub fn zip_unchange_all(za: *mut zip_t) -> c_int;
     pub fn zip_unchange_archive(za: *mut zip_t) -> c_int;
 
-    pub fn zip_source_buffer(
-        za: *mut zip_t,
-        data: *const c_void,
-        len: u64,
-        freep: c_int,
+    pub fn zip_open_from_source(
+        source: *mut zip_source_t,
+        flags: c_int,
+        error: *mut zip_error_t,
+    ) -> *mut zip_t;
+    pub fn zip_source_function_create(
+        callback: zip_source_callback,
+        ud: *mut c_void,
+        error: *mut zip_error_t,
     ) -> *mut zip_source_t;
+    pub fn zip_source_seek_compute_offset(
+        offset: u64,
+        length: u64,
+        data: *mut c_void,
+        data_length: u64,
+        error: *mut zip_error_t,
+    ) -> i64;
+    pub fn zip_error_to_data(e: *const zip_error_t, data: *mut c_void, len: u64) -> i64;
+    pub fn zip_stat_init(sb: *mut zip_stat_t);
     pub fn zip_source_file(
         za: *mut zip_t,
         fname: *const c_char,
@@ -235,6 +281,7 @@ extern "C" {
         ctx: *mut c_void,
     );
     pub fn rhp_zip_fl_open_file_now() -> c_uint;
+    pub fn rhp_zip_string_source_supports() -> i64;
     pub fn rhp_zip_file_is_seekable(zf: *mut zip_file_t) -> c_int;
 }
 

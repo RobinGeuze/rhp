@@ -133,8 +133,9 @@ pub type GetIteratorFn = fn(&mut dyn Host, &ObjectHandle, bool) -> Result<Object
 /// (PDOStatement's read-only `queryString`); an error stops it.
 pub type PropCheckFn = fn(&mut dyn Host, &ObjectHandle, &[u8]) -> Result<(), Thrown>;
 
-/// See [`ObjectHandlers::has_property`].
-pub type PropHasFn = fn(&mut dyn Host, &ObjectHandle, &[u8]) -> Result<Option<bool>, Thrown>;
+/// See [`ObjectHandlers::has_property`]. The flag is php's `check_empty`:
+/// the caller is `empty()` (ZEND_PROPERTY_NOT_EMPTY).
+pub type PropHasFn = fn(&mut dyn Host, &ObjectHandle, &[u8], bool) -> Result<Option<bool>, Thrown>;
 
 /// `get_gc`: push the values the object's native state holds (what php's
 /// handler returns besides the properties), for the cycle collector. A
@@ -209,9 +210,12 @@ pub struct ObjectHandlers {
     /// compound assignment and an unset reach the declared slot, which no
     /// read shows (mysqli).
     pub hooks_leave_slot: bool,
+    /// Only the unset is standard: it reaches the declared slot, while
+    /// `get_property_ptr_ptr` is php's own (ZipArchive).
+    pub unset_leaves_hooks: bool,
     /// php's `has_property` for a prelude-hooked property under `isset()`
-    /// / `empty()` / `??`: `Some(false)` says unset without running the
-    /// get hook.
+    /// / `empty()` / `??`: whether it is set, or not empty, without running
+    /// the get hook; `None` leaves the answer to the property's value.
     pub has_property: Option<PropHasFn>,
     /// The part of php's `get_method` handler that finds methods the class
     /// does not declare (PDO's driver methods) or declares static
@@ -243,6 +247,7 @@ impl ObjectHandlers {
         write_property: None,
         unset_property: None,
         hooks_leave_slot: false,
+        unset_leaves_hooks: false,
         has_property: None,
         get_method: &[],
     };

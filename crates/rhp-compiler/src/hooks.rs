@@ -117,7 +117,8 @@ pub(crate) fn compile_hooks(
     let mut out: [Option<HookProto>; 2] = [None, None];
     let cname = String::from_utf8_lossy(p.class_name.as_bytes()).into_owned();
     let pname = String::from_utf8_lossy(p.prop_name).into_owned();
-    if p.is_readonly {
+    // (Of a prelude class, the hooks stand in for php's object handlers.)
+    if p.is_readonly && !cx.is_prelude {
         cx.fatal(p.offset, "Hooked properties cannot be readonly".into());
         return Ok(out);
     }

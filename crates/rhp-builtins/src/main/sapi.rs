@@ -181,6 +181,13 @@ pub trait Sapi {
         false
     }
 
+    /// Whether descriptors 0, 1 and 2 are the script's own, so that
+    /// `fclose(STDIN)` closes descriptor 0 (php-cli's process). A host that
+    /// runs requests inside its own process keeps them.
+    fn owns_std_fds(&self) -> bool {
+        false
+    }
+
     /// The SAPI runs many requests and reported the diagnostics of module
     /// startup (a bad setting, an extension that does not load) when it
     /// started: a request leaves them out.
@@ -737,9 +744,10 @@ pub fn take_default_content_type(host: &mut dyn Host) {
 fn fn_header_register_callback(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let cb = args[0].clone();
     if let Some(err) = host.callable_error(&cb) {
-        return Err(Thrown::type_error(format!(
-            "header_register_callback(): Argument #1 ($callback) must be a valid callback, {err}"
-        )));
+        return Err(err.type_error(
+            host,
+            "header_register_callback(): Argument #1 ($callback) must be a valid callback, ",
+        ));
     }
     if let Some(r) = host.response() {
         r.callback = None;

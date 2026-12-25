@@ -78,21 +78,52 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 .iter()
                 .find(|md| md.name.eq_ignore_ascii_case(&name))
             {
-                for (k, v) in (md.constants)() {
+                // In the order the module registers them.
+                let order: &str = crate::const_modules::CONST_MODULES
+                    .iter()
+                    .find(|(m, _)| *m == md.name)
+                    .map_or("", |(_, names)| names);
+                let mut rows = (md.constants)();
+                rows.sort_by_cached_key(|(k, _)| {
+                    order
+                        .split(' ')
+                        .position(|n| n == &**k)
+                        .unwrap_or(usize::MAX)
+                });
+                for (k, v) in rows {
                     out.insert(rhp_values::ArrayKey::from_bytes(k.as_bytes()), v);
                 }
             }
         }
         b"ini" => {
             let lc = name.to_ascii_lowercase();
-            for e in crate::main::ini_table::INI_TABLE
-                .iter()
-                .filter(|e| e.0 == lc)
-            {
-                let v = crate::main::ini::ini_value(e.1.as_bytes())
+            for d in crate::main::ini::module_directives(&lc) {
+                let v = crate::main::ini::ini_value(d.as_bytes())
                     .flatten()
                     .map_or(Value::Null, Value::str);
-                out.insert(rhp_values::ArrayKey::from_bytes(e.1.as_bytes()), v);
+                out.insert(rhp_values::ArrayKey::from_bytes(d.as_bytes()), v);
+            }
+        }
+        // _extension_ini_string's rows: the access bits, the value and,
+        // once ini_set() touched it, the original one.
+        b"ini_rows" => {
+            let lc = name.to_ascii_lowercase();
+            let text = |v: Option<Option<Vec<u8>>>| Value::str(v.flatten().unwrap_or_default());
+            for d in crate::main::ini::module_directives(&lc) {
+                let access = crate::main::ini_table::INI_TABLE
+                    .iter()
+                    .find(|e| e.1 == d)
+                    .map_or(0, |e| e.3);
+                let mut row = rhp_values::PhpArray::new();
+                row.push(Value::Int(access as i64));
+                row.push(text(crate::main::ini::ini_value(d.as_bytes())));
+                if crate::main::ini::ini_modified(d) {
+                    row.push(text(crate::main::ini::ini_default_value(d.as_bytes())));
+                }
+                out.insert(
+                    rhp_values::ArrayKey::from_bytes(d.as_bytes()),
+                    Value::Array(row),
+                );
             }
         }
         // The arguments of an internal function's or constant's

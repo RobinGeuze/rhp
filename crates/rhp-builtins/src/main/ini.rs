@@ -237,6 +237,49 @@ pub(crate) struct StartupDiags {
     /// Directives `ini_set` changed this request, in order
     /// (`EG(modified_ini_directives)`).
     pub(crate) changed: Vec<String>,
+    /// ini_get_all() or phpinfo() ran, which sorts php's directive table
+    /// for good (`zend_ini_sort_entries`).
+    pub(crate) sorted: bool,
+}
+
+/// zend_ini_sort_entries.
+pub(crate) fn ini_sort_entries() {
+    STARTUP_DIAGS.with(|d| d.borrow_mut().sorted = true);
+}
+
+/// The directives of `module` (lowercased) in php's table order: as
+/// registered, until something sorts them.
+pub(crate) fn module_directives(module: &str) -> Vec<&'static str> {
+    // Reflection gives a directive to the module that registered it, while
+    // ini_get_all() (the table) shows some of another module's as core's.
+    let order = |m: &str| {
+        crate::main::ini_order::INI_ORDER
+            .iter()
+            .find(|(n, _)| *n == m)
+            .map_or("", |(_, names)| names)
+    };
+    let other = |n: &str| {
+        let owner = n.split('.').next().unwrap_or(n);
+        owner != module && order(owner).split(' ').any(|o| o == n)
+    };
+    let mut names: Vec<&str> = crate::main::ini_table::INI_TABLE
+        .iter()
+        .filter(|e| e.0 == module && !other(e.1))
+        .map(|e| e.1)
+        .collect();
+    if STARTUP_DIAGS.with(|d| d.borrow().sorted) {
+        // (Case-insensitively: `SMTP`.)
+        names.sort_by_key(|n| n.to_ascii_lowercase());
+    } else {
+        let order = order(module);
+        names.sort_by_cached_key(|n| order.split(' ').position(|o| o == *n).unwrap_or(usize::MAX));
+    }
+    names
+}
+
+/// `ini_entry->modified`.
+pub(crate) fn ini_modified(name: &str) -> bool {
+    STARTUP_DIAGS.with(|d| d.borrow().changed.iter().any(|c| c == name))
 }
 
 thread_local! {
@@ -742,7 +785,10 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
             None,
         )
     } else if name == b"date.timezone" && !tz_valid(v) {
-        (vec![invalid_timezone(v, "PHP Startup")], None)
+        (
+            vec![String::from_utf8_lossy(&invalid_timezone(v, "PHP Startup")).into_owned()],
+            None,
+        )
     } else if name == b"openssl.libctx" && !matches!(v, b"default" | b"custom") {
         // OnUpdateLibCtx: an E_ERROR at startup, and the entry keeps
         // "custom". (PHP_INI_PERDIR: ini_set can't reach the handler.)
@@ -1113,6 +1159,15 @@ pub(crate) fn alter_ini_entry_ex(
     {
         return Ok(None);
     }
+    // phar_ini_modify_handler: what is on at startup stays on.
+    if matches!(name, b"phar.readonly" | b"phar.require_hash")
+        && !ini_parse_bool(&newv)
+        && ini_default_value(name)
+            .flatten()
+            .is_some_and(|v| ini_parse_bool(&v))
+    {
+        return Ok(None);
+    }
     // ext/exif's OnUpdateEncode / OnUpdateDecode.
     if let Some(msgs) = crate::ext::exif::ini_refused(name, &newv) {
         for m in msgs {
@@ -1137,15 +1192,21 @@ pub(crate) fn alter_ini_entry_ex(
     #[cfg(feature = "mbstring-libmbfl")]
     let mb_changed = matches!(
         name,
-        b"internal_encoding"
-            | b"input_encoding"
-            | b"output_encoding"
-            | b"default_charset"
-            | b"mbstring.internal_encoding"
+        b"internal_encoding" | b"input_encoding" | b"output_encoding" | b"default_charset"
     );
+    // The mbstring.* handlers, which may refuse the value.
+    #[cfg(feature = "mbstring-libmbfl")]
+    if let Some((diags, ok)) = crate::ext::mbstring::ini_on_modify(name, Some(&newv)) {
+        for (level, msg) in diags {
+            host.emit_diagnostic(level, format!("{func}(): {msg}").as_bytes())?;
+        }
+        if !ok {
+            return Ok(None);
+        }
+    }
     if name == b"date.timezone" && !tz_valid(&newv) {
         let func = format!("{func}()");
-        host.emit_diagnostic(crate::E_WARNING, invalid_timezone(&newv, &func).as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &invalid_timezone(&newv, &func))?;
         return Ok(None);
     }
     if ini_validate(name, &newv).is_err() {
@@ -1191,7 +1252,7 @@ pub(crate) fn tz_valid(id: &[u8]) -> bool {
 /// OnUpdate_date_timezone's warning (a docref from `func`): it names
 /// `DATEG(default_timezone)`, the date.timezone value in effect as stored,
 /// which is unset at startup (then "UTC").
-fn invalid_timezone(v: &[u8], func: &str) -> String {
+fn invalid_timezone(v: &[u8], func: &str) -> Vec<u8> {
     let fallback = if func == "PHP Startup" {
         None
     } else {
@@ -1201,13 +1262,16 @@ fn invalid_timezone(v: &[u8], func: &str) -> String {
         .filter(|z| !z.is_empty())
         .unwrap_or_else(|| b"UTC".to_vec());
     // Both are printed with %s.
-    let c =
-        |s: &[u8]| String::from_utf8_lossy(s.split(|&b| b == 0).next().unwrap_or(s)).into_owned();
-    format!(
-        "{func}: Invalid date.timezone value '{}', using '{}' instead",
-        c(v),
-        c(&fallback)
-    )
+    let c = |s: &[u8]| s.split(|&b| b == 0).next().unwrap_or(s).to_vec();
+    [
+        func.as_bytes(),
+        b": Invalid date.timezone value '",
+        &c(v),
+        b"', using '",
+        &c(&fallback),
+        b"' instead",
+    ]
+    .concat()
 }
 
 // ---------------------------------------------------------------------------

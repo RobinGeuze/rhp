@@ -347,12 +347,17 @@ const RHP_INI: &[&str] = &[
     "max_execution_time",
     "max_input_vars",
     "max_memory_limit",
+    "mbstring.detect_order",
     "mbstring.encoding_translation",
     "mbstring.http_input",
     "mbstring.http_output",
+    "mbstring.http_output_conv_mimetypes",
     "mbstring.internal_encoding",
+    "mbstring.language",
     "mbstring.regex_retry_limit",
     "mbstring.regex_stack_limit",
+    "mbstring.strict_detection",
+    "mbstring.substitute_character",
     "memory_hard_limit_percent",
     "memory_limit",
     "mysqli.allow_local_infile",
@@ -370,6 +375,7 @@ const RHP_INI: &[&str] = &[
     "open_basedir",
     "output_buffering",
     "output_encoding",
+    "output_handler",
     "pcre.backtrack_limit",
     "pcre.jit",
     "pcre.recursion_limit",
@@ -1284,6 +1290,20 @@ fn expectf_to_regex(wanted: &str) -> String {
     out
 }
 
+/// A regex whose characters each stand for one byte, with the bytes above
+/// ASCII written as `\xHH`.
+fn escape_high_bytes(re: &str) -> String {
+    let mut out = String::with_capacity(re.len());
+    for c in re.chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else {
+            out.push_str(&format!("\\x{:02x}", u32::from(c)));
+        }
+    }
+    out
+}
+
 /// Does `out` satisfy the test's own `--EXPECTF--` / `--EXPECTREGEX--`, the
 /// way run-tests.php checks it (`/^...$/s` on the trimmed output)? `None`
 /// when the test has neither section or the pattern doesn't compile.
@@ -1293,12 +1313,14 @@ fn spec_matches(phpt: &Phpt, out: &[u8]) -> Option<bool> {
         (None, Some(w)) => (w, false),
         (None, None) => return None,
     };
-    let wanted = String::from_utf8_lossy(&normalise(wanted)).into_owned();
+    // Byte for byte: some tests expect text that is not UTF-8.
+    let wanted: String = normalise(wanted).iter().map(|&b| char::from(b)).collect();
     let re = if is_f {
         expectf_to_regex(&wanted)
     } else {
         wanted
     };
+    let re = escape_high_bytes(&re);
     let re =
         rhp_builtins::pcre::Pattern::new(&format!("^{re}$"), rhp_builtins::pcre::DOTALL).ok()?;
     re.is_match(&normalise(out)).ok()

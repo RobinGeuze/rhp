@@ -80,11 +80,7 @@ rather than linking dynamically quietly.
   replaces the probe where php was configured against another build of
   libgd than the one it loads: CI's php says it has AVIF, Ubuntu's libgd
   has it disabled, and the native-deps action passes php's answer on.
-  `RHP_GD_QUANT` covers a source patch the same way: Debian's php (so
-  packages.sury.org's, and CI's) makes `imagetruecolortopalette()` select
-  libgd's older quantiser (`GD_QUANT_JQUANT`) where php's own gd.c takes
-  the default, libimagequant. Without the variable rhp does what php's
-  source does; `native-deps/gd-build-env.sh` asks the php for both values.
+  `native-deps/gd-build-env.sh` asks the php for the value.
 - libedit (ext/readline) on Linux: php's readline extension loads the
   distro's libedit.so; libedit-dev's archive would also need libtinfo's.
   On macOS it is the SDK's /usr/lib/libedit, as listed above.
@@ -448,6 +444,11 @@ the "linked" section for that reason.
   crate gets an exact licence expression (libmbfl: `rhp-mbfl-sys`,
   `LGPL-2.1-only AND BSD-3-Clause AND MIT`).
   Never compile or transliterate libbcmath's LGPL arithmetic.
+  ext/bcmath ports bcmath.c (BSD-3-Clause) and does its arithmetic itself,
+  in base 10^9, with num-bigint for long products and quotients, roots and
+  modular powers (`ext/bcmath/dec.rs`). What it says when a power is too big
+  comes from bcmath.c and from what the installed php prints, not from
+  libbcmath's sources.
 - On macOS a linked library's own dependencies are linked statically when
   Homebrew ships an archive for them, but only those in `STATIC_DEPS`
   (`crates/rhp-builtins/build/native.rs`); any other fails the build until
@@ -671,7 +672,7 @@ Tables php-src owns are generated, committed, and checked by
 | `html-tables` | php-src `ext/standard/html_tables/` (+ `html_tables.h` for HTML5 ties) | `rhp-builtins/src/ext/standard/html_tables.rs` | CI job `generated` (php-src checkout) |
 | `intl-consts` | php-src `ext/intl` stubs: global constants' and the class constants of every intl class: names, types, `@cvalue`, `#if` guards and attributes (values come from the linked ICU's headers when `ext/intl/shim.cpp` compiles) | `rhp-builtins/src/ext/intl/consts.h`, `class_consts.h` | CI job `generated` (php-src checkout) |
 | `parser` | the release tarball (`tools/php-dist.sha256`): Bison's `zend_language_parser.{c,h}`, `zend_ini_parser.{c,h}`; the numbers of the grammar rules whose actions rhp runs | `ext/tokenizer/ids.rs`, `zend/*_parser_tables.rs` | CI job `generated` (tarball cached on the pin) |
-| `dumps` | the reference php: `tools/capture-ref-build.php tables`, plus constants gated on a newer library (`CONST_EXTRAS`) | `main/ini_table.rs`, `const_modules.rs`, `func_modules.rs` | `cargo test` on the reference host |
+| `dumps` | the reference php: `tools/capture-ref-build.php tables`, plus constants gated on a newer library (`CONST_EXTRAS`) | `main/ini_table.rs`, `main/ini_order.rs`, `class_modules.rs`, `const_modules.rs`, `func_modules.rs` | `cargo test` on the reference host |
 | `curl-consts` | php-src `ext/curl/curl.stub.php` (names, `@cvalue`, `LIBCURL_VERSION_NUM` gates, `#[\Deprecated]`) and `curl_private.h` | `ext/curl/consts.rs`, `ext/curl/consts.c` (values from the linked curl.h) | CI job `generated` (php-src checkout) |
 | `zip-consts` | php-src `ext/zip/php_zip.stub.php`: `ZipArchive`'s constants, `@cvalue`, `#ifdef` guards, attributes | `ext/zip/consts.h` (values from the linked zip.h, through `ext/zip/shim.c`) | CI job `generated` (php-src checkout) |
 | `mysqlnd-tables` | php-src `ext/mysqlnd`: the statistics (`mysqlnd_enum_n_def.h`, `mysqlnd_statistics.c`) and the character sets (`mysqlnd_charset.c`) | `ext/mysqlnd/tables.rs` | CI job `generated` (php-src checkout) |

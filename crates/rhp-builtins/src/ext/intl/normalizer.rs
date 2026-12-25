@@ -59,7 +59,7 @@ fn form_arg(host: &mut dyn Host, args: &[Value], f: &str) -> Result<(Vec<u8>, i6
 }
 
 fn invalid_form(f: &str) -> Thrown {
-    value_error(f, 2, "form", "must be a a valid normalization form")
+    value_error(f, 2, "form", "must be a valid normalization form")
 }
 
 pub(super) fn fn_normalize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

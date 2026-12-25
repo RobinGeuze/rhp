@@ -7,10 +7,12 @@
 use std::ffi::{CStr, CString};
 
 use rhp_values::ops::deref;
-use rhp_values::{conv, ArrayKey, PhpArray, Value};
+use rhp_values::{ArrayKey, PhpArray, Value};
 
 use crate::main::streams::errno;
-use crate::zend::zpp::{zpp_long, zpp_string};
+use crate::zend::zpp::{
+    long_value, value_error, zpp_long, zpp_string, zval_get_long, zval_value_name,
+};
 use crate::{Host, Thrown};
 
 /// php's `PHP_POSIX_CHECK_PID`: ValueError unless `lower <= pid <= upper`.
@@ -215,37 +217,74 @@ fn fn_kill(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Bool(true))
 }
 
-/// The fd named by an int or a stream resource argument.
-fn fd_of(host: &mut dyn Host, v: &Value) -> Option<i64> {
-    match v {
-        Value::Resource(_) => host.stream_select_fd(v).map(|(fd, _)| fd as i64),
-        Value::Int(n) => Some(*n),
-        Value::Bool(b) => Some(*b as i64),
-        Value::Float(f) => Some(*f as i64),
-        Value::Str(s) => conv::numeric_string(s.as_bytes()).map(|n| conv::to_int(&n.to_value())),
-        _ => None,
+/// php_posix_stream_get_fd: the descriptor of a stream resource; a warning
+/// and `None` for a stream that has none.
+fn stream_fd(host: &mut dyn Host, fname: &str, v: &Value) -> Result<Option<i64>, Thrown> {
+    if host.stream_kind(v).is_none() {
+        return Err(Thrown::type_error(format!(
+            "{fname}(): supplied resource is not a valid stream resource"
+        )));
     }
-}
-
-/// php_posix_stream_get_fd's refusal of a stream that has no descriptor.
-fn uncastable(host: &mut dyn Host, fname: &str, v: &Value) -> Result<(), Thrown> {
+    if let Some((fd, _)) = host.stream_select_fd(v) {
+        return Ok(Some(fd as i64));
+    }
     if let Some(m) = host.stream_meta(v) {
         let msg = format!("Could not use stream of type '{}'", m.stream_type);
         crate::warn(host, fname, &msg)?;
     }
-    Ok(())
+    Ok(None)
+}
+
+/// `zend_parse_arg_long` on an int|resource argument: `None` is its
+/// failure, which the callers report themselves.
+fn fd_long(host: &mut dyn Host, fname: &str, v: &Value) -> Result<Option<i64>, Thrown> {
+    match long_value(host, v, 1, fname, "file_descriptor", "int|resource") {
+        Ok(n) => Ok(Some(n)),
+        Err(Thrown::Error { .. }) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The warning for an argument that is neither an int nor a resource.
+fn warn_fd_type(host: &mut dyn Host, fname: &str, v: &Value) -> Result<(), Thrown> {
+    let msg = format!(
+        "Argument #1 ($file_descriptor) must be of type int|resource, {} given",
+        zval_value_name(host, v)
+    );
+    crate::warn(host, fname, &msg)
+}
+
+/// "A valid file descriptor must fit in an int and be positive."
+fn valid_fd(host: &mut dyn Host, fname: &str, fd: i64) -> Result<bool, Thrown> {
+    if (0..=i32::MAX as i64).contains(&fd) {
+        return Ok(true);
+    }
+    let msg = format!(
+        "Argument #1 ($file_descriptor) must be between 0 and {}",
+        i32::MAX
+    );
+    // The error is set even when the warning's handler throws.
+    let warned = crate::warn(host, fname, &msg);
+    set_last_error(host, libc::EBADF);
+    warned.map(|()| false)
 }
 
 fn fn_isatty(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const F: &str = "posix_isatty";
     let v = deref(&args[0]);
-    let Some(fd) = fd_of(host, &v) else {
-        if matches!(v, Value::Resource(_)) {
-            uncastable(host, "posix_isatty", &v)?;
+    let fd = if matches!(v, Value::Resource(_)) {
+        stream_fd(host, F, &v)?
+    } else {
+        let fd = fd_long(host, F, &v)?;
+        if fd.is_none() {
+            warn_fd_type(host, F, &v)?;
         }
+        fd
+    };
+    let Some(fd) = fd else {
         return Ok(Value::Bool(false));
     };
-    if fd < 0 || fd > i32::MAX as i64 {
-        set_last_error(host, libc::EBADF);
+    if !valid_fd(host, F, fd)? {
         return Ok(Value::Bool(false));
     }
     if unsafe { libc::isatty(fd as i32) } == 1 {
@@ -257,24 +296,33 @@ fn fn_isatty(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_ttyname(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const F: &str = "posix_ttyname";
     let v = deref(&args[0]);
-    let fd = match (&v, fd_of(host, &v)) {
-        (_, Some(fd)) => fd,
-        (Value::Resource(_), None) => {
-            uncastable(host, "posix_ttyname", &v)?;
+    let fd = if matches!(v, Value::Resource(_)) {
+        match stream_fd(host, F, &v)? {
+            Some(fd) => fd,
+            None => return Ok(Value::Bool(false)),
+        }
+    } else {
+        let fd = match fd_long(host, F, &v)? {
+            Some(fd) => fd,
+            // php warns, then falls back to zval_get_long().
+            None => {
+                warn_fd_type(host, F, &v)?;
+                zval_get_long(host, &v)?
+            }
+        };
+        if !valid_fd(host, F, fd)? {
             return Ok(Value::Bool(false));
         }
-        // php warns, then falls back to zval_get_long().
-        (_, None) => conv::to_int(&v),
+        fd
     };
-    if !matches!(v, Value::Resource(_)) && (fd < 0 || fd > i32::MAX as i64) {
-        set_last_error(host, libc::EBADF);
-        return Ok(Value::Bool(false));
-    }
     let mut buf = vec![0 as libc::c_char; 256];
     let r = unsafe { libc::ttyname_r(fd as i32, buf.as_mut_ptr(), buf.len()) };
     if r != 0 {
-        set_last_error(host, r);
+        // (ttyname()'s errno; macOS returns ENOTTY where that is another)
+        let e = errno();
+        set_last_error(host, e);
         return Ok(Value::Bool(false));
     }
     Ok(Value::str(unsafe { cbytes(buf.as_ptr()) }))
@@ -310,7 +358,8 @@ fn fn_getgrgid(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let mut res: *mut libc::group = std::ptr::null_mut();
         let r = libc::getgrgid_r(gid, &mut g, buf.as_mut_ptr(), buf.len(), &mut res);
         if r != 0 || res.is_null() {
-            set_last_error(host, r);
+            // (getgrgid() and getgrnam() report through errno)
+            set_last_error(host, if r != 0 { r } else { errno() });
             return Ok(Value::Bool(false));
         }
         Ok(group_array(&g))
@@ -328,7 +377,8 @@ fn fn_getgrnam(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let mut res: *mut libc::group = std::ptr::null_mut();
         let r = libc::getgrnam_r(c.as_ptr(), &mut g, buf.as_mut_ptr(), buf.len(), &mut res);
         if r != 0 || res.is_null() {
-            set_last_error(host, r);
+            // (getgrgid() and getgrnam() report through errno)
+            set_last_error(host, if r != 0 { r } else { errno() });
             return Ok(Value::Bool(false));
         }
         Ok(group_array(&g))
@@ -390,27 +440,63 @@ fn fn_getcwd(host: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_access(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = zpp_string(host, args, 0, "posix_access", "filename")?;
+    access(host, args, "posix_access", libc::access, |host| {
+        set_last_error(host, libc::EIO);
+        Ok(Value::Bool(false))
+    })
+}
+
+/// `posix_eaccess($filename, $flags)`: with the effective ids (macOS has no
+/// eaccess()).
+#[cfg(target_os = "linux")]
+fn fn_eaccess(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    extern "C" {
+        fn eaccess(path: *const libc::c_char, mode: libc::c_int) -> libc::c_int;
+    }
+    // php blames a path it cannot expand on its being empty.
+    access(host, args, "posix_eaccess", eaccess, |_| {
+        Err(empty_filename("posix_eaccess"))
+    })
+}
+
+fn empty_filename(f: &str) -> Thrown {
+    value_error(f, 1, "filename", "must not be empty")
+}
+
+fn access(
+    host: &mut dyn Host,
+    args: &[Value],
+    f: &str,
+    call: unsafe extern "C" fn(*const libc::c_char, libc::c_int) -> libc::c_int,
+    not_expanded: fn(&mut dyn Host) -> Result<Value, Thrown>,
+) -> Result<Value, Thrown> {
+    let path = zpp_string(host, args, 0, f, "filename")?;
     if path.contains(&0) {
-        return Err(Thrown::error(
-            "ValueError",
-            "posix_access(): Argument #1 ($filename) must not contain any null bytes",
+        return Err(value_error(
+            f,
+            1,
+            "filename",
+            "must not contain any null bytes",
         ));
     }
     let mode = match args.get(1) {
-        Some(_) => zpp_long(host, args, 1, "posix_access", "flags")?,
+        Some(_) => zpp_long(host, args, 1, f, "flags")?,
         None => 0,
     };
     if path.is_empty() {
-        return Err(Thrown::error(
-            "ValueError",
-            "posix_access(): Argument #1 ($filename) must not be empty",
-        ));
+        return Err(empty_filename(f));
+    }
+    let Ok(path) = crate::zend::virtual_cwd::expand_filepath_checked(&path) else {
+        return not_expanded(host);
+    };
+    if !crate::main::fopen_wrappers::check(host, f, &path, false)? {
+        set_last_error(host, libc::EPERM);
+        return Ok(Value::Bool(false));
     }
     let Some(c) = crate::zend::virtual_cwd::c_path(&path) else {
         return Ok(Value::Bool(false));
     };
-    if unsafe { libc::access(c.as_ptr(), mode as i32) } != 0 {
+    if unsafe { call(c.as_ptr(), mode as i32) } != 0 {
         set_last_error(host, errno());
         return Ok(Value::Bool(false));
     }
@@ -427,6 +513,9 @@ fn fn_mkfifo(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         ));
     }
     let mode = zpp_long(host, args, 1, "posix_mkfifo", "permissions")?;
+    if !crate::main::fopen_wrappers::check(host, "posix_mkfifo", &path, false)? {
+        return Ok(Value::Bool(false));
+    }
     let Some(c) = crate::zend::virtual_cwd::c_path(&path) else {
         return Ok(Value::Bool(false));
     };
@@ -454,7 +543,7 @@ fn fn_mknod(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(_) => zpp_long(host, args, 3, F, "minor")?,
         None => 0,
     };
-    if !crate::main::fopen_wrappers::check(host, F, &path, true)? {
+    if !crate::main::fopen_wrappers::check(host, F, &path, false)? {
         return Ok(Value::Bool(false));
     }
     let mut dev = 0;
@@ -626,15 +715,12 @@ fn fn_fpathconf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let name = zpp_long(host, args, 1, F, "name")?;
     let v = deref(&args[0]);
     let fd = if matches!(v, Value::Resource(_)) {
-        match fd_of(host, &v) {
+        match stream_fd(host, F, &v)? {
             Some(fd) => fd,
-            None => {
-                uncastable(host, F, &v)?;
-                return Ok(Value::Bool(false));
-            }
+            None => return Ok(Value::Bool(false)),
         }
     } else {
-        match crate::zend::zpp::try_get_long(host, &v)? {
+        match fd_long(host, F, &v)? {
             Some(n) => n,
             None => {
                 return Err(Thrown::type_error(format!(
@@ -644,13 +730,7 @@ fn fn_fpathconf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
         }
     };
-    if fd < 0 || fd > i32::MAX as i64 {
-        let msg = format!(
-            "Argument #1 ($file_descriptor) must be between 0 and {}",
-            i32::MAX
-        );
-        crate::warn(host, F, &msg)?;
-        set_last_error(host, libc::EBADF);
+    if !valid_fd(host, F, fd)? {
         return Ok(Value::Bool(false));
     }
     crate::ext::sockets::core::set_errno(0);
@@ -819,6 +899,8 @@ pub fn register(m: &mut crate::Registry) {
             ("posix_uname", fn_uname),
             ("posix_getcwd", fn_getcwd),
             ("posix_access", fn_access),
+            #[cfg(target_os = "linux")]
+            ("posix_eaccess", fn_eaccess),
             ("posix_mkfifo", fn_mkfifo),
             ("posix_mknod", fn_mknod),
             ("posix_getrlimit", fn_getrlimit),

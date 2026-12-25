@@ -50,15 +50,18 @@ fn handoff(host: &mut dyn Host, args: &[Value], to_ascii: bool) -> Result<Value,
         return Err(value_error(f, 1, "domain", "must not be empty"));
     }
     if domain.len() > i32::MAX as usize - 1 {
-        // php's format string says "d" where it means PRId32.
-        return Err(value_error(f, 1, "domain", "must be less than d bytes"));
-    }
-    if variant != VARIANT_UTS46 {
-        // php names argument #2 here.
         return Err(value_error(
             f,
-            2,
-            "flags",
+            1,
+            "domain",
+            &format!("must be less than {} bytes", i32::MAX),
+        ));
+    }
+    if variant != VARIANT_UTS46 {
+        return Err(value_error(
+            f,
+            3,
+            "variant",
             "must be INTL_IDNA_VARIANT_UTS46",
         ));
     }

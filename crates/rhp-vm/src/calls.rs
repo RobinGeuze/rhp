@@ -747,6 +747,14 @@ impl Vm {
             }
         };
         let Some((idx, err)) = failed else {
+            if let Some(p) = proto.params.last().filter(|p| p.variadic) {
+                if let Value::Array(a) = &frame.regs[p.cv as usize] {
+                    if !a.is_empty() {
+                        let a = a.clone();
+                        frame.rare.make().variadic_args = Some(a);
+                    }
+                }
+            }
             return Ok(());
         };
         // A prelude callee has no file of its own: like an internal function,
@@ -1329,9 +1337,40 @@ impl Vm {
         let saved = std::mem::replace(&mut self.magic_fetch, (self.stack.len(), mode));
         let r = self.run_proto_frame(f, this, defining_class, called_class, args, caller);
         self.magic_fetch = saved;
+        if self.closing_resources && self.stack.len() <= 1 {
+            return self.closing_call_done(r);
+        }
         r
     }
 
+    /// A call the closing resource list made has ended. No code is running
+    /// that could catch its exception, so zend_call_function reports it at
+    /// once (zend_throw_exception_internal). Unless the exception handler
+    /// takes it that bails out, and nothing more runs for this resource.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn closing_call_done(&mut self, r: Result<Value, Thrown>) -> Result<Value, Thrown> {
+        let Some(t) = r
+            .as_ref()
+            .err()
+            .cloned()
+            .or_else(|| self.pending_throw.take())
+        else {
+            return r;
+        };
+        self.closing_resources = false;
+        let ended = self.top_level_throw(t);
+        self.closing_resources = true;
+        self.enter_shutdown_scope();
+        if let Some(status) = ended? {
+            self.closing_status = Some(status);
+            self.unclean_shutdown = true;
+            self.hold_throw = true;
+        }
+        Ok(Value::Null)
+    }
+
+    #[inline(always)]
     fn run_proto_frame(
         &mut self,
         f: UnitFn,
@@ -1352,10 +1391,10 @@ impl Vm {
         }
     }
 
-    /// Push the frame of a call from Rust code, the general way (`Ok`:
-    /// [`Vm::enter_php`]'s level), or make the generator it returns.
-    // (Apart, as what `run_proto_frame` has on the machine stack stays there
-    // for the nested run, and scripts nest a thousand of those.)
+    /// Bind a call's frame and push it (`Ok`: [`Vm::enter_php`]'s level), or
+    /// make the generator the call returns (`Err`). A function of its own:
+    /// the frame it builds must not stay on the native stack while the call
+    /// runs, where nested calls count against zend.max_allowed_stack_size.
     #[inline(never)]
     fn push_proto_frame(
         &mut self,
@@ -1439,11 +1478,10 @@ impl Vm {
         if !thrown.is_catchable() {
             // php's unwind_exit pops the callback's frames, so what the
             // calling builtin raises next is its own.
-            if matches!(thrown, Thrown::Exit(_)) {
-                self.forget_unmade(base);
-                self.stack.truncate(base);
-            }
-            return Err(thrown);
+            return match self.unwind_exit(thrown, base, false)? {
+                UnwindResult::Caught => Ok(()),
+                UnwindResult::Escaped(t) => Err(t),
+            };
         }
         match self.unwind(thrown, base)? {
             UnwindResult::Caught => Ok(()),
@@ -3239,6 +3277,7 @@ impl Vm {
                 r => r,
             };
             self.flush_stream_diags(builtin.name, &args);
+            self.unframed_call_ends();
             // (php's opcodes for these have no interrupt check: an
             // out-of-memory error waits for the next one.)
             let r = match self.pending_throw.take() {

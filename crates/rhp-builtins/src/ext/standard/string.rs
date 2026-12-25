@@ -2777,7 +2777,7 @@ pub(crate) fn parse_query(host: &mut dyn Host, s: Vec<u8>, func: &str) -> Result
     let ini = |n: &[u8]| crate::ini_value(n).flatten().unwrap_or_default();
     let max_vars = crate::main::ini::c_atol(&ini(b"max_input_vars"));
     let (mut out, exceeded) = crate::main::php_variables::treat_data(
-        crate::main::php_variables::TreatData::Form,
+        crate::main::php_variables::TreatData::Str,
         &s,
         &ini(b"arg_separator.input"),
         max_vars,

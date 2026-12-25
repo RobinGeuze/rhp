@@ -4,6 +4,6 @@ isnorm: [false,true,true,false,true,false,false,true,true,true]
 raw: ["é",null,null,"ṩ","fi","각","Å","é"]
 err2: [0,"U_ZERO_ERROR"]
 reset: [0,"U_ZERO_ERROR"]
-ValueError: normalizer_normalize(): Argument #2 ($form) must be a a valid normalization form
-ValueError: normalizer_is_normalized(): Argument #2 ($form) must be a a valid normalization form
+ValueError: normalizer_normalize(): Argument #2 ($form) must be a valid normalization form
+ValueError: normalizer_is_normalized(): Argument #2 ($form) must be a valid normalization form
 consts: [4,4,8,8,16,16,32,32,48,48]

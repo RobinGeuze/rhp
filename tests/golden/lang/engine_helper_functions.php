@@ -2,11 +2,12 @@
 // rhp's prelude classes call engine helpers named `__…`. php has no such
 // functions, so user code can neither see nor reach any of them, by any path.
 $helpers = [
-    '__closure_bind', '__closure_current', '__closure_from_callable', '__collator', '__date',
+    '__bcmath_number', '__closure_bind', '__closure_current', '__closure_from_callable', '__collator', '__date',
     '__directory_handle', '__directory_op', '__dom', '__dom_prop', '__exception_trace_string', '__fiber', '__finfo', '__generator',
-    '__gmp_construct', '__gmp_serialize', '__gmp_unserialize', '__hash_context_final', '__hash_context_load', '__hash_context_new', '__hash_context_serialize', '__hash_context_unserialize', '__hash_context_update', '__hash_digest', '__hash_hmac_key', '__internal_iterator', '__weakmap', '__weakref',
-    '__hash_init_options', '__locale', '__normalizer', '__numfmt', '__object_properties_load', '__pdo', '__pdo_row', '__pdo_sqlite', '__pdo_stmt', '__phar_loadphar', '__phar_mapphar',
-    '__phar_running', '__phardata_open', '__phardata_save', '__random_engine',
+    '__gmp_construct', '__gmp_serialize', '__gmp_unserialize', '__hash_context_final', '__hash_context_load', '__hash_context_new', '__hash_context_serialize', '__hash_context_unserialize', '__hash_context_update', '__hash_digest', '__hash_hmac_key', '__internal_iterator', '__io_poll', '__io_poll_context', '__io_poll_watcher', '__time_duration', '__weakmap', '__weakref',
+    '__hash_init_options', '__hash_key_free', '__hash_key_guard', '__locale', '__normalizer', '__numfmt', '__object_properties_load', '__pdo', '__pdo_row', '__pdo_sqlite', '__pdo_stmt', '__phar_loadphar', '__phar_mapphar',
+    '__phar_content', '__phar_default_stub', '__phar_entries', '__phar_forget', '__phar_expand', '__phar_has', '__phar_load', '__phar_refs', '__phar_request', '__phar_leave', '__phar_file_size', '__phar_send', '__phar_unserialize',
+    '__phar_running', '__phar_fix_path', '__phardata_extract', '__phardata_mkdir', '__phardata_open', '__phardata_read', '__phardata_save', '__phardata_sync', '__random_engine',
     '__randomizer', '__reflect', '__reflect_ext',
     '__reflect_get_prop', '__reflect_invoke', '__reflect_new_instance_noctor',
     '__reflect_set_prop', '__serialize_destroy', '__serialize_init', '__session_handler', '__spl_array_bind', '__spl_array_debug_info', '__spl_array_unserialize', '__spl_class_arg', '__spl_deprecated', '__spl_fcc', '__spl_fgetcsv',
@@ -18,7 +19,7 @@ $helpers = [
     '__xmlwriter_fn', '__xmlwriter_to', '__xr', '__xr_prop', '__zip',
     '__zip_prop', '__zpp_arg',
     '__breakiter', '__cpbiter', '__datefmt', '__datepatgen', '__intlcal', '__intlchar', '__intlgregcal',
-    '__intliter', '__intltz', '__listfmt', '__msgfmt', '__partsiter', '__rbbiter', '__resbundle', '__spoof',
+    '__intliter', '__intltz', '__listfmt', '__rangefmt', '__msgfmt', '__partsiter', '__rbbiter', '__resbundle', '__spoof',
     '__translit', '__uconv',
     '__pcntl_qos', '__phar_basedir', '__phar_entry', '__phar_info', '__phar_open', '__phar_path', '__phar_stub', '__phar_valid_filename',
     '__spl_fopen', '__spl_can_truncate', '__spl_path_arg', '__spl_readlink', '__spl_scandir',

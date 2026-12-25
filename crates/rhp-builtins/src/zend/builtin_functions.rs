@@ -1046,24 +1046,29 @@ pub const SILENCE_MASK: i64 = crate::E_ERROR
     | crate::E_RECOVERABLE_ERROR
     | crate::E_PARSE;
 
+/// zpp's `F!` of the two functions that set a handler.
+fn require_handler(host: &mut dyn Host, func: &str, h: &Value) -> Result<(), Thrown> {
+    let why = match h {
+        Value::Null => return Ok(()),
+        Value::Str(s) if !host.is_callable_value(h) => [
+            b"function \"",
+            s.as_bytes(),
+            b"\" not found or invalid function name",
+        ]
+        .concat(),
+        Value::Str(_) | Value::Array(_) | Value::Closure(_) | Value::Object(_) => return Ok(()),
+        _ => b"no array or string given".to_vec(),
+    };
+    let head = format!("{func}(): Argument #1 ($callback) must be a valid callback or null, ");
+    let msg = [head.into_bytes(), why].concat();
+    Err(crate::zend::zpp::error_bytes(host, "TypeError", &msg))
+}
+
 /// `set_error_handler(?callable $callback, int $error_levels = E_ALL)`:
 /// returns the previous handler (or null).
 fn fn_set_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let h = deref(&args[0]);
-    let why = match &h {
-        Value::Null => None,
-        Value::Str(s) if !host.is_callable_value(&h) => Some(format!(
-            "function \"{}\" not found or invalid function name",
-            String::from_utf8_lossy(s.as_bytes())
-        )),
-        Value::Str(_) | Value::Array(_) | Value::Closure(_) | Value::Object(_) => None,
-        _ => Some("no array or string given".to_string()),
-    };
-    if let Some(why) = why {
-        return Err(Thrown::type_error(format!(
-            "set_error_handler(): Argument #1 ($callback) must be a valid callback or null, {why}"
-        )));
-    }
+    require_handler(host, "set_error_handler", &h)?;
     let mask = args
         .get(1)
         .map(|v| conv::to_int(&deref(v)))
@@ -1074,20 +1079,7 @@ fn fn_set_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 /// `set_exception_handler(?callable $callback)`: returns the previous handler.
 fn fn_set_exception_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let h = deref(&args[0]);
-    let why = match &h {
-        Value::Null => None,
-        Value::Str(s) if !host.is_callable_value(&h) => Some(format!(
-            "function \"{}\" not found or invalid function name",
-            String::from_utf8_lossy(s.as_bytes())
-        )),
-        Value::Str(_) | Value::Array(_) | Value::Closure(_) | Value::Object(_) => None,
-        _ => Some("no array or string given".to_string()),
-    };
-    if let Some(why) = why {
-        return Err(Thrown::type_error(format!(
-            "set_exception_handler(): Argument #1 ($callback) must be a valid callback or null, {why}"
-        )));
-    }
+    require_handler(host, "set_exception_handler", &h)?;
     Ok(host.set_exception_handler(h))
 }
 

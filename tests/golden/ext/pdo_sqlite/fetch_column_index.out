@@ -1,0 +1,27 @@
+fetchAll 1 0: ["x","y"]
+fetchAll 1 32: {"x":[1],"y":[2]}
+fetchAll 1 64: {"1":"x","2":"y"}
+setFetchMode 1: "x"
+fetchAll 4294967296 0: [1,2]
+fetchAll 4294967296 32: {"1":[1],"2":[2]}
+fetchAll 4294967296 64: {"1":1,"2":2}
+setFetchMode 4294967296: 1
+fetchAll 4294967297 0: ["x","y"]
+fetchAll 4294967297 32: {"x":[1],"y":[2]}
+fetchAll 4294967297 64: {"1":"x","2":"y"}
+setFetchMode 4294967297: "x"
+fetchAll 9223372036854775807 0: ValueError: Column index must be greater than or equal to 0
+fetchAll 9223372036854775807 32: {"1":["x"],"2":["y"]}
+fetchAll 9223372036854775807 64: {"1":"x","2":"y"}
+setFetchMode 9223372036854775807: ValueError: Column index must be greater than or equal to 0
+fetchAll 5 0: ValueError: Invalid column index
+fetchAll 5 32: ValueError: Invalid column index
+fetchAll 5 64: ValueError: Invalid column index
+setFetchMode 5: ValueError: Invalid column index
+Closure: Error: Instantiation of class Closure is not allowed
+PDORow: ValueError: PDOStatement::fetchAll(): Argument #3 must be empty when class provided in argument #2 ($class) does not have a constructor
+blob: "abc"
+blob: "abc"
+blob: Pdo\Sqlite::openBlob(): Passing null to parameter #4 ($dbname) of type ?string is deprecated
+Unable to open blob: no such table: .t
+false

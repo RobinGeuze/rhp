@@ -152,6 +152,9 @@ fn fn_textdomain(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     let dc = d.as_deref().map(c);
     let r = unsafe { rhp_textdomain(dc.as_deref().map_or(std::ptr::null(), ptr)) };
+    if r.is_null() {
+        return Err(Thrown::error("Error", "Could not set text domain"));
+    }
     Ok(owned(r))
 }
 
@@ -222,6 +225,9 @@ fn fn_bindtextdomain(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     };
     let rc = c(&resolved);
     let r = unsafe { rhp_bindtextdomain(ptr(&dc), ptr(&rc)) };
+    if r.is_null() {
+        return Err(Thrown::error("Error", "Could not bind text domain"));
+    }
     Ok(owned(r))
 }
 

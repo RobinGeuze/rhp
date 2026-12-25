@@ -68,6 +68,7 @@ extern "C" {
     pub fn rhp_gd_features() -> c_int;
     pub fn rhp_gd_from_xpm(filename: *const c_char) -> Im;
     pub fn rhp_gd_to_palette(im: Im, dither: c_int, colors: c_int) -> c_int;
+    pub fn rhp_gd_gif_ctx(im: Im, out: *mut GdIoCtx);
     #[cfg(test)]
     pub fn rhp_gd_layout(which: c_int) -> usize;
     pub fn rhp_gd_level(which: c_int) -> c_int;
@@ -231,7 +232,9 @@ libgd! {
     pub fn gdImageCreateTrueColor(sx: c_int, sy: c_int) -> Im;
     pub fn gdImageDestroy(im: Im);
     pub fn gdNewDynamicCtxEx(size: c_int, data: *mut c_void, free_flag: c_int) -> *mut GdIoCtx;
+    pub fn gdNewFileCtx(f: *mut libc::FILE) -> *mut GdIoCtx;
 
+    pub fn gdImageCreateFromXbm(f: *mut libc::FILE) -> Im;
     pub fn gdImageCreateFromPngCtx(c: *mut GdIoCtx) -> Im;
     pub fn gdImageCreateFromGifCtx(c: *mut GdIoCtx) -> Im;
     pub fn gdImageCreateFromWBMPCtx(c: *mut GdIoCtx) -> Im;
@@ -252,7 +255,6 @@ libgd! {
     ) -> Im;
 
     pub fn gdImageXbmCtx(im: Im, file_name: *mut c_char, fg: c_int, out: *mut GdIoCtx);
-    pub fn gdImageGifCtx(im: Im, out: *mut GdIoCtx);
     pub fn gdImageBmpCtx(im: Im, out: *mut GdIoCtx, compression: c_int);
     pub fn gdImagePngCtxEx(im: Im, out: *mut GdIoCtx, level: c_int);
     pub fn gdImageWBMPCtx(im: Im, fg: c_int, out: *mut GdIoCtx);

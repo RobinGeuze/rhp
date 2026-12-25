@@ -81,11 +81,19 @@ impl Vm {
             Value::Closure(_) => return Ok(()),
             _ => {}
         }
-        self.callable_dep_thrown = false;
+        self.callable_refused = None;
         // An error handler run by a deprecation would consume it.
         let cuf = (self.cuf_caller, self.cuf_direct);
         let checked = self.check_callable_ex(v, suppress);
         (self.cuf_caller, self.cuf_direct) = cuf;
+        let head = || {
+            format!(
+                "{name}(): Argument #{}{} must be a valid callback{}, ",
+                i + 1,
+                arg_label(sp),
+                if sp.nullable { " or null" } else { "" }
+            )
+        };
         let why = match checked {
             Ok(Ok(callee)) => {
                 // Kept for the builtin's call of this argument (php's fcc).
@@ -95,25 +103,18 @@ impl Vm {
             Ok(Err(why)) => why,
             // A user error handler threw from a deprecation. zpp keeps
             // just that exception; `call_user_func[_array]` compiled as
-            // ZEND_INIT_USER_CALL still raises its TypeError (with no
-            // reason), chained to it.
-            Err(t) if std::mem::take(&mut self.callable_dep_thrown) && cuf.0.is_some() => {
-                let e = Thrown::type_error(format!(
-                    "{name}(): Argument #{}{} must be a valid callback{}, (null)",
-                    i + 1,
-                    arg_label(sp),
-                    if sp.nullable { " or null" } else { "" }
-                ));
+            // ZEND_INIT_USER_CALL still raises its TypeError when the check
+            // failed, chained to it.
+            Err(t) => {
+                let Some(why) = self.callable_refused.take().filter(|_| cuf.0.is_some()) else {
+                    return Err(t);
+                };
+                let why = why.unwrap_or_else(|| rhp_builtins::NotCallable(b"(null)".to_vec()));
+                let e = why.type_error(self, &head());
                 return Err(rhp_builtins::Host::chain_thrown(self, e, t));
             }
-            Err(t) => return Err(t),
         };
-        Err(Thrown::type_error(format!(
-            "{name}(): Argument #{}{} must be a valid callback{}, {why}",
-            i + 1,
-            arg_label(sp),
-            if sp.nullable { " or null" } else { "" }
-        )))
+        Err(why.type_error(self, &head()))
     }
 
     #[allow(clippy::too_many_arguments)]

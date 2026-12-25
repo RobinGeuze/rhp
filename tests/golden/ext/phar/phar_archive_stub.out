@@ -1,0 +1,40 @@
+DIR/app.phar.tar 1 scope
+src/near set
+far
+#0 phar://DIR/app.phar.tar/src/main.php(1): include()
+[2] include(): Failed to open stream: No such file or directory
+[2] include(): Failed opening './gone.php' for inclusion (include_path='.')
+phar://DIR/app.phar.tar/src/near.php
+array(2) {
+  [0]=>
+  string(4) "main"
+  [1]=>
+  string(3) "set"
+}
+Array
+(
+    [0] => HERE/phar_archive_stub.php
+    [1] => DIR/app.phar.tar
+    [2] => phar://DIR/app.phar.tar/src/main.php
+    [3] => phar://DIR/app.phar.tar/src/near.php
+    [4] => phar://DIR/app.phar.tar/far.php
+)
+-- compressed as a whole
+two
+int(2)
+-- without a stub
+int(3288)
+string(10) "no archive"
+-- mungServer, webPhar
+No values passed to Phar::mungServer(), expecting an array of any of these strings: PHP_SELF, REQUEST_URI, SCRIPT_FILENAME, SCRIPT_NAME
+Too many values passed to Phar::mungServer(), expecting an array of any of these strings: PHP_SELF, REQUEST_URI, SCRIPT_FILENAME, SCRIPT_NAME
+Non-string value passed to Phar::mungServer(), expecting an array of any of these strings: PHP_SELF, REQUEST_URI, SCRIPT_FILENAME, SCRIPT_NAME
+Invalid value passed to Phar::mungServer(), expecting an array of any of these strings: PHP_SELF, REQUEST_URI, SCRIPT_FILENAME, SCRIPT_NAME
+NULL
+PharException: __HALT_COMPILER(); must be declared in a phar
+TypeError: Phar::webPhar(): Argument #5 ($rewrite) must be a valid callback or null, function "no_such_function" not found or invalid function name
+TypeError: Phar::webPhar(): Argument #4 ($mimeTypes) must be of type array, string given
+-- spl_autoload runs a file in the scope of its caller
+local
+#0 HERE/phar_archive_stub.php(62): spl_autoload('Loaded')
+#1 HERE/phar_archive_stub.php(63): {closure:HERE/phar_archive_stub.php:60}()

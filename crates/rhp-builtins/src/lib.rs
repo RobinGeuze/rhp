@@ -34,6 +34,10 @@ pub use diag::{
     open_failed, warn, NO_SUITABLE_WRAPPER,
 };
 pub use ext::pcre;
+pub use ext::phar::{
+    compiled as phar_compiled, find_in_include_path as phar_find_in_include_path,
+    included as phar_included, Compiled as PharCompiled,
+};
 /// php -a's shell (readline_cli.c) and php-cli's write hook into it.
 pub use ext::readline::cli::{
     shell_output as readline_shell_output, shell_run as readline_shell_run,
@@ -45,6 +49,7 @@ pub use ext::standard::php_fopen_wrapper::output_stream;
 pub use ext::standard::streamsfuncs::chunk_size as stream_chunk_size;
 /// `error_log = syslog` (main/php_syslog.c).
 pub use ext::standard::syslog::{error_priority as syslog_error_priority, php_syslog};
+pub use host::NotCallable;
 pub use host::{
     host_compare, host_loose_eq, Host, MagicFetch, ObCall, ScopeVar, StreamKind, StreamMeta,
     UnserProp, WrapperRestore,
@@ -52,14 +57,15 @@ pub use host::{
 pub use main::streams::{StatInfo, StreamWrapper, WrapperReg};
 pub use registry::{
     before_failed_zpp, before_zpp, builtin_constant_deprecation, class_constant_deprecation,
-    constant_deprecation, constant_table, constants, ct_constant, functions, is_refused, lookup,
-    lookup_lc, native_function, native_resource_dtor, object_freed, prelude, prelude_flags,
-    registry, reset_request_state, sapi_function_module, stream_wrappers, Builtin, ConstantTable,
-    NativeFn,
+    class_rank, constant_deprecation, constant_table, constants, ct_constant, functions,
+    is_refused, lookup, lookup_lc, native_function, native_resource_dtor, object_freed, prelude,
+    prelude_flags, registry, reset_request_state, sapi_function_module, stream_wrappers, Builtin,
+    ConstantTable, NativeFn,
 };
 pub(crate) use registry::{register, register_helpers, Registry};
 /// php-cli's informational modes (`-m`, `--ri`, `--ini`, `--ini=diff`).
 pub use sapi::cli::{ext_info_text, ini_config_text, ini_diff_text, modules_text};
+pub use sapi::ps_title::save_ps_args;
 
 pub use ext::pcntl::{dispatch as pcntl_dispatch, interrupt_pending as pcntl_interrupt_pending};
 /// pcntl's asynchronous signal delivery: the VM polls
@@ -68,6 +74,8 @@ pub use ext::pcntl::{dispatch as pcntl_dispatch, interrupt_pending as pcntl_inte
 pub use ext::standard::basic_functions::run_tick_functions;
 pub use ext::zlib::output::request_startup as zlib_request_startup;
 
+#[rustfmt::skip]
+mod class_modules;
 #[rustfmt::skip]
 mod const_modules;
 #[rustfmt::skip]

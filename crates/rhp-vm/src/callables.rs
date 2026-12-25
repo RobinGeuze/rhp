@@ -764,7 +764,7 @@ impl Vm {
         &mut self,
         callable: &Value,
         suppress: bool,
-    ) -> Result<Result<Callee, String>, Thrown> {
+    ) -> Result<Result<Callee, rhp_builtins::NotCallable>, Thrown> {
         self.autoload_callable_class(callable)?;
         let mut deps = Vec::new();
         let r = self.resolve_callable_ex(callable, suppress, &mut deps);
@@ -772,11 +772,16 @@ impl Vm {
             if let Err(t) = self.diag(rhp_builtins::E_DEPRECATED, &d) {
                 // zend_is_callable_check_class stops there, the check of
                 // a method named `parent::m` in an array goes on.
-                self.callable_dep_thrown = d.starts_with("Use of ");
+                self.callable_refused = if d.starts_with("Use of ") {
+                    Some(None)
+                } else {
+                    let why = r.err();
+                    why.map(|e| Some(rhp_builtins::NotCallable(e)))
+                };
                 return Err(t);
             }
         }
-        Ok(r.map_err(|e| String::from_utf8_lossy(&e).into_owned()))
+        Ok(r.map_err(rhp_builtins::NotCallable))
     }
 
     /// A dynamic call's callee (`$f()` on a string or array:

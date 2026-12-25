@@ -52,7 +52,7 @@ pub mod xmlwriter;
 pub mod zip;
 pub mod zlib;
 
-/// The object handlers the extensions register for their classes.
+/// The object handlers the extensions (and main/) register for their classes.
 pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::ClassHandlers> {
     [
         curl::CLASSES,
@@ -64,6 +64,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         random::CLASSES,
         simplexml::CLASSES,
         sockets::CLASSES,
+        sodium::CLASSES,
         spl::CLASSES,
         xml::CLASSES,
         zlib::context::CLASSES,
@@ -75,6 +76,9 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         sqlite3::CLASSES,
         mysqli::CLASSES,
         date::CLASSES,
+        date::time_duration::CLASSES,
+        bcmath::CLASSES,
+        crate::main::poll::io_poll::CLASSES,
     ]
     .into_iter()
     .flatten()
@@ -129,7 +133,7 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             cli_only: false,
             functions: bcmath::register,
             constants: no_constants,
-            prelude_php: "",
+            prelude_php: bcmath::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: bcmath::reset_state,
             object_freed: None,

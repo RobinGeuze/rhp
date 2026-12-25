@@ -1,0 +1,56 @@
+== ini_set('mbstring.language','ko')
+string(7) "neutral"
+== mb_language()
+string(6) "Korean"
+== ini_set('mbstring.detect_order','auto')
+string(0) ""
+== ini_get('mbstring.detect_order')
+string(4) "auto"
+== ini_set('mbstring.detect_order',',')
+bool(false)
+ini_set(): INI setting contains invalid encoding ""
+== mb_language()
+string(6) "Korean"
+== ini_get('mbstring.language')
+string(2) "ko"
+== ini_set('mbstring.language','zz')
+bool(false)
+== ini_get('mbstring.language')
+string(2) "ko"
+== ini_set('mbstring.http_output_conv_mimetypes','(')
+bool(false)
+ini_set(): ( (offset=1): missing closing parenthesis
+== ini_set('mbstring.http_input','UTF-8')
+string(0) ""
+ini_set(): Use of mbstring.http_input is deprecated
+== ini_restore('mbstring.http_input')
+NULL
+== ini_restore('mbstring.language')
+NULL
+== mb_language()
+string(7) "neutral"
+== ini_set('mbstring.substitute_character','long')
+string(0) ""
+== mb_substitute_character()
+string(4) "long"
+== ini_restore('mbstring.substitute_character')
+NULL
+== mb_substitute_character()
+int(63)
+== a restored internal_encoding or default_charset
+internal_encoding SJIS UTF-8 UTF-8 2
+internal_encoding UTF-8 UTF-8 UTF-8 1
+internal_encoding UTF-8 UTF-8 UTF-8 1
+internal_encoding UTF-8 UTF-8 UTF-8 1
+default_charset SJIS SJIS SJIS 2
+default_charset UTF-8 UTF-8 UTF-8 1
+default_charset UTF-8 UTF-8 UTF-8 1
+default_charset UTF-8 UTF-8 UTF-8 1
+output_encoding UTF-8 SJIS UTF-8 1
+output_encoding UTF-8 UTF-8 UTF-8 1
+output_encoding UTF-8 UTF-8 UTF-8 1
+output_encoding UTF-8 UTF-8 UTF-8 1
+input_encoding UTF-8 UTF-8 SJIS 1
+input_encoding UTF-8 UTF-8 UTF-8 1
+input_encoding UTF-8 UTF-8 UTF-8 1
+input_encoding UTF-8 UTF-8 UTF-8 1

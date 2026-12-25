@@ -26,6 +26,14 @@ pub(crate) struct Multi {
     push: Option<Value>,
 }
 
+impl Multi {
+    /// The values [`super::curl_multi_get_gc`] reports.
+    pub(super) fn gc_values(&self, out: &mut Vec<Value>) {
+        super::gc_add_fcc(&self.push, out);
+        out.extend(self.easyh.iter().cloned());
+    }
+}
+
 impl Drop for Multi {
     /// curl_multi_free_obj.
     fn drop(&mut self) {

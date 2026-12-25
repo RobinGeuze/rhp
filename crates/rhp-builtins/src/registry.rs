@@ -117,6 +117,10 @@ pub fn builtin_constant_deprecation(name: &[u8]) -> Option<String> {
 
 /// The module that registers built-in constant `name`.
 pub(crate) fn constant_module(name: &[u8]) -> Option<&'static str> {
+    // (ext/standard's, though the openssl module has their values)
+    if name.starts_with(b"STREAM_CRYPTO_STATUS_") {
+        return Some("standard");
+    }
     modules()
         .iter()
         .filter(|md| loaded(md))
@@ -160,11 +164,12 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
 
 /// The compiler's `Builtins::prelude_flags`: what php's body of prelude
 /// function `class::name` (or `name`) does that its PHP declaration can't
-/// say: intl's functions, and the SPL and Reflection methods whose
+/// say: intl's functions, and the SPL, Reflection and Phar methods whose
 /// callable parameter is php's Z_PARAM_FUNC.
 pub fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::ProtoFlags {
     const ZPP_FUNC: &[(&[u8], &[u8])] = &[
         (b"", b"iterator_apply"),
+        (b"phar", b"webphar"),
         (b"callbackfilteriterator", b"__construct"),
         (b"recursivecallbackfilteriterator", b"__construct"),
         (b"reflectionclass", b"newlazyghost"),
@@ -455,6 +460,22 @@ pub fn functions() -> impl Iterator<Item = &'static Builtin> {
 pub fn sapi_function_module(name_lc: &str) -> Option<&'static str> {
     let (module, fns) = main::sapi::sapi_module()?.module?;
     fns.iter().any(|(n, _)| *n == name_lc).then_some(module)
+}
+
+/// The place in php's class table of the internal class `name` (an alias:
+/// its lowercased key); one php does not have comes last.
+pub fn class_rank(name: &[u8]) -> usize {
+    use std::collections::HashMap;
+    static RANKS: std::sync::OnceLock<HashMap<&[u8], usize>> = std::sync::OnceLock::new();
+    let ranks = RANKS.get_or_init(|| {
+        crate::class_modules::CLASS_MODULES
+            .iter()
+            .flat_map(|(_, names)| names.split(' '))
+            .enumerate()
+            .map(|(i, n)| (n.as_bytes(), i))
+            .collect()
+    });
+    ranks.get(name).copied().unwrap_or(usize::MAX)
 }
 
 /// Whether some SAPI has a builtin `name_lc` (lowercase): what the compiler

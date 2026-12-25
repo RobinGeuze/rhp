@@ -1567,9 +1567,14 @@ impl UserStream {
     /// `php_stream_free`: flush what was written, then the close op.
     /// False when the flush of what was written failed.
     pub fn close(&mut self, host: &mut dyn Host) -> bool {
-        let flushed = !self.was_written || self.flush(host) == 0;
+        let flushed = self.flush_written(host);
         self.op_close(host);
         flushed
+    }
+
+    /// The flush of a stream that is closed: only what was written.
+    pub fn flush_written(&mut self, host: &mut dyn Host) -> bool {
+        !self.was_written || self.flush(host) == 0
     }
 
     /// `php_userstreamop_readdir` through `_php_stream_readdir`.

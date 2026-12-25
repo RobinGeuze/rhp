@@ -1,6 +1,6 @@
 <?php
 // php://output, memory and data: streams, STDIN, directories and failed seeks.
-chdir(sys_get_temp_dir()); @mkdir('rhp_stream_layer'); chdir('rhp_stream_layer');
+chdir(sys_get_temp_dir()); $dir='rhp_stream_layer_'.getmypid(); @mkdir($dir); chdir($dir);
 set_error_handler(function($n,$m){echo "  [$n $m]\n"; return true;});
 function t($l, callable $f) { echo "$l: "; try { $r=$f(); var_dump($r); } catch (Throwable $e) { echo get_class($e),': ',$e->getMessage(),"\n"; } }
 foreach (['php://memory','php://temp','data:,abc'] as $u) {
@@ -31,4 +31,4 @@ echo "== filters\n"; $f=fopen('n','r+'); stream_filter_append($f,'convert.base64
 echo "== sendto\n"; [$a,$b]=stream_socket_pair(STREAM_PF_UNIX,STREAM_SOCK_STREAM,0); stream_filter_append($a,'string.toupper',STREAM_FILTER_WRITE); t('plain',fn()=>stream_socket_sendto($a,'abc')); t('oob',fn()=>stream_socket_sendto($a,'abc',STREAM_OOB)); t('addr',fn()=>stream_socket_sendto($a,'abc',0,'127.0.0.1:1')); t('rd',fn()=>fread($b,10));
 stream_set_blocking($b,false); stream_filter_append($b,'string.toupper',STREAM_FILTER_READ); fwrite($a,'defg'); t('recv',fn()=>stream_socket_recvfrom($b,10)); t('peek',fn()=>stream_socket_recvfrom($b,10,STREAM_PEEK));
 fwrite($a,'copyme'); fflush($a); file_put_contents('f','file data'); $src=fopen('f','r'); t('copy filt',fn()=>stream_copy_to_stream($src,$a)); t('rd',fn()=>fread($b,100));
-foreach (glob('*') as $x) unlink($x); chdir('..'); rmdir('rhp_stream_layer');
+foreach (glob('*') as $x) unlink($x); chdir('..'); rmdir($dir);

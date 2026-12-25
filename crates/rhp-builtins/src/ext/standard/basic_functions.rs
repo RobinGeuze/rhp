@@ -233,6 +233,8 @@ thread_local! {
 /// ZEND_TICKS when its count is reached). A function already running is
 /// skipped.
 pub fn run_tick_functions(host: &mut dyn Host) -> Result<(), Thrown> {
+    // pcntl_tick_handler: php registers it before any user function.
+    crate::ext::pcntl::dispatch(host)?;
     let ids: Vec<u64> = TICK_FUNCS.with(|t| t.borrow().iter().map(|f| f.id).collect());
     for id in ids {
         let call = TICK_FUNCS.with(|t| {
@@ -574,9 +576,10 @@ fn fn_register_shutdown_function(host: &mut dyn Host, args: &[Value]) -> Result<
     let cb = deref(&args[0]);
     // Checked by the engine's zpp already.
     if let Some(why) = host.callable_error(&cb) {
-        return Err(Thrown::type_error(format!(
-            "register_shutdown_function(): Argument #1 ($callback) must be a valid callback, {why}"
-        )));
+        return Err(why.type_error(
+            host,
+            "register_shutdown_function(): Argument #1 ($callback) must be a valid callback, ",
+        ));
     }
     // php keeps the resolved zend_fcall_info_cache: `self` / `static` mean
     // the registering scope, not the (absent) one at shutdown.
@@ -659,9 +662,30 @@ fn fn_ini_alter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     ini_set_impl(host, args, "ini_alter")
 }
 
+/// The directives registered without a handler. zend_restore_ini_entry_cb
+/// takes that for a failed one, so ini_restore() leaves them as they are.
+const INI_WITHOUT_HANDLER: &[&str] = &[
+    "date.default_latitude",
+    "date.default_longitude",
+    "date.sunrise_zenith",
+    "date.sunset_zenith",
+    "gd.jpeg_ignore_warning",
+    "highlight.comment",
+    "highlight.default",
+    "highlight.html",
+    "highlight.keyword",
+    "highlight.string",
+    "sendmail_from",
+    "SMTP",
+    "smtp_port",
+];
+
 fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let name = str_param(host, args, 0, "ini_restore", "option")?;
     let key = String::from_utf8_lossy(&name).into_owned();
+    if INI_WITHOUT_HANDLER.contains(&key.as_str()) {
+        return Ok(Value::Null);
+    }
     if name == b"open_basedir" && STARTUP_DIAGS.with(|d| d.borrow().changed.contains(&key)) {
         // OnUpdateBaseDir runs at run time on the startup value: a loosening
         // fails, and the entry keeps its value.
@@ -690,6 +714,20 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             return Ok(Value::Null);
         }
         crate::ext::iconv::ini_runtime_update(host, &name, "ini_restore")?;
+        #[cfg(feature = "mbstring-libmbfl")]
+        {
+            let v = INI_STARTUP
+                .with(|m| m.borrow().get(&key).cloned())
+                .or_else(|| ini_default_value(&name).flatten());
+            if let Some((diags, ok)) = crate::ext::mbstring::ini_on_modify(&name, v.as_deref()) {
+                for (level, msg) in diags {
+                    host.emit_diagnostic(level, format!("ini_restore(): {msg}").as_bytes())?;
+                }
+                if !ok {
+                    return Ok(Value::Null);
+                }
+            }
+        }
     }
     for w in restore.flatten().unwrap_or_default() {
         host.emit_diagnostic(crate::E_WARNING, w.as_bytes())?;
@@ -718,6 +756,14 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         }
         ini_apply(&name, v.as_deref());
     }
+    // php_internal_encoding_changed: mbstring follows internal_encoding,
+    // input_encoding, output_encoding and default_charset back.
+    #[cfg(feature = "mbstring-libmbfl")]
+    if modified && !name.starts_with(b"mbstring.") {
+        for (level, msg) in crate::ext::mbstring::ini_changed(&name) {
+            host.emit_diagnostic(level, format!("ini_restore(): {msg}").as_bytes())?;
+        }
+    }
     Ok(Value::Null)
 }
 
@@ -732,6 +778,7 @@ fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             return Ok(Value::Bool(false));
         }
     }
+    crate::main::ini::ini_sort_entries();
     let mut entries: Vec<_> = INI_TABLE
         .iter()
         .filter(|e| module_loaded(e.0))

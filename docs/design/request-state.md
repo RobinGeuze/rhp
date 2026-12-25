@@ -46,6 +46,8 @@ Kinds:
 | `main/streams/stream_errors.rs` | `STATE` (the errors running stream operations collected, and whether the running builtin is outside its operation, call; the errors of the operations that ended, for `stream_last_errors()`, request), `PENDING` (whether there are any to report) | request | `stream_errors::reset_state` |
 | `ext/standard/var.rs` | `VIEWS` (`__debugInfo` / handler views while formatting) | call | `var::clear_views` |
 | `ext/standard/var.rs` | `DUMPING` (the arrays and objects `var_dump` / `debug_zval_dump` are inside of: php's recursion guards) | call | emptied as each dump returns |
+| `main/poll/io_poll.rs` | `WATCHED` (the active watchers of each watched stream, by stream id) | request | `poll::io_poll::reset_state` |
+| `main/poll/io_poll.rs` | `CASTING` (the stream a cast error is about) | call | `poll::io_poll::reset_state` |
 | `ext/standard/array.rs` | `OBJECT_POS` (objects' internal array pointers, by object id) | request | `array::reset_state` |
 | `main/streams/filter.rs` | `VOLATILE` (the filter patterns `stream_filter_register` added: php's volatile filter hash) | request | `filter::reset_state` via `user_filters::reset_state` |
 | `ext/standard/user_filters.rs` | `USER_FILTERS` (registered filter names and their classes) | request | `user_filters::reset_state` |
@@ -54,10 +56,10 @@ Kinds:
 | `ext/json/mod.rs` | `SERIALIZING` (objects whose `jsonSerialize()` runs: php's JSON guard) | call | emptied as each call returns |
 | `ext/filter/mod.rs` | `INPUT` (the raw GET/POST/COOKIE/SERVER/ENV arrays filter_input reads, set by the engine as it builds the superglobals) | request | `filter::reset_state` |
 | `ext/pcre/php_pcre.rs` | `LAST_ERROR` | request | `php_pcre::reset_state` |
-| `ext/pcre/mod.rs` | `STATE` (contexts, JIT stack, `pcre.*` settings, pattern cache) | request (settings); thread (contexts; the cache, up to 4096 patterns, as php keeps it across requests: an entry keeps the JIT state it was compiled with, and its key names the locale `setlocale` gave LC_CTYPE, see `CTYPE_STRING`) | `pcre::reset` via `php_pcre::reset_state` (settings only) |
+| `ext/pcre/mod.rs` | `STATE` (contexts, JIT stack, `pcre.*` settings, pattern cache, character tables) | request (settings); thread (contexts; the cache, up to 4096 patterns, as php keeps it across requests: an entry keeps the JIT state it was compiled with, and its key names the locale `setlocale` gave LC_CTYPE, see `CTYPE_STRING`; that locale's character tables) | `pcre::reset` via `php_pcre::reset_state` (settings only) |
 | `ext/standard/string.rs` | `STRTOK` | request | `string::reset_state` |
 | `ext/random/mod.rs` | `MT` (mt_rand state) | request | `random::reset_state` |
-| `sapi/cli.rs` | `TITLE` (`cli_set_process_title`) | request | `cli::reset_state` (php-cli's `SapiDef` reset, run whatever the SAPI) |
+| `sapi/cli.rs` | `TITLE` (`cli_set_process_title` in a host's process; the `rhp` command writes to its argument area, `sapi/ps_title.rs`) | request | `cli::reset_state` (php-cli's `SapiDef` reset, run whatever the SAPI) |
 | `ext/standard/basic_functions.rs` | `ENV_OVERLAY` (`putenv` changes) | request | `basic_functions::reset_state` |
 | `ext/standard/basic_functions.rs` | `TICK_FUNCS` (`register_tick_function`) | request | `basic_functions::reset_state` |
 | `ext/standard/basic_functions.rs` | `ORIG_TZ` (the TZ `putenv` replaced in the process environment) | process, as in php | `basic_functions::reset_state` restores it |
@@ -72,6 +74,7 @@ Kinds:
 | `ext/curl/mod.rs` | `EASY`, `MULTI`, `SHARE` (handle tables) | request | `curl::reset_state` |
 | `ext/curl/share.rs` | `PERSISTENT` (php's `CURL_G(persistent_curlsh)`) | thread, as in php | — |
 | `ext/date` | `TIMEZONE`, `TZCACHE`, `LAST_ERRORS` | request | `date::reset_state` |
+| `ext/date/time_duration.rs` | `CACHE` (php's `duration_cache`: the last `Time\Duration` made) | request | `time_duration::reset_state` via `date::reset_state` |
 | `ext/date` | `CALLBACK_PANIC` | call | — |
 | `ext/gd/shim.c`, `ext/gd/sys.rs` | the dlopen'd libgd, its symbol table and php's error method, set when it opens (C and Rust statics) | process, as in php | — (set once, on first use) |
 | libgd | its FreeType font cache (global, behind libgd's mutex) | process, emptied per request as in php | `gd::reset_state` (`gdFontCacheShutdown`) |

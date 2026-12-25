@@ -44,6 +44,10 @@ const KEEPS_ERROR: &[&str] = &[
     "Locale::setDefault",
     "IntlBreakIterator::getIterator",
     "IntlDateFormatter::formatObject",
+    "IntlNumberRangeFormatter::createFromSkeleton",
+    "IntlNumberRangeFormatter::format",
+    "IntlNumberRangeFormatter::getErrorCode",
+    "IntlNumberRangeFormatter::getErrorMessage",
     "IntlTimeZone::getIDForWindowsID",
     "IntlTimeZone::getWindowsID",
     "MessageFormatter::formatMessage",
@@ -213,10 +217,7 @@ fn params(ps: &[Param], name: &str) -> String {
     let mut out = Vec::new();
     for p in ps {
         let mut s = String::new();
-        if name == "getPartsIterator" {
-            // the stub says string; php's zpp takes an int
-            s.push_str("int ");
-        } else if !p.ty.is_empty() {
+        if !p.ty.is_empty() {
             s.push_str(zpp_type(p.ty));
             s.push(' ');
         }

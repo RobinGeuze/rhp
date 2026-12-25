@@ -400,6 +400,9 @@ impl Vm {
             for v in std::mem::take(&mut r.extra_args) {
                 self.note_drop(&v);
             }
+            if let Some(a) = r.variadic_args.take() {
+                self.note_drop(&Value::Array(a));
+            }
         }
         self.pay_scan();
     }

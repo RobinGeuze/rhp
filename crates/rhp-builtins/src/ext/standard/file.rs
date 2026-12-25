@@ -796,7 +796,10 @@ fn fn_fclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )?;
         return Ok(Value::Bool(false));
     }
-    Ok(Value::Bool(host.stream_close(&h)))
+    let closed = host.stream_close(&h);
+    // (php_stdiop_close hands on the exit code of a popen()ed command)
+    let exit = popen_exit(host, &h).unwrap_or(0);
+    Ok(Value::Bool(closed && exit == 0))
 }
 
 fn fn_feof(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1344,6 +1347,7 @@ fn readfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Int(data.len() as i64));
     }
     if crate::main::streams::is_php_url(&path)
+        || crate::main::streams::compressed_url(&path).is_some()
         || host.has_user_wrappers()
             && crate::main::streams::userspace::locate(host, &path).is_some()
     {
@@ -1769,6 +1773,16 @@ fn exec_dir(host: &dyn Host) -> Option<Vec<u8>> {
 /// first include_path entry (then the executing script's directory) that
 /// holds `name`.
 pub(crate) fn resolve_include_path(host: &mut dyn Host, name: &[u8]) -> Option<Vec<u8>> {
+    // (zend_resolve_path is phar_resolve_path)
+    if let Some(found) = crate::ext::phar::find_in_include_path(host, name) {
+        return Some(found);
+    }
+    let path = host.ini_get(b"include_path").unwrap_or_default();
+    resolve_path(host, name, &path)
+}
+
+/// `php_resolve_path(filename, path)`.
+pub(crate) fn resolve_path(host: &mut dyn Host, name: &[u8], path: &[u8]) -> Option<Vec<u8>> {
     if name.contains(&0) {
         return None;
     }
@@ -1782,7 +1796,6 @@ pub(crate) fn resolve_include_path(host: &mut dyn Host, name: &[u8]) -> Option<V
             _ => None,
         };
     }
-    let path = host.ini_get(b"include_path").unwrap_or_default();
     if name.starts_with(b"./")
         || name.starts_with(b"../")
         || name.starts_with(b"/")
@@ -1807,7 +1820,7 @@ pub(crate) fn resolve_include_path(host: &mut dyn Host, name: &[u8]) -> Option<V
         }
         realpath_bytes(trypath)
     };
-    let mut rest: &[u8] = &path;
+    let mut rest: &[u8] = path;
     while !rest.is_empty() {
         // `.://` and `..://` are not wrappers
         let mut skip = 0;
@@ -2690,30 +2703,29 @@ fn fn_pclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )?;
         return Ok(Value::Int(-1));
     }
-    let id = match &h {
-        Value::Resource(r) => r.id,
-        _ => 0,
-    };
     if host.stream_must_not_close(&h) {
         // stream_close warns
         host.stream_close(&h);
         return Ok(Value::Int(-1));
     }
     host.stream_close(&h);
-    let child = popen_state(host).and_then(|st| st.0.remove(&id));
-    let Some(mut child) = child else {
-        // Any other stream: what its close op returns.
-        return Ok(Value::Int(0));
-    };
-    Ok(Value::Int(match child.wait() {
+    // Any other stream: what its close op returns.
+    Ok(Value::Int(popen_exit(host, &h).unwrap_or(0)))
+}
+
+/// What pclose(3) tells of the command behind the closed stream `h`, if
+/// popen() opened it.
+fn popen_exit(host: &mut dyn Host, h: &Value) -> Option<i64> {
+    let Value::Resource(r) = h else { return None };
+    let mut child = popen_state(host)?.0.remove(&r.id)?;
+    Some(match child.wait() {
         Ok(st) => {
             use std::os::unix::process::ExitStatusExt;
             st.code()
-                .map(|c| c as i64)
-                .unwrap_or_else(|| st.into_raw() as i64)
+                .map_or_else(|| i64::from(st.into_raw()), i64::from)
         }
         Err(_) => -1,
-    }))
+    })
 }
 
 // --- filesystem --------------------------------------------------------------

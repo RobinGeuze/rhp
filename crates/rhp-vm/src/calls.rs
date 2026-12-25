@@ -1634,7 +1634,11 @@ impl Vm {
         args: Args<'_>,
         caller: Option<bool>,
     ) -> Result<Value, Thrown> {
-        let mut frame = self.closure_frame(cd, args, caller, 0)?;
+        let frame = self.closure_frame(cd, args, caller, 0)?;
+        self.run_closure_frame(frame)
+    }
+
+    fn run_closure_frame(&mut self, mut frame: Frame) -> Result<Value, Thrown> {
         if frame.proto.is_generator {
             return Ok(self.make_generator(frame));
         }
@@ -1646,7 +1650,7 @@ impl Vm {
 
     /// [`Vm::run_closure_sync`] with arguments to give away.
     #[inline(never)]
-    fn run_closure(
+    pub(crate) fn run_closure(
         &mut self,
         cd: &Rc<rhp_values::ClosureData>,
         args: Vec<Value>,
@@ -1655,7 +1659,12 @@ impl Vm {
         let t = self.closure_target(cd);
         match self.run_direct(t, None, cd.bound_static, Some(cd), args) {
             Ok(r) => r,
-            Err(args) => self.run_closure_sync(cd, Args::Slice(&args), caller),
+            Err(args) => {
+                let frame = self.closure_frame(cd, Args::Slice(&args), caller, 0)?;
+                // The frame holds the arguments now.
+                drop(args);
+                self.run_closure_frame(frame)
+            }
         }
     }
 

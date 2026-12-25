@@ -58,10 +58,11 @@ pub(crate) struct Pending {
 
 /// One thing php does as references go away.
 enum Step {
-    /// Destruct the object at this address, if it is still released. Only
-    /// compared with the list's entries, never followed.
+    /// The object at this address, not yet taken off the list
+    /// ([`Vm::take_put_off`]). Only compared with the list's entries, never
+    /// followed.
     Due(*const ()),
-    /// Destruct an object taken off the list.
+    /// Destruct this object, off the list, unless something holds it again.
     Object(ObjectHandle),
     /// Free an object that was destructed, unless it was kept.
     Free(ObjectHandle),
@@ -620,7 +621,8 @@ impl Vm {
         self.run_steps(base, false)
     }
 
-    /// What was put off are the next steps.
+    /// What was put off are the next steps. The objects leave the list, so no
+    /// check made in a destructor finds them before their turn.
     fn take_put_off(&mut self) {
         let steps = &mut self.releases.steps;
         let from = steps.len();
@@ -638,6 +640,16 @@ impl Vm {
         });
         if objects > MANY {
             rhp_values::mem::uncounted(|| self.take_many(from));
+            return;
+        }
+        for i in (from..self.releases.steps.len()).rev() {
+            if let Step::Due(p) = self.releases.steps[i] {
+                let at = self.destructible_at(p);
+                let at = at.filter(|&i| Rc::strong_count(&self.destructibles[i]) == 1);
+                if let Some(h) = at.and_then(|at| self.destructibles.remove(at)) {
+                    self.releases.steps[i] = Step::Object(h);
+                }
+            }
         }
     }
 
@@ -709,13 +721,13 @@ impl Vm {
                     self.take_put_off_now();
                     continue;
                 }
-                Some(Step::Due(p)) => match self.destructible_at(p) {
-                    Some(i) if Rc::strong_count(&self.destructibles[i]) == 1 => {
-                        self.destructibles.remove(i).expect("listed")
-                    }
-                    _ => continue,
-                },
+                Some(Step::Object(h)) if Rc::strong_count(&h) > 1 => {
+                    self.destructibles.push_back(h);
+                    continue;
+                }
                 Some(Step::Object(h)) => h,
+                // (It was not released, or listed twice.)
+                Some(Step::Due(_)) => continue,
                 None => break,
             };
             // The cycle collector destructed it already (it leaves the
@@ -772,6 +784,10 @@ impl Vm {
         while self.releases.steps.len() > base {
             match self.releases.steps.pop() {
                 Some(Step::Handle(id)) => rhp_values::release_object_id(id),
+                // (A fatal error leaves nothing to destruct.)
+                Some(Step::Object(h)) if self.unclean_shutdown => {
+                    self.marked_destructed.push(h);
+                }
                 Some(Step::Object(h)) => self.destructibles.push_front(h),
                 _ => {}
             }

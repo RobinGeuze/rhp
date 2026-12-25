@@ -91,7 +91,7 @@ pub(crate) struct FiberData {
     args: Vec<Value>,
     named: Vec<(PhpStr, Value)>,
     result: Value,
-    /// fiber_execute holds the callable and the arguments on the fiber's
+    /// fiber_execute holds the callable on the fiber's
     /// stack (until the callable returns): the cycle collector counts
     /// them once more.
     executing: bool,
@@ -524,15 +524,13 @@ impl Vm {
             Value::Closure(cd) if cd.wrapped.is_none() && named.is_empty() => {
                 cell.borrow_mut().executing = true;
                 let callee = crate::calls::Callee::Closure(cd.clone());
-                let r = self.callee_by_ref_args(&callee, args.clone());
+                // (start() lets go of its arguments when it returns, as the
+                // fiber first suspends: only the frame holds them.)
+                cell.borrow_mut().args.clear();
+                let r = self.callee_by_ref_args(&callee, args);
                 drop(callee);
                 match r {
-                    Ok(bound) => {
-                        let old = std::mem::replace(&mut cell.borrow_mut().args, bound.clone());
-                        drop(old);
-                        drop(args);
-                        self.run_closure_sync(cd, crate::calls::Args::Slice(&bound), None)
-                    }
+                    Ok(bound) => self.run_closure(cd, bound, None),
                     Err(e) => Err(e),
                 }
             }

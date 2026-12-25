@@ -282,7 +282,7 @@ fn transport(
 fn client_stream(
     host: &mut dyn Host,
     fname: &str,
-    fd: OwnedFd,
+    fd: impl Into<Option<OwnedFd>>,
     proto: Proto,
     tls: Option<Tls>,
     name: &[u8],
@@ -507,21 +507,11 @@ pub(crate) fn xport_client_as(
     };
     let tv = Some(timeout);
     if !(connect || asynchronous) {
-        // A client that neither connects nor binds: php returns the socket
-        // stream unopened (no address is even parsed).
-        let family = if matches!(proto, Proto::Unix | Proto::Udg) {
-            libc::AF_UNIX
-        } else {
-            libc::AF_INET
-        };
-        let Some(fd) = new_socket(family, proto.socktype()) else {
-            return Ok(Opened::Fail {
-                code: 0,
-                text: None,
-                allocated: true,
-            });
-        };
-        let opened = client_stream(host, fname, fd, proto, None, name, timeout, ctx, persistent)?;
+        // A client that neither connects nor binds: php returns the stream
+        // without a socket (no address is even parsed).
+        let opened = client_stream(
+            host, fname, None, proto, None, name, timeout, ctx, persistent,
+        )?;
         // (no CONNECT: no handshake either)
         return Ok(match (opened, tls) {
             (Opened::Ok(mut s), Some(t)) => {

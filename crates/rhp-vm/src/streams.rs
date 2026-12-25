@@ -333,17 +333,23 @@ impl Vm {
             std::mem::replace(&mut self.streams.source, closed)
         });
         self.close_flush_filters(id);
-        // Watchers unregister while the descriptor is still open.
-        for watcher in builtins::main::poll::io_poll::stream_notify_close(id) {
-            self.note_drop(&watcher);
+        let mut rec = self.streams.remove(&id);
+        let mut flushed = true;
+        if builtins::main::poll::io_poll::is_watched(id) {
+            // What a user stream was written is flushed first.
+            if let Some(StreamState::User(Some(s))) = rec.as_mut().map(|r| &mut r.state) {
+                flushed = s.flush_written(self);
+            }
+            self.unwatch_stream(id);
         }
-        let rec = self.streams.remove(&id);
         let (state, layer, temp_name) = match rec {
             Some(r) => (Some(r.state), r.filters, r.temp_name),
             None => (None, None, None),
         };
         let write_filters = layer.as_ref().is_some_and(|l| !l.write.is_empty());
-        let r = self.free_stream_state(state, write_filters);
+        let r = self
+            .free_stream_state(state, write_filters)
+            .map(|closed| closed && flushed);
         // php_stdiop_close: a temporary file goes with its stream.
         if let Some(n) = temp_name {
             builtins::main::php_open_temporary_file::remove(&n);
@@ -364,6 +370,21 @@ impl Vm {
             }
         }
         r
+    }
+
+    /// The watchers of a closing stream unregister while its descriptor is
+    /// still open. Each one's data is released before the next watcher's.
+    fn unwatch_stream(&mut self, id: u32) {
+        for watcher in builtins::main::poll::io_poll::stream_notify_close(id) {
+            self.note_drop(&watcher);
+            drop(watcher);
+            let held = self.pending_throw.take();
+            let thrown = self.collect_released_now().err();
+            self.pending_throw = match (thrown, held) {
+                (Some(t), Some(prev)) => Some(self.chain_thrown(t, prev)),
+                (t, held) => t.or(held),
+            };
+        }
     }
 
     /// Close a stream's backing state; `write_filters`: it had some.

@@ -56,3 +56,12 @@ collecting
 destroyed cycle
 bool(true)
 end
+-- closing: the flush, the watchers one by one, the close
+flushed
+destroyed first
+resource (closed)
+destroyed second
+resource (closed)
+Exception: second (0)
+Exception: first (0)
+after closing

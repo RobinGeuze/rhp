@@ -53,3 +53,11 @@ t(fn() => unserialize('O:15:"Io\Poll\Context":0:{}'));
 t(fn() => $w1->getHandle() === $h);
 t(fn() => $h->isValid());
 t(fn() => $h->getStream() === $r);
+// a reference is not looked through, and nothing changes
+$event = Event::Read;
+$refs = [&$event];
+t(fn() => $c->add($h, $refs));
+$w2 = $c->add($h, [Event::Write], 'kept');
+t(fn() => $w2->modify($refs, 'changed'));
+t(fn() => $w2->modifyEvents($refs));
+echo $w2->getWatchedEvents()[0]->name, ' ', $w2->getData(), "\n";

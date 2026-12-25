@@ -51,3 +51,7 @@ Exception: Unserialization of 'Io\Poll\Context' is not allowed c0 l52
 bool(true)
 bool(true)
 bool(true)
+TypeError: Io\Poll\Context::add(): Argument #2 ($events) must be array of Event enums c0 l59
+TypeError: Io\Poll\Watcher::modify(): Argument #1 ($events) must be array of Event enums c0 l61
+TypeError: Io\Poll\Watcher::modifyEvents(): Argument #1 ($events) must be array of Event enums c0 l62
+Write kept

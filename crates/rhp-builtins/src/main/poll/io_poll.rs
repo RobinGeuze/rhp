@@ -185,6 +185,11 @@ impl Drop for Context {
     }
 }
 
+/// Whether stream `id` has `poll_watchers`.
+pub fn is_watched(id: u32) -> bool {
+    WATCHED.with(|w| w.borrow().contains_key(&id))
+}
+
 /// `php_io_poll_stream_notify_close`: stream `id` is closing, and its
 /// descriptor is still open. Returns the watcher objects its contexts held.
 pub fn stream_notify_close(id: u32) -> Vec<Value> {
@@ -319,13 +324,16 @@ fn events_param(
     let mut bits = 0;
     if let Some(Value::Array(a)) = events.map(deref) {
         for v in a.values() {
-            let v = deref(v);
-            let class = host.object_class_name(&v);
+            // (C does not look through a reference)
+            let class = match v {
+                Value::Object(_) => host.object_class_name(v),
+                _ => None,
+            };
             if class.is_none_or(|c| c != EVENT.as_bytes()) {
                 bits = 0;
                 break;
             }
-            bits |= event_bit(&v);
+            bits |= event_bit(v);
         }
     }
     if bits == 0 {
@@ -577,7 +585,7 @@ fn context_construct(host: &mut dyn Host, this: &Value, args: &[Value]) -> Resul
         ));
     }
     let backend = backend_type(args.first()).unwrap_or_else(BackendType::auto);
-    if !backend.is_available() {
+    if !backend.is_registered() {
         return Err(throw(
             host,
             "Io\\Poll\\BackendUnavailableException",
@@ -675,6 +683,21 @@ fn context_add(
     };
     context.watchers.borrow_mut().insert(fd, watching);
     Ok(object)
+}
+
+/// The interrupt check php makes as `wait()` returns: the handlers of the
+/// signals that ended it run inside the call, and what one throws has the
+/// call's own exception as its previous one. (The engine checks after a
+/// builtin that succeeded, and this one runs below a method of the prelude.)
+fn after_wait(host: &mut dyn Host, waited: Result<Value, Thrown>) -> Result<Value, Thrown> {
+    if !crate::pcntl_interrupt_pending() || crate::zend::timeout::timed_out() {
+        return waited;
+    }
+    match (crate::pcntl_dispatch(host), waited) {
+        (Ok(()), waited) => waited,
+        (Err(thrown), Ok(_)) => Err(thrown),
+        (Err(thrown), Err(previous)) => Err(host.chain_thrown(thrown, previous)),
+    }
 }
 
 /// `Io\Poll\Context::wait`.
@@ -823,7 +846,10 @@ fn fn_io_poll_context(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     };
     match method.as_bytes() {
         b"add" => context_add(host, &context, args),
-        b"wait" => context_wait(host, &context, args),
+        b"wait" => {
+            let waited = context_wait(host, &context, args);
+            after_wait(host, waited)
+        }
         b"getBackend" => {
             let backend = context.ctx.borrow().backend;
             enum_case(host, BACKEND, backend.name())

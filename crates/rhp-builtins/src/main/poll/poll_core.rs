@@ -5,6 +5,7 @@
 //! returns it.
 
 use std::os::fd::RawFd;
+use std::sync::OnceLock;
 
 /// `PHP_POLL_*`: bit `n` is the `n`th case of `Io\Poll\Event`.
 pub const READ: u32 = 0x01;
@@ -112,7 +113,27 @@ impl BackendType {
         }
     }
 
-    /// `php_poll_is_backend_available`.
+    /// Whether php's `registered_backends` has it. Module startup fills
+    /// that list with what the system offers; here it is asked at the first
+    /// use, when the process may have run out of descriptors.
+    pub fn is_registered(self) -> bool {
+        static NATIVE: OnceLock<bool> = OnceLock::new();
+        let native = || {
+            *NATIVE.get_or_init(|| {
+                self.is_available() || matches!(errno(), libc::EMFILE | libc::ENFILE | libc::ENOMEM)
+            })
+        };
+        match self {
+            BackendType::Poll => true,
+            #[cfg(target_os = "linux")]
+            BackendType::Epoll => native(),
+            #[cfg(target_os = "macos")]
+            BackendType::Kqueue => native(),
+            _ => false,
+        }
+    }
+
+    /// `php_poll_is_backend_available`: asks the system again.
     pub fn is_available(self) -> bool {
         match self {
             BackendType::Poll => true,
@@ -126,14 +147,14 @@ impl BackendType {
 
     /// `php_poll_backend_supports_edge_triggering`.
     pub fn supports_et(self) -> bool {
-        self != BackendType::Poll && self.is_available()
+        self != BackendType::Poll && self.is_registered()
     }
 
     /// What `Backend::Auto` stands for: the best one there is.
     pub fn auto() -> BackendType {
         [BackendType::Kqueue, BackendType::Epoll]
             .into_iter()
-            .find(|b| b.is_available())
+            .find(|b| b.is_registered())
             .unwrap_or(BackendType::Poll)
     }
 }
@@ -165,7 +186,7 @@ pub struct PollCtx {
 }
 
 impl PollCtx {
-    /// `php_poll_create`, `php_poll_init`: on an available `backend`.
+    /// `php_poll_create`, `php_poll_init`: on a registered `backend`.
     pub fn new(backend: BackendType) -> Result<PollCtx, PollError> {
         let ops: Box<dyn Backend> = match backend {
             #[cfg(target_os = "linux")]

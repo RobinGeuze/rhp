@@ -134,3 +134,29 @@ unset($c);
 echo "collecting\n";
 var_dump(gc_collect_cycles() > 0);
 echo "end\n";
+
+echo "-- closing: the flush, the watchers one by one, the close\n";
+class Written extends Wrapped
+{
+    function stream_cast($as) { return self::$inner; }
+    function stream_write($data) { return strlen($data); }
+    function stream_flush() { echo "flushed\n"; return true; }
+}
+class Watching extends Noisy
+{
+    function __construct(string $name, public $stream) { parent::__construct($name); }
+    function __destruct() { parent::__destruct(); echo gettype($this->stream), "\n"; throw new Exception($this->name); }
+}
+stream_wrapper_register('written', 'Written');
+[Wrapped::$inner, $w] = pair();
+$u = fopen('written://x', 'r+');
+$h = new StreamPollHandle($u);
+[$a, $b] = [new Context(Backend::Poll), new Context(Backend::Poll)];
+$first = $a->add($h, [Event::Read]);
+$second = $b->add($h, [Event::Read]);
+$second->modifyData(new Watching('second', $u));
+$first->modifyData(new Watching('first', $u));
+unset($first, $second);
+fwrite($u, 'x');
+attempt(fn() => fclose($u));
+echo "after closing\n";

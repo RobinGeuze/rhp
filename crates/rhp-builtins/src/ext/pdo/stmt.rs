@@ -9,7 +9,6 @@ use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 use super::driver::*;
 use super::pdo_sql_parser::{parse_params, Parsed};
 use super::{class_of, deref, handle_error, raise_impl_error, Cx, Dbh, DbhObject};
-use crate::ext::mysqlnd::structs::c_str;
 use crate::zend::internal_iterator::IteratorFuncs;
 use crate::zend::object_handlers::{self, ObjectHandlers};
 use crate::{Host, Thrown};

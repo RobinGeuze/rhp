@@ -1,0 +1,78 @@
+== memory stream
+
+Warning: posix_isatty(): Could not use stream of type 'MEMORY' in posix_fd_args.php on line 32
+bool(false)
+
+Warning: posix_ttyname(): Could not use stream of type 'MEMORY' in posix_fd_args.php on line 35
+bool(false)
+
+Warning: posix_fpathconf(): Could not use stream of type 'MEMORY' in posix_fd_args.php on line 38
+bool(false)
+== context
+TypeError: posix_isatty(): supplied resource is not a valid stream resource
+TypeError: posix_ttyname(): supplied resource is not a valid stream resource
+TypeError: posix_fpathconf(): supplied resource is not a valid stream resource
+== closed stream
+TypeError: posix_isatty(): supplied resource is not a valid stream resource
+TypeError: posix_ttyname(): supplied resource is not a valid stream resource
+TypeError: posix_fpathconf(): supplied resource is not a valid stream resource
+== -1
+
+Warning: posix_isatty(): Argument #1 ($file_descriptor) must be between 0 and 2147483647 in posix_fd_args.php on line 32
+bool(false)
+
+Warning: posix_ttyname(): Argument #1 ($file_descriptor) must be between 0 and 2147483647 in posix_fd_args.php on line 35
+bool(false)
+
+Warning: posix_fpathconf(): Argument #1 ($file_descriptor) must be between 0 and 2147483647 in posix_fd_args.php on line 38
+bool(false)
+== 5.5
+
+Deprecated: Implicit conversion from float-string "5.5" to int loses precision in posix_fd_args.php on line 32
+bool(false)
+
+Deprecated: Implicit conversion from float-string "5.5" to int loses precision in posix_fd_args.php on line 35
+bool(false)
+== 5x
+
+Warning: posix_isatty(): Argument #1 ($file_descriptor) must be of type int|resource, string given in posix_fd_args.php on line 32
+bool(false)
+TypeError: posix_fpathconf(): Argument #1 ($file_descriptor) must be of type int|resource, string given
+== x
+
+Warning: posix_isatty(): Argument #1 ($file_descriptor) must be of type int|resource, string given in posix_fd_args.php on line 32
+bool(false)
+TypeError: posix_fpathconf(): Argument #1 ($file_descriptor) must be of type int|resource, string given
+== array
+
+Warning: posix_isatty(): Argument #1 ($file_descriptor) must be of type int|resource, array given in posix_fd_args.php on line 32
+bool(false)
+TypeError: posix_fpathconf(): Argument #1 ($file_descriptor) must be of type int|resource, array given
+== null
+
+Deprecated: posix_isatty(): Passing null to parameter #1 ($file_descriptor) of type int is deprecated in posix_fd_args.php on line 32
+bool(false)
+== 1e30
+
+Warning: posix_isatty(): Argument #1 ($file_descriptor) must be of type int|resource, float given in posix_fd_args.php on line 32
+bool(false)
+
+Warning: posix_ttyname(): Argument #1 ($file_descriptor) must be of type int|resource, float given in posix_fd_args.php on line 35
+
+Warning: The float 1.0E+30 is not representable as an int, cast occurred in posix_fd_args.php on line 35
+
+Warning: posix_ttyname(): Argument #1 ($file_descriptor) must be between 0 and 2147483647 in posix_fd_args.php on line 35
+bool(false)
+TypeError: posix_fpathconf(): Argument #1 ($file_descriptor) must be of type int|resource, float given
+== object
+
+Warning: posix_isatty(): Argument #1 ($file_descriptor) must be of type int|resource, stdClass given in posix_fd_args.php on line 32
+bool(false)
+TypeError: posix_fpathconf(): Argument #1 ($file_descriptor) must be of type int|resource, stdClass given
+== an error handler that throws
+Exception: posix_isatty(): Passing null to parameter #1 ($file_descriptor) of type int is deprecated
+Exception: posix_ttyname(): Passing null to parameter #1 ($file_descriptor) of type int is deprecated
+Exception: posix_isatty(): Argument #1 ($file_descriptor) must be of type int|resource, string given
+Exception: posix_ttyname(): Argument #1 ($file_descriptor) must be of type int|resource, string given
+Exception: posix_isatty(): Argument #1 ($file_descriptor) must be between 0 and 2147483647
+Exception: posix_ttyname(): Argument #1 ($file_descriptor) must be between 0 and 2147483647

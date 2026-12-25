@@ -231,7 +231,7 @@ fn siginfo_array(si: &SigInfo) -> Value {
             put("uid", Value::Int(si.uid));
         }
         libc::SIGILL | libc::SIGFPE | libc::SIGSEGV | libc::SIGBUS => {
-            put("addr", Value::Float(si.addr as f64));
+            put("addr", Value::Int(si.addr));
         }
         #[cfg(target_os = "linux")]
         libc::SIGPOLL => {
@@ -397,6 +397,14 @@ fn fn_async_signals(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     Ok(Value::Bool(old))
 }
 
+/// Z_PARAM_BOOL_OR_NULL's refusal of pcntl_signal's third argument.
+fn not_bool(host: &dyn Host, v: &Value) -> Thrown {
+    Thrown::type_error(format!(
+        "pcntl_signal(): Argument #3 ($restart_syscalls) must be of type ?bool, {} given",
+        zval_value_name(host, v)
+    ))
+}
+
 fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let signo = zpp_long(host, args, 0, "pcntl_signal", "signal")?;
     if signo < 1 {
@@ -416,11 +424,10 @@ fn fn_signal(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // false for SIGALRM).
     let restart = match args.get(2).map(deref) {
         None | Some(Value::Null) => signo != libc::SIGALRM as i64,
+        Some(Value::Bool(b)) => b,
+        Some(v) if host.caller_strict_types() => return Err(not_bool(host, &v)),
         Some(v @ (Value::Array(_) | Value::Object(_) | Value::Resource(_) | Value::Closure(_))) => {
-            return Err(Thrown::type_error(format!(
-                "pcntl_signal(): Argument #3 ($restart_syscalls) must be of type ?bool, {} given",
-                zval_value_name(host, &v)
-            )));
+            return Err(not_bool(host, &v));
         }
         Some(v) => conv::to_bool(&v),
     };
@@ -500,6 +507,15 @@ fn fn_signal_dispatch(host: &mut dyn Host, _args: &[Value]) -> Result<Value, Thr
 /// `pcntl_alarm($seconds)`: alarm(2); returns the seconds left on the previous alarm.
 fn fn_alarm(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let secs = zpp_long(host, args, 0, "pcntl_alarm", "seconds")?;
+    if !(0..=i64::from(u32::MAX)).contains(&secs) {
+        return Err(Thrown::error(
+            "ValueError",
+            format!(
+                "pcntl_alarm(): Argument #1 ($seconds) must be between 0 and {}",
+                u32::MAX
+            ),
+        ));
+    }
     Ok(Value::Int(
         unsafe { libc::alarm(secs as libc::c_uint) } as i64
     ))

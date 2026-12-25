@@ -105,15 +105,17 @@ impl Xof {
     fn new_state(&self, host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let f = format!("{}_init", self.f);
         let domain = int_or_null_param(host, args, 0, &f, "domain")?;
+        // The object comes first, as in php: a refused domain has used its
+        // handle.
+        let obj = host
+            .instantiate(self.class.as_bytes(), Vec::new())
+            .ok_or_else(|| Thrown::unsupported(&f, "cannot instantiate the state class"))?;
         let mut st = Aligned::from(&[]);
         match domain {
             None => ok(unsafe { (self.init)(st.ptr()) })?,
             Some(d @ 0x01..=0x7f) => ok(unsafe { (self.init_domain)(st.ptr(), d as u8) })?,
             Some(_) => return Err(arg_err(&f, 1, "must be between 0x01 and 0x7f")),
         }
-        let obj = host
-            .instantiate(self.class.as_bytes(), Vec::new())
-            .ok_or_else(|| Thrown::unsupported(&f, "cannot instantiate the state class"))?;
         if let Some(h) = object_of(&obj) {
             set_payload(
                 &h,

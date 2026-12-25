@@ -7,10 +7,10 @@
 use std::ffi::{CStr, CString};
 
 use rhp_values::ops::deref;
-use rhp_values::{conv, ArrayKey, PhpArray, Value};
+use rhp_values::{ArrayKey, PhpArray, Value};
 
 use crate::main::streams::errno;
-use crate::zend::zpp::{zpp_long, zpp_string};
+use crate::zend::zpp::{long_value, zpp_long, zpp_string, zval_get_long, zval_value_name};
 use crate::{Host, Thrown};
 
 /// php's `PHP_POSIX_CHECK_PID`: ValueError unless `lower <= pid <= upper`.
@@ -215,37 +215,73 @@ fn fn_kill(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Bool(true))
 }
 
-/// The fd named by an int or a stream resource argument.
-fn fd_of(host: &mut dyn Host, v: &Value) -> Option<i64> {
-    match v {
-        Value::Resource(_) => host.stream_select_fd(v).map(|(fd, _)| fd as i64),
-        Value::Int(n) => Some(*n),
-        Value::Bool(b) => Some(*b as i64),
-        Value::Float(f) => Some(*f as i64),
-        Value::Str(s) => conv::numeric_string(s.as_bytes()).map(|n| conv::to_int(&n.to_value())),
-        _ => None,
+/// php_posix_stream_get_fd: the descriptor of a stream resource; a warning
+/// and `None` for a stream that has none.
+fn stream_fd(host: &mut dyn Host, fname: &str, v: &Value) -> Result<Option<i64>, Thrown> {
+    if host.stream_kind(v).is_none() {
+        return Err(Thrown::type_error(format!(
+            "{fname}(): supplied resource is not a valid stream resource"
+        )));
     }
-}
-
-/// php_posix_stream_get_fd's refusal of a stream that has no descriptor.
-fn uncastable(host: &mut dyn Host, fname: &str, v: &Value) -> Result<(), Thrown> {
+    if let Some((fd, _)) = host.stream_select_fd(v) {
+        return Ok(Some(fd as i64));
+    }
     if let Some(m) = host.stream_meta(v) {
         let msg = format!("Could not use stream of type '{}'", m.stream_type);
         crate::warn(host, fname, &msg)?;
     }
-    Ok(())
+    Ok(None)
+}
+
+/// `zend_parse_arg_long` on an int|resource argument: `None` is its
+/// failure, which the callers report themselves.
+fn fd_long(host: &mut dyn Host, fname: &str, v: &Value) -> Result<Option<i64>, Thrown> {
+    match long_value(host, v, 1, fname, "file_descriptor", "int|resource") {
+        Ok(n) => Ok(Some(n)),
+        Err(Thrown::Error { .. }) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The warning for an argument that is neither an int nor a resource.
+fn warn_fd_type(host: &mut dyn Host, fname: &str, v: &Value) -> Result<(), Thrown> {
+    let msg = format!(
+        "Argument #1 ($file_descriptor) must be of type int|resource, {} given",
+        zval_value_name(host, v)
+    );
+    crate::warn(host, fname, &msg)
+}
+
+/// "A valid file descriptor must fit in an int and be positive."
+fn valid_fd(host: &mut dyn Host, fname: &str, fd: i64) -> Result<bool, Thrown> {
+    if (0..=i32::MAX as i64).contains(&fd) {
+        return Ok(true);
+    }
+    let msg = format!(
+        "Argument #1 ($file_descriptor) must be between 0 and {}",
+        i32::MAX
+    );
+    crate::warn(host, fname, &msg)?;
+    set_last_error(host, libc::EBADF);
+    Ok(false)
 }
 
 fn fn_isatty(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const F: &str = "posix_isatty";
     let v = deref(&args[0]);
-    let Some(fd) = fd_of(host, &v) else {
-        if matches!(v, Value::Resource(_)) {
-            uncastable(host, "posix_isatty", &v)?;
+    let fd = if matches!(v, Value::Resource(_)) {
+        stream_fd(host, F, &v)?
+    } else {
+        let fd = fd_long(host, F, &v)?;
+        if fd.is_none() {
+            warn_fd_type(host, F, &v)?;
         }
+        fd
+    };
+    let Some(fd) = fd else {
         return Ok(Value::Bool(false));
     };
-    if fd < 0 || fd > i32::MAX as i64 {
-        set_last_error(host, libc::EBADF);
+    if !valid_fd(host, F, fd)? {
         return Ok(Value::Bool(false));
     }
     if unsafe { libc::isatty(fd as i32) } == 1 {
@@ -257,20 +293,27 @@ fn fn_isatty(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_ttyname(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const F: &str = "posix_ttyname";
     let v = deref(&args[0]);
-    let fd = match (&v, fd_of(host, &v)) {
-        (_, Some(fd)) => fd,
-        (Value::Resource(_), None) => {
-            uncastable(host, "posix_ttyname", &v)?;
+    let fd = if matches!(v, Value::Resource(_)) {
+        match stream_fd(host, F, &v)? {
+            Some(fd) => fd,
+            None => return Ok(Value::Bool(false)),
+        }
+    } else {
+        let fd = match fd_long(host, F, &v)? {
+            Some(fd) => fd,
+            // php warns, then falls back to zval_get_long().
+            None => {
+                warn_fd_type(host, F, &v)?;
+                zval_get_long(host, &v)?
+            }
+        };
+        if !valid_fd(host, F, fd)? {
             return Ok(Value::Bool(false));
         }
-        // php warns, then falls back to zval_get_long().
-        (_, None) => conv::to_int(&v),
+        fd
     };
-    if !matches!(v, Value::Resource(_)) && (fd < 0 || fd > i32::MAX as i64) {
-        set_last_error(host, libc::EBADF);
-        return Ok(Value::Bool(false));
-    }
     let mut buf = vec![0 as libc::c_char; 256];
     let r = unsafe { libc::ttyname_r(fd as i32, buf.as_mut_ptr(), buf.len()) };
     if r != 0 {
@@ -626,15 +669,12 @@ fn fn_fpathconf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let name = zpp_long(host, args, 1, F, "name")?;
     let v = deref(&args[0]);
     let fd = if matches!(v, Value::Resource(_)) {
-        match fd_of(host, &v) {
+        match stream_fd(host, F, &v)? {
             Some(fd) => fd,
-            None => {
-                uncastable(host, F, &v)?;
-                return Ok(Value::Bool(false));
-            }
+            None => return Ok(Value::Bool(false)),
         }
     } else {
-        match crate::zend::zpp::try_get_long(host, &v)? {
+        match fd_long(host, F, &v)? {
             Some(n) => n,
             None => {
                 return Err(Thrown::type_error(format!(
@@ -644,13 +684,7 @@ fn fn_fpathconf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
         }
     };
-    if fd < 0 || fd > i32::MAX as i64 {
-        let msg = format!(
-            "Argument #1 ($file_descriptor) must be between 0 and {}",
-            i32::MAX
-        );
-        crate::warn(host, F, &msg)?;
-        set_last_error(host, libc::EBADF);
+    if !valid_fd(host, F, fd)? {
         return Ok(Value::Bool(false));
     }
     crate::ext::sockets::core::set_errno(0);

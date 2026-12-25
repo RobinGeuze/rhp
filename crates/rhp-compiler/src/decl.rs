@@ -1427,7 +1427,12 @@ fn compile_member(
                     name: PhpStr::from_bytes(item.name.value),
                     visibility,
                     value,
-                    type_hint: hint.clone(),
+                    type_hint: match &hint {
+                        None if cx.is_prelude => {
+                            builtin_const_type(class_name.as_bytes(), item.name.value)
+                        }
+                        h => h.clone(),
+                    },
                     meta: rhp_bytecode::DeclMeta {
                         attributes: attributes.clone(),
                         doc_comment: cx
@@ -1899,4 +1904,31 @@ pub(crate) fn compile_interface(
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(iface.interface.span.start.offset),
     })
+}
+
+/// The type php's stub declares for a built-in class's constant.
+fn builtin_const_type(class: &[u8], name: &[u8]) -> Option<rhp_bytecode::TypeHint> {
+    use rhp_bytecode::TypeKind as K;
+    let ty = rhp_bytecode::signatures::class_const_type(class, name)?;
+    let mut hint = rhp_bytecode::TypeHint {
+        nullable: false,
+        intersection: false,
+        kinds: Vec::new(),
+        groups: Vec::new(),
+        group_pos: Vec::new(),
+        explicit_null: false,
+    };
+    for t in ty.split('|') {
+        hint.kinds.push(match t {
+            "int" => K::Int,
+            "float" => K::Float,
+            "string" => K::String,
+            "bool" => K::Bool,
+            "array" => K::Array,
+            "null" => K::Null,
+            "mixed" => K::Mixed,
+            other => K::Named(PhpStr::from(other)),
+        });
+    }
+    Some(hint)
 }

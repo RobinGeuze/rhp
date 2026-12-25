@@ -1,9 +1,10 @@
 //! What php's own argument parsing does with the parameters a stub cannot
 //! describe, read from each function's C body: its one
 //! `ZEND_PARSE_PARAMETERS_START … END` block or `zend_parse_parameters`
-//! format string. Only three parses matter to the VM's zpp pass:
+//! format string. Only four parses matter to the VM's zpp pass:
 //! `Z_PARAM_ZVAL` / `z` (anything goes), `Z_PARAM_RESOURCE` / `r` (a
-//! resource) and `PHP_Z_PARAM_STREAM` (an open stream). A function whose
+//! resource), `PHP_Z_PARAM_STREAM` (an open stream) and `Z_PARAM_PATH` /
+//! `p` (no NUL byte). A function whose
 //! parse is in a helper, split over several blocks, not one entry per
 //! stub parameter, or after code that may raise or return (assert's
 //! early return, stream_context_set_option's deprecation) gets nothing,
@@ -21,6 +22,8 @@ pub(super) enum Parse {
     Resource(bool),
     /// `PHP_Z_PARAM_STREAM`; `true`: or null.
     Stream(bool),
+    /// `Z_PARAM_PATH*`, `p`, `P`: a string without a NUL byte.
+    Path,
     /// Anything else.
     Other,
 }
@@ -324,6 +327,7 @@ fn block(b: &[u8]) -> Vec<Parse> {
             b"Z_PARAM_RESOURCE_OR_NULL" => Parse::Resource(true),
             b"PHP_Z_PARAM_STREAM" => Parse::Stream(false),
             b"PHP_Z_PARAM_STREAM_OR_NULL" => Parse::Stream(true),
+            n if n.starts_with(b"Z_PARAM_PATH") => Parse::Path,
             _ => Parse::Other,
         });
     }
@@ -344,6 +348,7 @@ fn format(f: &[u8]) -> Vec<Parse> {
             }
             b'z' => out.push(Parse::Zval),
             b'r' => out.push(Parse::Resource(false)),
+            b'p' | b'P' => out.push(Parse::Path),
             _ => out.push(Parse::Other),
         }
     }

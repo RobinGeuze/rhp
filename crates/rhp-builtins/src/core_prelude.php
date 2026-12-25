@@ -68,7 +68,9 @@ final class Fiber {
     public static function getCurrent(): ?Fiber { return __fiber(9, null); }
     public static function suspend(mixed $value = null): mixed { return __fiber(10, null, $value); }
 }
+#[AllowDynamicProperties]
 class stdClass {}
+#[AllowDynamicProperties]
 final class __PHP_Incomplete_Class {}
 final class InternalIterator implements Iterator {
     private function __construct() {}

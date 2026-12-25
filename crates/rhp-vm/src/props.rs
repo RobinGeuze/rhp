@@ -810,15 +810,7 @@ impl Vm {
                 let nm = Value::str(pname.as_bytes());
                 let r = self.call_magic(&m, &h, cls, b"__isset", &pname, vec![nm.clone()])?;
                 let r = self.truthy(&r)?;
-                let reads = |p: &'static builtins::zend::object_handlers::PropertyHandlers| {
-                    (p.has_reads)(&h)
-                };
-                if !self
-                    .class(cls)
-                    .handlers
-                    .and_then(|t| t.property)
-                    .is_some_and(reads)
-                {
+                if !self.has_reads(&h) {
                     return Ok(r);
                 }
                 // has_property reads the property (BP_VAR_IS) and asks the
@@ -835,6 +827,15 @@ impl Vm {
             }
             None => Ok(false),
         }
+    }
+
+    /// [`builtins::zend::object_handlers::PropertyHandlers::has_reads`] of
+    /// `h`'s class.
+    fn has_reads(&self, h: &ObjectHandle) -> bool {
+        let handlers = self.class(h.borrow().class).handlers;
+        handlers
+            .and_then(|t| t.property)
+            .is_some_and(|p| (p.has_reads)(h))
     }
 
     /// has_property's lazy_init label: initialize `h`, then ask the
@@ -953,7 +954,14 @@ impl Vm {
         };
         self.pending_magic_fetch = builtins::MagicFetch::Empty;
         let r = self.call_magic(&m, &h, cls, b"__isset", &pname, vec![nm()])?;
-        if !self.truthy(&r)? {
+        let r = self.truthy(&r)?;
+        if self.has_reads(&h) && (!r || self.magic(&h, cls, b"__get", &pname).is_none()) {
+            // (the read found nothing: the standard handler asks again)
+            let r = self.call_magic(&m, &h, cls, b"__isset", &pname, vec![nm()])?;
+            self.truthy(&r)?;
+            return Ok(true);
+        }
+        if !r {
             return Ok(true);
         }
         if let Some(v) = made_by_isset(&h, &res, &pname) {
@@ -1108,7 +1116,8 @@ impl Vm {
         };
         let owned = self.owned_prop(&h, &pname);
         // (a declared property has its slot in any case)
-        let present = (matches!(res, PropRes::Slot(_)) || owned.is_none_or(|p| (p.in_table)(&h)))
+        let present = (matches!(res, PropRes::Slot(_))
+            || owned.is_none_or(|p| (p.in_table)(&h, pname.as_bytes())))
             && key
                 .as_ref()
                 .is_some_and(|k| h.borrow().props().contains_key(k));
@@ -1420,8 +1429,8 @@ impl Vm {
                 None => val,
             };
             let (res, at) = classes::resolve_prop_at(&self.classes, cls, scope, &pname);
-            let absent =
-                matches!(res, PropRes::Dynamic) && owned.is_some_and(|p| !(p.in_table)(&h));
+            let absent = matches!(res, PropRes::Dynamic)
+                && owned.is_some_and(|p| !(p.in_table)(&h, pname.as_bytes()));
             let val = match &res {
                 PropRes::Slot(k) if self.classes[cls as usize].hooked => {
                     match self.hooked_store(&h, cls, k, scope, called, val)? {

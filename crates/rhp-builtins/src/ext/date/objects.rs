@@ -12,7 +12,7 @@ use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
 
 use rhp_csrc::timelib::{self, sys, RelTime, Time, Tz, TIMELIB_UNSET};
-use rhp_values::{ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
+use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
 use super::format::date_format;
 use crate::zend::object_handlers::{
@@ -562,7 +562,7 @@ pub(crate) fn date_timezone_object_to_hash(tz: &TzKind, props: &mut PhpArray) {
 
 /// `zend_std_get_properties` as a property-table view.
 fn std_props(host: &dyn Host, h: &ObjectHandle) -> PhpArray {
-    host.object_props_mangled(h)
+    host.object_props_dup(h)
 }
 
 /// The shared prologue of php's `get_properties_for` handlers: the
@@ -839,11 +839,19 @@ static INTERVAL_PROPERTIES: PropertyHandlers = PropertyHandlers {
             && interval_obj(h).is_some_and(|o| o.st.borrow().initialized)
     },
     write: date_interval_write_property,
-    in_table: |h| interval_obj(h).is_some_and(|o| o.in_table.get()),
+    in_table: |h, name| {
+        interval_obj(h).is_some_and(|o| o.in_table.get() || name == b"days" && o.days_written.get())
+    },
+    get_properties: |h| {
+        interval_properties(h);
+        interval_obj(h).is_none_or(|o| !o.st.borrow().from_string)
+    },
     refresh: |h, name| {
         if let Some(o) = interval_obj(h).filter(|o| name == b"days" && !o.in_table.get()) {
-            if !o.days_written.replace(true) {
-                h.borrow_mut().remove_prop(&PhpStr::from("days"));
+            let days = PhpStr::from("days");
+            let written = h.borrow().props().contains_key(&days);
+            if !o.days_written.replace(written) && written {
+                h.borrow_mut().remove_prop(&days);
             }
         }
         interval_mirror(h);
@@ -860,16 +868,32 @@ fn date_interval_write_property(
     value: Value,
 ) -> Result<Option<Value>, Thrown> {
     let v = rhp_values::ops::deref(&value);
+    // php stores what the conversion gives even if a warning of it threw.
+    let mut thrown = None;
     let n = match name {
         b"days" => return Ok(Some(value)),
         b"f" => {
-            let d = crate::ext::standard::formatted_print::zval_get_double(host, &v)?;
-            dval_to_lval(host, d * 1000000.0)?
+            let d = crate::ext::standard::formatted_print::zval_get_double(host, &v);
+            let d = d.unwrap_or_else(|e| {
+                thrown = Some(e);
+                conv::to_float(&v)
+            }) * 1000000.0;
+            match thrown {
+                // (no error handler is called with an exception pending)
+                Some(_) => rhp_values::float_to_int(d),
+                None => dval_to_lval(host, d).unwrap_or_else(|e| {
+                    thrown = Some(e);
+                    rhp_values::float_to_int(d)
+                }),
+            }
         }
-        _ => crate::zend::zpp::zval_get_long(host, &v)?,
+        _ => crate::zend::zpp::zval_get_long(host, &v).unwrap_or_else(|e| {
+            thrown = Some(e);
+            conv::to_int(&v)
+        }),
     };
     let Some(obj) = interval_obj(h) else {
-        return Ok(None);
+        return thrown.map_or(Ok(None), Err);
     };
     if let Some(diff) = obj.st.borrow_mut().diff.as_mut() {
         match name {
@@ -882,9 +906,11 @@ fn date_interval_write_property(
             b"f" => diff.us = n,
             _ => diff.invert = n as i32,
         }
+        let name = PhpStr::from_bytes(name.to_vec());
+        let shown = interval_field(diff, &String::from_utf8_lossy(name.as_bytes()));
+        h.borrow_mut().props_mut().insert(name, shown);
     }
-    interval_mirror(h);
-    Ok(None)
+    thrown.map_or(Ok(None), Err)
 }
 
 /// `zend_dval_to_lval`: out of range (or not finite) warns.

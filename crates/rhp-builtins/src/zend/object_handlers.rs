@@ -145,9 +145,14 @@ pub struct PropertyHandlers {
     /// The write: `None` when it is done, else the value back for
     /// zend_std_write_property.
     pub write: WritePropFn,
-    /// Whether php's own property table has the names yet (its
+    /// Whether php's own property table has the name yet (its
     /// `get_properties` ran): a standard write or unset finds them only then.
-    pub in_table: fn(&ObjectHandle) -> bool,
+    pub in_table: fn(&ObjectHandle, &[u8]) -> bool,
+    /// php's `get_properties`, called for each element a loop over the live
+    /// table fetches: bring the property table up to date. Whether that
+    /// table is all the loop sees (else it walks the
+    /// [`ObjectHandlers::get_properties_for`] view).
+    pub get_properties: fn(&ObjectHandle) -> bool,
     /// Write the state into the property table again, after a standard write
     /// or unset of an owned name (given).
     pub refresh: fn(&ObjectHandle, &[u8]),
@@ -231,6 +236,10 @@ pub struct ObjectHandlers {
     /// php's `ce->get_iterator` for `foreach` (a class field in php, kept
     /// here with the handlers); `None` uses `getIterator()` / `Iterator`.
     pub get_iterator: Option<GetIteratorFn>,
+    /// `get_iterator` answered the object itself (given first): attach to
+    /// the object that stands for the iterator a state whose drop is the
+    /// `dtor` of php's iterator funcs.
+    pub iterator_made: Option<fn(&ObjectHandle, &ObjectHandle)>,
     pub get_gc: Option<GetGcFn>,
     /// `count_elements`: what `count($o)` answers, instead of calling the
     /// class's `count()` method.
@@ -292,6 +301,7 @@ impl ObjectHandlers {
         dimension: None,
         props_as_dims: None,
         get_iterator: None,
+        iterator_made: None,
         get_gc: None,
         count_elements: None,
         write_property: None,

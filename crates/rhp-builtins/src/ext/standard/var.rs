@@ -624,6 +624,17 @@ impl Dumper<'_> {
         // may change them while they print), and the copies held.
         let mut held = Held::new();
         let (keys, uninit) = match &view {
+            // DateInterval's get_properties adds to the property table, whose
+            // uninitialized slots are shown.
+            Some(_)
+                if !self.host.class_has_method(class, b"__debuginfo")
+                    && self
+                        .host
+                        .object_handlers(class)
+                        .is_some_and(|t| t.property.is_some()) =>
+            {
+                (Vec::new(), self.host.uninit_props(h))
+            }
             Some(_) => (Vec::new(), Vec::new()),
             None => {
                 let b = h.borrow();

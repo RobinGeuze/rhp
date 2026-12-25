@@ -4454,6 +4454,11 @@ impl Vm {
                     self.reg_set(top, pos_reg, Value::Bool(false));
                 } else if self.class_implements(ocls, b"Iterator") {
                     self.fe_iter_handle(top, pos_reg, ocls);
+                    if let Some(made) = self.handlers_of(&obj).and_then(|t| t.iterator_made) {
+                        if self.native_get_iterator(&obj).is_some() {
+                            self.fe_iter_dtor(top, pos_reg, &obj, made)?;
+                        }
+                    }
                     self.call_iter_method(&obj, b"rewind")?;
                     self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, Value::Int(0));
@@ -4464,7 +4469,10 @@ impl Vm {
                     let st = self.hooked_iter_state(&obj, scope);
                     self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, st);
-                } else if let Some(t) = self.foreach_table(&obj)? {
+                } else if let Some(t) = match self.live_properties(&obj) {
+                    true => None,
+                    false => self.foreach_table(&obj)?,
+                } {
                     self.reg_set(top, arr_reg, Value::Array(t));
                     self.reg_set(top, pos_reg, Value::Int(0));
                 } else {
@@ -4494,6 +4502,15 @@ impl Vm {
             }
         }
         Ok(())
+    }
+
+    /// Whether foreach walks `obj`'s property table itself, although its
+    /// class has a `get_properties` (which runs now).
+    fn live_properties(&self, obj: &ObjectHandle) -> bool {
+        let handlers = self.class(obj.borrow().class).handlers;
+        handlers
+            .and_then(|t| t.property)
+            .is_some_and(|p| (p.get_properties)(obj))
     }
 
     /// The table foreach walks for an object whose `get_properties` handler
@@ -4682,7 +4699,8 @@ impl Vm {
                 traversable = true;
                 match self.call_iter_method(&obj, b"getiterator")? {
                     Value::Object(it)
-                        if self.class_implements(it.borrow().class, b"Traversable") =>
+                        if self.class_implements(it.borrow().class, b"Traversable")
+                            && !Rc::ptr_eq(&it, &obj) =>
                     {
                         obj = it
                     }
@@ -4776,9 +4794,8 @@ impl Vm {
                     .class(cls)
                     .handlers
                     .is_some_and(|t| t.property.is_some())
+                    && !self.live_properties(&h)
                 {
-                    // The references would be to php's copies of the native
-                    // state, which no read shows.
                     if let Some(t) = self.foreach_table(&h)? {
                         let mut st = PhpArray::new();
                         st.push(Value::Ref(Rc::new(RefCell::new(Value::Array(t)))));
@@ -4954,6 +4971,20 @@ impl Vm {
                 ));
             }
         }
+        if self
+            .class(cls)
+            .handlers
+            .is_some_and(|t| t.property.is_some())
+        {
+            let v = b.props()[i].clone();
+            drop(b);
+            if self.owned_prop(h, &skey).is_some() {
+                // The reference is to php's copy of the native state, which
+                // no read shows.
+                return Ok(Some((key, Value::Ref(Rc::new(RefCell::new(v))))));
+            }
+            b = h.borrow_mut();
+        }
         let slot = &mut b.props_mut()[i];
         let rc = match slot {
             Value::Ref(rc) => rc.clone(),
@@ -4991,6 +5022,32 @@ impl Vm {
         let id = self.alloc_object_id();
         let o = ObjectData::new(cls, id, Default::default());
         self.stack[top].regs[pos_reg as usize + 1] = Value::Object(Rc::new(RefCell::new(o)));
+    }
+
+    /// Make the loop's iterator object one that `made` gave the `dtor` of
+    /// `obj`'s iterator to (`ObjectHandlers::iterator_made`).
+    #[cold]
+    fn fe_iter_dtor(
+        &mut self,
+        top: usize,
+        pos_reg: Reg,
+        obj: &ObjectHandle,
+        made: fn(&ObjectHandle, &ObjectHandle),
+    ) -> Result<(), Thrown> {
+        let cls = self.resolve_class_by_name(b"InternalIterator")?;
+        let slot = &mut self.stack[top].regs[pos_reg as usize + 1];
+        let Value::Object(it) = slot else {
+            return Ok(());
+        };
+        it.borrow_mut().class = cls;
+        made(obj, it);
+        if self.gen_resumes.last().is_some_and(|g| g.0 == top) {
+            // A generator's frame goes with it only when objects released
+            // are looked for: this one is.
+            rhp_values::gc::set_flag(it.borrow().id, rhp_values::gc::TRACKED, true);
+            self.destructibles.push(it.clone());
+        }
+        Ok(())
     }
 
     /// `FeFree` (ZEND_FE_FREE): see the instruction.

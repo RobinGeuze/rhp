@@ -2954,8 +2954,13 @@ fn walk_next_object(
     h: &rhp_values::ObjectHandle,
     pos: &mut usize,
 ) -> Option<(Cell, Value)> {
+    // Z_OBJPROP_P, for each element
+    let class = h.borrow().class;
+    let handlers = host.object_handlers(class).and_then(|t| t.property);
+    if let Some(p) = handlers {
+        (p.get_properties)(h);
+    }
     let mut b = h.borrow_mut();
-    let class = b.class;
     while *pos < b.props().pos_len() {
         let i = *pos;
         *pos += 1;

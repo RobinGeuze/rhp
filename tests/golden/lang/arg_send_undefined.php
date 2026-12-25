@@ -78,6 +78,16 @@ t(function () { $c = function (&$a, $b) {}; $c(one(), $undef); });
 t(function () { $f = 'sort'; $f([1], $undef); });
 t(function () { new C(1, 2, $undef); });
 t(function () { A::sv(1, 2, $undef); });
+// What is called is undefined itself.
+t(function () { $f($undef); });
+t(function () { $o->m($undef); });
+t(function () { $o = new A; $o->$m($undef); });
+t(function () { $c::m($undef); });
+t(function () { $c::$m($undef); });
+t(function () { A::$m($undef); });
+t(function () { $c = 5; $c::m($undef); });
+t(function () { $c = 5; $m = 'x'; $c::$m($undef); });
+t(function () { new $c($undef); });
 // A handler that throws: no later argument runs, nothing is called.
 set_error_handler(function ($no, $msg, $file, $line) { throw new ErrorException($msg, 0, $no, $file, $line); });
 t(function () { $o = new A; $o->v($undef, print("not printed\n")); });

@@ -1063,12 +1063,14 @@ impl Vm {
                 _ => None,
             },
             Instr::CallDyn { callee, .. } => {
-                let c = self.reg_get(top, callee);
-                if !matches!(c, Value::Closure(_)) {
-                    // (The call would fail the same way.)
-                    self.at_call(top, call, |vm| vm.resolve_dynamic_call(&c).map(|_| ()))?;
-                }
-                Some(SendTo::Callable(c))
+                // (The call would fail the same way.)
+                Some(SendTo::Callable(self.at_call(top, call, |vm| {
+                    let c = vm.reg_r(top, callee)?;
+                    if !matches!(c, Value::Closure(_)) {
+                        vm.resolve_dynamic_call(&c)?;
+                    }
+                    Ok(c)
+                })?))
             }
             Instr::NewCall { dst, .. } => {
                 let m = match self.reg_get(top, dst) {

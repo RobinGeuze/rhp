@@ -106,5 +106,21 @@ Error: sort(): Argument #1 ($array) could not be passed by reference @78
 Error: C::__construct(): Argument #2 ($b) could not be passed by reference @79
 [Undefined variable $undef @80]
 sv:[1,2]
-ErrorException: Undefined variable $undef @83
-ErrorException: Undefined variable $a @84
+[Undefined variable $f @82]
+Error: Value of type null is not callable @82
+[Undefined variable $o @83]
+Error: Call to a member function m() on null @83
+[Undefined variable $m @84]
+Error: Method name must be a string @84
+[Undefined variable $c @85]
+Error: Class name must be a valid object or a string @85
+[Undefined variable $c @86]
+Error: Class name must be a valid object or a string @86
+[Undefined variable $m @87]
+Error: Method name must be a string @87
+Error: Class name must be a valid object or a string @88
+Error: Class name must be a valid object or a string @89
+[Undefined variable $c @90]
+Error: Class name must be a valid object or a string @90
+ErrorException: Undefined variable $undef @93
+ErrorException: Undefined variable $a @94

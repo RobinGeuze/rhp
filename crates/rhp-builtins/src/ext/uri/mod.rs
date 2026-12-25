@@ -145,7 +145,7 @@ fn str_arg(args: &[Value], i: usize) -> PhpStr {
 }
 
 fn property_arg(args: &[Value], i: usize) -> Property {
-    Property::by_name(&str_arg(args, i).as_bytes()).unwrap_or(Property::Scheme)
+    Property::by_name(str_arg(args, i).as_bytes()).unwrap_or(Property::Scheme)
 }
 
 fn read_mode_arg(args: &[Value], i: usize) -> ReadMode {
@@ -182,7 +182,7 @@ fn fn_construct(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     match parser.parse(
         host,
-        &str_arg(args, 1).as_bytes(),
+        str_arg(args, 1).as_bytes(),
         base.as_deref(),
         None,
         false,
@@ -198,7 +198,7 @@ fn fn_construct(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `__uri_parse($class, $uri, $base, $throw)`: php_uri_instantiate_uri for
 /// `parse()` (null when it fails) and `resolve()`.
 fn fn_parse(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(parser) = get_parser(Some(&str_arg(args, 0).as_bytes())) else {
+    let Some(parser) = get_parser(Some(str_arg(args, 0).as_bytes())) else {
         return Ok(Value::Null);
     };
     let base = object_arg(args, 2).and_then(|h| uri_of(&h));
@@ -206,7 +206,7 @@ fn fn_parse(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let new = object_init(host, parser.name())?;
     match parser.parse(
         host,
-        &str_arg(args, 1).as_bytes(),
+        str_arg(args, 1).as_bytes(),
         base.as_deref(),
         None,
         silent,

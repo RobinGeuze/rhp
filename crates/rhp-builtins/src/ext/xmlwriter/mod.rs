@@ -337,14 +337,14 @@ fn op(method: &str) -> Option<&'static (&'static str, &'static str, &'static [&'
     OPS.iter().find(|o| o.0 == method)
 }
 
-fn s(a: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&a.get(i).map(deref).unwrap_or(Value::Null))
+fn s(a: &[Value], i: usize) -> rhp_values::PhpStr {
+    conv::to_str(&a.get(i).map(deref).unwrap_or(Value::Null))
 }
 
-fn os(a: &[Value], i: usize) -> Option<Vec<u8>> {
+fn os(a: &[Value], i: usize) -> Option<rhp_values::PhpStr> {
     match a.get(i).map(deref) {
         None | Some(Value::Null) => None,
-        Some(v) => Some(conv::to_string_bytes(&v)),
+        Some(v) => Some(conv::to_str(&v)),
     }
 }
 
@@ -393,7 +393,7 @@ fn run(
     };
     let p = w.ptr;
     let cs = |i: usize| Some(cbytes(&s(a, i)));
-    let cos = |i: usize| os(a, i).map(|v| cbytes(&v));
+    let cos = |i: usize| os(a, i).map(|v| cbytes(v.as_bytes()));
     // php_xmlwriter_string_arg / php_xmlwriter_end: true unless -1.
     let ok = |r: c_int| Ok(Value::Bool(r != -1));
     macro_rules! c {

@@ -9,7 +9,6 @@
 //! The C code walks NUL-terminated strings, so input and format end at
 //! their first NUL byte here too.
 
-use rhp_values::ops::deref;
 use rhp_values::{conv, PhpArray, Value};
 
 use crate::{Host, Thrown};
@@ -766,8 +765,8 @@ pub(crate) fn php_sscanf_internal(
 }
 
 fn fn_sscanf(_host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let input = conv::to_string_bytes(&deref(&args[0]));
-    let format = conv::to_string_bytes(&deref(&args[1]));
+    let input = conv::to_str(&args[0]);
+    let format = conv::to_str(&args[1]);
     php_sscanf_internal(&input, &format, &args[2.min(args.len())..])
 }
 

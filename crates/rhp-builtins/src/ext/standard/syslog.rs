@@ -132,7 +132,7 @@ fn fn_closelog(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_syslog(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let priority = conv::to_int(&deref(&args[0]));
-    let msg = conv::to_string_bytes(&deref(&args[1]));
+    let msg = conv::to_str(&args[1]);
     php_syslog(priority, &msg);
     Ok(Value::Bool(true))
 }

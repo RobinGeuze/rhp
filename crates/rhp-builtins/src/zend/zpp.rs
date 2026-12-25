@@ -4,7 +4,7 @@
 //! text for values that cannot be coerced, plus `zend_zval_type_name` and
 //! `zend_zval_value_name`.
 
-use rhp_values::{conv, PhpArray, Value};
+use rhp_values::{conv, PhpArray, PhpStr, Value};
 
 use crate::{Host, Thrown};
 
@@ -90,6 +90,19 @@ pub(crate) fn zval_get_string(host: &mut dyn Host, v: &Value) -> Result<Vec<u8>,
             Ok(b"NAN".to_vec())
         }
         other => Ok(conv::to_string_bytes(&other)),
+    }
+}
+
+/// [`zval_get_string`] as a php string: a string is shared, not copied, and
+/// the handle keeps it whatever user code does to `v` next.
+pub(crate) fn zval_get_zstr(host: &mut dyn Host, v: &Value) -> Result<PhpStr, Thrown> {
+    match v {
+        Value::Str(_) | Value::Int(_) | Value::Bool(_) | Value::Null => Ok(conv::to_str(v)),
+        Value::Ref(r) => {
+            let v = r.borrow().clone();
+            zval_get_zstr(host, &v)
+        }
+        v => zval_get_string(host, v).map(PhpStr::from_vec),
     }
 }
 
@@ -224,14 +237,14 @@ pub(crate) fn zstr_param(
     i: usize,
     func: &str,
     pname: &str,
-) -> Result<rhp_values::PhpStr, Thrown> {
+) -> Result<PhpStr, Thrown> {
     match &args[i] {
         Value::Str(s) => Ok(s.clone()),
         Value::Ref(r) => match &*r.borrow() {
             Value::Str(s) => Ok(s.clone()),
-            _ => str_param(host, args, i, func, pname).map(rhp_values::PhpStr::from_bytes),
+            _ => str_param(host, args, i, func, pname).map(PhpStr::from_bytes),
         },
-        _ => str_param(host, args, i, func, pname).map(rhp_values::PhpStr::from_bytes),
+        _ => str_param(host, args, i, func, pname).map(PhpStr::from_bytes),
     }
 }
 
@@ -857,7 +870,7 @@ pub fn error_bytes(host: &mut dyn Host, class: &'static str, msg: &[u8]) -> Thro
 }
 
 pub(crate) fn arg_bytes(args: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&deref(&args[i]))
+    conv::to_string_bytes(&args[i])
 }
 
 /// `__zpp_arg($fn, $n, $name, $type, $value)`: coerce one argument of a
@@ -881,7 +894,7 @@ fn fn_zpp_arg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         (Value::Null, b"int") => Some(Value::Int(0)),
         (Value::Str(_), b"string") => Some(v.clone()),
         (Value::Int(_) | Value::Float(_) | Value::Bool(_), b"string") => {
-            Some(Value::str(conv::to_string_bytes(&v)))
+            Some(Value::str(conv::to_str(&v)))
         }
         (Value::Object(_), b"string") => {
             crate::zend::object_handlers::to_string(host, &v)?.map(Value::str)

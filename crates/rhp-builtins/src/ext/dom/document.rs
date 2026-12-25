@@ -43,7 +43,7 @@ fn this_doc(cx: &mut Cx, this: &Value) -> Result<(std::rc::Rc<DomObject>, *mut X
 }
 
 pub fn construct(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
-    let version = opt_bytes(args, 0).map(|v| c(&v));
+    let version = opt_bytes(args, 0).map(|v| c(v.as_bytes()));
     let encoding = bytes(args, 1);
     let docp = unsafe { sys::xmlNewDoc(version.as_ref().map_or(ptr::null(), |v| v.as_ptr())) };
     if docp.is_null() {
@@ -96,7 +96,7 @@ fn replace_document(intern: &DomObject, newdoc: *mut XmlDoc, load: bool) -> Opti
 
 pub fn create_element(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let name = bytes(args, 0);
-    let value = opt_bytes(args, 1).map(|v| c(&v));
+    let value = opt_bytes(args, 1).map(|v| c(v.as_bytes()));
     let (intern, docp) = this_doc(cx, this)?;
     if !valid_name(&name) {
         return throw(cx, INVALID_CHARACTER_ERR, intern.strict());
@@ -158,7 +158,7 @@ pub fn create_processing_instruction(
     args: &[Value],
 ) -> Result<Value, Thrown> {
     let name = bytes(args, 0);
-    let value = opt_bytes(args, 1).map(|v| c(&v));
+    let value = opt_bytes(args, 1).map(|v| c(v.as_bytes()));
     let (intern, docp) = this_doc(cx, this)?;
     if !valid_name(&name) {
         return throw(cx, INVALID_CHARACTER_ERR, intern.strict());
@@ -254,7 +254,7 @@ pub fn import_node(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, T
 pub fn create_element_ns(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let uri = opt_bytes(args, 0);
     let name = bytes(args, 1);
-    let value = opt_bytes(args, 2).map(|v| c(&v));
+    let value = opt_bytes(args, 2).map(|v| c(v.as_bytes()));
     let vp = value.as_ref().map_or(ptr::null(), |v| v.as_ptr());
     let (intern, docp) = this_doc(cx, this)?;
     let mut nodep: *mut XmlNode = ptr::null_mut();

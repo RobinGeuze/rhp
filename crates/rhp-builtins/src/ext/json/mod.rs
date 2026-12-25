@@ -668,7 +668,7 @@ fn encode_string(s: &[u8], out: &mut Vec<u8>, flags: i64) -> bool {
 // ---------------------------------------------------------------------------
 
 fn fn_json_decode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let json = conv::to_string_bytes(&deref(&args[0]));
+    let json = conv::to_str(&args[0]);
     // $associative: null (default) -> objects as stdClass (we fall back to array);
     // true -> array; false -> stdClass (-> array fallback). JSON_OBJECT_AS_ARRAY
     // also forces array.
@@ -730,7 +730,7 @@ fn fn_json_decode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 
 /// `json_validate(string $json, int $depth = 512, int $flags = 0)`.
 fn fn_json_validate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let json = conv::to_string_bytes(&deref(&args[0]));
+    let json = conv::to_str(&args[0]);
     let depth = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(512);
     let flags = args.get(2).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     if flags != 0 && flags != JSON_INVALID_UTF8_IGNORE {

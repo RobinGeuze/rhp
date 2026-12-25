@@ -163,7 +163,7 @@ fn cal_arg(host: &mut dyn Host, call: &Call, i: usize) -> Result<CalArg, Thrown>
                 Some(n)
                     if !matches!(v, Value::Str(_))
                         || rhp_values::conv::numeric_string(
-                            rhp_values::conv::to_string_bytes(&v).as_slice(),
+                            rhp_values::conv::to_str(&v).as_bytes(),
                         )
                         .is_some() =>
                 {

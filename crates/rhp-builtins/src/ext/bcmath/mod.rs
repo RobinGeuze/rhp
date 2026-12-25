@@ -29,7 +29,7 @@ const INT_MAX: usize = i32::MAX as usize;
 
 /// `php_str2num`: string argument `n` as a number.
 fn operand(args: &[Value], func: &str, n: usize, name: &str) -> Result<Dec, Thrown> {
-    Dec::parse(&conv::to_string_bytes(&args[n - 1]))
+    Dec::parse(&conv::to_str(&args[n - 1]))
         .map(|(num, _)| num)
         .ok_or_else(|| zpp::value_error(func, n, name, "is not well-formed"))
 }
@@ -101,9 +101,9 @@ fn rounding_mode_arg(
     }
     let name = host
         .object_prop(&v, b"name")
-        .map(|n| conv::to_string_bytes(&n))
+        .map(|n| conv::to_str(&n))
         .unwrap_or_default();
-    Ok(match name.as_slice() {
+    Ok(match name.as_bytes() {
         b"HalfTowardsZero" => Rounding::HalfTowardsZero,
         b"HalfEven" => Rounding::HalfEven,
         b"HalfOdd" => Rounding::HalfOdd,

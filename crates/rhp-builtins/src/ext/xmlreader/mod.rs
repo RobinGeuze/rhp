@@ -90,14 +90,14 @@ fn arg(args: &[Value], i: usize) -> Value {
     args.get(i).map(deref).unwrap_or(Value::Null)
 }
 
-fn bytes(args: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&arg(args, i))
+fn bytes(args: &[Value], i: usize) -> PhpStr {
+    conv::to_str(&arg(args, i))
 }
 
-fn opt_bytes(args: &[Value], i: usize) -> Option<Vec<u8>> {
+fn opt_bytes(args: &[Value], i: usize) -> Option<PhpStr> {
     match arg(args, i) {
         Value::Null => None,
-        v => Some(conv::to_string_bytes(&v)),
+        v => Some(conv::to_str(&v)),
     }
 }
 
@@ -732,7 +732,7 @@ fn from_uri(
 
 /// The class a static form instantiates: XMLReader for `open`/`XML`, the
 /// called class for the `from*` factories.
-fn static_class(args: &[Value]) -> Vec<u8> {
+fn static_class(args: &[Value]) -> PhpStr {
     bytes(args, args.len().saturating_sub(1))
 }
 

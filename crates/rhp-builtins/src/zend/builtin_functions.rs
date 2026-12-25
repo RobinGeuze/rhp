@@ -121,7 +121,7 @@ fn fn_get_class_vars(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         }
         v => return Err(not_a_class(host, "get_class_vars", "class", want, &v)),
     };
-    let name = conv::to_string_bytes(&v);
+    let name = conv::to_str(&v);
     if host.resolve_class_autoload(&name)?.is_none() {
         return Err(not_a_class(host, "get_class_vars", "class", want, &v));
     }
@@ -161,7 +161,7 @@ fn constant_array(a: &PhpArray, seen: &mut Vec<*const ()>) -> Option<PhpArray> {
 }
 
 fn fn_define(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = conv::to_string_bytes(&deref(&args[0]));
+    let name = conv::to_str(&args[0]);
     if args.len() == 3 {
         host.emit_diagnostic(
             E_DEPRECATED,
@@ -296,7 +296,7 @@ pub(crate) fn resolve_const(
 }
 
 fn fn_defined(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = conv::to_string_bytes(&deref(&args[0]));
+    let name = conv::to_str(&args[0]);
     Ok(Value::Bool(resolve_const(host, &name, true)?.is_some()))
 }
 
@@ -304,7 +304,7 @@ fn fn_strlen(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // Without copying the string (it may be most of memory_limit).
     let n = match &args[0] {
         Value::Str(s) => s.as_bytes().len(),
-        v => conv::to_string_bytes(v).len(),
+        v => conv::to_str(v).len(),
     };
     Ok(Value::Int(n as i64))
 }
@@ -371,7 +371,7 @@ fn norm_class(n: &[u8]) -> Vec<u8> {
 
 fn fn_is_a(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let subject = deref(&args[0]);
-    let target = conv::to_string_bytes(&deref(&args[1]));
+    let target = conv::to_str(&args[1]);
     let allow_string = args
         .get(2)
         .map(|v| conv::to_bool(&deref(v)))
@@ -384,7 +384,7 @@ fn fn_is_a(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_is_subclass_of(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let subject = deref(&args[0]);
-    let target = conv::to_string_bytes(&deref(&args[1]));
+    let target = conv::to_str(&args[1]);
     let allow_string = args
         .get(2)
         .map(|v| conv::to_bool(&deref(v)))
@@ -414,7 +414,7 @@ fn fn_get_parent_class(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
         }
         Some(Value::Closure(_)) => Ok(Value::Bool(false)),
         Some(v @ Value::Str(_)) => {
-            let name = conv::to_string_bytes(&v);
+            let name = conv::to_str(&v);
             match host.resolve_class_autoload(&name)? {
                 Some(cid) => Ok(host
                     .class_parent_name(cid)
@@ -478,7 +478,7 @@ fn fn_method_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     if let Some(e) = object_or_class_error(host, "method_exists", &args[0]) {
         return Err(e);
     }
-    let method = conv::to_string_bytes(&deref(&args[1]));
+    let method = conv::to_str(&args[1]);
     // On a class name, a parent's private method does not count.
     let by_name = !matches!(deref(&args[0]), Value::Object(_));
     let found = class_id_of(host, &args[0])?
@@ -564,7 +564,7 @@ fn fn_property_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     if let Some(e) = object_or_class_error(host, "property_exists", &args[0]) {
         return Err(e);
     }
-    let prop = conv::to_string_bytes(&deref(&args[1]));
+    let prop = conv::to_str(&args[1]);
     let found = match deref(&args[0]) {
         // SimpleXML's has_property handler: a child element (or attribute)
         // of that name.
@@ -608,7 +608,7 @@ fn exists_of_kind(
     args: &[Value],
     want: fn(rhp_values::ClassKind) -> bool,
 ) -> Result<bool, Thrown> {
-    let name = conv::to_string_bytes(&deref(&args[0]));
+    let name = conv::to_str(&args[0]);
     // `$autoload` defaults to true: a miss triggers registered autoloaders.
     let autoload = args
         .get(1)
@@ -1096,7 +1096,7 @@ fn fn_restore_handler(host: &mut dyn Host, _args: &[Value]) -> Result<Value, Thr
 
 /// `trigger_error(string $message, int $error_level = E_USER_NOTICE)`.
 fn fn_trigger_error(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let msg = conv::to_string_bytes(&deref(&args[0]));
+    let msg = conv::to_str(&args[0]);
     let level = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(1024);
     match level {
         256 => {
@@ -1340,15 +1340,15 @@ pub(crate) fn binary_strncasecmp(s1: &[u8], s2: &[u8], length: usize) -> i64 {
 
 pub(crate) fn fn_strcmp(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Int(binary_strcmp(
-        &conv::to_string_bytes(&args[0]),
-        &conv::to_string_bytes(&args[1]),
+        &conv::to_str(&args[0]),
+        &conv::to_str(&args[1]),
     )))
 }
 
 pub(crate) fn fn_strcasecmp(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Int(binary_strcasecmp(
-        &conv::to_string_bytes(&args[0]),
-        &conv::to_string_bytes(&args[1]),
+        &conv::to_str(&args[0]),
+        &conv::to_str(&args[1]),
     )))
 }
 
@@ -1361,8 +1361,8 @@ pub(crate) fn fn_strncmp(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
         ));
     }
     Ok(Value::Int(binary_strncmp(
-        &conv::to_string_bytes(&args[0]),
-        &conv::to_string_bytes(&args[1]),
+        &conv::to_str(&args[0]),
+        &conv::to_str(&args[1]),
         n as usize,
     )))
 }
@@ -1376,8 +1376,8 @@ pub(crate) fn fn_strncasecmp(_: &mut dyn Host, args: &[Value]) -> Result<Value, 
         ));
     }
     Ok(Value::Int(binary_strncasecmp(
-        &conv::to_string_bytes(&args[0]),
-        &conv::to_string_bytes(&args[1]),
+        &conv::to_str(&args[0]),
+        &conv::to_str(&args[1]),
         n as usize,
     )))
 }
@@ -1421,10 +1421,10 @@ const RESOURCE_TYPES: &[&str] = &[
 fn fn_get_resources(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let ty = match args.first().map(deref) {
         None | Some(Value::Null) => None,
-        Some(v) => Some(conv::to_string_bytes(&v)),
+        Some(v) => Some(conv::to_str(&v)),
     };
     if let Some(t) = &ty {
-        if t.as_slice() != b"Unknown" && !RESOURCE_TYPES.iter().any(|n| n.as_bytes() == t) {
+        if t.as_bytes() != b"Unknown" && !RESOURCE_TYPES.iter().any(|n| n.as_bytes() == t.as_bytes()) {
             return Err(Thrown::error(
                 "ValueError",
                 "get_resources(): Argument #1 ($type) must be a valid resource type",
@@ -1436,8 +1436,8 @@ fn fn_get_resources(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         let Value::Resource(h) = &r else { continue };
         let keep = match &ty {
             None => true,
-            Some(t) if t.as_slice() == b"Unknown" => host.resource_closed(&r),
-            Some(t) => !host.resource_closed(&r) && h.type_name.as_bytes() == t.as_slice(),
+            Some(t) if t.as_bytes() == b"Unknown" => host.resource_closed(&r),
+            Some(t) => !host.resource_closed(&r) && h.type_name.as_bytes() == t.as_bytes(),
         };
         if keep {
             a.insert(rhp_values::ArrayKey::Int(h.id as i64), r.clone());
@@ -1468,7 +1468,7 @@ fn fn_exit(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         None => Err(Thrown::Exit(0)),
         Some(Value::Int(n)) => Err(Thrown::Exit(n as i32)),
         Some(v) => {
-            let s = rhp_values::conv::to_string_bytes(&v);
+            let s = rhp_values::conv::to_str(&v);
             if !s.is_empty() {
                 host.write_out(&s);
             }

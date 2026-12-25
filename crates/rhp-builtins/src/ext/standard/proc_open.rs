@@ -36,7 +36,7 @@ pub(crate) fn zpp_path(
     fname: &str,
     pname: &str,
 ) -> Result<Vec<u8>, Thrown> {
-    let s = conv::to_string_bytes(&deref(&args[i]));
+    let s = conv::to_string_bytes(&args[i]);
     if s.contains(&0) {
         return Err(Thrown::error(
             "ValueError",
@@ -616,7 +616,7 @@ fn c_bytes(s: &[u8]) -> &[u8] {
 /// Element `i` of a descriptor array as a string, or the php ValueError.
 fn desc_string(ht: &PhpArray, i: i64, what: &str) -> Result<Vec<u8>, Thrown> {
     match ht.get(&ArrayKey::Int(i)) {
-        Some(v) => Ok(conv::to_string_bytes(&deref(v))),
+        Some(v) => Ok(conv::to_string_bytes(v)),
         None => Err(Thrown::error("ValueError", format!("Missing {what}"))),
     }
 }
@@ -747,7 +747,7 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
             let mut v = Vec::new();
             for (i, (_, el)) in a.iter().enumerate() {
-                let s = conv::to_string_bytes(&deref(el));
+                let s = conv::to_string_bytes(&el);
                 if i == 0 && s.is_empty() {
                     return Err(Thrown::error(
                         "ValueError",

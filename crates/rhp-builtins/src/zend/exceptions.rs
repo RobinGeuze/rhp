@@ -94,7 +94,7 @@ pub fn append_zval(host: &dyn Host, v: &Value, out: &mut Vec<u8>) -> bool {
             out.extend_from_slice(&host.object_class_name(&o).unwrap_or_default());
             out.extend_from_slice(b"::");
             let case = host.object_prop(&o, b"name").unwrap_or(Value::Null);
-            out.extend_from_slice(&conv::to_string_bytes(&case));
+            out.extend_from_slice(&conv::to_str(&case));
         }
         _ => return false,
     }

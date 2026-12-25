@@ -74,11 +74,8 @@ fn string_option(options: Option<&Value>, name: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The value's bytes (it is a string when a filter runs).
-fn bytes(value: &Value) -> Vec<u8> {
-    match value {
-        Value::Str(s) => s.as_bytes().to_vec(),
-        v => conv::to_string_bytes(v),
-    }
+fn bytes(value: &Value) -> rhp_values::PhpStr {
+    conv::to_str(value)
 }
 
 /// `PHP_FILTER_TRIM_DEFAULT_EX`: the bounds of `s` without the white space

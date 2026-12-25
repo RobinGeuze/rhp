@@ -432,7 +432,7 @@ pub fn callable_name(h: &dyn Host, cb: &Value) -> Vec<u8> {
                 Value::Object(_) => h.object_class_name(&parts[0]).unwrap_or_default(),
                 other => conv::to_string_bytes(other),
             };
-            [&class[..], b"::", &conv::to_string_bytes(&parts[1])[..]].concat()
+            [&class[..], b"::", &conv::to_str(&parts[1])[..]].concat()
         }
         Value::Closure(_) => h.closure_name(cb).unwrap_or_else(|| b"{closure}".to_vec()),
         Value::Object(_) => [

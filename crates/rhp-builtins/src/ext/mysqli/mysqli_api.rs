@@ -798,7 +798,7 @@ pub(super) fn mysqli_sqlstate(cx: &mut Cx, args: &[Value], _: bool) -> R {
 
 pub(super) fn mysqli_ssl_set(cx: &mut Cx, args: &[Value], _: bool) -> R {
     let (_, conn) = fetch_link(cx, &arg(args, 0), ObjStatus::Initialized)?;
-    let p: [Option<Vec<u8>>; 5] =
+    let p: [Option<PhpStr>; 5] =
         std::array::from_fn(|i| arg_bytes_or_null(args, i + 1).filter(|s| !s.is_empty()));
     let p = p.each_ref().map(|s| s.as_deref());
     let _ = conn.ssl_set(p[0], p[1], p[2], p[3], p[4]);

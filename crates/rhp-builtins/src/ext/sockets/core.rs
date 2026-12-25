@@ -46,11 +46,10 @@ fn opt_int(args: &[Value], i: usize) -> Option<i64> {
     }
 }
 
-fn bytes(args: &[Value], i: usize) -> Vec<u8> {
-    match args.get(i).map(deref) {
-        Some(Value::Str(s)) => s.as_bytes().to_vec(),
-        Some(v) => rhp_values::conv::to_string_bytes(&v),
-        None => Vec::new(),
+fn bytes(args: &[Value], i: usize) -> rhp_values::PhpStr {
+    match args.get(i) {
+        Some(v) => rhp_values::conv::to_str(v),
+        None => rhp_values::PhpStr::default(),
     }
 }
 
@@ -1432,7 +1431,7 @@ pub(super) fn fn_socket_addrinfo_lookup(
             }
         }
     }
-    let hc = CString::new(hostname).unwrap_or_default();
+    let hc = CString::new(hostname.to_vec()).unwrap_or_default();
     let sc = service.map(|s| CString::new(s).unwrap_or_default());
     let mut res: *mut libc::addrinfo = std::ptr::null_mut();
     let r = unsafe {

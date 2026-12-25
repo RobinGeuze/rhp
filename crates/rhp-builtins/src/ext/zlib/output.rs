@@ -103,7 +103,7 @@ fn output_encoding(host: &mut dyn Host) -> i64 {
     let enc = match host.global_var(b"_SERVER") {
         Some(Value::Array(a)) => a
             .get(&ArrayKey::from_bytes(b"HTTP_ACCEPT_ENCODING"))
-            .map(|v| conv::to_string_bytes(&deref(v))),
+            .map(|v| conv::to_str(v)),
         _ => None,
     };
     let coding = match enc {
@@ -244,7 +244,7 @@ fn handler_started(host: &mut dyn Host, name: &str) -> bool {
     match host.output_control(ObCall::ListHandlers) {
         Ok(Value::Array(a)) => a
             .iter()
-            .any(|(_, v)| conv::to_string_bytes(&deref(v)) == name.as_bytes()),
+            .any(|(_, v)| conv::to_str(v) == name.as_bytes()),
         _ => false,
     }
 }

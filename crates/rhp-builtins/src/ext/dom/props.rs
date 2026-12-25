@@ -780,7 +780,7 @@ fn coerce(cx: &mut Cx, ty: Ty, v: Value, prop: &Prop) -> Result<Value, Thrown> {
         }
         (Value::Closure(_), _) => Err(fail(cx, &v)),
         (_, Ty::Bool) => Ok(Value::Bool(conv::to_bool(&v))),
-        _ => Ok(Value::str(conv::to_string_bytes(&v))),
+        _ => Ok(Value::str(conv::to_str(&v))),
     }
 }
 
@@ -922,8 +922,8 @@ fn node_value(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 fn node_value_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
     let n = node_of(cx, d)?;
     let s = match v {
-        Value::Null => Vec::new(),
-        v => conv::to_string_bytes(&v),
+        Value::Null => PhpStr::default(),
+        v => conv::to_str(&v),
     };
     unsafe {
         let t = (*n).type_;
@@ -1117,7 +1117,7 @@ fn prefix(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 
 fn prefix_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
     let n = node_of(cx, d)?;
-    let prefix_str = conv::to_string_bytes(&v);
+    let prefix_str = conv::to_str(&v);
     unsafe {
         let t = (*n).type_;
         if t != sys::XML_ELEMENT_NODE && t != sys::XML_ATTRIBUTE_NODE {
@@ -1221,8 +1221,8 @@ fn text_content_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Th
     let n = node_of(cx, d)?;
     lxn::invalidate_node_list_cache(d.document());
     let s = match v {
-        Value::Null => Vec::new(),
-        v => conv::to_string_bytes(&v),
+        Value::Null => PhpStr::default(),
+        v => conv::to_str(&v),
     };
     unsafe {
         let t = (*n).type_;
@@ -1352,8 +1352,8 @@ fn doc_version(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> 
 fn doc_version_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
     let doc = doc_of(cx, d)?;
     let s = match v {
-        Value::Null => Vec::new(),
-        v => conv::to_string_bytes(&v),
+        Value::Null => PhpStr::default(),
+        v => conv::to_str(&v),
     };
     let cs = c(&s);
     unsafe {
@@ -1393,8 +1393,8 @@ fn doc_uri(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 fn doc_uri_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
     let doc = doc_of(cx, d)?;
     let s = match v {
-        Value::Null => Vec::new(),
-        v => conv::to_string_bytes(&v),
+        Value::Null => PhpStr::default(),
+        v => conv::to_str(&v),
     };
     let cs = c(&s);
     unsafe {
@@ -1418,7 +1418,7 @@ fn chardata_data(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown
 
 fn chardata_data_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
     let n = node_of(cx, d)?;
-    let s = conv::to_string_bytes(&v);
+    let s = conv::to_str(&v);
     set_content_len(cx, n, &s)
 }
 
@@ -1473,7 +1473,7 @@ fn attr_value(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 fn attr_value_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
     let n = node_of(cx, d)?;
     attr_value_will_change(d.document(), n.cast());
-    let s = conv::to_string_bytes(&v);
+    let s = conv::to_str(&v);
     remove_all_children(n);
     if super::modern::is_modern(d) {
         unsafe {
@@ -1519,7 +1519,7 @@ fn reflected_attribute_write(
     }
     lxn::invalidate_node_list_cache(d.document());
     let cn = c(name);
-    let cv = c(&conv::to_string_bytes(v));
+    let cv = c(&conv::to_str(v));
     Ok(super::util::set_attribute_value(
         n,
         std::ptr::null_mut(),
@@ -1743,7 +1743,7 @@ fn pi_data(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 
 fn pi_data_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
     let n = node_of(cx, d)?;
-    let s = conv::to_string_bytes(&v);
+    let s = conv::to_str(&v);
     set_content_len(cx, n, &s)
 }
 
@@ -1879,7 +1879,7 @@ fn m_doc_uri(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 fn m_doc_encoding_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
     let doc = doc_of(cx, d)?;
     rhp_csrc::lexbor::setup();
-    let s = conv::to_string_bytes(&v);
+    let s = conv::to_str(&v);
     match super::html5::encoding_name(&s) {
         Some(name) => {
             let cn = c(&name);
@@ -1894,7 +1894,7 @@ fn m_doc_encoding_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), 
 }
 
 fn m_doc_version_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
-    let s = conv::to_string_bytes(&v);
+    let s = conv::to_str(&v);
     if s != b"1.0" && s != b"1.1" {
         return Err(Thrown::error("ValueError", "Invalid XML version"));
     }
@@ -2060,7 +2060,7 @@ fn m_title(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 
 fn m_title_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
     let doc = doc_of(cx, d)?;
-    let s = conv::to_string_bytes(&v);
+    let s = conv::to_str(&v);
     unsafe {
         let root = sys::xmlDocGetRootElement(doc);
         if root.is_null() {
@@ -2172,11 +2172,11 @@ fn m_outer_html(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown>
 }
 
 fn m_inner_html_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
-    super::modern::inner_html_write(cx, d, &conv::to_string_bytes(&v))
+    super::modern::inner_html_write(cx, d, &conv::to_str(&v))
 }
 
 fn m_outer_html_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
-    super::modern::outer_html_write(cx, d, &conv::to_string_bytes(&v))
+    super::modern::outer_html_write(cx, d, &conv::to_str(&v))
 }
 
 fn m_substituted(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
@@ -2194,7 +2194,7 @@ fn m_substituted_write(cx: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), T
     let n = node_of(cx, d)?;
     lxn::invalidate_node_list_cache(d.document());
     remove_all_children(n);
-    set_content_len(cx, n, &conv::to_string_bytes(&v))
+    set_content_len(cx, n, &conv::to_str(&v))
 }
 
 fn m_doctype_entities(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {

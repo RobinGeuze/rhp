@@ -49,7 +49,7 @@ fn as_int(v: &Value) -> i64 {
 fn str_arg(v: &Value) -> PhpStr {
     match deref(v) {
         Value::Str(s) => s,
-        v => PhpStr::from_slice(&conv::to_string_bytes(&v)),
+        v => PhpStr::from_slice(&conv::to_str(&v)),
     }
 }
 
@@ -664,7 +664,7 @@ fn invalid_algo(func: &str) -> Thrown {
 }
 
 fn fn_hash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
+    let algo = conv::to_str(&args[0]).to_ascii_lowercase();
     let data = str_arg(&args[1]);
     let binary = as_bool(args.get(2));
     if digest(&algo, b"").is_none() {
@@ -676,7 +676,7 @@ fn fn_hash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_hash_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
+    let algo = conv::to_str(&args[0]).to_ascii_lowercase();
     let binary = as_bool(args.get(2));
     if digest(&algo, b"").is_none() {
         return Err(invalid_algo("hash_file"));
@@ -697,7 +697,7 @@ fn fn_hash_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `__hash_init_options($algo, $options)`: hash_init's reading of
 /// `$options`, as `[seed]`, `['secret' => k]` or null.
 fn fn_hash_init_options(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
+    let algo = conv::to_str(&args[0]).to_ascii_lowercase();
     Ok(match hash_options(host, "hash_init", &algo, args.get(1))? {
         Some(Init::Seed(n)) => Value::Int(n),
         Some(Init::Secret(k)) => Value::str(k),
@@ -718,8 +718,8 @@ fn fn_hash_digest(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::str(raw))
 }
 
-fn bytes(args: &[Value], i: usize) -> Vec<u8> {
-    args.get(i).map(conv::to_string_bytes).unwrap_or_default()
+fn bytes(args: &[Value], i: usize) -> PhpStr {
+    args.get(i).map(conv::to_str).unwrap_or_default()
 }
 
 /// `__hash_context_new($algo, $seed)`: the context struct after hash_init.
@@ -760,7 +760,7 @@ fn fn_hash_context_final(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 
 /// `__hash_hmac_key($algo, $key)`: the key as one block over HMAC's inner pad.
 fn fn_hash_hmac_key(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (algo, key) = (bytes(args, 0), Wiped(bytes(args, 1)));
+    let (algo, key) = (bytes(args, 0), Wiped(bytes(args, 1).to_vec()));
     let fail = || invalid_algo("hash_init");
     let block = hmac_block_size(&algo).ok_or_else(fail)?;
     let k = Wiped::key(block, &key.0, |k| digest(&algo, k)).ok_or_else(fail)?;
@@ -927,7 +927,7 @@ impl ContextObject {
         let props = o.props_mut();
         if let Value::Str(image) = state {
             let algo = props.get(&PhpStr::from_bytes(INTERNAL[0]));
-            let algo = algo.map(conv::to_string_bytes).unwrap_or_default();
+            let algo = algo.map(conv::to_str).unwrap_or_default();
             if let Some(mut c) = context::from_image(&algo, image.as_bytes()) {
                 c.update(data);
                 props.insert(PhpStr::from_bytes(INTERNAL[1]), Value::str(c.image()));
@@ -1038,7 +1038,7 @@ fn fn_hash_context_unserialize(_: &mut dyn Host, args: &[Value]) -> Result<Value
 }
 
 fn fn_hash_hmac(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
+    let algo = conv::to_str(&args[0]).to_ascii_lowercase();
     let (data, key) = (str_arg(&args[1]), str_arg(&args[2]));
     let binary = as_bool(args.get(3));
     // hash_hmac rejects non-crypto algorithms (crc32/adler/fnv/…)
@@ -1054,8 +1054,8 @@ fn fn_hash_hmac(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `hash_hmac_file($algo, $filename, $key, $binary)`: the algorithm and the
 /// file name are checked before the file is opened.
 fn fn_hash_hmac_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let key = conv::to_string_bytes(&args[2]);
+    let algo = conv::to_str(&args[0]).to_ascii_lowercase();
+    let key = conv::to_str(&args[2]);
     if hmac_block_size(&algo).is_none() {
         return Err(Thrown::error(
             "ValueError",
@@ -1080,9 +1080,9 @@ fn fn_hash_hmac_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
 /// `$options` (arg 6) goes to the hash's init, and only the seeded
 /// non-cryptographic algorithms read it, which pbkdf2 refuses.
 fn fn_hash_pbkdf2(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let pass = conv::to_string_bytes(&args[1]);
-    let salt = conv::to_string_bytes(&args[2]);
+    let algo = conv::to_str(&args[0]).to_ascii_lowercase();
+    let pass = conv::to_str(&args[1]);
+    let salt = conv::to_str(&args[2]);
     let iterations = as_int(&args[3]);
     let length = args.get(4).map(as_int).unwrap_or(0);
     let binary = as_bool(args.get(5));
@@ -1139,11 +1139,11 @@ fn fn_hash_pbkdf2(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// RFC 5869 HKDF over HMAC (PHP_FUNCTION(hash_hkdf)): raw output.
 fn fn_hash_hkdf(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let ikm = conv::to_string_bytes(&args[1]);
+    let algo = conv::to_str(&args[0]).to_ascii_lowercase();
+    let ikm = conv::to_str(&args[1]);
     let length = args.get(2).map(as_int).unwrap_or(0);
-    let info = args.get(3).map(conv::to_string_bytes).unwrap_or_default();
-    let salt = args.get(4).map(conv::to_string_bytes).unwrap_or_default();
+    let info = args.get(3).map(conv::to_str).unwrap_or_default();
+    let salt = args.get(4).map(conv::to_str).unwrap_or_default();
     let Some(size) = hmac_block_size(&algo)
         .and_then(|_| digest(&algo, b""))
         .map(|d| d.len())
@@ -1496,13 +1496,13 @@ fn fn_mhash(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some((_, algo)) = mhash_row(as_int(&args[0])) else {
         return Ok(Value::Bool(false));
     };
-    let data = conv::to_string_bytes(&args[1]);
+    let data = conv::to_str(&args[1]);
     match args.get(2).map(crate::zend::zpp::deref) {
         Some(Value::Null) | None => Ok(Value::str(
             digest(algo.as_bytes(), &data).unwrap_or_default(),
         )),
         Some(k) => {
-            let key = conv::to_string_bytes(&k);
+            let key = conv::to_str(&k);
             match hmac(algo.as_bytes(), &key, &data) {
                 Some(raw) => Ok(Value::str(raw)),
                 None => Err(Thrown::error(
@@ -1535,7 +1535,7 @@ fn fn_mhash_get_hash_name(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
 /// The salted S2K: block i hashes i NUL bytes, the salt padded to 8 bytes
 /// and the password.
 fn fn_mhash_keygen_s2k(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let password = conv::to_string_bytes(&args[1]);
+    let password = conv::to_str(&args[1]);
     let mut salt = conv::to_string_bytes(&args[2]);
     let bytes = as_int(&args[3]) as i32;
     if bytes <= 0 {

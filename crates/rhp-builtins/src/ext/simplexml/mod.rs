@@ -1406,7 +1406,7 @@ fn cast_ex(cx: &mut Cx, sxe: &SxeObject, target: CastTarget) -> Result<Option<Va
         None => Value::Null,
     };
     Ok(match target {
-        CastTarget::Str => Some(Value::str(conv::to_string_bytes(&v))),
+        CastTarget::Str => Some(Value::str(conv::to_str(&v))),
         CastTarget::Int => Some(Value::Int(conv::to_int(&v))),
         CastTarget::Float => Some(Value::Float(conv::to_float(&v))),
         CastTarget::Number => Some(conv::to_number(&v).0.to_value()),
@@ -1884,14 +1884,14 @@ fn arg(args: &[Value], i: usize) -> Value {
     args.get(i).map(deref).unwrap_or(Value::Null)
 }
 
-fn bytes(args: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&arg(args, i))
+fn bytes(args: &[Value], i: usize) -> PhpStr {
+    conv::to_str(&arg(args, i))
 }
 
-fn opt_bytes(args: &[Value], i: usize) -> Option<Vec<u8>> {
+fn opt_bytes(args: &[Value], i: usize) -> Option<PhpStr> {
     match arg(args, i) {
         Value::Null => None,
-        v => Some(conv::to_string_bytes(&v)),
+        v => Some(conv::to_str(&v)),
     }
 }
 
@@ -1965,7 +1965,7 @@ fn m_construct(
     sxe.free_iterxpath();
     {
         let mut it = sxe.iter.borrow_mut();
-        it.nsprefix = (!ns.is_empty()).then_some(ns);
+        it.nsprefix = (!ns.is_empty()).then(|| ns.to_vec());
         it.isprefix = isprefix;
     }
     lxn::increment_doc_ref(&sxe.base, docp);
@@ -2156,7 +2156,7 @@ fn as_xml_modern(
     doc: *mut XmlDoc,
     node: *mut XmlNode,
     is_doc_child: bool,
-    filename: Option<Vec<u8>>,
+    filename: Option<rhp_values::PhpStr>,
 ) -> Result<Value, Thrown> {
     let encoding = unsafe { (*doc).encoding };
     let target = if is_doc_child { doc.cast() } else { node };
@@ -2653,7 +2653,7 @@ fn fn_sxe_prop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             if mode == crate::MagicFetch::Write {
                 return property_get_adr(&mut cx, &sxe, &name);
             }
-            prop_dim_read(&mut cx, &sxe, Some(Member::Name(name)), false, Fetch::R)
+            prop_dim_read(&mut cx, &sxe, Some(Member::Name(name.to_vec())), false, Fetch::R)
         }
         1 => {
             let value = arg(args, 3);

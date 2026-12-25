@@ -469,7 +469,7 @@ impl Params {
                 }
                 // Only when PHP code changed the variable since it was
                 // converted.
-                (MYSQL_TYPE_VAR_STRING, v) => send_string(request, &conv::to_string_bytes(&v)),
+                (MYSQL_TYPE_VAR_STRING, v) => send_string(request, &conv::to_str(&v)),
                 _ => request[null_byte_offset + i / 8] |= 1 << (i & 7),
             }
         }

@@ -926,7 +926,7 @@ procedural!(
 
 /// `__numfmt($method, $this, ...$args)`: the `NumberFormatter` methods.
 pub(super) fn fn_method(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let method = rhp_values::conv::to_string_bytes(&deref(&args[0]));
+    let method = rhp_values::conv::to_str(&args[0]);
     let method = String::from_utf8_lossy(&method).into_owned();
     let this = deref(&args[1]);
     let this = (!matches!(this, Value::Null)).then_some(this);

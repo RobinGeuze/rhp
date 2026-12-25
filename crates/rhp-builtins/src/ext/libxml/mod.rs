@@ -41,7 +41,7 @@ pub(crate) use rhp_values::ops::deref;
 pub(crate) fn str_arg(args: &[Value], i: usize) -> PhpStr {
     match args.get(i).map(deref) {
         Some(Value::Str(s)) => s,
-        Some(v) => PhpStr::from_bytes(conv::to_string_bytes(&v)),
+        Some(v) => PhpStr::from_bytes(conv::to_str(&v)),
         None => PhpStr::from_bytes(Vec::new()),
     }
 }

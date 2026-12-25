@@ -654,7 +654,7 @@ pub fn tl_replace(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Th
         if st.contains(&new_token) && new_token != token {
             st.del_at(pos);
         } else {
-            st.buckets[pos] = Some(new_token);
+            st.buckets[pos] = Some(new_token.to_vec());
         }
     }
     tl_update(&d);
@@ -698,7 +698,7 @@ pub fn tl_value(_: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> 
 }
 
 pub fn tl_value_write(_: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
-    let s = conv::to_string_bytes(&v);
+    let s = conv::to_str(&v);
     if s.contains(&0) {
         return Err(Thrown::error(
             "ValueError",

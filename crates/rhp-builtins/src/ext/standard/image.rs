@@ -1077,7 +1077,7 @@ fn from_any(host: &mut dyn Host, args: &[Value], from_path: bool) -> Result<Valu
     let input = if from_path {
         crate::zend::zpp::path_param(host, args, 0, fname, "filename")?
     } else {
-        conv::to_string_bytes(&deref(&args[0]))
+        conv::to_string_bytes(&args[0])
     };
     let want_info = args.len() >= 2;
     if want_info {

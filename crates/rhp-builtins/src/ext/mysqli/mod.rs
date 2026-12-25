@@ -389,15 +389,15 @@ fn arg(args: &[Value], i: usize) -> Value {
     args.get(i).map_or(Value::Null, deref)
 }
 
-fn arg_bytes(args: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&arg(args, i))
+fn arg_bytes(args: &[Value], i: usize) -> PhpStr {
+    conv::to_str(&arg(args, i))
 }
 
 /// `s!`
-fn arg_bytes_or_null(args: &[Value], i: usize) -> Option<Vec<u8>> {
+fn arg_bytes_or_null(args: &[Value], i: usize) -> Option<PhpStr> {
     match arg(args, i) {
         Value::Null => None,
-        v => Some(conv::to_string_bytes(&v)),
+        v => Some(conv::to_str(&v)),
     }
 }
 

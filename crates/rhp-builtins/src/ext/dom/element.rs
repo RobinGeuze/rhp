@@ -807,7 +807,7 @@ pub fn toggle_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Val
     unsafe {
         let doc = (*thisp).doc;
         if !doc.is_null() && (*doc).type_ == sys::XML_HTML_DOCUMENT_NODE && (*thisp).ns.is_null() {
-            qname = qname.to_ascii_lowercase();
+            qname = rhp_values::PhpStr::from_vec(qname.to_ascii_lowercase());
         }
     }
     let attribute = get_attribute_or_nsdecl(thisp, &qname);

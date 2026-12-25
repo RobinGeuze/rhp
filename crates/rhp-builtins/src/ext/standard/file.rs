@@ -22,9 +22,9 @@ use crate::main::streams::userspace::clear_stat_cache;
 use crate::zend::zpp::{int_param, str_param};
 use crate::{Host, StreamKind, Thrown};
 
-pub(crate) fn str_arg(args: &[Value], i: usize) -> Vec<u8> {
+pub(crate) fn str_arg(args: &[Value], i: usize) -> rhp_values::PhpStr {
     args.get(i)
-        .map(|v| conv::to_string_bytes(&deref(v)))
+        .map(|v| conv::to_str(v))
         .unwrap_or_default()
 }
 
@@ -52,7 +52,7 @@ pub(crate) fn path_param(
             ),
         ));
     }
-    Ok(p)
+    Ok(p.to_vec())
 }
 
 /// A `resource $stream` argument that must be a live stream.
@@ -757,7 +757,7 @@ fn fn_fwrite(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mut data: &[u8] = match &arg {
         Value::Str(s) => s.as_bytes(),
         v => {
-            owned = conv::to_string_bytes(v);
+            owned = conv::to_str(v);
             &owned
         }
     };
@@ -1424,7 +1424,7 @@ pub(crate) fn csv_args(
     for (k, pname) in ["separator", "enclosure"].iter().enumerate() {
         let i = sep_idx + k;
         if let Some(v) = args.get(i) {
-            let v = conv::to_string_bytes(&deref(v));
+            let v = conv::to_str(v);
             if v.len() != 1 {
                 return Err(crate::zend::zpp::value_error(
                     fname,
@@ -1439,7 +1439,7 @@ pub(crate) fn csv_args(
     let esc_idx = sep_idx + 2;
     let esc = match args.get(esc_idx) {
         Some(v) => {
-            let v = conv::to_string_bytes(&deref(v));
+            let v = conv::to_str(v);
             if v.len() > 1 {
                 return Err(crate::zend::zpp::value_error(
                     fname,
@@ -1895,8 +1895,8 @@ pub fn constants() -> Vec<(&'static str, Value)> {
     ]
 }
 
-pub(crate) fn path_arg(args: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&deref(&args[i]))
+pub(crate) fn path_arg(args: &[Value], i: usize) -> rhp_values::PhpStr {
+    conv::to_str(&args[i])
 }
 
 /// `umask(?int $mask = null): int` — get, or set-and-return-old, the
@@ -2376,7 +2376,7 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             }
         }
         other => {
-            let d = conv::to_string_bytes(other);
+            let d = conv::to_str(other);
             if !d.is_empty() {
                 numbytes = write_all(host, &d);
             }
@@ -2609,7 +2609,7 @@ fn fn_popen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let cmd = zpp_path(args, 0, "popen", "command")?;
     let mode = str_arg(args, 1);
     // php drops the first 'b', then allows "r", "w", "rb" and "wb"
-    let mut posix_mode = mode.clone();
+    let mut posix_mode = mode.to_vec();
     if let Some(i) = posix_mode.iter().position(|&c| c == b'b') {
         posix_mode.remove(i);
     }

@@ -204,7 +204,7 @@ fn find_weakref(id: u32) -> Option<ObjectHandle> {
 
 /// `__weakref($op, ...)`: WeakReference's methods.
 fn fn_weakref(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let op = args.first().map(conv::to_string_bytes).unwrap_or_default();
+    let op = args.first().map(conv::to_str).unwrap_or_default();
     let arg = args.get(1).map(deref).unwrap_or(Value::Null);
     match &op[..] {
         b"create" => {
@@ -639,7 +639,7 @@ static WEAKMAP_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 /// `__weakmap($op, $this, ...)`: WeakMap's methods.
 fn fn_weakmap(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let op = args.first().map(conv::to_string_bytes).unwrap_or_default();
+    let op = args.first().map(conv::to_str).unwrap_or_default();
     let Some(h) = args.get(1).and_then(object_handlers::object_of) else {
         return Ok(Value::Null);
     };

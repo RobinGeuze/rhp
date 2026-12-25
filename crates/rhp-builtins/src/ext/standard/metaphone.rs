@@ -213,7 +213,7 @@ fn metaphone(word: &[u8], max_phonemes: usize) -> Vec<u8> {
 
 /// `metaphone(string $string, int $max_phonemes = 0): string`.
 fn fn_metaphone(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let phones = args.get(1).map(conv::to_int).unwrap_or(0);
     if phones < 0 {
         return Err(Thrown::error(

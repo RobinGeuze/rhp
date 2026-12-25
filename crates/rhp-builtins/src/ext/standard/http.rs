@@ -169,7 +169,7 @@ fn encode_hash(
             Value::Int(i) => part.extend_from_slice(i.to_string().as_bytes()),
             Value::Float(f) => url_encode_into(&mut part, &fmt::float_echo(*f), e.raw),
             Value::Bool(b) => part.push(if *b { b'1' } else { b'0' }),
-            other => url_encode_into(&mut part, &conv::to_string_bytes(other), e.raw),
+            other => url_encode_into(&mut part, &conv::to_str(other), e.raw),
         }
         if !e.out.is_empty() {
             e.out.extend_from_slice(e.sep);

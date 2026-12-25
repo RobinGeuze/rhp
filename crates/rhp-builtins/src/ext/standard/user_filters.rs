@@ -440,7 +440,7 @@ fn bucket_attach(
         }
     };
     if let Some(data) = host.reflect_get_prop(&obj, b"StreamBucket", b"data")? {
-        bucket.borrow_mut().buf = conv::to_string_bytes(&deref(&data));
+        bucket.borrow_mut().buf = conv::to_string_bytes(&data);
     }
     if bucket_linked(&bucket) {
         bucket_unlink(&bucket);

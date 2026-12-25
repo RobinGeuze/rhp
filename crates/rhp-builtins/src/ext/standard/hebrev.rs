@@ -17,7 +17,7 @@ fn isnewline(c: u8) -> bool {
 
 /// `hebrev(string $string, int $max_chars_per_line = 0): string`.
 fn fn_hebrev(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let max_chars = args.get(1).map(conv::to_int).unwrap_or(0);
     let len = s.len();
     if len == 0 {

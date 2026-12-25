@@ -368,7 +368,7 @@ fn fn_settype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     }
                 }
             }
-            _ => Value::str(conv::to_string_bytes(&cur)),
+            _ => Value::str(conv::to_str(&cur)),
         },
         b"array" => match &cur {
             _ if is_nan => {

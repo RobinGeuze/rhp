@@ -27,7 +27,7 @@ fn array_values(v: &Value, fname: &str, argno: usize) -> Result<Vec<Value>, Thro
 
 /// `vprintf(string $format, array $values): int` — array-arg form of `printf`.
 fn fn_vprintf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let fmt = conv::to_string_bytes(&args[0]);
+    let fmt = conv::to_str(&args[0]);
     let values = array_values(&args[1], "vprintf", 2)?;
     let out = do_sprintf(host, &fmt, &values, None)?;
     let len = out.len() as i64;
@@ -44,7 +44,7 @@ fn fn_vprintf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// whether or not the write succeeds (php_stream_write's result is ignored).
 fn fn_fprintf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, _) = crate::ext::standard::file::stream_param(host, args, 0, "fprintf", "stream")?;
-    let fmt = conv::to_string_bytes(&args[1]);
+    let fmt = conv::to_str(&args[1]);
     let out = do_sprintf(host, &fmt, &args[2..], Some(2))?;
     let len = out.len() as i64;
     host.stream_write(&h, &out);
@@ -55,7 +55,7 @@ fn fn_fprintf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// form of `fprintf`.
 fn fn_vfprintf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, _) = crate::ext::standard::file::stream_param(host, args, 0, "vfprintf", "stream")?;
-    let fmt = conv::to_string_bytes(&args[1]);
+    let fmt = conv::to_str(&args[1]);
     let values = array_values(&args[2], "vfprintf", 3)?;
     let out = do_sprintf(host, &fmt, &values, None)?;
     let len = out.len() as i64;
@@ -638,13 +638,13 @@ pub(crate) fn zval_get_double(host: &mut dyn Host, v: &Value) -> Result<f64, Thr
 }
 
 fn fn_sprintf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let fmt = conv::to_string_bytes(&args[0]);
+    let fmt = conv::to_str(&args[0]);
     let out = do_sprintf(host, &fmt, &args[1..], Some(1))?;
     Ok(Value::str(out))
 }
 
 fn fn_printf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let fmt = conv::to_string_bytes(&args[0]);
+    let fmt = conv::to_str(&args[0]);
     let out = do_sprintf(host, &fmt, &args[1..], Some(1))?;
     let len = out.len() as i64;
     host.write_out(&out);
@@ -652,7 +652,7 @@ fn fn_printf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_vsprintf(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let fmt = conv::to_string_bytes(&args[0]);
+    let fmt = conv::to_str(&args[0]);
     let Value::Array(arr) = deref(&args[1]) else {
         return Err(Thrown::type_error(
             "vsprintf(): Argument #2 ($values) must be of type array",

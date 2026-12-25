@@ -271,7 +271,7 @@ fn fn_directory_op(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
             )))
         }
     }
-    match op.as_slice() {
+    match op.as_bytes() {
         b"read" => Ok(host
             .dir_read(&h)
             .map(Value::str)

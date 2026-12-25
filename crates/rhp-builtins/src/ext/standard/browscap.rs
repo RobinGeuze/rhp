@@ -312,7 +312,7 @@ fn reg_compare(
 fn fn_get_browser(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let agent = match args.first().map(deref) {
         None | Some(Value::Null) => None,
-        Some(v) => Some(conv::to_string_bytes(&v)),
+        Some(v) => Some(conv::to_str(&v)),
     };
     let return_array = args.get(1).is_some_and(|v| conv::to_bool(&deref(v)));
     let Some(d) = data(host)? else {
@@ -325,7 +325,7 @@ fn fn_get_browser(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             let ua = match host.global_var(b"_SERVER") {
                 Some(Value::Array(s)) => s
                     .get(&ArrayKey::from_bytes(b"HTTP_USER_AGENT"))
-                    .map(|v| conv::to_string_bytes(&deref(v))),
+                    .map(|v| conv::to_str(v)),
                 _ => None,
             };
             let Some(ua) = ua else {

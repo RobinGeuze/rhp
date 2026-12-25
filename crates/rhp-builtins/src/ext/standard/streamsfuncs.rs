@@ -228,7 +228,7 @@ fn fn_stream_context_set_option(host: &mut dyn Host, args: &[Value]) -> Result<V
             parse_context_options(host, &ctx, &opts)?;
         }
         w => {
-            let wrapper = conv::to_string_bytes(&w.unwrap_or(Value::Null));
+            let wrapper = conv::to_str(&w.unwrap_or(Value::Null));
             let option = match args.get(2).map(deref) {
                 None | Some(Value::Null) => {
                     return Err(crate::zend::zpp::value_error(
@@ -238,7 +238,7 @@ fn fn_stream_context_set_option(host: &mut dyn Host, args: &[Value]) -> Result<V
                         "cannot be null when argument #2 ($wrapper_or_options) is a string",
                     ))
                 }
-                Some(v) => conv::to_string_bytes(&v),
+                Some(v) => conv::to_str(&v),
             };
             let Some(value) = args.get(3).map(deref) else {
                 return Err(crate::zend::zpp::value_error(
@@ -1774,7 +1774,7 @@ fn fn_stream_is_local(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
             .is_some_and(|m| m.wrapper_type.is_empty());
         return Ok(Value::Bool(!wrapperless));
     }
-    let url = conv::to_string_bytes(&v);
+    let url = conv::to_str(&v);
     fetch_context(host, args, 1, "stream_is_local");
     let (scheme, _) = split_scheme(&url);
     let lower = scheme.to_ascii_lowercase();

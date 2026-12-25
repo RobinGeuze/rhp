@@ -12,7 +12,7 @@ use rhp_values::{conv, ArrayKey, PhpArray, PhpStr, Value};
 use crate::ext::random::mt_range;
 use crate::ext::standard::file::path_arg;
 use crate::zend::builtin_functions::{binary_strncasecmp, binary_strncmp};
-use crate::zend::zpp::{bool_param, str_or_null_param, str_param, zstr_param, zval_get_string};
+use crate::zend::zpp::{bool_param, str_or_null_param, str_param, zstr_param, zval_get_string, zval_get_zstr};
 use crate::{deprecated, Host, Thrown};
 
 // ---------------------------------------------------------------------------
@@ -24,30 +24,62 @@ fn find_sub(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() {
         return Some(0);
     }
-    if needle.len() > haystack.len() {
-        return None;
-    }
-    (0..=haystack.len() - needle.len()).find(|&i| &haystack[i..i + needle.len()] == needle)
+    find_subslice(haystack, needle)
 }
 
-/// Replace every (non-overlapping, left-to-right) occurrence of `search`.
-fn replace_all(subject: &[u8], search: &[u8], replace: &[u8], n: &mut i64) -> Vec<u8> {
-    if search.is_empty() {
-        return subject.to_vec();
+/// php_memnistr: [`find_sub`] ignoring ASCII case.
+fn find_sub_ci(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    let Some(&c) = needle.first() else {
+        return Some(0);
+    };
+    let last = haystack.len().checked_sub(needle.len())?;
+    let (lo, up) = (c.to_ascii_lowercase(), c.to_ascii_uppercase());
+    let mut at = 0;
+    while at <= last {
+        at += memchr::memchr2(lo, up, &haystack[at..=last])?;
+        if haystack[at..at + needle.len()].eq_ignore_ascii_case(needle) {
+            return Some(at);
+        }
+        at += 1;
     }
+    None
+}
+
+/// `subject` with every (non-overlapping, left-to-right) occurrence of
+/// `search`, as `find` finds it, replaced; `None` when there is none.
+fn replace_found(
+    subject: &[u8],
+    search: &[u8],
+    replace: &[u8],
+    n: &mut i64,
+    find: impl Fn(&[u8]) -> Option<usize>,
+) -> Option<Vec<u8>> {
+    if search.is_empty() {
+        return None;
+    }
+    let mut at = find(subject)?;
     let mut out = Vec::with_capacity(subject.len());
-    let mut i = 0;
-    while i < subject.len() {
-        if i + search.len() <= subject.len() && &subject[i..i + search.len()] == search {
-            out.extend_from_slice(replace);
-            *n += 1;
-            i += search.len();
-        } else {
-            out.push(subject[i]);
-            i += 1;
+    let mut rest = subject;
+    loop {
+        out.extend_from_slice(&rest[..at]);
+        out.extend_from_slice(replace);
+        *n += 1;
+        rest = &rest[at + search.len()..];
+        match find(rest) {
+            Some(p) => at = p,
+            None => break,
         }
     }
-    out
+    out.extend_from_slice(rest);
+    Some(out)
+}
+
+fn replace_all(subject: &[u8], search: &[u8], replace: &[u8], n: &mut i64) -> Option<Vec<u8>> {
+    if search.len() > subject.len() {
+        return None;
+    }
+    let finder = memchr::memmem::Finder::new(search);
+    replace_found(subject, search, replace, n, |s| finder.find(s))
 }
 
 /// php's `php_charmask`: the bytes of `chars` with `a..z` ranges; a bad
@@ -137,6 +169,10 @@ fn fn_substr(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
         }
     };
+    // (RETURN_STR_COPY of the whole string.)
+    if let (Value::Str(s), true) = (&args[0], take == len) {
+        return Ok(Value::Str(s.clone()));
+    }
     Ok(Value::str(&s[start..start + take]))
 }
 
@@ -149,22 +185,23 @@ fn fn_substr(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// once the subject becomes empty.
 fn replace_in_subject(
     host: &mut dyn Host,
-    subject: Vec<u8>,
+    subject: PhpStr,
     search: &Value,
     replace: &Value,
     replace_fn: ReplaceFn,
     n: &mut i64,
-) -> Result<Vec<u8>, Thrown> {
+) -> Result<PhpStr, Thrown> {
     if subject.is_empty() {
         return Ok(subject);
     }
     let Value::Array(searches) = search else {
-        return Ok(replace_fn(
-            &subject,
-            &conv::to_string_bytes(search),
-            &conv::to_string_bytes(replace),
-            n,
-        ));
+        // Nothing replaced: php returns the subject string itself.
+        return Ok(
+            match replace_fn(&subject, &conv::to_str(search), &conv::to_str(replace), n) {
+                Some(out) => PhpStr::from_vec(out),
+                None => subject,
+            },
+        );
     };
     let mut cur = subject;
     let mut reps = match replace {
@@ -172,27 +209,30 @@ fn replace_in_subject(
         _ => None,
     };
     for sv in searches.values() {
-        let sbytes = zval_get_string(host, sv)?;
+        let sbytes = zval_get_zstr(host, sv)?;
         let rbytes = match (replace, &mut reps) {
             (_, Some(reps)) => match reps.next() {
-                Some(v) => zval_get_string(host, v)?,
-                None => Vec::new(),
+                Some(v) => zval_get_zstr(host, v)?,
+                None => PhpStr::default(),
             },
-            (other, None) => conv::to_string_bytes(other),
+            (other, None) => conv::to_str(other),
         };
         if sbytes.is_empty() {
             continue;
         }
-        let before = *n;
-        cur = replace_fn(&cur, &sbytes, &rbytes, n);
-        if *n != before && cur.is_empty() {
-            break;
+        if let Some(out) = replace_fn(&cur, &sbytes, &rbytes, n) {
+            cur = PhpStr::from_vec(out);
+            if cur.is_empty() {
+                break;
+            }
         }
     }
     Ok(cur)
 }
 
-pub(crate) type ReplaceFn = fn(&[u8], &[u8], &[u8], &mut i64) -> Vec<u8>;
+/// Subject, search, replacement and the count to raise; `None` when nothing
+/// was replaced.
+pub(crate) type ReplaceFn = fn(&[u8], &[u8], &[u8], &mut i64) -> Option<Vec<u8>>;
 
 /// php's `_php_str_replace_common`, shared by str_replace and str_ireplace.
 /// Every subject element is converted with `zval_get_string` and counted.
@@ -214,19 +254,16 @@ pub(crate) fn str_replace_common(
     let out = if let Value::Array(items) = subject {
         let mut out = PhpArray::new();
         for (k, v) in items.iter() {
-            let s = zval_get_string(host, v)?;
+            let s = zval_get_zstr(host, v)?;
             let res = replace_in_subject(host, s, &search, &replace, replace_fn, &mut n)?;
             out.insert(k.clone(), Value::str(res));
         }
         Value::Array(out)
     } else {
-        let s = conv::to_string_bytes(&subject);
-        let res = replace_in_subject(host, s, &search, &replace, replace_fn, &mut n)?;
-        match subject {
-            // Nothing replaced: php returns the subject string itself.
-            Value::Str(orig) if n == 0 => Value::Str(orig),
-            _ => Value::str(res),
-        }
+        let s = conv::to_str(&subject);
+        Value::Str(replace_in_subject(
+            host, s, &search, &replace, replace_fn, &mut n,
+        )?)
     };
     // `&$count`, written when passed.
     if let Some(Value::Ref(r)) = args.get(3) {
@@ -262,35 +299,21 @@ fn resolve_fwd_offset(offset: i64, len: usize, fname: &str) -> Result<usize, Thr
 }
 
 fn strpos_impl(args: &[Value], ci: bool, fname: &str) -> Result<Value, Thrown> {
-    // The arguments' own bytes unless they need converting or folding.
-    fn bytes(v: &Value, ci: bool) -> std::borrow::Cow<'_, [u8]> {
-        match v {
-            Value::Str(s) if !ci => std::borrow::Cow::Borrowed(s.as_bytes()),
-            v => std::borrow::Cow::Owned(conv::to_string_bytes(v)),
-        }
-    }
-    let mut haystack = bytes(&args[0], ci);
-    let mut needle = bytes(&args[1], ci);
+    let haystack = conv::str_bytes(&args[0]);
+    let needle = conv::str_bytes(&args[1]);
     let off = args.get(2).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     let start = resolve_fwd_offset(off, haystack.len(), fname)?;
-    if ci {
-        haystack.to_mut().make_ascii_lowercase();
-        needle.to_mut().make_ascii_lowercase();
-    }
-    match find_sub(&haystack[start..], &needle) {
+    let find = if ci { find_sub_ci } else { find_sub };
+    match find(&haystack[start..], &needle) {
         Some(p) => Ok(Value::Int((start + p) as i64)),
         None => Ok(Value::Bool(false)),
     }
 }
 
 fn strrpos_impl(args: &[Value], ci: bool, fname: &str) -> Result<Value, Thrown> {
-    let mut haystack = conv::to_string_bytes(&args[0]);
-    let mut needle = conv::to_string_bytes(&args[1]);
+    let haystack = conv::str_bytes(&args[0]);
+    let needle = conv::str_bytes(&args[1]);
     let off = args.get(2).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
-    if ci {
-        haystack.make_ascii_lowercase();
-        needle.make_ascii_lowercase();
-    }
     let len = haystack.len() as i64;
     let nlen = needle.len() as i64;
     // Bounds: -len <= off <= len.
@@ -313,15 +336,19 @@ fn strrpos_impl(args: &[Value], ci: bool, fname: &str) -> Result<Value, Thrown> 
     if e_max < p_min || e_max < 0 {
         return Ok(Value::Bool(false));
     }
-    let mut idx = e_max;
-    while idx >= p_min {
-        let i = idx as usize;
-        if haystack[i..i + needle.len()] == needle[..] {
-            return Ok(Value::Int(idx));
-        }
-        idx -= 1;
-    }
-    Ok(Value::Bool(false))
+    let window = &haystack[p_min as usize..e_max as usize + needle.len()];
+    let found = if ci {
+        let n = needle.len();
+        (0..=window.len() - n)
+            .rev()
+            .find(|&i| window[i..i + n].eq_ignore_ascii_case(&needle))
+    } else {
+        memchr::memmem::rfind(window, &needle)
+    };
+    Ok(match found {
+        Some(i) => Value::Int(p_min + i as i64),
+        None => Value::Bool(false),
+    })
 }
 
 fn fn_strpos(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -342,11 +369,11 @@ fn fn_strripos(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_str_pad(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let target = conv::to_int(&deref(&args[1]));
     let pad = match args.get(2) {
-        Some(v) => conv::to_string_bytes(v),
-        None => b" ".to_vec(),
+        Some(v) => conv::to_str(v),
+        None => PhpStr::from_slice(b" "),
     };
     let ptype = args.get(3).map(|v| conv::to_int(&deref(v))).unwrap_or(1); // STR_PAD_RIGHT
     if target <= s.len() as i64 {
@@ -382,7 +409,8 @@ fn fn_str_pad(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         }
         1 => {
             // STR_PAD_RIGHT
-            let mut v = s.clone();
+            let mut v = Vec::with_capacity(target as usize);
+            v.extend_from_slice(&s);
             v.extend_from_slice(&make(total_pad));
             v
         }
@@ -417,9 +445,17 @@ fn trim_impl(
     left: bool,
     right: bool,
 ) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
-    let Some(chars) = args.get(1).map(conv::to_string_bytes) else {
-        return Ok(Value::str(php_trim(&s, left, right)));
+    let s = conv::to_str(&args[0]);
+    // php_trim_int: a string nothing is cut off is returned as is.
+    let cut = |t: &[u8]| {
+        if t.len() == s.len() {
+            Value::Str(s.clone())
+        } else {
+            Value::str(t)
+        }
+    };
+    let Some(chars) = args.get(1).map(conv::to_str) else {
+        return Ok(cut(php_trim(&s, left, right)));
     };
     let mask = if chars.len() == 1 {
         let mut m = [false; 256];
@@ -440,7 +476,7 @@ fn trim_impl(
             end -= 1;
         }
     }
-    Ok(Value::str(&s[start..end]))
+    Ok(cut(&s[start..end]))
 }
 
 fn fn_trim(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -476,8 +512,8 @@ fn fn_lcfirst(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_ucwords(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mut s = conv::to_string_bytes(&args[0]);
     let delims = match args.get(1) {
-        Some(v) => conv::to_string_bytes(v),
-        None => b" \t\r\n\x0c\x0b".to_vec(),
+        Some(v) => conv::to_str(v),
+        None => PhpStr::from_slice(b" \t\r\n\x0c\x0b"),
     };
     let mask = charmask(host, &delims)?;
     let mut cap_next = true;
@@ -501,8 +537,8 @@ fn fn_strrev(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_substr_count(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let haystack = conv::to_string_bytes(&args[0]);
-    let needle = conv::to_string_bytes(&args[1]);
+    let haystack = conv::to_str(&args[0]);
+    let needle = conv::to_str(&args[1]);
     if needle.is_empty() {
         return Err(Thrown::error(
             "ValueError",
@@ -538,17 +574,12 @@ fn fn_substr_count(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         }
     };
     let slice = &haystack[start..end];
-    let mut count = 0i64;
-    let mut i = 0;
-    while i + needle.len() <= slice.len() {
-        if &slice[i..i + needle.len()] == needle.as_slice() {
-            count += 1;
-            i += needle.len();
-        } else {
-            i += 1;
-        }
-    }
-    Ok(Value::Int(count))
+    let count = match needle.as_bytes() {
+        [c] => memchr::memchr_iter(*c, slice).count(),
+        n if n.len() > slice.len() => 0,
+        n => memchr::memmem::find_iter(slice, n).count(),
+    };
+    Ok(Value::Int(count as i64))
 }
 
 // ---------------------------------------------------------------------------
@@ -556,14 +587,14 @@ fn fn_substr_count(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_str_starts_with(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let h = conv::to_string_bytes(&args[0]);
-    let n = conv::to_string_bytes(&args[1]);
+    let h = conv::to_str(&args[0]);
+    let n = conv::to_str(&args[1]);
     Ok(Value::Bool(h.len() >= n.len() && h[..n.len()] == n[..]))
 }
 
 fn fn_str_ends_with(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let h = conv::to_string_bytes(&args[0]);
-    let n = conv::to_string_bytes(&args[1]);
+    let h = conv::to_str(&args[0]);
+    let n = conv::to_str(&args[1]);
     Ok(Value::Bool(
         h.len() >= n.len() && h[h.len() - n.len()..] == n[..],
     ))
@@ -574,11 +605,11 @@ fn fn_str_ends_with(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_wordwrap(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let text = conv::to_string_bytes(&args[0]);
+    let text = conv::to_str(&args[0]);
     let width = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(75);
     let brk = match args.get(2) {
-        Some(v) => conv::to_string_bytes(v),
-        None => b"\n".to_vec(),
+        Some(v) => conv::to_str(v),
+        None => PhpStr::from_slice(b"\n"),
     };
     let cut = args
         .get(3)
@@ -670,8 +701,8 @@ fn fn_wordwrap(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `addcslashes($string, $characters)`: backslash-escape every byte present in
 /// `$characters` (control bytes become `\n`, `\t`, … or a 3-digit octal escape).
 fn fn_addcslashes(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
-    let mask = charmask(host, &conv::to_string_bytes(&args[1]))?;
+    let s = conv::to_str(&args[0]);
+    let mask = charmask(host, &conv::to_str(&args[1]))?;
     let mut out = Vec::with_capacity(s.len());
     for &c in &s {
         if mask[c as usize] {
@@ -701,7 +732,7 @@ fn fn_addcslashes(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 /// `stripcslashes($string)`: the inverse of [`fn_addcslashes`] (a faithful port
 /// of php's `php_stripcslashes`), decoding `\n`, `\xHH`, octal `\NNN`, etc.
 fn fn_stripcslashes(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let n = s.len();
     let mut out = Vec::with_capacity(n);
     let mut i = 0;
@@ -797,7 +828,7 @@ fn hex_val(b: u8) -> u8 {
 /// `count_chars($string, $mode = 0)`: per-byte frequency statistics. Modes 0–2
 /// return an int-keyed array; modes 3–4 return a byte string.
 fn fn_count_chars(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mode = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     if !(0..=4).contains(&mode) {
         return Err(Thrown::error(
@@ -845,8 +876,8 @@ fn fn_count_chars(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_substr_compare(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let main = conv::to_string_bytes(&args[0]);
-    let needle = conv::to_string_bytes(&args[1]);
+    let main = conv::to_str(&args[0]);
+    let needle = conv::to_str(&args[1]);
     let offset = conv::to_int(&deref(&args[2]));
 
     // length: arg #4, optional, may be null (= "default").
@@ -1068,16 +1099,16 @@ pub(crate) fn strnatcmp_ex(a: &[u8], b: &[u8], fold_case: bool) -> i64 {
 
 fn fn_strnatcmp(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Int(strnatcmp_ex(
-        &conv::to_string_bytes(&args[0]),
-        &conv::to_string_bytes(&args[1]),
+        &conv::to_str(&args[0]),
+        &conv::to_str(&args[1]),
         false,
     )))
 }
 
 fn fn_strnatcasecmp(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Int(strnatcmp_ex(
-        &conv::to_string_bytes(&args[0]),
-        &conv::to_string_bytes(&args[1]),
+        &conv::to_str(&args[0]),
+        &conv::to_str(&args[1]),
         true,
     )))
 }
@@ -1086,29 +1117,9 @@ fn fn_strnatcasecmp(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // str_ireplace (case-insensitive str_replace)
 // ---------------------------------------------------------------------------
 
-/// Case-insensitive ascii equality of two equal-length byte slices.
-fn eq_ci(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.eq_ignore_ascii_case(y))
-}
-
-/// Replace every non-overlapping (left-to-right) case-insensitive occurrence.
-fn ireplace_all(subject: &[u8], search: &[u8], replace: &[u8], n: &mut i64) -> Vec<u8> {
-    if search.is_empty() {
-        return subject.to_vec();
-    }
-    let mut out = Vec::with_capacity(subject.len());
-    let mut i = 0;
-    while i < subject.len() {
-        if i + search.len() <= subject.len() && eq_ci(&subject[i..i + search.len()], search) {
-            out.extend_from_slice(replace);
-            *n += 1;
-            i += search.len();
-        } else {
-            out.push(subject[i]);
-            i += 1;
-        }
-    }
-    out
+/// [`replace_all`] ignoring ASCII case.
+fn ireplace_all(subject: &[u8], search: &[u8], replace: &[u8], n: &mut i64) -> Option<Vec<u8>> {
+    replace_found(subject, search, replace, n, |s| find_sub_ci(s, search))
 }
 
 fn fn_str_ireplace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1120,8 +1131,8 @@ fn fn_str_ireplace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
 // ---------------------------------------------------------------------------
 
 fn fn_strpbrk(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
-    let chars = conv::to_string_bytes(&args[1]);
+    let s = conv::to_str(&args[0]);
+    let chars = conv::to_str(&args[1]);
     if chars.is_empty() {
         return Err(Thrown::error(
             "ValueError",
@@ -1375,7 +1386,7 @@ fn key_bytes(k: &ArrayKey) -> Vec<u8> {
 // ---------------------------------------------------------------------------
 
 fn fn_str_split(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let n = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(1);
     if n < 1 {
         return Err(Thrown::error(
@@ -1397,7 +1408,7 @@ fn fn_str_split(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_strtr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     if args.len() == 2 {
         let Value::Array(pairs) = deref(&args[1]) else {
             return Err(Thrown::type_error(format!(
@@ -1414,8 +1425,8 @@ fn fn_strtr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             return Ok(Value::str(s));
         }
         // php_strtr: for a byte listed twice in $from the last mapping wins.
-        let from = conv::to_string_bytes(&args[1]);
-        let to = conv::to_string_bytes(&args[2]);
+        let from = conv::to_str(&args[1]);
+        let to = conv::to_str(&args[2]);
         let n = from.len().min(to.len());
         let mut map: [u8; 256] = std::array::from_fn(|i| i as u8);
         for i in 0..n {
@@ -1428,7 +1439,7 @@ fn fn_strtr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// `php_strtr_array`: the longest key matching at each position is
 /// replaced; replacements are converted when used.
-fn strtr_array(host: &mut dyn Host, s: Vec<u8>, pairs: &PhpArray) -> Result<Value, Thrown> {
+fn strtr_array(host: &mut dyn Host, s: PhpStr, pairs: &PhpArray) -> Result<Value, Thrown> {
     const EMPTY_KEY: &[u8] = b"Ignoring replacement of empty string";
     if pairs.is_empty() {
         return Ok(Value::str(s));
@@ -1442,7 +1453,10 @@ fn strtr_array(host: &mut dyn Host, s: Vec<u8>, pairs: &PhpArray) -> Result<Valu
             return Ok(Value::str(s));
         }
         let mut n = 0;
-        return Ok(Value::str(replace_all(&s, &key, &rep, &mut n)));
+        return Ok(match replace_all(&s, &key, &rep, &mut n) {
+            Some(out) => Value::str(out),
+            None => Value::Str(s),
+        });
     }
     let slen = s.len();
     let mut table: std::collections::HashMap<Vec<u8>, Value> =
@@ -1580,7 +1594,7 @@ fn fn_substr_replace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
                 "substr_replace(): Argument #4 ($length) cannot be an array when working on a single string",
             ));
         }
-        let sbytes = conv::to_string_bytes(&subject);
+        let sbytes = conv::to_str(&subject);
         let rep = match &replace {
             Value::Array(ra) => match ra.iter().next() {
                 Some((_, rv)) => zval_get_string(host, rv)?,
@@ -1634,8 +1648,8 @@ fn similar_char(t1: &[u8], t2: &[u8]) -> usize {
 }
 
 fn fn_similar_text(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let a = conv::to_string_bytes(&args[0]);
-    let b = conv::to_string_bytes(&args[1]);
+    let a = conv::to_str(&args[0]);
+    let b = conv::to_str(&args[1]);
     let total = a.len() + b.len();
     let sim = if total == 0 { 0 } else { similar_char(&a, &b) };
     // `&$percent`, written when passed.
@@ -1657,7 +1671,7 @@ fn fn_similar_text(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `str_word_count`: words of letters, `'` and `-` (plus `$characters`);
 /// a leading `'` or `-` and a trailing `-` are not part of a word.
 fn fn_str_word_count(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let format = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     if !matches!(format, 0..=2) {
         return Err(Thrown::error(
@@ -1675,7 +1689,7 @@ fn fn_str_word_count(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     }
     let ch = match args.get(2).map(deref) {
         None | Some(Value::Null) => [false; 256],
-        Some(v) => charmask(host, &conv::to_string_bytes(&v))?,
+        Some(v) => charmask(host, &conv::to_str(&v))?,
     };
     let mut p = 0;
     let mut e = s.len();
@@ -1714,7 +1728,7 @@ fn fn_str_word_count(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
 // ---------------------------------------------------------------------------
 
 fn fn_chunk_split(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let chunklen = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(76);
     if chunklen < 1 {
         return Err(Thrown::error(
@@ -1723,8 +1737,8 @@ fn fn_chunk_split(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         ));
     }
     let end = match args.get(2) {
-        Some(v) => conv::to_string_bytes(v),
-        None => b"\r\n".to_vec(),
+        Some(v) => conv::to_str(v),
+        None => PhpStr::from_slice(b"\r\n"),
     };
     // php appends `end` once for an empty subject.
     if s.is_empty() {
@@ -1749,7 +1763,7 @@ fn c_isspace(b: u8) -> bool {
 // ---------------------------------------------------------------------------
 
 fn fn_nl2br(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let is_xhtml = args
         .get(1)
         .map(|v| conv::to_bool(&deref(v)))
@@ -1785,7 +1799,7 @@ fn fn_nl2br(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_addslashes(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(s.len());
     for &b in &s {
         match b {
@@ -1804,7 +1818,7 @@ fn fn_addslashes(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_stripslashes(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
@@ -1829,7 +1843,7 @@ fn fn_stripslashes(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_quotemeta(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(s.len());
     for &b in &s {
         if matches!(
@@ -1863,7 +1877,7 @@ fn fn_strip_tags(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(v) => Some(conv::to_string_bytes(&v)),
     };
     Ok(Value::str(strip_tags(
-        &conv::to_string_bytes(&args[0]),
+        &conv::to_str(&args[0]),
         allow.as_deref(),
     )))
 }
@@ -2062,15 +2076,15 @@ pub(crate) fn strip_tags_ex(s: &[u8], allow: Option<&[u8]>, allow_tag_spaces: bo
 /// Parses a single CSV record into an array of fields. An empty input yields
 /// `[null]`, matching php.
 fn fn_str_getcsv(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&deref(&args[0]));
+    let s = conv::to_str(&args[0]);
     let (sep, enc, esc) = crate::ext::standard::file::csv_args(host, args, "str_getcsv", 1)?;
     Ok(crate::ext::standard::file::csv_record(
-        crate::ext::standard::file::php_fgetcsv(s, sep, enc, esc, None),
+        crate::ext::standard::file::php_fgetcsv(s.to_vec(), sep, enc, esc, None),
     ))
 }
 
 fn fn_str_repeat(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let n = conv::to_int(&args[1]);
     if n < 0 {
         return Err(Thrown::error(
@@ -2101,13 +2115,13 @@ fn fn_join(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn implode(host: &mut dyn Host, args: &[Value], func: &str) -> Result<Value, Thrown> {
     // implode($array) or implode($separator, $array)
     let (glue, arr) = match (deref(&args[0]), args.get(1).map(deref)) {
-        (Value::Array(a), None | Some(Value::Null)) => (Vec::new(), a),
+        (Value::Array(a), None | Some(Value::Null)) => (PhpStr::default(), a),
         (Value::Array(_), Some(_)) => {
             return Err(Thrown::type_error(format!(
                 "{func}(): Argument #1 ($separator) must be of type string, array given"
             )))
         }
-        (g, Some(Value::Array(a))) => (conv::to_string_bytes(&g), a),
+        (g, Some(Value::Array(a))) => (conv::to_str(&g), a),
         _ => {
             return Err(Thrown::type_error(format!(
                 "{func}(): If argument #1 ($separator) is of type string, argument #2 ($array) must be of type array, null given"
@@ -2115,15 +2129,10 @@ fn implode(host: &mut dyn Host, args: &[Value], func: &str) -> Result<Value, Thr
         }
     };
     // php_implode: arrays warn, objects use their string cast (or throw).
-    let mut parts: Vec<std::borrow::Cow<[u8]>> = Vec::with_capacity(arr.len());
+    // (An element behind a reference can change meanwhile: hold its string.)
+    let mut parts: Vec<PhpStr> = Vec::with_capacity(arr.len());
     for v in arr.values() {
-        parts.push(match v {
-            Value::Str(s) => std::borrow::Cow::Borrowed(s.as_bytes()),
-            Value::Int(_) | Value::Bool(_) | Value::Null => {
-                std::borrow::Cow::Owned(conv::to_string_bytes(v))
-            }
-            v => std::borrow::Cow::Owned(zval_get_string(host, v)?),
-        });
+        parts.push(zval_get_zstr(host, v)?);
     }
     let len: usize = parts.iter().map(|p| p.len()).sum();
     // zend_string_safe_falloc(n - 1, glue_len, len): the glue repeated per
@@ -2225,40 +2234,41 @@ fn fn_explode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 pub(crate) fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.len() > haystack.len() {
-        return None;
+    match needle {
+        [c] => memchr::memchr(*c, haystack),
+        _ => memchr::memmem::find(haystack, needle),
     }
-    (0..=haystack.len() - needle.len()).find(|&i| &haystack[i..i + needle.len()] == needle)
 }
 
 fn fn_strtoupper(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let mut s = match deref(&args[0]) {
-        Value::Str(s) => s,
-        v => PhpStr::from_bytes(conv::to_string_bytes(&v)),
-    };
-    s.make_mut().make_ascii_uppercase();
+    // zend_string_toupper: a string without a lower-case letter is returned
+    // as is.
+    let mut s = conv::to_str(&args[0]);
+    if let Some(i) = s.iter().position(u8::is_ascii_lowercase) {
+        s.make_mut()[i..].make_ascii_uppercase();
+    }
     Ok(Value::Str(s))
 }
 
 fn fn_strtolower(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let mut s = match deref(&args[0]) {
-        Value::Str(s) => s,
-        v => PhpStr::from_bytes(conv::to_string_bytes(&v)),
-    };
-    s.make_mut().make_ascii_lowercase();
+    // zend_string_tolower: as is without an upper-case letter.
+    let mut s = conv::to_str(&args[0]);
+    if let Some(i) = s.iter().position(u8::is_ascii_uppercase) {
+        s.make_mut()[i..].make_ascii_lowercase();
+    }
     Ok(Value::Str(s))
 }
 
 fn fn_str_contains(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let haystack = conv::to_string_bytes(&deref(&args[0]));
-    let needle = conv::to_string_bytes(&deref(&args[1]));
+    let haystack = conv::to_str(&args[0]);
+    let needle = conv::to_str(&args[1]);
     Ok(Value::Bool(
         needle.is_empty() || find_subslice(&haystack, &needle).is_some(),
     ))
 }
 
 fn fn_ord(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let b = conv::to_string_bytes(&deref(&args[0]));
+    let b = conv::to_str(&args[0]);
     match b.len() {
         1 => {}
         0 => deprecated(host, "ord", "Providing an empty string is deprecated")?,
@@ -2475,14 +2485,14 @@ fn langinfo_constants() -> Vec<(&'static str, Value)> {
 
 /// `__stdext_deprecated($message)`: E_DEPRECATED from a prelude function.
 fn fn_stdext_deprecated(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let msg = conv::to_string_bytes(&deref(&args[0]));
+    let msg = conv::to_str(&args[0]);
     host.emit_diagnostic(crate::E_DEPRECATED, &msg)?;
     Ok(Value::Null)
 }
 
 /// `__stdext_warning($message)`: E_WARNING from a prelude function.
 fn fn_stdext_warning(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let msg = conv::to_string_bytes(&deref(&args[0]));
+    let msg = conv::to_str(&args[0]);
     host.emit_diagnostic(crate::E_WARNING, &msg)?;
     Ok(Value::Null)
 }
@@ -2749,8 +2759,8 @@ fn fn_nl_langinfo(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 }
 
 fn fn_strcoll(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let a = conv::to_string_bytes(&deref(&args[0]));
-    let b = conv::to_string_bytes(&deref(&args[1]));
+    let a = conv::to_str(&args[0]);
+    let b = conv::to_str(&args[1]);
     Ok(Value::Int(strcoll(&a, &b) as i64))
 }
 
@@ -2800,7 +2810,7 @@ fn fn_basename(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_arg(args, 0);
     let suffix = args
         .get(1)
-        .map(|v| conv::to_string_bytes(&deref(v)))
+        .map(|v| conv::to_str(v))
         .unwrap_or_default();
     let mut base = php_basename(&path);
     if !suffix.is_empty() && base.len() > suffix.len() && base.ends_with(&suffix[..]) {
@@ -2904,7 +2914,8 @@ fn fn_pathinfo(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `dirname(path, levels=1)` (`_zend_dirname`): a level less than 1 is a
 /// ValueError; further levels stop once the path no longer shrinks.
 fn fn_dirname(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let mut path = path_arg(args, 0);
+    let path = path_arg(args, 0);
+    let mut path = std::borrow::Cow::Borrowed(path.as_bytes());
     let mut levels = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(1);
     if levels < 1 {
         let msg = "must be greater than or equal to 1";
@@ -2913,7 +2924,7 @@ fn fn_dirname(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     loop {
         let up = php_dirname(&path);
         let shrank = up.len() < path.len();
-        path = up;
+        path = std::borrow::Cow::Owned(up);
         levels -= 1;
         if !shrank || levels == 0 {
             break;
@@ -2968,12 +2979,12 @@ pub(crate) fn to_hex(bytes: &[u8]) -> Vec<u8> {
 }
 
 fn fn_bin2hex(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     Ok(Value::str(to_hex(&s)))
 }
 
 fn fn_hex2bin(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     // Odd length or non-hex input: php emits a warning and returns false.
     if !s.len().is_multiple_of(2) {
         crate::warn(

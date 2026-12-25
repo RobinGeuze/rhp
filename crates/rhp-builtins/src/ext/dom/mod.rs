@@ -551,14 +551,14 @@ pub(crate) fn arg(args: &[Value], i: usize) -> Value {
     args.get(i).map(deref).unwrap_or(Value::Null)
 }
 
-pub(crate) fn bytes(args: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&arg(args, i))
+pub(crate) fn bytes(args: &[Value], i: usize) -> rhp_values::PhpStr {
+    conv::to_str(&arg(args, i))
 }
 
-pub(crate) fn opt_bytes(args: &[Value], i: usize) -> Option<Vec<u8>> {
+pub(crate) fn opt_bytes(args: &[Value], i: usize) -> Option<rhp_values::PhpStr> {
     match arg(args, i) {
         Value::Null => None,
-        v => Some(conv::to_string_bytes(&v)),
+        v => Some(conv::to_str(&v)),
     }
 }
 

@@ -468,7 +468,7 @@ use either IntlGregorianCalendar::createFromDate() or IntlGregorianCalendar::cre
         let tzarg = match &tzarg {
             Some(Value::Null) | None => None,
             Some(v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_))) => {
-                Some(Value::str(rhp_values::conv::to_string_bytes(v)))
+                Some(Value::str(rhp_values::conv::to_str(v)))
             }
             Some(v) => Some(v.clone()),
         };

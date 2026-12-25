@@ -1267,7 +1267,7 @@ fn digest_arg(
                     Ok((md_from_algo(x as i64), x as i64))
                 }
                 _ => {
-                    let s = rhp_values::conv::to_string_bytes(&v);
+                    let s = rhp_values::conv::to_str(&v);
                     Ok((md_by_name(&cstring(&s)), 1))
                 }
             }

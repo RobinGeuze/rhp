@@ -95,9 +95,11 @@ pub(super) fn mysqli_common_connect(
         0 => crate::main::ini::c_atol(&ini_string("mysqli.default_port").unwrap_or_default()),
         port => port,
     };
-    let passwd = arg_bytes_or_null(args, 2).or_else(|| ini_string("mysqli.default_pw"));
+    let passwd = arg_bytes_or_null(args, 2)
+        .map(|s| s.to_vec())
+        .or_else(|| ini_string("mysqli.default_pw"));
     let username = string(1).or_else(|| ini_string("mysqli.default_user"));
-    let dbname = arg_bytes_or_null(args, 3);
+    let dbname = arg_bytes_or_null(args, 3).map(|s| s.to_vec());
     let mut hostname = set(string(0)).or_else(|| ini_string("mysqli.default_host"));
 
     let status = obj

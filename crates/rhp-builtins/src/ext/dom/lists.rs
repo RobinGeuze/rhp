@@ -755,7 +755,7 @@ pub fn map_count(cx: &mut Cx, this: &Value, _: &[Value]) -> Result<Value, Thrown
 
 fn nodemap_read_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<Value, Thrown> {
     match offset_index(cx, offset)? {
-        None => named_item_value(cx, d, &conv::to_string_bytes(offset), None),
+        None => named_item_value(cx, d, &conv::to_str(offset), None),
         Some(i) => {
             if !(0..=INT_MAX).contains(&i) {
                 return Err(Thrown::error(
@@ -770,7 +770,7 @@ fn nodemap_read_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<
 
 fn nodemap_has_dimension(cx: &mut Cx, d: &DomObject, offset: &Value) -> Result<bool, Thrown> {
     match offset_index(cx, offset)? {
-        None => Ok(!get_named_item(d, &conv::to_string_bytes(offset), None).is_null()),
+        None => Ok(!get_named_item(d, &conv::to_str(offset), None).is_null()),
         Some(i) => Ok(i >= 0 && i < map_length(cx, d)),
     }
 }

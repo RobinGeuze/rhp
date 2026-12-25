@@ -31,8 +31,8 @@ impl Cx<'_> {
     fn arg(&self, i: usize) -> Value {
         self.args.get(i).map(deref).unwrap_or(Value::Null)
     }
-    fn bytes(&self, i: usize) -> Vec<u8> {
-        conv::to_string_bytes(&self.arg(i))
+    fn bytes(&self, i: usize) -> PhpStr {
+        conv::to_str(&self.arg(i))
     }
     fn int(&self, i: usize) -> i64 {
         conv::to_int(&self.arg(i))
@@ -130,12 +130,12 @@ impl Cx<'_> {
     fn path(&self, i: usize, pname: &str) -> Result<Vec<u8>, Thrown> {
         let b = self.bytes(i);
         check_path(&self.fname, i + 1, pname, &b)?;
-        Ok(b)
+        Ok(b.to_vec())
     }
 }
 
 pub(super) fn fn_zip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let method = conv::to_string_bytes(&deref(&args[0]));
+    let method = conv::to_str(&args[0]);
     let method = String::from_utf8_lossy(&method).into_owned();
     let this = deref(&args[1]);
     let is_static = matches!(
@@ -727,7 +727,7 @@ fn get_status_string(cx: &mut Cx<'_>) -> Value {
 
 fn add_empty_dir(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     let za = cx.za()?;
-    let mut dir = cx.bytes(0);
+    let mut dir = cx.bytes(0).to_vec();
     let flags = cx.int(1);
     if dir.is_empty() {
         return Ok(Value::Bool(false));
@@ -754,7 +754,7 @@ fn add_from_string(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     let name = cx.bytes(0);
     let content = match cx.arg(1) {
         Value::Str(s) => s,
-        v => PhpStr::from(&conv::to_string_bytes(&v)[..]),
+        v => PhpStr::from(&conv::to_str(&v)[..]),
     };
     let flags = cx.int(2);
     let o = cx.obj();
@@ -853,7 +853,7 @@ fn add_file_method(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     if filename.is_empty() {
         return Err(cx.empty(1, "filepath"));
     }
-    let mut entry = cx.bytes(1);
+    let mut entry = cx.bytes(1).to_vec();
     if entry.is_empty() {
         entry = filename.clone();
     }
@@ -1134,7 +1134,7 @@ fn zip_pcre(cx: &mut Cx<'_>, regexp: &[u8], path: &[u8]) -> Result<Found, Thrown
             ))?;
             break;
         }
-        if !matches!(re.find_at(name, 0), Ok(Some(_))) {
+        if !matches!(re.find_at(&name[..], 0), Ok(Some(_))) {
             continue;
         }
         let mut full = path.to_vec();
@@ -1160,7 +1160,7 @@ fn add_from_pattern(cx: &mut Cx<'_>, glob: bool) -> Result<Value, Thrown> {
     let (glob_flags, path) = if glob {
         (cx.int(1), b".".to_vec())
     } else {
-        (0, cx.bytes(1))
+        (0, cx.bytes(1).to_vec())
     };
     let options = match cx.arg(2) {
         Value::Array(a) => a,
@@ -1271,7 +1271,7 @@ fn set_encryption(cx: &mut Cx<'_>, method: &str) -> Result<Value, Thrown> {
     let enc = cx.int(1);
     let pw = match cx.arg(2) {
         Value::Null => None,
-        v => Some(c_string(&conv::to_string_bytes(&v))),
+        v => Some(c_string(&conv::to_str(&v))),
     };
     if unsafe { sys::zip_file_set_encryption(za, idx as u64, sys::ZIP_EM_NONE, ptr::null()) } < 0 {
         cx.warn("password reset failed")?;

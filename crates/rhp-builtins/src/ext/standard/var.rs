@@ -562,7 +562,7 @@ impl Dumper<'_> {
             let name = self.host.class_name(class).unwrap_or_default();
             let b = h.borrow();
             let case = b.props().get(&PhpStr::from("name"));
-            let case = case.map(conv::to_string_bytes).unwrap_or_default();
+            let case = case.map(conv::to_str).unwrap_or_default();
             [&name[..], b"::", &case].concat()
         });
         if let Some(case) = &case {
@@ -848,7 +848,7 @@ fn print_r_value(
             rhp_values::stack::deep(|| print_r_block(host, out, &entries, indent, printing));
             printing.objects.pop();
         }
-        scalar => out.extend_from_slice(&conv::to_string_bytes(scalar)),
+        scalar => out.extend_from_slice(&conv::to_str(scalar)),
     }
 }
 
@@ -873,7 +873,7 @@ fn print_r_block(
         ) {
             print_r_value(host, out, val, indent + 8, printing);
         } else {
-            out.extend_from_slice(&conv::to_string_bytes(val));
+            out.extend_from_slice(&conv::to_str(val));
         }
         out.push(b'\n');
     }
@@ -980,7 +980,7 @@ fn var_export_value(
                     let case = props
                         .iter()
                         .find(|(k, _)| matches!(k, ArrayKey::Str(s) if s.as_bytes() == b"name"))
-                        .map(|(_, v)| conv::to_string_bytes(v))
+                        .map(|(_, v)| conv::to_str(v))
                         .unwrap_or_default();
                     out.extend_from_slice(b"::");
                     out.extend_from_slice(&case);
@@ -1335,7 +1335,7 @@ impl Serializer {
                 .borrow()
                 .props()
                 .get(&PhpStr::from("name"))
-                .map(conv::to_string_bytes)
+                .map(conv::to_str)
                 .unwrap_or_default();
             let body = [&cname[..], b":", &case[..]].concat();
             out.extend_from_slice(format!("E:{}:\"", body.len()).as_bytes());
@@ -1476,7 +1476,7 @@ impl Serializer {
                         ).as_bytes(),
                     )?;
                 }
-                let n = conv::to_string_bytes(&n);
+                let n = conv::to_str(&n);
                 let priv_ = [&b"\0"[..], &cname[..], b"\0", &n[..]].concat();
                 let prot = [&b"\0*\0"[..], &n[..]].concat();
                 let hit = [&n[..], &priv_[..], &prot[..]]
@@ -2837,7 +2837,7 @@ impl Parser<'_, '_> {
                     && h.borrow()
                         .props()
                         .get(&PhpStr::from("name"))
-                        .is_some_and(|n| conv::to_string_bytes(n) == case) =>
+                        .is_some_and(|n| conv::to_str(n) == case) =>
             {
                 // zval_update_constant_ex: a backed case's value may autoload.
                 locked(|| self.host.enum_case_eval(cid, case))?;
@@ -3119,7 +3119,7 @@ pub(crate) fn unserialize_with_options(
     active: &str,
     fname: &str,
 ) -> Result<Value, Thrown> {
-    let bytes = conv::to_string_bytes(&deref(&args[0]));
+    let bytes = conv::to_str(&args[0]);
     let (allowed, depth) = unserialize_options(host, args.get(1), fname)?;
     let d = unser_init();
     let nested = unser_level() > 1;
@@ -3214,10 +3214,10 @@ pub(crate) fn unserialize_with_options(
 /// `unserialize()` payload, read through the running unserialize()'s
 /// var_hash. Returns `[$ok, $value, $offset_after]`.
 fn fn_unserialize_value(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let bytes = conv::to_string_bytes(&deref(&args[0]));
+    let bytes = conv::to_str(&args[0]);
     let at = args.get(1).map_or(0, |v| conv::to_int(&deref(v))).max(0) as usize;
-    let fname = args.get(2).map_or(b"unserialize".to_vec(), |v| {
-        conv::to_string_bytes(&deref(v))
+    let fname = args.get(2).map_or(PhpStr::from_slice(b"unserialize"), |v| {
+        conv::to_str(v)
     });
     let d = unser_init();
     let nested = unser_level() > 1;
@@ -3337,9 +3337,9 @@ fn fn_spl_obj_store(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 /// (`storage` null with SPL_ARRAY_IS_SELF; all null for no data). A bad
 /// payload throws UnexpectedValueException "Error at offset".
 fn fn_spl_array_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let bytes = conv::to_string_bytes(&deref(&args[0]));
-    let fname = args.get(1).map_or(b"unserialize".to_vec(), |v| {
-        conv::to_string_bytes(&deref(v))
+    let bytes = conv::to_str(&args[0]);
+    let fname = args.get(1).map_or(PhpStr::from_slice(b"unserialize"), |v| {
+        conv::to_str(v)
     });
     let n = bytes.len();
     let mut out = PhpArray::new();

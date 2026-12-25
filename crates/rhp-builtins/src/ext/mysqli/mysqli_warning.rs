@@ -22,13 +22,13 @@ pub(super) fn php_get_warnings(
     while let Value::Array(row) = result.fetch_into(cx, MYSQLND_FETCH_NUM) {
         // 0 is the level.
         let col = |i| row.get(&ArrayKey::Int(i)).cloned().unwrap_or(Value::Null);
-        rows.push((conv::to_int(&col(1)) as i32, conv::to_string_bytes(&col(2))));
+        rows.push((conv::to_int(&col(1)) as i32, conv::to_str(&col(2))));
     }
     result.free_result(cx, false);
     let mut first = None;
     for (errorno, reason) in rows.into_iter().rev() {
         first = Some(Rc::new(MyWarning {
-            reason: PhpStr::from_vec(reason),
+            reason: reason,
             sqlstate: "HY000",
             errorno: errorno.into(),
             next: first,

@@ -250,7 +250,7 @@ fn xml_load(cx: &mut Cx, args: &[Value], file: bool) -> Result<Value, Thrown> {
     };
     unsafe {
         if (*doc).encoding.is_null() {
-            let e = override_encoding.unwrap_or_else(|| b"UTF-8".to_vec());
+            let e = override_encoding.unwrap_or_else(|| (&b"UTF-8"[..]).into());
             let ce = c(&e);
             (*doc).encoding = sys::xmlStrdup(ce.as_ptr());
         }
@@ -975,7 +975,7 @@ pub fn doc_create_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
     let n = if unsafe { (*docp).type_ } == sys::XML_HTML_DOCUMENT_NODE {
         name.to_ascii_lowercase()
     } else {
-        name
+        name.to_vec()
     };
     let cn = c(&n);
     let node = unsafe { sys::xmlNewDocProp(docp, cn.as_ptr(), ptr::null()) };
@@ -1715,7 +1715,7 @@ pub fn lookup_namespace_uri(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
 pub fn is_default_namespace(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let uri = opt_bytes(args, 0).filter(|u| !u.is_empty());
     let (_, nodep) = get_obj(cx, this)?;
-    Ok(Value::Bool(locate_namespace(nodep, None) == uri))
+    Ok(Value::Bool(locate_namespace(nodep, None) .as_deref() == uri.as_deref()))
 }
 
 pub fn get_node_path(cx: &mut Cx, this: &Value, _: &[Value]) -> Result<Value, Thrown> {
@@ -1822,7 +1822,7 @@ pub fn el_set_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Val
     let processed = if nscompat::ns_is_html_and_document_is_html(nodep) {
         name.to_ascii_lowercase()
     } else {
-        name.clone()
+        name.to_vec()
     };
     let attr = get_attribute_node(nodep, &name);
     let cv = c(&value);
@@ -2049,7 +2049,7 @@ pub fn el_toggle_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<
         {
             name.to_ascii_lowercase()
         } else {
-            name.clone()
+            name.to_vec()
         };
         let attr = get_attribute_node(thisp, &qname);
         if attr.is_null() {
@@ -2250,10 +2250,10 @@ pub fn insert_adjacent_text(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
     Ok(Value::Null)
 }
 
-fn enum_value(cx: &mut Cx, v: &Value) -> Vec<u8> {
+fn enum_value(cx: &mut Cx, v: &Value) -> rhp_values::PhpStr {
     cx.host
         .object_prop(v, b"value")
-        .map(|v| conv::to_string_bytes(&v))
+        .map(|v| conv::to_str(&v))
         .unwrap_or_default()
 }
 
@@ -2436,7 +2436,7 @@ pub fn insert_adjacent_html(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
     let string = bytes(args, 1);
     let (intern, thisp) = get_obj(cx, this)?;
     unsafe {
-        let before_or_after = matches!(where_.as_slice(), b"beforebegin" | b"afterend");
+        let before_or_after = matches!(where_.as_bytes(), b"beforebegin" | b"afterend");
         let mut context = if before_or_after {
             let c = (*thisp).parent;
             if c.is_null()
@@ -2470,7 +2470,7 @@ pub fn insert_adjacent_html(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
             }
             lxn::invalidate_node_list_cache(intern.document());
             let doc = intern.document();
-            match where_.as_slice() {
+            match where_.as_bytes() {
                 b"beforebegin" => {
                     super::element::pre_insert(cx, doc, fragment, (*thisp).parent, thisp)?
                 }

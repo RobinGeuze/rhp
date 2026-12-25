@@ -257,7 +257,7 @@ const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
 // ---------------------------------------------------------------------------
 
 fn fn_urlencode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(s.len());
     for &b in &s {
         match b {
@@ -274,7 +274,7 @@ fn fn_urlencode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_rawurlencode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(s.len());
     for &b in &s {
         match b {
@@ -291,13 +291,13 @@ fn fn_rawurlencode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_urldecode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::str(crate::main::php_variables::url_decode(
-        &conv::to_string_bytes(&args[0]),
+        &conv::to_str(&args[0]),
     )))
 }
 
 fn fn_rawurldecode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::str(crate::main::php_variables::raw_url_decode(
-        &conv::to_string_bytes(&args[0]),
+        &conv::to_str(&args[0]),
     )))
 }
 
@@ -307,7 +307,7 @@ fn fn_rawurldecode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// php `parse_url($url, $component = -1)`.
 fn fn_parse_url(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let url = conv::to_string_bytes(&args[0]);
+    let url = conv::to_str(&args[0]);
     let component = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(-1);
     let Some(u) = parse(&url) else {
         return Ok(Value::Bool(false));

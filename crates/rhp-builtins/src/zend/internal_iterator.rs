@@ -149,7 +149,7 @@ fn fn_internal_iterator(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let Some(h) = args.first().and_then(object_handlers::object_of) else {
         return Ok(Value::Null);
     };
-    let method = args.get(1).map(conv::to_string_bytes).unwrap_or_default();
+    let method = args.get(1).map(conv::to_str).unwrap_or_default();
     let it = fetch(&h)?;
     if method == b"rewind" {
         return step(host, &h, Step::Rewind);

@@ -28,10 +28,12 @@ use bstr::{BStr, BString};
 /// Header bytes before the string's bytes.
 const HDR: usize = 24;
 const OFF_RC: usize = 0;
-/// Flags (php's GC type info): only [`OWN_CHAR`].
+/// Flags (php's GC type info): [`OWN_CHAR`], [`VALID_UTF8`].
 const OFF_FLAGS: usize = 4;
 /// See [`PhpStr::mark_own_char`].
 const OWN_CHAR: u32 = 1;
+/// See [`PhpStr::mark_valid_utf8`].
+const VALID_UTF8: u32 = 2;
 const OFF_HASH: usize = 8;
 const OFF_LEN: usize = 16;
 /// Owned buffers up to this length are copied, not realloc'd.
@@ -85,6 +87,38 @@ impl PhpStr {
                 .cast::<u32>()
                 .write_unaligned(rc)
         }
+    }
+
+    #[inline]
+    fn flags(&self) -> u32 {
+        // SAFETY: a header read, see `rc`.
+        unsafe {
+            self.ptr
+                .as_ptr()
+                .add(OFF_FLAGS)
+                .cast::<u32>()
+                .read_unaligned()
+        }
+    }
+
+    #[inline]
+    fn set_flags(&self, flags: u32) {
+        // SAFETY: a header write, see `set_rc`.
+        unsafe {
+            self.ptr
+                .as_ptr()
+                .add(OFF_FLAGS)
+                .cast::<u32>()
+                .write_unaligned(flags)
+        }
+    }
+
+    /// Forget what was known about the bytes, before they change
+    /// (zend_string_forget_hash_val; its IS_STR_VALID_UTF8 too).
+    #[inline]
+    fn forget(&self) {
+        self.set_hash(0);
+        self.set_flags(self.flags() & !VALID_UTF8);
     }
 
     #[inline]
@@ -257,27 +291,26 @@ impl PhpStr {
     /// Notes that php allocated this string of one byte, where it usually
     /// takes the interned one (ZSTR_CHAR). debug_zval_dump() tells.
     pub fn mark_own_char(&self) {
-        // SAFETY: a header write, see `set_rc`.
-        unsafe {
-            self.ptr
-                .as_ptr()
-                .add(OFF_FLAGS)
-                .cast::<u32>()
-                .write_unaligned(OWN_CHAR)
-        }
+        self.set_flags(self.flags() | OWN_CHAR);
     }
 
     /// Whether [`PhpStr::mark_own_char`] was called on this buffer.
     pub fn is_own_char(&self) -> bool {
-        // SAFETY: a header read, see `rc`.
-        let flags = unsafe {
-            self.ptr
-                .as_ptr()
-                .add(OFF_FLAGS)
-                .cast::<u32>()
-                .read_unaligned()
-        };
-        flags & OWN_CHAR != 0
+        self.flags() & OWN_CHAR != 0
+    }
+
+    /// Notes that the bytes are valid UTF-8 (`IS_STR_VALID_UTF8`), so that
+    /// the next check can be left out. Writing to the string forgets it.
+    #[inline]
+    pub fn mark_valid_utf8(&self) {
+        self.set_flags(self.flags() | VALID_UTF8);
+    }
+
+    /// Whether the bytes are known to be valid UTF-8 (`ZSTR_IS_VALID_UTF8`);
+    /// false only means that nobody has checked.
+    #[inline]
+    pub fn is_valid_utf8(&self) -> bool {
+        self.flags() & VALID_UTF8 != 0
     }
 
     /// The buffer's address: the same for every handle that shares it.
@@ -320,7 +353,7 @@ impl PhpStr {
         if self.rc() != 1 {
             *self = PhpStr::from_slice(self.as_bytes());
         }
-        self.set_hash(0);
+        self.forget();
         StrMut { s: self }
     }
 
@@ -330,7 +363,7 @@ impl PhpStr {
         if self.rc() != 1 {
             return None;
         }
-        self.set_hash(0);
+        self.forget();
         Some(StrMut { s: self })
     }
 
@@ -463,6 +496,66 @@ impl std::fmt::Debug for PhpStr {
 /// buffers are taken over.
 pub trait StrBytes {
     fn into_php_str(self) -> PhpStr;
+}
+
+impl std::ops::Deref for PhpStr {
+    type Target = [u8];
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        self.as_bytes()
+    }
+}
+
+impl<'a> IntoIterator for &'a PhpStr {
+    type Item = &'a u8;
+    type IntoIter = std::slice::Iter<'a, u8>;
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_bytes().iter()
+    }
+}
+
+impl PartialEq<[u8]> for PhpStr {
+    #[inline]
+    fn eq(&self, other: &[u8]) -> bool {
+        self.as_bytes() == other
+    }
+}
+
+impl PartialEq<&[u8]> for PhpStr {
+    #[inline]
+    fn eq(&self, other: &&[u8]) -> bool {
+        self.as_bytes() == *other
+    }
+}
+
+impl<const N: usize> PartialEq<[u8; N]> for PhpStr {
+    #[inline]
+    fn eq(&self, other: &[u8; N]) -> bool {
+        self.as_bytes() == other
+    }
+}
+
+impl<const N: usize> PartialEq<&[u8; N]> for PhpStr {
+    #[inline]
+    fn eq(&self, other: &&[u8; N]) -> bool {
+        self.as_bytes() == *other
+    }
+}
+
+/// The string itself: shared, not copied.
+impl StrBytes for PhpStr {
+    #[inline]
+    fn into_php_str(self) -> PhpStr {
+        self
+    }
+}
+
+impl StrBytes for &PhpStr {
+    #[inline]
+    fn into_php_str(self) -> PhpStr {
+        self.clone()
+    }
 }
 
 impl StrBytes for Vec<u8> {

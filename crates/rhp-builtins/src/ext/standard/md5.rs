@@ -14,8 +14,8 @@ use crate::{Host, Thrown};
 // ---------------------------------------------------------------------------
 
 fn fn_md5(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
-    let digest = md5::Md5::digest(&s);
+    let s = conv::to_str(&args[0]);
+    let digest = md5::Md5::digest(s.as_bytes());
     let binary = args
         .get(1)
         .map(|v| conv::to_bool(&deref(v)))

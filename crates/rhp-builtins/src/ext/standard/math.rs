@@ -63,9 +63,9 @@ pub(crate) fn rounding_mode(host: &mut dyn Host, v: &Value) -> Result<i64, Throw
             }
             let name = host
                 .object_prop(&v, b"name")
-                .map(|n| conv::to_string_bytes(&n))
+                .map(|n| conv::to_str(&n))
                 .unwrap_or_default();
-            Ok(match name.as_slice() {
+            Ok(match name.as_bytes() {
                 b"HalfAwayFromZero" => PHP_ROUND_HALF_UP,
                 b"HalfTowardsZero" => PHP_ROUND_HALF_DOWN,
                 b"HalfEven" => PHP_ROUND_HALF_EVEN,
@@ -529,15 +529,15 @@ fn fn_decoct(_: &mut dyn crate::Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_hexdec(host: &mut dyn crate::Host, args: &[Value]) -> Result<Value, Thrown> {
-    base_to_value(host, &conv::to_string_bytes(&deref(&args[0])), 16)
+    base_to_value(host, &conv::to_str(&args[0]), 16)
 }
 
 fn fn_bindec(host: &mut dyn crate::Host, args: &[Value]) -> Result<Value, Thrown> {
-    base_to_value(host, &conv::to_string_bytes(&deref(&args[0])), 2)
+    base_to_value(host, &conv::to_str(&args[0]), 2)
 }
 
 fn fn_octdec(host: &mut dyn crate::Host, args: &[Value]) -> Result<Value, Thrown> {
-    base_to_value(host, &conv::to_string_bytes(&deref(&args[0])), 8)
+    base_to_value(host, &conv::to_str(&args[0]), 8)
 }
 
 fn fn_base_convert(host: &mut dyn crate::Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -555,7 +555,7 @@ fn fn_base_convert(host: &mut dyn crate::Host, args: &[Value]) -> Result<Value, 
             "base_convert(): Argument #3 ($to_base) must be between 2 and 36 (inclusive)",
         ));
     }
-    let s = conv::to_string_bytes(&deref(&args[0]));
+    let s = conv::to_str(&args[0]);
     let num = base_to_value(host, &s, from_base)?;
     if matches!(num, Value::Float(f) if f.is_infinite()) {
         return Err(Thrown::error(

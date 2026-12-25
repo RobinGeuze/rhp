@@ -9,8 +9,8 @@ use crate::ext::standard::string::to_hex;
 use crate::{Host, Thrown};
 
 fn fn_sha1(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
-    let digest = sha1::Sha1::digest(&s);
+    let s = conv::to_str(&args[0]);
+    let digest = sha1::Sha1::digest(s.as_bytes());
     let binary = args
         .get(1)
         .map(|v| conv::to_bool(&deref(v)))

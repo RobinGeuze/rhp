@@ -82,7 +82,7 @@ fn fn_php_uname(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mode = match args.first().map(deref) {
         None => b'a',
         Some(v) => {
-            let b = conv::to_string_bytes(&v);
+            let b = conv::to_str(&v);
             if b.len() != 1 {
                 return Err(Thrown::error(
                     "ValueError",
@@ -337,7 +337,7 @@ fn print_gpcse_array(host: &mut dyn Host, o: &mut Info, name: &str) {
         o.print("$");
         o.print(name);
         o.print("['");
-        let key = conv::to_string_bytes(&k.to_value());
+        let key = conv::to_str(&k.to_value());
         if html {
             o.print(&html_esc(&String::from_utf8_lossy(&key)));
         } else {
@@ -1082,7 +1082,7 @@ fn fn_phpversion(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // phpversion($extension) returns the ext's version or false; plain → engine.
     match args.first() {
         Some(v) if !matches!(deref(v), Value::Null) => {
-            match loaded_ext(&conv::to_string_bytes(&deref(v))) {
+            match loaded_ext(&conv::to_str(v)) {
                 Some(e) => Ok(Value::str(ext_version(e))),
                 None => Ok(Value::Bool(false)),
             }

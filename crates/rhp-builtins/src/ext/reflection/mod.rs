@@ -5,12 +5,12 @@
 //! Only prelude code can call these `__` builtins.
 
 use rhp_values::ops::deref;
-use rhp_values::{conv, Value};
+use rhp_values::{conv, PhpStr, Value};
 
 use crate::{Host, Thrown};
 
-fn str_arg(args: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&deref(&args[i]))
+fn str_arg(args: &[Value], i: usize) -> PhpStr {
+    conv::to_str(&args[i])
 }
 
 fn fn_new_instance_noctor(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -67,7 +67,7 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let op = str_arg(args, 0);
     let name = String::from_utf8_lossy(&str_arg(args, 1)).into_owned();
     let mut out = rhp_values::PhpArray::new();
-    match op.as_slice() {
+    match op.as_bytes() {
         b"info" => {
             let text = crate::ext::standard::info::module_info(&name);
             host.write_out(&text);

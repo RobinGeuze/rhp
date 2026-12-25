@@ -30,8 +30,8 @@ use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::main::streams::{StatInfo, StreamWrapper, WrapperReg};
 use crate::{Host, Thrown};
 
-fn bytes_arg(args: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&deref(&args[i]))
+fn bytes_arg(args: &[Value], i: usize) -> rhp_values::PhpStr {
+    conv::to_str(&args[i])
 }
 
 fn int_arg(args: &[Value], i: usize, default: i64) -> i64 {

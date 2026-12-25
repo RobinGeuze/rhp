@@ -43,7 +43,7 @@ fn fn_print_r(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_constant(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = conv::to_string_bytes(&deref(&args[0]));
+    let name = conv::to_str(&args[0]);
     Ok(resolve_const(host, &name, false)?.unwrap_or(Value::Null))
 }
 
@@ -302,7 +302,7 @@ fn callable_key(host: &dyn Host, v: &Value) -> Option<CallableKey> {
         }
         Value::Array(a) if a.len() == 2 => {
             let target = deref(a.get(&ArrayKey::Int(0))?);
-            let method = conv::to_string_bytes(&deref(a.get(&ArrayKey::Int(1))?));
+            let method = conv::to_str(&deref(a.get(&ArrayKey::Int(1))?));
             match target {
                 Value::Object(o) => {
                     let class = host.object_class_name(&Value::Object(o.clone()))?;
@@ -1120,7 +1120,7 @@ fn fn_getopt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let argv: Vec<Vec<u8>> = argv.iter().map(|a| cstr(a)).collect();
     let mut opts = parse_short_opts(&short);
     for v in longs.values() {
-        let mut name = cstr(&conv::to_string_bytes(&deref(v)));
+        let mut name = cstr(&conv::to_str(v));
         let mut need = 0;
         if name.last() == Some(&b':') {
             need = 1;
@@ -1897,7 +1897,7 @@ fn highlight_file(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Va
 }
 
 fn fn_highlight_string(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let src = conv::to_string_bytes(&deref(&args[0]));
+    let src = conv::to_str(&args[0]);
     let ret = args.get(1).is_some_and(|v| conv::to_bool(&deref(v)));
     let html = zend::highlight::highlight(&src, &zend::highlight::Colors::from_ini());
     if ret {

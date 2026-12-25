@@ -501,17 +501,17 @@ pub fn register_php_function_ns(
     }
     let intern = this_xpath(this);
     let mut st = state(&intern).borrow_mut();
-    let idx = match st.callbacks.namespaces.iter().position(|(n, _)| *n == ns) {
+    let idx = match st.callbacks.namespaces.iter().position(|(n, _)| ns == n[..]) {
         Some(i) => i,
         None => {
             st.callbacks
                 .namespaces
-                .push((ns.clone(), CallbackNs::new()));
+                .push((ns.to_vec(), CallbackNs::new()));
             st.callbacks.namespaces.len() - 1
         }
     };
     let entry = &mut st.callbacks.namespaces[idx].1;
-    entry.set(name.clone(), callable);
+    entry.set(name.to_vec(), callable);
     entry.mode = Mode::Set;
     let ctx = st.ctx;
     if !ctx.is_null() {

@@ -417,7 +417,7 @@ fn fn_mail(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         None => None,
         Some(Value::Array(a)) => Some(build_headers(host, &a)?),
         Some(v) => {
-            let s = conv::to_string_bytes(&v);
+            let s = conv::to_str(&v);
             if s.contains(&0) {
                 return Err(crate::zend::zpp::value_error(
                     "mail",

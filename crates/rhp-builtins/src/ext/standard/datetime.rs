@@ -1,12 +1,12 @@
 //! ext/standard/datetime.c: `strptime()` over the C library's strptime(3).
 
-use rhp_values::{conv, ops::deref, ArrayKey, PhpArray, Value};
+use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use crate::{Host, Thrown};
 
 fn fn_strptime(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let ts = conv::to_string_bytes(&deref(&args[0]));
-    let format = conv::to_string_bytes(&deref(&args[1]));
+    let ts = conv::to_str(&args[0]);
+    let format = conv::to_str(&args[1]);
     // php passes the C strings: each ends at its first NUL.
     let cut = |b: &[u8]| {
         let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());

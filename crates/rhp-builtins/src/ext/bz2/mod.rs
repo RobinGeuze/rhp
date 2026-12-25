@@ -100,7 +100,7 @@ fn length_check(fname: &str, len: usize) -> Result<(), Thrown> {
 }
 
 fn fn_bzcompress(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let data = conv::to_string_bytes(&deref(&args[0]));
+    let data = conv::to_str(&args[0]);
     let block = int_arg(args, 1, 4);
     let work = int_arg(args, 2, 0);
     if !(1..=9).contains(&block) {
@@ -121,7 +121,7 @@ fn fn_bzcompress(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_bzdecompress(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let data = conv::to_string_bytes(&deref(&args[0]));
+    let data = conv::to_str(&args[0]);
     let small = args
         .get(1)
         .map(|v| conv::to_bool(&deref(v)))
@@ -221,7 +221,7 @@ pub fn wrappers() -> Vec<WrapperReg> {
 
 fn fn_bzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let file = deref(&args[0]);
-    let mode = conv::to_string_bytes(&deref(&args[1]));
+    let mode = conv::to_str(&args[1]);
     if mode != b"r" && mode != b"w" {
         return Err(Thrown::error(
             "ValueError",
@@ -237,7 +237,7 @@ fn fn_bzopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             crate::zend::zpp::zval_value_name(host, &file)
         )));
     }
-    let path = conv::to_string_bytes(&file);
+    let path = conv::to_str(&file);
     if path.is_empty() {
         return Err(Thrown::error(
             "ValueError",

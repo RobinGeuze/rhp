@@ -94,7 +94,7 @@ fn pack_long(
 
 /// `pack(string $format, mixed ...$values): string`.
 fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let format = conv::to_string_bytes(&args[0]);
+    let format = conv::to_str(&args[0]);
     let mut argv: Vec<Value> = args[1..].iter().map(deref).collect();
     let num_args = argv.len() as i64;
     let mut codes: Vec<(u8, i64, Option<Endian>)> = Vec::new();
@@ -348,8 +348,8 @@ fn strtol10(s: &[u8]) -> Option<i64> {
 
 /// `unpack(string $format, string $string, int $offset = 0): array|false`.
 fn fn_unpack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let format = conv::to_string_bytes(&args[0]);
-    let data = conv::to_string_bytes(&args[1]);
+    let format = conv::to_str(&args[0]);
+    let data = conv::to_str(&args[1]);
     let offset = args.get(2).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     if offset < 0 || offset > data.len() as i64 {
         return Err(value_error(

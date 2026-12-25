@@ -481,19 +481,19 @@ pub(super) fn fn_bcmath_number(host: &mut dyn Host, args: &[Value]) -> Result<Va
         "scale" => return Ok(Value::Int(number_of(&this).scale as i64)),
         // bcmath_number_write_property
         "set" => {
-            let name = args.first().map(conv::to_string_bytes).unwrap_or_default();
+            let name = args.first().map(conv::to_str).unwrap_or_default();
             return Err(readonly_error(&String::from_utf8_lossy(&name)));
         }
         // zend_std_read_property and zend_std_write_property of a name the
         // class does not have
         "get" => {
-            let name = args.first().map(conv::to_string_bytes).unwrap_or_default();
+            let name = args.first().map(conv::to_str).unwrap_or_default();
             let msg = [b"Undefined property: ", CLASS.as_bytes(), b"::$", &name].concat();
             host.emit_diagnostic(crate::E_WARNING, &msg)?;
             return Ok(Value::Null);
         }
         "create" => {
-            let name = args.first().map(conv::to_string_bytes).unwrap_or_default();
+            let name = args.first().map(conv::to_str).unwrap_or_default();
             return Err(Thrown::error(
                 "Error",
                 format!(

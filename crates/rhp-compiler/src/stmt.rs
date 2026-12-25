@@ -491,8 +491,9 @@ impl ProtoBuilder<'_> {
     /// zend_emit_final_return: the implicit `return null` at the end of a
     /// body (by reference in a by-reference function, with its notice).
     pub(crate) fn emit_final_return(&mut self, end: u32) {
+        // (zend_compile_func_decl puts it on the really last line.)
+        self.cur_line = self.cx.line_of(end);
         if self.returns_ref && !self.is_generator {
-            self.cur_line = self.cx.line_of(end);
             let src = self.alloc_temp();
             self.emit(Instr::LoadNull { dst: src });
             self.emit(Instr::RetRef {

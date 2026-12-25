@@ -1,0 +1,112 @@
+deflate: [1,null,{"a":["hello hello hello","100666",315529200,true]}]
+  phar://: "hello hello hello"
+stored: [1,null,{"a":["hello","100666",315529200,false]}]
+  phar://: "hello"
+bzip2: [1,null,{"a":["hello hello hello","100666",315529200,true]}]
+  phar://: "hello hello hello"
+directories: [3,null,{"a":["hello",0,315529200,false],"d":"dir"}]
+  phar://: "hello"
+comment: [1,"c",{"a":["hello","100666",315529200,false]}]
+  phar://: "hello"
+time and mode: [1,null,{"a":["x","100600",86400,false]}]
+  phar://: "x"
+mode without crc: [1,null,{"a":["x","100640",315529200,false]}]
+  phar://: "x"
+bad extra: UnexpectedValueException: phar error: Unable to process extra field header for file in central directory in zip-based phar "DIR/t8.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: Unable to process extra field header for file in central directory in zip-based phar "DIR/t8.zip"
+metadata: [1,null,{"a":["x","100666",315529200,false]}]
+  phar://: "x"
+method 1: UnexpectedValueException: phar error: unsupported compression method (Shrunk) used in this zip in zip-based phar "DIR/t10.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (Shrunk) used in this zip in zip-based phar "DIR/t10.zip"
+method 3: UnexpectedValueException: phar error: unsupported compression method (Reduce) used in this zip in zip-based phar "DIR/t11.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (Reduce) used in this zip in zip-based phar "DIR/t11.zip"
+method 6: UnexpectedValueException: phar error: unsupported compression method (Implode) used in this zip in zip-based phar "DIR/t12.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (Implode) used in this zip in zip-based phar "DIR/t12.zip"
+method 7: UnexpectedValueException: phar error: unsupported compression method (Tokenize) used in this zip in zip-based phar "DIR/t13.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (Tokenize) used in this zip in zip-based phar "DIR/t13.zip"
+method 9: UnexpectedValueException: phar error: unsupported compression method (Deflate64) used in this zip in zip-based phar "DIR/t14.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (Deflate64) used in this zip in zip-based phar "DIR/t14.zip"
+method 10: UnexpectedValueException: phar error: unsupported compression method (PKWare Implode/old IBM TERSE) used in this zip in zip-based phar "DIR/t15.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (PKWare Implode/old IBM TERSE) used in this zip in zip-based phar "DIR/t15.zip"
+method 14: UnexpectedValueException: phar error: unsupported compression method (LZMA) used in this zip in zip-based phar "DIR/t16.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (LZMA) used in this zip in zip-based phar "DIR/t16.zip"
+method 18: UnexpectedValueException: phar error: unsupported compression method (IBM TERSE) used in this zip in zip-based phar "DIR/t17.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (IBM TERSE) used in this zip in zip-based phar "DIR/t17.zip"
+method 19: UnexpectedValueException: phar error: unsupported compression method (IBM LZ77) used in this zip in zip-based phar "DIR/t18.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (IBM LZ77) used in this zip in zip-based phar "DIR/t18.zip"
+method 97: UnexpectedValueException: phar error: unsupported compression method (WavPack) used in this zip in zip-based phar "DIR/t19.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (WavPack) used in this zip in zip-based phar "DIR/t19.zip"
+method 98: UnexpectedValueException: phar error: unsupported compression method (PPMd) used in this zip in zip-based phar "DIR/t20.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (PPMd) used in this zip in zip-based phar "DIR/t20.zip"
+method 55: UnexpectedValueException: phar error: unsupported compression method (unknown) used in this zip in zip-based phar "DIR/t21.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unsupported compression method (unknown) used in this zip in zip-based phar "DIR/t21.zip"
+encrypted: UnexpectedValueException: phar error: Cannot process encrypted zip files in zip-based phar "DIR/t22.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: Cannot process encrypted zip files in zip-based phar "DIR/t22.zip"
+magic: UnexpectedValueException: phar error: corrupted central directory entry, no magic signature in zip-based phar "DIR/t23.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: corrupted central directory entry, no magic signature in zip-based phar "DIR/t23.zip"
+split: UnexpectedValueException: phar error: split archives spanning multiple zips cannot be processed in zip-based phar "DIR/t24.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: split archives spanning multiple zips cannot be processed in zip-based phar "DIR/t24.zip"
+count: UnexpectedValueException: phar error: corrupt zip archive, conflicting file count in end of central directory record in zip-based phar "DIR/t25.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: corrupt zip archive, conflicting file count in end of central directory record in zip-based phar "DIR/t25.zip"
+offset: UnexpectedValueException: phar error: unable to read central directory entry, truncated in zip-based phar "DIR/t26.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unable to read central directory entry, truncated in zip-based phar "DIR/t26.zip"
+empty name: UnexpectedValueException: phar error: Cannot process zips created from stdin (zero-length filename) in zip-based phar "DIR/t27.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: Cannot process zips created from stdin (zero-length filename) in zip-based phar "DIR/t27.zip"
+no end: UnexpectedValueException: phar error: end of central directory not found in zip-based phar "DIR/t28.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: end of central directory not found in zip-based phar "DIR/t28.zip"
+crc: [1,null,{"a":["hello","100666",315529200,false]}]
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: internal corruption of phar "DIR/t29.zip" (crc32 mismatch on file "a")
+crc deflate: BadMethodCallException: phar error: Cannot retrieve contents, "a" in phar "DIR/t30.zip": phar error: internal corruption of phar "DIR/t30.zip" (crc32 mismatch on file "a")
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: internal corruption of phar "DIR/t30.zip" (crc32 mismatch on file "a")
+local crc: BadMethodCallException: phar error: Cannot retrieve contents, "a" in phar "DIR/t31.zip": phar error: internal corruption of zip-based phar "DIR/t31.zip" (local header of file "a" does not match central directory)
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: internal corruption of zip-based phar "DIR/t31.zip" (local header of file "a" does not match central directory)
+local name: UnexpectedValueException: phar error: phar error: internal corruption (local file header does not match central directory) in zip-based phar "DIR/t32.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: phar error: internal corruption (local file header does not match central directory) in zip-based phar "DIR/t32.zip"
+descriptor: [1,null,{"a":["hello hello hello","100666",315529200,true]}]
+  phar://: "hello hello hello"
+old descriptor: [1,null,{"a":["hello hello hello","100666",315529200,true]}]
+  phar://: "hello hello hello"
+bad alias: UnexpectedValueException: phar error: invalid alias "a/b" in zip-based phar "DIR/t35.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: invalid alias "a/b" in zip-based phar "DIR/t35.zip"
+empty alias: UnexpectedValueException: phar error: unable to read in alias, truncated in zip-based phar "DIR/t36.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: unable to read in alias, truncated in zip-based phar "DIR/t36.zip"
+bad signature: UnexpectedValueException: phar error: signature cannot be verified: broken signature in zip-based phar "DIR/t37.zip"
+  phar://: false
+  file_get_contents(): Failed to open stream: phar error: signature cannot be verified: broken signature in zip-based phar "DIR/t37.zip"
+signature: [1,"c",{"a":["hello","100666",315529200,false]}]
+  phar://: "hello"
+stub: [2,null,{"a":["hello",0,315529200,false]}]
+  phar://: "hello"
+Phar zip: ["<?php echo 'stub ',basename(__FILE__),\"\\n\"; __HALT_COMPILER(); ?>\r\n","ali",3,"",true,false,false,"SHA-256","m","hello",false,["a"],true,[".","..","a"]]
+alias: "hello"
+PharData: UnexpectedValueException: Cannot create phar 'e.phar.zip', file extension (or combination) not recognised or the directory does not exist
+no stub: UnexpectedValueException: RecursiveDirectoryIterator::__construct(): Failed to open directory: 'DIR/n.phar.zip' is not a phar archive. Use PharData::__construct() for a standard zip or tar archive
+phar url "phar://DIR/n.phar.zip/" is unknown
+format 9: PharException: Unknown file format specified
+to data: ["DIR/e.zip",3]

@@ -507,10 +507,12 @@ jobs:
         options: >-
           --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -proot"
           --health-interval 5s --health-timeout 5s --health-retries 30
-    env:
-      RHP_MYSQL_CLIENT: docker exec -i ${{ job.services.mysql.id }}
     steps:
       - uses: actions/checkout@v7
+      # A step: the job's own env cannot name the service's container.
+      - run: echo "RHP_MYSQL_CLIENT=docker exec -i $SERVER" >> "$GITHUB_ENV"
+        env:
+          SERVER: ${{ job.services.mysql.id }}
       - uses: ./.github/actions/setup-php
         with:
           php-version: '8.6'

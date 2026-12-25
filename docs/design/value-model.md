@@ -99,7 +99,7 @@ bytes, `strlen` counts bytes, offsets index bytes. So `String`/`str` are wrong.
 
 ```text
  0  refcount  u32
- 4  flags     u32   reserved (php's GC type info: interned, immutable)
+ 4  flags     u32   own char, valid UTF-8 (php's GC type info has more: interned, immutable)
  8  hash      u64   cached, 0 = not computed yet (zend_string's `h`)
 16  len       usize
 24  bytes…
@@ -128,7 +128,17 @@ impl PhpStr {
   length-changing writes (`extend_from_slice`, `extend_self`, `push`,
   `resize`, `truncate`). Growing within the block is free; growing past it
   reallocs to the new length's block, like `zend_string_extend` (so `$s .= x`
-  in a loop reallocs as php's does). Taking a `StrMut` clears the cached hash.
+  in a loop reallocs as php's does). Taking a `StrMut` clears the cached hash
+  and the UTF-8 flag.
+- **Known UTF-8.** `mark_valid_utf8` / `is_valid_utf8` are php's
+  `IS_STR_VALID_UTF8`: pcre with `/u` and `mb_check_encoding()` check a string
+  once, so matching at offset after offset of a long subject costs the match.
+- **Read, don't copy.** A builtin takes a string argument with `conv::to_str`,
+  `zpp::zstr_param` or `zpp::zstr_arg`, which share it, or `conv::str_bytes`,
+  which borrows; `conv::to_string_bytes` makes a `Vec` and is for a caller
+  that changes the bytes. Hold the `PhpStr`, not a slice of the variable's
+  value, across anything that runs user code (a callback, `__toString()`, an
+  error handler): it may replace the variable.
 - **Owned buffers.** A `Vec<u8>` up to 4 KiB is copied (cheaper than a
   realloc); a longer one is realloc'd into the string's block and its bytes
   moved behind the header, so a large result never exists twice (peak memory

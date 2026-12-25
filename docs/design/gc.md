@@ -59,6 +59,11 @@ Roots that waited for the due run enter the buffer after it without
 checking the threshold again (php adds the triggering value directly), so
 destructors that make new cycles cannot chain runs.
 
+The descriptor arrays Reflection keeps for a class (rhp-vm `reflect_memo.rs`)
+are shared with the objects that show them, and php has no such arrays:
+`gc::exempt` marks them in the buffer's address index, so releasing one adds
+no root. `gc::unexempt` ends it before the memo lets go of them.
+
 ## The run (rhp-vm `gc.rs`)
 
 The counts are `Rc::strong_count`s, read but never changed. A run:

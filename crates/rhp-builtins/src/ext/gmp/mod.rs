@@ -150,9 +150,17 @@ fn is_c_space(c: u8) -> bool {
 }
 
 /// `convert_zstr_to_gmp`: php's prefixes (`0x`, `0o`, `0b`) after leading
-/// white space, then `mpz_set_str`. The error names the argument, or is
-/// "Number is not an integer string" for an operand.
+/// white space, then `mpz_set_str`; a NUL byte anywhere is refused. The
+/// error names the argument, or is "Number is not an integer string" for an
+/// operand.
 fn convert_str(z: &mut Mpz, s: &[u8], base: i64, at: Option<At>) -> Result<(), Thrown> {
+    let error = || match at {
+        Some(at) => arg_value_error(at, "is not an integer string"),
+        None => Thrown::error("ValueError", "Number is not an integer string"),
+    };
+    if s.contains(&0) {
+        return Err(error());
+    }
     let start = s.iter().position(|&c| !is_c_space(c)).unwrap_or(s.len());
     let rest = &s[start..];
     let mut base = base;
@@ -172,10 +180,7 @@ fn convert_str(z: &mut Mpz, s: &[u8], base: i64, at: Option<At>) -> Result<(), T
     if z.set_str(if skip { &rest[2..] } else { rest }, base as i32) {
         return Ok(());
     }
-    Err(match at {
-        Some(at) => arg_value_error(at, "is not an integer string"),
-        None => Thrown::error("ValueError", "Number is not an integer string"),
-    })
+    Err(error())
 }
 
 /// `zend_incompatible_double_to_long_error`.
@@ -769,6 +774,21 @@ fn fn_gmp_nextprime(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     unary(host, args, "gmp_nextprime", sys::mpz_nextprime)
 }
 
+fn fn_gmp_prevprime(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let f = "gmp_prevprime";
+    let a = num_arg(host, args, 0, f, "num")?;
+    // mpz_prevprime() finds nothing below 2.
+    if a.get().cmp_si(2) <= 0 {
+        return Err(zpp::value_error(f, 1, "num", "must be greater than 2"));
+    }
+    let (r, res) = a.get().prevprime();
+    let r = gmp_new(host, r)?;
+    if args.len() > 1 {
+        zpp::try_assign_ref(host, args, 1, Value::Bool(res == 2))?;
+    }
+    Ok(r)
+}
+
 /// `GMP_BINARY_OP_FUNCTION`.
 fn binary(
     host: &mut dyn Host,
@@ -1024,9 +1044,37 @@ fn fn_gmp_powm(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         ));
     }
     if m.get().sgn() == 0 {
-        return Err(Thrown::error("DivisionByZeroError", "Modulo by zero"));
+        return Err(modulus_zero(f));
     }
     let r = base.get().powm(&exp.get(), &m.get());
+    gmp_new(host, r)
+}
+
+/// `gmp_powm`'s and `gmp_powm_sec`'s error for a zero modulus.
+fn modulus_zero(func: &str) -> Thrown {
+    Thrown::error(
+        "DivisionByZeroError",
+        format!("{func}(): Argument #3 ($modulus) Modulo by zero"),
+    )
+}
+
+fn fn_gmp_powm_sec(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let f = "gmp_powm_sec";
+    let base = num_arg(host, args, 0, f, "num")?;
+    let exp = num_arg(host, args, 1, f, "exponent")?;
+    let m = num_arg(host, args, 2, f, "modulus")?;
+    if exp.get().sgn() <= 0 {
+        return Err(zpp::value_error(f, 2, "exponent", "must be greater than 0"));
+    }
+    if !m.get().odd() {
+        // Zero is an even modulus, but php reports it like gmp_powm() does.
+        return Err(if m.get().sgn() == 0 {
+            modulus_zero(f)
+        } else {
+            zpp::value_error(f, 3, "modulus", "must be odd")
+        });
+    }
+    let r = base.get().powm_sec(&exp.get(), &m.get());
     gmp_new(host, r)
 }
 
@@ -1065,37 +1113,36 @@ fn root_args(
     host: &mut dyn Host,
     args: &[Value],
     func: &str,
-    min_msg: &str,
 ) -> Result<(Arg, u64), Thrown> {
     let a = num_arg(host, args, 0, func, "num")?;
     let nth = long_arg(host, args, 1, func, "nth")?;
     if nth <= 0 {
-        return Err(zpp::value_error(func, 2, "nth", min_msg));
+        return Err(zpp::value_error(
+            func,
+            2,
+            "nth",
+            &format!("must be between 1 and {}", u64::MAX),
+        ));
     }
     if nth % 2 == 0 && a.get().sgn() < 0 {
         return Err(zpp::value_error(
             func,
             2,
             "nth",
-            "must be odd if argument #1 ($a) is negative",
+            "must be odd if argument #1 ($num) is negative",
         ));
     }
     Ok((a, nth as u64))
 }
 
 fn fn_gmp_root(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (a, nth) = root_args(host, args, "gmp_root", "must be greater than 0")?;
+    let (a, nth) = root_args(host, args, "gmp_root")?;
     let r = a.get().root(nth);
     gmp_new(host, r)
 }
 
 fn fn_gmp_rootrem(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (a, nth) = root_args(
-        host,
-        args,
-        "gmp_rootrem",
-        "must be greater than or equal to 1",
-    )?;
+    let (a, nth) = root_args(host, args, "gmp_rootrem")?;
     let (r, rem) = a.get().rootrem(nth);
     pair(host, r, rem)
 }
@@ -1255,7 +1302,7 @@ fn fn_gmp_random_range(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
                 f,
                 1,
                 "min",
-                "must be less than argument #2 ($maximum)",
+                "must be less than argument #2 ($max)",
             ));
         }
         let range = Mpz::binop(sys::mpz_sub, &max, &min).add_ui(1);
@@ -1496,6 +1543,7 @@ pub fn register(m: &mut crate::Registry) {
             ("gmp_rootrem", fn_gmp_rootrem),
             ("gmp_pow", fn_gmp_pow),
             ("gmp_powm", fn_gmp_powm),
+            ("gmp_powm_sec", fn_gmp_powm_sec),
             ("gmp_perfect_square", fn_gmp_perfect_square),
             ("gmp_perfect_power", fn_gmp_perfect_power),
             ("gmp_prob_prime", fn_gmp_prob_prime),
@@ -1523,6 +1571,7 @@ pub fn register(m: &mut crate::Registry) {
             ("gmp_popcount", fn_gmp_popcount),
             ("gmp_hamdist", fn_gmp_hamdist),
             ("gmp_nextprime", fn_gmp_nextprime),
+            ("gmp_prevprime", fn_gmp_prevprime),
             ("gmp_binomial", fn_gmp_binomial),
         ],
     );
@@ -1751,7 +1800,7 @@ fn shift_operands(
     };
     let shift = match deref(b) {
         Value::Int(n) => u64::try_from(n).ok(),
-        v @ Value::Float(_) => u64::try_from(crate::zend::zpp::zval_get_long(host, &v)?).ok(),
+        v @ Value::Float(_) => zpp::try_get_long(host, &v)?.and_then(|n| u64::try_from(n).ok()),
         Value::Str(s) => match conv::numeric_string(s.as_bytes()) {
             Some(conv::Num::Int(n)) => u64::try_from(n).ok(),
             _ => {

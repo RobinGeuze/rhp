@@ -505,9 +505,11 @@ fn fn_jdtounix(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     const SECS_PER_DAY: i64 = 24 * 3600;
     let uday = int_arg(host, args, 0, "jdtounix", "julian_day")?;
     if uday < 2440588 || (uday - 2440588) > i64::MAX / SECS_PER_DAY {
-        return Err(Thrown::error(
-            "ValueError",
-            format!(
+        return Err(value_error(
+            "jdtounix",
+            1,
+            "julian_day",
+            &format!(
                 "jday must be between 2440588 and {}",
                 i64::MAX / SECS_PER_DAY + 2440588
             ),

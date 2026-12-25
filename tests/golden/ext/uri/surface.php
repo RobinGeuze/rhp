@@ -1,7 +1,7 @@
 <?php
 // ext/uri as get_loaded_extensions(), phpinfo() and reflection show it.
-$loaded = get_loaded_extensions();
-var_dump(extension_loaded('uri'), $loaded[array_search('uri', $loaded) - 1]);
+// (Its place in the list depends on which extensions php loads as shared modules.)
+var_dump(extension_loaded('uri'), in_array('uri', get_loaded_extensions(), true));
 (new ReflectionExtension('uri'))->info();
 var_dump((new ReflectionExtension('uri'))->getDependencies());
 foreach ([Uri\Rfc3986\Uri::class, Uri\Rfc3986\UriBuilder::class, Uri\Rfc3986\UriType::class, Uri\Rfc3986\UriHostType::class,

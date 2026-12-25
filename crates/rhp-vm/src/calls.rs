@@ -2589,7 +2589,8 @@ impl Vm {
                         let dst = frame.ret_dst;
                         let mut frame = frame;
                         if self.release_pending() {
-                            self.note_drops(std::iter::once(&value).chain(frame.regs.iter()));
+                            let temps = frame.regs.iter().skip(frame.proto.num_cvs as usize);
+                            self.note_drops(std::iter::once(&value).chain(temps));
                         }
                         drop(value);
                         // The returned temporary still holds it.

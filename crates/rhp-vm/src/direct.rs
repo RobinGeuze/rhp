@@ -795,7 +795,8 @@ impl Vm {
             // ZEND_RETURN frees an unused result before the callee's
             // variables and `$this` (the handles come back in that order).
             if pending {
-                self.note_drops(std::iter::once(&v).chain(f.regs.iter()));
+                let temps = f.regs.iter().skip(f.proto.num_cvs as usize);
+                self.note_drops(std::iter::once(&v).chain(temps));
             }
             v = Value::Null;
             // A temporary may still hold it.

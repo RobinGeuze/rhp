@@ -886,10 +886,42 @@ impl Vm {
             Err(e @ Thrown::Error { .. }) => Err(self.materialize(e, None)),
             r => r,
         };
-        drop(self.native_calls.pop());
+        if let Some((_, h)) = self.native_calls.pop().and_then(|c| c.method_of) {
+            rhp_values::gc::possible_root(&h);
+        }
         // The call lets go of the generator and the arguments.
         self.dtor_check |= self.release_pending();
         r
+    }
+
+    /// The generator and the method (lowercase) that `[$gen, 'next']` or
+    /// `$gen->next(...)` calls.
+    pub(crate) fn generator_callable(&self, c: &Value) -> Option<(ObjectHandle, String)> {
+        if self.generators.is_empty() {
+            return None;
+        }
+        let pair = match c {
+            Value::Array(a) => a,
+            Value::Closure(cd) => match cd.wrapped.as_deref()? {
+                Value::Array(a) => a,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let mut parts = pair.values();
+        let (Some(Value::Object(h)), Some(Value::Str(m)), None) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            return None;
+        };
+        let id = h.borrow().id;
+        if !self.generators.contains_key(&id) {
+            return None;
+        }
+        let lc = m.as_bytes().to_ascii_lowercase();
+        let name = String::from_utf8(lc).ok()?;
+        generator_method_name(name.as_bytes())?;
+        Some((h.clone(), name))
     }
 
     /// Dispatch a built-in `Generator` method. Returns `None` if `name` is not a
@@ -1377,7 +1409,13 @@ impl Vm {
     /// The values generator `id`'s state holds (zend_generator_get_gc):
     /// the suspended frame's registers, the current and returned values
     /// and the generator it yields from.
-    pub(crate) fn gen_gc_children(&self, id: u32, out: &mut Vec<Value>) {
+    pub(crate) fn gen_gc_children(&self, h: &ObjectHandle, id: u32, out: &mut Vec<Value>) {
+        // The object's own hold on the function's Closure (a frame has
+        // the other).
+        let owner = h.try_borrow().ok().and_then(|o| o.payload::<GenOwner>());
+        if let Some(c) = owner.as_ref().and_then(|o| o.closure.as_ref()) {
+            out.push(Value::Closure(c.clone()));
+        }
         let Some(g) = self.generators.get(&id) else {
             return;
         };

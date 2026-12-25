@@ -384,7 +384,7 @@ impl Vm {
                 let (cls, id, extra) = (o.class, o.id, o.has_extra());
                 drop(o);
                 if self.generators.contains_key(&id) && self.is_generator_class(cls) {
-                    self.gen_gc_children(id, out);
+                    self.gen_gc_children(h, id, out);
                 }
                 if let Some(get_gc) = self.class(cls).handlers.and_then(|t| t.get_gc) {
                     get_gc(h, out);

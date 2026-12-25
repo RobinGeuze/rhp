@@ -5221,6 +5221,13 @@ impl Vm {
         } else {
             Value::Null
         };
+        // zend_generator_iterator_dtor's zval_ptr_dtor.
+        if let (false, Value::Object(h)) = (self.generators.is_empty(), &old) {
+            let id = h.borrow().id;
+            if self.generators.contains_key(&id) {
+                rhp_values::gc::possible_root(&old);
+            }
+        }
         // Its array may have no other holder left (`$o = null` in a loop
         // over `$o->a`, `$a = &$b` in one over `$a`).
         let last = matches!(&handle, Value::Ref(_));
@@ -6350,6 +6357,15 @@ impl Vm {
         }
         if !self.stack[top].proto.send_kinds.is_empty() {
             self.check_dyn_sends(top, &c, base, argc)?;
+        }
+        // A Generator's method: a direct call, which holds nothing the
+        // cycle collector does not see when a fiber suspends in it.
+        if let Some((h, lc)) = self.generator_callable(&c) {
+            drop(c);
+            let args: Vec<Value> = (0..argc).map(|i| self.reg_get(top, base + i)).collect();
+            let r = self.generator_method_call(top, h, lc.as_bytes(), &args)?;
+            self.reg_set(top, dst, r);
+            return Ok(());
         }
         // Passed raw (the window's references kept): the callee's
         // by-reference parameters bind them, by-value ones dereference.

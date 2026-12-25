@@ -1,0 +1,41 @@
+vfs://no.xml
+  url_stat vfs://no.xml 2
+bool(false)
+  url_stat vfs://no.xml 2
+bool(false)
+  url_stat vfs://no.xml 2
+bool(false)
+  url_stat vfs://no.xml 2
+Exception: Cannot open file 'vfs://no.xml'
+vfs://yes.xml
+  url_stat vfs://yes.xml 2
+  stream_open vfs://yes.xml
+bool(true)
+  url_stat vfs://yes.xml 2
+  stream_open vfs://yes.xml
+bool(true)
+  url_stat vfs://yes.xml 2
+  stream_open vfs://yes.xml
+bool(false)
+  url_stat vfs://yes.xml 2
+  stream_open vfs://yes.xml
+string(15) "Dom\XMLDocument"
+nostat://x
+  [2] DOMDocument::load(): NoStat::url_stat is not implemented!
+bool(false)
+  [2] simplexml_load_file(): NoStat::url_stat is not implemented!
+bool(false)
+  [2] DOMDocument::schemaValidate(): NoStat::url_stat is not implemented!
+bool(false)
+  [2] Dom\XMLDocument::createFromFile(): NoStat::url_stat is not implemented!
+Exception: Cannot open file 'nostat://x'
+phar://DIR/none.phar/x
+  [2] DOMDocument::load(): I/O warning : failed to load external entity "phar://DIR/none.phar/x"
+bool(false)
+  [2] simplexml_load_file(): I/O warning : failed to load external entity "phar://DIR/none.phar/x"
+bool(false)
+  [2] DOMDocument::schemaValidate(): I/O warning : failed to load external entity "phar://DIR/none.phar/x"
+  [2] DOMDocument::schemaValidate(): Failed to locate the main schema resource at 'phar://DIR/none.phar/x'.
+bool(false)
+  [2] Dom\XMLDocument::createFromFile(): I/O warning : failed to load external entity "phar://DIR/none.phar/x"
+Exception: Cannot open file 'phar://DIR/none.phar/x'

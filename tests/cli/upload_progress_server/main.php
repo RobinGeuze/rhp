@@ -61,5 +61,8 @@ run('strict ids', ['session.use_strict_mode' => 1] + $keep, [
     ['/up.php', 'unknown', [$field, ['a', 'a.txt', 'abc']]],
     ['/anon.php', null, []],
 ]);
+run('numeric key', $keep + ['session.upload_progress.prefix' => ''], [
+    ['/up.php', 'four', [['UP', null, '12'], ['a', 'a.txt', 'abc']]],
+]);
 array_map('unlink', glob("$dir/*"));
 rmdir($dir);

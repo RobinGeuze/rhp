@@ -40,6 +40,9 @@ pub const IS_URL: i64 = 1;
 pub const USE_PATH: i64 = 1;
 pub const REPORT_ERRORS: i64 = 8;
 pub const MUST_SEEK: i64 = 16;
+/// `STREAM_USE_URL` and `STREAM_ONLY_GET_HEADERS`, of get_headers().
+pub const USE_URL: i64 = 0x100;
+pub const ONLY_GET_HEADERS: i64 = 0x200;
 pub const WILL_CAST: i64 = 32;
 pub const STREAM_OPEN_FOR_INCLUDE: i64 = 0x80;
 // url_stat flags

@@ -25,7 +25,7 @@ use crate::main::streams::xp_socket::{
     Opened, TIMEOUT_ERR,
 };
 use crate::zend::zpp::{zpp_double_or_null, zpp_long, zpp_string, zval_value_name};
-use crate::{Host, StreamKind, Thrown};
+use crate::{Host, Thrown};
 
 fn set_blocking_impl(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value, Thrown> {
     let (res, _) = crate::ext::standard::file::stream_param(host, args, 0, fname, "stream")?;
@@ -1596,7 +1596,7 @@ fn fn_stream_context_set_default(host: &mut dyn Host, args: &[Value]) -> Result<
 }
 
 fn fn_stream_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (h, kind) = stream_param(host, args, 0, "stream_get_contents", "stream")?;
+    let (h, _) = stream_param(host, args, 0, "stream_get_contents", "stream")?;
     let maxlen = int_arg(args, 1, -1);
     let offset = int_arg(args, 2, -1);
     if maxlen < -1 {
@@ -1629,23 +1629,8 @@ fn fn_stream_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
             return Ok(Value::Bool(false));
         }
     }
-    if maxlen == 0 {
-        return Ok(Value::str(""));
-    }
-    if maxlen > 0 && kind == StreamKind::Memory {
-        // _php_stream_copy_to_mem: one read returns at most a buffer's worth
-        // from an extension's stream (zip entries), so read on to `$length`.
-        let mut out = Vec::new();
-        while out.len() < maxlen as usize && !host.stream_eof(&h) {
-            match host.stream_read(&h, maxlen - out.len() as i64) {
-                Some(b) if !b.is_empty() => out.extend_from_slice(&b),
-                _ => break,
-            }
-        }
-        return Ok(Value::str(out));
-    }
-    // php_stream_copy_to_mem failing still returns ""
-    Ok(Value::str(host.stream_read(&h, maxlen).unwrap_or_default()))
+    let maxlen = usize::try_from(maxlen).ok();
+    Ok(Value::str(super::file::copy_to_mem(host, &h, maxlen)))
 }
 
 fn fn_stream_get_meta_data(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1771,11 +1756,14 @@ fn fn_stream_is_local(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     check_context_param(host, args, 1, "stream_is_local")?;
     if let Value::Resource(_) = v {
         let (h, _) = stream_param(host, args, 0, "stream_is_local", "stream")?;
-        // A stream without a wrapper (pipe, socket) is not local in php.
-        let wrapperless = host
+        // `wrapper && !wrapper->is_url` (a pipe or a socket has no wrapper)
+        if let Some(is_url) = us::with(host, &h, |s, _| s.wrapper.is_url) {
+            return Ok(Value::Bool(!is_url));
+        }
+        let remote = host
             .stream_meta(&h)
-            .is_some_and(|m| m.wrapper_type.is_empty());
-        return Ok(Value::Bool(!wrapperless));
+            .is_some_and(|m| matches!(m.wrapper_type, "" | "http" | "ftp" | "RFC2397"));
+        return Ok(Value::Bool(!remote));
     }
     let url = conv::to_string_bytes(&v);
     fetch_context(host, args, 1, "stream_is_local");

@@ -17,6 +17,7 @@ use std::rc::Rc;
 
 use rhp_values::{ArrayKey, PhpArray, PhpStr, Value};
 
+use crate::host::NO_CONTEXT;
 use crate::zend::zpp;
 use crate::zend::zpp::deref;
 use crate::{Host, Thrown, E_NOTICE, E_WARNING};
@@ -2551,14 +2552,14 @@ impl From<ImageInfo<'_>> for ImageInfoOut {
 /// without REPORT_ERRORS a failure says nothing (open_basedir still warns).
 fn open_quiet(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Value>, Thrown> {
     host.stream_set_open_options(crate::main::streams::userspace::MUST_SEEK);
-    let r = crate::ext::zlib::gz_stream::open_quietly(host, fname, path, b"rb", &Value::Null);
+    let r = crate::ext::zlib::gz_stream::open_quietly(host, fname, path, b"rb", &NO_CONTEXT);
     host.stream_set_open_options(0);
     let Some(res) = r? else {
         // (a refusal by open_basedir is no stream error)
         use crate::main::streams::stream_errors::{self, Kind};
         for e in stream_errors::abort() {
             if e.kind == Kind::Docref {
-                stream_errors::push_kind(e.kind, e.severity, e.message);
+                crate::warn(host, fname, &e.message)?;
             }
         }
         return Ok(None);
@@ -3123,7 +3124,7 @@ fn fn_exif_imagetype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         return Err(Thrown::error("ValueError", "Path must not be empty"));
     }
     let Some(res) =
-        crate::ext::standard::file::open_stream(host, f, &path, b"rb", &Value::Null, false)?
+        crate::ext::standard::file::open_stream(host, f, &path, b"rb", &NO_CONTEXT, false)?
     else {
         return Ok(Value::Bool(false));
     };

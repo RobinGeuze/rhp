@@ -357,11 +357,11 @@ fn track_init(host: &mut dyn Host) {
     drop(old);
 }
 
-/// php_set_session_var.
+/// php_set_session_var: zend_hash_update, so a numeric name stays a string.
 fn set_session_var(name: &[u8], v: Value) {
     if let Some(c) = session_vars() {
         if let Value::Array(a) = &mut *c.borrow_mut() {
-            a.insert(ArrayKey::from_bytes(name), v);
+            a.insert(ArrayKey::Str(rhp_values::PhpStr::from(name)), v);
         }
     }
 }

@@ -591,6 +591,10 @@ fn fn_property_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
             // property reachable and set from the calling scope.
             host.class_has_property(cid, &prop)
                 || internal_declared_property(host, cid, &prop)
+                || match ext::pdo::stmt::row_column_exists(host, &args[0], &prop) {
+                    Some(found) => found?,
+                    None => false,
+                }
                 || host.object_prop_exists(&Value::Object(h.clone()), &prop)
         }
         Value::Str(s) => host

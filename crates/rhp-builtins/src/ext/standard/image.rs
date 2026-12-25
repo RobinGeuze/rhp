@@ -7,6 +7,7 @@
 use rhp_values::ops::deref;
 use rhp_values::{conv, PhpArray, Value};
 
+use crate::host::NO_CONTEXT;
 use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::{Host, Thrown};
 
@@ -1114,16 +1115,15 @@ fn open_path(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Val
             .is_some_and(|w| w.has_stream_opener());
     let res = if via_stream {
         host.stream_set_open_options(crate::main::streams::userspace::MUST_SEEK);
-        let Some(res) = host.stream_open_ctx(path, b"rb", &Value::Null) else {
+        let Some(res) = host.stream_open_ctx(path, b"rb", &NO_CONTEXT) else {
             crate::open_failed(host, fname, path)?;
             return Ok(None);
         };
         res
     } else {
-        let res = super::file::fopen_as(host, fname, &[Value::str(path), Value::str("rb")])?;
-        if !matches!(res, Value::Resource(_)) {
+        let Some(res) = super::file::open_wrapper(host, fname, path)? else {
             return Ok(None);
-        }
+        };
         res
     };
     if let Some(res) = make_seekable(host, res) {

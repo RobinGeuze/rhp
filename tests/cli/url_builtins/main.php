@@ -49,6 +49,13 @@ foreach (["http://$address/a.png", "http://$address/none", 'foo://x/y'] as $url)
         echo $name === 'md5_file' && $r ? var_export($r === md5($png), true) : var_export($r, true), "\n";
     }
 }
+// These pass no context to the open, not even the default one; hash_file()
+// passes the default one.
+stream_context_set_default(['http' => ['ignore_errors' => true]]);
+foreach (['md5_file', 'sha1_file', 'get_meta_tags', 'getimagesize', 'exif_imagetype', 'exif_read_data', 'imagecreatefrompng', 'hash_file'] as $f) {
+    echo "== default context: $f\n";
+    var_dump($f === 'hash_file' ? hash_file('md5', "http://$address/none") : $f("http://$address/none"));
+}
 @file_get_contents("http://$address/quit");
 pcntl_waitpid($pid, $status);
 ini_set('allow_url_fopen', '0');

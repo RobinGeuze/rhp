@@ -153,11 +153,9 @@ fn fn_get_meta_tags(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     } else {
         filename.clone()
     };
-    let open = [Value::str(target), Value::str("rb")];
-    let stream = file::fopen_as(host, "get_meta_tags", &open)?;
-    if !matches!(stream, Value::Resource(_)) {
+    let Some(stream) = file::open_wrapper(host, "get_meta_tags", &target)? else {
         return Ok(Value::Bool(false));
-    }
+    };
     let mut md = Meta {
         host,
         stream,

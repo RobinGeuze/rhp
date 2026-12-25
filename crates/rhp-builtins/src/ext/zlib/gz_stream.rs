@@ -105,15 +105,19 @@ pub(crate) fn open_quietly(
             located,
             streams::Located::Plain(_) | streams::Located::Unknown(_)
         );
-        let target = match located {
+        let target = match &located {
             streams::Located::Plain(_) => Some(path.to_vec()),
-            streams::Located::Wrapper(p) => Some(p),
+            streams::Located::Wrapper(p) => Some(p.clone()),
             streams::Located::Unknown(_) => Some(crate::zend::virtual_cwd::expand_local(path)),
             streams::Located::RemoteHost => None,
         };
-        let allowed = |t: &Vec<u8>| {
-            !plain || crate::main::fopen_wrappers::check_queued(streams::file_path(t), true)
+        // (an unknown scheme's path is named as given)
+        let named = match located {
+            streams::Located::Unknown(_) => path,
+            _ => streams::file_path(path),
         };
+        let allowed =
+            |_: &Vec<u8>| !plain || crate::main::fopen_wrappers::check_queued(named, true);
         Ok(target
             .filter(allowed)
             .and_then(|t| host.stream_open_ctx(&t, mode, ctx)))

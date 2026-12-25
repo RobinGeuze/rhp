@@ -124,8 +124,35 @@ false
 == stream_is_local foo://x/y
 [2] stream_is_local(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
 true
-[2] file_get_contents(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+== default context: md5_file
+[2] md5_file(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
 
+bool(false)
+== default context: sha1_file
+[2] sha1_file(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+bool(false)
+== default context: get_meta_tags
+[2] get_meta_tags(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+bool(false)
+== default context: getimagesize
+[2] getimagesize(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+bool(false)
+== default context: exif_imagetype
+[2] exif_imagetype(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+bool(false)
+== default context: exif_read_data
+[2] exif_read_data(): Unable to open file
+bool(false)
+== default context: imagecreatefrompng
+[2] imagecreatefrompng(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+bool(false)
+== default context: hash_file
+string(32) "7fa3b767c460b54a2be4d49030b349c7"
 == error_log
 [2] error_log(): Failed to open stream: HTTP wrapper does not support writeable connections
 bool(false)

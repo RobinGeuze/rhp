@@ -1947,9 +1947,10 @@ fn row_read(host: &mut dyn Host, row: &Row, name: &Value) -> Result<Option<Value
         Value::Int(i) => Some(*i),
         other => {
             let s = conv::to_string_bytes(other);
-            match ArrayKey::from_bytes(&s) {
-                ArrayKey::Int(i) => Some(i),
-                ArrayKey::Str(_) => {
+            // is_numeric_str_function
+            match conv::numeric_string(&s) {
+                Some(conv::Num::Int(i)) => Some(i),
+                _ => {
                     let cols = stmt.columns.borrow();
                     cols.as_ref()
                         .and_then(|c| c.iter().position(|c| c.name.as_bytes() == s))
@@ -1978,6 +1979,19 @@ fn row_prop_exists(
     check_empty: bool,
 ) -> Result<Option<bool>, Thrown> {
     row_dim_exists(host, h, &Value::str(name), check_empty).map(Some)
+}
+
+/// property_exists() of a PDORow's column: has_property with
+/// ZEND_PROPERTY_EXISTS, which the handler takes for a check of its value.
+/// `None` when `v` is no PDORow.
+pub(crate) fn row_column_exists(
+    host: &mut dyn Host,
+    v: &Value,
+    name: &[u8],
+) -> Option<Result<bool, Thrown>> {
+    let h = object_handlers::object_of(v)?;
+    row_of(&h)?;
+    Some(row_dim_exists(host, &h, &Value::str(name), true))
 }
 
 /// `__pdo_row($op, $this, $name)`: PDORow's property handlers (0 read,
@@ -2011,6 +2025,14 @@ pub(super) fn fn_pdo_row(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
     }
 }
 
+/// An integer offset, or the name zval_try_get_string makes of another.
+fn row_offset(host: &mut dyn Host, off: &Value) -> Result<Value, Thrown> {
+    Ok(match deref(off) {
+        v @ (Value::Int(_) | Value::Str(_)) => v,
+        v => Value::str(crate::zend::zpp::zval_get_string(host, &v)?),
+    })
+}
+
 fn row_dim_read(
     host: &mut dyn Host,
     h: &ObjectHandle,
@@ -2024,10 +2046,11 @@ fn row_dim_read(
         return Ok(Some(Value::Null));
     };
     // (a name is read as the property)
-    if !matches!(off, Value::Int(_)) && conv::to_string_bytes(off) == b"queryString" {
+    let off = row_offset(host, off)?;
+    if matches!(&off, Value::Str(s) if s.as_bytes() == b"queryString") {
         return Ok(Some(Value::str(row.stmt.query_string.borrow().clone())));
     }
-    Ok(Some(row_read(host, &row, off)?.unwrap_or(Value::Null)))
+    Ok(Some(row_read(host, &row, &off)?.unwrap_or(Value::Null)))
 }
 
 fn row_dim_write(
@@ -2055,12 +2078,13 @@ fn row_dim_exists(
     let Some(row) = row_of(h) else {
         return Ok(false);
     };
+    let off = row_offset(host, off)?;
     if let Value::Int(c) = off {
         if !check_empty {
-            return Ok(*c >= 0 && *c < row.stmt.column_count.get() as i64);
+            return Ok(c >= 0 && c < row.stmt.column_count.get() as i64);
         }
     }
-    Ok(match row_read(host, &row, off)? {
+    Ok(match row_read(host, &row, &off)? {
         None => false,
         Some(v) if check_empty => conv::to_bool(&v),
         Some(v) => !matches!(v, Value::Null),

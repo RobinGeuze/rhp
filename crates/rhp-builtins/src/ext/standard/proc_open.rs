@@ -18,6 +18,7 @@ use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use crate::ext::standard::file::open_stream;
+use crate::host::NO_CONTEXT;
 use crate::main::streams::errno;
 use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::zend::zpp::zpp_long;
@@ -849,7 +850,7 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                             return Err(Thrown::error("ValueError", "Path must not be empty"));
                         }
                         let opened =
-                            open_stream(host, "proc_open", path, mode, &Value::Null, false)?;
+                            open_stream(host, "proc_open", path, mode, &NO_CONTEXT, false)?;
                         let Some(stream) = opened else {
                             return Ok(Value::Bool(false));
                         };

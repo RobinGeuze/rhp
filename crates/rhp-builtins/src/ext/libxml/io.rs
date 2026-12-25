@@ -163,17 +163,24 @@ fn open_wrapper(
 }
 
 /// Whether the quiet url_stat of `path`'s wrapper finds it; true for a
-/// wrapper without one.
+/// wrapper without one (of those built in, only plain files, ftp and phar
+/// have it).
 fn has_url_stat(h: &mut dyn Host, fname: &str, path: &[u8], plain: bool) -> Result<bool, Thrown> {
     use crate::ext::standard::ftp_fopen_wrapper as ftp;
     use crate::main::fopen_wrappers::check;
-    use crate::main::streams::{sys_stat, Located};
+    use crate::main::streams::{split_scheme, sys_stat, userspace as us, Located};
+    if let Some((w, _)) = us::locate(h, path) {
+        return Ok(us::url_stat(h, &w, path, us::URL_STAT_QUIET, None).is_some());
+    }
     if plain {
         return Ok(check(h, fname, path, false)? && h.stream_stat(path).is_some());
     }
     match crate::locate_url(h, fname, path)? {
         Located::Wrapper(u) if ftp::is_ftp(&u) => {
             Ok(ftp::url_stat(h, fname, &u, &Value::Null)?.is_some())
+        }
+        Located::Wrapper(u) if split_scheme(&u).0.eq_ignore_ascii_case(b"phar") => {
+            Ok(h.stream_stat(&u).is_some())
         }
         // (the plain url_stat of the whole path)
         Located::Unknown(_) => Ok(check(h, fname, path, false)? && sys_stat(path, false).is_some()),

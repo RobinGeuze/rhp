@@ -1,0 +1,37 @@
+int(50000)
+int(10000)
+string(2) "ab"
+/dev/urandom 0: 0
+/dev/urandom 16: 16
+/dev/urandom 9000: 9000
+/dev/urandom 70000: 70000
+/dev/zero 0: 0
+/dev/zero 16: 16
+/dev/zero 9000: 9000
+/dev/zero 70000: 70000
+file:///dev/zero 0: 0
+file:///dev/zero 16: 16
+file:///dev/zero 9000: 9000
+file:///dev/zero 70000: 70000
+/dev/null 0: 0
+/dev/null 16: 0
+/dev/null 9000: 0
+/dev/null 70000: 0
+  read 8192
+  read 8192
+  read 8192
+  read 8192
+string(7) "xyxyxyx"
+  stat
+  read 8192
+  read 8192
+  read 8192
+  read 8192
+  read 8192
+  read 8192
+string(10) "xyxyxyxyxy"
+  read 8192
+  read 8192
+string(3) "xyx"
+[8] file_get_contents(): Read of 4 bytes failed with errno=21 Is a directory
+[8] file_get_contents(): Read of 20000 bytes failed with errno=21 Is a directory

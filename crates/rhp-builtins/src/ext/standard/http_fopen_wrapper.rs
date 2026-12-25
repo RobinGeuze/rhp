@@ -1515,18 +1515,7 @@ pub fn get_contents(
         host.stream_close(&res);
         return Ok(None);
     }
-    let mut out = Vec::new();
-    match maxlen {
-        None => out = host.stream_read(&res, -1).unwrap_or_default(),
-        Some(max) => {
-            while out.len() < max && !host.stream_eof(&res) {
-                match host.stream_read(&res, (max - out.len()) as i64) {
-                    Some(b) if !b.is_empty() => out.extend_from_slice(&b),
-                    _ => break,
-                }
-            }
-        }
-    }
+    let out = super::file::copy_to_mem(host, &res, maxlen);
     crate::flush_stream_diags(host, fname)?;
     host.stream_close(&res);
     Ok(Some(out))

@@ -49,44 +49,39 @@ pub(crate) fn read_each(
     path: &[u8],
     each: &mut dyn FnMut(&[u8]),
 ) -> Result<Option<bool>, Thrown> {
-    let res = file::fopen_as(host, fname, &[Value::str(path), Value::str("rb")])?;
-    if !matches!(res, Value::Resource(_)) {
+    let Some(res) = file::open_wrapper(host, fname, path)? else {
         return Ok(None);
-    }
-    // (only a user wrapper can tell the size of the reads)
-    let user = crate::main::streams::userspace::with(host, &res, |_, _| ()).is_some();
-    let size = if user { 1024 } else { 1 << 16 };
-    let read = loop {
-        match host.stream_read(&res, size) {
-            Some(b) if !b.is_empty() => each(&b),
-            Some(_) => break true,
-            None => break false,
-        }
     };
+    let read = read_chunks(host, &res, each);
     let eof = host.stream_eof(&res);
     crate::flush_stream_diags(host, fname)?;
     host.stream_close(&res);
     Ok(eof.then_some(read))
 }
 
-/// [`read_each`] into one string: the data, and whether no read failed.
+/// The reads of 1 KiB to the end of `res`: whether none failed.
+pub(crate) fn read_chunks(host: &mut dyn Host, res: &Value, each: &mut dyn FnMut(&[u8])) -> bool {
+    // (only a user wrapper can tell the size of the reads)
+    let user = crate::main::streams::userspace::with(host, res, |_, _| ()).is_some();
+    let size = if user { 1024 } else { 1 << 16 };
+    loop {
+        match host.stream_read(res, size) {
+            Some(b) if !b.is_empty() => each(&b),
+            Some(_) => return true,
+            None => return false,
+        }
+    }
+}
+
+/// [`read_each`] into one string; `None` also when a read failed.
 pub(crate) fn read_file(
     host: &mut dyn Host,
     fname: &str,
     path: &[u8],
-) -> Result<Option<(Vec<u8>, bool)>, Thrown> {
+) -> Result<Option<Vec<u8>>, Thrown> {
     let mut data = Vec::new();
     let ok = read_each(host, fname, path, &mut |b| data.extend_from_slice(b))?;
-    Ok(ok.map(|ok| (data, ok)))
-}
-
-/// [`read_file`] for hash_file and others, which fail with a read.
-pub(crate) fn read_file_for_hash(
-    host: &mut dyn Host,
-    fname: &str,
-    path: &[u8],
-) -> Result<Option<Vec<u8>>, Thrown> {
-    Ok(read_file(host, fname, path)?.and_then(|(data, ok)| ok.then_some(data)))
+    Ok((ok == Some(true)).then_some(data))
 }
 
 pub fn register(m: &mut crate::Registry) {

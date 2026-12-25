@@ -131,6 +131,19 @@ pub(crate) fn fopen_as(host: &mut dyn Host, fname: &str, args: &[Value]) -> Resu
     Ok(opened.unwrap_or(Value::Bool(false)))
 }
 
+/// `php_stream_open_wrapper(path, "rb", REPORT_ERRORS)`: no context, not
+/// even the default one.
+pub(crate) fn open_wrapper(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+) -> Result<Option<Value>, Thrown> {
+    if path.is_empty() {
+        return Err(Thrown::error("ValueError", "Path must not be empty"));
+    }
+    open_stream(host, fname, path, b"rb", &crate::host::NO_CONTEXT, false)
+}
+
 /// `php_stream_locate_url_wrapper(path, NULL, 0)`: whether the wrapper is
 /// `is_url`, or `None` when there is none to use. Without REPORT_ERRORS only
 /// an unknown scheme is told, and a URL allow_url_fopen forbids has none.
@@ -1171,6 +1184,11 @@ fn copy_plain_files(
     {
         return Ok(None);
     }
+    // (a file:// source passed copy()'s own check of the string as given)
+    if !crate::main::fopen_wrappers::check_open(host, fname, crate::main::streams::file_path(from))?
+    {
+        return Ok(Some(false));
+    }
     let Some(mut src) = LocalFile::open(from, b"rb") else {
         crate::open_failed(host, fname, from)?;
         return Ok(Some(false));
@@ -2005,6 +2023,10 @@ fn file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
             return Ok(Value::str(part));
         }
     }
+    // A device or a FIFO: only as far as asked for.
+    if (offset != 0 || maxlen.is_some()) && is_special_file(&url) {
+        return get_contents_via_stream(host, &url, &Value::Null, offset, maxlen);
+    }
     crate::main::streams::clear_errno();
     match host.stream_get_contents(&url) {
         Some(bytes) => {
@@ -2037,10 +2059,10 @@ fn file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         None => {
             if crate::main::streams::last_errno() == Some(libc::EISDIR) {
                 host.consume_resource_ids(1);
-                // _php_stream_copy_to_mem: a buffer of what is left plus a
-                // step, or chunks for a small $length
+                // _php_stream_copy_to_mem: a small $length at once, else a
+                // buffer of what is left plus a step
                 let count = match maxlen {
-                    Some(m) if m < 4 * 8192 => 8192,
+                    Some(m) if m < 4 * 8192 => m as i64,
                     _ => {
                         use std::os::unix::ffi::OsStrExt;
                         let path = crate::main::streams::file_path(&url);
@@ -2128,21 +2150,42 @@ fn get_contents_via_stream(
             return Ok(Value::Bool(false));
         }
     }
-    let data = match maxlen {
-        None => host.stream_read(&res, -1).unwrap_or_default(),
-        Some(max) => {
-            let mut out = Vec::new();
-            while out.len() < max && !host.stream_eof(&res) {
-                match host.stream_read(&res, (max - out.len()) as i64) {
-                    Some(b) if !b.is_empty() => out.extend_from_slice(&b),
-                    _ => break,
-                }
-            }
-            out
-        }
-    };
+    let data = copy_to_mem(host, &res, maxlen);
     host.stream_close(&res);
     Ok(Value::str(data))
+}
+
+/// `php_stream_copy_to_mem` (`None`: PHP_STREAM_COPY_ALL): one read returns
+/// what a pipe, a socket or a wrapper has at once, so read on to `maxlen`
+/// bytes or the end. Empty when nothing was read.
+pub(crate) fn copy_to_mem(host: &mut dyn Host, res: &Value, maxlen: Option<usize>) -> Vec<u8> {
+    const CHUNK: usize = 8192;
+    let Some(max) = maxlen else {
+        return host.stream_read(res, -1).unwrap_or_default();
+    };
+    let small = max < 4 * CHUNK;
+    // (only a user wrapper can tell the size of the reads)
+    let user = !small && crate::main::streams::userspace::with(host, res, |_, _| ()).is_some();
+    let mut room = max;
+    if user {
+        let size = host.stream_fstat(res).map_or(0, |s| s.size as i64);
+        let left = (size - host.stream_tell(res).unwrap_or(0)).max(0);
+        room = max.min(CHUNK + if size > 0 { left as usize } else { 0 });
+    }
+    let mut out = Vec::new();
+    while out.len() < max && !(small && host.stream_eof(res)) {
+        match host.stream_read(res, (room - out.len()) as i64) {
+            Some(b) if out.is_empty() && b.len() == max => return b,
+            Some(b) if !b.is_empty() && rhp_values::mem::grow_buffer(&mut out, b.len()) => {
+                out.extend_from_slice(&b);
+            }
+            _ => break,
+        }
+        if out.len() + CHUNK / 4 >= room {
+            room = max.min(room.saturating_add(CHUNK));
+        }
+    }
+    out
 }
 
 /// A whole-stream read through a wrapper's own opener (`zip://`), with the
@@ -2182,6 +2225,14 @@ fn plain_path(url: &[u8]) -> Option<std::borrow::Cow<'_, std::path::Path>> {
         )),
         _ => None,
     }
+}
+
+/// Whether `url` is a local path that is neither a regular file nor a
+/// directory.
+fn is_special_file(url: &[u8]) -> bool {
+    plain_path(url)
+        .and_then(|p| std::fs::metadata(p).ok())
+        .is_some_and(|m| !m.is_file() && !m.is_dir())
 }
 
 /// php_stream_copy_to_mem's first block for a plain file: the size left

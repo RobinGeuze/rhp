@@ -3152,7 +3152,7 @@ impl Vm {
                         if let Value::Object(h) = unsafe { &*o } {
                             let cls = h.borrow().class;
                             let known = Self::method_target(site, unsafe { &*fp }, cls)
-                                .or_else(|| self.find_method(top, site, cls, name));
+                                .or_else(|| self.find_method(top, site, (h, cls), name));
                             if let Some((t, discard)) = known {
                                 let call = CallRegs { dst, base, argc };
                                 let taken = obj >= proto.num_cvs

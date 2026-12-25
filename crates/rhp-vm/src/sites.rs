@@ -701,13 +701,20 @@ impl Vm {
         &mut self,
         top: usize,
         site: &Cell<Site>,
-        cls: ClassId,
+        (h, cls): (&ObjectHandle, ClassId),
         name: NIdx,
     ) -> Option<(&'static Target, bool)> {
         let f = &self.stack[top];
-        // (It asks the object each time.)
-        if self.method_check(cls, f.defining_class).is_some() {
-            return None;
+        // The check asks the object each time, unless the class has php's
+        // own constructor: then only newInstanceWithoutConstructor() makes
+        // an object it refuses, which a site that knows the class misses.
+        if let Some(check) = self.method_check(cls, f.defining_class) {
+            let user_ctor = self
+                .lookup_method(cls, b"__construct")
+                .is_some_and(|m| !self.is_internal_class(m.defining_class));
+            if user_ctor || check(self, h).is_err() {
+                return None;
+            }
         }
         let key = &f.proto.names[name as usize];
         let m = match self.get_method_by(cls, key.as_bytes(), Some(key), f.defining_class) {

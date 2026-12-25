@@ -1481,7 +1481,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 }
 
 /// `php_stream_fopen_tmpfile`, already unlinked.
-fn tmpfile() -> Option<OwnedFd> {
+pub(crate) fn tmpfile() -> Option<OwnedFd> {
     use std::os::unix::ffi::OsStrExt;
     let path = std::env::temp_dir().join("phpXXXXXX");
     let mut name = [path.as_os_str().as_bytes(), b"\0"].concat();

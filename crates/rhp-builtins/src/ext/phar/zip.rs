@@ -1,12 +1,13 @@
 //! Zip-based archives (php-src `ext/phar/zip.c`): `read` is
 //! phar_parse_zipfile, which takes the entries from the central directory,
-//! and `write` is phar_zip_flush.
+//! and `put` and `finish` are phar_zip_flush.
 
 use std::collections::HashMap;
+use std::io::{self, Write};
+use std::rc::Rc;
 
-use super::{
-    check_signature, tar, u32le, Entry, PharArchive, Source, COMPRESSED_BZ2, COMPRESSED_GZ,
-};
+use super::source::{in_memory, shown, Contents, Source, Spool};
+use super::{check_signature, tar, u32le, Entry, PharArchive, COMPRESSED_BZ2, COMPRESSED_GZ};
 use crate::ext::zlib::zraw::crc32;
 
 const LOCAL_LEN: usize = 30;
@@ -119,9 +120,9 @@ fn compression(method: usize) -> Result<u32, String> {
 }
 
 /// phar_parse_zipfile. With `verify` off the signature is taken as it is.
-pub fn read(src: Source, path: &[u8], verify: bool) -> Result<PharArchive, String> {
-    let shown = String::from_utf8_lossy(path).into_owned();
-    let fail = |what: &str| format!("phar error: {what} in zip-based phar \"{shown}\"");
+pub(super) fn read(src: Source, path: &[u8], verify: bool) -> Result<PharArchive, String> {
+    let shown_path = shown(path);
+    let fail = |what: &str| format!("phar error: {what} in zip-based phar \"{shown_path}\"");
     let tail_len = src.len().min(END_LEN + 65536);
     let tail = src
         .read_at(src.len() - tail_len, tail_len)
@@ -148,13 +149,14 @@ pub fn read(src: Source, path: &[u8], verify: bool) -> Result<PharArchive, Strin
         .unwrap_or_default();
 
     let mut arc = PharArchive {
-        src,
+        src: Rc::new(src),
         alias: Vec::new(),
         path: path.to_vec(),
         entries: HashMap::new(),
         dirs: HashMap::new(),
         dir_meta: HashMap::new(),
         names: Vec::new(),
+        ghosts: Vec::new(),
         count: 0,
         version: 0x1110,
         signature: None,
@@ -235,8 +237,11 @@ pub fn read(src: Source, path: &[u8], verify: bool) -> Result<PharArchive, Strin
             let hash = if verify {
                 // the entries before it, its part of the directory and the
                 // comment are what is signed
-                let files = arc.src.read_at(0, header).unwrap_or_default();
-                let signed = Source::Mem([&files, &central[..before], comment].concat());
+                let mut signed = Spool::default();
+                let _ = arc.src.copy(0, header, &mut signed);
+                let _ = signed.write_all(&central[..before]);
+                let _ = signed.write_all(comment);
+                let signed = signed.into_source();
                 check_signature(&signed, signed.len(), kind, &sig[8..], path).map_err(|why| {
                     let mut why = format!("signature cannot be verified: {why}");
                     why.truncate(127);
@@ -296,7 +301,7 @@ pub fn read(src: Source, path: &[u8], verify: bool) -> Result<PharArchive, Strin
     }
     if let Some(alias) = alias {
         if !tar::alias_ok(&alias) {
-            let alias = String::from_utf8_lossy(tar::cstr(&alias)).into_owned();
+            let alias = shown(tar::cstr(&alias));
             return Err(fail(&format!("invalid alias \"{alias}\"")));
         }
         arc.alias = alias;
@@ -305,60 +310,87 @@ pub fn read(src: Source, path: &[u8], verify: bool) -> Result<PharArchive, Strin
     Ok(arc)
 }
 
-impl PharArchive {
-    /// phar_postprocess_file's look at the local header of a zip's entry.
-    pub(super) fn check_local(&self, name: &[u8], e: &Entry, header: usize) -> Result<(), String> {
-        let broken = |what: &str, after: &str| {
-            Err(format!(
-                "phar error: internal corruption of zip-based phar \"{}\" ({what} \"{}\"{after})",
-                String::from_utf8_lossy(&self.path),
-                String::from_utf8_lossy(name)
-            ))
+/// phar_postprocess_file's look at the local header of the entry `name` of
+/// the archive `path`: where its contents begin.
+pub(super) fn check_local(
+    src: &Source,
+    path: &[u8],
+    name: &[u8],
+    e: &Entry,
+    header: usize,
+) -> Result<usize, String> {
+    let broken = |what: &str, after: &str| {
+        Err(format!(
+            "phar error: internal corruption of zip-based phar \"{}\" ({what} \"{}\"{after})",
+            shown(path),
+            shown(name)
+        ))
+    };
+    let Some(local) = src.read_at(header, LOCAL_LEN) else {
+        return broken("cannot read local file header for file", "");
+    };
+    let start = header + LOCAL_LEN + u16le(&local, 26) + u16le(&local, 28);
+    let mut sums = [u32at(&local, 14), u32at(&local, 18), u32at(&local, 22)];
+    if u16le(&local, 6) & 8 != 0 {
+        let Some(desc) = src.read_at(start + e.csize, 16) else {
+            return broken("cannot read local data descriptor for file", "");
         };
-        let Some(local) = self.src.read_at(header, LOCAL_LEN) else {
-            return broken("cannot read local file header for file", "");
-        };
-        let mut sums = [u32at(&local, 14), u32at(&local, 18), u32at(&local, 22)];
-        if u16le(&local, 6) & 8 != 0 {
-            let at = header + LOCAL_LEN + u16le(&local, 26) + u16le(&local, 28) + e.csize;
-            let Some(desc) = self.src.read_at(at, 16) else {
-                return broken("cannot read local data descriptor for file", "");
-            };
-            // (old ones have no signature)
-            let from = if desc.starts_with(b"PK") { 4 } else { 0 };
-            sums = [0, 4, 8].map(|i| u32at(&desc, from + i));
-        }
-        if name.len() != u16le(&local, 26) || sums != [e.crc32, e.csize as u32, e.usize_ as u32] {
-            return broken("local header of file", " does not match central directory");
-        }
-        Ok(())
+        // (old ones have no signature)
+        let from = if desc.starts_with(b"PK") { 4 } else { 0 };
+        sums = [0, 4, 8].map(|i| u32at(&desc, from + i));
     }
+    if name.len() != u16le(&local, 26) || sums != [e.crc32, e.csize as u32, e.usize_ as u32] {
+        return broken("local header of file", " does not match central directory");
+    }
+    Ok(start)
+}
+
+/// How an entry is written.
+pub(super) enum Body<'a> {
+    Dir,
+    /// The bytes that are in the archive already, with their sizes and
+    /// crc32.
+    Packed(&'a Source, Entry),
+    /// Contents, compressed as the flags say.
+    New(Contents),
 }
 
 /// An entry to be written.
-pub struct NewEntry {
-    pub name: Vec<u8>,
-    pub dir: bool,
-    /// As it is stored; `flags` tells how, and the permissions.
-    pub data: Vec<u8>,
+pub(super) struct NewEntry<'a> {
+    pub name: &'a [u8],
+    /// The compression and the permissions.
     pub flags: u32,
-    pub size: usize,
-    pub crc32: u32,
     pub mtime: i64,
-    pub meta: Vec<u8>,
+    pub meta: &'a [u8],
+    pub body: Body<'a>,
 }
 
 /// phar_zip_changed_apply_int: the entry behind `files`, and its record
-/// behind `central`.
-fn put(files: &mut Vec<u8>, central: &mut Vec<u8>, e: &NewEntry) {
+/// behind `central`. Returns what an entry with it has.
+pub(super) fn put(files: &mut Spool, central: &mut Vec<u8>, e: &NewEntry) -> io::Result<Entry> {
     let method: u16 = match e.flags & (COMPRESSED_GZ | COMPRESSED_BZ2) {
+        _ if matches!(e.body, Body::Dir) => 0,
         0 => 0,
         COMPRESSED_GZ => 8,
         _ => 12,
     };
-    let method = if e.dir { 0 } else { method };
+    let mut packed = None;
+    let (crc, csize, size) = match &e.body {
+        Body::Dir => (0, 0, 0),
+        Body::Packed(_, p) => (p.crc32, p.csize, p.usize_),
+        Body::New(c) if method == 0 => (c.crc32(), c.len, c.len),
+        Body::New(c) => {
+            let mut out = Spool::default();
+            c.pack(e.flags & (COMPRESSED_GZ | COMPRESSED_BZ2), &mut out)?;
+            (c.crc32(), packed.insert(out).len(), c.len)
+        }
+    };
     let (time, date) = dos_time(e.mtime);
-    let name = [&e.name[..], if e.dir { b"/" } else { b"" }].concat();
+    let slash: &[u8] = match e.body {
+        Body::Dir => b"/",
+        _ => b"",
+    };
+    let name = [e.name, slash].concat();
     let perms = ((e.flags & 0o777) as u16).to_le_bytes();
     let mut extra = b"nu\x0e\0".to_vec();
     extra.extend(crc32(&perms).to_le_bytes());
@@ -370,56 +402,74 @@ fn put(files: &mut Vec<u8>, central: &mut Vec<u8>, e: &NewEntry) {
     for v in [1 << 11, method, time, date] {
         both.extend(v.to_le_bytes());
     }
-    let sums = match e.dir {
-        true => [0, 0, 0],
-        false => [e.crc32, e.data.len() as u32, e.size as u32],
-    };
-    for v in sums {
+    for v in [crc, csize as u32, size as u32] {
         both.extend(v.to_le_bytes());
     }
     both.extend((name.len() as u16).to_le_bytes());
     both.extend((extra.len() as u16).to_le_bytes());
 
-    let offset = files.len() as u32;
-    files.extend(b"PK\x03\x04\0\0");
-    files.extend(&both);
-    files.extend(&name);
-    files.extend(&extra);
-    if !e.dir {
-        files.extend(&e.data);
+    let header = files.len();
+    files.write_all(b"PK\x03\x04\0\0")?;
+    files.write_all(&both)?;
+    files.write_all(&name)?;
+    files.write_all(&extra)?;
+    let offset = files.len();
+    match &e.body {
+        Body::Dir => {}
+        Body::Packed(src, p) => {
+            src.copy(p.offset, p.csize, files)?;
+        }
+        Body::New(c) => match packed {
+            None => c.pack(0, files)?,
+            Some(p) => {
+                p.into_source().copy(0, csize, files)?;
+            }
+        },
     }
     central.extend(b"PK\x01\x02\0\0\0\0");
     central.extend(&both);
     central.extend((e.meta.len() as u16).to_le_bytes());
     central.extend([0; 8]);
-    central.extend(offset.to_le_bytes());
+    central.extend((header as u32).to_le_bytes());
     central.extend(&name);
     central.extend(&extra);
-    central.extend(&e.meta);
+    central.extend(e.meta);
+    Ok(Entry {
+        offset,
+        csize,
+        usize_: size,
+        flags: e.flags,
+        timestamp: e.mtime as u32,
+        crc32: crc,
+        meta: e.meta.to_vec(),
+        header: Some(header),
+    })
 }
 
-/// phar_zip_flush: the archive of `entries`, with the metadata `meta`,
-/// signed as `kind` says (0: not at all).
-pub fn write(
-    entries: &[NewEntry],
+/// The end of phar_zip_flush: the signature `kind` asks for (0: none), the
+/// `central` directory of the `count` entries in `files`, and the archive's
+/// metadata `meta`.
+pub(super) fn finish(
+    files: &mut Spool,
+    mut central: Vec<u8>,
+    mut count: usize,
     meta: &[u8],
     kind: u32,
     key: Option<&[u8]>,
     path: &[u8],
-) -> Result<Vec<u8>, String> {
-    let (mut files, mut central) = (Vec::new(), Vec::new());
-    for e in entries {
-        put(&mut files, &mut central, e);
-    }
-    let mut count = entries.len();
+) -> Result<Option<Vec<u8>>, String> {
+    let broken = |_| "unable to create temporary file".to_string();
+    let mut signature = None;
     if kind != 0 {
-        let signed = [&files[..], &central, meta].concat();
-        let (_, hash) = tar::signature(signed, kind, key, path).map_err(|why| {
-            format!(
-                "phar zip flush of \"{}\" failed: phar error: unable to write signature to zip-based phar: {why}",
-                String::from_utf8_lossy(path)
-            )
+        let end = files.len();
+        files.write_all(&central).map_err(broken)?;
+        files.write_all(meta).map_err(broken)?;
+        let signed = files.view().map_err(broken)?;
+        let hash = tar::signature(&signed, kind, key, path).map_err(|why| {
+            format!("phar error: unable to write signature to zip-based phar: {why}")
         })?;
+        drop(signed);
+        files.truncate(end).map_err(broken)?;
         let data = [
             &kind.to_le_bytes()[..],
             &(hash.len() as u32).to_le_bytes(),
@@ -427,27 +477,26 @@ pub fn write(
         ]
         .concat();
         let entry = NewEntry {
-            name: SIGNATURE.to_vec(),
-            dir: false,
+            name: SIGNATURE,
             flags: 0,
-            size: data.len(),
-            crc32: crc32(&data),
-            data,
             mtime: 0,
-            meta: Vec::new(),
+            meta: b"",
+            body: Body::New(in_memory(data)),
         };
-        put(&mut files, &mut central, &entry);
+        put(files, &mut central, &entry).map_err(broken)?;
         count += 1;
+        signature = Some(hash);
     }
     let directory = files.len() as u32;
-    files.extend(&central);
-    files.extend(b"PK\x05\x06\0\0\0\0");
+    let mut end = b"PK\x05\x06\0\0\0\0".to_vec();
     for _ in 0..2 {
-        files.extend((count as u16).to_le_bytes());
+        end.extend((count as u16).to_le_bytes());
     }
-    files.extend((central.len() as u32).to_le_bytes());
-    files.extend(directory.to_le_bytes());
-    files.extend((meta.len() as u16).to_le_bytes());
-    files.extend(meta);
-    Ok(files)
+    end.extend((central.len() as u32).to_le_bytes());
+    end.extend(directory.to_le_bytes());
+    end.extend((meta.len() as u16).to_le_bytes());
+    end.extend(meta);
+    files.write_all(&central).map_err(broken)?;
+    files.write_all(&end).map_err(broken)?;
+    Ok(signature)
 }

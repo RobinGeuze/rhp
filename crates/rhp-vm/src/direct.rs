@@ -660,6 +660,46 @@ impl Vm {
         true
     }
 
+    /// Push the frame of the `__call` or `__callStatic` `t` with its two
+    /// arguments, for a call of the running frame. False, with nothing done:
+    /// the general path has to make the call.
+    pub(crate) fn enter_trampoline(
+        &mut self,
+        t: &'static Target,
+        this: Option<&ObjectHandle>,
+        called: ClassId,
+        args: &mut [Value; 2],
+        dst: Reg,
+    ) -> bool {
+        let Some(s) = &t.shape else {
+            return false;
+        };
+        if s.ncaptures != 0 || (this.is_some() && s.this == Reg::MAX) {
+            return false;
+        }
+        let caller = self.stack.len() - 1;
+        let proto = &self.stack[caller].proto;
+        let (weak, internal) = (!proto.strict_types, proto.is_internal());
+        // SAFETY: there are two values. What the arguments leave behind is
+        // null.
+        unsafe {
+            let window = args.as_mut_ptr();
+            if !self.args_fit(t, s, window, 2, Some(called), weak) {
+                return false;
+            }
+            let how = Entry {
+                dst,
+                discard: self.frame_at_discarded_call(caller),
+                capture: false,
+                internal_caller: internal,
+                closure: None,
+            };
+            let this = this.map(|o| Value::Object(o.clone()));
+            self.push_direct(t, s, this, Some(called), (window, 2), how);
+        }
+        true
+    }
+
     /// Put the value that the frame `f` returns from register `src`
     /// (`Reg::MAX`: null, from the end of the body) in `v`, which is null;
     /// it is taken from a temporary. False, with nothing done: it has to be

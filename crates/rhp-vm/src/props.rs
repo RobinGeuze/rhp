@@ -319,8 +319,10 @@ impl Vm {
         if self.store_site_learns(site) {
             self.remember_write(top, at, site);
         }
-        self.note_drop(&val);
-        rhp_values::gc::possible_root(&val);
+        if !crate::dispatch::is_scalar(&val) {
+            self.note_drop(&val);
+            rhp_values::gc::possible_root_in(self.gc, &val);
+        }
         Ok(())
     }
 

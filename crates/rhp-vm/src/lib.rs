@@ -112,6 +112,9 @@ pub struct Vm {
     arg_counts: rustc_hash::FxHashMap<(ClassId, PhpStr), Option<calls::ArgRange>>,
     /// Register files of returned frames, for the next calls.
     reg_pool: frame_stack::RegPool,
+    /// An empty box of a frame that returned, for the next frame that
+    /// needs one.
+    spare_rare: RareBox,
     /// The programs installed so far: the main script is unit 0, then each
     /// included file and eval()'d string, in load order. A program installed
     /// right after one that added no closures and no class declarations
@@ -586,7 +589,8 @@ struct Frame {
     /// What a variadic parameter collected, as bound: php copies those
     /// arguments into the parameter's array and keeps them in the frame
     /// until it goes, so `func_get_args()` and traces show them and their
-    /// objects live whatever the function does to the parameter.
+    /// objects live whatever the function does to the parameter. Of a
+    /// `__call` the named arguments, which php keeps likewise.
     variadic_args: Option<rhp_values::PhpArray>,
     /// What few frames have.
     rare: RareBox,
@@ -654,6 +658,23 @@ impl RareBox {
         self.0.as_deref_mut()
     }
 
+    /// The box without what is in it.
+    #[inline]
+    fn emptied(&mut self) -> RareBox {
+        if let Some(r) = self.get_mut() {
+            drop(std::mem::take(r));
+        }
+        RareBox(self.0.take())
+    }
+
+    /// Take `spare`'s box if there is none yet.
+    #[inline]
+    fn reuse(&mut self, spare: &mut RareBox) {
+        if self.0.is_none() {
+            self.0 = spare.0.take();
+        }
+    }
+
     fn make(&mut self) -> &mut Rare {
         self.0
             .get_or_insert_with(|| rhp_values::mem::uncounted(Box::default))
@@ -715,16 +736,23 @@ impl Drop for Frame {
         if !self.regs.is_empty() || self.closure.is_some() {
             self.release(rhp_values::gc::state(), |_| {});
         }
-        if let Some(r) = self.rare.get_mut() {
-            drop(std::mem::take(&mut r.extra_args));
-        }
-        drop(self.variadic_args.take());
+        self.release_arguments();
         // Temporaries go with the register file.
         self.regs = Regs::from(Vec::new());
     }
 }
 
 impl Frame {
+    /// The extra arguments and what a variadic parameter collected: they go
+    /// after the variables and before the temporaries.
+    #[inline(always)]
+    fn release_arguments(&mut self) {
+        if let Some(r) = self.rare.get_mut() {
+            drop(std::mem::take(&mut r.extra_args));
+        }
+        drop(self.variadic_args.take());
+    }
+
     /// Free the frame's variables, `$this` and Closure as php's
     /// leave helper does (what dropping it starts with; done again, it
     /// does nothing). `note` sees each value before it is dropped.

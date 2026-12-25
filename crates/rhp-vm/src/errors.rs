@@ -1799,7 +1799,9 @@ impl Vm {
 
     /// Record what the finally block starting at `fin` does when it ends.
     pub(crate) fn push_pending(&mut self, top: usize, fin: u32, cont: FinallyCont) {
-        let pend = &mut self.stack[top].rare.make().pending;
+        let rare = &mut self.stack[top].rare;
+        rare.reuse(&mut self.spare_rare);
+        let pend = &mut rare.make().pending;
         pend.retain(|(k, _)| *k != fin);
         pend.push((fin, cont));
     }

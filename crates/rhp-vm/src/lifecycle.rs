@@ -124,6 +124,7 @@ impl Vm {
             output: output::Output::default(),
             stack: crate::frame_stack::FrameStack::new(rhp_values::mem::state()),
             reg_pool: Default::default(),
+            spare_rare: Default::default(),
             arg_counts: Default::default(),
             units: Vec::new(),
             functions: Vec::new(),

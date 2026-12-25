@@ -385,7 +385,7 @@ impl Vm {
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
                 let args = self.trampoline_args(top, mname, base, argc);
-                self.push_method_frame(&magic, Some(h), cls, Args::Slice(&args), dst)?;
+                self.push_trampoline(&magic, Some(h), cls, args, dst)?;
             }
             None if Some(cls) == self.incomplete_class => {
                 return Err(self.incomplete_error(&h, "call a method"))
@@ -406,13 +406,64 @@ impl Vm {
     /// The arguments of `__call` / `__callStatic` for a call of `mname`
     /// (zend_copy_parameters_array). They leave the caller's registers, so
     /// that they are freed with the method's variables, before its `$this`.
-    fn trampoline_args(&mut self, top: usize, mname: &[u8], base: Reg, argc: u16) -> Vec<Value> {
+    fn trampoline_args(&mut self, top: usize, mname: &[u8], base: Reg, argc: u16) -> [Value; 2] {
         let mut arr = rhp_values::PhpArray::new();
         for i in 0..argc {
             let v = std::mem::replace(&mut self.stack[top].regs[(base + i) as usize], Value::Null);
             arr.push(deref(&v));
         }
-        vec![Value::str(trampoline_name(mname)), Value::Array(arr)]
+        [Value::str(trampoline_name(mname)), Value::Array(arr)]
+    }
+
+    /// Push the frame of the `__call` or `__callStatic` `m`.
+    fn push_trampoline(
+        &mut self,
+        m: &classes::ResolvedMethod,
+        this: Option<ObjectHandle>,
+        called: ClassId,
+        mut args: [Value; 2],
+        dst: Reg,
+    ) -> Result<(), Thrown> {
+        let f = UnitFn {
+            proto: m.proto.clone(),
+            unit: m.unit,
+        };
+        let t = self.target(&f, Some(m.defining_class));
+        if self.enter_trampoline(t, this.as_ref(), called, &mut args, dst) {
+            return Ok(());
+        }
+        self.push_method_frame(m, this, called, Args::Slice(&args), dst)
+    }
+
+    /// [`Vm::push_trampoline`] for a call of `mname` with the arguments in
+    /// the array `arr`.
+    fn push_trampoline_args(
+        &mut self,
+        m: &classes::ResolvedMethod,
+        this: Option<ObjectHandle>,
+        called: ClassId,
+        mname: &[u8],
+        arr: Value,
+        dst: Reg,
+    ) -> Result<(), Thrown> {
+        let args = trampoline_arg_array(&arr);
+        drop(arr);
+        let mut named = PhpArray::new();
+        if let Value::Array(a) = &args {
+            for (k, v) in a.iter().filter(|(k, _)| matches!(k, ArrayKey::Str(_))) {
+                named.insert(k, v.clone());
+            }
+        }
+        let args = [Value::str(trampoline_name(mname)), args];
+        if named.is_empty() {
+            return self.push_trampoline(m, this, called, args, dst);
+        }
+        let depth = self.stack.len();
+        self.push_method_frame(m, this, called, Args::Slice(&args), dst)?;
+        if self.stack.len() > depth {
+            self.stack[depth].variadic_args = Some(named);
+        }
+        Ok(())
     }
 
     /// The common `C::m()`: an accessible method of a class that needs no
@@ -569,7 +620,7 @@ impl Vm {
             }
             StaticTarget::Magic(m, this, called) => {
                 let args = self.trampoline_args(top, mname, base, argc);
-                self.push_method_frame(&m, this, called, Args::Slice(&args), dst)
+                self.push_trampoline(&m, this, called, args, dst)
             }
             StaticTarget::Method(m, this, called) => {
                 if let Some(site) = site {
@@ -643,11 +694,7 @@ impl Vm {
                 self.push_method_frame(&m, Some(h.clone()), cls, Args::Slice(&argv), dst)
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
-                let arr = trampoline_arg_array(&arr);
-                let name = Value::str(trampoline_name(&mname));
-                let r = self.call_sync(&magic, Some(h.clone()), cls, vec![name, arr])?;
-                self.reg_set(top, dst, r);
-                Ok(())
+                self.push_trampoline_args(&magic, Some(h.clone()), cls, &mname, arr, dst)
             }
             None => match self.enum_static(cls, &mname) {
                 Some(callee) => {
@@ -688,11 +735,7 @@ impl Vm {
                 Ok(())
             }
             StaticTarget::Magic(m, this, called) => {
-                let arr = trampoline_arg_array(&arr);
-                let name = Value::str(trampoline_name(&mname));
-                let r = self.call_sync(&m, this, called, vec![name, arr])?;
-                self.reg_set(top, dst, r);
-                Ok(())
+                self.push_trampoline_args(&m, this, called, &mname, arr, dst)
             }
             StaticTarget::Method(m, this, called) => {
                 let (argv, named) = self.split_call_args(arr)?;
@@ -740,6 +783,9 @@ impl Vm {
         }
         let argc = args.len();
         frame.argc = argc as u32;
+        if argc > proto.params.len() {
+            frame.rare.reuse(&mut self.spare_rare);
+        }
         let count_error = self.internal_arg_count_error(&proto, frame, argc);
         let bound = match args {
             Args::Slice(s) => bind_params(
@@ -2540,8 +2586,12 @@ impl Vm {
             self.release_frame_noted(&mut frame);
         }
         let mut regs = frame.regs.take_vec();
+        frame.release_arguments();
         // The temporaries go before the rest of the frame (field order).
         regs.clear();
+        if frame.rare.get().is_some() {
+            self.spare_rare = frame.rare.emptied();
+        }
         drop(frame);
         self.reg_pool.give(regs, self.mem);
     }
@@ -2692,6 +2742,8 @@ impl Vm {
         } else {
             arr
         } {
+            // (What places the named ones uses the room for them.)
+            pos.reserve_exact(a.len());
             for (k, v) in a.iter() {
                 match k {
                     ArrayKey::Int(_) => {
@@ -2714,7 +2766,8 @@ impl Vm {
     /// arguments into `proto`'s parameter slots. Skipped parameters take
     /// their default (a constant one directly; a non-constant one through the
     /// prologue, via the hole mask); unknown names go to a variadic
-    /// parameter. Arms `pending_named` for the frame push that must follow.
+    /// parameter. Arms `pending_named` for the frame push that must follow,
+    /// if there is anything of the two.
     /// `of`: the method's class and object.
     pub(crate) fn place_named_args(
         &mut self,
@@ -2807,7 +2860,9 @@ impl Vm {
                 holes |= 1u64 << i;
             }
         }
-        self.pending_named = Some((holes, extra));
+        if holes != 0 || !extra.is_empty() {
+            self.pending_named = Some((holes, extra));
+        }
         Ok(slots.into_iter().flatten().collect())
     }
 

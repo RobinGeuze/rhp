@@ -1477,8 +1477,10 @@ impl Frame {
     #[inline(always)]
     pub(crate) fn variadic_len(&self) -> usize {
         match &self.variadic_args {
-            Some(_) => (self.argc as usize + 1).saturating_sub(self.proto.params.len()),
-            None => 0,
+            Some(_) if self.proto.params.last().is_some_and(|p| p.variadic) => {
+                (self.argc as usize + 1).saturating_sub(self.proto.params.len())
+            }
+            _ => 0,
         }
     }
 

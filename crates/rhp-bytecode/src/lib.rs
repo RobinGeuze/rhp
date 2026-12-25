@@ -77,6 +77,10 @@ impl CallFlags {
         self.0 & other.0 == other.0
     }
 
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
     pub fn insert(&mut self, other: CallFlags) {
         self.0 |= other.0;
     }

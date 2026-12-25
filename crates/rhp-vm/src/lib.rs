@@ -12,6 +12,7 @@
 
 mod attributes;
 mod autoload;
+mod builtin_calls;
 mod callables;
 mod calls;
 mod classes;
@@ -468,6 +469,10 @@ pub struct Vm {
     gc: &'static rhp_values::gc::State,
     /// This thread's memory accounting (checked between instructions).
     mem: &'static rhp_values::mem::MemState,
+    /// Whether [`rhp_values::take_dropped_streams`] would give any.
+    dropped_streams: &'static std::cell::Cell<bool>,
+    /// `stream_errors::pending`, read after every builtin.
+    stream_errors: &'static std::cell::Cell<bool>,
     /// `EG(vm_interrupt)`, polled between instructions: the process-wide
     /// flag under the command-line SAPIs (pcntl signals, the interval
     /// timer), else this thread's (its max_execution_time timer).

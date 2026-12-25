@@ -244,6 +244,13 @@ impl Vm {
         }
     }
 
+    /// Whether dropping `v`, with [`Vm::release_pending`], may make a
+    /// destructor or a filtered stream's close due.
+    #[inline(always)]
+    pub(crate) fn release_matters(&self, v: &Value) -> bool {
+        self.filtered_streams > 0 || self.drop_matters(v)
+    }
+
     /// Whether `h` is on the destructor list (or was, for a long one).
     #[inline(always)]
     pub(crate) fn listed(&self, h: &ObjectHandle) -> bool {
@@ -258,7 +265,7 @@ impl Vm {
     /// due.
     #[inline]
     pub(crate) fn note_drop(&mut self, v: &Value) {
-        if self.release_pending() && (self.filtered_streams > 0 || self.drop_matters(v)) {
+        if self.release_pending() && self.release_matters(v) {
             self.note_drops(std::iter::once(v));
         }
     }
@@ -418,7 +425,7 @@ impl Vm {
     /// A call or a release pays for a part of a rationed scan, and one that
     /// is owed and paid for is due.
     #[inline(always)]
-    fn pay_scan(&mut self) {
+    pub(crate) fn pay_scan(&mut self) {
         self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(1);
         if self.releases.owed && self.dtor_pending_checks >= self.releases.owed_at {
             self.dtor_check = true;

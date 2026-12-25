@@ -506,6 +506,16 @@ pub fn pending() -> bool {
     PENDING.with(|p| p.get())
 }
 
+/// What [`pending`] reads.
+pub fn pending_flag() -> &'static Cell<bool> {
+    PENDING.with(|p| {
+        // SAFETY: a `const`-initialised thread-local without a destructor
+        // stays valid, at a fixed address, until the thread exits; the
+        // engine using it is tied to this thread.
+        unsafe { &*(p as *const Cell<bool>) }
+    })
+}
+
 /// Collect an error for the running builtin's operation. Code with a host
 /// uses [`add`], which also serves a function that is no operation.
 pub fn push(e: StreamError) {

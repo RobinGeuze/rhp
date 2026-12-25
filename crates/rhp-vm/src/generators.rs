@@ -1154,7 +1154,7 @@ impl Vm {
             return;
         };
         if let Some(f) = &g.frame {
-            f.gc_children(out);
+            f.gc_children(out, |_| false);
         }
         for v in [&g.current_key, &g.current_val] {
             if !matches!(v, Value::Undef) {
@@ -1241,9 +1241,15 @@ impl Vm {
 }
 
 impl Frame {
-    /// The values a suspended frame holds.
-    pub(crate) fn gc_children(&self, out: &mut Vec<Value>) {
-        out.extend(self.regs.iter().map(Value::copy_slot));
+    /// The values a suspended frame holds, but for the registers in the
+    /// argument window of a builtin it is calling (`in_window`).
+    pub(crate) fn gc_children(
+        &self,
+        out: &mut Vec<Value>,
+        in_window: impl Fn(*const Value) -> bool,
+    ) {
+        let regs = self.regs.iter().filter(|r| !in_window(*r));
+        out.extend(regs.map(Value::copy_slot));
         out.extend(self.extra_args().iter().cloned());
         out.extend(self.dyn_vars().map(|(_, r)| Value::Ref(r.clone())));
         if let Some(c) = &self.closure {

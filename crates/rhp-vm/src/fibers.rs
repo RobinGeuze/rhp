@@ -816,7 +816,12 @@ pub(crate) fn fiber_gc_values(h: &ObjectHandle, out: &mut Vec<Value>) -> bool {
     if d.status == Status::Suspended {
         if let Some(ctx) = &d.ctx {
             for f in ctx.stack.iter() {
-                f.gc_children(out);
+                // An internal function's arguments are no children
+                // (zend_unfinished_execution_gc_ex looks at user code only).
+                f.gc_children(out, |r| {
+                    let mut calls = ctx.native_calls.iter();
+                    calls.any(|n| n.args.cast::<Value>() <= r && r < n.args_end())
+                });
             }
             // A suspended Generator method holds its object (php's
             // internal frame with ZEND_CALL_RELEASE_THIS).

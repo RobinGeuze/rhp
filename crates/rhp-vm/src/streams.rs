@@ -385,7 +385,16 @@ impl Vm {
 
     /// Free the streams whose last resource reference has been dropped,
     /// returning the first exception a close threw.
+    #[inline]
     pub(crate) fn reap_dropped_streams(&mut self) -> Result<(), Thrown> {
+        if !self.dropped_streams.get() {
+            return Ok(());
+        }
+        self.reap_streams()
+    }
+
+    #[inline(never)]
+    fn reap_streams(&mut self) -> Result<(), Thrown> {
         let mut thrown = None;
         for id in rhp_values::take_dropped_streams() {
             // the resource list forgets a resource nothing holds any more
@@ -493,6 +502,15 @@ impl Vm {
             .map_or(std::ptr::null(), |n| n.args as *const Value)
     }
 
+    /// The call with the arguments at `args` is over: another one may get
+    /// the same registers.
+    #[inline(always)]
+    pub(crate) fn call_ends(&mut self, args: *const Value) {
+        if matches!(self.streams.source, Source::Open(_, a) if a == args) {
+            self.streams.source = Source::None;
+        }
+    }
+
     /// Stream `id` is worked on from here on: returns what was before.
     #[inline]
     pub(crate) fn work_on_stream(&mut self, id: u32) -> Source {
@@ -540,7 +558,7 @@ impl Vm {
     /// that throws is left pending.
     #[inline]
     pub(crate) fn flush_stream_diags(&mut self, func: &'static str, args: &[Value]) {
-        if stream_errors::pending() {
+        if self.stream_errors.get() {
             self.raise_stream_diags(func, args);
         }
     }

@@ -18,9 +18,10 @@
 use std::cell::Cell;
 
 use rhp_builtins as builtins;
-use rhp_bytecode::{signatures, ClassRef, FunctionProto, NIdx, SiteIdx, NO_NAME};
+use rhp_bytecode::{signatures, ClassRef, FunctionProto, Instr, NIdx, SiteIdx, NO_NAME};
 use rhp_values::{ClassId, ObjectHandle, Thrown, Value};
 
+use crate::builtin_calls::OnWindow;
 use crate::callables::Found;
 use crate::calls::undefined_function;
 use crate::classes::ResolvedMethod;
@@ -77,6 +78,8 @@ impl Site {
 pub(crate) struct BuiltinTarget {
     pub(crate) b: &'static builtins::Builtin,
     pub(crate) sig: Option<&'static signatures::Func>,
+    /// How it runs on the argument window of such a call.
+    pub(crate) on_window: Option<OnWindow>,
 }
 
 /// What a call by name (`Call`, `CallV`) runs.
@@ -100,7 +103,9 @@ pub(crate) struct Sites {
     /// By the class a method runs as and the address of the proto, which
     /// the target keeps alive.
     targets: rustc_hash::FxHashMap<(u32, usize), &'static Target>,
-    builtins: rustc_hash::FxHashMap<usize, &'static BuiltinTarget>,
+    /// By the address of the builtin and what else [`OnWindow`] depends on
+    /// ([`Vm::builtin_target`]).
+    builtins: rustc_hash::FxHashMap<(usize, u32), &'static BuiltinTarget>,
 }
 
 fn new_body(n: SiteIdx) -> Body {
@@ -294,21 +299,40 @@ impl Vm {
         let Some(b) = builtins::lookup_lc(std::str::from_utf8(&fname).unwrap_or("")) else {
             return Err(undefined_function(&names[name as usize]));
         };
-        let known = &mut self.sites.builtins;
-        let t = self.mem.uncounted(|| {
-            *known
-                .entry(std::ptr::from_ref(b) as usize)
-                .or_insert_with(|| {
-                    let sig = signatures::function(&fname);
-                    Box::leak(Box::new(BuiltinTarget { b, sig }))
-                })
-        });
+        let t = self.builtin_target(top, proto, b, &fname);
         site.set(Site {
             key: BUILTIN,
             scope: 0,
             ptr: std::ptr::from_ref(t) as usize,
         });
         Ok(CallTarget::Builtin(t))
+    }
+
+    /// What the site of the call of `b` that frame `top` is at points to.
+    fn builtin_target(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        b: &'static builtins::Builtin,
+        name: &[u8],
+    ) -> &'static BuiltinTarget {
+        // A call by user code. (The engine's own shows on no trace and has
+        // rules of its own.)
+        let call = match proto.code.get(self.stack[top].pc.wrapping_sub(1)) {
+            Some(i @ &Instr::Call { argc, flags, .. }) if !self.is_internal_frame(top) => {
+                Some((i, (u32::from(argc) + 1) << 8 | u32::from(flags.bits())))
+            }
+            _ => None,
+        };
+        let key = (std::ptr::from_ref(b) as usize, call.map_or(0, |c| c.1));
+        let known = &mut self.sites.builtins;
+        self.mem.uncounted(|| {
+            *known.entry(key).or_insert_with(|| {
+                let sig = signatures::function(name);
+                let on_window = call.and_then(|(i, _)| OnWindow::of(b, sig, i));
+                Box::leak(Box::new(BuiltinTarget { b, sig, on_window }))
+            })
+        })
     }
 
     /// The method that `$o->m()` run by the frame `f` calls on an object of

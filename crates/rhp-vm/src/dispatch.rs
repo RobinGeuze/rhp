@@ -1523,7 +1523,27 @@ impl Vm {
                             // User function: push a frame (args bound to its CVs).
                             self.enter_user_call(top, t.f.clone(), dst, base, argc)?;
                         }
-                        CallTarget::Builtin(&BuiltinTarget { b: builtin, sig }) => {
+                        CallTarget::Builtin(t) => {
+                            // (A window below the temporaries would hold
+                            // variables.)
+                            if let Some(d) = t.on_window.as_ref().filter(|_| base >= proto.num_cvs)
+                            {
+                                // SAFETY: finding the target ran nothing.
+                                // The compiler numbers `argc` registers from
+                                // `base`.
+                                let w = unsafe { regs.add(base as usize) };
+                                if let Some(v) = unsafe { self.plain_answer(d, w) } {
+                                    // (Nor did that.)
+                                    set!(dst, v);
+                                }
+                                if let Some(r) = unsafe { self.call_on_window(top, d, w) } {
+                                    self.reg_set(top, dst, r?);
+                                    continue 'frame;
+                                }
+                            }
+                            let &BuiltinTarget {
+                                b: builtin, sig, ..
+                            } = t;
                             let inline = flags.contains(CallFlags::INLINE);
                             let icall = flags.contains(CallFlags::ICALL);
                             self.cuf_caller = flags

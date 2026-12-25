@@ -260,6 +260,8 @@ impl Vm {
             preloaded: None,
             mem: rhp_values::mem::state(),
             gc: rhp_values::gc::state(),
+            dropped_streams: rhp_values::dropped_streams_flag(),
+            stream_errors: builtins::main::streams::stream_errors::pending_flag(),
             interrupt: builtins::zend::timeout::interrupt_flag(),
             interrupt_is_process: builtins::main::sapi::is_command_line(),
             delayed_oom: None,

@@ -97,9 +97,11 @@ pub(crate) struct NativeCall {
     /// The running builtin's argument slice, borrowed rather than copied so
     /// tracking a call costs nothing until a trace is actually built.
     /// Invariant: the entry is pushed just before the builtin is called and
-    /// popped right after it returns, while the owning `Vec` (a local of
-    /// `run_builtin`, only shared-borrowed by the builtin) is alive and
+    /// popped right after it returns, while its owner is alive and
     /// unmodified — so the pointer is valid whenever it is in `native_calls`.
+    /// The owner is a `Vec` (a local of `run_builtin`, only shared-borrowed
+    /// by the builtin) or the caller's argument window
+    /// ([`crate::builtin_calls`]).
     pub(crate) args: *const [Value],
     /// Bit `i`: argument `i` is a scalar zpp converted to a string in
     /// place, so a trace shows it as one (the builtin got the scalar).
@@ -121,6 +123,11 @@ pub(crate) struct NativeCall {
 }
 
 impl NativeCall {
+    /// The end of its arguments (only to compare).
+    pub(crate) fn args_end(&self) -> *const Value {
+        self.args.cast::<Value>().wrapping_add(self.args.len())
+    }
+
     /// `Closure::__invoke()`, which php calls through a trampoline
     /// (ZEND_ACC_CALL_VIA_TRAMPOLINE).
     pub(crate) fn is_closure_invoke(&self) -> bool {
@@ -2898,7 +2905,7 @@ impl Vm {
     /// returns. What it takes out of a variable it gets by reference, or
     /// (called by the prelude) out of an object, is dropped unseen.
     #[inline(never)]
-    fn note_builtin_args(&mut self, top: usize, args: &[Value]) {
+    pub(crate) fn note_builtin_args(&mut self, top: usize, args: &[Value]) {
         let held = |v: &Value| matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_));
         let unseen = args.iter().any(|a| match a {
             Value::Ref(rc) => rc.try_borrow().map_or(true, |v| held(&v)),
@@ -3120,6 +3127,16 @@ impl Vm {
         self.zpp_fcc = None;
         // What a stream operation queued without reaching a host.
         self.flush_stream_diags(builtin.name, &args);
+        let r = self.builtin_returns(r);
+        self.native_calls.pop();
+        // `args` outlives the entry just popped (see `NativeCall::args`).
+        drop(args);
+        r
+    }
+
+    /// A builtin returned `r`, with its call still in `native_calls`: what
+    /// php does before the call leaves the trace.
+    pub(crate) fn builtin_returns(&mut self, r: Result<Value, Thrown>) -> Result<Value, Thrown> {
         let r = match r {
             Err(e @ Thrown::Error { .. }) => Err(self.materialize(e, None)),
             other => other,
@@ -3140,18 +3157,14 @@ impl Vm {
         };
         // And its interrupt function: queued async signals are dispatched
         // with the call still on the trace.
-        let r = if r.is_ok()
+        if r.is_ok()
             && self.interrupt.load(std::sync::atomic::Ordering::Relaxed)
             && !builtins::zend::timeout::timed_out()
         {
             self.dispatch_interrupt().and(r)
         } else {
             r
-        };
-        self.native_calls.pop();
-        // `args` outlives the entry just popped (see `NativeCall::args`).
-        drop(args);
-        r
+        }
     }
 
     /// [`Vm::coerce_builtin_args`] for a call from user code. zpp runs in
@@ -3246,7 +3259,7 @@ impl Vm {
     /// Run a builtin's body, with [`Vm::builtin_dynamic`] telling it how it
     /// was called.
     #[inline]
-    fn run_builtin_fn(
+    pub(crate) fn run_builtin_fn(
         &mut self,
         builtin: &'static builtins::Builtin,
         args: &[Value],
@@ -3443,7 +3456,9 @@ impl Vm {
                 let out = self.call_named(&argv[0], argv[1..].to_vec(), named, None)?;
                 self.reg_set(top, dst, out);
             }
-            CallTarget::Builtin(&BuiltinTarget { b: builtin, sig }) => {
+            CallTarget::Builtin(&BuiltinTarget {
+                b: builtin, sig, ..
+            }) => {
                 let (argv, extra) = if named.is_empty() {
                     (argv, Vec::new())
                 } else {
@@ -3525,7 +3540,7 @@ fn two_form_arity(name: &str) -> Option<[usize; 2]> {
 /// zend_wrong_parameters_count_error: "f() expects exactly 1 argument, 0 given".
 /// The bounds are the registration's: php's (the stub's), with the larger
 /// minimum the array_u* callback functions check in their bodies.
-fn builtin_arg_count_error(b: &builtins::Builtin, n: usize) -> Option<Thrown> {
+pub(crate) fn builtin_arg_count_error(b: &builtins::Builtin, n: usize) -> Option<Thrown> {
     if let Some(counts) = two_form_arity(b.name) {
         if !counts.contains(&n) {
             // The smallest non-zero count when below it, else the largest.

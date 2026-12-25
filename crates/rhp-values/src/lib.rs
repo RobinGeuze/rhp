@@ -6,7 +6,7 @@
 //!
 //! See `docs/design/value-model.md` for the full rationale.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub mod array;
@@ -110,6 +110,18 @@ thread_local! {
     /// VM drains this and frees the backing stream (php's refcount-0 resource
     /// destructor: closes the descriptor, releases flock locks, flushes).
     static DROPPED_STREAMS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    /// Whether that list has any: the VM looks before every builtin call.
+    static ANY_DROPPED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether [`take_dropped_streams`] would give any.
+pub fn dropped_streams_flag() -> &'static Cell<bool> {
+    ANY_DROPPED.with(|f| {
+        // SAFETY: a `const`-initialised thread-local without a destructor
+        // stays valid, at a fixed address, until the thread exits; the
+        // engine using it is tied to this thread.
+        unsafe { &*(f as *const Cell<bool>) }
+    })
 }
 
 /// Forget queued stream drops (a new engine on this thread: resource ids
@@ -118,6 +130,7 @@ pub fn reset_dropped_streams() {
     let _ = DROPPED_STREAMS.try_with(|q| {
         if let Ok(mut q) = q.try_borrow_mut() {
             q.clear();
+            ANY_DROPPED.set(false);
         }
     });
 }
@@ -132,6 +145,7 @@ impl Drop for ResourceData {
             let _ = DROPPED_STREAMS.try_with(|q| {
                 if let Ok(mut q) = q.try_borrow_mut() {
                     q.push(id);
+                    ANY_DROPPED.set(true);
                 }
             });
         }
@@ -144,15 +158,14 @@ pub fn requeue_dropped_streams(mut ids: Vec<u32>) {
         if let Ok(mut q) = q.try_borrow_mut() {
             ids.append(&mut q);
             *q = ids;
+            ANY_DROPPED.set(!q.is_empty());
         }
     });
 }
 
 /// Whether [`take_dropped_streams`] would give any.
 pub fn any_dropped_streams() -> bool {
-    DROPPED_STREAMS
-        .try_with(|q| q.try_borrow().map_or(true, |q| !q.is_empty()))
-        .unwrap_or(false)
+    ANY_DROPPED.get()
 }
 
 /// Take the ids of stream resources released since the last call.
@@ -160,11 +173,8 @@ pub fn take_dropped_streams() -> Vec<u32> {
     DROPPED_STREAMS
         .try_with(|q| {
             let mut q = q.borrow_mut();
-            if q.is_empty() {
-                Vec::new()
-            } else {
-                std::mem::take(&mut *q)
-            }
+            ANY_DROPPED.set(false);
+            std::mem::take(&mut *q)
         })
         .unwrap_or_default()
 }

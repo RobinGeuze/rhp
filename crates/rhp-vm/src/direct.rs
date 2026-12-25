@@ -23,25 +23,25 @@ use crate::sites::Site;
 use crate::{Frame, RareBox, UnitFn, Vm};
 
 /// A set of value kinds (bits).
-type Kinds = u16;
+pub(crate) type Kinds = u16;
 
-const NULL: Kinds = 1;
-const BOOL: Kinds = 1 << 1;
-const INT: Kinds = 1 << 2;
-const FLOAT: Kinds = 1 << 3;
-const STR: Kinds = 1 << 4;
-const ARRAY: Kinds = 1 << 5;
+pub(crate) const NULL: Kinds = 1;
+pub(crate) const BOOL: Kinds = 1 << 1;
+pub(crate) const INT: Kinds = 1 << 2;
+pub(crate) const FLOAT: Kinds = 1 << 3;
+pub(crate) const STR: Kinds = 1 << 4;
+pub(crate) const ARRAY: Kinds = 1 << 5;
 const OBJECT: Kinds = 1 << 6;
-const CLOSURE: Kinds = 1 << 7;
-const RESOURCE: Kinds = 1 << 8;
+pub(crate) const CLOSURE: Kinds = 1 << 7;
+pub(crate) const RESOURCE: Kinds = 1 << 8;
 /// `true` or `false` alone, looked at when `BOOL` is not in the set.
 const TRUE: Kinds = 1 << 9;
 const FALSE: Kinds = 1 << 10;
-const ANY: Kinds = NULL | BOOL | INT | FLOAT | STR | ARRAY | OBJECT | CLOSURE | RESOURCE;
+pub(crate) const ANY: Kinds = NULL | BOOL | INT | FLOAT | STR | ARRAY | OBJECT | CLOSURE | RESOURCE;
 
 /// The kind of `v`; none for a reference and an undefined value.
 #[inline(always)]
-fn kind_of(v: &Value) -> Kinds {
+pub(crate) fn kind_of(v: &Value) -> Kinds {
     match v {
         Value::Undef | Value::Ref(_) => 0,
         Value::Null => NULL,
@@ -251,7 +251,7 @@ pub(crate) enum This {
 
 /// Drop the value in a register and leave null there.
 #[inline(never)]
-unsafe fn clear(p: *mut Value) {
+pub(crate) unsafe fn clear(p: *mut Value) {
     drop(std::ptr::replace(p, Value::Null));
 }
 
@@ -259,7 +259,7 @@ unsafe fn clear(p: *mut Value) {
 /// undefined one.
 #[cold]
 #[inline(never)]
-fn settle(v: &mut Value) -> bool {
+pub(crate) fn settle(v: &mut Value) -> bool {
     let n = match v {
         Value::Ref(rc) => match &*rc.borrow() {
             Value::Undef => return false,

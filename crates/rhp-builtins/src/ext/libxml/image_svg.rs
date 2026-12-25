@@ -39,12 +39,13 @@ fn to_uint(digits: &[u8]) -> u32 {
 
 /// php_libxml_svg_image_handle.
 fn image_handle(s: &mut Stream) -> Option<GfxInfo> {
-    s.rewind();
-    // Early check before doing more expensive work
-    if s.getc() != i32::from(b'<') {
+    if !s.rewind() {
         return None;
     }
-    s.rewind();
+    // Early check before doing more expensive work
+    if s.getc() != i32::from(b'<') || !s.rewind() {
+        return None;
+    }
     // SAFETY: the reader is freed before `s` goes away, and nothing else
     // uses `s` meanwhile; the strings it returns are NUL terminated.
     unsafe {

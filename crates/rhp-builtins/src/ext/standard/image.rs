@@ -1,8 +1,8 @@
 //! ext/standard/image.c: `getimagesize()`, `getimagesizefromstring()`,
 //! `image_type_to_mime_type()`, `image_type_to_extension()` and the
 //! `IMAGETYPE_*` constants (php_image.h). The per-format readers are php's,
-//! run over the file's bytes the way they run over a php_stream; AVIF/HEIF
-//! go through libavifinfo (rhp-csrc), as in php.
+//! run over the open stream, of which they read no more than php's do;
+//! AVIF/HEIF go through libavifinfo (rhp-csrc), as in php.
 
 use rhp_values::ops::deref;
 use rhp_values::{conv, PhpArray, Value};
@@ -63,85 +63,153 @@ pub(crate) fn constants() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// A php_stream over the image's bytes: reads stop at the end, seeks may go
-/// past it (as on a file or memory stream), `eof` is set by a short read.
-pub(crate) struct Stream<'a> {
-    d: &'a [u8],
-    pos: usize,
-    eof: bool,
+/// The stream an image is read from: an open stream of the host, read as the
+/// readers go, or a string (php's memory stream over it).
+enum Source<'a> {
+    Open(&'a Value),
+    /// The bytes, the position and whether a read came up short.
+    Bytes(&'a [u8], usize, bool),
 }
 
-impl<'a> Stream<'a> {
-    pub(crate) fn read(&mut self, n: usize) -> &'a [u8] {
-        let start = self.pos.min(self.d.len());
-        let end = start.saturating_add(n).min(self.d.len());
-        if end - start < n {
-            self.eof = true;
+/// A php_stream with the function that reads from it.
+pub(crate) struct Stream<'a> {
+    host: &'a mut dyn Host,
+    fname: &'a str,
+    source: Source<'a>,
+    /// What an error handler threw during a seek or a warning. The readers
+    /// go on, as php's do.
+    thrown: Option<Thrown>,
+}
+
+impl Stream<'_> {
+    /// `php_stream_read`: up to `n` bytes, as many as one read brings.
+    /// Nothing more comes once the request is out of memory.
+    pub(crate) fn read(&mut self, n: usize) -> Vec<u8> {
+        match &mut self.source {
+            Source::Open(_) if rhp_values::mem::has_oom() => Vec::new(),
+            Source::Open(res) => {
+                let data = self.host.stream_read(res, n as i64).unwrap_or_default();
+                if data.len() < n {
+                    let r = crate::flush_stream_diags(self.host, self.fname);
+                    self.note(r);
+                }
+                data
+            }
+            Source::Bytes(d, pos, eof) => {
+                let start = (*pos).min(d.len());
+                let end = start.saturating_add(n).min(d.len());
+                *eof |= end - start < n;
+                *pos += end - start;
+                d[start..end].to_vec()
+            }
         }
-        self.pos = start.max(self.pos) + (end - start);
-        &self.d[start..end]
+    }
+
+    /// Reads until `n` bytes are there or no more come.
+    fn read_fully(&mut self, n: usize) -> Vec<u8> {
+        let mut data = Vec::new();
+        while data.len() < n {
+            let more = self.read((n - data.len()).min(CHUNK));
+            if more.is_empty() {
+                break;
+            }
+            data.extend_from_slice(&more);
+        }
+        data
     }
 
     /// `php_stream_read(...) == n`, into `buf`.
     fn read_into(&mut self, buf: &mut [u8]) -> bool {
         let got = self.read(buf.len());
-        buf[..got.len()].copy_from_slice(got);
+        buf[..got.len()].copy_from_slice(&got);
         got.len() == buf.len()
     }
 
     pub(crate) fn getc(&mut self) -> i32 {
-        match self.read(1) {
-            [c] => *c as i32,
-            _ => -1,
+        self.read(1).first().map_or(-1, |&c| i32::from(c))
+    }
+
+    fn seek(&mut self, off: i64, whence: i32) -> bool {
+        match &mut self.source {
+            Source::Open(res) => {
+                let r = super::file::stream_seek(self.host, self.fname, res, off, whence);
+                self.note(r).unwrap_or(false)
+            }
+            // (a position past the end is fine)
+            Source::Bytes(_, pos, eof) => {
+                let from = if whence == libc::SEEK_CUR {
+                    *pos as i64
+                } else {
+                    0
+                };
+                let to = usize::try_from(from.saturating_add(off));
+                *pos = to.unwrap_or(0);
+                *eof &= to.is_err();
+                to.is_ok()
+            }
         }
     }
 
     /// `php_stream_seek(s, off, SEEK_CUR) == 0`.
     fn seek_cur(&mut self, off: i64) -> bool {
-        let new = self.pos as i64 + off;
-        if new < 0 {
-            self.pos = 0;
-            return false;
-        }
-        self.pos = new as usize;
-        self.eof = false;
-        true
+        self.seek(off, libc::SEEK_CUR)
     }
 
     fn seek_set(&mut self, off: i64) -> bool {
-        self.pos = 0;
-        self.seek_cur(off)
+        self.seek(off, libc::SEEK_SET)
     }
 
-    pub(crate) fn rewind(&mut self) {
-        self.seek_set(0);
+    pub(crate) fn rewind(&mut self) -> bool {
+        self.seek_set(0)
+    }
+
+    fn eof(&mut self) -> bool {
+        match self.source {
+            Source::Open(res) => self.host.stream_eof(res),
+            Source::Bytes(_, _, eof) => eof,
+        }
     }
 
     /// `php_stream_gets(s, NULL, 0)`: the next line with its newline.
-    fn gets(&mut self) -> Option<&'a [u8]> {
-        let rest = self.d.get(self.pos..).filter(|r| !r.is_empty())?;
-        let n = rest
-            .iter()
-            .position(|&c| c == b'\n')
-            .map_or(rest.len(), |i| i + 1);
-        self.pos += n;
-        Some(&rest[..n])
+    fn gets(&mut self) -> Option<Vec<u8>> {
+        match &mut self.source {
+            Source::Open(_) if rhp_values::mem::has_oom() => None,
+            Source::Open(res) => self.host.stream_gets(res),
+            Source::Bytes(d, pos, _) => {
+                let rest = d.get(*pos..).filter(|r| !r.is_empty())?;
+                let line = rest.split_inclusive(|&c| c == b'\n').next()?;
+                *pos += line.len();
+                Some(line.to_vec())
+            }
+        }
     }
 
     fn read2(&mut self) -> u32 {
-        match self.read(2) {
-            [a, b] => (*a as u32) << 8 | *b as u32,
+        match self.read(2)[..] {
+            [a, b] => u32::from(a) << 8 | u32::from(b),
             _ => 0,
         }
     }
 
     fn read4(&mut self) -> u32 {
-        match self.read(4) {
-            [a, b, c, d] => u32::from_be_bytes([*a, *b, *c, *d]),
+        match self.read(4)[..] {
+            [a, b, c, d] => u32::from_be_bytes([a, b, c, d]),
             _ => 0,
         }
     }
+
+    fn warn(&mut self, msg: &str) {
+        let r = crate::warn(self.host, self.fname, msg);
+        self.note(r);
+    }
+
+    fn note<T>(&mut self, r: Result<T, Thrown>) -> Option<T> {
+        r.map_err(|t| self.thrown.get_or_insert(t)).ok()
+    }
 }
+
+/// php_stream's chunk size.
+const CHUNK: usize = 8192;
 
 impl rhp_csrc::avifinfo::AvifStream for Stream<'_> {
     fn read_exact(&mut self, buf: &mut [u8]) -> bool {
@@ -297,7 +365,7 @@ fn swc(s: &mut Stream) -> Option<GfxInfo> {
         if !s.seek_set(8) {
             return None;
         }
-        let rest = s.d.get(8..).unwrap_or(&[]);
+        let rest = s.read_fully(usize::MAX);
         let mut factor = 1usize;
         let mut cap = 0usize;
         loop {
@@ -309,7 +377,7 @@ fn swc(s: &mut Stream) -> Option<GfxInfo> {
             }
             cap = len;
             let mut buf = vec![0u8; len];
-            status = uncompress(&mut buf, rest).0;
+            status = uncompress(&mut buf, &rest).0;
             if status == libz_sys::Z_OK {
                 let n = buf.len().min(64);
                 b[..n].copy_from_slice(&buf[..n]);
@@ -349,31 +417,26 @@ const M_EOI: u32 = 0xd9;
 const M_APP0: u32 = 0xe0;
 
 /// php_next_marker.
-fn next_marker(
-    host: &mut dyn Host,
-    fname: &str,
-    s: &mut Stream,
-    ff_read: bool,
-) -> Result<u32, Thrown> {
+fn next_marker(s: &mut Stream, ff_read: bool) -> u32 {
     if !ff_read {
         let mut extraneous = 0usize;
         loop {
             match s.getc() {
                 0xff => break,
-                -1 => return Ok(M_EOI),
+                -1 => return M_EOI,
                 _ => extraneous += 1,
             }
         }
         if extraneous > 0 {
             let m = format!("Corrupt JPEG data: {extraneous} extraneous bytes before marker");
-            crate::warn(host, fname, &m)?;
+            s.warn(&m);
         }
     }
     loop {
         match s.getc() {
-            -1 => return Ok(M_EOI),
+            -1 => return M_EOI,
             0xff => {}
-            m => return Ok(m as u32),
+            m => return m as u32,
         }
     }
 }
@@ -395,7 +458,7 @@ fn read_app(s: &mut Stream, marker: u32, info: &mut PhpArray) -> bool {
         return false;
     }
     let length = length - 2;
-    let buf = s.read(length);
+    let buf = s.read_fully(length);
     if buf.len() != length {
         return false;
     }
@@ -407,16 +470,11 @@ fn read_app(s: &mut Stream, marker: u32, info: &mut PhpArray) -> bool {
     true
 }
 
-fn jpeg(
-    host: &mut dyn Host,
-    fname: &str,
-    s: &mut Stream,
-    mut info: Option<&mut PhpArray>,
-) -> Result<Option<GfxInfo>, Thrown> {
+fn jpeg(s: &mut Stream, mut info: Option<&mut PhpArray>) -> Option<GfxInfo> {
     let mut result: Option<GfxInfo> = None;
     let mut ff_read = true;
     loop {
-        let marker = next_marker(host, fname, s, ff_read)?;
+        let marker = next_marker(s, ff_read);
         ff_read = false;
         match marker {
             0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
@@ -434,13 +492,13 @@ fn jpeg(
                         ..Default::default()
                     });
                     if info.is_none() || length < 8 {
-                        return Ok(result);
+                        return result;
                     }
                     if !s.seek_cur(length as i64 - 8) {
-                        return Ok(result);
+                        return result;
                     }
                 } else if !skip_variable(s) {
-                    return Ok(result);
+                    return result;
                 }
             }
             0xe0..=0xef => {
@@ -449,39 +507,35 @@ fn jpeg(
                     None => skip_variable(s),
                 };
                 if !ok {
-                    return Ok(result);
+                    return result;
                 }
             }
-            M_SOS | M_EOI => return Ok(result),
+            M_SOS | M_EOI => return result,
             _ => {
                 if !skip_variable(s) {
-                    return Ok(result);
+                    return result;
                 }
             }
         }
     }
 }
 
-fn jpc(host: &mut dyn Host, fname: &str, s: &mut Stream) -> Result<Option<GfxInfo>, Thrown> {
+fn jpc(s: &mut Stream) -> Option<GfxInfo> {
     // The byte after the SOC marker must be SIZ.
     if s.getc() as u8 != 0x51 {
-        crate::warn(
-            host,
-            fname,
-            "JPEG2000 codestream corrupt(Expected SIZ marker not found after SOC)",
-        )?;
-        return Ok(None);
+        s.warn("JPEG2000 codestream corrupt(Expected SIZ marker not found after SOC)");
+        return None;
     }
     s.read2(); // Lsiz
     s.read2(); // Rsiz
     let width = s.read4();
     let height = s.read4();
     if !s.seek_cur(24) {
-        return Ok(None);
+        return None;
     }
     let channels = s.read2();
-    if (channels == 0 && s.eof) || channels > 256 {
-        return Ok(None);
+    if (channels == 0 && s.eof()) || channels > 256 {
+        return None;
     }
     let mut highest = 0i32;
     for _ in 0..channels {
@@ -490,16 +544,16 @@ fn jpc(host: &mut dyn Host, fname: &str, s: &mut Stream) -> Result<Option<GfxInf
         s.getc();
         s.getc();
     }
-    Ok(Some(GfxInfo {
+    Some(GfxInfo {
         width,
         height,
         bits: highest as u32,
         channels,
         ..Default::default()
-    }))
+    })
 }
 
-fn jp2(host: &mut dyn Host, fname: &str, s: &mut Stream) -> Result<Option<GfxInfo>, Thrown> {
+fn jp2(s: &mut Stream) -> Option<GfxInfo> {
     let mut result = None;
     loop {
         let box_length = s.read4();
@@ -509,11 +563,11 @@ fn jp2(host: &mut dyn Host, fname: &str, s: &mut Stream) -> Result<Option<GfxInf
         }
         if box_length == 1 {
             // XLBoxes are not handled.
-            return Ok(None);
+            return None;
         }
         if &box_type == b"jp2c" {
             s.seek_cur(3);
-            result = jpc(host, fname, s)?;
+            result = jpc(s);
             break;
         }
         if box_length as i32 <= 0 {
@@ -524,9 +578,9 @@ fn jp2(host: &mut dyn Host, fname: &str, s: &mut Stream) -> Result<Option<GfxInf
         }
     }
     if result.is_none() {
-        crate::warn(host, fname, "JP2 file has no codestreams at root level")?;
+        s.warn("JP2 file has no codestreams at root level");
     }
-    Ok(result)
+    result
 }
 
 fn ifd16(b: &[u8], mm: bool) -> u32 {
@@ -637,8 +691,7 @@ fn iff(s: &mut Stream) -> Option<GfxInfo> {
 
 /// php_get_wbmp: the size, when the stream is a WBMP.
 fn get_wbmp(s: &mut Stream) -> Option<(u32, u32)> {
-    s.rewind();
-    if s.getc() != 0 {
+    if !s.rewind() || s.getc() != 0 {
         return None;
     }
     loop {
@@ -705,7 +758,9 @@ fn scan_define(line: &[u8]) -> Option<(&[u8], u32)> {
 
 /// php_get_xbm.
 fn get_xbm(s: &mut Stream) -> Option<(u32, u32)> {
-    s.rewind();
+    if !s.rewind() {
+        return None;
+    }
     let (mut width, mut height) = (0u32, 0u32);
     while let Some(line) = s.gets() {
         // sscanf works on the C string: up to a NUL.
@@ -807,121 +862,119 @@ fn avif(s: &mut Stream) -> Option<GfxInfo> {
 
 /// php_getimagetype: the type from the first bytes. `input` names the
 /// stream in the "Error reading" notice.
-fn image_type(
-    host: &mut dyn Host,
-    fname: &str,
-    s: &mut Stream,
-    input: &[u8],
-) -> Result<i64, Thrown> {
-    let read_error = |host: &mut dyn Host| -> Result<i64, Thrown> {
+fn image_type(s: &mut Stream, input: &[u8]) -> i64 {
+    let read_error = |s: &mut Stream| -> i64 {
         let mut m = b"Error reading from ".to_vec();
         // A C string: getimagesizefromstring's data ends at its first NUL.
         let end = input.iter().position(|&c| c == 0).unwrap_or(input.len());
         m.extend_from_slice(&input[..end]);
         m.push(b'!');
-        crate::notice(host, fname, &m)?;
-        Ok(0)
+        let r = crate::notice(s.host, s.fname, &m);
+        s.note(r);
+        0
     };
     let mut t = [0u8; 12];
     if !s.read_into(&mut t[..3]) {
-        return read_error(host);
+        return read_error(s);
     }
     const PNG_SIG: &[u8] = b"\x89PNG\r\n\x1a\n";
     match &t[..3] {
-        b"GIF" => return Ok(GIF),
-        b"\xff\xd8\xff" => return Ok(JPEG),
+        b"GIF" => return GIF,
+        b"\xff\xd8\xff" => return JPEG,
         b"\x89PN" => {
             if !s.read_into(&mut t[3..8]) {
-                return read_error(host);
+                return read_error(s);
             }
             if &t[..8] == PNG_SIG {
-                return Ok(PNG);
+                return PNG;
             }
-            crate::warn(host, fname, "PNG file corrupted by ASCII conversion")?;
-            return Ok(0);
+            s.warn("PNG file corrupted by ASCII conversion");
+            return 0;
         }
-        b"FWS" => return Ok(SWF),
-        b"CWS" => return Ok(SWC),
-        b"8BP" => return Ok(PSD),
-        [b'B', b'M', _] => return Ok(BMP),
-        b"\xffO\xff" => return Ok(JPC),
+        b"FWS" => return SWF,
+        b"CWS" => return SWC,
+        b"8BP" => return PSD,
+        [b'B', b'M', _] => return BMP,
+        b"\xffO\xff" => return JPC,
         b"RIF" => {
             if !s.read_into(&mut t[3..12]) {
-                return read_error(host);
+                return read_error(s);
             }
-            return Ok(if &t[8..12] == b"WEBP" { WEBP } else { 0 });
+            return if &t[8..12] == b"WEBP" { WEBP } else { 0 };
         }
         _ => {}
     }
     if !s.read_into(&mut t[3..4]) {
-        return read_error(host);
+        return read_error(s);
     }
     match &t[..4] {
-        b"II\x2a\x00" => return Ok(TIFF_II),
-        b"MM\x00\x2a" => return Ok(TIFF_MM),
-        b"FORM" => return Ok(IFF),
-        b"\x00\x00\x01\x00" => return Ok(ICO),
+        b"II\x2a\x00" => return TIFF_II,
+        b"MM\x00\x2a" => return TIFF_MM,
+        b"FORM" => return IFF,
+        b"\x00\x00\x01\x00" => return ICO,
         _ => {}
     }
     // A WBMP may be shorter than 12 bytes: the error comes later.
     let twelve = s.read_into(&mut t[4..12]);
     if twelve && t == *b"\x00\x00\x00\x0cjP  \r\n\x87\n" {
-        return Ok(JP2);
+        return JP2;
     }
-    s.rewind();
-    if rhp_csrc::avifinfo::identify(s) {
-        return Ok(AVIF);
+    if s.rewind() && rhp_csrc::avifinfo::identify(s) {
+        return AVIF;
     }
     if twelve && &t[4..8] == b"ftyp" && matches!(&t[8..12], b"mif1" | b"heic" | b"heix") {
-        return Ok(HEIF);
+        return HEIF;
     }
     if get_wbmp(s).is_some() {
-        return Ok(WBMP);
+        return WBMP;
     }
     if !twelve {
-        return read_error(host);
+        return read_error(s);
     }
     if get_xbm(s).is_some() {
-        return Ok(XBM);
+        return XBM;
     }
-    Ok(HANDLERS
+    HANDLERS
         .iter()
         .find(|(_, h)| (h.identify)(s))
-        .map_or(0, |(t, _)| *t))
+        .map_or(0, |(t, _)| *t)
 }
 
-/// php_getimagetype over a file's bytes (exif_imagetype).
+/// php_getimagetype on an open stream (exif_imagetype).
 pub(crate) fn getimagetype(
     host: &mut dyn Host,
     fname: &str,
-    data: &[u8],
+    res: &Value,
     input: &[u8],
 ) -> Result<i64, Thrown> {
-    let s = &mut Stream {
-        d: data,
-        pos: 0,
-        eof: false,
+    let mut s = Stream {
+        host,
+        fname,
+        source: Source::Open(res),
+        thrown: None,
     };
-    image_type(host, fname, s, input)
+    let t = image_type(&mut s, input);
+    s.thrown.map_or(Ok(t), Err)
 }
 
 /// php_getimagesize_from_stream.
 fn from_stream(
     host: &mut dyn Host,
     fname: &str,
-    data: &[u8],
+    source: Source,
     input: &[u8],
     info: Option<&mut PhpArray>,
 ) -> Result<Value, Thrown> {
     let s = &mut Stream {
-        d: data,
-        pos: 0,
-        eof: false,
+        host,
+        fname,
+        source,
+        thrown: None,
     };
-    let itype = image_type(host, fname, s, input)?;
+    let itype = image_type(s, input);
     let result = match itype {
         GIF => gif(s),
-        JPEG => jpeg(host, fname, s, info)?,
+        JPEG => jpeg(s, info),
         PNG => png(s),
         SWF => swf(s),
         SWC => swc(s),
@@ -929,8 +982,8 @@ fn from_stream(
         BMP => bmp(s),
         TIFF_II => tiff(s, false),
         TIFF_MM => tiff(s, true),
-        JPC => jpc(host, fname, s)?,
-        JP2 => jp2(host, fname, s)?,
+        JPC => jpc(s),
+        JP2 => jp2(s),
         IFF => iff(s),
         WBMP => get_wbmp(s).map(|(width, height)| GfxInfo {
             width,
@@ -945,12 +998,12 @@ fn from_stream(
         ICO => ico(s),
         WEBP => webp(s),
         AVIF => avif(s),
-        HEIF => {
-            s.rewind();
-            avif(s)
-        }
+        HEIF => s.rewind().then(|| avif(s)).flatten(),
         _ => handler(itype).and_then(|h| (h.get_info)(s)),
     };
+    if let Some(t) = s.thrown.take() {
+        return Err(t);
+    }
     let Some(r) = result else {
         return Ok(Value::Bool(false));
     };
@@ -1001,16 +1054,19 @@ fn from_any(host: &mut dyn Host, args: &[Value], from_path: bool) -> Result<Valu
         // zend_try_array_init: the old value's destructor runs now.
         crate::zend::zpp::try_assign_ref(host, args, 1, Value::Array(PhpArray::new()))?;
     }
-    let data = if from_path {
-        match read_path(host, fname, &input)? {
-            Some(d) => d,
-            None => return Ok(Value::Bool(false)),
-        }
-    } else {
-        input.clone()
-    };
     let mut info = want_info.then(PhpArray::new);
-    let r = from_stream(host, fname, &data, &input, info.as_mut())?;
+    let r = if from_path {
+        let Some(res) = open_path(host, fname, &input)? else {
+            return Ok(Value::Bool(false));
+        };
+        let r = from_stream(host, fname, Source::Open(&res), &input, info.as_mut());
+        let r = crate::flush_stream_diags(host, fname).and(r);
+        host.stream_close(&res);
+        r?
+    } else {
+        let source = Source::Bytes(&input, 0, false);
+        from_stream(host, fname, source, &input, info.as_mut())?
+    };
     if let Some(info) = info {
         if !info.is_empty() {
             crate::zend::zpp::set_ref(args, 1, Value::Array(info));
@@ -1019,38 +1075,49 @@ fn from_any(host: &mut dyn Host, args: &[Value], from_path: bool) -> Result<Valu
     Ok(r)
 }
 
-/// The bytes behind `path`: php:// and user wrapper streams read through, other
-/// paths read whole (php copies an unseekable stream to a temp one anyway).
-fn read_path(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Vec<u8>>, Thrown> {
+/// `php_stream_open_wrapper(path, "rb", STREAM_MUST_SEEK | REPORT_ERRORS)`.
+fn open_path(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Value>, Thrown> {
     let scheme = crate::main::streams::split_scheme(path).0.to_vec();
     let via_stream = scheme.eq_ignore_ascii_case(b"php")
         || host
             .stream_wrapper(&scheme)
             .is_some_and(|w| w.has_stream_opener());
-    if !via_stream {
-        let read = crate::ext::standard::md5::read_file(host, fname, path)?;
-        return Ok(read.map(|(data, _)| data));
-    }
-    host.stream_set_open_options(crate::main::streams::userspace::MUST_SEEK);
-    let Some(res) = host.stream_open_ctx(path, b"rb", &Value::Null) else {
-        crate::open_failed(host, fname, path)?;
-        return Ok(None);
+    let res = if via_stream {
+        host.stream_set_open_options(crate::main::streams::userspace::MUST_SEEK);
+        let Some(res) = host.stream_open_ctx(path, b"rb", &Value::Null) else {
+            crate::open_failed(host, fname, path)?;
+            return Ok(None);
+        };
+        res
+    } else {
+        let res = super::file::fopen_as(host, fname, &[Value::str(path), Value::str("rb")])?;
+        if !matches!(res, Value::Resource(_)) {
+            return Ok(None);
+        }
+        res
     };
-    let first = host.stream_read(&res, 8192);
-    if first.is_none() && host.stream_meta(&res).is_some_and(|m| !m.seekable) {
-        // (STREAM_MUST_SEEK: the copy to a temporary stream, two ids, failed)
-        host.consume_resource_ids(2);
-        host.stream_close(&res);
-        let msg = [b"could not make seekable - ", path].concat();
-        let e = StreamError::warning(Code::MakeSeekableFailed, NO_WRAPPER, msg);
-        stream_errors::add(host, fname, e)?;
-        return Ok(None);
+    // php_stream_make_seekable: a stream whose ops have no seek is copied to
+    // a temporary one. (Plain files, pipes too, and user streams have one.)
+    let seeks = host
+        .stream_meta(&res)
+        .is_none_or(|m| m.seekable || m.wrapper_type == "user-space" || m.stream_type == "STDIO");
+    if seeks {
+        return Ok(Some(res));
     }
-    let mut data = first.unwrap_or_default();
-    data.extend(host.stream_read(&res, -1).unwrap_or_default());
-    crate::flush_stream_diags(host, fname)?;
+    let Some(temp) = host.stream_open(b"php://temp", b"w+b") else {
+        return Ok(Some(res));
+    };
+    let copied = super::streamsfuncs::copy_to_stream(host, &res, &temp, None).0;
     host.stream_close(&res);
-    Ok(Some(data))
+    if copied {
+        host.stream_rewind(&temp);
+        return Ok(Some(temp));
+    }
+    host.stream_close(&temp);
+    let msg = [b"could not make seekable - ", path].concat();
+    let e = StreamError::warning(Code::MakeSeekableFailed, NO_WRAPPER, msg);
+    stream_errors::add(host, fname, e)?;
+    Ok(None)
 }
 
 fn fn_getimagesize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1133,9 +1200,21 @@ pub fn register(m: &mut crate::Registry) {
 
 /// php_is_image_avif over a string's bytes (ext/gd's imagecreatefromstring).
 pub(crate) fn is_image_avif(data: &[u8]) -> bool {
-    rhp_csrc::avifinfo::identify(&mut Stream {
-        d: data,
-        pos: 0,
-        eof: false,
-    })
+    struct Bytes<'a>(&'a [u8]);
+    impl rhp_csrc::avifinfo::AvifStream for Bytes<'_> {
+        fn read_exact(&mut self, buf: &mut [u8]) -> bool {
+            let Some((head, rest)) = self.0.split_at_checked(buf.len()) else {
+                return false;
+            };
+            buf.copy_from_slice(head);
+            self.0 = rest;
+            true
+        }
+
+        fn skip(&mut self, n: usize) -> bool {
+            self.0 = self.0.get(n..).unwrap_or_default();
+            true
+        }
+    }
+    rhp_csrc::avifinfo::identify(&mut Bytes(data))
 }

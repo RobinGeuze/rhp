@@ -3125,107 +3125,6 @@ fn fn_exif_tagname(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     }
 }
 
-/// php_getimagetype on an open stream. Every signature is at the start; only
-/// php_get_xbm goes on, line by line, and of those lines it uses the
-/// `#define`s, so nothing else of a large file is kept.
-fn image_type_of(host: &mut dyn Host, f: &str, res: &Value, path: &[u8]) -> Result<i64, Thrown> {
-    use crate::ext::standard::image::getimagetype;
-    const HEAD: usize = 1 << 16;
-    if host.stream_meta(res).is_some_and(|m| !m.seekable) {
-        return image_type_unseekable(host, f, res, path);
-    }
-    let next = |host: &mut dyn Host| {
-        host.stream_read(res, 8192)
-            .filter(|b| !b.is_empty() && !rhp_values::mem::has_oom())
-    };
-    let mut data = Vec::new();
-    while data.len() < HEAD {
-        let Some(b) = next(host) else {
-            return getimagetype(host, f, &data, path);
-        };
-        data.extend_from_slice(&b);
-    }
-    let t = getimagetype(host, f, &data, path)?;
-    // These two end php's checks, the first with a warning.
-    if t != IMAGE_FILETYPE_UNKNOWN || data.starts_with(b"\x89PN") || data.starts_with(b"RIF") {
-        return Ok(t);
-    }
-    let mut line = match data.iter().rposition(|&c| c == b'\n') {
-        Some(i) => data.split_off(i + 1),
-        None => std::mem::take(&mut data),
-    };
-    let mut lines = Vec::new();
-    let mut keep = |line: &[u8]| {
-        if line.starts_with(b"#define") {
-            lines.extend_from_slice(line);
-        }
-    };
-    data.split_inclusive(|&c| c == b'\n').for_each(&mut keep);
-    while let Some(b) = next(host) {
-        line.extend_from_slice(&b);
-        if let Some(i) = b.iter().rposition(|&c| c == b'\n') {
-            let rest = line.split_off(line.len() - b.len() + i + 1);
-            line.split_inclusive(|&c| c == b'\n').for_each(&mut keep);
-            line = rest;
-        }
-    }
-    keep(&line);
-    if lines.is_empty() {
-        return Ok(t);
-    }
-    // (Padded: php needs 12 bytes before it looks for an XBM.)
-    lines.extend_from_slice(b"\n            ");
-    getimagetype(host, f, &lines, path)
-}
-
-/// php_getimagetype on a stream that cannot seek: each check that starts by
-/// rewinding fails, with a warning.
-fn image_type_unseekable(
-    host: &mut dyn Host,
-    f: &str,
-    res: &Value,
-    path: &[u8],
-) -> Result<i64, Thrown> {
-    use crate::ext::standard::image::getimagetype;
-    let mut d = Vec::new();
-    while d.len() < 12 {
-        match host.stream_read(res, 12 - d.len() as i64) {
-            Some(b) if !b.is_empty() => d.extend_from_slice(&b),
-            _ => break,
-        }
-    }
-    let heif =
-        d.len() == 12 && d[4..8] == *b"ftyp" && matches!(&d[8..], b"mif1" | b"heic" | b"heix");
-    let rewinds = d.len() >= 4
-        && !d.starts_with(b"\x89PN")
-        && !d.starts_with(b"RIF")
-        && (heif || {
-            // (Padded, so that nothing is reported.) GIF to IFF, ICO and
-            // WEBP have their signature at the start.
-            let mut head = d.clone();
-            head.resize(12, 0);
-            !matches!(getimagetype(host, f, &head, path)?, 1..=14 | 17 | 18)
-        });
-    if !rewinds {
-        return getimagetype(host, f, &d, path);
-    }
-    let rewind = |host: &mut dyn Host| {
-        crate::ext::standard::file::stream_seek(host, f, res, 0, libc::SEEK_SET)
-    };
-    rewind(host)?;
-    if heif {
-        return Ok(IMAGE_FILETYPE_HEIF);
-    }
-    rewind(host)?;
-    if d.len() < 12 {
-        crate::diag::notice(host, f, &[b"Error reading from ", path, b"!"].concat())?;
-        return Ok(IMAGE_FILETYPE_UNKNOWN);
-    }
-    rewind(host)?;
-    rewind(host)?;
-    Ok(IMAGE_FILETYPE_UNKNOWN)
-}
-
 /// `exif_imagetype(string $filename): int|false`.
 fn fn_exif_imagetype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "exif_imagetype";
@@ -3239,7 +3138,7 @@ fn fn_exif_imagetype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     else {
         return Ok(Value::Bool(false));
     };
-    let t = image_type_of(host, f, &res, &path);
+    let t = crate::ext::standard::image::getimagetype(host, f, &res, &path);
     host.stream_close(&res);
     let t = t?;
     Ok(if t == IMAGE_FILETYPE_UNKNOWN {

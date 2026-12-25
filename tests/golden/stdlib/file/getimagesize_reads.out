@@ -1,0 +1,79 @@
+{"0":3,"1":4,"2":1,"3":"width=\"3\" height=\"4\"","bits":2,"channels":3,"mime":"image\/gif","width_unit":"px","height_unit":"px"} 1
+{"0":6,"1":5,"2":2,"3":"width=\"6\" height=\"5\"","bits":8,"channels":3,"mime":"image\/jpeg","width_unit":"px","height_unit":"px"} 2
+{"0":7,"1":8,"2":3,"3":"width=\"7\" height=\"8\"","bits":8,"mime":"image\/png","width_unit":"px","height_unit":"px"} 3
+false 7
+false 14
+ok
+array(9) {
+  [0]=>
+  int(3)
+  [1]=>
+  int(4)
+  [2]=>
+  int(1)
+  [3]=>
+  string(20) "width="3" height="4""
+  ["bits"]=>
+  int(2)
+  ["channels"]=>
+  int(3)
+  ["mime"]=>
+  string(9) "image/gif"
+  ["width_unit"]=>
+  string(2) "px"
+  ["height_unit"]=>
+  string(2) "px"
+}
+open rb 16;read 8192;close;
+int(1)
+open rb 0;read 8192;close;
+array(9) {
+  [0]=>
+  int(6)
+  [1]=>
+  int(5)
+  [2]=>
+  int(2)
+  [3]=>
+  string(20) "width="6" height="5""
+  ["bits"]=>
+  int(8)
+  ["channels"]=>
+  int(3)
+  ["mime"]=>
+  string(10) "image/jpeg"
+  ["width_unit"]=>
+  string(2) "px"
+  ["height_unit"]=>
+  string(2) "px"
+}
+open rb 16;read 8192;seek 32760 0;tell;read 8192;close;
+int(2)
+open rb 0;read 8192;close;
+array(7) {
+  [0]=>
+  int(4)
+  [1]=>
+  int(5)
+  [2]=>
+  int(16)
+  [3]=>
+  string(20) "width="4" height="5""
+  ["mime"]=>
+  string(9) "image/xbm"
+  ["width_unit"]=>
+  string(2) "px"
+  ["height_unit"]=>
+  string(2) "px"
+}
+open rb 16;read 8192;seek 0 0;tell;read 8192;seek 0 0;tell;read 8192;seek 0 0;tell;read 8192;read 8192;read 8192;seek 0 0;tell;read 8192;read 8192;read 8192;close;
+int(16)
+open rb 0;read 8192;seek 0 0;tell;read 8192;seek 0 0;tell;read 8192;seek 0 0;tell;read 8192;read 8192;read 8192;close;
+
+Notice: getimagesize(): Error reading from uw://x! in /Users/robing/gits/rhp/.claude/worktrees/rest/w4-leftovers/tests/golden/stdlib/file/getimagesize_reads.php on line 13
+bool(false)
+open rb 16;read 8192;close;
+
+Notice: exif_imagetype(): Error reading from uw://x! in /Users/robing/gits/rhp/.claude/worktrees/rest/w4-leftovers/tests/golden/stdlib/file/getimagesize_reads.php on line 13
+bool(false)
+open rb 0;read 8192;close;

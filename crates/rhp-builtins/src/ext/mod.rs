@@ -52,7 +52,7 @@ pub mod xmlwriter;
 pub mod zip;
 pub mod zlib;
 
-/// The object handlers the extensions register for their classes.
+/// The object handlers the extensions (and main/) register for their classes.
 pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::ClassHandlers> {
     [
         curl::CLASSES,
@@ -77,6 +77,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         date::CLASSES,
         date::time_duration::CLASSES,
         bcmath::CLASSES,
+        crate::main::poll::io_poll::CLASSES,
     ]
     .into_iter()
     .flatten()

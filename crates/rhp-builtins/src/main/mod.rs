@@ -17,6 +17,7 @@ pub mod output;
 pub mod php_glob;
 pub mod php_open_temporary_file;
 pub mod php_variables;
+pub mod poll;
 pub mod rfc1867;
 pub mod sapi;
 pub mod streams;
@@ -36,6 +37,7 @@ pub fn register(m: &mut crate::Registry) {
     crate::register(m, &[("set_time_limit", fn_set_time_limit)]);
     streams::userspace::register(m);
     streams::stream_errors::register(m);
+    poll::io_poll::register(m);
 }
 
 /// A new request: reset main/'s thread-locals (the stream layer's, the ini
@@ -44,6 +46,7 @@ pub(crate) fn reset_state() {
     streams::reset_state();
     streams::stream_errors::reset_state();
     streams::xp_socket::reset_state();
+    poll::io_poll::reset_state();
     ini::reset_state();
     fopen_wrappers::reset_state();
     sapi::reset_state();

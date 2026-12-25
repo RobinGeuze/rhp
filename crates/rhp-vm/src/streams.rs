@@ -662,12 +662,10 @@ impl Vm {
         let Some(i) = self.destructibles.iter().rposition(|d| Rc::ptr_eq(d, h)) else {
             return;
         };
-        let h = self.destructibles.remove(i);
+        let h = self.destructibles.remove(i).expect("listed");
         drop(v);
-        // (what the object holds goes with it)
-        self.dtor_check = true;
         let held = self.pending_throw.take();
-        if let Err(t) = self.destruct_released(vec![h]) {
+        if let Err(t) = self.run_released(vec![h], false) {
             self.pending_throw = Some(t);
         }
         if let Some(prev) = held {

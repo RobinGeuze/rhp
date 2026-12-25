@@ -300,7 +300,7 @@ impl Vm {
         if self.destructibles.iter().any(called) {
             let all = std::mem::take(&mut self.destructibles);
             let (gone, kept): (Vec<_>, Vec<_>) = all.into_iter().partition(called);
-            self.destructibles = kept;
+            self.destructibles = kept.into();
             for h in &gone {
                 let id = h.try_borrow().map(|o| o.id).unwrap_or(0);
                 gc::set_flag(id, gc::CALLED, false);

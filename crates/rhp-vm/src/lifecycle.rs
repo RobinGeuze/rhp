@@ -2,7 +2,7 @@
 //! and the shutdown sequence.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use rhp_builtins as builtins;
@@ -243,7 +243,7 @@ impl Vm {
             filtered_streams: 0,
             native_resources: HashMap::new(),
             stdin_reader: None,
-            destructibles: Vec::new(),
+            destructibles: VecDeque::new(),
             marked_destructed: Vec::new(),
             free_at_end: Vec::new(),
             incomplete_class: None,
@@ -664,7 +664,7 @@ impl Vm {
         let id = h.borrow().id;
         if rhp_values::gc::flags(id) & rhp_values::gc::TRACKED == 0 {
             rhp_values::gc::set_flag(id, rhp_values::gc::TRACKED, true);
-            self.destructibles.push(h.clone());
+            self.destructibles.push_back(h.clone());
         }
     }
 
@@ -673,7 +673,7 @@ impl Vm {
     /// (zend_objects_destroy_object), then `free_obj_host` unless the
     /// destructor kept a reference.
     pub(crate) fn call_destructor(&mut self, h: ObjectHandle) -> Result<(), Thrown> {
-        self.destroy_object(h, false)
+        self.destroy_object(&h, false)
     }
 
     /// Whether objects of class `cls` are only tracked for their
@@ -710,7 +710,11 @@ impl Vm {
 
     /// [`Vm::call_destructor`]; at the end of the request (`at_end`) an
     /// object that is still referenced is only freed after the shutdown.
-    fn destroy_object(&mut self, h: ObjectHandle, at_end: bool) -> Result<(), Thrown> {
+    pub(crate) fn destroy_object(
+        &mut self,
+        h: &ObjectHandle,
+        at_end: bool,
+    ) -> Result<(), Thrown> {
         let (cls, id) = {
             let o = h.borrow();
             (o.class, o.id)
@@ -721,7 +725,7 @@ impl Vm {
         }
         let handlers = self.class(cls).handlers;
         let native = match handlers.and_then(|t| t.dtor_obj) {
-            Some(f) => f(self, &h),
+            Some(f) => f(self, h),
             None => Ok(()),
         };
         let mut kept = false;
@@ -764,16 +768,16 @@ impl Vm {
             }
         }
         if let Some(m) = dtor {
-            let before = Rc::strong_count(&h);
+            let before = Rc::strong_count(h);
             self.call_sync(&m, Some(h.clone()), cls, Vec::new())?;
-            kept = Rc::strong_count(&h) > before;
+            kept = Rc::strong_count(h) > before;
         }
         let freed = match handlers.and_then(|t| t.free_obj_host) {
-            Some(_) if at_end && Rc::strong_count(&h) > 1 => {
-                self.free_at_end.push(h);
+            Some(_) if at_end && Rc::strong_count(h) > 1 => {
+                self.free_at_end.push(h.clone());
                 Ok(())
             }
-            Some(f) if !kept => f(self, &h),
+            Some(f) if !kept => f(self, h),
             _ => Ok(()),
         };
         native.and(freed)
@@ -796,59 +800,33 @@ impl Vm {
     pub(crate) fn collect_released_now(&mut self) -> Result<(), Thrown> {
         self.releases.owed = false;
         self.releases.checks = self.releases.checks.wrapping_add(1);
+        let mut pending: Option<Thrown> = None;
         loop {
             let more = self.drop_freed_generators();
-            if !crate::release::any_released(&self.destructibles) {
-                if more {
-                    continue;
+            self.releases.scan = false;
+            let put_off = self.collect_put_off();
+            let r = match put_off {
+                Ok(()) if !crate::release::any_released(&self.destructibles) => {
+                    if more {
+                        continue;
+                    }
+                    break;
                 }
-                return Ok(());
-            }
-            let (released, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.destructibles)
-                .into_iter()
-                .partition(|h| Rc::strong_count(h) == 1);
-            self.destructibles = kept;
-            let paid = released.len() * 4096;
-            self.releases.scanned = self.releases.scanned.saturating_sub(paid);
-            self.destruct_released(released)?;
-        }
-    }
-
-    /// Destruct `released`, taken off the tracking list. php destroys each
-    /// released object in turn: one whose destructor throws leaves the
-    /// exception pending, the next destructors still run
-    /// (zend_objects_destroy_object), and a later exception gets the
-    /// pending one as its previous.
-    pub(crate) fn destruct_released(&mut self, released: Vec<ObjectHandle>) -> Result<(), Thrown> {
-        #[cfg(debug_assertions)]
-        let several = released.len() > 1 || self.generator_freed();
-        #[cfg(debug_assertions)]
-        let outer = std::mem::replace(&mut self.releases.collecting, several);
-        let r = self.destruct_each(released);
-        #[cfg(debug_assertions)]
-        {
-            self.releases.collecting = outer;
-        }
-        r
-    }
-
-    fn destruct_each(&mut self, released: Vec<ObjectHandle>) -> Result<(), Thrown> {
-        let mut pending: Option<Thrown> = None;
-        let mut it = released.into_iter();
-        while let Some(h) = it.next() {
-            // The cycle collector destructed it already (it leaves the
-            // list when the collection ends).
-            let id = h.borrow().id;
-            if rhp_values::gc::flags(id) & rhp_values::gc::CALLED != 0 {
-                continue;
-            }
-            match self.call_destructor(h) {
+                Ok(()) => {
+                    let (released, kept): (Vec<_>, Vec<_>) =
+                        std::mem::take(&mut self.destructibles)
+                            .into_iter()
+                            .partition(|h| Rc::strong_count(h) == 1);
+                    self.destructibles = kept.into();
+                    let paid = released.len() * 4096;
+                    self.releases.scanned = self.releases.scanned.saturating_sub(paid);
+                    self.run_released(released, false)
+                }
+                r => r,
+            };
+            match r {
                 Ok(()) => {}
-                Err(e) if !e.is_catchable() => {
-                    let rest: Vec<_> = it.collect();
-                    self.destructibles.splice(0..0, rest);
-                    return Err(e);
-                }
+                Err(e) if !e.is_catchable() => return Err(e),
                 Err(e) => {
                     let e = self.materialize(e, None);
                     if let Some(prev) = pending.take() {
@@ -1083,14 +1061,20 @@ impl Vm {
                 drop(h);
                 self.globals.shift_remove(&name[..]);
                 let v = std::mem::replace(&mut *cell.borrow_mut(), Value::Null);
-                if let Some(i) = idx {
-                    let h = self.destructibles.remove(i);
-                    let r = self.call_destructor(h);
-                    if let Some(c) = self.destructor_threw(r, on_throw)? {
-                        return Ok(Some(c));
+                drop(v);
+                if let Some(h) = idx.and_then(|i| self.destructibles.remove(i)) {
+                    let base = self.steps_base();
+                    let mut r = self.run_released(vec![h], true);
+                    loop {
+                        if let Some(c) = self.destructor_threw(r, on_throw)? {
+                            return Ok(Some(c));
+                        }
+                        if !self.steps_left(base) {
+                            break;
+                        }
+                        r = self.run_steps(base, true);
                     }
                 }
-                drop(v);
                 // Objects only the freed one held die with it.
                 let r = self.collect_released_now();
                 if let Some(c) = self.destructor_threw(r, on_throw)? {
@@ -1102,22 +1086,24 @@ impl Vm {
                 break;
             }
         }
-        // Then every object still alive, in creation order (objects created
-        // by destructors included). From here on freed handles are not
-        // reused (zend_objects_store_call_destructors).
+        // Then every object still alive, in the order of the handles (objects
+        // created by destructors included). From here on freed handles are
+        // not reused (zend_objects_store_call_destructors).
         rhp_values::handles::stop_object_id_reuse();
-        while !self.destructibles.is_empty() {
-            let batch = std::mem::take(&mut self.destructibles);
-            let mut it = batch.into_iter();
-            while let Some(h) = it.next() {
-                let weak = Rc::downgrade(&h);
-                let r = self.destroy_object(h, true);
-                let left = weak.upgrade().map(Value::Object);
-                self._request_state.left.extend(left);
+        let id = |h: &ObjectHandle| h.try_borrow().map_or(0, |o| o.id);
+        self.destructibles.make_contiguous().sort_by_key(id);
+        while let Some(h) = self.destructibles.pop_front() {
+            let mut r = self.destroy_object(&h, true);
+            if Rc::strong_count(&h) > 1 {
+                self._request_state.left.push(Value::Object(h));
+            }
+            loop {
                 if let Some(c) = self.destructor_threw(r, on_throw)? {
-                    let rest: Vec<_> = it.collect();
-                    self.destructibles.splice(0..0, rest);
                     return Ok(Some(c));
+                }
+                r = self.collect_put_off();
+                if r.is_ok() {
+                    break;
                 }
             }
         }

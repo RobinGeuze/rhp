@@ -134,7 +134,7 @@ impl Vm {
                     }
                     if flags & LazyInfo::SKIP_DESTRUCTOR == 0 {
                         if let Some(i) = self.destructibles.iter().position(|d| Rc::ptr_eq(d, &h)) {
-                            let d = self.destructibles.remove(i);
+                            let d = self.destructibles.remove(i).expect("listed");
                             self.call_destructor(d)?;
                         }
                     }

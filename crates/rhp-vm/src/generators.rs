@@ -154,7 +154,7 @@ impl Vm {
             .any(|r| r.finally.is_some())
         {
             rhp_values::gc::set_flag(id, rhp_values::gc::TRACKED, true);
-            self.destructibles.push(obj.clone());
+            self.destructibles.push_back(obj.clone());
         }
         self.generators.insert(
             id,

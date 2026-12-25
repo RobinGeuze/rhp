@@ -433,7 +433,7 @@ pub struct Vm {
     // order). An entry whose only owner is this list has been released by the
     // program: its destructor runs at the next check (`dtor_check`), as php's
     // refcount release would. Whatever is left runs at request shutdown.
-    destructibles: Vec<ObjectHandle>,
+    destructibles: std::collections::VecDeque<ObjectHandle>,
     // Objects a fatal error's bailout marked destructed
     // (zend_objects_store_mark_destructed): kept, never destructed, until
     // shutdown ends.

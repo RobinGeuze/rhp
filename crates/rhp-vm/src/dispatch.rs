@@ -1146,7 +1146,8 @@ impl Vm {
                 return Ok(true);
             }
             self.dtor_check = again;
-            self.releases.any = false;
+            // (Nothing to destruct: handles go back.)
+            self.collect_put_off()?;
             self.releases.owed = false;
             if again {
                 self.stack[top].set_pc(pc);
@@ -1751,17 +1752,17 @@ impl Vm {
                     }
                     Instr::CastArray { dst, a } => {
                         let v = self.reg_r(top, a)?;
-                        let out = match &v {
+                        let out = match v {
                             // get_properties_for(ARRAY_CAST): an internal class's
                             // view (an ArrayObject's storage).
                             Value::Object(h) => {
                                 let purpose =
                                     builtins::zend::object_handlers::PropPurpose::ArrayCast;
                                 match builtins::zend::object_handlers::properties_for(
-                                    self, h, purpose,
+                                    self, &h, purpose,
                                 )? {
                                     Some(a) => Value::Array(a),
-                                    None => self.object_cast_array(h),
+                                    None => self.object_cast_array(&h),
                                 }
                             }
                             Value::Float(f) if f.is_nan() => {
@@ -5214,13 +5215,11 @@ impl Vm {
         };
         // Its array may have no other holder left (`$o = null` in a loop
         // over `$o->a`, `$a = &$b` in one over `$a`).
-        let last = matches!(&handle, Value::Ref(_)) && self.release_pending();
-        if last {
-            self.note_drops([&old, &handle].into_iter());
-        }
+        let last = matches!(&handle, Value::Ref(_));
         if clear_arr || last {
-            let held = matches!(old, Value::Object(_) | Value::Array(_))
-                || (last && (self.releases.any || self.dtor_check));
+            if self.release_pending() {
+                self.note_drops([&old, &handle].into_iter());
+            }
             // A prelude loop's array: php runs that code in C, with no
             // array whose release could buffer the elements.
             if self.stack[top].proto.is_internal() {
@@ -5229,10 +5228,8 @@ impl Vm {
                 drop(old);
             }
             drop(handle);
-            if held && !self.destructibles.is_empty() {
-                if end == NO_PC {
-                    self.dtor_check = true;
-                } else if let Err(t) = self.collect_released_now() {
+            if end != NO_PC && self.dtor_check | self.releases.any {
+                if let Err(t) = self.collect_due() {
                     // Thrown by a free on a jump out of the loop: handled
                     // as if thrown at the loop's end.
                     self.stack[top].set_pc(end as usize + 1);

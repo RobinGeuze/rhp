@@ -5,20 +5,24 @@
 //! each object with a destructor: such an object is released when only the
 //! list's reference is left. Nothing tells the VM when that happens, so
 //! whoever drops a value the program held looks at it first
-//! ([`Vm::note_drop`]): the walk below follows what the drop frees and puts
-//! the objects it leaves to the list on [`Pending::due`]. The dispatch loop
-//! destructs those before the next instruction ([`Vm::collect_due`]).
+//! ([`Vm::note_drop`]): the walk below follows what the drop frees, in php's
+//! order, and puts off the objects it leaves to the list
+//! (`rhp_values::handles::put_off`). The dispatch loop destructs those before
+//! the next instruction ([`Vm::collect_due`]), each with what it held before
+//! the next one ([`Vm::run_steps`]). The handles of the objects freed around
+//! them go back between them, as php frees an object after what it held.
 //!
 //! Where the dropped values are not at hand (a builtin that changes an
 //! array in place) or the walk can't see into one (native
 //! state, a generator), `Vm::dtor_check` asks for a scan of the whole list
 //! instead. A debug build checks the walk: see [`Vm::debug_check_released`].
 
-use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use rhp_bytecode::Reg;
-use rhp_values::{gc, ClassId, ClosureHandle, ObjectData, ObjectHandle, PhpStr, Thrown, Value};
+use rhp_values::handles::{self, Due};
+use rhp_values::{gc, ClassId, ClosureHandle, ObjectHandle, PhpStr, Thrown, Value};
 use smallvec::SmallVec;
 
 use crate::{Frame, Vm};
@@ -26,17 +30,17 @@ use crate::{Frame, Vm};
 /// What releases have made due since the last check.
 #[derive(Default)]
 pub(crate) struct Pending {
-    /// Set with either field below: the dispatch loop tests this alone.
+    /// Set when something was put off, and with `scan`: the dispatch loop
+    /// tests this alone.
     pub(crate) any: bool,
-    /// Tracked objects seen to lose their last reference but the list's
-    /// (never spilled to the heap: more than fit ask for a scan).
-    /// Only compared with the list's entries, never followed.
-    due: SmallVec<[*const RefCell<ObjectData>; 4]>,
-    /// The first object on `due` was released before any stream whose
+    /// What [`Vm::run_steps`] has still to do, the next last. (Never given
+    /// back before the engine goes, and no request memory.)
+    steps: Vec<Step>,
+    /// The first object put off was released before any stream whose
     /// filters still have to run.
     before_streams: bool,
     /// The walk gave up: scan the list now, however long it is.
-    scan: bool,
+    pub(crate) scan: bool,
     /// List entries looked at by scans, less a share for each object one
     /// released: past [`SCAN_FREE`], scans of a long list are rationed.
     pub(crate) scanned: usize,
@@ -52,6 +56,22 @@ pub(crate) struct Pending {
     pub(crate) collecting: bool,
 }
 
+/// One thing php does as references go away.
+enum Step {
+    /// Destruct the object at this address, if it is still released. Only
+    /// compared with the list's entries, never followed.
+    Due(*const ()),
+    /// Destruct an object taken off the list.
+    Object(ObjectHandle),
+    /// Free an object that was destructed, unless it was kept.
+    Free(ObjectHandle),
+    /// Give a handle back.
+    Handle(u32),
+}
+
+/// Objects put off together from which on the list is searched once for all.
+const MANY: usize = 256;
+
 /// List entries scans may look at before they are rationed.
 const SCAN_FREE: usize = 1 << 20;
 
@@ -62,13 +82,17 @@ const SCAN_SHARE: usize = 64;
 /// Whether nothing but the list refers to one of `list`: the scan, four
 /// entries at a time, as nearly always none is.
 #[inline(never)]
-pub(crate) fn any_released(list: &[ObjectHandle]) -> bool {
+pub(crate) fn any_released(list: &VecDeque<ObjectHandle>) -> bool {
     let released = |h: &ObjectHandle| Rc::strong_count(h) == 1;
-    let (fours, rest) = list.as_chunks::<4>();
-    fours
-        .iter()
-        .any(|[a, b, c, d]| released(a) | released(b) | released(c) | released(d))
-        || rest.iter().any(released)
+    let any = |list: &[ObjectHandle]| {
+        let (fours, rest) = list.as_chunks::<4>();
+        fours
+            .iter()
+            .any(|[a, b, c, d]| released(a) | released(b) | released(c) | released(d))
+            || rest.iter().any(released)
+    };
+    let (a, b) = list.as_slices();
+    any(a) || any(b)
 }
 
 /// The handles of one shared value the walk has met.
@@ -83,7 +107,11 @@ struct Walk<'a> {
     /// Shared values met so far. A shared value is freed too when every
     /// handle to it is among what is dropped.
     seen: SmallVec<[Seen; 16]>,
-    due: SmallVec<[*const RefCell<ObjectData>; 4]>,
+    /// What to put off: the objects left to the list, and the handles of
+    /// those freed.
+    due: SmallVec<[Due; 8]>,
+    /// An object is among them.
+    any: bool,
     /// Values the walk may still look at.
     budget: usize,
     /// Too much to follow.
@@ -93,6 +121,16 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
+    fn put(&mut self, d: Due) {
+        self.any |= matches!(d, Due::Object(_));
+        if self.due.len() < self.due.capacity() {
+            self.due.push(d);
+        } else {
+            // (No request memory.)
+            rhp_values::mem::uncounted(|| self.due.push(d));
+        }
+    }
+
     /// Count a handle to the value at `ptr`, which `count` handles share.
     fn met(&mut self, ptr: *const (), count: usize) -> usize {
         if count == 1 {
@@ -164,6 +202,10 @@ impl Walk<'_> {
             if c.statics.try_borrow().map_or(true, |s| !s.is_empty()) {
                 self.opaque = true;
             }
+            self.put(Due::Handle {
+                id: c.id,
+                freed: false,
+            });
         }
     }
 
@@ -176,11 +218,7 @@ impl Walk<'_> {
             match v {
                 // (Less the handle in `entries`.)
                 Value::Object(h) if Rc::strong_count(h) == 3 && self.vm.listed(h) => {
-                    if self.due.len() == self.due.inline_size() {
-                        self.over = true;
-                    } else {
-                        self.due.push(Rc::as_ptr(h));
-                    }
+                    self.put(Due::Object(Rc::as_ptr(h).cast()));
                 }
                 v if handles_of(v) == 0 => {}
                 _ => self.opaque = true,
@@ -188,8 +226,8 @@ impl Walk<'_> {
         }
     }
 
-    /// What the object `h` holds, as it is freed.
-    fn contents(&mut self, h: &ObjectHandle) {
+    /// What the object `h` holds, as it is freed, then its handle.
+    fn freed(&mut self, h: &ObjectHandle) {
         let Ok(o) = h.try_borrow() else {
             self.opaque = true;
             return;
@@ -201,20 +239,22 @@ impl Walk<'_> {
         {
             self.opaque = true;
         }
-        self.values(o.props().values());
+        rhp_values::stack::deep(|| self.values(o.props().values()));
+        self.put(Due::Handle {
+            id: o.id,
+            freed: false,
+        });
     }
 
     fn object(&mut self, h: &ObjectHandle) {
         let n = Rc::strong_count(h);
-        let met = self.met(Rc::as_ptr(h).cast(), n);
-        if met == n {
-            self.contents(h);
-        } else if met + 1 == n && self.vm.listed(h) {
-            if self.due.len() == self.due.inline_size() {
-                self.over = true;
-            } else {
-                self.due.push(Rc::as_ptr(h));
+        if n > 1 && self.vm.listed(h) {
+            // (Less the list's.)
+            if self.met(Rc::as_ptr(h).cast(), n - 1) == n - 1 {
+                self.put(Due::Object(Rc::as_ptr(h).cast()));
             }
+        } else if self.met(Rc::as_ptr(h).cast(), n) == n {
+            self.freed(h);
         }
     }
 }
@@ -443,7 +483,7 @@ impl Vm {
     /// the generator from taking the new value.
     #[inline]
     pub(crate) fn collect_yielded(&mut self) -> Result<(), Thrown> {
-        if self.releases.due.is_empty() || self.filtered_streams > 0 {
+        if !self.releases.any || self.filtered_streams > 0 {
             return Ok(());
         }
         self.collect_due()
@@ -473,26 +513,38 @@ impl Vm {
             vm: self,
             seen: SmallVec::new(),
             due: SmallVec::new(),
+            any: false,
             budget,
             over: false,
             opaque: false,
         };
         f(&mut w);
-        let (due, over, opaque) = (w.due, w.over, w.opaque);
-        if opaque {
+        if w.opaque {
+            let any = w.any;
+            let over = w.over;
+            let due = w.due;
             self.dtor_check = true;
+            self.put_off(due, any, over);
+        } else if w.any | w.over {
+            let (any, over, due) = (w.any, w.over, w.due);
+            self.put_off(due, any, over);
         }
-        if over || !due.is_empty() {
+    }
+
+    fn put_off(&mut self, due: SmallVec<[Due; 8]>, any: bool, over: bool) {
+        if any | over {
             let r = &mut self.releases;
             if self.filtered_streams > 0 && !r.any {
                 r.before_streams = !rhp_values::any_dropped_streams();
             }
             r.any = true;
-            if over || r.due.len() + due.len() > r.due.inline_size() {
-                r.scan = true;
-            } else {
-                r.due.extend(due);
+            r.scan |= over;
+            if any {
+                handles::put_off(&due);
             }
+        }
+        if due.spilled() {
+            rhp_values::mem::uncounted(|| drop(due));
         }
     }
 
@@ -512,7 +564,9 @@ impl Vm {
         // The filters' own frames must not run what waits for them.
         let any = std::mem::take(&mut self.releases.any);
         let scan = std::mem::take(&mut self.releases.scan);
-        let due = std::mem::take(&mut self.releases.due);
+        let mut due = Vec::new();
+        handles::take_put_off(|d| due.push(d));
+        due.reverse();
         #[cfg(debug_assertions)]
         let outer = std::mem::replace(&mut self.releases.collecting, true);
         self.releases.checks = self.releases.checks.wrapping_add(1);
@@ -524,64 +578,231 @@ impl Vm {
         let p = &mut self.releases;
         p.any |= any;
         p.scan |= scan;
-        if p.due.len() + due.len() > p.due.inline_size() {
-            p.scan |= !due.is_empty();
-        } else {
-            p.due.extend(due);
+        if !due.is_empty() {
+            handles::put_off(&due);
         }
         r.map(|()| false)
     }
 
-    /// Run the destructors the last releases made due: of the objects on
-    /// [`Pending::due`], or of every released one when a scan was asked for.
+    /// Run the destructors the last releases made due: of the objects put
+    /// off, then of every released one when a scan was asked for.
     pub(crate) fn collect_due(&mut self) -> Result<(), Thrown> {
         let check = std::mem::take(&mut self.dtor_check) || self.releases.owed;
-        self.releases.any = false;
         self.releases.checks = self.releases.checks.wrapping_add(1);
-        // One scan finds them all, in creation order.
-        if std::mem::take(&mut self.releases.scan) {
-            self.releases.due.clear();
-            return self.collect_released_now();
+        let mut r = self.collect_put_off();
+        if r.as_ref().is_err_and(|e| !e.is_catchable()) {
+            return r;
         }
-        if check && !self.scan_waits() {
-            self.releases.due.clear();
-            return self.collect_released();
+        let scan = if std::mem::take(&mut self.releases.scan) {
+            self.collect_released_now()
+        } else if check && !self.scan_waits() {
+            self.collect_released()
+        } else {
+            return r;
+        };
+        if let Err(e) = scan {
+            r = Err(match r {
+                Err(first) => rhp_builtins::Host::chain_thrown(self, e, first),
+                Ok(()) => e,
+            });
         }
-        while !self.releases.due.is_empty() {
-            let due = std::mem::take(&mut self.releases.due);
-            // Still released, in the order they were freed.
-            let mut at: SmallVec<[usize; 4]> = SmallVec::new();
-            for p in due {
-                if let Some(i) = self.destructible_at(p) {
-                    if Rc::strong_count(&self.destructibles[i]) == 1 && !at.contains(&i) {
-                        at.push(i);
+        r
+    }
+
+    /// Do what the releases put off.
+    pub(crate) fn collect_put_off(&mut self) -> Result<(), Thrown> {
+        self.releases.any = false;
+        if !handles::any_put_off() {
+            return Ok(());
+        }
+        let base = self.releases.steps.len();
+        self.take_put_off();
+        self.run_steps(base, false)
+    }
+
+    /// What was put off are the next steps.
+    fn take_put_off(&mut self) {
+        let steps = &mut self.releases.steps;
+        let from = steps.len();
+        let mut objects = 0;
+        rhp_values::mem::uncounted(|| {
+            handles::take_put_off(|d| match d {
+                Due::Object(p) => {
+                    objects += 1;
+                    steps.push(Step::Due(p));
+                }
+                Due::Handle { id, freed: true } => steps.push(Step::Handle(id)),
+                // (Something else holds it after all.)
+                Due::Handle { .. } => {}
+            });
+        });
+        if objects > MANY {
+            rhp_values::mem::uncounted(|| self.take_many(from));
+        }
+    }
+
+    /// Take the objects of the steps from `from` up off the list at once:
+    /// one by one is too slow when they are not at its ends.
+    #[inline(never)]
+    fn take_many(&mut self, from: usize) {
+        let mut at = rustc_hash::FxHashMap::default();
+        for (i, s) in self.releases.steps[from..].iter().enumerate() {
+            if let Step::Due(p) = s {
+                at.insert(*p, from + i);
+            }
+        }
+        let steps = &mut self.releases.steps;
+        self.destructibles.retain_mut(|h| {
+            let due = (Rc::strong_count(h) == 1)
+                .then(|| at.get(&Rc::as_ptr(h).cast()))
+                .flatten();
+            if let Some(&i) = due {
+                steps[i] = Step::Object(h.clone());
+            }
+            due.is_none()
+        });
+    }
+
+    /// Destruct the objects of `released`, taken off the list, in turn.
+    pub(crate) fn run_released(
+        &mut self,
+        released: Vec<ObjectHandle>,
+        each: bool,
+    ) -> Result<(), Thrown> {
+        let base = self.releases.steps.len();
+        let steps = &mut self.releases.steps;
+        rhp_values::mem::uncounted(|| {
+            steps.extend(released.into_iter().rev().map(Step::Object));
+        });
+        self.run_steps(base, each)
+    }
+
+    /// Do the steps above `base`. php destroys each released object in turn:
+    /// its destructor, then what it holds, then its handle goes back. One
+    /// whose destructor throws leaves the exception pending, the next
+    /// destructors still run (zend_objects_destroy_object), and a later
+    /// exception gets the pending one as its previous. With `each`, an
+    /// exception is returned at once: the caller goes on with the steps left.
+    pub(crate) fn run_steps(&mut self, base: usize, each: bool) -> Result<(), Thrown> {
+        // A scan asked for meanwhile comes after what is known, not in the
+        // next destructor.
+        let mut check = false;
+        let r = self.do_steps(base, each, &mut check);
+        self.dtor_check |= check;
+        r
+    }
+
+    fn do_steps(&mut self, base: usize, each: bool, check: &mut bool) -> Result<(), Thrown> {
+        let mut pending: Option<Thrown> = None;
+        while self.releases.steps.len() > base {
+            *check |= std::mem::take(&mut self.dtor_check);
+            let h = match self.releases.steps.pop() {
+                Some(Step::Handle(id)) => {
+                    rhp_values::release_object_id(id);
+                    continue;
+                }
+                Some(Step::Free(h)) => {
+                    if Rc::strong_count(&h) == 1 {
+                        self.walk_drops(|w| w.freed(&h));
                     }
+                    drop(h);
+                    self.take_put_off_now();
+                    continue;
+                }
+                Some(Step::Due(p)) => match self.destructible_at(p) {
+                    Some(i) if Rc::strong_count(&self.destructibles[i]) == 1 => {
+                        self.destructibles.remove(i).expect("listed")
+                    }
+                    _ => continue,
+                },
+                Some(Step::Object(h)) => h,
+                None => break,
+            };
+            // The cycle collector destructed it already (it leaves the
+            // list when the collection ends).
+            let id = h.borrow().id;
+            if gc::flags(id) & gc::CALLED != 0 {
+                self.push_step(Step::Free(h));
+                continue;
+            }
+            #[cfg(debug_assertions)]
+            let outer = {
+                let several = self.releases.steps.len() > base || self.generator_freed();
+                std::mem::replace(&mut self.releases.collecting, several)
+            };
+            let r = self.destroy_object(&h, false);
+            #[cfg(debug_assertions)]
+            {
+                self.releases.collecting = outer;
+            }
+            self.push_step(Step::Free(h));
+            // What the destructor's own frame let go of went before.
+            self.take_put_off_now();
+            match r {
+                Ok(()) => {}
+                Err(e) if !e.is_catchable() => {
+                    self.drop_steps(base);
+                    return Err(e);
+                }
+                Err(e) if each => return Err(e),
+                Err(e) => {
+                    let e = self.materialize(e, None);
+                    if let Some(prev) = pending.take() {
+                        self.chain_previous(&e, prev);
+                    }
+                    pending = Some(e);
                 }
             }
-            let released: Vec<_> = at.iter().map(|&i| self.destructibles[i].clone()).collect();
-            at.sort_unstable();
-            for i in at.into_iter().rev() {
-                self.destructibles.remove(i);
-            }
-            // What the objects hold goes with them.
-            for h in &released {
-                self.walk_drops(|w| w.contents(h));
-            }
-            self.destruct_released(released)?;
         }
-        Ok(())
+        pending.map_or(Ok(()), Err)
+    }
+
+    /// Whether steps above `base` are left.
+    pub(crate) fn steps_left(&self, base: usize) -> bool {
+        self.releases.steps.len() > base
+    }
+
+    /// Where the steps of a caller of [`Vm::run_steps`] begin.
+    pub(crate) fn steps_base(&self) -> usize {
+        self.releases.steps.len()
+    }
+
+    /// The request ends: the steps above `base` are not done.
+    fn drop_steps(&mut self, base: usize) {
+        while self.releases.steps.len() > base {
+            match self.releases.steps.pop() {
+                Some(Step::Handle(id)) => rhp_values::release_object_id(id),
+                Some(Step::Object(h)) => self.destructibles.push_front(h),
+                _ => {}
+            }
+        }
+    }
+
+    fn push_step(&mut self, s: Step) {
+        let steps = &mut self.releases.steps;
+        if steps.len() == steps.capacity() {
+            rhp_values::mem::uncounted(|| steps.reserve(steps.len().max(16)));
+        }
+        steps.push(s);
+    }
+
+    fn take_put_off_now(&mut self) {
+        if self.releases.any {
+            self.releases.any = self.releases.scan;
+            self.take_put_off();
+        }
     }
 
     /// Where `p` is in the destructor list: looked up from both ends, as
     /// objects mostly go in creation order or in its reverse.
-    fn destructible_at(&self, p: *const RefCell<ObjectData>) -> Option<usize> {
+    fn destructible_at(&self, p: *const ()) -> Option<usize> {
         let l = &self.destructibles;
         let n = l.len();
         for i in 0..n.div_ceil(2) {
-            if Rc::as_ptr(&l[n - 1 - i]) == p {
+            if Rc::as_ptr(&l[n - 1 - i]).cast() == p {
                 return Some(n - 1 - i);
             }
-            if Rc::as_ptr(&l[i]) == p {
+            if Rc::as_ptr(&l[i]).cast() == p {
                 return Some(i);
             }
         }

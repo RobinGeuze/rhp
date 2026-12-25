@@ -3663,8 +3663,6 @@ fn required_params(proto: &FunctionProto) -> usize {
         .count()
 }
 
-/// Whether argument `idx` binds to a by-reference parameter of `p` (a
-/// by-reference variadic covers every argument from its position on).
 /// zend_handle_named_arg: a callee without such a parameter.
 #[cold]
 fn unknown_named_param(name: &PhpStr) -> Thrown {
@@ -3672,6 +3670,8 @@ fn unknown_named_param(name: &PhpStr) -> Thrown {
     Thrown::error("Error", format!("Unknown named parameter ${name}"))
 }
 
+/// Whether argument `idx` binds to a by-reference parameter of `p` (a
+/// by-reference variadic covers every argument from its position on).
 pub(crate) fn param_is_ref(p: &FunctionProto, idx: u16) -> bool {
     let i = idx as usize;
     match p.params.get(i) {

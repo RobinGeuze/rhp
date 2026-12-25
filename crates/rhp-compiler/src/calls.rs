@@ -511,6 +511,7 @@ impl ProtoBuilder<'_> {
                 let func = self.resolve_callee(&mut callee, &name_bytes, &fallback);
                 let t =
                     self.compile_func_arg(p.value, ArgRefTarget::Func(func), ArgAt::Pos(i as u16))?;
+                self.reclaim_temps(t + 1);
                 slots.push(ArgSlot::Pass(t));
             } else {
                 // A variable's value is taken when its argument is evaluated
@@ -2119,6 +2120,7 @@ impl ProtoBuilder<'_> {
                         // The temp moves into the window (as the function
                         // path's PassArg), so it holds nothing after the call.
                         let r = self.compile_func_arg(p.value, t, ArgAt::Pos(i as u16))?;
+                        self.reclaim_temps(r + 1);
                         lines.push(self.cur_line);
                         slots.push(Slot::Pass(r));
                         continue;

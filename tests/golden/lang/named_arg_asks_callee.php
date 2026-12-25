@@ -67,3 +67,6 @@ $f = 'v'; $g = 'r'; $o = new V; $x = 5; $W = []; for ($i = 0; $i < 7000; $i++) $
 $list = implode(',', array_map(fn($i) => "\$W[$i]['x'][\$x]", range(0, 6999)));
 echo eval("return \$f($list);"), "\n", eval("return \$o->m($list);"), "\n", eval("return v($list);"), "\n";
 echo eval("return \$g($list);"), ' ', json_encode([$W[0], $W[6999]]), "\n";
+$x = ['a' => ['b' => ['c' => ['d' => ['e' => ['f' => 1]]]]]];
+$list = implode(',', array_fill(0, 4096, "\$x['a']['b']['c']['d']['e']['f']"));
+echo eval("return \$f($list);"), "\n", eval("return \$o->m($list);"), "\n", eval("return \$g($list);"), json_encode($x), "\n";

@@ -486,7 +486,8 @@ impl Vm {
         let mut unwanted = std::mem::MaybeUninit::<Value>::uninit();
         let wanted = f.ret_dst != Reg::MAX;
         if wanted {
-            let d = &mut *(&(*fp.sub(1)).regs).base().add(f.ret_dst as usize);
+            let caller = &*fp.sub(1);
+            let d = &mut *caller.regs.base().add(f.ret_dst as usize);
             if is_scalar(d) {
                 std::ptr::write(d, v);
             } else {

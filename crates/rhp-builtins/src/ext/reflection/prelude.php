@@ -1395,7 +1395,14 @@ class ReflectionExtension implements Reflector {
         return $o;
     }
     public function getClassNames(): array { return __reflect('ext_classes', $this->name); }
-    public function getConstants(): array { return __reflect_ext('constants', $this->name); }
+    public function getConstants(): array {
+        $c = __reflect_ext('constants', $this->name);
+        // php-cli registers these per request, for a script or -r code.
+        foreach (['STDIN', 'STDOUT', 'STDERR', 'PHP_CLI_PROCESS_TITLE'] as $n) {
+            if (!defined($n)) { unset($c[$n]); }
+        }
+        return $c;
+    }
     public function getFunctions(): array {
         $o = [];
         foreach (get_extension_funcs($this->name) ?: [] as $f) { $r = new ReflectionFunction($f); $o[$r->name] = $r; }

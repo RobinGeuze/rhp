@@ -364,10 +364,15 @@ impl Vm {
                     .iter()
                     .position(|n| *rhp_builtins::zend::builtin_functions::const_key(n) == *key);
                 let mut flags = PhpArray::new();
-                // php-cli registers its streams per request.
-                if user.is_none() && !matches!(&key[..], b"STDIN" | b"STDOUT" | b"STDERR") {
+                // php-cli registers its own per request.
+                if user.is_none()
+                    && !matches!(
+                        &key[..],
+                        b"STDIN" | b"STDOUT" | b"STDERR" | b"PHP_CLI_PROCESS_TITLE"
+                    )
+                {
                     flags.push(s(b"persistent"));
-                    if key == b"PHP_SAPI" {
+                    if key == b"PHP_SAPI" || key == b"PHP_BINARY" {
                         flags.push(s(b"no_file_cache"));
                     }
                 }

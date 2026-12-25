@@ -1279,10 +1279,10 @@ impl Vm {
                     if !thrown.is_catchable() {
                         // php's unwind_exit pops the callback's frames, so
                         // what the calling builtin raises next is its own.
-                        if matches!(thrown, Thrown::Exit(_)) {
-                            self.stack.truncate(base);
+                        if let UnwindResult::Escaped(t) = self.unwind_exit(thrown, base, false)? {
+                            return Err(t);
                         }
-                        return Err(thrown);
+                        continue;
                     }
                     match self.unwind(thrown, base)? {
                         UnwindResult::Caught => {}

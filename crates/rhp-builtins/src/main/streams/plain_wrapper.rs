@@ -1124,6 +1124,13 @@ pub fn set_fd_blocking(raw: RawFd, blocking: bool) -> bool {
 /// `php://fd/<n>`: a dup() of descriptor `n` (`spec` is what follows
 /// `fd/`), or `None` with the wrapper's error noted.
 pub fn open_php_fd(spec: &[u8]) -> Option<OwnedFd> {
+    // "Direct access to file descriptors is only available from command-line
+    // PHP": a warning the opener keeps to itself, as it reports the failed
+    // open.
+    if crate::main::sapi::sapi_name() != "cli" {
+        super::clear_errno();
+        return None;
+    }
     // ZEND_STRTOL: leading space, a sign, digits, and nothing after
     let t = spec.iter().take_while(|c| c.is_ascii_whitespace()).count();
     let mut i = t;

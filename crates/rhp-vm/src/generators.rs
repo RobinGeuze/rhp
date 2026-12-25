@@ -478,11 +478,12 @@ impl Vm {
                     }
                 }
                 Err(thrown) => {
-                    if !thrown.is_catchable() {
-                        self.gen(id).status = GenStatus::Finished;
-                        break Err(thrown);
-                    }
-                    match self.unwind(thrown, base) {
+                    let r = if thrown.is_catchable() {
+                        self.unwind(thrown, base)
+                    } else {
+                        self.unwind_exit(thrown, base, false)
+                    };
+                    match r {
                         Ok(UnwindResult::Caught) => {}
                         Ok(UnwindResult::Escaped(t)) => {
                             self.gen(id).status = GenStatus::Finished;

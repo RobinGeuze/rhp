@@ -250,19 +250,28 @@ pub(crate) fn ini_sort_entries() {
 /// The directives of `module` (lowercased) in php's table order: as
 /// registered, until something sorts them.
 pub(crate) fn module_directives(module: &str) -> Vec<&'static str> {
+    // Reflection gives a directive to the module that registered it, while
+    // ini_get_all() (the table) shows some of another module's as core's.
+    let order = |m: &str| {
+        crate::main::ini_order::INI_ORDER
+            .iter()
+            .find(|(n, _)| *n == m)
+            .map_or("", |(_, names)| names)
+    };
+    let other = |n: &str| {
+        let owner = n.split('.').next().unwrap_or(n);
+        owner != module && order(owner).split(' ').any(|o| o == n)
+    };
     let mut names: Vec<&str> = crate::main::ini_table::INI_TABLE
         .iter()
-        .filter(|e| e.0 == module)
+        .filter(|e| e.0 == module && !other(e.1))
         .map(|e| e.1)
         .collect();
     if STARTUP_DIAGS.with(|d| d.borrow().sorted) {
         // (Case-insensitively: `SMTP`.)
         names.sort_by_key(|n| n.to_ascii_lowercase());
     } else {
-        let order = crate::main::ini_order::INI_ORDER
-            .iter()
-            .find(|(m, _)| *m == module)
-            .map_or("", |(_, names)| names);
+        let order = order(module);
         names.sort_by_cached_key(|n| order.split(' ').position(|o| o == *n).unwrap_or(usize::MAX));
     }
     names

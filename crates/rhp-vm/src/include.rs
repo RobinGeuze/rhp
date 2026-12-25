@@ -280,6 +280,12 @@ impl Vm {
         self.main_compile_error = Some((file.to_vec(), e));
     }
 
+    /// The main script does not open: the request runs auto_prepend_file,
+    /// then fails to require `path`.
+    pub fn defer_main_unopened(&mut self, path: &str) {
+        self.main_unopened = Some(path.to_string());
+    }
+
     /// Report the main script's compile error `e`; the request then ends
     /// as after a fatal error (shutdown functions still run).
     pub(crate) fn main_compile_failed(&mut self, file: &[u8], e: IncludeError) -> Thrown {
@@ -699,7 +705,7 @@ impl Vm {
         }
         self.included_files.insert(realpath.clone());
 
-        let prog = self.compile_included_file(&realpath, raw_path.as_slice(), source);
+        let prog = self.compile_included_file(&realpath, raw_path.as_slice(), source, primary);
         // zend_destroy_file_handle: the stream closes after compiling
         if let Some(s) = user_stream.take() {
             if let Err(Thrown::Exit(c)) = &prog {
@@ -784,12 +790,15 @@ impl Vm {
     }
 
     /// Compile an included file through the compiled-script cache (a
-    /// local file) or directly (a stream wrapper's contents).
+    /// local file) or directly (a stream wrapper's contents). With no code
+    /// running (`primary`: php_execute_script's files) a parse error is no
+    /// exception a handler could get.
     pub(crate) fn compile_included_file(
         &mut self,
         realpath: &[u8],
         given: &[u8],
         source: IncludeSource,
+        primary: bool,
     ) -> Result<Rc<Program>, Thrown> {
         let rp_str = String::from_utf8_lossy(realpath).into_owned();
         let mut compile = |vm: &mut Vm, src: &[u8]| -> Result<Program, IncludeError> {
@@ -859,7 +868,13 @@ impl Vm {
         if opened.get() {
             self.next_resource_id += 1;
         }
-        compiled.map_err(|e| self.include_error(e, &rp_str, false))
+        compiled.map_err(|e| {
+            if primary {
+                self.main_compile_failed(realpath, e)
+            } else {
+                self.include_error(e, &rp_str, false)
+            }
+        })
     }
 
     /// Compile a request's main script (`path` resolved, `given` as named,
@@ -931,6 +946,7 @@ impl Vm {
             // php_resolve_path stops at the first name that resolves; a
             // directory then fails to open.
             let f = std::fs::File::open(real_path)
+                .inspect_err(builtins::main::streams::note_io_err)
                 .ok()
                 .filter(|f| !f.metadata().is_ok_and(|m| m.is_dir()));
             return f.map(|f| (real, IncludeSource::File(f)));
@@ -1157,10 +1173,12 @@ impl Vm {
             match self.run_frames() {
                 Ok(v) => break Ok(v),
                 Err(thrown) => {
-                    if !thrown.is_catchable() {
-                        break Err(thrown);
-                    }
-                    match self.unwind(thrown, base) {
+                    let r = if thrown.is_catchable() {
+                        self.unwind(thrown, base)
+                    } else {
+                        self.unwind_exit(thrown, base, false)
+                    };
+                    match r {
                         Ok(UnwindResult::Caught) => {}
                         Ok(UnwindResult::Escaped(t)) | Err(t) => break Err(t),
                     }

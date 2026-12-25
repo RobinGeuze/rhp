@@ -15,6 +15,7 @@ use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
+use std::sync::OnceLock;
 
 use rhp_builtins::main::sapi::{RequestInfo, Response, Sapi, ScriptDone};
 use rhp_csrc::cli_server::{method, method_str, Event, HttpParser};
@@ -535,7 +536,11 @@ fn log_response(
     } else {
         status
     };
-    let color = if color_enabled() && unsafe { libc::isatty(1) } == 1 {
+    // php_cli_is_output_tty: asked once, as isatty() sets errno.
+    static OUTPUT_IS_TTY: OnceLock<bool> = OnceLock::new();
+    // SAFETY: isatty takes any descriptor.
+    let color = if color_enabled() && *OUTPUT_IS_TTY.get_or_init(|| unsafe { libc::isatty(1) } == 1)
+    {
         match effective {
             500.. => 1,
             400.. => 3,
@@ -1179,6 +1184,7 @@ impl Server {
             php_binary: self.settings.php_binary.clone(),
             cwd,
             ini_files: Some(self.settings.ini_files.clone()),
+            hide_script: false,
         };
         let _ = run_request(Box::new(sapi), req);
         let (declined, is_static) = {

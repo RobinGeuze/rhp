@@ -1354,35 +1354,7 @@ impl Vm {
             let proto = self.stack[top].proto.clone();
             // The throwing pc has already been advanced past the faulting instr.
             let throw_pc = (self.stack[top].pc as u32).saturating_sub(1);
-            // The live range of NEW's result: an object whose constructor
-            // threw is released before the handler runs.
-            if let Some(
-                Instr::New { dst, .. }
-                | Instr::NewV { dst, .. }
-                | Instr::NewCall { dst, .. }
-                | Instr::NewCallV { dst, .. },
-            ) = proto.code.get(throw_pc as usize)
-            {
-                self.reg_set(top, *dst, Value::Null);
-            }
-            // Thrown while its arguments ran: the object is released
-            // without its destructor (zend_cleanup_unfinished_calls).
-            for &(start, end, dst) in &proto.new_ranges {
-                if throw_pc > start && throw_pc < end {
-                    // zend_vm_stack_free_args first: the arguments evaluated
-                    // so far (the temporaries above the object) go before it.
-                    let n = self.stack[top].regs.len();
-                    for r in dst as usize + 1..n {
-                        if !matches!(self.stack[top].regs[r], Value::Undef | Value::Null) {
-                            self.reg_set(top, r as rhp_bytecode::Reg, Value::Null);
-                        }
-                    }
-                    if let Value::Object(h) = self.reg_get(top, dst) {
-                        self.destructibles.retain(|d| !Rc::ptr_eq(d, &h));
-                    }
-                    self.reg_set(top, dst, Value::Null);
-                }
-            }
+            self.drop_unfinished_new(top, throw_pc, &proto);
             // zend_dispatch_try_catch_finally_helper: the regions around the
             // throw point, innermost first (the table lists inner regions
             // before outer ones). A try that does not handle it passes it
@@ -1526,6 +1498,126 @@ impl Vm {
                 }
                 thrown = e;
             }
+        }
+    }
+
+    /// What the instruction before `throw_pc` left of a `new` when frame
+    /// `top` is unwound there.
+    fn drop_unfinished_new(
+        &mut self,
+        top: usize,
+        throw_pc: u32,
+        proto: &rhp_bytecode::FunctionProto,
+    ) {
+        // The live range of NEW's result: an object whose constructor
+        // threw is released before the handler runs.
+        if let Some(
+            Instr::New { dst, .. }
+            | Instr::NewV { dst, .. }
+            | Instr::NewCall { dst, .. }
+            | Instr::NewCallV { dst, .. },
+        ) = proto.code.get(throw_pc as usize)
+        {
+            self.reg_set(top, *dst, Value::Null);
+        }
+        // Thrown while its arguments ran: the object is released
+        // without its destructor (zend_cleanup_unfinished_calls).
+        for &(start, end, dst) in &proto.new_ranges {
+            if throw_pc > start && throw_pc < end {
+                // zend_vm_stack_free_args first: the arguments evaluated
+                // so far (the temporaries above the object) go before it.
+                let n = self.stack[top].regs.len();
+                for r in dst as usize + 1..n {
+                    if !matches!(self.stack[top].regs[r], Value::Undef | Value::Null) {
+                        self.reg_set(top, r as rhp_bytecode::Reg, Value::Null);
+                    }
+                }
+                if let Value::Object(h) = self.reg_get(top, dst) {
+                    self.destructibles.retain(|d| !Rc::ptr_eq(d, &h));
+                }
+                self.reg_set(top, dst, Value::Null);
+            }
+        }
+    }
+
+    /// php's unwind_exit: `exit` (`thrown`) leaves the frames above `floor`
+    /// (all but {main}'s when `main`), innermost first. No catch or finally
+    /// of theirs runs, but each frame's temporaries and variables are
+    /// destructed as it goes, ahead of the shutdown functions. An exception
+    /// from such a destructor takes the exit's place; a fatal error's
+    /// bailout frees nothing.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn unwind_exit(
+        &mut self,
+        thrown: Thrown,
+        floor: usize,
+        main: bool,
+    ) -> Result<UnwindResult, Thrown> {
+        let Thrown::Exit(mut code) = thrown else {
+            return Err(thrown);
+        };
+        let keep = floor + main as usize;
+        self.unsilence_frames(keep.max(1));
+        while self.stack.len() > floor {
+            let top = self.stack.len() - 1;
+            if self.unclean_shutdown || self.destructibles.is_empty() {
+                self.stack.truncate(keep);
+                break;
+            }
+            let proto = self.stack[top].proto.clone();
+            let throw_pc = (self.stack[top].pc as u32).saturating_sub(1);
+            self.drop_unfinished_new(top, throw_pc, &proto);
+            self.free_try_temps(top, proto.num_cvs);
+            let mut left = self.collect_released();
+            if top >= keep {
+                match self.exit_goes_on(left, &mut code, floor) {
+                    None => {}
+                    Some(r) => return r,
+                }
+                let popped = self.stack.pop();
+                if let Some(f) = &popped {
+                    self.include_writeback(f);
+                }
+                if !self.readonly_reinit.is_empty() {
+                    self.close_reinit(top);
+                }
+                if let Some((_, ptr)) = self.ctor_frames.pop_if(|c| c.0 == top) {
+                    self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
+                }
+                drop(popped);
+                left = self.collect_released();
+            }
+            if let Some(r) = self.exit_goes_on(left, &mut code, floor) {
+                return r;
+            }
+            if top < keep {
+                break;
+            }
+        }
+        Err(Thrown::Exit(code))
+    }
+
+    /// A destructor run by [`Self::unwind_exit`] ended with `r`: an `exit`
+    /// of its own only changes the status, an exception unwinds instead.
+    fn exit_goes_on(
+        &mut self,
+        r: Result<(), Thrown>,
+        code: &mut i32,
+        floor: usize,
+    ) -> Option<Result<UnwindResult, Thrown>> {
+        match r {
+            Ok(()) => None,
+            Err(Thrown::Exit(c)) if !self.unclean_shutdown => {
+                *code = c;
+                None
+            }
+            Err(e) if e.is_catchable() => {
+                // (EG(exit_status) is set already.)
+                self.sapi.exit_status = *code;
+                Some(self.unwind(e, floor))
+            }
+            Err(e) => Some(Err(e)),
         }
     }
 

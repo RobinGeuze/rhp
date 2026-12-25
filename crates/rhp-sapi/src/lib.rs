@@ -67,6 +67,14 @@ pub enum Script {
     },
     /// Inline code (`-r`), run as "Command line code".
     Code(String),
+    /// Inline code (`-r`) with a script named as well (`-f`): the code runs,
+    /// `file` is `$argv[0]` and `$_SERVER`'s script.
+    CodeFor {
+        /// The code.
+        code: String,
+        /// The file as given.
+        file: String,
+    },
     /// No script file and no `-r`: the script is read from standard input.
     Stdin,
     /// php -a: the readline shell reads statements from the terminal.
@@ -102,6 +110,8 @@ pub struct Request {
     pub cwd: Option<Vec<u8>>,
     /// Which ini files to load (php_init_config); `None`: none at all.
     pub ini_files: Option<IniFiles>,
+    /// php-cli's `-H`: `$_SERVER` does not name the script.
+    pub hide_script: bool,
 }
 
 /// php_init_config's inputs: php-cli's `-c` and `-n`. The php.ini is the
@@ -128,6 +138,7 @@ impl Request {
             php_binary: None,
             cwd: None,
             ini_files: None,
+            hide_script: false,
         }
     }
 }
@@ -430,10 +441,18 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
     if !preload(&*sapi, &req.ini) {
         return Outcome::Exit(1);
     }
+    // php_execute_script opens the built-in server's script, so one that
+    // does not open is reported in the request (and is not a directory).
+    let server = sapi.name() == "cli-server";
+    let mut unopened = false;
     let (file, source, argv0) = match &req.script {
         Script::File(path) => {
             let source = match std::fs::read(path) {
                 Ok(bytes) => bytes,
+                Err(_) if server => {
+                    unopened = true;
+                    Vec::new()
+                }
                 // php opens a directory fine and reads it as an empty script.
                 Err(_) if std::path::Path::new(path).is_dir() => Vec::new(),
                 Err(e) => {
@@ -476,22 +495,19 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
                 "Standard input code".to_string(),
             )
         }
-        Script::Code(code) => {
+        Script::Code(code) | Script::CodeFor { code, .. } => {
             let mut src = b"<?php ".to_vec();
             src.extend_from_slice(code.as_bytes());
-            (
-                "Command line code".to_string(),
-                src,
-                "Standard input code".to_string(),
-            )
+            let name = match &req.script {
+                Script::CodeFor { file, .. } => file.clone(),
+                _ => "Standard input code".to_string(),
+            };
+            ("Command line code".to_string(), src, name)
         }
     };
 
     let entries = sapi.ini_entries();
     let mut vm = Vm::new(sapi);
-    if let Some(dir) = &req.cwd {
-        vm.set_cwd(dir);
-    }
     if let Some(files) = &req.ini_files {
         load_ini_files(&mut vm, files);
     }
@@ -502,8 +518,9 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
     for (k, v) in &req.ini {
         vm.set_ini(k.as_bytes(), v.as_bytes());
     }
+    let cgi = rhp_builtins::main::sapi::is_cgi();
     if let Some(info) = req.info {
-        if rhp_builtins::main::sapi::is_cgi() {
+        if cgi {
             // sapi_cgi_activate.
             let host = info.env.iter().find(|(k, _)| k == b"SERVER_NAME");
             let host = host.map(|(_, v)| v.as_slice());
@@ -512,6 +529,24 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
             }
         }
         vm.set_request(info);
+    }
+    // The opener's open_basedir check of a web request's script (php-cli
+    // opens its script itself): php-cgi's before the request runs in the
+    // script's directory (php_fopen_primary_script, which shows no warning).
+    let refusal = || rhp_builtins::main::fopen_wrappers::refusal(file.as_bytes());
+    if let (Script::File(path), true) = (&req.script, cgi) {
+        if let Some(error) = refusal() {
+            return Outcome::CannotRead {
+                path: path.clone(),
+                error,
+            };
+        }
+    }
+    if let Some(dir) = &req.cwd {
+        vm.set_cwd(dir);
+    }
+    if server && matches!(req.script, Script::File(_)) {
+        unopened |= refusal().is_some();
     }
     if let Script::File(_) = req.script {
         // php-cli resolves the script (VCWD_REALPATH) before the request
@@ -530,6 +565,10 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
     // input never do, as in php.
     let compile = |source: &[u8]| compile_file(&file, source, Mode::Main);
     let compiled = match req.script {
+        _ if unopened => {
+            vm.defer_main_unopened(&argv0);
+            compile(b"").map(std::rc::Rc::new)
+        }
         Script::File(_) => vm.compile_main(&file, &argv0, source, compile),
         _ => compile(&source).map(std::rc::Rc::new),
     };
@@ -596,12 +635,22 @@ pub fn run_request(sapi: Box<dyn Sapi>, req: Request) -> Outcome {
         // The top-level script's path, so `Phar::mapPhar` can parse it.
         vm.set_main_script_path(file.as_bytes().to_vec());
     }
+    if req.hide_script {
+        vm.hide_script_name();
+    }
+    if let Script::File(_)
+    | Script::Source { .. }
+    | Script::CodeFor { .. }
+    | Script::Mode { file: Some(_), .. } = req.script
+    {
+        vm.set_script_filename(argv0.as_bytes());
+    }
     // $argv / $_SERVER['argv'] (CLI): the script name as given, then its
     // arguments.
     let mut argv = vec![argv0.into_bytes()];
     argv.extend(req.args);
     vm.set_argv(argv);
-    if let Script::Code(_) = req.script {
+    if let Script::Code(_) | Script::CodeFor { .. } = req.script {
         vm.disable_auto_prepend();
     }
     match req.script {
@@ -1084,6 +1133,8 @@ pub fn run_lint(path: Option<String>, ini: Vec<(String, String)>, ini_files: Ini
     let (name, source) = match &path {
         Some(p) => match std::fs::read(p) {
             Ok(b) => (p.clone(), b),
+            // fopen() opens a directory, and it reads as empty.
+            Err(_) if std::path::Path::new(p).is_dir() => (p.clone(), Vec::new()),
             Err(_) => {
                 eprintln!("Could not open input file: {p}");
                 return 1;
@@ -1198,6 +1249,7 @@ pub fn run_cli(
     ini: Vec<(String, String)>,
     args: Vec<Vec<u8>>,
     ini_files: IniFiles,
+    hide_script: bool,
 ) -> i32 {
     let php_binary = php_binary();
     let req = Request {
@@ -1208,6 +1260,7 @@ pub fn run_cli(
         php_binary,
         cwd: None,
         ini_files: Some(ini_files),
+        hide_script,
     };
     match run_request(Box::new(CliSapi), req) {
         Outcome::Exit(code) => code,

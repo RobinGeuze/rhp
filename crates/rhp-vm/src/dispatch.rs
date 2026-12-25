@@ -636,22 +636,26 @@ impl Vm {
                     self.drop_failed_cursor();
                     // An `exit` in a destructor run while unwinding ends the
                     // request like any other exit.
-                    let thrown = if thrown.is_catchable() {
-                        match self.unwind(thrown, 0) {
-                            Ok(UnwindResult::Caught) => {
-                                // Unwinding may have released objects (a builtin's
-                                // temporaries): their destructors run before the handler.
-                                if !self.destructibles.is_empty() {
-                                    self.dtor_check = true;
-                                }
-                                continue; // handler installed; re-enter
-                            }
-                            Ok(UnwindResult::Escaped(t)) => return Err(t), // uncaught
-                            Err(t) if t.is_catchable() => return Err(t),
-                            Err(t) => t,
-                        }
+                    let mut r = if thrown.is_catchable() {
+                        self.unwind(thrown, 0)
                     } else {
-                        thrown
+                        Err(thrown)
+                    };
+                    if let Err(t @ Thrown::Exit(_)) = r {
+                        r = self.unwind_exit(t, 0, true);
+                    }
+                    let thrown = match r {
+                        Ok(UnwindResult::Caught) => {
+                            // Unwinding may have released objects (a builtin's
+                            // temporaries): their destructors run before the handler.
+                            if !self.destructibles.is_empty() {
+                                self.dtor_check = true;
+                            }
+                            continue; // handler installed; re-enter
+                        }
+                        Ok(UnwindResult::Escaped(t)) => return Err(t), // uncaught
+                        Err(t) if t.is_catchable() => return Err(t),
+                        Err(t) => t,
                     };
                     // Exit / Unsupported: straight to the SAPI (keeping
                     // {main}'s globals for the shutdown sequence). A

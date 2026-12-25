@@ -454,6 +454,12 @@ pub struct Vm {
     // The main script's compile error (with its file), raised after
     // auto_prepend_file ran: php compiles the main script after it.
     main_compile_error: Option<(Vec<u8>, include::IncludeError)>,
+    /// The main script, when it did not open ([`Vm::defer_main_unopened`]).
+    main_unopened: Option<String>,
+    /// php-cli's `script_filename`: the script as the command line names it.
+    script_filename: Vec<u8>,
+    /// php-cli's -H: `$_SERVER` names no script.
+    hide_script: bool,
     // The shutdown sequence's stack ({main} as an internal frame) is set up.
     in_shutdown_scope: bool,
     // Per-run extension state (`Host::module_state`), by module key.

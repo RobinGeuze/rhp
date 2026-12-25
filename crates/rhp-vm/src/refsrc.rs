@@ -155,6 +155,11 @@ pub(crate) enum FailedOpTarget {
     Ref(Rc<RefCell<Value>>),
     Prop(ObjectHandle, PhpStr, SrcInfo),
     Static(Rc<RefCell<Value>>, Rc<rhp_bytecode::TypeHint>),
+    /// An undefined variable: read for writing, it is null.
+    Undefined(rhp_bytecode::Reg),
+    /// An element or property that is not there yet: fetched for the
+    /// operator, it is there and null.
+    Missing,
 }
 
 /// What a value is to one source type (i_zend_verify_type_assignable_zval
@@ -369,8 +374,8 @@ impl Vm {
     }
 
     /// The typed property or reference the compound assignment being run
-    /// writes to (variable `cv`, else the open cursor), unless php would go
-    /// through its magic or refuse the write.
+    /// writes to (variable `cv`, else the open cursor), or the place it
+    /// makes, unless php would go through its magic or refuse the write.
     #[cold]
     pub(crate) fn failed_op_target(
         &mut self,
@@ -382,7 +387,11 @@ impl Vm {
             _ => None,
         };
         if let Some(cv) = cv {
-            return typed_ref(self, &self.stack[top].regs[cv as usize]);
+            return match &self.stack[top].regs[cv as usize] {
+                Value::Undef => Some(FailedOpTarget::Undefined(cv)),
+                Value::Ref(rc) if rc.borrow().is_undef() => Some(FailedOpTarget::Undefined(cv)),
+                v => typed_ref(self, v),
+            };
         }
         let steps = std::mem::take(&mut self.cursor_steps);
         let refused = self.cursor_readonly_leaf_err(top, &steps).is_some();
@@ -404,19 +413,32 @@ impl Vm {
                                 Some(_) => self
                                     .prop_src_info(cls, &key)
                                     .map(|s| FailedOpTarget::Prop(h, key, s)),
-                                None => None,
+                                None => self
+                                    .prop_src_info(cls, &key)
+                                    .is_none()
+                                    .then_some(FailedOpTarget::Missing),
                             }
                         }
                         PropRes::Dynamic => {
                             let slot = h.borrow().props().get(name).cloned();
-                            slot.and_then(|v| typed_ref(self, &v))
+                            match slot {
+                                Some(v) => typed_ref(self, &v),
+                                None => Some(FailedOpTarget::Missing),
+                            }
                         }
                         PropRes::Denied(_) => None,
                     }
                 }
-                (Value::Array(a), CursorStep::Key(k)) => ArrayKey::from_value(k)
-                    .and_then(|k| a.get(&k).cloned())
-                    .and_then(|v| typed_ref(self, &v)),
+                (Value::Array(a), CursorStep::Key(k)) => {
+                    ArrayKey::from_value(k).and_then(|k| match a.get(&k) {
+                        Some(v) => typed_ref(self, v),
+                        None => Some(FailedOpTarget::Missing),
+                    })
+                }
+                (Value::Array(_), CursorStep::Append)
+                | (Value::Null | Value::Undef, CursorStep::Key(_) | CursorStep::Append) => {
+                    Some(FailedOpTarget::Missing)
+                }
                 _ => None,
             }
         } else if let CursorRoot::Cell(rc) = &self.cursor_root {
@@ -473,6 +495,13 @@ impl Vm {
                 let Some(v) = zero(&s.ty) else { return Ok(()) };
                 let old = h.borrow_mut().props_mut().insert(key, v);
                 old.unwrap_or(Value::Null)
+            }
+            FailedOpTarget::Undefined(cv) => return self.cv_assign(top, cv, Value::Null),
+            FailedOpTarget::Missing => {
+                let steps = std::mem::take(&mut self.cursor_steps);
+                let r = self.cursor_write(top, &steps, Value::Null);
+                self.cursor_steps = steps;
+                return r;
             }
             FailedOpTarget::Static(rc, ty) => {
                 let Some(v) = zero(&ty) else { return Ok(()) };

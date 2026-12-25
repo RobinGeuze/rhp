@@ -1153,7 +1153,7 @@ impl Vm {
             self.failed_opening("opcache_compile_file", p.as_bytes(), ip.as_bytes())?;
             return Ok(Value::Bool(false));
         };
-        let prog = self.compile_included_file(&real, path, file)?;
+        let prog = self.compile_included_file(&real, path, file, false)?;
         self.install_file(&real, &prog)?;
         Ok(Value::Bool(true))
     }

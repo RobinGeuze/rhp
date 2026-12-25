@@ -631,7 +631,10 @@ pub(crate) fn param_default_meta(
                 _ => None,
             };
             match (&cca.constant, class) {
-                (crate::parse::cst::ClassLikeConstantSelector::Identifier(c), Some(mut cl)) => {
+                // (`self::class` is no ZEND_AST_CLASS_CONST)
+                (crate::parse::cst::ClassLikeConstantSelector::Identifier(c), Some(mut cl))
+                    if !c.value.eq_ignore_ascii_case(b"class") =>
+                {
                     cl.extend_from_slice(b"::");
                     cl.extend_from_slice(c.value);
                     Some(PhpStr::from_bytes(cl))

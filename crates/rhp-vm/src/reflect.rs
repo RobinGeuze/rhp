@@ -195,6 +195,9 @@ impl Vm {
             b"method_object" => {
                 let cid = self.refl_class(args)?;
                 let name = rhp_values::conv::to_str(&arg(args, 1));
+                if name.as_bytes().starts_with(b"$") {
+                    return Ok(Value::Null); // a hook is in no function table
+                }
                 match self.method_memo(cid, &name)? {
                     Some(m) => self.method_object(cid, &m),
                     None => Ok(Value::Null),
@@ -202,6 +205,9 @@ impl Vm {
             }
             b"has_method" => {
                 let cid = self.refl_class(args)?;
+                if arg_bytes(args, 1).starts_with(b"$") {
+                    return Ok(Value::Bool(false)); // (as in method_object)
+                }
                 let mut pair = PhpArray::new();
                 pair.push(Value::Str(self.classes[cid as usize].name.clone()));
                 pair.push(arg(args, 1));
@@ -209,7 +215,10 @@ impl Vm {
             }
             b"method_prototype" => {
                 let cid = self.refl_class(args)?;
-                let lname = arg_bytes(args, 1).to_ascii_lowercase();
+                let mut lname = arg_bytes(args, 1);
+                if !lname.starts_with(b"$") {
+                    lname.make_ascii_lowercase();
+                }
                 Ok(match self.method_prototype(cid, &lname) {
                     Some(c) => Value::Str(self.classes[c as usize].name.clone()),
                     None => Value::Null,
@@ -1811,10 +1820,10 @@ impl Vm {
             let t = t.map_or(Value::Null, |t| self.type_desc(&t, ctx));
             put(&mut a, "settable", t);
         }
-        // php: an untyped property always has a (null) default; a typed one
-        // only when declared with an initializer; promoted ones never.
-        let has_default = !promoted && (ty.is_none() || has_default_decl) && !is_static
-            || (is_static && (ty.is_none() || has_default_decl));
+        // property_get_default: an untyped property always has a (null)
+        // default, a promoted one too; a typed one only when declared with
+        // an initializer. A virtual one has no slot.
+        let has_default = mods & 512 == 0 && (ty.is_none() || has_default_decl && !promoted);
         put(&mut a, "hasDefault", Value::Bool(has_default));
         let pending = if is_static {
             e.static_props.get(name).is_some_and(|sp| sp.init.is_some())
@@ -2363,20 +2372,10 @@ impl Vm {
                     }
                 };
                 let mname = rhp_values::conv::to_string_bytes(&v[1]);
-                if let Some(rest) = mname.strip_prefix(b"$") {
-                    // A hook's own name, `$prop::get`.
-                    let (prop, kind) = match rest.len().checked_sub(5).map(|i| rest.split_at(i)) {
-                        Some((p, b"::get")) => (p, 0),
-                        Some((p, b"::set")) => (p, 1),
-                        _ => return Ok(None),
-                    };
-                    let pname = PhpStr::from_bytes(prop);
+                if mname.starts_with(b"$") {
                     return Ok(self
-                        .decl_prop_key(cid, &pname)
-                        .and_then(|k| self.classes[cid as usize].props.get(&k))
-                        .and_then(|pe| pe.declared_hooks())
-                        .and_then(|h| h[kind].clone())
-                        .map(|m| FnSubject::Method {
+                        .hook_method(cid, &mname)
+                        .map(|(m, _)| FnSubject::Method {
                             class: m.defining_class,
                             m,
                         }));
@@ -2397,6 +2396,25 @@ impl Vm {
             }
             _ => None,
         })
+    }
+
+    /// The property hook a hook's own name (`$prop::get`) names in class
+    /// `cid`, with the property's visibility.
+    pub(crate) fn hook_method(
+        &self,
+        cid: ClassId,
+        name: &[u8],
+    ) -> Option<(ResolvedMethod, Visibility)> {
+        let rest = name.strip_prefix(b"$")?;
+        let (prop, kind) = match rest.split_at(rest.len().checked_sub(5)?) {
+            (p, b"::get") => (p, 0),
+            (p, b"::set") => (p, 1),
+            _ => return None,
+        };
+        let key = self.decl_prop_key(cid, &PhpStr::from_bytes(prop))?;
+        let pe = self.classes[cid as usize].props.get(&key)?;
+        let m = pe.declared_hooks()?[kind].clone()?;
+        Some((m, pe.visibility))
     }
 
     /// What two closures must share for a ReflectionMethod of one's
@@ -2832,28 +2850,32 @@ impl Vm {
     /// itself declares (not one inherited through another) that has the
     /// method. Interface methods never get one, nor do inherited ones.
     fn method_prototype(&self, r: ClassId, lname: &[u8]) -> Option<ClassId> {
+        let method = |c: ClassId| match lname {
+            [b'$', ..] => self.hook_method(c, lname),
+            _ => {
+                let m = self.classes[c as usize].methods.get(lname)?;
+                Some((m.clone(), m.visibility))
+            }
+        };
         let e = &self.classes[r as usize];
         if e.kind == ClassKind::Interface {
             return None;
         }
-        let m = e.methods.get(lname)?;
+        let (m, _) = method(r)?;
         if self.classes[m.defining_class as usize].kind == ClassKind::Interface {
             return None; // the interface's own function, shared
         }
         let mut p = None;
         if let Some(pc) = e.parent {
-            if let Some(pm) = self.classes[pc as usize].methods.get(lname) {
+            if let Some((pm, vis)) = method(pc) {
                 if m.defining_class != r {
                     p = self.method_prototype(pc, lname);
-                } else if pm.visibility != Visibility::Private {
+                } else if vis != Visibility::Private {
                     let proto = self
                         .method_prototype(pc, lname)
                         .unwrap_or(pm.defining_class);
                     // A constructor only has an abstract one as prototype.
-                    let abstract_proto = self.classes[proto as usize]
-                        .methods
-                        .get(lname)
-                        .is_some_and(|m| m.is_abstract);
+                    let abstract_proto = method(proto).is_some_and(|(m, _)| m.is_abstract);
                     if lname != b"__construct" || abstract_proto {
                         p = Some(proto);
                     }
@@ -2873,7 +2895,7 @@ impl Vm {
             if inherited.contains(&i) {
                 continue;
             }
-            if let Some(im) = self.classes[i as usize].methods.get(lname) {
+            if let Some((im, _)) = method(i) {
                 p = Some(im.defining_class);
             }
         }

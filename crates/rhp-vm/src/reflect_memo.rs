@@ -5,18 +5,20 @@
 //! than the object. A class does not change once it is linked, so its
 //! descriptors are built once and shared: the prelude's objects take them
 //! copy-on-write. The descriptors hold names, types and flags and no object
-//! or closure, so keeping one keeps nothing of the script's alive.
+//! or closure, so keeping one keeps nothing of the script's alive. Their
+//! memory does not count as the script's: php has nothing like them.
 
 use std::rc::Rc;
 
-use rhp_values::{gc, ArrayKey, ClassId, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
+use rhp_values::{gc, mem, ArrayKey, ClassId, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
 use rustc_hash::FxHashMap;
 
 use crate::classes::with_lc;
 use crate::Vm;
 
-/// How many descriptors are kept; past it the memo starts over, so a script
-/// that walks thousands of classes does not hold all of them.
+/// How many descriptors are kept; past it the classes whose descriptors no
+/// object has go, so a script that walks thousands of classes does not hold
+/// all of them.
 const MAX: usize = 512;
 
 /// A method's descriptor and what `ReflectionMethod`'s own slots hold.
@@ -43,6 +45,23 @@ struct ClassMemo {
 /// The key of a property descriptor that holds a value of the script's.
 const SCRIPT_VALUE: &str = "default";
 
+impl ClassMemo {
+    fn len(&self) -> usize {
+        usize::from(self.info.is_some()) + self.methods.len() + self.props.len()
+    }
+
+    /// Whether anything but the memo has one of the descriptors.
+    fn in_use(&self) -> bool {
+        let shared = |v: &Value| matches!(v, Value::Array(a) if a.ref_count() > 1);
+        let listed = usize::from(self.list.is_some());
+        self.info.iter().chain(self.props.values()).any(shared)
+            || self
+                .methods
+                .values()
+                .any(|m| Rc::strong_count(m) > 1 + listed || shared(&m.info) || shared(&m.loc))
+    }
+}
+
 impl Drop for ClassMemo {
     fn drop(&mut self) {
         for v in self.info.iter().chain(self.props.values()) {
@@ -55,10 +74,18 @@ impl Drop for ClassMemo {
     }
 }
 
+impl Drop for ReflectMemo {
+    fn drop(&mut self) {
+        mem::uncounted(|| self.classes.clear());
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ReflectMemo {
     classes: FxHashMap<ClassId, ClassMemo>,
     len: usize,
+    /// How many descriptors the last clearing left ([`ReflectMemo::class`]).
+    in_use: usize,
     /// The slots of the `Reflection*` classes that `Vm::object_with` fills,
     /// in the order of its values.
     method_slots: Option<(ClassId, [usize; 5])>,
@@ -74,9 +101,12 @@ impl ReflectMemo {
 
     /// The memo of class `cid`, about to keep the descriptor `info`.
     fn class(&mut self, cid: ClassId, info: &Value) -> &mut ClassMemo {
-        if self.len >= MAX {
-            self.classes.clear();
-            self.len = 0;
+        // One an object has stays: freed with the object, it would come off
+        // the script's memory, which never had it.
+        if self.len >= MAX.max(2 * self.in_use) {
+            mem::uncounted(|| self.classes.retain(|_, c| c.in_use()));
+            self.in_use = self.classes.values().map(ClassMemo::len).sum();
+            self.len = self.in_use;
         }
         self.len += 1;
         gc::exempt(info, SCRIPT_VALUE);
@@ -101,9 +131,11 @@ impl Vm {
         {
             return v.clone();
         }
-        let v = self.class_info(cid);
-        self.reflect_memo.class(cid, &v).info = Some(v.clone());
-        v
+        mem::uncounted(|| {
+            let v = self.class_info(cid);
+            self.reflect_memo.class(cid, &v).info = Some(v.clone());
+            v
+        })
     }
 
     /// The class whose memo has method `name` of `cid`: the one that declares
@@ -135,6 +167,14 @@ impl Vm {
                 return Ok(Some(m));
             }
         }
+        mem::uncounted(|| self.new_method_memo(cid, name))
+    }
+
+    fn new_method_memo(
+        &mut self,
+        cid: ClassId,
+        name: &PhpStr,
+    ) -> Result<Option<Rc<MethodMemo>>, Thrown> {
         let mut pair = PhpArray::new();
         pair.push(Value::Str(self.classes[cid as usize].name.clone()));
         pair.push(Value::Str(name.clone()));
@@ -189,7 +229,7 @@ impl Vm {
                 for name in self.class_method_names(cid) {
                     l.extend(self.method_memo(cid, &name)?);
                 }
-                let l: Rc<[Rc<MethodMemo>]> = l.into();
+                let l: Rc<[Rc<MethodMemo>]> = mem::uncounted(|| l.as_slice().into());
                 // (With its class still in the memo; it holds what `methods`
                 // counted.)
                 if let Some(c) = self.reflect_memo.classes.get_mut(&cid) {
@@ -219,6 +259,10 @@ impl Vm {
         {
             return v.clone();
         }
+        mem::uncounted(|| self.new_prop_info(cid, name))
+    }
+
+    fn new_prop_info(&mut self, cid: ClassId, name: &PhpStr) -> Value {
         let v = self.prop_info(cid, name.as_bytes());
         let fixed = self
             .decl_prop_key(cid, name)

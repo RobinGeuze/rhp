@@ -267,6 +267,7 @@ impl Vm {
             if self.classes[od.class as usize]
                 .handlers
                 .is_some_and(|t| t.write_property.is_some())
+                && !self.is_internal_frame(top)
             {
                 return None;
             }
@@ -1322,8 +1323,11 @@ impl Vm {
                     },
                 ));
             }
+            // (The class's own C code writes past the handler.)
             if let Some(f) = self.class(cls).handlers.and_then(|t| t.write_property) {
-                f(self, &h, pname.as_bytes())?;
+                if !self.is_internal_frame(top) {
+                    f(self, &h, pname.as_bytes())?;
+                }
             }
             let (res, at) = classes::resolve_prop_at(&self.classes, cls, scope, &pname);
             let val = match &res {

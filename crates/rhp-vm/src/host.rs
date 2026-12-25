@@ -2897,8 +2897,9 @@ impl Host for Vm {
                 let name = PhpStr::from_bytes(prop);
                 let inst = entry.prop_visible.get(&name).is_some_and(|k| {
                     let pe = &entry.props[k];
-                    pe.visibility != rhp_values::Visibility::Private
-                        || pe.declaring_class == class_id
+                    (pe.visibility != rhp_values::Visibility::Private
+                        || pe.declaring_class == class_id)
+                        && !self.internal_slot(class_id, k)
                 });
                 inst || entry.static_props.get(prop).is_some_and(|sp| {
                     sp.visibility != rhp_values::Visibility::Private
@@ -3186,7 +3187,35 @@ impl Host for Vm {
                 String::from_utf8_lossy(method)
             )
         };
-        let Some(m) = self.lookup_method(cls, method) else {
+        let hook = self.hook_method(cls, method).map(|(m, _)| m);
+        let Some(m) = hook.or_else(|| self.lookup_method(cls, method)) else {
+            // An enum's cases(), from() and tryFrom().
+            if self.class(cls).kind == ClassKind::Enum
+                && self.is_enum_builtin(cls, &method.to_ascii_lowercase())
+            {
+                let mut pair = PhpArray::new();
+                pair.push(Value::Str(self.class(cls).name.clone()));
+                pair.push(Value::str(method));
+                let (mut argv, named) = self.split_call_args(&args)?;
+                for (n, v) in named {
+                    let known = n.as_bytes() == b"value" && !method.eq_ignore_ascii_case(b"cases");
+                    let n = String::from_utf8_lossy(n.as_bytes());
+                    if !known {
+                        return Err(Thrown::error(
+                            "Error",
+                            format!("Unknown named parameter ${n}"),
+                        ));
+                    }
+                    if !argv.is_empty() {
+                        return Err(Thrown::error(
+                            "Error",
+                            format!("Named parameter ${n} overwrites previous argument"),
+                        ));
+                    }
+                    argv.push(v);
+                }
+                return self.call_callable_value(&Value::Array(pair), argv);
+            }
             return Err(Thrown::error(
                 "ReflectionException",
                 format!("Method {}() does not exist", shown()),

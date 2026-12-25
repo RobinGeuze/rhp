@@ -2728,6 +2728,8 @@ impl Host for Vm {
         let caller = self.cuf_caller.take();
         self.call_direct = std::mem::take(&mut self.cuf_direct);
         let own = caller.and_then(|_| self.cuf_args.take());
+        // (A builtin's own arguments go unseen.)
+        self.dtor_check |= own.is_some() && self.release_pending();
         let r = match own {
             Some((args, named)) if !named.is_empty() => {
                 self.call_named(callable, args, named, caller)

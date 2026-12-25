@@ -1227,7 +1227,8 @@ impl Vm {
         } else {
             self.gen_clear_link_to_leaf(id);
         }
-        if self.gen_ref(id).status != GenStatus::Suspended {
+        // (After a bailout no finally block runs.)
+        if self.gen_ref(id).status != GenStatus::Suspended || self.unclean_shutdown {
             self.gen_close(id);
             return released;
         }

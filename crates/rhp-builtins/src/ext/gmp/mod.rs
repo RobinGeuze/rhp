@@ -1109,11 +1109,7 @@ fn fn_gmp_sqrtrem(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 }
 
 /// The number and a valid `$nth` of `gmp_root` / `gmp_rootrem`.
-fn root_args(
-    host: &mut dyn Host,
-    args: &[Value],
-    func: &str,
-) -> Result<(Arg, u64), Thrown> {
+fn root_args(host: &mut dyn Host, args: &[Value], func: &str) -> Result<(Arg, u64), Thrown> {
     let a = num_arg(host, args, 0, func, "num")?;
     let nth = long_arg(host, args, 1, func, "nth")?;
     if nth <= 0 {

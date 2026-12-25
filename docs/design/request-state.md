@@ -72,6 +72,7 @@ Kinds:
 | `ext/curl/mod.rs` | `EASY`, `MULTI`, `SHARE` (handle tables) | request | `curl::reset_state` |
 | `ext/curl/share.rs` | `PERSISTENT` (php's `CURL_G(persistent_curlsh)`) | thread, as in php | — |
 | `ext/date` | `TIMEZONE`, `TZCACHE`, `LAST_ERRORS` | request | `date::reset_state` |
+| `ext/date/time_duration.rs` | `CACHE` (php's `duration_cache`: the last `Time\Duration` made) | request | `time_duration::reset_state` via `date::reset_state` |
 | `ext/date` | `CALLBACK_PANIC` | call | — |
 | `ext/gd/shim.c`, `ext/gd/sys.rs` | the dlopen'd libgd, its symbol table and php's error method, set when it opens (C and Rust statics) | process, as in php | — (set once, on first use) |
 | libgd | its FreeType font cache (global, behind libgd's mutex) | process, emptied per request as in php | `gd::reset_state` (`gdFontCacheShutdown`) |

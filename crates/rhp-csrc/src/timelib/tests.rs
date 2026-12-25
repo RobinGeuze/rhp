@@ -105,6 +105,10 @@ fn layout_matches_timelib_h() {
         l!(timelib_posix_str, dst_offset),
         l!(timelib_posix_str, dst_begin),
         l!(timelib_posix_str, dst_end),
+        size_of::<timelib_duration>(),
+        l!(timelib_duration, seconds),
+        l!(timelib_duration, nanoseconds),
+        l!(timelib_duration, negative),
     ];
     let mut n = 0;
     // SAFETY: a static array of `n` entries.
@@ -152,4 +156,24 @@ fn iso_intervals() {
     assert!(iv.begin.is_none() && iv.end.is_none());
     assert_eq!(iv.period.unwrap().d, 1);
     assert!(strtointerval(b"P1X").errors.error_count() > 0);
+}
+
+#[test]
+fn durations() {
+    let d = Duration::from_iso8601(b"PT1H30M").unwrap();
+    assert_eq!(
+        (d.seconds(), d.nanoseconds(), d.negative()),
+        (5400, 0, false)
+    );
+    assert_eq!(
+        Duration::from_iso8601(b"P1D"),
+        Err(TIMELIB_ERROR_DURATION_DAYS_FOUND)
+    );
+    assert_eq!(
+        Duration::new(9_223_372_036, 0, false),
+        Err(TIMELIB_ERROR_SECONDS_OUT_OF_RANGE)
+    );
+    let one = Duration::new(1, 0, false).unwrap();
+    assert_eq!(one.sub(&d).unwrap().compare(&one), -1);
+    assert_eq!(one.div(0), Err(TIMELIB_ERROR_DIVISION_BY_ZERO));
 }

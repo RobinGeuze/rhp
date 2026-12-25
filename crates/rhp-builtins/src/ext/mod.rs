@@ -71,6 +71,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         pdo::CLASSES,
         sqlite3::CLASSES,
         date::CLASSES,
+        date::time_duration::CLASSES,
     ]
     .into_iter()
     .flatten()

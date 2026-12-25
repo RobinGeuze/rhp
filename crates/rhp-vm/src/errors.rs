@@ -877,7 +877,7 @@ impl Vm {
             // frame yet: php adds the include as a frame of its own.
             if f.include_kind().is_none() && !self.is_internal_frame(caller) {
                 let cf = &self.stack[caller];
-                let at = cf.pc.checked_sub(1).and_then(|pc| cf.proto.code.get(pc));
+                let at = cf.pc().checked_sub(1).and_then(|pc| cf.proto.code.get(pc));
                 let kind = match at {
                     Some(rhp_bytecode::Instr::Include { kind, .. }) => Some(kind.name()),
                     Some(rhp_bytecode::Instr::Eval { .. }) => Some("eval"),
@@ -1422,7 +1422,7 @@ impl Vm {
             let top = self.stack.len() - 1;
             let proto = self.stack[top].proto.clone();
             // The throwing pc has already been advanced past the faulting instr.
-            let throw_pc = (self.stack[top].pc as u32).saturating_sub(1);
+            let throw_pc = (self.stack[top].pc() as u32).saturating_sub(1);
             // The live range of NEW's result: an object whose constructor
             // threw is released before the handler runs.
             if let Some(
@@ -1504,13 +1504,13 @@ impl Vm {
                             // the old value's destructor runs there (ZEND_CATCH),
                             // outside the try.
                             if let Some(vr) = arm.var_reg {
-                                self.stack[top].pc = arm.target as usize + 1;
+                                self.stack[top].set_pc(arm.target as usize + 1);
                                 if let Err(e) = self.cv_assign_as(top, vr, obj, true) {
                                     thrown = self.materialize(e, None);
                                     continue 'unwind;
                                 }
                             } else {
-                                self.stack[top].pc = arm.target as usize;
+                                self.stack[top].set_pc(arm.target as usize);
                             }
                             self.unsilence_frames(top + 1);
                             // The handler may let go of the exception and
@@ -1522,7 +1522,7 @@ impl Vm {
                 }
                 if let Some(fin) = region.finally {
                     self.push_pending(top, fin, FinallyCont::Rethrow(thrown));
-                    self.stack[top].pc = fin as usize;
+                    self.stack[top].set_pc(fin as usize);
                     self.unsilence_frames(top + 1);
                     return Ok(UnwindResult::Caught);
                 }
@@ -1671,9 +1671,9 @@ impl Vm {
     ) {
         if let Some(f) = self.leave_finallies(top, proto, pc, Some(target)) {
             self.push_pending(top, f, FinallyCont::Jump(target));
-            self.stack[top].pc = f as usize;
+            self.stack[top].set_pc(f as usize);
         } else {
-            self.stack[top].pc = target as usize;
+            self.stack[top].set_pc(target as usize);
         }
     }
 
@@ -1877,7 +1877,7 @@ pub(crate) fn display_errors_mode(v: &[u8]) -> DisplayErrors {
 
 /// The current line of frame `f`.
 pub(crate) fn frame_line(f: &Frame) -> u32 {
-    let pc = f.pc.saturating_sub(1) as u32;
+    let pc = f.pc().saturating_sub(1) as u32;
     let lines = &f.proto.debug.lines;
     // Largest (pc,line) entry whose pc <= the current pc.
     let idx = lines.partition_point(|(p, _)| *p <= pc);

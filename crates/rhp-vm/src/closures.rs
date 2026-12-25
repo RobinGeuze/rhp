@@ -191,7 +191,7 @@ impl Vm {
             return false;
         }
         // A parameter's default value is a constant expression.
-        let pc = f.pc - 1;
+        let pc = f.pc() - 1;
         let in_default = f.proto.code[..pc]
             .iter()
             .any(|i| matches!(i, Instr::JmpIfArg { target, .. } if *target as usize > pc));

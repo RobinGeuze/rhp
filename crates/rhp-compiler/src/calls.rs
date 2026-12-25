@@ -50,6 +50,7 @@ impl ProtoBuilder<'_> {
             class,
             base,
             argc: 1,
+            site: 0,
         });
         self.emit(Instr::Throw { src: dst });
         dst

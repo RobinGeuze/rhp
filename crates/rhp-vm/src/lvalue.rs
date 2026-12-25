@@ -3507,7 +3507,7 @@ impl Vm {
             return false;
         };
         let res = (dst != src).then(|| v.clone());
-        if !self.prop_swap_cached(top, *cv, name, &mut v) {
+        if self.prop_swap_cached(top, *cv, name, &mut v).is_none() {
             return false;
         }
         self.assign_lval_done(top, proto, dst, res, v);

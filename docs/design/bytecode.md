@@ -663,19 +663,22 @@ calling convention; omitted here.
 
 ### 2.5 Inline caches, constants, names
 
-(Not built as planned: no instruction holds a cache. Calls have numbered
-sites in the VM, and lookups by name have the caches below.)
+(Not built as planned: no instruction holds a cache. Calls, property and
+class instructions have numbered sites in the VM, and lookups by name have the
+caches below.)
 
-**Call sites** (`rhp-vm/src/sites.rs`) are php's run-time cache
-(`EX(run_time_cache)`). The instructions `Call`, `CallV`, `CallMethod` and
-`CallStatic` carry the number of their site, which
+**Sites** (`rhp-vm/src/sites.rs`) are php's run-time cache
+(`EX(run_time_cache)`). The instructions `Call`, `CallV`, `CallMethod`,
+`CallStatic`, `FetchProp`, `FetchPropIs`, `StoreProp`, `FetchStaticProp`,
+`FetchClassConst`, `InstanceOf`, `New` and `NewObj` carry the number of their
+site, which
 `FunctionProto::number_sites` gives out when a body is compiled. The VM
 allocates an array of `num_sites` sites for a body that runs, found by
 `FunctionProto::cache_id`: a number that is unique in the process, and that a
 copy of a proto (a renamed trait method) does not share. A frame points to
 its body's array, so an instruction reaches its site without a lookup.
 
-- A site holds a key, the calling scope and a pointer to a `Target` (the
+- A call's site holds a key, the calling scope and a pointer to a `Target` (the
   function, the class it runs as, and how it can be called directly, §3.3) or
   to a builtin with its signature and how it runs on the argument window
   (§3.3). The key is the object's class for a method
@@ -685,6 +688,21 @@ its body's array, so an instruction reaches its site without a lookup.
 - Only what depends on the key and the scope alone is remembered: not a call
   that `__call` answers, a generator's method, a class held in a variable, or
   a trait's static method called on the trait (deprecated each time).
+- A property read's site holds the object's class, the scope and the slot; a
+  store's the same with a `PropTarget`: the slot, what guards it (`readonly`, a
+  set visibility) and the type as a mask of value kinds with the classes last
+  found to fit, as for a parameter (§3.3). It is filled from the slot path
+  below and has the exclusions of that path: a class with hooks never gets
+  into a site, an empty slot or a reference is looked at each time. An object's
+  property table always has its class's layout, so the slot is read unchecked.
+- The class operand of the others is a name, `self` or `parent`, which the
+  scope decides, or `static`, where the key is the called class. An operand in
+  a register never uses the site. A site is filled only after the instruction
+  went through the full path with nothing to report (`static_prop_plain`,
+  `class_const_plain`, `new_alloc`): the class is declared and its constants
+  are evaluated, so no autoload, visibility error, deprecation or first
+  evaluation is skipped. `InstanceOf` remembers the class named and the answer
+  for the last object's class, and nothing while the class is not declared.
 - `flush_lookup_caches` empties every site, as a class id is about to name
   another class. The arrays and targets themselves stay allocated until the
   VM goes, so a running frame's pointers stay good.
@@ -716,8 +734,9 @@ Property and class-name entries name other classes, so they are flushed
 when a class whose linking failed is removed and its id is reused. `resolve_prop_at` and
 `lookup_method_str` go through them, so every caller does.
 
-On a hit the property instructions take a direct slot path
-(`props.rs`, `with_cached_slot`): FETCH_OBJ_R/IS, ISSET_ISEMPTY_PROP_OBJ
+Where a site does not answer, the property instructions take a direct slot
+path on a hit in the class's table (`props.rs`, `with_cached_slot`):
+FETCH_OBJ_R/IS, ISSET_ISEMPTY_PROP_OBJ
 and ASSIGN_OBJ, and an lvalue cursor of one property step on a variable
 (`$o->p++`, `$o->p op= v`: `IncDecLval`, `FetchLvalRw`, `AssignLval`).
 It applies to a set declared slot holding no reference, of a class
@@ -939,9 +958,9 @@ Constant/function/class tables live **in the `Vm`**, never in a `Value`.
 struct Frame {
     proto: Rc<FunctionProto>,  // Rc so recursion/closures share one copy
     regs: Regs,                // CVs [0,num_cvs), temps above; a slot may be Value::Ref
-    sites: *const Cell<Site>,  // the body's call sites (§2.5)
+    sites: *const Cell<Site>,  // the body's sites (§2.5)
     target: Option<&'static Target>, // set when the direct path pushed it (§3.3)
-    pc: usize,
+    ip: *const Instr,          // the next instruction, in proto.code (§3.3)
     ret_dst: Reg,              // caller register the return value lands in
     // ... classes, argc, closure, flags
     rare: RareBox,             // what few frames have
@@ -1033,21 +1052,29 @@ operands by cloning out of the register file (an `Rc` bump, not a deep copy)
 *before* calling `ops::`/builtins, side-stepping the borrow conflict between a
 register borrow and `&mut self`.
 
-> **Today** `run_frames` is two nested loops. The inner one runs the
-> instructions that only move scalars (or handles) with raw pointers to the
-> running frame and its registers; every other instruction ends its turn of the
-> outer loop, which takes the pointers again. An arm may use the pointers
-> (`reg!`, `set!`, `jump!`) only before it calls a `&mut self` method, and may
-> `continue 'next` only when it called none: THE RULE at the top of
-> `run_frames`. A debug build compares the pointers with the frame before
-> every instruction. An arm that is not a fast path needs none of this: it
-> works on `self` and `top`, and leaves by the end of the match or
-> `continue 'frame`.
+> **Today** `run_frames` is two nested loops. The inner one runs a frame with
+> raw pointers to it and its registers; the outer one is entered again when
+> another frame is on top. An arm may use the pointers (`reg!`, `set!`,
+> `jump!`) only before it calls a `&mut self` method that can run PHP code or
+> push a frame: THE RULE at the top of `run_frames`. An arm that only moved
+> values goes on with `continue 'next`, or with `stay!` when it released one.
+> An arm that is not a fast path needs none of this: it works on `self` and
+> `top`, and leaves by the end of the match, which takes the pointers again
+> when the depth of the stack is the same, or by `continue 'frame`. (So an arm
+> that pops one frame and pushes another must leave by `continue 'frame`.) A
+> debug build compares the pointers with the frame before every instruction.
+>
+> A frame holds a pointer to its next instruction (`Frame::ip`), moved on
+> before the instruction runs, so whatever throws, warns or builds a trace
+> finds it; `Frame::pc` gives the index. The loop does not look for the end of
+> the code: `ProtoBuilder::finish` ends every body with a return. A {main} has
+> two, as a finished one stands behind the first (`Frame::finished`).
 >
 > The inner loop polls one flag before each instruction: the interrupt flag,
 > or, while a memory limit crossing, a cycle collection or a release waits, a
 > flag that is always set. `run_checks` then makes the checks in a fixed
-> order. Only an instruction of the outer loop can make one of those due.
+> order. Each way on from an instruction that may have made one of those due
+> (`stay!`, the end of the match, the outer loop) looks at them again.
 >
 > **Direct calls** (`direct.rs`). A call whose site knows its target skips the
 > general path (`push_user_frame`, `push_method_frame`, `do_return`):
@@ -1263,7 +1290,8 @@ own, and so keeps its own inner closures (`ClosureStatics::own_cache`); the
 shared one is for the scope the proto's first Closure was made in.
 
 `run_frames` borrows the running frame's proto, and takes it again only when
-a call or a return changes the top frame. The frame keeps the proto alive;
+a call or a return changes the top frame. `Frame::ip` points into its code,
+which nothing changes once it runs. The frame keeps the proto alive;
 an arm that pops the frame does not use the proto afterwards, and none both
 pops a frame and pushes another.
 

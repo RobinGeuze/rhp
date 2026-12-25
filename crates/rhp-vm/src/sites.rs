@@ -1,47 +1,56 @@
-//! What call sites resolved to: php's run-time cache (`EX(run_time_cache)`).
+//! What an instruction resolved to when it last ran, a call, a property or a
+//! class: php's run-time cache (`EX(run_time_cache)`).
 //!
 //! The bytecode is shared and never written (docs/design/bytecode.md §3.6),
 //! so a body's cache lives in the VM, found by [`rhp_bytecode::CacheId`]. The
-//! compiler numbers the calls of each body; [`Site`] number `n` belongs to
+//! compiler numbers those instructions of each body; [`Site`] number `n` belongs to
 //! the instruction with that operand. A frame points to its body's sites from
 //! its first instruction on.
 //!
-//! Everything a site points to stays allocated until the VM goes, so a hit
-//! needs no reference count and nothing dangles when a callee changes the
-//! tables. The one exception is the `{main}` of an include or eval, which
-//! runs once: its sites go when its frame does ([`Vm::free_include_sites`]).
+//! Everything a site points to stays allocated until the VM goes or
+//! [`Vm::flush_sites`] empties the sites, so a hit needs no reference count
+//! and nothing dangles when a callee changes the tables. The `{main}` of an
+//! include or eval runs once: its sites go when its frame does
+//! ([`Vm::free_include_sites`]).
 //!
 //! memory_get_usage() does not see any of it: php allocates an op_array's
 //! run-time cache in one piece, so reaching a new call does not move the
 //! number either.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use rhp_builtins as builtins;
-use rhp_bytecode::{signatures, ClassRef, FunctionProto, Instr, NIdx, SiteIdx, NO_NAME};
+use rhp_bytecode::{signatures, ClassRef, FunctionProto, Instr, NIdx, SiteIdx, TypeHint, NO_NAME};
 use rhp_values::{ClassId, ObjectHandle, Thrown, Value};
 
 use crate::builtin_calls::OnWindow;
 use crate::callables::Found;
 use crate::calls::undefined_function;
 use crate::classes::ResolvedMethod;
-use crate::direct::{Target, This};
+use crate::direct::{Target, This, TypeMask};
+use crate::props::Guard;
 use crate::{Frame, UnitFn, Vm};
 
-/// What one call site last resolved to, and for whom.
+/// What one instruction last resolved to, and for whom.
 #[derive(Clone, Copy)]
 pub(crate) struct Site {
     /// 0: nothing yet. A call by name: what `ptr` is ([`FUNCTION`],
     /// [`BUILTIN`]). A method call: the id of the object's class plus one. A
     /// static call: that of the class named or, where `$this` is passed on or
-    /// the call is `static::m()`, the called class, plus one.
+    /// the call is `static::m()`, the called class, plus one. A property: the
+    /// object's class plus one; `instanceof` the same. A static property, a
+    /// class constant or `new`: what the operand's class depends on besides
+    /// the scope ([`class_key`]).
     key: u32,
-    /// Method and static calls: the calling scope ([`scope_key`]). It
+    /// All but calls by name: the calling scope ([`scope_key`]). It
     /// decides which methods are visible and what `self` and `parent` are;
     /// classes that use one trait share the body and so its sites.
     scope: u32,
     /// A [`Target`] or [`BuiltinTarget`]; with [`DISCARDS`] when the call's
-    /// result is unused.
+    /// result is unused. A property read: the slot; a store: a
+    /// [`PropTarget`]. A static property: its cell. A class constant: the
+    /// class and the index in its table. `instanceof`: the class named and
+    /// the answer. `new`: the class.
     ptr: usize,
 }
 
@@ -64,6 +73,18 @@ fn scope_key(scope: Option<ClassId>) -> u32 {
     scope.unwrap_or(u32::MAX)
 }
 
+/// What decides, besides the scope, which class the operand `class` names:
+/// the called class for `static`, else nothing, as a name keeps its class.
+/// Never 0. `None`: no site can tell.
+#[inline(always)]
+fn class_key(class: ClassRef, called: Option<ClassId>) -> Option<u32> {
+    match class {
+        ClassRef::Dynamic(_) => None,
+        ClassRef::StaticClass => Some(called? + 1),
+        _ => Some(1),
+    }
+}
+
 impl Site {
     /// # Safety
     /// The site is a method or static call's, or its key is [`FUNCTION`].
@@ -72,6 +93,191 @@ impl Site {
         let t = (self.ptr & !DISCARDS) as *const Target;
         (&*t, self.ptr & DISCARDS != 0)
     }
+
+    #[inline(always)]
+    fn knows(self, cls: ClassId, scope: Option<ClassId>) -> bool {
+        self.key == cls.wrapping_add(1) && self.scope == scope_key(scope)
+    }
+
+    /// Reads from `scope` find the property in slot `at` of the class `cls`,
+    /// which has no hooks.
+    #[inline(always)]
+    pub(crate) fn prop_read(cls: ClassId, scope: Option<ClassId>, at: usize) -> Site {
+        Site {
+            key: cls + 1,
+            scope: scope_key(scope),
+            ptr: at,
+        }
+    }
+
+    /// The slot of the property on an object of class `cls`, if the site (a
+    /// property read's) knows it.
+    #[inline(always)]
+    pub(crate) fn read_slot(self, cls: ClassId, scope: Option<ClassId>) -> Option<usize> {
+        self.knows(cls, scope).then_some(self.ptr)
+    }
+
+    /// Stores from `scope` reach the property `t` of the class `cls`.
+    pub(crate) fn prop_write(cls: ClassId, scope: Option<ClassId>, t: &'static PropTarget) -> Site {
+        Site {
+            key: cls + 1,
+            scope: scope_key(scope),
+            ptr: std::ptr::from_ref(t) as usize,
+        }
+    }
+
+    /// [`Site::read_slot`] for the site of a store.
+    #[inline(always)]
+    pub(crate) fn write_target(
+        self,
+        cls: ClassId,
+        scope: Option<ClassId>,
+    ) -> Option<&'static PropTarget> {
+        // SAFETY: such a site, with a key.
+        self.knows(cls, scope)
+            .then(|| unsafe { &*(self.ptr as *const PropTarget) })
+    }
+}
+
+/// Class operands. A site is filled only once the instruction went through
+/// with nothing to report: the class is declared, its constants are evaluated
+/// and the member is visible from the scope.
+impl Vm {
+    #[inline(always)]
+    fn class_site(site: &Cell<Site>, f: &Frame, class: ClassRef) -> Option<usize> {
+        let s = site.get();
+        let key = class_key(class, f.called_class)?;
+        (s.key == key && s.scope == scope_key(f.defining_class)).then_some(s.ptr)
+    }
+
+    fn set_class_site(&self, top: usize, site: &Cell<Site>, class: ClassRef, ptr: usize) {
+        let f = &self.stack[top];
+        if let Some(key) = class_key(class, f.called_class) {
+            site.set(Site {
+                key,
+                scope: scope_key(f.defining_class),
+                ptr,
+            });
+        }
+    }
+
+    /// The static property an instruction of the frame `f` knows.
+    #[inline(always)]
+    pub(crate) fn static_at_site<'a>(
+        site: &Cell<Site>,
+        f: &'a Frame,
+        class: ClassRef,
+    ) -> Option<&'a RefCell<Value>> {
+        let p = Self::class_site(site, f, class)?;
+        // SAFETY: the class holds the cell. It goes with the VM, or while it
+        // is linked, which empties the sites.
+        Some(unsafe { &*(p as *const RefCell<Value>) })
+    }
+
+    pub(crate) fn remember_static_prop(
+        &self,
+        top: usize,
+        site: &Cell<Site>,
+        class: ClassRef,
+        cell: &std::rc::Rc<RefCell<Value>>,
+    ) {
+        self.set_class_site(top, site, class, std::rc::Rc::as_ptr(cell) as usize);
+    }
+
+    /// The class constant an instruction of the frame `f` knows.
+    #[inline(always)]
+    pub(crate) fn const_at_site(
+        &self,
+        site: &Cell<Site>,
+        f: &Frame,
+        class: ClassRef,
+    ) -> Option<&Value> {
+        let p = Self::class_site(site, f, class)?;
+        let (cls, at) = (p >> 32, p as u32 as usize);
+        Some(&self.classes[cls].constants[at].value)
+    }
+
+    pub(crate) fn remember_const(
+        &self,
+        top: usize,
+        site: &Cell<Site>,
+        class: ClassRef,
+        cls: ClassId,
+        name: &[u8],
+    ) {
+        if let Some(at) = self.classes[cls as usize].constants.get_index_of(name) {
+            self.set_class_site(top, site, class, (cls as usize) << 32 | at);
+        }
+    }
+
+    /// The class a `new` of the frame `f` makes, when it did before.
+    #[inline(always)]
+    pub(crate) fn new_at_site(site: &Cell<Site>, f: &Frame, class: ClassRef) -> Option<ClassId> {
+        Self::class_site(site, f, class).map(|c| c as ClassId)
+    }
+
+    pub(crate) fn remember_new(
+        &self,
+        top: usize,
+        site: &Cell<Site>,
+        class: ClassRef,
+        cls: ClassId,
+    ) {
+        self.set_class_site(top, site, class, cls as usize);
+    }
+
+    /// Whether the object, or what else is no reference and no closure, `v`
+    /// is an instance of the class that the site knows its operand names.
+    #[inline(always)]
+    pub(crate) fn instance_at_site(
+        &self,
+        site: &Cell<Site>,
+        scope: Option<ClassId>,
+        v: &Value,
+    ) -> Option<bool> {
+        let s = site.get();
+        if s.key == 0 || s.scope != scope_key(scope) {
+            return None;
+        }
+        let cls = match v {
+            Value::Object(h) => h.borrow().class,
+            Value::Undef | Value::Ref(_) | Value::Closure(_) => return None,
+            _ => return Some(false),
+        };
+        if s.key == cls.wrapping_add(1) {
+            return Some(s.ptr & 1 != 0);
+        }
+        let named = (s.ptr >> 1) as ClassId;
+        Some(self.remember_instance(site, scope, cls, named))
+    }
+
+    /// Whether a `cls` is a `named`, which the operand names from `scope`
+    /// (any but `static`, which another call may change).
+    #[inline(never)]
+    pub(crate) fn remember_instance(
+        &self,
+        site: &Cell<Site>,
+        scope: Option<ClassId>,
+        cls: ClassId,
+        named: ClassId,
+    ) -> bool {
+        let is = self.classes[cls as usize].ancestors.contains(&named);
+        site.set(Site {
+            key: cls + 1,
+            scope: scope_key(scope),
+            ptr: (named as usize) << 1 | usize::from(is),
+        });
+        is
+    }
+}
+
+/// A declared property that stores may reach without the full path: neither
+/// it nor its class has hooks or handlers for them.
+pub(crate) struct PropTarget {
+    pub(crate) at: usize,
+    pub(crate) guard: Guard,
+    pub(crate) ty: Option<std::rc::Rc<TypeHint>>,
+    pub(crate) mask: TypeMask,
 }
 
 /// A builtin that sites call, with its stub signature.
@@ -106,6 +312,8 @@ pub(crate) struct Sites {
     /// By the address of the builtin and what else [`OnWindow`] depends on
     /// ([`Vm::builtin_target`]).
     builtins: rustc_hash::FxHashMap<(usize, u32), &'static BuiltinTarget>,
+    /// By class and slot.
+    props: rustc_hash::FxHashMap<(ClassId, usize), &'static PropTarget>,
 }
 
 fn new_body(n: SiteIdx) -> Body {
@@ -128,11 +336,13 @@ impl Drop for Sites {
                 self.includes.drain(..).for_each(|b| free(b));
                 self.targets.drain().for_each(|(_, t)| free(t));
                 self.builtins.drain().for_each(|(_, t)| free(t));
+                self.props.drain().for_each(|(_, t)| free(t));
             }
             self.bodies = Default::default();
             self.includes = Vec::new();
             self.targets = Default::default();
             self.builtins = Default::default();
+            self.props = Default::default();
         });
     }
 }
@@ -197,6 +407,29 @@ impl Vm {
             b.iter().for_each(|c| c.set(EMPTY));
         }
         s.targets.values().for_each(|t| t.forget_classes());
+        let props = std::mem::take(&mut self.sites.props);
+        // SAFETY: only the sites pointed to them.
+        self.mem
+            .uncounted(|| props.into_values().for_each(|t| unsafe { free(t) }));
+    }
+
+    /// What sites that store to slot `at` of the class `cls` point to.
+    pub(crate) fn prop_target(&mut self, cls: ClassId, at: usize) -> &'static PropTarget {
+        if let Some(t) = self.sites.props.get(&(cls, at)) {
+            return t;
+        }
+        let pe = &self.classes[cls as usize].props[at];
+        let props = &mut self.sites.props;
+        self.mem.uncounted(|| {
+            let t: &'static PropTarget = Box::leak(Box::new(PropTarget {
+                at,
+                guard: Guard::of(pe),
+                ty: pe.ty.clone(),
+                mask: TypeMask::new(pe.ty.as_deref()),
+            }));
+            props.insert((cls, at), t);
+            t
+        })
     }
 
     /// What sites that call `f`, as a method of `class`, point to.
@@ -318,7 +551,7 @@ impl Vm {
     ) -> &'static BuiltinTarget {
         // A call by user code. (The engine's own shows on no trace and has
         // rules of its own.)
-        let call = match proto.code.get(self.stack[top].pc.wrapping_sub(1)) {
+        let call = match proto.code.get(self.stack[top].pc().wrapping_sub(1)) {
             Some(i @ &Instr::Call { argc, flags, .. }) if !self.is_internal_frame(top) => {
                 Some((i, (u32::from(argc) + 1) << 8 | u32::from(flags.bits())))
             }

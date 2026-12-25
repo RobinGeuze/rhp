@@ -17,8 +17,9 @@ pub mod signatures;
 pub type Reg = u16; // register-file index: CVs in [0,num_cvs), temporaries above
 pub type CIdx = u32; // index into FunctionProto.consts
 pub type NIdx = u32; // index into FunctionProto.names (interned identifier bytes)
-/// A call's number among those of its body (`FunctionProto::number_sites`):
-/// where the VM keeps what the call resolved to.
+/// An instruction's number among those of its body that call something or
+/// reach a property or a class (`FunctionProto::number_sites`): where the VM
+/// keeps what it resolved to.
 pub type SiteIdx = u32;
 /// Sentinel `NIdx` meaning "no name" — used for the optional global-fallback name
 /// on namespaced unqualified function/const references (see `Call`/`FetchConst`).
@@ -757,6 +758,7 @@ pub enum Instr {
         class: ClassRef,
         base: Reg,
         argc: u16,
+        site: SiteIdx,
     },
     /// ZEND_NEW for a `new` with arguments: create the object in `dst`;
     /// the arguments are evaluated next, then `NewCall` / `NewCallV`
@@ -764,6 +766,7 @@ pub enum Instr {
     NewObj {
         dst: Reg,
         class: ClassRef,
+        site: SiteIdx,
     },
     /// Run the constructor of the object `NewObj` put in `dst`.
     NewCall {
@@ -815,6 +818,7 @@ pub enum Instr {
         dst: Reg,
         obj: Reg,
         name: NIdx,
+        site: SiteIdx,
     },
     /// `$o->$p` / `$o->{expr}`: the property name is a runtime string in `name`.
     FetchPropDyn {
@@ -856,6 +860,7 @@ pub enum Instr {
         dst: Reg,
         obj: Reg,
         name: NIdx,
+        site: SiteIdx,
     },
     /// `FetchPropIs` with the property name in a register.
     FetchPropDynIs {
@@ -892,6 +897,7 @@ pub enum Instr {
         class: ClassRef,
         name: NIdx,
         write: bool,
+        site: SiteIdx,
     },
     /// `self::class` / `parent::class` / `static::class` / `$obj::class`
     /// (ZEND_FETCH_CLASS_NAME; with `const_expr`, zend_ast_evaluate's
@@ -906,6 +912,7 @@ pub enum Instr {
         dst: Reg,
         class: ClassRef,
         name: NIdx,
+        site: SiteIdx,
     },
     /// `C::{expr}`: `FetchClassConst` with a runtime name, which must be a
     /// string.
@@ -1039,6 +1046,7 @@ pub enum Instr {
         obj: Reg,
         name: NIdx,
         src: Reg,
+        site: SiteIdx,
     },
     /// Promote the current lvalue cursor target (a property or array element) to
     /// a shared cell and put a `Ref` to it in `dst` — for passing `$o->p` /
@@ -1147,6 +1155,7 @@ pub enum Instr {
         dst: Reg,
         val: Reg,
         class: ClassRef,
+        site: SiteIdx,
     },
     /// `clone $src`: shallow copy + new id + `__clone`.
     CloneObj {
@@ -1694,7 +1703,7 @@ pub struct FunctionProto {
     pub sent_vars: Vec<SentVar>,
     /// Names this body's run-time cache in a VM.
     pub cache_id: CacheId,
-    /// How many call sites the code has: its [`SiteIdx`] operands are the
+    /// How many sites the code has: its [`SiteIdx`] operands are the
     /// numbers below this.
     pub num_sites: SiteIdx,
 }
@@ -1786,7 +1795,7 @@ impl FunctionProto {
             params: Vec::new(),
             num_cvs: 0,
             num_registers: 0,
-            code: Vec::new(),
+            code: vec![Instr::RetNull],
             consts: Vec::new(),
             names: Vec::new(),
             exception_table: Vec::new(),
@@ -1812,14 +1821,22 @@ impl FunctionProto {
         }
     }
 
-    /// Number the instructions that remember what they call.
+    /// Number the instructions that remember what they call or reach.
     pub fn number_sites(&mut self) {
         let mut n = 0;
         for i in &mut self.code {
             if let Instr::Call { site, .. }
             | Instr::CallV { site, .. }
             | Instr::CallMethod { site, .. }
-            | Instr::CallStatic { site, .. } = i
+            | Instr::CallStatic { site, .. }
+            | Instr::FetchProp { site, .. }
+            | Instr::FetchPropIs { site, .. }
+            | Instr::StoreProp { site, .. }
+            | Instr::FetchStaticProp { site, .. }
+            | Instr::FetchClassConst { site, .. }
+            | Instr::InstanceOf { site, .. }
+            | Instr::New { site, .. }
+            | Instr::NewObj { site, .. } = i
             {
                 *site = n;
                 n += 1;

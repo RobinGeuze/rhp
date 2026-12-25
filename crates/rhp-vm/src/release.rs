@@ -603,7 +603,7 @@ impl Vm {
             self.destructibles.is_empty() || !self.generator_freed(),
             "missed the release of a generator before {}:{}",
             String::from_utf8_lossy(self.stack[self.stack.len() - 1].proto.name.as_bytes()),
-            self.stack[self.stack.len() - 1].pc,
+            self.stack[self.stack.len() - 1].pc(),
         );
         for h in &self.destructibles {
             let o = h.borrow();
@@ -613,7 +613,7 @@ impl Vm {
                 self.class_name_lossy(o.class),
                 o.id,
                 String::from_utf8_lossy(self.stack[self.stack.len() - 1].proto.name.as_bytes()),
-                self.stack[self.stack.len() - 1].pc,
+                self.stack[self.stack.len() - 1].pc(),
             );
         }
     }

@@ -521,7 +521,7 @@ impl Vm {
 
         let key = (
             Rc::as_ptr(proto) as usize,
-            self.stack[top].pc,
+            self.stack[top].pc(),
             target.id.clone(),
         );
         let found = self.partials.sites.get(&key).map(|s| s.compiled.clone());

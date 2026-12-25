@@ -658,7 +658,12 @@ impl ProtoBuilder<'_> {
             Expression::Access(Access::Property(pa)) => {
                 let obj = self.compile_write_object(pa.object)?;
                 match self.compile_prop_selector(&pa.property)? {
-                    Sel::Static(name) => self.emit(Instr::StoreProp { obj, name, src }),
+                    Sel::Static(name) => self.emit(Instr::StoreProp {
+                        obj,
+                        name,
+                        src,
+                        site: 0,
+                    }),
                     Sel::Dyn(name) => self.emit(Instr::StorePropDyn { obj, name, src }),
                 }
             }
@@ -1047,6 +1052,7 @@ impl ProtoBuilder<'_> {
                     obj,
                     name,
                     src: rhs,
+                    site: 0,
                 });
                 self.cur_line = after;
                 return Ok(rhs);
@@ -1076,6 +1082,7 @@ impl ProtoBuilder<'_> {
                         obj,
                         name,
                         src: rhs,
+                        site: 0,
                     }),
                 }
                 self.cur_line = after;
@@ -1240,6 +1247,7 @@ impl ProtoBuilder<'_> {
                         dst,
                         obj: read,
                         name,
+                        site: 0,
                     }),
                     Sel::Dyn(name) => self.emit(Instr::FetchPropDynIs {
                         dst,
@@ -1251,7 +1259,12 @@ impl ProtoBuilder<'_> {
                 self.emit(Instr::Nop);
                 let r = self.compile_expr(rhs)?;
                 match sel {
-                    Sel::Static(name) => self.emit(Instr::StoreProp { obj, name, src: r }),
+                    Sel::Static(name) => self.emit(Instr::StoreProp {
+                        obj,
+                        name,
+                        src: r,
+                        site: 0,
+                    }),
                     Sel::Dyn(name) => self.emit(Instr::StorePropDyn { obj, name, src: r }),
                 }
                 self.emit(Instr::Mov { dst, src: r });
@@ -1320,6 +1333,7 @@ impl ProtoBuilder<'_> {
                             dst: t,
                             obj: cur,
                             name: *name,
+                            site: 0,
                         }),
                         CursorStep::PropDyn(name) => self.emit(Instr::FetchPropDynIs {
                             dst: t,

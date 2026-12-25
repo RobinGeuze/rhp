@@ -948,7 +948,6 @@ impl Vm {
                 let mut p = (*main.proto).clone();
                 p.debug.file = rhp_values::PhpStr::from("");
                 p.flags.insert(rhp_bytecode::ProtoFlags::SHUTDOWN_SCOPE);
-                main.pc = p.code.len();
                 // {main}'s temporaries are dead once it finished (php frees
                 // TMP/VAR slots as it goes): only its variables keep values.
                 let ncv = (p.num_cvs as usize).min(main.regs.len());
@@ -956,6 +955,7 @@ impl Vm {
                     *r = Value::Null;
                 }
                 main.proto = Rc::new(p);
+                main.finished();
                 main.sites = std::ptr::null();
                 self.stack.push(main);
             }
@@ -1382,7 +1382,7 @@ impl Vm {
             let Some(mut main) = self.finished_main.take() else {
                 return Some(Ok(()));
             };
-            main.pc = main.proto.code.len();
+            main.finished();
             self.stack.push(main);
         }
         let depth = self.stack.len();
@@ -1476,7 +1476,7 @@ impl Vm {
         let Some(mut main) = self.finished_main.take() else {
             return Ok(());
         };
-        main.pc = main.proto.code.len();
+        main.finished();
         self.stack.push(main);
         let depth = self.stack.len();
         // php_execute_script: auto_prepend_file first, as for the first.

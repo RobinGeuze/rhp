@@ -319,6 +319,10 @@ impl<'c> ProtoBuilder<'c> {
         let mut proto = FunctionProto::new(self.name);
         proto.num_cvs = self.num_cvs;
         proto.num_registers = self.high_water.max(self.num_cvs);
+        // The VM doesn't look for the end of the code.
+        if !matches!(self.code.last(), Some(Instr::RetNull)) {
+            self.code.push(Instr::RetNull);
+        }
         proto.code = self.code;
         proto.number_sites();
         proto.consts = self.consts;

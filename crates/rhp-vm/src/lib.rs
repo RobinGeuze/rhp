@@ -536,7 +536,8 @@ struct Frame {
     /// Set for a frame that [`direct`] pushed: its registers are the
     /// arena's, and its return may go the direct way.
     target: Option<&'static direct::Target>,
-    pc: usize,
+    /// The next instruction, in `proto.code` ([`Frame::pc`]).
+    ip: *const rhp_bytecode::Instr,
     /// Caller register that receives this frame's return value (unused for main).
     ret_dst: Reg,
     /// The class whose body this is (`self::`/`parent::`/`__CLASS__`); None outside methods.
@@ -803,17 +804,41 @@ impl Frame {
         Self::with_regs(proto, unit, ret_dst, regs)
     }
 
+    /// The index of the next instruction.
+    #[inline(always)]
+    fn pc(&self) -> usize {
+        // SAFETY: `ip` always points into `proto`'s code, which stays as it
+        // is while a frame runs it.
+        unsafe { self.ip.offset_from_unsigned(self.proto.code.as_ptr()) }
+    }
+
+    /// Go on at instruction `pc`: a jump target, or the one after the
+    /// instruction that runs. (Behind the last one a frame only stands, as
+    /// that returns: `ProtoBuilder::finish`.)
+    #[inline(always)]
+    fn set_pc(&mut self, pc: usize) {
+        debug_assert!(pc <= self.proto.code.len());
+        // SAFETY: see above.
+        self.ip = unsafe { self.proto.code.as_ptr().add(pc) };
+    }
+
+    /// The frame of a {main} that ran to its end stands behind the return
+    /// there (the compiler puts another one after it).
+    fn finished(&mut self) {
+        self.set_pc(self.proto.code.len() - 1);
+    }
+
     /// [`Frame::new`] with a register file of undefined registers.
     #[inline]
     fn with_regs(proto: Rc<FunctionProto>, unit: UnitId, ret_dst: Reg, regs: Vec<Value>) -> Self {
         Frame {
+            ip: proto.code.as_ptr(),
             proto,
             unit,
             regs: Regs::from(regs),
             sites: std::ptr::null(),
             target: None,
             discard: false,
-            pc: 0,
             ret_dst,
             defining_class: None,
             called_class: None,

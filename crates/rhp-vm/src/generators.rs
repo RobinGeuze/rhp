@@ -906,7 +906,7 @@ impl Vm {
                     }
                     if let Some(rv) = self.generators[&oid].retval.clone() {
                         self.reg_set(top, dst, rv);
-                        self.stack[top].pc = end as usize;
+                        self.stack[top].set_pc(end as usize);
                         return Ok(false);
                     }
                     if self.gen_current(oid, false)? == id {
@@ -918,7 +918,7 @@ impl Vm {
                     self.gen_yield_from(id, oid, h.clone());
                     self.gen(id).yf_dst = dst;
                     self.reg_set(top, dst, Value::Null);
-                    self.stack[top].pc = end as usize;
+                    self.stack[top].set_pc(end as usize);
                     self.yield_out = Some(YieldOut::From);
                     return Ok(true);
                 }
@@ -957,7 +957,7 @@ impl Vm {
             };
             if pc >= r.start && pc < r.end {
                 self.push_pending(top, f, FinallyCont::ForcedClose);
-                self.stack[top].pc = f as usize;
+                self.stack[top].set_pc(f as usize);
                 return Ok(None);
             }
             if pc >= f && pc < r.finally_end {
@@ -1005,7 +1005,7 @@ impl Vm {
             return released;
         };
         let proto = frame.proto.clone();
-        let op = (frame.pc as u32).saturating_sub(1);
+        let op = (frame.pc() as u32).saturating_sub(1);
         for r in &proto.exception_table {
             let Some(f) = r.finally else {
                 continue;
@@ -1018,7 +1018,7 @@ impl Vm {
                 frame.take_pending(f);
                 let pend = &mut frame.rare.make().pending;
                 pend.push((f, FinallyCont::ForcedClose));
-                frame.pc = f as usize;
+                frame.set_pc(f as usize);
                 let at = self.stack.len();
                 self.stack.push(frame);
                 let freed = self.free_try_temps(at, r.temps);
@@ -1136,7 +1136,7 @@ impl Vm {
     /// A suspended frame is destroyed: objects whose `new` had not called
     /// the constructor yet are never destructed (zend_cleanup_unfinished_calls).
     fn forget_unfinished_news(&mut self, f: &Frame) {
-        let pc = f.pc as u32;
+        let pc = f.pc() as u32;
         for &(start, end, dst) in &f.proto.new_ranges {
             if pc > start && pc < end {
                 if let Some(Value::Object(h)) = f.regs.get(dst as usize) {

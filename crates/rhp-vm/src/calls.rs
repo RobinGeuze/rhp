@@ -250,7 +250,7 @@ impl Vm {
             return None;
         }
         let f = &self.stack[top];
-        match f.proto.code.get(f.pc) {
+        match f.proto.code.get(f.pc()) {
             Some(rhp_bytecode::Instr::ArgName { name, args }) => {
                 Some((&f.proto.names[*name as usize], *args))
             }
@@ -841,7 +841,7 @@ impl Vm {
         label: impl Fn(u16) -> String,
     ) -> Result<(), Thrown> {
         let caller = self.stack[top].proto.clone();
-        let pc = self.stack[top].pc as u32 - 1;
+        let pc = self.stack[top].pc() as u32 - 1;
         let start = caller.send_kinds.partition_point(|e| e.0 < pc);
         for &(at, idx, kind) in &caller.send_kinds[start..] {
             if at != pc {
@@ -882,7 +882,7 @@ impl Vm {
     #[inline(never)]
     pub(crate) fn refer_sent_vars(&mut self, top: usize, base: Reg, by_ref: impl Fn(u16) -> bool) {
         let caller = self.stack[top].proto.clone();
-        for s in caller.sent_to(self.stack[top].pc as u32 - 1) {
+        for s in caller.sent_to(self.stack[top].pc() as u32 - 1) {
             let at = (base + s.idx) as usize;
             // (A reference already: the variable was undefined.)
             if by_ref(s.idx) && !matches!(self.stack[top].regs[at], Value::Ref(_)) {
@@ -899,7 +899,7 @@ impl Vm {
     #[inline(never)]
     pub(crate) fn send_undef_var(&mut self, top: usize, dst: Reg, cv: Reg) -> Result<(), Thrown> {
         let proto = self.stack[top].proto.clone();
-        let send = self.stack[top].pc as u32 - 1;
+        let send = self.stack[top].pc() as u32 - 1;
         let sent = proto.sent_vars.iter().find(|s| s.send == send);
         let v = match sent {
             Some(s) => match self.sent_to(top, &proto.code[s.call as usize], s.call)? {
@@ -1002,11 +1002,12 @@ impl Vm {
         call: u32,
         f: impl FnOnce(&mut Self) -> Result<T, Thrown>,
     ) -> Result<T, Thrown> {
-        let pc = std::mem::replace(&mut self.stack[top].pc, call as usize + 1);
+        let pc = self.stack[top].pc();
+        self.stack[top].set_pc(call as usize + 1);
         let r = f(self);
         // (An error is raised where the frame stands.)
         if r.is_ok() {
-            self.stack[top].pc = pc;
+            self.stack[top].set_pc(pc);
         }
         r
     }
@@ -2038,7 +2039,7 @@ impl Vm {
             return;
         };
         let caller = self.stack[top].proto.clone();
-        for s in caller.sent_to((self.stack[top].pc as u32).wrapping_sub(1)) {
+        for s in caller.sent_to((self.stack[top].pc() as u32).wrapping_sub(1)) {
             let Some(a) = args.get_mut(s.idx as usize) else {
                 break;
             };
@@ -2647,7 +2648,7 @@ impl Vm {
         class: ClassRef,
         args: Reg,
     ) -> Result<(), Thrown> {
-        let obj = self.new_alloc(top, class)?;
+        let obj = self.new_alloc(top, class, None)?;
         self.reg_set(top, dst, Value::Object(obj));
         self.exec_new_call_v(top, dst, args)
     }
@@ -3314,7 +3315,11 @@ impl Vm {
         &mut self,
         top: usize,
         class: ClassRef,
+        site: Option<&Cell<Site>>,
     ) -> Result<ObjectHandle, Thrown> {
+        if let Some(cls) = site.and_then(|s| Self::new_at_site(s, &self.stack[top], class)) {
+            return Ok(self.new_object(cls));
+        }
         let cls = self.resolve_class_autoload(top, class)?;
         let entry = self.class(cls);
         if entry.kind != ClassKind::Class || entry.flags.is_abstract {
@@ -3359,6 +3364,9 @@ impl Vm {
             self.destructibles.retain(|d| !Rc::ptr_eq(d, &obj));
             return Err(e);
         }
+        if let Some(site) = site {
+            self.remember_new(top, site, class, cls);
+        }
         Ok(obj)
     }
 
@@ -3370,8 +3378,9 @@ impl Vm {
         class: ClassRef,
         base: Reg,
         argc: u16,
+        site: &Cell<Site>,
     ) -> Result<(), Thrown> {
-        let obj = self.new_alloc(top, class)?;
+        let obj = self.new_alloc(top, class, Some(site))?;
         self.reg_set(top, dst, Value::Object(obj.clone()));
         let tracked = !self.destructibles.is_empty()
             && self

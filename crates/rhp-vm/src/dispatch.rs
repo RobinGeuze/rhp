@@ -330,7 +330,7 @@ impl Vm {
         let f = &self.stack[top];
         if key < f.proto.num_cvs
             && self.deferred_undef_key.is_none()
-            && matches!(f.proto.code.get(f.pc), Some(Instr::AssignLval { .. }))
+            && matches!(f.proto.code.get(f.pc()), Some(Instr::AssignLval { .. }))
         {
             self.deferred_undef_key = Some(key);
             self.cursor_steps.push(CursorStep::Key(Value::Null));
@@ -382,9 +382,9 @@ impl Vm {
             let top = self.stack.len() - 1;
             let fr = &self.stack[top];
             let op = |at: usize| fr.proto.code.get(at);
-            if fr.pc >= 2
-                && matches!(op(fr.pc), Some(Instr::AssignLval { .. }))
-                && matches!(op(fr.pc - 2), Some(Instr::FetchLvalRw { .. }))
+            if fr.pc() >= 2
+                && matches!(op(fr.pc()), Some(Instr::AssignLval { .. }))
+                && matches!(op(fr.pc() - 2), Some(Instr::FetchLvalRw { .. }))
             {
                 let steps = std::mem::take(&mut self.cursor_steps);
                 held = self.hold_target(top, &steps).map(|t| (top, t));
@@ -447,7 +447,7 @@ impl Vm {
             return;
         };
         let code = &f.proto.code;
-        if in_write(code.get(f.pc)) || in_write(f.pc.checked_sub(1).and_then(|i| code.get(i))) {
+        if in_write(code.get(f.pc())) || in_write(f.pc().checked_sub(1).and_then(|i| code.get(i))) {
             self.cursor_steps.clear();
             self.deferred_undef_key = None;
             self.compound_free = None;
@@ -492,6 +492,27 @@ impl Vm {
             std::mem::forget(std::mem::replace(slot, v));
         } else {
             self.reg_set_slow(top, r, v);
+        }
+    }
+
+    /// Drop `old`, which a property held.
+    #[inline(never)]
+    fn release_prop(&mut self, old: Value) {
+        self.note_drop(&old);
+        rhp_values::gc::possible_root_in(self.gc, &old);
+    }
+
+    /// Drop `old`, which a register of the running frame (`cv`: a variable's)
+    /// held: what [`Vm::reg_set`] does with it.
+    #[inline(never)]
+    fn release_reg(&mut self, old: Value, cv: bool, proto: &FunctionProto) {
+        if cv {
+            if !proto.is_internal() {
+                rhp_values::gc::possible_root_in(self.gc, &old);
+            }
+            self.note_drop(&old);
+        } else if let Value::Object(_) | Value::Array(_) | Value::Ref(_) | Value::Closure(_) = old {
+            self.note_drop(&old);
         }
     }
 
@@ -705,7 +726,7 @@ impl Vm {
                         self.timeout_prev = None;
                         // Located at this instruction (pc + 1, as when it
                         // runs).
-                        self.stack[top].pc = pc + 1;
+                        self.stack[top].set_pc(pc + 1);
                         return Err(self.fatal_error_here(1, msg.as_bytes()));
                     }
                 }
@@ -718,7 +739,7 @@ impl Vm {
         // instruction then runs as usual.
         // (It may come between the instructions of a compound assignment.)
         self.with_saved_cursor(Vm::dispatch_interrupt)?;
-        self.stack[top].pc = pc;
+        self.stack[top].set_pc(pc);
         Ok(true)
     }
 
@@ -736,7 +757,7 @@ impl Vm {
         if pc >= proto.code.len() {
             return Ok(false);
         }
-        self.stack[top].pc = pc + 1;
+        self.stack[top].set_pc(pc + 1);
 
         // Run destructors of objects the program has just released.
         if self.dtor_check | self.releases.any {
@@ -748,36 +769,36 @@ impl Vm {
                 // A filtered stream's last reference went away: its
                 // filters run as it closes.
                 if pc > 0 {
-                    self.stack[top].pc = pc;
+                    self.stack[top].set_pc(pc);
                 }
                 let r = self.with_saved_cursor(Vm::close_streams_or_destruct);
                 again = self.dtor_check;
                 self.dtor_check |= check;
                 if r? {
                     // The filters are next.
-                    self.stack[top].pc = pc;
+                    self.stack[top].set_pc(pc);
                     return Ok(true);
                 }
-                self.stack[top].pc = pc + 1;
+                self.stack[top].set_pc(pc + 1);
             }
             self.dtor_check |= check;
             if !self.destructibles.is_empty() {
                 // Destructors belong to the releasing instruction: they
                 // report its line and its try catches their exceptions.
                 if pc > 0 {
-                    self.stack[top].pc = pc;
+                    self.stack[top].set_pc(pc);
                 }
                 let r = self.with_saved_cursor(Vm::collect_due);
                 self.dtor_check |= again;
                 r?;
-                self.stack[top].pc = pc;
+                self.stack[top].set_pc(pc);
                 return Ok(true);
             }
             self.dtor_check = again;
             self.releases.any = false;
             self.releases.owed = false;
             if again {
-                self.stack[top].pc = pc;
+                self.stack[top].set_pc(pc);
                 return Ok(true);
             }
         }
@@ -787,7 +808,7 @@ impl Vm {
         if self.interrupt.load(Ordering::Relaxed) && self.vm_interrupt(top, pc, proto)? {
             return Ok(true);
         }
-        self.stack[top].pc = pc;
+        self.stack[top].set_pc(pc);
         Ok(false)
     }
 
@@ -801,10 +822,14 @@ impl Vm {
         // register file or run PHP code, which any `&mut self` method may.
         // So an arm uses them (`reg!`, `set!`, `jump!`) before it calls into
         // `self`, and after such a call only leaves by `continue 'frame` or
-        // the end of the match, which load them again. (`call_target` and
-        // `plain_answer` do none of it.) Only an arm that made no such call may `continue 'next`; a plain `continue` would
-        // mean the same, so every one names its loop. A debug build compares
-        // them with the real frame before every instruction.
+        // the end of the match, which load them again. Methods that only
+        // store and release values do none of it (`call_target`,
+        // `plain_answer`, `release_reg`, `free_tmp`, `note_drop`, `reg_set`):
+        // after them an arm may go on with `stay!`. `continue 'next` is for
+        // an arm that released nothing but scalars and strings; a plain
+        // `continue` would mean the same, so every one names its loop. A
+        // debug build compares the pointers with the real frame before every
+        // instruction.
         let mut top = self.stack.len() - 1;
         let mut fp: *mut Frame;
         let mut regs: *mut Value;
@@ -842,15 +867,26 @@ impl Vm {
         }
         // What the inner loop polls: the interrupt flag, or a flag that is
         // always set while a memory limit crossing, a collection or a
-        // release waits (see `run_checks`). Only arms that go around the
-        // outer loop can make one of those due.
-        let mut poll: &AtomicBool;
+        // release waits (see `run_checks`). An arm that may have made one of
+        // those due looks again before the next instruction.
+        // (Kept in memory: in a register, every instruction would spill it.)
+        let poll = std::cell::Cell::new(self.interrupt);
+        std::hint::black_box(&poll);
         macro_rules! load_poll {
             () => {
-                poll = if self.mem.tick() | self.dtor_check | self.releases.any {
+                poll.set(if self.mem.tick() | self.dtor_check | self.releases.any {
                     &CHECKS_DUE
                 } else {
                     self.interrupt
+                })
+            };
+        }
+        macro_rules! poll_again {
+            () => {
+                #[cfg(debug_assertions)]
+                self.debug_check_released();
+                if self.mem.tick() | self.dtor_check | self.releases.any {
+                    poll.set(&CHECKS_DUE);
                 }
             };
         }
@@ -864,9 +900,11 @@ impl Vm {
             }};
         }
         macro_rules! jump {
-            ($t:expr) => {
-                unsafe { (*fp).pc = $t as usize }
-            };
+            ($t:expr) => {{
+                let t = $t as usize;
+                debug_assert!(t < proto.code.len());
+                unsafe { (*fp).ip = proto.code.as_ptr().add(t) }
+            }};
         }
         'frame: loop {
             if self.stack.len() != top + 1 {
@@ -879,7 +917,6 @@ impl Vm {
                 std::ptr::eq(proto, Rc::as_ptr(&self.stack[top].proto))
                     && sites == self.stack[top].sites
             );
-            let code: &[Instr] = &proto.code;
             // SAFETY: the compiler numbers a body's sites below `num_sites`.
             macro_rules! site {
                 ($n:expr) => {{
@@ -895,25 +932,35 @@ impl Vm {
                     std::ptr::eq(fp, &self.stack[self.stack.len() - 1])
                         && std::ptr::eq(regs, self.stack[top].regs.as_ptr())
                 );
-                let pc = unsafe { (*fp).pc };
-                if poll.load(Ordering::Relaxed) {
+                // SAFETY: see `Frame::set_pc`.
+                let ip = unsafe { (*fp).ip };
+                if poll.get().load(Ordering::Relaxed) {
+                    let pc = unsafe { (*fp).pc() };
                     if self.run_checks(top, pc, proto)? {
                         continue 'frame;
                     }
                     load_frame!();
                     load_poll!();
                 }
-                let Some(instr) = code.get(pc) else {
-                    // fell off the end == RetNull
-                    if let Some(done) = self.do_return(Value::Null) {
-                        return Ok(done);
-                    }
-                    continue 'frame;
-                };
-                unsafe { (*fp).pc = pc + 1 };
+                debug_assert!(proto.code.as_ptr_range().contains(&ip));
+                unsafe { (*fp).ip = ip.add(1) };
+                let instr = unsafe { &*ip };
 
-                // Write a register and go on; a value that needs dropping is
-                // `reg_set`'s work.
+                // The index of the instruction.
+                macro_rules! at {
+                    () => {
+                        unsafe { ip.offset_from_unsigned(proto.code.as_ptr()) }
+                    };
+                }
+                // Go on after an arm that released values and did nothing
+                // else THE RULE is about.
+                macro_rules! stay {
+                    () => {{
+                        poll_again!();
+                        continue 'next;
+                    }};
+                }
+                // Write a register and go on.
                 macro_rules! set {
                     ($r:expr, $v:expr) => {{
                         let v = $v;
@@ -923,9 +970,34 @@ impl Vm {
                             unsafe { std::ptr::write(slot, v) };
                             continue 'next;
                         }
-                        self.reg_set(top, $r, v);
-                        continue 'frame;
+                        self.release_reg(std::mem::replace(slot, v), $r < proto.num_cvs, proto);
+                        stay!();
                     }};
+                }
+                // A set declared property without hooks.
+                macro_rules! fetch_prop {
+                    ($dst:expr, $obj:expr, $name:expr, $site:expr) => {
+                        let site = site!($site);
+                        let scope = unsafe { (*fp).defining_class };
+                        let v = match Self::fetch_at_site(reg!($obj), site, scope) {
+                            None => self.prop_fetch_cached(
+                                top,
+                                $obj,
+                                &proto.names[$name as usize],
+                                site,
+                            ),
+                            v => v,
+                        };
+                        if let Some(v) = v {
+                            if $obj < proto.num_cvs {
+                                set!($dst, v);
+                            }
+                            // (The object goes before the old value.)
+                            self.free_tmp(top, proto.num_cvs, $obj);
+                            self.reg_set(top, $dst, v);
+                            stay!();
+                        }
+                    };
                 }
                 // Two ints (behind references too) for which `$f` gives a result.
                 macro_rules! ints {
@@ -968,8 +1040,9 @@ impl Vm {
                     }
                     Instr::MovTake { dst, src } => {
                         let s = reg!(src);
-                        if let Some(v) = scalar_copy(s) {
-                            *s = Value::Null;
+                        if !matches!(s, Value::Ref(_) | Value::Undef) {
+                            // SAFETY: the value moves.
+                            let v = unsafe { std::ptr::replace(s, Value::Null) };
                             set!(dst, v);
                         }
                         let v = self.take_temp(top, src);
@@ -996,12 +1069,9 @@ impl Vm {
                         self.reg_set(top, dst, v);
                     }
                     Instr::Assign { cv, src } | Instr::AssignOp { cv, src } => {
-                        let slot = reg!(cv);
-                        if is_scalar(slot) {
+                        if !matches!(reg!(cv), Value::Ref(_)) {
                             if let Some(v) = plain_copy(reg!(src)) {
-                                // SAFETY: a scalar needs no drop.
-                                unsafe { std::ptr::write(slot, v) };
-                                continue 'next;
+                                set!(cv, v);
                             }
                         }
                         let v = match self.reg_r_fast(top, src) {
@@ -1114,7 +1184,7 @@ impl Vm {
                         }
                         let c = self.reg_r(top, cond)?;
                         if self.truthy(&c)? {
-                            self.stack[top].pc = target as usize;
+                            self.stack[top].set_pc(target as usize);
                         }
                         drop(c);
                         self.free_tmp(top, proto.num_cvs, cond);
@@ -1128,7 +1198,7 @@ impl Vm {
                         }
                         let c = self.reg_r(top, cond)?;
                         if !self.truthy(&c)? {
-                            self.stack[top].pc = target as usize;
+                            self.stack[top].set_pc(target as usize);
                         }
                         drop(c);
                         self.free_tmp(top, proto.num_cvs, cond);
@@ -1150,7 +1220,7 @@ impl Vm {
                             let slot = reg!(r);
                             if !is_scalar(slot) {
                                 self.clear_temps_slow(top, r, to);
-                                continue 'frame;
+                                stay!();
                             }
                             // SAFETY: a scalar needs no drop.
                             unsafe { std::ptr::write(slot, Value::Null) };
@@ -1184,7 +1254,7 @@ impl Vm {
                         self.reg_set(top, dst, v);
                     }
                     Instr::Concat { dst, a, b } => {
-                        if self.concat_in_place(top, &proto.code, pc, proto.num_cvs, dst, a, b) {
+                        if self.concat_in_place(top, &proto.code, at!(), proto.num_cvs, dst, a, b) {
                             continue 'frame;
                         }
                         if let (Value::Str(_) | Value::Int(_), Value::Str(_) | Value::Int(_)) =
@@ -1192,7 +1262,7 @@ impl Vm {
                         {
                             let v = ops::concat(reg!(a), reg!(b));
                             if matches!((&*reg!(a), &*reg!(b)), (Value::Str(_), Value::Str(_))) {
-                                crate::memory::note_own_char(proto, pc, [dst, a, b], &v);
+                                crate::memory::note_own_char(proto, at!(), [dst, a, b], &v);
                             }
                             self.reg_set(top, dst, v);
                             continue 'frame;
@@ -1211,7 +1281,7 @@ impl Vm {
                         } else {
                             let v = ops::concat(&x, &y);
                             if matches!((&x, &y), (Value::Str(_), Value::Str(_))) {
-                                crate::memory::note_own_char(proto, pc, [dst, a, b], &v);
+                                crate::memory::note_own_char(proto, at!(), [dst, a, b], &v);
                             }
                             self.reg_set(top, dst, v);
                         }
@@ -1361,7 +1431,7 @@ impl Vm {
                     Instr::JmpIfArg { index, target } => {
                         let f = &self.stack[top];
                         if f.passed(index as usize) {
-                            self.stack[top].pc = target as usize;
+                            self.stack[top].set_pc(target as usize);
                         }
                         continue 'next;
                     }
@@ -1375,7 +1445,7 @@ impl Vm {
                     Instr::AssertCheck { dst, target } => {
                         if builtins::zend::assertions() <= 0 {
                             self.reg_set(top, dst, Value::Bool(true));
-                            self.stack[top].pc = target as usize;
+                            self.stack[top].set_pc(target as usize);
                         }
                     }
 
@@ -1588,7 +1658,7 @@ impl Vm {
                         if self.stack[top].closure.is_some() {
                             if self.bind_closure_static(top, cv, &proto.names[name as usize], None)
                             {
-                                self.stack[top].pc = target as usize;
+                                self.stack[top].set_pc(target as usize);
                             }
                             continue 'frame;
                         }
@@ -1598,7 +1668,7 @@ impl Vm {
                             let cell = c.clone();
                             self.rebind_cv(top, cv, Value::Ref(cell));
                             self.sync_global_cv(top, cv);
-                            self.stack[top].pc = target as usize;
+                            self.stack[top].set_pc(target as usize);
                         }
                     }
                     Instr::BindStaticInit { cv, name, src } => {
@@ -2412,7 +2482,7 @@ impl Vm {
                         }
                     }
                     Instr::FinallyEnd => {
-                        let pc = self.stack[top].pc as u32 - 1;
+                        let pc = self.stack[top].pc() as u32 - 1;
                         let fin = proto
                             .exception_table
                             .iter()
@@ -2425,7 +2495,7 @@ impl Vm {
                                 // An outer finally still has to run first.
                                 if let Some(f2) = self.leave_finallies(top, proto, pc, None) {
                                     self.push_pending(top, f2, FinallyCont::Return(v));
-                                    self.stack[top].pc = f2 as usize;
+                                    self.stack[top].set_pc(f2 as usize);
                                 } else if let Some(done) = self.do_return(v) {
                                     return Ok(done);
                                 }
@@ -2437,11 +2507,11 @@ impl Vm {
                                         f2,
                                         FinallyCont::ReturnRef(v, ret_pc, kind),
                                     );
-                                    self.stack[top].pc = f2 as usize;
+                                    self.stack[top].set_pc(f2 as usize);
                                 } else {
                                     // php checks the type again at the return,
                                     // whose finally runs again when it fails.
-                                    self.stack[top].pc = ret_pc as usize + 1;
+                                    self.stack[top].set_pc(ret_pc as usize + 1);
                                     let v = if kind == rhp_bytecode::RET_REF_IMPLICIT {
                                         v
                                     } else {
@@ -2471,7 +2541,7 @@ impl Vm {
                             v = self.coerce_stringable(v, ty, proto.strict_types, ctx)?;
                             v = self.check_return_type(proto, top, v)?;
                         }
-                        let pc = self.stack[top].pc as u32 - 1;
+                        let pc = self.stack[top].pc() as u32 - 1;
                         if let Some(f) = self.leave_finallies(top, proto, pc, None) {
                             self.push_pending(top, f, FinallyCont::Return(v));
                         }
@@ -2479,13 +2549,13 @@ impl Vm {
                     Instr::SetPendingRetRef { src, kind } => {
                         // the notice comes with the return, after the finally
                         let v = self.ret_ref_checked(top, proto, src, kind)?;
-                        let pc = self.stack[top].pc as u32 - 1;
+                        let pc = self.stack[top].pc() as u32 - 1;
                         if let Some(f) = self.leave_finallies(top, proto, pc, None) {
                             self.push_pending(top, f, FinallyCont::ReturnRef(v, pc, kind));
                         }
                     }
                     Instr::JmpFinally { target } => {
-                        let pc = self.stack[top].pc as u32 - 1;
+                        let pc = self.stack[top].pc() as u32 - 1;
                         self.jump_through_finally(top, proto, pc, target);
                     }
 
@@ -2495,19 +2565,15 @@ impl Vm {
                         class,
                         base,
                         argc,
-                        ..
-                    } => self.exec_new(top, dst, class, base, argc)?,
-                    Instr::FetchProp { dst, obj, name, .. } => {
-                        if let Some(v) =
-                            self.prop_fetch_cached(top, obj, &proto.names[name as usize])
-                        {
-                            if obj < proto.num_cvs {
-                                set!(dst, v);
-                            }
-                            self.free_tmp(top, proto.num_cvs, obj);
-                            self.reg_set(top, dst, v);
-                            continue 'frame;
-                        }
+                        site,
+                    } => self.exec_new(top, dst, class, base, argc, site!(site))?,
+                    Instr::FetchProp {
+                        dst,
+                        obj,
+                        name,
+                        site,
+                    } => {
+                        fetch_prop!(dst, obj, name, site);
                         let o = self.reg_r(top, obj)?;
                         let pname = proto.names[name as usize].clone();
                         let v = self.prop_fetch(top, o, pname)?;
@@ -2547,17 +2613,13 @@ impl Vm {
                         let v = self.prop_fetch_w(top, o, pname, true)?;
                         self.reg_set(top, dst, v);
                     }
-                    Instr::FetchPropIs { dst, obj, name } => {
-                        if let Some(v) =
-                            self.prop_fetch_cached(top, obj, &proto.names[name as usize])
-                        {
-                            if obj < proto.num_cvs {
-                                set!(dst, v);
-                            }
-                            self.free_tmp(top, proto.num_cvs, obj);
-                            self.reg_set(top, dst, v);
-                            continue 'frame;
-                        }
+                    Instr::FetchPropIs {
+                        dst,
+                        obj,
+                        name,
+                        site,
+                    } => {
+                        fetch_prop!(dst, obj, name, site);
                         let o = self.reg_get(top, obj);
                         let pname = proto.names[name as usize].clone();
                         let v = self.prop_fetch_is(top, o, pname)?;
@@ -2652,7 +2714,22 @@ impl Vm {
                         let cls = h.borrow().class;
                         self.invoke_method(top, h, cls, &mname, None, dst, base, argc)?;
                     }
-                    Instr::StoreProp { obj, name, src } => {
+                    Instr::StoreProp {
+                        obj,
+                        name,
+                        src,
+                        site,
+                    } => {
+                        let site = site!(site);
+                        let scope = unsafe { (*fp).defining_class };
+                        if let Some(old) = self.store_at_site(reg!(obj), site, scope, reg!(src)) {
+                            if is_scalar(&old) {
+                                std::mem::forget(old);
+                                continue 'next;
+                            }
+                            self.release_prop(old);
+                            stay!();
+                        }
                         let val = match self.reg_r(top, src) {
                             Ok(v) => v,
                             // php stores null all the same.
@@ -2671,9 +2748,10 @@ impl Vm {
                             top,
                             obj,
                             &proto.names[name as usize],
+                            site,
                             val,
                         ) {
-                            Ok(()) => continue 'frame,
+                            Ok(()) => stay!(),
                             Err(val) => val,
                         };
                         if self.release_pending() {
@@ -2841,10 +2919,21 @@ impl Vm {
                         class,
                         name,
                         write,
+                        site,
                     } => {
+                        let site = site!(site);
+                        if let Some(c) = Self::static_at_site(site, unsafe { &*fp }, class) {
+                            let c = c.borrow();
+                            if !c.is_undef() {
+                                let v = c.clone();
+                                drop(c);
+                                set!(dst, v);
+                            }
+                        }
                         let cls = self.resolve_class_autoload(top, class)?;
                         let key = &proto.names[name as usize];
                         if let Some(c) = self.static_prop_plain(top, cls, key) {
+                            self.remember_static_prop(top, site, class, c);
                             let c = c.borrow();
                             if !c.is_undef() {
                                 let v = c.clone();
@@ -2864,21 +2953,29 @@ impl Vm {
                         self.reg_set(top, dst, v);
                     }
                     Instr::FetchClassConst {
-                        dst, class, name, ..
+                        dst,
+                        class,
+                        name,
+                        site,
                     } => {
+                        let site = site!(site);
+                        if let Some(v) = self.const_at_site(site, unsafe { &*fp }, class) {
+                            let v = v.clone();
+                            set!(dst, v);
+                        }
                         let n = Value::Str(proto.names[name as usize].clone());
-                        self.fetch_class_const(top, proto, dst, class, n)?
+                        self.fetch_class_const(top, proto, dst, class, n, Some(site))?
                     }
                     Instr::FetchClassConstDyn { dst, class, name } => {
                         let n = match self.reg_r(top, name) {
                             Ok(n) => n,
                             Err(e) => {
                                 return Err(self.go_on(e, |vm| {
-                                    vm.fetch_class_const(top, proto, dst, class, Value::Null)
+                                    vm.fetch_class_const(top, proto, dst, class, Value::Null, None)
                                 }))
                             }
                         };
-                        self.fetch_class_const(top, proto, dst, class, n)?
+                        self.fetch_class_const(top, proto, dst, class, n, None)?
                     }
                     Instr::FetchClassName {
                         dst,
@@ -3134,7 +3231,22 @@ impl Vm {
                             top, class, &mname, None, None, dst, base, argc, false,
                         )?;
                     }
-                    Instr::InstanceOf { dst, val, class } => {
+                    Instr::InstanceOf {
+                        dst,
+                        val,
+                        class,
+                        site,
+                    } => {
+                        let site = site!(site);
+                        let scope = unsafe { (*fp).defining_class };
+                        if let Some(is) = self.instance_at_site(site, scope, reg!(val)) {
+                            if val >= proto.num_cvs {
+                                self.free_tmp(top, proto.num_cvs, val);
+                                self.reg_set(top, dst, Value::Bool(is));
+                                stay!();
+                            }
+                            set!(dst, Value::Bool(is));
+                        }
                         // ZEND_FETCH_CLASS comes first.
                         if let ClassRef::Dynamic(r) = class {
                             if !matches!(
@@ -3154,7 +3266,12 @@ impl Vm {
                         let result = match vcls {
                             // ZEND_INSTANCEOF never autoloads.
                             Some(vc) => match self.resolve_class(top, class) {
-                                Ok(cid) => self.class(vc).ancestors.contains(&cid),
+                                Ok(cid) => match class {
+                                    ClassRef::StaticClass | ClassRef::Dynamic(_) => {
+                                        self.class(vc).ancestors.contains(&cid)
+                                    }
+                                    _ => self.remember_instance(site, scope, vc, cid),
+                                },
                                 // self/parent/static without a scope throw
                                 // (zend_fetch_class).
                                 Err(e)
@@ -3267,7 +3384,7 @@ impl Vm {
                         self.call_v(top, dst, args, target)?;
                     }
                     Instr::NewV { dst, class, args } => self.exec_new_v(top, dst, class, args)?,
-                    Instr::NewObj { dst, class } => {
+                    Instr::NewObj { dst, class, site } => {
                         // The temporaries from `dst` up are dead: what they held
                         // is released first, as the arguments' window would
                         // (php has freed it by now), so the new object can
@@ -3279,7 +3396,7 @@ impl Vm {
                                 self.reg_set(top, r as Reg, Value::Null);
                             }
                         }
-                        let obj = self.new_alloc(top, class)?;
+                        let obj = self.new_alloc(top, class, Some(site!(site)))?;
                         self.reg_set(top, dst, Value::Object(obj));
                     }
                     Instr::NewCall { dst, base, argc } => {
@@ -3423,7 +3540,14 @@ impl Vm {
                         return Ok(Value::Null);
                     }
                 }
-                break;
+                // Most arms leave the frame alone: go on with it. (Its
+                // address and registers may still be others.)
+                if self.stack.len() == top + 1 {
+                    load_frame!();
+                    poll_again!();
+                    continue 'next;
+                }
+                continue 'frame;
             }
         }
     }
@@ -3878,7 +4002,7 @@ impl Vm {
         b: Reg,
     ) -> Result<(Value, Value), Thrown> {
         let f = &self.stack[top];
-        let compound = matches!(f.proto.code.get(f.pc),
+        let compound = matches!(f.proto.code.get(f.pc()),
             Some(Instr::AssignOp { cv, src }) if *cv == a && *src == dst);
         let first = if compound && a != b { b } else { a };
         let mut read = |r: Reg| match self.reg_r(top, r) {
@@ -3896,7 +4020,7 @@ impl Vm {
     #[cold]
     #[inline(never)]
     fn compound_undef(&mut self, top: usize, dst: Reg, a: Reg, b: Reg, e: Thrown) -> Thrown {
-        let (pc, proto) = (self.stack[top].pc, self.stack[top].proto.clone());
+        let (pc, proto) = (self.stack[top].pc(), self.stack[top].proto.clone());
         let cv = match proto.code.get(pc) {
             Some(Instr::AssignOp { cv, src }) if *cv == a && *src == dst => Some(*cv),
             Some(Instr::AssignLval { src, dst: d }) if *src == dst && *d == dst => None,
@@ -4007,7 +4131,7 @@ impl Vm {
                 )
         };
         if held(self, a) || held(self, b) {
-            let pc = self.stack[top].pc;
+            let pc = self.stack[top].pc();
             match self.stack[top].proto.code.get(pc).copied() {
                 Some(Instr::AssignLval { src, dst: d }) if src == dst && d == dst => {
                     self.reg_set(top, dst, v);
@@ -4016,7 +4140,7 @@ impl Vm {
                 }
                 Some(Instr::AssignOp { cv, src }) if src == dst && cv == a => {
                     self.reg_set(top, dst, v.clone());
-                    self.stack[top].pc = pc + 1;
+                    self.stack[top].set_pc(pc + 1);
                     if self.typed_refs.is_empty()
                         || !matches!(self.stack[top].regs[cv as usize], Value::Ref(_))
                     {
@@ -4066,7 +4190,7 @@ impl Vm {
         self.rw_aborted = false;
         self.cursor_steps.clear();
         self.cursor_release();
-        let mut pc = self.stack[top].pc;
+        let mut pc = self.stack[top].pc();
         while let Some(i) = proto.code.get(pc) {
             pc += 1;
             if let Instr::AssignLval { dst, .. } = *i {
@@ -4074,7 +4198,7 @@ impl Vm {
                 break;
             }
         }
-        self.stack[top].pc = pc;
+        self.stack[top].set_pc(pc);
     }
 
     /// The class's native `ce->get_iterator`, unless a user class overrode
@@ -4199,7 +4323,7 @@ impl Vm {
                     let obj = self.lazy_props_object(&obj)?;
                     if obj.borrow().props().is_empty() {
                         self.reg_set(top, pos_reg, Value::Null);
-                        self.stack[top].pc = end as usize;
+                        self.stack[top].set_pc(end as usize);
                     } else {
                         let id = rhp_values::next_ht_iter_id();
                         obj.borrow_mut().prop_iter_set(id, 0);
@@ -4216,7 +4340,7 @@ impl Vm {
                 if !matches!(v, Value::Array(_) | Value::Closure(_)) {
                     self.foreach_type_warning(&v)?;
                 }
-                self.stack[top].pc = end as usize;
+                self.stack[top].set_pc(end as usize);
             }
         }
         Ok(())
@@ -4279,7 +4403,7 @@ impl Vm {
                     }
                     self.stack[top].regs[pos_reg as usize] = Value::Int((pos + 1) as i64);
                 }
-                None => self.stack[top].pc = end as usize,
+                None => self.stack[top].set_pc(end as usize),
             }
             return Ok(());
         }
@@ -4316,7 +4440,7 @@ impl Vm {
                     }
                     self.reg_set(top, pos_reg, Value::Int(1));
                 } else {
-                    self.stack[top].pc = end as usize;
+                    self.stack[top].set_pc(end as usize);
                 }
                 return Ok(());
             }
@@ -4330,7 +4454,7 @@ impl Vm {
                         }
                         self.reg_set(top, pos_reg, st);
                     }
-                    None => self.stack[top].pc = end as usize,
+                    None => self.stack[top].set_pc(end as usize),
                 }
                 return Ok(());
             }
@@ -4346,7 +4470,7 @@ impl Vm {
                 }
                 let valid = conv::to_bool(&self.call_iter_method(&h, b"valid")?);
                 if !valid {
-                    self.stack[top].pc = end as usize;
+                    self.stack[top].set_pc(end as usize);
                 } else {
                     let v = self.call_iter_method(&h, b"current")?;
                     self.cv_assign(top, val_cv, v)?;
@@ -4360,7 +4484,7 @@ impl Vm {
             }
             // A plain object: the next accessible property (see FeReset).
             let Value::Int(id) = self.reg_get(top, pos_reg) else {
-                self.stack[top].pc = end as usize;
+                self.stack[top].set_pc(end as usize);
                 return Ok(());
             };
             match self.prop_iter_next(top, &h, id as u32, false)? {
@@ -4370,11 +4494,11 @@ impl Vm {
                         self.cv_assign(top, key_cv, k)?;
                     }
                 }
-                None => self.stack[top].pc = end as usize,
+                None => self.stack[top].set_pc(end as usize),
             }
             return Ok(());
         }
-        self.stack[top].pc = end as usize;
+        self.stack[top].set_pc(end as usize);
         Ok(())
     }
 
@@ -4535,7 +4659,7 @@ impl Vm {
                 }
                 if h.borrow().props().is_empty() {
                     self.reg_set(top, pos_reg, Value::Null);
-                    self.stack[top].pc = end as usize;
+                    self.stack[top].set_pc(end as usize);
                 } else {
                     h.borrow_mut().prop_iter_set(id, 0);
                     self.reg_set(top, pos_reg, Value::Int(id as i64));
@@ -4547,7 +4671,7 @@ impl Vm {
                     self.foreach_type_warning(&v)?;
                 }
                 self.reg_set(top, pos_reg, Value::Null);
-                self.stack[top].pc = end as usize;
+                self.stack[top].set_pc(end as usize);
             }
         }
         Ok(())
@@ -4572,7 +4696,7 @@ impl Vm {
             self.collect_stepped()?;
         }
         if !conv::to_bool(&step(self, it, Step::Valid)?) {
-            self.stack[top].pc = end as usize;
+            self.stack[top].set_pc(end as usize);
             return Ok(());
         }
         let v = current(self, it)?;
@@ -4604,7 +4728,7 @@ impl Vm {
             self.collect_stepped()?;
         }
         if !conv::to_bool(&step(self, &it, Step::Valid)?) {
-            self.stack[top].pc = end as usize;
+            self.stack[top].set_pc(end as usize);
             return Ok(());
         }
         let rc = match step(self, &it, Step::CurrentRef)? {
@@ -4795,7 +4919,7 @@ impl Vm {
                 } else if let Err(t) = self.collect_released_now() {
                     // Thrown by a free on a jump out of the loop: handled
                     // as if thrown at the loop's end.
-                    self.stack[top].pc = end as usize + 1;
+                    self.stack[top].set_pc(end as usize + 1);
                     return Err(t);
                 }
             }
@@ -4841,7 +4965,7 @@ impl Vm {
             // A hooked plain object: `[position, plan]` (see FeResetRef).
             if let Some(Value::Int(_)) = st.nth(0).map(|e| e.1.clone()) {
                 let Value::Object(h) = deref(&self.stack[top].regs[arr_cv as usize]) else {
-                    self.stack[top].pc = end as usize;
+                    self.stack[top].set_pc(end as usize);
                     return Ok(());
                 };
                 let h = self.lazy_target(&h);
@@ -4853,7 +4977,7 @@ impl Vm {
                         }
                         self.reg_set(top, pos_reg, st);
                     }
-                    _ => self.stack[top].pc = end as usize,
+                    _ => self.stack[top].set_pc(end as usize),
                 }
                 return Ok(());
             }
@@ -4874,7 +4998,7 @@ impl Vm {
                         st.push(Value::Int(at as i64 + 1));
                         self.reg_set(top, pos_reg, Value::Array(st));
                     }
-                    None => self.stack[top].pc = end as usize,
+                    None => self.stack[top].set_pc(end as usize),
                 }
                 return Ok(());
             }
@@ -4894,7 +5018,7 @@ impl Vm {
                     }
                     _ => {
                         o.borrow_mut().prop_iter_del(id);
-                        self.stack[top].pc = end as usize;
+                        self.stack[top].set_pc(end as usize);
                     }
                 }
                 return Ok(());
@@ -4903,7 +5027,7 @@ impl Vm {
                 st.nth(0).map(|e| e.1.clone()),
                 st.nth(1).map(|e| e.1.clone()),
             ) else {
-                self.stack[top].pc = end as usize;
+                self.stack[top].set_pc(end as usize);
                 return Ok(());
             };
             let id = g.borrow().id;
@@ -4914,7 +5038,7 @@ impl Vm {
                 self.advance_gen(id)?;
             }
             let Some((k, v)) = self.gen_fetch(id)? else {
-                self.stack[top].pc = end as usize;
+                self.stack[top].set_pc(end as usize);
                 return Ok(());
             };
             let rc = match v {
@@ -4932,7 +5056,7 @@ impl Vm {
             return Ok(());
         }
         let Value::Int(id) = self.reg_get(top, pos_reg) else {
-            self.stack[top].pc = end as usize;
+            self.stack[top].set_pc(end as usize);
             return Ok(());
         };
         let id = id as u32;
@@ -4951,7 +5075,7 @@ impl Vm {
                             self.cv_assign(top, key_cv, k.to_value())?;
                         }
                     }
-                    None => self.stack[top].pc = end as usize,
+                    None => self.stack[top].set_pc(end as usize),
                 }
                 return Ok(());
             }
@@ -4969,7 +5093,7 @@ impl Vm {
                             self.cv_assign(top, key_cv, k)?;
                         }
                     }
-                    _ => self.stack[top].pc = end as usize,
+                    _ => self.stack[top].set_pc(end as usize),
                 }
                 return Ok(());
             }
@@ -4977,7 +5101,7 @@ impl Vm {
             v => {
                 // The variable no longer holds an array or object.
                 self.foreach_type_warning(&v)?;
-                self.stack[top].pc = end as usize;
+                self.stack[top].set_pc(end as usize);
                 return Ok(());
             }
         }
@@ -4998,7 +5122,7 @@ impl Vm {
                     self.cv_assign(top, key_cv, k.to_value())?;
                 }
             }
-            None => self.stack[top].pc = end as usize,
+            None => self.stack[top].set_pc(end as usize),
         }
         Ok(())
     }
@@ -5098,10 +5222,14 @@ impl Vm {
         dst: Reg,
         class: ClassRef,
         name: Value,
+        site: Option<&std::cell::Cell<Site>>,
     ) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
         if let Value::Str(n) = &name {
             if let Some(v) = self.class_const_plain(top, cls, n.as_bytes()) {
+                if let Some(site) = site {
+                    self.remember_const(top, site, class, cls, n.as_bytes());
+                }
                 self.reg_set(top, dst, v);
                 return Ok(());
             }

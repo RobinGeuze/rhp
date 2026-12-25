@@ -62,7 +62,7 @@ const CLASSES: usize = 4;
 
 /// A declared type, for one function in one scope: which values it takes as
 /// they are.
-struct TypeMask {
+pub(crate) struct TypeMask {
     /// Kinds of which every value fits.
     kinds: Kinds,
     /// Values of other kinds are the general path's business (`callable`
@@ -73,7 +73,7 @@ struct TypeMask {
 }
 
 impl TypeMask {
-    fn new(ty: Option<&TypeHint>) -> TypeMask {
+    pub(crate) fn new(ty: Option<&TypeHint>) -> TypeMask {
         let mut kinds = 0;
         let mut only = false;
         match ty {
@@ -275,7 +275,7 @@ impl Vm {
     /// Whether `v` fits the type `ty` (`t`'s) as it is. False also when only
     /// the general path can tell.
     #[inline(always)]
-    fn fits(
+    pub(crate) fn fits(
         &self,
         t: &TypeMask,
         ty: Option<&TypeHint>,
@@ -403,7 +403,7 @@ impl Vm {
             regs: Regs::in_arena(at, n),
             sites: t.sites,
             target: Some(t),
-            pc: 0,
+            ip: proto.code.as_ptr(),
             ret_dst: dst,
             defining_class: t.class,
             called_class: called,

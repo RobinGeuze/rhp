@@ -271,9 +271,9 @@ impl Vm {
         let mut out = Vec::new();
         for f in self.stack.iter() {
             if !f.proto.is_internal() {
-                for (at, i) in f.proto.code.iter().enumerate().take(f.pc) {
+                for (at, i) in f.proto.code.iter().enumerate().take(f.pc()) {
                     if let Instr::FeReset { arr_reg, end, .. } = i {
-                        if at < f.pc && f.pc <= *end as usize {
+                        if at < f.pc() && f.pc() <= *end as usize {
                             out.extend(f.regs.get(*arr_reg as usize).cloned());
                         }
                     }

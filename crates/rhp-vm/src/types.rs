@@ -489,7 +489,7 @@ impl Vm {
             let v = v.clone();
             let cv = self.stack[top].proto.params[index as usize].cv;
             self.stack[top].regs[cv as usize] = v;
-            self.stack[top].pc = target as usize;
+            self.stack[top].set_pc(target as usize);
         }
     }
 

@@ -276,6 +276,8 @@ fn compile_file(
         c.compile_stmt(stmt)?;
     }
     c.emit(Instr::RetNull);
+    // (Where a finished {main} stands: `Frame::finished`.)
+    c.emit(Instr::RetNull);
 
     let closures = cx.closures.take();
     classes.extend(cx.anon_classes.take().into_iter().map(Rc::new));

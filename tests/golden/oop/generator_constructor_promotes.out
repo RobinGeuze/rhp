@@ -1,19 +1,19 @@
 
-Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 3
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.inc on line 2
 
-Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 8
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.inc on line 7
 
-Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 9
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.inc on line 8
 
-Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 10
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.inc on line 9
 
-Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 11
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.inc on line 10
 
-Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 18
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.inc on line 17
 
-Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 19
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.inc on line 18
 
-Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.php on line 20
+Deprecated: Making a constructor a Generator is deprecated in generator_constructor_promotes.inc on line 19
 object(G)#1 (4) {
   ["a"]=>
   int(1)
@@ -25,7 +25,7 @@ object(G)#1 (4) {
   array(0) {
   }
 }
-G::__construct(): Argument #2 ($b) must be of type int, string given, called in generator_constructor_promotes.php on line 5
+G::__construct(): Argument #2 ($b) must be of type int, string given, called in generator_constructor_promotes.inc on line 4
 G Object
 (
     [a] => G Object
@@ -111,9 +111,10 @@ object(G1)#5 (2) {
 13
 14
 15
-hook h 18
-#0 generator_constructor_promotes.php(18): T->$a::set(1)
-#1 generator_constructor_promotes.php(18): T->__construct(1)
-#2 {main}
+hook h 17
+#0 generator_constructor_promotes.inc(17): T->$a::set(1)
+#1 generator_constructor_promotes.inc(17): T->__construct(1)
+#2 generator_constructor_promotes.php(5): require
+#3 {main}
 Class "Foo" not found
 3Undefined constant "undefined_const"

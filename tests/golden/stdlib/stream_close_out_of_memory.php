@@ -1,6 +1,9 @@
 <?php
 // Once a call that the closing resource list makes ran out of memory, no other
-// one runs: each stream's first call is a fatal error of its own.
+// one runs: each stream's first call is a fatal error of its own (not shown:
+// its text has the file's path).
+ini_set('display_errors', '0');
+ini_set('log_errors', '0');
 class F extends php_user_filter {
     public function onClose(): void {
         echo "close {$this->filtername}\n";

@@ -1,6 +1,8 @@
 <?php
 // ZipArchive's dtor_obj gives the archive up right after __destruct, also when
 // that kept the object, threw, or the object is still referenced at the end.
+function strip_dir($s) { return str_replace(__DIR__ . '/', '', $s); }
+ob_start('strip_dir');
 class Z extends ZipArchive {
     public $keep = true;
     function __construct(public string $n, public string $file) {

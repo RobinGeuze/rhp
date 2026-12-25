@@ -1,5 +1,5 @@
 
-Deprecated: Making a constructor a Generator is deprecated in generator_unused_result.php on line 3
+Deprecated: Making a constructor a Generator is deprecated in generator_unused_result.inc on line 2
 ~Foo#1 ~Foo#2 3 2 1 4 5 6 
 ~Foo#6 ~Foo#5 5 6 4 1 2 3 
 ~Foo#3 ~Foo#2 ~Foo#4 1 4 2 3 6 5 

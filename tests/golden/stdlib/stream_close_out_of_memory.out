@@ -2,28 +2,3 @@ close f.4
 flush
 close
 close f.2
-
-Fatal error: Allowed memory size of 4194304 bytes exhausted (tried to allocate 10485760 bytes) in stream_close_out_of_memory.php on line 7
-Stack trace:
-#0 stream_close_out_of_memory.php(7): str_repeat('a', 10485696)
-#1 {main}
-
-Fatal error: Couldn't execute method W::stream_flush in Unknown on line 0
-Stack trace:
-#0 {main}
-
-Fatal error: Couldn't execute method F::onClose in Unknown on line 0
-Stack trace:
-#0 {main}
-
-Fatal error: Couldn't execute method W::stream_flush in Unknown on line 0
-Stack trace:
-#0 {main}
-
-Fatal error: Couldn't execute method F::onClose in Unknown on line 0
-Stack trace:
-#0 {main}
-
-Fatal error: Couldn't execute method W::stream_flush in Unknown on line 0
-Stack trace:
-#0 {main}

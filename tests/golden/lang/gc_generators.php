@@ -2,6 +2,8 @@
 // What the cycle collector sees of a generator: the Closure its object holds,
 // a fiber suspended in one of its methods however that was called, and that a
 // method call or a loop makes it a possible root.
+function strip_dir($s) { return str_replace(__DIR__ . '/', '', $s); }
+ob_start('strip_dir');
 class C {
     public $v;
     function __destruct() { echo '~C '; }

@@ -6,7 +6,7 @@ ValueError: Invalid or uninitialized Zip object
 gone
 destruct throws 1
 
-Warning: main(): Cannot destroy the zip context: Operation cancelled in archive_released_after_destruct.php on line 29
+Warning: main(): Cannot destroy the zip context: Operation cancelled in archive_released_after_destruct.php on line 31
 caught e
 1
 shutdown

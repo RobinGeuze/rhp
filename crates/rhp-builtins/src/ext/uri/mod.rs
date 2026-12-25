@@ -21,7 +21,7 @@ use std::rc::Rc;
 
 use rhp_csrc::uriparser::Component;
 use rhp_values::ops::deref;
-use rhp_values::{mem, ArrayKey, ObjectHandle, PhpArray, Value};
+use rhp_values::{mem, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
 use crate::zend::object_handlers::{self, ClassHandlers, CloneObj, ObjectHandlers};
 use crate::{Host, Thrown};
@@ -137,19 +137,19 @@ fn uri_arg(args: &[Value], i: usize) -> Result<(ObjectHandle, Rc<dyn ParsedUri>)
 }
 
 /// The string argument `i` (a parameter the prelude declares).
-fn bytes_arg(args: &[Value], i: usize) -> Vec<u8> {
+fn str_arg(args: &[Value], i: usize) -> PhpStr {
     match args.get(i).map(deref) {
-        Some(Value::Str(s)) => s.as_bytes().to_vec(),
-        _ => Vec::new(),
+        Some(Value::Str(s)) => s,
+        _ => PhpStr::from_slice(b""),
     }
 }
 
 fn property_arg(args: &[Value], i: usize) -> Property {
-    Property::by_name(&bytes_arg(args, i)).unwrap_or(Property::Scheme)
+    Property::by_name(&str_arg(args, i).as_bytes()).unwrap_or(Property::Scheme)
 }
 
 fn read_mode_arg(args: &[Value], i: usize) -> ReadMode {
-    match bytes_arg(args, i).as_slice() {
+    match str_arg(args, i).as_bytes() {
         b"raw" => ReadMode::Raw,
         b"unicode" => ReadMode::NormalizedUnicode,
         _ => ReadMode::NormalizedAscii,
@@ -180,7 +180,13 @@ fn fn_construct(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some(parser) = parser_of(host, &this) else {
         return Ok(Value::Null);
     };
-    match parser.parse(host, &bytes_arg(args, 1), base.as_deref(), None, false) {
+    match parser.parse(
+        host,
+        &str_arg(args, 1).as_bytes(),
+        base.as_deref(),
+        None,
+        false,
+    ) {
         Ok(uri) => {
             set_uri(&this, uri);
             Ok(Value::Null)
@@ -192,13 +198,19 @@ fn fn_construct(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `__uri_parse($class, $uri, $base, $throw)`: php_uri_instantiate_uri for
 /// `parse()` (null when it fails) and `resolve()`.
 fn fn_parse(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(parser) = get_parser(Some(&bytes_arg(args, 0))) else {
+    let Some(parser) = get_parser(Some(&str_arg(args, 0).as_bytes())) else {
         return Ok(Value::Null);
     };
     let base = object_arg(args, 2).and_then(|h| uri_of(&h));
     let silent = !matches!(args.get(3), Some(Value::Bool(true)));
     let new = object_init(host, parser.name())?;
-    match parser.parse(host, &bytes_arg(args, 1), base.as_deref(), None, silent) {
+    match parser.parse(
+        host,
+        &str_arg(args, 1).as_bytes(),
+        base.as_deref(),
+        None,
+        silent,
+    ) {
         Ok(uri) => {
             set_uri(&new, uri);
             Ok(Value::Object(new))
@@ -273,7 +285,7 @@ fn fn_equals(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `__uri_to_string($this, $mode)`.
 fn fn_to_string(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (this, uri) = uri_arg(args, 0)?;
-    let mode = match bytes_arg(args, 1).as_slice() {
+    let mode = match str_arg(args, 1).as_bytes() {
         b"raw" => RecompositionMode::RawAscii,
         b"unicode" => RecompositionMode::RawUnicode,
         _ => RecompositionMode::NormalizedAscii,
@@ -346,9 +358,9 @@ fn enum_case(host: &mut dyn Host, class: &str, name: &str) -> Result<Value, Thro
 
 /// `__uri_rfc3986($method, $this, …)`: what only `Uri\Rfc3986\Uri` has.
 fn fn_rfc3986(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let method = bytes_arg(args, 0);
+    let method = str_arg(args, 0);
     let args = args.get(1..).unwrap_or_default();
-    if method == b"withUserInfo" {
+    if method.as_bytes() == b"withUserInfo" {
         let value = args.get(1).map(deref).unwrap_or(Value::Null);
         return with(host, args, |_, uri| {
             match (uri as &mut dyn std::any::Any).downcast_mut() {
@@ -361,7 +373,7 @@ fn fn_rfc3986(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some(uris) = uri_parser_rfc3986::uris(&*uri) else {
         return Ok(Value::Null);
     };
-    match method.as_slice() {
+    match method.as_bytes() {
         b"getUriType" => enum_case(host, "Uri\\Rfc3986\\UriType", uris.uri_type()),
         b"getHostType" => match uris.host_type() {
             Some(case) => enum_case(host, "Uri\\Rfc3986\\UriHostType", case),
@@ -378,8 +390,8 @@ fn fn_rfc3986(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `__uri_rfc3986_validate($component, $value)`: the check of a
 /// `UriBuilder` setter. Null needs none.
 fn fn_rfc3986_validate(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = bytes_arg(args, 0);
-    let component = match name.as_slice() {
+    let name = str_arg(args, 0);
+    let component = match name.as_bytes() {
         b"scheme" => Component::Scheme,
         b"userinfo" => Component::UserInfo,
         b"host" => Component::Host,
@@ -396,7 +408,7 @@ fn fn_rfc3986_validate(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     if well_formed {
         return Ok(Value::Null);
     }
-    let name = String::from_utf8_lossy(&name);
+    let name = String::from_utf8_lossy(name.as_bytes());
     Err(Thrown::error(
         EXCEPTION_INVALID_URI,
         format!("The specified {name} is malformed"),

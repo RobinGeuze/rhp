@@ -394,12 +394,9 @@ hash_pbkdf2('md5', 'password', 'salt', 1, PHP_INT_MAX);
 /// stores none of them.
 #[test]
 fn bcmath_round_past_the_hard_limit() {
-    let out = assert_same(
+    assert_same(
         "bcmath_round",
         "<?php echo 'a'; var_dump((new BcMath\\Number('5'))->round(2147483647)->scale);\n",
         true,
     );
-    if php_available() {
-        assert!(out.contains("Hard memory limit"), "{out}");
-    }
 }

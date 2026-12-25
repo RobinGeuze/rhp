@@ -747,7 +747,7 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
             let mut v = Vec::new();
             for (i, (_, el)) in a.iter().enumerate() {
-                let s = conv::to_string_bytes(&el);
+                let s = conv::to_string_bytes(el);
                 if i == 0 && s.is_empty() {
                     return Err(Thrown::error(
                         "ValueError",

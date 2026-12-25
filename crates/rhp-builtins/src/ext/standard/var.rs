@@ -3218,7 +3218,7 @@ fn fn_unserialize_value(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let at = args.get(1).map_or(0, |v| conv::to_int(&deref(v))).max(0) as usize;
     let fname = args
         .get(2)
-        .map_or(PhpStr::from_slice(b"unserialize"), |v| conv::to_str(v));
+        .map_or(PhpStr::from_slice(b"unserialize"), conv::to_str);
     let d = unser_init();
     let nested = unser_level() > 1;
     let mut p = Parser {
@@ -3340,7 +3340,7 @@ fn fn_spl_array_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value
     let bytes = conv::to_str(&args[0]);
     let fname = args
         .get(1)
-        .map_or(PhpStr::from_slice(b"unserialize"), |v| conv::to_str(v));
+        .map_or(PhpStr::from_slice(b"unserialize"), conv::to_str);
     let n = bytes.len();
     let mut out = PhpArray::new();
     if n == 0 {

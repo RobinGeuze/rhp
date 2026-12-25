@@ -325,7 +325,7 @@ fn fn_get_browser(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             let ua = match host.global_var(b"_SERVER") {
                 Some(Value::Array(s)) => s
                     .get(&ArrayKey::from_bytes(b"HTTP_USER_AGENT"))
-                    .map(|v| conv::to_str(v)),
+                    .map(conv::to_str),
                 _ => None,
             };
             let Some(ua) = ua else {

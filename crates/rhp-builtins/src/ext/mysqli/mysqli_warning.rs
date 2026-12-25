@@ -28,7 +28,7 @@ pub(super) fn php_get_warnings(
     let mut first = None;
     for (errorno, reason) in rows.into_iter().rev() {
         first = Some(Rc::new(MyWarning {
-            reason: reason,
+            reason,
             sqlstate: "HY000",
             errorno: errorno.into(),
             next: first,

@@ -103,7 +103,7 @@ fn output_encoding(host: &mut dyn Host) -> i64 {
     let enc = match host.global_var(b"_SERVER") {
         Some(Value::Array(a)) => a
             .get(&ArrayKey::from_bytes(b"HTTP_ACCEPT_ENCODING"))
-            .map(|v| conv::to_str(v)),
+            .map(conv::to_str),
         _ => None,
     };
     let coding = match enc {

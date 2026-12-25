@@ -2791,7 +2791,7 @@ pub(crate) fn parse_query(host: &mut dyn Host, s: Vec<u8>, func: &str) -> Result
 /// php (trailing slashes ignored; an exact suffix stripped unless it's the whole).
 fn fn_basename(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_arg(args, 0);
-    let suffix = args.get(1).map(|v| conv::to_str(v)).unwrap_or_default();
+    let suffix = args.get(1).map(conv::to_str).unwrap_or_default();
     let mut base = php_basename(&path);
     if !suffix.is_empty() && base.len() > suffix.len() && base.ends_with(&suffix[..]) {
         base = &base[..base.len() - suffix.len()];

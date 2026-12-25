@@ -1,0 +1,3550 @@
+1 ** 2: '1.000'
+N(1,0)
+N(1.00,2)
+0 ** 2: '0.000'
+N(0,0)
+N(0.00,2)
+-1 ** 2: '1.000'
+N(1,0)
+N(1.00,2)
+0.1 ** 2: '0.010'
+N(0.01,2)
+N(0.01,2)
+10 ** 2: '100.000'
+N(100,0)
+N(100.00,2)
+0 ** 9223372036854775807: '0.000'
+N(0,0)
+N(0.00,2)
+1 ** 9223372036854775808: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+0 ** 9223372036854775808: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+-1 ** 9223372036854775808: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+0.1 ** 9223372036854775808: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+10 ** 9223372036854775808: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+0 ** -9223372036854775808: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+0 ** -9223372036854775807: DivisionByZeroError: Negative power of zero
+DivisionByZeroError: Negative power of zero
+DivisionByZeroError: Negative power of zero
+1 ** 2.00: '1.000'
+N(1,0)
+N(1.00,2)
+0 ** 2.00: '0.000'
+N(0,0)
+N(0.00,2)
+-1 ** 2.00: '1.000'
+N(1,0)
+N(1.00,2)
+0.1 ** 2.00: '0.010'
+N(0.01,2)
+N(0.01,2)
+10 ** 2.00: '100.000'
+N(100,0)
+N(100.00,2)
+1 ** 2.5: ValueError: bcpow(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+0 ** 2.5: ValueError: bcpow(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+-1 ** 2.5: ValueError: bcpow(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+0.1 ** 2.5: ValueError: bcpow(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+10 ** 2.5: ValueError: bcpow(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+1 ** 99999999999999999999: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+0 ** 99999999999999999999: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+-1 ** 99999999999999999999: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+0.1 ** 99999999999999999999: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+10 ** 99999999999999999999: ValueError: bcpow(): Argument #2 ($exponent) is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent is too large
+-7,0,5: '1.00'
+N(1,0)
+-7,0,-5: '1.00'
+N(1,0)
+-7,0,0: DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+-7,0,5.5: ValueError: bcpowmod(): Argument #3 ($modulus) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #2 ($modulus) cannot have a fractional part
+-7,3,5: '-3.00'
+N(-3,0)
+-7,3,-5: '-3.00'
+N(-3,0)
+-7,3,0: DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+-7,3,5.5: ValueError: bcpowmod(): Argument #3 ($modulus) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #2 ($modulus) cannot have a fractional part
+-7,4,5: '1.00'
+N(1,0)
+-7,4,-5: '1.00'
+N(1,0)
+-7,4,0: DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+-7,4,5.5: ValueError: bcpowmod(): Argument #3 ($modulus) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #2 ($modulus) cannot have a fractional part
+-7,-1,5: ValueError: bcpowmod(): Argument #2 ($exponent) must be greater than or equal to 0
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) must be greater than or equal to 0
+-7,-1,-5: ValueError: bcpowmod(): Argument #2 ($exponent) must be greater than or equal to 0
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) must be greater than or equal to 0
+-7,-1,0: ValueError: bcpowmod(): Argument #2 ($exponent) must be greater than or equal to 0
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) must be greater than or equal to 0
+-7,-1,5.5: ValueError: bcpowmod(): Argument #2 ($exponent) must be greater than or equal to 0
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) must be greater than or equal to 0
+-7,2.0,5: '4.00'
+N(4,0)
+-7,2.0,-5: '4.00'
+N(4,0)
+-7,2.0,0: DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+-7,2.0,5.5: ValueError: bcpowmod(): Argument #3 ($modulus) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #2 ($modulus) cannot have a fractional part
+-7,1.5,5: ValueError: bcpowmod(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) cannot have a fractional part
+-7,1.5,-5: ValueError: bcpowmod(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) cannot have a fractional part
+-7,1.5,0: ValueError: bcpowmod(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) cannot have a fractional part
+-7,1.5,5.5: ValueError: bcpowmod(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) cannot have a fractional part
+0,0,5: '1.00'
+N(1,0)
+0,0,-5: '1.00'
+N(1,0)
+0,0,0: DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+0,0,5.5: ValueError: bcpowmod(): Argument #3 ($modulus) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #2 ($modulus) cannot have a fractional part
+0,3,5: '0.00'
+N(0,0)
+0,3,-5: '0.00'
+N(0,0)
+0,3,0: DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+0,3,5.5: ValueError: bcpowmod(): Argument #3 ($modulus) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #2 ($modulus) cannot have a fractional part
+0,4,5: '0.00'
+N(0,0)
+0,4,-5: '0.00'
+N(0,0)
+0,4,0: DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+0,4,5.5: ValueError: bcpowmod(): Argument #3 ($modulus) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #2 ($modulus) cannot have a fractional part
+0,-1,5: ValueError: bcpowmod(): Argument #2 ($exponent) must be greater than or equal to 0
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) must be greater than or equal to 0
+0,-1,-5: ValueError: bcpowmod(): Argument #2 ($exponent) must be greater than or equal to 0
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) must be greater than or equal to 0
+0,-1,0: ValueError: bcpowmod(): Argument #2 ($exponent) must be greater than or equal to 0
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) must be greater than or equal to 0
+0,-1,5.5: ValueError: bcpowmod(): Argument #2 ($exponent) must be greater than or equal to 0
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) must be greater than or equal to 0
+0,2.0,5: '0.00'
+N(0,0)
+0,2.0,-5: '0.00'
+N(0,0)
+0,2.0,0: DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+0,2.0,5.5: ValueError: bcpowmod(): Argument #3 ($modulus) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #2 ($modulus) cannot have a fractional part
+0,1.5,5: ValueError: bcpowmod(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) cannot have a fractional part
+0,1.5,-5: ValueError: bcpowmod(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) cannot have a fractional part
+0,1.5,0: ValueError: bcpowmod(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) cannot have a fractional part
+0,1.5,5.5: ValueError: bcpowmod(): Argument #2 ($exponent) cannot have a fractional part
+ValueError: BcMath\Number::powmod(): Argument #1 ($exponent) cannot have a fractional part
+1.5,0,5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,0,-5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,0,0: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,0,5.5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,3,5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,3,-5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,3,0: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,3,5.5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,4,5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,4,-5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,4,0: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,4,5.5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,-1,5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,-1,-5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,-1,0: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,-1,5.5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,2.0,5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,2.0,-5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,2.0,0: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,2.0,5.5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,1.5,5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,1.5,-5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,1.5,0: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+1.5,1.5,5.5: ValueError: bcpowmod(): Argument #1 ($num) cannot have a fractional part
+ValueError: Base number cannot have a fractional part
+0: '0.00000'
+N(0,0)
+N(0.000,3)
+-1
+'0'
+'0'
+N(0,0)
+N(0,0)
+'0.00'
+N(0,0)
+-0: '0.00000'
+N(0,0)
+N(0.000,3)
+-1
+'0'
+'0'
+N(0,0)
+N(0,0)
+'0.00'
+N(0,0)
+-0.00: '0.00000'
+N(0.00,2)
+N(0.000,3)
+-1
+'0'
+'0'
+N(0,0)
+N(0,0)
+'0.00'
+N(0.00,2)
+2: '1.41421'
+N(1.4142135623,10)
+N(1.414,3)
+1
+'2'
+'2'
+N(2,0)
+N(2,0)
+'2.00'
+N(2,0)
+2.0: '1.41421'
+N(1.41421356237,11)
+N(1.414,3)
+1
+'2'
+'2'
+N(2,0)
+N(2,0)
+'2.00'
+N(2.0,1)
+4: '2.00000'
+N(2,0)
+N(2.000,3)
+1
+'4'
+'4'
+N(4,0)
+N(4,0)
+'4.00'
+N(4,0)
+0.0001: '0.01000'
+N(0.0100,4)
+N(0.010,3)
+-1
+'0'
+'1'
+N(0,0)
+N(1,0)
+'0.00'
+N(0.0001,4)
+-1: ValueError: bcsqrt(): Argument #1 ($num) must be greater than or equal to 0
+ValueError: Base number must be greater than or equal to 0
+ValueError: Base number must be greater than or equal to 0
+-1
+'-1'
+'-1'
+N(-1,0)
+N(-1,0)
+'-1.00'
+N(-1,0)
+1e3: ValueError: bcsqrt(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bccomp(): Argument #1 ($num1) is not well-formed
+ValueError: bcfloor(): Argument #1 ($num) is not well-formed
+ValueError: bcceil(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bcadd(): Argument #1 ($num1) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ 1: ValueError: bcsqrt(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bccomp(): Argument #1 ($num1) is not well-formed
+ValueError: bcfloor(): Argument #1 ($num) is not well-formed
+ValueError: bcceil(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bcadd(): Argument #1 ($num1) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+1 : ValueError: bcsqrt(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bccomp(): Argument #1 ($num1) is not well-formed
+ValueError: bcfloor(): Argument #1 ($num) is not well-formed
+ValueError: bcceil(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bcadd(): Argument #1 ($num1) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+1 : ValueError: bcsqrt(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bccomp(): Argument #1 ($num1) is not well-formed
+ValueError: bcfloor(): Argument #1 ($num) is not well-formed
+ValueError: bcceil(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bcadd(): Argument #1 ($num1) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
++5: '2.23606'
+N(2.2360679774,10)
+N(2.236,3)
+1
+'5'
+'5'
+N(5,0)
+N(5,0)
+'5.00'
+N(5,0)
++: '0.00000'
+N(0,0)
+N(0.000,3)
+-1
+'0'
+'0'
+N(0,0)
+N(0,0)
+'0.00'
+N(0,0)
++.: '0.00000'
+N(0,0)
+N(0.000,3)
+-1
+'0'
+'0'
+N(0,0)
+N(0,0)
+'0.00'
+N(0,0)
+..: ValueError: bcsqrt(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bccomp(): Argument #1 ($num1) is not well-formed
+ValueError: bcfloor(): Argument #1 ($num) is not well-formed
+ValueError: bcceil(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bcadd(): Argument #1 ($num1) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+1.2.3: ValueError: bcsqrt(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bccomp(): Argument #1 ($num1) is not well-formed
+ValueError: bcfloor(): Argument #1 ($num) is not well-formed
+ValueError: bcceil(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bcadd(): Argument #1 ($num1) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+--1: ValueError: bcsqrt(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bccomp(): Argument #1 ($num1) is not well-formed
+ValueError: bcfloor(): Argument #1 ($num) is not well-formed
+ValueError: bcceil(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+ValueError: bcadd(): Argument #1 ($num1) is not well-formed
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+00012.500: '3.53553'
+N(3.5355339059327,13)
+N(3.535,3)
+1
+'12'
+'13'
+N(12,0)
+N(13,0)
+'12.50'
+N(12.500,3)
+0,-4,HalfAwayFromZero: '0'
+N(0,0)
+0,-4,HalfTowardsZero: '0'
+N(0,0)
+0,-4,HalfEven: '0'
+N(0,0)
+0,-4,HalfOdd: '0'
+N(0,0)
+0,-4,TowardsZero: '0'
+N(0,0)
+0,-4,AwayFromZero: '0'
+N(0,0)
+0,-4,NegativeInfinity: '0'
+N(0,0)
+0,-4,PositiveInfinity: '0'
+N(0,0)
+0,-2,HalfAwayFromZero: '0'
+N(0,0)
+0,-2,HalfTowardsZero: '0'
+N(0,0)
+0,-2,HalfEven: '0'
+N(0,0)
+0,-2,HalfOdd: '0'
+N(0,0)
+0,-2,TowardsZero: '0'
+N(0,0)
+0,-2,AwayFromZero: '0'
+N(0,0)
+0,-2,NegativeInfinity: '0'
+N(0,0)
+0,-2,PositiveInfinity: '0'
+N(0,0)
+0,-1,HalfAwayFromZero: '0'
+N(0,0)
+0,-1,HalfTowardsZero: '0'
+N(0,0)
+0,-1,HalfEven: '0'
+N(0,0)
+0,-1,HalfOdd: '0'
+N(0,0)
+0,-1,TowardsZero: '0'
+N(0,0)
+0,-1,AwayFromZero: '0'
+N(0,0)
+0,-1,NegativeInfinity: '0'
+N(0,0)
+0,-1,PositiveInfinity: '0'
+N(0,0)
+0,0,HalfAwayFromZero: '0'
+N(0,0)
+0,0,HalfTowardsZero: '0'
+N(0,0)
+0,0,HalfEven: '0'
+N(0,0)
+0,0,HalfOdd: '0'
+N(0,0)
+0,0,TowardsZero: '0'
+N(0,0)
+0,0,AwayFromZero: '0'
+N(0,0)
+0,0,NegativeInfinity: '0'
+N(0,0)
+0,0,PositiveInfinity: '0'
+N(0,0)
+0,1,HalfAwayFromZero: '0.0'
+N(0.0,1)
+0,1,HalfTowardsZero: '0.0'
+N(0.0,1)
+0,1,HalfEven: '0.0'
+N(0.0,1)
+0,1,HalfOdd: '0.0'
+N(0.0,1)
+0,1,TowardsZero: '0.0'
+N(0.0,1)
+0,1,AwayFromZero: '0.0'
+N(0.0,1)
+0,1,NegativeInfinity: '0.0'
+N(0.0,1)
+0,1,PositiveInfinity: '0.0'
+N(0.0,1)
+0,5,HalfAwayFromZero: '0.00000'
+N(0.00000,5)
+0,5,HalfTowardsZero: '0.00000'
+N(0.00000,5)
+0,5,HalfEven: '0.00000'
+N(0.00000,5)
+0,5,HalfOdd: '0.00000'
+N(0.00000,5)
+0,5,TowardsZero: '0.00000'
+N(0.00000,5)
+0,5,AwayFromZero: '0.00000'
+N(0.00000,5)
+0,5,NegativeInfinity: '0.00000'
+N(0.00000,5)
+0,5,PositiveInfinity: '0.00000'
+N(0.00000,5)
+0,-9223372036854775808,HalfAwayFromZero: '0'
+N(0,0)
+0,-9223372036854775808,HalfTowardsZero: '0'
+N(0,0)
+0,-9223372036854775808,HalfEven: '0'
+N(0,0)
+0,-9223372036854775808,HalfOdd: '0'
+N(0,0)
+0,-9223372036854775808,TowardsZero: '0'
+N(0,0)
+0,2147483648,HalfAwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+0,2147483648,HalfTowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+0,2147483648,HalfEven: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+0,2147483648,HalfOdd: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+0,2147483648,TowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+0,2147483648,AwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+0,2147483648,NegativeInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+0,2147483648,PositiveInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-0.001,-4,HalfAwayFromZero: '0'
+N(0,0)
+-0.001,-4,HalfTowardsZero: '0'
+N(0,0)
+-0.001,-4,HalfEven: '0'
+N(0,0)
+-0.001,-4,HalfOdd: '0'
+N(0,0)
+-0.001,-4,TowardsZero: '0'
+N(0,0)
+-0.001,-4,AwayFromZero: '-10000'
+N(-10000,0)
+-0.001,-4,NegativeInfinity: '-10000'
+N(-10000,0)
+-0.001,-4,PositiveInfinity: '0'
+N(0,0)
+-0.001,-2,HalfAwayFromZero: '0'
+N(0,0)
+-0.001,-2,HalfTowardsZero: '0'
+N(0,0)
+-0.001,-2,HalfEven: '0'
+N(0,0)
+-0.001,-2,HalfOdd: '0'
+N(0,0)
+-0.001,-2,TowardsZero: '0'
+N(0,0)
+-0.001,-2,AwayFromZero: '-100'
+N(-100,0)
+-0.001,-2,NegativeInfinity: '-100'
+N(-100,0)
+-0.001,-2,PositiveInfinity: '0'
+N(0,0)
+-0.001,-1,HalfAwayFromZero: '0'
+N(0,0)
+-0.001,-1,HalfTowardsZero: '0'
+N(0,0)
+-0.001,-1,HalfEven: '0'
+N(0,0)
+-0.001,-1,HalfOdd: '0'
+N(0,0)
+-0.001,-1,TowardsZero: '0'
+N(0,0)
+-0.001,-1,AwayFromZero: '-10'
+N(-10,0)
+-0.001,-1,NegativeInfinity: '-10'
+N(-10,0)
+-0.001,-1,PositiveInfinity: '0'
+N(0,0)
+-0.001,0,HalfAwayFromZero: '0'
+N(0,0)
+-0.001,0,HalfTowardsZero: '0'
+N(0,0)
+-0.001,0,HalfEven: '0'
+N(0,0)
+-0.001,0,HalfOdd: '0'
+N(0,0)
+-0.001,0,TowardsZero: '0'
+N(0,0)
+-0.001,0,AwayFromZero: '-1'
+N(-1,0)
+-0.001,0,NegativeInfinity: '-1'
+N(-1,0)
+-0.001,0,PositiveInfinity: '0'
+N(0,0)
+-0.001,1,HalfAwayFromZero: '0.0'
+N(0.0,1)
+-0.001,1,HalfTowardsZero: '0.0'
+N(0.0,1)
+-0.001,1,HalfEven: '0.0'
+N(0.0,1)
+-0.001,1,HalfOdd: '0.0'
+N(0.0,1)
+-0.001,1,TowardsZero: '0.0'
+N(0.0,1)
+-0.001,1,AwayFromZero: '-0.1'
+N(-0.1,1)
+-0.001,1,NegativeInfinity: '-0.1'
+N(-0.1,1)
+-0.001,1,PositiveInfinity: '0.0'
+N(0.0,1)
+-0.001,5,HalfAwayFromZero: '-0.00100'
+N(-0.00100,5)
+-0.001,5,HalfTowardsZero: '-0.00100'
+N(-0.00100,5)
+-0.001,5,HalfEven: '-0.00100'
+N(-0.00100,5)
+-0.001,5,HalfOdd: '-0.00100'
+N(-0.00100,5)
+-0.001,5,TowardsZero: '-0.00100'
+N(-0.00100,5)
+-0.001,5,AwayFromZero: '-0.00100'
+N(-0.00100,5)
+-0.001,5,NegativeInfinity: '-0.00100'
+N(-0.00100,5)
+-0.001,5,PositiveInfinity: '-0.00100'
+N(-0.00100,5)
+-0.001,-9223372036854775808,HalfAwayFromZero: '0'
+N(0,0)
+-0.001,-9223372036854775808,HalfTowardsZero: '0'
+N(0,0)
+-0.001,-9223372036854775808,HalfEven: '0'
+N(0,0)
+-0.001,-9223372036854775808,HalfOdd: '0'
+N(0,0)
+-0.001,-9223372036854775808,TowardsZero: '0'
+N(0,0)
+-0.001,2147483648,HalfAwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-0.001,2147483648,HalfTowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-0.001,2147483648,HalfEven: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-0.001,2147483648,HalfOdd: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-0.001,2147483648,TowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-0.001,2147483648,AwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-0.001,2147483648,NegativeInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-0.001,2147483648,PositiveInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+155.5,-4,HalfAwayFromZero: '0'
+N(0,0)
+155.5,-4,HalfTowardsZero: '0'
+N(0,0)
+155.5,-4,HalfEven: '0'
+N(0,0)
+155.5,-4,HalfOdd: '0'
+N(0,0)
+155.5,-4,TowardsZero: '0'
+N(0,0)
+155.5,-4,AwayFromZero: '10000'
+N(10000,0)
+155.5,-4,NegativeInfinity: '0'
+N(0,0)
+155.5,-4,PositiveInfinity: '10000'
+N(10000,0)
+155.5,-2,HalfAwayFromZero: '200'
+N(200,0)
+155.5,-2,HalfTowardsZero: '200'
+N(200,0)
+155.5,-2,HalfEven: '200'
+N(200,0)
+155.5,-2,HalfOdd: '200'
+N(200,0)
+155.5,-2,TowardsZero: '100'
+N(100,0)
+155.5,-2,AwayFromZero: '200'
+N(200,0)
+155.5,-2,NegativeInfinity: '100'
+N(100,0)
+155.5,-2,PositiveInfinity: '200'
+N(200,0)
+155.5,-1,HalfAwayFromZero: '160'
+N(160,0)
+155.5,-1,HalfTowardsZero: '160'
+N(160,0)
+155.5,-1,HalfEven: '160'
+N(160,0)
+155.5,-1,HalfOdd: '160'
+N(160,0)
+155.5,-1,TowardsZero: '150'
+N(150,0)
+155.5,-1,AwayFromZero: '160'
+N(160,0)
+155.5,-1,NegativeInfinity: '150'
+N(150,0)
+155.5,-1,PositiveInfinity: '160'
+N(160,0)
+155.5,0,HalfAwayFromZero: '156'
+N(156,0)
+155.5,0,HalfTowardsZero: '155'
+N(155,0)
+155.5,0,HalfEven: '156'
+N(156,0)
+155.5,0,HalfOdd: '155'
+N(155,0)
+155.5,0,TowardsZero: '155'
+N(155,0)
+155.5,0,AwayFromZero: '156'
+N(156,0)
+155.5,0,NegativeInfinity: '155'
+N(155,0)
+155.5,0,PositiveInfinity: '156'
+N(156,0)
+155.5,1,HalfAwayFromZero: '155.5'
+N(155.5,1)
+155.5,1,HalfTowardsZero: '155.5'
+N(155.5,1)
+155.5,1,HalfEven: '155.5'
+N(155.5,1)
+155.5,1,HalfOdd: '155.5'
+N(155.5,1)
+155.5,1,TowardsZero: '155.5'
+N(155.5,1)
+155.5,1,AwayFromZero: '155.5'
+N(155.5,1)
+155.5,1,NegativeInfinity: '155.5'
+N(155.5,1)
+155.5,1,PositiveInfinity: '155.5'
+N(155.5,1)
+155.5,5,HalfAwayFromZero: '155.50000'
+N(155.50000,5)
+155.5,5,HalfTowardsZero: '155.50000'
+N(155.50000,5)
+155.5,5,HalfEven: '155.50000'
+N(155.50000,5)
+155.5,5,HalfOdd: '155.50000'
+N(155.50000,5)
+155.5,5,TowardsZero: '155.50000'
+N(155.50000,5)
+155.5,5,AwayFromZero: '155.50000'
+N(155.50000,5)
+155.5,5,NegativeInfinity: '155.50000'
+N(155.50000,5)
+155.5,5,PositiveInfinity: '155.50000'
+N(155.50000,5)
+155.5,-9223372036854775808,HalfAwayFromZero: '0'
+N(0,0)
+155.5,-9223372036854775808,HalfTowardsZero: '0'
+N(0,0)
+155.5,-9223372036854775808,HalfEven: '0'
+N(0,0)
+155.5,-9223372036854775808,HalfOdd: '0'
+N(0,0)
+155.5,-9223372036854775808,TowardsZero: '0'
+N(0,0)
+155.5,2147483648,HalfAwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+155.5,2147483648,HalfTowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+155.5,2147483648,HalfEven: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+155.5,2147483648,HalfOdd: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+155.5,2147483648,TowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+155.5,2147483648,AwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+155.5,2147483648,NegativeInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+155.5,2147483648,PositiveInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-155.55,-4,HalfAwayFromZero: '0'
+N(0,0)
+-155.55,-4,HalfTowardsZero: '0'
+N(0,0)
+-155.55,-4,HalfEven: '0'
+N(0,0)
+-155.55,-4,HalfOdd: '0'
+N(0,0)
+-155.55,-4,TowardsZero: '0'
+N(0,0)
+-155.55,-4,AwayFromZero: '-10000'
+N(-10000,0)
+-155.55,-4,NegativeInfinity: '-10000'
+N(-10000,0)
+-155.55,-4,PositiveInfinity: '0'
+N(0,0)
+-155.55,-2,HalfAwayFromZero: '-200'
+N(-200,0)
+-155.55,-2,HalfTowardsZero: '-200'
+N(-200,0)
+-155.55,-2,HalfEven: '-200'
+N(-200,0)
+-155.55,-2,HalfOdd: '-200'
+N(-200,0)
+-155.55,-2,TowardsZero: '-100'
+N(-100,0)
+-155.55,-2,AwayFromZero: '-200'
+N(-200,0)
+-155.55,-2,NegativeInfinity: '-200'
+N(-200,0)
+-155.55,-2,PositiveInfinity: '-100'
+N(-100,0)
+-155.55,-1,HalfAwayFromZero: '-160'
+N(-160,0)
+-155.55,-1,HalfTowardsZero: '-160'
+N(-160,0)
+-155.55,-1,HalfEven: '-160'
+N(-160,0)
+-155.55,-1,HalfOdd: '-160'
+N(-160,0)
+-155.55,-1,TowardsZero: '-150'
+N(-150,0)
+-155.55,-1,AwayFromZero: '-160'
+N(-160,0)
+-155.55,-1,NegativeInfinity: '-160'
+N(-160,0)
+-155.55,-1,PositiveInfinity: '-150'
+N(-150,0)
+-155.55,0,HalfAwayFromZero: '-156'
+N(-156,0)
+-155.55,0,HalfTowardsZero: '-156'
+N(-156,0)
+-155.55,0,HalfEven: '-156'
+N(-156,0)
+-155.55,0,HalfOdd: '-156'
+N(-156,0)
+-155.55,0,TowardsZero: '-155'
+N(-155,0)
+-155.55,0,AwayFromZero: '-156'
+N(-156,0)
+-155.55,0,NegativeInfinity: '-156'
+N(-156,0)
+-155.55,0,PositiveInfinity: '-155'
+N(-155,0)
+-155.55,1,HalfAwayFromZero: '-155.6'
+N(-155.6,1)
+-155.55,1,HalfTowardsZero: '-155.5'
+N(-155.5,1)
+-155.55,1,HalfEven: '-155.6'
+N(-155.6,1)
+-155.55,1,HalfOdd: '-155.5'
+N(-155.5,1)
+-155.55,1,TowardsZero: '-155.5'
+N(-155.5,1)
+-155.55,1,AwayFromZero: '-155.6'
+N(-155.6,1)
+-155.55,1,NegativeInfinity: '-155.6'
+N(-155.6,1)
+-155.55,1,PositiveInfinity: '-155.5'
+N(-155.5,1)
+-155.55,5,HalfAwayFromZero: '-155.55000'
+N(-155.55000,5)
+-155.55,5,HalfTowardsZero: '-155.55000'
+N(-155.55000,5)
+-155.55,5,HalfEven: '-155.55000'
+N(-155.55000,5)
+-155.55,5,HalfOdd: '-155.55000'
+N(-155.55000,5)
+-155.55,5,TowardsZero: '-155.55000'
+N(-155.55000,5)
+-155.55,5,AwayFromZero: '-155.55000'
+N(-155.55000,5)
+-155.55,5,NegativeInfinity: '-155.55000'
+N(-155.55000,5)
+-155.55,5,PositiveInfinity: '-155.55000'
+N(-155.55000,5)
+-155.55,-9223372036854775808,HalfAwayFromZero: '0'
+N(0,0)
+-155.55,-9223372036854775808,HalfTowardsZero: '0'
+N(0,0)
+-155.55,-9223372036854775808,HalfEven: '0'
+N(0,0)
+-155.55,-9223372036854775808,HalfOdd: '0'
+N(0,0)
+-155.55,-9223372036854775808,TowardsZero: '0'
+N(0,0)
+-155.55,2147483648,HalfAwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-155.55,2147483648,HalfTowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-155.55,2147483648,HalfEven: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-155.55,2147483648,HalfOdd: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-155.55,2147483648,TowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-155.55,2147483648,AwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-155.55,2147483648,NegativeInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+-155.55,2147483648,PositiveInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+25,-4,HalfAwayFromZero: '0'
+N(0,0)
+25,-4,HalfTowardsZero: '0'
+N(0,0)
+25,-4,HalfEven: '0'
+N(0,0)
+25,-4,HalfOdd: '0'
+N(0,0)
+25,-4,TowardsZero: '0'
+N(0,0)
+25,-4,AwayFromZero: '10000'
+N(10000,0)
+25,-4,NegativeInfinity: '0'
+N(0,0)
+25,-4,PositiveInfinity: '10000'
+N(10000,0)
+25,-2,HalfAwayFromZero: '0'
+N(0,0)
+25,-2,HalfTowardsZero: '0'
+N(0,0)
+25,-2,HalfEven: '0'
+N(0,0)
+25,-2,HalfOdd: '0'
+N(0,0)
+25,-2,TowardsZero: '0'
+N(0,0)
+25,-2,AwayFromZero: '100'
+N(100,0)
+25,-2,NegativeInfinity: '0'
+N(0,0)
+25,-2,PositiveInfinity: '100'
+N(100,0)
+25,-1,HalfAwayFromZero: '30'
+N(30,0)
+25,-1,HalfTowardsZero: '20'
+N(20,0)
+25,-1,HalfEven: '20'
+N(20,0)
+25,-1,HalfOdd: '30'
+N(30,0)
+25,-1,TowardsZero: '20'
+N(20,0)
+25,-1,AwayFromZero: '30'
+N(30,0)
+25,-1,NegativeInfinity: '20'
+N(20,0)
+25,-1,PositiveInfinity: '30'
+N(30,0)
+25,0,HalfAwayFromZero: '25'
+N(25,0)
+25,0,HalfTowardsZero: '25'
+N(25,0)
+25,0,HalfEven: '25'
+N(25,0)
+25,0,HalfOdd: '25'
+N(25,0)
+25,0,TowardsZero: '25'
+N(25,0)
+25,0,AwayFromZero: '25'
+N(25,0)
+25,0,NegativeInfinity: '25'
+N(25,0)
+25,0,PositiveInfinity: '25'
+N(25,0)
+25,1,HalfAwayFromZero: '25.0'
+N(25.0,1)
+25,1,HalfTowardsZero: '25.0'
+N(25.0,1)
+25,1,HalfEven: '25.0'
+N(25.0,1)
+25,1,HalfOdd: '25.0'
+N(25.0,1)
+25,1,TowardsZero: '25.0'
+N(25.0,1)
+25,1,AwayFromZero: '25.0'
+N(25.0,1)
+25,1,NegativeInfinity: '25.0'
+N(25.0,1)
+25,1,PositiveInfinity: '25.0'
+N(25.0,1)
+25,5,HalfAwayFromZero: '25.00000'
+N(25.00000,5)
+25,5,HalfTowardsZero: '25.00000'
+N(25.00000,5)
+25,5,HalfEven: '25.00000'
+N(25.00000,5)
+25,5,HalfOdd: '25.00000'
+N(25.00000,5)
+25,5,TowardsZero: '25.00000'
+N(25.00000,5)
+25,5,AwayFromZero: '25.00000'
+N(25.00000,5)
+25,5,NegativeInfinity: '25.00000'
+N(25.00000,5)
+25,5,PositiveInfinity: '25.00000'
+N(25.00000,5)
+25,-9223372036854775808,HalfAwayFromZero: '0'
+N(0,0)
+25,-9223372036854775808,HalfTowardsZero: '0'
+N(0,0)
+25,-9223372036854775808,HalfEven: '0'
+N(0,0)
+25,-9223372036854775808,HalfOdd: '0'
+N(0,0)
+25,-9223372036854775808,TowardsZero: '0'
+N(0,0)
+25,2147483648,HalfAwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+25,2147483648,HalfTowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+25,2147483648,HalfEven: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+25,2147483648,HalfOdd: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+25,2147483648,TowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+25,2147483648,AwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+25,2147483648,NegativeInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+25,2147483648,PositiveInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+999.99,-4,HalfAwayFromZero: '0'
+N(0,0)
+999.99,-4,HalfTowardsZero: '0'
+N(0,0)
+999.99,-4,HalfEven: '0'
+N(0,0)
+999.99,-4,HalfOdd: '0'
+N(0,0)
+999.99,-4,TowardsZero: '0'
+N(0,0)
+999.99,-4,AwayFromZero: '10000'
+N(10000,0)
+999.99,-4,NegativeInfinity: '0'
+N(0,0)
+999.99,-4,PositiveInfinity: '10000'
+N(10000,0)
+999.99,-2,HalfAwayFromZero: '1000'
+N(1000,0)
+999.99,-2,HalfTowardsZero: '1000'
+N(1000,0)
+999.99,-2,HalfEven: '1000'
+N(1000,0)
+999.99,-2,HalfOdd: '1000'
+N(1000,0)
+999.99,-2,TowardsZero: '900'
+N(900,0)
+999.99,-2,AwayFromZero: '1000'
+N(1000,0)
+999.99,-2,NegativeInfinity: '900'
+N(900,0)
+999.99,-2,PositiveInfinity: '1000'
+N(1000,0)
+999.99,-1,HalfAwayFromZero: '1000'
+N(1000,0)
+999.99,-1,HalfTowardsZero: '1000'
+N(1000,0)
+999.99,-1,HalfEven: '1000'
+N(1000,0)
+999.99,-1,HalfOdd: '1000'
+N(1000,0)
+999.99,-1,TowardsZero: '990'
+N(990,0)
+999.99,-1,AwayFromZero: '1000'
+N(1000,0)
+999.99,-1,NegativeInfinity: '990'
+N(990,0)
+999.99,-1,PositiveInfinity: '1000'
+N(1000,0)
+999.99,0,HalfAwayFromZero: '1000'
+N(1000,0)
+999.99,0,HalfTowardsZero: '1000'
+N(1000,0)
+999.99,0,HalfEven: '1000'
+N(1000,0)
+999.99,0,HalfOdd: '1000'
+N(1000,0)
+999.99,0,TowardsZero: '999'
+N(999,0)
+999.99,0,AwayFromZero: '1000'
+N(1000,0)
+999.99,0,NegativeInfinity: '999'
+N(999,0)
+999.99,0,PositiveInfinity: '1000'
+N(1000,0)
+999.99,1,HalfAwayFromZero: '1000.0'
+N(1000.0,1)
+999.99,1,HalfTowardsZero: '1000.0'
+N(1000.0,1)
+999.99,1,HalfEven: '1000.0'
+N(1000.0,1)
+999.99,1,HalfOdd: '1000.0'
+N(1000.0,1)
+999.99,1,TowardsZero: '999.9'
+N(999.9,1)
+999.99,1,AwayFromZero: '1000.0'
+N(1000.0,1)
+999.99,1,NegativeInfinity: '999.9'
+N(999.9,1)
+999.99,1,PositiveInfinity: '1000.0'
+N(1000.0,1)
+999.99,5,HalfAwayFromZero: '999.99000'
+N(999.99000,5)
+999.99,5,HalfTowardsZero: '999.99000'
+N(999.99000,5)
+999.99,5,HalfEven: '999.99000'
+N(999.99000,5)
+999.99,5,HalfOdd: '999.99000'
+N(999.99000,5)
+999.99,5,TowardsZero: '999.99000'
+N(999.99000,5)
+999.99,5,AwayFromZero: '999.99000'
+N(999.99000,5)
+999.99,5,NegativeInfinity: '999.99000'
+N(999.99000,5)
+999.99,5,PositiveInfinity: '999.99000'
+N(999.99000,5)
+999.99,-9223372036854775808,HalfAwayFromZero: '0'
+N(0,0)
+999.99,-9223372036854775808,HalfTowardsZero: '0'
+N(0,0)
+999.99,-9223372036854775808,HalfEven: '0'
+N(0,0)
+999.99,-9223372036854775808,HalfOdd: '0'
+N(0,0)
+999.99,-9223372036854775808,TowardsZero: '0'
+N(0,0)
+999.99,2147483648,HalfAwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+999.99,2147483648,HalfTowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+999.99,2147483648,HalfEven: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+999.99,2147483648,HalfOdd: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+999.99,2147483648,TowardsZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+999.99,2147483648,AwayFromZero: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+999.99,2147483648,NegativeInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+999.99,2147483648,PositiveInfinity: ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ValueError: BcMath\Number::round(): Argument #1 ($precision) must be between -9223372036854775808 and 2147483647
+10,3,: '13'
+N(13,0)
+'7'
+N(7,0)
+'30'
+N(30,0)
+'3'
+N(3.3333333333,10)
+'1'
+N(1,0)
+["3","1"]
+["3\/0","1\/0"]
+1
+1
+N(13,0)
+N(7,0)
+N(30,0)
+N(3.3333333333,10)
+N(1,0)
+1
+10,3,0: '13'
+N(13,0)
+'7'
+N(7,0)
+'30'
+N(30,0)
+'3'
+N(3,0)
+'1'
+N(1,0)
+["3","1"]
+["3\/0","1\/0"]
+1
+1
+N(13,0)
+N(7,0)
+N(30,0)
+N(3.3333333333,10)
+N(1,0)
+1
+10,3,2: '13.00'
+N(13.00,2)
+'7.00'
+N(7.00,2)
+'30.00'
+N(30.00,2)
+'3.33'
+N(3.33,2)
+'1.00'
+N(1.00,2)
+["3","1.00"]
+["3\/0","1.00\/2"]
+1
+1
+N(13,0)
+N(7,0)
+N(30,0)
+N(3.3333333333,10)
+N(1,0)
+1
+10,3,15: '13.000000000000000'
+N(13.000000000000000,15)
+'7.000000000000000'
+N(7.000000000000000,15)
+'30.000000000000000'
+N(30.000000000000000,15)
+'3.333333333333333'
+N(3.333333333333333,15)
+'1.000000000000000'
+N(1.000000000000000,15)
+["3","1.000000000000000"]
+["3\/0","1.000000000000000\/15"]
+1
+1
+N(13,0)
+N(7,0)
+N(30,0)
+N(3.3333333333,10)
+N(1,0)
+1
+10,-3,: '7'
+N(7,0)
+'13'
+N(13,0)
+'-30'
+N(-30,0)
+'-3'
+N(-3.3333333333,10)
+'1'
+N(1,0)
+["-3","1"]
+["-3\/0","1\/0"]
+1
+1
+N(7,0)
+N(13,0)
+N(-30,0)
+N(-3.3333333333,10)
+N(1,0)
+1
+10,-3,0: '7'
+N(7,0)
+'13'
+N(13,0)
+'-30'
+N(-30,0)
+'-3'
+N(-3,0)
+'1'
+N(1,0)
+["-3","1"]
+["-3\/0","1\/0"]
+1
+1
+N(7,0)
+N(13,0)
+N(-30,0)
+N(-3.3333333333,10)
+N(1,0)
+1
+10,-3,2: '7.00'
+N(7.00,2)
+'13.00'
+N(13.00,2)
+'-30.00'
+N(-30.00,2)
+'-3.33'
+N(-3.33,2)
+'1.00'
+N(1.00,2)
+["-3","1.00"]
+["-3\/0","1.00\/2"]
+1
+1
+N(7,0)
+N(13,0)
+N(-30,0)
+N(-3.3333333333,10)
+N(1,0)
+1
+10,-3,15: '7.000000000000000'
+N(7.000000000000000,15)
+'13.000000000000000'
+N(13.000000000000000,15)
+'-30.000000000000000'
+N(-30.000000000000000,15)
+'-3.333333333333333'
+N(-3.333333333333333,15)
+'1.000000000000000'
+N(1.000000000000000,15)
+["-3","1.000000000000000"]
+["-3\/0","1.000000000000000\/15"]
+1
+1
+N(7,0)
+N(13,0)
+N(-30,0)
+N(-3.3333333333,10)
+N(1,0)
+1
+10,0.7,: '10'
+N(10.7,1)
+'9'
+N(9.3,1)
+'7'
+N(7.0,1)
+'14'
+N(14.2857142857,10)
+'0'
+N(0.2,1)
+["14","0"]
+["14\/0","0.2\/1"]
+1
+1
+N(10.7,1)
+N(9.3,1)
+N(7.0,1)
+N(14.2857142857,10)
+N(0.2,1)
+1
+10,0.7,0: '10'
+N(10,0)
+'9'
+N(9,0)
+'7'
+N(7,0)
+'14'
+N(14,0)
+'0'
+N(0,0)
+["14","0"]
+["14\/0","0\/0"]
+1
+1
+N(10.7,1)
+N(9.3,1)
+N(7.0,1)
+N(14.2857142857,10)
+N(0.2,1)
+1
+10,0.7,2: '10.70'
+N(10.70,2)
+'9.30'
+N(9.30,2)
+'7.00'
+N(7.00,2)
+'14.28'
+N(14.28,2)
+'0.20'
+N(0.20,2)
+["14","0.20"]
+["14\/0","0.20\/2"]
+1
+1
+N(10.7,1)
+N(9.3,1)
+N(7.0,1)
+N(14.2857142857,10)
+N(0.2,1)
+1
+10,0.7,15: '10.700000000000000'
+N(10.700000000000000,15)
+'9.300000000000000'
+N(9.300000000000000,15)
+'7.000000000000000'
+N(7.000000000000000,15)
+'14.285714285714285'
+N(14.285714285714285,15)
+'0.200000000000000'
+N(0.200000000000000,15)
+["14","0.200000000000000"]
+["14\/0","0.200000000000000\/15"]
+1
+1
+N(10.7,1)
+N(9.3,1)
+N(7.0,1)
+N(14.2857142857,10)
+N(0.2,1)
+1
+10,7.000,: '17'
+N(17.000,3)
+'3'
+N(3.000,3)
+'70'
+N(70.000,3)
+'1'
+N(1.4285714285,10)
+'3'
+N(3.000,3)
+["1","3"]
+["1\/0","3.000\/3"]
+1
+1
+N(17.000,3)
+N(3.000,3)
+N(70.000,3)
+N(1.4285714285,10)
+N(3.000,3)
+1
+10,7.000,0: '17'
+N(17,0)
+'3'
+N(3,0)
+'70'
+N(70,0)
+'1'
+N(1,0)
+'3'
+N(3,0)
+["1","3"]
+["1\/0","3\/0"]
+1
+1
+N(17.000,3)
+N(3.000,3)
+N(70.000,3)
+N(1.4285714285,10)
+N(3.000,3)
+1
+10,7.000,2: '17.00'
+N(17.00,2)
+'3.00'
+N(3.00,2)
+'70.00'
+N(70.00,2)
+'1.42'
+N(1.42,2)
+'3.00'
+N(3.00,2)
+["1","3.00"]
+["1\/0","3.00\/2"]
+1
+1
+N(17.000,3)
+N(3.000,3)
+N(70.000,3)
+N(1.4285714285,10)
+N(3.000,3)
+1
+10,7.000,15: '17.000000000000000'
+N(17.000000000000000,15)
+'3.000000000000000'
+N(3.000000000000000,15)
+'70.000000000000000'
+N(70.000000000000000,15)
+'1.428571428571428'
+N(1.428571428571428,15)
+'3.000000000000000'
+N(3.000000000000000,15)
+["1","3.000000000000000"]
+["1\/0","3.000000000000000\/15"]
+1
+1
+N(17.000,3)
+N(3.000,3)
+N(70.000,3)
+N(1.4285714285,10)
+N(3.000,3)
+1
+10,1000,: '1010'
+N(1010,0)
+'-990'
+N(-990,0)
+'10000'
+N(10000,0)
+'0'
+N(0.01,2)
+'10'
+N(10,0)
+["0","10"]
+["0\/0","10\/0"]
+-1
+-1
+N(1010,0)
+N(-990,0)
+N(10000,0)
+N(0.01,2)
+N(10,0)
+-1
+10,1000,0: '1010'
+N(1010,0)
+'-990'
+N(-990,0)
+'10000'
+N(10000,0)
+'0'
+N(0,0)
+'10'
+N(10,0)
+["0","10"]
+["0\/0","10\/0"]
+-1
+-1
+N(1010,0)
+N(-990,0)
+N(10000,0)
+N(0.01,2)
+N(10,0)
+-1
+10,1000,2: '1010.00'
+N(1010.00,2)
+'-990.00'
+N(-990.00,2)
+'10000.00'
+N(10000.00,2)
+'0.01'
+N(0.01,2)
+'10.00'
+N(10.00,2)
+["0","10.00"]
+["0\/0","10.00\/2"]
+-1
+-1
+N(1010,0)
+N(-990,0)
+N(10000,0)
+N(0.01,2)
+N(10,0)
+-1
+10,1000,15: '1010.000000000000000'
+N(1010.000000000000000,15)
+'-990.000000000000000'
+N(-990.000000000000000,15)
+'10000.000000000000000'
+N(10000.000000000000000,15)
+'0.010000000000000'
+N(0.010000000000000,15)
+'10.000000000000000'
+N(10.000000000000000,15)
+["0","10.000000000000000"]
+["0\/0","10.000000000000000\/15"]
+-1
+-1
+N(1010,0)
+N(-990,0)
+N(10000,0)
+N(0.01,2)
+N(10,0)
+-1
+10,0.000,: '10'
+N(10.000,3)
+'10'
+N(10.000,3)
+'0'
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+1
+1
+N(10.000,3)
+N(10.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+1
+10,0.000,0: '10'
+N(10,0)
+'10'
+N(10,0)
+'0'
+N(0,0)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+1
+1
+N(10.000,3)
+N(10.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+1
+10,0.000,2: '10.00'
+N(10.00,2)
+'10.00'
+N(10.00,2)
+'0.00'
+N(0.00,2)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+1
+1
+N(10.000,3)
+N(10.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+1
+10,0.000,15: '10.000000000000000'
+N(10.000000000000000,15)
+'10.000000000000000'
+N(10.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+1
+1
+N(10.000,3)
+N(10.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+1
+-10,3,: '-7'
+N(-7,0)
+'-13'
+N(-13,0)
+'-30'
+N(-30,0)
+'-3'
+N(-3.3333333333,10)
+'-1'
+N(-1,0)
+["-3","-1"]
+["-3\/0","-1\/0"]
+-1
+-1
+N(-7,0)
+N(-13,0)
+N(-30,0)
+N(-3.3333333333,10)
+N(-1,0)
+-1
+-10,3,0: '-7'
+N(-7,0)
+'-13'
+N(-13,0)
+'-30'
+N(-30,0)
+'-3'
+N(-3,0)
+'-1'
+N(-1,0)
+["-3","-1"]
+["-3\/0","-1\/0"]
+-1
+-1
+N(-7,0)
+N(-13,0)
+N(-30,0)
+N(-3.3333333333,10)
+N(-1,0)
+-1
+-10,3,2: '-7.00'
+N(-7.00,2)
+'-13.00'
+N(-13.00,2)
+'-30.00'
+N(-30.00,2)
+'-3.33'
+N(-3.33,2)
+'-1.00'
+N(-1.00,2)
+["-3","-1.00"]
+["-3\/0","-1.00\/2"]
+-1
+-1
+N(-7,0)
+N(-13,0)
+N(-30,0)
+N(-3.3333333333,10)
+N(-1,0)
+-1
+-10,3,15: '-7.000000000000000'
+N(-7.000000000000000,15)
+'-13.000000000000000'
+N(-13.000000000000000,15)
+'-30.000000000000000'
+N(-30.000000000000000,15)
+'-3.333333333333333'
+N(-3.333333333333333,15)
+'-1.000000000000000'
+N(-1.000000000000000,15)
+["-3","-1.000000000000000"]
+["-3\/0","-1.000000000000000\/15"]
+-1
+-1
+N(-7,0)
+N(-13,0)
+N(-30,0)
+N(-3.3333333333,10)
+N(-1,0)
+-1
+-10,-3,: '-13'
+N(-13,0)
+'-7'
+N(-7,0)
+'30'
+N(30,0)
+'3'
+N(3.3333333333,10)
+'-1'
+N(-1,0)
+["3","-1"]
+["3\/0","-1\/0"]
+-1
+-1
+N(-13,0)
+N(-7,0)
+N(30,0)
+N(3.3333333333,10)
+N(-1,0)
+-1
+-10,-3,0: '-13'
+N(-13,0)
+'-7'
+N(-7,0)
+'30'
+N(30,0)
+'3'
+N(3,0)
+'-1'
+N(-1,0)
+["3","-1"]
+["3\/0","-1\/0"]
+-1
+-1
+N(-13,0)
+N(-7,0)
+N(30,0)
+N(3.3333333333,10)
+N(-1,0)
+-1
+-10,-3,2: '-13.00'
+N(-13.00,2)
+'-7.00'
+N(-7.00,2)
+'30.00'
+N(30.00,2)
+'3.33'
+N(3.33,2)
+'-1.00'
+N(-1.00,2)
+["3","-1.00"]
+["3\/0","-1.00\/2"]
+-1
+-1
+N(-13,0)
+N(-7,0)
+N(30,0)
+N(3.3333333333,10)
+N(-1,0)
+-1
+-10,-3,15: '-13.000000000000000'
+N(-13.000000000000000,15)
+'-7.000000000000000'
+N(-7.000000000000000,15)
+'30.000000000000000'
+N(30.000000000000000,15)
+'3.333333333333333'
+N(3.333333333333333,15)
+'-1.000000000000000'
+N(-1.000000000000000,15)
+["3","-1.000000000000000"]
+["3\/0","-1.000000000000000\/15"]
+-1
+-1
+N(-13,0)
+N(-7,0)
+N(30,0)
+N(3.3333333333,10)
+N(-1,0)
+-1
+-10,0.7,: '-9'
+N(-9.3,1)
+'-10'
+N(-10.7,1)
+'-7'
+N(-7.0,1)
+'-14'
+N(-14.2857142857,10)
+'0'
+N(-0.2,1)
+["-14","0"]
+["-14\/0","-0.2\/1"]
+-1
+-1
+N(-9.3,1)
+N(-10.7,1)
+N(-7.0,1)
+N(-14.2857142857,10)
+N(-0.2,1)
+-1
+-10,0.7,0: '-9'
+N(-9,0)
+'-10'
+N(-10,0)
+'-7'
+N(-7,0)
+'-14'
+N(-14,0)
+'0'
+N(0,0)
+["-14","0"]
+["-14\/0","0\/0"]
+-1
+-1
+N(-9.3,1)
+N(-10.7,1)
+N(-7.0,1)
+N(-14.2857142857,10)
+N(-0.2,1)
+-1
+-10,0.7,2: '-9.30'
+N(-9.30,2)
+'-10.70'
+N(-10.70,2)
+'-7.00'
+N(-7.00,2)
+'-14.28'
+N(-14.28,2)
+'-0.20'
+N(-0.20,2)
+["-14","-0.20"]
+["-14\/0","-0.20\/2"]
+-1
+-1
+N(-9.3,1)
+N(-10.7,1)
+N(-7.0,1)
+N(-14.2857142857,10)
+N(-0.2,1)
+-1
+-10,0.7,15: '-9.300000000000000'
+N(-9.300000000000000,15)
+'-10.700000000000000'
+N(-10.700000000000000,15)
+'-7.000000000000000'
+N(-7.000000000000000,15)
+'-14.285714285714285'
+N(-14.285714285714285,15)
+'-0.200000000000000'
+N(-0.200000000000000,15)
+["-14","-0.200000000000000"]
+["-14\/0","-0.200000000000000\/15"]
+-1
+-1
+N(-9.3,1)
+N(-10.7,1)
+N(-7.0,1)
+N(-14.2857142857,10)
+N(-0.2,1)
+-1
+-10,7.000,: '-3'
+N(-3.000,3)
+'-17'
+N(-17.000,3)
+'-70'
+N(-70.000,3)
+'-1'
+N(-1.4285714285,10)
+'-3'
+N(-3.000,3)
+["-1","-3"]
+["-1\/0","-3.000\/3"]
+-1
+-1
+N(-3.000,3)
+N(-17.000,3)
+N(-70.000,3)
+N(-1.4285714285,10)
+N(-3.000,3)
+-1
+-10,7.000,0: '-3'
+N(-3,0)
+'-17'
+N(-17,0)
+'-70'
+N(-70,0)
+'-1'
+N(-1,0)
+'-3'
+N(-3,0)
+["-1","-3"]
+["-1\/0","-3\/0"]
+-1
+-1
+N(-3.000,3)
+N(-17.000,3)
+N(-70.000,3)
+N(-1.4285714285,10)
+N(-3.000,3)
+-1
+-10,7.000,2: '-3.00'
+N(-3.00,2)
+'-17.00'
+N(-17.00,2)
+'-70.00'
+N(-70.00,2)
+'-1.42'
+N(-1.42,2)
+'-3.00'
+N(-3.00,2)
+["-1","-3.00"]
+["-1\/0","-3.00\/2"]
+-1
+-1
+N(-3.000,3)
+N(-17.000,3)
+N(-70.000,3)
+N(-1.4285714285,10)
+N(-3.000,3)
+-1
+-10,7.000,15: '-3.000000000000000'
+N(-3.000000000000000,15)
+'-17.000000000000000'
+N(-17.000000000000000,15)
+'-70.000000000000000'
+N(-70.000000000000000,15)
+'-1.428571428571428'
+N(-1.428571428571428,15)
+'-3.000000000000000'
+N(-3.000000000000000,15)
+["-1","-3.000000000000000"]
+["-1\/0","-3.000000000000000\/15"]
+-1
+-1
+N(-3.000,3)
+N(-17.000,3)
+N(-70.000,3)
+N(-1.4285714285,10)
+N(-3.000,3)
+-1
+-10,1000,: '990'
+N(990,0)
+'-1010'
+N(-1010,0)
+'-10000'
+N(-10000,0)
+'0'
+N(-0.01,2)
+'-10'
+N(-10,0)
+["0","-10"]
+["0\/0","-10\/0"]
+-1
+-1
+N(990,0)
+N(-1010,0)
+N(-10000,0)
+N(-0.01,2)
+N(-10,0)
+-1
+-10,1000,0: '990'
+N(990,0)
+'-1010'
+N(-1010,0)
+'-10000'
+N(-10000,0)
+'0'
+N(0,0)
+'-10'
+N(-10,0)
+["0","-10"]
+["0\/0","-10\/0"]
+-1
+-1
+N(990,0)
+N(-1010,0)
+N(-10000,0)
+N(-0.01,2)
+N(-10,0)
+-1
+-10,1000,2: '990.00'
+N(990.00,2)
+'-1010.00'
+N(-1010.00,2)
+'-10000.00'
+N(-10000.00,2)
+'-0.01'
+N(-0.01,2)
+'-10.00'
+N(-10.00,2)
+["0","-10.00"]
+["0\/0","-10.00\/2"]
+-1
+-1
+N(990,0)
+N(-1010,0)
+N(-10000,0)
+N(-0.01,2)
+N(-10,0)
+-1
+-10,1000,15: '990.000000000000000'
+N(990.000000000000000,15)
+'-1010.000000000000000'
+N(-1010.000000000000000,15)
+'-10000.000000000000000'
+N(-10000.000000000000000,15)
+'-0.010000000000000'
+N(-0.010000000000000,15)
+'-10.000000000000000'
+N(-10.000000000000000,15)
+["0","-10.000000000000000"]
+["0\/0","-10.000000000000000\/15"]
+-1
+-1
+N(990,0)
+N(-1010,0)
+N(-10000,0)
+N(-0.01,2)
+N(-10,0)
+-1
+-10,0.000,: '-10'
+N(-10.000,3)
+'-10'
+N(-10.000,3)
+'0'
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+-1
+-1
+N(-10.000,3)
+N(-10.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+-1
+-10,0.000,0: '-10'
+N(-10,0)
+'-10'
+N(-10,0)
+'0'
+N(0,0)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+-1
+-1
+N(-10.000,3)
+N(-10.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+-1
+-10,0.000,2: '-10.00'
+N(-10.00,2)
+'-10.00'
+N(-10.00,2)
+'0.00'
+N(0.00,2)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+-1
+-1
+N(-10.000,3)
+N(-10.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+-1
+-10,0.000,15: '-10.000000000000000'
+N(-10.000000000000000,15)
+'-10.000000000000000'
+N(-10.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+-1
+-1
+N(-10.000,3)
+N(-10.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+-1
+0,3,: '3'
+N(3,0)
+'-3'
+N(-3,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+-1
+-1
+N(3,0)
+N(-3,0)
+N(0,0)
+N(0,0)
+N(0,0)
+-1
+0,3,0: '3'
+N(3,0)
+'-3'
+N(-3,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+-1
+-1
+N(3,0)
+N(-3,0)
+N(0,0)
+N(0,0)
+N(0,0)
+-1
+0,3,2: '3.00'
+N(3.00,2)
+'-3.00'
+N(-3.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+-1
+-1
+N(3,0)
+N(-3,0)
+N(0,0)
+N(0,0)
+N(0,0)
+-1
+0,3,15: '3.000000000000000'
+N(3.000000000000000,15)
+'-3.000000000000000'
+N(-3.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+["0","0.000000000000000"]
+["0\/0","0.000000000000000\/15"]
+-1
+-1
+N(3,0)
+N(-3,0)
+N(0,0)
+N(0,0)
+N(0,0)
+-1
+0,-3,: '-3'
+N(-3,0)
+'3'
+N(3,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+1
+1
+N(-3,0)
+N(3,0)
+N(0,0)
+N(0,0)
+N(0,0)
+1
+0,-3,0: '-3'
+N(-3,0)
+'3'
+N(3,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+1
+1
+N(-3,0)
+N(3,0)
+N(0,0)
+N(0,0)
+N(0,0)
+1
+0,-3,2: '-3.00'
+N(-3.00,2)
+'3.00'
+N(3.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+1
+1
+N(-3,0)
+N(3,0)
+N(0,0)
+N(0,0)
+N(0,0)
+1
+0,-3,15: '-3.000000000000000'
+N(-3.000000000000000,15)
+'3.000000000000000'
+N(3.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+["0","0.000000000000000"]
+["0\/0","0.000000000000000\/15"]
+1
+1
+N(-3,0)
+N(3,0)
+N(0,0)
+N(0,0)
+N(0,0)
+1
+0,0.7,: '0'
+N(0.7,1)
+'0'
+N(-0.7,1)
+'0'
+N(0.0,1)
+'0'
+N(0,0)
+'0'
+N(0.0,1)
+["0","0"]
+["0\/0","0.0\/1"]
+0
+-1
+N(0.7,1)
+N(-0.7,1)
+N(0.0,1)
+N(0,0)
+N(0.0,1)
+-1
+0,0.7,0: '0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+0
+0
+N(0.7,1)
+N(-0.7,1)
+N(0.0,1)
+N(0,0)
+N(0.0,1)
+-1
+0,0.7,2: '0.70'
+N(0.70,2)
+'-0.70'
+N(-0.70,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+-1
+-1
+N(0.7,1)
+N(-0.7,1)
+N(0.0,1)
+N(0,0)
+N(0.0,1)
+-1
+0,0.7,15: '0.700000000000000'
+N(0.700000000000000,15)
+'-0.700000000000000'
+N(-0.700000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+["0","0.000000000000000"]
+["0\/0","0.000000000000000\/15"]
+-1
+-1
+N(0.7,1)
+N(-0.7,1)
+N(0.0,1)
+N(0,0)
+N(0.0,1)
+-1
+0,7.000,: '7'
+N(7.000,3)
+'-7'
+N(-7.000,3)
+'0'
+N(0.000,3)
+'0'
+N(0,0)
+'0'
+N(0.000,3)
+["0","0"]
+["0\/0","0.000\/3"]
+-1
+-1
+N(7.000,3)
+N(-7.000,3)
+N(0.000,3)
+N(0,0)
+N(0.000,3)
+-1
+0,7.000,0: '7'
+N(7,0)
+'-7'
+N(-7,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+-1
+-1
+N(7.000,3)
+N(-7.000,3)
+N(0.000,3)
+N(0,0)
+N(0.000,3)
+-1
+0,7.000,2: '7.00'
+N(7.00,2)
+'-7.00'
+N(-7.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+-1
+-1
+N(7.000,3)
+N(-7.000,3)
+N(0.000,3)
+N(0,0)
+N(0.000,3)
+-1
+0,7.000,15: '7.000000000000000'
+N(7.000000000000000,15)
+'-7.000000000000000'
+N(-7.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+["0","0.000000000000000"]
+["0\/0","0.000000000000000\/15"]
+-1
+-1
+N(7.000,3)
+N(-7.000,3)
+N(0.000,3)
+N(0,0)
+N(0.000,3)
+-1
+0,1000,: '1000'
+N(1000,0)
+'-1000'
+N(-1000,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+-1
+-1
+N(1000,0)
+N(-1000,0)
+N(0,0)
+N(0,0)
+N(0,0)
+-1
+0,1000,0: '1000'
+N(1000,0)
+'-1000'
+N(-1000,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+-1
+-1
+N(1000,0)
+N(-1000,0)
+N(0,0)
+N(0,0)
+N(0,0)
+-1
+0,1000,2: '1000.00'
+N(1000.00,2)
+'-1000.00'
+N(-1000.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+-1
+-1
+N(1000,0)
+N(-1000,0)
+N(0,0)
+N(0,0)
+N(0,0)
+-1
+0,1000,15: '1000.000000000000000'
+N(1000.000000000000000,15)
+'-1000.000000000000000'
+N(-1000.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+["0","0.000000000000000"]
+["0\/0","0.000000000000000\/15"]
+-1
+-1
+N(1000,0)
+N(-1000,0)
+N(0,0)
+N(0,0)
+N(0,0)
+-1
+0,0.000,: '0'
+N(0.000,3)
+'0'
+N(0.000,3)
+'0'
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+0
+0
+N(0.000,3)
+N(0.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+0
+0,0.000,0: '0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+0
+0
+N(0.000,3)
+N(0.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+0
+0,0.000,2: '0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+0
+0
+N(0.000,3)
+N(0.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+0
+0,0.000,15: '0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+0
+0
+N(0.000,3)
+N(0.000,3)
+N(0.000,3)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+0
+1.25,3,: '4'
+N(4.25,2)
+'-1'
+N(-1.75,2)
+'3'
+N(3.75,2)
+'0'
+N(0.416666666666,12)
+'1'
+N(1.25,2)
+["0","1"]
+["0\/0","1.25\/2"]
+-1
+-1
+N(4.25,2)
+N(-1.75,2)
+N(3.75,2)
+N(0.416666666666,12)
+N(1.25,2)
+-1
+1.25,3,0: '4'
+N(4,0)
+'-1'
+N(-1,0)
+'3'
+N(3,0)
+'0'
+N(0,0)
+'1'
+N(1,0)
+["0","1"]
+["0\/0","1\/0"]
+-1
+-1
+N(4.25,2)
+N(-1.75,2)
+N(3.75,2)
+N(0.416666666666,12)
+N(1.25,2)
+-1
+1.25,3,2: '4.25'
+N(4.25,2)
+'-1.75'
+N(-1.75,2)
+'3.75'
+N(3.75,2)
+'0.41'
+N(0.41,2)
+'1.25'
+N(1.25,2)
+["0","1.25"]
+["0\/0","1.25\/2"]
+-1
+-1
+N(4.25,2)
+N(-1.75,2)
+N(3.75,2)
+N(0.416666666666,12)
+N(1.25,2)
+-1
+1.25,3,15: '4.250000000000000'
+N(4.250000000000000,15)
+'-1.750000000000000'
+N(-1.750000000000000,15)
+'3.750000000000000'
+N(3.750000000000000,15)
+'0.416666666666666'
+N(0.416666666666666,15)
+'1.250000000000000'
+N(1.250000000000000,15)
+["0","1.250000000000000"]
+["0\/0","1.250000000000000\/15"]
+-1
+-1
+N(4.25,2)
+N(-1.75,2)
+N(3.75,2)
+N(0.416666666666,12)
+N(1.25,2)
+-1
+1.25,-3,: '-1'
+N(-1.75,2)
+'4'
+N(4.25,2)
+'-3'
+N(-3.75,2)
+'0'
+N(-0.416666666666,12)
+'1'
+N(1.25,2)
+["0","1"]
+["0\/0","1.25\/2"]
+1
+1
+N(-1.75,2)
+N(4.25,2)
+N(-3.75,2)
+N(-0.416666666666,12)
+N(1.25,2)
+1
+1.25,-3,0: '-1'
+N(-1,0)
+'4'
+N(4,0)
+'-3'
+N(-3,0)
+'0'
+N(0,0)
+'1'
+N(1,0)
+["0","1"]
+["0\/0","1\/0"]
+1
+1
+N(-1.75,2)
+N(4.25,2)
+N(-3.75,2)
+N(-0.416666666666,12)
+N(1.25,2)
+1
+1.25,-3,2: '-1.75'
+N(-1.75,2)
+'4.25'
+N(4.25,2)
+'-3.75'
+N(-3.75,2)
+'-0.41'
+N(-0.41,2)
+'1.25'
+N(1.25,2)
+["0","1.25"]
+["0\/0","1.25\/2"]
+1
+1
+N(-1.75,2)
+N(4.25,2)
+N(-3.75,2)
+N(-0.416666666666,12)
+N(1.25,2)
+1
+1.25,-3,15: '-1.750000000000000'
+N(-1.750000000000000,15)
+'4.250000000000000'
+N(4.250000000000000,15)
+'-3.750000000000000'
+N(-3.750000000000000,15)
+'-0.416666666666666'
+N(-0.416666666666666,15)
+'1.250000000000000'
+N(1.250000000000000,15)
+["0","1.250000000000000"]
+["0\/0","1.250000000000000\/15"]
+1
+1
+N(-1.75,2)
+N(4.25,2)
+N(-3.75,2)
+N(-0.416666666666,12)
+N(1.25,2)
+1
+1.25,0.7,: '1'
+N(1.95,2)
+'0'
+N(0.55,2)
+'0'
+N(0.875,3)
+'1'
+N(1.785714285714,12)
+'0'
+N(0.55,2)
+["1","0"]
+["1\/0","0.55\/2"]
+1
+1
+N(1.95,2)
+N(0.55,2)
+N(0.875,3)
+N(1.785714285714,12)
+N(0.55,2)
+1
+1.25,0.7,0: '1'
+N(1,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'1'
+N(1,0)
+'0'
+N(0,0)
+["1","0"]
+["1\/0","0\/0"]
+1
+1
+N(1.95,2)
+N(0.55,2)
+N(0.875,3)
+N(1.785714285714,12)
+N(0.55,2)
+1
+1.25,0.7,2: '1.95'
+N(1.95,2)
+'0.55'
+N(0.55,2)
+'0.87'
+N(0.87,2)
+'1.78'
+N(1.78,2)
+'0.55'
+N(0.55,2)
+["1","0.55"]
+["1\/0","0.55\/2"]
+1
+1
+N(1.95,2)
+N(0.55,2)
+N(0.875,3)
+N(1.785714285714,12)
+N(0.55,2)
+1
+1.25,0.7,15: '1.950000000000000'
+N(1.950000000000000,15)
+'0.550000000000000'
+N(0.550000000000000,15)
+'0.875000000000000'
+N(0.875000000000000,15)
+'1.785714285714285'
+N(1.785714285714285,15)
+'0.550000000000000'
+N(0.550000000000000,15)
+["1","0.550000000000000"]
+["1\/0","0.550000000000000\/15"]
+1
+1
+N(1.95,2)
+N(0.55,2)
+N(0.875,3)
+N(1.785714285714,12)
+N(0.55,2)
+1
+1.25,7.000,: '8'
+N(8.250,3)
+'-5'
+N(-5.750,3)
+'8'
+N(8.75000,5)
+'0'
+N(0.178571428571,12)
+'1'
+N(1.250,3)
+["0","1"]
+["0\/0","1.250\/3"]
+-1
+-1
+N(8.250,3)
+N(-5.750,3)
+N(8.75000,5)
+N(0.178571428571,12)
+N(1.250,3)
+-1
+1.25,7.000,0: '8'
+N(8,0)
+'-5'
+N(-5,0)
+'8'
+N(8,0)
+'0'
+N(0,0)
+'1'
+N(1,0)
+["0","1"]
+["0\/0","1\/0"]
+-1
+-1
+N(8.250,3)
+N(-5.750,3)
+N(8.75000,5)
+N(0.178571428571,12)
+N(1.250,3)
+-1
+1.25,7.000,2: '8.25'
+N(8.25,2)
+'-5.75'
+N(-5.75,2)
+'8.75'
+N(8.75,2)
+'0.17'
+N(0.17,2)
+'1.25'
+N(1.25,2)
+["0","1.25"]
+["0\/0","1.25\/2"]
+-1
+-1
+N(8.250,3)
+N(-5.750,3)
+N(8.75000,5)
+N(0.178571428571,12)
+N(1.250,3)
+-1
+1.25,7.000,15: '8.250000000000000'
+N(8.250000000000000,15)
+'-5.750000000000000'
+N(-5.750000000000000,15)
+'8.750000000000000'
+N(8.750000000000000,15)
+'0.178571428571428'
+N(0.178571428571428,15)
+'1.250000000000000'
+N(1.250000000000000,15)
+["0","1.250000000000000"]
+["0\/0","1.250000000000000\/15"]
+-1
+-1
+N(8.250,3)
+N(-5.750,3)
+N(8.75000,5)
+N(0.178571428571,12)
+N(1.250,3)
+-1
+1.25,1000,: '1001'
+N(1001.25,2)
+'-998'
+N(-998.75,2)
+'1250'
+N(1250.00,2)
+'0'
+N(0.00125,5)
+'1'
+N(1.25,2)
+["0","1"]
+["0\/0","1.25\/2"]
+-1
+-1
+N(1001.25,2)
+N(-998.75,2)
+N(1250.00,2)
+N(0.00125,5)
+N(1.25,2)
+-1
+1.25,1000,0: '1001'
+N(1001,0)
+'-998'
+N(-998,0)
+'1250'
+N(1250,0)
+'0'
+N(0,0)
+'1'
+N(1,0)
+["0","1"]
+["0\/0","1\/0"]
+-1
+-1
+N(1001.25,2)
+N(-998.75,2)
+N(1250.00,2)
+N(0.00125,5)
+N(1.25,2)
+-1
+1.25,1000,2: '1001.25'
+N(1001.25,2)
+'-998.75'
+N(-998.75,2)
+'1250.00'
+N(1250.00,2)
+'0.00'
+N(0.00,2)
+'1.25'
+N(1.25,2)
+["0","1.25"]
+["0\/0","1.25\/2"]
+-1
+-1
+N(1001.25,2)
+N(-998.75,2)
+N(1250.00,2)
+N(0.00125,5)
+N(1.25,2)
+-1
+1.25,1000,15: '1001.250000000000000'
+N(1001.250000000000000,15)
+'-998.750000000000000'
+N(-998.750000000000000,15)
+'1250.000000000000000'
+N(1250.000000000000000,15)
+'0.001250000000000'
+N(0.001250000000000,15)
+'1.250000000000000'
+N(1.250000000000000,15)
+["0","1.250000000000000"]
+["0\/0","1.250000000000000\/15"]
+-1
+-1
+N(1001.25,2)
+N(-998.75,2)
+N(1250.00,2)
+N(0.00125,5)
+N(1.25,2)
+-1
+1.25,0.000,: '1'
+N(1.250,3)
+'1'
+N(1.250,3)
+'0'
+N(0.00000,5)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+1
+1
+N(1.250,3)
+N(1.250,3)
+N(0.00000,5)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+1
+1.25,0.000,0: '1'
+N(1,0)
+'1'
+N(1,0)
+'0'
+N(0,0)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+1
+1
+N(1.250,3)
+N(1.250,3)
+N(0.00000,5)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+1
+1.25,0.000,2: '1.25'
+N(1.25,2)
+'1.25'
+N(1.25,2)
+'0.00'
+N(0.00,2)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+1
+1
+N(1.250,3)
+N(1.250,3)
+N(0.00000,5)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+1
+1.25,0.000,15: '1.250000000000000'
+N(1.250000000000000,15)
+'1.250000000000000'
+N(1.250000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+1
+1
+N(1.250,3)
+N(1.250,3)
+N(0.00000,5)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+1
+-0.003,3,: '2'
+N(2.997,3)
+'-3'
+N(-3.003,3)
+'0'
+N(-0.009,3)
+'0'
+N(-0.001,3)
+'0'
+N(-0.003,3)
+["0","0"]
+["0\/0","-0.003\/3"]
+-1
+-1
+N(2.997,3)
+N(-3.003,3)
+N(-0.009,3)
+N(-0.001,3)
+N(-0.003,3)
+-1
+-0.003,3,0: '2'
+N(2,0)
+'-3'
+N(-3,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+-1
+-1
+N(2.997,3)
+N(-3.003,3)
+N(-0.009,3)
+N(-0.001,3)
+N(-0.003,3)
+-1
+-0.003,3,2: '2.99'
+N(2.99,2)
+'-3.00'
+N(-3.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+-1
+-1
+N(2.997,3)
+N(-3.003,3)
+N(-0.009,3)
+N(-0.001,3)
+N(-0.003,3)
+-1
+-0.003,3,15: '2.997000000000000'
+N(2.997000000000000,15)
+'-3.003000000000000'
+N(-3.003000000000000,15)
+'-0.009000000000000'
+N(-0.009000000000000,15)
+'-0.001000000000000'
+N(-0.001000000000000,15)
+'-0.003000000000000'
+N(-0.003000000000000,15)
+["0","-0.003000000000000"]
+["0\/0","-0.003000000000000\/15"]
+-1
+-1
+N(2.997,3)
+N(-3.003,3)
+N(-0.009,3)
+N(-0.001,3)
+N(-0.003,3)
+-1
+-0.003,-3,: '-3'
+N(-3.003,3)
+'2'
+N(2.997,3)
+'0'
+N(0.009,3)
+'0'
+N(0.001,3)
+'0'
+N(-0.003,3)
+["0","0"]
+["0\/0","-0.003\/3"]
+1
+1
+N(-3.003,3)
+N(2.997,3)
+N(0.009,3)
+N(0.001,3)
+N(-0.003,3)
+1
+-0.003,-3,0: '-3'
+N(-3,0)
+'2'
+N(2,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+1
+1
+N(-3.003,3)
+N(2.997,3)
+N(0.009,3)
+N(0.001,3)
+N(-0.003,3)
+1
+-0.003,-3,2: '-3.00'
+N(-3.00,2)
+'2.99'
+N(2.99,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+1
+1
+N(-3.003,3)
+N(2.997,3)
+N(0.009,3)
+N(0.001,3)
+N(-0.003,3)
+1
+-0.003,-3,15: '-3.003000000000000'
+N(-3.003000000000000,15)
+'2.997000000000000'
+N(2.997000000000000,15)
+'0.009000000000000'
+N(0.009000000000000,15)
+'0.001000000000000'
+N(0.001000000000000,15)
+'-0.003000000000000'
+N(-0.003000000000000,15)
+["0","-0.003000000000000"]
+["0\/0","-0.003000000000000\/15"]
+1
+1
+N(-3.003,3)
+N(2.997,3)
+N(0.009,3)
+N(0.001,3)
+N(-0.003,3)
+1
+-0.003,0.7,: '0'
+N(0.697,3)
+'0'
+N(-0.703,3)
+'0'
+N(-0.0021,4)
+'0'
+N(-0.0042857142857,13)
+'0'
+N(-0.003,3)
+["0","0"]
+["0\/0","-0.003\/3"]
+0
+-1
+N(0.697,3)
+N(-0.703,3)
+N(-0.0021,4)
+N(-0.0042857142857,13)
+N(-0.003,3)
+-1
+-0.003,0.7,0: '0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+0
+0
+N(0.697,3)
+N(-0.703,3)
+N(-0.0021,4)
+N(-0.0042857142857,13)
+N(-0.003,3)
+-1
+-0.003,0.7,2: '0.69'
+N(0.69,2)
+'-0.70'
+N(-0.70,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+-1
+-1
+N(0.697,3)
+N(-0.703,3)
+N(-0.0021,4)
+N(-0.0042857142857,13)
+N(-0.003,3)
+-1
+-0.003,0.7,15: '0.697000000000000'
+N(0.697000000000000,15)
+'-0.703000000000000'
+N(-0.703000000000000,15)
+'-0.002100000000000'
+N(-0.002100000000000,15)
+'-0.004285714285714'
+N(-0.004285714285714,15)
+'-0.003000000000000'
+N(-0.003000000000000,15)
+["0","-0.003000000000000"]
+["0\/0","-0.003000000000000\/15"]
+-1
+-1
+N(0.697,3)
+N(-0.703,3)
+N(-0.0021,4)
+N(-0.0042857142857,13)
+N(-0.003,3)
+-1
+-0.003,7.000,: '6'
+N(6.997,3)
+'-7'
+N(-7.003,3)
+'0'
+N(-0.021000,6)
+'0'
+N(-0.0004285714285,13)
+'0'
+N(-0.003,3)
+["0","0"]
+["0\/0","-0.003\/3"]
+-1
+-1
+N(6.997,3)
+N(-7.003,3)
+N(-0.021000,6)
+N(-0.0004285714285,13)
+N(-0.003,3)
+-1
+-0.003,7.000,0: '6'
+N(6,0)
+'-7'
+N(-7,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+-1
+-1
+N(6.997,3)
+N(-7.003,3)
+N(-0.021000,6)
+N(-0.0004285714285,13)
+N(-0.003,3)
+-1
+-0.003,7.000,2: '6.99'
+N(6.99,2)
+'-7.00'
+N(-7.00,2)
+'-0.02'
+N(-0.02,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+-1
+-1
+N(6.997,3)
+N(-7.003,3)
+N(-0.021000,6)
+N(-0.0004285714285,13)
+N(-0.003,3)
+-1
+-0.003,7.000,15: '6.997000000000000'
+N(6.997000000000000,15)
+'-7.003000000000000'
+N(-7.003000000000000,15)
+'-0.021000000000000'
+N(-0.021000000000000,15)
+'-0.000428571428571'
+N(-0.000428571428571,15)
+'-0.003000000000000'
+N(-0.003000000000000,15)
+["0","-0.003000000000000"]
+["0\/0","-0.003000000000000\/15"]
+-1
+-1
+N(6.997,3)
+N(-7.003,3)
+N(-0.021000,6)
+N(-0.0004285714285,13)
+N(-0.003,3)
+-1
+-0.003,1000,: '999'
+N(999.997,3)
+'-1000'
+N(-1000.003,3)
+'-3'
+N(-3.000,3)
+'0'
+N(-0.000003,6)
+'0'
+N(-0.003,3)
+["0","0"]
+["0\/0","-0.003\/3"]
+-1
+-1
+N(999.997,3)
+N(-1000.003,3)
+N(-3.000,3)
+N(-0.000003,6)
+N(-0.003,3)
+-1
+-0.003,1000,0: '999'
+N(999,0)
+'-1000'
+N(-1000,0)
+'-3'
+N(-3,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+["0","0"]
+["0\/0","0\/0"]
+-1
+-1
+N(999.997,3)
+N(-1000.003,3)
+N(-3.000,3)
+N(-0.000003,6)
+N(-0.003,3)
+-1
+-0.003,1000,2: '999.99'
+N(999.99,2)
+'-1000.00'
+N(-1000.00,2)
+'-3.00'
+N(-3.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+["0","0.00"]
+["0\/0","0.00\/2"]
+-1
+-1
+N(999.997,3)
+N(-1000.003,3)
+N(-3.000,3)
+N(-0.000003,6)
+N(-0.003,3)
+-1
+-0.003,1000,15: '999.997000000000000'
+N(999.997000000000000,15)
+'-1000.003000000000000'
+N(-1000.003000000000000,15)
+'-3.000000000000000'
+N(-3.000000000000000,15)
+'-0.000003000000000'
+N(-0.000003000000000,15)
+'-0.003000000000000'
+N(-0.003000000000000,15)
+["0","-0.003000000000000"]
+["0\/0","-0.003000000000000\/15"]
+-1
+-1
+N(999.997,3)
+N(-1000.003,3)
+N(-3.000,3)
+N(-0.000003,6)
+N(-0.003,3)
+-1
+-0.003,0.000,: '0'
+N(-0.003,3)
+'0'
+N(-0.003,3)
+'0'
+N(0.000000,6)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+0
+-1
+N(-0.003,3)
+N(-0.003,3)
+N(0.000000,6)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+-1
+-0.003,0.000,0: '0'
+N(0,0)
+'0'
+N(0,0)
+'0'
+N(0,0)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+0
+0
+N(-0.003,3)
+N(-0.003,3)
+N(0.000000,6)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+-1
+-0.003,0.000,2: '0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+'0.00'
+N(0.00,2)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+0
+0
+N(-0.003,3)
+N(-0.003,3)
+N(0.000000,6)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+-1
+-0.003,0.000,15: '-0.003000000000000'
+N(-0.003000000000000,15)
+'-0.003000000000000'
+N(-0.003000000000000,15)
+'0.000000000000000'
+N(0.000000000000000,15)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Modulo by zero
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Division by zero
+-1
+-1
+N(-0.003,3)
+N(-0.003,3)
+N(0.000000,6)
+DivisionByZeroError: Division by zero
+DivisionByZeroError: Modulo by zero
+-1

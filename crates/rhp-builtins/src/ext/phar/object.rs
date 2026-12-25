@@ -655,7 +655,7 @@ impl Call<'_> {
             }
         }
         self.p.borrow_mut().is_modified = true;
-        self.save(|why| bad_call(why))
+        self.save(bad_call)
     }
 
     fn copy(&self, from: &[u8], to: &[u8]) -> Done {
@@ -1282,7 +1282,7 @@ impl Call<'_> {
             let mut map = self.phar.fname_map.borrow_mut();
             map.update(&new, phar.clone());
         }
-        if let Err(why) = saved(self.phar.flush_ex(&phar, None, true), |why| bad_call(why)) {
+        if let Err(why) = saved(self.phar.flush_ex(&phar, None, true), bad_call) {
             self.phar.close(&new);
             return Err(why);
         }
@@ -1347,7 +1347,7 @@ fn signature(phar: &Archive) -> Value {
 /// `name` is the method php names in errors about them.
 fn metadata(host: &mut dyn Host, meta: &Meta, args: &[Value], class: &str, name: &str) -> Done {
     let options = match given(args, 0) {
-        Some(Value::Array(a)) if a.len() != 0 => Some(Value::Array(a)),
+        Some(Value::Array(a)) if !a.is_empty() => Some(Value::Array(a)),
         _ => None,
     };
     if let (Some(val), None) = (&meta.val, &options) {

@@ -18,7 +18,6 @@ have, which the top-level README lists under its test table.
 
 | # | What | Breaks | Effort | Priority |
 |---|---|---|---|---|
-| 1 | Writing executable phars | building or changing a `.phar`, `composer self-update` | high | low |
 | 2 | ArrayObject / ArrayIterator over an object | later changes to the object, nested writes, integer keys | med | low |
 | 3 | Typed class constants: no autoload in the check | a redeclaration that names a class not loaded yet | low | low |
 | 4 | `unserialize()` references to typed properties | the type is not enforced through the reference | low | low |
@@ -28,19 +27,6 @@ have, which the top-level README lists under its test table.
 | 8 | A user stream wrapper's `$context` | visibility, readonly | low | low |
 | 9 | Attributes: names and texts | a deprecation's text, `ReflectionAttribute::__toString()` | low | low |
 | 10 | `memory_get_usage()` | the absolute number | n/a | low |
-
-## 1. Phar: no writing of executable phars
-
-- **Now:** `ext/phar/` reads native, tar and zip archives, gz and bzip2
-  entries included, and checks every signature type. `PharData` writes tar
-  and zip archives. With `phar.readonly=0`, creating a `.phar`, or
-  `addFromString()`, `setStub()`, `delete()` and `setMetadata()` on one, throws
-  "phar error: writing "x.phar" is not supported" (or "creating archive ...
-  is not supported"). Opening a file of a native phar through `phar://` for
-  writing fails. `unlink("phar://...")` fails, in a `PharData` archive too,
-  and `Phar::mount()` is not there.
-- **Full impl:** a writer for the native format (stub, manifest, data,
-  signature) and the write half of the `phar://` wrapper.
 
 ## 2. ArrayObject / ArrayIterator over an object: a snapshot plus write-through
 

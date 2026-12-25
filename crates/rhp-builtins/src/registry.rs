@@ -170,6 +170,7 @@ pub fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::ProtoFl
     const ZPP_FUNC: &[(&[u8], &[u8])] = &[
         (b"", b"iterator_apply"),
         (b"phar", b"webphar"),
+        (b"phardata", b"webphar"),
         (b"callbackfilteriterator", b"__construct"),
         (b"recursivecallbackfilteriterator", b"__construct"),
         (b"reflectionclass", b"newlazyghost"),

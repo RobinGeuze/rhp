@@ -309,6 +309,8 @@ ported file by file from php 8.6.1, under its Modified BSD License. The
 authors those files name: Andrey Hristov, Ulf Wendel, Georg Richter, Johannes
 Schlueter, George Schlossnagle, Wez Furlong, Matteo Beccati, Dmitry Stogov and
 Keyur Govande.
+ext/phar (crates/rhp-builtins/src/ext/phar/) is a port of php 8.6.1's, under the
+same licence, by Gregory Beaver, Marcus Boerger and Dmitry Stogov.
 
 From php 8.6 on, all of php-src is under the Modified BSD License
 (BSD-3-Clause). Code taken from php 8.6 or later is under that licence. Up to

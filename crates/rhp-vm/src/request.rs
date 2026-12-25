@@ -6,7 +6,7 @@ use rhp_builtins::main::rfc1867;
 use rhp_builtins::main::rfc1867::{BodyState, Diag};
 use rhp_builtins::main::sapi;
 use rhp_builtins::main::sapi::{RequestInfo, Response, Sapi, TreatData};
-use rhp_builtins::{self as builtins, Host};
+use rhp_builtins::{self as builtins, Host, UploadProgress};
 use rhp_values::{ArrayKey, PhpArray, Thrown, Value};
 
 use crate::Vm;
@@ -764,6 +764,24 @@ impl Vm {
         builtins::ini_value(name).flatten()
     }
 
+    /// ext/session's `php_rfc1867_callback`, when upload progress is on.
+    fn upload_progress(&self, req: &RequestInfo) -> Option<UploadProgress> {
+        if !UploadProgress::enabled() {
+            return None;
+        }
+        let ini = |n: &[u8]| self.ini_get(n).unwrap_or_default();
+        let seps = ini(b"arg_separator.input");
+        let max_vars = builtins::c_atol(&ini(b"max_input_vars"));
+        let (cookie, _) = parse(TreatData::Cookie, req.cookie.as_deref(), &seps, max_vars);
+        let (get, _) = parse(
+            TreatData::Form,
+            req.query_string.as_deref(),
+            &seps,
+            max_vars,
+        );
+        Some(UploadProgress::new(cookie, get, req.request_time as i64))
+    }
+
     /// `sapi_read_post_data` + the post handlers: urlencoded bodies fill
     /// `$_POST`, multipart ones `$_POST` and `$_FILES` (`rfc1867`).
     fn read_post(&mut self, req: &RequestInfo, max_vars: i64, files: &mut PhpArray) -> PhpArray {
@@ -800,16 +818,26 @@ impl Vm {
             b"multipart/form-data" => {
                 let lim = rfc1867::Limits::new(self, &rfc1867::BodyOptions::default());
                 let len = req.declared_length();
-                let read_before = self.sapi.body.read_bytes();
+                // (the callback needs the engine while the body is read)
+                let body = std::mem::take(&mut self.sapi.body);
+                let mut progress = self.upload_progress(req);
+                let mut callback = |e: rfc1867::Event<'_>| match &mut progress {
+                    Some(p) => p.event(self, e),
+                    None => true,
+                };
                 let mut out = rfc1867::parse(
-                    &mut self.sapi.body.reader(&req.body),
-                    read_before,
-                    &rfc1867::content_type_dup(ct),
-                    len,
+                    rfc1867::Input {
+                        src: &mut body.reader(&req.body),
+                        read_before: body.read_bytes(),
+                        content_type_dup: &rfc1867::content_type_dup(ct),
+                        content_length: len,
+                        callback: Some(&mut callback),
+                    },
                     &lim,
                     &mut post,
                     files,
                 );
+                self.sapi.body = body;
                 self.sapi.body.apply(&mut out);
                 self.body_diags(std::mem::take(&mut out.diags));
             }

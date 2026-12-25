@@ -833,19 +833,58 @@ fn open_upload_temp(dir: &[u8], diags: &mut Vec<Diag>) -> Option<Vec<u8>> {
     Some(p)
 }
 
-/// `rfc1867_post_handler`: parse a multipart body (`src` reads what is
-/// left of the request body, [`BodyState::reader`]; `read_before`: the body
-/// bytes read before it, php's `SG(read_post_bytes)`) into `post` /
-/// `files`.
-pub fn parse(
-    src: &mut dyn FnMut(&mut [u8]) -> usize,
-    read_before: usize,
-    content_type_dup: &[u8],
-    content_length: i64,
-    lim: &Limits,
-    post: &mut PhpArray,
-    files: &mut PhpArray,
-) -> Outcome {
+/// `multipart_event_*`: what the callback of a parse is told.
+/// `post_bytes`: `SG(read_post_bytes)`.
+pub enum Event<'a> {
+    Start {
+        content_length: i64,
+    },
+    FormData {
+        name: &'a [u8],
+        value: &'a [u8],
+    },
+    FileStart {
+        post_bytes: i64,
+        name: &'a [u8],
+        filename: &'a [u8],
+    },
+    FileData {
+        post_bytes: i64,
+        offset: i64,
+        length: i64,
+    },
+    FileEnd {
+        post_bytes: i64,
+        temp_filename: Option<&'a [u8]>,
+        cancel_upload: i64,
+    },
+    End {
+        post_bytes: i64,
+    },
+}
+
+/// The multipart body to [`parse`].
+pub struct Input<'a> {
+    /// Reads what is left of the request body ([`BodyState::reader`]).
+    pub src: &'a mut dyn FnMut(&mut [u8]) -> usize,
+    /// The body bytes read before it, php's `SG(read_post_bytes)`.
+    pub read_before: usize,
+    pub content_type_dup: &'a [u8],
+    pub content_length: i64,
+    /// `php_rfc1867_callback`: false refuses the part.
+    pub callback: Option<&'a mut dyn FnMut(Event<'_>) -> bool>,
+}
+
+/// `rfc1867_post_handler`: parse a multipart body into `post` / `files`.
+pub fn parse(input: Input<'_>, lim: &Limits, post: &mut PhpArray, files: &mut PhpArray) -> Outcome {
+    let Input {
+        src,
+        read_before,
+        content_type_dup,
+        content_length,
+        mut callback,
+    } = input;
+    let mut notify = |e: Event<'_>| callback.as_mut().is_none_or(|f| f(e));
     let mut out = Outcome::default();
     let mut upload_cnt = lim.max_file_uploads;
     let mut body_parts_cnt = lim.max_parts;
@@ -904,7 +943,8 @@ pub fn parse(
     let mut anonymous_index: u32 = 0;
     let mut skip_upload = false;
 
-    while !mb.eof() {
+    let started = notify(Event::Start { content_length }) && !mem::has_oom();
+    while started && !mb.eof() {
         // php checks ZEND_HAS_OOM() after each step that allocates and stops
         // parsing there (fileupload_done).
         if mem::has_oom() {
@@ -970,7 +1010,18 @@ pub fn parse(
             }
             let value = conv(value);
             count += 1;
+            // (the callback sees a variable past the limit too)
+            let accepted = notify(Event::FormData {
+                name: &p,
+                value: &value,
+            });
+            if mem::has_oom() {
+                break;
+            }
             if count <= max_input_vars {
+                if !accepted {
+                    continue;
+                }
                 // php 8.5 registers form fields under the name as sent (no
                 // protected-variable normalisation or check).
                 register_variable_value(post, &p, Value::str(value.clone()), false);
@@ -1042,6 +1093,16 @@ pub fn parse(
         if skip_upload {
             continue;
         }
+        if !notify(Event::FileStart {
+            post_bytes: mb.read_post_bytes() as i64,
+            name: &param,
+            filename: &filename,
+        }) {
+            continue;
+        }
+        if mem::has_oom() {
+            break;
+        }
 
         let mut cancel: i64 = 0;
         let mut total: i64 = 0;
@@ -1076,6 +1137,15 @@ pub fn parse(
         }
         while cancel == 0 && !blen_buf.is_empty() {
             let blen = blen_buf.len() as i64;
+            if !notify(Event::FileData {
+                post_bytes: mb.read_post_bytes() as i64,
+                offset: total,
+                length: blen,
+            }) || mem::has_oom()
+            {
+                cancel = UPLOAD_ERR_EXTENSION;
+                continue;
+            }
             if lim.upload_max_filesize > 0 && total + blen > lim.upload_max_filesize {
                 cancel = UPLOAD_ERR_INI_SIZE;
             } else if max_file_size != 0 && total + blen > max_file_size {
@@ -1092,6 +1162,14 @@ pub fn parse(
         drop(file);
         if cancel == 0 && !end {
             cancel = UPLOAD_ERR_PARTIAL;
+        }
+        if !notify(Event::FileEnd {
+            post_bytes: mb.read_post_bytes() as i64,
+            temp_filename: temp.as_deref(),
+            cancel_upload: cancel,
+        }) || mem::has_oom()
+        {
+            cancel = UPLOAD_ERR_EXTENSION;
         }
         if cancel != 0 {
             if let Some(t) = temp.take() {
@@ -1209,6 +1287,8 @@ pub fn parse(
         out.diags
             .push(Diag::Sapi(actual_length_exceeds(lim.post_max_size)));
     }
+    let post_bytes = mb.read_post_bytes() as i64;
+    notify(Event::End { post_bytes });
     out.consumed = mb.src_pos;
     out.uploaded = uploaded;
     out

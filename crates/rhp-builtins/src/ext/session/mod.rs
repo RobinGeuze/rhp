@@ -11,6 +11,7 @@
 //! [`rinit`]; [`rshutdown`] writes and closes it.
 
 mod mod_files;
+pub mod upload_progress;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -121,6 +122,9 @@ struct Ps {
     started_at: Option<(Vec<u8>, u32)>,
     /// RSHUTDOWN is running: no user code is on the stack.
     in_shutdown: bool,
+    /// The upload progress handler decodes and encodes the session before
+    /// RINIT: objects stay incomplete, no user code runs.
+    in_rfc1867_update: bool,
 }
 
 impl Default for Ps {
@@ -144,6 +148,7 @@ impl Default for Ps {
             vars: None,
             started_at: None,
             in_shutdown: false,
+            in_rfc1867_update: false,
         }
     }
 }
@@ -361,6 +366,15 @@ fn set_session_var(name: &[u8], v: Value) {
     }
 }
 
+/// zend_hash_del of `$_SESSION`'s string key `name`.
+fn delete_session_var(name: &[u8]) {
+    let old = session_vars().and_then(|c| match &mut *c.borrow_mut() {
+        Value::Array(a) => a.remove(&ArrayKey::Str(rhp_values::PhpStr::from(name))),
+        _ => None,
+    });
+    drop(old);
+}
+
 /// zend_hash_clean of `$_SESSION`.
 fn clean_session_vars() {
     if let Some(c) = session_vars() {
@@ -438,7 +452,8 @@ fn encode_with(host: &mut dyn Host, s: Serializer) -> Result<Option<Vec<u8>>, Th
         Serializer::PhpSerialize => {
             if let Some(c) = session_vars() {
                 let v = c.borrow().clone();
-                let mut ser = crate::ext::standard::var::SessionSer::begin();
+                let mut ser =
+                    crate::ext::standard::var::SessionSer::begin(ps(|p| p.in_rfc1867_update));
                 let r = ser_value(host, &mut ser, &mut buf, &v);
                 ser.end();
                 r?;
@@ -446,7 +461,7 @@ fn encode_with(host: &mut dyn Host, s: Serializer) -> Result<Option<Vec<u8>>, Th
             Ok(Some(buf))
         }
         Serializer::PhpBinary => {
-            let mut ser = crate::ext::standard::var::SessionSer::begin();
+            let mut ser = crate::ext::standard::var::SessionSer::begin(ps(|p| p.in_rfc1867_update));
             let r = encode_loop(host, |host, key, v| {
                 if key.len() > 127 {
                     return Ok(true);
@@ -461,7 +476,7 @@ fn encode_with(host: &mut dyn Host, s: Serializer) -> Result<Option<Vec<u8>>, Th
             Ok(Some(buf))
         }
         Serializer::Php => {
-            let mut ser = crate::ext::standard::var::SessionSer::begin();
+            let mut ser = crate::ext::standard::var::SessionSer::begin(ps(|p| p.in_rfc1867_update));
             let mut fail = false;
             let r = encode_loop(host, |host, key, v| {
                 buf.extend_from_slice(key);
@@ -490,7 +505,7 @@ fn decode_with(host: &mut dyn Host, s: Serializer, val: &[u8]) -> Result<bool, T
     use crate::ext::standard::var::SessionUnser;
     let fname = origin(host);
     let fname = fname.strip_suffix("()").unwrap_or(&fname).to_string();
-    let mut u = SessionUnser::begin();
+    let mut u = SessionUnser::begin(ps(|p| p.in_rfc1867_update));
     // The session variables parsed, by name, and whether all parsed.
     let mut names: Vec<Vec<u8>> = Vec::new();
     let mut p = 0usize;

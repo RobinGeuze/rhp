@@ -1091,6 +1091,10 @@ pub fn c_str(mut name: Vec<u8>) -> Vec<u8> {
 const INCOMPLETE: &[u8] = b"__PHP_Incomplete_Class";
 
 const INCOMPLETE_NAME: &[u8] = b"__PHP_Incomplete_Class_Name";
+/// The payload of a `C:` and the case of an `E:` value, kept with
+/// `incomplete_classes_only`.
+const INCOMPLETE_SERIALIZED: &[u8] = b"__PHP_Incomplete_Class_Serialized";
+const INCOMPLETE_ENUM_CASE: &[u8] = b"__PHP_Incomplete_Enum_Case";
 
 // ---------------------------------------------------------------------------
 // serialize
@@ -1196,6 +1200,9 @@ struct Serializer {
     /// every value after it serializes to nothing, as php's
     /// php_var_serialize_intern returns early once one is pending.
     held: Option<Option<Thrown>>,
+    /// Write back the `C:` and `E:` payloads kept by [`UnserData`]'s
+    /// `incomplete_classes_only`.
+    incomplete_classes_only: bool,
 }
 
 impl Serializer {
@@ -1321,6 +1328,9 @@ impl Serializer {
     ) -> Result<(), Thrown> {
         let class_id = h.borrow().class;
         let mut cname = host.class_name(class_id).unwrap_or_default();
+        if self.incomplete_classes_only && cname == INCOMPLETE && incomplete_raw(out, h) {
+            return Ok(());
+        }
         if host.not_serializable(class_id) {
             return Err(Thrown::error(
                 "Exception",
@@ -1545,6 +1555,38 @@ impl Serializer {
     }
 }
 
+/// php_var_serialize_incomplete_raw: a `C:` or `E:` value read with
+/// `incomplete_classes_only`, as it was; false for any other.
+fn incomplete_raw(out: &mut Vec<u8>, h: &rhp_values::ObjectHandle) -> bool {
+    let b = h.borrow();
+    let member = |k: &[u8]| match b.props().get(&PhpStr::from(k)).map(deref) {
+        Some(Value::Str(s)) => Some(s),
+        _ => None,
+    };
+    let Some(class) = member(INCOMPLETE_NAME) else {
+        return false;
+    };
+    let class = class.as_bytes();
+    if let Some(data) = member(INCOMPLETE_SERIALIZED) {
+        out.extend_from_slice(format!("C:{}:\"", class.len()).as_bytes());
+        out.extend_from_slice(class);
+        out.extend_from_slice(format!("\":{}:{{", data.len()).as_bytes());
+        out.extend_from_slice(data.as_bytes());
+        out.push(b'}');
+        return true;
+    }
+    if let Some(case) = member(INCOMPLETE_ENUM_CASE) {
+        let len = class.len() + 1 + case.len();
+        out.extend_from_slice(format!("E:{len}:\"").as_bytes());
+        out.extend_from_slice(class);
+        out.push(b':');
+        out.extend_from_slice(case.as_bytes());
+        out.extend_from_slice(b"\";");
+        return true;
+    }
+    false
+}
+
 fn serialize_str(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend_from_slice(format!("s:{}:\"", bytes.len()).as_bytes());
     out.extend_from_slice(bytes);
@@ -1563,6 +1605,7 @@ fn fn_serialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mut s = Serializer {
         d: ser_init(),
         held: None,
+        incomplete_classes_only: false,
     };
     let r = s.value(host, &mut out, &deref(&args[0]));
     ser_destroy();
@@ -1606,6 +1649,9 @@ struct UnserData {
     allowed: Allowed,
     cur_depth: i64,
     max_depth: i64,
+    /// Every object becomes an `__PHP_Incomplete_Class` without a look-up of
+    /// its class, so no user code runs; all serialize back to the same bytes.
+    incomplete_classes_only: bool,
     /// Objects this unserialize created from `O:` (their properties hold
     /// cells; an object a `C:` handler filled may hold real references).
     created: rustc_hash::FxHashSet<u32>,
@@ -2321,6 +2367,12 @@ impl Parser<'_, '_> {
                 Some(Value::Str(s)) => s.as_bytes().to_vec(),
                 _ => return Ok(false),
             };
+            if self.d.borrow().incomplete_classes_only
+                && [INCOMPLETE_NAME, INCOMPLETE_SERIALIZED, INCOMPLETE_ENUM_CASE]
+                    .contains(&&key[..])
+            {
+                return Ok(false);
+            }
             let (storage, typed) = match self.host.unserialize_prop(obj, &key)? {
                 UnserProp::Declared { storage, typed } => (storage, typed),
                 UnserProp::Dynamic(k) => (k, false),
@@ -2453,7 +2505,7 @@ impl Parser<'_, '_> {
         if !valid_class_name(&cname) {
             return Ok(false);
         }
-        let ce = if !self.class_allowed(&lc) {
+        let ce = if self.d.borrow().incomplete_classes_only || !self.class_allowed(&lc) {
             None
         } else if let Some(cid) = self.host.resolve_class(&cname) {
             Some(cid)
@@ -2689,6 +2741,14 @@ impl Parser<'_, '_> {
                 }
                 call_method(self.host, &obj, "unserialize", vec![Value::str(data)])?;
             }
+            None if self.d.borrow().incomplete_classes_only => {
+                let obj = self.incomplete(cname)?;
+                if let Value::Object(h) = &obj {
+                    let k = PhpStr::from(INCOMPLETE_SERIALIZED);
+                    self.host.prop_store(h, &k, Some(Value::str(data)));
+                }
+                *rval.borrow_mut() = obj;
+            }
             _ => {
                 let msg = format!(
                     "Class {} has no unserializer",
@@ -2812,6 +2872,16 @@ impl Parser<'_, '_> {
         let (class, case) = (&body[..colon], &body[colon + 1..]);
         if !valid_class_name(class) {
             return Ok(false);
+        }
+        if self.d.borrow().incomplete_classes_only {
+            self.p = end + 2;
+            let obj = self.incomplete(class)?;
+            if let Value::Object(h) = &obj {
+                let k = PhpStr::from(INCOMPLETE_ENUM_CASE);
+                self.host.prop_store(h, &k, Some(Value::str(case)));
+            }
+            *rval.borrow_mut() = obj;
+            return Ok(true);
         }
         let shown = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
         let Some(cid) = locked(|| self.host.resolve_class_autoload(class))? else {
@@ -3553,10 +3623,11 @@ pub(crate) struct SessionSer(Serializer);
 
 impl SessionSer {
     /// PHP_VAR_SERIALIZE_INIT.
-    pub(crate) fn begin() -> Self {
+    pub(crate) fn begin(incomplete_classes_only: bool) -> Self {
         SessionSer(Serializer {
             d: ser_init(),
             held: Some(None),
+            incomplete_classes_only,
         })
     }
 
@@ -3591,8 +3662,9 @@ pub(crate) struct SessionUnser {
 
 impl SessionUnser {
     /// PHP_VAR_UNSERIALIZE_INIT.
-    pub(crate) fn begin() -> Self {
+    pub(crate) fn begin(incomplete_classes_only: bool) -> Self {
         let d = unser_init();
+        d.borrow_mut().incomplete_classes_only = incomplete_classes_only;
         let nested = unser_level() > 1;
         SessionUnser {
             d,

@@ -7,7 +7,8 @@ use rhp_values::{conv, fmt, ArrayKey, PhpArray, Value};
 use crate::main::ini::quantity_error;
 use crate::main::php_variables::post_form_vars;
 use crate::main::rfc1867::{
-    actual_length_exceeds, content_type_dup, cstr, media_type, parse, BodyOptions, Diag, Limits,
+    actual_length_exceeds, content_type_dup, cstr, media_type, parse, BodyOptions, Diag, Input,
+    Limits,
 };
 use crate::zend::zpp::{str_or_null_param, str_param, zpp_long, zval_value_name};
 use crate::{Host, Thrown};
@@ -488,10 +489,14 @@ fn fn_request_parse_body(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
                 Some(s) => {
                     let read_before = s.read_bytes();
                     let mut out = parse(
-                        &mut s.reader(&body),
-                        read_before,
-                        &content_type_dup(&ct),
-                        content_length,
+                        Input {
+                            src: &mut s.reader(&body),
+                            read_before,
+                            content_type_dup: &content_type_dup(&ct),
+                            content_length,
+                            // (session upload progress would corrupt the session)
+                            callback: None,
+                        },
                         &lim,
                         &mut post,
                         &mut files,
@@ -500,10 +505,13 @@ fn fn_request_parse_body(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
                     out
                 }
                 None => parse(
-                    &mut |_: &mut [u8]| 0,
-                    0,
-                    &content_type_dup(&ct),
-                    content_length,
+                    Input {
+                        src: &mut |_: &mut [u8]| 0,
+                        read_before: 0,
+                        content_type_dup: &content_type_dup(&ct),
+                        content_length,
+                        callback: None,
+                    },
                     &lim,
                     &mut post,
                     &mut files,

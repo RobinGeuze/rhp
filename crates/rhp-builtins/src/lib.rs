@@ -42,6 +42,7 @@ pub use ext::phar::{
 pub use ext::readline::cli::{
     shell_output as readline_shell_output, shell_run as readline_shell_run,
 };
+pub use ext::session::upload_progress::Progress as UploadProgress;
 pub use ext::standard::basic_functions::highlight_stdin;
 pub use ext::standard::ftp_fopen_wrapper::strtol;
 pub use ext::standard::http_fopen_wrapper;

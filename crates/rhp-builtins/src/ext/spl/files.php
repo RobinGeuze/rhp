@@ -239,7 +239,7 @@ class GlobIterator extends FilesystemIterator implements Countable {
     protected function __entryFilename(): string { $this->__path ?? $this->__bad(); $e = $this->__entries[$this->__pos] ?? ''; return $e === '' ? '' : basename($e); }
     protected function __entryPathname(): string { return $this->__entries[$this->__pos] ?? ''; }
     protected function __entryPath(): string { $e = $this->__entries[$this->__pos] ?? ''; $s = strrpos($e, '/'); return $s === false ? $this->__dir : substr($e, 0, $s); }
-    public function count(): int { if ($this->__path === null) { $this->__usable(); throw new Error('GlobIterator is not initialized'); } return count($this->__entries); }
+    public function count(): int { if ($this->__path === null) { throw new Error('GlobIterator is not initialized'); } return count($this->__entries); }
 }
 
 class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIterator {

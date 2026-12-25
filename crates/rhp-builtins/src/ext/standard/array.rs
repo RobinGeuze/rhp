@@ -764,8 +764,13 @@ fn count_impl(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value,
                 a
             });
             if host.is_callable_value(&callable) {
-                let r = host.call_callable(&callable, &[])?;
-                return Ok(Value::Int(conv::to_int(&deref(&r))));
+                let r = deref(&host.call_callable(&callable, &[])?);
+                let n = zend::object_handlers::object_to_number(
+                    host,
+                    &r,
+                    zend::object_handlers::CastTarget::Int,
+                )?;
+                return Ok(Value::Int(conv::to_int(&n.unwrap_or(r))));
             }
             Err(Thrown::type_error(format!(
                 "{fname}(): Argument #1 ($value) must be of type Countable|array, {} given",

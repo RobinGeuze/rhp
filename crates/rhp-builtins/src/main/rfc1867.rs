@@ -1010,8 +1010,9 @@ pub fn parse(input: Input<'_>, lim: &Limits, post: &mut PhpArray, files: &mut Ph
             }
             let value = conv(value);
             count += 1;
-            // (the callback sees a variable past the limit too)
-            let accepted = notify(Event::FormData {
+            // The callback sees a variable past the limit too, and can't
+            // refuse one: ext/filter's input_filter has registered it.
+            notify(Event::FormData {
                 name: &p,
                 value: &value,
             });
@@ -1019,9 +1020,6 @@ pub fn parse(input: Input<'_>, lim: &Limits, post: &mut PhpArray, files: &mut Ph
                 break;
             }
             if count <= max_input_vars {
-                if !accepted {
-                    continue;
-                }
                 // php 8.5 registers form fields under the name as sent (no
                 // protected-variable normalisation or check).
                 register_variable_value(post, &p, Value::str(value.clone()), false);

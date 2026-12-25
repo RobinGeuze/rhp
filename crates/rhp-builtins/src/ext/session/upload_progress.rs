@@ -26,6 +26,8 @@ pub struct Progress {
     next_update: i64,
     next_update_time: f64,
     cancel_upload: bool,
+    /// `$_SESSION` holds a reference to `data`.
+    stored: bool,
     content_length: i64,
     data: Option<Data>,
 }
@@ -80,6 +82,7 @@ impl Progress {
             next_update: 0,
             next_update_time: 0.0,
             cancel_upload: false,
+            stored: false,
             content_length: 0,
             data: None,
         }
@@ -264,6 +267,7 @@ impl Progress {
         let value = self.to_value();
         let key = self.key.clone().unwrap_or_default();
         let mut cancel = false;
+        let mut stored = self.stored;
         in_session(host, |_| {
             let Some(c) = session_vars() else {
                 return;
@@ -276,9 +280,11 @@ impl Progress {
                     cancel = matches!(flag, Some(Value::Bool(true)));
                 }
                 vars.insert(ArrayKey::Str(PhpStr::from(&key[..])), value);
+                stored = true;
             }
         });
         self.cancel_upload |= cancel;
+        self.stored = stored;
     }
 
     fn end(&mut self, host: &mut dyn Host, post_bytes: i64) {
@@ -288,7 +294,11 @@ impl Progress {
                 in_session(host, |_| delete_session_var(&key));
             } else if let Some(d) = &mut self.data {
                 d.done = true;
-                d.bytes_processed = post_bytes;
+                // (php separates the array it shares with $_SESSION, then
+                // writes the count to the one it left)
+                if !self.stored {
+                    d.bytes_processed = post_bytes;
+                }
                 self.update(host, true);
             }
         }

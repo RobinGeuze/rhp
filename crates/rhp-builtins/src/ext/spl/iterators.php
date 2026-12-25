@@ -597,8 +597,10 @@ class IteratorIterator implements OuterIterator {
         return $it;
     }
     // ce->get_iterator of an aggregate (zend_user_it_get_new_iterator)
-    public static function __newIterator($o) {
+    // With $user, an internal class's own get_iterator is left to foreach.
+    public static function __newIterator($o, bool $user = false) {
         while ($o instanceof IteratorAggregate) {
+            if ($user && !(new ReflectionMethod($o, 'getIterator'))->isUserDefined()) { break; }
             $it = $o->getIterator();
             if (!($it instanceof Traversable) || $it === $o) {
                 throw new Exception('Objects returned by ' . $o::class . '::getIterator() must be traversable or implement interface Iterator');

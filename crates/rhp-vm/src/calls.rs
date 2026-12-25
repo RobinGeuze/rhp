@@ -147,6 +147,26 @@ impl NativeCall {
     }
 }
 
+/// The classes whose constructors do not count their arguments: in php they
+/// throw without parsing any (the private `__clone`s too), or parse them
+/// quietly (DatePeriod's three signatures). IntlGregorianCalendar's counts
+/// them itself.
+const UNCOUNTED_CTORS: &[&str] = &[
+    "Closure",
+    "DatePeriod",
+    "Dom\\Node",
+    "FiberError",
+    "HashContext",
+    "InternalIterator",
+    "IntlGregorianCalendar",
+    "Io\\Poll\\Watcher",
+    "ReflectionAttribute",
+    "ReflectionReference",
+    "SQLite3Result",
+    "Time\\Duration",
+    "WeakReference",
+];
+
 impl Vm {
     /// Whether parameter `idx` of the function `Instr::ResolveFunc` left in
     /// register `func` is by reference.
@@ -1182,13 +1202,12 @@ impl Vm {
         Some(match class {
             Some(cls) if self.is_internal_class(cls) => {
                 let cname = self.class(cls).name.as_bytes();
-                // Their php bodies throw without parsing any argument, or
-                // parse them quietly (DatePeriod's three signatures).
-                // IntlGregorianCalendar's counts its arguments itself.
-                if (cname.eq_ignore_ascii_case(b"WeakReference")
-                    || cname.eq_ignore_ascii_case(b"DatePeriod")
-                    || cname.eq_ignore_ascii_case(b"IntlGregorianCalendar"))
-                    && proto.name.as_bytes().eq_ignore_ascii_case(b"__construct")
+                let is = |name: &str| proto.name.as_bytes().eq_ignore_ascii_case(name.as_bytes());
+                if is("__clone")
+                    || is("__construct")
+                        && UNCOUNTED_CTORS
+                            .iter()
+                            .any(|c| cname.eq_ignore_ascii_case(c.as_bytes()))
                 {
                     return None;
                 }

@@ -1329,11 +1329,13 @@ class ReflectionConstant implements Reflector {
 final class ReflectionReference {
     private function __clone(): void { throw new ReflectionException('Cannot clone object using __clone()'); }
     private $__id;
-    private function __construct($id) { $this->__id = $id; }
+    private function __construct() { throw new ReflectionException('Cannot directly instantiate ReflectionReference. Use ReflectionReference::fromArrayElement() instead'); }
     public static function fromArrayElement(array $array, int|string $key): ?ReflectionReference {
         if (!array_key_exists($key, $array)) { throw new ReflectionException('Array key not found'); }
         $id = __reflect('ref_id', $array, $key);
-        return $id === null ? null : new ReflectionReference($id);
+        if ($id === null) { return null; }
+        $r = __reflect_new_instance_noctor('ReflectionReference'); $r->__id = $id;
+        return $r;
     }
     public function getId(): string { return $this->__id; }
 }

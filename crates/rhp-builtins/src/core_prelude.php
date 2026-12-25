@@ -71,7 +71,7 @@ final class Fiber {
 class stdClass {}
 final class __PHP_Incomplete_Class {}
 final class InternalIterator implements Iterator {
-    private function __construct() {}
+    private function __construct() { throw new Error('Cannot manually construct InternalIterator'); }
     public function current(): mixed { return __internal_iterator($this, 'current'); }
     public function key(): mixed { return __internal_iterator($this, 'key'); }
     public function next(): void { __internal_iterator($this, 'next'); }

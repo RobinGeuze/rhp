@@ -55,7 +55,7 @@ echo "-- a user stream is watched by the stream its cast returns\n";
 Wrapped::$inner = $r;
 $u = fopen('wrapped://x', 'r');
 $h = new StreamPollHandle($u);
-$c->add($h, [Event::Read], 'user');
+$user = $c->add($h, [Event::Read], 'user');
 show($c->wait($now));
 attempt(fn() => $c->add(new StreamPollHandle($r), [Event::Read]));
 fwrite($w, 'x');
@@ -77,8 +77,10 @@ unset($one);
 echo "closing\n";
 fclose($w);
 echo "after closing\n";
+// (left in place, it would be looked at again when its number is reused)
+$user->remove();
 fclose($r);
-unset($u, $h);
+unset($u, $h, $user);
 
 echo "-- what has a descriptor\n";
 foreach (['php://temp' => 'w+', 'data:text/plain,abc' => 'r', __FILE__ => 'r', '/dev/null' => 'r', 'php://memory' => 'r', 'php://output' => 'w'] as $name => $mode) {

@@ -27,12 +27,9 @@ destroyed one
 closing
 destroyed two
 after closing
--- what has a descriptor
-temp: cast 3
-Warning: Io\Poll\Context::add(): Cannot represent a stream of type MEMORY as a pollable descriptor
-Warning: Io\Poll\Context::add(): Cannot represent a stream of type user-space as a pollable descriptor
 closed
-added
+-- what has a descriptor
+temp: added
 plain,abc: added
 io_poll_streams.php: added
 null: added

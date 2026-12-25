@@ -1018,6 +1018,7 @@ impl Vm {
                     // {main}'s globals for the shutdown sequence). A
                     // refusal raised by a builtin is located first.
                     let thrown = self.locate_unsupported(thrown);
+                    self.forget_unmade(0);
                     self.stack.truncate(1);
                     if let Some(main) = self.stack.pop() {
                         self.finished_main = Some(main);
@@ -2863,7 +2864,7 @@ impl Vm {
                         base,
                         argc,
                         site,
-                    } => self.exec_new(top, dst, class, base, argc, site!(site))?,
+                    } => self.exec_new(top, class, CallRegs { dst, base, argc }, site!(site))?,
                     Instr::FetchProp {
                         dst,
                         obj,
@@ -3512,7 +3513,7 @@ impl Vm {
                         self.reg_set(top, dst, Value::Object(obj));
                     }
                     Instr::NewCall { dst, base, argc } => {
-                        self.exec_new_call(top, dst, base, argc)?
+                        self.exec_new_call(top, CallRegs { dst, base, argc })?
                     }
                     Instr::NewCallV { dst, args } => self.exec_new_call_v(top, dst, args)?,
                     Instr::CallMethodV {

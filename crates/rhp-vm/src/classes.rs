@@ -2719,8 +2719,27 @@ impl Vm {
         rhp_values::PropTable::with_layout(&self.classes[class_id as usize].layout)
     }
 
+    /// Whether objects of `cls` record their creation site (file, line and
+    /// trace) at creation, before any constructor runs
+    /// (zend_default_exception_new).
+    pub(crate) fn is_throwable(&self, cls: ClassId) -> bool {
+        match self.throwable_class {
+            Some(t) => self.classes[cls as usize].ancestors.contains(&t),
+            None => self.class_implements(cls, b"Throwable"),
+        }
+    }
+
     /// Allocate a fresh instance of `class_id`, materializing property defaults.
     pub(crate) fn new_object(&mut self, class_id: ClassId) -> ObjectHandle {
+        let throwable = self.is_throwable(class_id);
+        let obj = self.make_object(class_id, throwable);
+        self.track_destructible(&obj);
+        obj
+    }
+
+    /// [`Vm::new_object`], not yet on the destructor list.
+    #[inline]
+    pub(crate) fn make_object(&mut self, class_id: ClassId, throwable: bool) -> ObjectHandle {
         let id = self.alloc_object_id();
         let mut properties = self.blank_props(class_id);
         for (i, pe) in self.classes[class_id as usize].props.values().enumerate() {
@@ -2732,16 +2751,9 @@ impl Vm {
             }
         }
         let obj = Rc::new(RefCell::new(ObjectData::new(class_id, id, properties)));
-        // Throwables record their creation site (file/line/trace) at creation,
-        // before any constructor runs (zend_default_exception_new).
-        let throwable = match self.throwable_class {
-            Some(t) => self.classes[class_id as usize].ancestors.contains(&t),
-            None => self.class_implements(class_id, b"Throwable"),
-        };
         if throwable {
             self.init_throwable(&obj);
         }
-        self.track_destructible(&obj);
         obj
     }
 

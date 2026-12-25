@@ -621,12 +621,16 @@ impl Vm {
     /// native `dtor_obj` / `free_obj_host` (that is not `free_on_request`).
     pub(crate) fn track_destructible(&mut self, h: &ObjectHandle) {
         let cls = h.borrow().class;
-        let native = self.class(cls).handlers.is_some_and(|t| {
-            t.dtor_obj.is_some() || (t.free_obj_host.is_some() && !t.free_on_request)
-        });
-        if native || self.lookup_method(cls, b"__destruct").is_some() {
+        if self.is_destructible(cls) {
             self.track(h);
         }
+    }
+
+    /// Whether [`Vm::track_destructible`] remembers objects of class `cls`.
+    pub(crate) fn is_destructible(&self, cls: rhp_values::ClassId) -> bool {
+        self.class(cls).handlers.is_some_and(|t| {
+            t.dtor_obj.is_some() || (t.free_obj_host.is_some() && !t.free_on_request)
+        }) || self.lookup_method(cls, b"__destruct").is_some()
     }
 
     /// Puts `h` on the destructor list, once.

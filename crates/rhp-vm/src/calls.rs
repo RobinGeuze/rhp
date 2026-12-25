@@ -12,8 +12,9 @@ use rhp_values::{
 };
 
 use crate::callables::{trampoline_name, Found};
+use crate::direct::{CallRegs, Target, This};
 use crate::errors::UnwindResult;
-use crate::sites::{BuiltinTarget, CallTarget, Site};
+use crate::sites::{BuiltinTarget, CallTarget, NewTarget, Site};
 use crate::streams::PhpLevel;
 use crate::{classes, deref, Frame, UnitFn, UnitId, Vm};
 
@@ -1383,6 +1384,7 @@ impl Vm {
                         // php's unwind_exit pops the callback's frames, so
                         // what the calling builtin raises next is its own.
                         if matches!(thrown, Thrown::Exit(_)) {
+                            self.forget_unmade(base);
                             self.stack.truncate(base);
                         }
                         return Err(thrown);
@@ -2670,6 +2672,26 @@ impl Vm {
         r
     }
 
+    /// `exit` leaves the frames from `base` on (php's unwind_exit): the
+    /// objects whose constructor or its arguments still run are not
+    /// destructed.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn forget_unmade(&mut self, base: usize) {
+        while let Some((_, ptr)) = self.ctor_frames.pop_if(|c| c.0 >= base) {
+            self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
+        }
+        for i in base..self.stack.len() {
+            let f = &self.stack[i];
+            let at = (f.pc() as rhp_bytecode::Pc).saturating_sub(1);
+            for &(start, end, dst) in &f.proto.new_ranges {
+                if let (true, Value::Object(h)) = (at > start && at < end, &f.regs[dst as usize]) {
+                    self.destructibles.retain(|d| !Rc::ptr_eq(d, h));
+                }
+            }
+        }
+    }
+
     /// zend_object_store_ctor_failed: `obj` will not be destructed.
     #[cold]
     fn ctor_failed(&mut self, obj: &ObjectHandle) {
@@ -3317,9 +3339,29 @@ impl Vm {
         class: ClassRef,
         site: Option<&Cell<Site>>,
     ) -> Result<ObjectHandle, Thrown> {
-        if let Some(cls) = site.and_then(|s| Self::new_at_site(s, &self.stack[top], class)) {
-            return Ok(self.new_object(cls));
+        if let Some(t) = site.and_then(|s| Self::new_at_site(s, &self.stack[top], class)) {
+            return Ok(self.new_object_of(t));
         }
+        self.new_alloc_slow(top, class, site)
+    }
+
+    /// Make an object of the class `t`.
+    #[inline(always)]
+    fn new_object_of(&mut self, t: &NewTarget) -> ObjectHandle {
+        let obj = self.make_object(t.class, t.throwable);
+        if t.tracked {
+            self.track(&obj);
+        }
+        obj
+    }
+
+    #[inline(never)]
+    fn new_alloc_slow(
+        &mut self,
+        top: usize,
+        class: ClassRef,
+        site: Option<&Cell<Site>>,
+    ) -> Result<ObjectHandle, Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
         let entry = self.class(cls);
         if entry.kind != ClassKind::Class || entry.flags.is_abstract {
@@ -3348,6 +3390,12 @@ impl Vm {
                 "Error",
                 "Instantiation of class Closure is not allowed",
             ))
+        } else if entry.name.as_bytes() == b"Generator" {
+            // zend_generator_get_constructor.
+            Err(Thrown::error(
+                "Error",
+                "The \"Generator\" class is reserved for internal use and cannot be manually instantiated",
+            ))
         } else if self.is_directory_class(cls) {
             Err(Thrown::error(
                 "Error",
@@ -3365,78 +3413,101 @@ impl Vm {
             return Err(e);
         }
         if let Some(site) = site {
-            self.remember_new(top, site, class, cls);
+            let t = self.new_target(cls);
+            self.remember_new(top, site, class, t);
         }
         Ok(obj)
     }
 
     /// `New`: instantiate `class` into `dst` and push its constructor frame.
+    #[inline(never)]
     pub(crate) fn exec_new(
         &mut self,
         top: usize,
-        dst: Reg,
         class: ClassRef,
-        base: Reg,
-        argc: u16,
+        call: CallRegs,
         site: &Cell<Site>,
     ) -> Result<(), Thrown> {
-        let obj = self.new_alloc(top, class, Some(site))?;
-        self.reg_set(top, dst, Value::Object(obj.clone()));
-        let tracked = !self.destructibles.is_empty()
-            && self
-                .destructibles
-                .last()
-                .is_some_and(|d| Rc::ptr_eq(d, &obj));
-        self.new_construct(top, obj, tracked, base, argc)
+        let known = Self::new_at_site(site, &self.stack[top], class);
+        let (obj, t) = match known {
+            Some(t) => (self.new_object_of(t), t),
+            None => {
+                let obj = self.new_alloc_slow(top, class, Some(site))?;
+                let cls = obj.borrow().class;
+                (obj, self.new_target(cls))
+            }
+        };
+        self.reg_set(top, call.dst, Value::Object(obj));
+        self.new_construct(top, t, call)
     }
 
     /// `NewCall`: push the constructor frame of the object `NewObj` put in
     /// `dst`, its arguments in the window.
-    pub(crate) fn exec_new_call(
-        &mut self,
-        top: usize,
-        dst: Reg,
-        base: Reg,
-        argc: u16,
-    ) -> Result<(), Thrown> {
-        let Value::Object(obj) = self.reg_get(top, dst) else {
+    #[inline(never)]
+    pub(crate) fn exec_new_call(&mut self, top: usize, call: CallRegs) -> Result<(), Thrown> {
+        let Value::Object(h) = &self.stack[top].regs[call.dst as usize] else {
             return Ok(());
         };
-        let tracked = !self.destructibles.is_empty()
-            && self.destructibles.iter().rev().any(|d| Rc::ptr_eq(d, &obj));
-        self.new_construct(top, obj, tracked, base, argc)
+        let cls = h.borrow().class;
+        let t = self.new_target(cls);
+        self.new_construct(top, t, call)
     }
 
-    /// Run `obj`'s `__construct`, discarding its return (into the arg
-    /// window); `tracked`: it is destructible.
+    /// Run the constructor of the new object in `dst`, of the class `t`.
+    /// Nobody wants what it returns.
+    #[inline(always)]
     fn new_construct(
         &mut self,
         top: usize,
-        obj: ObjectHandle,
-        tracked: bool,
-        base: Reg,
-        argc: u16,
+        t: &'static NewTarget,
+        CallRegs { dst, base, argc }: CallRegs,
     ) -> Result<(), Thrown> {
-        let cls = obj.borrow().class;
-        if let Some(m) = self.lookup_method(cls, b"__construct") {
-            let ptr = Rc::as_ptr(&obj) as usize;
-            if let Err(e) = self.enter_method(top, &m, Some(obj), cls, Reg::MAX, base, argc) {
-                // The object's constructor never ran: no destructor either.
-                self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
-                return Err(e);
-            }
-            // (A generator's body has no frame yet.)
-            if tracked && self.stack.len() > top + 1 {
+        let Some(ctor) = t.ctor else {
+            return Ok(());
+        };
+        let call = CallRegs {
+            dst: Reg::MAX,
+            base,
+            argc,
+        };
+        let fp: *mut Frame = &mut self.stack[top];
+        // SAFETY: `fp` is the running frame, and holds the object.
+        let entered = unsafe {
+            let this = This::Copy((*fp).regs.base().add(dst as usize));
+            self.enter_direct(fp, ctor, this, Some(t.class), call, false)
+        };
+        if !entered {
+            self.new_construct_general(top, dst, ctor, t.class, call)?;
+        }
+        // (A generator's body has no frame yet.)
+        if t.tracked && self.stack.len() > top + 1 {
+            if let Value::Object(h) = &self.stack[top].regs[dst as usize] {
+                let ptr = Rc::as_ptr(h) as usize;
                 self.ctor_frames.push((self.stack.len() - 1, ptr));
             }
-        } else if self.class(cls).name.as_bytes() == b"Generator" {
-            // zend_generator_get_constructor.
-            return Err(Thrown::error(
-                "Error",
-                "The \"Generator\" class is reserved for internal use and cannot be manually instantiated",
-            ));
         }
         Ok(())
+    }
+
+    #[inline(never)]
+    fn new_construct_general(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        ctor: &'static Target,
+        cls: ClassId,
+        call: CallRegs,
+    ) -> Result<(), Thrown> {
+        let Value::Object(obj) = self.reg_get(top, dst) else {
+            unreachable!("the new object");
+        };
+        let ptr = Rc::as_ptr(&obj) as usize;
+        let r = self.enter_target(top, ctor, Some(obj), cls, call);
+        if r.is_err() {
+            // The object's constructor never ran: no destructor either.
+            self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
+        }
+        r
     }
 
     /// `CallV`: call `target` (the function `name` resolved to) with the

@@ -350,7 +350,7 @@ impl Vm {
         let CallRegs { dst, base, argc } = call;
         let caller = &*fp;
         // (A window below the temporaries would hold variables.)
-        if argc > s.nparams || argc < s.required || base < caller.proto.num_cvs {
+        if argc > s.nparams || argc < s.required || (base < caller.proto.num_cvs && argc > 0) {
             return false;
         }
         let window = caller.regs.base().add(base as usize);
@@ -464,10 +464,6 @@ impl Vm {
                 };
             }
         }
-        debug_assert!(self
-            .ctor_frames
-            .last()
-            .is_none_or(|c| c.0 != self.stack.len() - 1));
         let pending = self.release_pending();
         if f.discard && matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_)) {
             // ZEND_RETURN frees an unused result before the callee's
@@ -496,6 +492,10 @@ impl Vm {
         } else {
             // (Nobody wants a constructor's; it goes after the frame.)
             unwanted.write(v);
+            let at = self.stack.len() - 1;
+            if self.ctor_frames.last().is_some_and(|c| c.0 == at) {
+                self.ctor_frames.pop();
+            }
         }
         if pending && !self.release_frame_held(f) {
             self.release_frame_noted(f);

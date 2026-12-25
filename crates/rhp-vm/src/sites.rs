@@ -50,7 +50,7 @@ pub(crate) struct Site {
     /// result is unused. A property read: the slot; a store: a
     /// [`PropTarget`]. A static property: its cell. A class constant: the
     /// class and the index in its table. `instanceof`: the class named and
-    /// the answer. `new`: the class.
+    /// the answer. `new`: a [`NewTarget`].
     ptr: usize,
 }
 
@@ -210,10 +210,15 @@ impl Vm {
         }
     }
 
-    /// The class a `new` of the frame `f` makes, when it did before.
+    /// What a `new` of the frame `f` makes, when it did before.
     #[inline(always)]
-    pub(crate) fn new_at_site(site: &Cell<Site>, f: &Frame, class: ClassRef) -> Option<ClassId> {
-        Self::class_site(site, f, class).map(|c| c as ClassId)
+    pub(crate) fn new_at_site(
+        site: &Cell<Site>,
+        f: &Frame,
+        class: ClassRef,
+    ) -> Option<&'static NewTarget> {
+        // SAFETY: a `new`'s site, with a key.
+        Self::class_site(site, f, class).map(|p| unsafe { &*(p as *const NewTarget) })
     }
 
     pub(crate) fn remember_new(
@@ -221,9 +226,9 @@ impl Vm {
         top: usize,
         site: &Cell<Site>,
         class: ClassRef,
-        cls: ClassId,
+        t: &'static NewTarget,
     ) {
-        self.set_class_site(top, site, class, cls as usize);
+        self.set_class_site(top, site, class, std::ptr::from_ref(t) as usize);
     }
 
     /// Whether the object, or what else is no reference and no closure, `v`
@@ -280,6 +285,17 @@ pub(crate) struct PropTarget {
     pub(crate) mask: TypeMask,
 }
 
+/// A class that `new` makes objects of.
+pub(crate) struct NewTarget {
+    pub(crate) class: ClassId,
+    /// Its constructor. (Who may call it is the site's scope's question.)
+    pub(crate) ctor: Option<&'static Target>,
+    /// Its objects go on the destructor list ([`Vm::track_destructible`]).
+    pub(crate) tracked: bool,
+    /// Its objects record where they are made.
+    pub(crate) throwable: bool,
+}
+
 /// A builtin that sites call, with its stub signature.
 pub(crate) struct BuiltinTarget {
     pub(crate) b: &'static builtins::Builtin,
@@ -314,6 +330,8 @@ pub(crate) struct Sites {
     builtins: rustc_hash::FxHashMap<(usize, u32), &'static BuiltinTarget>,
     /// By class and slot.
     props: rustc_hash::FxHashMap<(ClassId, usize), &'static PropTarget>,
+    /// By class.
+    news: Vec<Option<&'static NewTarget>>,
 }
 
 fn new_body(n: SiteIdx) -> Body {
@@ -337,12 +355,14 @@ impl Drop for Sites {
                 self.targets.drain().for_each(|(_, t)| free(t));
                 self.builtins.drain().for_each(|(_, t)| free(t));
                 self.props.drain().for_each(|(_, t)| free(t));
+                self.news.drain(..).flatten().for_each(|t| free(t));
             }
             self.bodies = Default::default();
             self.includes = Vec::new();
             self.targets = Default::default();
             self.builtins = Default::default();
             self.props = Default::default();
+            self.news = Vec::new();
         });
     }
 }
@@ -408,9 +428,44 @@ impl Vm {
         }
         s.targets.values().for_each(|t| t.forget_classes());
         let props = std::mem::take(&mut self.sites.props);
+        let news = std::mem::take(&mut self.sites.news);
         // SAFETY: only the sites pointed to them.
-        self.mem
-            .uncounted(|| props.into_values().for_each(|t| unsafe { free(t) }));
+        self.mem.uncounted(|| unsafe {
+            props.into_values().for_each(|t| free(t));
+            news.into_iter().flatten().for_each(|t| free(t));
+        });
+    }
+
+    /// What `new` needs to know of the class `cls`, which can have objects.
+    #[inline(always)]
+    pub(crate) fn new_target(&mut self, cls: ClassId) -> &'static NewTarget {
+        match self.sites.news.get(cls as usize) {
+            Some(Some(t)) => t,
+            _ => self.make_new_target(cls),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn make_new_target(&mut self, cls: ClassId) -> &'static NewTarget {
+        let ctor = self
+            .lookup_method(cls, b"__construct")
+            .map(|m| self.target(&m.unit_fn(), Some(m.defining_class), false));
+        let (tracked, throwable) = (self.is_destructible(cls), self.is_throwable(cls));
+        let news = &mut self.sites.news;
+        self.mem.uncounted(|| {
+            let t: &'static NewTarget = Box::leak(Box::new(NewTarget {
+                class: cls,
+                ctor,
+                tracked,
+                throwable,
+            }));
+            if news.len() <= cls as usize {
+                news.resize(cls as usize + 1, None);
+            }
+            news[cls as usize] = Some(t);
+            t
+        })
     }
 
     /// What sites that store to slot `at` of the class `cls` point to.

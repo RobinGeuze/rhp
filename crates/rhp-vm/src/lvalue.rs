@@ -3244,18 +3244,18 @@ impl Vm {
             let made = PhpArray::new();
             if !open {
                 self.diag(builtins::E_DEPRECATED, FALSE_TO_ARRAY)?;
-            } else if self.false_replace(top, &steps, &made)? {
-                if !self.path_is_ref(top, &steps[..steps.len() - 1]) {
-                    if let Err(e) = self.diag(builtins::E_DEPRECATED, FALSE_TO_ARRAY) {
-                        // (The fetch goes on.)
-                        if made.ref_count() >= 2 {
-                            self.path_put(top, &steps, Value::Null);
-                        }
-                        return Err(e);
+            } else if self.false_replace(top, &steps, &made)?
+                && !self.path_is_ref(top, &steps[..steps.len() - 1])
+            {
+                if let Err(e) = self.diag(builtins::E_DEPRECATED, FALSE_TO_ARRAY) {
+                    // (The fetch goes on.)
+                    if made.ref_count() >= 2 {
+                        self.path_put(top, &steps, Value::Null);
                     }
-                    if made.ref_count() < 2 {
-                        return Ok(Value::Null);
-                    }
+                    return Err(e);
+                }
+                if made.ref_count() < 2 {
+                    return Ok(Value::Null);
                 }
             }
         }

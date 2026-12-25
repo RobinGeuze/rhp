@@ -11,10 +11,6 @@ use rhp_values::{conv, fmt, ArrayKey, Thrown, Value};
 
 use crate::{deref, Vm};
 
-/// The scalars a trace shows as strings (a bit per argument), and the
-/// arguments parsed into C variables as they were passed.
-pub(crate) type Coerced = (u64, Vec<(usize, Value)>);
-
 impl Vm {
     /// zpp's checks on a builtin's scalar / array typed parameters (from
     /// php's stubs), in the caller's typing mode (`strict`): each argument
@@ -36,8 +32,9 @@ impl Vm {
     /// frameless call, which parses into temporaries. A scalar zpp would
     /// turn into a string in place is left for the builtin to convert:
     /// the returned mask (with the error too) has its bit set, so a trace
-    /// shows the string. What the C variables were parsed from comes with it:
-    /// a trace shows the argument as it was passed.
+    /// shows the string. What the C variables were parsed from stays in
+    /// `passed_args` until [`Vm::forget_passed`]: a trace shows the argument
+    /// as it was passed.
     pub(crate) fn coerce_builtin_args(
         &mut self,
         name: &str,
@@ -46,7 +43,7 @@ impl Vm {
         user: bool,
         strict: bool,
         frameless: bool,
-    ) -> Result<Coerced, (Thrown, u64)> {
+    ) -> Result<u64, (Thrown, u64)> {
         let mut undo = Vec::new();
         let mut shown_str = 0;
         let r = self.coerce_args(
@@ -60,7 +57,12 @@ impl Vm {
             &mut shown_str,
         );
         match r {
-            Ok(()) => Ok((shown_str, undo)),
+            Ok(()) => {
+                if !undo.is_empty() {
+                    self.passed_args.push((args.as_ptr(), undo));
+                }
+                Ok(shown_str)
+            }
             Err(e) => {
                 for (i, v) in undo.into_iter().rev() {
                     args[i] = v;
@@ -371,6 +373,17 @@ impl Vm {
                 Got::Fail
             }
         })
+    }
+
+    /// The builtin with the arguments at `args` is done.
+    #[inline(always)]
+    pub(crate) fn forget_passed(&mut self, args: *const Value) {
+        if !self.passed_args.is_empty() {
+            // (By address: a fiber's calls come and go on their own.)
+            if let Some(i) = self.passed_args.iter().rposition(|(of, _)| *of == args) {
+                self.passed_args.remove(i);
+            }
+        }
     }
 
     /// Argument `i` of the running builtin `n` as a trace shows it.

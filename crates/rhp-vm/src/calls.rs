@@ -3527,7 +3527,6 @@ impl Vm {
                 }
             }
         }
-        let mut passed = Vec::new();
         let (zpp_error, shown_str) = match builtin_arg_count_error(builtin, args.len()) {
             Some(e) => (Some(e), 0),
             None => {
@@ -3535,7 +3534,7 @@ impl Vm {
                     builtin, sig, &mut args, user, strict, frameless, icall,
                 ) {
                     // ZPP_ERROR_UNEXPECTED_EXTRA_NAMED, at the variadic.
-                    Ok((shown, _)) if !extra.is_empty() => (
+                    Ok(shown) if !extra.is_empty() => (
                         Some(Thrown::error(
                             "ArgumentCountError",
                             format!(
@@ -3545,10 +3544,7 @@ impl Vm {
                         )),
                         shown,
                     ),
-                    Ok((shown, old)) => {
-                        passed = old;
-                        (None, shown)
-                    }
+                    Ok(shown) => (None, shown),
                     Err((e, shown)) => (Some(e), shown),
                 }
             }
@@ -3592,6 +3588,7 @@ impl Vm {
                 r => r,
             };
             self.flush_stream_diags(builtin.name, &args);
+            self.forget_passed(args.as_ptr());
             self.unframed_call_ends();
             // (php's opcodes for these have no interrupt check: an
             // out-of-memory error waits for the next one.)
@@ -3607,10 +3604,6 @@ impl Vm {
                 }
             }
             return r;
-        }
-        let coerced = !passed.is_empty();
-        if coerced {
-            self.passed_args.push((args.as_ptr(), passed));
         }
         self.native_calls.push(NativeCall {
             name: builtin.name,
@@ -3631,16 +3624,7 @@ impl Vm {
         self.flush_stream_diags(builtin.name, &args);
         let r = self.builtin_returns(r);
         self.native_calls.pop();
-        if coerced {
-            // (By address: a fiber's calls come and go on their own.)
-            if let Some(i) = self
-                .passed_args
-                .iter()
-                .rposition(|(of, _)| *of == args.as_ptr())
-            {
-                self.passed_args.remove(i);
-            }
-        }
+        self.forget_passed(args.as_ptr());
         // `args` outlives the entry just popped (see `NativeCall::args`).
         drop(args);
         r
@@ -3714,7 +3698,7 @@ impl Vm {
         strict: bool,
         frameless: bool,
         icall: bool,
-    ) -> Result<crate::zpp::Coerced, (Thrown, u64)> {
+    ) -> Result<u64, (Thrown, u64)> {
         // (A user error handler a conversion's deprecation runs sees that
         // frame too.)
         let handler = !self.error_handlers.is_empty();
@@ -3759,7 +3743,7 @@ impl Vm {
         args: &mut [Value],
         strict: bool,
         icall: bool,
-    ) -> Result<crate::zpp::Coerced, (Thrown, u64)> {
+    ) -> Result<u64, (Thrown, u64)> {
         let snapshot = args.to_vec();
         let depth = self.native_calls.len();
         self.native_calls.push(NativeCall {

@@ -1346,6 +1346,26 @@ impl Vm {
             Ok(r) => return r,
             Err(args) => args,
         };
+        match self.push_proto_frame(f, this, defining_class, called_class, args, caller)? {
+            Ok(level) => self.run_nested(level),
+            Err(generator) => Ok(generator),
+        }
+    }
+
+    /// Push the frame of a call from Rust code, the general way (`Ok`:
+    /// [`Vm::enter_php`]'s level), or make the generator it returns.
+    // (Apart, as what `run_proto_frame` has on the machine stack stays there
+    // for the nested run, and scripts nest a thousand of those.)
+    #[inline(never)]
+    fn push_proto_frame(
+        &mut self,
+        f: UnitFn,
+        this: Option<ObjectHandle>,
+        defining_class: Option<ClassId>,
+        called_class: Option<ClassId>,
+        args: Vec<Value>,
+        caller: Option<bool>,
+    ) -> Result<Result<Option<Box<PhpLevel>>, Value>, Thrown> {
         let proto = f.proto;
         let mut frame = self.new_frame(proto.clone(), f.unit, 0);
         if let (Some(cv), Some(obj)) = (proto.this_cv, this) {
@@ -1359,12 +1379,12 @@ impl Vm {
         drop(args);
         self.bind_superglobals(&mut frame);
         if proto.is_generator {
-            return Ok(self.make_generator(frame));
+            return Ok(Err(self.make_generator(frame)));
         }
         frame.capture = true;
         let level = self.enter_php(self.stack.len());
         self.stack.push(frame);
-        self.run_nested(level)
+        Ok(Ok(level))
     }
 
     /// Call `t`, or the closure `cd` whose body it is, on the arena and run
@@ -1407,22 +1427,27 @@ impl Vm {
         loop {
             match self.run_frames() {
                 Ok(v) => return Ok(v),
-                Err(thrown) => {
-                    if !thrown.is_catchable() {
-                        // php's unwind_exit pops the callback's frames, so
-                        // what the calling builtin raises next is its own.
-                        if matches!(thrown, Thrown::Exit(_)) {
-                            self.forget_unmade(base);
-                            self.stack.truncate(base);
-                        }
-                        return Err(thrown);
-                    }
-                    match self.unwind(thrown, base)? {
-                        UnwindResult::Caught => {}
-                        UnwindResult::Escaped(t) => return Err(t),
-                    }
-                }
+                Err(thrown) => self.catch_nested(thrown, base)?,
             }
+        }
+    }
+
+    /// Unwind the nested run whose first frame is `base` to a `catch` or a
+    /// `finally`; an error leaves the run.
+    #[inline(never)]
+    fn catch_nested(&mut self, thrown: Thrown, base: usize) -> Result<(), Thrown> {
+        if !thrown.is_catchable() {
+            // php's unwind_exit pops the callback's frames, so what the
+            // calling builtin raises next is its own.
+            if matches!(thrown, Thrown::Exit(_)) {
+                self.forget_unmade(base);
+                self.stack.truncate(base);
+            }
+            return Err(thrown);
+        }
+        match self.unwind(thrown, base)? {
+            UnwindResult::Caught => Ok(()),
+            UnwindResult::Escaped(t) => Err(t),
         }
     }
 
@@ -1493,6 +1518,7 @@ impl Vm {
     }
 
     /// [`Vm::run_closure_sync`] with arguments to give away.
+    #[inline(never)]
     fn run_closure(
         &mut self,
         cd: &Rc<rhp_values::ClosureData>,

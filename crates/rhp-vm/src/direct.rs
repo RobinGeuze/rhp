@@ -570,6 +570,7 @@ impl Vm {
     /// of `t` with its `$this`, for a nested run ([`Vm::return_captured`]
     /// ends it). False, with nothing done but references read: the general
     /// path has to make the call.
+    #[inline(never)]
     pub(crate) fn enter_captured(
         &mut self,
         t: &'static Target,

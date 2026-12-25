@@ -494,9 +494,13 @@ impl Vm {
             return t;
         }
         let sites = self.body_sites(&f.proto);
+        let range = match f.proto.is_internal() {
+            true => self.internal_arg_counts(&f.proto, class).map(|c| c.2),
+            false => None,
+        };
         let targets = &mut self.sites.targets;
         self.mem.uncounted(|| {
-            let t = Target::new(f.clone(), class, is_static, sites);
+            let t = Target::new(f.clone(), class, is_static, sites, range);
             let t: &'static Target = Box::leak(Box::new(t));
             targets.insert(key, t);
             t

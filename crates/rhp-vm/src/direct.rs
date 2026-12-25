@@ -17,6 +17,7 @@ use std::cell::Cell;
 use rhp_bytecode::{FunctionProto, ParamDefault, ProtoFlags, Reg, TypeHint, TypeKind};
 use rhp_values::{gc, ClassId, Value};
 
+use crate::calls::ArgRange;
 use crate::dispatch::is_scalar;
 use crate::regs::Regs;
 use crate::sites::Site;
@@ -144,13 +145,16 @@ struct Shape {
     ret: TypeMask,
     /// Falling off the end needs no check.
     falls: bool,
+    /// A function of the prelude: php has no variables here that could be
+    /// roots of a cycle.
+    internal: bool,
 }
 
 impl Shape {
-    /// `None`: only the general path calls `p`.
-    fn of(p: &FunctionProto) -> Option<Shape> {
-        let unusual = ProtoFlags::INTERNAL
-            .union(ProtoFlags::DEPRECATED)
+    /// `None`: only the general path calls `p`. `range`: how many arguments
+    /// user code may pass a function of the prelude.
+    fn of(p: &FunctionProto, range: Option<ArgRange>) -> Option<Shape> {
+        let unusual = ProtoFlags::DEPRECATED
             .union(ProtoFlags::NODISCARD)
             .union(ProtoFlags::BEFORE_ZPP);
         let first = p.params.first().map_or(0, |a| a.cv);
@@ -178,16 +182,22 @@ impl Shape {
             ret.kinds = ANY;
         }
         let last = p.params.iter().rposition(|a| a.default.is_none());
+        let (min, max) = range.unwrap_or((0, None));
+        // (Parameters that only the prelude may pass.)
+        if max.is_some_and(|m| m < params.len()) {
+            return None;
+        }
         Some(Shape {
             nregs: p.num_registers,
             first,
             nparams: params.len() as u16,
-            required: last.map_or(0, |i| i + 1) as u16,
+            required: last.map_or(0, |i| i + 1).max(min) as u16,
             this: p.this_cv.unwrap_or(Reg::MAX),
             typed: params.iter().any(|t| !t.takes_all()),
             params,
             ret,
             falls: p.return_type.is_none() || void,
+            internal: p.is_internal(),
         })
     }
 }
@@ -209,8 +219,9 @@ impl Target {
         class: Option<ClassId>,
         is_static: bool,
         sites: *const Cell<Site>,
+        range: Option<ArgRange>,
     ) -> Target {
-        let shape = Shape::of(&f.proto)
+        let shape = Shape::of(&f.proto, range)
             // A method without a place for its `$this`.
             .filter(|s| class.is_none() || is_static || s.this != Reg::MAX);
         Target {
@@ -505,7 +516,7 @@ impl Vm {
         for i in 0..s.nregs {
             let p = regs.add(i as usize);
             if !is_scalar(&*p) && i != s.this {
-                if i < ncvs {
+                if i < ncvs && !s.internal {
                     gc::possible_root_in(self.gc, &*p);
                 }
                 clear(p);

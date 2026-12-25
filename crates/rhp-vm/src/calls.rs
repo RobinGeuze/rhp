@@ -1117,7 +1117,7 @@ impl Vm {
             Some(r) => *r,
             None => {
                 let r = self
-                    .internal_arg_counts(proto, frame)
+                    .internal_arg_counts(proto, frame.defining_class)
                     .map(|(_, _, range)| range);
                 // Engine data (php reads the counts off the function).
                 self.mem.uncounted(|| self.arg_counts.insert(key, r));
@@ -1133,13 +1133,13 @@ impl Vm {
 
     /// The signature an internal call is counted against: class and
     /// function name, minimum and maximum arguments; `None`: not counted.
-    fn internal_arg_counts(
+    pub(crate) fn internal_arg_counts(
         &self,
         proto: &FunctionProto,
-        frame: &Frame,
+        class: Option<ClassId>,
     ) -> Option<(Option<&[u8]>, &'static str, ArgRange)> {
         use rhp_bytecode::signatures::Signature;
-        Some(match frame.defining_class {
+        Some(match class {
             Some(cls) if self.is_internal_class(cls) => {
                 let cname = self.class(cls).name.as_bytes();
                 // Their php bodies throw without parsing any argument, or
@@ -1184,7 +1184,7 @@ impl Vm {
         frame: &Frame,
         passed: usize,
     ) -> Option<Thrown> {
-        let (cname, fname, (min, max)) = self.internal_arg_counts(proto, frame)?;
+        let (cname, fname, (min, max)) = self.internal_arg_counts(proto, frame.defining_class)?;
         let fits = passed >= min && max.is_none_or(|m| passed <= m);
         if fits && passed <= proto.params.len() {
             return None;

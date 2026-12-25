@@ -749,7 +749,7 @@ fn count_impl(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value,
             &mut Vec::new(),
         )?)),
         Value::Array(a) => Ok(Value::Int(a.len() as i64)),
-        // A Countable object: count($obj) calls $obj->count().
+        // The handler, else a Countable's count() (php_count).
         obj @ Value::Object(_) => {
             if let Value::Object(h) = &obj {
                 let class = h.borrow().class;
@@ -757,14 +757,11 @@ fn count_impl(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value,
                     return Ok(Value::Int(f(host, h)?));
                 }
             }
-            let callable = Value::Array({
-                let mut a = rhp_values::PhpArray::new();
-                a.push(obj.clone());
-                a.push(Value::str("count"));
-                a
-            });
-            if host.is_callable_value(&callable) {
-                let r = deref(&host.call_callable(&callable, &[])?);
+            let countable = host
+                .object_class_name(&obj)
+                .is_some_and(|c| host.reflect_is_a(&c, b"Countable"));
+            if let (Value::Object(h), true) = (&obj, countable) {
+                let r = deref(&host.call_method(h, b"count", vec![])?);
                 let n = zend::object_handlers::object_to_number(
                     host,
                     &r,

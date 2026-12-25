@@ -11,14 +11,16 @@ pub(crate) use array::prop_exists as array_prop_exists;
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
-use crate::zend::object_handlers::{ClassHandlers, ObjectHandlers};
+use crate::zend::object_handlers::{
+    is_true, ClassHandlers, CloneObj, DimType, DimensionHandlers, ObjectHandlers,
+};
 use crate::zend::zpp::{bool_param, zval_value_name};
 use crate::{Host, Thrown};
 
 /// `SplObjectStorage`'s spl_object_storage_compare_objects.
 static SPL_OBJECT_STORAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
     compare: Some(spl_object_storage_compare_objects),
-    clone_obj: crate::zend::object_handlers::CloneObj::Custom(spl_object_storage_clone),
+    clone_obj: CloneObj::Custom(spl_object_storage_clone),
     ..ObjectHandlers::STD
 };
 
@@ -29,21 +31,198 @@ fn spl_object_storage_clone(
     src: &ObjectHandle,
     _dst: &ObjectHandle,
 ) -> Result<(), Thrown> {
-    let storage = PhpStr::from("\0SplObjectStorage\0__o");
-    let empty = match src.borrow().props().get(&storage).map(deref) {
-        Some(Value::Array(a)) => a.is_empty(),
-        _ => true,
-    };
-    if empty {
+    if storage_is_empty(src, "\0SplObjectStorage\0__o") {
         return Ok(());
     }
+    refuse_in_get_hash(host)
+}
+
+fn storage_is_empty(h: &ObjectHandle, slot: &str) -> bool {
+    match h.borrow().props().get(&PhpStr::from(slot)).map(deref) {
+        Some(Value::Array(a)) => a.is_empty(),
+        _ => true,
+    }
+}
+
+/// spl_handler_MultipleIterator
+static MULTIPLE_ITERATOR_HANDLERS: ObjectHandlers = ObjectHandlers {
+    clone_obj: CloneObj::Custom(multiple_iterator_clone),
+    dimension: Some(&DimensionHandlers {
+        read: multiple_iterator_read_dimension,
+        write: multiple_iterator_write_dimension,
+        has: multiple_iterator_has_dimension,
+        unset: multiple_iterator_unset_dimension,
+    }),
+    ..ObjectHandlers::STD
+};
+
+/// spl_object_storage_clone
+fn multiple_iterator_clone(
+    host: &mut dyn Host,
+    src: &ObjectHandle,
+    _dst: &ObjectHandle,
+) -> Result<(), Thrown> {
+    if storage_is_empty(src, "\0MultipleIterator\0__its") {
+        return Ok(());
+    }
+    refuse_in_get_hash(host)
+}
+
+/// spl_object_storage_is_mutating_within_get_hash_call
+fn refuse_in_get_hash(host: &mut dyn Host) -> Result<(), Thrown> {
     host.call_callable(&Value::str("SplObjectStorage::__mutating"), &[])
-        .map(|_| ())
+        .map(drop)
+}
+
+/// An offset that the dimension handlers of spl_observer.c answer: an
+/// object, unless the flag `overridden` (SOS_OVERRIDDEN_*) is set. `None`
+/// is zend_std_*_dimension's.
+fn storage_offset(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Option<&Value>,
+    overridden: i64,
+) -> Result<Option<Value>, Thrown> {
+    let it = offset
+        .map(deref)
+        .filter(|v| matches!(v, Value::Object(_) | Value::Closure(_)));
+    if it.is_some() {
+        let r = host.call_method(h, b"__overridden", vec![Value::Int(overridden)])?;
+        if conv::to_bool(&r) {
+            return Ok(None);
+        }
+    }
+    Ok(it)
+}
+
+/// zend_std_*_dimension: the ArrayAccess method `name` of a subclass that
+/// has them.
+fn array_access(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    name: &str,
+    args: Vec<Value>,
+) -> Result<Value, Thrown> {
+    let class = h.borrow().class;
+    let implements = host
+        .class_relations(class)
+        .is_some_and(|(_, interfaces, _)| {
+            interfaces
+                .iter()
+                .any(|i| i.eq_ignore_ascii_case(b"ArrayAccess"))
+        });
+    if !implements {
+        let class = host.class_name(class).unwrap_or_default();
+        return Err(Thrown::error(
+            "Error",
+            format!(
+                "Cannot use object of type {} as array",
+                String::from_utf8_lossy(&class)
+            ),
+        ));
+    }
+    host.call_method(h, name.as_bytes(), args)
+}
+
+fn dimension_arg(offset: Option<&Value>) -> Value {
+    offset.map_or(Value::Null, deref)
+}
+
+/// The info stored with an iterator, `None` when it is not attached.
+fn multiple_iterator_info(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Value,
+) -> Result<Option<Value>, Thrown> {
+    match host.call_method(h, b"__info", vec![offset])? {
+        Value::Array(a) => Ok(a.values().next().map(deref)),
+        _ => Ok(None),
+    }
+}
+
+/// spl_object_storage_read_dimension
+fn multiple_iterator_read_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Option<&Value>,
+    ty: DimType,
+) -> Result<Option<Value>, Thrown> {
+    let Some(it) = storage_offset(host, h, offset, 1)? else {
+        let key = dimension_arg(offset);
+        if ty == DimType::Is {
+            let set = array_access(host, h, "offsetexists", vec![key.clone()])?;
+            if !is_true(host, &set)? {
+                return Ok(None);
+            }
+        }
+        return array_access(host, h, "offsetget", vec![key]).map(Some);
+    };
+    match multiple_iterator_info(host, h, it)? {
+        None if ty != DimType::Is => Err(Thrown::error(
+            "UnexpectedValueException",
+            "Object not found",
+        )),
+        info => Ok(info),
+    }
+}
+
+/// spl_multiple_iterator_write_dimension
+fn multiple_iterator_write_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Option<&Value>,
+    value: Value,
+) -> Result<(), Thrown> {
+    refuse_in_get_hash(host)?;
+    let value = deref(&value);
+    match storage_offset(host, h, offset, 2)? {
+        Some(it) => host.call_method(h, b"__attach", vec![it, value]),
+        None => array_access(host, h, "offsetset", vec![dimension_arg(offset), value]),
+    }
+    .map(drop)
+}
+
+/// spl_object_storage_has_dimension: isset() is true for a null info too.
+fn multiple_iterator_has_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: &Value,
+    check_empty: bool,
+) -> Result<bool, Thrown> {
+    let Some(it) = storage_offset(host, h, Some(offset), 1)? else {
+        let key = deref(offset);
+        let set = array_access(host, h, "offsetexists", vec![key.clone()])?;
+        if !is_true(host, &set)? || !check_empty {
+            return is_true(host, &set);
+        }
+        let v = array_access(host, h, "offsetget", vec![key])?;
+        return is_true(host, &v);
+    };
+    match multiple_iterator_info(host, h, it)? {
+        Some(info) if check_empty => is_true(host, &info),
+        info => Ok(info.is_some()),
+    }
+}
+
+/// spl_object_storage_unset_dimension
+fn multiple_iterator_unset_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: &Value,
+) -> Result<(), Thrown> {
+    refuse_in_get_hash(host)?;
+    match storage_offset(host, h, Some(offset), 4)? {
+        Some(it) => host.call_method(h, b"__detach", vec![it]),
+        None => array_access(host, h, "offsetunset", vec![deref(offset)]),
+    }
+    .map(drop)
 }
 
 /// spl_handlers_rec_it_it, and spl_recursive_it_get_iterator.
 static RECURSIVE_IT_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_iterator: Some(recursive_it_get_iterator),
+    method_check: Some(recursive_it_method_check),
+    frameless_foreach: true,
     ..ObjectHandlers::UNCLONEABLE
 };
 
@@ -70,6 +249,42 @@ fn recursive_it_get_iterator(
     Ok(h.clone())
 }
 
+/// spl_recursive_it_get_method
+fn recursive_it_method_check(host: &dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
+    if recursive_it_ready(h) {
+        return Ok(());
+    }
+    let class = host.class_name(h.borrow().class).unwrap_or_default();
+    Err(Thrown::error(
+        "Error",
+        format!(
+            "The {} instance wasn't initialized properly",
+            String::from_utf8_lossy(&class)
+        ),
+    ))
+}
+
+/// spl_filesystem_object_check_handlers
+static FILE_CHECK_HANDLERS: ObjectHandlers = ObjectHandlers {
+    method_check: Some(filesystem_method_check),
+    ..ObjectHandlers::UNCLONEABLE
+};
+
+/// spl_filesystem_object_get_method_check
+fn filesystem_method_check(_: &dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
+    let path = PhpStr::from("__path");
+    if matches!(
+        h.borrow().props().get(&path).map(deref),
+        None | Some(Value::Null)
+    ) {
+        return Err(Thrown::error(
+            "Error",
+            "The parent constructor was not called: the object is in an invalid state",
+        ));
+    }
+    Ok(())
+}
+
 fn recursive_it_ready(h: &ObjectHandle) -> bool {
     let its = PhpStr::from("__its");
     let b = h.borrow();
@@ -79,6 +294,7 @@ fn recursive_it_ready(h: &ObjectHandle) -> bool {
 /// RecursiveTreeIterator iterates through its methods.
 static RECURSIVE_TREE_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_iterator: Some(recursive_tree_get_iterator),
+    method_check: Some(recursive_it_method_check),
     ..ObjectHandlers::UNCLONEABLE
 };
 
@@ -100,6 +316,7 @@ fn recursive_tree_get_iterator(
 /// spl_heap_get_iterator, spl_pqueue_get_iterator.
 static HEAP_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_iterator: Some(heap_get_iterator),
+    frameless_foreach: true,
     ..ObjectHandlers::STD
 };
 
@@ -140,6 +357,11 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     ClassHandlers {
         class: "SplObjectStorage",
         handlers: &SPL_OBJECT_STORAGE_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
+        class: "MultipleIterator",
+        handlers: &MULTIPLE_ITERATOR_HANDLERS,
         create_object: true,
     },
     ClassHandlers {
@@ -185,13 +407,12 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "GlobIterator",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &FILE_CHECK_HANDLERS,
         create_object: true,
     },
-    // spl_filesystem_object_check_handlers
     ClassHandlers {
         class: "SplFileObject",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &FILE_CHECK_HANDLERS,
         create_object: true,
     },
 ];
@@ -410,6 +631,13 @@ fn fn_spl_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )),
         v => Ok(v),
     }
+}
+
+/// `__spl_no_fclose($stream)`: PHP_STREAM_FLAG_NO_FCLOSE; the stream.
+fn fn_spl_no_fclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let stream = deref(&args[0]);
+    host.stream_no_fclose(&stream, true);
+    Ok(stream)
 }
 
 /// `__spl_scandir($fn, $directory)`: spl_filesystem_dir_open's entries.
@@ -672,6 +900,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__spl_path_arg", fn_spl_path_arg, 3, Some(4)),
             ("__spl_readlink", fn_spl_readlink, 1, Some(1)),
             ("__spl_fopen", fn_spl_fopen, 5, Some(5)),
+            ("__spl_no_fclose", fn_spl_no_fclose, 1, Some(1)),
             ("__spl_scandir", fn_spl_scandir, 2, Some(2)),
             ("__spl_fcc", fn_spl_fcc, 1, Some(1)),
         ],

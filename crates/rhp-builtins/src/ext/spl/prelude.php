@@ -44,8 +44,8 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
         if ($data === '') { return; }
         __spl_array_lock($this);
         [$f, $a, $m] = __spl_array_unserialize($data, 'ArrayIterator::unserialize');
-        __spl_array_restore($this, $f, $a, 'ArrayIterator::unserialize');
-        __object_properties_load($this, $m);
+        // (php loads the members even if it refuses the storage)
+        try { __spl_array_restore($this, $f, $a, 'ArrayIterator::unserialize'); } finally { __object_properties_load($this, $m); }
     }
     public function __serialize(): array {
         $c = __spl_array_iterator_class($this);
@@ -127,8 +127,8 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
         if ($data === '') { return; }
         __spl_array_lock($this);
         [$f, $a, $m] = __spl_array_unserialize($data, 'ArrayObject::unserialize');
-        __spl_array_restore($this, $f, $a, 'ArrayObject::unserialize');
-        __object_properties_load($this, $m);
+        // (php loads the members even if it refuses the storage)
+        try { __spl_array_restore($this, $f, $a, 'ArrayObject::unserialize'); } finally { __object_properties_load($this, $m); }
     }
     public function __serialize(): array {
         $c = __spl_array_iterator_class($this);

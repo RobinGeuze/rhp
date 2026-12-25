@@ -126,7 +126,12 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
         __serialize_init();
         try {
             $s = 'x:' . serialize(count($this->__o));
-            foreach ($this->__o as $h => $o) { $s .= serialize($o) . ',' . serialize($this->__v[$h]) . ';'; }
+            foreach ($this->__o as $h => $o) {
+                // (a __serialize() may have detached it)
+                if (!array_key_exists($h, $this->__o)) { continue; }
+                $v = $this->__v[$h];
+                $s .= serialize($o) . ',' . serialize($v) . ';';
+            }
             $s .= 'm:' . serialize(get_mangled_object_vars($this));
         } finally { __serialize_destroy(); }
         return $s;
@@ -567,7 +572,8 @@ class RecursiveIteratorIterator implements OuterIterator {
     }
     public function getMaxDepth(): int|false { if ($this->__its === null) { $this->__uninit(); } return $this->__maxDepth === -1 ? false : $this->__maxDepth; }
     // php forwards unknown methods to the current sub-iterator.
-    public function __call($name, $args) { return call_user_func_array([$this->__its[$this->__level] ?? $this->__uninit(), $name], $args); }
+    public function __call($name, $args) { return IteratorIterator::__forwardCall($this, $this->__inner(), $name, $args); }
+    public function __inner() { return $this->__its[$this->__level] ?? $this->__uninit(); }
 }
 
 class IteratorIterator implements OuterIterator {
@@ -624,8 +630,14 @@ class IteratorIterator implements OuterIterator {
             if (is_a($ce, 'IteratorAggregate', true)) { $iterator = self::__aggregate($iterator, $ce); }
         }
         $this->__dit = true;
+        self::__opened($iterator);
         if ($iterator instanceof IteratorAggregate) { $this->__z = $iterator; $iterator = self::__newIterator($iterator); }
         $this->__it = $iterator;
+    }
+    // zend_generator_get_iterator
+    protected static function __opened($it): void {
+        if (!($it instanceof Generator)) { return; }
+        if ((new ReflectionGenerator($it))->isClosed()) { throw new Exception('Cannot traverse an already closed generator'); }
     }
     // (php does not check an aggregate's aggregate against ?Iterator)
     public function getInnerIterator() { return $this->__z ?? $this->__it ?? ($this->__dit ? null : self::__invalid()); }
@@ -655,10 +667,14 @@ class IteratorIterator implements OuterIterator {
     }
     // SPL forwards unknown calls (getFilename/getPathname/isDir/…) to the inner
     // iterator, so callers can treat a filter iterator like its SplFileInfo items.
-    public function __call($name, $args) {
-        $o = $this->__z ?? $this->__it;
-        if ($o === null) { throw new Error('Call to undefined method ' . static::class . '::' . $name . '()'); }
-        return call_user_func_array([$o, $name], $args);
+    public function __call($name, $args) { return self::__forwardCall($this, $this->__inner(), $name, $args); }
+    public function __inner() { return $this->__z ?? $this->__it; }
+    // spl_dual_it_get_method, spl_recursive_it_get_method: $name of the
+    // first inner object that has it; the error names the outermost.
+    public static function __forwardCall($outer, $o, string $name, array $args) {
+        // (method_exists() asks the inner objects too, a __call() of theirs included)
+        if ($o === null || !method_exists($o, $name) && !method_exists($o, '__call')) { throw new Error('Call to undefined method ' . $outer::class . '::' . $name . '()'); }
+        return $o->$name(...$args);
     }
 }
 
@@ -729,7 +745,9 @@ class AppendIterator extends IteratorIterator {
         $this->__dfree();
         $this->__it = null;
         if ($this->__a->valid()) {
-            $this->__it = $this->__a->current();
+            $it = $this->__a->current();
+            self::__opened($it);
+            $this->__it = $it;
             $this->__it->rewind();
             return true;
         }
@@ -1123,6 +1141,16 @@ class MultipleIterator implements Iterator {
         SplObjectStorage::__mutating();
         $this->__its[$h] = $iterator; $this->__infos[$h] = $info;
     }
+    // The dimension handlers' part (ext/spl/mod.rs).
+    // php reads the MIT_* bits as SOS_OVERRIDDEN_*, which send an offset
+    // to the ArrayAccess methods: NEED_ALL on a read, KEYS_ASSOC on a write.
+    public function __overridden(int $bit): bool { return ($this->__flags & $bit) !== 0; }
+    public function __info($o): ?array { $h = spl_object_id($o); return isset($this->__its[$h]) ? [$this->__infos[$h]] : null; }
+    public function __attach($o, $info): void {
+        if (!($o instanceof Iterator)) { throw new TypeError('Can only attach objects that implement the Iterator interface'); }
+        $h = spl_object_id($o); $this->__its[$h] = $o; $this->__infos[$h] = $info;
+    }
+    public function __detach($o): void { $h = spl_object_id($o); unset($this->__its[$h], $this->__infos[$h]); }
     public function detachIterator(Iterator $iterator): void { SplObjectStorage::__mutating(); $h = spl_object_id($iterator); unset($this->__its[$h], $this->__infos[$h]); }
     public function containsIterator(Iterator $iterator): bool { return isset($this->__its[spl_object_id($iterator)]); }
     public function countIterators(): int { return count($this->__its); }

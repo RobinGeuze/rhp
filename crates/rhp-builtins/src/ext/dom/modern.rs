@@ -387,11 +387,8 @@ fn read_file(cx: &mut Cx, path: &[u8]) -> Result<Option<FileData>, Thrown> {
     }
     let fname = cx.fname();
     let ctx = crate::ext::libxml::stream_context().unwrap_or(Value::Null);
-    let opened = if crate::ext::standard::file::builtin_http(cx.host, path) {
-        crate::ext::standard::http_fopen_wrapper::open(cx.host, &fname, path, b"rb", &ctx, false)?
-    } else {
-        crate::ext::standard::file::open_stream(cx.host, &fname, path, b"rb", &ctx, false)?
-    };
+    let opened =
+        crate::ext::standard::file::open_stream(cx.host, &fname, path, b"rb", &ctx, false)?;
     let Some(h) = opened else {
         return Ok(None);
     };

@@ -2547,34 +2547,23 @@ impl From<ImageInfo<'_>> for ImageInfoOut {
     }
 }
 
-/// Opens `path` as php_stream_open_wrapper does without REPORT_ERRORS:
-/// a failure says nothing (open_basedir still warns).
+/// `php_stream_open_wrapper(path, "rb", STREAM_MUST_SEEK | IGNORE_PATH)`:
+/// without REPORT_ERRORS a failure says nothing (open_basedir still warns).
 fn open_quiet(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Value>, Thrown> {
-    use crate::main::streams::{locate_url_wrapper, Located};
-    let located = locate_url_wrapper(path, |s| crate::diag::wrapper_registered(host, s));
-    let target = match &located {
-        Located::Plain(_) => path.to_vec(),
-        Located::Wrapper(p) => p.clone(),
-        Located::Unknown(_) => crate::zend::virtual_cwd::expand_local(path),
-        Located::RemoteHost => return Ok(None),
-    };
-    if matches!(located, Located::Plain(_) | Located::Unknown(_))
-        && crate::main::fopen_wrappers::active()
-    {
-        let local = match &located {
-            Located::Plain(_) => crate::main::streams::file_path(path).to_vec(),
-            _ => path.to_vec(),
-        };
-        if !crate::main::fopen_wrappers::check_open(host, fname, &local)? {
-            return Ok(None);
+    host.stream_set_open_options(crate::main::streams::userspace::MUST_SEEK);
+    let r = crate::ext::zlib::gz_stream::open_quietly(host, fname, path, b"rb", &Value::Null);
+    host.stream_set_open_options(0);
+    let Some(res) = r? else {
+        // (a refusal by open_basedir is no stream error)
+        use crate::main::streams::stream_errors::{self, Kind};
+        for e in stream_errors::abort() {
+            if e.kind == Kind::Docref {
+                stream_errors::push_kind(e.kind, e.severity, e.message);
+            }
         }
-    }
-    crate::main::streams::clear_errno();
-    let r = host.stream_open_ctx(&target, b"rb", &Value::Null);
-    if r.is_none() {
-        crate::main::streams::plain_wrapper::take_diags();
-    }
-    Ok(r)
+        return Ok(None);
+    };
+    Ok(crate::ext::standard::image::make_seekable(host, res))
 }
 
 /// exif_read_from_stream / exif_read_from_file for the first argument.

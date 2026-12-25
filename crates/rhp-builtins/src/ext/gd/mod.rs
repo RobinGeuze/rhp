@@ -827,9 +827,10 @@ fn fn_imageloadfont(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     let word = |i: usize| i32::from_ne_bytes([hdr[i], hdr[i + 1], hdr[i + 2], hdr[i + 3]]);
     let (mut nchars, offset, mut w, mut h) = (word(0), word(4), word(8), word(12));
     let pos = host.stream_tell(&res).unwrap_or(0);
-    host.stream_seek(&res, 0, libc::SEEK_END);
+    use crate::ext::standard::file::stream_seek;
+    stream_seek(host, f, &res, 0, libc::SEEK_END)?;
     let body_size_check = (host.stream_tell(&res).unwrap_or(0) - HDR as i64) as i32;
-    host.stream_seek(&res, pos, libc::SEEK_SET);
+    stream_seek(host, f, &res, pos, libc::SEEK_SET)?;
     let check = |host: &mut dyn Host, nchars: i32, w: i32, h: i32| -> Result<bool, Thrown> {
         Ok(overflow2(host, f, nchars, h)? || overflow2(host, f, nchars.wrapping_mul(h), w)?)
     };

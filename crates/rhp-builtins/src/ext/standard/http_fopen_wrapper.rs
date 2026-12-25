@@ -1454,6 +1454,26 @@ pub fn open_arg(
         Some(v @ Value::Resource(_)) => v,
         _ => host.default_stream_context(),
     };
+    open_allowed(host, fname, url, mode, &ctx)
+}
+
+/// [`open_arg`] where C passes no context at all.
+pub fn open_without_context(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+) -> Result<Option<Value>, Thrown> {
+    open_allowed(host, fname, url, mode, &Value::Null)
+}
+
+fn open_allowed(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+) -> Result<Option<Value>, Thrown> {
     let allowed = host
         .ini_get(b"allow_url_fopen")
         .is_none_or(|v| conv::to_bool(&Value::str(v)));
@@ -1461,7 +1481,7 @@ pub fn open_arg(
         crate::url_refused(host, fname, url, "allow_url_fopen")?;
         return Ok(None);
     }
-    open(host, fname, url, mode, &ctx, false)
+    open(host, fname, url, mode, ctx, false)
 }
 
 /// Open `url` and read it to the end, after seeking to `offset` and at

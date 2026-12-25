@@ -280,8 +280,11 @@ fn from_path(
     path: &[u8],
     ctx: &Value,
 ) -> Result<Option<Vec<u8>>, Thrown> {
-    let Some(res) = crate::ext::standard::file::open_stream(host, fname, path, b"rb", ctx, false)?
-    else {
+    use crate::ext::standard::file;
+    if file::locate_is_url(host, fname, path)?.is_none() {
+        return Ok(None);
+    }
+    let Some(res) = file::open_stream(host, fname, path, b"rb", ctx, false)? else {
         return Ok(None);
     };
     let mut out = None;

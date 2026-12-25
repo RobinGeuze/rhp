@@ -573,7 +573,7 @@ fn fn_touch(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Served::Plain => strip_file_scheme(&path),
         _ if !null_at(1) || !null_at(2) => return non_standard(host, "touch", "touch"),
         _ => {
-            let s = super::file::open_wrapper(host, "touch", &path, b"c", &Value::Null)?;
+            let s = super::file::open_stream(host, "touch", &path, b"c", &Value::Null, false)?;
             if let Some(s) = &s {
                 host.stream_close(s);
             }

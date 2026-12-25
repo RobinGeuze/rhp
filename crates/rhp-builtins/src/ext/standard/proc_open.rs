@@ -17,7 +17,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
-use crate::ext::standard::file::open_wrapper;
+use crate::ext::standard::file::open_stream;
 use crate::main::streams::errno;
 use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::zend::zpp::zpp_long;
@@ -848,7 +848,8 @@ fn fn_proc_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                         if path.is_empty() {
                             return Err(Thrown::error("ValueError", "Path must not be empty"));
                         }
-                        let opened = open_wrapper(host, "proc_open", path, mode, &Value::Null)?;
+                        let opened =
+                            open_stream(host, "proc_open", path, mode, &Value::Null, false)?;
                         let Some(stream) = opened else {
                             return Ok(Value::Bool(false));
                         };

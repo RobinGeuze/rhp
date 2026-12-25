@@ -16,6 +16,7 @@ use crate::ext::standard::file::{
     int_arg, path_param, resolve_include_path, str_arg, stream_param, stream_seek,
 };
 use crate::main::network::{parse_network_address, sock_name, sockaddr_text};
+use crate::main::streams::errno;
 use crate::main::streams::plain_wrapper::{poll_fd, FdStream, SockInfo};
 use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::main::streams::xp_socket::{
@@ -23,7 +24,6 @@ use crate::main::streams::xp_socket::{
     register_stream, set_accepted_options, strerror, timeout_tv, xport_client_as, xport_server,
     Opened, TIMEOUT_ERR,
 };
-use crate::main::streams::{errno, split_scheme};
 use crate::zend::zpp::{zpp_double_or_null, zpp_long, zpp_string, zval_value_name};
 use crate::{Host, StreamKind, Thrown};
 
@@ -1776,16 +1776,8 @@ fn fn_stream_is_local(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     }
     let url = conv::to_string_bytes(&v);
     fetch_context(host, args, 1, "stream_is_local");
-    let (scheme, _) = split_scheme(&url);
-    let lower = scheme.to_ascii_lowercase();
-    // Wrappers with is_url=1 in php: http, https, ftp, ftps, data (rfc2397).
-    let is_url = matches!(
-        lower.as_slice(),
-        b"http" | b"https" | b"ftp" | b"ftps" | b"data"
-    );
-    // php also treats "data:" (no slashes) as the rfc2397 wrapper.
-    let is_data = url.len() >= 5 && url[..5].eq_ignore_ascii_case(b"data:");
-    Ok(Value::Bool(!(is_url || is_data)))
+    let is_url = super::file::locate_is_url(host, "stream_is_local", &url)?;
+    Ok(Value::Bool(is_url == Some(false)))
 }
 
 /// `stream_supports_lock`: plain-file and fd streams lock (flock).

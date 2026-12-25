@@ -860,12 +860,9 @@ fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             if path.is_empty() {
                 return Err(Thrown::error("ValueError", "Path must not be empty"));
             }
-            let Some(url) = crate::locate_for_open(host, "error_log", &path)? else {
-                return Ok(Value::Bool(false));
-            };
-            crate::main::streams::clear_errno();
-            let Some(res) = host.stream_open(&url, b"a") else {
-                crate::open_failed(host, "error_log", &path)?;
+            use crate::ext::standard::file::open_stream;
+            let Some(res) = open_stream(host, "error_log", &path, b"a", &Value::Null, false)?
+            else {
                 return Ok(Value::Bool(false));
             };
             let n = host.stream_write(&res, &msg);

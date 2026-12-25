@@ -63,8 +63,11 @@ fn cases() -> Vec<Fixture> {
 /// - fs_stream_release, which checks that closing a stream drops its flock.
 ///   Like php, rhp opens files without O_CLOEXEC, so a fixture on another
 ///   thread that spawns a process at that moment hands the child a copy of
-///   the descriptor, and the lock outlives the close.
+///   the descriptor, and the lock outlives the close;
+/// - ctype_after_setlocale: the C library's locale belongs to the process,
+///   and the next request to start on any thread sets it back.
 const ALONE: &[&str] = &[
+    "ext/ctype/ctype_after_setlocale",
     "ext/pcntl/",
     "ext/posix/posix_pcntl",
     "stdlib/file/fs_stream_release",

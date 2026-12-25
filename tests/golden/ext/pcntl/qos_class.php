@@ -1,5 +1,8 @@
 <?php
-// Pcntl\QosClass, which only macOS has.
+// Pcntl\QosClass is there on every system, its two functions on macOS only.
+if (array_column(Pcntl\QosClass::cases(), 'name') !== ['UserInteractive', 'UserInitiated', 'Default', 'Utility', 'Background']) {
+    echo "bad enum\n";
+}
 if (!function_exists('pcntl_setqos_class')) {
     exit("ok\n");
 }

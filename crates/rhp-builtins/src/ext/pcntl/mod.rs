@@ -1040,11 +1040,15 @@ fn fn_qos(_: &mut dyn Host, _: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Null)
 }
 
-/// `Pcntl\QosClass` and its two functions, where the system has them.
+/// `Pcntl\QosClass`, and its two functions where the system has them
+/// (HAVE_PTHREAD_SET_QOS_CLASS_SELF_NP).
 pub const PRELUDE_PHP: &str = if cfg!(target_os = "macos") {
-    include_str!("prelude.php")
+    concat!(
+        include_str!("prelude_qos_class.php"),
+        include_str!("prelude.php")
+    )
 } else {
-    ""
+    include_str!("prelude_qos_class.php")
 };
 
 macro_rules! wfn {

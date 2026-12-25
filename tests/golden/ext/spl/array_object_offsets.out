@@ -1,0 +1,35 @@
+int(1)
+int(1)
+a[true,true,true,true,true,true][true,true,true,true]
+e[true,true,true,true,true,true][true,true,true,true]
+n[true,true,true,true,true,true][true,true,true,true]
+zz[false,true,false,true,false,false][true,false,true,false]
+a[true,false,true,false,true,true][true,false,true,false]
+e[true,true,true,true,true,true][true,false,true,false]
+n[false,true,false,true,true,true][true,false,true,false]
+zz[false,true,false,true,false,false][true,false,true,false]
+a[true,false,true,false,true,true][true,false,true,false]
+e[true,true,true,true,true,true][true,false,true,false]
+n[false,true,false,true,true,true][true,false,true,false]
+zz[false,true,false,true,false,false][true,false,true,false]
+ArrayObject Object
+(
+    [5] => 1
+    [5x] => 2
+)
+G: ArgumentCountError G::offsetGet(): Argument #1 ($k) not passed
+G: get [Undefined array key "p"] [Indirect modification of overloaded element of G has no effect] Error Cannot assign by reference to an array dimension of an object
+G: get [Undefined array key "zr"] Error Cannot assign by reference to overloaded object
+int(0)
+D: get 7 [Indirect modification of overloaded element of D has no effect] Error Cannot assign by reference to an array dimension of an object
+D: get "p" [Indirect modification of overloaded element of D has no effect] Error Cannot assign by reference to an array dimension of an object
+D: get "zr" Error Cannot assign by reference to overloaded object
+int(0)
+R: get Error Cannot assign by reference to an array dimension of an object
+R: get Error Cannot assign by reference to an array dimension of an object
+R: get Error Cannot assign by reference to overloaded object
+int(0)
+ArrayObject: [Indirect modification of overloaded element of ArrayObject has no effect] Error Cannot assign by reference to an array dimension of an object
+ArrayObject: ok
+ArrayObject: ok
+int(2)

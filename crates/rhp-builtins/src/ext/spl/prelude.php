@@ -396,8 +396,9 @@ function iterator_count(Traversable|array $iterator) {
     $count = 0;
     // (the parameter stays as it was: a trace shows it)
     $it = IteratorIterator::__newIterator($iterator, true);
-    // (a list's foreach has a position of its own)
-    if (!($it instanceof Iterator) || $it instanceof SplDoublyLinkedList) {
+    // (a list's foreach has a position of its own, a directory's runs
+    // without the constructor)
+    if (!($it instanceof Iterator) || $it instanceof SplDoublyLinkedList || $it instanceof DirectoryIterator) {
         foreach ($it as $_) { unset($_); $count++; }
         return $count;
     }
@@ -411,7 +412,7 @@ function iterator_apply(Traversable $iterator, callable $callback, ?array $args 
     $callback = __spl_fcc($callback);
     $count = 0;
     $it = IteratorIterator::__newIterator($iterator, true);
-    if (!($it instanceof Iterator) || $it instanceof SplDoublyLinkedList) {
+    if (!($it instanceof Iterator) || $it instanceof SplDoublyLinkedList || $it instanceof DirectoryIterator) {
         foreach ($it as $_) { unset($_); $count++; if (!call_user_func_array($callback, $args ?? [])) { break; } }
         return $count;
     }

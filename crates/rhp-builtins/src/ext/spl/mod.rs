@@ -24,8 +24,24 @@ use crate::{Host, Thrown};
 static SPL_OBJECT_STORAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
     compare: Some(spl_object_storage_compare_objects),
     clone_obj: CloneObj::Custom(spl_object_storage_clone),
+    unset_dimension: Some(spl_object_storage_unset_dimension),
     ..ObjectHandlers::STD
 };
+
+/// spl_object_storage_unset_dimension, which unlike offsetUnset() leaves the
+/// position alone.
+fn spl_object_storage_unset_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: &Value,
+) -> Result<bool, Thrown> {
+    let it = deref(offset);
+    if !matches!(it, Value::Object(_) | Value::Closure(_)) {
+        return Ok(false);
+    }
+    host.call_method(h, b"__unset_dimension", vec![it])
+        .map(|r| conv::to_bool(&r))
+}
 
 /// spl_object_storage_new_ex's clone attaches the elements one by one, which
 /// a running getHash() prohibits.

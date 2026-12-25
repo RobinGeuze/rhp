@@ -20,16 +20,19 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
     public function contains(object $object): bool { return self::offsetExists($object); }
     public function addAll(SplObjectStorage $storage): int {
         foreach ($storage->__o as $h => $o) { self::offsetSet($o, $storage->__v[$h]); }
+        $this->__p = 0;
         return count($this->__o);
     }
     public function removeAll(SplObjectStorage $storage): int {
         // php stays on an element of $storage until its detach fails, so a
         // removed one is hashed twice.
         foreach ($storage->__o as $o) { while ($this->__detach($o) && $storage !== $this) {} }
+        self::rewind();
         return count($this->__o);
     }
     public function removeAllExcept(SplObjectStorage $storage): int {
         foreach ($this->__o as $o) { if (!array_key_exists($storage->__hash($o), $storage->__o)) { $this->__detach($o); } }
+        self::rewind();
         return count($this->__o);
     }
     public function getInfo(): mixed { $h = key($this->__o); return $h === null ? null : $this->__v[$h]; }
@@ -79,6 +82,15 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
         unset($this->__o[$h], $this->__v[$h]);
         return true;
     }
+    // Per class: SOS_OVERRIDDEN_UNSET_DIMENSION.
+    private static $__ud = [];
+    // spl_object_storage_unset_dimension: false when it is offsetUnset()'s
+    public function __unset_dimension(object $object): bool {
+        if (self::$__ud[static::class] ??= (new ReflectionMethod(static::class, 'getHash'))->class !== 'SplObjectStorage'
+            || (new ReflectionMethod(static::class, 'offsetUnset'))->class !== 'SplObjectStorage') { return false; }
+        $this->__detach($object);
+        return true;
+    }
     public function offsetExists($object): bool {
         $object = __zpp_arg('SplObjectStorage::offsetExists', 1, 'object', 'object', $object);
         return array_key_exists($this->__hash($object), $this->__o);
@@ -97,6 +109,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
     }
     public function offsetUnset($object): void {
         $this->__detach(__zpp_arg('SplObjectStorage::offsetUnset', 1, 'object', 'object', $object));
+        self::rewind();
     }
     public function getHash(object $object): string { return sprintf('%016x%016x', spl_object_id($object), 0); }
     public function __serialize(): array {

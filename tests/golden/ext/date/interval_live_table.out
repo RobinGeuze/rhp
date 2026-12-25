@@ -1,0 +1,18 @@
+-- DateInterval by value
+y=1 m=33 d=3 h=44 s=0 f=0 invert=0 days=false from_string=false dyn=1 i=0 
+-- nested
+y m d h i s f invert days from_string 10
+-- by reference
+own=1 y=0 m=0 d=77 h=0 i=0 s=0 f=0 invert=0 days=false from_string=false 
+0 77 10
+-- DI by value
+y=1 m=33 d=3 h=44 s=0 f=0 invert=0 days=false from_string=false dyn=1 i=0 
+-- nested
+y m d h i s f invert days from_string 10
+-- by reference
+own=1 y=0 m=0 d=77 h=0 i=0 s=0 f=0 invert=0 days=false from_string=false 
+0 77 10
+-- from a string
+from_string=true date_string="3 days" 
+-- array_walk
+y m d h i s f invert days from_string 

@@ -862,7 +862,7 @@ fn fn_get_extension_funcs(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
 
 fn fn_function_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // A leading "\" is ignored, as in zif_function_exists.
-    let name = arg_bytes(args, 0);
+    let name = conv::to_str(&args[0]);
     let name = name.strip_prefix(b"\\").unwrap_or(&name);
     Ok(Value::Bool(host.function_exists(name)))
 }

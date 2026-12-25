@@ -324,8 +324,23 @@ impl Vm {
             }
             b"prop" => {
                 let cid = self.refl_class(args)?;
-                let name = arg_bytes(args, 1);
-                Ok(self.prop_info(cid, &name))
+                let name = rhp_values::conv::to_str(&arg(args, 1));
+                Ok(self.prop_info_memo(cid, &name))
+            }
+            // getProperties([filter]) without the object's dynamic ones.
+            b"prop_objects" => {
+                let cid = self.refl_class(args)?;
+                let filter = match arg(args, 1) {
+                    Value::Int(f) => Some(f),
+                    _ => None,
+                };
+                self.prop_objects(cid, filter)
+            }
+            b"has_prop" => {
+                let cid = self.refl_class(args)?;
+                let name = rhp_values::conv::to_str(&arg(args, 1));
+                let found = self.prop_order(cid).iter().any(|(n, ..)| *n == name);
+                Ok(Value::Bool(found))
             }
             // ReflectionProperty::getDefaultValue of a default not yet
             // evaluated: php's zval_update_constant_ex on a copy.
@@ -1642,7 +1657,7 @@ impl Vm {
         self.run_init_thunk(&thunk, decl)
     }
 
-    fn prop_info(&self, cid: ClassId, name: &[u8]) -> Value {
+    pub(crate) fn prop_info(&self, cid: ClassId, name: &[u8]) -> Value {
         let e = &self.classes[cid as usize];
         let pname = PhpStr::from_bytes(name);
         // (declaring class, visibility, set visibility, type, readonly, static, default)

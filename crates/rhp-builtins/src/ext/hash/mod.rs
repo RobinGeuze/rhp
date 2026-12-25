@@ -1198,10 +1198,10 @@ fn fn_hash_hkdf(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_hash_equals(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // zpp takes any value ("zz"); only strings compare.
-    let mut strs = [Vec::new(), Vec::new()];
+    let mut strs = [PhpStr::default(), PhpStr::default()];
     for (i, name) in ["known_string", "user_string"].into_iter().enumerate() {
         match deref(&args[i]) {
-            Value::Str(s) => strs[i] = s.as_bytes().to_vec(),
+            Value::Str(s) => strs[i] = s,
             other => {
                 return Err(Thrown::type_error(format!(
                     "hash_equals(): Argument #{} (${name}) must be of type string, {} given",

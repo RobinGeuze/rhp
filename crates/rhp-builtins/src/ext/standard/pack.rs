@@ -5,7 +5,7 @@ use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use crate::ext::standard::formatted_print::zval_get_double;
-use crate::zend::zpp::{zval_get_long, zval_get_string};
+use crate::zend::zpp::{zval_get_long, zval_get_zstr};
 use crate::{Host, Thrown};
 
 const INT_MAX: i64 = i32::MAX as i64;
@@ -136,7 +136,7 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     )));
                 }
                 if arg < 0 {
-                    let s = zval_get_string(host, &argv[currentarg as usize])?;
+                    let s = zval_get_zstr(host, &argv[currentarg as usize])?;
                     arg = s.len() as i64;
                     if code == b'Z' {
                         // Z is always NUL-terminated.
@@ -215,7 +215,7 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         match code {
             b'a' | b'A' | b'Z' => {
                 let arg_cp = if code != b'Z' { arg } else { (arg - 1).max(0) } as usize;
-                let s = zval_get_string(host, &argv[cur])?;
+                let s = zval_get_zstr(host, &argv[cur])?;
                 cur += 1;
                 let p = pos as usize;
                 let fill = if code == b'A' { b' ' } else { 0 };
@@ -227,7 +227,7 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             b'h' | b'H' => {
                 let mut nibbleshift = if code == b'h' { 0 } else { 4 };
                 let mut first = true;
-                let s = zval_get_string(host, &argv[cur])?;
+                let s = zval_get_zstr(host, &argv[cur])?;
                 cur += 1;
                 pos -= 1;
                 if arg as usize > s.len() {

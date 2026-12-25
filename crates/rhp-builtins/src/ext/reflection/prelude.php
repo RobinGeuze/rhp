@@ -774,7 +774,7 @@ class ReflectionClass implements Reflector {
         return $o;
     }
     public function hasProperty(string $name): bool {
-        foreach (__reflect('props', $this->name) as $p) { if ($p[0] === $name) { return true; } }
+        if (__reflect('has_prop', $this->name, $name)) { return true; }
         if ($this->__o !== null) { return in_array($name, __reflect('obj_props', $this->__o), true); }
         return false;
     }
@@ -798,11 +798,7 @@ class ReflectionClass implements Reflector {
         throw new ReflectionException('Property ' . $cls . '::$' . $name . ' does not exist');
     }
     public function getProperties(?int $filter = null): array {
-        $o = [];
-        foreach (__reflect('props', $this->name) as $p) {
-            $rp = new ReflectionProperty($this->name, $p[0]);
-            if ($filter === null || ($rp->getModifiers() & $filter)) { $o[] = $rp; }
-        }
+        $o = __reflect('prop_objects', $this->name, $filter);
         if ($this->__o !== null && ($filter === null || ($filter & 1))) {
             foreach (__reflect('obj_props', $this->__o) as $n) { $o[] = ReflectionProperty::__ofTable($this->__o, $n); }
         }

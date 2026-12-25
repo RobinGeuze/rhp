@@ -38,7 +38,7 @@ struct CStr<'a>(&'a [u8]);
 
 impl CStr<'_> {
     fn new(s: &[u8]) -> CStr<'_> {
-        CStr(&s[..s.iter().position(|&c| c == 0).unwrap_or(s.len())])
+        CStr(&s[..memchr::memchr(0, s).unwrap_or(s.len())])
     }
     fn at(&self, i: usize) -> u8 {
         self.0.get(i).copied().unwrap_or(0)

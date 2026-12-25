@@ -34,6 +34,8 @@ struct ClassMemo {
     info: Option<Value>,
     /// By lowercase name.
     methods: FxHashMap<Vec<u8>, Rc<MethodMemo>>,
+    /// The instance properties whose default is no longer pending.
+    props: FxHashMap<PhpStr, Value>,
     /// `getMethods()`, in its order.
     list: Option<Rc<[Rc<MethodMemo>]>>,
 }
@@ -42,10 +44,11 @@ struct ClassMemo {
 pub(crate) struct ReflectMemo {
     classes: FxHashMap<ClassId, ClassMemo>,
     len: usize,
-    /// The slots of `ReflectionMethod` and `ReflectionParameter` that the
-    /// natively made objects fill, in the order `make` is given values.
+    /// The slots of the `Reflection*` classes that `Vm::object_with` fills,
+    /// in the order of its values.
     method_slots: Option<(ClassId, [usize; 4])>,
     param_slots: Option<(ClassId, [usize; 4])>,
+    prop_slots: Option<(ClassId, [usize; 4])>,
 }
 
 impl ReflectMemo {
@@ -164,6 +167,63 @@ impl Vm {
         for m in list.iter() {
             if filter.is_none_or(|f| m.modifiers & f != 0) {
                 out.push(self.method_object(m)?);
+            }
+        }
+        Ok(Value::Array(out))
+    }
+
+    /// [`Vm::prop_info`], built once for a property whose descriptor cannot
+    /// change: a static one's holds its value, one with a constant
+    /// expression's says whether that was evaluated.
+    pub(crate) fn prop_info_memo(&mut self, cid: ClassId, name: &PhpStr) -> Value {
+        if let Some(v) = self
+            .reflect_memo
+            .classes
+            .get(&cid)
+            .and_then(|c| c.props.get(name))
+        {
+            return v.clone();
+        }
+        let v = self.prop_info(cid, name.as_bytes());
+        let fixed = self
+            .decl_prop_key(cid, name)
+            .is_some_and(|k| self.classes[cid as usize].props[&k].init.is_none());
+        if fixed && !matches!(v, Value::Null) {
+            self.reflect_memo
+                .class(cid, 1)
+                .props
+                .insert(name.clone(), v.clone());
+        }
+        v
+    }
+
+    /// `ReflectionClass::getProperties()` of the class's own table: the
+    /// objects, natively made.
+    pub(crate) fn prop_objects(
+        &mut self,
+        cid: ClassId,
+        filter: Option<i64>,
+    ) -> Result<Value, Thrown> {
+        let at = match self.reflect_memo.prop_slots {
+            Some(at) => at,
+            None => {
+                let at = self.slots_of(b"ReflectionProperty", ["name", "class", "__i", "__c"])?;
+                self.reflect_memo.prop_slots = Some(at);
+                at
+            }
+        };
+        let class = Value::Str(self.classes[cid as usize].name.clone());
+        let mut out = PhpArray::new();
+        for (name, ..) in self.prop_order(cid) {
+            let info = self.prop_info_memo(cid, &name);
+            let Value::Array(a) = &info else { continue };
+            let keep = match (filter, field(a, "modifiers")) {
+                (Some(f), Value::Int(m)) => m & f != 0,
+                _ => true,
+            };
+            if keep {
+                let values = [field(a, "name"), field(a, "class"), info, class.clone()];
+                out.push(Value::Object(self.object_with(at, values)));
             }
         }
         Ok(Value::Array(out))

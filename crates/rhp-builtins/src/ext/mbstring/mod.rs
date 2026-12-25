@@ -675,9 +675,15 @@ fn check_encoding(s: &[u8], enc: Enc) -> bool {
 }
 
 /// `mb_check_str_encoding`.
-fn check_str_encoding(s: &[u8], enc: Enc) -> bool {
+fn check_str_encoding(s: &PhpStr, enc: Enc) -> bool {
     if enc == encodings::utf8() {
-        std::str::from_utf8(s).is_ok()
+        if !s.is_valid_utf8() {
+            if std::str::from_utf8(s.as_bytes()).is_err() {
+                return false;
+            }
+            s.mark_valid_utf8();
+        }
+        true
     } else {
         check_encoding(s, enc)
     }
@@ -1673,7 +1679,7 @@ fn fn_mb_check_encoding(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             enc,
             &mut Vec::new(),
         )?)),
-        Some(Ok(s)) => Ok(Value::Bool(check_str_encoding(&s, enc))),
+        Some(Ok(s)) => Ok(Value::Bool(check_str_encoding(&s.0, enc))),
         None => {
             deprecated(
                 host,
@@ -1709,14 +1715,14 @@ fn check_encoding_recursive(
     let mut valid = true;
     for (k, v) in a.iter() {
         if let ArrayKey::Str(s) = k {
-            if !check_str_encoding(s.as_bytes(), enc) {
+            if !check_str_encoding(&s, enc) {
                 valid = false;
                 break;
             }
         }
         match deref(v) {
             Value::Str(s) => {
-                if !check_str_encoding(s.as_bytes(), enc) {
+                if !check_str_encoding(&s, enc) {
                     valid = false;
                 }
             }

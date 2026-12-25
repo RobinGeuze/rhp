@@ -530,7 +530,7 @@ pub(crate) fn do_sprintf(
         let tmp = &args[argnum];
         match spec {
             b's' => {
-                let s = crate::zend::zpp::zval_get_string(host, tmp)?;
+                let s = crate::zend::zpp::zval_get_zstr(host, tmp)?;
                 append_string(
                     &mut out,
                     &s,

@@ -246,7 +246,7 @@ fn fn_floatval(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_strval(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::str(zend::zpp::zval_get_string(host, &args[0])?))
+    zend::zpp::zval_get_zstr(host, &args[0]).map(Value::Str)
 }
 
 fn fn_boolval(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

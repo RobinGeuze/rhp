@@ -1231,26 +1231,6 @@ fn fn_str_rot13(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // Substring-returning search builtins from `ext/standard/string.c`:
 // `strstr` / `strchr`, `stristr`, `strrchr`, and the stateful `strtok`.
 
-fn find(h: &[u8], n: &[u8]) -> Option<usize> {
-    if n.is_empty() {
-        return Some(0);
-    }
-    if n.len() > h.len() {
-        return None;
-    }
-    h.windows(n.len()).position(|w| w == n)
-}
-
-fn find_ci(h: &[u8], n: &[u8]) -> Option<usize> {
-    if n.is_empty() {
-        return Some(0);
-    }
-    if n.len() > h.len() {
-        return None;
-    }
-    h.windows(n.len()).position(|w| w.eq_ignore_ascii_case(n))
-}
-
 fn split_result(h: &[u8], at: Option<usize>, before: bool) -> Value {
     match at {
         None => Value::Bool(false),
@@ -1263,21 +1243,21 @@ fn fn_strstr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let h = zstr_param(host, args, 0, "strstr", "haystack")?;
     let n = zstr_param(host, args, 1, "strstr", "needle")?;
     let before = bool_param(host, args, 2, "strstr", "before_needle", false)?;
-    Ok(split_result(&h, find(&h, &n), before))
+    Ok(split_result(&h, find_sub(&h, &n), before))
 }
 
 fn fn_strchr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let h = zstr_param(host, args, 0, "strchr", "haystack")?;
     let n = zstr_param(host, args, 1, "strchr", "needle")?;
     let before = bool_param(host, args, 2, "strchr", "before_needle", false)?;
-    Ok(split_result(&h, find(&h, &n), before))
+    Ok(split_result(&h, find_sub(&h, &n), before))
 }
 
 fn fn_stristr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let h = zstr_param(host, args, 0, "stristr", "haystack")?;
     let n = zstr_param(host, args, 1, "stristr", "needle")?;
     let before = bool_param(host, args, 2, "stristr", "before_needle", false)?;
-    Ok(split_result(&h, find_ci(&h, &n), before))
+    Ok(split_result(&h, find_sub_ci(&h, &n), before))
 }
 
 /// `strrchr`: only the needle's first byte is searched for (an empty needle
@@ -2133,6 +2113,9 @@ fn implode(host: &mut dyn Host, args: &[Value], func: &str) -> Result<Value, Thr
     let mut parts: Vec<PhpStr> = Vec::with_capacity(arr.len());
     for v in arr.values() {
         parts.push(zval_get_zstr(host, v)?);
+    }
+    if parts.len() == 1 {
+        return Ok(parts.pop().map_or(Value::Null, Value::Str));
     }
     let len: usize = parts.iter().map(|p| p.len()).sum();
     // zend_string_safe_falloc(n - 1, glue_len, len): the glue repeated per

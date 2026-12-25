@@ -31,3 +31,12 @@ function c18(){ (new O)->foo([new D('a')]); ids(); } c18();
 function c19(){ $x=(new O)->foo([new D('a')]); $x=null; ids(); } c19();
 function c20(){ (new P)->foo([new D('a')]); ids(); } c20();
 function c21(){ $m=new M; $m->foo(new D('a')); ids(); } c21();
+// A static method called on an object that nothing else holds: that goes
+// before the call.
+class St {
+    function __destruct() { echo '~St '; }
+    static function s($x = 0) { echo 's '; }
+}
+(new St)->s(); echo "\n";
+(new St)->s(1); echo "\n";
+$st = new St; $st->s(); echo "\n"; $st = null; echo "\n";

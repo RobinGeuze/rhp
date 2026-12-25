@@ -381,7 +381,15 @@ impl Vm {
         let scope = self.stack[top].defining_class;
         match self.get_method_by(cls, mname, key, scope)? {
             Some(Found::Method(m)) => {
-                self.enter_method(top, &m, Some(h), cls, dst, base, argc)?;
+                let this = if m.is_static {
+                    // ZEND_INIT_METHOD_CALL lets go of the object already.
+                    let o = Value::Object(h);
+                    self.note_drop(&o);
+                    None
+                } else {
+                    Some(h)
+                };
+                self.enter_method(top, &m, this, cls, dst, base, argc)?;
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
                 let args = self.trampoline_args(top, mname, base, argc);

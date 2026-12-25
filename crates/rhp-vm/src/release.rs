@@ -674,7 +674,14 @@ impl Vm {
     pub(crate) fn collect_due(&mut self) -> Result<(), Thrown> {
         let check = std::mem::take(&mut self.dtor_check) || self.releases.owed;
         self.releases.checks = self.releases.checks.wrapping_add(1);
+        // (The scan comes after what is known.)
+        #[cfg(debug_assertions)]
+        let outer = std::mem::replace(&mut self.releases.collecting, check);
         let mut r = self.collect_put_off();
+        #[cfg(debug_assertions)]
+        {
+            self.releases.collecting = outer;
+        }
         if r.as_ref().is_err_and(|e| !e.is_catchable()) {
             return r;
         }
@@ -823,7 +830,10 @@ impl Vm {
             }
             #[cfg(debug_assertions)]
             let outer = {
-                let several = self.releases.steps.len() > base || self.generator_freed();
+                let several = *check
+                    || self.releases.collecting
+                    || self.releases.steps.len() > base
+                    || self.generator_freed();
                 std::mem::replace(&mut self.releases.collecting, several)
             };
             let r = self.destroy_object(&h, false);

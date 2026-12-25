@@ -394,25 +394,30 @@ function iterator_to_array(Traversable|array $iterator, bool $preserve_keys = tr
 function iterator_count(Traversable|array $iterator) {
     if (is_array($iterator)) { return count($iterator); }
     $count = 0;
-    $iterator = IteratorIterator::__newIterator($iterator, true);
+    // (the parameter stays as it was: a trace shows it)
+    $it = IteratorIterator::__newIterator($iterator, true);
     // (a list's foreach has a position of its own)
-    if (!($iterator instanceof Iterator) || $iterator instanceof SplDoublyLinkedList) {
-        foreach ($iterator as $_) { unset($_); $count++; }
+    if (!($it instanceof Iterator) || $it instanceof SplDoublyLinkedList) {
+        foreach ($it as $_) { unset($_); $count++; }
         return $count;
     }
-    for ($iterator->rewind(); $iterator->valid(); $iterator->next()) { $count++; }
+    IteratorIterator::__opened($it);
+    $free = $it instanceof RecursiveIteratorIterator ? __spl_iterator_dtor($it) : null;
+    for ($it->rewind(); $it->valid(); $it->next()) { $count++; }
     return $count;
 }
 
 function iterator_apply(Traversable $iterator, callable $callback, ?array $args = null) {
     $callback = __spl_fcc($callback);
     $count = 0;
-    $iterator = IteratorIterator::__newIterator($iterator, true);
-    if (!($iterator instanceof Iterator) || $iterator instanceof SplDoublyLinkedList) {
-        foreach ($iterator as $_) { unset($_); $count++; if (!call_user_func_array($callback, $args ?? [])) { break; } }
+    $it = IteratorIterator::__newIterator($iterator, true);
+    if (!($it instanceof Iterator) || $it instanceof SplDoublyLinkedList) {
+        foreach ($it as $_) { unset($_); $count++; if (!call_user_func_array($callback, $args ?? [])) { break; } }
         return $count;
     }
-    for ($iterator->rewind(); $iterator->valid(); $iterator->next()) {
+    IteratorIterator::__opened($it);
+    $free = $it instanceof RecursiveIteratorIterator ? __spl_iterator_dtor($it) : null;
+    for ($it->rewind(); $it->valid(); $it->next()) {
         // spl_iterator_func_apply: the call that stops it counts too.
         $count++;
         if (!call_user_func_array($callback, $args ?? [])) { break; }

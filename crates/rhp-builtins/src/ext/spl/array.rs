@@ -61,6 +61,8 @@ struct SplArray {
     /// The array or object given; undefined for an object that is its own
     /// storage.
     array: RefCell<Value>,
+    /// The Closure given; `array` is then its property table.
+    closure: RefCell<Option<Value>>,
     flags: Cell<i64>,
     /// `nApplyCount`: the sorts running on this storage.
     sorting: Cell<u32>,
@@ -78,6 +80,7 @@ impl SplArray {
     fn new(overrides: u8) -> Self {
         SplArray {
             array: RefCell::new(Value::Array(PhpArray::new())),
+            closure: RefCell::new(None),
             flags: Cell::new(0),
             sorting: Cell::new(0),
             iter: Cell::new(0),
@@ -93,8 +96,20 @@ impl SplArray {
 
     /// Replace the storage; the old value goes last.
     fn set_storage(&self, v: Value) {
+        let (v, closure) = match v {
+            Value::Closure(_) => (Value::Array(PhpArray::new()), Some(v)),
+            v => (v, None),
+        };
+        let old_closure = self.closure.replace(closure);
         let old = self.array.replace(v);
         gc::possible_root(&old);
+        drop(old_closure);
+    }
+
+    /// The value given as the storage.
+    fn given(&self) -> Value {
+        let closure = self.closure.borrow().clone();
+        closure.unwrap_or_else(|| self.array.borrow().clone())
     }
 
     fn check_sorting(&self) -> Result<(), Thrown> {
@@ -251,8 +266,6 @@ fn base_class(host: &dyn Host, h: &ObjectHandle) -> &'static str {
 enum Table {
     Array(Rc<SplArray>),
     Object(ObjectHandle),
-    /// A Closure, an object without properties.
-    Empty,
 }
 
 /// `spl_array_get_hash_table_ptr`.
@@ -265,7 +278,6 @@ fn table(host: &mut dyn Host, h: &ObjectHandle, st: &Rc<SplArray>) -> Result<Tab
         }
         let inner = match &*st.array.borrow() {
             Value::Object(o) => Some(o.clone()),
-            Value::Closure(_) => return Ok(Table::Empty),
             _ => None,
         };
         let Some(inner) = inner else {
@@ -395,7 +407,6 @@ fn find(host: &dyn Host, t: &Table, key: &ArrayKey) -> Option<Value> {
             let v = o.borrow().props().get(&k).cloned();
             v.filter(|v| !v.is_undef())
         }
-        Table::Empty => None,
     }
 }
 
@@ -434,7 +445,6 @@ fn put(host: &mut dyn Host, t: &Table, key: Option<&ArrayKey>, v: Value) -> Opti
             host.prop_store(o, &k, Some(v));
             old
         }
-        Table::Empty => None,
     }
 }
 
@@ -458,7 +468,6 @@ fn slot_ref(host: &dyn Host, t: &Table, key: &ArrayKey) -> Option<PhpRef> {
             let mut b = o.borrow_mut();
             b.props_mut().get_mut(&k).map(promote)
         }
-        Table::Empty => None,
     }
 }
 
@@ -472,14 +481,14 @@ fn copy_table(host: &dyn Host, t: &Table) -> PhpArray {
             Value::Array(a) => a.clone(),
             _ => PhpArray::new(),
         },
-        // (a property table has string keys only, numeric names too)
-        Table::Object(o) => host
-            .object_props_dup(o)
-            .iter()
-            .map(|(k, v)| (ArrayKey::Str(prop_name(&k)), v.clone()))
-            .collect(),
-        Table::Empty => PhpArray::new(),
+        Table::Object(o) => string_keys(&host.object_props_dup(o)),
     }
+}
+
+/// The keys as a property table has them: strings, numeric names too.
+fn string_keys(props: &PhpArray) -> PhpArray {
+    let named = |(k, v): (ArrayKey, &Value)| (ArrayKey::Str(prop_name(&k)), v.clone());
+    props.iter().map(named).collect()
 }
 
 // --- the position ------------------------------------------------------------
@@ -498,7 +507,6 @@ fn position(st: &SplArray, t: &Table) -> usize {
             _ => None,
         },
         Table::Object(o) => o.borrow().prop_iter_pos(id),
-        Table::Empty => None,
     };
     at.unwrap_or(st.pos.get())
 }
@@ -513,7 +521,6 @@ fn set_position(st: &SplArray, t: &Table, pos: usize) {
             }
         }
         Table::Object(o) => o.borrow_mut().prop_iter_set(id, pos),
-        Table::Empty => {}
     }
 }
 
@@ -530,7 +537,6 @@ fn current(host: &dyn Host, st: &SplArray, t: &Table) -> Option<(usize, ArrayKey
             let v = o.borrow().props().get_index(p)?.1.clone();
             Some((p, ArrayKey::Str(name), v))
         }
-        Table::Empty => None,
     }
 }
 
@@ -543,7 +549,6 @@ fn current_key(host: &dyn Host, st: &SplArray, t: &Table) -> Option<ArrayKey> {
             _ => None,
         },
         Table::Object(o) => object_entry(host, o, pos).map(|(_, n)| ArrayKey::Str(n)),
-        Table::Empty => None,
     }
 }
 
@@ -555,7 +560,6 @@ fn valid(host: &dyn Host, st: &SplArray, t: &Table) -> bool {
             _ => false,
         },
         Table::Object(o) => object_entry(host, o, pos).is_some(),
-        Table::Empty => false,
     }
 }
 
@@ -568,7 +572,6 @@ fn next(host: &dyn Host, st: &SplArray, t: &Table) {
             _ => None,
         },
         Table::Object(o) => object_entry(host, o, pos).map(|(p, _)| p),
-        Table::Empty => None,
     };
     if let Some(p) = at {
         set_position(st, t, p + 1);
@@ -755,7 +758,6 @@ fn unset_ex(
             }
             old
         }
-        Table::Empty => None,
     };
     if let Some(old) = old {
         gc::possible_root(&old);
@@ -801,6 +803,16 @@ fn has_ex(
     }
     let key = hash_key(host, h, offset, DimType::Is)?;
     let t = table(host, h, &st)?;
+    // php does not follow the table's INDIRECT to a declared property's slot:
+    // whatever that holds, it is there, not null, and false.
+    let declared = match &t {
+        Table::Object(o) => storage_key(host, o, &prop_name(&key))
+            .is_some_and(|k| o.borrow().props().slot_of(&k).is_some()),
+        Table::Array(_) => false,
+    };
+    if declared && !(check == Check::Empty && user_get) {
+        return Ok(check != Check::Empty);
+    }
     let Some(found) = find(host, &t, &key) else {
         return Ok(false);
     };
@@ -930,7 +942,6 @@ fn count_table(host: &dyn Host, t: &Table) -> i64 {
             };
             b.props().iter().filter(|(k, v)| counts(k, v)).count() as i64
         }
-        Table::Empty => 0,
     }
 }
 
@@ -950,6 +961,9 @@ fn get_gc(h: &ObjectHandle, out: &mut Vec<Value>) {
     if let Some(st) = object_handlers::payload_of::<SplArray>(h) {
         if let Ok(a) = st.array.try_borrow() {
             out.push(a.clone());
+        }
+        if let Ok(c) = st.closure.try_borrow() {
+            out.extend(c.clone());
         }
     }
 }
@@ -1325,7 +1339,7 @@ fn fn_unset(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `spl_array_iterator_append`.
 fn fn_append(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, st) = this(host, args)?;
-    if !matches!(table(host, &h, &st)?, Table::Array(_)) {
+    if !matches!(table(host, &h, &st)?, Table::Array(st) if st.closure.borrow().is_none()) {
         return Err(Thrown::error(
             "Error",
             format!(
@@ -1385,7 +1399,10 @@ fn fn_sort(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Null);
     };
     match &t {
-        Table::Array(root) => root.set_storage(Value::Array(sorted)),
+        Table::Array(root) => {
+            let old = root.array.replace(Value::Array(sorted));
+            gc::possible_root(&old);
+        }
         Table::Object(o) => {
             // The dynamic properties, in the new order (declared ones keep
             // their slots).
@@ -1400,7 +1417,6 @@ fn fn_sort(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 }
             }
         }
-        Table::Empty => {}
     }
     Ok(Value::Null)
 }
@@ -1414,7 +1430,7 @@ fn fn_state(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     a.push(if st.has(IS_SELF) {
         Value::Null
     } else {
-        st.array.borrow().clone()
+        st.given()
     });
     Ok(Value::Array(a))
 }
@@ -1444,13 +1460,10 @@ fn fn_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// own storage, that as the base class's private `storage`.
 fn fn_debug_info(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, st) = this(host, args)?;
-    let mut a = host.object_props_dup(&h);
+    let mut a = string_keys(&host.object_props_dup(&h));
     if !st.has(IS_SELF) {
         let name = format!("\0{}\0storage", base_class(host, &h));
-        a.insert(
-            ArrayKey::Str(PhpStr::from(name.as_str())),
-            st.array.borrow().clone(),
-        );
+        a.insert(ArrayKey::Str(PhpStr::from(name.as_str())), st.given());
     }
     Ok(Value::Array(a))
 }

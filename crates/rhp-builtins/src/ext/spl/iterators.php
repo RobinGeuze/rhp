@@ -7,7 +7,9 @@ interface SplSubject {
 }
 
 class SplObjectStorage implements Countable, SeekableIterator, Serializable, ArrayAccess {
-    private $__o = []; private $__v = []; private $__k = []; private $__p = 0; private $__pos = -1; private $__rw = false;
+    // The elements and what comes with them, by hash; intern->pos is the
+    // internal pointer of __o, intern->index is __p.
+    private $__o = []; private $__v = []; private $__p = 0;
     // php's own storage operations: an overriding offsetSet() and friends
     // are not called (offsetSet is attach's alias in php).
     #[\Deprecated(since: '8.5', message: "use method SplObjectStorage::offsetSet() instead")]
@@ -30,33 +32,26 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
         foreach ($this->__o as $o) { if (!array_key_exists($storage->__hash($o), $storage->__o)) { $this->__detach($o); } }
         return count($this->__o);
     }
-    // The storage's own position starts at the first element, as php's
-    // HashTable cursor does, until the first explicit rewind().
-    private function __curHash() {
-        if (!$this->__rw) { $this->rewind(); }
-        return $this->__pos >= 0 ? ($this->__k[$this->__pos] ?? null) : null;
-    }
-    public function getInfo(): mixed { $h = $this->__curHash(); return ($h === null || !array_key_exists($h, $this->__o)) ? null : $this->__v[$h]; }
-    public function setInfo(mixed $info): void { self::__mutating(); $h = $this->__curHash(); if ($h !== null && array_key_exists($h, $this->__o)) { $this->__v[$h] = $info; } }
+    public function getInfo(): mixed { $h = key($this->__o); return $h === null ? null : $this->__v[$h]; }
+    public function setInfo(mixed $info): void { self::__mutating(); $h = key($this->__o); if ($h !== null) { $this->__v[$h] = $info; } }
     public function count(int $mode = COUNT_NORMAL): int {
         if ($mode === COUNT_RECURSIVE) { $n = count($this->__o); foreach ($this->__o as $o) { $n += count((array) $o, COUNT_RECURSIVE) * 0; } return $n; }
         return count($this->__o);
     }
-    public function rewind(): void { $this->__rw = true; $this->__k = array_keys($this->__o); $this->__p = 0; $this->__pos = $this->__k ? 0 : -1; }
-    public function valid(): bool { return $this->__curHash() !== null; }
+    public function rewind(): void { reset($this->__o); $this->__p = 0; }
+    public function valid(): bool { return key($this->__o) !== null; }
     public function key(): int { return $this->__p; }
     public function current(): object {
-        $h = $this->__curHash();
-        if ($h === null || !array_key_exists($h, $this->__o)) { throw new RuntimeException('Called current() on invalid iterator'); }
+        $h = key($this->__o);
+        if ($h === null) { throw new RuntimeException('Called current() on invalid iterator'); }
         return $this->__o[$h];
     }
-    private function __fwd(): void { if (!$this->__rw) { $this->rewind(); } if ($this->__pos >= 0) { $this->__pos++; if ($this->__pos >= count($this->__k)) { $this->__pos = -1; } } }
-    public function next(): void { $this->__fwd(); $this->__p++; }
+    public function next(): void { next($this->__o); $this->__p++; }
     public function seek(int $offset): void {
         if ($offset < 0 || $offset >= count($this->__o)) { throw new OutOfBoundsException("Seek position $offset is out of range"); }
         if ($offset === 0 || ($offset < $this->__p && $this->__p - $offset > $offset)) { $this->rewind(); }
-        while ($offset > $this->__p) { $this->__fwd(); $this->__p++; }
-        while ($offset < $this->__p) { if ($this->__pos > 0) { $this->__pos--; } elseif ($this->__pos === 0) { $this->__pos = -1; } $this->__p--; }
+        while ($offset > $this->__p) { next($this->__o); $this->__p++; }
+        while ($offset < $this->__p) { prev($this->__o); $this->__p--; }
     }
     // Per class: whether it overrides getHash() (fptr_get_hash).
     private static $__gh = [];
@@ -487,9 +482,12 @@ class RecursiveIteratorIterator implements OuterIterator {
                 $l = ++$this->__level;
                 $this->__its[$l] = $child; $this->__st[$l] = 0;
                 unset($this->__cc[$l]);
-                $child->rewind();
-                if ($h['beginChildren']) {
-                    if ($catch) { try { $this->beginChildren(); } catch (Throwable) {} } else { $this->beginChildren(); }
+                if ($catch && $h['beginChildren']) {
+                    // (what rewind() threw is pending until after beginChildren())
+                    try { $child->rewind(); $this->beginChildren(); } catch (Throwable) {}
+                } else {
+                    $child->rewind();
+                    if ($h['beginChildren']) { $this->beginChildren(); }
                 }
                 continue;
             }
@@ -509,24 +507,32 @@ class RecursiveIteratorIterator implements OuterIterator {
     }
     public function rewind(): void {
         if ($this->__its === null) { $this->__uninit(); }
+        // php goes on with an exception pending, and calls nothing then.
+        $thrown = null;
         while ($this->__level > 0) {
             unset($this->__its[$this->__level], $this->__st[$this->__level]);
             $this->__level--;
-            if ($this->__h['endChildren']) { $this->endChildren(); }
+            if ($this->__h['endChildren'] && $thrown === null) {
+                try { $this->endChildren(); } catch (Throwable $e) { $thrown = $e; }
+            }
         }
         $this->__st[0] = 0;
         $this->__cc = [];
-        $this->__its[0]->rewind();
-        if (!$this->__inIter && $this->__h['beginIteration']) { $this->beginIteration(); }
-        $this->__inIter = true;
+        try {
+            if ($thrown !== null) { throw $thrown; }
+            $this->__its[0]->rewind();
+            if (!$this->__inIter && $this->__h['beginIteration']) { $this->beginIteration(); }
+        } finally { $this->__inIter = true; }
         $this->__forward();
     }
     public function valid(): bool {
         if ($this->__its === null) { $this->__uninit(); }
-        for ($l = $this->__level; $l >= 0; $l--) {
-            if ($this->__its[$l]->valid()) { return true; }
-        }
-        if ($this->__inIter && $this->__h['endIteration']) { $this->endIteration(); }
+        try {
+            for ($l = $this->__level; $l >= 0; $l--) {
+                if ($this->__its[$l]->valid()) { return true; }
+            }
+            if ($this->__inIter && $this->__h['endIteration']) { $this->endIteration(); }
+        } catch (Throwable $e) { $this->__inIter = false; throw $e; }
         $this->__inIter = false;
         return false;
     }
@@ -584,6 +590,8 @@ class IteratorIterator implements OuterIterator {
     // spl_dual_it's cached current element and key: fetched once per
     // rewind / next, so current() returns the same value until then.
     protected $__has = false; protected $__cur = null; protected $__key = null;
+    // What freeing inner.iterator does (__spl_iterator_dtor).
+    protected $__free = null;
     // spl_dual_it_construct's first check; $base is the class whose
     // constructor was called.
     protected function __once(string $base): void {
@@ -617,6 +625,8 @@ class IteratorIterator implements OuterIterator {
     }
     public function __construct(Traversable $iterator, ?string $class = null) {
         $this->__once('IteratorIterator');
+        // (the parameter stays as it was: a trace shows it)
+        $it = $iterator;
         // spl_dual_it_construct: $class picks whose getIterator() runs.
         if (!($iterator instanceof Iterator)) {
             $ce = $iterator::class;
@@ -627,15 +637,16 @@ class IteratorIterator implements OuterIterator {
                 }
                 $ce = $class;
             }
-            if (is_a($ce, 'IteratorAggregate', true)) { $iterator = self::__aggregate($iterator, $ce); }
+            if (is_a($ce, 'IteratorAggregate', true)) { $it = self::__aggregate($iterator, $ce); }
         }
         $this->__dit = true;
-        self::__opened($iterator);
-        if ($iterator instanceof IteratorAggregate) { $this->__z = $iterator; $iterator = self::__newIterator($iterator); }
-        $this->__it = $iterator;
+        self::__opened($it);
+        if ($it instanceof IteratorAggregate) { $this->__z = $it; $it = self::__newIterator($it); }
+        $this->__it = $it;
+        if ($it instanceof RecursiveIteratorIterator) { $this->__free = __spl_iterator_dtor($it); }
     }
     // zend_generator_get_iterator
-    protected static function __opened($it): void {
+    public static function __opened($it): void {
         if (!($it instanceof Generator)) { return; }
         if ((new ReflectionGenerator($it))->isClosed()) { throw new Exception('Cannot traverse an already closed generator'); }
     }
@@ -684,9 +695,12 @@ abstract class FilterIterator extends IteratorIterator {
     // spl_filter_it_fetch
     protected function __fetch(): void {
         $it = $this->__it;
-        while ($it->valid()) {
-            $this->__cur = $it->current(); $this->__has = true;
-            $this->__key = $it->key();
+        while (true) {
+            try {
+                if (!$it->valid()) { break; }
+                $this->__cur = $it->current(); $this->__has = true;
+                $this->__key = $it->key();
+            } catch (Throwable $e) { $this->__dfree(); throw $e; }
             if ($this->accept()) { return; }
             $it->next();
             $this->__has = false; $this->__cur = null; $this->__key = null;
@@ -743,19 +757,29 @@ class AppendIterator extends IteratorIterator {
     // spl_append_it_next_iterator
     private function __nextIterator(): bool {
         $this->__dfree();
-        $this->__it = null;
+        $this->__it = null; $this->__free = null;
         if ($this->__a->valid()) {
             $it = $this->__a->current();
             self::__opened($it);
             $this->__it = $it;
-            $this->__it->rewind();
+            if ($it instanceof RecursiveIteratorIterator) { $this->__free = __spl_iterator_dtor($it); }
+            try { $it->rewind(); } catch (Throwable $e) { $this->__exhaust($e); }
             return true;
         }
         return false;
     }
+    // With an exception pending no iterator is valid for spl_append_it_fetch:
+    // it goes on to the end.
+    private function __exhaust(Throwable $e): never {
+        $this->__dfree();
+        $this->__it = null; $this->__free = null;
+        while ($this->__a->valid()) { $this->__a->next(); }
+        throw $e;
+    }
     // spl_append_it_fetch
     private function __afetch(): void {
-        while (!$this->__innerValid()) {
+        while (true) {
+            try { if ($this->__innerValid()) { break; } } catch (Throwable $e) { $this->__exhaust($e); }
             $this->__a->next();
             if (!$this->__nextIterator()) { return; }
         }
@@ -795,7 +819,9 @@ class AppendIterator extends IteratorIterator {
     }
     public function next(): void {
         if (!$this->__dit) { self::__invalid(); }
-        if ($this->__innerValid()) { $this->__dfree(); $this->__it->next(); }
+        try {
+            if ($this->__innerValid()) { $this->__dfree(); $this->__it->next(); }
+        } catch (Throwable $e) { $this->__exhaust($e); }
         $this->__afetch();
     }
     public function getIteratorIndex(): ?int { return ($this->__a ?? self::__invalid())->key(); }
@@ -995,9 +1021,13 @@ class CachingIterator extends IteratorIterator implements ArrayAccess, Countable
     protected function __cnext(): void {
         $this->__dfree();
         $it = $this->__it;
-        if ($it->valid()) {
-            $this->__cur = $it->current(); $this->__has = true;
-            $this->__key = $it->key();
+        try {
+            if ($valid = $it->valid()) {
+                $this->__cur = $it->current(); $this->__has = true;
+                $this->__key = $it->key();
+            }
+        } catch (Throwable $e) { $this->__cflags &= ~0x10000; throw $e; }
+        if ($valid) {
             $f = $this->__cflags |= 0x10000;
             if ($f & self::FULL_CACHE) { $this->__cache[$this->__key] = $this->__cur; }
             if ($this instanceof RecursiveCachingIterator) {

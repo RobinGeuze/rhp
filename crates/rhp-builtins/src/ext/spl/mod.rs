@@ -8,8 +8,11 @@ mod fixedarray;
 
 pub(crate) use array::prop_exists as array_prop_exists;
 
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+
 use rhp_values::ops::deref;
-use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
+use rhp_values::{conv, ArrayKey, ObjectData, ObjectHandle, PhpArray, PhpStr, Value};
 
 use crate::zend::object_handlers::{
     is_true, ClassHandlers, CloneObj, DimType, DimensionHandlers, ObjectHandlers,
@@ -221,10 +224,83 @@ fn multiple_iterator_unset_dimension(
 /// spl_handlers_rec_it_it, and spl_recursive_it_get_iterator.
 static RECURSIVE_IT_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_iterator: Some(recursive_it_get_iterator),
+    iterator_made: Some(recursive_it_iterator),
     method_check: Some(recursive_it_method_check),
     frameless_foreach: true,
     ..ObjectHandlers::UNCLONEABLE
 };
+
+/// spl_recursive_it_dtor, for the object that stands for foreach's or
+/// another iterator's `zend_object_iterator`: when that is freed, a
+/// RecursiveIteratorIterator goes back to its first level.
+struct RecursiveItIterator(Weak<RefCell<ObjectData>>);
+
+impl Drop for RecursiveItIterator {
+    fn drop(&mut self) {
+        let Some(h) = self.0.upgrade() else {
+            return;
+        };
+        let level = PhpStr::from("__level");
+        let own = |n: &str| PhpStr::from(format!("\0RecursiveIteratorIterator\0{n}").as_str());
+        let depth = match h.try_borrow() {
+            Ok(b) => b.props().get(&level).map_or(0, conv::to_int),
+            Err(_) => 0,
+        };
+        for l in (1..=depth).rev() {
+            for slot in [PhpStr::from("__its"), own("__st"), own("__cc")] {
+                let old = match h.borrow_mut().props_mut().get_mut(&slot) {
+                    Some(Value::Array(a)) => a.make_mut().remove(&ArrayKey::Int(l)),
+                    _ => None,
+                };
+                // (freed with nothing borrowed)
+                drop(old);
+            }
+        }
+        if depth > 0 {
+            if let Some(v) = h.borrow_mut().props_mut().get_mut(&level) {
+                *v = Value::Int(0);
+            }
+        }
+    }
+}
+
+fn recursive_it_iterator(h: &ObjectHandle, iterator: &ObjectHandle) {
+    let dtor = RecursiveItIterator(Rc::downgrade(h));
+    crate::zend::object_handlers::set_payload(iterator, Rc::new(dtor));
+}
+
+/// `__spl_iterator_dtor($iterator)`: an object to hold as long as php holds
+/// the iterator that `get_iterator` made for the RecursiveIteratorIterator;
+/// null for a class whose own methods are the iterator.
+fn fn_iterator_dtor(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let Some(h) = args
+        .first()
+        .and_then(crate::zend::object_handlers::object_of)
+    else {
+        return Ok(Value::Null);
+    };
+    let class = host.class_name(h.borrow().class).unwrap_or_default();
+    if class != b"RecursiveIteratorIterator" {
+        for m in ["rewind", "valid", "key", "current", "next"] {
+            let mut c = PhpArray::with_capacity(2);
+            c.push(Value::str(class.clone()));
+            c.push(Value::str(m));
+            let scope = match host.reflect_op(b"fn", &[Value::Array(c)])? {
+                Value::Array(a) => a.get(&ArrayKey::from_bytes(b"class")).map(deref),
+                _ => None,
+            };
+            let scope = scope.map(|v| conv::to_string_bytes(&v)).unwrap_or_default();
+            if scope != b"RecursiveIteratorIterator" {
+                return Ok(Value::Null);
+            }
+        }
+    }
+    let Some(Value::Object(it)) = host.instantiate(b"InternalIterator", Vec::new()) else {
+        return Ok(Value::Null);
+    };
+    recursive_it_iterator(&h, &it);
+    Ok(Value::Object(it))
+}
 
 fn no_foreach_by_reference(by_ref: bool) -> Result<(), Thrown> {
     if by_ref {
@@ -270,13 +346,63 @@ static FILE_CHECK_HANDLERS: ObjectHandlers = ObjectHandlers {
     ..ObjectHandlers::UNCLONEABLE
 };
 
+/// The same for GlobIterator, with its foreach.
+static GLOB_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(filesystem_get_iterator),
+    method_check: Some(filesystem_method_check),
+    ..ObjectHandlers::UNCLONEABLE
+};
+
+static DIRECTORY_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(filesystem_get_iterator),
+    ..ObjectHandlers::STD
+};
+
+/// spl_filesystem_dir_get_iterator, spl_filesystem_tree_get_iterator: an
+/// object whose constructor did not run has no entry, where its methods
+/// throw.
+fn filesystem_get_iterator(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    by_ref: bool,
+) -> Result<ObjectHandle, Thrown> {
+    no_foreach_by_reference(by_ref)?;
+    if filesystem_ready(h) {
+        return Ok(h.clone());
+    }
+    crate::zend::internal_iterator::create(host, Box::new(NoEntries))
+}
+
+struct NoEntries;
+
+impl crate::zend::internal_iterator::IteratorFuncs for NoEntries {
+    fn valid(&self, _: &mut dyn Host) -> Result<bool, Thrown> {
+        Ok(false)
+    }
+    fn current(&self, _: &mut dyn Host) -> Result<Option<Value>, Thrown> {
+        Ok(None)
+    }
+    fn key(&self, _: &mut dyn Host) -> Result<Option<Value>, Thrown> {
+        Ok(None)
+    }
+    fn move_forward(&self, _: &mut dyn Host) -> Result<(), Thrown> {
+        Ok(())
+    }
+    fn rewind(&self, _: &mut dyn Host) -> Result<(), Thrown> {
+        Ok(())
+    }
+}
+
+/// Whether the constructor of the SplFileInfo `h` ran.
+fn filesystem_ready(h: &ObjectHandle) -> bool {
+    let path = PhpStr::from("__path");
+    let b = h.borrow();
+    !matches!(b.props().get(&path).map(deref), None | Some(Value::Null))
+}
+
 /// spl_filesystem_object_get_method_check
 fn filesystem_method_check(_: &dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
-    let path = PhpStr::from("__path");
-    if matches!(
-        h.borrow().props().get(&path).map(deref),
-        None | Some(Value::Null)
-    ) {
+    if !filesystem_ready(h) {
         return Err(Thrown::error(
             "Error",
             "The parent constructor was not called: the object is in an invalid state",
@@ -406,8 +532,13 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
         create_object: true,
     },
     ClassHandlers {
+        class: "DirectoryIterator",
+        handlers: &DIRECTORY_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
         class: "GlobIterator",
-        handlers: &FILE_CHECK_HANDLERS,
+        handlers: &GLOB_HANDLERS,
         create_object: true,
     },
     ClassHandlers {
@@ -891,6 +1022,7 @@ pub fn register(m: &mut crate::Registry) {
         m,
         &[
             ("__spl_deprecated", fn_spl_deprecated, 1, Some(1)),
+            ("__spl_iterator_dtor", fn_iterator_dtor, 1, Some(1)),
             ("__spl_warning", fn_spl_warning, 1, Some(1)),
             ("__spl_not_array", fn_spl_not_array, 2, Some(2)),
             ("__spl_user_props", fn_spl_user_props, 1, Some(1)),

@@ -714,9 +714,9 @@ impl Setup<'_> {
         };
         self.set(|c| c.psk_client = Some(cb));
         unsafe {
-            if super::have("OPENSSL_NO_PSK") {
-                sys::SSL_CTX_set_psk_client_callback(self.t.ctx, Some(psk_client_cb));
-            }
+            // php leaves the TLS 1.2 half out under OPENSSL_NO_PSK; so does
+            // openssl-sys, and no OpenSSL rhp supports is built that way.
+            sys::SSL_CTX_set_psk_client_callback(self.t.ctx, Some(psk_client_cb));
             sys::SSL_CTX_set_psk_use_session_callback(self.t.ctx, Some(psk_use_session_cb));
         }
         Ok(())
@@ -729,9 +729,7 @@ impl Setup<'_> {
         };
         self.set(|c| c.psk_server = Some(cb));
         unsafe {
-            if super::have("OPENSSL_NO_PSK") {
-                sys::SSL_CTX_set_psk_server_callback(self.t.ctx, Some(psk_server_cb));
-            }
+            sys::SSL_CTX_set_psk_server_callback(self.t.ctx, Some(psk_server_cb));
             sys::SSL_CTX_set_psk_find_session_callback(self.t.ctx, Some(psk_find_session_cb));
         }
         if self.opts.get("session_id_context").is_none() {

@@ -1347,6 +1347,7 @@ fn readfile(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Int(data.len() as i64));
     }
     if crate::main::streams::is_php_url(&path)
+        || crate::main::streams::compressed_url(&path).is_some()
         || host.has_user_wrappers()
             && crate::main::streams::userspace::locate(host, &path).is_some()
     {

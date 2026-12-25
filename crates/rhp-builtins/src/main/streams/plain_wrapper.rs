@@ -133,6 +133,9 @@ pub struct FdStream {
     /// path): `fread` loops until `$length` bytes or EOF (php's "greedy" read
     /// for `file://`), instead of returning after one fill.
     greedy: bool,
+    /// PHP_STREAM_FLAG_NO_BUFFER (`stream_set_read_buffer($s, 0)`): a read
+    /// asks the descriptor for no more than it was asked for.
+    pub unbuffered: bool,
     /// Set for a socket stream (php's `php_netstream_data_t`): reads and
     /// writes then follow `xp_socket.c` (poll with the read timeout, `recv` /
     /// `send` with `MSG_DONTWAIT`).
@@ -318,6 +321,7 @@ impl FdStream {
             position,
             seekable,
             greedy: false,
+            unbuffered: false,
             sock: None,
             last_send_error: None,
             dechunk: None,
@@ -339,6 +343,7 @@ impl FdStream {
             position: 0,
             seekable: false,
             greedy: false,
+            unbuffered: false,
             sock: Some(info),
             last_send_error: None,
             dechunk: None,
@@ -636,7 +641,7 @@ impl FdStream {
         let mut out = self.take(len);
         while out.len() < len {
             let had = !out.is_empty();
-            let want = if self.dechunk.is_some() {
+            let want = if self.dechunk.is_some() || self.unbuffered {
                 len - out.len()
             } else {
                 CHUNK

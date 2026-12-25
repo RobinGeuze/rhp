@@ -28,8 +28,6 @@ use crate::{Host, Thrown, E_WARNING};
 
 use sys::{AeadDecrypt, AeadEncrypt};
 
-// For ext/mod.rs's class_handlers().
-#[allow(unused_imports)]
 pub(crate) use xof::CLASSES;
 
 /// SodiumException, and the XOF states where php has them.

@@ -13,7 +13,7 @@ use std::process::ExitCode;
 static ALLOC: rhp_sapi::CountingAlloc = rhp_sapi::CountingAlloc;
 
 fn exit(code: i32) -> ExitCode {
-    ExitCode::from(code.clamp(0, 255) as u8)
+    ExitCode::from(code as u8)
 }
 
 fn main() -> ExitCode {

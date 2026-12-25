@@ -64,7 +64,6 @@ const fn handlers(class: &'static str) -> ClassHandlers {
 }
 
 /// The state classes' handlers, for ext/mod.rs's `class_handlers()`.
-#[allow(dead_code)]
 pub(crate) static CLASSES: &[ClassHandlers] = &[
     handlers(SHAKE128.class),
     handlers(SHAKE256.class),

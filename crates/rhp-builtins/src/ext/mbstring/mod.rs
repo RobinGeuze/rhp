@@ -2091,8 +2091,10 @@ fn convert_variable(
         // Convert the child, or enter it.
         if let Some(v) = next.take() {
             let oom = || has_oom().then_some(Stopped::Recursive);
+            // (once: a second call may read another stack position)
+            let too_deep = check_depth(stack.len()).err();
             let (back, stop) = match v {
-                v if check_depth(stack.len()).is_err() => (v, check_depth(stack.len()).err()),
+                v if too_deep.is_some() => (v, too_deep),
                 Value::Str(s) => (convert(&s), oom()),
                 Value::Ref(r) => {
                     let s = match &*r.borrow() {

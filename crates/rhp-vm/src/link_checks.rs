@@ -604,6 +604,13 @@ impl Vm {
                         "DateTimeInterface can't be implemented by user classes".to_string(),
                     ));
                 }
+                // php_stream_poll_handle_implement_interface
+                b"io\\poll\\handle" => {
+                    err = Some((
+                        1,
+                        "Io\\Poll\\Handle cannot be implemented by user classes".to_string(),
+                    ));
+                }
                 // session_handler_interface_gets_implemented
                 b"sessionhandlerinterface" => {
                     for (method, iface) in [

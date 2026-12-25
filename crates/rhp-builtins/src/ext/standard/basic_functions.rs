@@ -233,6 +233,8 @@ thread_local! {
 /// ZEND_TICKS when its count is reached). A function already running is
 /// skipped.
 pub fn run_tick_functions(host: &mut dyn Host) -> Result<(), Thrown> {
+    // pcntl_tick_handler: php registers it before any user function.
+    crate::ext::pcntl::dispatch(host)?;
     let ids: Vec<u64> = TICK_FUNCS.with(|t| t.borrow().iter().map(|f| f.id).collect());
     for id in ids {
         let call = TICK_FUNCS.with(|t| {

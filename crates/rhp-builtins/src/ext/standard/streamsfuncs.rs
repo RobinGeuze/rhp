@@ -1077,6 +1077,9 @@ fn fn_stream_set_read_buffer(host: &mut dyn Host, args: &[Value]) -> Result<Valu
     if let Some(r) = us::set_option(host, &s, us::OPTION_READ_BUFFER, mode, ptr) {
         return Ok(Value::Int(if r == 0 { 0 } else { -1 }));
     }
+    if let Some(f) = host.stream_fd_mut(&s) {
+        f.unbuffered = size == 0;
+    }
     Ok(Value::Int(0))
 }
 

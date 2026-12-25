@@ -28,6 +28,13 @@ foreach (['shake128', 'shake256', 'turboshake128', 'turboshake256'] as $v) {
     t(fn () => "{$f}_squeeze"($s, 0));
     t(fn () => new ($s::class));
     t(fn () => serialize($s));
+    $s = "{$f}_init"();
+    "{$f}_update"($s, 'common');
+    $copy = clone $s;
+    "{$f}_update"($s, ' a');
+    "{$f}_update"($copy, ' b');
+    t(fn () => bin2hex("{$f}_squeeze"($s, 8)) . bin2hex("{$f}_squeeze"($copy, 8)));
+    t(fn () => (new ReflectionClass($s))->newInstanceWithoutConstructor());
     foreach ([0, 1, 127, 128] as $domain) {
         t(fn () => bin2hex("{$f}_squeeze"("{$f}_init"($domain), 8)));
     }

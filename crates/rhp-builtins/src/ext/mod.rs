@@ -64,6 +64,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         random::CLASSES,
         simplexml::CLASSES,
         sockets::CLASSES,
+        sodium::CLASSES,
         spl::CLASSES,
         xml::CLASSES,
         zlib::context::CLASSES,

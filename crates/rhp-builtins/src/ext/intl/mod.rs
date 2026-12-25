@@ -43,6 +43,7 @@ mod listformatter;
 mod locale;
 mod msgformat;
 mod normalizer;
+mod rangeformatter;
 mod resourcebundle;
 mod spoofchecker;
 mod sys;
@@ -290,7 +291,7 @@ fn fn_intl_get_error_message(_: &mut dyn Host, _args: &[Value]) -> Result<Value,
 
 fn fn_intl_is_failure(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let code = crate::zend::zpp::int_arg(host, args, 0, "intl_is_failure", "errorCode")?;
-    Ok(Value::Bool(code > sys::U_ZERO_ERROR as i64))
+    Ok(Value::Bool(sys::failure(code as i32)))
 }
 
 fn fn_intl_error_name(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -630,6 +631,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__translit", transliterator::fn_helper, 3, None),
             ("__intlchar", uchar::fn_helper, 3, None),
             ("__listfmt", listformatter::fn_helper, 3, None),
+            ("__rangefmt", rangeformatter::fn_helper, 3, None),
             ("__uconv", converter::fn_helper, 3, None),
             ("__spoof", spoofchecker::fn_helper, 3, None),
             ("__msgfmt", msgformat::fn_helper, 3, None),
@@ -662,6 +664,11 @@ pub(crate) static CLASSES: &[crate::zend::object_handlers::ClassHandlers] = &[
     crate::zend::object_handlers::ClassHandlers {
         class: "IntlListFormatter",
         handlers: &listformatter::HANDLERS,
+        create_object: true,
+    },
+    crate::zend::object_handlers::ClassHandlers {
+        class: "IntlNumberRangeFormatter",
+        handlers: &rangeformatter::HANDLERS,
         create_object: true,
     },
     crate::zend::object_handlers::ClassHandlers {
@@ -794,7 +801,10 @@ pub fn prelude() -> &'static str {
         for (marker, list) in [
             (
                 "// %CLASSES AFTER NumberFormatter%\n",
-                &[(&listformatter::SPEC, &[][..])][..],
+                &[
+                    (&listformatter::SPEC, &[][..]),
+                    (&rangeformatter::SPEC, &[][..]),
+                ][..],
             ),
             ("// %CLASSES BEFORE IntlException%\n", CLASSES_BEFORE),
             ("// %CLASSES AFTER IntlException%", CLASSES_AFTER),

@@ -770,8 +770,10 @@ fn free_obj(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
 
 /// `php_converter_default_callback`: `toUCallback()`/`fromUCallback()`.
 fn default_callback(host: &mut dyn Host, call: &Call, co: &ConvObj) -> Result<Value, Thrown> {
-    let reason = call.long(0, 0) as i32;
-    if !matches!(reason, UCNV_UNASSIGNED | UCNV_ILLEGAL | UCNV_IRREGULAR) {
+    let reason = call.long(0, 0);
+    if ![UCNV_UNASSIGNED, UCNV_ILLEGAL, UCNV_IRREGULAR]
+        .contains(&i32::try_from(reason).unwrap_or(-1))
+    {
         return Ok(Value::Null);
     }
     let err = call.reference(3);
@@ -815,7 +817,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     match call.name {
         "reasonText" => {
             error::error_reset();
-            let name = match call.long(0, 0) as i32 {
+            let name = match i32::try_from(call.long(0, 0)).unwrap_or(-1) {
                 UCNV_UNASSIGNED => "REASON_UNASSIGNED",
                 UCNV_ILLEGAL => "REASON_ILLEGAL",
                 UCNV_IRREGULAR => "REASON_IRREGULAR",
@@ -1066,15 +1068,15 @@ fn transcode(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
                 .get(&rhp_values::ArrayKey::from_bytes(key.as_bytes()))
                 .map(deref)
             {
+                // php_converter_set_subst_chars
+                if v.len() > i8::MAX as usize {
+                    error = sys::U_ILLEGAL_ARGUMENT_ERROR;
+                    continue;
+                }
                 error = sys::U_ZERO_ERROR;
                 // SAFETY: a live converter; at most 127 bytes.
                 unsafe {
-                    ucnv_setSubstChars(
-                        cnv,
-                        v.as_bytes().as_ptr().cast(),
-                        (v.len() & 0x7f) as i8,
-                        &mut error,
-                    )
+                    ucnv_setSubstChars(cnv, v.as_bytes().as_ptr().cast(), v.len() as i8, &mut error)
                 };
             }
         }

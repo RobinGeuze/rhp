@@ -13,24 +13,35 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <limits>
 #include <memory>
 #include <vector>
 
 #include <unicode/basictz.h>
 #include <unicode/calendar.h>
+#include <unicode/compactdecimalformat.h>
+#include <unicode/curramt.h>
 #include <unicode/datefmt.h>
+#include <unicode/dcfmtsym.h>
+#include <unicode/decimfmt.h>
 #include <unicode/smpdtfmt.h>
 #include <unicode/utf8.h>
 #include <unicode/gregocal.h>
 #include <unicode/locid.h>
 #include <unicode/messagepattern.h>
 #include <unicode/msgfmt.h>
+#include <unicode/numberformatter.h>
+#include <unicode/numberrangeformatter.h>
+#include <unicode/numfmt.h>
+#include <unicode/rbnf.h>
 #include <unicode/strenum.h>
 #include <unicode/timezone.h>
 #include <unicode/ucal.h>
 #include <unicode/udat.h>
 #include <unicode/uenum.h>
 #include <unicode/umsg.h>
+#include <unicode/unum.h>
+#include <unicode/uspoof.h>
 #include <unicode/ustring.h>
 
 U_NAMESPACE_BEGIN
@@ -55,9 +66,12 @@ using icu::Locale;
 using icu::MessageFormat;
 using icu::MessageFormatAdapter;
 using icu::MessagePattern;
+using icu::NumberFormat;
+using icu::RuleBasedNumberFormat;
 using icu::StringEnumeration;
 using icu::TimeZone;
 using icu::UnicodeString;
+using icu::number::LocalizedNumberRangeFormatter;
 
 static_assert(Formattable::kDate == 0, "kDate");
 static_assert(Formattable::kDouble == 1, "kDouble");
@@ -629,13 +643,18 @@ int32_t rhp_locale_iso3_len(const char *name) {
 	}
 	return (int32_t) strlen(l.getISO3Language());
 }
-/* `datefmt_process_calendar_arg`'s calendars: 0 gregorian, 1 the locale's. */
-void *rhp_datefmt_new_calendar(int32_t traditional, const char *locale, UErrorCode *status) {
+/* `datefmt_process_calendar_arg`'s calendars: 0 gregorian, 1 the locale's,
+ * 2 the proleptic gregorian one (its Julian cutover at -infinity). */
+void *rhp_datefmt_new_calendar(int32_t kind, const char *locale, UErrorCode *status) {
 	Locale l = Locale::createFromName(locale);
-	if (traditional) {
+	if (kind == 1) {
 		return Calendar::createInstance(l, *status);
 	}
-	return new GregorianCalendar(l, *status);
+	GregorianCalendar *gcal = new GregorianCalendar(l, *status);
+	if (kind == 2) {
+		gcal->setGregorianChange(-std::numeric_limits<double>::infinity(), *status);
+	}
+	return gcal;
 }
 void rhp_datefmt_adopt_calendar(void *df, void *cal) { ((DateFormat *) df)->adoptCalendar((Calendar *) cal); }
 void rhp_datefmt_set_calendar(void *df, const void *cal) { ((DateFormat *) df)->setCalendar(*(const Calendar *) cal); }
@@ -671,6 +690,178 @@ UChar *rhp_datefmt_format_object(void *cal, void *tz, double date, const char *p
 	UnicodeString result;
 	df->format((UDate) date, result);
 	return copy_ustr(result, len);
+}
+
+/* --- NumberFormat (formatter/) --------------------------------------- */
+
+/* `numfmt_ctor`'s formatter for a style; as in php it can be both there
+ * and failed. A NumberFormat is what ICU's unum functions work on. */
+UNumberFormat *rhp_numfmt_create(int64_t style, const UChar *pattern, int32_t pattern_len,
+		const char *locale, UErrorCode *status) {
+	Locale loc(locale);
+	UnicodeString upattern(pattern, pattern_len);
+	NumberFormat *nf = NULL;
+	switch (style) {
+		case UNUM_PATTERN_DECIMAL: {
+			icu::DecimalFormatSymbols *syms = new icu::DecimalFormatSymbols(loc, *status);
+			if (U_FAILURE(*status)) {
+				delete syms;
+				break;
+			}
+			nf = new icu::DecimalFormat(upattern, syms, *status);
+			break;
+		}
+		case UNUM_PATTERN_RULEBASED: {
+			UParseError parse_error;
+			nf = new RuleBasedNumberFormat(upattern, loc, parse_error, *status);
+			break;
+		}
+		case UNUM_SPELLOUT:
+			nf = new RuleBasedNumberFormat(icu::URBNF_SPELLOUT, loc, *status);
+			break;
+		case UNUM_ORDINAL:
+			nf = new RuleBasedNumberFormat(icu::URBNF_ORDINAL, loc, *status);
+			break;
+		case UNUM_DURATION:
+			nf = new RuleBasedNumberFormat(icu::URBNF_DURATION, loc, *status);
+			break;
+		case UNUM_NUMBERING_SYSTEM: {
+			UErrorCode local = U_ZERO_ERROR;
+			if (loc.getKeywordValue("numbers", NULL, 0, local) > 0) {
+				nf = NumberFormat::createInstance(loc, UNUM_DEFAULT, *status);
+			} else {
+				nf = new RuleBasedNumberFormat(icu::URBNF_NUMBERING_SYSTEM, loc, *status);
+			}
+			break;
+		}
+		case UNUM_DECIMAL_COMPACT_SHORT:
+			nf = icu::CompactDecimalFormat::createInstance(loc, UNUM_SHORT, *status);
+			break;
+		case UNUM_DECIMAL_COMPACT_LONG:
+			nf = icu::CompactDecimalFormat::createInstance(loc, UNUM_LONG, *status);
+			break;
+		default:
+			nf = NumberFormat::createInstance(loc, static_cast<UNumberFormatStyle>(style), *status);
+			break;
+	}
+	return (UNumberFormat *) nf;
+}
+
+/* `numfmt_parse`'s parsing, from `*pos`: `*i` for an integer type, `*d` for
+ * a double. A failure to parse keeps the position. */
+void rhp_numfmt_parse(const UNumberFormat *nf, const UChar *text, int32_t len, int32_t *pos,
+		int32_t type, int64_t *i, double *d, UErrorCode *status) {
+	Formattable result;
+	icu::ParsePosition pp(*pos);
+	((const NumberFormat *) nf)->parse(UnicodeString(text, len), result, pp);
+	if (pp.getErrorIndex() >= 0) {
+		*status = U_PARSE_ERROR;
+		return;
+	}
+	*pos = pp.getIndex();
+	switch (type) {
+		case 1: *i = result.getLong(*status); break;
+		case 2: *i = result.getInt64(*status); break;
+		default: *d = result.getDouble(*status); break;
+	}
+}
+
+/* `numfmt_format_currency`'s formatting; NULL after a failure. */
+UChar *rhp_numfmt_format_currency(const UNumberFormat *nf, double number, const UChar *currency,
+		int32_t *len, UErrorCode *status) {
+	icu::CurrencyAmount *amount = new icu::CurrencyAmount(number, currency, *status);
+	if (U_FAILURE(*status)) {
+		delete amount;
+		return NULL;
+	}
+	Formattable fmt;
+	fmt.adoptObject(amount);
+	UnicodeString result;
+	icu::FieldPosition pos;
+	((const NumberFormat *) nf)->format(fmt, result, pos, *status);
+	return U_FAILURE(*status) ? NULL : copy_ustr(result, len);
+}
+
+/* `numfmt_parse_currency`'s parsing, from `*pos`. ICU's
+ * unum_parseDoubleCurrency reads the amount without looking whether there
+ * is one (a position at the end of the text gives none and no error). */
+double rhp_numfmt_parse_currency(const UNumberFormat *nf, const UChar *text, int32_t len, int32_t *pos,
+		UChar currency[4], UErrorCode *status) {
+	icu::ParsePosition pp(*pos);
+	std::unique_ptr<icu::CurrencyAmount> amount(
+		((const NumberFormat *) nf)->parseCurrency(UnicodeString(text, len), pp));
+	if (!amount || pp.getErrorIndex() >= 0) {
+		*status = U_PARSE_ERROR;
+		return 0;
+	}
+	*pos = pp.getIndex();
+	u_strncpy(currency, amount->getISOCurrency(), 4);
+	return amount->getNumber().getDouble(*status);
+}
+
+/* --- IntlNumberRangeFormatter (rangeformatter/) ----------------------- */
+
+struct rhp_range_number {
+	int32_t is_double;
+	double d;
+	int64_t i;
+};
+
+/* NULL when the skeleton is bad (the status says how). */
+void *rhp_rangefmt_create(const char *skeleton, int32_t skeleton_len, const char *locale,
+		int32_t collapse, int32_t identity_fallback, UErrorCode *status) {
+	UnicodeString skeleton_ustr(skeleton, skeleton_len);
+	icu::number::UnlocalizedNumberFormatter nf =
+		icu::number::NumberFormatter::forSkeleton(skeleton_ustr, *status);
+	if (U_FAILURE(*status)) {
+		return NULL;
+	}
+	return new LocalizedNumberRangeFormatter(
+		icu::number::NumberRangeFormatter::with()
+			.locale(locale)
+			.numberFormatterBoth(nf)
+			.collapse(static_cast<UNumberRangeCollapse>(collapse))
+			.identityFallback(static_cast<UNumberRangeIdentityFallback>(identity_fallback)));
+}
+void rhp_rangefmt_delete(void *f) { delete (LocalizedNumberRangeFormatter *) f; }
+static Formattable range_number(const rhp_range_number *n) {
+	Formattable f;
+	if (n->is_double) {
+		f.setDouble(n->d);
+	} else {
+		f.setInt64(n->i);
+	}
+	return f;
+}
+UChar *rhp_rangefmt_format(const void *f, const rhp_range_number *start, const rhp_range_number *end,
+		int32_t *len, UErrorCode *status) {
+	UnicodeString result = ((const LocalizedNumberRangeFormatter *) f)
+		->formatFormattableRange(range_number(start), range_number(end), *status)
+		.toString(*status);
+	return U_FAILURE(*status) ? NULL : copy_ustr(result, len);
+}
+
+/* --- Spoofchecker (spoofchecker/) ------------------------------------- */
+
+/* uspoof's functions for bidirectional text, which came with ICU 74 (php
+ * leaves the methods out with an older one). */
+int32_t rhp_spoof_bidi_skeleton(const USpoofChecker *c, int32_t direction, const char *id, int32_t len,
+		char *dest, int32_t cap, UErrorCode *status) {
+#if U_ICU_VERSION_MAJOR_NUM >= 74
+	return uspoof_getBidiSkeletonUTF8(c, (UBiDiDirection) direction, id, len, dest, cap, status);
+#else
+	*status = U_UNSUPPORTED_ERROR;
+	return 0;
+#endif
+}
+int32_t rhp_spoof_bidi_confusable(const USpoofChecker *c, int32_t direction, const char *id1, int32_t len1,
+		const char *id2, int32_t len2, UErrorCode *status) {
+#if U_ICU_VERSION_MAJOR_NUM >= 74
+	return uspoof_areBidiConfusableUTF8(c, (UBiDiDirection) direction, id1, len1, id2, len2, status);
+#else
+	*status = U_UNSUPPORTED_ERROR;
+	return 0;
+#endif
 }
 
 /* --- IntlChar (uchar/) ------------------------------------------------ */

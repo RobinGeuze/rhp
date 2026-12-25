@@ -1,0 +1,49 @@
+== file_get_contents("/dev/zero");
+
+Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate N bytes) in Command line code on line 1
+Stack trace:
+#0 Command line code(1): file_get_contents('/dev/zero')
+#1 {main}
+255
+== stream_get_contents(fopen("/dev/zero", "r"));
+
+Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate N bytes) in Command line code on line 1
+Stack trace:
+#0 Command line code(1): stream_get_contents(Resource id #5)
+#1 {main}
+255
+== file("/dev/zero");
+
+Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate N bytes) in Command line code on line 1
+Stack trace:
+#0 Command line code(1): file('/dev/zero')
+#1 {main}
+255
+== fgets(fopen("/dev/zero", "r"));
+
+Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate N bytes) in Command line code on line 1
+Stack trace:
+#0 Command line code(1): fgets(Resource id #5)
+#1 {main}
+255
+== $m = fopen("php://memory", "w+"); stream_copy_to_stream(fopen("/dev/zero", "r"), $m);
+
+Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate N bytes) in Command line code on line 1
+Stack trace:
+#0 Command line code(1): stream_copy_to_stream(Resource id #6, Resource id #5)
+#1 {main}
+255
+== file_get_contents("php://filter/read=string.rot13/resource=/dev/zero");
+
+Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate N bytes) in Command line code on line 1
+Stack trace:
+#0 Command line code(1): file_get_contents('php://filter/re...')
+#1 {main}
+255
+== $s = str_repeat("a", 3000000); str_split($s);
+
+Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate 67125248 bytes) in Command line code on line 1
+Stack trace:
+#0 Command line code(1): str_split('aaaaaaaaaaaaaaa...')
+#1 {main}
+255

@@ -1,0 +1,131 @@
+== finfo_file http://ADDR/a.png
+'image/png'
+== finfo::file http://ADDR/a.png
+'image/png; charset=binary'
+== mime_content_type http://ADDR/a.png
+'image/png'
+== imagecreatefrompng http://ADDR/a.png
+3
+== imagecreatefromjpeg http://ADDR/a.png
+[2] imagecreatefromjpeg(): gd-jpeg: JPEG library reports unrecoverable error: Not a JPEG file: starts with 0x89 0x50
+[2] imagecreatefromjpeg(): "http://ADDR/a.png" is not a valid JPEG file
+false
+== getimagesize http://ADDR/a.png
+'width="3" height="2"'
+== exif_imagetype http://ADDR/a.png
+3
+== exif_read_data http://ADDR/a.png
+[2] exif_read_data(): File not supported
+false
+== exif_thumbnail http://ADDR/a.png
+[2] exif_thumbnail(): File not supported
+false
+== md5_file http://ADDR/a.png
+true
+== simplexml_load_file http://ADDR/a.png
+[2] simplexml_load_file(): http://ADDR/a.png:1: parser error : Start tag expected, '<' not found
+[2] simplexml_load_file(): ‰PNG
+[2] simplexml_load_file(): ^
+false
+== stream_is_local http://ADDR/a.png
+false
+== finfo_file http://ADDR/none
+[2] finfo_file(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+false
+== finfo::file http://ADDR/none
+[2] finfo::file(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+false
+== mime_content_type http://ADDR/none
+[2] mime_content_type(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+false
+== imagecreatefrompng http://ADDR/none
+[2] imagecreatefrompng(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+false
+== imagecreatefromjpeg http://ADDR/none
+[2] imagecreatefromjpeg(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+false
+== getimagesize http://ADDR/none
+[2] getimagesize(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+NULL
+== exif_imagetype http://ADDR/none
+[2] exif_imagetype(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+false
+== exif_read_data http://ADDR/none
+[2] exif_read_data(): Unable to open file
+false
+== exif_thumbnail http://ADDR/none
+[2] exif_thumbnail(): Unable to open file
+false
+== md5_file http://ADDR/none
+[2] md5_file(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+false
+== simplexml_load_file http://ADDR/none
+[2] simplexml_load_file(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+[2] simplexml_load_file(): I/O warning : failed to load external entity "http://ADDR/none"
+false
+== stream_is_local http://ADDR/none
+false
+== finfo_file foo://x/y
+[2] finfo_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] finfo_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] finfo_file(): Failed to open stream: No such file or directory
+false
+== finfo::file foo://x/y
+[2] finfo::file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] finfo::file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] finfo::file(): Failed to open stream: No such file or directory
+false
+== mime_content_type foo://x/y
+[2] mime_content_type(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] mime_content_type(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] mime_content_type(): Failed to open stream: No such file or directory
+false
+== imagecreatefrompng foo://x/y
+[2] imagecreatefrompng(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] imagecreatefrompng(): Failed to open stream: No such file or directory
+false
+== imagecreatefromjpeg foo://x/y
+[2] imagecreatefromjpeg(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] imagecreatefromjpeg(): Failed to open stream: No such file or directory
+false
+== getimagesize foo://x/y
+[2] getimagesize(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] getimagesize(): Failed to open stream: No such file or directory
+NULL
+== exif_imagetype foo://x/y
+[2] exif_imagetype(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] exif_imagetype(): Failed to open stream: No such file or directory
+false
+== exif_read_data foo://x/y
+[2] exif_read_data(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] exif_read_data(): Unable to open file
+false
+== exif_thumbnail foo://x/y
+[2] exif_thumbnail(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] exif_thumbnail(): Unable to open file
+false
+== md5_file foo://x/y
+[2] md5_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] md5_file(): Failed to open stream: No such file or directory
+false
+== simplexml_load_file foo://x/y
+[2] simplexml_load_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] simplexml_load_file(): I/O warning : failed to load external entity "foo://x/y"
+false
+== stream_is_local foo://x/y
+[2] stream_is_local(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+true
+[2] file_get_contents(): Failed to open stream: HTTP request failed! HTTP/1.0 404 Not Found
+
+== error_log
+[2] error_log(): Failed to open stream: HTTP wrapper does not support writeable connections
+bool(false)

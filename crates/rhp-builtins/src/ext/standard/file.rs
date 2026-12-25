@@ -313,7 +313,7 @@ pub(crate) fn read_for_zend(
         Some(t) if split_scheme(&t).0 == b"file" && !is_url => {
             // (an include opens regular files only)
             if crate::main::streams::sys_stat(crate::main::streams::file_path(&t), false)
-                .is_some_and(|s| s.is_dir)
+                .is_some_and(|s| !s.is_regular)
             {
                 host.consume_resource_ids(1);
                 crate::main::streams::set_errno(libc::ENOENT);

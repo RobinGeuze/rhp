@@ -977,12 +977,12 @@ impl Vm {
                 continue;
             };
             let real_path = std::ffi::OsStr::from_bytes(&real);
-            // php_resolve_path stops at the first name that resolves; a
-            // directory then fails to open.
+            // php_resolve_path stops at the first name that resolves; an
+            // include then opens regular files only (_php_stream_fopen).
             let f = std::fs::File::open(real_path)
                 .inspect_err(builtins::main::streams::note_io_err)
                 .ok()
-                .filter(|f| !f.metadata().is_ok_and(|m| m.is_dir()));
+                .filter(|f| f.metadata().map_or(true, |m| m.is_file()));
             return f.map(|f| (real, IncludeSource::File(f)));
         }
         None

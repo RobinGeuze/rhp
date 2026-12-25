@@ -6,7 +6,7 @@ use rhp_bytecode::{CallFlags, ClassRef, Instr, NIdx, Reg};
 use rhp_values::{Thrown, Value};
 
 use crate::assign::is_globals_var;
-use crate::builder::ProtoBuilder;
+use crate::builder::{PendingSends, ProtoBuilder};
 use crate::file::FileCtx;
 use crate::names::NameKind;
 use crate::oop::Sel;
@@ -50,6 +50,7 @@ impl ProtoBuilder<'_> {
             class,
             base,
             argc: 1,
+            site: 0,
         });
         self.emit(Instr::Throw { src: dst });
         dst
@@ -219,6 +220,7 @@ impl ProtoBuilder<'_> {
                 name,
                 args,
                 fallback: fb,
+                site: 0,
             });
             return Ok(dst);
         }
@@ -567,7 +569,11 @@ impl ProtoBuilder<'_> {
         let argc = slots.len() as u16;
         let base = self.alloc_temps(argc);
         if !kinds.is_empty() {
-            self.pending_sends = Some((base, kinds));
+            self.pending_sends = Some(PendingSends {
+                base,
+                kinds,
+                vars: Vec::new(),
+            });
         }
         let last_line = self.cur_line;
         if key_exists {
@@ -623,6 +629,7 @@ impl ProtoBuilder<'_> {
             argc,
             fallback: fb,
             flags,
+            site: 0,
         });
         if own {
             self.call_lines.pop();
@@ -654,6 +661,7 @@ impl ProtoBuilder<'_> {
             argc,
             fallback: rhp_bytecode::NO_NAME,
             flags: call_flags(name, None, args.len()),
+            site: 0,
         });
         dst
     }
@@ -1174,15 +1182,8 @@ impl ProtoBuilder<'_> {
             return Ok(dst);
         }
 
-        // The callee is only known at run time, so (as for method calls) a
-        // simple-variable argument travels as a reference; a by-value
-        // parameter dereferences it.
-        let (base, argc) = self.compile_arg_window_t(
-            Some(&fc.argument_list),
-            &[],
-            true,
-            Some(ArgRefTarget::Value(callee)),
-        )?;
+        let (base, argc) =
+            self.compile_arg_window_t(Some(&fc.argument_list), Some(ArgRefTarget::Value(callee)))?;
         let dst = self.alloc_temp();
         self.emit(Instr::CallDyn {
             dst,
@@ -2024,37 +2025,24 @@ impl ProtoBuilder<'_> {
 
     /// Marshal positional args into a contiguous register window.
     /// Compile a method/constructor argument list into a contiguous window.
-    /// `ref_mask[i]` true means position `i` may be by-reference for some method
-    /// of this name: if the argument is a simple variable, pass it as a `Ref`
-    /// (by-value callees deref it in `bind_params`).
-    /// `over_approx`: pass every simple-variable argument by reference (used for
-    /// method / constructor calls, where the callee may live in another file so
-    /// its by-ref signature is unknown at compile time; a by-value parameter just
-    /// dereferences a copy, so this is safe and matches php's runtime by-ref).
-    fn compile_arg_window_ex(
-        &mut self,
-        args: Option<&crate::parse::cst::ArgumentList>,
-        ref_mask: &[bool],
-        over_approx: bool,
-    ) -> Result<(Reg, u16), Thrown> {
-        self.compile_arg_window_t(args, ref_mask, over_approx, None)
-    }
-
-    /// [`compile_arg_window_ex`] for a call whose callee is resolved at run
-    /// time: a property / array-element argument asks the callee (`target`)
-    /// whether that parameter is by-reference (php's SEND_FUNC_ARG) and is
-    /// then passed as a reference to the lvalue, else by value.
+    /// The callee is resolved at run time. A plain variable goes by
+    /// `SendVar`: a copy, which the call replaces by a reference if the
+    /// parameter is one. That is php's SEND_VAR_EX, which decides when it
+    /// sends, unless a later argument rebinds the variable
+    /// ([`ProtoBuilder::later_arg_may_rebind`]): then the callee is asked at
+    /// the send. A property / array-element argument asks the callee
+    /// (`target`) whether that parameter is by-reference (php's
+    /// SEND_FUNC_ARG) and is then passed as a reference to the lvalue, else
+    /// by value. `target` `None`: a parent hook, whose parameter is by value.
     pub(crate) fn compile_arg_window_t(
         &mut self,
         args: Option<&crate::parse::cst::ArgumentList>,
-        ref_mask: &[bool],
-        over_approx: bool,
         target: Option<ArgRefTarget>,
     ) -> Result<(Reg, u16), Thrown> {
         let v: Vec<Argument> = args
             .map(|l| l.arguments.iter().cloned().collect())
             .unwrap_or_default();
-        self.compile_arg_window_of(&v, ref_mask, over_approx, target)
+        self.compile_arg_window_of(&v, target)
     }
 
     /// [`compile_arg_window_t`] over a slice of arguments (an anonymous
@@ -2062,103 +2050,73 @@ impl ProtoBuilder<'_> {
     pub(crate) fn compile_arg_window_of(
         &mut self,
         list: &[Argument],
-        ref_mask: &[bool],
-        over_approx: bool,
         target: Option<ArgRefTarget>,
     ) -> Result<(Reg, u16), Thrown> {
-        enum Slot {
-            Value(Reg),
-            Ref(Reg),
-            Pass(Reg),
-        }
-        let mut slots = Vec::new();
+        // Each argument moves into the window before the next one runs: the
+        // window lies below their temporaries.
+        let argc = list.len() as u16;
+        let base = self.alloc_temps(argc);
         // Where php reads each argument: a variable it sends to a callee it
         // does not know has the line of the list.
-        let mut lines = Vec::new();
         let list_line = self.arg_list_line(list.first());
         let known = std::mem::take(&mut self.known_callee);
-        let mut kinds = Vec::new();
-        {
-            for (i, arg) in list.iter().enumerate() {
-                let p = match arg {
-                    Argument::Positional(p) if p.ellipsis.is_none() => p,
-                    Argument::Positional(_) => {
-                        return Err(Thrown::unsupported("argument spread", "deferred"))
-                    }
-                    Argument::Named(_) => {
-                        return Err(Thrown::unsupported("named arguments", "deferred"))
-                    }
+        let (mut kinds, mut vars) = (Vec::new(), Vec::new());
+        for (i, arg) in list.iter().enumerate() {
+            let e = match arg {
+                Argument::Positional(p) if p.ellipsis.is_none() => p.value,
+                Argument::Positional(_) => {
+                    return Err(Thrown::unsupported("argument spread", "deferred"))
+                }
+                Argument::Named(_) => {
+                    return Err(Thrown::unsupported("named arguments", "deferred"))
+                }
+            };
+            let idx = i as u16;
+            let dst = base.wrapping_add(idx);
+            if let Some(var) = send_var_ex_name(e) {
+                let cv = self.cv(var);
+                self.cur_line = match target {
+                    Some(_) if !known => list_line,
+                    _ => self.cx.line_of(e.span().start.offset),
                 };
-                if let Expression::Variable(Variable::Direct(d)) = p.value {
-                    if (over_approx || ref_mask.get(i).copied().unwrap_or(false))
-                        && !matches!(strip_dollar(d.name), b"GLOBALS" | b"this")
-                    {
-                        let cv = self.cv(strip_dollar(d.name));
-                        self.cur_line = match target {
-                            Some(_) if !known => list_line,
-                            _ => self.cx.line_of(d.span.start.offset),
-                        };
-                        lines.push(self.cur_line);
-                        // A later argument assigns the variable: SEND_VAR_EX
-                        // asks the callee now and copies a by-value one
-                        // before that runs (`f($p, $p = new X)`).
-                        if let (Some(t), true) = (
-                            target,
-                            later_arg_may_change(list, i, d.name)
-                                || (self.var_may_alias(d.name) && later_arg_runs_code(list, i)),
-                        ) {
-                            let r = self.send_var_ex_now(cv, t, ArgAt::Pos(i as u16));
-                            slots.push(Slot::Ref(r));
-                            continue;
-                        }
-                        slots.push(Slot::Ref(cv));
-                        continue;
-                    }
-                }
-                if let Some(t) = target {
-                    if self.sends_func_arg(p.value) {
-                        // The temp moves into the window (as the function
-                        // path's PassArg), so it holds nothing after the call.
-                        let r = self.compile_func_arg(p.value, t, ArgAt::Pos(i as u16))?;
-                        self.reclaim_temps(r + 1);
-                        lines.push(self.cur_line);
-                        slots.push(Slot::Pass(r));
-                        continue;
-                    }
-                }
-                let kind = self.send_kind(p.value);
-                if let Some(k) = kind {
-                    kinds.push((i as u16, k));
-                }
-                let r = self.compile_expr(p.value)?;
-                lines.push(self.cur_line);
-                if kind == Some(rhp_bytecode::SEND_VAR) {
-                    // a reference the call returned goes on as one
-                    slots.push(Slot::Pass(r));
+                if let (Some(t), true) = (target, self.later_arg_may_rebind(list, i, var)) {
+                    let src = self.send_var_ex_now(cv, t, ArgAt::Pos(idx));
+                    self.emit(Instr::PassArg { dst, src });
                     continue;
                 }
-                let r = self.snapshot_arg(later_arg_may_write(list, i), p.value, r);
-                slots.push(Slot::Value(r));
+                vars.push(rhp_bytecode::SentVar {
+                    call: 0,
+                    send: self.code.len() as rhp_bytecode::Pc,
+                    idx,
+                    cv,
+                });
+                self.emit(Instr::SendVar { dst, cv });
+                continue;
             }
-        }
-        let argc = slots.len() as u16;
-        let base = self.alloc_temps(argc);
-        if !kinds.is_empty() {
-            self.pending_sends = Some((base, kinds));
-        }
-        for (i, (slot, line)) in slots.into_iter().zip(lines).enumerate() {
-            self.cur_line = line;
-            let dst = base + i as Reg;
-            match slot {
+            if let Some(t) = target.filter(|_| self.sends_func_arg(e)) {
+                // The temp moves into the window (as the function path's
+                // PassArg), so it holds nothing after the call.
+                let src = self.compile_func_arg(e, t, ArgAt::Pos(idx))?;
+                self.reclaim_temps(src + 1);
+                self.emit(Instr::PassArg { dst, src });
+                continue;
+            }
+            let kind = self.send_kind(e);
+            kinds.extend(kind.map(|k| (idx, k)));
+            let src = self.compile_expr(e)?;
+            self.emit(if kind == Some(rhp_bytecode::SEND_VAR) {
+                // a reference the call returned goes on as one
+                Instr::PassArg { dst, src }
+            } else if src as usize >= self.cv_map.len() {
                 // A temporary holding the argument is dead once it is in
                 // the window.
-                Slot::Value(r) if r as usize >= self.cv_map.len() => {
-                    self.emit(Instr::MovTake { dst, src: r })
-                }
-                Slot::Value(r) => self.emit(Instr::Mov { dst, src: r }),
-                Slot::Ref(cv) => self.emit(Instr::MakeArgRef { dst, cv }),
-                Slot::Pass(src) => self.emit(Instr::PassArg { dst, src }),
-            }
+                Instr::MovTake { dst, src }
+            } else {
+                Instr::Mov { dst, src }
+            });
+        }
+        if !kinds.is_empty() || !vars.is_empty() {
+            self.pending_sends = Some(PendingSends { base, kinds, vars });
         }
         Ok((base, argc))
     }
@@ -2171,6 +2129,23 @@ impl ProtoBuilder<'_> {
             Some(a) => self.cx.line_of(crate::stmt::ast_offset(a.value())),
             None => self.cur_line,
         }
+    }
+
+    /// Whether an argument after the `i`th may make `$name` (given without
+    /// its `$`) another variable, or drop its value, so that the reference a
+    /// by-reference parameter takes must be made before it: it writes the
+    /// variable (`$x =& $y` among others), or runs code while the variable
+    /// has another name (in the main script any function can unset or rebind
+    /// a global; `extract`, `eval` and `$$n` reach every variable of the
+    /// scope), or runs a file in this scope.
+    fn later_arg_may_rebind(&self, list: &[Argument], i: usize, name: &[u8]) -> bool {
+        if !list[i + 1..].iter().any(arg_may_write) {
+            return false;
+        }
+        let name = &[b"$", name].concat()[..];
+        later_arg_may_change(list, i, name)
+            || (self.var_may_alias(name) && later_arg_runs_code(list, i))
+            || later_arg_includes(list, i)
     }
 
     /// Whether a later argument could write `$name` (with `$`) through
@@ -2565,17 +2540,6 @@ impl ProtoBuilder<'_> {
         t
     }
 
-    /// The by-ref mask for a method/constructor name (empty if none).
-    pub(crate) fn method_ref_mask(&self, name_lc: &[u8]) -> Vec<bool> {
-        self.cx.method_ref_mask(name_lc)
-    }
-
-    /// The by-ref mask for an interned method name.
-    fn name_ref_mask(&self, name: NIdx) -> Vec<bool> {
-        let lc = self.names[name as usize].as_bytes().to_ascii_lowercase();
-        self.method_ref_mask(&lc)
-    }
-
     fn compile_method_call(
         &mut self,
         object: &Expression,
@@ -2609,13 +2573,8 @@ impl ProtoBuilder<'_> {
                         self.free_receiver(object, obj);
                         return Ok(dst);
                     }
-                    let mask = self.name_ref_mask(name);
-                    let (base, argc) = self.compile_arg_window_t(
-                        Some(args),
-                        &mask,
-                        true,
-                        Some(ArgRefTarget::Method(obj, name)),
-                    )?;
+                    let (base, argc) = self
+                        .compile_arg_window_t(Some(args), Some(ArgRefTarget::Method(obj, name)))?;
                     let dst = self.alloc_temp();
                     self.emit(Instr::CallMethod {
                         dst,
@@ -2623,6 +2582,7 @@ impl ProtoBuilder<'_> {
                         name,
                         base,
                         argc,
+                        site: 0,
                     });
                     self.free_receiver(object, obj);
                     Ok(dst)
@@ -2657,8 +2617,6 @@ impl ProtoBuilder<'_> {
                     }
                     let (base, argc) = self.compile_arg_window_t(
                         Some(args),
-                        &[],
-                        true,
                         Some(ArgRefTarget::MethodDyn(obj, name)),
                     )?;
                     let dst = self.alloc_temp();
@@ -2744,11 +2702,8 @@ impl ProtoBuilder<'_> {
                     });
                     return Ok(dst);
                 }
-                let mask = self.name_ref_mask(name);
                 let (base, argc) = self.compile_arg_window_t(
                     Some(&smc.argument_list),
-                    &mask,
-                    true,
                     Some(ArgRefTarget::Static(class, name)),
                 )?;
                 let dst = self.alloc_temp();
@@ -2758,6 +2713,7 @@ impl ProtoBuilder<'_> {
                     name,
                     base,
                     argc,
+                    site: 0,
                 });
                 Ok(dst)
             }
@@ -2778,8 +2734,6 @@ impl ProtoBuilder<'_> {
                 }
                 let (base, argc) = self.compile_arg_window_t(
                     Some(&smc.argument_list),
-                    &[],
-                    true,
                     Some(ArgRefTarget::StaticDyn(class, name)),
                 )?;
                 let dst = self.alloc_temp();
@@ -2882,7 +2836,7 @@ impl ProtoBuilder<'_> {
             });
             return Ok(Some(dst));
         }
-        let (base, argc) = self.compile_arg_window_ex(Some(&smc.argument_list), &[], true)?;
+        let (base, argc) = self.compile_arg_window_t(Some(&smc.argument_list), None)?;
         let dst = self.alloc_temp();
         self.emit(Instr::CallParentHook {
             dst,
@@ -3077,9 +3031,10 @@ pub(crate) enum ArgAt {
 
 /// The variable name (without `$`) of a plain-variable argument php sends
 /// with SEND_VAR_EX to a function it cannot resolve (`$this` and `$GLOBALS`
-/// are passed by value).
+/// are passed by value). Parentheses change nothing.
 fn send_var_ex_name<'a>(e: &Expression<'a>) -> Option<&'a [u8]> {
     match e {
+        Expression::Parenthesized(p) => send_var_ex_name(p.expression),
         Expression::Variable(Variable::Direct(d))
             if !matches!(strip_dollar(d.name), b"GLOBALS" | b"this") =>
         {
@@ -3225,6 +3180,28 @@ fn later_arg_runs_code(list: &[Argument], i: usize) -> bool {
             scan(Node::Expression(arg_value(a)), &mut w);
             w
         })
+}
+
+/// Whether an argument after the `i`th runs a file or code in the scope of
+/// the call.
+fn later_arg_includes(list: &[Argument], i: usize) -> bool {
+    use crate::parse::cst::Node;
+    fn scan(node: Node, found: &mut bool) {
+        match node {
+            Node::EvalConstruct(_)
+            | Node::IncludeConstruct(_)
+            | Node::IncludeOnceConstruct(_)
+            | Node::RequireConstruct(_)
+            | Node::RequireOnceConstruct(_) => *found = true,
+            _ if *found => {}
+            _ => node.visit_children(|ch| crate::deep_node(ch, || scan(ch, found))),
+        }
+    }
+    list[i + 1..].iter().any(|a| {
+        let mut found = false;
+        scan(Node::Expression(arg_value(a)), &mut found);
+        found
+    })
 }
 
 /// The expression an argument passes.

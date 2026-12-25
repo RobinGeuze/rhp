@@ -127,7 +127,7 @@ impl Vm {
             units: Vec::new(),
             functions: Vec::new(),
             fn_names: Default::default(),
-            call_sites: Default::default(),
+            sites: Default::default(),
             closures: Vec::new(),
             closure_cache: Default::default(),
             partials: Default::default(),
@@ -265,6 +265,8 @@ impl Vm {
             preloaded: None,
             mem: rhp_values::mem::state(),
             gc: rhp_values::gc::state(),
+            dropped_streams: rhp_values::dropped_streams_flag(),
+            stream_errors: builtins::main::streams::stream_errors::pending_flag(),
             interrupt: builtins::zend::timeout::interrupt_flag(),
             interrupt_is_process: builtins::main::sapi::is_command_line(),
             delayed_oom: None,
@@ -366,7 +368,7 @@ impl Vm {
     /// and the including function's variables when `top` is an include.
     pub(crate) fn sync_global_cv(&mut self, top: usize, cv: Reg) {
         let f = &self.stack[top];
-        if !f.global_scope && f.include.is_some() {
+        if !f.global_scope && f.include_kind().is_some() {
             self.sync_include_cv(top, cv);
             return;
         }
@@ -416,7 +418,7 @@ impl Vm {
             match crate::scope::named_cv(&self.stack[i].proto, name) {
                 Some(r) => self.stack[i].regs[r as usize] = Value::Ref(cell.clone()),
                 None if i == owner => {
-                    let dyn_vars = &mut self.stack[i].dyn_vars;
+                    let dyn_vars = &mut self.stack[i].rare.make().dyn_vars;
                     dyn_vars.insert(name.to_vec(), cell.clone());
                 }
                 None => {}
@@ -642,12 +644,16 @@ impl Vm {
     /// native `dtor_obj` / `free_obj_host` (that is not `free_on_request`).
     pub(crate) fn track_destructible(&mut self, h: &ObjectHandle) {
         let cls = h.borrow().class;
-        let native = self.class(cls).handlers.is_some_and(|t| {
-            t.dtor_obj.is_some() || (t.free_obj_host.is_some() && !t.free_on_request)
-        });
-        if native || self.lookup_method(cls, b"__destruct").is_some() {
+        if self.is_destructible(cls) {
             self.track(h);
         }
+    }
+
+    /// Whether [`Vm::track_destructible`] remembers objects of class `cls`.
+    pub(crate) fn is_destructible(&self, cls: rhp_values::ClassId) -> bool {
+        self.class(cls).handlers.is_some_and(|t| {
+            t.dtor_obj.is_some() || (t.free_obj_host.is_some() && !t.free_on_request)
+        }) || self.lookup_method(cls, b"__destruct").is_some()
     }
 
     /// Puts `h` on the destructor list, once.
@@ -989,7 +995,6 @@ impl Vm {
                 let mut p = (*main.proto).clone();
                 p.debug.file = rhp_values::PhpStr::from("");
                 p.flags.insert(rhp_bytecode::ProtoFlags::SHUTDOWN_SCOPE);
-                main.pc = p.code.len();
                 // {main}'s temporaries are dead once it finished (php frees
                 // TMP/VAR slots as it goes): only its variables keep values.
                 let ncv = (p.num_cvs as usize).min(main.regs.len());
@@ -997,6 +1002,8 @@ impl Vm {
                     *r = Value::Null;
                 }
                 main.proto = Rc::new(p);
+                main.finished();
+                main.sites = std::ptr::null();
                 self.stack.push(main);
             }
             None => self.push_internal_main(),
@@ -1496,7 +1503,7 @@ impl Vm {
             let Some(mut main) = self.finished_main.take() else {
                 return Some(Ok(()));
             };
-            main.pc = main.proto.code.len();
+            main.finished();
             self.stack.push(main);
         }
         let depth = self.stack.len();
@@ -1591,7 +1598,7 @@ impl Vm {
         let Some(mut main) = self.finished_main.take() else {
             return Ok(());
         };
-        main.pc = main.proto.code.len();
+        main.finished();
         self.stack.push(main);
         let depth = self.stack.len();
         // php_execute_script: auto_prepend_file first, as for the first.

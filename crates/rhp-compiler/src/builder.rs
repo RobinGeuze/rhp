@@ -12,6 +12,15 @@ use crate::fold::const_eq;
 use crate::names::NameKind;
 use crate::util::{compile_error, is_superglobal};
 
+/// The sends into an argument window, for the call that takes it.
+pub(crate) struct PendingSends {
+    pub(crate) base: Reg,
+    /// `(argument index, SEND_*)`: see [`FunctionProto::send_kinds`].
+    pub(crate) kinds: Vec<(u16, u8)>,
+    /// See [`FunctionProto::sent_vars`]; `call` is not known yet.
+    pub(crate) vars: Vec<rhp_bytecode::SentVar>,
+}
+
 /// What kind of scope a proto is, for the `__FUNCTION__`/`__METHOD__` magic
 /// constants (which read differently at top level vs in a function/method/closure).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,9 +73,10 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) new_ranges: Vec<(rhp_bytecode::Pc, rhp_bytecode::Pc, Reg)>,
     /// See [`FunctionProto::send_kinds`].
     pub(crate) send_kinds: Vec<(rhp_bytecode::Pc, u16, u8)>,
-    /// Send kinds of an argument window not yet followed by its call:
-    /// `(window base, [(argument index, SEND_*)])`.
-    pub(crate) pending_sends: Option<(Reg, Vec<(u16, u8)>)>,
+    /// See [`FunctionProto::sent_vars`].
+    pub(crate) sent_vars: Vec<rhp_bytecode::SentVar>,
+    /// The sends of an argument window not yet followed by its call.
+    pub(crate) pending_sends: Option<PendingSends>,
     /// The function call about to be compiled is an expression statement.
     pub(crate) call_result_unused: bool,
     /// Temporaries below this are protected from `reset_temps` (e.g. a `switch`
@@ -198,6 +208,7 @@ impl<'c> ProtoBuilder<'c> {
             discard_calls: Vec::new(),
             new_ranges: Vec::new(),
             send_kinds: Vec::new(),
+            sent_vars: Vec::new(),
             pending_sends: None,
             call_result_unused: false,
             temp_floor: 0,
@@ -308,7 +319,12 @@ impl<'c> ProtoBuilder<'c> {
         let mut proto = FunctionProto::new(self.name);
         proto.num_cvs = self.num_cvs;
         proto.num_registers = self.high_water.max(self.num_cvs);
+        // The VM doesn't look for the end of the code.
+        if !matches!(self.code.last(), Some(Instr::RetNull)) {
+            self.code.push(Instr::RetNull);
+        }
         proto.code = self.code;
+        proto.number_sites();
         proto.consts = self.consts;
         proto.names = self.names;
         proto.exception_table = self.exception_table;
@@ -318,6 +334,8 @@ impl<'c> ProtoBuilder<'c> {
         proto.new_ranges = self.new_ranges;
         proto.send_kinds = self.send_kinds;
         proto.send_kinds.shrink_to_fit();
+        proto.sent_vars = self.sent_vars;
+        proto.sent_vars.shrink_to_fit();
         proto.cv_var_names = self
             .cv_map
             .iter()
@@ -392,8 +410,7 @@ impl<'c> ProtoBuilder<'c> {
         self.code.push(instr);
     }
 
-    /// The call that consumes the pending argument window gets its send
-    /// kinds.
+    /// The call that consumes the pending argument window gets its sends.
     fn attach_sends(&mut self, instr: &Instr) {
         let base = match *instr {
             Instr::Call { base, .. }
@@ -407,11 +424,13 @@ impl<'c> ProtoBuilder<'c> {
             | Instr::NewCall { base, .. } => base,
             _ => return,
         };
-        if self.pending_sends.as_ref().is_some_and(|(b, _)| *b == base) {
-            let (_, kinds) = self.pending_sends.take().expect("checked");
-            let pc = self.code.len() as rhp_bytecode::Pc;
+        if let Some(s) = self.pending_sends.take_if(|s| s.base == base) {
+            let call = self.code.len() as rhp_bytecode::Pc;
             self.send_kinds
-                .extend(kinds.into_iter().map(|(i, k)| (pc, i, k)));
+                .extend(s.kinds.into_iter().map(|(i, k)| (call, i, k)));
+            let vars = s.vars.into_iter();
+            self.sent_vars
+                .extend(vars.map(|v| rhp_bytecode::SentVar { call, ..v }));
         }
     }
 

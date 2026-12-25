@@ -279,6 +279,7 @@ impl Vm {
         }
         // A name's entry may now hold another class's id.
         self.class_names = ClassNameCache::default();
+        self.flush_sites();
     }
 }
 

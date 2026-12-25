@@ -154,10 +154,10 @@ impl Vm {
     pub(crate) fn frame_at_discarded_call(&self, i: usize) -> bool {
         let f = &self.stack[i];
         !f.proto.is_internal()
-            && f.pc > 0
+            && f.pc() > 0
             && f.proto
                 .discard_calls
-                .binary_search(&((f.pc - 1) as rhp_bytecode::Pc))
+                .binary_search(&((f.pc() - 1) as rhp_bytecode::Pc))
                 .is_ok()
     }
 
@@ -166,10 +166,10 @@ impl Vm {
         let Some(f) = self.stack.last() else {
             return false;
         };
-        if f.proto.is_internal() || f.pc == 0 {
+        if f.proto.is_internal() || f.pc() == 0 {
             return false;
         }
-        let pc = f.pc - 1;
+        let pc = f.pc() - 1;
         if f.proto
             .discard_calls
             .binary_search(&(pc as rhp_bytecode::Pc))

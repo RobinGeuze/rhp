@@ -1171,7 +1171,7 @@ impl Vm {
     ) -> Result<Value, Thrown> {
         let mut frame = self.new_frame(main.clone(), unit, 0);
         frame.capture = true;
-        frame.include = Some((kind, caller_top));
+        frame.rare.make().include = Some((kind, caller_top));
         // (code an internal function runs has no class scope)
         if caller_top + 1 == self.stack.len() {
             frame.defining_class = self.stack[caller_top].defining_class;
@@ -1344,6 +1344,7 @@ impl Vm {
     #[inline]
     pub(crate) fn include_writeback(&mut self, frame: &Frame) {
         if let Some(caller) = frame.include_caller() {
+            self.free_include_sites(frame);
             self.include_writeback_slow(frame, caller);
         }
     }

@@ -2508,7 +2508,8 @@ impl Vm {
                 Err(cell) => Some(Err(cell)),
             };
         }
-        self.stack[top].dyn_vars.get(name).map(|c| Err(c.clone()))
+        let vars = &self.stack[top].rare.get()?.dyn_vars;
+        vars.get(name).map(|c| Err(c.clone()))
     }
 
     /// Make the variable `name` of frame `top` (a variable-variable) an alias
@@ -2526,7 +2527,8 @@ impl Vm {
         } else if let Some(caller) = self.stack[top].include_caller() {
             self.var_var_bind(caller, name, cell);
         } else {
-            self.stack[top].dyn_vars.insert(name.to_vec(), cell);
+            let vars = &mut self.stack[top].rare.make().dyn_vars;
+            vars.insert(name.to_vec(), cell);
         }
     }
 
@@ -2541,8 +2543,10 @@ impl Vm {
             self.unset_cv(top, i);
         } else if let Some(caller) = self.stack[top].include_caller() {
             self.var_var_unset(caller, name);
-        } else if let Some(c) = self.stack[top].dyn_vars.shift_remove(name) {
-            self.note_drop(&Value::Ref(c));
+        } else if let Some(r) = self.stack[top].rare.get_mut() {
+            if let Some(c) = r.dyn_vars.shift_remove(name) {
+                self.note_drop(&Value::Ref(c));
+            }
         }
     }
 
@@ -2573,7 +2577,7 @@ impl Vm {
                 Err(cell) => cell,
             });
         }
-        Err(self.stack[top].dyn_vars.cell(name))
+        Err(self.stack[top].rare.make().dyn_vars.cell(name))
     }
 
     /// An ArrayAccess element fetched for writing below it (php's
@@ -2999,12 +3003,6 @@ impl Vm {
                 }
             }
         }
-        self.promote_storage(top, cv)
-    }
-
-    /// The cell that holds variable `cv` from now on. A global is not a PHP
-    /// reference for it: the callee may take the argument by value.
-    pub(crate) fn promote_storage(&mut self, top: usize, cv: Reg) -> Rc<RefCell<Value>> {
         let slot = &mut self.stack[top].regs[cv as usize];
         match slot {
             Value::Ref(rc) => rc.clone(),
@@ -3509,7 +3507,7 @@ impl Vm {
             return false;
         };
         let res = (dst != src).then(|| v.clone());
-        if !self.prop_swap_cached(top, *cv, name, &mut v) {
+        if self.prop_swap_cached(top, *cv, name, &mut v).is_none() {
             return false;
         }
         self.assign_lval_done(top, proto, dst, res, v);

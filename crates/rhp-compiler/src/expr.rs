@@ -206,6 +206,7 @@ impl ProtoBuilder<'_> {
                     dst,
                     obj: cur,
                     name,
+                    site: 0,
                 },
             });
             cur = dst;
@@ -439,6 +440,7 @@ impl ProtoBuilder<'_> {
                 dst,
                 class: ClassRef::SelfClass,
                 name,
+                site: 0,
             });
             return Ok(dst);
         }
@@ -595,7 +597,12 @@ impl ProtoBuilder<'_> {
                 self.class_of_temp(b.rhs, class);
                 let dst = self.alloc_temp();
                 // (The instruction frees `val`.)
-                self.emit(Instr::InstanceOf { dst, val, class });
+                self.emit(Instr::InstanceOf {
+                    dst,
+                    val,
+                    class,
+                    site: 0,
+                });
                 return Ok(dst);
             }
             _ => {}
@@ -1055,6 +1062,7 @@ impl ProtoBuilder<'_> {
             argc: 1,
             fallback,
             flags: rhp_bytecode::CallFlags::default(),
+            site: 0,
         });
         let jpos = self.code.len();
         self.emit(Instr::Nop);
@@ -1095,6 +1103,7 @@ impl ProtoBuilder<'_> {
             argc: 1,
             fallback,
             flags: rhp_bytecode::CallFlags::default(),
+            site: 0,
         });
         Ok(dst)
     }

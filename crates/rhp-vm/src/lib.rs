@@ -12,6 +12,7 @@
 
 mod attributes;
 mod autoload;
+mod builtin_calls;
 mod callables;
 mod calls;
 mod classes;
@@ -19,6 +20,7 @@ mod cli_modes;
 mod closures;
 mod compare;
 mod const_link;
+mod direct;
 mod dispatch;
 mod docref;
 mod errors;
@@ -43,9 +45,11 @@ mod partial;
 mod props;
 mod reflect;
 mod refsrc;
+mod regs;
 mod release;
 mod request;
 mod scope;
+mod sites;
 mod stream_filters;
 mod streams;
 mod stub_default;
@@ -69,6 +73,7 @@ use errors::FinallyCont;
 use generators::GenState;
 use include::Includer;
 use lvalue::{CursorRoot, CursorSteps};
+use regs::Regs;
 use streams::StreamTable;
 
 pub use cli_modes::CliMode;
@@ -98,6 +103,9 @@ pub struct Vm {
     /// write passes through on its way to [`Vm::emit_stdout`].
     output: output::Output,
     stack: frame_stack::FrameStack,
+    /// What call sites resolved to: php's run-time caches. (After `stack`,
+    /// whose frames point into it.)
+    sites: sites::Sites,
     /// Internal functions' signature argument counts, by defining class
     /// and name (see `Vm::internal_arg_count_error`).
     arg_counts: rustc_hash::FxHashMap<(ClassId, PhpStr), Option<calls::ArgRange>>,
@@ -110,9 +118,6 @@ pub struct Vm {
     units: Vec<UnitBase>,
     functions: Vec<UnitFn>,
     fn_names: rustc_hash::FxHashMap<Vec<u8>, usize>, // lowercase name -> index into `functions`
-    /// Call sites by name already resolved, keyed by (proto address, pc):
-    /// php's run-time cache slots. See [`Vm::call_target`].
-    call_sites: rustc_hash::FxHashMap<(usize, u32), calls::CallSite>,
     /// Every unit's closure protos (and conditional functions), indexed by
     /// `ClosureData::fnidx`: a unit's `MakeClosure`/`DeclareFunc` operand
     /// plus its [`UnitBase::closures`].
@@ -479,6 +484,10 @@ pub struct Vm {
     gc: &'static rhp_values::gc::State,
     /// This thread's memory accounting (checked between instructions).
     mem: &'static rhp_values::mem::MemState,
+    /// Whether [`rhp_values::take_dropped_streams`] would give any.
+    dropped_streams: &'static std::cell::Cell<bool>,
+    /// `stream_errors::pending`, read after every builtin.
+    stream_errors: &'static std::cell::Cell<bool>,
     /// `EG(vm_interrupt)`, polled between instructions: the process-wide
     /// flag under the command-line SAPIs (pcntl signals, the interval
     /// timer), else this thread's (its max_execution_time timer).
@@ -535,65 +544,124 @@ struct Frame {
     proto: Rc<FunctionProto>,
     /// The unit `proto` belongs to.
     unit: UnitId,
-    regs: Vec<Value>,
-    pc: usize,
+    regs: Regs,
+    /// The call sites of `proto`; null until the frame first runs
+    /// ([`Vm::frame_sites`]).
+    sites: *const std::cell::Cell<sites::Site>,
+    /// Set for a frame that [`direct`] pushed: its registers are the
+    /// arena's, and its return may go the direct way.
+    target: Option<&'static direct::Target>,
+    /// The next instruction, in `proto.code` ([`Frame::pc`]).
+    ip: *const rhp_bytecode::Instr,
     /// Caller register that receives this frame's return value (unused for main).
     ret_dst: Reg,
     /// The class whose body this is (`self::`/`parent::`/`__CLASS__`); None outside methods.
     defining_class: Option<ClassId>,
     /// The late-static-binding class (`static::`); None outside methods.
     called_class: Option<ClassId>,
-    /// What each running `finally` block (keyed by its start pc) must do when
-    /// it finishes: re-raise, return, or jump on (php's per-finally fast_call).
-    pending: Vec<(u32, FinallyCont)>,
     /// A synchronous (re-entrant) call: when this frame returns, `do_return`
     /// hands the value back to the Rust caller instead of delivering to a reg.
     capture: bool,
     /// Number of positional arguments actually passed (for non-constant parameter
     /// default-init guards in the prologue).
-    argc: usize,
-    /// Parameters below `argc` that a named-argument call skipped (bit i =
-    /// parameter i): their defaults still apply, as if not passed.
-    holes: u64,
-    /// Arguments passed beyond the declared parameters (non-variadic callee):
-    /// kept for `func_get_args()` and exception-trace `args`.
-    extra_args: Vec<Value>,
-    /// What a variadic parameter collected, as bound: php copies those
-    /// arguments into the parameter's array and keeps them in the frame
-    /// until it goes, so `func_get_args()` and traces show them and their
-    /// objects live whatever the function does to the parameter.
-    variadic_args: Option<rhp_values::PhpArray>,
-    /// `include`/`require`/`eval` frame: the construct name shown in
-    /// traces, and the frame whose variable scope it runs in.
-    include: Option<(&'static str, usize)>,
-    /// Variables created by name (`$$n = v`) that have no compiled slot.
-    dyn_vars: DynVars,
+    argc: u32,
     /// Runs in the global scope ({main}, or a file included from it): its
     /// CVs are the global symbol table's cells.
     global_scope: bool,
     /// The Closure object this frame runs (`Closure::getCurrent()`, the
     /// closure's own static variables).
     closure: Option<Rc<rhp_values::ClosureData>>,
-    /// HashTable iterators of the running foreach loops over an object or
-    /// by reference. A loop left without its `FeFree` (an exception, a jump
-    /// through a finally) gives its iterator up when a catch frees its
-    /// temporaries or the frame goes. Boxed to keep `Frame` small (calls
-    /// move it): most frames have none.
-    #[allow(clippy::box_collection)]
-    fe_live: Option<Box<Vec<FeLive>>>,
+    /// What a variadic parameter collected, as bound: php copies those
+    /// arguments into the parameter's array and keeps them in the frame
+    /// until it goes, so `func_get_args()` and traces show them and their
+    /// objects live whatever the function does to the parameter.
+    variadic_args: Option<rhp_values::PhpArray>,
+    /// What few frames have.
+    rare: RareBox,
     /// Called by a prelude function: php has no such call, so its `$this`
     /// is no possible root when the frame ends.
     internal_caller: bool,
+    /// A frame [`direct`] pushed: what is special about it (bits).
+    direct: u8,
     /// What php's VM stack holds for this frame, in bytes, and whether it
     /// took a page of its own (set by [`frame_stack::FrameStack::push`]).
     vm_size: u32,
     vm_page: bool,
 }
 
+/// The fields of a [`Frame`] that few calls use.
+#[derive(Default)]
+struct Rare {
+    /// What each running `finally` block (keyed by its start pc) must do when
+    /// it finishes: re-raise, return, or jump on (php's per-finally fast_call).
+    pending: Vec<(u32, FinallyCont)>,
+    /// Parameters below `argc` that a named-argument call skipped (bit i =
+    /// parameter i): their defaults still apply, as if not passed.
+    holes: u64,
+    /// Arguments passed beyond the declared parameters (non-variadic callee):
+    /// kept for `func_get_args()` and exception-trace `args`.
+    extra_args: Vec<Value>,
+    /// `include`/`require`/`eval` frame: the construct name shown in
+    /// traces, and the frame whose variable scope it runs in.
+    include: Option<(&'static str, usize)>,
+    /// Variables created by name (`$$n = v`) that have no compiled slot.
+    dyn_vars: DynVars,
+    /// HashTable iterators of the running foreach loops over an object or
+    /// by reference. A loop left without its `FeFree` (an exception, a jump
+    /// through a finally) gives its iterator up when a catch frees its
+    /// temporaries or the frame goes.
+    fe_live: Vec<FeLive>,
+}
+
+impl Rare {
+    /// Whether a frame with these can go like one without.
+    fn holds_nothing(&self) -> bool {
+        self.pending.is_empty()
+            && self.extra_args.is_empty()
+            && self.dyn_vars.0.is_none()
+            && self.fe_live.is_empty()
+            && self.include.is_none()
+    }
+}
+
+/// A frame's [`Rare`] fields, allocated (uncounted) with the first of them.
+#[derive(Default)]
+struct RareBox(Option<Box<Rare>>);
+
+impl RareBox {
+    #[inline(always)]
+    fn get(&self) -> Option<&Rare> {
+        self.0.as_deref()
+    }
+
+    #[inline(always)]
+    fn get_mut(&mut self) -> Option<&mut Rare> {
+        self.0.as_deref_mut()
+    }
+
+    fn make(&mut self) -> &mut Rare {
+        self.0
+            .get_or_insert_with(|| rhp_values::mem::uncounted(Box::default))
+    }
+}
+
+impl Drop for RareBox {
+    #[inline(always)]
+    fn drop(&mut self) {
+        #[cold]
+        fn free(mut b: Box<Rare>) {
+            drop(std::mem::take(&mut *b));
+            rhp_values::mem::uncounted(|| drop(b));
+        }
+        if let Some(b) = self.0.take() {
+            free(b);
+        }
+    }
+}
+
 type DynVarMap = indexmap::IndexMap<Vec<u8>, Rc<RefCell<Value>>, rustc_hash::FxBuildHasher>;
 
-/// A frame's variables created by name, boxed on first use (keeps `Frame`
-/// small: calls move it).
+/// A frame's variables created by name, boxed on first use.
 #[derive(Default)]
 struct DynVars(Option<Box<DynVarMap>>);
 
@@ -629,16 +697,11 @@ type FeLive = (Reg, Reg, bool, u32);
 
 impl Drop for Frame {
     fn drop(&mut self) {
-        if self.regs.capacity() > 0 || self.closure.is_some() || self.fe_live.is_some() {
+        if !self.regs.is_empty() || self.closure.is_some() {
             self.release(rhp_values::gc::state(), |_| {});
         }
-        if self.regs.capacity() > 0 {
-            // Temporaries go with the register file; its buffer was not
-            // counted (`frame_stack`).
-            self.regs.clear();
-            let regs = std::mem::take(&mut self.regs);
-            rhp_values::mem::uncounted(|| drop(regs));
-        }
+        // Temporaries go with the register file.
+        self.regs = Regs::from(Vec::new());
     }
 }
 
@@ -648,8 +711,8 @@ impl Frame {
     /// does nothing). `note` sees each value before it is dropped.
     #[inline(always)]
     fn release(&mut self, gc: &rhp_values::gc::State, mut note: impl FnMut(&Value)) {
-        if let Some(live) = self.fe_live.take() {
-            for (pos, arr, by_ref, id) in *live {
+        if let Some(r) = self.rare.get_mut() {
+            for (pos, arr, by_ref, id) in std::mem::take(&mut r.fe_live) {
                 dispatch::release_fe_iter(&mut self.regs, pos, arr, by_ref, id);
             }
         }
@@ -683,7 +746,7 @@ impl Frame {
         }
         if let Some(this) = this {
             // A prelude method's variables go before its `$this` too.
-            for slot in &mut self.regs {
+            for slot in &mut *self.regs {
                 if !dispatch::is_scalar(slot) {
                     let v = std::mem::replace(slot, Value::Null);
                     note(&v);
@@ -706,14 +769,49 @@ impl Frame {
 }
 
 impl Frame {
-    /// See `Frame::include`.
+    /// See [`Rare::include`].
+    #[inline]
     fn include_kind(&self) -> Option<&'static str> {
-        self.include.map(|i| i.0)
+        self.rare.get()?.include.map(|i| i.0)
     }
 
-    /// See `Frame::include`.
+    /// See [`Rare::include`].
+    #[inline]
     fn include_caller(&self) -> Option<usize> {
-        self.include.map(|i| i.1)
+        self.rare.get()?.include.map(|i| i.1)
+    }
+
+    /// See [`Rare::extra_args`].
+    fn extra_args(&self) -> &[Value] {
+        self.rare.get().map_or(&[], |r| &r.extra_args)
+    }
+
+    /// See [`Rare::dyn_vars`].
+    fn dyn_vars(&self) -> impl Iterator<Item = (&Vec<u8>, &Rc<RefCell<Value>>)> {
+        self.rare.get().into_iter().flat_map(|r| r.dyn_vars.iter())
+    }
+
+    /// See [`Rare::fe_live`].
+    fn fe_live(&self) -> &[FeLive] {
+        self.rare.get().map_or(&[], |r| &r.fe_live)
+    }
+
+    /// Whether parameter `i` was passed: below `argc`, and not left out by a
+    /// named-argument call.
+    #[inline]
+    fn passed(&self, i: usize) -> bool {
+        i < self.argc as usize
+            && self
+                .rare
+                .get()
+                .is_none_or(|r| i >= 64 || r.holes & (1u64 << i) == 0)
+    }
+
+    /// Take what the finally block starting at `fin` does when it ends.
+    fn take_pending(&mut self, fin: u32) -> Option<FinallyCont> {
+        let pend = &mut self.rare.get_mut()?.pending;
+        let i = pend.iter().position(|(k, _)| *k == fin)?;
+        Some(pend.remove(i).1)
     }
 
     fn new(proto: Rc<FunctionProto>, unit: UnitId, ret_dst: Reg) -> Self {
@@ -726,28 +824,50 @@ impl Frame {
         Self::with_regs(proto, unit, ret_dst, regs)
     }
 
+    /// The index of the next instruction.
+    #[inline(always)]
+    fn pc(&self) -> usize {
+        // SAFETY: `ip` always points into `proto`'s code, which stays as it
+        // is while a frame runs it.
+        unsafe { self.ip.offset_from_unsigned(self.proto.code.as_ptr()) }
+    }
+
+    /// Go on at instruction `pc`: a jump target, or the one after the
+    /// instruction that runs. (Behind the last one a frame only stands, as
+    /// that returns: `ProtoBuilder::finish`.)
+    #[inline(always)]
+    fn set_pc(&mut self, pc: usize) {
+        debug_assert!(pc <= self.proto.code.len());
+        // SAFETY: see above.
+        self.ip = unsafe { self.proto.code.as_ptr().add(pc) };
+    }
+
+    /// The frame of a {main} that ran to its end stands behind the return
+    /// there (the compiler puts another one after it).
+    fn finished(&mut self) {
+        self.set_pc(self.proto.code.len() - 1);
+    }
+
     /// [`Frame::new`] with a register file of undefined registers.
     #[inline]
     fn with_regs(proto: Rc<FunctionProto>, unit: UnitId, ret_dst: Reg, regs: Vec<Value>) -> Self {
         Frame {
+            ip: proto.code.as_ptr(),
             proto,
             unit,
-            regs,
-            pc: 0,
+            regs: Regs::from(regs),
+            sites: std::ptr::null(),
+            target: None,
+            direct: 0,
             ret_dst,
             defining_class: None,
             called_class: None,
-            pending: Vec::new(),
             capture: false,
             argc: 0,
-            holes: 0,
-            extra_args: Vec::new(),
-            variadic_args: None,
-            include: None,
-            dyn_vars: DynVars::default(),
             global_scope: false,
             closure: None,
-            fe_live: None,
+            variadic_args: None,
+            rare: RareBox::default(),
             internal_caller: false,
             vm_size: 0,
             vm_page: false,

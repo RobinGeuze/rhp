@@ -152,7 +152,7 @@ impl Vm {
             return None;
         }
         let f = &self.stack[top];
-        let at = f.pc.checked_sub(1).and_then(|pc| f.proto.code.get(pc));
+        let at = f.pc().checked_sub(1).and_then(|pc| f.proto.code.get(pc));
         match at {
             Some(&Instr::Include { path, kind, .. }) if kind.name().as_bytes() == name => {
                 self.reg_r(top, path).ok()

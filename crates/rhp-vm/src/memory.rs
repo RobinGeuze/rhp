@@ -209,11 +209,11 @@ impl Vm {
         };
         let magic =
             |n: &[u8]| n.eq_ignore_ascii_case(b"__call") || n.eq_ignore_ascii_case(b"__callstatic");
-        if f.pc != 0 || !magic(f.proto.name.as_bytes()) {
+        if f.pc() != 0 || !magic(f.proto.name.as_bytes()) {
             return;
         }
         let call = caller
-            .pc
+            .pc()
             .checked_sub(1)
             .and_then(|p| caller.proto.code.get(p));
         if let Some(

@@ -1,0 +1,142 @@
+false
+[load Gone]Error: Class "Gone" not found
+false
+false
+[load Gone]Error: Class "Gone" not found
+false
+[load Late]'late'
+'ls'
+Late
+true
+false
+'late'
+'ls'
+Late
+true
+false
+'late'
+'ls'
+Late
+true
+false
+X [true,true,true,false,false]
+Y [true,true,true,false,false]
+Z [true,false,false,false,false]
+N [false,false,false,false,false]
+Closure [false,false,false,true,false]
+ArrayObject [false,false,false,false,true]
+null [false,false,false,false,false]
+int [false,false,false,false,false]
+string [false,false,false,false,false]
+array [false,false,false,false,false]
+X [true,true,true,false,false]
+Z [true,false,false,false,false]
+Y [true,true,true,false,false]
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+bool(true)
+[["base","base","base s","base s","base t"],["Base","Base"],[true,true],[true,true]]
+[["base","k1","base s","k1 s","base t"],["Base","K1"],[true,true],[true,false]]
+[["base","k2","base s","base s","k2 t"],["Base","K2"],[true,false],[true,false]]
+[["base","k1","base s","k1 s","base t"],["Base","K1"],[true,true],[true,false]]
+[["base","base","base s","base s","base t"],["Base","Base"],[true,true],[true,true]]
+["base","base s","Base",true]
+[["base","base","by ref","by ref","base t"],["Base","Base"],[true,true],[true,true]]
+[["base","k1","by ref",5,"base t"],["Base","K1"],[true,true],[true,false]]
+[["base","k2","by ref","by ref","k2 t"],["Base","K2"],[true,false],[true,false]]
+[["base","k1","by ref",5,"base t"],["Base","K1"],[true,true],[true,false]]
+[["base","base","by ref","by ref","base t"],["Base","Base"],[true,true],[true,true]]
+["base","by ref","Base",true]
+'v1 secret'
+'v1 secret'
+'v1 sp'
+V1
+'v2 secret'
+Error: Cannot access private constant V1::S
+Error: Cannot access private property V1::$sp
+Error: Call to private V1::__construct() from scope V2
+'v1 secret'
+'v1 secret'
+'v1 sp'
+V1
+'v2 secret'
+Error: Cannot access private constant V1::S
+Error: Cannot access private property V1::$sp
+Error: Call to private V1::__construct() from scope V2
+6
+Error: Undefined constant "UNDEF_YET"
+Error: Undefined constant "UNDEF_YET"
+Error: Undefined constant "UNDEF_YET"
+Error: Undefined constant "UNDEF_YET"
+6
+Error: Undefined constant "UNDEF_YET"
+Error: Undefined constant "UNDEF_YET"
+Error: Undefined constant "UNDEF_YET"
+Error: Undefined constant "UNDEF_YET"
+6
+'6!'
+7
+array (
+  0 => 3,
+  1 => 6,
+)
+Error: Typed static property E1::$un must not be accessed before initialization
+6
+'6!'
+7
+array (
+  0 => 3,
+  1 => 6,
+)
+8
+
+Deprecated: Constant Dep::OLD is deprecated in class_site_lookups.php on line 65
+1
+2
+Error: Cannot access trait constant TC::C directly
+1
+
+Deprecated: Accessing static trait property TC::$ts is deprecated, it should only be accessed on a class using the trait in class_site_lookups.php on line 65
+'t'
+'t'
+Suit
+'s'
+Error: Undefined constant X::NOPE
+Error: Access to undeclared static property X::$nope
+
+Deprecated: Constant Dep::OLD is deprecated in class_site_lookups.php on line 65
+1
+2
+Error: Cannot access trait constant TC::C directly
+1
+
+Deprecated: Accessing static trait property TC::$ts is deprecated, it should only be accessed on a class using the trait in class_site_lookups.php on line 65
+'t'
+'t'
+Suit
+'s'
+Error: Undefined constant X::NOPE
+Error: Access to undeclared static property X::$nope
+Error: Cannot instantiate abstract class Ab
+Error: Cannot instantiate interface I
+Error: Cannot instantiate trait TC
+Error: Cannot instantiate enum Suit
+Error: Instantiation of class Closure is not allowed
+Error: Call to private Priv::__construct() from global scope
+Priv
+Error: Cannot directly construct Directory, use dir() instead
+1
+Error: Cannot instantiate abstract class Ab
+Error: Cannot instantiate interface I
+Error: Cannot instantiate trait TC
+Error: Cannot instantiate enum Suit
+Error: Instantiation of class Closure is not allowed
+Error: Call to private Priv::__construct() from global scope
+Priv
+Error: Cannot directly construct Directory, use dir() instead
+2
+3
+3
+true

@@ -1,7 +1,7 @@
 //! Object properties: fetch, store, isset/unset, magic accessors, typed and
 //! readonly slots, and `clone`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use rhp_builtins as builtins;
@@ -12,6 +12,7 @@ use rhp_values::{
 
 use crate::calls::is_handler_accessor;
 use crate::classes::{Deny, PropRes};
+use crate::sites::Site;
 use crate::{classes, deref, Vm};
 
 /// Whether a typed property holding `old` accepts `new` as it is, with no
@@ -68,7 +69,72 @@ fn made_by_isset(h: &ObjectHandle, res: &PropRes, name: &PhpStr) -> Option<Value
     }
 }
 
+/// What stands between a store and a declared property.
+#[derive(Clone, Copy)]
+pub(crate) struct Guard {
+    readonly: bool,
+    set_visibility: bool,
+    declaring_class: ClassId,
+}
+
+impl Guard {
+    pub(crate) fn of(pe: &classes::PropEntry) -> Guard {
+        Guard {
+            readonly: pe.readonly,
+            set_visibility: pe.set_visibility.is_some(),
+            declaring_class: pe.declaring_class,
+        }
+    }
+
+    /// Only the full path writes the property once it is set.
+    #[inline(always)]
+    fn once(self) -> bool {
+        self.readonly | self.set_visibility
+    }
+}
+
+/// The object `v` is or refers to.
+#[inline(always)]
+fn object_in(v: &Value) -> Option<&ObjectHandle> {
+    match v {
+        Value::Object(h) => Some(h),
+        // SAFETY: nothing writes to the cell while the instruction that
+        // holds `v` reads a property.
+        Value::Ref(rc) => match unsafe { &*rc.as_ptr() } {
+            Value::Object(h) => Some(h),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// What `h` holds, for an instruction that reads one property of it: a
+/// borrow without its count.
+#[inline(always)]
+fn object_data(h: &ObjectHandle) -> &ObjectData {
+    debug_assert!(h.try_borrow().is_ok());
+    // SAFETY: no borrow outlives an instruction, and this one makes none.
+    unsafe { &*h.as_ptr() }
+}
+
 impl Vm {
+    /// The property `$o->p` of an instruction that knows it: what
+    /// [`Vm::prop_fetch_cached`] gives.
+    #[inline(always)]
+    pub(crate) fn fetch_at_site(
+        o: &Value,
+        site: &Cell<Site>,
+        scope: Option<ClassId>,
+    ) -> Option<Value> {
+        let od = object_data(object_in(o)?);
+        let at = site.get().read_slot(od.class, scope)?;
+        // SAFETY: the site knows the class, and its objects have its layout.
+        match unsafe { od.props().slot_at(at) } {
+            Value::Undef => None,
+            v => Some(deref(v)),
+        }
+    }
+
     /// The object in register `r` of frame `top` and the slot of its
     /// declared property `name` that the frame's scope reaches, when the
     /// class's lookup cache knows it and nothing (hooks, a handler) stands
@@ -112,9 +178,21 @@ impl Vm {
     /// `FETCH_OBJ_R` of a set declared property through the lookup cache
     /// (see [`Vm::with_cached_slot`]).
     #[inline(always)]
-    pub(crate) fn prop_fetch_cached(&self, top: usize, r: Reg, name: &PhpStr) -> Option<Value> {
+    pub(crate) fn prop_fetch_cached(
+        &self,
+        top: usize,
+        r: Reg,
+        name: &PhpStr,
+        site: &Cell<Site>,
+    ) -> Option<Value> {
         self.with_cached_slot(top, r, name, |h, at, _| {
-            match h.borrow().props().slot(at)? {
+            let od = h.borrow();
+            site.set(Site::prop_read(
+                od.class,
+                self.stack[top].defining_class,
+                at,
+            ));
+            match od.props().slot(at)? {
                 Value::Undef => None,
                 v => Some(deref(v)),
             }
@@ -147,37 +225,32 @@ impl Vm {
         matches!(self.check_one(v, ty, true, Some(decl)), Ok(None))
     }
 
-    /// Whether the empty slot of the typed property `pe` on `od` is
+    /// Whether the empty slot of the typed property `guard` is of on `od` is
     /// uninitialized, and a write from `scope` just sets it. False when it
     /// was unset() (`__set` may serve it), on a lazy object, with a set
     /// visibility, and for a readonly property outside its class or while a
     /// clone reinitializes some.
     #[inline(always)]
-    fn first_write_ok(
-        &self,
-        od: &ObjectData,
-        pe: &classes::PropEntry,
-        scope: Option<ClassId>,
-    ) -> bool {
+    fn first_write_ok(&self, od: &ObjectData, guard: Guard, scope: Option<ClassId>) -> bool {
         if od.lazy().is_some()
             || !(self.unset_typed_props.is_empty() || !self.unset_typed_props.contains_key(&od.id))
         {
             return false;
         }
-        if pe.readonly {
-            scope == Some(pe.declaring_class)
+        if guard.readonly {
+            scope == Some(guard.declaring_class)
                 && self.readonly_reinit.is_empty()
                 && CLONE_WITH.with(|c| c.borrow().is_none())
         } else {
-            pe.set_visibility.is_none()
+            !guard.set_visibility
         }
     }
 
     /// `ASSIGN_OBJ` to a writable declared property through the lookup
     /// cache: what [`Vm::prop_store_as`] does for one that is set, or typed
     /// and not initialized yet, when the value needs no conversion. `val`
-    /// becomes the old value. False, with nothing done: the full path must
-    /// run.
+    /// becomes the old value. Gives where that was; `None`, with nothing done:
+    /// the full path must run.
     #[inline(always)]
     pub(crate) fn prop_swap_cached(
         &self,
@@ -185,7 +258,7 @@ impl Vm {
         r: Reg,
         name: &PhpStr,
         val: &mut Value,
-    ) -> bool {
+    ) -> Option<(ClassId, usize)> {
         self.with_cached_slot(top, r, name, |h, at, pe| {
             if pe.hooks.is_some() {
                 return None;
@@ -202,7 +275,7 @@ impl Vm {
                 // (An empty untyped slot was unset().)
                 Value::Undef => {
                     if pe.ty.is_none()
-                        || !self.first_write_ok(&od, pe, self.stack[top].defining_class)
+                        || !self.first_write_ok(&od, Guard::of(pe), self.stack[top].defining_class)
                     {
                         return None;
                     }
@@ -218,14 +291,14 @@ impl Vm {
                     if !self.exact_type_slow(ty, val, pe.declaring_class) {
                         return None;
                     }
-                    std::mem::swap(h.borrow_mut().props_mut().slot_mut(at)?, val);
-                    return Some(());
+                    let mut od = h.borrow_mut();
+                    std::mem::swap(od.props_mut().slot_mut(at)?, val);
+                    return Some((od.class, at));
                 }
             }
             std::mem::swap(slot, val);
-            Some(())
+            Some((od.class, at))
         })
-        .is_some()
     }
 
     /// [`Vm::prop_swap_cached`] for `StoreProp`. Gives `val` back when the
@@ -236,14 +309,68 @@ impl Vm {
         top: usize,
         r: Reg,
         name: &PhpStr,
+        site: &Cell<Site>,
         mut val: Value,
     ) -> Result<(), Value> {
-        if !self.prop_swap_cached(top, r, name, &mut val) {
+        let Some(at) = self.prop_swap_cached(top, r, name, &mut val) else {
             return Err(val);
+        };
+        if self.store_site_learns(site) {
+            self.remember_write(top, at, site);
         }
         self.note_drop(&val);
         rhp_values::gc::possible_root(&val);
         Ok(())
+    }
+
+    /// Let the site of a store that [`Vm::prop_swap_cached`] made remember
+    /// the property.
+    #[inline(never)]
+    fn remember_write(&mut self, top: usize, (cls, at): (ClassId, usize), site: &Cell<Site>) {
+        let t = self.prop_target(cls, at);
+        site.set(Site::prop_write(cls, self.stack[top].defining_class, t));
+    }
+
+    /// The store `$o->p = src` of an instruction that knows the property:
+    /// what [`Vm::prop_swap_cached`] does. Gives the old value. `None`, with
+    /// nothing done: the site knows another class's property, or the full
+    /// path must run.
+    #[inline(always)]
+    pub(crate) fn store_at_site(
+        &self,
+        o: &Value,
+        site: &Cell<Site>,
+        scope: Option<ClassId>,
+        src: &Value,
+    ) -> Option<Value> {
+        let h = object_in(o)?;
+        let od = object_data(h);
+        let t = site.get().write_target(od.class, scope)?;
+        // SAFETY: the site knows the class, and its objects have its layout.
+        match unsafe { od.props().slot_at(t.at) } {
+            Value::Ref(_) => return None,
+            // (An empty untyped slot was unset().)
+            Value::Undef => {
+                if t.ty.is_none() || !self.first_write_ok(od, t.guard, scope) {
+                    return None;
+                }
+            }
+            _ if t.guard.once() => return None,
+            _ => {}
+        }
+        if !self.fits(
+            &t.mask,
+            t.ty.as_deref(),
+            src,
+            Some(t.guard.declaring_class),
+            None,
+        ) {
+            return None;
+        }
+        let v = src.clone();
+        // SAFETY: as above.
+        let slot = unsafe { h.borrow_mut().props_mut().slot_at_mut(t.at) as *mut Value };
+        Some(unsafe { std::ptr::replace(slot, v) })
     }
 
     /// The array a plain declared property of the object in register `r`

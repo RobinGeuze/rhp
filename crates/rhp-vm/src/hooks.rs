@@ -394,7 +394,7 @@ impl Vm {
                     self.enter_method(top, &hook, Some(obj), cls, dst, base, argc)
                 }
                 HookArgs::Array(r) => {
-                    let arr = self.reg_get(top, r);
+                    let arr = self.take_args(top, r);
                     let (argv, named) = self.split_call_args(&arr)?;
                     let argv =
                         self.place_named_args(&hook.proto, Some(hook.defining_class), argv, named)?;
@@ -414,7 +414,7 @@ impl Vm {
                 (0..argc).map(|i| self.reg_get(top, base + i)).collect()
             }
             HookArgs::Array(r) => {
-                let arr = self.reg_get(top, r);
+                let arr = self.take_args(top, r);
                 let (mut argv, named) = self.split_call_args(&arr)?;
                 for (n, v) in named {
                     let shown = String::from_utf8_lossy(n.as_bytes()).into_owned();

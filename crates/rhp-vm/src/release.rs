@@ -244,6 +244,13 @@ impl Vm {
         }
     }
 
+    /// Whether dropping `v`, with [`Vm::release_pending`], may make a
+    /// destructor or a filtered stream's close due.
+    #[inline(always)]
+    pub(crate) fn release_matters(&self, v: &Value) -> bool {
+        self.filtered_streams > 0 || self.drop_matters(v)
+    }
+
     /// Whether `h` is on the destructor list (or was, for a long one).
     #[inline(always)]
     pub(crate) fn listed(&self, h: &ObjectHandle) -> bool {
@@ -258,7 +265,7 @@ impl Vm {
     /// due.
     #[inline]
     pub(crate) fn note_drop(&mut self, v: &Value) {
-        if self.release_pending() && (self.filtered_streams > 0 || self.drop_matters(v)) {
+        if self.release_pending() && self.release_matters(v) {
             self.note_drops(std::iter::once(v));
         }
     }
@@ -341,17 +348,16 @@ impl Vm {
     #[inline(always)]
     pub(crate) fn release_frame_held(&mut self, frame: &mut Frame) -> bool {
         if self.filtered_streams > 0
-            || !frame.pending.is_empty()
-            || frame.dyn_vars.0.is_some()
-            || !frame.extra_args.is_empty()
             || frame.variadic_args.is_some()
-            || frame.fe_live.is_some()
-            || frame.closure.is_some()
+            || frame.rare.get().is_some_and(|r| !r.holds_nothing())
         {
             return false;
         }
         let (mut held, mut fewest) = (0, usize::MAX);
-        for v in &frame.regs {
+        if let Some(c) = &frame.closure {
+            (held, fewest) = (1, Rc::strong_count(c));
+        }
+        for v in frame.regs.iter() {
             let n = handles_of(v);
             if n > 0 {
                 held += 1;
@@ -377,7 +383,8 @@ impl Vm {
     /// so a value the frame holds twice is freed with its second handle.
     #[inline(never)]
     pub(crate) fn release_frame_noted(&mut self, frame: &mut Frame) {
-        if self.filtered_streams > 0 || !frame.pending.is_empty() || frame.dyn_vars.0.is_some() {
+        let unseen = |r: &crate::Rare| !r.pending.is_empty() || r.dyn_vars.0.is_some();
+        if self.filtered_streams > 0 || frame.rare.get().is_some_and(unseen) {
             self.dtor_check = true;
         }
         let gc = self.gc;
@@ -386,14 +393,16 @@ impl Vm {
                 self.note_drops(std::iter::once(v));
             }
         });
-        for slot in &mut frame.regs {
+        for slot in frame.regs.iter_mut() {
             if handles_of(slot) > 0 {
                 let v = std::mem::replace(slot, Value::Null);
                 self.note_drop(&v);
             }
         }
-        for v in std::mem::take(&mut frame.extra_args) {
-            self.note_drop(&v);
+        if let Some(r) = frame.rare.get_mut() {
+            for v in std::mem::take(&mut r.extra_args) {
+                self.note_drop(&v);
+            }
         }
         if let Some(a) = frame.variadic_args.take() {
             self.note_drop(&Value::Array(a));
@@ -422,7 +431,7 @@ impl Vm {
     /// A call or a release pays for a part of a rationed scan, and one that
     /// is owed and paid for is due.
     #[inline(always)]
-    fn pay_scan(&mut self) {
+    pub(crate) fn pay_scan(&mut self) {
         self.dtor_pending_checks = self.dtor_pending_checks.saturating_add(1);
         if self.releases.owed && self.dtor_pending_checks >= self.releases.owed_at {
             self.dtor_check = true;
@@ -600,7 +609,7 @@ impl Vm {
             self.destructibles.is_empty() || !self.generator_freed(),
             "missed the release of a generator before {}:{}",
             String::from_utf8_lossy(self.stack[self.stack.len() - 1].proto.name.as_bytes()),
-            self.stack[self.stack.len() - 1].pc,
+            self.stack[self.stack.len() - 1].pc(),
         );
         for h in &self.destructibles {
             let o = h.borrow();
@@ -610,7 +619,7 @@ impl Vm {
                 self.class_name_lossy(o.class),
                 o.id,
                 String::from_utf8_lossy(self.stack[self.stack.len() - 1].proto.name.as_bytes()),
-                self.stack[self.stack.len() - 1].pc,
+                self.stack[self.stack.len() - 1].pc(),
             );
         }
     }

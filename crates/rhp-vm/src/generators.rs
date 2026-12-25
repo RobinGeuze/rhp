@@ -907,7 +907,7 @@ impl Vm {
                     }
                     if let Some(rv) = self.generators[&oid].retval.clone() {
                         self.reg_set(top, dst, rv);
-                        self.stack[top].pc = end as usize;
+                        self.stack[top].set_pc(end as usize);
                         return Ok(false);
                     }
                     if self.gen_current(oid, false)? == id {
@@ -919,7 +919,7 @@ impl Vm {
                     self.gen_yield_from(id, oid, h.clone());
                     self.gen(id).yf_dst = dst;
                     self.reg_set(top, dst, Value::Null);
-                    self.stack[top].pc = end as usize;
+                    self.stack[top].set_pc(end as usize);
                     self.yield_out = Some(YieldOut::From);
                     return Ok(true);
                 }
@@ -958,15 +958,12 @@ impl Vm {
             };
             if pc >= r.start && pc < r.end {
                 self.push_pending(top, f, FinallyCont::ForcedClose);
-                self.stack[top].pc = f as usize;
+                self.stack[top].set_pc(f as usize);
                 return Ok(None);
             }
             if pc >= f && pc < r.finally_end {
-                let pend = &mut self.stack[top].pending;
-                if let Some(i) = pend.iter().position(|(k, _)| *k == f) {
-                    if let (_, FinallyCont::Rethrow(t)) = pend.remove(i) {
-                        return Err(t);
-                    }
+                if let Some(FinallyCont::Rethrow(t)) = self.stack[top].take_pending(f) {
+                    return Err(t);
                 }
             }
         }
@@ -1009,7 +1006,7 @@ impl Vm {
             return released;
         };
         let proto = frame.proto.clone();
-        let op = (frame.pc as u32).saturating_sub(1);
+        let op = (frame.pc() as u32).saturating_sub(1);
         for r in &proto.exception_table {
             let Some(f) = r.finally else {
                 continue;
@@ -1019,9 +1016,10 @@ impl Vm {
                 // live (zend_generator_cleanup_unfinished_execution).
                 let mut frame = self.gen(id).frame.take().expect("suspended frame");
                 self.forget_unfinished_news(&frame);
-                frame.pending.retain(|(k, _)| *k != f);
-                frame.pending.push((f, FinallyCont::ForcedClose));
-                frame.pc = f as usize;
+                frame.take_pending(f);
+                let pend = &mut frame.rare.make().pending;
+                pend.push((f, FinallyCont::ForcedClose));
+                frame.set_pc(f as usize);
                 let at = self.stack.len();
                 self.stack.push(frame);
                 let freed = self.free_try_temps(at, r.temps);
@@ -1038,7 +1036,7 @@ impl Vm {
             if op >= f && op < r.finally_end {
                 // A running finally block: what it was finishing goes.
                 if let Some(fr) = self.gen(id).frame.as_mut() {
-                    fr.pending.retain(|(k, _)| *k != f);
+                    fr.take_pending(f);
                 }
             }
         }
@@ -1139,7 +1137,7 @@ impl Vm {
     /// A suspended frame is destroyed: objects whose `new` had not called
     /// the constructor yet are never destructed (zend_cleanup_unfinished_calls).
     fn forget_unfinished_news(&mut self, f: &Frame) {
-        let pc = f.pc as u32;
+        let pc = f.pc() as u32;
         for &(start, end, dst) in &f.proto.new_ranges {
             if pc > start && pc < end {
                 if let Some(Value::Object(h)) = f.regs.get(dst as usize) {
@@ -1157,7 +1155,7 @@ impl Vm {
             return;
         };
         if let Some(f) = &g.frame {
-            f.gc_children(out);
+            f.gc_children(out, |_| false);
         }
         for v in [&g.current_key, &g.current_val] {
             if !matches!(v, Value::Undef) {
@@ -1249,7 +1247,7 @@ impl Frame {
     pub(crate) fn collected(&self, cv: Reg) -> Option<PhpArray> {
         match (&self.variadic_args, deref(&self.regs[cv as usize])) {
             (Some(a), _) => Some(a.clone()),
-            (None, Value::Array(a)) if self.pc == 0 => Some(a),
+            (None, Value::Array(a)) if self.pc() == 0 => Some(a),
             _ => None,
         }
     }
@@ -1258,17 +1256,30 @@ impl Frame {
     #[inline(always)]
     pub(crate) fn variadic_len(&self) -> usize {
         match &self.variadic_args {
-            Some(_) => (self.argc + 1).saturating_sub(self.proto.params.len()),
+            Some(_) => (self.argc as usize + 1).saturating_sub(self.proto.params.len()),
             None => 0,
         }
     }
 
-    /// The values a suspended frame holds.
-    pub(crate) fn gc_children(&self, out: &mut Vec<Value>) {
-        out.extend(self.regs.iter().map(Value::copy_slot));
-        out.extend(self.extra_args.iter().cloned());
+    /// The values a suspended frame holds, but for the registers in the
+    /// argument window of a builtin it is calling (`in_window`).
+    pub(crate) fn gc_children(
+        &self,
+        out: &mut Vec<Value>,
+        in_window: impl Fn(*const Value) -> bool,
+    ) {
+        if self.proto.is_internal() {
+            // zend_unfinished_execution_gc_ex: of an internal function's
+            // call only the object it releases.
+            let this = self.proto.this_cv.filter(|_| !self.internal_caller);
+            out.extend(this.map(|cv| self.regs[cv as usize].copy_slot()));
+            return;
+        }
+        let regs = self.regs.iter().filter(|r| !in_window(*r));
+        out.extend(regs.map(Value::copy_slot));
+        out.extend(self.extra_args().iter().cloned());
         out.extend(self.variadic_args.iter().cloned().map(Value::Array));
-        out.extend(self.dyn_vars.iter().map(|(_, r)| Value::Ref(r.clone())));
+        out.extend(self.dyn_vars().map(|(_, r)| Value::Ref(r.clone())));
         if let Some(c) = &self.closure {
             out.push(Value::Closure(c.clone()));
         }

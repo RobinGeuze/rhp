@@ -587,12 +587,12 @@ impl Vm {
                 }
                 break;
             }
-            if k >= f.argc {
+            if k >= f.argc as usize {
                 break;
             }
             args.push(shown(k, deref(&f.regs[p.cv as usize])));
         }
-        for v in &f.extra_args {
+        for v in f.extra_args() {
             args.push(deref(v));
         }
         args
@@ -883,7 +883,7 @@ impl Vm {
             // frame yet: php adds the include as a frame of its own.
             if f.include_kind().is_none() && !self.is_internal_frame(caller) {
                 let cf = &self.stack[caller];
-                let at = cf.pc.checked_sub(1).and_then(|pc| cf.proto.code.get(pc));
+                let at = cf.pc().checked_sub(1).and_then(|pc| cf.proto.code.get(pc));
                 let kind = match at {
                     Some(rhp_bytecode::Instr::Include { kind, .. }) => Some(kind.name()),
                     Some(rhp_bytecode::Instr::Eval { .. }) => Some("eval"),
@@ -1428,7 +1428,7 @@ impl Vm {
             let top = self.stack.len() - 1;
             let proto = self.stack[top].proto.clone();
             // The throwing pc has already been advanced past the faulting instr.
-            let throw_pc = (self.stack[top].pc as u32).saturating_sub(1);
+            let throw_pc = (self.stack[top].pc() as u32).saturating_sub(1);
             self.drop_unfinished_new(top, throw_pc, &proto);
             // zend_dispatch_try_catch_finally_helper: the regions around the
             // throw point, innermost first (the table lists inner regions
@@ -1449,14 +1449,11 @@ impl Vm {
             for region in regions {
                 if !(throw_pc >= region.start && throw_pc < region.end) {
                     let fin = region.finally.unwrap_or(0);
-                    let pend = &mut self.stack[top].pending;
-                    if let Some(i) = pend.iter().position(|(k, _)| *k == fin) {
-                        if let (_, FinallyCont::Rethrow(prev)) = pend.remove(i) {
-                            if crate::fibers::is_graceful_exit(&thrown) {
-                                drop(prev);
-                            } else {
-                                self.chain_previous(&thrown, prev);
-                            }
+                    if let Some(FinallyCont::Rethrow(prev)) = self.stack[top].take_pending(fin) {
+                        if crate::fibers::is_graceful_exit(&thrown) {
+                            drop(prev);
+                        } else {
+                            self.chain_previous(&thrown, prev);
                         }
                     }
                     continue;
@@ -1485,13 +1482,13 @@ impl Vm {
                             // the old value's destructor runs there (ZEND_CATCH),
                             // outside the try.
                             if let Some(vr) = arm.var_reg {
-                                self.stack[top].pc = arm.target as usize + 1;
+                                self.stack[top].set_pc(arm.target as usize + 1);
                                 if let Err(e) = self.cv_assign_as(top, vr, obj, true) {
                                     thrown = self.materialize(e, None);
                                     continue 'unwind;
                                 }
                             } else {
-                                self.stack[top].pc = arm.target as usize;
+                                self.stack[top].set_pc(arm.target as usize);
                             }
                             self.unsilence_frames(top + 1);
                             // The handler may let go of the exception and
@@ -1503,7 +1500,7 @@ impl Vm {
                 }
                 if let Some(fin) = region.finally {
                     self.push_pending(top, fin, FinallyCont::Rethrow(thrown));
-                    self.stack[top].pc = fin as usize;
+                    self.stack[top].set_pc(fin as usize);
                     self.unsilence_frames(top + 1);
                     return Ok(UnwindResult::Caught);
                 }
@@ -1584,8 +1581,9 @@ impl Vm {
         throw_pc: u32,
         proto: &rhp_bytecode::FunctionProto,
     ) {
-        // The live range of NEW's result: an object whose constructor
-        // threw is released before the handler runs.
+        // The live range of NEW's result (ZEND_LIVE_NEW): an object whose
+        // constructor, or a destructor run as that returned, threw is
+        // released before the handler runs, and never destructed.
         if let Some(
             Instr::New { dst, .. }
             | Instr::NewV { dst, .. }
@@ -1593,6 +1591,9 @@ impl Vm {
             | Instr::NewCallV { dst, .. },
         ) = proto.code.get(throw_pc as usize)
         {
+            if let Value::Object(h) = self.reg_get(top, *dst) {
+                self.ctor_failed(&h);
+            }
             self.reg_set(top, *dst, Value::Null);
         }
         // Thrown while its arguments ran: the object is released
@@ -1638,11 +1639,12 @@ impl Vm {
             let top = self.stack.len() - 1;
             // (A fatal error left no destructor to run.)
             if self.destructibles.is_empty() {
+                self.forget_unmade(keep);
                 self.stack.truncate(keep);
                 break;
             }
             let proto = self.stack[top].proto.clone();
-            let throw_pc = (self.stack[top].pc as u32).saturating_sub(1);
+            let throw_pc = (self.stack[top].pc() as u32).saturating_sub(1);
             self.drop_unfinished_new(top, throw_pc, &proto);
             self.free_try_temps(top, proto.num_cvs);
             let mut left = self.collect_released();
@@ -1702,8 +1704,8 @@ impl Vm {
     pub(crate) fn free_try_temps(&mut self, top: usize, from: rhp_bytecode::Reg) -> bool {
         // The loops inside the try give up their iterators.
         let f = &mut self.stack[top];
-        if let Some(live) = f.fe_live.as_deref_mut() {
-            for (pos, arr, by_ref, id) in live.extract_if(.., |l| l.0 >= from) {
+        if let Some(r) = f.rare.get_mut() {
+            for (pos, arr, by_ref, id) in r.fe_live.extract_if(.., |l| l.0 >= from) {
                 crate::dispatch::release_fe_iter(&mut f.regs, pos, arr, by_ref, id);
             }
         }
@@ -1722,7 +1724,7 @@ impl Vm {
 
     /// Record what the finally block starting at `fin` does when it ends.
     pub(crate) fn push_pending(&mut self, top: usize, fin: u32, cont: FinallyCont) {
-        let pend = &mut self.stack[top].pending;
+        let pend = &mut self.stack[top].rare.make().pending;
         pend.retain(|(k, _)| *k != fin);
         pend.push((fin, cont));
     }
@@ -1756,7 +1758,7 @@ impl Vm {
                 if target.is_some_and(in_body) {
                     return None;
                 }
-                self.stack[top].pending.retain(|(k, _)| *k != f);
+                self.stack[top].take_pending(f);
             }
         }
         None
@@ -1773,9 +1775,9 @@ impl Vm {
     ) {
         if let Some(f) = self.leave_finallies(top, proto, pc, Some(target)) {
             self.push_pending(top, f, FinallyCont::Jump(target));
-            self.stack[top].pc = f as usize;
+            self.stack[top].set_pc(f as usize);
         } else {
-            self.stack[top].pc = target as usize;
+            self.stack[top].set_pc(target as usize);
         }
     }
 
@@ -1979,7 +1981,7 @@ pub(crate) fn display_errors_mode(v: &[u8]) -> DisplayErrors {
 
 /// The current line of frame `f`.
 pub(crate) fn frame_line(f: &Frame) -> u32 {
-    let pc = f.pc.saturating_sub(1) as u32;
+    let pc = f.pc().saturating_sub(1) as u32;
     let lines = &f.proto.debug.lines;
     // Largest (pc,line) entry whose pc <= the current pc.
     let idx = lines.partition_point(|(p, _)| *p <= pc);

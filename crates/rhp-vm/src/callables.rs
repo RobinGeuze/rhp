@@ -784,6 +784,16 @@ impl Vm {
         Ok(r.map_err(rhp_builtins::NotCallable))
     }
 
+    /// The built-in static method `mname` of the enum `cls`.
+    fn enum_static(&self, cls: ClassId, mname: &[u8]) -> Option<Callee> {
+        if self.class(cls).kind != ClassKind::Enum {
+            return None;
+        }
+        let lc = mname.to_ascii_lowercase();
+        (self.lookup_method(cls, mname).is_none() && self.is_enum_builtin(cls, &lc))
+            .then_some(Callee::EnumStatic(cls, lc))
+    }
+
     /// A dynamic call's callee (`$f()` on a string or array:
     /// zend_init_dynamic_call_string / _array). Unlike a callable check,
     /// `self`/`parent`/`static` are not special and a non-static method
@@ -799,6 +809,9 @@ impl Vm {
                 if let Some(i) = colon.filter(|&i| i > 0 && b[i - 1] == b':') {
                     let cls = self.fetch_class_or_throw(&b[..i - 1])?;
                     let mname = &b[i + 1..];
+                    if let Some(c) = self.enum_static(cls, mname) {
+                        return Ok(c);
+                    }
                     let found = self.get_static_method(cls, mname, top)?;
                     return match found {
                         None => Err(self.undefined_method(cls, mname)),
@@ -849,13 +862,8 @@ impl Vm {
                 match obj {
                     Value::Str(cn) => {
                         let cls = self.fetch_class_or_throw(cn.as_bytes())?;
-                        if self.class(cls).kind == ClassKind::Enum {
-                            let lc = mname.to_ascii_lowercase();
-                            if self.lookup_method(cls, mname).is_none()
-                                && self.is_enum_builtin(cls, &lc)
-                            {
-                                return Ok(Callee::EnumStatic(cls, lc));
-                            }
+                        if let Some(c) = self.enum_static(cls, mname) {
+                            return Ok(c);
                         }
                         match self.get_static_method(cls, mname, top)? {
                             None => Err(self.undefined_method(cls, mname)),

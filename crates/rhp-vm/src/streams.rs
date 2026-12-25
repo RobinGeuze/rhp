@@ -410,7 +410,16 @@ impl Vm {
 
     /// Free the streams whose last resource reference has been dropped,
     /// returning the first exception a close threw.
+    #[inline]
     pub(crate) fn reap_dropped_streams(&mut self) -> Result<(), Thrown> {
+        if !self.dropped_streams.get() {
+            return Ok(());
+        }
+        self.reap_streams()
+    }
+
+    #[inline(never)]
+    fn reap_streams(&mut self) -> Result<(), Thrown> {
         let mut thrown = None;
         for id in rhp_values::take_dropped_streams() {
             // the resource list forgets a resource nothing holds any more
@@ -467,6 +476,19 @@ impl Vm {
     /// undone by [`Vm::leave_php`].
     #[inline]
     pub(crate) fn enter_php(&mut self, base: usize) -> Option<Box<PhpLevel>> {
+        let op = self.php_level(base)?;
+        Some(self.enter_php_slow(op))
+    }
+
+    /// Whether [`Vm::enter_php`] has nothing to put aside.
+    #[inline]
+    pub(crate) fn enters_quietly(&mut self, base: usize) -> bool {
+        self.php_level(base).is_none()
+    }
+
+    /// The operation of [`Vm::enter_php`], if there is anything to do.
+    #[inline]
+    fn php_level(&mut self, base: usize) -> Option<Option<&'static str>> {
         let op = match self.native_calls.last() {
             Some(n) if n.caller + 1 == base && n.method_of.is_none() => {
                 // (a builtin asks for each of its callbacks)
@@ -482,10 +504,7 @@ impl Vm {
             && !stream_errors::pending()
             && matches!(self.streams.source, Source::None)
             && self.streams.reporting.is_none();
-        if quiet {
-            return None;
-        }
-        Some(self.enter_php_slow(op))
+        (!quiet).then_some(op)
     }
 
     #[inline(never)]
@@ -516,6 +535,26 @@ impl Vm {
         self.native_calls
             .last()
             .map_or(std::ptr::null(), |n| n.args as *const Value)
+    }
+
+    /// The call with the arguments at `args` is over: another one may get
+    /// the same registers.
+    #[inline(always)]
+    pub(crate) fn call_ends(&mut self, args: *const Value) {
+        if matches!(self.streams.source, Source::Open(_, a) if a == args) {
+            self.streams.source = Source::None;
+        }
+    }
+
+    /// [`Vm::call_ends`] for a call without an entry of its own (the
+    /// prelude's): it worked under the last one's.
+    #[inline(always)]
+    pub(crate) fn unframed_call_ends(&mut self) {
+        if let Source::Open(_, a) = self.streams.source {
+            if a == self.call_id() {
+                self.streams.source = Source::None;
+            }
+        }
     }
 
     /// Stream `id` is worked on from here on: returns what was before.
@@ -565,7 +604,7 @@ impl Vm {
     /// that throws is left pending.
     #[inline]
     pub(crate) fn flush_stream_diags(&mut self, func: &'static str, args: &[Value]) {
-        if stream_errors::pending() {
+        if self.stream_errors.get() {
             self.raise_stream_diags(func, args);
         }
     }

@@ -185,7 +185,7 @@ impl Vm {
                 frame.regs[p.cv as usize] = Value::Array(a);
                 continue;
             }
-            if p.variadic || i >= frame.argc || (i < 64 && frame.holes & (1u64 << i) != 0) {
+            if p.variadic || !frame.passed(i) {
                 continue;
             }
             if p.by_ref {
@@ -247,7 +247,7 @@ impl Vm {
                 continue;
             }
             // A defaulted (not passed) param is trusted.
-            if i >= frame.argc || (i < 64 && frame.holes & (1u64 << i) != 0) {
+            if !frame.passed(i) {
                 continue;
             }
             // A by-reference parameter is checked on the referenced value,
@@ -489,7 +489,7 @@ impl Vm {
             let v = v.clone();
             let cv = self.stack[top].proto.params[index as usize].cv;
             self.stack[top].regs[cv as usize] = v;
-            self.stack[top].pc = target as usize;
+            self.stack[top].set_pc(target as usize);
         }
     }
 

@@ -187,11 +187,11 @@ impl Vm {
         use rhp_bytecode::ProtoFlags;
         let f = &self.stack[top];
         let flags = ProtoFlags::INTERNAL.union(ProtoFlags::CONST_EXPR);
-        if f.global_scope || f.include.is_some() || f.proto.flags.intersects(flags) {
+        if f.global_scope || f.include_kind().is_some() || f.proto.flags.intersects(flags) {
             return false;
         }
         // A parameter's default value is a constant expression.
-        let pc = f.pc - 1;
+        let pc = f.pc() - 1;
         let in_default = f.proto.code[..pc]
             .iter()
             .any(|i| matches!(i, Instr::JmpIfArg { target, .. } if *target as usize > pc));

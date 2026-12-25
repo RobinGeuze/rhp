@@ -830,9 +830,9 @@ impl Host for Vm {
     }
     fn current_args(&self) -> Option<Vec<Value>> {
         let f = self.caller_function_frame()?;
-        let mut out = Vec::with_capacity(f.argc);
+        let mut out = Vec::with_capacity(f.argc as usize);
         for p in &f.proto.params {
-            if out.len() == f.argc {
+            if out.len() == f.argc as usize {
                 break;
             }
             if !p.variadic {
@@ -847,7 +847,7 @@ impl Host for Vm {
                 }
             }
         }
-        out.extend(f.extra_args.iter().cloned());
+        out.extend(f.extra_args().iter().cloned());
         Some(out)
     }
 

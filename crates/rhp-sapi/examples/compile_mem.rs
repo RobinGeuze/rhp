@@ -81,6 +81,7 @@ fn breakdown(p: &rhp_bytecode::Program) {
             + fp.discard_calls.capacity() * 4
             + fp.new_ranges.capacity() * 12
             + fp.send_kinds.capacity() * 8
+            + fp.sent_vars.capacity() * size_of::<rhp_bytecode::SentVar>()
             + fp.superglobals.capacity() * 16;
     };
     f(&p.main);

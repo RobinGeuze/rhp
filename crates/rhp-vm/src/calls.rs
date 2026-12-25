@@ -1,7 +1,8 @@
 //! Calls: user frames and returns, argument binding, methods, callables and
 //! builtins.
 
-use std::rc::{Rc, Weak};
+use std::cell::Cell;
+use std::rc::Rc;
 
 use rhp_builtins::main::streams::stream_errors;
 use rhp_builtins::{self as builtins};
@@ -11,7 +12,9 @@ use rhp_values::{
 };
 
 use crate::callables::{trampoline_name, Found};
+use crate::direct::{CallRegs, Target, This};
 use crate::errors::UnwindResult;
+use crate::sites::{BuiltinTarget, CallTarget, NewTarget, Site};
 use crate::streams::PhpLevel;
 use crate::{classes, deref, Frame, UnitFn, UnitId, Vm};
 
@@ -52,6 +55,23 @@ enum StaticTarget {
     Enum(Vec<u8>),
 }
 
+/// What a call that is still sending its arguments will run, as far as the
+/// sends need it (see `Vm::send_undef_var`).
+enum SendTo {
+    /// A user function or method, with its scope.
+    Proto(Rc<FunctionProto>, Option<ClassId>),
+    /// A callable value (`$f()`, `Closure::__invoke`).
+    Callable(Value),
+    /// Something without by-reference parameters.
+    Values,
+}
+
+impl SendTo {
+    fn method(m: classes::ResolvedMethod) -> SendTo {
+        SendTo::Proto(m.proto.clone(), Some(m.defining_class))
+    }
+}
+
 /// A call's arguments: a slice, or the caller's argument window (`argc`
 /// registers from `base` in frame `top`, read raw: by-reference arguments
 /// are `Value::Ref`s), bound without copying it first.
@@ -70,27 +90,6 @@ impl Args<'_> {
     }
 }
 
-/// What a call by name (`Call`, `CallV`) runs.
-#[derive(Clone, Copy)]
-pub(crate) enum CallTarget {
-    /// `Vm::functions[i]`.
-    User(usize),
-    Builtin(
-        &'static builtins::Builtin,
-        Option<&'static rhp_bytecode::signatures::Func>,
-    ),
-    /// No function by that name: the call fails as undefined.
-    Missing,
-}
-
-/// A call site's resolution (see [`Vm::call_target`]).
-pub(crate) struct CallSite {
-    target: CallTarget,
-    /// Holds the proto's allocation, so that no other proto takes its
-    /// address (half the key) while the entry exists.
-    _proto: Weak<FunctionProto>,
-}
-
 /// A builtin (native) call in progress, for exception traces: php shows the
 /// internal function as its own trace frame, called from `caller`'s line, and
 /// any user callback it invokes as `[internal function]`.
@@ -99,9 +98,11 @@ pub(crate) struct NativeCall {
     /// The running builtin's argument slice, borrowed rather than copied so
     /// tracking a call costs nothing until a trace is actually built.
     /// Invariant: the entry is pushed just before the builtin is called and
-    /// popped right after it returns, while the owning `Vec` (a local of
-    /// `run_builtin`, only shared-borrowed by the builtin) is alive and
+    /// popped right after it returns, while its owner is alive and
     /// unmodified — so the pointer is valid whenever it is in `native_calls`.
+    /// The owner is a `Vec` (a local of `run_builtin`, only shared-borrowed
+    /// by the builtin) or the caller's argument window
+    /// ([`crate::builtin_calls`]).
     pub(crate) args: *const [Value],
     /// Bit `i`: argument `i` is a scalar zpp converted to a string in
     /// place, so a trace shows it as one (the builtin got the scalar).
@@ -123,6 +124,11 @@ pub(crate) struct NativeCall {
 }
 
 impl NativeCall {
+    /// The end of its arguments (only to compare).
+    pub(crate) fn args_end(&self) -> *const Value {
+        self.args.cast::<Value>().wrapping_add(self.args.len())
+    }
+
     /// `Closure::__invoke()`, which php calls through a trampoline
     /// (ZEND_ACC_CALL_VIA_TRAMPOLINE).
     pub(crate) fn is_closure_invoke(&self) -> bool {
@@ -245,100 +251,12 @@ impl Vm {
             return None;
         }
         let f = &self.stack[top];
-        match f.proto.code.get(f.pc) {
+        match f.proto.code.get(f.pc()) {
             Some(rhp_bytecode::Instr::ArgName { name, args }) => {
                 Some((&f.proto.names[*name as usize], *args))
             }
             _ => None,
         }
-    }
-
-    /// What the call by name at `pc` of `proto`, run by frame `top`, calls.
-    /// A call site keeps what it resolved to for the request (php's run-time
-    /// cache slot), also when a function that a call in a namespace would
-    /// have found first is declared later. An include's or eval's `{main}` is freed when it returns, so
-    /// its calls are resolved every time.
-    #[inline]
-    pub(crate) fn call_target(
-        &mut self,
-        top: usize,
-        proto: &Rc<FunctionProto>,
-        pc: usize,
-        name: NIdx,
-        fallback: NIdx,
-    ) -> Result<CallTarget, Thrown> {
-        if self.stack[top].include_kind().is_none() {
-            let key = (Rc::as_ptr(proto) as usize, pc as u32);
-            if let Some(site) = self.call_sites.get(&key) {
-                return Ok(site.target);
-            }
-        }
-        self.call_target_miss(top, proto, pc, name, fallback)
-    }
-
-    /// [`Vm::call_target`] when the site has no valid entry: resolve the
-    /// call and remember it. Kept out of line so that the dispatch loop
-    /// holds only the cache probe.
-    #[cold]
-    #[inline(never)]
-    fn call_target_miss(
-        &mut self,
-        top: usize,
-        proto: &Rc<FunctionProto>,
-        pc: usize,
-        name: NIdx,
-        fallback: NIdx,
-    ) -> Result<CallTarget, Thrown> {
-        let target = self.resolve_call(proto, name, fallback)?;
-        if self.stack[top].include_kind().is_none() && !matches!(target, CallTarget::Missing) {
-            let key = (Rc::as_ptr(proto) as usize, pc as u32);
-            let site = CallSite {
-                target,
-                _proto: Rc::downgrade(proto),
-            };
-            // Not counted: php allocates an op_array's run-time cache in one
-            // piece, so memory_get_usage() doesn't move when a call site is
-            // first reached.
-            rhp_values::mem::uncounted(|| self.call_sites.insert(key, site));
-        }
-        Ok(target)
-    }
-
-    /// [`Vm::call_target`] without the cache. Tries the (possibly
-    /// namespaced) `name`, then `fallback` (the global name) if set, against
-    /// user functions; a builtin is looked up under the last name tried.
-    fn resolve_call(
-        &self,
-        proto: &FunctionProto,
-        name: NIdx,
-        fallback: NIdx,
-    ) -> Result<CallTarget, Thrown> {
-        let names = &proto.names;
-        let primary = names[name as usize].as_bytes().to_ascii_lowercase();
-        let (user, fname) = match self.fn_names.get(&primary) {
-            Some(&i) => (Some(i), primary),
-            None if fallback != rhp_bytecode::NO_NAME => {
-                let global = names[fallback as usize].as_bytes().to_ascii_lowercase();
-                (self.fn_names.get(&global).copied(), global)
-            }
-            None => (None, primary),
-        };
-        let Ok(user) = Self::engine_helper_call(proto, user, &fname) else {
-            return Err(undefined_function(&names[name as usize]));
-        };
-        if let Some(reason) = builtins::is_refused(std::str::from_utf8(&fname).unwrap_or("")) {
-            let shown = String::from_utf8_lossy(&fname).into_owned();
-            return Err(Thrown::unsupported(format!("{shown}()"), reason));
-        }
-        if let Some(i) = user {
-            return Ok(CallTarget::User(i));
-        }
-        Ok(
-            match builtins::lookup_lc(std::str::from_utf8(&fname).unwrap_or("")) {
-                Some(b) => CallTarget::Builtin(b, rhp_bytecode::signatures::function(&fname)),
-                None => CallTarget::Missing,
-            },
-        )
     }
 
     /// `name(...)` / `$name(...)` where `name` is an engine helper's: php
@@ -416,8 +334,6 @@ impl Vm {
     ) -> Result<(), Thrown> {
         let gid = h.borrow().id;
         if !self.generators.is_empty() && self.generators.contains_key(&gid) {
-            // (Its arguments are by value: an undefined variable warns.)
-            self.bind_undef_args(top, base, argc, |_| false)?;
             let args: Vec<Value> = (0..argc).map(|i| self.reg_get(top, base + i)).collect();
             let lc = mname.to_ascii_lowercase();
             if crate::generators::generator_method_name(&lc).is_some() {
@@ -437,7 +353,6 @@ impl Vm {
                 self.enter_method(top, &m, Some(h), cls, dst, base, argc)?;
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
-                self.bind_undef_args(top, base, argc, |_| false)?;
                 let args = self.trampoline_args(top, mname, base, argc);
                 let r = self.call_sync(&magic, Some(h), cls, args)?;
                 self.reg_set(top, dst, r);
@@ -591,13 +506,18 @@ impl Vm {
         class: ClassRef,
         mname: &[u8],
         key: Option<&PhpStr>,
+        site: Option<&Cell<Site>>,
         dst: Reg,
         base: Reg,
         argc: u16,
         ctor: bool,
     ) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
+        let named = (class, cls);
         if let Some((m, this, called)) = self.static_call_fast(top, class, cls, mname, key, ctor) {
+            if let Some(site) = site {
+                self.remember_static(top, site, named, &m, (this.as_ref(), called));
+            }
             return self.enter_method(top, &m, this, called, dst, base, argc);
         }
         match self.static_call_target(top, class, cls, mname, ctor)? {
@@ -609,13 +529,15 @@ impl Vm {
                 Ok(())
             }
             StaticTarget::Magic(m, this, called) => {
-                self.bind_undef_args(top, base, argc, |_| false)?;
                 let args = self.trampoline_args(top, mname, base, argc);
                 let r = self.call_sync(&m, this, called, args)?;
                 self.reg_set(top, dst, r);
                 Ok(())
             }
             StaticTarget::Method(m, this, called) => {
+                if let Some(site) = site {
+                    self.remember_static(top, site, named, &m, (this.as_ref(), called));
+                }
                 self.enter_method(top, &m, this, called, dst, base, argc)
             }
         }
@@ -634,7 +556,7 @@ impl Vm {
         dst: Reg,
     ) -> Result<(), Thrown> {
         let o = self.reg_r(top, obj)?;
-        let arr = self.reg_get(top, args);
+        let arr = self.take_args(top, args);
         if let Value::Closure(_) = o {
             let (argv, named) = self.split_call_args(&arr)?;
             let r = self.closure_method_named(&o, &mname, argv, named)?;
@@ -700,7 +622,7 @@ impl Vm {
         ctor: bool,
     ) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
-        let arr = self.reg_get(top, args);
+        let arr = self.take_args(top, args);
         match self.static_call_target(top, class, cls, &mname, ctor)? {
             StaticTarget::Enum(lc) => {
                 let (argv, _named) = self.split_call_args(&arr)?;
@@ -760,7 +682,7 @@ impl Vm {
             self.call_attr_checks(frame, first.as_ref())?;
         }
         let argc = args.len();
-        frame.argc = argc;
+        frame.argc = argc as u32;
         let count_error = self.internal_arg_count_error(&proto, frame, argc);
         let bound = match args {
             Args::Slice(s) => bind_params(
@@ -770,12 +692,14 @@ impl Vm {
                 frame,
             ),
             Args::Window { top, base, argc } => {
-                if !self.stack[top].proto.send_kinds.is_empty()
-                    && proto.params.iter().any(|p| p.by_ref)
-                {
-                    self.check_sends(top, &proto, frame.defining_class, base)?;
+                if proto.params.iter().any(|p| p.by_ref) {
+                    if !self.stack[top].proto.sent_vars.is_empty() {
+                        self.refer_sent_vars(top, base, |i| param_is_ref(&proto, i));
+                    }
+                    if !self.stack[top].proto.send_kinds.is_empty() {
+                        self.check_sends(top, &proto, frame.defining_class, base, argc)?;
+                    }
                 }
-                self.bind_undef_args(top, base, argc, |i| param_is_ref(&proto, i))?;
                 // The window's temporaries move into the callee (php moves
                 // arguments into the callee's frame, so they die with it).
                 let f = &mut self.stack[top];
@@ -849,7 +773,8 @@ impl Vm {
 
     /// php's SEND_VAL_EX / SEND_VAR_NO_REF_EX for the call frame `top` is
     /// making to `proto` (its `send_kinds`): a temporary for a by-reference
-    /// parameter throws, a call result that is no reference notices.
+    /// parameter throws, a call result that is no reference notices. The
+    /// arguments below `end` are checked.
     #[cold]
     #[inline(never)]
     pub(crate) fn check_sends(
@@ -858,6 +783,7 @@ impl Vm {
         proto: &FunctionProto,
         scope: Option<ClassId>,
         base: Reg,
+        end: u16,
     ) -> Result<(), Thrown> {
         let label = |i: u16| match proto.params.get(i as usize) {
             Some(p) if !p.variadic => format!(
@@ -867,7 +793,8 @@ impl Vm {
             _ => String::new(),
         };
         let fname = self.func_display_name(proto, scope);
-        self.check_sends_with(top, base, &fname, |i| param_is_ref(proto, i), label)
+        let is_ref = |i: u16| i < end && param_is_ref(proto, i);
+        self.check_sends_with(top, base, &fname, is_ref, label)
     }
 
     /// [`Vm::check_sends`] for a builtin called through a callable value.
@@ -878,18 +805,39 @@ impl Vm {
         top: usize,
         sig: &rhp_bytecode::signatures::Func,
         base: Reg,
+        end: u16,
     ) -> Result<(), Thrown> {
         let param = |i: u16| {
             sig.params
                 .get(i as usize)
                 .or_else(|| sig.params.last().filter(|p| p.variadic()))
         };
-        let is_ref = |i: u16| param(i).is_some_and(|p| p.by_ref() && !p.prefer_ref());
+        let is_ref = |i: u16| i < end && param(i).is_some_and(|p| p.by_ref() && !p.prefer_ref());
         let label = |i: u16| match param(i) {
             Some(p) if !p.variadic() => format!(" (${})", p.name),
             _ => String::new(),
         };
         self.check_sends_with(top, base, sig.name, is_ref, label)
+    }
+
+    /// [`Vm::check_sends`] for what the callable `c` runs.
+    pub(crate) fn check_dyn_sends(
+        &mut self,
+        top: usize,
+        c: &Value,
+        base: Reg,
+        end: u16,
+    ) -> Result<(), Thrown> {
+        if let Some((p, scope)) = self.callable_proto(c) {
+            if p.params.iter().any(|q| q.by_ref) {
+                self.check_sends(top, &p, scope, base, end)?;
+            }
+        } else if let Ok(Callee::Builtin(name)) = self.resolve_callable(c) {
+            if let Some(sig) = rhp_bytecode::signatures::function(name.as_bytes()) {
+                self.check_sends_builtin(top, sig, base, end)?;
+            }
+        }
+        Ok(())
     }
 
     fn check_sends_with(
@@ -901,7 +849,7 @@ impl Vm {
         label: impl Fn(u16) -> String,
     ) -> Result<(), Thrown> {
         let caller = self.stack[top].proto.clone();
-        let pc = self.stack[top].pc as u32 - 1;
+        let pc = self.stack[top].pc() as u32 - 1;
         let start = caller.send_kinds.partition_point(|e| e.0 < pc);
         for &(at, idx, kind) in &caller.send_kinds[start..] {
             if at != pc {
@@ -934,82 +882,183 @@ impl Vm {
         Ok(())
     }
 
-    /// Arguments sent as [`Instr::MakeArgRef`] of an undefined variable: a
-    /// by-reference parameter creates it as null, a by-value one reads it
-    /// ("Undefined variable $x", in the caller, before the call).
-    #[inline]
-    fn bind_undef_args(
-        &mut self,
-        top: usize,
-        base: Reg,
-        argc: u16,
-        by_ref: impl Fn(u16) -> bool,
-    ) -> Result<(), Thrown> {
-        if self.stack[top].global_scope {
-            for i in 0..argc {
-                if let Value::Ref(rc) = &self.stack[top].regs[(base + i) as usize] {
-                    if by_ref(i) {
-                        let rc = rc.clone();
-                        self.note_sent_global(top, &rc);
-                    }
+    /// The variables the caller, frame `top`, sent as copies
+    /// ([`rhp_bytecode::Instr::SendVar`]) in the window at `base` to
+    /// parameters that turn out to be by reference: each becomes a
+    /// reference, and the window holds that.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn refer_sent_vars(&mut self, top: usize, base: Reg, by_ref: impl Fn(u16) -> bool) {
+        let caller = self.stack[top].proto.clone();
+        for s in caller.sent_to(self.stack[top].pc() as u32 - 1) {
+            let at = (base + s.idx) as usize;
+            // (A reference already: the variable was undefined.)
+            if by_ref(s.idx) && !matches!(self.stack[top].regs[at], Value::Ref(_)) {
+                let rc = self.promote(top, s.cv);
+                self.stack[top].regs[at] = Value::Ref(rc);
+            }
+        }
+    }
+
+    /// `SendVar` of a variable that is undefined. php's SEND_VAR_EX knows
+    /// the callee: a by-reference parameter creates the variable as null, a
+    /// by-value one reads it ("Undefined variable $x").
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn send_undef_var(&mut self, top: usize, dst: Reg, cv: Reg) -> Result<(), Thrown> {
+        let proto = self.stack[top].proto.clone();
+        let send = self.stack[top].pc() as u32 - 1;
+        let sent = proto.sent_vars.iter().find(|s| s.send == send);
+        let v = match sent {
+            Some(s) => match self.sent_to(top, &proto.code[s.call as usize], s.call)? {
+                Some(to) if self.send_is_ref(top, &to, s, dst - s.idx)? => {
+                    Value::Ref(self.promote(top, cv))
                 }
-            }
-        }
-        let w = &self.stack[top].regs[base as usize..(base + argc) as usize];
-        if !w.iter().any(|v| v.is_undef()) {
-            return Ok(());
-        }
-        for i in 0..argc {
-            let Value::Ref(rc) = &self.stack[top].regs[(base + i) as usize] else {
-                continue;
-            };
-            if !matches!(*rc.borrow(), Value::Undef) {
-                continue;
-            }
-            let rc = rc.clone();
-            if by_ref(i) {
-                crate::dispatch::cell_define(&rc);
-                continue;
-            }
-            let f = &self.stack[top];
-            let cv = (0..f.proto.num_cvs)
-                .find(|&r| matches!(&f.regs[r as usize], Value::Ref(c) if Rc::ptr_eq(c, &rc)));
-            if let Some(cv) = cv {
-                self.undef_sent_cv(top, cv)?;
-            }
-        }
+                Some(_) => self.undef_cv(top, cv)?,
+                // php's call has failed already.
+                None => Value::Null,
+            },
+            None => self.undef_cv(top, cv)?,
+        };
+        self.reg_set(top, dst, v);
         Ok(())
     }
 
-    /// The global variable of frame `top` whose cell a by-reference
-    /// parameter takes is a PHP reference from now on (`ref_globals`).
-    #[cold]
-    fn note_sent_global(&mut self, top: usize, rc: &Rc<std::cell::RefCell<Value>>) {
-        let f = &self.stack[top];
-        let cv = f.regs[..f.proto.num_cvs as usize]
-            .iter()
-            .position(|v| matches!(v, Value::Ref(c) if Rc::ptr_eq(c, rc)));
-        if let Some(n) = cv.and_then(|cv| f.proto.cv_var_names.get(cv)) {
-            let n = n.as_bytes().to_vec();
-            self.ref_globals.insert(n);
+    /// Whether the argument `s` goes to a by-reference parameter of `to`.
+    /// php has checked the arguments sent before it (the window at `base`).
+    fn send_is_ref(
+        &mut self,
+        top: usize,
+        to: &SendTo,
+        s: &rhp_bytecode::SentVar,
+        base: Reg,
+    ) -> Result<bool, Thrown> {
+        let checked = !self.stack[top].proto.send_kinds.is_empty();
+        match to {
+            SendTo::Proto(p, scope) => {
+                if checked && p.params.iter().any(|p| p.by_ref) {
+                    self.at_call(top, s.call, |vm| {
+                        vm.check_sends(top, p, *scope, base, s.idx)
+                    })?;
+                }
+                Ok(param_is_ref(p, s.idx))
+            }
+            SendTo::Callable(c) => {
+                if checked {
+                    self.at_call(top, s.call, |vm| vm.check_dyn_sends(top, c, base, s.idx))?;
+                }
+                self.value_arg_is_ref(top, c, s.idx)
+            }
+            SendTo::Values => Ok(false),
         }
     }
 
-    /// [`Vm::undef_cv`] for a variable sent with [`Instr::MakeArgRef`], at
-    /// that instruction: php's SEND_VAR_EX has a line of its own.
-    #[cold]
-    fn undef_sent_cv(&mut self, top: usize, cv: Reg) -> Result<Value, Thrown> {
-        let f = &self.stack[top];
-        let pc = f.pc;
-        let sent = f.proto.code[..pc.min(f.proto.code.len())]
-            .iter()
-            .rposition(|i| matches!(i, rhp_bytecode::Instr::MakeArgRef { cv: c, .. } if *c == cv));
-        if let Some(at) = sent {
-            self.stack[top].pc = at + 1;
+    /// What the call `instr` at `call`, which frame `top` is sending
+    /// arguments to, will run. `None`: it will fail.
+    fn sent_to(
+        &mut self,
+        top: usize,
+        instr: &rhp_bytecode::Instr,
+        call: u32,
+    ) -> Result<Option<SendTo>, Thrown> {
+        use rhp_bytecode::Instr;
+        let proto = self.stack[top].proto.clone();
+        let name = |n: NIdx| proto.names[n as usize].as_bytes();
+        Ok(match *instr {
+            Instr::CallMethod { obj, name: n, .. } => self.method_sent_to(top, obj, name(n)),
+            Instr::CallMethodDyn { obj, name: n, .. } => match self.reg_get(top, n) {
+                Value::Str(n) => self.method_sent_to(top, obj, n.as_bytes()),
+                _ => None,
+            },
+            Instr::CallStatic { class, name: n, .. } => {
+                let ctor = name(n).eq_ignore_ascii_case(b"__construct");
+                self.static_sent_to(top, call, class, name(n), ctor)?
+            }
+            Instr::CallStaticDyn { class, name: n, .. } => match self.reg_get(top, n) {
+                Value::Str(n) => self.static_sent_to(top, call, class, n.as_bytes(), false)?,
+                _ => None,
+            },
+            Instr::CallDyn { callee, .. } => {
+                // (The call would fail the same way.)
+                Some(SendTo::Callable(self.at_call(top, call, |vm| {
+                    let c = vm.reg_r(top, callee)?;
+                    if !matches!(c, Value::Closure(_)) {
+                        vm.resolve_dynamic_call(&c)?;
+                    }
+                    Ok(c)
+                })?))
+            }
+            Instr::NewCall { dst, .. } => {
+                let m = match self.reg_get(top, dst) {
+                    Value::Object(h) => self.lookup_method(h.borrow().class, b"__construct"),
+                    _ => None,
+                };
+                // (Without a constructor php sends to a function that takes
+                // anything.)
+                Some(m.map_or(SendTo::Values, SendTo::method))
+            }
+            // A parent hook's parameter.
+            _ => Some(SendTo::Values),
+        })
+    }
+
+    /// Run `f` with frame `top` at the call at `call`, whose error it is if
+    /// it fails.
+    fn at_call<T>(
+        &mut self,
+        top: usize,
+        call: u32,
+        f: impl FnOnce(&mut Self) -> Result<T, Thrown>,
+    ) -> Result<T, Thrown> {
+        let pc = self.stack[top].pc();
+        self.stack[top].set_pc(call as usize + 1);
+        let r = f(self);
+        // (An error is raised where the frame stands.)
+        if r.is_ok() {
+            self.stack[top].set_pc(pc);
         }
-        let r = self.undef_cv(top, cv);
-        self.stack[top].pc = pc;
         r
+    }
+
+    /// [`Vm::sent_to`] for `$o->m()`, `$o` in register `obj`.
+    fn method_sent_to(&self, top: usize, obj: Reg, name: &[u8]) -> Option<SendTo> {
+        match self.reg_get(top, obj) {
+            Value::Object(h) => {
+                let scope = self.stack[top].defining_class;
+                match self.get_method(h.borrow().class, name, scope).ok()?? {
+                    Found::Method(m) => Some(SendTo::method(m)),
+                    _ => Some(SendTo::Values),
+                }
+            }
+            c @ Value::Closure(_) => {
+                if name.eq_ignore_ascii_case(b"__invoke") {
+                    return Some(SendTo::Callable(c));
+                }
+                let mut pair = PhpArray::new();
+                pair.push(c);
+                pair.push(Value::str(name));
+                let found = self.resolve_callable(&Value::Array(pair)).is_ok();
+                found.then_some(SendTo::Values)
+            }
+            _ => None,
+        }
+    }
+
+    /// [`Vm::sent_to`] for the `C::m()` at `call`.
+    fn static_sent_to(
+        &mut self,
+        top: usize,
+        call: u32,
+        class: ClassRef,
+        name: &[u8],
+        ctor: bool,
+    ) -> Result<Option<SendTo>, Thrown> {
+        let cls = self.at_call(top, call, |vm| vm.resolve_class_autoload(top, class))?;
+        Ok(match self.static_call_target(top, class, cls, name, ctor) {
+            Ok(StaticTarget::Method(m, ..)) => Some(SendTo::method(m)),
+            Ok(_) => Some(SendTo::Values),
+            Err(_) => None,
+        })
     }
 
     /// zend_std_get_constructor's visibility check for `new C` run by frame
@@ -1075,7 +1124,7 @@ impl Vm {
             Some(r) => *r,
             None => {
                 let r = self
-                    .internal_arg_counts(proto, frame)
+                    .internal_arg_counts(proto, frame.defining_class)
                     .map(|(_, _, range)| range);
                 // Engine data (php reads the counts off the function).
                 self.mem.uncounted(|| self.arg_counts.insert(key, r));
@@ -1091,13 +1140,13 @@ impl Vm {
 
     /// The signature an internal call is counted against: class and
     /// function name, minimum and maximum arguments; `None`: not counted.
-    fn internal_arg_counts(
+    pub(crate) fn internal_arg_counts(
         &self,
         proto: &FunctionProto,
-        frame: &Frame,
+        class: Option<ClassId>,
     ) -> Option<(Option<&[u8]>, &'static str, ArgRange)> {
         use rhp_bytecode::signatures::Signature;
-        Some(match frame.defining_class {
+        Some(match class {
             Some(cls) if self.is_internal_class(cls) => {
                 let cname = self.class(cls).name.as_bytes();
                 // Their php bodies throw without parsing any argument, or
@@ -1142,7 +1191,7 @@ impl Vm {
         frame: &Frame,
         passed: usize,
     ) -> Option<Thrown> {
-        let (cname, fname, (min, max)) = self.internal_arg_counts(proto, frame)?;
+        let (cname, fname, (min, max)) = self.internal_arg_counts(proto, frame.defining_class)?;
         let fits = passed >= min && max.is_none_or(|m| passed <= m);
         if fits && passed <= proto.params.len() {
             return None;
@@ -1330,6 +1379,11 @@ impl Vm {
         args: Vec<Value>,
         caller: Option<bool>,
     ) -> Result<Value, Thrown> {
+        let t = self.target(&f, defining_class);
+        let args = match self.run_direct(t, this.as_ref(), called_class, None, args) {
+            Ok(r) => return r,
+            Err(args) => args,
+        };
         match self.push_proto_frame(f, this, defining_class, called_class, args, caller)? {
             Ok(level) => self.run_nested(level),
             Err(generator) => Ok(generator),
@@ -1371,6 +1425,29 @@ impl Vm {
         Ok(Ok(level))
     }
 
+    /// Call `t`, or the closure `cd` whose body it is, on the arena and run
+    /// it to its end. The arguments come back when the general path has to
+    /// make the call.
+    #[inline(always)]
+    fn run_direct(
+        &mut self,
+        t: &'static Target,
+        this: Option<&ObjectHandle>,
+        called: Option<ClassId>,
+        cd: Option<&Rc<rhp_values::ClosureData>>,
+        mut args: Vec<Value>,
+    ) -> Result<Result<Value, Thrown>, Vec<Value>> {
+        // (`pending_named`: a call with named arguments.)
+        if self.pending_named.is_some()
+            || !self.enters_quietly(self.stack.len())
+            || !self.enter_captured(t, this, called, cd, &mut args)
+        {
+            return Err(args);
+        }
+        drop(args);
+        Ok(self.run_nested(None))
+    }
+
     /// Run the frame just pushed to its end from Rust code (`level` is
     /// [`Vm::enter_php`]'s); exceptions are handled within.
     #[inline(always)]
@@ -1388,21 +1465,26 @@ impl Vm {
         loop {
             match self.run_frames() {
                 Ok(v) => return Ok(v),
-                Err(thrown) => {
-                    if !thrown.is_catchable() {
-                        // php's unwind_exit pops the callback's frames, so
-                        // what the calling builtin raises next is its own.
-                        if let UnwindResult::Escaped(t) = self.unwind_exit(thrown, base, false)? {
-                            return Err(t);
-                        }
-                        continue;
-                    }
-                    match self.unwind(thrown, base)? {
-                        UnwindResult::Caught => {}
-                        UnwindResult::Escaped(t) => return Err(t),
-                    }
-                }
+                Err(thrown) => self.catch_nested(thrown, base)?,
             }
+        }
+    }
+
+    /// Unwind the nested run whose first frame is `base` to a `catch` or a
+    /// `finally`; an error leaves the run.
+    #[inline(never)]
+    fn catch_nested(&mut self, thrown: Thrown, base: usize) -> Result<(), Thrown> {
+        if !thrown.is_catchable() {
+            // php's unwind_exit pops the callback's frames, so what the
+            // calling builtin raises next is its own.
+            return match self.unwind_exit(thrown, base, false)? {
+                UnwindResult::Caught => Ok(()),
+                UnwindResult::Escaped(t) => Err(t),
+            };
+        }
+        match self.unwind(thrown, base)? {
+            UnwindResult::Caught => Ok(()),
+            UnwindResult::Escaped(t) => Err(t),
         }
     }
 
@@ -1426,17 +1508,18 @@ impl Vm {
         t
     }
 
-    /// Push a capture frame for a closure (captures bound to CVs `0..nc`, params
-    /// after) and drive it to completion (re-entrant; exceptions handled within).
-    pub(crate) fn run_closure_sync(
+    /// A frame for a call of the closure `cd`, the general way: the captures
+    /// are its first variables, then come the parameters.
+    fn closure_frame(
         &mut self,
         cd: &Rc<rhp_values::ClosureData>,
         args: Args<'_>,
         caller: Option<bool>,
-    ) -> Result<Value, Thrown> {
+        dst: Reg,
+    ) -> Result<Frame, Thrown> {
         let f = &self.closures[cd.fnidx as usize];
         let proto = f.proto.clone();
-        let mut frame = self.new_frame(proto.clone(), f.unit, 0);
+        let mut frame = self.new_frame(proto.clone(), f.unit, dst);
         for (i, cap) in cd.captures.iter().enumerate() {
             frame.regs[i] = cap.copy_slot();
         }
@@ -1450,13 +1533,65 @@ impl Vm {
         frame.closure = Some(cd.clone());
         self.bind_frame(&mut frame, args, caller)?;
         self.bind_superglobals(&mut frame);
-        if proto.is_generator {
+        Ok(frame)
+    }
+
+    /// Run a closure to its end from Rust code (re-entrant; exceptions
+    /// handled within).
+    pub(crate) fn run_closure_sync(
+        &mut self,
+        cd: &Rc<rhp_values::ClosureData>,
+        args: Args<'_>,
+        caller: Option<bool>,
+    ) -> Result<Value, Thrown> {
+        let mut frame = self.closure_frame(cd, args, caller, 0)?;
+        if frame.proto.is_generator {
             return Ok(self.make_generator(frame));
         }
         frame.capture = true;
         let level = self.enter_php(self.stack.len());
         self.stack.push(frame);
         self.run_nested(level)
+    }
+
+    /// [`Vm::run_closure_sync`] with arguments to give away.
+    #[inline(never)]
+    fn run_closure(
+        &mut self,
+        cd: &Rc<rhp_values::ClosureData>,
+        args: Vec<Value>,
+        caller: Option<bool>,
+    ) -> Result<Value, Thrown> {
+        let t = self.closure_target(cd);
+        match self.run_direct(t, None, cd.bound_static, Some(cd), args) {
+            Ok(r) => r,
+            Err(args) => self.run_closure_sync(cd, Args::Slice(&args), caller),
+        }
+    }
+
+    /// Enter a closure that the PHP code of frame `top` calls.
+    pub(crate) fn enter_closure_call(
+        &mut self,
+        top: usize,
+        cd: &Rc<rhp_values::ClosureData>,
+        call: CallRegs,
+    ) -> Result<(), Thrown> {
+        let fp: *mut Frame = &mut self.stack[top];
+        // SAFETY: `fp` is the running frame.
+        if unsafe { self.enter_closure(fp, cd, call) } {
+            return Ok(());
+        }
+        let CallRegs { dst, base, argc } = call;
+        let args = Args::Window { top, base, argc };
+        let strict = self.caller_strict();
+        let frame = self.closure_frame(cd, args, Some(strict), dst)?;
+        if frame.proto.is_generator {
+            let gen = self.make_generator(frame);
+            self.reg_set(top, dst, gen);
+        } else {
+            self.stack.push(frame);
+        }
+        Ok(())
     }
 
     /// `lc` names a built-in static method of enum `cls`: `cases()`, and
@@ -1822,15 +1957,34 @@ impl Vm {
     pub(crate) fn call_callable_value_mode(
         &mut self,
         callable: &Value,
-        args: Vec<Value>,
+        mut args: Vec<Value>,
         caller: Option<bool>,
     ) -> Result<Value, Thrown> {
         // `$f()` (CallDyn) resolves as a dynamic call, not a callable check.
         let dynamic = std::mem::take(&mut self.dyn_call);
+        // A callback that is a closure: there is nothing to look up.
+        if let (Value::Closure(cd), false) = (callable, dynamic) {
+            if cd.wrapped.is_none() {
+                // (It may change the variable it is called through.)
+                let cd = cd.clone();
+                if !matches!(&self.zpp_fcc, Some((p, _)) if std::ptr::eq(*p, callable)) {
+                    self.fcc_scope.set(None);
+                }
+                let t = self.closure_target(&cd);
+                args = match self.run_direct(t, None, cd.bound_static, Some(&cd), args) {
+                    Ok(r) => return r,
+                    Err(args) => args,
+                };
+            }
+        }
         let c = deref(callable);
         // `[$closure, '__invoke']`: Closure::__invoke is internal, so the
         // closure runs as called from internal code.
         if let Some(cl) = builtins::zend::closures::closure_invoke_of(&c) {
+            if dynamic {
+                let refs = self.by_ref_args(&cl, args.len());
+                self.refer_args(&mut args, |i| refs[i as usize]);
+            }
             let args = match &cl {
                 Value::Closure(cd) if cd.wrapped.is_none() => {
                     let proto = self.closures[cd.fnidx as usize].proto.clone();
@@ -1855,20 +2009,11 @@ impl Vm {
                 // A dynamic call's raw arguments: references for the
                 // wrapped callee's by-reference parameters, else values.
                 let args = if dynamic {
-                    let proto = self.callable_proto(&w).map(|(p, _)| p);
-                    let refs: Vec<bool> = (0..args.len() as u16)
-                        .map(|i| match &proto {
-                            Some(p) => param_is_ref(p, i),
-                            None => {
-                                matches!(self.builtin_callable_arg_is_ref(&w, i, 0, None), Ok(true))
-                            }
-                        })
-                        .collect();
-                    let is_ref = |i: usize| refs.get(i).copied().unwrap_or(false);
-                    let args = self.settle_undef_args(args, is_ref)?;
+                    let refs = self.by_ref_args(&w, args.len());
+                    self.refer_args(&mut args, |i| refs[i as usize]);
                     args.into_iter()
-                        .enumerate()
-                        .map(|(i, a)| if is_ref(i) { a } else { deref(&a) })
+                        .zip(refs)
+                        .map(|(a, is_ref)| if is_ref { a } else { deref(&a) })
                         .collect()
                 } else {
                     args
@@ -1904,7 +2049,8 @@ impl Vm {
         };
         // zend_call_function: a value for a by-reference parameter.
         let args = if dynamic {
-            self.settle_dyn_undef_args(&callee, args)?
+            self.refer_dyn_args(&callee, &mut args);
+            args
         } else {
             self.callee_by_ref_args(&callee, args)?
         };
@@ -1922,6 +2068,20 @@ impl Vm {
         self.run_callee(callee, args, caller, dynamic)
     }
 
+    /// Which of the first `n` parameters of `callable` are by reference.
+    pub(crate) fn by_ref_args(&self, callable: &Value, n: usize) -> Vec<bool> {
+        let proto = self.callable_proto(callable).map(|(p, _)| p);
+        (0..n as u16)
+            .map(|i| match &proto {
+                Some(p) => param_is_ref(p, i),
+                None => matches!(
+                    self.builtin_callable_arg_is_ref(callable, i, 0, None),
+                    Ok(true)
+                ),
+            })
+            .collect()
+    }
+
     /// Run a resolved callable (zend_call_known_function) with arguments
     /// already settled for its by-reference parameters; `dynamic`: a `$f()`
     /// call's raw arguments.
@@ -1933,7 +2093,7 @@ impl Vm {
         dynamic: bool,
     ) -> Result<Value, Thrown> {
         match callee {
-            Callee::Closure(cd) => self.run_closure_sync(&cd, Args::Slice(&args), caller),
+            Callee::Closure(cd) => self.run_closure(&cd, args, caller),
             Callee::Function(f) => self.run_proto_sync(f, None, None, None, args, caller),
             Callee::Builtin(name) => {
                 self.dyn_raw_args = dynamic;
@@ -2010,75 +2170,43 @@ impl Vm {
         self.call_callable_value_mode(callable, args, None)
     }
 
-    /// A dynamic call's raw arguments (`$f($x)`): an undefined variable
-    /// sent to a by-reference parameter is created, to a by-value one it
-    /// warns (php's SEND_VAR_EX, which knows the callee).
-    fn settle_dyn_undef_args(
-        &mut self,
-        callee: &Callee,
-        args: Vec<Value>,
-    ) -> Result<Vec<Value>, Thrown> {
-        let global = self.stack.last().is_some_and(|f| f.global_scope);
-        if !global && !args.iter().any(|a| a.is_undef()) {
-            return Ok(args);
-        }
-        match callee {
-            Callee::Closure(cd) => {
-                let proto = self.closures[cd.fnidx as usize].proto.clone();
-                self.settle_undef_args(args, |i| param_is_ref(&proto, i as u16))
-            }
-            Callee::Function(f) => {
-                let proto = f.proto.clone();
-                self.settle_undef_args(args, |i| param_is_ref(&proto, i as u16))
-            }
-            Callee::Method(m, ..) => {
-                let proto = m.proto.clone();
-                self.settle_undef_args(args, |i| param_is_ref(&proto, i as u16))
-            }
+    /// A dynamic call's raw arguments (`$f($x)`), moved out of the window:
+    /// a variable sent as a copy to a by-reference parameter of `callee`
+    /// becomes a reference (as [`Vm::refer_sent_vars`]).
+    fn refer_dyn_args(&mut self, callee: &Callee, args: &mut [Value]) {
+        let proto = match callee {
+            Callee::Closure(cd) => self.closures[cd.fnidx as usize].proto.clone(),
+            Callee::Function(f) => f.proto.clone(),
+            Callee::Method(m, ..) => m.proto.clone(),
             Callee::Builtin(name) => {
                 use rhp_bytecode::signatures::Signature;
-                let sig = rhp_bytecode::signatures::function(name.as_bytes());
-                self.settle_undef_args(args, |i| sig.is_some_and(|s| s.by_ref(i)))
+                if let Some(sig) = rhp_bytecode::signatures::function(name.as_bytes()) {
+                    self.refer_args(args, |i| sig.by_ref(i as usize));
+                }
+                return;
             }
-            Callee::Magic(..) | Callee::EnumStatic(..) | Callee::ClosureMethod(..) => {
-                self.settle_undef_args(args, |_| false)
-            }
+            Callee::Magic(..) | Callee::EnumStatic(..) | Callee::ClosureMethod(..) => return,
+        };
+        if proto.params.iter().any(|p| p.by_ref) {
+            self.refer_args(args, |i| param_is_ref(&proto, i));
         }
     }
 
-    /// Arguments that are a reference to an undefined variable of the
-    /// calling frame: a by-reference parameter creates it as null, a
-    /// by-value one gets null after "Undefined variable $x".
-    fn settle_undef_args(
-        &mut self,
-        mut args: Vec<Value>,
-        by_ref: impl Fn(usize) -> bool,
-    ) -> Result<Vec<Value>, Thrown> {
+    /// The variables the running frame sent as copies to the call it is at,
+    /// for by-reference parameters: `args` gets references to them.
+    fn refer_args(&mut self, args: &mut [Value], by_ref: impl Fn(u16) -> bool) {
         let Some(top) = self.stack.len().checked_sub(1) else {
-            return Ok(args);
+            return;
         };
-        for (i, a) in args.iter_mut().enumerate() {
-            let Value::Ref(rc) = a else { continue };
-            if self.stack[top].global_scope && by_ref(i) {
-                self.note_sent_global(top, rc);
-            }
-            if !matches!(*rc.borrow(), Value::Undef) {
-                continue;
-            }
-            if by_ref(i) {
-                crate::dispatch::cell_define(rc);
-                continue;
-            }
-            let rc = rc.clone();
-            *a = Value::Null;
-            let f = &self.stack[top];
-            let cv = (0..f.proto.num_cvs)
-                .find(|&r| matches!(&f.regs[r as usize], Value::Ref(c) if Rc::ptr_eq(c, &rc)));
-            if let Some(cv) = cv {
-                self.undef_sent_cv(top, cv)?;
+        let caller = self.stack[top].proto.clone();
+        for s in caller.sent_to((self.stack[top].pc() as u32).wrapping_sub(1)) {
+            let Some(a) = args.get_mut(s.idx as usize) else {
+                break;
+            };
+            if by_ref(s.idx) && !matches!(a, Value::Ref(_)) {
+                *a = Value::Ref(self.promote(top, s.cv));
             }
         }
-        Ok(args)
     }
 
     /// [`Vm::wrap_by_ref_args`] for a resolved callee.
@@ -2249,7 +2377,7 @@ impl Vm {
         } else if !self.release_frame_held(&mut frame) {
             self.release_frame_noted(&mut frame);
         }
-        let mut regs = std::mem::take(&mut frame.regs);
+        let mut regs = frame.regs.take_vec();
         // The temporaries go before the rest of the frame (field order).
         regs.clear();
         drop(frame);
@@ -2296,7 +2424,7 @@ impl Vm {
                         let dst = frame.ret_dst;
                         let mut frame = frame;
                         if self.release_pending() {
-                            self.note_drops(std::iter::once(&value).chain(&frame.regs));
+                            self.note_drops(std::iter::once(&value).chain(frame.regs.iter()));
                         }
                         drop(value);
                         // The returned temporary still holds it.
@@ -2334,13 +2462,33 @@ impl Vm {
     ) -> Result<(), Thrown> {
         // Raw window: by-ref args arrive as `Value::Ref` and must be kept as
         // references; by-value binding derefs in `bind_params`.
-        self.push_user_frame(callee, Args::Window { top, base, argc }, dst)
+        let args = Args::Window { top, base, argc };
+        self.push_user_frame(callee, args, dst, std::ptr::null())
     }
 
-    /// Push a frame for a user function.
-    fn push_user_frame(&mut self, callee: UnitFn, args: Args<'_>, dst: Reg) -> Result<(), Thrown> {
+    /// [`Vm::enter_user_call`] for the function that a call site remembers.
+    pub(crate) fn enter_known(
+        &mut self,
+        top: usize,
+        t: &'static Target,
+        CallRegs { dst, base, argc }: CallRegs,
+    ) -> Result<(), Thrown> {
+        let args = Args::Window { top, base, argc };
+        self.push_user_frame(t.f.clone(), args, dst, t.sites)
+    }
+
+    /// Push a frame for a user function. `sites`: the body's, or null when
+    /// they have to be looked up.
+    fn push_user_frame(
+        &mut self,
+        callee: UnitFn,
+        args: Args<'_>,
+        dst: Reg,
+        sites: *const Cell<Site>,
+    ) -> Result<(), Thrown> {
         let is_generator = callee.proto.is_generator;
         let mut frame = self.new_frame(callee.proto, callee.unit, dst);
+        frame.sites = sites;
         self.bind_frame(&mut frame, args, Some(self.caller_strict()))?;
         self.bind_superglobals(&mut frame);
         if is_generator {
@@ -2356,6 +2504,18 @@ impl Vm {
         }
         self.stack.push(frame);
         Ok(())
+    }
+
+    /// Take a call's argument array out of its register: the arguments go
+    /// with the call, as those of a window do.
+    pub(crate) fn take_args(&mut self, top: usize, r: Reg) -> Value {
+        let f = &mut self.stack[top];
+        if r < f.proto.num_cvs {
+            return self.reg_get(top, r);
+        }
+        let v = std::mem::replace(&mut f.regs[r as usize], Value::Null);
+        self.note_drop(&v);
+        v
     }
 
     /// Split a call's argument array (a spread / named-argument call) into
@@ -2680,7 +2840,8 @@ impl Vm {
         class: ClassRef,
         args: Reg,
     ) -> Result<(), Thrown> {
-        let obj = self.new_alloc(top, class)?;
+        let obj = self.new_alloc(top, class, None);
+        let obj = self.new_or_none(top, dst, obj)?;
         self.reg_set(top, dst, Value::Object(obj));
         self.exec_new_call_v(top, dst, args)
     }
@@ -2702,16 +2863,36 @@ impl Vm {
         r
     }
 
+    /// `exit` leaves the frames from `base` on (php's unwind_exit): the
+    /// objects whose constructor or its arguments still run are not
+    /// destructed.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn forget_unmade(&mut self, base: usize) {
+        while let Some((_, ptr)) = self.ctor_frames.pop_if(|c| c.0 >= base) {
+            self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
+        }
+        for i in base..self.stack.len() {
+            let f = &self.stack[i];
+            let at = (f.pc() as rhp_bytecode::Pc).saturating_sub(1);
+            for &(start, end, dst) in &f.proto.new_ranges {
+                if let (true, Value::Object(h)) = (at > start && at < end, &f.regs[dst as usize]) {
+                    self.destructibles.retain(|d| !Rc::ptr_eq(d, h));
+                }
+            }
+        }
+    }
+
     /// zend_object_store_ctor_failed: `obj` will not be destructed.
     #[cold]
-    fn ctor_failed(&mut self, obj: &ObjectHandle) {
+    pub(crate) fn ctor_failed(&mut self, obj: &ObjectHandle) {
         self.destructibles.retain(|d| !Rc::ptr_eq(d, obj));
     }
 
     fn new_construct_v(&mut self, top: usize, obj: &ObjectHandle, args: Reg) -> Result<(), Thrown> {
         let cls = obj.borrow().class;
         if let Some(m) = self.lookup_method(cls, b"__construct") {
-            let arr = self.reg_get(top, args);
+            let arr = self.take_args(top, args);
             let (argv, named) = self.split_call_args(&arr)?;
             let argv = self.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
             // As new_construct: a constructor that throws skips __destruct.
@@ -2719,7 +2900,8 @@ impl Vm {
                 && self.destructibles.iter().rev().any(|d| Rc::ptr_eq(d, obj));
             let ptr = Rc::as_ptr(obj) as usize;
             self.push_method_frame(&m, Some(obj.clone()), cls, Args::Slice(&argv), Reg::MAX)?;
-            if tracked {
+            // (A generator's body has no frame yet.)
+            if tracked && self.stack.len() > top + 1 {
                 self.ctor_frames.push((self.stack.len() - 1, ptr));
             }
         } else {
@@ -2732,7 +2914,7 @@ impl Vm {
     /// zend_pass_function, which has no parameters.
     #[cold]
     pub(crate) fn new_without_ctor(&mut self, top: usize, args: Reg) -> Result<(), Thrown> {
-        let arr = self.reg_get(top, args);
+        let arr = self.take_args(top, args);
         let (_, named) = self.split_call_args(&arr)?;
         match named.first() {
             Some((name, _)) => Err(unknown_named_param(name)),
@@ -2937,7 +3119,7 @@ impl Vm {
     /// returns. What it takes out of a variable it gets by reference, or
     /// (called by the prelude) out of an object, is dropped unseen.
     #[inline(never)]
-    fn note_builtin_args(&mut self, top: usize, args: &[Value]) {
+    pub(crate) fn note_builtin_args(&mut self, top: usize, args: &[Value]) {
         let held = |v: &Value| matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_));
         let unseen = args.iter().any(|a| match a {
             Value::Ref(rc) => rc.try_borrow().map_or(true, |v| held(&v)),
@@ -3127,6 +3309,7 @@ impl Vm {
                 r => r,
             };
             self.flush_stream_diags(builtin.name, &args);
+            self.unframed_call_ends();
             // (php's opcodes for these have no interrupt check: an
             // out-of-memory error waits for the next one.)
             let r = match self.pending_throw.take() {
@@ -3159,6 +3342,16 @@ impl Vm {
         self.zpp_fcc = None;
         // What a stream operation queued without reaching a host.
         self.flush_stream_diags(builtin.name, &args);
+        let r = self.builtin_returns(r);
+        self.native_calls.pop();
+        // `args` outlives the entry just popped (see `NativeCall::args`).
+        drop(args);
+        r
+    }
+
+    /// A builtin returned `r`, with its call still in `native_calls`: what
+    /// php does before the call leaves the trace.
+    pub(crate) fn builtin_returns(&mut self, r: Result<Value, Thrown>) -> Result<Value, Thrown> {
         let r = match r {
             Err(e @ Thrown::Error { .. }) => Err(self.materialize(e, None)),
             other => other,
@@ -3179,18 +3372,14 @@ impl Vm {
         };
         // And its interrupt function: queued async signals are dispatched
         // with the call still on the trace.
-        let r = if r.is_ok()
+        if r.is_ok()
             && self.interrupt.load(std::sync::atomic::Ordering::Relaxed)
             && !builtins::zend::timeout::timed_out()
         {
             self.dispatch_interrupt().and(r)
         } else {
             r
-        };
-        self.native_calls.pop();
-        // `args` outlives the entry just popped (see `NativeCall::args`).
-        drop(args);
-        r
+        }
     }
 
     /// [`Vm::coerce_builtin_args`] for a call from user code. zpp runs in
@@ -3285,7 +3474,7 @@ impl Vm {
     /// Run a builtin's body, with [`Vm::builtin_dynamic`] telling it how it
     /// was called.
     #[inline]
-    fn run_builtin_fn(
+    pub(crate) fn run_builtin_fn(
         &mut self,
         builtin: &'static builtins::Builtin,
         args: &[Value],
@@ -3322,7 +3511,7 @@ impl Vm {
     /// zend_fcall_interrupt's zend_timeout: the fatal error, when
     /// max_execution_time ran out.
     #[inline]
-    fn fcall_timeout(&mut self) -> Option<Thrown> {
+    pub(crate) fn fcall_timeout(&mut self) -> Option<Thrown> {
         if !self.interrupt.load(std::sync::atomic::Ordering::Relaxed)
             || !builtins::zend::timeout::timed_out()
         {
@@ -3340,6 +3529,45 @@ impl Vm {
         &mut self,
         top: usize,
         class: ClassRef,
+        site: Option<&Cell<Site>>,
+    ) -> Result<ObjectHandle, Thrown> {
+        if let Some(t) = site.and_then(|s| Self::new_at_site(s, &self.stack[top], class)) {
+            return Ok(self.new_object_of(t));
+        }
+        self.new_alloc_slow(top, class, site)
+    }
+
+    /// The object that a `new` made for `dst`. When it failed nothing is left
+    /// there: unwinding takes what it finds for the object.
+    #[inline]
+    fn new_or_none(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        obj: Result<ObjectHandle, Thrown>,
+    ) -> Result<ObjectHandle, Thrown> {
+        if obj.is_err() {
+            self.reg_set(top, dst, Value::Null);
+        }
+        obj
+    }
+
+    /// Make an object of the class `t`.
+    #[inline(always)]
+    fn new_object_of(&mut self, t: &NewTarget) -> ObjectHandle {
+        let obj = self.make_object(t.class, t.throwable);
+        if t.tracked {
+            self.track(&obj);
+        }
+        obj
+    }
+
+    #[inline(never)]
+    fn new_alloc_slow(
+        &mut self,
+        top: usize,
+        class: ClassRef,
+        site: Option<&Cell<Site>>,
     ) -> Result<ObjectHandle, Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
         let entry = self.class(cls);
@@ -3369,6 +3597,12 @@ impl Vm {
                 "Error",
                 "Instantiation of class Closure is not allowed",
             ))
+        } else if entry.name.as_bytes() == b"Generator" {
+            // zend_generator_get_constructor.
+            Err(Thrown::error(
+                "Error",
+                "The \"Generator\" class is reserved for internal use and cannot be manually instantiated",
+            ))
         } else if self.is_directory_class(cls) {
             Err(Thrown::error(
                 "Error",
@@ -3385,74 +3619,124 @@ impl Vm {
             self.destructibles.retain(|d| !Rc::ptr_eq(d, &obj));
             return Err(e);
         }
+        if let Some(site) = site {
+            let t = self.new_target(cls);
+            self.remember_new(top, site, class, t);
+        }
         Ok(obj)
     }
 
     /// `New`: instantiate `class` into `dst` and push its constructor frame.
+    #[inline(never)]
     pub(crate) fn exec_new(
         &mut self,
         top: usize,
-        dst: Reg,
         class: ClassRef,
-        base: Reg,
-        argc: u16,
+        call: CallRegs,
+        site: &Cell<Site>,
     ) -> Result<(), Thrown> {
-        let obj = self.new_alloc(top, class)?;
-        self.reg_set(top, dst, Value::Object(obj.clone()));
-        let tracked = !self.destructibles.is_empty()
-            && self
-                .destructibles
-                .last()
-                .is_some_and(|d| Rc::ptr_eq(d, &obj));
-        self.new_construct(top, obj, tracked, base, argc)
+        let known = Self::new_at_site(site, &self.stack[top], class);
+        let (obj, t) = match known {
+            Some(t) => (self.new_object_of(t), t),
+            None => {
+                let obj = self.new_alloc_slow(top, class, Some(site));
+                let obj = self.new_or_none(top, call.dst, obj)?;
+                let cls = obj.borrow().class;
+                (obj, self.new_target(cls))
+            }
+        };
+        self.reg_set(top, call.dst, Value::Object(obj));
+        self.new_construct(top, t, call)
     }
 
     /// `NewCall`: push the constructor frame of the object `NewObj` put in
     /// `dst`, its arguments in the window.
-    pub(crate) fn exec_new_call(
-        &mut self,
-        top: usize,
-        dst: Reg,
-        base: Reg,
-        argc: u16,
-    ) -> Result<(), Thrown> {
-        let Value::Object(obj) = self.reg_get(top, dst) else {
+    #[inline(never)]
+    pub(crate) fn exec_new_call(&mut self, top: usize, call: CallRegs) -> Result<(), Thrown> {
+        let Value::Object(h) = &self.stack[top].regs[call.dst as usize] else {
             return Ok(());
         };
-        let tracked = !self.destructibles.is_empty()
-            && self.destructibles.iter().rev().any(|d| Rc::ptr_eq(d, &obj));
-        self.new_construct(top, obj, tracked, base, argc)
+        let cls = h.borrow().class;
+        let t = self.new_target(cls);
+        self.new_construct(top, t, call)
     }
 
-    /// Run `obj`'s `__construct`, discarding its return (into the arg
-    /// window); `tracked`: it is destructible.
+    /// Run the constructor of the new object in `dst`, of the class `t`.
+    /// Nobody wants what it returns.
+    #[inline(always)]
     fn new_construct(
         &mut self,
         top: usize,
-        obj: ObjectHandle,
-        tracked: bool,
-        base: Reg,
-        argc: u16,
+        t: &'static NewTarget,
+        CallRegs { dst, base, argc }: CallRegs,
     ) -> Result<(), Thrown> {
-        let cls = obj.borrow().class;
-        if let Some(m) = self.lookup_method(cls, b"__construct") {
-            let ptr = Rc::as_ptr(&obj) as usize;
-            if let Err(e) = self.enter_method(top, &m, Some(obj), cls, Reg::MAX, base, argc) {
-                // The object's constructor never ran: no destructor either.
-                self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
-                return Err(e);
+        // (Copied: what the arguments' conversions run may free `t`.)
+        let NewTarget {
+            class,
+            ctor,
+            tracked,
+            ..
+        } = *t;
+        let Some(ctor) = ctor else {
+            if argc > 0 {
+                self.drop_window(top, base, argc);
             }
-            if tracked {
+            return Ok(());
+        };
+        let call = CallRegs {
+            dst: Reg::MAX,
+            base,
+            argc,
+        };
+        let fp: *mut Frame = &mut self.stack[top];
+        // SAFETY: `fp` is the running frame, and holds the object.
+        let entered = unsafe {
+            let this = This::Copy((*fp).regs.base().add(dst as usize));
+            self.enter_direct(fp, ctor, this, Some(class), call, false)
+        };
+        if !entered {
+            self.new_construct_general(top, dst, ctor, class, call)?;
+        }
+        // (A generator's body has no frame yet.)
+        if tracked && self.stack.len() > top + 1 {
+            if let Value::Object(h) = &self.stack[top].regs[dst as usize] {
+                let ptr = Rc::as_ptr(h) as usize;
                 self.ctor_frames.push((self.stack.len() - 1, ptr));
             }
-        } else if self.class(cls).name.as_bytes() == b"Generator" {
-            // zend_generator_get_constructor.
-            return Err(Thrown::error(
-                "Error",
-                "The \"Generator\" class is reserved for internal use and cannot be manually instantiated",
-            ));
         }
         Ok(())
+    }
+
+    /// zend_pass_function, which php calls for a class without a
+    /// constructor: the arguments go, in their order.
+    #[inline(never)]
+    fn drop_window(&mut self, top: usize, base: Reg, argc: u16) {
+        for r in base..base + argc {
+            let slot = &mut self.stack[top].regs[r as usize];
+            let v = std::mem::replace(slot, Value::Null);
+            self.note_drop(&v);
+        }
+    }
+
+    #[inline(never)]
+    fn new_construct_general(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        ctor: &'static Target,
+        cls: ClassId,
+        call: CallRegs,
+    ) -> Result<(), Thrown> {
+        let Value::Object(obj) = self.reg_get(top, dst) else {
+            unreachable!("the new object");
+        };
+        let ptr = Rc::as_ptr(&obj) as usize;
+        let r = self.enter_target(top, ctor, Some(obj), cls, call);
+        if r.is_err() {
+            // The object's constructor never ran: no destructor either.
+            self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
+        }
+        r
     }
 
     /// `CallV`: call `target` (the function `name` resolved to) with the
@@ -3465,24 +3749,25 @@ impl Vm {
         dst: Reg,
         args: Reg,
         target: CallTarget,
-        name: &PhpStr,
     ) -> Result<(), Thrown> {
-        let arr = self.reg_get(top, args);
+        let arr = self.take_args(top, args);
         let (argv, named) = self.split_call_args(&arr)?;
         match target {
-            CallTarget::User(i) => {
-                let callee = self.functions[i].clone();
+            CallTarget::User(t, _) => {
+                let callee = t.f.clone();
                 let argv = self.place_named_args(&callee.proto, None, argv, named)?;
-                self.push_user_frame(callee, Args::Slice(&argv), dst)?;
+                self.push_user_frame(callee, Args::Slice(&argv), dst, t.sites)?;
             }
-            CallTarget::Builtin(builtin, _)
-                if !named.is_empty() && builtin.name == "call_user_func" && !argv.is_empty() =>
+            CallTarget::Builtin(t)
+                if !named.is_empty() && t.b.name == "call_user_func" && !argv.is_empty() =>
             {
                 // Z_PARAM_VARIADIC_WITH_NAMED: forwarded to the callback.
                 let out = self.call_named(&argv[0], argv[1..].to_vec(), named, None)?;
                 self.reg_set(top, dst, out);
             }
-            CallTarget::Builtin(builtin, sig) => {
+            CallTarget::Builtin(&BuiltinTarget {
+                b: builtin, sig, ..
+            }) => {
                 let (argv, extra) = if named.is_empty() {
                     (argv, Vec::new())
                 } else {
@@ -3501,7 +3786,6 @@ impl Vm {
                 let out = self.run_builtin_sig(builtin, sig, argv, &extra, false, false, strict)?;
                 self.reg_set(top, dst, out);
             }
-            CallTarget::Missing => return Err(undefined_function(name)),
         }
         Ok(())
     }
@@ -3511,7 +3795,7 @@ impl Vm {
 /// names, which a variadic parameter collects under their names.
 #[cold]
 fn bind_named_extra(proto: &FunctionProto, frame: &mut Frame, holes: u64, extra: NamedArgs) {
-    frame.holes = holes;
+    frame.rare.make().holes = holes;
     let Some(p) = proto.params.iter().find(|p| p.variadic) else {
         return;
     };
@@ -3565,7 +3849,7 @@ fn two_form_arity(name: &str) -> Option<[usize; 2]> {
 /// zend_wrong_parameters_count_error: "f() expects exactly 1 argument, 0 given".
 /// The bounds are the registration's: php's (the stub's), with the larger
 /// minimum the array_u* callback functions check in their bodies.
-fn builtin_arg_count_error(b: &builtins::Builtin, n: usize) -> Option<Thrown> {
+pub(crate) fn builtin_arg_count_error(b: &builtins::Builtin, n: usize) -> Option<Thrown> {
     if let Some(counts) = two_form_arity(b.name) {
         if !counts.contains(&n) {
             // The smallest non-zero count when below it, else the largest.
@@ -3708,7 +3992,7 @@ fn bind_params(
         }
     }
     if n > proto.params.len() {
-        frame.extra_args = (proto.params.len()..n).map(|j| arg(j, false)).collect();
+        frame.rare.make().extra_args = (proto.params.len()..n).map(|j| arg(j, false)).collect();
     }
     Ok(())
 }

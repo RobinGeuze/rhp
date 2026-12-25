@@ -266,7 +266,11 @@ impl ProtoBuilder<'_> {
         let obj = early.then(|| {
             let dst = self.alloc_temp();
             let start = self.code.len() as rhp_bytecode::Pc;
-            self.emit(Instr::NewObj { dst, class });
+            self.emit(Instr::NewObj {
+                dst,
+                class,
+                site: 0,
+            });
             (dst, start)
         });
         // `new class(...$a)` / `new class(name: $v)`: the arguments as an
@@ -330,10 +334,9 @@ impl ProtoBuilder<'_> {
         }
         // By-reference constructor parameters (SEND_VAR_EX / SEND_FUNC_ARG),
         // as for a named class.
-        let mask = self.method_ref_mask(b"__construct");
         let ctor = self.intern_name(b"__construct");
         let (base, argc) =
-            self.compile_arg_window_of(&v, &mask, true, Some(ArgRefTarget::Static(class, ctor)))?;
+            self.compile_arg_window_of(&v, Some(ArgRefTarget::Static(class, ctor)))?;
         if let Some((dst, start)) = obj {
             self.new_ranges
                 .push((start, self.code.len() as rhp_bytecode::Pc, dst));
@@ -346,6 +349,7 @@ impl ProtoBuilder<'_> {
             class,
             base,
             argc,
+            site: 0,
         });
         Ok(dst)
     }
@@ -369,6 +373,7 @@ impl ProtoBuilder<'_> {
                 class,
                 base: 0,
                 argc: 0,
+                site: 0,
             });
             return Ok(dst);
         };
@@ -376,7 +381,11 @@ impl ProtoBuilder<'_> {
         // of nested `new`s follow from that).
         let dst = self.alloc_temp();
         let start = self.code.len() as rhp_bytecode::Pc;
-        self.emit(Instr::NewObj { dst, class });
+        self.emit(Instr::NewObj {
+            dst,
+            class,
+            site: 0,
+        });
         let at = inst.span().start.offset;
         self.known_callee =
             self.spans_lines(list) && self.knows_static(inst.class, b"__construct", at);
@@ -389,14 +398,9 @@ impl ProtoBuilder<'_> {
             self.emit(Instr::NewCallV { dst, args });
             return Ok(dst);
         }
-        let mask = self.method_ref_mask(b"__construct");
         let ctor = self.intern_name(b"__construct");
-        let (base, argc) = self.compile_arg_window_t(
-            Some(list),
-            &mask,
-            true,
-            Some(ArgRefTarget::Static(class, ctor)),
-        )?;
+        let (base, argc) =
+            self.compile_arg_window_t(Some(list), Some(ArgRefTarget::Static(class, ctor)))?;
         self.new_ranges
             .push((start, self.code.len() as rhp_bytecode::Pc, dst));
         self.emit(Instr::NewCall { dst, base, argc });
@@ -422,7 +426,12 @@ impl ProtoBuilder<'_> {
                 let obj = self.compile_quiet(pa.object)?;
                 let dst = self.alloc_temp();
                 match self.compile_prop_selector(&pa.property)? {
-                    Sel::Static(name) => self.emit(Instr::FetchPropIs { dst, obj, name }),
+                    Sel::Static(name) => self.emit(Instr::FetchPropIs {
+                        dst,
+                        obj,
+                        name,
+                        site: 0,
+                    }),
                     Sel::Dyn(name) => self.emit(Instr::FetchPropDynIs { dst, obj, name }),
                 }
                 Ok(dst)
@@ -439,6 +448,7 @@ impl ProtoBuilder<'_> {
                         dst: t,
                         obj: dst,
                         name,
+                        site: 0,
                     }),
                     Sel::Dyn(name) => self.emit(Instr::FetchPropDynIs {
                         dst: t,
@@ -534,6 +544,7 @@ impl ProtoBuilder<'_> {
                 class,
                 name,
                 write: true,
+                site: 0,
             }),
             Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDyn {
                 dst,
@@ -589,7 +600,12 @@ impl ProtoBuilder<'_> {
         }
         let dst = self.alloc_temp();
         match sel {
-            Sel::Static(name) => self.emit(Instr::FetchProp { dst, obj, name }),
+            Sel::Static(name) => self.emit(Instr::FetchProp {
+                dst,
+                obj,
+                name,
+                site: 0,
+            }),
             Sel::Dyn(name) => self.emit(Instr::FetchPropDyn { dst, obj, name }),
         }
         Ok(dst)
@@ -624,6 +640,7 @@ impl ProtoBuilder<'_> {
                             class,
                             name,
                             write: false,
+                            site: 0,
                         });
                     }
                     Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDyn {
@@ -662,7 +679,12 @@ impl ProtoBuilder<'_> {
                     _ => return Err(Thrown::unsupported("dynamic class constant", "deferred")),
                 };
                 let dst = self.alloc_temp();
-                self.emit(Instr::FetchClassConst { dst, class, name });
+                self.emit(Instr::FetchClassConst {
+                    dst,
+                    class,
+                    name,
+                    site: 0,
+                });
                 self.free_class_operand(cca.class, class);
                 Ok(dst)
             }

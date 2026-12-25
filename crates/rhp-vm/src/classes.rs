@@ -5,7 +5,7 @@
 //! Inheritance is flattened at link time (parent merged first, own members
 //! override) for O(1) dispatch.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -21,6 +21,8 @@ use rhp_values::{
 use rhp_builtins::zend::object_handlers::{CloneObj, ObjectHandlers};
 
 use crate::calls::Args;
+use crate::direct::{CallRegs, Target};
+use crate::sites::Site;
 use crate::{DeclSlot, UnitFn, UnitId, Vm};
 
 /// A linked class's method table.
@@ -136,6 +138,12 @@ pub struct ResolvedMethod {
     /// php's ZEND_ACC_CHANGED: it overrides a private (or changed) parent
     /// method, so a call from that parent's scope may run the parent's.
     pub changed: bool,
+}
+
+impl ResolvedMethod {
+    pub(crate) fn unit_fn(&self) -> UnitFn {
+        unit_fn(&self.proto, self.unit)
+    }
 }
 
 #[derive(Clone)]
@@ -2715,8 +2723,27 @@ impl Vm {
         rhp_values::PropTable::with_layout(&self.classes[class_id as usize].layout)
     }
 
+    /// Whether objects of `cls` record their creation site (file, line and
+    /// trace) at creation, before any constructor runs
+    /// (zend_default_exception_new).
+    pub(crate) fn is_throwable(&self, cls: ClassId) -> bool {
+        match self.throwable_class {
+            Some(t) => self.classes[cls as usize].ancestors.contains(&t),
+            None => self.class_implements(cls, b"Throwable"),
+        }
+    }
+
     /// Allocate a fresh instance of `class_id`, materializing property defaults.
     pub(crate) fn new_object(&mut self, class_id: ClassId) -> ObjectHandle {
+        let throwable = self.is_throwable(class_id);
+        let obj = self.make_object(class_id, throwable);
+        self.track_destructible(&obj);
+        obj
+    }
+
+    /// [`Vm::new_object`], not yet on the destructor list.
+    #[inline]
+    pub(crate) fn make_object(&mut self, class_id: ClassId, throwable: bool) -> ObjectHandle {
         let id = self.alloc_object_id();
         let mut properties = self.blank_props(class_id);
         for (i, pe) in self.classes[class_id as usize].props.values().enumerate() {
@@ -2728,16 +2755,9 @@ impl Vm {
             }
         }
         let obj = Rc::new(RefCell::new(ObjectData::new(class_id, id, properties)));
-        // Throwables record their creation site (file/line/trace) at creation,
-        // before any constructor runs (zend_default_exception_new).
-        let throwable = match self.throwable_class {
-            Some(t) => self.classes[class_id as usize].ancestors.contains(&t),
-            None => self.class_implements(class_id, b"Throwable"),
-        };
         if throwable {
             self.init_throwable(&obj);
         }
-        self.track_destructible(&obj);
         obj
     }
 
@@ -2788,6 +2808,33 @@ impl Vm {
         self.push_method_frame(method, this, called_class, args, dst)
     }
 
+    /// Push a frame for the method that a call site remembers, the general
+    /// way.
+    #[inline(never)]
+    pub(crate) fn enter_target(
+        &mut self,
+        top: usize,
+        t: &'static Target,
+        this: Option<ObjectHandle>,
+        called_class: ClassId,
+        call: CallRegs,
+    ) -> Result<(), Thrown> {
+        let CallRegs { dst, base, argc } = call;
+        let args = Args::Window { top, base, argc };
+        let class = t.class.expect("a method's class");
+        let sites = t.sites;
+        self.push_method_of(
+            &t.f.proto,
+            t.f.unit,
+            sites,
+            class,
+            this,
+            called_class,
+            args,
+            dst,
+        )
+    }
+
     /// Push a method frame.
     pub(crate) fn push_method_frame(
         &mut self,
@@ -2797,12 +2844,37 @@ impl Vm {
         args: Args<'_>,
         dst: Reg,
     ) -> Result<(), Thrown> {
-        let callee = method.proto.clone();
-        let mut frame = self.new_frame(callee.clone(), method.unit, dst);
+        let class = method.defining_class;
+        self.push_method_of(
+            &method.proto,
+            method.unit,
+            std::ptr::null(),
+            class,
+            this,
+            called_class,
+            args,
+            dst,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_method_of(
+        &mut self,
+        callee: &Rc<FunctionProto>,
+        unit: UnitId,
+        sites: *const Cell<Site>,
+        class: ClassId,
+        this: Option<ObjectHandle>,
+        called_class: ClassId,
+        args: Args<'_>,
+        dst: Reg,
+    ) -> Result<(), Thrown> {
+        let mut frame = self.new_frame(callee.clone(), unit, dst);
+        frame.sites = sites;
         if let (Some(this_cv), Some(obj)) = (callee.this_cv, this) {
             frame.regs[this_cv as usize] = Value::Object(obj);
         }
-        frame.defining_class = Some(method.defining_class);
+        frame.defining_class = Some(class);
         frame.called_class = Some(called_class);
         frame.internal_caller = self.stack.last().is_some_and(|f| f.proto.is_internal());
         self.bind_frame(&mut frame, args, Some(self.caller_strict()))?;

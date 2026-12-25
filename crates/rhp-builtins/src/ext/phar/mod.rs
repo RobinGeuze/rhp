@@ -426,7 +426,10 @@ impl PharArchive {
         let (perms, time) = own.copied().unwrap_or_else(|| {
             let files = self.entries.values().map(|e| e.timestamp);
             let dirs = self.dirs.values().map(|d| d.1);
-            (0o777, files.chain(dirs).max().unwrap_or(0))
+            // (php's max_timestamp, which only a native archive has)
+            let native = self.format() == 1;
+            let last = files.chain(dirs).max().filter(|_| native);
+            (0o777, last.unwrap_or(0))
         });
         let time = i64::from(time);
         StatInfo {
@@ -465,16 +468,17 @@ impl PharArchive {
                 continue;
             }
             if let Some(rest) = k.strip_prefix(&p[..]) {
-                let child = match rest.iter().position(|&b| b == b'/') {
+                let child = match rest.iter().position(|&b| b == b'/' || b == 0) {
                     Some(i) => &rest[..i],
                     None => rest,
                 };
-                if !child.is_empty() && !names.iter().any(|n| n == child) {
+                if !child.is_empty() {
                     names.push(child.to_vec());
                 }
             }
         }
         names.sort();
+        names.dedup();
         Some(names)
     }
 
@@ -1313,10 +1317,16 @@ impl StreamWrapper for PharWrapper {
         if mode.first() != Some(&b'a') && !writes(mode) {
             if let Some((arc, entry)) = self.resolve(url) {
                 let entry = path_check(&entry).unwrap_or_default();
-                if let Some(data) = arc.read(entry) {
+                // (an archive that is written to changes under the stream)
+                let contents = arc.contents(entry, true, true).ok();
+                let contents = match self.is_writable(&arc) {
+                    true => contents.and_then(|c| c.detach().ok()),
+                    false => contents,
+                };
+                if let Some(contents) = contents {
                     return Ok(Some(Some({
                         let ops = EntryStream {
-                            data,
+                            contents,
                             pos: 0,
                             stat: arc.entry_stat(entry, self.is_writable(&arc)),
                             names: Box::new((entry.to_vec(), arc.path.clone())),
@@ -1373,7 +1383,7 @@ impl StreamWrapper for PharWrapper {
 
 /// stream.c's phar_ops on an entry opened for reading.
 struct EntryStream {
-    data: Vec<u8>,
+    contents: Contents,
     pos: usize,
     stat: Option<StatInfo>,
     /// The entry's name and its archive's.
@@ -1387,10 +1397,9 @@ impl StreamOps for EntryStream {
 
     /// phar_stream_read
     fn read(&mut self, buf: &mut [u8], eof: &mut bool, _: &mut Vec<(i64, String)>) -> isize {
-        let n = buf.len().min(self.data.len() - self.pos);
-        buf[..n].copy_from_slice(&self.data[self.pos..self.pos + n]);
+        let n = self.contents.read_at(self.pos, buf);
         self.pos += n;
-        *eof = self.pos == self.data.len();
+        *eof = n == 0 && !buf.is_empty() || self.pos == self.contents.len;
         n as isize
     }
 
@@ -1421,12 +1430,12 @@ impl StreamOps for EntryStream {
     /// phar_stream_seek
     fn seek(&mut self, offset: i64, whence: i32, newoffs: &mut i64) -> i32 {
         let from = match whence {
-            libc::SEEK_END => self.data.len(),
+            libc::SEEK_END => self.contents.len,
             libc::SEEK_CUR => self.pos,
             _ => 0,
         };
         match usize::try_from((from as i64).wrapping_add(offset)) {
-            Ok(to) if to <= self.data.len() => {
+            Ok(to) if to <= self.contents.len => {
                 self.pos = to;
                 *newoffs = to as i64;
                 0
@@ -1831,6 +1840,15 @@ fn fn_phar_fix_path(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::str(fix_filepath(&path)))
 }
 
+/// `__phar_unserialize(string $data, array $options, string $method)`:
+/// phar_metadata_tracker_unserialize_or_copy.
+fn fn_phar_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let method = conv::to_string_bytes(&deref(&args[2]));
+    let method = String::from_utf8_lossy(&method);
+    let own = method.replace("PharData::", "Phar::");
+    crate::ext::standard::var::unserialize_with_options(host, &args[..2], &method, &own)
+}
+
 /// `__phar_expand(string $path): string`: expand_filepath.
 fn fn_phar_expand(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = conv::to_string_bytes(&deref(&args[0]));
@@ -2169,6 +2187,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__phar_fix_path", fn_phar_fix_path, 1, Some(1)),
             ("__phar_basedir", fn_phar_basedir, 2, Some(2)),
             ("__phardata_open", tar::fn_open, 3, Some(3)),
+            ("__phar_unserialize", fn_phar_unserialize, 3, Some(3)),
             ("__phar_expand", fn_phar_expand, 1, Some(1)),
             ("__phar_has", fn_phar_has, 2, Some(2)),
             ("__phar_entries", tar::fn_entries, 1, Some(1)),

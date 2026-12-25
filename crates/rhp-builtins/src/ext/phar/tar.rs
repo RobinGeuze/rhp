@@ -779,9 +779,13 @@ impl Item {
             notice: true,
         };
         let e = self.packed();
+        // (php thinks that it has this one unpacked, and has not)
+        if self.flag(b"tried") {
+            return Ok(in_memory(Vec::new()));
+        }
         if e.flags == 0 && e.header.is_none() {
             // (what a file that has shrunk still holds)
-            return Ok(Contents::of(src, e.offset, e.csize));
+            return Ok(Contents::of(src, e.offset, e.usize_));
         }
         open_entry(src, path, &self.bytes(b"name"), &e, check)
     }
@@ -1047,7 +1051,7 @@ pub fn fn_extract(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     let contents = match (&src, item.int(b"pack")) {
         (Some(src), 0) if item.get(b"content").is_none() => {
             let e = item.packed();
-            Ok(Contents::of(src, e.offset, e.csize))
+            Ok(Contents::of(src, e.offset, e.usize_))
         }
         _ => item.open(src.as_ref(), &arg_bytes(args, 2)),
     };
@@ -1199,7 +1203,9 @@ pub fn fn_save(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
             Now::Zip(l) => {
                 if let Some(z) = &l[i] {
-                    without(&[b"content", b"new", b"again", b"sum", b"comp", b"pack"]);
+                    without(&[
+                        b"content", b"new", b"again", b"tried", b"sum", b"comp", b"pack",
+                    ]);
                     put_packed(&mut e, id, z, true);
                 }
             }

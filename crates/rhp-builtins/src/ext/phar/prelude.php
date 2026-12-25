@@ -47,7 +47,7 @@ class Phar extends RecursiveDirectoryIterator implements Countable, ArrayAccess 
     public function getSignature(): array|false { $a = $this->__arc(); return isset($a['hash']) ? ['hash' => $a['hash'], 'hash_type' => $a['hash_type']] : false; }
     public function getStub(): string { $this->__arc(); return __phar_stub($this->__file); }
     public function hasMetadata(): bool { return $this->__arc()['meta'] !== ''; }
-    public function getMetadata(array $unserializeOptions = []): mixed { $m = $this->__arc()['meta']; return $m === '' ? null : unserialize($m, $unserializeOptions); }
+    public function getMetadata(array $unserializeOptions = []): mixed { $m = $this->__arc()['meta']; return $m === '' ? null : __phar_unserialize($m, $unserializeOptions, 'Phar::getMetadata'); }
     public function isCompressed(): int|false { return $this->__arc()['compression'] ?: false; }
     public function isBuffering(): bool { $this->__arc(); return isset(self::$__buf[$this->__file]); }
     public function isWritable(): bool { $this->__arc(); return self::canWrite() && (fileperms($this->__file) & 0222) !== 0; }
@@ -241,6 +241,7 @@ class PharFileInfo extends SplFileInfo {
             ? __phardata_read(PharData::__target($this->__arc, $e) ?? $e, $this->__arc, 'PharFileInfo::getContent', false)
             : __phar_content($this->__arc, $e['name'], 'PharFileInfo::getContent');
         if (is_array($c)) {
+            if (($e['comp'] ?? 0) && str_contains($c[0], '(crc32 mismatch ')) { $e['tried'] = true; }
             throw new BadMethodCallException('phar error: Cannot retrieve contents, "' . $e['name'] . '" in phar "' . $this->__arc . '": ' . $c[0]);
         }
         // (the crc32 of a compressed entry is checked as it is read)
@@ -338,7 +339,7 @@ class PharFileInfo extends SplFileInfo {
         };
     }
     public function hasMetadata(): bool { $this->__init(); return ($this->__x['meta'] ?? '') !== ''; }
-    public function getMetadata(array $unserializeOptions = []): mixed { return $this->hasMetadata() ? unserialize($this->__x['meta'], $unserializeOptions) : null; }
+    public function getMetadata(array $unserializeOptions = []): mixed { return $this->hasMetadata() ? __phar_unserialize($this->__x['meta'], $unserializeOptions, 'PharFileInfo::getMetadata') : null; }
     public function getRealPath(): string|false { return false; }
 }
 class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAccess {
@@ -445,15 +446,9 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
     }
     private static function __magic(string $name): bool { return Phar::__magic($name); }
     private function __listTop(): void {
-        $top = [];
-        $base = strlen($this->__base);
-        foreach ($this->__ents as $name => $e) {
-            $name = (string) $name;
-            if (!str_starts_with($name, $this->__base) || self::__magic($name)) { continue; }
-            $first = explode('/', substr($name, $base), 2)[0];
-            if ($first !== '' && $first !== '.' && $first !== '..') { $top[$first] = true; }
-        }
-        $this->__entries = array_map('strval', array_keys($top));
+        $dir = rtrim($this->__base, '/');
+        $this->__entries = self::__magic($dir) ? [] : array_map('strval', array_keys($this->__dirs()[$dir] ?? []));
+        if ($dir === '') { $this->__entries = array_values(array_filter($this->__entries, fn($name) => !self::__magic($name))); }
         sort($this->__entries, SORT_STRING);
         $this->__pos = 0;
     }
@@ -506,16 +501,27 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         return $e === null && $this->__isParent($name) ? ['name' => $name, 'dir' => true] : null;
     }
     // Whether $name is one of the archive's virtual_dirs.
-    private function __isParent(string $name): bool {
+    private function __isParent(string $name): bool { return $name !== '' && isset($this->__dirs()[$name]); }
+    // What is in the directories that entries are in, by name.
+    private function __dirs(): array {
         $dirs = &self::$__open[$this->__file]['dirs'];
         if ($dirs === null) {
-            $dirs = [];
-            foreach ($this->__ents as $n => $e) {
-                $n = (string) $n;
-                while (($at = strrpos($n, '/')) && !isset($dirs[$n = substr($n, 0, $at)])) { $dirs[$n] = true; }
+            $dirs = ['' => []];
+            foreach ($this->__ents as $name => $_) {
+                $name = (string) $name;
+                do {
+                    $at = strrpos($name, '/');
+                    if ($at === 0) { break; }
+                    $dir = $at ? substr($name, 0, $at) : '';
+                    $known = isset($dirs[$dir]);
+                    $child = explode("\0", $at ? substr($name, $at + 1) : $name, 2)[0];
+                    $dirs[$dir] ??= [];
+                    if ($child !== '' && $child !== '.' && $child !== '..') { $dirs[$dir][$child] = true; }
+                    $name = $dir;
+                } while (!$known && $dir !== '');
             }
         }
-        return isset($dirs[$name]);
+        return $dirs;
     }
     // phar_get_link_source: the entry the link $e leads to.
     public static function __target(string $file, array $e): ?array {
@@ -848,6 +854,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
     public static function __extractAll(string $method, string $file, array $ents, string $directory, array|string|null $files, bool $overwrite): bool {
         if (!is_file($file)) { throw new InvalidArgumentException('Invalid argument, ' . $file . ' cannot be found'); }
         if ($directory === '') { throw new InvalidArgumentException('Invalid argument, extraction path must be non-zero length'); }
+        if (strlen($directory) >= PHP_MAXPATHLEN) { throw new InvalidArgumentException('Cannot extract to "' . substr($directory, 0, 50) . '...", destination directory is too long for filesystem'); }
         $made = self::__mkdir($method, $directory, 0777);
         if ($made === null) {
             throw new RuntimeException('Unable to use path "' . $directory . '" for extraction, it is a file, must be a directory');
@@ -884,6 +891,10 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
     private static function __extract(string $method, string $file, array $e, string $directory, bool $overwrite): ?string {
         $name = (string) $e['name'];
         if (self::__magic($name)) { return null; }
+        $name = explode("\0", $name, 2)[0];
+        // MAXPATHLEN
+        $short = strlen($name) > 50 ? substr($name, 0, 50) . '...' : $name;
+        if (strlen($name) >= PHP_MAXPATHLEN - 1) { return 'Cannot extract "' . $short . '" to "' . $directory . '...", extracted filename is too long for filesystem'; }
         $parts = [];
         foreach (explode('/', $name) as $p) {
             if ($p === '' || $p === '.') { continue; }
@@ -892,6 +903,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         }
         if (!$parts) { return 'Cannot extract "' . $name . '", internal error'; }
         $full = $directory . '/' . implode('/', $parts);
+        if (strlen($full) >= PHP_MAXPATHLEN) { return 'Cannot extract "' . $short . '" to "' . substr($full, 0, 50) . '...", extracted filename is too long for filesystem'; }
         $url = str_contains($directory, '://');
         if (!$url && !__phar_basedir($method, $full)) {
             return 'Cannot extract "' . $name . '" to "' . $full . '", open_basedir restrictions in effect';
@@ -934,7 +946,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         return new ($this->__infoClass)('phar://' . $this->__file . '/' . $this->__base . $this->getFilename());
     }
     public function valid(): bool { return $this->__pos < count($this->__entries); }
-    public function getMetadata(array $unserializeOptions = []): mixed { return $this->hasMetadata() ? unserialize($this->__meta(), $unserializeOptions) : null; }
+    public function getMetadata(array $unserializeOptions = []): mixed { return $this->hasMetadata() ? __phar_unserialize($this->__meta(), $unserializeOptions, 'PharData::getMetadata') : null; }
     public function hasMetadata(): bool { return $this->__meta() !== ''; }
     public function setMetadata(mixed $metadata): void {
         $meta = serialize($metadata);

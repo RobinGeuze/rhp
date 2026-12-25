@@ -3044,6 +3044,7 @@ fn valid_class_name(name: &[u8]) -> bool {
 fn unserialize_options(
     host: &mut dyn Host,
     opts: Option<&Value>,
+    fname: &str,
 ) -> Result<(Option<Allowed>, Option<i64>), Thrown> {
     let Some(Value::Array(opts)) = opts.map(deref) else {
         return Ok((None, None));
@@ -3062,7 +3063,7 @@ fn unserialize_options(
                 // php: a string, or an object through its string cast.
                 if !matches!(v, Value::Str(_) | Value::Object(_)) {
                     return Err(Thrown::type_error(format!(
-                        "unserialize(): Option \"allowed_classes\" must be an array of class names, {} given",
+                        "{fname}(): Option \"allowed_classes\" must be an array of class names, {} given",
                         crate::zend::zpp::zval_value_name(host, &v)
                     )));
                 }
@@ -3071,7 +3072,7 @@ fn unserialize_options(
                     return Err(Thrown::error(
                         "ValueError",
                         format!(
-                            "unserialize(): Option \"allowed_classes\" must be an array of class names, \"{}\" given",
+                            "{fname}(): Option \"allowed_classes\" must be an array of class names, \"{}\" given",
                             String::from_utf8_lossy(&s)
                         ),
                     ));
@@ -3082,7 +3083,7 @@ fn unserialize_options(
         }
         Some(other) => {
             return Err(Thrown::type_error(format!(
-                "unserialize(): Option \"allowed_classes\" must be of type array|bool, {} given",
+                "{fname}(): Option \"allowed_classes\" must be of type array|bool, {} given",
                 crate::zend::zpp::zval_value_name(host, &other)
             )))
         }
@@ -3093,12 +3094,12 @@ fn unserialize_options(
         Some(Value::Int(_)) => {
             return Err(Thrown::error(
                 "ValueError",
-                "unserialize(): Option \"max_depth\" must be greater than or equal to 0",
+                format!("{fname}(): Option \"max_depth\" must be greater than or equal to 0"),
             ))
         }
         Some(other) => {
             return Err(Thrown::type_error(format!(
-                "unserialize(): Option \"max_depth\" must be of type int, {} given",
+                "{fname}(): Option \"max_depth\" must be of type int, {} given",
                 crate::zend::zpp::zval_value_name(host, &other)
             )))
         }
@@ -3107,8 +3108,19 @@ fn unserialize_options(
 }
 
 fn fn_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    unserialize_with_options(host, args, "unserialize", "unserialize")
+}
+
+/// php_unserialize_with_options for a method: `active` is the function its
+/// warnings name, `fname` the one that errors in the options do.
+pub(crate) fn unserialize_with_options(
+    host: &mut dyn Host,
+    args: &[Value],
+    active: &str,
+    fname: &str,
+) -> Result<Value, Thrown> {
     let bytes = conv::to_string_bytes(&deref(&args[0]));
-    let (allowed, depth) = unserialize_options(host, args.get(1))?;
+    let (allowed, depth) = unserialize_options(host, args.get(1), fname)?;
     let d = unser_init();
     let nested = unser_level() > 1;
     let prev = {
@@ -3131,7 +3143,7 @@ fn fn_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         max: total,
         p: 0,
         d: d.clone(),
-        fname: "unserialize".to_string(),
+        fname: active.to_string(),
     };
     let root = p.new_cell();
     if nested {
@@ -3157,13 +3169,13 @@ fn fn_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     let warned = if !ok {
         crate::warn(
             host,
-            "unserialize",
+            active,
             &format!("Error at offset {at} of {total} bytes"),
         )
     } else if at < total {
         crate::warn(
             host,
-            "unserialize",
+            active,
             &format!("Extra data starting at offset {at} of {total} bytes"),
         )
     } else {

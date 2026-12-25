@@ -261,6 +261,36 @@ fn drain(from: &mut dyn Read, out: &mut Spool) -> io::Result<bool> {
     }
 }
 
+/// The zlib.inflate filter for a gzip file: what follows its end is passed
+/// over.
+fn inflate_file(mut packed: impl Read, out: &mut Spool) -> io::Result<bool> {
+    // MAX_WBITS + 32, Z_SYNC_FLUSH, Z_STREAM_END, Z_BUF_ERROR
+    let mut z = ZStream::inflate_init(47).map_err(|_| io::Error::other("inflateInit2"))?;
+    let mut input = vec![0; CHUNK];
+    let mut plain = vec![0; CHUNK];
+    loop {
+        let n = packed.read(&mut input)?;
+        if n == 0 {
+            return Ok(true);
+        }
+        z.set_io(&input[..n], &mut plain);
+        loop {
+            let status = z.run(2);
+            let left = z.avail_out();
+            out.write_all(&plain[..plain.len() - left])?;
+            match status {
+                1 => return Ok(true),
+                0 | -5 => {}
+                _ => return Ok(false),
+            }
+            if left != 0 {
+                break;
+            }
+            z.set_out(&mut plain, 0);
+        }
+    }
+}
+
 /// The notice of the stream filter that met broken data.
 fn filter_notice(flag: u32) {
     let what: &[u8] = match flag {
@@ -278,6 +308,14 @@ pub(super) fn unpack(mut src: Source, path: &[u8], notice: bool) -> Result<(Sour
     let name = || shown(path);
     let mut compression = 0;
     for left in (0..3).rev() {
+        // (php takes a read that is shorter than the token for a truncated
+        // file, whatever is in it)
+        if src.len() < super::HALT.len() {
+            return Err(format!(
+                "internal corruption of phar \"{}\" (truncated entry)",
+                name()
+            ));
+        }
         let head = src.head();
         let (kind, flag) = if head.starts_with(b"\x1f\x8b\x08") {
             ("gzipped", COMPRESSED_GZ)
@@ -289,7 +327,7 @@ pub(super) fn unpack(mut src: Source, path: &[u8], notice: bool) -> Result<(Sour
         let packed = src.buffered(0, src.len());
         let mut out = Spool::default();
         let done = if flag == COMPRESSED_GZ {
-            drain(&mut flate2::bufread::GzDecoder::new(packed), &mut out)
+            inflate_file(packed, &mut out)
         } else {
             drain(&mut bzip2::bufread::BzDecoder::new(packed), &mut out)
         };
@@ -339,6 +377,24 @@ impl Contents {
             .read_at(self.offset, self.len)
             .map(|c| c.into_owned())
             .unwrap_or_default()
+    }
+
+    /// What there is at `pos` for `buf`; how much.
+    pub fn read_at(&self, pos: usize, buf: &mut [u8]) -> usize {
+        let left = self.len.saturating_sub(pos);
+        let mut from = self.src.reader(self.offset + pos, left.min(buf.len()));
+        from.read(buf).unwrap_or(0)
+    }
+
+    /// Them in a place of their own.
+    pub fn detach(self) -> io::Result<Contents> {
+        let mut out = Spool::default();
+        self.copy(&mut out)?;
+        Ok(Contents {
+            len: out.len(),
+            src: Rc::new(out.into_source()),
+            offset: 0,
+        })
     }
 
     pub fn copy(&self, out: &mut dyn Write) -> io::Result<u64> {
@@ -471,39 +527,19 @@ pub(super) fn open_entry(
     };
     let flag = e.flags & (COMPRESSED_GZ | COMPRESSED_BZ2);
     let contents = if flag == 0 {
-        if offset
-            .checked_add(e.csize)
-            .is_none_or(|end| end > src.len())
-        {
+        // (a link to nothing, and what php has lost)
+        if offset >= super::LOST {
             return Err(String::new());
         }
-        Contents {
-            src: src.clone(),
-            offset,
-            len: e.csize,
-        }
+        Contents::of(src, offset, e.usize_)
     } else {
         let mut out = Spool::default();
         if e.usize_ != 0 {
-            if offset
-                .checked_add(e.csize)
-                .is_none_or(|end| end > src.len())
-            {
-                return Err(corrupt("actual filesize mismatch"));
-            }
-            // (one byte too many tells enough)
             let packed = src.buffered(offset, e.csize);
-            let limit = e.usize_ as u64 + 1;
             let done = if flag & COMPRESSED_GZ != 0 {
-                drain(
-                    &mut flate2::bufread::DeflateDecoder::new(packed).take(limit),
-                    &mut out,
-                )
+                drain(&mut flate2::bufread::DeflateDecoder::new(packed), &mut out)
             } else {
-                drain(
-                    &mut bzip2::bufread::BzDecoder::new(packed).take(limit),
-                    &mut out,
-                )
+                drain(&mut bzip2::bufread::BzDecoder::new(packed), &mut out)
             };
             if check.notice && !matches!(done, Ok(true)) {
                 filter_notice(flag);

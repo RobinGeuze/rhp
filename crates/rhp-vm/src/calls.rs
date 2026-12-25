@@ -757,7 +757,7 @@ impl Vm {
                         self.refer_sent_vars(top, base, |i| param_is_ref(&proto, i));
                     }
                     if !self.stack[top].proto.send_kinds.is_empty() {
-                        self.check_sends(top, &proto, frame.defining_class, base, argc)?;
+                        self.check_sends(top, &proto, frame.defining_class, None, base, argc)?;
                     }
                 }
                 // The window's temporaries move into the callee (php moves
@@ -839,6 +839,7 @@ impl Vm {
         top: usize,
         proto: &FunctionProto,
         scope: Option<ClassId>,
+        shown: Option<&str>,
         base: Reg,
         end: u16,
     ) -> Result<(), Thrown> {
@@ -848,7 +849,10 @@ impl Vm {
             }
             _ => String::new(),
         };
-        let fname = self.func_display_name(proto, scope);
+        let fname = match shown {
+            Some(name) => name.to_string(),
+            None => self.func_display_name(proto, scope),
+        };
         let is_ref = |i: u16| i < end && param_is_ref(proto, i);
         self.check_sends_with(top, base, &fname, is_ref, label)
     }
@@ -860,6 +864,7 @@ impl Vm {
         &mut self,
         top: usize,
         sig: &rhp_bytecode::signatures::Func,
+        shown: Option<&str>,
         base: Reg,
         end: u16,
     ) -> Result<(), Thrown> {
@@ -873,7 +878,7 @@ impl Vm {
             Some(p) if !p.variadic() => format!(" (${})", p.name),
             _ => String::new(),
         };
-        self.check_sends_with(top, base, sig.name, is_ref, label)
+        self.check_sends_with(top, base, shown.unwrap_or(sig.name), is_ref, label)
     }
 
     /// [`Vm::check_sends`] for what the callable `c` runs.
@@ -884,16 +889,45 @@ impl Vm {
         base: Reg,
         end: u16,
     ) -> Result<(), Thrown> {
+        // (Closure::__invoke stands for the closure, under its own name.)
+        let invoked = builtins::zend::closures::closure_invoke_of(c);
+        let (c, shown) = match &invoked {
+            Some(closure) => (closure, Some("Closure::__invoke")),
+            None => (c, None),
+        };
+        self.check_closure_sends(top, c, shown, base, end)
+    }
+
+    /// [`Vm::check_dyn_sends`] for a callable that is not `[$closure,
+    /// '__invoke']`; `shown`: the name to report.
+    pub(crate) fn check_closure_sends(
+        &mut self,
+        top: usize,
+        c: &Value,
+        shown: Option<&str>,
+        base: Reg,
+        end: u16,
+    ) -> Result<(), Thrown> {
         if let Some((p, scope)) = self.callable_proto(c) {
             if p.params.iter().any(|q| q.by_ref) {
-                self.check_sends(top, &p, scope, base, end)?;
+                self.check_sends(top, &p, scope, shown, base, end)?;
             }
-        } else if let Ok(Callee::Builtin(name)) = self.resolve_callable(c) {
-            if let Some(sig) = rhp_bytecode::signatures::function(name.as_bytes()) {
-                self.check_sends_builtin(top, sig, base, end)?;
-            }
+        } else if let Some((_, sig)) = self.callable_builtin(c) {
+            self.check_sends_builtin(top, sig, shown, base, end)?;
         }
         Ok(())
+    }
+
+    /// The arguments a call unpacked: values for by-reference parameters of
+    /// `callable` go in references of their own (ZEND_SEND_UNPACK).
+    fn refer_unpacked(&self, callable: &Value, args: &mut [Value]) {
+        let refs = self.by_ref_args(callable, args.len());
+        for (a, is_ref) in args.iter_mut().zip(refs) {
+            if is_ref && !matches!(a, Value::Ref(_)) {
+                let v = std::mem::replace(a, Value::Null);
+                *a = Value::Ref(Rc::new(std::cell::RefCell::new(v)));
+            }
+        }
     }
 
     fn check_sends_with(
@@ -994,7 +1028,7 @@ impl Vm {
             SendTo::Proto(p, scope) => {
                 if checked && p.params.iter().any(|p| p.by_ref) {
                     self.at_call(top, s.call, |vm| {
-                        vm.check_sends(top, p, *scope, base, s.idx)
+                        vm.check_sends(top, p, *scope, None, base, s.idx)
                     })?;
                 }
                 Ok(param_is_ref(p, s.idx))
@@ -1957,6 +1991,8 @@ impl Vm {
                 r
             }
             b"__invoke" => {
+                let mut args = args;
+                self.refer_unpacked(closure, &mut args);
                 let shown = args.clone();
                 self.in_closure_call("__invoke", closure, &shown, &[], |vm| {
                     vm.call_callable_value(closure, args)
@@ -2085,13 +2121,14 @@ impl Vm {
             if dynamic {
                 let refs = self.by_ref_args(&cl, args.len());
                 self.refer_args(&mut args, |i| refs[i as usize]);
+                self.refer_unpacked(&cl, &mut args);
             }
-            let args = match &cl {
-                Value::Closure(cd) if cd.wrapped.is_none() => {
-                    let proto = self.closures[cd.fnidx as usize].proto.clone();
-                    self.wrap_by_ref_args(&proto, "Closure::__invoke", args)?
-                }
-                _ => args,
+            let args = match self.callable_proto(&cl) {
+                Some((proto, _)) => self.wrap_by_ref_args(&proto, "Closure::__invoke", args)?,
+                None => match self.callable_builtin(&cl) {
+                    Some((_, sig)) => self.wrap_builtin_ref_args(sig, "Closure::__invoke", args)?,
+                    None => args,
+                },
             };
             let shown = args.clone();
             return self.in_closure_call("__invoke", &cl, &shown, &[], |vm| {
@@ -2112,6 +2149,7 @@ impl Vm {
                 let args = if dynamic {
                     let refs = self.by_ref_args(&w, args.len());
                     self.refer_args(&mut args, |i| refs[i as usize]);
+                    self.refer_unpacked(&w, &mut args);
                     args.into_iter()
                         .zip(refs)
                         .map(|(a, is_ref)| if is_ref { a } else { deref(&a) })
@@ -2354,36 +2392,45 @@ impl Vm {
                 let Some(sig) = rhp_bytecode::signatures::function(name.as_bytes()) else {
                     return Ok(args);
                 };
-                let mut args = args;
-                for (i, a) in args.iter_mut().enumerate() {
-                    let p = sig
-                        .params
-                        .get(i)
-                        .or_else(|| sig.params.last().filter(|p| p.variadic()));
-                    let Some(p) = p else { break };
-                    if !p.by_ref() || p.prefer_ref() || matches!(a, Value::Ref(_)) {
-                        continue;
-                    }
-                    let label = if p.variadic() {
-                        String::new()
-                    } else {
-                        format!(" (${})", p.name)
-                    };
-                    self.diag(
-                        builtins::E_WARNING,
-                        &format!(
-                            "{}(): Argument #{}{label} must be passed by reference, value given",
-                            sig.name,
-                            i + 1
-                        ),
-                    )?;
-                    let v = std::mem::replace(a, Value::Null);
-                    *a = Value::Ref(Rc::new(std::cell::RefCell::new(v)));
-                }
-                Ok(args)
+                self.wrap_builtin_ref_args(sig, sig.name, args)
             }
             Callee::Magic(..) | Callee::EnumStatic(..) | Callee::ClosureMethod(..) => Ok(args),
         }
+    }
+
+    /// [`Vm::wrap_by_ref_args`] for a builtin.
+    fn wrap_builtin_ref_args(
+        &mut self,
+        sig: &rhp_bytecode::signatures::Func,
+        name: &str,
+        mut args: Vec<Value>,
+    ) -> Result<Vec<Value>, Thrown> {
+        for (i, a) in args.iter_mut().enumerate() {
+            let p = sig
+                .params
+                .get(i)
+                .or_else(|| sig.params.last().filter(|p| p.variadic()));
+            let Some(p) = p else { break };
+            if !p.by_ref() || p.prefer_ref() || matches!(a, Value::Ref(_)) {
+                continue;
+            }
+            let label = if p.variadic() {
+                String::new()
+            } else {
+                format!(" (${})", p.name)
+            };
+            self.diag(
+                builtins::E_WARNING,
+                &format!(
+                    "{}(): Argument #{}{label} must be passed by reference, value given",
+                    name,
+                    i + 1
+                ),
+            )?;
+            let v = std::mem::replace(a, Value::Null);
+            *a = Value::Ref(Rc::new(std::cell::RefCell::new(v)));
+        }
+        Ok(args)
     }
 
     /// zend_call_function's by-reference check for named arguments to a
@@ -3456,6 +3503,7 @@ impl Vm {
                 }
             }
         }
+        let mut passed = Vec::new();
         let (zpp_error, shown_str) = match builtin_arg_count_error(builtin, args.len()) {
             Some(e) => (Some(e), 0),
             None => {
@@ -3463,7 +3511,7 @@ impl Vm {
                     builtin, sig, &mut args, user, strict, frameless, icall,
                 ) {
                     // ZPP_ERROR_UNEXPECTED_EXTRA_NAMED, at the variadic.
-                    Ok(shown) if !extra.is_empty() => (
+                    Ok((shown, _)) if !extra.is_empty() => (
                         Some(Thrown::error(
                             "ArgumentCountError",
                             format!(
@@ -3473,7 +3521,10 @@ impl Vm {
                         )),
                         shown,
                     ),
-                    Ok(shown) => (None, shown),
+                    Ok((shown, old)) => {
+                        passed = old;
+                        (None, shown)
+                    }
                     Err((e, shown)) => (Some(e), shown),
                 }
             }
@@ -3533,6 +3584,10 @@ impl Vm {
             }
             return r;
         }
+        let coerced = !passed.is_empty();
+        if coerced {
+            self.passed_args.push((args.as_ptr(), passed));
+        }
         self.native_calls.push(NativeCall {
             name: builtin.name,
             args: args.as_slice() as *const [Value],
@@ -3552,6 +3607,16 @@ impl Vm {
         self.flush_stream_diags(builtin.name, &args);
         let r = self.builtin_returns(r);
         self.native_calls.pop();
+        if coerced {
+            // (By address: a fiber's calls come and go on their own.)
+            if let Some(i) = self
+                .passed_args
+                .iter()
+                .rposition(|(of, _)| *of == args.as_ptr())
+            {
+                self.passed_args.remove(i);
+            }
+        }
         // `args` outlives the entry just popped (see `NativeCall::args`).
         drop(args);
         r
@@ -3625,7 +3690,7 @@ impl Vm {
         strict: bool,
         frameless: bool,
         icall: bool,
-    ) -> Result<u64, (Thrown, u64)> {
+    ) -> Result<crate::zpp::Coerced, (Thrown, u64)> {
         // (A user error handler a conversion's deprecation runs sees that
         // frame too.)
         let handler = !self.error_handlers.is_empty();
@@ -3670,7 +3735,7 @@ impl Vm {
         args: &mut [Value],
         strict: bool,
         icall: bool,
-    ) -> Result<u64, (Thrown, u64)> {
+    ) -> Result<crate::zpp::Coerced, (Thrown, u64)> {
         let snapshot = args.to_vec();
         let depth = self.native_calls.len();
         self.native_calls.push(NativeCall {

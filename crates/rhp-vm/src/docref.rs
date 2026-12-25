@@ -128,14 +128,11 @@ impl Vm {
         // `native_calls` points at live slices.
         let (args, named) = unsafe { (&*n.args, &*n.named) };
         for (i, v) in args.iter().enumerate() {
-            let v = deref(v);
             let sensitive = sig.and_then(|s| s.param(i)).is_some_and(|p| p.sensitive());
             out.push(if sensitive {
-                self.sensitive_value(v)
-            } else if i < 64 && n.shown_str >> i & 1 != 0 {
-                Value::str(rhp_values::conv::to_string_bytes(&v))
+                self.sensitive_value(deref(v))
             } else {
-                v
+                self.traced_arg(n, i, v)
             });
         }
         for (name, v) in named {

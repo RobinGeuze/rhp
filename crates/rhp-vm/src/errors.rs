@@ -785,10 +785,8 @@ impl Vm {
                             use rhp_bytecode::signatures::Signature;
                             if sig.and_then(|s| s.param(j)).is_some_and(|p| p.sensitive()) {
                                 a.push(self.sensitive_value(deref(v)));
-                            } else if j < 64 && n.shown_str >> j & 1 != 0 {
-                                a.push(Value::str(rhp_values::conv::to_string_bytes(&deref(v))));
                             } else {
-                                a.push(deref(v));
+                                a.push(self.traced_arg(n, j, v));
                             }
                         }
                         // SAFETY: as for `args`.

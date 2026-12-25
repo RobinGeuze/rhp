@@ -11,6 +11,10 @@ use rhp_values::{conv, fmt, ArrayKey, Thrown, Value};
 
 use crate::{deref, Vm};
 
+/// The scalars a trace shows as strings (a bit per argument), and the
+/// arguments parsed into C variables as they were passed.
+pub(crate) type Coerced = (u64, Vec<(usize, Value)>);
+
 impl Vm {
     /// zpp's checks on a builtin's scalar / array typed parameters (from
     /// php's stubs), in the caller's typing mode (`strict`): each argument
@@ -32,7 +36,8 @@ impl Vm {
     /// frameless call, which parses into temporaries. A scalar zpp would
     /// turn into a string in place is left for the builtin to convert:
     /// the returned mask (with the error too) has its bit set, so a trace
-    /// shows the string.
+    /// shows the string. What the C variables were parsed from comes with it:
+    /// a trace shows the argument as it was passed.
     pub(crate) fn coerce_builtin_args(
         &mut self,
         name: &str,
@@ -41,7 +46,7 @@ impl Vm {
         user: bool,
         strict: bool,
         frameless: bool,
-    ) -> Result<u64, (Thrown, u64)> {
+    ) -> Result<Coerced, (Thrown, u64)> {
         let mut undo = Vec::new();
         let mut shown_str = 0;
         let r = self.coerce_args(
@@ -55,7 +60,7 @@ impl Vm {
             &mut shown_str,
         );
         match r {
-            Ok(()) => Ok(shown_str),
+            Ok(()) => Ok((shown_str, undo)),
             Err(e) => {
                 for (i, v) in undo.into_iter().rev() {
                     args[i] = v;
@@ -284,8 +289,10 @@ impl Vm {
                 }
                 Double => Got::Set(Value::Float(0.0)),
                 Bool => Got::Set(Value::Bool(false)),
-                Str | ArrayOrStr | Array | ArrayOrObject | Class | Resource | Stream | Callable
-                | Object | ObjectOrStr | Other => Got::Keep,
+                Str | ArrayOrStr | ObjectOrStr => Got::KeepStr,
+                Array | ArrayOrObject | Class | Resource | Stream | Callable | Object | Other => {
+                    Got::Keep
+                }
             });
         }
         let ok = match (sp.kind, v) {
@@ -364,6 +371,19 @@ impl Vm {
                 Got::Fail
             }
         })
+    }
+
+    /// Argument `i` of the running builtin `n` as a trace shows it.
+    pub(crate) fn traced_arg(&self, n: &crate::NativeCall, i: usize, v: &Value) -> Value {
+        if i < 64 && n.shown_str >> i & 1 != 0 {
+            return Value::str(conv::to_string_bytes(&deref(v)));
+        }
+        let at = n.args.cast::<Value>();
+        let passed = self.passed_args.iter().rev().find(|(of, _)| *of == at);
+        match passed.and_then(|(_, old)| old.iter().find(|(p, _)| *p == i)) {
+            Some((_, old)) => old.clone(),
+            None => deref(v),
+        }
     }
 
     /// Whether `v` is an object of the class `class` (or any, for

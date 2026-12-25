@@ -1767,6 +1767,19 @@ struct Ctx<'h> {
     data_cb: Option<Value>,
     key_cb: Option<Value>,
     err: Option<Thrown>,
+    func: &'h str,
+    /// The deprecation of a bool result was reported.
+    warned: bool,
+}
+
+/// What php says once per call when a comparison callback returns a bool.
+fn bool_result_deprecated(host: &mut dyn Host, func: &str) -> Result<(), Thrown> {
+    host.emit_diagnostic(
+        crate::E_DEPRECATED,
+        &rhp_values::text::bytes(&format!(
+            "{func}(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero"
+        )),
+    )
 }
 
 impl Ctx<'_> {
@@ -1784,10 +1797,16 @@ impl Ctx<'_> {
     }
 
     /// `php_array_user_compare_unstable` / `php_array_user_key_compare_unstable`:
-    /// a `false` result is retried with the operands swapped (php also emits a
-    /// one-time "Returning bool from comparison function is deprecated").
+    /// a bool result is deprecated, and `false` is retried with the operands
+    /// swapped.
     fn user_sort_cmp(&mut self, cb: &Value, a: Value, b: Value) -> i32 {
-        match self.call(cb, a.clone(), b.clone()) {
+        let r = self.call(cb, a.clone(), b.clone());
+        if matches!(r, Some(Value::Bool(_))) && !std::mem::replace(&mut self.warned, true) {
+            if let Err(e) = bool_result_deprecated(self.host, self.func) {
+                self.err.get_or_insert(e);
+            }
+        }
+        match r {
             None => 0,
             Some(Value::Bool(false)) => match self.call(cb, b, a) {
                 None => 0,
@@ -1940,6 +1959,8 @@ fn php_array_intersect(
         },
         key_cb: if key_user { cbs.last().cloned() } else { None },
         err: None,
+        func,
+        warned: false,
     };
     let lists = sorted_lists(&mut ctx, &arrays, behavior);
     let n = lists.len();
@@ -2044,6 +2065,8 @@ fn php_array_diff(
         },
         key_cb: if key_user { cbs.last().cloned() } else { None },
         err: None,
+        func,
+        warned: false,
     };
     let lists = sorted_lists(&mut ctx, &arrays, behavior);
     let n = lists.len();
@@ -2811,12 +2834,7 @@ fn usort_impl(
             Some(Value::Bool(v)) => {
                 if !warned {
                     warned = true;
-                    if let Err(e) = host.emit_diagnostic(
-                        crate::E_DEPRECATED,
-                        &rhp_values::text::bytes(&format!(
-                            "{fname}(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero"
-                        )
-                        )) {
+                    if let Err(e) = bool_result_deprecated(host, fname) {
                         err.get_or_insert(e);
                     }
                 }

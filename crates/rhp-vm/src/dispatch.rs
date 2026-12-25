@@ -4006,6 +4006,9 @@ impl Vm {
                             v = Value::Ref(cell);
                         }
                     }
+                } else if !matches!(v, Value::Ref(_)) {
+                    // (A traversable's element: a reference to a copy.)
+                    v = Value::Ref(Rc::new(RefCell::new(v)));
                 }
             }
             if let ArrayKey::Int(_) = k {
@@ -6492,6 +6495,11 @@ impl Vm {
         argc: u16,
     ) -> Result<(), Thrown> {
         if let Value::Closure(cd) = o {
+            if mname.eq_ignore_ascii_case(b"__invoke")
+                && !self.stack[top].proto.send_kinds.is_empty()
+            {
+                self.check_closure_sends(top, o, Some("Closure::__invoke"), base, argc)?;
+            }
             if cd.wrapped.is_none() && mname.eq_ignore_ascii_case(b"__invoke") {
                 self.fcc_scope.set(None);
                 let shown: Vec<Value> =

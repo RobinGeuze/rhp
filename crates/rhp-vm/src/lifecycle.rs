@@ -185,6 +185,7 @@ impl Vm {
             unused_call_depth: usize::MAX,
             dyn_call: false,
             dyn_raw_args: false,
+            passed_args: Vec::new(),
             call_direct: false,
             builtin_dynamic: false,
             builtin_frameless: false,

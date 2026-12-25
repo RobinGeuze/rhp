@@ -400,7 +400,11 @@ impl ProtoBuilder<'_> {
             Expression::PartialApplication(pa) => self.compile_fcc(pa),
             Expression::Yield(y) => self.compile_yield(y),
             Expression::MagicConstant(mc) => self.compile_magic_const(mc),
-            Expression::ArrayAppend(_) if self.func_arg_read => {
+            Expression::ArrayAppend(ap) if self.func_arg_read => {
+                // (The fetch of a variable is the refused one itself.)
+                if !matches!(ap.array, Expression::Variable(_)) {
+                    self.compile_expr(ap.array)?;
+                }
                 let k = self.intern_const(Value::str("Cannot use [] for reading"));
                 self.emit(Instr::ThrowError { k });
                 Ok(self.alloc_temp())

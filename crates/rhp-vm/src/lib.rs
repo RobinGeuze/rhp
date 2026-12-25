@@ -274,6 +274,9 @@ pub struct Vm {
     /// The builtin about to run got a dynamic call's raw arguments: its
     /// by-value positions are dereferenced first.
     dyn_raw_args: bool,
+    /// For running builtins whose zpp parsed arguments into other types: the
+    /// start of the arguments, and those as they were passed (for traces).
+    passed_args: Vec<(*const Value, Vec<(usize, Value)>)>,
     /// Set by a direct call by name (`f(...)`) right before its builtin
     /// runs; any other way to reach a builtin is php's ZEND_CALL_DYNAMIC.
     call_direct: bool,

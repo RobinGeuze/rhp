@@ -451,6 +451,19 @@ impl Vm {
     /// undone by [`Vm::leave_php`].
     #[inline]
     pub(crate) fn enter_php(&mut self, base: usize) -> Option<Box<PhpLevel>> {
+        let op = self.php_level(base)?;
+        Some(self.enter_php_slow(op))
+    }
+
+    /// Whether [`Vm::enter_php`] has nothing to put aside.
+    #[inline]
+    pub(crate) fn enters_quietly(&mut self, base: usize) -> bool {
+        self.php_level(base).is_none()
+    }
+
+    /// The operation of [`Vm::enter_php`], if there is anything to do.
+    #[inline]
+    fn php_level(&mut self, base: usize) -> Option<Option<&'static str>> {
         let op = match self.native_calls.last() {
             Some(n) if n.caller + 1 == base && n.method_of.is_none() => {
                 // (a builtin asks for each of its callbacks)
@@ -466,10 +479,7 @@ impl Vm {
             && !stream_errors::pending()
             && matches!(self.streams.source, Source::None)
             && self.streams.reporting.is_none();
-        if quiet {
-            return None;
-        }
-        Some(self.enter_php_slow(op))
+        (!quiet).then_some(op)
     }
 
     #[inline(never)]

@@ -1379,14 +1379,15 @@ impl Vm {
         cd: Option<&Rc<rhp_values::ClosureData>>,
         mut args: Vec<Value>,
     ) -> Result<Result<Value, Thrown>, Vec<Value>> {
-        let base = self.stack.len();
         // (`pending_named`: a call with named arguments.)
-        if self.pending_named.is_some() || !self.enter_captured(t, this, called, cd, &mut args) {
+        if self.pending_named.is_some()
+            || !self.enters_quietly(self.stack.len())
+            || !self.enter_captured(t, this, called, cd, &mut args)
+        {
             return Err(args);
         }
         drop(args);
-        let level = self.enter_php(base);
-        Ok(self.run_nested(level))
+        Ok(self.run_nested(None))
     }
 
     /// Run the frame just pushed to its end from Rust code (`level` is

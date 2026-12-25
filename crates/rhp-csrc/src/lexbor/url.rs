@@ -5,17 +5,17 @@
 //! URLs' text lives in the arena, so each [`Url`] holds a reference to it.
 //! As in php, all URLs of a request share an arena: where an error happened
 //! is a pointer that can be into text the arena has taken back (an IPv4
-//! host's), and what is there now is what php prints ([`Arena::errors`]).
+//! host's), and what is there now is what php prints ([`Arena::take_errors`]).
 //!
 //! lexbor allocates with emalloc: past `memory_limit` the crossing is
 //! recorded (`rhp_values::mem::has_oom`).
 
-use std::ffi::{c_int, c_void};
+use std::ffi::{c_char, c_int, c_void};
 use std::ptr::NonNull;
 use std::rc::Rc;
 
 mod sys {
-    use std::ffi::{c_int, c_uint, c_void};
+    use std::ffi::{c_char, c_int, c_uint, c_void};
 
     /// `rhp_url_arena_t`.
     #[repr(C)]
@@ -38,6 +38,7 @@ mod sys {
     pub type Write = unsafe extern "C" fn(*const u8, usize, *mut c_void) -> bool;
 
     extern "C" {
+        pub fn strnlen(s: *const c_char, max: usize) -> usize;
         pub fn rhp_url_arena_new() -> *mut Arena;
         pub fn rhp_url_arena_free(a: *mut Arena);
         pub fn rhp_url_log_length(a: *const Arena) -> usize;
@@ -233,7 +234,7 @@ impl Arena {
         })
     }
 
-    /// `lxb_url_parse`: `None` when it fails ([`Arena::errors`] says why).
+    /// `lxb_url_parse`: `None` when it fails ([`Arena::take_errors`] says why).
     pub fn parse(&self, input: &Input, base: Option<&Url>) -> Option<Url> {
         let base = base.map_or(std::ptr::null(), |b| b.url.as_ptr() as *const _);
         let (data, length) = input.parts();
@@ -248,24 +249,39 @@ impl Arena {
         self.own(unsafe { sys::rhp_url_new(self.ptr(), special) })
     }
 
-    /// Takes the errors of the last call out of the log. `input` is the
+    /// Takes the errors of the last call out of the log and hands them to
+    /// `each`, one at a time: each context can be as long as the text.
+    /// Ends early when `each` returns `false` or an error. `input` is the
     /// text of that call.
-    pub fn errors(&self, input: &Input) -> Vec<Error> {
-        // SAFETY: a live arena; `i` is below the log's length.
-        unsafe {
-            let errors = (0..sys::rhp_url_log_length(self.ptr()))
-                .map(|i| {
-                    let mut at = std::ptr::null();
-                    let kind = sys::rhp_url_log_entry(self.ptr(), i, &mut at);
-                    Error {
-                        kind: kind as usize,
-                        context: self.context(at, input),
-                    }
-                })
-                .collect();
-            sys::rhp_url_log_clean(self.ptr());
-            errors
+    pub fn take_errors<E>(
+        &self,
+        input: &Input,
+        mut each: impl FnMut(Error) -> Result<bool, E>,
+    ) -> Result<(), E> {
+        let mut result = Ok(());
+        let mut i = 0;
+        // SAFETY: a live arena; `i` is below the log's length, which is read
+        // again after each call.
+        while i < unsafe { sys::rhp_url_log_length(self.ptr()) } {
+            let mut at = std::ptr::null();
+            // SAFETY: as above.
+            let kind = unsafe { sys::rhp_url_log_entry(self.ptr(), i, &mut at) };
+            let error = Error {
+                kind: kind as usize,
+                context: self.context(at, input),
+            };
+            match each(error) {
+                Ok(true) => i += 1,
+                Ok(false) => break,
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
+            }
         }
+        // SAFETY: a live arena.
+        unsafe { sys::rhp_url_log_clean(self.ptr()) };
+        result
     }
 
     /// The C string at `at`, which points into `input`, the parser's copy of
@@ -283,16 +299,15 @@ impl Arena {
                 .or_else(|| room(buffer, crate::block_size(buffer as *mut c_void)))
                 .unwrap_or_else(|| sys::rhp_url_chunk_room(self.ptr(), at))
         };
-        let mut text = Vec::new();
-        for i in 0..room {
-            // SAFETY: `room` bytes from `at` are in one live block. (Byte by
-            // byte: only those up to the NUL are sure to be written.)
-            match unsafe { at.add(i).read() } {
-                0 => break,
-                c => text.push(c),
-            }
+        if room == 0 {
+            return Vec::new();
         }
-        text
+        // SAFETY: `room` bytes from `at` are in one live block. Only those up
+        // to the NUL are sure to be written, and only they are read.
+        unsafe {
+            let length = sys::strnlen(at as *const c_char, room);
+            std::slice::from_raw_parts(at, length).to_vec()
+        }
     }
 
     /// `lxb_url_parse_host_ipv6`: the kind of the error, if there is one,

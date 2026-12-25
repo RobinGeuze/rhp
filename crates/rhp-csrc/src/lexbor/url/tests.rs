@@ -4,9 +4,12 @@ fn errors(text: &str) -> (bool, Vec<(usize, String)>) {
     let arena = Arena::new().unwrap();
     let input = Input::new(text.as_bytes());
     let ok = arena.parse(&input, None).is_some();
-    let errors = arena.errors(&input).into_iter();
-    let errors = errors.map(|e| (e.kind, String::from_utf8_lossy(&e.context).into_owned()));
-    (ok, errors.collect())
+    let mut errors = Vec::new();
+    let _: Result<(), ()> = arena.take_errors(&input, |e| {
+        errors.push((e.kind, String::from_utf8_lossy(&e.context).into_owned()));
+        Ok(true)
+    });
+    (ok, errors)
 }
 
 fn text(url: &Url) -> String {

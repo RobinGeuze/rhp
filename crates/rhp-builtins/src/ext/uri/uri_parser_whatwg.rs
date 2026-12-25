@@ -109,13 +109,11 @@ fn fill_errors(
     errors: &mut Vec<Value>,
 ) -> Result<Option<&'static str>, Thrown> {
     let mut reason = None;
-    for e in arena.errors(input) {
+    arena.take_errors(input, |e| {
         let failure = append_validation_error(host, errors, e.kind, &e.context)?;
         reason = reason.or(failure);
-        if mem::has_oom() {
-            break;
-        }
-    }
+        Ok::<bool, Thrown>(!mem::has_oom())
+    })?;
     Ok(reason)
 }
 

@@ -2284,20 +2284,8 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     if path.is_empty() {
         return Err(Thrown::error("ValueError", "Path must not be empty"));
     }
-    if builtin_http(host, &path) {
-        // the http wrapper refuses to write
-        if let Some(res) = crate::ext::standard::http_fopen_wrapper::open_arg(
-            host,
-            "file_put_contents",
-            &path,
-            mode,
-            args.get(3),
-        )? {
-            host.stream_close(&res);
-        }
-        return Ok(Value::Bool(false));
-    }
-    let stream = if ftp::is_ftp(&path) {
+    let stream = if builtin_http(host, &path) {
+        // (http refuses to write, ftp uploads)
         crate::ext::standard::http_fopen_wrapper::open_arg(
             host,
             "file_put_contents",

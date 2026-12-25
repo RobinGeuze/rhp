@@ -119,7 +119,7 @@ pub(crate) fn is_alpha(b: u8) -> bool {
     has(b, ALPHA)
 }
 
-fn is_cntrl(b: u8) -> bool {
+pub(crate) fn is_cntrl(b: u8) -> bool {
     has(b, CNTRL)
 }
 

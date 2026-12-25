@@ -263,9 +263,10 @@ fn valid_fd(host: &mut dyn Host, fname: &str, fd: i64) -> Result<bool, Thrown> {
         "Argument #1 ($file_descriptor) must be between 0 and {}",
         i32::MAX
     );
-    crate::warn(host, fname, &msg)?;
+    // The error is set even when the warning's handler throws.
+    let warned = crate::warn(host, fname, &msg);
     set_last_error(host, libc::EBADF);
-    Ok(false)
+    warned.map(|()| false)
 }
 
 fn fn_isatty(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -319,7 +320,9 @@ fn fn_ttyname(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mut buf = vec![0 as libc::c_char; 256];
     let r = unsafe { libc::ttyname_r(fd as i32, buf.as_mut_ptr(), buf.len()) };
     if r != 0 {
-        set_last_error(host, r);
+        // (ttyname()'s errno; macOS returns ENOTTY where that is another)
+        let e = errno();
+        set_last_error(host, e);
         return Ok(Value::Bool(false));
     }
     Ok(Value::str(unsafe { cbytes(buf.as_ptr()) }))
@@ -355,7 +358,8 @@ fn fn_getgrgid(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let mut res: *mut libc::group = std::ptr::null_mut();
         let r = libc::getgrgid_r(gid, &mut g, buf.as_mut_ptr(), buf.len(), &mut res);
         if r != 0 || res.is_null() {
-            set_last_error(host, r);
+            // (getgrgid() and getgrnam() report through errno)
+            set_last_error(host, if r != 0 { r } else { errno() });
             return Ok(Value::Bool(false));
         }
         Ok(group_array(&g))
@@ -373,7 +377,8 @@ fn fn_getgrnam(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let mut res: *mut libc::group = std::ptr::null_mut();
         let r = libc::getgrnam_r(c.as_ptr(), &mut g, buf.as_mut_ptr(), buf.len(), &mut res);
         if r != 0 || res.is_null() {
-            set_last_error(host, r);
+            // (getgrgid() and getgrnam() report through errno)
+            set_last_error(host, if r != 0 { r } else { errno() });
             return Ok(Value::Bool(false));
         }
         Ok(group_array(&g))

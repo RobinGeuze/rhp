@@ -357,7 +357,15 @@ fn install(signo: i32, disp: libc::sighandler_t, restart: bool, mask_all: bool) 
         if restart {
             act.sa_flags |= libc::SA_RESTART;
         }
-        libc::sigaction(signo, &act, std::ptr::null_mut()) == 0
+        if libc::sigaction(signo, &act, std::ptr::null_mut()) != 0 {
+            return false;
+        }
+        // zend_sigaction: a signal with a new handler is not blocked.
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, signo);
+        libc::pthread_sigmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut());
+        true
     }
 }
 
@@ -606,10 +614,19 @@ fn rusage_array(ru: &libc::rusage) -> Value {
     Value::Array(a)
 }
 
+/// The function [`wait_common`] runs for.
+enum Wait {
+    /// pcntl_waitpid
+    Pid,
+    /// pcntl_wait
+    Any,
+}
+
 /// Shared body of `pcntl_waitpid` / `pcntl_wait`: wait4(2), writing the
 /// status (and, when asked for, the resource usage) back.
 fn wait_common(
     host: &mut dyn Host,
+    f: Wait,
     pid: i64,
     status_arg: Option<&Value>,
     options: i64,
@@ -622,7 +639,13 @@ fn wait_common(
     }
     // Our queueing handlers carry SA_RESTART like php's, so a signal only
     // interrupts the wait (EINTR, -1) when a handler asked for no restart.
-    let child = unsafe { libc::wait4(pid as libc::pid_t, &mut status, options as i32, &mut ru) };
+    let (pid, options) = (pid as libc::pid_t, options as i32);
+    let child = match (f, rusage_arg) {
+        // (macOS's waitpid() refuses unknown options, its wait3() and wait4()
+        // do not)
+        (Wait::Pid, None) => unsafe { libc::waitpid(pid, &mut status, options) },
+        _ => unsafe { libc::wait4(pid, &mut status, options, &mut ru) },
+    };
     if child < 0 {
         let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
         set_last_error(host, e);
@@ -640,7 +663,14 @@ fn fn_waitpid(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(_) => zpp_long(host, args, 2, "pcntl_waitpid", "flags")?,
         None => 0,
     };
-    Ok(wait_common(host, pid, args.get(1), options, args.get(3)))
+    Ok(wait_common(
+        host,
+        Wait::Pid,
+        pid,
+        args.get(1),
+        options,
+        args.get(3),
+    ))
 }
 
 fn fn_wait(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -648,7 +678,14 @@ fn fn_wait(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(_) => zpp_long(host, args, 1, "pcntl_wait", "flags")?,
         None => 0,
     };
-    Ok(wait_common(host, -1, args.first(), options, args.get(2)))
+    Ok(wait_common(
+        host,
+        Wait::Any,
+        -1,
+        args.first(),
+        options,
+        args.get(2),
+    ))
 }
 
 /// php_pcntl_set_user_signal_infos: the set of the signals in argument `n`.

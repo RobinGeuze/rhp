@@ -6,7 +6,7 @@
 
 use std::ffi::{c_int, CString};
 use std::mem::{offset_of, size_of, zeroed};
-use std::os::fd::FromRawFd;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::rc::Rc;
 
 use rhp_values::ops::deref;
@@ -15,7 +15,8 @@ use rhp_values::{ArrayKey, PhpArray, Value};
 use super::core::{ntop, set_inet6_addr, set_inet_addr};
 use super::sendrecvmsg::{registry_entry, Calc};
 use super::{import_file_descriptor, new_socket, Sock};
-use crate::main::streams::errno;
+use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
+use crate::main::streams::{errno, userspace as us};
 use crate::zend::zpp::{zval_get_long, zval_get_string};
 use crate::{Host, Thrown};
 
@@ -77,6 +78,8 @@ pub(super) struct Ser<'a> {
     /// KEY_FILL_SOCKADDR
     fill_sockaddr: bool,
     allocations: Vec<Buf>,
+    /// Descriptors made for this message.
+    fds: Vec<OwnedFd>,
 }
 
 impl Ser<'_> {
@@ -597,10 +600,13 @@ fn write_sockaddr(
             return Ok(NONE);
         }
     };
-    let p = ctx.alloc(len);
     if !ctx.fill_sockaddr {
-        return Ok((p, len));
+        // The peer's family decides how the name is read, not the one given
+        // here: room for any (php allocates `len` and reads past it).
+        let room = len.max(size_of::<libc::sockaddr_storage>());
+        return Ok((ctx.alloc(room), len));
     }
+    let p = ctx.alloc(len);
     write_aggregation(host, v, p, fields, ctx)?;
     unsafe { (*p.cast::<libc::sockaddr>()).sa_family = family as _ };
     if family != libc::AF_UNIX {
@@ -1165,8 +1171,80 @@ fn scm_rights_space(v: &Value, ctx: &mut Ser) -> Option<usize> {
     Some(a.len() * size_of::<c_int>())
 }
 
-/// from_zval_write_fd_array_aux: the descriptor of one element.
+/// _php_stream_cast's REPORT_ERRORS warning.
+fn cast_warning(host: &mut dyn Host, fname: &str, ty: &str) -> Result<(), Thrown> {
+    let msg = format!("Cannot represent a stream of type {ty} as a File Descriptor");
+    let e = StreamError::warning(Code::CastNotSupported, OF_STREAM, msg);
+    stream_errors::add(host, fname, e)
+}
+
+/// php_stream_cast(PHP_STREAM_AS_FD): `None` after the warnings. A user
+/// stream leads to the one its `stream_cast` returns, a php://temp stream
+/// moves to a file.
+fn stream_as_fd(host: &mut dyn Host, v: &Value, ctx: &mut Ser) -> Result<Option<c_int>, Thrown> {
+    let Value::Resource(r) = v else {
+        return Ok(None);
+    };
+    let me = r.id;
+    if us::with(host, v, |_, _| ()).is_some() {
+        host.stream_flush(v);
+        let was = host.stream_no_fclose(v, true);
+        let inner = us::with(host, v, |s, h| {
+            s.sync(h);
+            s.cast(h, us::CAST_AS_STDIO, true, me)
+        });
+        host.stream_no_fclose(v, was);
+        if let Some(inner) = inner.flatten() {
+            if let Some(fd) = stream_as_fd(host, &inner, ctx)? {
+                // The stream may end with `inner`: keep its descriptor.
+                // SAFETY: `inner` has it open here.
+                let kept = unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) }.try_clone_to_owned();
+                if let Ok(kept) = kept {
+                    let fd = kept.as_raw_fd();
+                    ctx.fds.push(kept);
+                    return Ok(Some(fd));
+                }
+            }
+        }
+        cast_warning(host, ctx.fname, "user-space")?;
+        return Ok(None);
+    }
+    let lost = host
+        .stream_meta(v)
+        .filter(|m| !m.seekable)
+        .map_or(0, |m| m.unread_bytes);
+    match host.stream_dup_fd(v) {
+        // The filter's or the temporary file's error is already raised.
+        Err("FILTERED") => return Ok(None),
+        // (a failed dup() alone does not matter: the stream's own
+        // descriptor is sent, synchronized now)
+        Err(label) if label != "STDIO" => {
+            let ty = match label {
+                "Unknown" => host.stream_meta(v).map_or(label, |m| m.stream_type),
+                _ => label,
+            };
+            cast_warning(host, ctx.fname, ty)?;
+            return Ok(None);
+        }
+        _ => {}
+    }
+    let Some((fd, _)) = host.stream_select_fd(v) else {
+        return Ok(None);
+    };
+    if lost > 0 {
+        let msg = format!("{lost} bytes of buffered data lost during stream conversion!");
+        crate::warn(host, ctx.fname, &msg)?;
+    }
+    Ok(Some(fd))
+}
+
+/// from_zval_write_fd_array_aux: the descriptor of one element. (A
+/// reference is not followed, as in php.)
 fn element_fd(host: &mut dyn Host, v: &Value, ctx: &mut Ser) -> Result<c_int, Thrown> {
+    if matches!(v, Value::Ref(_)) {
+        ctx.err("expected a Socket object or a stream resource");
+        return Ok(-1);
+    }
     if let Some(s) = crate::zend::object_handlers::payload::<Sock>(v) {
         let fd = s.fd.get();
         if fd < 0 {
@@ -1182,15 +1260,9 @@ fn element_fd(host: &mut dyn Host, v: &Value, ctx: &mut Ser) -> Result<c_int, Th
         ctx.err("resource is not a stream");
         return Ok(-1);
     }
-    if let Some((fd, _)) = host.stream_select_fd(v) {
+    if let Some(fd) = stream_as_fd(host, v, ctx)? {
         return Ok(fd);
     }
-    let ty = host.stream_meta(v).map_or("unknown", |m| m.stream_type);
-    crate::warn(
-        host,
-        ctx.fname,
-        &format!("Cannot represent a stream of type {ty} as a File Descriptor"),
-    )?;
     ctx.err("cast stream to file descriptor failed");
     Ok(-1)
 }
@@ -1265,6 +1337,7 @@ pub(super) fn read_fd_array(
 pub(super) struct Native {
     structure: Buf,
     _allocations: Vec<Buf>,
+    _fds: Vec<OwnedFd>,
 }
 
 impl Native {
@@ -1290,6 +1363,7 @@ pub(super) fn from_value(
         sock,
         fill_sockaddr: true,
         allocations: Vec::new(),
+        fds: Vec::new(),
     };
     let mut structure = Buf::new(size);
     writer(host, v, structure.ptr(), &mut ctx)?;
@@ -1300,6 +1374,7 @@ pub(super) fn from_value(
     Ok(Some(Native {
         structure,
         _allocations: ctx.allocations,
+        _fds: ctx.fds,
     }))
 }
 

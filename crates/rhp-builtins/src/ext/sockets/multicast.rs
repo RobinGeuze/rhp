@@ -228,9 +228,10 @@ fn do_mcast_opt(
             None => return Ok(false),
         },
     };
-    let index = match opts.get(&ArrayKey::from_bytes(b"interface")).map(deref) {
+    // (php_get_if_index_from_array: an int behind a reference is a name)
+    let index = match opts.get(&ArrayKey::from_bytes(b"interface")) {
         None => 0,
-        Some(v) => match if_index_of(host, f, &v)? {
+        Some(v) => match if_index_of(host, f, v)? {
             Some(i) => i,
             None => return Ok(false),
         },

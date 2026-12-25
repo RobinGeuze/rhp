@@ -76,3 +76,12 @@ Exception: posix_isatty(): Argument #1 ($file_descriptor) must be of type int|re
 Exception: posix_ttyname(): Argument #1 ($file_descriptor) must be of type int|resource, string given
 Exception: posix_isatty(): Argument #1 ($file_descriptor) must be between 0 and 2147483647
 Exception: posix_ttyname(): Argument #1 ($file_descriptor) must be between 0 and 2147483647
+Exception: posix_isatty(): Argument #1 ($file_descriptor) must be between 0 and 2147483647
+bool(false)
+string(19) "Bad file descriptor"
+Exception: posix_ttyname(): Argument #1 ($file_descriptor) must be between 0 and 2147483647
+bool(false)
+string(19) "Bad file descriptor"
+Exception: posix_fpathconf(): Argument #1 ($file_descriptor) must be between 0 and 2147483647
+bool(false)
+string(19) "Bad file descriptor"

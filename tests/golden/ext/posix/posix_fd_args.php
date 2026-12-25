@@ -47,3 +47,11 @@ foreach ([null, 'x', -1] as $value) {
     show(fn () => posix_isatty($value));
     show(fn () => posix_ttyname($value));
 }
+// (and the error is set all the same)
+posix_kill(99999999, 0);
+$before = posix_get_last_error();
+foreach (['posix_isatty', 'posix_ttyname', 'posix_fpathconf'] as $f) {
+    posix_kill(99999999, 0);
+    show(fn () => $f(-1, ...($f === 'posix_fpathconf' ? [POSIX_PC_PATH_MAX] : [])));
+    var_dump(posix_get_last_error() === $before, posix_strerror(posix_get_last_error()));
+}

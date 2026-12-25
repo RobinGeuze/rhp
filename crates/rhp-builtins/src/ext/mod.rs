@@ -72,6 +72,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         sqlite3::CLASSES,
         date::CLASSES,
         date::time_duration::CLASSES,
+        bcmath::CLASSES,
     ]
     .into_iter()
     .flatten()
@@ -126,7 +127,7 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             cli_only: false,
             functions: bcmath::register,
             constants: no_constants,
-            prelude_php: "",
+            prelude_php: bcmath::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: bcmath::reset_state,
             object_freed: None,

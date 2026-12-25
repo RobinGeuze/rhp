@@ -121,7 +121,7 @@ impl Deref for ArgRef<'_> {
 /// Where an argument comes from: a function's parameter (its errors name
 /// it), or an operator's operand (`None`).
 #[derive(Clone, Copy)]
-struct At<'a> {
+pub(crate) struct At<'a> {
     func: &'a str,
     num: usize,
     name: &'a str,
@@ -194,7 +194,7 @@ fn float_precision_deprecation(host: &mut dyn Host, f: f64) -> Result<(), Thrown
 
 /// `zend_parse_arg_long_weak` for the values gmp hands it (not strings,
 /// ints or objects): `None` when it fails.
-fn long_weak(
+pub(crate) fn long_weak(
     host: &mut dyn Host,
     v: &Value,
     at: Option<At>,

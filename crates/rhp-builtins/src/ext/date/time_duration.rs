@@ -154,19 +154,24 @@ fn representable(d: &Duration) -> bool {
 /// error) and `sync_properties`.
 fn new_duration(host: &mut dyn Host, d: Result<Duration, i32>) -> Result<ObjectHandle, Thrown> {
     let h = super::objects::instantiate(host, CLASS.as_bytes())?;
-    let d = d.map_err(timelib_error)?;
-    if !representable(&d) {
-        return Err(out_of_range());
-    }
-    set_duration(&h, d);
-    for (name, v) in PROPS.into_iter().zip([
-        Value::Int(d.seconds() as i64),
-        Value::Int(d.nanoseconds() as i64),
-        Value::Bool(d.negative()),
-    ]) {
-        host.prop_store(&h, &PhpStr::from(name), Some(v));
-    }
-    Ok(h)
+    let error = match d {
+        Ok(d) if !representable(&d) => out_of_range(),
+        Ok(d) => {
+            set_duration(&h, d);
+            for (name, v) in PROPS.into_iter().zip([
+                Value::Int(d.seconds() as i64),
+                Value::Int(d.nanoseconds() as i64),
+                Value::Bool(d.negative()),
+            ]) {
+                host.prop_store(&h, &PhpStr::from(name), Some(v));
+            }
+            return Ok(h);
+        }
+        Err(e) => timelib_error(e),
+    };
+    // The exception's object is made while the shell still has its handle.
+    host.set_pending_throw(error);
+    Err(host.take_pending_throw().unwrap_or_else(out_of_range))
 }
 
 /// `create_duration`: a positive duration, the cached object when it is the
@@ -206,14 +211,20 @@ fn properties_load(host: &mut dyn Host, h: &ObjectHandle, data: &PhpArray) -> Re
             ArrayKey::Int(n) => return Err(dynamic(n.to_string().as_bytes())),
             ArrayKey::Str(s) => s,
         };
-        // zend_unmangle_property_name_ex
-        let name = match key.as_bytes() {
-            [0, rest @ ..] => match rest.iter().position(|&b| b == 0) {
-                Some(p) if p > 0 => &rest[p + 1..],
-                _ => b"",
+        // zend_unmangle_property_name_ex; a name it refuses keeps its
+        // leading NUL, where the message below ends.
+        let bytes = key.as_bytes();
+        let (name, bad) = match bytes {
+            [0] | [0, _] | [0, 0, ..] => (bytes, Some("Illegal member variable name")),
+            [0, rest @ .., _] => match rest.iter().position(|&b| b == 0) {
+                Some(p) => (&bytes[p + 2..], None),
+                None => (bytes, Some("Corrupt member variable name")),
             },
-            name => name,
+            _ => (bytes, None),
         };
+        if let Some(msg) = bad {
+            host.emit_diagnostic(crate::E_NOTICE, msg.as_bytes())?;
+        }
         let Some(prop) = PROPS.into_iter().find(|p| p.as_bytes() == name) else {
             return Err(dynamic(name));
         };

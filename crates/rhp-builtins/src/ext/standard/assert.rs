@@ -166,7 +166,7 @@ fn fn_assert(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             b"AssertionError",
             b"Error",
             &message().unwrap_or_default(),
-            i64::from(crate::E_ERROR),
+            crate::E_ERROR,
         );
         let err = match pending.take() {
             Some(prev) => host.chain_thrown(err, prev),

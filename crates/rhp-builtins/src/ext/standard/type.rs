@@ -250,6 +250,9 @@ fn fn_strval(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_boolval(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if matches!(&args[0], Value::Float(f) if f.is_nan()) {
+        zend::operators::nan_coerced(host, "bool")?;
+    }
     Ok(Value::Bool(zend::object_handlers::is_true(host, &args[0])?))
 }
 

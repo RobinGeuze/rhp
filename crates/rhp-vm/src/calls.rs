@@ -785,7 +785,11 @@ impl Vm {
         let failed = if count_error.is_some() {
             count_error.map(|e| (0, e))
         } else {
-            if let (Ok(()), Some((holes, extra))) = (&bound, named) {
+            if let Some((holes, extra)) = named {
+                // (A trace of the count error shows them too.)
+                if let (Err(_), Some(p)) = (&bound, proto.params.last().filter(|p| p.variadic)) {
+                    frame.regs[p.cv as usize] = Value::Array(PhpArray::new());
+                }
                 bind_named_extra(&proto, frame, holes, extra);
             }
             // php's RECV checks the passed arguments' types in order before
@@ -923,9 +927,8 @@ impl Vm {
     fn refer_unpacked(&self, callable: &Value, args: &mut [Value]) {
         let refs = self.by_ref_args(callable, args.len());
         for (a, is_ref) in args.iter_mut().zip(refs) {
-            if is_ref && !matches!(a, Value::Ref(_)) {
-                let v = std::mem::replace(a, Value::Null);
-                *a = Value::Ref(Rc::new(std::cell::RefCell::new(v)));
+            if is_ref {
+                refer_value(a);
             }
         }
     }
@@ -2321,6 +2324,12 @@ impl Vm {
                 use rhp_bytecode::signatures::Signature;
                 if let Some(sig) = rhp_bytecode::signatures::function(name.as_bytes()) {
                     self.refer_args(args, |i| sig.by_ref(i as usize));
+                    // (What is no reference still was unpacked.)
+                    for (i, a) in args.iter_mut().enumerate() {
+                        if sig.by_ref(i) {
+                            refer_value(a);
+                        }
+                    }
                 }
                 return;
             }
@@ -3168,7 +3177,22 @@ impl Vm {
                     Some((b, sig)) => {
                         let args =
                             self.callee_by_ref_args(&Callee::Builtin(b.name.to_string()), args)?;
-                        let named = self.named_by_ref_args(sig, named)?;
+                        let named = if caller.is_some() {
+                            // (`$f(...['array' => []])`: unpacked.)
+                            let by_ref = |n: &PhpStr| {
+                                let mut params = sig.params.iter();
+                                params.any(|p| p.by_ref() && p.name.as_bytes() == n.as_bytes())
+                            };
+                            let mut named = named;
+                            for (n, v) in &mut named {
+                                if by_ref(n) {
+                                    refer_value(v);
+                                }
+                            }
+                            named
+                        } else {
+                            self.named_by_ref_args(sig, named)?
+                        };
                         let (args, extra) = self.place_builtin_named_args(sig, args, named)?;
                         // Z_PARAM_VARIADIC_WITH_NAMED: forwarded.
                         if b.name == "call_user_func" && !args.is_empty() {
@@ -4089,6 +4113,14 @@ impl Vm {
             }
         }
         Ok(())
+    }
+}
+
+/// `v` in a reference of its own, unless it is one.
+fn refer_value(v: &mut Value) {
+    if !matches!(v, Value::Ref(_)) {
+        let old = std::mem::replace(v, Value::Null);
+        *v = Value::Ref(Rc::new(std::cell::RefCell::new(old)));
     }
 }
 

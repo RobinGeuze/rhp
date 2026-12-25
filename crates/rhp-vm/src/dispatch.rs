@@ -3949,7 +3949,10 @@ impl Vm {
                     None => return Ok(()),
                 },
             };
-            if !by_ref(p) {
+            // (Not for a parameter that prefers a reference.)
+            use rhp_bytecode::signatures::Signature;
+            let sig = rhp_bytecode::signatures::function(fname);
+            if !by_ref(p) || sig.and_then(|s| s.param(p)).is_some_and(|q| q.prefer_ref()) {
                 return Ok(());
             }
             let msg = format!(

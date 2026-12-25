@@ -653,7 +653,7 @@ fn fn_spl_class_arg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
     Err(Thrown::Error {
         class: "TypeError",
-        message: String::from_utf8_lossy(&msg).into_owned(),
+        message: rhp_values::text::lossless(&msg).into_owned(),
     })
 }
 

@@ -1859,7 +1859,7 @@ impl Parser<'_, '_> {
     }
 
     fn warn(&mut self, msg: &str) -> Result<(), Thrown> {
-        crate::warn(self.host, &self.fname, msg)
+        crate::warn(self.host, &self.fname, &rhp_values::text::bytes(msg))
     }
 
     fn new_cell(&self) -> Cell {
@@ -2813,7 +2813,7 @@ impl Parser<'_, '_> {
         if !valid_class_name(class) {
             return Ok(false);
         }
-        let shown = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        let shown = |b: &[u8]| rhp_values::text::lossless(b).into_owned();
         let Some(cid) = locked(|| self.host.resolve_class_autoload(class))? else {
             self.warn(&format!("Class '{}' not found", shown(class)))?;
             return Ok(false);

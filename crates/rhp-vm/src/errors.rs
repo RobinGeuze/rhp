@@ -552,7 +552,11 @@ impl Vm {
     /// / "passed in %s on line %d" only then).
     pub(crate) fn user_call_site(&self) -> Option<(Vec<u8>, u32)> {
         let top = self.stack.len().checked_sub(1)?;
-        if self.is_internal_frame(top) || self.native_active_from(top) {
+        // (A frameless call has no frame of its own.)
+        let native = |n: &crate::calls::NativeCall| {
+            n.caller == top && n.hook.is_none() && !n.frameless_icall
+        };
+        if self.is_internal_frame(top) || self.native_calls.iter().any(native) {
             return None;
         }
         Some((self.current_file(top), self.current_line(top)))
@@ -617,6 +621,16 @@ impl Vm {
                 break;
             }
             if k >= f.argc as usize {
+                // Too few, but unknown names were collected.
+                let last = f.proto.params.last().filter(|p| p.variadic);
+                if let Some(a) = last.and_then(|p| f.collected(p.cv)) {
+                    let k = f.proto.params.len() - 1;
+                    for (key, v) in a.iter() {
+                        if matches!(key, ArrayKey::Str(_)) {
+                            args.insert(key.clone(), shown(k, deref(v)));
+                        }
+                    }
+                }
                 break;
             }
             let v = f.as_passed(k).unwrap_or(&f.regs[p.cv as usize]);

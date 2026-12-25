@@ -379,10 +379,7 @@ impl Vm {
                         let e = rhp_builtins::NotCallable(why).type_error(self, &head);
                         return Err((i, e));
                     }
-                    return Err((
-                        i,
-                        self.arg_type_error(proto, frame, i, &label, &cur, caller, ctx),
-                    ));
+                    return Err((i, self.arg_type_error(proto, frame, i, &label, &cur, ctx)));
                 }
             }
         }
@@ -404,14 +401,13 @@ impl Vm {
         i: usize,
         label: &str,
         cur: &Value,
-        caller: Option<bool>,
         ctx: Option<ClassId>,
     ) -> Thrown {
         let p = &proto.params[i.min(proto.params.len() - 1)];
         let ty = p.type_hint.as_ref().expect("typed parameter");
-        let site = caller
-            .filter(|_| !proto.is_internal())
-            .and_then(|_| self.user_call_site())
+        let site = (!proto.is_internal())
+            .then(|| self.user_call_site())
+            .flatten()
             .map(|(file, line)| format!(", called in {} on line {}", lossless(&file), line));
         let fname = self.func_display_name(proto, ctx);
         let own = proto
@@ -488,7 +484,7 @@ impl Vm {
                         ArrayKey::Str(_) => i + positional,
                         ArrayKey::Int(_) => i + n,
                     };
-                    return Err(self.arg_type_error(proto, frame, at, "", &cur, caller, ctx));
+                    return Err(self.arg_type_error(proto, frame, at, "", &cur, ctx));
                 }
             }
         }

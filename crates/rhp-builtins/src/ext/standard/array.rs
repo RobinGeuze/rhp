@@ -1498,10 +1498,14 @@ fn fn_in_array(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_array_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    key_exists(host, args, "array_key_exists")
+}
+
+fn key_exists(host: &mut dyn Host, args: &[Value], func: &str) -> Result<Value, Thrown> {
     let Value::Array(a) = deref(&args[1]) else {
-        return Err(Thrown::type_error(
-            "array_key_exists(): Argument #2 ($array) must be of type array",
-        ));
+        return Err(Thrown::type_error(format!(
+            "{func}(): Argument #2 ($array) must be of type array",
+        )));
     };
     let k = deref(&args[0]);
     match &k {
@@ -1532,9 +1536,9 @@ fn fn_array_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
         _ => {}
     }
     let Some(key) = rhp_values::ArrayKey::from_value(&k) else {
-        return Err(Thrown::type_error(
-            "array_key_exists(): Argument #1 ($key) must be a valid array offset type",
-        ));
+        return Err(Thrown::type_error(format!(
+            "{func}(): Argument #1 ($key) must be a valid array offset type",
+        )));
     };
     Ok(Value::Bool(a.get(&key).is_some()))
 }
@@ -2465,16 +2469,8 @@ fn fn_array_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // key_exists  (alias of array_key_exists)
 // ---------------------------------------------------------------------------
 
-fn fn_key_exists(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Value::Array(a) = deref(&args[1]) else {
-        return Err(Thrown::type_error(
-            "key_exists(): Argument #2 ($array) must be of type array",
-        ));
-    };
-    let Some(key) = ArrayKey::from_value(&args[0]) else {
-        return Ok(Value::Bool(false));
-    };
-    Ok(Value::Bool(a.get(&key).is_some()))
+fn fn_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    key_exists(host, args, "key_exists")
 }
 
 // By-reference array builtins: the sort family and the stack/queue operations.
@@ -3459,7 +3455,12 @@ fn fn_array_splice(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
             };
             a.values().cloned().collect()
         }
-        Some(v) => vec![v],
+        Some(v) => {
+            if matches!(v, Value::Float(f) if f.is_nan()) {
+                crate::zend::operators::nan_coerced(host, "array")?;
+            }
+            vec![v]
+        }
     };
     // php_splice's clamping (its unsigned check is 32-bit).
     if offset > num_in {

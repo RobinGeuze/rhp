@@ -598,7 +598,7 @@ pub(crate) fn do_sprintf(
             c => {
                 return Err(value_error(format!(
                     "Unknown format specifier \"{}\"",
-                    char::from(c)
+                    rhp_values::text::lossless(&[c])
                 )));
             }
         }

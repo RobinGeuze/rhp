@@ -1257,7 +1257,7 @@ fn sync(
         if item.flag(b"lost") {
             e.offset = super::LOST;
         }
-        now.push(Some(e).filter(|_| !item.flag(b"gone")));
+        now.push((!item.flag(b"gone")).then_some(e));
     }
     let mut arc = zip_archive(Rc::new(file.into_source()), path, items, &now);
     arc.zip = zip;

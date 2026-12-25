@@ -378,23 +378,54 @@ fn joaat_final(state: u64) -> u64 {
 // HMAC (generic, over any block-based crypto algorithm)
 // ---------------------------------------------------------------------------
 
+/// Key material, wiped when it goes (ZEND_SECURE_ZERO).
+struct Wiped(Vec<u8>);
+
+impl Drop for Wiped {
+    fn drop(&mut self) {
+        for b in self.0.iter_mut() {
+            // Volatile, or the compiler drops the writes to freed memory.
+            unsafe { std::ptr::write_volatile(b, 0) };
+        }
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl Wiped {
+    /// The key as one block (php_hash_hmac_prep_key): one longer than that
+    /// is hashed first.
+    fn key(
+        block: usize,
+        key: &[u8],
+        digest: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+    ) -> Option<Self> {
+        let mut k = Wiped(vec![0; block]);
+        if key.len() > block {
+            let d = Wiped(digest(key)?);
+            k.0[..d.0.len()].copy_from_slice(&d.0);
+        } else {
+            k.0[..key.len()].copy_from_slice(key);
+        }
+        Some(k)
+    }
+
+    /// The key over a pad, with room for `more` bytes (a buffer that grew
+    /// would leave the key in the old one).
+    fn pad(&self, pad: u8, more: usize) -> Self {
+        let mut v = Vec::with_capacity(self.0.len() + more);
+        v.extend(self.0.iter().map(|b| b ^ pad));
+        Wiped(v)
+    }
+}
+
 fn hmac(algo: &[u8], key: &[u8], msg: &[u8]) -> Option<Vec<u8>> {
-    let block = hmac_block_size(algo)?;
-    // keys longer than the block size are hashed first
-    let mut k = if key.len() > block {
-        digest(algo, key)?
-    } else {
-        key.to_vec()
-    };
-    k.resize(block, 0);
-    let ipad: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
-    let opad: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
-    let mut inner = ipad;
-    inner.extend_from_slice(msg);
-    let inner_digest = digest(algo, &inner)?;
-    let mut outer = opad;
-    outer.extend_from_slice(&inner_digest);
-    digest(algo, &outer)
+    let k = Wiped::key(hmac_block_size(algo)?, key, |key| digest(algo, key))?;
+    let mut inner = k.pad(0x36, msg.len());
+    inner.0.extend_from_slice(msg);
+    let inner_digest = digest(algo, &inner.0)?;
+    let mut outer = k.pad(0x5c, inner_digest.len());
+    outer.0.extend_from_slice(&inner_digest);
+    digest(algo, &outer.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -413,16 +444,12 @@ fn pbkdf2_with<D: Digest + Clone>(
     iterations: i64,
     out_len: usize,
 ) -> Vec<u8> {
-    let mut k = if pass.len() > block {
-        D::digest(pass).to_vec()
-    } else {
-        pass.to_vec()
-    };
-    k.resize(block, 0);
     let mut inner = D::new();
-    inner.update(k.iter().map(|b| b ^ 0x36).collect::<Vec<u8>>());
     let mut outer = D::new();
-    outer.update(k.iter().map(|b| b ^ 0x5c).collect::<Vec<u8>>());
+    if let Some(k) = Wiped::key(block, pass, |p| Some(D::digest(p).to_vec())) {
+        inner.update(&k.pad(0x36, 0).0);
+        outer.update(&k.pad(0x5c, 0).0);
+    }
     let prf = |parts: &[&[u8]]| {
         let mut c = inner.clone();
         for p in parts {
@@ -512,21 +539,16 @@ fn pbkdf2_generic(
 ) -> Option<Vec<u8>> {
     let h_len = digest(algo, b"")?.len();
     let block = hmac_block_size(algo)?;
-    let mut k = if pass.len() > block {
-        digest(algo, pass)?
-    } else {
-        pass.to_vec()
-    };
-    k.resize(block, 0);
-    let mut inner: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
-    let mut outer: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
+    let k = Wiped::key(block, pass, |p| digest(algo, p))?;
+    let mut inner = k.pad(0x36, h_len.max(salt.len() + 4));
+    let mut outer = k.pad(0x5c, h_len);
     let mut mac = |msg: &[u8]| -> Option<Vec<u8>> {
-        inner.truncate(block);
-        inner.extend_from_slice(msg);
-        let d = digest(algo, &inner)?;
-        outer.truncate(block);
-        outer.extend_from_slice(&d);
-        digest(algo, &outer)
+        inner.0.truncate(block);
+        inner.0.extend_from_slice(msg);
+        let d = digest(algo, &inner.0)?;
+        outer.0.truncate(block);
+        outer.0.extend_from_slice(&d);
+        digest(algo, &outer.0)
     };
     let blocks = out_len.div_ceil(h_len);
     let mut out = Vec::with_capacity(blocks * h_len);
@@ -1048,7 +1070,7 @@ fn fn_hash_hkdf(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     let fail = || invalid_algo("hash_hkdf");
     // Extract, then expand.
-    let prk = hmac(&algo, &salt, &ikm).ok_or_else(fail)?;
+    let prk = Wiped(hmac(&algo, &salt, &ikm).ok_or_else(fail)?);
     let mut out = Vec::with_capacity(length);
     let mut t: Vec<u8> = Vec::new();
     let mut i: u8 = 1;
@@ -1056,7 +1078,7 @@ fn fn_hash_hkdf(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let mut msg = std::mem::take(&mut t);
         msg.extend_from_slice(&info);
         msg.push(i);
-        t = hmac(&algo, &prk, &msg).ok_or_else(fail)?;
+        t = hmac(&algo, &prk.0, &msg).ok_or_else(fail)?;
         let n = (length - out.len()).min(t.len());
         out.extend_from_slice(&t[..n]);
         i = i.wrapping_add(1);

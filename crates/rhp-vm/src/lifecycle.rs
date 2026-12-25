@@ -1385,13 +1385,10 @@ impl Vm {
 
     /// [`Self::top_level_throw`] for a throwable from a call made while no
     /// code was running (zend_throw_exception_internal): the fatal error for
-    /// it bails out, which sets CG(unclean_shutdown).
+    /// it bails out, which sets CG(unclean_shutdown); so does an `exit`.
     fn shutdown_throw(&mut self, t: Thrown) -> Result<Option<i32>, Thrown> {
-        let catchable = t.is_catchable();
         let ended = self.top_level_throw(t)?;
-        if catchable && ended == Some(255) {
-            self.unclean_shutdown = true;
-        }
+        self.unclean_shutdown |= ended.is_some();
         Ok(ended)
     }
 

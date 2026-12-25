@@ -1561,7 +1561,8 @@ impl Vm {
         self.unsilence_frames(keep.max(1));
         while self.stack.len() > floor {
             let top = self.stack.len() - 1;
-            if self.unclean_shutdown || self.destructibles.is_empty() {
+            // (A fatal error left no destructor to run.)
+            if self.destructibles.is_empty() {
                 self.stack.truncate(keep);
                 break;
             }
@@ -1608,7 +1609,7 @@ impl Vm {
     ) -> Option<Result<UnwindResult, Thrown>> {
         match r {
             Ok(()) => None,
-            Err(Thrown::Exit(c)) if !self.unclean_shutdown => {
+            Err(Thrown::Exit(c)) => {
                 *code = c;
                 None
             }

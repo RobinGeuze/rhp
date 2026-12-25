@@ -182,6 +182,7 @@ impl Vm {
             cuf_caller: None,
             cuf_direct: false,
             cuf_checked: false,
+            cuf_args: None,
             unused_call_depth: usize::MAX,
             dyn_call: false,
             dyn_raw_args: false,

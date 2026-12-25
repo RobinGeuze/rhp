@@ -265,6 +265,10 @@ pub struct Vm {
     /// Set with `cuf_caller` when the callback was checked already
     /// (`CallFlags::CHECKED`): its deprecations were raised.
     cuf_checked: bool,
+    /// Set with `cuf_caller`: the callback's arguments, taken from the
+    /// builtin's. Only the callee's frame holds them (ZEND_SEND_USER,
+    /// ZEND_SEND_ARRAY).
+    cuf_args: Option<(Vec<Value>, crate::calls::NamedArgs)>,
     /// The stack depth of the builtin call whose result is unused
     /// (`CallFlags::RESULT_UNUSED`), else `usize::MAX`.
     unused_call_depth: usize,

@@ -2727,7 +2727,14 @@ impl Host for Vm {
         // `call_user_func[_array]` compiled as a user call (see `cuf_caller`).
         let caller = self.cuf_caller.take();
         self.call_direct = std::mem::take(&mut self.cuf_direct);
-        let r = self.call_callable_value_mode(callable, args.to_vec(), caller);
+        let own = caller.and_then(|_| self.cuf_args.take());
+        let r = match own {
+            Some((args, named)) if !named.is_empty() => {
+                self.call_named(callable, args, named, caller)
+            }
+            Some((args, _)) => self.call_callable_value_mode(callable, args, caller),
+            None => self.call_callable_value_mode(callable, args.to_vec(), caller),
+        };
         self.call_direct = false;
         r
     }

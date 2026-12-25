@@ -2014,6 +2014,7 @@ impl Vm {
                             self.cuf_caller = None;
                             self.cuf_direct = false;
                             self.cuf_checked = false;
+                            self.cuf_args = None;
                             self.unused_call_depth = usize::MAX;
                             let out = out?;
                             self.reg_set(top, dst, out);

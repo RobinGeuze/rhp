@@ -23,7 +23,7 @@ use crate::{classes, deref, Frame, UnitFn, UnitId, Vm};
 pub(crate) type ArgRange = (usize, Option<usize>);
 
 /// Named call arguments, in call order.
-type NamedArgs = Vec<(PhpStr, Value)>;
+pub(crate) type NamedArgs = Vec<(PhpStr, Value)>;
 
 /// A resolved callable (see `Vm::resolve_callable`).
 #[derive(Clone)]
@@ -3354,6 +3354,23 @@ impl Vm {
         }
     }
 
+    /// See [`Vm::cuf_args`]; `name` is the builtin with the arguments `args`.
+    fn take_cuf_args(&mut self, name: &str, args: &mut Vec<Value>) {
+        let taken = match (name, &mut args[..]) {
+            ("call_user_func", [_, ..]) => Some((args.split_off(1), Vec::new())),
+            ("call_user_func_array", [_, a @ Value::Array(_)]) => {
+                // (An error is the builtin's to raise.)
+                let split = self.split_call_args(a.clone());
+                if split.is_ok() {
+                    *a = Value::Array(PhpArray::new());
+                }
+                split.ok()
+            }
+            _ => None,
+        };
+        self.cuf_args = taken;
+    }
+
     // Out of line: a builtin call costs far more than the call, and keeping
     // it out of run_frames keeps the dispatch loop's code steady.
     #[allow(clippy::too_many_arguments)]
@@ -3375,7 +3392,7 @@ impl Vm {
         // Arguments in temporaries move to the call (php frees them when the
         // call returns, so their object handles come back then).
         let ncv = self.stack[top].proto.num_cvs as usize;
-        let args: Vec<Value> = (0..argc)
+        let mut args: Vec<Value> = (0..argc)
             .map(|i| {
                 let r = (base + i) as usize;
                 let by_ref = sig.is_some_and(|s| s.by_ref(i as usize));
@@ -3393,6 +3410,9 @@ impl Vm {
                 }
             })
             .collect();
+        if self.cuf_caller.is_some() && (self.cuf_checked || self.cuf_direct) {
+            self.take_cuf_args(builtin.name, &mut args);
+        }
         // A moved-in object or array dies when the call returns: check for
         // released destructible objects then, as a register overwrite would.
         if self.release_pending() {

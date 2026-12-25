@@ -382,7 +382,8 @@ pub(super) fn pack(
 }
 
 fn bzip(src: &Stream, off: usize, len: usize, out: &mut dyn Write) -> io::Result<()> {
-    let mut packer = bzip2::write::BzEncoder::new(out, bzip2::Compression::new(9));
+    // (PHP_BZ2_FILTER_DEFAULT_BLOCKSIZE)
+    let mut packer = bzip2::write::BzEncoder::new(out, bzip2::Compression::new(4));
     io::copy(&mut src.buffered(off, len), &mut packer)?;
     packer.finish().map(|_| ())
 }

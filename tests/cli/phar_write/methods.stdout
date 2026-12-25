@@ -1,0 +1,429 @@
+=== x.phar
+build: 4
+f: 14390
+build re: {"a.php":"DIR/src/a.php"}
+f: 14390
+iter: {"i/x":"DIR/src/a.php","i/y":"[stream]"}
+f: 16969
+iter base: {"a.php":"DIR/src/a.php","empty":"DIR/src/empty"}
+f: 16969
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned an invalid value (must return a string, a stream, or an SplFileInfo object)
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned a file that could not be opened "/nope"
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned a path "DIR/src/a.php" that is not in the base directory "/other"
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned an invalid key (must return a string)
+f: 16969
+str: null
+empty: null
+empty: null
+empty: BadMethodCallException: Directory  does not exist and cannot be created: phar error: file "" in phar "DIR/x.phar" must not be empty
+empty: BadMethodCallException: Cannot create a directory in magic ".phar" directory
+empty: null
+empty: BadMethodCallException: Directory a.php does not exist and cannot be created: phar error: unable to add new entry "a.php" to phar "DIR/x.phar"
+addFile: null
+addFile: null
+addFile: RuntimeException: phar error: unable to open file "nope" to add to phar archive
+f: 17213
+alias: ["al.phar",true,"other.phar"]
+f: 17216
+alias: UnexpectedValueException: Invalid alias "a/b" specified for phar "DIR/x.phar"
+alias: true
+stub: true
+stub: #!/usr/bin/env php
+<?php echo 'hi'; __HALT_COMPILER(); ?>
+
+f: 10606
+stub: PharException: illegal stub for phar "DIR/x.phar" (__HALT_COMPILER(); is missing)
+[8192] Calling Phar::setStub(resource $stub, int $length) is deprecated
+stub: true
+f: 10576
+[8192] Calling Phar::setStub(resource $stub, int $length) is deprecated
+stub: PharException: illegal stub for phar "DIR/x.phar" (__HALT_COMPILER(); is missing)
+[8192] Calling Phar::setStub(resource $stub, int $length) is deprecated
+stub: true
+stub: <?php __halt_compiler(); ?>
+
+def: true
+f: 17204
+def: true
+f: 17202
+def: true
+meta: null
+f: 17300
+meta: null
+f: 17314
+meta: Exception: Serialization of 'Closure' is not allowed
+meta: Exception: Serialization of 'Closure' is not allowed
+del: [true,true,true,false]
+f: 17208
+sig 1: null
+sig: ["MD5",32]
+f: 17192
+sig 2: null
+sig: ["SHA-1",40]
+f: 17196
+sig 3: null
+sig: ["SHA-256",64]
+f: 17208
+sig 4: null
+sig: ["SHA-512",128]
+f: 17240
+sig 16: null
+sig: ["OpenSSL",512]
+f: 17436
+sig 17: null
+sig: ["OpenSSL_SHA256",512]
+f: 17436
+sig 18: null
+sig: ["OpenSSL_SHA512",512]
+f: 17436
+sig 99: UnexpectedValueException: Unknown signature algorithm specified
+sig: ["OpenSSL_SHA512",512]
+f: 17436
+sig: PharException: phar error: unable to write signature: unable to process private key
+sig: PharException: phar error: unable to write signature: unable to write to phar "DIR/x.phar" with requested openssl signature
+f: 17436
+sig: null
+chmod: [null,"100600"]
+f: 17208
+cf 4096: null
+f: 12277
+sizes: {"a.php":["a.php",17,19,true,6935223,0],"b.txt":["b.txt",2500,26,true,2097524114,0],"c.bin":["c.bin",5000,5005,true,2415519043,0],"empty":["empty",0,2,true,0,0],"r.txt":["r.txt",4,6,true,4142588552,0],"x":["x",17,19,true,6935223,0],"x.php":["x.php",17,19,true,6935223,0],"y":["y",2500,26,true,2097524114,0]}
+one: true
+un: true
+f: 12275
+df: true
+f: 17208
+cf 8192: null
+f: 13043
+sizes: {"a.php":["a.php",17,56,true,6935223,0],"b.txt":["b.txt",2500,53,true,2097524114,0],"c.bin":["c.bin",5000,5521,true,2415519043,0],"empty":["empty",0,14,true,0,0],"r.txt":["r.txt",4,42,true,4142588552,0],"x":["x",17,56,true,6935223,0],"x.php":["x.php",17,56,true,6935223,0],"y":["y",2500,53,true,2097524114,0]}
+one: true
+un: true
+f: 13004
+df: true
+f: 17208
+compress: [{},"DIR/x.phar.gz","there",4096,12,false,"Phar"]
+convertToData: [{},"DIR/x.tar",19968,false,12,true,"PharData"]
+convertToExecutable: [{},"DIR/x.conv.phar.gz","there",4096,12,false,"Phar"]
+comp ext: there
+decomp: 17206
+data: 11592
+data: there
+data: BadMethodCallException: Cannot compress entire archive with gzip, zip archives do not support whole-archive compression
+data: UnexpectedValueException: Cannot write out data phar archive, use Phar::TAR or Phar::ZIP
+data: BadMethodCallException: Unknown file format specified, please pass one of Phar::TAR or Phar::ZIP
+data: BadMethodCallException: Unknown compression specified, please pass one of Phar::GZ or Phar::BZ2
+copy: true
+copy: UnexpectedValueException: file "a.php" cannot be copied to file "copied/a.php", file must not already exist in phar DIR/x.phar
+copy: UnexpectedValueException: file "zz" cannot be copied to file "q", file does not exist in DIR/x.phar
+copy: UnexpectedValueException: file "a.php" cannot be copied to file ".phar/x", cannot copy to Phar meta-file in DIR/x.phar
+f: 17265
+del: true
+del: BadMethodCallException: Entry a.php does not exist and cannot be deleted
+f: 17215
+f: 17167
+off: BadMethodCallException: Cannot set stub ".phar/stub.php" directly in phar "DIR/x.phar", use setStub
+off: BadMethodCallException: Cannot set any files or directories in magic ".phar" directory
+off: BadMethodCallException: Entry  does not exist and cannot be created: phar error: file "" in phar "DIR/x.phar" must not be empty
+off: 
+off: u
+off: BadMethodCallException: Entry a//b does not exist and cannot be created: phar error: invalid path "a//b" contains double slash
+off: BadMethodCallException: Entry a
+b does not exist and cannot be created: phar error: invalid path "a
+b" contains illegal character
+off: u
+f: 17279
+f: 17279
+buf: [true,true]
+f: 17344
+list: a.php a.php b.txt buf buf2 c.bin copied/ deep/ e1/ e2/ e3/ empty i/ lead/ q r.txt res s/ src/ sub/ t/ x.php y
+reopen: [16,null,"SHA-256","1.1.1"]
+=== x.phar.tar
+build: 4
+f: 14336
+build re: {"a.php":"DIR/src/a.php"}
+f: 14336
+iter: {"i/x":"DIR/src/a.php","i/y":"[stream]"}
+f: 18432
+iter base: {"a.php":"DIR/src/a.php","empty":"DIR/src/empty"}
+f: 18432
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned an invalid value (must return a string, a stream, or an SplFileInfo object)
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned a file that could not be opened "/nope"
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned a path "DIR/src/a.php" that is not in the base directory "/other"
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned an invalid key (must return a string)
+f: 18432
+str: null
+empty: null
+empty: null
+empty: BadMethodCallException: Directory  does not exist and cannot be created: phar error: file "" in phar "DIR/x.phar.tar" must not be empty
+empty: BadMethodCallException: Cannot create a directory in magic ".phar" directory
+empty: null
+empty: BadMethodCallException: Directory a.php does not exist and cannot be created: phar error: unable to add new entry "a.php" to phar "DIR/x.phar.tar"
+addFile: null
+addFile: null
+addFile: RuntimeException: phar error: unable to open file "nope" to add to phar archive
+f: 23040
+alias: ["al.phar",true,"other.phar"]
+f: 23040
+alias: UnexpectedValueException: Invalid alias "a/b" specified for phar "DIR/x.phar.tar"
+alias: true
+stub: true
+stub: #!/usr/bin/env php
+<?php echo 'hi'; __HALT_COMPILER(); ?>
+
+f: 22016
+stub: PharException: illegal stub for tar-based phar "DIR/x.phar.tar"
+[8192] Calling Phar::setStub(resource $stub, int $length) is deprecated
+stub: true
+f: 22016
+[8192] Calling Phar::setStub(resource $stub, int $length) is deprecated
+stub: PharException: illegal stub for tar-based phar "DIR/x.phar.tar"
+[8192] Calling Phar::setStub(resource $stub, int $length) is deprecated
+stub: true
+stub: <?php __halt_compiler(); ?>
+
+def: ValueError: Phar::setDefaultStub(): Argument #1 ($index) must be null for a tar- or zip-based phar stub, string given
+f: 22016
+def: ValueError: Phar::setDefaultStub(): Argument #1 ($index) must be null for a tar- or zip-based phar stub, string given
+f: 22016
+def: true
+meta: null
+f: 23040
+meta: null
+f: 24064
+meta: Exception: Serialization of 'Closure' is not allowed
+meta: Exception: Serialization of 'Closure' is not allowed
+del: [true,true,true,false]
+f: 22528
+sig 1: null
+sig: ["MD5",32]
+f: 22528
+sig 2: null
+sig: ["SHA-1",40]
+f: 22528
+sig 3: null
+sig: ["SHA-256",64]
+f: 22528
+sig 4: null
+sig: ["SHA-512",128]
+f: 22528
+sig 16: null
+sig: ["OpenSSL",512]
+f: 22528
+sig 17: null
+sig: ["OpenSSL_SHA256",512]
+f: 22528
+sig 18: null
+sig: ["OpenSSL_SHA512",512]
+f: 22528
+sig 99: UnexpectedValueException: Unknown signature algorithm specified
+sig: ["OpenSSL_SHA512",512]
+f: 22528
+sig: PharException: phar error: unable to write signature to tar-based phar: unable to process private key
+sig: PharException: phar error: unable to write signature to tar-based phar: unable to write to phar "DIR/x.phar.tar" with requested openssl signature
+f: 22528
+sig: null
+chmod: [null,"100600"]
+f: 22528
+cf 4096: BadMethodCallException: Cannot compress with Gzip compression, tar archives cannot compress individual files, use compress() to compress the whole archive
+f: 22528
+sizes: {"a.php":["a.php",17,17,false,null,0],"b.txt":["b.txt",2500,2500,false,null,0],"c.bin":["c.bin",5000,5000,false,null,0],"empty":["empty",0,0,false,null,0],"r.txt":["r.txt",4,4,false,null,0],"x":["x",17,17,false,null,0],"x.php":["x.php",17,17,false,null,0],"y":["y",2500,2500,false,null,0]}
+one: BadMethodCallException: Cannot compress with Gzip compression, not possible with tar-based phar archives
+un: true
+f: 22528
+df: true
+f: 22528
+cf 8192: BadMethodCallException: Cannot compress with Gzip compression, tar archives cannot compress individual files, use compress() to compress the whole archive
+f: 22528
+sizes: {"a.php":["a.php",17,17,false,null,0],"b.txt":["b.txt",2500,2500,false,null,0],"c.bin":["c.bin",5000,5000,false,null,0],"empty":["empty",0,0,false,null,0],"r.txt":["r.txt",4,4,false,null,0],"x":["x",17,17,false,null,0],"x.php":["x.php",17,17,false,null,0],"y":["y",2500,2500,false,null,0]}
+one: BadMethodCallException: Cannot compress with Gzip compression, not possible with tar-based phar archives
+un: true
+f: 22528
+df: true
+f: 22528
+compress: [{},"DIR/x.phar.tar.gz","there",4096,14,true,"Phar"]
+convertToData: BadMethodCallException: Unable to add newly converted phar "DIR/x.tar" to the list of phars, a phar with that name already exists
+convertToExecutable: BadMethodCallException: phar "DIR/x.conv.phar.gz" exists and must be unlinked prior to conversion
+comp ext: BadMethodCallException: phar "DIR/x.my.phar.bz2" exists and must be unlinked prior to conversion
+decomp: BadMethodCallException: Unable to add newly converted phar "DIR/x.plain.phar" to the list of phars, a phar with that name already exists
+data: BadMethodCallException: Unable to add newly converted phar "DIR/x.zip" to the list of phars, a phar with that name already exists
+data: BadMethodCallException: phar "DIR/x.tar.bz2" exists and must be unlinked prior to conversion
+data: BadMethodCallException: Cannot compress entire archive with gzip, zip archives do not support whole-archive compression
+data: UnexpectedValueException: Cannot write out data phar archive, use Phar::TAR or Phar::ZIP
+data: BadMethodCallException: Unknown file format specified, please pass one of Phar::TAR or Phar::ZIP
+data: BadMethodCallException: Unknown compression specified, please pass one of Phar::GZ or Phar::BZ2
+copy: true
+copy: UnexpectedValueException: file "a.php" cannot be copied to file "copied/a.php", file must not already exist in phar DIR/x.phar.tar
+copy: UnexpectedValueException: file "zz" cannot be copied to file "q", file does not exist in DIR/x.phar.tar
+copy: UnexpectedValueException: file "a.php" cannot be copied to file ".phar/x", cannot copy to Phar meta-file in DIR/x.phar.tar
+f: 23552
+del: true
+del: BadMethodCallException: Entry a.php does not exist and cannot be deleted
+f: 22528
+f: 21504
+off: BadMethodCallException: Cannot set stub ".phar/stub.php" directly in phar "DIR/x.phar.tar", use setStub
+off: BadMethodCallException: Cannot set any files or directories in magic ".phar" directory
+off: BadMethodCallException: Entry  does not exist and cannot be created: phar error: file "" in phar "DIR/x.phar.tar" must not be empty
+off: 
+off: u
+off: BadMethodCallException: Entry a//b does not exist and cannot be created: phar error: invalid path "a//b" contains double slash
+off: BadMethodCallException: Entry a
+b does not exist and cannot be created: phar error: invalid path "a
+b" contains illegal character
+off: u
+f: 24576
+f: 24576
+buf: [true,true]
+f: 26624
+list: a.php a.php b.txt buf buf2 c.bin copied/ deep/ e1/ e2/ e3/ empty i/ lead/ q r.txt res s/ src/ sub/ t/ x.php y
+reopen: [18,null,"SHA-256","1.1.1"]
+=== x.phar.zip
+build: 4
+f: 8592
+build re: {"a.php":"DIR/src/a.php"}
+f: 8592
+iter: {"i/x":"DIR/src/a.php","i/y":"[stream]"}
+f: 11345
+iter base: {"a.php":"DIR/src/a.php","empty":"DIR/src/empty"}
+f: 11345
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned an invalid value (must return a string, a stream, or an SplFileInfo object)
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned a file that could not be opened "/nope"
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned a path "DIR/src/a.php" that is not in the base directory "/other"
+iter bad: UnexpectedValueException: Iterator ArrayIterator returned an invalid key (must return a string)
+f: 11345
+str: null
+empty: null
+empty: null
+empty: BadMethodCallException: Directory  does not exist and cannot be created: phar error: file "" in phar "DIR/x.phar.zip" must not be empty
+empty: BadMethodCallException: Cannot create a directory in magic ".phar" directory
+empty: null
+empty: BadMethodCallException: Directory a.php does not exist and cannot be created: phar error: unable to add new entry "a.php" to phar "DIR/x.phar.zip"
+addFile: null
+addFile: null
+addFile: RuntimeException: phar error: unable to open file "nope" to add to phar archive
+f: 12131
+alias: ["al.phar",true,"other.phar"]
+f: 12134
+alias: UnexpectedValueException: Invalid alias "a/b" specified for phar "DIR/x.phar.zip"
+alias: true
+stub: true
+stub: #!/usr/bin/env php
+<?php echo 'hi'; __HALT_COMPILER(); ?>
+
+f: 11981
+stub: PharException: illegal stub for zip-based phar "DIR/x.phar.zip"
+[8192] Calling Phar::setStub(resource $stub, int $length) is deprecated
+stub: true
+f: 11951
+[8192] Calling Phar::setStub(resource $stub, int $length) is deprecated
+stub: PharException: illegal stub for zip-based phar "DIR/x.phar.zip"
+[8192] Calling Phar::setStub(resource $stub, int $length) is deprecated
+stub: true
+stub: <?php __halt_compiler(); ?>
+
+def: ValueError: Phar::setDefaultStub(): Argument #1 ($index) must be null for a tar- or zip-based phar stub, string given
+f: 11951
+def: ValueError: Phar::setDefaultStub(): Argument #1 ($index) must be null for a tar- or zip-based phar stub, string given
+f: 11951
+def: true
+meta: null
+f: 12073
+meta: null
+f: 12088
+meta: Exception: Serialization of 'Closure' is not allowed
+meta: Exception: Serialization of 'Closure' is not allowed
+del: [true,true,true,false]
+f: 11982
+sig 1: null
+sig: ["MD5",32]
+f: 11966
+sig 2: null
+sig: ["SHA-1",40]
+f: 11970
+sig 3: null
+sig: ["SHA-256",64]
+f: 11982
+sig 4: null
+sig: ["SHA-512",128]
+f: 12014
+sig 16: null
+sig: ["OpenSSL",512]
+f: 12206
+sig 17: null
+sig: ["OpenSSL_SHA256",512]
+f: 12206
+sig 18: null
+sig: ["OpenSSL_SHA512",512]
+f: 12206
+sig 99: UnexpectedValueException: Unknown signature algorithm specified
+sig: ["OpenSSL_SHA512",512]
+f: 12206
+sig: PharException: phar zip flush of "DIR/x.phar.zip" failed: phar error: unable to write signature to zip-based phar: unable to process private key
+sig: PharException: phar zip flush of "DIR/x.phar.zip" failed: phar error: unable to write signature to zip-based phar: unable to write to phar "DIR/x.phar.zip" with requested openssl signature
+f: 12206
+sig: null
+chmod: [null,"100600"]
+f: 11982
+cf 4096: null
+f: 7053
+sizes: {"a.php":["a.php",17,19,true,6935223,0],"b.txt":["b.txt",2500,26,true,2097524114,0],"c.bin":["c.bin",5000,5005,true,2415519043,0],"empty":["empty",0,2,true,0,0],"r.txt":["r.txt",4,6,true,4142588552,0],"x":["x",17,19,true,6935223,0],"x.php":["x.php",17,19,true,6935223,0],"y":["y",2500,26,true,2097524114,0]}
+one: true
+un: true
+f: 7051
+df: true
+f: 11982
+cf 8192: null
+f: 7859
+sizes: {"a.php":["a.php",17,56,true,6935223,0],"b.txt":["b.txt",2500,53,true,2097524114,0],"c.bin":["c.bin",5000,5521,true,2415519043,0],"empty":["empty",0,14,true,0,0],"r.txt":["r.txt",4,42,true,4142588552,0],"x":["x",17,56,true,6935223,0],"x.php":["x.php",17,56,true,6935223,0],"y":["y",2500,53,true,2097524114,0]}
+one: true
+un: true
+f: 7820
+df: true
+f: 11982
+compress: UnexpectedValueException: Cannot compress zip-based archives with whole-archive compression
+convertToData: UnexpectedValueException: Cannot convert phar archive "DIR/x.phar.zip", unable to open entry "e1/e2" contents: phar error: internal corruption of zip-based phar "DIR/x.phar.zip" (local header of file "e1/e2" does not match central directory)
+convertToExecutable: UnexpectedValueException: Cannot convert phar archive "DIR/x.phar.zip", unable to open entry "e1/e2" contents: phar error: internal corruption of zip-based phar "DIR/x.phar.zip" (local header of file "e1/e2" does not match central directory)
+comp ext: UnexpectedValueException: Cannot compress zip-based archives with whole-archive compression
+decomp: UnexpectedValueException: Cannot decompress zip-based archives with whole-archive compression
+data: UnexpectedValueException: Cannot convert phar archive "DIR/x.phar.zip", unable to open entry "e1/e2" contents: phar error: internal corruption of zip-based phar "DIR/x.phar.zip" (local header of file "e1/e2" does not match central directory)
+data: UnexpectedValueException: Cannot convert phar archive "DIR/x.phar.zip", unable to open entry "e1/e2" contents: phar error: internal corruption of zip-based phar "DIR/x.phar.zip" (local header of file "e1/e2" does not match central directory)
+data: BadMethodCallException: Cannot compress entire archive with gzip, zip archives do not support whole-archive compression
+data: UnexpectedValueException: Cannot write out data phar archive, use Phar::TAR or Phar::ZIP
+data: BadMethodCallException: Unknown file format specified, please pass one of Phar::TAR or Phar::ZIP
+data: BadMethodCallException: Unknown compression specified, please pass one of Phar::GZ or Phar::BZ2
+copy: true
+copy: UnexpectedValueException: file "a.php" cannot be copied to file "copied/a.php", file must not already exist in phar DIR/x.phar.zip
+copy: UnexpectedValueException: file "zz" cannot be copied to file "q", file does not exist in DIR/x.phar.zip
+copy: UnexpectedValueException: file "a.php" cannot be copied to file ".phar/x", cannot copy to Phar meta-file in DIR/x.phar.zip
+f: 12135
+del: true
+del: BadMethodCallException: Entry a.php does not exist and cannot be deleted
+f: 11996
+f: 11861
+off: BadMethodCallException: Cannot set stub ".phar/stub.php" directly in phar "DIR/x.phar.zip", use setStub
+off: BadMethodCallException: Cannot set any files or directories in magic ".phar" directory
+off: BadMethodCallException: Entry  does not exist and cannot be created: phar error: file "" in phar "DIR/x.phar.zip" must not be empty
+off: 
+off: u
+off: BadMethodCallException: Entry a//b does not exist and cannot be created: phar error: invalid path "a//b" contains double slash
+off: BadMethodCallException: Entry a
+b does not exist and cannot be created: phar error: invalid path "a
+b" contains illegal character
+off: u
+f: 12234
+f: 12234
+buf: [true,true]
+f: 12474
+list: a.php a.php b.txt buf buf2 c.bin copied/ deep/ e1/ e2/ e3/ empty i/ lead/ q r.txt res s/ src/ sub/ t/ x.php y
+reopen: [17,null,"SHA-256","1.1.1"]
+f.phar: 6e239784282ebb9780c5a7a2b691ce69
+metadata: dd9d9a41018f1f5cba137f47fec199b9
+signed: ec6cac3a9b21206e8ac479a016ab8a1e
+signed: 4c1d1f43250e14824d0eca45acfb61fb
+signed: dd9d9a41018f1f5cba137f47fec199b9
+signed: 6b1b44564cd4393bed9274a00b61b7a7
+packed: fd05faee91bf160f451e0da36928cc64
+packed: f9f898d55d9aede90b51eb1943df5dd0
+f.tar: d7e4ac922b83cca0ce58b1a6deb68452
+f.zip: a9bdbc34c8c0707b9440b3974f3d8bad
+packed: 7e373db15e9a1cc6235854bd8839164b
+packed: f11fd6d8eed9d57e4de85bcf13303f71

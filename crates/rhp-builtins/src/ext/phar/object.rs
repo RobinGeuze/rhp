@@ -469,7 +469,7 @@ impl Call<'_> {
                 let there = crate::main::fopen_wrappers::check(host, "", &file, false)
                     .is_ok_and(|ok| ok)
                     && (file.windows(3).any(|w| w == b"://")
-                        || crate::main::streams::sys_stat(&file, true).is_some());
+                        || crate::main::streams::sys_stat(&file, false).is_some());
                 Value::Bool(there && !is_magic(&name))
             }
             // [whether extractTo skips it, whether it is a directory, mode]
@@ -808,7 +808,13 @@ impl Call<'_> {
             return Err(runtime(format!("phar error: unable to open file \"{}\" to add to phar archive, open_basedir restrictions prevent this", shown(file))));
         }
         let Some((fp, mode)) = open_plain(file) else {
-            if crate::main::streams::sys_stat(file, true).is_some_and(|st| !st.is_regular) {
+            let there = crate::main::streams::sys_stat(file, false);
+            if let Some(st) = there.as_ref().filter(|st| st.is_dir) {
+                // (it opens; copying nothing from it says nothing)
+                let name = name.map_or_else(|| file.to_vec(), |v| bytes(&v));
+                return self.add(&name, Some(st.mode & 0o777), |_| Ok(0));
+            }
+            if there.is_some_and(|st| !st.is_regular) {
                 return Ok(Value::Bool(false));
             }
             return Err(runtime(format!(
@@ -875,7 +881,7 @@ impl Call<'_> {
                     contents = Some(fp);
                     mode = Some(perms);
                 }
-                None if crate::main::streams::sys_stat(file, true)
+                None if crate::main::streams::sys_stat(file, false)
                     .is_some_and(|st| !st.is_regular) =>
                 {
                     return Ok(Value::Bool(false))
@@ -1294,7 +1300,7 @@ fn saved(done: Result<bool, Why>, error: fn(String) -> Thrown) -> Result<(), Thr
 /// A plain file and its permissions.
 fn open_plain(file: &[u8]) -> Option<(Fp, u32)> {
     let fp = Stream::open(file)?;
-    let mode = crate::main::streams::sys_stat(file, true)?.mode;
+    let mode = crate::main::streams::sys_stat(file, false)?.mode;
     Some((fp, mode & 0o777))
 }
 

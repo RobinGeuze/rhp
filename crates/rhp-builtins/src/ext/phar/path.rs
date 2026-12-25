@@ -131,7 +131,7 @@ impl Phar {
             return self.url_stat(path);
         }
         crate::main::fopen_wrappers::check_queued(path, true)
-            .then(|| crate::main::streams::sys_stat(path, true))?
+            .then(|| crate::main::streams::sys_stat(path, false))?
     }
 
     /// phar_analyze_path: whether the file `file` exists (`for_create` 0),

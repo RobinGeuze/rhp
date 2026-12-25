@@ -760,6 +760,13 @@ fn static_minfo(e: &str) -> Option<Vec<(&'static str, String)>> {
             ("Lexbor support", s("active")),
             ("Lexbor version", s(version::LEXBOR_VERSION)),
         ],
+        "uri" => vec![
+            ("URI support", s("active")),
+            (
+                "uriparser bundled version",
+                s(rhp_csrc::uriparser::version()),
+            ),
+        ],
         "gettext" => vec![("GetText Support", s("enabled"))],
         "sockets" => vec![("Sockets Support", s("enabled"))],
         "sodium" => crate::ext::sodium::info_rows(),

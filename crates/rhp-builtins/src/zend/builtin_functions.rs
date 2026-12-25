@@ -709,6 +709,7 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "ctype",
     "curl",
     "lexbor",
+    "uri",
     #[cfg(feature = "mbstring-libmbfl")]
     "mbstring",
     "session",

@@ -24,6 +24,9 @@ fn alpn_parse() {
 
 #[test]
 fn url_names() {
+    let mut host = crate::test_support::TestHost::default();
+    let parser = uri::get_parser(None).unwrap();
+    let mut url_name = |resource: &[u8]| url_name(&mut host, parser, resource);
     assert_eq!(
         url_name(b"127.0.0.1:443").as_deref(),
         Some(&b"127.0.0.1"[..])

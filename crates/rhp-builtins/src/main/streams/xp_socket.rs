@@ -19,6 +19,7 @@ use rhp_values::{conv, ArrayKey, Value};
 use crate::ext::openssl::xp_ssl;
 use crate::ext::openssl::xp_ssl::SslSock;
 use crate::ext::standard::streamsfuncs::{STREAM_SERVER_BIND, STREAM_SERVER_LISTEN};
+use crate::ext::uri;
 use crate::main::network::{connect_socket, deadline, getaddresses, now, parse_ip_address, Addr};
 use crate::main::streams::errno;
 use crate::main::streams::plain_wrapper::{FdStream, SockInfo};
@@ -211,14 +212,24 @@ pub(crate) enum Opened {
 }
 
 /// The transport factory for `proto`: the protocol and, for tcp and the
-/// TLS transports (php's openssl socket ops), `(enable_on_connect, crypto
-/// method)`. `Err` is the failure to report.
-type Transport = (Proto, Option<(bool, i64)>);
+/// TLS transports (php's openssl socket ops), their TLS layer.
+type Transport = (Proto, Option<Tls>);
 
+/// What php_openssl_ssl_socket_factory puts in a stream.
+struct Tls {
+    enable_on_connect: bool,
+    method: i64,
+    /// The host of the address, for the peer's name.
+    url_name: Option<Vec<u8>>,
+}
+
+/// `Err` is the failure to report. A `uri_parser_class` that is no parser's
+/// becomes the pending exception: php goes on with the stream.
 fn transport(
     host: &mut dyn Host,
     fname: &str,
     proto: &[u8],
+    address: &[u8],
     ctx: &Value,
 ) -> Result<Result<Transport, Opened>, Thrown> {
     Ok(Ok(match proto {
@@ -229,7 +240,22 @@ fn transport(
             let ctx = (!matches!(ctx, Value::Null)).then_some(ctx);
             let opts = xp_ssl::stream_opts(host, ctx);
             match xp_ssl::transport(other, &opts) {
-                Some(Ok(spec)) => (Proto::Tcp, Some(spec)),
+                Some(Ok((enable_on_connect, method))) => {
+                    let parser = opts.get("uri_parser_class");
+                    let url_name = match uri::stream_context_parser(fname, parser.as_ref()) {
+                        Ok(parser) => xp_ssl::url_name(host, parser, address),
+                        Err(t) => {
+                            host.set_pending_throw(t);
+                            None
+                        }
+                    };
+                    let tls = Tls {
+                        enable_on_connect,
+                        method,
+                        url_name,
+                    };
+                    (Proto::Tcp, Some(tls))
+                }
                 Some(Err(())) => {
                     crate::flush_stream_diags(host, fname)?;
                     return Ok(Err(Opened::Fail {
@@ -258,7 +284,7 @@ fn client_stream(
     fname: &str,
     fd: OwnedFd,
     proto: Proto,
-    tls: Option<(bool, i64)>,
+    tls: Option<Tls>,
     name: &[u8],
     timeout: (i64, i64),
     ctx: &Value,
@@ -268,9 +294,9 @@ fn client_stream(
     info.connect_timeout = timeout;
     let mut s = FdStream::new_socket(fd, info);
     s.notify = !matches!(ctx, Value::Null) && host.stream_context_notifier(ctx).is_some();
-    if let Some((enable, method)) = tls {
-        let url_name = xp_ssl::url_name(split_transport(name).1);
-        s.tls = Some(Box::new(SslSock::new(enable, method, url_name)));
+    if let Some(tls) = tls {
+        let (enable, method) = (tls.enable_on_connect, tls.method);
+        s.tls = Some(Box::new(SslSock::new(enable, method, tls.url_name)));
         if enable {
             let ctx = (!matches!(ctx, Value::Null)).then_some(ctx);
             let ok = xp_ssl::crypto_on_connect(host, &mut s, ctx, method)?;
@@ -433,7 +459,7 @@ pub(crate) fn xport_client_held(
     ctx: &Value,
 ) -> Result<Opened, Thrown> {
     let (proto_name, rest) = split_transport(name);
-    let (proto, tls) = match transport(host, fname, proto_name, ctx)? {
+    let (proto, tls) = match transport(host, fname, proto_name, rest, ctx)? {
         Ok(t) => t,
         Err(fail) => return Ok(fail),
     };
@@ -628,7 +654,7 @@ pub(crate) fn xport_server(
     ctx: &Value,
 ) -> Result<Opened, Thrown> {
     let (proto_name, rest) = split_transport(name);
-    let (proto, tls) = match transport(host, fname, proto_name, ctx)? {
+    let (proto, tls) = match transport(host, fname, proto_name, rest, ctx)? {
         Ok(t) => t,
         Err(fail) => return Ok(fail),
     };
@@ -733,11 +759,11 @@ pub(crate) fn xport_server(
     info.uri = Some(name.to_vec());
     info.no_io = flags & STREAM_SERVER_BIND != 0;
     let mut s = FdStream::new_socket(fd, info);
-    if let Some((enable, method)) = tls {
+    if let Some(tls) = tls {
         s.tls = Some(Box::new(SslSock::new(
-            enable,
-            method,
-            xp_ssl::url_name(rest),
+            tls.enable_on_connect,
+            tls.method,
+            tls.url_name,
         )));
     }
     Ok(Opened::Ok(Box::new(s)))

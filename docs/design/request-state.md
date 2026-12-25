@@ -87,6 +87,7 @@ Kinds:
 | `ext/libxml/mod.rs` | `INSTALLED` (php's handlers set on this thread) | thread | — |
 | `ext/libxml/node.rs` | `LOOSE_NS` (namespaces of nodes without a document) | request | `libxml::reset_state` |
 | `ext/libxml/ffi.rs` | `FRAMES` (hosts of running libxml2 calls) | call | — |
+| `ext/uri/uri_parser_whatwg.rs` | `ARENA` (lexbor's URL parser, its error log and the memory of the request's URLs) | request | `uri::reset_state` |
 | `ext/xml` | `LIVE` (parsers, to break their cycles) | request | `xml::reset_state` |
 | `ext/mbstring` | `STATE` | request | `mbstring::reset_state` |
 | `ext/openssl` | `NATIVES` (keys, certificates by object id) | request | `openssl::reset_state` |

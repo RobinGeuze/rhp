@@ -6,6 +6,7 @@ use rhp_values::{conv, ArrayKey, Value};
 
 use super::sanitizing_filters::php_filter_url;
 use super::*;
+use crate::ext::uri;
 use crate::{Host, Thrown};
 
 /// `RETURN_VALIDATION_FAILED`: false, null under FILTER_NULL_ON_FAILURE, or
@@ -503,16 +504,16 @@ pub(super) fn php_filter_validate_url(
         Value::Str(s) if s.len() == old_len => s.as_bytes().to_vec(),
         _ => return failed(value, flags),
     };
-    // php_uri_get_parser: only php's parse_url parser is built in.
-    if let Some(parser) = string_option(options, b"uri_parser_class") {
-        if parser != b"parse_url" {
-            return Err(value_error(
-                fname,
-                "\"uri_parser_class\" option has invalid value",
-            ));
-        }
-    }
-    let Some(uri) = crate::ext::standard::url::parse(&s) else {
+    let name = string_option(options, b"uri_parser_class");
+    let Some(parser) = uri::get_parser(name.as_deref()) else {
+        return Err(value_error(
+            fname,
+            "\"uri_parser_class\" option has invalid value",
+        ));
+    };
+    // The parsers of the uri classes validate these themselves.
+    let parse_url = parser.name() == "parse_url";
+    let Some(uri) = uri::parse_to_struct(host, parser, &s) else {
         return failed(value, flags);
     };
     if let Some(scheme) = &uri.scheme {
@@ -521,7 +522,10 @@ pub(super) fn php_filter_validate_url(
                 return failed(value, flags);
             };
             // a bracketed IPv6 address, or a host name (a loose IPv4 check)
-            if !is_valid_ipv6_hostname(h) && !validate_domain_ex(h, FILTER_FLAG_HOSTNAME) {
+            if parse_url
+                && !is_valid_ipv6_hostname(h)
+                && !validate_domain_ex(h, FILTER_FLAG_HOSTNAME)
+            {
                 return failed(value, flags);
             }
         }
@@ -536,8 +540,12 @@ pub(super) fn php_filter_validate_url(
     {
         return failed(value, flags);
     }
-    if uri.user.as_deref().is_some_and(|u| !is_userinfo_valid(u))
-        || uri.pass.as_deref().is_some_and(|p| !is_userinfo_valid(p))
+    if parse_url
+        && (uri.user.as_deref().is_some_and(|u| !is_userinfo_valid(u))
+            || uri
+                .password
+                .as_deref()
+                .is_some_and(|p| !is_userinfo_valid(p)))
     {
         return failed(value, flags);
     }

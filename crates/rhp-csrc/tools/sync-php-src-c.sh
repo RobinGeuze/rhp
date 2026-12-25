@@ -130,12 +130,13 @@ tag=$(git --no-optional-locks -C "$src" describe --tags --exact-match HEAD 2>/de
 	die "$src: HEAD $have has no tag"
 
 # lexbor, which ext/lexbor bundles for ext/dom's HTML5 parser and CSS
-# selectors: every file of the modules ext/dom uses (not url, punycode and
-# unicode, which only ext/uri needs).
+# selectors and for ext/uri's WHATWG URLs (url, punycode, unicode): every
+# file of the modules. uriparser, which ext/uri bundles for RFC 3986 URIs.
 FILES="$FILES
 $(cd "$src" && find ext/lexbor/lexbor/core ext/lexbor/lexbor/css ext/lexbor/lexbor/dom \
 	ext/lexbor/lexbor/encoding ext/lexbor/lexbor/html ext/lexbor/lexbor/ns ext/lexbor/lexbor/tag \
-	ext/lexbor/lexbor/selectors ext/lexbor/lexbor/ports/posix -type f | LC_ALL=C sort)
+	ext/lexbor/lexbor/selectors ext/lexbor/lexbor/ports/posix ext/lexbor/lexbor/punycode \
+	ext/lexbor/lexbor/unicode ext/lexbor/lexbor/url ext/uri/uriparser -type f | LC_ALL=C sort)
 "
 
 MBFL_FILES="$MBFL_FILES

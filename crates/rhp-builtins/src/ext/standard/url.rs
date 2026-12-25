@@ -23,11 +23,18 @@ pub struct Url {
     pub fragment: Option<Vec<u8>>,
 }
 
-/// `php_replace_controlchars`.
+/// `php_replace_controlchars`: with the C library's `iscntrl`, which on macOS
+/// also knows bytes above 0x7f.
 fn clean(s: &[u8]) -> Vec<u8> {
+    let is_cntrl = crate::ext::ctype::is_cntrl;
     s.iter()
-        .map(|&c| if c.is_ascii_control() { b'_' } else { c })
+        .map(|&c| if is_cntrl(c) { b'_' } else { c })
         .collect()
+}
+
+/// `isalpha() || isdigit()`, in the C library's locale too.
+fn is_scheme_char(c: u8) -> bool {
+    crate::ext::ctype::is_alpha(c) || c.is_ascii_digit()
 }
 
 /// `binary_strcspn`: the first of `chars` in `s[from..to]`, else `to`.
@@ -79,7 +86,7 @@ pub fn parse(str: &[u8]) -> Option<Url> {
     let next = match colon {
         Some(e) if e != s => 'scheme: {
             for &c in &str[s..e] {
-                if !c.is_ascii_alphanumeric() && c != b'+' && c != b'.' && c != b'-' {
+                if !is_scheme_char(c) && c != b'+' && c != b'.' && c != b'-' {
                     if e + 1 < ue && e < strcspn(str, s, ue, b"?#") {
                         break 'scheme Next::Port(e);
                     } else if rel(s) {

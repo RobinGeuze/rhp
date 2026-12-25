@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use super::sys;
+use crate::ext::uri::{self, UriParser};
 use crate::main::streams::errno;
 use crate::main::streams::plain_wrapper::{poll_fd, FdStream, SockInfo};
 use crate::main::streams::stream_errors::{self, Code, Kind, StreamError, OF_STREAM};
@@ -1989,9 +1990,12 @@ impl SslSock {
 
 /// `php_openssl_get_url_name`: the host of the transport address (after
 /// `proto://`), trailing dots dropped.
-pub fn url_name(resource: &[u8]) -> Option<Vec<u8>> {
-    let u = crate::ext::standard::url::parse(resource)?;
-    let mut host = u.host?;
+pub fn url_name(
+    host: &mut dyn crate::Host,
+    parser: &dyn UriParser,
+    resource: &[u8],
+) -> Option<Vec<u8>> {
+    let mut host = uri::parse_to_struct(host, parser, resource)?.host?;
     while host.last() == Some(&b'.') {
         host.pop();
     }

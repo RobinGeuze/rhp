@@ -1,0 +1,134 @@
+-- filter_var
+http://example.com "http:\/\/example.com""http:\/\/example.com" "http:\/\/example.com""http:\/\/example.com" "http:\/\/example.com"null "http:\/\/example.com"null
+http://exa_mple.com/ "http:\/\/exa_mple.com\/""http:\/\/exa_mple.com\/" "http:\/\/exa_mple.com\/""http:\/\/exa_mple.com\/" falsenull falsenull
+http://bücher.de/ falsenull falsenull falsenull falsenull
+http://a b/ falsenull falsenull falsenull falsenull
+http://u%zz@h/ falsenull "http:\/\/u%zz@h\/""http:\/\/u%zz@h\/" falsenull falsenull
+http://u"@h/ falsenull "http:\/\/u\"@h\/""http:\/\/u\"@h\/" falsenull falsenull
+HTTPS:h falsenull "HTTPS:h""HTTPS:h" falsenull falsenull
+foo:x falsenull falsenull falsenull falsenull
+foo:// "foo:\/\/""foo:\/\/" "foo:\/\/""foo:\/\/" falsenull falsenull
+file:///a "file:\/\/\/a""file:\/\/\/a" "file:\/\/\/a""file:\/\/\/a" "file:\/\/\/a""file:\/\/\/a" "file:\/\/\/a""file:\/\/\/a"
+mailto:a@b "mailto:a@b""mailto:a@b" "mailto:a@b""mailto:a@b" "mailto:a@b""mailto:a@b" "mailto:a@b""mailto:a@b"
+//h/x falsenull falsenull falsenull falsenull
+x falsenull falsenull falsenull falsenull
+http://h:99999/ "http:\/\/h:99999\/""http:\/\/h:99999\/" falsenull falsenull falsenull
+http://1.2.3.400/ "http:\/\/1.2.3.400\/""http:\/\/1.2.3.400\/" falsenull "http:\/\/1.2.3.400\/""http:\/\/1.2.3.400\/" "http:\/\/1.2.3.400\/""http:\/\/1.2.3.400\/"
+http://-a-.com/ "http:\/\/-a-.com\/""http:\/\/-a-.com\/" "http:\/\/-a-.com\/""http:\/\/-a-.com\/" falsenull falsenull
+filter_var(): "uri_parser_class" option has invalid value
+filter_var(): "uri_parser_class" option has invalid value
+filter_var(): "uri_parser_class" option has invalid value
+string(9) "http://h/"
+-- streams
+"Uri\\Rfc3986\\Uri" http://[1/:   file_get_contents(): Failed to open stream: operation failed
+false
+"Uri\\Rfc3986\\Uri" ftp://h:x/:   file_get_contents(): Failed to open stream: operation failed
+false
+"Uri\\Rfc3986\\Uri" ftp://127.0.0.1:PORT:   file_get_contents(): refused
+  file_get_contents(): Failed to open stream: operation failed
+false
+"Uri\\Rfc3986\\Uri" rename: false
+"Uri\\Rfc3986\\Uri" rename, bad: false
+"Uri\\Rfc3986\\Uri" unlink:   unlink(): Unable to connect to ftp://a:x/x
+false
+"Uri\\Rfc3986\\Uri" mkdir:   mkdir(): Unable to connect to ftp://a:x/x
+false
+"Uri\\Rfc3986\\Uri" stat: false
+"Uri\\Rfc3986\\Uri" ssl server: true
+"Uri\\Rfc3986\\Uri" ssl client:   stream_socket_client(): refused
+false
+"Uri\\Rfc3986\\Uri" tcp client:   stream_socket_client(): refused
+false
+"Uri\\WhatWg\\Url" http://[1/:   file_get_contents(): Failed to open stream: operation failed
+false
+"Uri\\WhatWg\\Url" ftp://h:x/:   file_get_contents(): Failed to open stream: operation failed
+false
+"Uri\\WhatWg\\Url" ftp://127.0.0.1:PORT:   file_get_contents(): refused
+  file_get_contents(): Failed to open stream: operation failed
+false
+"Uri\\WhatWg\\Url" rename: false
+"Uri\\WhatWg\\Url" rename, bad: false
+"Uri\\WhatWg\\Url" unlink:   unlink(): Unable to connect to ftp://a:x/x
+false
+"Uri\\WhatWg\\Url" mkdir:   mkdir(): Unable to connect to ftp://a:x/x
+false
+"Uri\\WhatWg\\Url" stat: false
+"Uri\\WhatWg\\Url" ssl server: true
+"Uri\\WhatWg\\Url" ssl client:   stream_socket_client(): refused
+false
+"Uri\\WhatWg\\Url" tcp client:   stream_socket_client(): refused
+false
+"parse_url" http://[1/:   file_get_contents(): Failed to open stream: Failed to parse IPv6 address "[1:80"
+false
+"parse_url" ftp://h:x/:   file_get_contents(): Failed to open stream: operation failed
+false
+"parse_url" ftp://127.0.0.1:PORT:   file_get_contents(): Failed to open stream: operation failed
+false
+"parse_url" rename: false
+"parse_url" rename, bad: false
+"parse_url" unlink:   unlink(): Unable to connect to ftp://a:x/x
+false
+"parse_url" mkdir:   mkdir(): Unable to connect to ftp://a:x/x
+false
+"parse_url" stat: false
+"parse_url" ssl server: true
+"parse_url" ssl client:   stream_socket_client(): refused
+false
+"parse_url" tcp client:   stream_socket_client(): refused
+false
+null http://[1/:   file_get_contents(): Failed to open stream: Failed to parse IPv6 address "[1:80"
+false
+null ftp://h:x/:   file_get_contents(): Failed to open stream: operation failed
+false
+null ftp://127.0.0.1:PORT:   file_get_contents(): Failed to open stream: operation failed
+false
+null rename: false
+null rename, bad: false
+null unlink:   unlink(): Unable to connect to ftp://a:x/x
+false
+null mkdir:   mkdir(): Unable to connect to ftp://a:x/x
+false
+null stat: false
+null ssl server: true
+null ssl client:   stream_socket_client(): refused
+false
+null tcp client:   stream_socket_client(): refused
+false
+"nope" http://[1/: "nope" http://[1/: ValueError: file_get_contents(): Provided stream context has invalid value for the "uri_parser_class" option
+"nope" ftp://h:x/: "nope" ftp://h:x/: ValueError: file_get_contents(): Provided stream context has invalid value for the "uri_parser_class" option
+"nope" ftp://127.0.0.1:PORT: "nope" ftp://127.0.0.1:PORT: ValueError: file_get_contents(): Provided stream context has invalid value for the "uri_parser_class" option
+"nope" rename: "nope" rename: ValueError: rename(): Provided stream context has invalid value for the "uri_parser_class" option
+"nope" rename, bad: "nope" rename, bad: ValueError: rename(): Provided stream context has invalid value for the "uri_parser_class" option
+"nope" unlink: "nope" unlink: ValueError: unlink(): Provided stream context has invalid value for the "uri_parser_class" option
+"nope" mkdir: "nope" mkdir: ValueError: mkdir(): Provided stream context has invalid value for the "uri_parser_class" option
+"nope" stat: false
+"nope" ssl server: "nope" ssl server: ValueError: stream_socket_server(): Provided stream context has invalid value for the "uri_parser_class" option
+"nope" ssl client: "nope" ssl client: ValueError: stream_socket_client(): Provided stream context has invalid value for the "uri_parser_class" option
+"nope" tcp client: "nope" tcp client: ValueError: stream_socket_client(): Provided stream context has invalid value for the "uri_parser_class" option
+1 http://[1/: 1 http://[1/: ValueError: file_get_contents(): Provided stream context has invalid value for the "uri_parser_class" option
+1 ftp://h:x/: 1 ftp://h:x/: ValueError: file_get_contents(): Provided stream context has invalid value for the "uri_parser_class" option
+1 ftp://127.0.0.1:PORT: 1 ftp://127.0.0.1:PORT: ValueError: file_get_contents(): Provided stream context has invalid value for the "uri_parser_class" option
+1 rename: 1 rename: ValueError: rename(): Provided stream context has invalid value for the "uri_parser_class" option
+1 rename, bad: 1 rename, bad: ValueError: rename(): Provided stream context has invalid value for the "uri_parser_class" option
+1 unlink: 1 unlink: ValueError: unlink(): Provided stream context has invalid value for the "uri_parser_class" option
+1 mkdir: 1 mkdir: ValueError: mkdir(): Provided stream context has invalid value for the "uri_parser_class" option
+1 stat: false
+1 ssl server: 1 ssl server: ValueError: stream_socket_server(): Provided stream context has invalid value for the "uri_parser_class" option
+1 ssl client: 1 ssl client: ValueError: stream_socket_client(): Provided stream context has invalid value for the "uri_parser_class" option
+1 tcp client: 1 tcp client: ValueError: stream_socket_client(): Provided stream context has invalid value for the "uri_parser_class" option
+[] http://[1/: [] http://[1/: ValueError: file_get_contents(): Provided stream context has invalid value for the "uri_parser_class" option
+[] ftp://h:x/: [] ftp://h:x/: ValueError: file_get_contents(): Provided stream context has invalid value for the "uri_parser_class" option
+[] ftp://127.0.0.1:PORT: [] ftp://127.0.0.1:PORT: ValueError: file_get_contents(): Provided stream context has invalid value for the "uri_parser_class" option
+[] rename: [] rename: ValueError: rename(): Provided stream context has invalid value for the "uri_parser_class" option
+[] rename, bad: [] rename, bad: ValueError: rename(): Provided stream context has invalid value for the "uri_parser_class" option
+[] unlink: [] unlink: ValueError: unlink(): Provided stream context has invalid value for the "uri_parser_class" option
+[] mkdir: [] mkdir: ValueError: mkdir(): Provided stream context has invalid value for the "uri_parser_class" option
+[] stat: false
+[] ssl server: [] ssl server: ValueError: stream_socket_server(): Provided stream context has invalid value for the "uri_parser_class" option
+[] ssl client: [] ssl client: ValueError: stream_socket_client(): Provided stream context has invalid value for the "uri_parser_class" option
+[] tcp client: [] tcp client: ValueError: stream_socket_client(): Provided stream context has invalid value for the "uri_parser_class" option
+-- the peer's name
+"Uri\\Rfc3986\\Uri": false
+"Uri\\WhatWg\\Url": false
+"parse_url": true
+null: true

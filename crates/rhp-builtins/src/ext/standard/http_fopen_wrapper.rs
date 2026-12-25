@@ -11,6 +11,7 @@ use rhp_values::{conv, ArrayKey, PhpArray, Value};
 use super::http::set_last_http_headers;
 use crate::ext::openssl::xp_ssl;
 use crate::ext::standard::string::php_trim;
+use crate::ext::uri::{self, PhpUri};
 use crate::main::streams::plain_wrapper::FdStream;
 use crate::main::streams::stream_errors::{self, Code, Kind, StreamError};
 use crate::main::streams::xp_socket::{xport_client, Opened};
@@ -420,29 +421,17 @@ pub(crate) fn c_str(s: &[u8]) -> &[u8] {
     &s[..s.iter().position(|&c| c == 0).unwrap_or(s.len())]
 }
 
-/// The parts of the URL as `php_uri` holds them.
-struct Resource {
-    scheme: Vec<u8>,
-    user: Option<Vec<u8>>,
-    pass: Option<Vec<u8>>,
-    host: Vec<u8>,
-    /// 0 when there is none.
-    port: i64,
-    path: Option<Vec<u8>>,
-    query: Option<Vec<u8>>,
+/// A component as `%s` prints it (the scheme and the host are never null
+/// here).
+fn component(c: &Option<Vec<u8>>) -> &[u8] {
+    c_str(c.as_deref().unwrap_or_default())
 }
 
-fn parse_resource(path: &[u8]) -> Option<Resource> {
-    let u = crate::ext::standard::url::parse(path)?;
-    Some(Resource {
-        scheme: u.scheme.unwrap_or_default(),
-        user: u.user,
-        pass: u.pass,
-        host: u.host.unwrap_or_default(),
-        port: u.port as i64,
-        path: u.path,
-        query: u.query,
-    })
+/// Whether the scheme is `scheme`, whatever its case.
+fn has_scheme(uri: &PhpUri, scheme: &[u8]) -> bool {
+    uri.scheme
+        .as_ref()
+        .is_some_and(|s| s.eq_ignore_ascii_case(scheme))
 }
 
 /// What the response headers said (`php_stream_http_response_header_info`).
@@ -616,30 +605,11 @@ fn wrap_http_ex(
         cx.log_error("Redirection limit reached, aborting");
         return Ok(None);
     }
-    match cx.opt("uri_parser_class") {
-        None | Some(Value::Null) => {}
-        Some(Value::Str(s)) if s.as_bytes() == b"parse_url" => {}
-        Some(Value::Str(s)) if s.as_bytes() == b"Uri\\Rfc3986\\Uri" || s.as_bytes() == b"Uri\\WhatWg\\Url" => {
-            return Err(Thrown::unsupported(
-                "http stream context option uri_parser_class",
-                "ext/uri is not implemented",
-            ));
-        }
-        Some(_) => {
-            return Err(Thrown::error(
-                "ValueError",
-                format!(
-                    "{}(): Provided stream context has invalid value for the \"uri_parser_class\" option",
-                    cx.fname
-                ),
-            ))
-        }
-    }
-    let Some(mut resource) = parse_resource(path) else {
+    let uri_parser = uri::stream_context_parser(cx.fname, cx.opt("uri_parser_class").as_ref())?;
+    let Some(mut resource) = uri::parse_to_struct(cx.host, uri_parser, path) else {
         return Ok(None);
     };
-    let is_http = resource.scheme.eq_ignore_ascii_case(b"http")
-        || resource.scheme.eq_ignore_ascii_case(b"https");
+    let is_http = has_scheme(&resource, b"http") || has_scheme(&resource, b"https");
     let use_ssl;
     let mut use_proxy = false;
     let mut request_fulluri = false;
@@ -674,7 +644,7 @@ fn wrap_http_ex(
         if let Some(v) = cx.opt("request_fulluri") {
             request_fulluri = conv::to_bool(&v);
         }
-        use_ssl = resource.scheme.eq_ignore_ascii_case(b"https");
+        use_ssl = has_scheme(&resource, b"https");
         if resource.port == 0 {
             resource.port = if use_ssl { 443 } else { 80 };
         }
@@ -689,7 +659,7 @@ fn wrap_http_ex(
                 } else {
                     b"tcp://".to_vec()
                 };
-                t.extend_from_slice(c_str(&resource.host));
+                t.extend_from_slice(component(&resource.host));
                 t.extend_from_slice(format!(":{}", resource.port).as_bytes());
                 transport = t;
             }
@@ -737,7 +707,7 @@ fn wrap_http_ex(
     if let (Some(s), true, true) = (stream.as_mut(), use_proxy, use_ssl) {
         // CONNECT through the proxy, then TLS to the origin.
         let mut header = b"CONNECT ".to_vec();
-        header.extend_from_slice(c_str(&resource.host));
+        header.extend_from_slice(component(&resource.host));
         header.extend_from_slice(format!(":{} HTTP/1.0\r\n", resource.port).as_bytes());
         match cx.opt("header") {
             Some(Value::Array(a)) => {
@@ -771,7 +741,7 @@ fn wrap_http_ex(
             let mut opts =
                 xp_ssl::stream_opts(cx.host, (!matches!(ctx, Value::Null)).then_some(&ctx));
             if opts.get("peer_name").is_none() {
-                opts = opts.with("peer_name", Value::str(c_str(&resource.host)));
+                opts = opts.with("peer_name", Value::str(component(&resource.host)));
             }
             ok = xp_ssl::crypto_with_opts(cx.host, s, &ctx, &opts, xp_ssl::SSLV23_CLIENT)?;
             crate::flush_stream_diags(cx.host, cx.fname)?;
@@ -930,7 +900,7 @@ fn wrap_http_ex(
         if let Some(user) = &resource.user {
             let mut scratch = crate::main::php_variables::url_decode(user);
             scratch.push(b':');
-            if let Some(pass) = &resource.pass {
+            if let Some(pass) = &resource.password {
                 scratch.extend_from_slice(&crate::main::php_variables::url_decode(pass));
             }
             req.extend_from_slice(b"Authorization: Basic ");
@@ -948,7 +918,7 @@ fn wrap_http_ex(
     }
     if have_header & HEADER_HOST == 0 {
         req.extend_from_slice(b"Host: ");
-        req.extend_from_slice(c_str(&resource.host));
+        req.extend_from_slice(component(&resource.host));
         if (use_ssl && resource.port != 443 && resource.port != 0)
             || (!use_ssl && resource.port != 80 && resource.port != 0)
         {
@@ -1186,9 +1156,9 @@ fn wrap_http_ex(
             } else {
                 location.clone()
             };
-            let mut np = c_str(&resource.scheme).to_vec();
+            let mut np = component(&resource.scheme).to_vec();
             np.extend_from_slice(b"://");
-            np.extend_from_slice(c_str(&resource.host));
+            np.extend_from_slice(component(&resource.host));
             if (use_ssl && resource.port != 443) || (!use_ssl && resource.port != 80) {
                 np.extend_from_slice(format!(":{}", resource.port).as_bytes());
             }
@@ -1197,18 +1167,18 @@ fn wrap_http_ex(
         } else {
             location.clone()
         };
-        let Some(new_resource) = parse_resource(&new_path) else {
+        let Some(new_resource) = uri::parse_to_struct(cx.host, uri_parser, &new_path) else {
             cx.log_error([b"Invalid redirect URL! ".as_slice(), c_str(&new_path)].concat());
             return Ok(None);
         };
         let default_port = if use_ssl { 443 } else { 80 };
         let port_or = |p: i64| if p != 0 { p } else { default_port };
-        let same_origin = !resource.scheme.is_empty()
-            && !new_resource.scheme.is_empty()
-            && resource.scheme.eq_ignore_ascii_case(&new_resource.scheme)
-            && !resource.host.is_empty()
-            && !new_resource.host.is_empty()
-            && resource.host.eq_ignore_ascii_case(&new_resource.host)
+        let same = |a: &Option<Vec<u8>>, b: &Option<Vec<u8>>| match (a, b) {
+            (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+            _ => false,
+        };
+        let same_origin = same(&resource.scheme, &new_resource.scheme)
+            && same(&resource.host, &new_resource.host)
             && port_or(resource.port) == port_or(new_resource.port);
         // control characters in the user, password and path
         let starts_ci =
@@ -1221,7 +1191,7 @@ fn wrap_http_ex(
                 })
             };
             if has_cntrl(&new_resource.user)
-                || has_cntrl(&new_resource.pass)
+                || has_cntrl(&new_resource.password)
                 || has_cntrl(&new_resource.path)
             {
                 cx.log_error([b"Invalid redirect URL! ".as_slice(), c_str(&new_path)].concat());

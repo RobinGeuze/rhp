@@ -46,6 +46,7 @@ pub mod spl;
 pub mod sqlite3;
 pub mod standard;
 pub mod tokenizer;
+pub mod uri;
 pub mod xml;
 pub mod xmlreader;
 pub mod xmlwriter;
@@ -77,6 +78,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         mysqli::CLASSES,
         date::CLASSES,
         date::time_duration::CLASSES,
+        uri::CLASSES,
         bcmath::CLASSES,
         crate::main::poll::io_poll::CLASSES,
     ]
@@ -106,8 +108,8 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             reset: date::reset_state,
             object_freed: None,
         },
-        // ext/lexbor: the library behind Dom\HTMLDocument and the CSS
-        // selectors (rhp-csrc builds it), with no functions of its own.
+        // ext/lexbor: the library behind Dom\HTMLDocument, the CSS
+        // selectors and Uri\WhatWg\Url (rhp-csrc builds it), with no functions of its own.
         ModuleDef {
             name: "lexbor",
             cli_only: false,
@@ -116,6 +118,16 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             prelude_php: "",
             wrappers: no_wrappers,
             reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "uri",
+            cli_only: false,
+            functions: uri::register,
+            constants: no_constants,
+            prelude_php: uri::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: uri::reset_state,
             object_freed: None,
         },
         ModuleDef {

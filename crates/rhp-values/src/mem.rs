@@ -642,6 +642,14 @@ impl MemState {
         }
     }
 
+    /// A block of `old` bytes that [`MemState::charge`] counted has `new`
+    /// bytes now: counted, and checked against the limit, as `realloc` is.
+    pub fn recharge(&self, old: usize, new: usize) {
+        if self.active.get() {
+            self.on_realloc(old, new);
+        }
+    }
+
     /// [`uncounted`] through this reference (no thread-local lookup).
     #[inline]
     pub fn uncounted<T>(&self, f: impl FnOnce() -> T) -> T {

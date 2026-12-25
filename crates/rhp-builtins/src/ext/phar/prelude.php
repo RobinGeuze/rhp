@@ -72,9 +72,15 @@ class PharFileInfo extends SplFileInfo {
         parent::__construct($filename);
     }
     // An entry of a PharData, which holds its entries itself.
-    public static function __make(string $path, string $arc, array $e): PharFileInfo {
+    public static function __make(string $path, string $arc, array $e, bool $exact): PharFileInfo {
         $f = __reflect_new_instance_noctor('PharFileInfo');
         $f->__setPath($path);
+        if (!$exact) {
+            // (stat() finds no entry of that name)
+            $f->__d = $e['dir']; $f->__arc = $arc; $f->__name = $e['name']; $f->__target = $e['target'] ?? $e['content'];
+            $f->__e = [strlen($e['content']), crc32($e['content']), 0, '', true];
+            return $f;
+        }
         $f->__c = $e['content']; $f->__d = $e['dir']; $f->__m = $e['mtime']; $f->__mode = $e['mode']; $f->__arc = $arc; $f->__name = $e['name']; $f->__target = $e['target'] ?? null;
         return $f;
     }
@@ -123,20 +129,31 @@ class PharFileInfo extends SplFileInfo {
 }
 class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAccess {
     private $__file; private $__ents = []; private $__comp = 0; private $__sig = null; private $__base = '';
+    // The archives that are open, by file (php's phar_fname_map): their
+    // objects refer to one state. The private key is every archive's.
+    private static $__open = []; private static $__key = null;
     public function __construct(string $filename, int $flags = FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS, ?string $alias = null, int $format = 0) {
         $this->__flags = $flags; $this->__path = '';
-        $r = __phardata_open($filename);
+        $r = __phardata_open($filename, self::$__open);
         if (is_string($r)) {
             throw new UnexpectedValueException($r);
         }
         $this->__file = $r['file'];
-        if (isset($r['entries'])) {
+        if (isset($r['open'])) {
+            // (read before)
+        } elseif (isset($r['entries'])) {
             $this->__comp = $r['comp'];
             $this->__sig = $r['signature'];
             foreach ($r['entries'] as $e) { $this->__ents[$e['name']] = $e; }
         } elseif (str_ends_with(strtolower($this->__file), '.zip') || $format === Phar::ZIP) {
             throw new UnexpectedValueException('zip-based phar "' . $this->__file . '" is not supported');
         }
+        self::$__open[$this->__file] ??= ['refs' => 0, 'ents' => $this->__ents, 'comp' => $this->__comp, 'sig' => $this->__sig];
+        $open = &self::$__open[$this->__file];
+        $open['refs']++;
+        $this->__ents = &$open['ents'];
+        $this->__comp = &$open['comp'];
+        $this->__sig = &$open['sig'];
         $this->__dir = 'phar://' . $this->__file;
         if ($r['entry'] !== '') {
             if (!($this->__find($r['entry'])['dir'] ?? false)) {
@@ -146,6 +163,13 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
             $this->__dir .= '/' . $r['entry'];
         }
         $this->__listTop();
+    }
+    // phar_archive_delref: an archive without entries is forgotten.
+    public function __destruct() {
+        $file = $this->__file;
+        if ($file === null || !isset(self::$__open[$file])) { return; }
+        $this->__file = null;
+        if (--self::$__open[$file]['refs'] === 0 && !self::$__open[$file]['ents']) { unset(self::$__open[$file]); }
     }
     // phar_is_magic_phar
     private static function __magic(string $name): bool { return preg_match('~^/?\.phar(?:[/\\\\]|\z)~', $name) === 1; }
@@ -163,10 +187,11 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         $this->__pos = 0;
     }
     private function __flush(string $method): void {
-        $r = __phardata_save($this->__file, array_values($this->__ents), $this->__comp, $this->__sig[0] ?? 0, 'PharData::' . $method);
+        // (nothing is written of a new archive without entries)
+        if (!$this->__ents && !file_exists($this->__file)) { return; }
+        $r = __phardata_save($this->__file, array_values($this->__ents), $this->__comp, $this->__sig[0] ?? 0, 'PharData::' . $method, self::$__key);
         if (is_string($r)) { throw new PharException($r); }
         $this->__sig = $r;
-        $this->__listTop();
     }
     // The entry of that very name, or the directory other entries are in.
     private function __find(string $name): ?array {
@@ -194,8 +219,20 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
     }
     private function __info(string $name): PharFileInfo {
         $e = $this->__find($name);
-        if (isset($e['link'])) { $e['target'] = $this->__target($e)['content'] ?? ''; }
-        return PharFileInfo::__make('phar://' . $this->__file . '/' . $e['name'], $this->__file, $e);
+        if (isset($e['link'])) { $e['target'] = $this->__target($e)['content'] ?? null; }
+        return PharFileInfo::__make('phar://' . $this->__file . '/' . $e['name'], $this->__file, $e, true);
+    }
+    // PharFileInfo::__construct for what $local names, which exists.
+    private function __infoOf(string $local): PharFileInfo {
+        $entry = __phar_fix_path('/' . $local);
+        $p = __phar_path($entry);
+        $why = is_string($p) ? ', phar error: invalid path "' . $entry . '" contains ' . $p : '';
+        $e = $why === '' ? $this->__find($p[0]) : null;
+        if ($e === null) {
+            throw new RuntimeException('Cannot access phar file entry \'' . $entry . '\' in archive \'' . $this->__file . '\'' . $why);
+        }
+        if (isset($e['link'])) { $e['target'] = $this->__target($e)['content'] ?? null; }
+        return PharFileInfo::__make('phar://' . $this->__file . '/' . rtrim($local, '/'), $this->__file, $e, __phar_fix_path('/' . rtrim($local, '/')) === '/' . $e['name']);
     }
     // php parses $mode and ignores it.
     public function count(int $mode = COUNT_NORMAL): int { return count($this->__ents); }
@@ -220,7 +257,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         if (self::__magic($localName)) {
             throw new BadMethodCallException('Cannot directly get any files or directories in magic ".phar" directory');
         }
-        return $this->__info($name);
+        return $this->__infoOf($localName);
     }
     public function offsetSet($localName, $value): void {
         $localName = (string) $localName;
@@ -239,7 +276,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         }
         $mode = 0666 & ~umask();
         if (is_resource($value)) {
-            $mode = (@fstat($value)['mode'] ?? $mode) & 0777;
+            $mode = self::__modeOf($value, $mode);
             $value = stream_get_contents($value);
         }
         $this->__add($localName, (string) $value, $mode);
@@ -272,6 +309,10 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         }
         return $name;
     }
+    private static function __modeOf($stream, int $default): int {
+        $stat = @fstat($stream);
+        return $stat ? $stat['mode'] & 0777 : $default;
+    }
     private function __add(string $local, string $content, int $mode, string $refused = ' does not exist and cannot be created'): void {
         if (self::__magic($local)) { throw new BadMethodCallException('Cannot create any files in magic ".phar" directory'); }
         $name = $this->__entryName($local, 'Entry ' . explode("\0", $local, 2)[0] . $refused, false);
@@ -287,9 +328,10 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         if (!str_contains($filename, '://') && !__phar_basedir('PharData::addFile', $filename)) {
             throw new RuntimeException('phar error: unable to open file "' . $filename . '" to add to phar archive, open_basedir restrictions prevent this');
         }
-        $c = @file_get_contents($filename);
-        if ($c === false) { throw new RuntimeException('phar error: unable to open file "' . $filename . '" to add to phar archive'); }
-        $this->__add($localName ?? $filename, $c, @fileperms($filename) & 0777);
+        $f = @fopen($filename, 'rb');
+        if ($f === false) { throw new RuntimeException('phar error: unable to open file "' . $filename . '" to add to phar archive'); }
+        $this->__add($localName ?? $filename, (string) stream_get_contents($f), self::__modeOf($f, 0666 & ~umask()));
+        fclose($f);
         $this->__flush('addFile');
     }
     public function addEmptyDir(string $directory): void {
@@ -313,6 +355,14 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
                 $fname = $value->getPathname();
             } elseif (is_string($value)) {
                 $fname = $value;
+            } elseif (is_resource($value)) {
+                if (!is_string($key)) {
+                    throw new UnexpectedValueException('Iterator ' . get_class($iterator) . ' returned an invalid key (must return a string)');
+                }
+                if (self::__magic($key)) { continue; }
+                $this->__add($key, (string) stream_get_contents($value), self::__modeOf($value, 0666 & ~umask()), ' cannot be created');
+                $map[$key] = '[stream]';
+                continue;
             } else {
                 throw new UnexpectedValueException('Iterator ' . get_class($iterator) . ' returned an invalid value (must return a string, a stream, or an SplFileInfo object)');
             }
@@ -359,7 +409,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         if (file_exists($new)) {
             throw new BadMethodCallException('Unable to add newly converted phar "' . $new . '" to the list of phars, a phar with that name already exists');
         }
-        $r = __phardata_save($new, array_values($this->__ents), $compression, 0, 'PharData::compress');
+        $r = __phardata_save($new, array_values($this->__ents), $compression, 0, 'PharData::compress', null);
         if (is_string($r)) { throw new BadMethodCallException($r); }
         return new PharData($new);
     }
@@ -367,50 +417,70 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
     public function extractTo(string $directory, array|string|null $files = null, bool $overwrite = false): bool {
         if (!is_file($this->__file)) { throw new InvalidArgumentException('Invalid argument, ' . $this->__file . ' cannot be found'); }
         if ($directory === '') { throw new InvalidArgumentException('Invalid argument, extraction path must be non-zero length'); }
-        if (is_string($files)) { $files = [$files]; }
-        $allowed = str_contains($directory, '://') || __phar_basedir('PharData::extractTo', $directory);
-        if (!$allowed || (!is_dir($directory) && !@mkdir($directory, 0777, true))) {
-            throw new RuntimeException('Unable to create path "' . $directory . '" for extraction');
+        $made = self::__mkdir($directory, 0777);
+        if ($made === null) {
+            throw new RuntimeException('Unable to use path "' . $directory . '" for extraction, it is a file, must be a directory');
         }
-        foreach ($this->__ents as $name => $e) {
-            $name = (string) $name;
-            if (self::__magic($name)) { continue; }
-            if ($files !== null) {
-                $hit = false;
-                foreach ($files as $f) { $f = trim($f, '/'); if ($f === $name || str_starts_with($name, $f . '/')) { $hit = true; break; } }
-                if (!$hit) { continue; }
-            }
-            $parts = [];
-            foreach (explode('/', $name) as $p) {
-                if ($p === '' || $p === '.') { continue; }
-                if ($p === '..') { array_pop($parts); continue; }
-                $parts[] = $p;
-            }
-            if (!$parts) {
-                throw new PharException('Extraction from phar "' . $this->__file . '" failed: Cannot extract "' . $name . '", internal error');
-            }
-            $full = rtrim($directory, '/') . '/' . implode('/', $parts);
-            if (!$overwrite && file_exists($full)) {
-                throw new PharException('Extraction from phar "' . $this->__file . '" failed: Cannot extract "' . $name . '" to "' . $full . '", path already exists');
-            }
-            // phar_extract_file creates the entry's *parent* directory (with
-            // the entry's mode for a directory entry), never the entry itself.
-            $parent = dirname($full);
-            if ($e['dir']) {
-                if (!file_exists($parent) && !@mkdir($parent, $e['mode'], true)) {
-                    throw new PharException('Extraction from phar "' . $this->__file . '" failed: Cannot extract "' . $name . '", could not create directory "' . $parent . '"');
+        if (!$made) { throw new RuntimeException('Unable to create path "' . $directory . '" for extraction'); }
+        if ($files === []) { return false; }
+        foreach (is_array($files) ? $files : [$files] as $search) {
+            if ($search === null) {
+                $found = array_keys($this->__ents);
+            } elseif (!is_string($search)) {
+                throw new InvalidArgumentException('Invalid argument, array of filenames to extract contains non-string value');
+            } else {
+                $found = isset($this->__ents[$search]) ? [$search] : [];
+                if (str_ends_with($search, '/')) {
+                    $found = array_filter(array_keys($this->__ents), fn($n) => str_starts_with((string) $n, $search));
                 }
-                continue;
+                if (!$found) {
+                    throw new PharException('phar error: attempted to extract non-existent file or directory "' . $search . '" from phar "' . $this->__file . '"');
+                }
             }
-            if (!file_exists($parent) && !@mkdir($parent, 0777, true)) {
-                throw new PharException('Extraction from phar "' . $this->__file . '" failed: Cannot extract "' . $name . '", could not create directory "' . $parent . '"');
+            foreach ($found as $name) {
+                $why = $this->__extract($this->__ents[$name], $directory, $overwrite);
+                if ($why !== null) { throw new PharException('Extraction from phar "' . $this->__file . '" failed: ' . $why); }
             }
-            if (@file_put_contents($full, $e['content']) === false) {
-                throw new PharException('Extraction from phar "' . $this->__file . '" failed: Cannot extract "' . $name . '", could not open for writing "' . $full . '"');
-            }
-            @chmod($full, $e['mode']);
         }
         return true;
+    }
+    // Makes $dir unless it is there; null if it is a file.
+    private static function __mkdir(string $dir, int $mode): ?bool {
+        if (!str_contains($dir, '://')) { return __phardata_mkdir($dir, $mode, 'PharData::extractTo'); }
+        return file_exists($dir) ? (is_dir($dir) ?: null) : @mkdir($dir, $mode, true);
+    }
+    // phar_extract_file: what is wrong, if something is.
+    private function __extract(array $e, string $directory, bool $overwrite): ?string {
+        $name = (string) $e['name'];
+        if (self::__magic($name)) { return null; }
+        $parts = [];
+        foreach (explode('/', $name) as $p) {
+            if ($p === '' || $p === '.') { continue; }
+            if ($p === '..') { array_pop($parts); continue; }
+            $parts[] = $p;
+        }
+        if (!$parts) { return 'Cannot extract "' . $name . '", internal error'; }
+        $full = $directory . '/' . implode('/', $parts);
+        $url = str_contains($directory, '://');
+        if (!$url && !__phar_basedir('PharData::extractTo', $full)) {
+            return 'Cannot extract "' . $name . '" to "' . $full . '", open_basedir restrictions in effect';
+        }
+        if (!$overwrite && file_exists($full)) {
+            return 'Cannot extract "' . $name . '" to "' . $full . '", path already exists';
+        }
+        // The entry's *parent* directory is made (with the entry's mode for a
+        // directory entry), never the entry itself.
+        $parent = substr($full, 0, strrpos($full, '/'));
+        if (self::__mkdir($parent, $e['dir'] ? $e['mode'] : 0777) === false) {
+            return 'Cannot extract "' . $name . '", could not create directory "' . $parent . '"';
+        }
+        if ($e['dir']) { return null; }
+        $why = $url
+            ? (file_put_contents($full, $e['content']) === false ? false : (@chmod($full, $e['mode']) ?: null))
+            : __phardata_extract($full, $e['content'], $e['mode'], 'PharData::extractTo');
+        if ($why === false) { return 'Cannot extract "' . $name . '", could not open for writing "' . $full . '"'; }
+        if ($why === null) { return 'Cannot extract "' . $name . '" to "' . $full . '", setting file permissions failed'; }
+        return null;
     }
     public function isFileFormat(int $format): bool { return $format === Phar::TAR; }
     public function getPath(): string { return $this->__file; }
@@ -426,9 +496,27 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         return $this->__info($this->__base . $this->getFilename());
     }
     public function valid(): bool { return $this->__pos < count($this->__entries); }
-    public function getMetadata(array $unserializeOptions = []): mixed { return null; }
-    public function hasMetadata(): bool { return false; }
-    public function setMetadata(mixed $metadata): void {}
+    public function getMetadata(array $unserializeOptions = []): mixed { return $this->hasMetadata() ? unserialize($this->__ents['.phar/.metadata.bin']['content'], $unserializeOptions) : null; }
+    public function hasMetadata(): bool { return ($this->__ents['.phar/.metadata.bin']['content'] ?? '') !== ''; }
+    public function setMetadata(mixed $metadata): void {
+        $this->__ents['.phar/.metadata.bin'] = ['name' => '.phar/.metadata.bin', 'dir' => false, 'content' => serialize($metadata), 'mtime' => 0, 'mode' => 0];
+        $this->__flush('setMetadata');
+    }
+    public function delMetadata(): true {
+        if ($this->hasMetadata()) {
+            $this->__ents['.phar/.metadata.bin']['content'] = '';
+            $this->__flush('delMetadata');
+        }
+        return true;
+    }
+    public function setSignatureAlgorithm(int $algo, ?string $privateKey = null): void {
+        if (!in_array($algo, [Phar::MD5, Phar::SHA1, Phar::SHA256, Phar::SHA512, Phar::OPENSSL, 17, 18], true)) {
+            throw new UnexpectedValueException('Unknown signature algorithm specified');
+        }
+        $this->__sig = [$algo, $this->__sig[1] ?? false];
+        self::$__key = $privateKey;
+        $this->__flush('setSignatureAlgorithm');
+    }
     public function getSignature(): array|false { return $this->__sig[1] ?? false; }
     public function getStub(): string { return ''; }
     public function getVersion(): string { return '1.1.1'; }

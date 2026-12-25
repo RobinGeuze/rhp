@@ -1428,34 +1428,13 @@ fn mkdir_recursive(cx: &mut Cx<'_>, path: &[u8], report: bool) -> Result<bool, T
     if !cx.allowed(&shown)? {
         return Ok(false);
     }
-    // The deepest directory that is there already: what follows is created.
-    let mut from = full.len();
-    while let Some(i) = full[..from].iter().rposition(|&b| b == b'/') {
-        from = i;
-        if i == 0 || crate::main::streams::sys_stat(&full[..i], false).is_some() {
-            break;
-        }
+    let Err(e) = virtual_cwd::mkdir_all(&full, 0o777) else {
+        return Ok(true);
+    };
+    if let (true, Some(e)) = (report, e.raw_os_error()) {
+        cx.warn(&crate::main::streams::strerror(e))?;
     }
-    let ends = (from + 1..full.len())
-        .filter(|&i| full[i] == b'/')
-        .chain([full.len()]);
-    for end in ends {
-        let dir = &full[..end];
-        if dir.contains(&0) {
-            return Ok(false);
-        }
-        if let Err(e) = virtual_cwd::mkdir(dir, 0o777) {
-            let e = e.raw_os_error().unwrap_or(0);
-            if e == libc::EEXIST && end < full.len() {
-                continue;
-            }
-            if report {
-                cx.warn(&crate::main::streams::strerror(e))?;
-            }
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    Ok(false)
 }
 
 /// virtual_file_ex(CWD_EXPAND) from an empty cwd; `None` where it fails.

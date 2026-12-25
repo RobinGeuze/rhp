@@ -6,6 +6,7 @@
 //! archive is deflated like php's `zlib.deflate` stream filter (window 31).
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use rhp_values::{ArrayKey, PhpArray, Value};
 
@@ -203,7 +204,8 @@ pub fn read(src: &Source, raw: &[u8], path: &[u8]) -> Result<Tar, String> {
                 String::from_utf8_lossy(&link)
             )));
         }
-        // phar_tar_type_has_data
+        // phar_tar_type_has_data (the entry of a type without data has its
+        // size, and what follows the header for its own content)
         let has_data = !matches!(typeflag, b'1'..=b'6');
         let body = raw.get(body_start..body_start + size);
         if name.starts_with(b".phar/.metadata") && body.is_none() {
@@ -224,7 +226,13 @@ pub fn read(src: &Source, raw: &[u8], path: &[u8]) -> Result<Tar, String> {
             body.unwrap_or_default().to_vec()
         } else {
             pos = body_start;
-            Vec::new()
+            match typeflag {
+                b'5' => Vec::new(),
+                _ => {
+                    let end = body_start.saturating_add(size).min(raw.len());
+                    raw[body_start..end].to_vec()
+                }
+            }
         };
         let entry = Entry {
             name,
@@ -293,9 +301,10 @@ impl Tar {
                 dirs.insert(e.name.clone(), (flags, timestamp));
                 continue;
             }
+            // (a link to nothing does not open)
             let (offset, csize) = self
                 .target(e)
-                .map_or((0, 0), |t| (t.offset, t.content.len()));
+                .map_or((usize::MAX, usize::MAX), |t| (t.offset, t.content.len()));
             let entry = super::Entry {
                 offset,
                 csize,
@@ -409,7 +418,7 @@ fn put_octal(field: &mut [u8], val: u64, digits: usize) {
 
 /// Append the entries the way phar_tar_flush does. `Err` names an entry
 /// whose path is too long for the tar format.
-fn write(out: &mut Vec<u8>, entries: &[Entry]) -> Result<(), String> {
+fn write(out: &mut Vec<u8>, entries: &mut [Entry]) -> Result<(), String> {
     for e in entries {
         let mut h = [0u8; 512];
         let name = &e.name;
@@ -442,6 +451,7 @@ fn write(out: &mut Vec<u8>, entries: &[Entry]) -> Result<(), String> {
         let sum: u64 = h.iter().map(|&b| b as u64).sum();
         put_octal(&mut h[148..156], sum, 7);
         out.extend_from_slice(&h);
+        e.offset = out.len();
         if size > 0 {
             out.extend_from_slice(&e.content);
             out.resize(out.len() + (size.div_ceil(512) * 512 - size), 0);
@@ -450,18 +460,47 @@ fn write(out: &mut Vec<u8>, entries: &[Entry]) -> Result<(), String> {
     Ok(())
 }
 
-/// The archive signed anew with the type it was signed with
-/// (phar_create_signature). A private key is never set here.
-fn sign(tar: Vec<u8>, kind: u32, path: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
-    let src = Source::Mem(tar);
-    let Some(hash) = hash_prefix(&src, src.len(), kind) else {
-        return Err(format!(
-            "phar error: unable to write signature to tar-based phar: unable to write to phar \"{}\" with requested openssl signature",
-            String::from_utf8_lossy(path)
-        ));
+/// The archive signed as `kind` says, for an openssl signature with the
+/// private key `key` (phar_create_signature).
+fn sign(
+    mut tar: Vec<u8>,
+    kind: u32,
+    key: Option<&[u8]>,
+    path: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let refused =
+        |why: String| format!("phar error: unable to write signature to tar-based phar: {why}");
+    let shown = String::from_utf8_lossy(path);
+    let digest = match kind {
+        0x0010 => Some("sha1"),
+        0x0011 => Some("sha256"),
+        0x0012 => Some("sha512"),
+        _ => None,
     };
-    let Source::Mem(mut tar) = src else {
-        unreachable!("made above");
+    let hash = match digest {
+        Some(digest) => {
+            let key = key.ok_or_else(|| {
+                refused(format!(
+                    "unable to write to phar \"{shown}\" with requested openssl signature"
+                ))
+            })?;
+            crate::ext::openssl::sign_with_pem(key, digest, &tar).map_err(|loaded| {
+                refused(if loaded {
+                    format!("unable to write phar \"{shown}\" with requested openssl signature")
+                } else {
+                    "unable to process private key".to_string()
+                })
+            })?
+        }
+        None => {
+            let src = Source::Mem(tar);
+            let hash = hash_prefix(&src, src.len(), kind).unwrap_or_default();
+            let Source::Mem(back) = src else {
+                unreachable!("made above");
+            };
+            tar = back;
+            hash
+        }
     };
     let len = hash.len() as u32;
     let entry = Entry {
@@ -475,7 +514,7 @@ fn sign(tar: Vec<u8>, kind: u32, path: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Stri
             .map_or(0, |d| d.as_secs() as i64),
         mode: 0o666,
     };
-    write(&mut tar, &[entry])?;
+    write(&mut tar, &mut [entry])?;
     Ok((tar, hash))
 }
 
@@ -497,11 +536,11 @@ fn signature_value(kind: u32, hash: &[u8]) -> Value {
 }
 
 /// Compress a finished tar for `Phar::GZ` / `Phar::BZ2`.
-pub fn compress(tar: Vec<u8>, comp: i64) -> Vec<u8> {
+fn compress(tar: &[u8], comp: i64) -> Option<Vec<u8>> {
     match comp {
-        GZ => crate::ext::zlib::zraw::deflate(&tar, -1, 31, 9, false).unwrap_or_default(),
-        BZ2 => crate::ext::bz2::compress(&tar, 9, 0),
-        _ => tar,
+        GZ => Some(crate::ext::zlib::zraw::deflate(tar, -1, 31, 9, false).unwrap_or_default()),
+        BZ2 => Some(crate::ext::bz2::compress(tar, 9, 0)),
+        _ => None,
     }
 }
 
@@ -536,7 +575,7 @@ fn open(path: &[u8]) -> Result<Option<(i64, Tar)>, String> {
     let Some(src) = Source::open(path) else {
         return Ok(None);
     };
-    let (src, comp) = super::unpack(src, path)?;
+    let (src, comp) = super::unpack(src, path, true)?;
     let raw = src.read_at(0, src.len()).unwrap_or_default();
     if raw.starts_with(b"PK\x03\x04") {
         return Err(format!(
@@ -552,12 +591,13 @@ fn open(path: &[u8]) -> Result<Option<(i64, Tar)>, String> {
         return Ok(Some((i64::from(comp), tar)));
     }
     drop(raw);
-    PharArchive::parse(src, path)?;
+    PharArchive::parse(src, path, false)?;
     Err(NOT_DATA.to_string())
 }
 
-/// `__phardata_open(string $file): array|string` — PharData::__construct's
-/// error, or `['file' => string, 'entry' => string]`, and for a file that
+/// `__phardata_open(string $file, array $open): array|string` —
+/// PharData::__construct's error, or for a file that is a key of `$open`
+/// `['file' => string, 'entry' => string, 'open' => true]`, else `['file' => string, 'entry' => string]`, and for a file that
 /// exists `'comp' => int, 'entries' => [['name','dir','content','mtime',
 /// 'mode','type'?,'link'?], …], 'signature' => signature_value() or null`.
 pub fn fn_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -572,11 +612,28 @@ pub fn fn_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::str("Phar creation or opening failed"));
     }
     let path = crate::zend::virtual_cwd::expand_filepath(&fname);
-    let tar = match open(&path) {
-        Err(e) => return Ok(Value::str(e)),
-        Ok(t) => t,
+    let known = match super::deref(&args[1]) {
+        Value::Array(open) => open.get(&ArrayKey::from_bytes(&path)).is_some(),
+        _ => false,
     };
+    let tar = if known {
+        None
+    } else {
+        let tar = open(&path);
+        crate::flush_stream_diags(host, CTOR)?;
+        match tar {
+            Err(e) => return Ok(Value::str(e)),
+            Ok(t) => t,
+        }
+    };
+    super::with_phar_wrapper(host, |pw| {
+        pw.note_writable(&path);
+        Ok(())
+    })?;
     let mut r = PhpArray::new();
+    if known {
+        r.insert(ArrayKey::from_bytes(b"open"), Value::Bool(true));
+    }
     let mut put = |k: &[u8], v: Value| r.insert(ArrayKey::from_bytes(k), v);
     put(b"file", Value::str(path));
     put(b"entry", Value::str(entry.get(1..).unwrap_or_default()));
@@ -592,15 +649,76 @@ pub fn fn_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Array(r))
 }
 
+/// The file `path` (or what a wrapper makes of it) with `data` in it, for
+/// `method`; false after the warning that says why it does not open.
+fn put_file(host: &mut dyn Host, method: &str, path: &[u8], data: &[u8]) -> Result<bool, Thrown> {
+    if !crate::main::fopen_wrappers::check_open(host, method, path)? {
+        return Ok(false);
+    }
+    let Err(e) = crate::zend::virtual_cwd::write_file(path, data) else {
+        return Ok(true);
+    };
+    // (php's open reports ENOTDIR as ENOENT)
+    let errno = match e.raw_os_error() {
+        Some(libc::ENOTDIR) => libc::ENOENT,
+        e => e.unwrap_or(0),
+    };
+    let why = crate::main::streams::strerror(errno);
+    let e = StreamError::warning(
+        Code::OpenFailed,
+        "plainfile",
+        format!("Failed to open stream: {why}"),
+    );
+    stream_errors::add(host, method, e)?;
+    Ok(false)
+}
+
+/// `__phardata_extract(string $file, string $content, int $mode,
+/// string $method): ?bool` — null if the mode cannot be set.
+pub fn fn_extract(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let method = String::from_utf8_lossy(&arg_bytes(args, 3)).into_owned();
+    let path = arg_bytes(args, 0);
+    if !put_file(host, &method, &path, &arg_bytes(args, 1))? {
+        return Ok(Value::Bool(false));
+    }
+    let mode = arg_int(args, 2) as u32;
+    let path = crate::zend::virtual_cwd::c_path(&path);
+    let set = path.is_some_and(|p| unsafe { libc::chmod(p.as_ptr(), mode as libc::mode_t) } == 0);
+    Ok(if set { Value::Bool(true) } else { Value::Null })
+}
+
+/// `__phardata_mkdir(string $dir, int $mode, string $method): ?bool` —
+/// makes `$dir` unless it is there; null if it is a file.
+pub fn fn_mkdir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    use crate::zend::virtual_cwd;
+    let method = String::from_utf8_lossy(&arg_bytes(args, 2)).into_owned();
+    let path = arg_bytes(args, 0);
+    if crate::main::fopen_wrappers::check(host, &method, &path, true)? {
+        if let Some(st) = crate::main::streams::sys_stat(&path, false) {
+            return Ok(match st.is_dir {
+                true => Value::Bool(true),
+                false => Value::Null,
+            });
+        }
+    }
+    let full = virtual_cwd::expand_path(&path);
+    let made = crate::main::fopen_wrappers::check(host, &method, &full, true)?
+        && virtual_cwd::mkdir_all(&full, arg_int(args, 1) as u32).is_ok();
+    Ok(Value::Bool(made))
+}
+
+fn arg_int(args: &[Value], i: usize) -> i64 {
+    args.get(i)
+        .map(|v| rhp_values::conv::to_int(&super::deref(v)))
+        .unwrap_or(0)
+}
+
 /// `__phardata_save(string $file, array $entries, int $comp, int $sig,
-/// string $method): string|array|null` — the error text, or the signature of type `$sig` (0
+/// string $method, ?string $key): string|array|null` — the error text, or the signature of type `$sig` (0
 /// for none) that was written, as signature_value().
 pub fn fn_save(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = arg_bytes(args, 0);
-    let comp = args
-        .get(2)
-        .map(|v| rhp_values::conv::to_int(&super::deref(v)))
-        .unwrap_or(0);
+    let comp = arg_int(args, 2);
     let mut entries = Vec::new();
     if let Value::Array(list) = super::deref(args.get(1).unwrap_or(&Value::Null)) {
         for e in list.values() {
@@ -629,44 +747,52 @@ pub fn fn_save(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     let kind = rhp_values::conv::to_int(&super::deref(&args[3])) as u32;
     let mut tar = Vec::new();
-    if let Err(name) = write(&mut tar, &entries) {
+    if let Err(name) = write(&mut tar, &mut entries) {
         return Ok(Value::str(format!(
             "tar-based phar \"{}\" cannot be created, filename \"{name}\" is too long for tar file format",
             String::from_utf8_lossy(&path)
         )));
     }
     let mut signature = Value::Null;
+    let mut signed_as = None;
     if kind != 0 {
-        match sign(tar, kind, &path) {
+        let key = match super::deref(&args[5]) {
+            Value::Null => None,
+            v => Some(rhp_values::conv::to_string_bytes(&v)),
+        };
+        match sign(tar, kind, key.as_deref(), &path) {
             Ok((signed, hash)) => {
                 tar = signed;
                 signature = signature_value(kind, &hash);
+                signed_as = Some((kind, hash));
             }
             Err(e) => return Ok(Value::str(e)),
         }
     }
     tar.resize(tar.len() + 1024, 0);
-    let data = compress(tar, comp);
-    // (`phar://` has the archive from before)
-    super::with_phar_wrapper(host, |pw| {
-        pw.archives.borrow_mut().retain(|_, a| a.path != path);
-        Ok(())
-    })?;
+    let packed = compress(&tar, comp);
+    let data = packed.as_deref().unwrap_or(&tar);
     // (php opens the file with REPORT_ERRORS)
     let name = String::from_utf8_lossy(&arg_bytes(args, 4)).into_owned();
-    if crate::main::fopen_wrappers::check_open(host, &name, &path)? {
-        match crate::zend::virtual_cwd::write_file(&path, &data) {
-            Ok(()) => return Ok(signature),
-            Err(e) => {
-                let why = crate::main::streams::strerror(e.raw_os_error().unwrap_or(0));
-                let e = StreamError::warning(
-                    Code::OpenFailed,
-                    "plainfile",
-                    format!("Failed to open stream: {why}"),
-                );
-                stream_errors::add(host, &name, e)?;
-            }
+    if put_file(host, &name, &path, data)? {
+        // `phar://` reads the archive as it is open here
+        let src = match packed {
+            None => Source::open(&path),
+            Some(_) => None,
+        };
+        let arc = Tar {
+            entries,
+            signature: signed_as,
+            has_stub: false,
         }
+        .into_archive(src.unwrap_or(Source::Mem(tar)), &path, comp as u32);
+        super::with_phar_wrapper(host, |pw| {
+            pw.archives.borrow_mut().retain(|_, a| a.path != path);
+            pw.install(&path, None, Rc::new(arc));
+            pw.note_writable(&path);
+            Ok(())
+        })?;
+        return Ok(signature);
     }
     Ok(Value::str(format!(
         "unable to open new phar \"{}\" for writing",

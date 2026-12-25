@@ -1477,6 +1477,45 @@ pub(crate) fn verify_with_pem(pem: &[u8], digest: &str, data: &[u8], sig: &[u8])
     Some(ok)
 }
 
+/// The signature of `data` with the private key `pem` (EVP_SignInit /
+/// EVP_SignUpdate / EVP_SignFinal): `Err(false)` where the key does not
+/// load, `Err(true)` where it does not sign.
+pub(crate) fn sign_with_pem(pem: &[u8], digest: &str, data: &[u8]) -> Result<Vec<u8>, bool> {
+    super::init();
+    let bio = mem_buf(pem);
+    if bio.is_null() {
+        return Err(false);
+    }
+    let k = Own::new(
+        super::backend::pem_read_bio_private_key(bio.p, Some(b"")),
+        pkey_free,
+    );
+    if k.is_null() {
+        return Err(false);
+    }
+    let md = md_by_name(&cstring(digest.as_bytes()));
+    let sig = unsafe {
+        let ctx = sys::EVP_MD_CTX_new();
+        let mut len = 0usize;
+        let mut sig = Vec::new();
+        let sign = |out: *mut u8, len: &mut usize| {
+            sys::EVP_DigestSign(ctx, out, len, data.as_ptr(), data.len()) != 0
+        };
+        let mut ok = !ctx.is_null()
+            && sys::EVP_DigestSignInit(ctx, ptr::null_mut(), md, ptr::null_mut(), k.p) != 0
+            && sign(ptr::null_mut(), &mut len);
+        if ok {
+            sig.resize(len, 0u8);
+            ok = sign(sig.as_mut_ptr(), &mut len);
+            sig.truncate(len);
+        }
+        sys::EVP_MD_CTX_free(ctx);
+        ok.then_some(sig)
+    };
+    release_md(md);
+    sig.ok_or(true)
+}
+
 /// The RSA key a MySQL server hands out to encrypt a password with
 /// (mysqlnd's sha256_password and caching_sha2_password).
 pub(crate) struct RsaPublicKey(Own<sys::EVP_PKEY>);

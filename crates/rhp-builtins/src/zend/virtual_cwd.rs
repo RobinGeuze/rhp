@@ -857,6 +857,31 @@ pub fn append_file(path: &[u8], data: &[u8], mode: u32) -> io::Result<()> {
     std::fs::File::from(open(path, flags, mode)?).write_all(data)
 }
 
+/// Creates what is missing of the expanded path `full` as
+/// php_plain_files_mkdir does with PHP_STREAM_MKDIR_RECURSIVE.
+pub fn mkdir_all(full: &[u8], mode: u32) -> io::Result<()> {
+    // The deepest directory that is there already: what follows is created.
+    let mut from = full.len();
+    while let Some(i) = full[..from].iter().rposition(|&b| b == b'/') {
+        from = i;
+        if i == 0 || crate::main::streams::sys_stat(&full[..i], false).is_some() {
+            break;
+        }
+    }
+    let ends = (from + 1..full.len())
+        .filter(|&i| full[i] == b'/')
+        .chain([full.len()]);
+    for end in ends {
+        match mkdir(&full[..end], mode) {
+            Err(e) if e.raw_os_error() != Some(libc::EEXIST) || end == full.len() => {
+                return Err(e);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// `mkdir(2)` of `path` from the request's directory, with `mode` under
 /// the request's umask.
 pub fn mkdir(path: &[u8], mode: u32) -> io::Result<()> {

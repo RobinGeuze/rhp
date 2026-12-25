@@ -436,7 +436,7 @@ impl Vm {
                 self.with_cursor_root(cell, |vm| vm.cursor_read_magic(top, &steps[i..], incdec))
             }
             MagicSplit::Nested(i, h, name) if self.cursor_hooked(top, &h, &name) => {
-                let cell = self.magic_write_cell(top, h, name)?;
+                let cell = self.magic_write_cell(top, h, name, false)?;
                 let rest = &steps[i + 1..];
                 self.with_cursor_root(cell, |vm| vm.cursor_read_magic(top, rest, incdec))
             }
@@ -737,7 +737,12 @@ impl Vm {
                         .props
                         .get(&key)
                         .is_some_and(|p| p.readonly || p.set_visibility.is_some());
-                    if restricted && !dynamic && i + 1 < steps.len() {
+                    // (An uninitialized one is an error of the read.)
+                    if restricted
+                        && !dynamic
+                        && i + 1 < steps.len()
+                        && h.borrow().props().contains_key(&key)
+                    {
                         self.flush_rw_warnings(top, steps, std::mem::take(&mut warnings))?;
                         holds.clear();
                         self.cursor_readonly_check(top, &steps[..i + 2], false)?;
@@ -1349,6 +1354,28 @@ impl Vm {
         r
     }
 
+    /// The first step that fetches an uninitialized typed property.
+    fn uninit_step(&self, top: usize, steps: &[CursorStep]) -> Option<usize> {
+        (0..steps.len()).find(|&i| {
+            let CursorStep::Prop(name) = &steps[i] else {
+                return false;
+            };
+            let Value::Object(h) = deref(&self.cursor_read_steps(top, &steps[..i])) else {
+                return false;
+            };
+            let cls = h.borrow().class;
+            let scope = self.stack[top].defining_class;
+            match classes::resolve_prop(&self.classes, cls, scope, name) {
+                PropRes::Slot(k) => {
+                    !h.borrow().is_lazy()
+                        && !h.borrow().props().contains_key(&k)
+                        && self.typed_slot(cls, &k).is_some()
+                }
+                _ => false,
+            }
+        })
+    }
+
     fn settle_path(&mut self, top: usize, op: PathOp, next: SettleNext) -> Result<(), Thrown> {
         let dim = match op {
             PathOp::Write => DimFetch::W,
@@ -1361,8 +1388,14 @@ impl Vm {
             let (cell, at) = match self.cursor_magic_split(top, &steps) {
                 MagicSplit::Plain => break,
                 MagicSplit::Incomplete(_) => return Ok(()),
-                MagicSplit::Leaf(h, name) => (self.magic_write_cell(top, h, name)?, steps.len()),
-                MagicSplit::Nested(i, h, name) => (self.magic_write_cell(top, h, name)?, i + 1),
+                MagicSplit::Leaf(h, name) => (
+                    self.magic_write_cell(top, h, name, op == PathOp::Unset)?,
+                    steps.len(),
+                ),
+                MagicSplit::Nested(i, h, name) => (
+                    self.magic_write_cell(top, h, name, op == PathOp::Unset)?,
+                    i + 1,
+                ),
                 MagicSplit::Offset(i, h) => {
                     let key = aa_key(&steps[i]).unwrap_or(Value::Null);
                     (self.aa_fetch_w(&h, &steps[i], key, dim)?, i + 1)
@@ -1396,7 +1429,21 @@ impl Vm {
         };
         self.cursor_static_check(top, &probe, kind, Value::Null)?;
         if op != PathOp::Unset {
-            self.cursor_readonly_check(top, &probe, false)?;
+            // (A read-write fetch stops at an uninitialized property.)
+            let stop = match op {
+                PathOp::Rw { .. } => self.uninit_step(top, &steps),
+                _ => None,
+            };
+            match stop {
+                Some(i) => {
+                    let mut before = CursorSteps::from(&steps[..i]);
+                    before.push(CursorStep::Key(Value::Int(0)));
+                    self.cursor_readonly_check(top, &before, false)?;
+                }
+                None => {
+                    self.cursor_readonly_check(top, &probe, false)?;
+                }
+            }
             self.cursor_static_auto_init(top, &probe)?;
         }
         for i in 0..steps.len() + usize::from(!end_waits) {
@@ -1950,12 +1997,29 @@ impl Vm {
         top: usize,
         h: ObjectHandle,
         name: PhpStr,
+        unset: bool,
     ) -> Result<Rc<RefCell<Value>>, Thrown> {
         if self.cursor_hooked(top, &h, &name) {
             return Ok(match self.hook_write_fetch(top, &h, &name)? {
                 Value::Ref(rc) => rc,
                 other => Rc::new(RefCell::new(other)),
             });
+        }
+        // (zend_std_read_property: a readonly or set-restricted property that
+        // was unset is refused without `__get`.)
+        let cls = h.borrow().class;
+        let scope = self.stack[top].defining_class;
+        if let PropRes::Slot(k) = classes::resolve_prop(&self.classes, cls, scope, &name) {
+            let pe = &self.class(cls).props[&k];
+            if pe.readonly
+                || pe.set_visibility.is_some()
+                    && classes::set_access_ok(&self.classes, cls, scope, &k).is_err()
+            {
+                return match unset {
+                    true => Ok(Rc::new(RefCell::new(Value::Null))),
+                    false => Err(self.indirect_modification_err(top, cls, &k)),
+                };
+            }
         }
         let got = self.fetching_as(builtins::MagicFetch::Write, |vm| {
             vm.prop_fetch(top, Value::Object(h), name)
@@ -2061,7 +2125,7 @@ impl Vm {
                 return self.with_cursor_root(cell, |vm| vm.cursor_make_ref(top, rest));
             }
         };
-        let cell = self.magic_write_cell(top, h, name)?;
+        let cell = self.magic_write_cell(top, h, name, false)?;
         let rest = &steps[i + 1..];
         if rest.is_empty() {
             return Ok(cell);
@@ -2391,7 +2455,7 @@ impl Vm {
                 return self.with_cursor_root(cell, |vm| vm.cursor_write(top, &steps[i..], v));
             }
             MagicSplit::Nested(i, h, name) => {
-                let cell = self.magic_write_cell(top, h, name)?;
+                let cell = self.magic_write_cell(top, h, name, false)?;
                 let rest = &steps[i + 1..];
                 return self.with_cursor_root(cell, |vm| vm.cursor_write(top, rest, v));
             }
@@ -2943,7 +3007,7 @@ impl Vm {
                 return self.with_cursor_root(cell, |vm| vm.cursor_unset(top, &steps[i..]));
             }
             MagicSplit::Nested(i, h, name) => {
-                let cell = self.magic_write_cell(top, h, name)?;
+                let cell = self.magic_write_cell(top, h, name, true)?;
                 let rest = &steps[i + 1..];
                 return self.with_cursor_root(cell, |vm| vm.cursor_unset(top, rest));
             }
@@ -3484,7 +3548,7 @@ impl Vm {
                 // (`__get` runs once, and what it returns by reference is
                 // read and written.)
                 MagicSplit::Nested(i, h, name) => {
-                    let cell = self.magic_write_cell(top, h, name)?;
+                    let cell = self.magic_write_cell(top, h, name, false)?;
                     self.cursor_reroot(cell);
                     self.cursor_steps = CursorSteps::from(&steps[i + 1..]);
                 }

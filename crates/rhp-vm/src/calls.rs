@@ -3177,7 +3177,7 @@ impl Vm {
                     Some((b, sig)) => {
                         let args =
                             self.callee_by_ref_args(&Callee::Builtin(b.name.to_string()), args)?;
-                        let named = if caller.is_some() {
+                        let named = if self.dyn_call {
                             // (`$f(...['array' => []])`: unpacked.)
                             let by_ref = |n: &PhpStr| {
                                 let mut params = sig.params.iter();

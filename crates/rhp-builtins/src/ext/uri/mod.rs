@@ -24,6 +24,7 @@ use rhp_values::ops::deref;
 use rhp_values::{mem, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
 use crate::zend::object_handlers::{self, ClassHandlers, CloneObj, ObjectHandlers};
+use crate::zend::zpp::zval_value_name;
 use crate::{Host, Thrown};
 
 pub mod php_uri_common;
@@ -43,6 +44,7 @@ mod tests;
 /// php_uri.stub.php's classes.
 pub const PRELUDE_PHP: &str = include_str!("prelude.php");
 
+const COMPARISON_MODE: &str = "Uri\\UriComparisonMode";
 const URL_VALIDATION_ERROR: &str = "Uri\\WhatWg\\UrlValidationError";
 
 // --- the parsers ----------------------------------------------------------------
@@ -263,14 +265,28 @@ fn fn_with(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     with(host, args, |host, uri| uri.write(host, property, &value))
 }
 
-/// `__uri_equals($this, $that, $comparisonMode)`: uri_equals. The classes
-/// are final, so both are of the same one.
+/// `__uri_equals($this, $that, $comparisonMode, $argc)`: uri_equals. The
+/// classes are final, so both are of the same one. With one argument the
+/// fragments don't count; a second must be a mode.
 fn fn_equals(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let mode = args
-        .get(2)
-        .and_then(|m| host.object_prop(&deref(m), b"name"));
-    let exclude_fragment =
-        !matches!(&mode, Some(Value::Str(s)) if s.as_bytes() == b"IncludeFragment");
+    let mut exclude_fragment = true;
+    if matches!(args.get(3), Some(Value::Int(argc)) if *argc > 1) {
+        let mode = args.get(2).map(deref).unwrap_or(Value::Null);
+        if host.object_class_name(&mode).as_deref() != Some(COMPARISON_MODE.as_bytes()) {
+            let class = object_arg(args, 0)
+                .and_then(|this| host.class_name(this.borrow().class))
+                .unwrap_or_default();
+            return Err(Thrown::type_error(format!(
+                "{}::equals(): Argument #2 ($comparisonMode) must be of type {COMPARISON_MODE}, {} given",
+                String::from_utf8_lossy(&class),
+                zval_value_name(host, &mode)
+            )));
+        }
+        exclude_fragment = !matches!(
+            host.object_prop(&mode, b"name"),
+            Some(Value::Str(s)) if s.as_bytes() == b"IncludeFragment"
+        );
+    }
     let mut texts = [Vec::new(), Vec::new()];
     for (i, text) in texts.iter_mut().enumerate() {
         let (object, uri) = uri_arg(args, i)?;
@@ -481,7 +497,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__uri_parse", fn_parse, 4, Some(4)),
             ("__uri_read", fn_read, 3, Some(3)),
             ("__uri_with", fn_with, 3, Some(3)),
-            ("__uri_equals", fn_equals, 3, Some(3)),
+            ("__uri_equals", fn_equals, 4, Some(4)),
             ("__uri_to_string", fn_to_string, 2, Some(2)),
             ("__uri_unserialize", fn_unserialize, 2, Some(2)),
             ("__uri_debug_info", fn_debug_info, 1, Some(1)),

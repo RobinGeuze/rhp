@@ -59,7 +59,10 @@ namespace Uri\Rfc3986 {
         public function getFragment(): ?string { return __uri_read($this, 'fragment', 'ascii'); }
         public function getRawFragment(): ?string { return __uri_read($this, 'fragment', 'raw'); }
         public function withFragment(?string $fragment): static { return __uri_with($this, 'fragment', $fragment); }
-        public function equals(\Uri\Rfc3986\Uri $uri, \Uri\UriComparisonMode $comparisonMode = \Uri\UriComparisonMode::ExcludeFragment): bool { return __uri_equals($this, $uri, $comparisonMode); }
+        // The mode has no type and no enum default here: evaluating the
+        // default would create the case's object, which php does not do.
+        // Reflection reads php's signature; the helper checks the type.
+        public function equals(\Uri\Rfc3986\Uri $uri, $comparisonMode = null): bool { return __uri_equals($this, $uri, $comparisonMode, func_num_args()); }
         public function toString(): string { return __uri_to_string($this, 'ascii'); }
         public function toRawString(): string { return __uri_to_string($this, 'raw'); }
         public function resolve(string $uri): static { return __uri_parse('Uri\Rfc3986\Uri', $uri, $this, true); }

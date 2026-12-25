@@ -325,8 +325,9 @@ pub fn build(base: Option<&Uris>, c: &Components<'_>) -> Result<Uris, Failure> {
     if let Value::Str(path) = c.path {
         let path = path.as_bytes();
         // The first segment of the path must not contain ":" if the URI
-        // does not contain a scheme.
-        let mut first = path.split(|&b| b == b'/').next().unwrap_or_default().iter();
+        // does not contain a scheme. (php's loop over a C string: a NUL,
+        // which no setter lets in, ends it too.)
+        let mut first = path.iter().take_while(|&&b| b != 0 && b != b'/');
         if matches!(c.scheme, Value::Null) && first.any(|&b| b == b':') {
             return Err(invalid(
                 "The path must not begin with \":\" when the URI does not contain a scheme",

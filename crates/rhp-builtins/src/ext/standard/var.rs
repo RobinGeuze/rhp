@@ -1559,15 +1559,19 @@ fn serialize_key(out: &mut Vec<u8>, k: &ArrayKey) {
 }
 
 fn fn_serialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    serialize(host, &deref(&args[0])).map(Value::str)
+}
+
+/// php_var_serialize, for one value.
+pub(crate) fn serialize(host: &mut dyn Host, value: &Value) -> Result<Vec<u8>, Thrown> {
     let mut out = Vec::new();
     let mut s = Serializer {
         d: ser_init(),
         held: None,
     };
-    let r = s.value(host, &mut out, &deref(&args[0]));
+    let r = s.value(host, &mut out, value);
     ser_destroy();
-    r?;
-    Ok(Value::str(out))
+    r.map(|_| out)
 }
 
 // ---------------------------------------------------------------------------

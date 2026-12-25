@@ -379,6 +379,10 @@ const RHP_INI: &[&str] = &[
     "pcre.backtrack_limit",
     "pcre.jit",
     "pcre.recursion_limit",
+    // (rhp has no such cache, which only the phars' speed would show)
+    "phar.cache_list",
+    "phar.readonly",
+    "phar.require_hash",
     "precision",
     "register_argc_argv",
     "report_memleaks",

@@ -858,7 +858,7 @@ fn fn_mkdir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 host, "mkdir", &path, recursive, &ctx,
             )?))
         }
-        Served::Phar => phar::write_refused(host, "mkdir", WriteOp::Mkdir, &path),
+        Served::Phar => phar::change(host, "mkdir", WriteOp::Mkdir, &path),
         Served::Other(_) | Served::Nothing => Ok(Value::Bool(false)),
         Served::Plain => plain_mkdir(host, strip_file_scheme(&path), mode, recursive),
     }
@@ -2409,7 +2409,7 @@ fn fn_unlink(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             return Ok(Value::Bool(ftp::unlink(host, "unlink", &path, &ctx)?));
         }
         Served::Phar => {
-            return phar::write_refused(host, "unlink", WriteOp::Unlink, &path);
+            return phar::change(host, "unlink", WriteOp::Unlink, &path);
         }
         Served::Other(label) => {
             crate::warn(host, "unlink", &format!("{label} does not allow unlinking"))?;
@@ -2466,7 +2466,7 @@ fn fn_rmdir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             let ctx = ctx_or_default(host, args, 1);
             return Ok(Value::Bool(ftp::rmdir(host, "rmdir", &path, &ctx)?));
         }
-        Served::Phar => return phar::write_refused(host, "rmdir", WriteOp::Rmdir, &path),
+        Served::Phar => return phar::change(host, "rmdir", WriteOp::Rmdir, &path),
         Served::Other(_) | Served::Nothing => return Ok(Value::Bool(false)),
         Served::Plain => {}
     }
@@ -2512,7 +2512,7 @@ fn fn_rename(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             )?));
         }
         Served::Phar => {
-            return phar::write_refused(host, "rename", WriteOp::Rename(&to_b), &from_b);
+            return phar::change(host, "rename", WriteOp::Rename(&to_b), &from_b);
         }
         _ => {}
     }

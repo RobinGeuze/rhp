@@ -1,4 +1,5 @@
 <?php
+ob_start(fn ($out) => str_replace(__DIR__ . "/", "", $out));
 $o=new stdClass; $o->a=new stdClass; function f(){global $o; echo "f\n"; $o->a = new stdClass; return 1;}
 $o->a->x = f(); var_dump($o);
 $o->z=5;

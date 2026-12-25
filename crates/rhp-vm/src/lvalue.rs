@@ -4446,6 +4446,10 @@ impl Vm {
         } else {
             self.with_cursor_array(top, |a, steps| append_elem(a, steps, tail))
         };
+        let done = match done {
+            None => self.append_at_cursor(top, &mut None, tail),
+            done => done,
+        };
         let Some(s) = done else {
             return false;
         };
@@ -4547,6 +4551,18 @@ impl Vm {
         }
     }
 
+    /// False when the open cursor is rooted at a static property with a set
+    /// visibility.
+    #[inline(always)]
+    pub(crate) fn static_root_plain(&self) -> Option<bool> {
+        let Some(st) = &self.cursor_static else {
+            return Some(true);
+        };
+        let (_, sp) = self.class(st.cls).static_props.get_index(st.at as usize)?;
+        let there = matches!(&self.cursor_root, CursorRoot::Cell(rc) if Rc::as_ptr(rc) == st.cell);
+        Some(sp.set_visibility.is_none() && there)
+    }
+
     /// The set value in the cell the open cursor is rooted at, unless it is
     /// a reference, or a static property with a set visibility.
     #[inline(always)]
@@ -4557,11 +4573,8 @@ impl Vm {
         if self.typed_refs.has(rc) {
             return None;
         }
-        if let Some(st) = &self.cursor_static {
-            let (_, sp) = self.class(st.cls).static_props.get_index(st.at as usize)?;
-            if sp.set_visibility.is_some() || Rc::as_ptr(rc) != st.cell {
-                return None;
-            }
+        if !self.static_root_plain()? {
+            return None;
         }
         match &mut *rc.try_borrow_mut().ok()? {
             Value::Undef | Value::Ref(_) => None,
@@ -5281,7 +5294,7 @@ impl Vm {
 /// The key an int or string step writes at; `None` for one with a
 /// diagnostic or a conversion.
 #[inline(always)]
-fn plain_key(step: &CursorStep) -> Option<ArrayKey> {
+pub(crate) fn plain_key(step: &CursorStep) -> Option<ArrayKey> {
     match step {
         CursorStep::Key(Value::Int(n)) => Some(ArrayKey::Int(*n)),
         CursorStep::Key(Value::Str(s)) => Some(ArrayKey::from_php_str(s)),

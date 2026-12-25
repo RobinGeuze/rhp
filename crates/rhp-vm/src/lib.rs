@@ -10,6 +10,7 @@
 //! diagnostics and unwinds exceptions; `lifecycle` builds the engine and runs
 //! the shutdown sequence; `host` and `streams` serve the builtins.
 
+mod append;
 mod attributes;
 mod autoload;
 mod builtin_calls;

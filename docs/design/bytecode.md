@@ -789,6 +789,12 @@ bool or null as `v`, extends the string there: `FetchLvalRw` does the work of
 the `Concat` and the `AssignLval` too and skips them (`append_to_lval`). A
 copy per append would make a loop of them quadratic. On a variable, `Concat`
 does the same with the `AssignOp` after it (`concat_in_place`).
+The shapes most loops use are found directly; any other path of set elements
+and plain properties, references and objects on the way included, by
+`append_at_cursor` (`append.rs`), which looks first and changes nothing when a
+hook, a handler, a set visibility or another holder has a say. `.= $object`
+runs `__toString()` first and extends the string when it is still the one read
+before (`concat_or_append`).
 
 `tests/bench/bench.py` measures CPU time and (on macOS) instructions
 retired on the micro benchmarks there; compare engines with it before and

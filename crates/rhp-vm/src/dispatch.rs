@@ -1627,15 +1627,14 @@ impl Vm {
                             self.reg_set(top, dst, v);
                             continue 'frame;
                         }
-                        let (x, y) = self.bin_operands(top, dst, a, b)?;
+                        let (mut x, y) = self.bin_operands(top, dst, a, b)?;
                         let slow = |v: &Value| match v {
                             Value::Object(_) | Value::Array(_) | Value::Closure(_) => true,
                             Value::Float(f) => f.is_nan(),
                             _ => false,
                         };
                         if slow(&x) || slow(&y) {
-                            // (`$a[k] .= $o`: __toString may write too.)
-                            let v = match self.with_saved_cursor(|vm| vm.concat_object(&x, &y)) {
+                            let v = match self.concat_or_append(top, (dst, a), &mut x, &y) {
                                 Ok(v) => v,
                                 Err(e) => return Err(self.compound_failed(top, dst, a, e)),
                             };

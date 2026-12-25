@@ -86,6 +86,10 @@ pub type CastFn = fn(&mut dyn Host, &ObjectHandle, CastTarget) -> Result<Option<
 /// `free_obj_host` (once, with a host, after it).
 pub type DtorFn = fn(&mut dyn Host, &ObjectHandle) -> Result<(), Thrown>;
 
+/// `dtor_obj_after` (once, with a host, right after `__destruct`, if there
+/// is one). The last argument: that threw, and the exception is pending.
+pub type AfterDtorFn = fn(&mut dyn Host, &ObjectHandle, bool) -> Result<(), Thrown>;
+
 /// The fetch a `read_dimension` serves (php's `BP_VAR_*`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DimType {
@@ -183,6 +187,9 @@ pub struct ObjectHandlers {
     pub do_operation: Option<DoOperationFn>,
     pub cast_object: Option<CastFn>,
     pub dtor_obj: Option<DtorFn>,
+    /// The part of php's `dtor_obj` after its call of `__destruct`, which
+    /// runs even if that kept the object (ZipArchive gives up its archive).
+    pub dtor_obj_after: Option<AfterDtorFn>,
     /// The part of php's `free_obj` that may call PHP (ZipArchive closing
     /// its archive runs the archive's callbacks): run by the destructor
     /// pass right after `__destruct` (in its place when there is none),
@@ -240,6 +247,7 @@ impl ObjectHandlers {
         do_operation: None,
         cast_object: None,
         dtor_obj: None,
+        dtor_obj_after: None,
         free_obj_host: None,
         free_on_request: false,
         dimension: None,

@@ -646,7 +646,7 @@ impl Vm {
     }
 
     /// Remember a new object whose class defines `__destruct` or has a
-    /// native `dtor_obj` / `free_obj_host` (that is not `free_on_request`).
+    /// native `dtor_obj`, `dtor_obj_after` or `free_obj_host` (that is not `free_on_request`).
     pub(crate) fn track_destructible(&mut self, h: &ObjectHandle) {
         let cls = h.borrow().class;
         if self.is_destructible(cls) {
@@ -657,7 +657,9 @@ impl Vm {
     /// Whether [`Vm::track_destructible`] remembers objects of class `cls`.
     pub(crate) fn is_destructible(&self, cls: rhp_values::ClassId) -> bool {
         self.class(cls).handlers.is_some_and(|t| {
-            t.dtor_obj.is_some() || (t.free_obj_host.is_some() && !t.free_on_request)
+            t.dtor_obj.is_some()
+                || t.dtor_obj_after.is_some()
+                || (t.free_obj_host.is_some() && !t.free_on_request)
         }) || self.lookup_method(cls, b"__destruct").is_some()
     }
 
@@ -672,8 +674,8 @@ impl Vm {
 
     /// Destruct `h` (already removed from the tracking list, so it runs at
     /// most once): the class's native `dtor_obj` first, then `__destruct`
-    /// (zend_objects_destroy_object), then `free_obj_host` unless the
-    /// destructor kept a reference.
+    /// (zend_objects_destroy_object) and `dtor_obj_after`, then
+    /// `free_obj_host` unless the destructor kept a reference.
     pub(crate) fn call_destructor(&mut self, h: ObjectHandle) -> Result<(), Thrown> {
         self.destroy_object(&h, false)
     }
@@ -683,7 +685,9 @@ impl Vm {
     pub(crate) fn only_freed(&self, cls: rhp_values::ClassId) -> bool {
         self.class(cls)
             .handlers
-            .is_some_and(|t| t.dtor_obj.is_none() && t.free_obj_host.is_some())
+            .is_some_and(|t| {
+                t.dtor_obj.is_none() && t.dtor_obj_after.is_none() && t.free_obj_host.is_some()
+            })
             && self.lookup_method(cls, b"__destruct").is_none()
     }
 
@@ -767,8 +771,16 @@ impl Vm {
         }
         if let Some(m) = dtor {
             let before = Rc::strong_count(h);
-            self.call_sync(&m, Some(h.clone()), cls, Vec::new())?;
+            let r = self.call_sync(&m, Some(h.clone()), cls, Vec::new());
+            if let Some(f) = handlers.and_then(|t| t.dtor_obj_after) {
+                let after = f(self, h, r.is_err());
+                r.and(after)?;
+            } else {
+                r?;
+            }
             kept = Rc::strong_count(h) > before;
+        } else if let Some(f) = handlers.and_then(|t| t.dtor_obj_after) {
+            f(self, h, false)?;
         }
         let freed = match handlers.and_then(|t| t.free_obj_host) {
             Some(_) if at_end && Rc::strong_count(h) > 1 => {

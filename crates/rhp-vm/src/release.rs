@@ -347,13 +347,13 @@ impl Vm {
     /// more handles than the frame can hold. False: nothing was done.
     #[inline(always)]
     pub(crate) fn release_frame_held(&mut self, frame: &mut Frame) -> bool {
-        if self.filtered_streams > 0
-            || frame.rare.get().is_some_and(|r| !r.holds_nothing())
-            || frame.closure.is_some()
-        {
+        if self.filtered_streams > 0 || frame.rare.get().is_some_and(|r| !r.holds_nothing()) {
             return false;
         }
         let (mut held, mut fewest) = (0, usize::MAX);
+        if let Some(c) = &frame.closure {
+            (held, fewest) = (1, Rc::strong_count(c));
+        }
         for v in frame.regs.iter() {
             let n = handles_of(v);
             if n > 0 {

@@ -1248,6 +1248,13 @@ impl Frame {
         out: &mut Vec<Value>,
         in_window: impl Fn(*const Value) -> bool,
     ) {
+        if self.proto.is_internal() {
+            // zend_unfinished_execution_gc_ex: of an internal function's
+            // call only the object it releases.
+            let this = self.proto.this_cv.filter(|_| !self.internal_caller);
+            out.extend(this.map(|cv| self.regs[cv as usize].copy_slot()));
+            return;
+        }
         let regs = self.regs.iter().filter(|r| !in_window(*r));
         out.extend(regs.map(Value::copy_slot));
         out.extend(self.extra_args().iter().cloned());

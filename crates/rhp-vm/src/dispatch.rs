@@ -3577,6 +3577,11 @@ impl Vm {
                         if unsafe { self.return_direct(fp, src) } {
                             continue 'frame;
                         }
+                        if unsafe { (*fp).capture } {
+                            if let Some(v) = unsafe { self.return_captured(fp, src) } {
+                                return Ok(v);
+                            }
+                        }
                         let mut v = self.reg_r(top, src)?;
                         // Enforce a declared return type (the callee's own file decides
                         // strict vs coercive).
@@ -3599,6 +3604,11 @@ impl Vm {
                         // SAFETY: `fp` is the running frame.
                         if unsafe { self.return_direct(fp, Reg::MAX) } {
                             continue 'frame;
+                        }
+                        if unsafe { (*fp).capture } {
+                            if let Some(v) = unsafe { self.return_captured(fp, Reg::MAX) } {
+                                return Ok(v);
+                            }
                         }
                         if proto.return_type.is_some() && !proto.is_generator {
                             self.check_implicit_return(proto, top)?;
@@ -6093,18 +6103,13 @@ impl Vm {
         argc: u16,
     ) -> Result<(), Thrown> {
         let c = self.reg_r(top, callee)?;
-        let strict = self.caller_strict();
         // A user closure binds by-reference parameters to the
-        // variables passed (the window holds them as `Ref`s), as
-        // call_callable_value_mode would run it; anything else
-        // gets plain values.
+        // variables passed (the window holds them as `Ref`s); anything
+        // else gets plain values.
         if let Value::Closure(cd) = &c {
             if cd.wrapped.is_none() {
                 self.fcc_scope.set(None);
-                let args = Args::Window { top, base, argc };
-                let out = self.run_closure_sync(cd, args, Some(strict))?;
-                self.reg_set(top, dst, out);
-                return Ok(());
+                return self.enter_closure_call(top, cd, CallRegs { dst, base, argc });
             }
             // A user function's first-class callable: a direct
             // call (by-reference parameters and return).
@@ -6155,6 +6160,7 @@ impl Vm {
         let args: Vec<Value> = (0..argc)
             .map(|i| std::mem::replace(&mut self.stack[top].regs[(base + i) as usize], Value::Null))
             .collect();
+        let strict = self.caller_strict();
         self.dyn_call = true;
         let out = self.call_callable_value_mode(&c, args, Some(strict));
         self.dyn_call = false;

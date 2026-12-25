@@ -9,13 +9,16 @@
 //! The same goes for a return: [`Vm::return_direct`] either does all of it or
 //! nothing.
 //!
-//! A frame pushed here has `Frame::target` set. It is never the first frame
-//! of a nested run, never a generator's, and has no closure.
+//! A frame pushed here has `Frame::target` set and is never a generator's.
+//! When it is the first of a nested run (a callback of a builtin, a magic
+//! method: [`Vm::enter_captured`]) it has `Frame::capture` set too and ends
+//! with [`Vm::return_captured`].
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use rhp_bytecode::{FunctionProto, ParamDefault, ProtoFlags, Reg, TypeHint, TypeKind};
-use rhp_values::{gc, ClassId, Value};
+use rhp_values::{gc, ClassId, ClosureData, ObjectHandle, Value};
 
 use crate::calls::ArgRange;
 use crate::dispatch::is_scalar;
@@ -132,6 +135,8 @@ impl TypeMask {
 /// How a function can be called and returned from directly.
 struct Shape {
     nregs: u16,
+    /// A closure's captures are the variables `[0, ncaptures)`.
+    ncaptures: u16,
     /// The parameters are the variables `[first, first + nparams)`.
     first: u16,
     nparams: u16,
@@ -159,7 +164,6 @@ impl Shape {
             .union(ProtoFlags::BEFORE_ZPP);
         let first = p.params.first().map_or(0, |a| a.cv);
         if p.is_generator
-            || p.num_captures > 0
             || !p.superglobals.is_empty()
             || p.flags.intersects(unusual)
             || p.params
@@ -189,6 +193,7 @@ impl Shape {
         }
         Some(Shape {
             nregs: p.num_registers,
+            ncaptures: p.num_captures,
             first,
             nparams: params.len() as u16,
             required: last.map_or(0, |i| i + 1).max(min) as u16,
@@ -202,12 +207,21 @@ impl Shape {
     }
 }
 
-/// A user function, or a method in the class it runs as, that sites call.
+impl Shape {
+    /// The `$this` a call of the closure `cd` starts with, when its body
+    /// has one.
+    fn bound_this(&self, cd: &ClosureData) -> Option<Value> {
+        let o = cd.bound_this.as_ref().filter(|_| self.this != Reg::MAX)?;
+        Some(Value::Object(o.clone()))
+    }
+}
+
+/// A user function, a method in the class it runs as, or a closure's body in
+/// the class it is bound to.
 pub(crate) struct Target {
     pub(crate) f: UnitFn,
     /// The class whose body it is.
     pub(crate) class: Option<ClassId>,
-    pub(crate) is_static: bool,
     /// The body's call sites (`Frame::sites`).
     sites: *const Cell<Site>,
     shape: Option<Shape>,
@@ -217,20 +231,27 @@ impl Target {
     pub(crate) fn new(
         f: UnitFn,
         class: Option<ClassId>,
-        is_static: bool,
         sites: *const Cell<Site>,
         range: Option<ArgRange>,
     ) -> Target {
-        let shape = Shape::of(&f.proto, range)
-            // A method without a place for its `$this`.
-            .filter(|s| class.is_none() || is_static || s.this != Reg::MAX);
+        let shape = Shape::of(&f.proto, range);
         Target {
             f,
             class,
-            is_static,
             sites,
             shape,
         }
+    }
+
+    /// Whether the body, a method's, has a place for `$this`.
+    pub(crate) fn has_this(&self) -> bool {
+        self.shape.as_ref().is_none_or(|s| s.this != Reg::MAX)
+    }
+
+    /// How `cd`, whose body it is, can be called directly.
+    fn closure_shape(&self, cd: &ClosureData) -> Option<&Shape> {
+        let s = self.shape.as_ref()?;
+        (s.ncaptures as usize == cd.captures.len()).then_some(s)
     }
 
     /// A class id is about to name another class.
@@ -258,6 +279,22 @@ pub(crate) enum This {
     Copy(*const Value),
     /// The object in this register, a temporary the call uses up.
     Take(*mut Value),
+}
+
+/// `Frame::direct`: the call's result is unused.
+const DISCARDED: u8 = 1;
+/// `Frame::direct`: the frame is the first of a nested run.
+const CAPTURED: u8 = 2;
+/// `Frame::direct`: the frame is a closure's.
+const OF_CLOSURE: u8 = 4;
+
+/// How [`Vm::push_direct`] sets up a frame besides its values.
+struct Entry<'a> {
+    dst: Reg,
+    discard: bool,
+    capture: bool,
+    internal_caller: bool,
+    closure: Option<&'a Rc<ClosureData>>,
 }
 
 /// Drop the value in a register and leave null there.
@@ -338,6 +375,114 @@ impl Vm {
         true
     }
 
+    /// Whether a call of `t` with the `argc` arguments at `window` needs
+    /// nothing of the general path. A reference to a by-value argument is
+    /// read.
+    ///
+    /// # Safety
+    /// There are `argc` values at `window`.
+    #[inline(always)]
+    unsafe fn args_fit(
+        &self,
+        t: &Target,
+        s: &Shape,
+        window: *mut Value,
+        argc: u16,
+        called: Option<ClassId>,
+    ) -> bool {
+        if argc > s.nparams || argc < s.required {
+            return false;
+        }
+        for i in 0..argc as usize {
+            let v = &mut *window.add(i);
+            if matches!(v, Value::Ref(_) | Value::Undef) && !settle(v) {
+                return false;
+            }
+            if s.typed {
+                let ty = t.f.proto.params.get_unchecked(i).type_hint.as_ref();
+                if !self.fits(s.params.get_unchecked(i), ty, v, t.class, called) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Push the frame of a call of `t` and move the arguments into it.
+    ///
+    /// # Safety
+    /// [`Vm::args_fit`] said yes. `t` has a place for `this`, and as many
+    /// captures as the closure.
+    #[inline(always)]
+    unsafe fn push_direct(
+        &mut self,
+        t: &'static Target,
+        s: &Shape,
+        this: Option<Value>,
+        called: Option<ClassId>,
+        (window, argc): (*mut Value, u16),
+        how: Entry<'_>,
+    ) {
+        let proto = &t.f.proto;
+        let n = s.nregs as usize;
+        let (at, frame, vm_size, vm_page) = self.stack.reserve(n);
+        let regs = at.as_ptr();
+        for i in 0..n {
+            regs.add(i).write(Value::Undef);
+        }
+        if let Some(cd) = how.closure {
+            for (i, c) in cd.captures.iter().enumerate() {
+                regs.add(i).write(c.copy_slot());
+            }
+        }
+        let params = regs.add(s.first as usize);
+        for i in 0..argc as usize {
+            // The value moves (php moves arguments into the callee's
+            // frame, so they go with it).
+            std::ptr::copy_nonoverlapping(window.add(i), params.add(i), 1);
+            window.add(i).write(Value::Null);
+        }
+        for i in argc..s.nparams {
+            let p = proto.params.get_unchecked(i as usize);
+            if let Some(ParamDefault::Const(k)) = &p.default {
+                params
+                    .add(i as usize)
+                    .write(proto.consts[*k as usize].clone());
+            }
+        }
+        if let Some(o) = this {
+            let p = regs.add(s.this as usize);
+            if how.closure.is_some() {
+                // (It may have captured another.)
+                clear(p);
+            }
+            p.write(o);
+        }
+        frame.write(Frame {
+            proto: proto.clone(),
+            unit: t.f.unit,
+            regs: Regs::in_arena(at, n),
+            sites: t.sites,
+            target: Some(t),
+            ip: proto.code.as_ptr(),
+            ret_dst: how.dst,
+            defining_class: t.class,
+            called_class: called,
+            capture: how.capture,
+            argc: argc as u32,
+            global_scope: false,
+            closure: how.closure.cloned(),
+            rare: RareBox::default(),
+            internal_caller: how.internal_caller,
+            direct: u8::from(how.discard) * DISCARDED
+                | u8::from(how.capture) * CAPTURED
+                | u8::from(how.closure.is_some()) * OF_CLOSURE,
+            vm_size,
+            vm_page,
+        });
+        self.stack.push_reserved();
+    }
+
     /// Call `t` from the running frame `fp`: move the arguments into a new
     /// frame and push that. False, with nothing done: the general path has
     /// to make the call.
@@ -358,78 +503,198 @@ impl Vm {
         let Some(s) = &t.shape else {
             return false;
         };
+        debug_assert!(s.ncaptures == 0);
         let CallRegs { dst, base, argc } = call;
         let caller = &*fp;
         // (A window below the temporaries would hold variables.)
-        if argc > s.nparams || argc < s.required || (base < caller.proto.num_cvs && argc > 0) {
+        if base < caller.proto.num_cvs && argc > 0 {
             return false;
         }
         let window = caller.regs.base().add(base as usize);
-        let proto = &t.f.proto;
-        for i in 0..argc as usize {
-            let v = &mut *window.add(i);
-            if matches!(v, Value::Ref(_) | Value::Undef) && !settle(v) {
-                return false;
-            }
-            if s.typed {
-                let ty = proto.params.get_unchecked(i).type_hint.as_ref();
-                if !self.fits(s.params.get_unchecked(i), ty, v, t.class, called) {
-                    return false;
-                }
-            }
+        debug_assert!(s.this != Reg::MAX || matches!(this, This::None));
+        if !self.args_fit(t, s, window, argc, called) {
+            return false;
         }
         let this = match this {
             This::None => None,
             This::Copy(p) => Some(Value::clone(&*p)),
             This::Take(p) => Some(std::ptr::replace(p, Value::Null)),
         };
-        let internal_caller = t.class.is_some() && caller.proto.is_internal();
-        let n = s.nregs as usize;
-        let (at, frame, vm_size, vm_page) = self.stack.reserve(n);
-        let regs = at.as_ptr();
-        for i in 0..n {
-            regs.add(i).write(Value::Undef);
+        let how = Entry {
+            dst,
+            discard,
+            capture: false,
+            internal_caller: t.class.is_some() && caller.proto.is_internal(),
+            closure: None,
+        };
+        self.push_direct(t, s, this, called, (window, argc), how);
+        true
+    }
+
+    /// [`Vm::enter_direct`] for the closure `cd`.
+    ///
+    /// # Safety
+    /// `fp` is the top frame. It is not valid afterwards.
+    pub(crate) unsafe fn enter_closure(
+        &mut self,
+        fp: *mut Frame,
+        cd: &Rc<ClosureData>,
+        CallRegs { dst, base, argc }: CallRegs,
+    ) -> bool {
+        let t = self.closure_target(cd);
+        let Some(s) = t.closure_shape(cd) else {
+            return false;
+        };
+        let caller = &*fp;
+        if base < caller.proto.num_cvs && argc > 0 {
+            return false;
         }
-        let params = regs.add(s.first as usize);
-        for i in 0..argc as usize {
-            // The value moves (php moves arguments into the callee's
-            // frame, so they go with it).
-            std::ptr::copy_nonoverlapping(window.add(i), params.add(i), 1);
-            window.add(i).write(Value::Null);
+        let window = caller.regs.base().add(base as usize);
+        if !self.args_fit(t, s, window, argc, cd.bound_static) {
+            return false;
         }
-        for i in argc..s.nparams {
-            let p = proto.params.get_unchecked(i as usize);
-            if let Some(ParamDefault::Const(k)) = &p.default {
-                params
-                    .add(i as usize)
-                    .write(proto.consts[*k as usize].clone());
+        let how = Entry {
+            dst,
+            // (Looked up when it returns something to free.)
+            discard: false,
+            capture: false,
+            internal_caller: false,
+            closure: Some(cd),
+        };
+        let this = s.bound_this(cd);
+        self.push_direct(t, s, this, cd.bound_static, (window, argc), how);
+        true
+    }
+
+    /// Push the frame of a call from Rust code, of the closure `cd` or else
+    /// of `t` with its `$this`, for a nested run ([`Vm::return_captured`]
+    /// ends it). False, with nothing done but references read: the general
+    /// path has to make the call.
+    pub(crate) fn enter_captured(
+        &mut self,
+        t: &'static Target,
+        this: Option<&ObjectHandle>,
+        called: Option<ClassId>,
+        cd: Option<&Rc<ClosureData>>,
+        args: &mut Vec<Value>,
+    ) -> bool {
+        let s = match cd {
+            Some(cd) => t.closure_shape(cd),
+            None => t
+                .shape
+                .as_ref()
+                .filter(|s| s.ncaptures == 0 && (this.is_none() || s.this != Reg::MAX)),
+        };
+        let Some(s) = s else {
+            return false;
+        };
+        let argc = args.len().min(u16::MAX as usize) as u16;
+        let window = args.as_mut_ptr();
+        // SAFETY: `argc` is at most the length. What the arguments leave
+        // behind is null.
+        unsafe {
+            if !self.args_fit(t, s, window, argc, called) {
+                return false;
+            }
+            let how = Entry {
+                dst: 0,
+                discard: false,
+                capture: true,
+                internal_caller: false,
+                closure: cd,
+            };
+            let this = match cd {
+                Some(cd) => s.bound_this(cd),
+                None => this.map(|o| Value::Object(o.clone())),
+            };
+            self.push_direct(t, s, this, called, (window, argc), how);
+        }
+        true
+    }
+
+    /// Put the value that the frame `f` returns from register `src`
+    /// (`Reg::MAX`: null, from the end of the body) in `v`, which is null;
+    /// it is taken from a temporary. False, with nothing done: it has to be
+    /// converted or refused.
+    #[inline(always)]
+    unsafe fn result(&self, f: &Frame, t: &Target, s: &Shape, src: Reg, v: &mut Value) -> bool {
+        if src == Reg::MAX {
+            return s.falls;
+        }
+        let slot = &mut *f.regs.base().add(src as usize);
+        if let Value::Ref(rc) = &*slot {
+            *v = rc.borrow().clone();
+        }
+        let val = if let Value::Null = v { &*slot } else { &*v };
+        let ty = f.proto.return_type.as_ref();
+        if !self.fits(&s.ret, ty, val, t.class, f.called_class) {
+            *v = Value::Null;
+            return false;
+        }
+        if let Value::Null = v {
+            *v = if src >= f.proto.num_cvs {
+                std::mem::replace(slot, Value::Null)
+            } else {
+                slot.clone()
+            };
+        }
+        true
+    }
+
+    /// Whether the frame `f` holds something that only the general return
+    /// takes care of.
+    #[inline(always)]
+    fn leaves_more(&self, f: &Frame) -> bool {
+        f.rare.get().is_some_and(|r| !r.holds_nothing()) || !self.readonly_reinit.is_empty()
+    }
+
+    /// Release what the frame `f` holds (zend_leave_helper): the variables in
+    /// their order, each a possible root of a cycle, the temporaries,
+    /// `$this`, then the closure. `pending`: [`Vm::release_pending`].
+    #[inline(always)]
+    unsafe fn release_direct<const CLOSURE: bool>(
+        &mut self,
+        f: &mut Frame,
+        s: &Shape,
+        pending: bool,
+    ) {
+        if pending && !self.release_frame_held(f) {
+            self.release_frame_noted(f);
+        }
+        let regs = f.regs.base();
+        let ncvs = f.proto.num_cvs;
+        for i in 0..s.nregs {
+            let p = regs.add(i as usize);
+            if !is_scalar(&*p) && i != s.this {
+                if i < ncvs && !s.internal {
+                    gc::possible_root_in(self.gc, &*p);
+                }
+                clear(p);
             }
         }
-        if let Some(o) = this {
-            regs.add(s.this as usize).write(o);
+        if s.this != Reg::MAX {
+            let p = regs.add(s.this as usize);
+            if !is_scalar(&*p) {
+                if !CLOSURE && !f.internal_caller {
+                    gc::possible_root_in(self.gc, &*p);
+                }
+                clear(p);
+            }
         }
-        frame.write(Frame {
-            proto: proto.clone(),
-            unit: t.f.unit,
-            regs: Regs::in_arena(at, n),
-            sites: t.sites,
-            target: Some(t),
-            ip: proto.code.as_ptr(),
-            ret_dst: dst,
-            defining_class: t.class,
-            called_class: called,
-            capture: false,
-            argc: argc as u32,
-            global_scope: false,
-            closure: None,
-            rare: RareBox::default(),
-            internal_caller,
-            discard,
-            vm_size,
-            vm_page,
-        });
-        self.stack.push_reserved();
-        true
+        if CLOSURE {
+            Self::release_closure(self.gc, f);
+        }
+        if f.rare.get().is_some() {
+            f.rare = RareBox::default();
+        }
+    }
+
+    #[inline(never)]
+    fn release_closure(st: &gc::State, f: &mut Frame) {
+        if let Some(c) = f.closure.take() {
+            let c = Value::Closure(c);
+            gc::possible_root_in(st, &c);
+        }
     }
 
     /// Return the value in register `src` (`Reg::MAX`: null, from the end of
@@ -440,6 +705,20 @@ impl Vm {
     /// `fp` is the top frame. It is not valid afterwards.
     #[inline]
     pub(crate) unsafe fn return_direct(&mut self, fp: *mut Frame, src: Reg) -> bool {
+        if (*fp).direct & !DISCARDED != 0 {
+            return (*fp).direct & CAPTURED == 0 && self.return_closure(fp, src);
+        }
+        self.leave_direct::<false>(fp, src)
+    }
+
+    #[inline(never)]
+    unsafe fn return_closure(&mut self, fp: *mut Frame, src: Reg) -> bool {
+        self.leave_direct::<true>(fp, src)
+    }
+
+    /// [`Vm::return_direct`], for a closure's frame or another's.
+    #[inline(always)]
+    unsafe fn leave_direct<const CLOSURE: bool>(&mut self, fp: *mut Frame, src: Reg) -> bool {
         let f = &mut *fp;
         let Some(t) = f.target else {
             return false;
@@ -447,36 +726,18 @@ impl Vm {
         let Some(s) = &t.shape else {
             return false;
         };
-        if f.rare.get().is_some_and(|r| !r.holds_nothing()) || !self.readonly_reinit.is_empty() {
+        if self.leaves_more(f) {
             return false;
         }
-        let regs = f.regs.base();
-        let ncvs = f.proto.num_cvs;
         let mut v = Value::Null;
-        if src == Reg::MAX {
-            if !s.falls {
-                return false;
-            }
-        } else {
-            let slot = &mut *regs.add(src as usize);
-            if let Value::Ref(rc) = &*slot {
-                v = rc.borrow().clone();
-            }
-            let val = if let Value::Null = v { &*slot } else { &v };
-            let ty = f.proto.return_type.as_ref();
-            if !self.fits(&s.ret, ty, val, t.class, f.called_class) {
-                return false;
-            }
-            if let Value::Null = v {
-                v = if src >= ncvs {
-                    std::mem::replace(slot, Value::Null)
-                } else {
-                    slot.clone()
-                };
-            }
+        if !self.result(f, t, s, src, &mut v) {
+            return false;
         }
         let pending = self.release_pending();
-        if f.discard && matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_)) {
+        if (CLOSURE || f.direct & DISCARDED != 0)
+            && matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_))
+            && (!CLOSURE || self.frame_at_discarded_call(self.stack.len() - 2))
+        {
             // ZEND_RETURN frees an unused result before the callee's
             // variables and `$this` (the handles come back in that order).
             if pending {
@@ -484,9 +745,10 @@ impl Vm {
             }
             v = Value::Null;
             // A temporary may still hold it.
-            for r in ncvs as usize..s.nregs as usize {
-                if let Value::Object(_) | Value::Array(_) | Value::Closure(_) = &*regs.add(r) {
-                    clear(regs.add(r));
+            for r in f.proto.num_cvs as usize..s.nregs as usize {
+                let p = f.regs.base().add(r);
+                if let Value::Object(_) | Value::Array(_) | Value::Closure(_) = &*p {
+                    clear(p);
                 }
             }
         }
@@ -508,36 +770,43 @@ impl Vm {
                 self.ctor_frames.pop();
             }
         }
-        if pending && !self.release_frame_held(f) {
-            self.release_frame_noted(f);
-        }
-        // zend_leave_helper: the variables in their order, each a possible
-        // root of a cycle, then the temporaries, then `$this`.
-        for i in 0..s.nregs {
-            let p = regs.add(i as usize);
-            if !is_scalar(&*p) && i != s.this {
-                if i < ncvs && !s.internal {
-                    gc::possible_root_in(self.gc, &*p);
-                }
-                clear(p);
-            }
-        }
-        if s.this != Reg::MAX {
-            let p = regs.add(s.this as usize);
-            if !is_scalar(&*p) {
-                if !f.internal_caller {
-                    gc::possible_root_in(self.gc, &*p);
-                }
-                clear(p);
-            }
-        }
-        if f.rare.get().is_some() {
-            f.rare = RareBox::default();
-        }
+        self.release_direct::<CLOSURE>(f, s, pending);
         self.stack.pop_direct();
         if !wanted {
             unwanted.assume_init_drop();
         }
         true
+    }
+
+    /// [`Vm::return_direct`] for a frame that [`Vm::enter_captured`] pushed:
+    /// the value goes to the Rust code that runs it. `None`: as false there.
+    ///
+    /// # Safety
+    /// `fp` is the top frame. After a value it is not valid.
+    #[inline(never)]
+    pub(crate) unsafe fn return_captured(&mut self, fp: *mut Frame, src: Reg) -> Option<Value> {
+        let f = &mut *fp;
+        let t = f.target?;
+        let s = t.shape.as_ref()?;
+        if self.leaves_more(f) {
+            return None;
+        }
+        let mut v = Value::Null;
+        if !self.result(f, t, s, src, &mut v) {
+            return None;
+        }
+        let pending = self.release_pending();
+        if pending {
+            // The caller's copies of the arguments and of the result go
+            // unseen.
+            self.dtor_check = true;
+        }
+        if f.direct & OF_CLOSURE != 0 {
+            self.release_direct::<true>(f, s, pending);
+        } else {
+            self.release_direct::<false>(f, s, pending);
+        }
+        self.stack.pop_direct();
+        Some(v)
     }
 }

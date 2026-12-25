@@ -1341,6 +1341,11 @@ impl Vm {
         args: Vec<Value>,
         caller: Option<bool>,
     ) -> Result<Value, Thrown> {
+        let t = self.target(&f, defining_class);
+        let args = match self.run_direct(t, this.as_ref(), called_class, None, args) {
+            Ok(r) => return r,
+            Err(args) => args,
+        };
         let proto = f.proto;
         let mut frame = self.new_frame(proto.clone(), f.unit, 0);
         if let (Some(cv), Some(obj)) = (proto.this_cv, this) {
@@ -1360,6 +1365,28 @@ impl Vm {
         let level = self.enter_php(self.stack.len());
         self.stack.push(frame);
         self.run_nested(level)
+    }
+
+    /// Call `t`, or the closure `cd` whose body it is, on the arena and run
+    /// it to its end. The arguments come back when the general path has to
+    /// make the call.
+    #[inline(always)]
+    fn run_direct(
+        &mut self,
+        t: &'static Target,
+        this: Option<&ObjectHandle>,
+        called: Option<ClassId>,
+        cd: Option<&Rc<rhp_values::ClosureData>>,
+        mut args: Vec<Value>,
+    ) -> Result<Result<Value, Thrown>, Vec<Value>> {
+        let base = self.stack.len();
+        // (`pending_named`: a call with named arguments.)
+        if self.pending_named.is_some() || !self.enter_captured(t, this, called, cd, &mut args) {
+            return Err(args);
+        }
+        drop(args);
+        let level = self.enter_php(base);
+        Ok(self.run_nested(level))
     }
 
     /// Run the frame just pushed to its end from Rust code (`level` is
@@ -1418,17 +1445,18 @@ impl Vm {
         t
     }
 
-    /// Push a capture frame for a closure (captures bound to CVs `0..nc`, params
-    /// after) and drive it to completion (re-entrant; exceptions handled within).
-    pub(crate) fn run_closure_sync(
+    /// A frame for a call of the closure `cd`, the general way: the captures
+    /// are its first variables, then come the parameters.
+    fn closure_frame(
         &mut self,
         cd: &Rc<rhp_values::ClosureData>,
         args: Args<'_>,
         caller: Option<bool>,
-    ) -> Result<Value, Thrown> {
+        dst: Reg,
+    ) -> Result<Frame, Thrown> {
         let f = &self.closures[cd.fnidx as usize];
         let proto = f.proto.clone();
-        let mut frame = self.new_frame(proto.clone(), f.unit, 0);
+        let mut frame = self.new_frame(proto.clone(), f.unit, dst);
         for (i, cap) in cd.captures.iter().enumerate() {
             frame.regs[i] = cap.copy_slot();
         }
@@ -1442,13 +1470,64 @@ impl Vm {
         frame.closure = Some(cd.clone());
         self.bind_frame(&mut frame, args, caller)?;
         self.bind_superglobals(&mut frame);
-        if proto.is_generator {
+        Ok(frame)
+    }
+
+    /// Run a closure to its end from Rust code (re-entrant; exceptions
+    /// handled within).
+    pub(crate) fn run_closure_sync(
+        &mut self,
+        cd: &Rc<rhp_values::ClosureData>,
+        args: Args<'_>,
+        caller: Option<bool>,
+    ) -> Result<Value, Thrown> {
+        let mut frame = self.closure_frame(cd, args, caller, 0)?;
+        if frame.proto.is_generator {
             return Ok(self.make_generator(frame));
         }
         frame.capture = true;
         let level = self.enter_php(self.stack.len());
         self.stack.push(frame);
         self.run_nested(level)
+    }
+
+    /// [`Vm::run_closure_sync`] with arguments to give away.
+    fn run_closure(
+        &mut self,
+        cd: &Rc<rhp_values::ClosureData>,
+        args: Vec<Value>,
+        caller: Option<bool>,
+    ) -> Result<Value, Thrown> {
+        let t = self.closure_target(cd);
+        match self.run_direct(t, None, cd.bound_static, Some(cd), args) {
+            Ok(r) => r,
+            Err(args) => self.run_closure_sync(cd, Args::Slice(&args), caller),
+        }
+    }
+
+    /// Enter a closure that the PHP code of frame `top` calls.
+    pub(crate) fn enter_closure_call(
+        &mut self,
+        top: usize,
+        cd: &Rc<rhp_values::ClosureData>,
+        call: CallRegs,
+    ) -> Result<(), Thrown> {
+        let fp: *mut Frame = &mut self.stack[top];
+        // SAFETY: `fp` is the running frame.
+        if unsafe { self.enter_closure(fp, cd, call) } {
+            return Ok(());
+        }
+        let CallRegs { dst, base, argc } = call;
+        let args = Args::Window { top, base, argc };
+        let strict = self.caller_strict();
+        let frame = self.closure_frame(cd, args, Some(strict), dst)?;
+        if frame.proto.is_generator {
+            let gen = self.make_generator(frame);
+            self.reg_set(top, dst, gen);
+        } else {
+            self.stack.push(frame);
+        }
+        Ok(())
     }
 
     /// `lc` names a built-in static method of enum `cls`: `cases()`, and
@@ -1819,6 +1898,21 @@ impl Vm {
     ) -> Result<Value, Thrown> {
         // `$f()` (CallDyn) resolves as a dynamic call, not a callable check.
         let dynamic = std::mem::take(&mut self.dyn_call);
+        // A callback that is a closure: there is nothing to look up.
+        if let (Value::Closure(cd), false) = (callable, dynamic) {
+            if cd.wrapped.is_none() {
+                // (It may change the variable it is called through.)
+                let cd = cd.clone();
+                if !matches!(&self.zpp_fcc, Some((p, _)) if std::ptr::eq(*p, callable)) {
+                    self.fcc_scope.set(None);
+                }
+                let t = self.closure_target(&cd);
+                args = match self.run_direct(t, None, cd.bound_static, Some(&cd), args) {
+                    Ok(r) => return r,
+                    Err(args) => args,
+                };
+            }
+        }
         let c = deref(callable);
         // `[$closure, '__invoke']`: Closure::__invoke is internal, so the
         // closure runs as called from internal code.
@@ -1935,7 +2029,7 @@ impl Vm {
         dynamic: bool,
     ) -> Result<Value, Thrown> {
         match callee {
-            Callee::Closure(cd) => self.run_closure_sync(&cd, Args::Slice(&args), caller),
+            Callee::Closure(cd) => self.run_closure(&cd, args, caller),
             Callee::Function(f) => self.run_proto_sync(f, None, None, None, args, caller),
             Callee::Builtin(name) => {
                 self.dyn_raw_args = dynamic;

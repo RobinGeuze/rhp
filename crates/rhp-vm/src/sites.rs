@@ -23,7 +23,7 @@ use rhp_builtins as builtins;
 use rhp_bytecode::{
     signatures, ClassRef, FunctionProto, Instr, NIdx, ProtoFlags, SiteIdx, TypeHint, NO_NAME,
 };
-use rhp_values::{ClassId, ObjectHandle, Thrown, Value};
+use rhp_values::{ClassId, ClosureData, ObjectHandle, Thrown, Value};
 
 use crate::builtin_calls::OnWindow;
 use crate::callables::Found;
@@ -63,6 +63,8 @@ const BUILTIN: u32 = 2;
 
 /// See `Site::ptr`.
 const DISCARDS: usize = 1;
+/// In the `ptr` of a static call's site: the method is static.
+const STATIC: usize = 2;
 
 const EMPTY: Site = Site {
     key: 0,
@@ -92,7 +94,7 @@ impl Site {
     /// The site is a method or static call's, or its key is [`FUNCTION`].
     #[inline(always)]
     unsafe fn target(self) -> (&'static Target, bool) {
-        let t = (self.ptr & !DISCARDS) as *const Target;
+        let t = (self.ptr & !(DISCARDS | STATIC)) as *const Target;
         (&*t, self.ptr & DISCARDS != 0)
     }
 
@@ -332,6 +334,8 @@ pub(crate) struct Sites {
     builtins: rustc_hash::FxHashMap<(usize, u32), &'static BuiltinTarget>,
     /// By class and slot.
     props: rustc_hash::FxHashMap<(ClassId, usize), &'static PropTarget>,
+    /// By a closure's number: its body in the class it was last bound to.
+    closures: Vec<Option<&'static Target>>,
     /// By class.
     news: Vec<Option<&'static NewTarget>>,
 }
@@ -364,6 +368,7 @@ impl Drop for Sites {
             self.targets = Default::default();
             self.builtins = Default::default();
             self.props = Default::default();
+            self.closures = Vec::new();
             self.news = Vec::new();
         });
     }
@@ -452,7 +457,7 @@ impl Vm {
     fn make_new_target(&mut self, cls: ClassId) -> &'static NewTarget {
         let ctor = self
             .lookup_method(cls, b"__construct")
-            .map(|m| self.target(&m.unit_fn(), Some(m.defining_class), false));
+            .map(|m| self.target(&m.unit_fn(), Some(m.defining_class)));
         let (tracked, throwable) = (self.is_destructible(cls), self.is_throwable(cls));
         let news = &mut self.sites.news;
         self.mem.uncounted(|| {
@@ -490,7 +495,7 @@ impl Vm {
     }
 
     /// What sites that call `f`, as a method of `class`, point to.
-    fn target(&mut self, f: &UnitFn, class: Option<ClassId>, is_static: bool) -> &'static Target {
+    pub(crate) fn target(&mut self, f: &UnitFn, class: Option<ClassId>) -> &'static Target {
         let key = (scope_key(class), std::rc::Rc::as_ptr(&f.proto) as usize);
         if let Some(t) = self.sites.targets.get(&key) {
             return t;
@@ -502,15 +507,37 @@ impl Vm {
         };
         let targets = &mut self.sites.targets;
         self.mem.uncounted(|| {
-            let t = Target::new(f.clone(), class, is_static, sites, range);
+            let t = Target::new(f.clone(), class, sites, range);
             let t: &'static Target = Box::leak(Box::new(t));
             targets.insert(key, t);
             t
         })
     }
 
-    /// Remember `t` at `site`, the call frame `top` is at.
-    fn remember(&self, top: usize, site: &Cell<Site>, key: u32, t: &'static Target) {
+    /// The body of the closure `cd` in the class it is bound to.
+    #[inline(always)]
+    pub(crate) fn closure_target(&mut self, cd: &ClosureData) -> &'static Target {
+        match self.sites.closures.get(cd.fnidx as usize) {
+            Some(Some(t)) if t.class == cd.bound_class => t,
+            _ => self.find_closure_target(cd),
+        }
+    }
+
+    #[inline(never)]
+    fn find_closure_target(&mut self, cd: &ClosureData) -> &'static Target {
+        let at = cd.fnidx as usize;
+        let f = self.closures[at].clone();
+        let t = self.target(&f, cd.bound_class);
+        let list = &mut self.sites.closures;
+        if list.len() <= at {
+            self.mem.uncounted(|| list.resize(at + 1, None));
+        }
+        list[at] = Some(t);
+        t
+    }
+
+    /// Remember `t`, with `bits`, at `site`, the call frame `top` is at.
+    fn remember(&self, top: usize, site: &Cell<Site>, key: u32, t: &'static Target, bits: usize) {
         let old = site.get();
         let discards = if old.key != 0 {
             // (It is the same call.)
@@ -523,7 +550,7 @@ impl Vm {
         site.set(Site {
             key,
             scope: scope_key(self.stack[top].defining_class),
-            ptr: std::ptr::from_ref(t) as usize | discards,
+            ptr: std::ptr::from_ref(t) as usize | discards | bits,
         });
     }
 
@@ -585,8 +612,8 @@ impl Vm {
         }
         if let Some(i) = user {
             let f = self.functions[i].clone();
-            let t = self.target(&f, None, false);
-            self.remember(top, site, FUNCTION, t);
+            let t = self.target(&f, None);
+            self.remember(top, site, FUNCTION, t, 0);
             let discards = self.frame_at_discarded_call(top);
             return Ok(CallTarget::User(t, discards));
         }
@@ -670,8 +697,11 @@ impl Vm {
         if m.is_static || self.class(cls).name.as_bytes() == b"Generator" {
             return None;
         }
-        let t = self.target(&m.unit_fn(), Some(m.defining_class), false);
-        self.remember(top, site, cls + 1, t);
+        let t = self.target(&m.unit_fn(), Some(m.defining_class));
+        if !t.has_this() {
+            return None;
+        }
+        self.remember(top, site, cls + 1, t, 0);
         // SAFETY: just set.
         Some(unsafe { site.get().target() })
     }
@@ -696,7 +726,7 @@ impl Vm {
                 return None;
             }
         }
-        if !t.is_static {
+        if s.ptr & STATIC == 0 {
             // `parent::m()`: the caller's `$this`.
             let this = &f.regs[f.proto.this_cv? as usize];
             return match this {
@@ -737,7 +767,11 @@ impl Vm {
         {
             return;
         }
-        let t = self.target(&m.unit_fn(), Some(m.defining_class), m.is_static);
-        self.remember(top, site, key, t);
+        let t = self.target(&m.unit_fn(), Some(m.defining_class));
+        if !m.is_static && !t.has_this() {
+            return;
+        }
+        let bits = if m.is_static { STATIC } else { 0 };
+        self.remember(top, site, key, t, bits);
     }
 }

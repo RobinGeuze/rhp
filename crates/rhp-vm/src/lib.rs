@@ -561,8 +561,8 @@ struct Frame {
     /// Called by a prelude function: php has no such call, so its `$this`
     /// is no possible root when the frame ends.
     internal_caller: bool,
-    /// A frame [`direct`] pushed: the call's result is unused.
-    discard: bool,
+    /// A frame [`direct`] pushed: what is special about it (bits).
+    direct: u8,
     /// What php's VM stack holds for this frame, in bytes, and whether it
     /// took a page of its own (set by [`frame_stack::FrameStack::push`]).
     vm_size: u32,
@@ -838,7 +838,7 @@ impl Frame {
             regs: Regs::from(regs),
             sites: std::ptr::null(),
             target: None,
-            discard: false,
+            direct: 0,
             ret_dst,
             defining_class: None,
             called_class: None,

@@ -188,8 +188,9 @@ Notes:
     temporary and leaves an empty element.
 - DateInterval's payload is the truth, as in php: the `property` handler
   converts a write and stores it there, and the property table holds a copy
-  of the fields for reads (ext/date/objects.rs). A by-reference `foreach`
-  over it runs on a copy too.
+  of the fields for reads (ext/date/objects.rs). A `foreach` walks that
+  table, brought up to date at each step; by reference, the references to
+  the fields are to copies.
 - php's `ce->unserialize` (the `C:` format) is a class field, not a
   handler: `unserialize` calls GMP's (`gmp::is_gmp_class`) or a
   `Serializable` class's `unserialize()` itself (ext/standard/var.rs).

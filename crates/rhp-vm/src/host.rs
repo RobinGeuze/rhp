@@ -1506,12 +1506,22 @@ impl Host for Vm {
 
     fn stream_insert_fd(
         &mut self,
-        stream: builtins::main::streams::plain_wrapper::FdStream,
+        mut stream: builtins::main::streams::plain_wrapper::FdStream,
         ctx: Option<Value>,
     ) -> Option<Value> {
         let (blocked, persistent) = stream
             .sock()
             .map_or((true, false), |s| (s.blocked, s.persistent));
+        // A callback of its TLS handshake was given this stream's resource.
+        if let Some(res) = stream.take_tls_resource() {
+            if let Some(slot) = self.stream_fd_mut(&res) {
+                *slot = stream;
+                if let Some(s) = res_id(&res).and_then(|id| self.streams.record_mut(id)) {
+                    s.nonblocking = !blocked;
+                }
+                return Some(res);
+            }
+        }
         let ty = if persistent {
             "persistent stream"
         } else {

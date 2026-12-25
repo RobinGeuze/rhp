@@ -14,7 +14,7 @@ use crate::ext::standard::string::php_trim;
 use crate::ext::uri::{self, PhpUri};
 use crate::main::streams::plain_wrapper::FdStream;
 use crate::main::streams::stream_errors::{self, Code, Kind, StreamError};
-use crate::main::streams::xp_socket::{xport_client, Opened};
+use crate::main::streams::xp_socket::{xport_client_thrown, Opened};
 use crate::{Host, Thrown};
 
 const HTTP_HEADER_BLOCK_SIZE: usize = 1024;
@@ -63,9 +63,39 @@ struct Cx<'a> {
     /// The response headers of every hop (`$http_response_header`); `None`
     /// until a request was sent (php's UNDEF).
     headers: Option<PhpArray>,
+    /// The resource this hop's stream had for its TLS callbacks, to close
+    /// if the open throws.
+    lent: Option<Value>,
+    /// What a TLS callback threw (`EG(exception)`): the open goes on.
+    thrown: Option<Thrown>,
 }
 
 impl Cx<'_> {
+    /// Report what the reads and writes of `s` left: progress to the
+    /// notifier, sessions to the TLS callbacks. While an exception is
+    /// pending php calls neither.
+    fn deliver_events(&mut self, s: &mut FdStream) -> Result<(), Thrown> {
+        let ctx = self.ctx.clone();
+        let ev = s.take_events();
+        if self.thrown.is_none() {
+            deliver_ctx(self.host, &ctx, &ev)?;
+        }
+        let before = self.thrown.is_some();
+        if let Some(t) = self.thrown.take() {
+            self.host.set_pending_throw(t);
+        }
+        let r = s.run_own_tls_callbacks(self.host, Some(&ctx));
+        self.lent = s.tls_resource();
+        if before {
+            self.thrown = self.host.take_pending_throw();
+        }
+        match r {
+            Err(t) if t.is_catchable() => self.thrown = Some(t),
+            r => r?,
+        }
+        Ok(())
+    }
+
     fn opt(&self, name: &str) -> Option<Value> {
         ctx_opt(self.host, &self.ctx, "http", name)
     }
@@ -83,6 +113,9 @@ impl Cx<'_> {
         bytes: i64,
         max: i64,
     ) -> Result<(), Thrown> {
+        if self.thrown.is_some() {
+            return Ok(());
+        }
         notify(
             self.host, &self.ctx, code, severity, msg, msg_code, bytes, max,
         )
@@ -683,8 +716,15 @@ fn wrap_http_ex(
         None => (default_socket_timeout(cx.host), 0),
     };
     let ctx = cx.ctx.clone();
-    let mut stream = match xport_client(cx.host, cx.fname, &transport, true, false, timeout, &ctx)?
-    {
+    let (opened, thrown) =
+        xport_client_thrown(cx.host, cx.fname, &transport, true, false, timeout, &ctx)?;
+    if let Some(t) = thrown {
+        match &opened {
+            Opened::Ok(_) if t.is_catchable() => cx.thrown = Some(t),
+            _ => return Err(t),
+        }
+    }
+    let mut stream = match opened {
         Opened::Ok(mut s) => {
             if let Some(sock) = s.sock_mut() {
                 sock.timeout = Some(timeout);
@@ -744,12 +784,16 @@ fn wrap_http_ex(
                 opts = opts.with("peer_name", Value::str(component(&resource.host)));
             }
             ok = xp_ssl::crypto_with_opts(cx.host, s, &ctx, &opts, xp_ssl::SSLV23_CLIENT)?;
+            cx.lent = s.tls_resource();
             crate::flush_stream_diags(cx.host, cx.fname)?;
         }
         if !ok {
             cx.log_error("Cannot connect to HTTPS server through proxy");
+            // (one given to a TLS callback has its id already)
+            if !s.has_tls_resource() {
+                cx.host.consume_resource_ids(1);
+            }
             stream = None;
-            cx.host.consume_resource_ids(1);
         }
     }
 
@@ -765,9 +809,14 @@ fn wrap_http_ex(
     };
     // a stream allocated for this hop that does not come back
     let drop_stream = |cx: &mut Cx, s: FdStream| {
-        drop(s);
-        cx.host.consume_resource_ids(1);
+        if s.has_tls_resource() {
+            s.abandon(cx.host, false);
+        } else {
+            drop(s);
+            cx.host.consume_resource_ids(1);
+        }
     };
+    cx.lent = s.tls_resource();
 
     cx.notify(NOTIFY_CONNECT, SEVERITY_INFO, None, 0, 0, 0)?;
 
@@ -972,8 +1021,7 @@ fn wrap_http_ex(
     }
 
     s.write(&req);
-    let ev = s.take_events();
-    deliver_ctx(cx.host, &ctx, &ev)?;
+    cx.deliver_events(&mut s)?;
     if let Some(e) = s.take_send_error() {
         let msg = format!(
             "Send of {} bytes failed with errno={} {}",
@@ -997,8 +1045,7 @@ fn wrap_http_ex(
         None
     };
     crate::flush_stream_diags(cx.host, cx.fname)?;
-    let ev = s.take_events();
-    deliver_ctx(cx.host, &ctx, &ev)?;
+    cx.deliver_events(&mut s)?;
     let Some(mut tmp_line) = status else {
         drop_stream(cx, s);
         cx.log_error("HTTP request failed!");
@@ -1105,8 +1152,7 @@ fn wrap_http_ex(
         last = Some(line);
     }
     crate::flush_stream_diags(cx.host, cx.fname)?;
-    let ev = s.take_events();
-    deliver_ctx(cx.host, &ctx, &ev)?;
+    cx.deliver_events(&mut s)?;
     if let Some(l) = last.take() {
         headers_parse(cx, l, None, response_code, &mut info)?;
     }
@@ -1349,14 +1395,21 @@ fn open_logged(
         only_headers,
         errors: Vec::new(),
         headers: None,
+        lent: None,
+        thrown: None,
     };
     let r = wrap_http_ex(&mut cx, url, PHP_URL_REDIRECT_MAX, WRAPPER_HEADER_INIT);
     let Cx {
         host,
         errors,
         headers,
+        lent,
+        thrown,
         ..
     } = cx;
+    if let (Err(_), Some(res)) = (&r, lent) {
+        host.stream_close(&res);
+    }
     // After the request: one made from its notification callback may have
     // stored its own headers here.
     let lines = headers
@@ -1368,11 +1421,19 @@ fn open_logged(
     }
     let stream = r?;
     let Some(mut s) = stream else {
+        if let Some(t) = thrown {
+            return Err(t);
+        }
         return Ok(Err(("http", errors)));
     };
     if let Some(sock) = s.sock_mut() {
         sock.wrapper = Some("http");
         sock.uri = Some(url.to_vec());
+    }
+    if let Some(t) = thrown {
+        // fopen() has a stream to return, any other function closes it
+        s.abandon(host, fname == "fopen");
+        return Err(t);
     }
     let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
     Ok(host

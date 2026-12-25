@@ -288,10 +288,12 @@ fn client_stream(
     name: &[u8],
     timeout: (i64, i64),
     ctx: &Value,
+    persistent: bool,
 ) -> Result<Opened, Thrown> {
     let mut info = SockInfo::new(proto.stream_type(), default_sock_tv(host));
     info.uri = Some(name.to_vec());
     info.connect_timeout = timeout;
+    info.persistent = persistent;
     let mut s = FdStream::new_socket(fd, info);
     s.notify = !matches!(ctx, Value::Null) && host.stream_context_notifier(ctx).is_some();
     if let Some(tls) = tls {
@@ -308,7 +310,8 @@ fn client_stream(
                 return Ok(Opened::Fail {
                     code: 0,
                     text: None,
-                    allocated: true,
+                    // (a stream given to a TLS callback has its id already)
+                    allocated: !s.has_tls_resource(),
                 });
             }
         }
@@ -435,15 +438,37 @@ pub(crate) fn xport_client(
     timeout: (i64, i64),
     ctx: &Value,
 ) -> Result<Opened, Thrown> {
+    match xport_client_thrown(host, fname, name, connect, asynchronous, timeout, ctx)? {
+        (opened, None) => Ok(opened),
+        (opened, Some(t)) => {
+            if let Opened::Ok(s) = opened {
+                s.abandon(host, fname == "stream_socket_client");
+            }
+            Err(t)
+        }
+    }
+}
+
+/// [`xport_client`] with the exception beside the stream: one of a TLS
+/// callback does not undo a handshake that worked.
+pub(crate) fn xport_client_thrown(
+    host: &mut dyn Host,
+    fname: &str,
+    name: &[u8],
+    connect: bool,
+    asynchronous: bool,
+    timeout: (i64, i64),
+    ctx: &Value,
+) -> Result<(Opened, Option<Thrown>), Thrown> {
     let before = host.take_pending_throw();
     let r = xport_client_held(host, fname, name, connect, asynchronous, timeout, ctx);
     let thrown = host.take_pending_throw();
     if let Some(t) = before {
         host.set_pending_throw(t);
     }
-    match thrown {
-        Some(t) => Err(t),
-        None => r,
+    match (r, thrown) {
+        (Ok(opened), thrown) => Ok((opened, thrown)),
+        (Err(t), thrown) => Err(thrown.unwrap_or(t)),
     }
 }
 
@@ -457,6 +482,23 @@ pub(crate) fn xport_client_held(
     asynchronous: bool,
     timeout: (i64, i64),
     ctx: &Value,
+) -> Result<Opened, Thrown> {
+    let (sync, tv) = (asynchronous, timeout);
+    xport_client_as(host, fname, name, connect, sync, tv, ctx, false)
+}
+
+/// [`xport_client_held`] of a stream that will be persistent or not: the
+/// TLS options with callbacks refuse a persistent one.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn xport_client_as(
+    host: &mut dyn Host,
+    fname: &str,
+    name: &[u8],
+    connect: bool,
+    asynchronous: bool,
+    timeout: (i64, i64),
+    ctx: &Value,
+    persistent: bool,
 ) -> Result<Opened, Thrown> {
     let (proto_name, rest) = split_transport(name);
     let (proto, tls) = match transport(host, fname, proto_name, rest, ctx)? {
@@ -479,7 +521,7 @@ pub(crate) fn xport_client_held(
                 allocated: true,
             });
         };
-        return client_stream(host, fname, fd, proto, tls, name, timeout, ctx);
+        return client_stream(host, fname, fd, proto, tls, name, timeout, ctx, persistent);
     }
     let fail = |code: i32, text: Option<String>| Opened::Fail {
         code,
@@ -492,7 +534,7 @@ pub(crate) fn xport_client_held(
         };
         let (addr, _) = unix_addr(host, fname, rest);
         return match connect_socket(fd.as_raw_fd(), &addr, asynchronous, tv) {
-            Ok(_) => client_stream(host, fname, fd, proto, tls, name, timeout, ctx),
+            Ok(_) => client_stream(host, fname, fd, proto, tls, name, timeout, ctx, persistent),
             Err(e) => Ok(fail(e, Some(strerror(e)))),
         };
     }
@@ -560,7 +602,9 @@ pub(crate) fn xport_client_held(
         }
         vals.apply(fd.as_raw_fd());
         match connect_socket(fd.as_raw_fd(), &a, asynchronous, working) {
-            Ok(_) => return client_stream(host, fname, fd, proto, tls, name, timeout, ctx),
+            Ok(_) => {
+                return client_stream(host, fname, fd, proto, tls, name, timeout, ctx, persistent)
+            }
             Err(e) => last = (e, Some(strerror(e))),
         }
         if let Some(l) = limit {
@@ -765,6 +809,12 @@ pub(crate) fn xport_server(
             tls.method,
             tls.url_name,
         )));
+        let listens = flags & STREAM_SERVER_LISTEN != 0;
+        let ctx = (!matches!(ctx, Value::Null)).then_some(ctx);
+        if listens && !s.crypto_listen(host, ctx) {
+            crate::flush_stream_diags(host, fname)?;
+            return Ok(fail(None));
+        }
     }
     Ok(Opened::Ok(Box::new(s)))
 }

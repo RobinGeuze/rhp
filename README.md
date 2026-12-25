@@ -20,7 +20,7 @@ The crates are in `crates/`, the test tooling in `tools/`.
   out like php-src. Links PCRE2, OpenSSL, libcurl, libxml2, ICU, zlib, bzip2, libzip, GMP, libsodium, oniguruma, libintl and iconv, and opens libgd on first use.
   mysqli and pdo_mysql run on a Rust port of php's own MySQL client, mysqlnd ([docs/design/mysql.md](docs/design/mysql.md)).
 - **rhp-csrc**: compiles C that rhp uses unmodified (php-src's crypt() code, timelib, the calendar conversions, libmagic with its
-  magic database, the built-in web server's HTTP parser, lexbor, the Argon2 reference code) into static archives, with safe Rust wrappers and every C
+  magic database, the built-in web server's HTTP parser, lexbor, uriparser, the Argon2 reference code) into static archives, with safe Rust wrappers and every C
   symbol renamed `rhp_*`.
 - **rhp-mbfl-sys**: php-src's libmbfl (LGPL-2.1) and php_unicode.c (BSD-3-Clause), vendored and linked
   statically in a crate of their own. mbstring runs on them, through rhp-builtins' default-on `mbstring-libmbfl` feature.
@@ -55,7 +55,7 @@ on the list, and in these counts, until rhp prints the new output.
 | tests | 868 | 910 | 95.4% | php-src's tests of the language, functions, classes and output |
 | sapi/cli | 118 | 131 | 90.1% | tests that spawn the php binary run rhp, the `-S` server tests included |
 | sapi/cgi | 25 | 26 | 96.2% | `rhp --cgi` against php-cgi |
-| ext/standard | 3,615 | 4,111 | 87.9% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
+| ext/standard | 3,618 | 4,111 | 88.0% | `uri_parser_class` of http and ftp streams is refused; `compress.zlib://` compresses at close |
 | ext/bcmath | 168 | 171 | 98.2% | the `bc*` functions and `BcMath\Number` |
 | ext/bz2 | 32 | 36 | 88.9% | libbz2 1.0.8, linked statically |
 | ext/calendar | 49 | 55 | 89.1% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
@@ -77,7 +77,7 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/mbstring | 454 | 458 | 99.1% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
 | ext/mysqli | 476 | 500 | 95.2% | on a Rust port of mysqlnd, checked against MySQL 8.4; php skips the others (PAM, MySQL 9, debug builds, ...), except one that prints a thread id |
 | ext/opcache | 955 | 1,037 | 92.1% | the compiled-script cache only; no optimizer, JIT or file cache |
-| ext/openssl | 245 | 291 | 84.2% | on OpenSSL |
+| ext/openssl | 274 | 291 | 94.2% | on OpenSSL |
 | ext/pcntl | 56 | 70 | 80.0% | |
 | ext/pcre | 173 | 178 | 97.2% | PCRE2, linked statically |
 | ext/pdo | 134 | 135 | 99.3% | PDO core; the driver tests run against pdo_sqlite and pdo_mysql through their `--REDIRECTTEST--` |
@@ -95,16 +95,17 @@ on the list, and in these counts, until rhp prints the new output.
 | ext/spl | 729 | 823 | 88.6% | |
 | ext/sqlite3 | 101 | 108 | 93.5% | `SQLite3` on the libsqlite3 pdo_sqlite links |
 | ext/tokenizer | 51 | 54 | 94.4% | a port of the Zend scanner |
+| ext/uri | 605 | 611 | 99.0% | `Uri\Rfc3986` on uriparser, `Uri\WhatWg` on lexbor |
 | ext/xml | 63 | 73 | 86.3% | on libxml2 |
 | ext/xmlreader | 63 | 65 | 96.9% | on libxml2 |
 | ext/xmlwriter | 53 | 53 | 100.0% | on libxml2 |
 | ext/zip | 151 | 154 | 98.1% | `ZipArchive` on libzip |
 | ext/zlib | 160 | 172 | 93.0% | system zlib |
-| other ext/ | 1 | 2,527 | 0.0% | the 1 passing is an ext/uri test that needs none of its code |
+| other ext/ | 0 | 1,916 | 0.0% | |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **19,472** | **24,006** | **81.1%** | |
+| **total** | **20,108** | **24,006** | **83.8%** | |
 
-Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, odbc, pdo_dblib, pdo_firebird, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, uri, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
+Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, odbc, pdo_dblib, pdo_firebird, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->
 
 ## Application support

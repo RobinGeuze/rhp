@@ -456,10 +456,18 @@ impl Vm {
     /// context's notifier (progress, completed).
     pub(crate) fn deliver_stream_events(&mut self, res: &Value) {
         let Some(id) = res_id(res) else { return };
-        let events = match self.streams.get_mut(&id) {
-            Some(StreamState::Fd(f)) => f.take_events(),
+        let (events, tls) = match self.streams.get_mut(&id) {
+            Some(StreamState::Fd(f)) => (f.take_events(), f.tls_callbacks_due()),
             _ => return,
         };
+        if tls {
+            use builtins::main::streams::plain_wrapper::FdStream;
+            if let Err(e) = FdStream::run_tls_callbacks(self, res) {
+                if self.pending_throw.is_none() {
+                    self.pending_throw = Some(e);
+                }
+            }
+        }
         if events.is_empty() {
             return;
         }

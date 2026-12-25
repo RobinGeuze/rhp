@@ -20,7 +20,7 @@ use crate::main::streams::plain_wrapper::{poll_fd, FdStream, SockInfo};
 use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::main::streams::xp_socket::{
     default_sock_tv, default_socket_timeout, escape_persistent_key, persistent_lookup,
-    register_stream, set_accepted_options, strerror, timeout_tv, xport_client, xport_server,
+    register_stream, set_accepted_options, strerror, timeout_tv, xport_client_as, xport_server,
     Opened, TIMEOUT_ERR,
 };
 use crate::main::streams::{errno, split_scheme};
@@ -652,7 +652,18 @@ fn fn_stream_socket_client(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     }
     let connect = flags & STREAM_CLIENT_CONNECT != 0;
     let asynchronous = flags & STREAM_CLIENT_ASYNC_CONNECT != 0;
-    match xport_client(host, fname, &address, connect, asynchronous, tv, &ctx)? {
+    let persistent = persistent_key.is_some();
+    let opened = xport_client_as(
+        host,
+        fname,
+        &address,
+        connect,
+        asynchronous,
+        tv,
+        &ctx,
+        persistent,
+    )?;
+    match opened {
         Opened::Ok(stream) => Ok(register_stream(
             host,
             *stream,
@@ -757,14 +768,17 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     if let Some((enable, method)) = tls {
         cs.tls = Some(Box::new(SslSock::new(false, method, None)));
         if enable {
-            let ok = xp_ssl::crypto_on_connect(host, &mut cs, srv_ctx.as_ref(), method)?;
+            let ok = cs.crypto_accept(host, &srv, srv_ctx.as_ref(), method)?;
             crate::flush_stream_diags(host, fname)?;
             if !ok {
                 let msg = "Failed to enable crypto";
                 let e = StreamError::warning(Code::ProtocolError, OF_STREAM, msg);
                 stream_errors::add(host, fname, e)?;
-                // php allocated the client stream before closing it
-                host.consume_resource_ids(1);
+                // php allocated the client stream before closing it (one
+                // given to a TLS callback has its id already)
+                if !cs.has_tls_resource() {
+                    host.consume_resource_ids(1);
+                }
                 accept_failed(host, fname, "Cannot enable crypto")?;
                 return Ok(Value::Bool(false));
             }

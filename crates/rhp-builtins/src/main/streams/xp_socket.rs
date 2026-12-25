@@ -521,7 +521,19 @@ pub(crate) fn xport_client_as(
                 allocated: true,
             });
         };
-        return client_stream(host, fname, fd, proto, tls, name, timeout, ctx, persistent);
+        let opened = client_stream(host, fname, fd, proto, None, name, timeout, ctx, persistent)?;
+        // (no CONNECT: no handshake either)
+        return Ok(match (opened, tls) {
+            (Opened::Ok(mut s), Some(t)) => {
+                s.tls = Some(Box::new(SslSock::new(
+                    t.enable_on_connect,
+                    t.method,
+                    t.url_name,
+                )));
+                Opened::Ok(s)
+            }
+            (opened, _) => opened,
+        });
     }
     let fail = |code: i32, text: Option<String>| Opened::Fail {
         code,

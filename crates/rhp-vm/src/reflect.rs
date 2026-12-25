@@ -2782,8 +2782,11 @@ impl Vm {
                 &mut d,
                 "defaultConst",
                 match &p.default_const {
-                    Some(n) => Value::Str(n.clone()),
-                    None => Value::Null,
+                    // (`self::class` is no ZEND_AST_CLASS_CONST)
+                    Some(n) if !n.as_bytes().to_ascii_lowercase().ends_with(b"::class") => {
+                        Value::Str(n.clone())
+                    }
+                    _ => Value::Null,
                 },
             );
             if let Some(t) = &p.default_text {

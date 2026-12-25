@@ -1,4 +1,5 @@
 <?php
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out));
 class B { public $x = 1; public $y; const C = 1; function __construct(public $pr, protected int $q = 1, public $w = 5) {} function m($a) {} public $v { get => 1; } }
 enum E { case A; }
 class RP extends ReflectionProperty { public $mine = 1; public $__c = 'c'; private $__i = 'i'; function set() { $this->name = 'q'; } }

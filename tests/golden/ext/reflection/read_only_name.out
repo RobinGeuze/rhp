@@ -262,7 +262,7 @@ bool(true)
 NULL
 Property [ protected int $q ]
 
-Deprecated: ReflectionProperty::getDefaultValue() for a property without a default value is deprecated, use ReflectionProperty::hasDefaultValue() to check if the default value exists in /Users/robing/gits/rhp/.claude/worktrees/rest/w6-strings/tests/golden/ext/reflection/read_only_name.php on line 19
+Deprecated: ReflectionProperty::getDefaultValue() for a property without a default value is deprecated, use ReflectionProperty::hasDefaultValue() to check if the default value exists in read_only_name.php on line 20
 bool(false)
 NULL
 Property [ public $w = NULL ]
@@ -270,7 +270,7 @@ bool(true)
 NULL
 Property [ public virtual $v { get; } ]
 
-Deprecated: ReflectionProperty::getDefaultValue() for a property without a default value is deprecated, use ReflectionProperty::hasDefaultValue() to check if the default value exists in /Users/robing/gits/rhp/.claude/worktrees/rest/w6-strings/tests/golden/ext/reflection/read_only_name.php on line 19
+Deprecated: ReflectionProperty::getDefaultValue() for a property without a default value is deprecated, use ReflectionProperty::hasDefaultValue() to check if the default value exists in read_only_name.php on line 20
 bool(false)
 NULL
 array(4) {

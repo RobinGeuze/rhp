@@ -320,6 +320,7 @@ impl<'c> ProtoBuilder<'c> {
         proto.num_cvs = self.num_cvs;
         proto.num_registers = self.high_water.max(self.num_cvs);
         proto.code = self.code;
+        proto.number_sites();
         proto.consts = self.consts;
         proto.names = self.names;
         proto.exception_table = self.exception_table;

@@ -1055,6 +1055,7 @@ impl ProtoBuilder<'_> {
             argc: 1,
             fallback,
             flags: rhp_bytecode::CallFlags::default(),
+            site: 0,
         });
         let jpos = self.code.len();
         self.emit(Instr::Nop);
@@ -1095,6 +1096,7 @@ impl ProtoBuilder<'_> {
             argc: 1,
             fallback,
             flags: rhp_bytecode::CallFlags::default(),
+            site: 0,
         });
         Ok(dst)
     }

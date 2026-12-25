@@ -17,6 +17,9 @@ pub mod signatures;
 pub type Reg = u16; // register-file index: CVs in [0,num_cvs), temporaries above
 pub type CIdx = u32; // index into FunctionProto.consts
 pub type NIdx = u32; // index into FunctionProto.names (interned identifier bytes)
+/// A call's number among those of its body (`FunctionProto::number_sites`):
+/// where the VM keeps what the call resolved to.
+pub type SiteIdx = u32;
 /// Sentinel `NIdx` meaning "no name" — used for the optional global-fallback name
 /// on namespaced unqualified function/const references (see `Call`/`FetchConst`).
 pub const NO_NAME: NIdx = u32::MAX;
@@ -537,6 +540,7 @@ pub enum Instr {
         argc: u16,
         fallback: NIdx,
         flags: CallFlags,
+        site: SiteIdx,
     },
     /// Variadic call: `args` holds a `PhpArray` of the evaluated arguments
     /// (used when a call site contains argument spread `...$x` or a named
@@ -547,6 +551,7 @@ pub enum Instr {
         name: NIdx,
         args: Reg,
         fallback: NIdx,
+        site: SiteIdx,
     },
     /// Dynamic call `$f(args)`: `callee` holds a closure / string name / callable
     /// array / `__invoke` object; call it with `regs[base..base+argc]`.
@@ -991,6 +996,7 @@ pub enum Instr {
         name: NIdx,
         base: Reg,
         argc: u16,
+        site: SiteIdx,
     },
     /// `C::m(args)` / `self::` / `static::` / `parent::`.
     CallStatic {
@@ -999,6 +1005,7 @@ pub enum Instr {
         name: NIdx,
         base: Reg,
         argc: u16,
+        site: SiteIdx,
     },
     /// `parent::$prop::get()` / `parent::$prop::set($v)` inside a hook of
     /// `$prop` (php's INIT_PARENT_PROPERTY_HOOK_CALL): the parent class's
@@ -1681,6 +1688,35 @@ pub struct FunctionProto {
     pub send_kinds: Vec<(Pc, u16, u8)>,
     /// The arguments sent by [`Instr::SendVar`], ascending by call and index.
     pub sent_vars: Vec<SentVar>,
+    /// Names this body's run-time cache in a VM.
+    pub cache_id: CacheId,
+    /// How many call sites the code has: its [`SiteIdx`] operands are the
+    /// numbers below this.
+    pub num_sites: SiteIdx,
+}
+
+/// A body's name in the VMs' tables of run-time caches (php's
+/// `ZEND_MAP_PTR` offset): the bytecode is shared and never written, so what
+/// its call sites found lives in the VM. No two bodies of a process have the
+/// same one, a cloned one included: a copy is another function.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct CacheId(u64);
+
+impl CacheId {
+    fn next() -> CacheId {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        CacheId(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+
+    pub fn get(&self) -> u64 {
+        self.0
+    }
+}
+
+impl Clone for CacheId {
+    fn clone(&self) -> CacheId {
+        CacheId::next()
+    }
 }
 
 /// A variable sent as a copy ([`Instr::SendVar`]).
@@ -1767,7 +1803,25 @@ impl FunctionProto {
             new_ranges: Vec::new(),
             send_kinds: Vec::new(),
             sent_vars: Vec::new(),
+            cache_id: CacheId::next(),
+            num_sites: 0,
         }
+    }
+
+    /// Number the instructions that remember what they call.
+    pub fn number_sites(&mut self) {
+        let mut n = 0;
+        for i in &mut self.code {
+            if let Instr::Call { site, .. }
+            | Instr::CallV { site, .. }
+            | Instr::CallMethod { site, .. }
+            | Instr::CallStatic { site, .. } = i
+            {
+                *site = n;
+                n += 1;
+            }
+        }
+        self.num_sites = n;
     }
 }
 

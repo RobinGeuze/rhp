@@ -1278,6 +1278,7 @@ impl Vm {
     #[inline]
     pub(crate) fn include_writeback(&mut self, frame: &Frame) {
         if let Some(caller) = frame.include_caller() {
+            self.free_include_sites(frame);
             self.include_writeback_slow(frame, caller);
         }
     }

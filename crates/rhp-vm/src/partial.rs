@@ -555,7 +555,7 @@ impl Vm {
     pub(crate) fn send_partial(
         &mut self,
         top: usize,
-        proto: &Rc<FunctionProto>,
+        proto: &FunctionProto,
         (func, args): (Reg, Reg),
         desc: u32,
         idx: u16,

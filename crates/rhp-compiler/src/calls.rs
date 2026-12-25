@@ -219,6 +219,7 @@ impl ProtoBuilder<'_> {
                 name,
                 args,
                 fallback: fb,
+                site: 0,
             });
             return Ok(dst);
         }
@@ -627,6 +628,7 @@ impl ProtoBuilder<'_> {
             argc,
             fallback: fb,
             flags,
+            site: 0,
         });
         if own {
             self.call_lines.pop();
@@ -658,6 +660,7 @@ impl ProtoBuilder<'_> {
             argc,
             fallback: rhp_bytecode::NO_NAME,
             flags: call_flags(name, None, args.len()),
+            site: 0,
         });
         dst
     }
@@ -2578,6 +2581,7 @@ impl ProtoBuilder<'_> {
                         name,
                         base,
                         argc,
+                        site: 0,
                     });
                     self.free_receiver(object, obj);
                     Ok(dst)
@@ -2708,6 +2712,7 @@ impl ProtoBuilder<'_> {
                     name,
                     base,
                     argc,
+                    site: 0,
                 });
                 Ok(dst)
             }

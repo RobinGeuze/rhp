@@ -127,7 +127,7 @@ impl Vm {
             units: Vec::new(),
             functions: Vec::new(),
             fn_names: Default::default(),
-            call_sites: Default::default(),
+            sites: Default::default(),
             closures: Vec::new(),
             closure_cache: Default::default(),
             partials: Default::default(),
@@ -954,6 +954,7 @@ impl Vm {
                     *r = Value::Null;
                 }
                 main.proto = Rc::new(p);
+                main.sites = std::ptr::null();
                 self.stack.push(main);
             }
             None => self.push_internal_main(),

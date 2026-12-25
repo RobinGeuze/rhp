@@ -46,6 +46,7 @@ mod refsrc;
 mod release;
 mod request;
 mod scope;
+mod sites;
 mod stream_filters;
 mod streams;
 mod stub_default;
@@ -97,6 +98,9 @@ pub struct Vm {
     /// write passes through on its way to [`Vm::emit_stdout`].
     output: output::Output,
     stack: frame_stack::FrameStack,
+    /// What call sites resolved to: php's run-time caches. (After `stack`,
+    /// whose frames point into it.)
+    sites: sites::Sites,
     /// Internal functions' signature argument counts, by defining class
     /// and name (see `Vm::internal_arg_count_error`).
     arg_counts: rustc_hash::FxHashMap<(ClassId, PhpStr), Option<calls::ArgRange>>,
@@ -109,9 +113,6 @@ pub struct Vm {
     units: Vec<UnitBase>,
     functions: Vec<UnitFn>,
     fn_names: rustc_hash::FxHashMap<Vec<u8>, usize>, // lowercase name -> index into `functions`
-    /// Call sites by name already resolved, keyed by (proto address, pc):
-    /// php's run-time cache slots. See [`Vm::call_target`].
-    call_sites: rustc_hash::FxHashMap<(usize, u32), calls::CallSite>,
     /// Every unit's closure protos (and conditional functions), indexed by
     /// `ClosureData::fnidx`: a unit's `MakeClosure`/`DeclareFunc` operand
     /// plus its [`UnitBase::closures`].
@@ -521,6 +522,9 @@ struct Frame {
     /// The unit `proto` belongs to.
     unit: UnitId,
     regs: Vec<Value>,
+    /// The call sites of `proto`; null until the frame first runs
+    /// ([`Vm::frame_sites`]).
+    sites: *const std::cell::Cell<sites::Site>,
     pc: usize,
     /// Caller register that receives this frame's return value (unused for main).
     ret_dst: Reg,
@@ -713,6 +717,7 @@ impl Frame {
             proto,
             unit,
             regs,
+            sites: std::ptr::null(),
             pc: 0,
             ret_dst,
             defining_class: None,

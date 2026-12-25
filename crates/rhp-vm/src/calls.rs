@@ -1,7 +1,7 @@
 //! Calls: user frames and returns, argument binding, methods, callables and
 //! builtins.
 
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 use rhp_builtins::main::streams::stream_errors;
 use rhp_builtins::{self as builtins};
@@ -12,6 +12,7 @@ use rhp_values::{
 
 use crate::callables::{trampoline_name, Found};
 use crate::errors::UnwindResult;
+use crate::sites::{BuiltinTarget, CallTarget};
 use crate::streams::PhpLevel;
 use crate::{classes, deref, Frame, UnitFn, UnitId, Vm};
 
@@ -85,27 +86,6 @@ impl Args<'_> {
             Args::Window { argc, .. } => *argc as usize,
         }
     }
-}
-
-/// What a call by name (`Call`, `CallV`) runs.
-#[derive(Clone, Copy)]
-pub(crate) enum CallTarget {
-    /// `Vm::functions[i]`.
-    User(usize),
-    Builtin(
-        &'static builtins::Builtin,
-        Option<&'static rhp_bytecode::signatures::Func>,
-    ),
-    /// No function by that name: the call fails as undefined.
-    Missing,
-}
-
-/// A call site's resolution (see [`Vm::call_target`]).
-pub(crate) struct CallSite {
-    target: CallTarget,
-    /// Holds the proto's allocation, so that no other proto takes its
-    /// address (half the key) while the entry exists.
-    _proto: Weak<FunctionProto>,
 }
 
 /// A builtin (native) call in progress, for exception traces: php shows the
@@ -268,94 +248,6 @@ impl Vm {
             }
             _ => None,
         }
-    }
-
-    /// What the call by name at `pc` of `proto`, run by frame `top`, calls.
-    /// A call site keeps what it resolved to for the request (php's run-time
-    /// cache slot), also when a function that a call in a namespace would
-    /// have found first is declared later. An include's or eval's `{main}` is freed when it returns, so
-    /// its calls are resolved every time.
-    #[inline]
-    pub(crate) fn call_target(
-        &mut self,
-        top: usize,
-        proto: &Rc<FunctionProto>,
-        pc: usize,
-        name: NIdx,
-        fallback: NIdx,
-    ) -> Result<CallTarget, Thrown> {
-        if self.stack[top].include_kind().is_none() {
-            let key = (Rc::as_ptr(proto) as usize, pc as u32);
-            if let Some(site) = self.call_sites.get(&key) {
-                return Ok(site.target);
-            }
-        }
-        self.call_target_miss(top, proto, pc, name, fallback)
-    }
-
-    /// [`Vm::call_target`] when the site has no valid entry: resolve the
-    /// call and remember it. Kept out of line so that the dispatch loop
-    /// holds only the cache probe.
-    #[cold]
-    #[inline(never)]
-    fn call_target_miss(
-        &mut self,
-        top: usize,
-        proto: &Rc<FunctionProto>,
-        pc: usize,
-        name: NIdx,
-        fallback: NIdx,
-    ) -> Result<CallTarget, Thrown> {
-        let target = self.resolve_call(proto, name, fallback)?;
-        if self.stack[top].include_kind().is_none() && !matches!(target, CallTarget::Missing) {
-            let key = (Rc::as_ptr(proto) as usize, pc as u32);
-            let site = CallSite {
-                target,
-                _proto: Rc::downgrade(proto),
-            };
-            // Not counted: php allocates an op_array's run-time cache in one
-            // piece, so memory_get_usage() doesn't move when a call site is
-            // first reached.
-            rhp_values::mem::uncounted(|| self.call_sites.insert(key, site));
-        }
-        Ok(target)
-    }
-
-    /// [`Vm::call_target`] without the cache. Tries the (possibly
-    /// namespaced) `name`, then `fallback` (the global name) if set, against
-    /// user functions; a builtin is looked up under the last name tried.
-    fn resolve_call(
-        &self,
-        proto: &FunctionProto,
-        name: NIdx,
-        fallback: NIdx,
-    ) -> Result<CallTarget, Thrown> {
-        let names = &proto.names;
-        let primary = names[name as usize].as_bytes().to_ascii_lowercase();
-        let (user, fname) = match self.fn_names.get(&primary) {
-            Some(&i) => (Some(i), primary),
-            None if fallback != rhp_bytecode::NO_NAME => {
-                let global = names[fallback as usize].as_bytes().to_ascii_lowercase();
-                (self.fn_names.get(&global).copied(), global)
-            }
-            None => (None, primary),
-        };
-        let Ok(user) = Self::engine_helper_call(proto, user, &fname) else {
-            return Err(undefined_function(&names[name as usize]));
-        };
-        if let Some(reason) = builtins::is_refused(std::str::from_utf8(&fname).unwrap_or("")) {
-            let shown = String::from_utf8_lossy(&fname).into_owned();
-            return Err(Thrown::unsupported(format!("{shown}()"), reason));
-        }
-        if let Some(i) = user {
-            return Ok(CallTarget::User(i));
-        }
-        Ok(
-            match builtins::lookup_lc(std::str::from_utf8(&fname).unwrap_or("")) {
-                Some(b) => CallTarget::Builtin(b, rhp_bytecode::signatures::function(&fname)),
-                None => CallTarget::Missing,
-            },
-        )
     }
 
     /// `name(...)` / `$name(...)` where `name` is an engine helper's: php
@@ -3524,24 +3416,23 @@ impl Vm {
         dst: Reg,
         args: Reg,
         target: CallTarget,
-        name: &PhpStr,
     ) -> Result<(), Thrown> {
         let arr = self.reg_get(top, args);
         let (argv, named) = self.split_call_args(&arr)?;
         match target {
-            CallTarget::User(i) => {
-                let callee = self.functions[i].clone();
+            CallTarget::User(t) => {
+                let callee = t.f.clone();
                 let argv = self.place_named_args(&callee.proto, None, argv, named)?;
                 self.push_user_frame(callee, Args::Slice(&argv), dst)?;
             }
-            CallTarget::Builtin(builtin, _)
-                if !named.is_empty() && builtin.name == "call_user_func" && !argv.is_empty() =>
+            CallTarget::Builtin(t)
+                if !named.is_empty() && t.b.name == "call_user_func" && !argv.is_empty() =>
             {
                 // Z_PARAM_VARIADIC_WITH_NAMED: forwarded to the callback.
                 let out = self.call_named(&argv[0], argv[1..].to_vec(), named, None)?;
                 self.reg_set(top, dst, out);
             }
-            CallTarget::Builtin(builtin, sig) => {
+            CallTarget::Builtin(&BuiltinTarget { b: builtin, sig }) => {
                 let (argv, extra) = if named.is_empty() {
                     (argv, Vec::new())
                 } else {
@@ -3560,7 +3451,6 @@ impl Vm {
                 let out = self.run_builtin_sig(builtin, sig, argv, &extra, false, false, strict)?;
                 self.reg_set(top, dst, out);
             }
-            CallTarget::Missing => return Err(undefined_function(name)),
         }
         Ok(())
     }

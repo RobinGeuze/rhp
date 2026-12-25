@@ -9,8 +9,8 @@ namespace Openssl {
             if ($psk === '') { throw new \ValueError('Openssl\Psk::__construct(): Argument #1 ($psk) must not be empty'); }
             if (\strlen($psk) > 256) { throw new \ValueError('Openssl\Psk::__construct(): Argument #1 ($psk) must not exceed 256 bytes'); }
             if ($identity !== null && \strlen($identity) > 128) { throw new \ValueError('Openssl\Psk::__construct(): Argument #2 ($identity) must not exceed 128 bytes'); }
-            $this->psk = $psk;
-            $this->identity = $identity;
+            // (both are written, and both refused the second time)
+            try { $this->psk = $psk; } finally { $this->identity = $identity; }
         }
     }
     final class Session {

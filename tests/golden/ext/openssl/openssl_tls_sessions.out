@@ -1,0 +1,140 @@
+== TLS 1.2 tickets
+session_new_cb stream Openssl\Session TLSv1.2
+first: client true, server true, TLSv1.2 new
+string(5) "hello"
+int(1)
+bool(true)
+bool(true)
+resumed: client true, server true, TLSv1.2 resumed
+string(5) "hello"
+exported: client true, server true, TLSv1.2 resumed
+null: client true, server true, TLSv1.2 new
+another server: client true, server true, TLSv1.2 new
+-- the peer is verified on resumption too
+warning: stream_socket_enable_crypto(): Peer certificate subjectAltName did not match expected name `other.test'
+wrong name: client false, server true
+warning: stream_socket_enable_crypto(): peer_fingerprint match failure
+wrong fingerprint: client false, server true
+unverified: client true, server true, TLSv1.2 new
+warning: stream_socket_enable_crypto(): Could not verify peer: code:18 self-signed certificate
+bool(false)
+== TLS 1.3 tickets
+first: client true, server true, TLSv1.3 new
+session_new_cb stream Openssl\Session TLSv1.3
+string(5) "hello"
+int(1)
+bool(true)
+bool(true)
+resumed: client true, server true, TLSv1.3 resumed
+string(5) "hello"
+exported: client true, server true, TLSv1.3 resumed
+null: client true, server true, TLSv1.3 new
+another server: client true, server true, TLSv1.3 new
+-- the peer is verified on resumption too
+warning: stream_socket_enable_crypto(): Peer certificate subjectAltName did not match expected name `other.test'
+wrong name: client false, server true
+warning: stream_socket_enable_crypto(): peer_fingerprint match failure
+wrong fingerprint: client false, server true
+unverified: client true, server true, TLSv1.3 new
+warning: stream_socket_enable_crypto(): Could not verify peer: code:18 self-signed certificate
+bool(false)
+== the server's own cache
+stored
+session_new_cb stream Openssl\Session TLSv1.2
+first: client true, server true, TLSv1.2 new
+found
+second: client true, server true, TLSv1.2 resumed
+unknown
+stored
+forgotten: client true, server true, TLSv1.2 new
+== a stream in its callback
+bool(false)
+bool(false)
+warning: fclose(): cannot close the provided stream, as it must not be manually closed
+bool(false)
+closed: client true, server true, TLSv1.2 new
+string(5) "hello"
+== exceptions
+client threw DomainException: client new
+session_new_cb: client "threw", server true, TLSv1.2 new
+stored
+no lookup: client true, server true, TLSv1.2 new
+server threw DomainException: get
+session_get_cb: client false, server "threw"
+stored
+server threw TypeError: session_get_cb return type must be null or Openssl\Session
+session_get_cb type: client false, server "threw"
+== PSK
+identity me
+PSK 1.2: client true, server true, TLSv1.2 new
+string(5) "hello"
+identity me
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.2 wrong key: client refused, server refused, inactive
+client threw DomainException: no key
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.2 client throws: client refused, server refused, inactive
+server threw DomainException: no key
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.2 server throws: client refused, server refused, inactive
+client threw TypeError: PSK callback must return Openssl\Psk or null
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.2 client type: client refused, server refused, inactive
+server threw TypeError: PSK callback must return Openssl\Psk or null
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.2 server type: client refused, server refused, inactive
+client threw ValueError: Client PSK callback must return Openssl\Psk with a non-null identity
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.2 no identity: client refused, server refused, inactive
+identity me
+PSK 1.3: client true, server true, TLSv1.3 resumed
+string(5) "hello"
+identity me
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.3 wrong key: client refused, server refused, inactive
+client threw DomainException: no key
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.3 client throws: client refused, server refused, inactive
+server threw DomainException: no key
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.3 server throws: client refused, server refused, inactive
+client threw TypeError: PSK callback must return Openssl\Psk or null
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.3 client type: client refused, server refused, inactive
+server threw TypeError: PSK callback must return Openssl\Psk or null
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.3 server type: client refused, server refused, inactive
+client threw ValueError: Client PSK callback must return Openssl\Psk with a non-null identity
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.3 no identity: client refused, server refused, inactive
+== early data
+no session: client true, server true, TLSv1.3 new, server early data not_sent
+session_new_cb stream Openssl\Session TLSv1.3
+string(0) ""
+sent: client true, server true, TLSv1.3 resumed early data accepted, server early data accepted
+string(5) "GET /"
+string(5) "hello"
+session_new_cb stream Openssl\Session TLSv1.3
+off by default: client true, server true, TLSv1.3 resumed
+string(0) ""
+== options
+client session_data: TypeError: session_data must be an Openssl\Session instance
+client session_new_cb: TypeError: session_new_cb must be a valid callback, function "nope" not found or invalid function name
+client psk_client_cb: TypeError: psk_client_cb must be a valid callback, no array or string given
+client early_data: TypeError: early_data must be a string
+server session_get_cb: TypeError: session_get_cb must be a valid callback, function "nope" not found or invalid function name
+server session_get_cb: ValueError: session_new_cb is required when session_get_cb is provided
+server session_id_context: TypeError: session_id_context must be a non empty string
+server session_id_context: TypeError: session_id_context must be a non empty string
+server session_new_cb,verify_peer,cafile: ValueError: session_id_context must be set if session_new_cb is set
+server session_remove_cb: TypeError: session_remove_cb must be a valid callback, array callback must have exactly two members
+server session_cache,session_cache_size: ValueError: session_cache_size must be positive
+server session_cache,session_timeout: ValueError: session_timeout must be positive
+server session_cache,session_cache_size,session_timeout: ValueError: session_timeout must be positive after session_cache_size must be positive
+server session_new_cb,session_get_cb,no_ticket: ValueError: Session tickets cannot be enabled when session_get_cb is set
+server psk_server_cb: TypeError: psk_server_cb must be a valid callback, function "nope" not found or invalid function name
+server max_early_data: ValueError: max_early_data must be between 0 and 4294967295
+server max_early_data: ValueError: max_early_data must be between 0 and 4294967295
+server early_data_cb: TypeError: early_data_cb must be a valid callback, function "nope" not found or invalid function name

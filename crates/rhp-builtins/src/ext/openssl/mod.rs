@@ -398,9 +398,16 @@ pub(crate) fn object_freed(id: u32) {
     let old = NATIVES
         .try_with(|m| {
             // Runs for every object freed: an empty table is not hashed into.
-            m.try_borrow_mut()
-                .ok()
-                .and_then(|mut m| (!m.is_empty()).then(|| m.remove(&id)).flatten())
+            let mut m = m.try_borrow_mut().ok()?;
+            if m.is_empty() {
+                return None;
+            }
+            let old = m.remove(&id);
+            if m.is_empty() {
+                // the last one: memory_get_usage() is back where it was
+                *m = HashMap::new();
+            }
+            old
         })
         .ok()
         .flatten();

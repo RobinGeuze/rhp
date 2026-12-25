@@ -1,8 +1,8 @@
 # rhp OOP runtime object + class model
 
-Status: **design, phase 7 (OOP, VM-only).** Target semantics: PHP 8.5 (ground
+Status: **design, phase 7 (OOP, VM-only).** Target semantics: PHP 8.6 (ground
 truth: the reference `php`, see `crates/rhp-builtins/src/version.rs`; probed on
-8.5.8). This doc fixes the concrete Rust types for the runtime **class table**
+8.5.8, again on 8.6.1). This doc fixes the concrete Rust types for the runtime **class table**
 and **object model**, extending the
 `value-model.md` §5 object sketch, and says how `FunctionProto`/`Program`/`Frame`
 grow to carry methods. It is the authoritative spec for the class/object runtime;
@@ -19,7 +19,7 @@ assignment shares the handle, `clone` copies. Object graphs that cycle
 (`$o->self = $o`) are freed by the cycle collector (gc.md), which works on
 these types as they are.
 
-All behavior claims are verified against `php` 8.5.8 and reproduced inline so they
+All behavior claims are verified against `php` 8.6.1 and reproduced inline so they
 become fixtures.
 
 ---
@@ -50,9 +50,8 @@ become fixtures.
    one gets a fresh cell. Verified §4.
 6. **Visibility is parsed, stored, and enforced** with a simple caller-class
    check (public / private / protected). §4. Private-name shadowing uses php's mangled
-   storage keys (§4). Documented simplification: **typed-uninitialized** properties are
-   treated as `Null` (we store no type hints yet, so we cannot distinguish them).
-   §2, §8.
+   storage keys (§4). A typed property without a default starts **uninitialized**
+   (`Value::Undef` in its slot), not `Null`. §8.
 
 ---
 
@@ -642,18 +641,15 @@ pub struct Vm {
 
 - **Cycle collection.** Done: php's trial-deletion collector over the
   `Rc` counts, see gc.md.
-- **Typed-uninitialized properties.** Verified distinct state
-  (`uninitialized(int)`, and `Error: must not be accessed before initialization`),
-  but we store no type hints this cut, so `PropDefault::Null` materializes both
-  typed-no-default and untyped-no-default as `Null`. Faithful follow-up: store the
-  hint, add a `Value::Uninit` sentinel (a leaf `value-model` change) or track
-  initialization out-of-band, and throw on read-before-write.
+- **Typed-uninitialized properties.** Done: the slot holds `Value::Undef`,
+  which counts as absent, until the first write (`uninitialized(int)` in
+  `var_dump`, and `Error: ... must not be accessed before initialization` on
+  a read).
 - **Trait adaptations** (`insteadof`/`as` renaming + visibility change) are
   in; see oop.md.
-- **Enums, interfaces-with-constants edge cases, `__get`/`__set`/
-  `__call` magic, `readonly` enforcement, Closure `$this` rebinding**: layer onto
-  these types later; none require reshaping the class table. Property hooks
-  are in (§8.1).
+- **Enums, interface constants, `__get`/`__set`/`__call` magic, `readonly`
+  enforcement, Closure `$this` rebinding** are in, on these types, as are
+  property hooks (§8.1).
 
 ### 8.1 Property hooks
 
@@ -732,10 +728,8 @@ zend_object_handlers.c (vm/src/lazy.rs).
 - Typed reference sources (value-model.md §4) work with lazy objects:
   a source is the slot, so initializing or resetting an object needs no
   bookkeeping.
-- **Not done.** "Lazy object was released during
-  initialization" (needs refcounts php's way). php's "Can not reset an
-  object during property iteration" check is missing, and
-  reset/next/current do not initialize a lazy object.
+- **Not done.** php's "Can not reset an object during property iteration"
+  check is missing.
 
 ---
 

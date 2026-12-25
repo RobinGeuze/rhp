@@ -33,19 +33,30 @@ Kinds:
 | where | static | kind | reset by |
 |---|---|---|---|
 | `zend/virtual_cwd.rs` | `CWD` (the request's working directory, and a descriptor of it), `UMASK` | request | `virtual_cwd::reset_state` |
-| `zend/call_stack.rs` | `BASE`, `LIMIT`, `RESERVED` (the stack limit; a fiber switch swaps `BASE` and `LIMIT`) | request | set by `call_stack::init` at request start |
+| `zend/call_stack.rs` | `RESERVED` (`EG(reserved_stack_size)`; the limit itself is rhp-values' `BOUNDS`) | request | set by `call_stack::init` at request start |
 | `zend/fibers.rs` | `BLOCKING` (fiber switches blocked while tick functions or signal handlers run) | call | `SwitchBlock` guards |
 | `zend/virtual_cwd/realpath_cache.rs` | `CACHE` (php's realpath cache; php keeps it per thread under ZTS, across requests) | thread (entries, emptied when a request's realpath_cache_size/ttl/open_basedir differ); request (settings) | `realpath_cache::reset_state` (settings only), `clearstatcache(true)`, unlink/rename/rmdir |
-| `main/ini.rs` | `INI`, `INI_STARTUP` (ini overrides, `-d` values) | request | `ini::reset_state` |
+| `main/ini.rs` | `INI`, `INI_STARTUP` (ini overrides, `-d` values), `ERROR_REPORTING` (the level where `@` or a fiber's start set it aside from the directive), `CONFIG` (php's `configuration_hash`), `OPENED_PATH`, `SCANNED_FILES` | request | `ini::reset_state` |
 | `main/fopen_wrappers.rs` | `BASEDIR`, `ACTIVE` (open_basedir, its entries expanded after an ini_set) | request | `fopen_wrappers::reset_state` |
 | `main/ini.rs` | `STARTUP_DIAGS` | request | `ini::reset_state` |
 | `main/ini.rs` | `GENERATION` (bumped on every ini change; opcache's directive memo) | thread, only grows | — (bumped by `ini::reset_state`) |
+| `main/mod.rs` | `CONNECTION_STATUS` (`PG(connection_status)`) | request | main's reset; a worker's request start |
+| `diag.rs` | `UNKNOWN_WRAPPER_WARNED` (the running open already warned about its wrapper); `EH_THROW`, `EH_CLASS` (`EG(error_handling)`, `EG(exception_class)`) | call | the open that reads it; a guard |
+| `zend/mod.rs` | `ASSERTIONS` (`EG(assertions)`) | request | `ini::reset_state` |
+| `zend/exceptions.rs` | `IGNORE_ARGS`, `STRING_PARAM_MAX_LEN` (the `zend.exception_*` directives) | request | `exceptions::reset_ini` via `ini::reset_state` |
+| `zend/language_parser.rs` | `PARSE_WARNINGS` (what the grammar actions of the running parse raised) | call | taken after the parse |
+| `zend/weakrefs.rs` | `REGISTRY` (`EG(weakrefs)`, by object id) | request | `weakrefs::reset` |
 | `registry.rs` | `TABLES` (the built-in constants by name, one table per SAPI kind; a request's own constants are in its `Vm`) | thread, as php's persistent constants | — |
+| `registry.rs` | `DISABLED`, `ANY_DISABLED` (`disable_functions`) | request (set before anything compiles) | `registry::reset_disabled` via `ini::reset_state` |
 | `ext/opcache/mod.rs` | `ACCEL_LOG` (opcache's startup messages) | startup | emptied by `start_request` |
 | `main/streams/mod.rs` | `LAST_OS_ERR`, `WRAPPER_ERR` (the last failure's errno / wrapper message) | call | `streams::reset_state` |
 | `main/streams/stream_errors.rs` | `STATE` (the errors running stream operations collected, and whether the running builtin is outside its operation, call; the errors of the operations that ended, for `stream_last_errors()`, request), `PENDING` (whether there are any to report) | request | `stream_errors::reset_state` |
+| `main/streams/userspace.rs` | `CURRENT_FILENAME`, `IN_USER_INCLUDE` (the URL a user wrapper is opening, and whether an include opens it); `STAT_CACHE` (php's one-entry stat cache) | call; request | `userspace::reset_state` via `streams::reset_state` |
 | `ext/standard/var.rs` | `VIEWS` (`__debugInfo` / handler views while formatting) | call | `var::clear_views` |
 | `ext/standard/var.rs` | `DUMPING` (the arrays and objects `var_dump` / `debug_zval_dump` are inside of: php's recursion guards) | call | emptied as each dump returns |
+| `ext/standard/var.rs` | `SER`, `UNSER`, `SERIALIZE_LOCK` (`BG(serialize)`, `BG(unserialize)`, `BG(serialize_lock)`: what nested calls share) | call | emptied as the outermost call returns; `var::reset_state` |
+| `ext/standard/assert.rs` | `G` (`ASSERTG`: the assert settings and callback) | request | `assert::reset_state` via `ini::reset_state` |
+| `ext/standard/uniqid.rs` | `PREV` (the last time `uniqid()` handed out) | thread | — |
 | `main/poll/io_poll.rs` | `WATCHED` (the active watchers of each watched stream, by stream id) | request | `poll::io_poll::reset_state` |
 | `main/poll/io_poll.rs` | `CASTING` (the stream a cast error is about) | call | `poll::io_poll::reset_state` |
 | `ext/standard/array.rs` | `OBJECT_POS` (objects' internal array pointers, by object id) | request | `array::reset_state` |
@@ -62,13 +73,14 @@ Kinds:
 | `sapi/cli.rs` | `TITLE` (`cli_set_process_title` in a host's process; the `rhp` command writes to its argument area, `sapi/ps_title.rs`) | request | `cli::reset_state` (php-cli's `SapiDef` reset, run whatever the SAPI) |
 | `ext/standard/basic_functions.rs` | `ENV_OVERLAY` (`putenv` changes) | request | `basic_functions::reset_state` |
 | `ext/standard/basic_functions.rs` | `TICK_FUNCS` (`register_tick_function`) | request | `basic_functions::reset_state` |
+| `ext/standard/basic_functions.rs` | `TICK_NEXT_ID` (ids of the tick functions) | thread, only grows | — |
 | `ext/standard/basic_functions.rs` | `ORIG_TZ` (the TZ `putenv` replaced in the process environment) | process, as in php | `basic_functions::reset_state` restores it |
 | `ext/standard/basic_functions.rs` | `ORIG_LOCALE_VARS` (the `LC_*`/`LANG`/`LANGUAGE` values `putenv` replaced in the process environment, for gettext) | process, as in php | `basic_functions::reset_state` restores them |
 | `ext/standard/string.rs` | `LOCALE_CHANGED` (the C library's locale, set by `setlocale`) | process, as in php | `string::reset_state` resets the locale |
 | `ext/standard/string.rs` | `CTYPE_STRING` (`BG(ctype_string)`: the locale `setlocale` gave LC_CTYPE, none for "C") | request | `string::reset_state` |
 | `ext/standard/url_scanner_ex.rs` | `STATE`, `SESSION_STATE` (the URL rewriters of `output_add_rewrite_var` and of trans-sid) | request | `url_scanner_ex::reset_state` |
 | `ext/standard/browscap.rs` | `DATA` (the parsed browscap file) | thread (php: process) | — |
-| `main/sapi.rs` | `SAPI_NAME`, `SAPI_DEF` (its `SapiDef` and bit), `SAPI_INI` | request | `sapi::reset_state`, then `set_sapi` in `Vm::new` |
+| `main/sapi.rs` | `SAPI_NAME`, `SAPI_DEF` (its `SapiDef` and bit), `SAPI_INI`, `ADDITIONAL` (whether `additional_functions` are registered) | request | `sapi::reset_state`, then `set_sapi` in `Vm::new` |
 | `zend/timeout.rs` | `THREAD_TIMER` (the thread's interrupt and timed-out flags, shared with the watchdog), `THREAD_SECONDS` (`EG(timeout_seconds)`) | thread (flags); request (seconds) | `timeout::request_startup` re-arms or clears them; `request_shutdown` disarms (from `finish_request`, a worker's request end) |
 | `ext/bcmath` | `DEFAULT_SCALE` | request | `bcmath::reset_state` |
 | `ext/curl/mod.rs` | `EASY`, `MULTI`, `SHARE` (handle tables) | request | `curl::reset_state` |
@@ -76,6 +88,10 @@ Kinds:
 | `ext/date` | `TIMEZONE`, `TZCACHE`, `LAST_ERRORS` | request | `date::reset_state` |
 | `ext/date/time_duration.rs` | `CACHE` (php's `duration_cache`: the last `Time\Duration` made) | request | `time_duration::reset_state` via `date::reset_state` |
 | `ext/date` | `CALLBACK_PANIC` | call | — |
+| `ext/dom/xml_serializer.rs` | `OVERFLOWED` (the serializer stopped at the stack limit) | call | — |
+| `ext/dom/html5c/head.c`, `glue.c` | `rhp_css_blank`, `rhp_html5_rust` (the selector being parsed; the handle errors go to) | call | set by each call |
+| `ext/fileinfo/hooks.rs` | `HELD` (patterns libmagic holds) | call | emptied as each call returns |
+| `ext/gd/mod.rs` | `FT_DEPTH` (how deep the thread is in FreeType calls) | call | — |
 | `ext/gd/shim.c`, `ext/gd/sys.rs` | the dlopen'd libgd, its symbol table and php's error method, set when it opens (C and Rust statics) | process, as in php | — (set once, on first use) |
 | libgd | its FreeType font cache (global, behind libgd's mutex) | process, emptied per request as in php | `gd::reset_state` (`gdFontCacheShutdown`) |
 | `ext/gmp` | `RAND` | request | `gmp::reset_state` |
@@ -89,7 +105,8 @@ Kinds:
 | `ext/libxml/ffi.rs` | `FRAMES` (hosts of running libxml2 calls) | call | — |
 | `ext/uri/uri_parser_whatwg.rs` | `ARENA` (lexbor's URL parser, its error log and the memory of the request's URLs) | request | `uri::reset_state` |
 | `ext/xml` | `LIVE` (parsers, to break their cycles) | request | `xml::reset_state` |
-| `ext/mbstring` | `STATE` | request | `mbstring::reset_state` |
+| `ext/zlib/output.rs` | `STATE` (the output compression) | request | `zlib::output::reset_state` |
+| `ext/mbstring/settings.rs`, `mbregex.rs` | `STATE` (the settings, read from the ini directives on first use; the regex options, patterns and search) | request | `mbstring::reset_state` |
 | `ext/openssl` | `NATIVES` (keys, certificates by object id) | request | `openssl::reset_state` |
 | `ext/openssl` | `ERRORS`, `ERRORS_MARK` (`openssl_error_string` ring) | request (php: per worker) | `openssl::reset_state` |
 | `ext/openssl` | `PENDING` (an exception thrown mid-call) | call | `openssl::reset_state` |
@@ -97,6 +114,11 @@ Kinds:
 | `ext/openssl/xp_ssl/callbacks.rs` | `OP` (whether the running TLS operation is a handshake, whose callbacks call PHP, or a read or write, whose callbacks are queued) | call | — |
 | `ext/openssl` | `CUSTOM_LIBCTX` | thread | — |
 | `ext/pdo/persistent.rs` | `PERSISTENT_LIST` (PDO's part of php's `EG(persistent_list)`) | thread, holds no value of a request: the last PDO object that uses a connection drops the statement of `query()` and the driver's callbacks when it is freed, and one freed without a host takes its connection off the list | — |
+| `ext/pdo/stmt.rs` | `CURRENT` (the statement objects whose calls run, for `PDORow`) | call | popped as each call returns |
+| `ext/readline/mod.rs` | `COMPLETION`, `PREPPED` (the completion and line handler callables), `MATCHES`, `THROWN` | request | `readline::reset_state` |
+| `ext/readline/mod.rs` | `HOST` (the host of the builtin libedit runs under) | call | — |
+| `ext/readline/mod.rs` | `CUSTOM` (the copies `readline_info()` handed libedit) | thread | — |
+| `ext/readline/cli.rs` | `ACTIVE`, `LAST_CHAR`, `PROMPT_STR`, `PAGER`, `PAGER_CMD`, `CANDIDATES` (the interactive shell's; only `php -a` sets them) | thread, for the one request of the shell | — |
 | `ext/mysqli/mod.rs` | `GLOBALS` (php's `MyG()`) | request (the last connect error, the report mode, the class of `fetch_object`); thread, as php's persistent list (the free persistent links and the link counts) | `mysqli::reset_state`; links that are not persistent close with their objects |
 | `ext/mysqlnd/mod.rs` | `GLOBALS` (the `mysqlnd.*` settings as last read, with `ini_generation()`) | thread | — (read again when a setting changed) |
 | `ext/mysqlnd/statistics.rs` | `GLOBAL_STATS` (`mysqlnd_global_stats`), `COLLECT` (`mysqlnd.collect_statistics`, from `GLOBALS`) | thread (php: process) | — |
@@ -116,24 +138,39 @@ them. rhp resets them, so each request starts as a fresh php process does.
 | `fmt.rs` | `PRECISION`, `SERIALIZE_PRECISION` | request | `fmt::reset_precision` via rhp-builtins' `ini::reset_state` |
 | `lib.rs` | `DROPPED_STREAMS` (resources whose last reference went), `ANY_DROPPED` (whether there are any) | request | `reset_dropped_streams` |
 | `lib.rs` | `OBJECT_FREE_HOOK` (set by every `Vm::new`) | thread | — |
+| `lib.rs` | `WEAK_NOTIFY_HOOK` (php's `zend_weakrefs_notify`; set by every `Vm::new`) | thread | — |
+| `lib.rs` | `HT_ITER_ID` (ids of the HashTable iterators) | thread, only grows | — |
+| `gc.rs` | `STATE` (the possible roots, the thresholds, `gc_status()`'s counts) | request | `gc::reset` |
+| `handles.rs` | `STORE` (object handles: the next one and the free ones) | request | `handles::reset_object_ids` |
+| `stack.rs` | `BOUNDS` (the native stack's base and limit; a fiber switch swaps them) | request | set by `call_stack::init` at request start |
 | `mem.rs` | `STATE` (memory counters, limit; the free lists of small blocks) | request (counters, limit); thread (free lists: they hold no values, only unused blocks) | `mem::end_request` in `Vm::new` and `finish_request`, which also trims the lists |
 | `mem.rs` | `CLOSE_BINS` (gives the free lists back when the thread exits) | thread | — |
 | `ops.rs` | `CMP_GUARD` (objects being compared) | call | — |
+| `ops.rs` | `COMPARING` (arrays being compared) | call | — |
+| `ops.rs` | `STACK_OVERFLOWED` (`zend_call_stack_overflowed`, installed by the engine) | thread | — |
 
-## rhp-compiler, rhp-vm
+## rhp-compiler, rhp-vm, rhp-sapi
 
 | where | static | kind | reset by |
 |---|---|---|---|
 | compiler `lib.rs` | `COMPILE_ERROR_LINE` (line of the last compile error, read right after) | call | — |
 | compiler `lib.rs` | `COMPILE_ERROR_DIAGS` (diagnostics raised before that error, taken right after) | call | — |
 | compiler `prelude.rs` | `PRELUDE_CACHE` (the compiled prelude) | thread | — |
+| compiler `decl.rs` | `ANON_CLASS_COUNTER` (the number in an anonymous class's name) | thread, only grows | — |
 | vm `classes.rs` | `LINKED_PRELUDE`, `PRELUDE_LINKED_ONCE` | thread | — |
 | vm `link_cache.rs` | `CACHE` (linked user classes), `NEXT_STAMP`, `STATS`, `STATE_KEYS` (the state digests' key) | thread, as php's inheritance cache | — |
 | vm `lvalue.rs` | `PATH_DIAGS` (warnings of a cursor walk) | call | `lvalue::reset_path_diags` via `lifecycle::reset_request_state` |
+| vm `lvalue.rs` | `STRING_OFFSET_RESULT`, `STRING_OFFSET_OBJECT` (what the last string offset write did), `DEFERRED_WRITE`, `REPLACED` (writes and releases that wait for a path's borrows to end) | call | taken by the caller |
+| vm `props.rs` | `CLONE_WITH` (the object a `clone()` with properties is writing) | call | — |
+| vm `generators.rs` | `FREED`, `LIVE` (handles of generators freed since the last look) | request | `generators::reset_freed` |
+| rhp-sapi `cli_server.rs` | `COLOR` (`cli_server.color`) | thread, set when the server starts | — |
 | vm `opcache/mod.rs` | `CACHE` (the compiled-script cache) | thread, as opcache's shared memory | `opcache_reset()` |
 
 The harness's `SNAPSHOTS` (tools/rhp-difftest `phpt.rs`) is a per-worker
 cache of the phpt runner, not engine state.
+
+rhp-csrc's `crypt_sha256.c` and `crypt_sha512.c` keep a buffer per thread
+(`ZEND_TLS`), as in php.
 
 ## Process-wide state
 
@@ -151,5 +188,8 @@ Not per thread, so shared by every engine in the process:
   the builtin registry, signatures, the process's umask (`virtual_cwd`),
   libxml2's process init and default entity loader, curl's and OpenSSL's
   global init.
+- libgd's FreeType font cache is behind a mutex (`ext/gd/mod.rs`
+  `FT_CACHE`), so that one request does not shut it down while another
+  renders text.
 - C libraries' own globals, set once to dispatchers that read the calling
   thread's state (see [`libraries.md`](./libraries.md), *Threading*).

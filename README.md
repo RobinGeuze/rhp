@@ -15,7 +15,7 @@ The crates are in `crates/`, the test tooling in `tools/`.
 - **rhp-bytecode**: the register-based instruction set, as plain data: the compiler emits it and the VM
   runs it, without either depending on the other. Also holds php's stub signatures of the builtins.
 - **rhp-compiler**: parses PHP 8.6 with [mago-syntax](https://github.com/carthage-software/mago) and compiles
-  the AST to bytecode. Refuses what rhp does not support (property hooks, `|>`, ...) with the file and line.
+  the AST to bytecode. Refuses what rhp does not support with the file and line (`RHP_UNSUPPORTED: ...`).
 - **rhp-builtins**: the runtime library: php's functions, constants and classes and about 30 extensions, laid
   out like php-src. Links PCRE2, OpenSSL, libcurl, libxml2, ICU, zlib, bzip2, libzip, GMP, libsodium, oniguruma, libintl and iconv, and opens libgd on first use.
   mysqli and pdo_mysql run on a Rust port of php's own MySQL client, mysqlnd ([docs/design/mysql.md](docs/design/mysql.md)).
@@ -44,9 +44,8 @@ need a MySQL server; see [tests/phpt/README.md](tests/phpt/README.md)).
 A test that php skips, or that the harness does not run, counts as not
 passing, so the percentages are of all php-src tests.
 
-The move from php 8.5 to 8.6 is in progress: 61 of the listed tests passed
-against php 8.5.14 and do not match 8.6.1 yet (measured 2026-12-24). They stay
-on the list, and in these counts, until rhp prints the new output.
+On 2026-12-25 every test of `known-passing.txt` matched php 8.6.1 on macOS,
+except the 46 whose own `--SKIPIF--` skips them there.
 
 <!-- phpt-table start: written by `rhp-difftest gen readme`; edit only the notes -->
 | area | passing | total | % | notes |

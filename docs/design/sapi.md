@@ -95,7 +95,7 @@ struct MySapi { /* the connection, a response builder, … (may hold Rc) */ }
 impl Sapi for MySapi {
     fn name(&self) -> &str { "my-server" }                     // php_sapi_name()
     fn ub_write(&mut self, body: &[u8]) -> bool { /* send body bytes; false: client gone */ }
-    fn send_headers(&mut self, r: &Response) { /* r.code, r.status_line, r.headers */ }
+    fn send_headers(&mut self, r: &Response) -> bool { /* r.code, r.status_line, r.headers */ }
     fn flush(&mut self) -> bool { /* push buffered bytes to the client */ }
     fn log_message(&mut self, line: &[u8]) { /* error_log / log_errors */ }
 }
@@ -103,9 +103,7 @@ impl Sapi for MySapi {
 let outcome = run_request(
     Box::new(MySapi { /* … */ }),
     Request {
-        script: Script::File("/srv/app/public/index.php".into()),
         ini: vec![("display_errors".into(), "0".into())],
-        args: Vec::new(),
         info: Some(RequestInfo {
             server: vec![/* (b"REQUEST_URI", b"/x?y=1"), (b"HTTP_HOST", …), … */],
             method: Some(b"GET".to_vec()),
@@ -114,7 +112,8 @@ let outcome = run_request(
             response_code: 200,
             ..Default::default()
         }),
-        php_binary: None,
+        cwd: Some(b"/srv/app/public".to_vec()),
+        ..Request::new(Script::File("/srv/app/public/index.php".into()))
     },
 );
 ```
@@ -133,6 +132,7 @@ let outcome = run_request(
 | `aborted_exit_status` | the exit status a failed write sets (`EG(exit_status)`: php-cli's 255) | `None` |
 | `send_headers` | called **once**: right before the first body byte, or at request end when there is no body. Not called for `no_headers` (`php-cgi -q`). The `Response` holds the final status code, an explicit status line if `header("HTTP/1.1 …")` set one, and the header lines in order (default `Content-type` and `X-Powered-By` included). Returns false when the write failed (`SAPI_HEADER_SEND_FAILED`): the headers then count as unsent and output is turned off | no-op, `true` |
 | `flush_sends_headers` | a flush sends the headers first when nothing has (php's cli-server) | `false` |
+| `additional_functions` | whether the SAPI module's `additional_functions` (`dl`) are registered: php-cgi leaves them out when it serves a CGI request | `true` |
 | `server_functions` | php-fpm's functions, as FrankenPHP has them, for a SAPI rhp has no module for: `fastcgi_finish_request()`, `apache_request_headers()` / `getallheaders()`, `apache_response_headers()` | `false` |
 | `end_response` | `fastcgi_finish_request()` ran: the output buffers were flushed and the headers sent, so the response is complete and can go to the client; the script (kernel.terminate, terminable middleware, shutdown functions) runs on with its output discarded, and `flush` is not called again | no-op |
 | `worker` | FrankenPHP's worker mode (below) | `false` |
@@ -214,7 +214,7 @@ environment and `$argv` from `Request::args`.
 `Request::script` is a `Script::File` (its real path is `__FILE__`; it goes
 through the compiled-script cache), a `Script::Source { path, bytes }` the
 caller already holds (run as the file `path`, not cached), `Script::Code`
-(`-r`), `Script::Stdin`, `Script::Shell` (php -a) or `Script::Mode` (a
+(`-r`), `Script::CodeFor` (`-r` with a script named as well), `Script::Stdin`, `Script::Shell` (php -a) or `Script::Mode` (a
 php-cli mode with no script: `-R`, `--rf`, `-m`, ...). When the main
 script does not compile and auto_prepend_file is set, the request runs
 the prepended file first and reports the error after it
@@ -346,7 +346,7 @@ php's core defaults). It works as php's does:
   read 128 KiB at a time.
 - The log on stderr: `[asctime] addr Accepted`, `addr [status]: METHOD
   URI` (with ` - message in file on line N` after a fatal error),
-  `addr Closing`, the startup line `PHP 8.5.x Development Server
+  `addr Closing`, the startup line `PHP 8.6.x Development Server
   (http://host:port) started`, and `error_log` lines; `-q` drops the
   per-request lines, `cli_server.color=1` colours them on a terminal.
 - The `cli-server` SAPI module has `apache_request_headers` /
@@ -527,7 +527,7 @@ Without the allocator, requests run, `memory_get_usage()` reads 0, and
 only the builtins that check a size up front enforce the limit.
 
 The allocator can't fail or unwind, so it only records that the limit was
-crossed. As in php 8.5 (`zend_mm_delayed_error`), the VM raises "Allowed
+crossed. As in php (`zend_mm_delayed_error`), the VM raises "Allowed
 memory size of N bytes exhausted" at its next interrupt check: a jump,
 entering or leaving a function, a builtin returning, the end of the script.
 The request then ends like any fatal error: shutdown functions run, the
@@ -544,7 +544,7 @@ allocations (docs/design/bytecode.md §3.3): recursion moves
 the same out-of-memory error.
 
 Building the request's superglobals is counted too. When parsing the
-body crosses the limit, the parsers stop where php 8.5's do (the
+body crosses the limit, the parsers stop where php's do (the
 multipart parser checks after each step, `explode` after each piece:
 `rhp_values::mem::has_oom`, php's `ZEND_HAS_OOM()`), and the fatal error
 is raised in Unknown on line 0 before the script runs (php's
@@ -629,7 +629,6 @@ Limits of the model:
 - The php-cgi front end doesn't support `-i`. `-T [warmup,]count` runs the request
   that many times in one process and prints php's `Elapsed time` line;
   `-b` (FastCGI) is refused.
-- Output layer: no `output_add_rewrite_var`.
 
 ## Testing
 
@@ -637,7 +636,7 @@ Limits of the model:
   optional `.cgi` file of `env` / `ini` / `stdin` / `arg` directives, and
   `closeafter N` / `ttfb` / `log` for client aborts and unbuffered writes)
   under php-cgi and `rhp --cgi` and requires identical stdout, stderr and
-  exit status. It is skipped when php-cgi is absent or isn't 8.5.
+  exit status. It is skipped when php-cgi is absent or isn't 8.6.
 - `crates/rhp-sapi/tests/` covers the embedding contract (call order,
   isolation, threads) without any php binary.
 - `rhp-difftest phpt` runs php-src's `--GET--` / `--POST--` / `--CGI--`

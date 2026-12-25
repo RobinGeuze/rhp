@@ -147,9 +147,6 @@ that the memory stays level.
 
 ## Not done
 
-- "Lazy object was released during initialization": php notices that the
-  initializer dropped the last reference; rhp's callers hold their own
-  `Rc`, so the count cannot tell (gh15999_001).
 - foreach by reference holds the variable's reference (when it is one)
   but still iterates the variable live; only that loop's reference is a
   live temporary for the run (php's other live ranges are not modelled).

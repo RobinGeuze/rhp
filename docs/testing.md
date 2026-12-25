@@ -270,7 +270,7 @@ the versions and features of the libraries it links.
 `tests/golden/reference-only.txt` lists them, with the reason for each.
 `golden --check --portable` skips them; CI's php job runs it against its
 php 8.6.1 (Ubuntu, setup-php's libraries). The list came from running
-every golden under Ubuntu's php 8.5 with CI's library versions, not from
+every golden under Ubuntu's php (8.5 when this was written) with CI's library versions, not from
 CI itself: if CI's step finds another fixture, list it with its reason.
 A new golden whose output depends on the build belongs in a live-php test
 instead (the golden policy above); list it only when that can't be

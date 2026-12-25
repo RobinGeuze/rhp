@@ -224,7 +224,8 @@
             $parts[] = $p;
         }
         if (!$parts) { return 'Cannot extract "' . $name . '", internal error'; }
-        $full = $directory . '/' . implode('/', $parts);
+        // (virtual_file_ex keeps a slash at the end)
+        $full = $directory . '/' . implode('/', $parts) . (str_ends_with($name, '/') ? '/' : '');
         if (strlen($full) >= PHP_MAXPATHLEN) { return 'Cannot extract "' . $short . '" to "' . substr($full, 0, 50) . '...", extracted filename is too long for filesystem'; }
         if (!__phar_static(self::class, 'basedir', $full)) { return 'Cannot extract "' . $name . '" to "' . $full . '", open_basedir restrictions in effect'; }
         if (!$overwrite && self::__there($full)) { return 'Cannot extract "' . $name . '" to "' . $full . '", path already exists'; }

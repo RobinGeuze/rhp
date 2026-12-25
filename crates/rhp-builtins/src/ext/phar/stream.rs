@@ -749,8 +749,9 @@ struct EntryStream {
 }
 
 impl EntryStream {
-    /// The entry that is read, and its size; none for one that is gone.
-    fn source(&self) -> Option<(&EntryData, usize)> {
+    /// The entry that is read, and its size; none to read for one that is
+    /// gone (`seek`: that can still be sought in).
+    fn source(&self, seek: bool) -> Option<(&EntryData, usize)> {
         let data = self.data.as_ref()?;
         let is_link = data.entry.borrow().symlink.is_some();
         let link = match is_link {
@@ -758,7 +759,7 @@ impl EntryStream {
             false => None,
         };
         let e = link.as_ref().unwrap_or(&data.entry).borrow();
-        (!e.is_deleted).then_some((data, e.uncompressed_filesize as usize))
+        (seek || !e.is_deleted).then_some((data, e.uncompressed_filesize as usize))
     }
 }
 
@@ -769,7 +770,7 @@ impl StreamOps for EntryStream {
 
     /// phar_stream_read
     fn read(&mut self, buf: &mut [u8], eof: &mut bool, _: &mut Vec<(i64, String)>) -> isize {
-        let Some((data, size)) = self.source() else {
+        let Some((data, size)) = self.source(false) else {
             *eof = true;
             return -1;
         };
@@ -849,7 +850,7 @@ impl StreamOps for EntryStream {
 
     /// phar_stream_seek
     fn seek(&mut self, offset: i64, whence: i32, newoffs: &mut i64) -> i32 {
-        let Some((data, size)) = self.source() else {
+        let Some((data, size)) = self.source(true) else {
             return -1;
         };
         let from = match whence {

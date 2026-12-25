@@ -137,8 +137,7 @@ fn frees_now(s: &Store, id: u32) -> bool {
     if due.list.is_empty() {
         return !s.no_reuse.get();
     }
-    let settled =
-        |d: &Due| !matches!(d, Due::Handle { freed: false, .. });
+    let settled = |d: &Due| !matches!(d, Due::Handle { freed: false, .. });
     // Objects are freed in the order they were listed in.
     let from = due.settled;
     let at = due.list[from..]

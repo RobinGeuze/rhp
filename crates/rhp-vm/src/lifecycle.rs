@@ -710,11 +710,7 @@ impl Vm {
 
     /// [`Vm::call_destructor`]; at the end of the request (`at_end`) an
     /// object that is still referenced is only freed after the shutdown.
-    pub(crate) fn destroy_object(
-        &mut self,
-        h: &ObjectHandle,
-        at_end: bool,
-    ) -> Result<(), Thrown> {
+    pub(crate) fn destroy_object(&mut self, h: &ObjectHandle, at_end: bool) -> Result<(), Thrown> {
         let (cls, id) = {
             let o = h.borrow();
             (o.class, o.id)
@@ -787,7 +783,7 @@ impl Vm {
     /// destructs on the refcount reaching zero), in creation order.
     pub(crate) fn collect_released(&mut self) -> Result<(), Thrown> {
         if self.scan_waits() {
-            return Ok(());
+            return self.collect_put_off();
         }
         let n = self.destructibles.len();
         self.releases.scanned = self.releases.scanned.saturating_add(n);

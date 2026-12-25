@@ -421,7 +421,7 @@ impl Vm {
         }
     }
 
-    fn is_generator_class(&self, cls: rhp_values::ClassId) -> bool {
+    pub(crate) fn is_generator_class(&self, cls: rhp_values::ClassId) -> bool {
         self.class(cls).name.as_bytes() == b"Generator"
     }
 

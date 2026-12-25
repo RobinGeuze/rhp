@@ -27,6 +27,7 @@ pub(super) static HANDLERS: ObjectHandlers = ObjectHandlers {
     dimension: Some(&DIMENSION),
     get_iterator: Some(get_iterator),
     get_gc: Some(get_gc),
+    frees_last_first: true,
     count_elements: Some(count_elements),
     ..ObjectHandlers::STD
 };
@@ -91,9 +92,8 @@ impl FixedArray {
 }
 
 impl Drop for FixedArray {
-    /// `spl_fixedarray_dtor`: from the last element to the first. (The
-    /// engine calls `__destruct` for released objects afterwards, in the
-    /// order they were created; it has no hook to call it from here.)
+    /// `spl_fixedarray_dtor`: from the last element to the first
+    /// ([`ObjectHandlers::frees_last_first`]).
     fn drop(&mut self) {
         let elements = self.elements.get_mut();
         while let Some(v) = elements.pop() {

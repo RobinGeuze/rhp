@@ -1003,7 +1003,7 @@ impl Callback<'_> {
                 return false;
             }
             let m = build_match(ov, subject, names, offset_capture, unmatched_null);
-            match host.call_callable(&self.cb, &[Value::Array(m)]) {
+            match host.call_callable_owned(&self.cb, vec![Value::Array(m)]) {
                 Ok(v) => match pending.try_get_string(host, &v) {
                     Some(b) => {
                         out.extend_from_slice(&b);

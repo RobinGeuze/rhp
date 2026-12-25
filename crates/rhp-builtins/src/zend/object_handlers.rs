@@ -198,6 +198,8 @@ pub struct ObjectHandlers {
     /// here with the handlers); `None` uses `getIterator()` / `Iterator`.
     pub get_iterator: Option<GetIteratorFn>,
     pub get_gc: Option<GetGcFn>,
+    /// php's `free_obj` lets go of the elements from the last to the first.
+    pub frees_last_first: bool,
     /// `count_elements`: what `count($o)` answers, instead of calling the
     /// class's `count()` method.
     pub count_elements: Option<CountFn>,
@@ -243,6 +245,7 @@ impl ObjectHandlers {
         dimension: None,
         get_iterator: None,
         get_gc: None,
+        frees_last_first: false,
         count_elements: None,
         write_property: None,
         unset_property: None,

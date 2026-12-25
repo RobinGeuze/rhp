@@ -15,6 +15,7 @@ use crate::{Host, Thrown};
 
 pub(super) static HANDLERS: ObjectHandlers = ObjectHandlers {
     get_iterator: Some(get_iterator),
+    frees_last_first: true,
     ..ObjectHandlers::STD
 };
 

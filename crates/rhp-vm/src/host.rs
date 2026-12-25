@@ -2732,6 +2732,10 @@ impl Host for Vm {
         r
     }
 
+    fn call_callable_owned(&mut self, callable: &Value, args: Vec<Value>) -> Result<Value, Thrown> {
+        self.call_callable_value_mode(callable, args, None)
+    }
+
     fn call_callable_forward(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown> {
         self.cuf_caller.take();
         self.cuf_direct = false;

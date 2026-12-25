@@ -1220,5 +1220,8 @@ fn owns(e: &Expression) -> bool {
             | Expression::ArrayAccess(_)
             | Expression::Array(_)
             | Expression::LegacyArray(_)
+            | Expression::Closure(_)
+            | Expression::ArrowFunction(_)
+            | Expression::PartialApplication(_)
     )
 }

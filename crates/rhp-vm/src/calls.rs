@@ -385,8 +385,7 @@ impl Vm {
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
                 let args = self.trampoline_args(top, mname, base, argc);
-                let r = self.call_sync(&magic, Some(h), cls, args)?;
-                self.reg_set(top, dst, r);
+                self.push_method_frame(&magic, Some(h), cls, Args::Slice(&args), dst)?;
             }
             None if Some(cls) == self.incomplete_class => {
                 return Err(self.incomplete_error(&h, "call a method"))
@@ -570,9 +569,7 @@ impl Vm {
             }
             StaticTarget::Magic(m, this, called) => {
                 let args = self.trampoline_args(top, mname, base, argc);
-                let r = self.call_sync(&m, this, called, args)?;
-                self.reg_set(top, dst, r);
-                Ok(())
+                self.push_method_frame(&m, this, called, Args::Slice(&args), dst)
             }
             StaticTarget::Method(m, this, called) => {
                 if let Some(site) = site {
@@ -3414,9 +3411,11 @@ impl Vm {
         }) || (self.stack[top].proto.is_internal() && args.iter().any(held))
             || args.iter().any(|a| match a {
                 // A handle whose native state holds values (a curl option).
-                Value::Object(h) => h
-                    .try_borrow()
-                    .map_or(true, |o| self.class(o.class).handlers.is_some()),
+                Value::Object(h) => h.try_borrow().map_or(true, |o| {
+                    self.class(o.class)
+                        .handlers
+                        .is_some_and(|t| t.get_gc.is_some())
+                }),
                 _ => false,
             });
         if unseen {

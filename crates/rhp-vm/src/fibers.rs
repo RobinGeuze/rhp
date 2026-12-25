@@ -790,6 +790,19 @@ impl Vm {
 /// every frame on its stack holds (variables, temporaries, extra
 /// arguments, variables created by name, the running closure). False when
 /// `h` is no Fiber.
+/// What a fiber that ended holds. None: it did not, or is no fiber.
+pub(crate) fn dead_fiber_result(o: &rhp_values::ObjectData) -> Option<Rc<FiberCell>> {
+    let cell = o.payload::<FiberCell>()?;
+    let dead = cell.try_borrow().is_ok_and(|d| d.status == Status::Dead);
+    dead.then_some(cell)
+}
+
+pub(crate) fn walk_dead_fiber(cell: &FiberCell, w: &mut crate::release::Walk<'_>) {
+    if let Ok(d) = cell.try_borrow() {
+        w.values(d.args.iter().chain([&d.result]));
+    }
+}
+
 pub(crate) fn fiber_gc_values(h: &ObjectHandle, out: &mut Vec<Value>) -> bool {
     let Ok(o) = h.try_borrow() else {
         return false;

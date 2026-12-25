@@ -71,7 +71,7 @@ use rhp_values::{ClassId, ObjectHandle, PhpStr, Thrown, Value};
 
 use calls::NativeCall;
 use errors::FinallyCont;
-use generators::GenState;
+use generators::GenRef;
 use include::Includer;
 use lvalue::{CursorRoot, CursorSteps};
 use regs::Regs;
@@ -208,7 +208,7 @@ pub struct Vm {
     // Non-constant class const / static-prop / property-default initializers,
     // evaluated after all classes link (so cross-class/enum refs resolve).
     // Generator runtime state, keyed by the Generator object's id.
-    generators: rustc_hash::FxHashMap<u32, GenState>,
+    generators: rustc_hash::FxHashMap<u32, GenRef>,
     // Set by `Yield` / `YieldFrom` to tell the generator driver why the
     // frame stopped.
     yield_out: Option<generators::YieldOut>,
@@ -711,6 +711,10 @@ impl Drop for Frame {
         if !self.regs.is_empty() || self.closure.is_some() {
             self.release(rhp_values::gc::state(), |_| {});
         }
+        if let Some(r) = self.rare.get_mut() {
+            drop(std::mem::take(&mut r.extra_args));
+        }
+        drop(self.variadic_args.take());
         // Temporaries go with the register file.
         self.regs = Regs::from(Vec::new());
     }

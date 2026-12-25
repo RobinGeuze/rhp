@@ -103,7 +103,7 @@ struct Seen {
 }
 
 /// Follows what dropping a set of values frees.
-struct Walk<'a> {
+pub(crate) struct Walk<'a> {
     vm: &'a Vm,
     /// Shared values met so far. A shared value is freed too when every
     /// handle to it is among what is dropped.
@@ -150,7 +150,7 @@ impl Walk<'_> {
         1
     }
 
-    fn values<'v>(&mut self, vs: impl Iterator<Item = &'v Value>) {
+    pub(crate) fn values<'v>(&mut self, vs: impl Iterator<Item = &'v Value>) {
         for v in vs {
             if self.over {
                 return;
@@ -167,12 +167,7 @@ impl Walk<'_> {
     fn value(&mut self, v: &Value) {
         match v {
             Value::Object(h) => self.object(h),
-            Value::Array(a) => {
-                let n = a.ref_count();
-                if self.met(std::ptr::from_ref(a.data()).cast(), n) == n {
-                    self.values(a.values());
-                }
-            }
+            Value::Array(a) => self.array(a),
             Value::Ref(r) => {
                 let n = Rc::strong_count(r);
                 if self.met(Rc::as_ptr(r).cast(), n) == n {
@@ -187,7 +182,25 @@ impl Walk<'_> {
         }
     }
 
-    fn closure(&mut self, c: &ClosureHandle) {
+    pub(crate) fn array(&mut self, a: &rhp_values::PhpArray) {
+        let n = a.ref_count();
+        if self.met(std::ptr::from_ref(a.data()).cast(), n) == n {
+            self.values(a.values());
+        }
+    }
+
+    /// The arguments a variadic parameter collected: php frees the named
+    /// ones (zend_free_extra_named_params) before the others.
+    pub(crate) fn variadic(&mut self, a: &rhp_values::PhpArray) {
+        let n = a.ref_count();
+        if self.met(std::ptr::from_ref(a.data()).cast(), n) == n {
+            let named = |k: &rhp_values::ArrayKey| matches!(k, rhp_values::ArrayKey::Str(_));
+            self.values(a.iter().filter(|(k, _)| named(k)).map(|(_, v)| v));
+            self.values(a.iter().filter(|(k, _)| !named(k)).map(|(_, v)| v));
+        }
+    }
+
+    pub(crate) fn closure(&mut self, c: &ClosureHandle) {
         let n = Rc::strong_count(c);
         if self.met(Rc::as_ptr(c).cast(), n) == n {
             if c.weakly_referenced.get() {
@@ -227,28 +240,76 @@ impl Walk<'_> {
         }
     }
 
+    /// The values native state holds, given as second handles.
+    fn copies(&mut self, held: &[Value]) {
+        for v in held {
+            let Value::Object(h) = v else {
+                self.opaque |= handles_of(v) > 0;
+                continue;
+            };
+            let same = |v: &&Value| matches!(v, Value::Object(o) if Rc::ptr_eq(o, h));
+            let n = Rc::strong_count(h) - held.iter().filter(same).count();
+            self.object_of(h, n);
+        }
+    }
+
     /// What the object `h` holds, as it is freed, then its handle.
     fn freed(&mut self, h: &ObjectHandle) {
         let Ok(o) = h.try_borrow() else {
             self.opaque = true;
             return;
         };
-        // (An extension may keep a handle's state in tables of its own.)
-        if o.has_extra()
-            || self.vm.class(o.class).handlers.is_some()
-            || (!self.vm.generators.is_empty() && self.vm.generators.contains_key(&o.id))
-        {
-            self.opaque = true;
-        }
-        rhp_values::stack::deep(|| self.values(o.props().values()));
+        rhp_values::stack::deep(|| {
+            if o.is_weakly_referenced() {
+                self.weak_entries(o.id);
+            }
+            let handlers = self.vm.class(o.class).handlers;
+            let last_first = handlers.is_some_and(|t| t.frees_last_first);
+            let mut map = Vec::new();
+            if let Some(get_gc) = handlers.and_then(|t| t.get_gc) {
+                let mut held = Vec::new();
+                get_gc(h, &mut held);
+                if last_first {
+                    held.reverse();
+                }
+                self.copies(&held);
+            } else if rhp_builtins::zend::weakrefs::map_gc_entries(h, &mut map).is_some() {
+                let held: Vec<Value> = map.into_iter().map(|(_, v)| v).collect();
+                self.copies(&held);
+            } else if o.has_payload() {
+                let generator = self.vm.is_generator_class(o.class);
+                if let Some(f) = crate::fibers::dead_fiber_result(&o) {
+                    crate::fibers::walk_dead_fiber(&f, self);
+                } else if !generator || !crate::generators::walk_generator(&o, self) {
+                    self.opaque = true;
+                }
+            } else if o.is_lazy() {
+                self.opaque = true;
+            }
+            for v in o.props().values() {
+                match v {
+                    // (SplDoublyLinkedList's elements.)
+                    Value::Array(a) if last_first && a.ref_count() == 1 => {
+                        let mut vs: Vec<&Value> = a.values().collect();
+                        vs.reverse();
+                        self.values(vs.into_iter());
+                    }
+                    v => self.values(std::iter::once(v)),
+                }
+            }
+        });
         self.put(Due::Handle {
             id: o.id,
             freed: false,
         });
     }
 
-    fn object(&mut self, h: &ObjectHandle) {
-        let n = Rc::strong_count(h);
+    pub(crate) fn object(&mut self, h: &ObjectHandle) {
+        self.object_of(h, Rc::strong_count(h));
+    }
+
+    /// [`Walk::object`], where `n` handles are to be counted.
+    fn object_of(&mut self, h: &ObjectHandle, n: usize) {
         if n > 1 && self.vm.listed(h) {
             // (Less the list's.)
             if self.met(Rc::as_ptr(h).cast(), n - 1) == n - 1 {
@@ -434,21 +495,28 @@ impl Vm {
                 self.note_drops(std::iter::once(v));
             }
         });
-        for slot in frame.regs.iter_mut() {
-            if handles_of(slot) > 0 {
-                let v = std::mem::replace(slot, Value::Null);
-                self.note_drop(&v);
-            }
-        }
         if let Some(r) = frame.rare.get_mut() {
             for v in std::mem::take(&mut r.extra_args) {
                 self.note_drop(&v);
             }
         }
         if let Some(a) = frame.variadic_args.take() {
-            self.note_drop(&Value::Array(a));
+            self.walk_drops(|w| w.variadic(&a));
+        }
+        for slot in frame.regs.iter_mut() {
+            if handles_of(slot) > 0 {
+                let v = std::mem::replace(slot, Value::Null);
+                self.note_drop(&v);
+            }
         }
         self.pay_scan();
+    }
+
+    /// An exception or `exit` left `frame`: let go of what it holds.
+    pub(crate) fn release_left_frame(&mut self, mut frame: Frame) {
+        if self.release_pending() {
+            self.release_frame_noted(&mut frame);
+        }
     }
 
     /// Whether a scan of the list has to wait: a full scan is O(n), so a

@@ -462,6 +462,12 @@ pub trait Host {
     /// Invoke a PHP callable (for `array_map`/`array_filter`/…).
     fn call_callable(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown>;
 
+    /// [`Host::call_callable`] giving the arguments away
+    /// (`zend_fci_consumed_arg`): the callee holds the only reference.
+    fn call_callable_owned(&mut self, callable: &Value, args: Vec<Value>) -> Result<Value, Thrown> {
+        self.call_callable(callable, &args)
+    }
+
     /// Invoke a PHP callable with named arguments too (`call_user_func_array`
     /// with string keys).
     fn call_callable_named(

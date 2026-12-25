@@ -3248,9 +3248,7 @@ impl Vm {
                                 .or_else(|| self.find_method(top, site, cls, name));
                             if let Some((t, discard)) = known {
                                 let call = CallRegs { dst, base, argc };
-                                let taken = obj >= proto.num_cvs
-                                    && (!self.release_pending()
-                                        || !self.holds_destructible(top, obj));
+                                let taken = obj >= proto.num_cvs;
                                 let this = if taken {
                                     let r = reg!(obj);
                                     if let Value::Ref(_) = r {
@@ -3280,7 +3278,7 @@ impl Vm {
                         }
                         // An object in a temporary (`(new A)->m()`) is released
                         // by the call (php frees it when the call returns).
-                        let o = if obj >= proto.num_cvs && !self.holds_destructible(top, obj) {
+                        let o = if obj >= proto.num_cvs {
                             self.take_temp(top, obj)
                         } else {
                             self.reg_r(top, obj)?
@@ -4877,7 +4875,11 @@ impl Vm {
             }
             let oid = obj.borrow().id;
             if let Some(g) = self.generators.get(&oid) {
-                let by_value_gen = g.frame.as_ref().is_some_and(|f| !f.proto.returns_ref);
+                let by_value_gen = g
+                    .borrow()
+                    .frame
+                    .as_ref()
+                    .is_some_and(|f| !f.proto.returns_ref);
                 self.gen_check_open(oid)?;
                 if by_value_gen {
                     return Err(Thrown::error(
@@ -6462,26 +6464,6 @@ impl Vm {
 }
 
 impl Vm {
-    /// Whether register `r` holds an object with a destructor. Such a
-    /// temporary stays until overwritten: rhp destructs released objects in
-    /// creation order, so freeing it with the callee's frame would destruct
-    /// it before the callee's locals (php: locals first, then `$this`).
-    #[inline(never)]
-    fn holds_destructible(&self, top: usize, r: Reg) -> bool {
-        match &self.stack[top].regs[r as usize] {
-            Value::Object(h) => {
-                let o = h.borrow();
-                let cls = o.class;
-                let tracked = rhp_values::gc::flags(o.id) & rhp_values::gc::TRACKED != 0;
-                self.class(cls).handlers.is_some_and(|t| {
-                    t.dtor_obj.is_some()
-                        || (t.free_obj_host.is_some() && (!t.free_on_request || tracked))
-                }) || self.lookup_method(cls, b"__destruct").is_some()
-            }
-            _ => false,
-        }
-    }
-
     /// php's FREE_OP of a TMP operand: the consuming instruction releases a
     /// temporary holding an object or array, so its destructor runs before
     /// the next instruction, reported at this one (and caught by the try

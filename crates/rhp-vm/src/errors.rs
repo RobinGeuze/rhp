@@ -904,7 +904,7 @@ impl Vm {
                     e.insert(k(b"file"), Value::Str(f.proto.debug.file.clone()));
                     e.insert(k(b"line"), Value::Int(frame_line(f) as i64));
                 };
-                at(&mut e, chain[0]);
+                at(&mut e, &chain[0]);
                 out.push(Value::Array(e));
                 for (n, g) in chain.iter().enumerate() {
                     let mut e = PhpArray::new();
@@ -1609,7 +1609,9 @@ impl Vm {
             // zend_leave_helper: the frame's variables are freed before the
             // caller handles the exception, so its locals are destructed
             // ahead of the caller's catch / finally.
-            drop(popped);
+            if let Some(f) = popped {
+                self.release_left_frame(f);
+            }
             // A collection the frame's release made due runs there too
             // (php collects inside the release that fills the buffer), not
             // in the destructor of a variable freed before it.
@@ -1734,7 +1736,9 @@ impl Vm {
                 if let Some((_, ptr)) = self.ctor_frames.pop_if(|c| c.0 == top) {
                     self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
                 }
-                drop(popped);
+                if let Some(f) = popped {
+                    self.release_left_frame(f);
+                }
                 left = self.collect_released();
             }
             if let Some(r) = self.exit_goes_on(left, &mut code, floor) {

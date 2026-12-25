@@ -1,0 +1,52 @@
+C::m C::Mixed P::make P::__construct
+C::Mixed P::make
+|
+E::f E::cases E::from E::tryFrom
+C::count C::pending C::list P::id P::i
+C::list
+C::m C::Mixed P::make P::__construct
+C::Mixed P::make
+|
+E::f E::cases E::from E::tryFrom
+C::count C::pending C::list P::id P::i
+C::list
+bool(true)
+bool(false)
+ReflectionMethod Object
+(
+    [name] => Mixed
+    [class] => C
+)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(false)
+P 0
+NULL
+Method C::nope() does not exist
+Property C::$nope does not exist
+Parameter #0 [ <optional> int $id = self::N ] __construct P 4
+Parameter #1 [ <optional> ?I $i = NULL ] __construct P null
+Array
+(
+    [0] => ReflectionParameter Object
+        (
+            [name] => a
+        )
+
+    [1] => ReflectionParameter Object
+        (
+            [name] => b
+        )
+
+)
+[0,0,8,8]
+[7,0,8,8]
+ReflectionMethod m
+4 null
+stdClass::x stdClass::y
+C C
+Closure::__construct Closure::bind Closure::bindTo Closure::call Closure::fromCallable Closure::getCurrent Closure::__invoke
+1

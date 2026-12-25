@@ -3,6 +3,10 @@ namespace BcMath {
         // The stub's @virtual properties, served by the object handlers.
         public string $value { get => __bcmath_number('value', $this); set(mixed $value) { __bcmath_number('set', $this, 'value'); } }
         public int $scale { get => __bcmath_number('scale', $this); set(mixed $value) { __bcmath_number('set', $this, 'scale'); } }
+        // (the handlers have no slot for any other name, and no write makes one)
+        public function __get($name) { return __bcmath_number('get', $this, $name); }
+        public function __isset($name) { return false; }
+        public function __set($name, $value) { __bcmath_number('create', $this, $name); }
         public function __construct($num) { __bcmath_number('__construct', $this, $num); }
         public function add($num, $scale = null) { return __bcmath_number('add', $this, $num, $scale); }
         public function sub($num, $scale = null) { return __bcmath_number('sub', $this, $num, $scale); }

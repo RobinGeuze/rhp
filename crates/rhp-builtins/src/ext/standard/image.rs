@@ -129,6 +129,33 @@ impl Stream<'_> {
         self.read(1).first().map_or(-1, |&c| i32::from(c))
     }
 
+    /// Reads up to the next `c` if there is one, as getc() until then does;
+    /// how much.
+    fn skip_to(&mut self, c: u8) -> usize {
+        // (what is read ahead goes back, which a string does by itself)
+        if matches!(&self.source, Source::Open(res) if !self.host.stream_push_back(res, b"")) {
+            return 0;
+        }
+        let mut skipped = 0;
+        loop {
+            let data = self.read(CHUNK);
+            let at = data.iter().position(|&b| b == c);
+            skipped += at.unwrap_or(data.len());
+            match (at, &mut self.source) {
+                (Some(at), Source::Open(res)) => {
+                    self.host.stream_push_back(res, &data[at..]);
+                    return skipped;
+                }
+                (Some(at), Source::Bytes(_, pos, _)) => {
+                    *pos -= data.len() - at;
+                    return skipped;
+                }
+                _ if data.is_empty() => return skipped,
+                _ => {}
+            }
+        }
+    }
+
     fn seek(&mut self, off: i64, whence: i32) -> bool {
         match &mut self.source {
             Source::Open(res) => {
@@ -421,6 +448,9 @@ fn next_marker(s: &mut Stream, ff_read: bool) -> u32 {
     if !ff_read {
         let mut extraneous = 0usize;
         loop {
+            if extraneous >= 64 {
+                extraneous += s.skip_to(0xff);
+            }
             match s.getc() {
                 0xff => break,
                 -1 => return M_EOI,

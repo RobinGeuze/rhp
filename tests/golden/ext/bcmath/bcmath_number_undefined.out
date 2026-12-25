@@ -1,0 +1,30 @@
+[2] Undefined property: BcMath\Number::$foo
+null
+[2] Undefined property: BcMath\Number::$foo
+null
+[2] Undefined property: BcMath\Number::$foo
+Error: Cannot create dynamic property BcMath\Number::$foo
+[2] Undefined property: BcMath\Number::$foo
+Error: Cannot create dynamic property BcMath\Number::$foo
+[2] Undefined property: BcMath\Number::$foo
+Error: Cannot create dynamic property BcMath\Number::$foo
+Error: Cannot create dynamic property BcMath\Number::$foo
+"default"
+[false,true,true,false]
+[2] Undefined property: BcMath\Number::$foo
+Error: Attempt to assign property "x" on null
+Error: Cannot create dynamic property BcMath\Number::$foo
+null
+[2] Undefined property: BcMath\Number::$foo
+null
+[2] Undefined property: BcMath\Number::$foo
+[2] foreach() argument must be of type array|object, null given
+null
+Error: Cannot modify readonly property BcMath\Number::$value
+[false,false]
+object(BcMath\Number)#2 (2) {
+  ["value"]=>
+  string(3) "1.5"
+  ["scale"]=>
+  int(1)
+}

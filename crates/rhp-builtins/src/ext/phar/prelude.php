@@ -71,9 +71,9 @@ class Phar extends RecursiveDirectoryIterator implements Countable, ArrayAccess 
     public function offsetGet($localName): SplFileInfo {
         __spl_path_arg('Phar::offsetGet', 'localName', (string) $localName);
         $this->__arc();
-        return self::__get($this->__file, (string) $localName, fn($name) => __phar_has($this->__file, $name) !== false, $this->__infoClass);
+        return self::__item($this->__file, (string) $localName, fn($name) => __phar_has($this->__file, $name) !== false, $this->__infoClass);
     }
-    public static function __get(string $file, string $localName, Closure $has, string $class): SplFileInfo {
+    public static function __item(string $file, string $localName, Closure $has, string $class): SplFileInfo {
         $p = __phar_path($localName);
         if (is_string($p)) {
             throw new BadMethodCallException('Entry ' . $localName . ' does not exist, phar error: invalid path "' . explode("\0", $localName, 2)[0] . '" contains ' . $p);
@@ -691,7 +691,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
     }
     public function offsetGet($localName): SplFileInfo {
         __spl_path_arg('PharData::offsetGet', 'localName', (string) $localName);
-        return Phar::__get($this->__file, (string) $localName, fn($name) => $this->__find($name) !== null, $this->__infoClass);
+        return Phar::__item($this->__file, (string) $localName, fn($name) => $this->__find($name) !== null, $this->__infoClass);
     }
     public function offsetSet($localName, $value): void {
         $localName = (string) $localName;

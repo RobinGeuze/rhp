@@ -132,7 +132,7 @@ fn has_property(
     Ok(match name {
         b"value" => Some(!check_empty || !n.num.is_zero()),
         b"scale" => Some(!check_empty || n.scale != 0),
-        _ => None,
+        _ => Some(false),
     })
 }
 
@@ -483,6 +483,24 @@ pub(super) fn fn_bcmath_number(host: &mut dyn Host, args: &[Value]) -> Result<Va
         "set" => {
             let name = args.first().map(conv::to_string_bytes).unwrap_or_default();
             return Err(readonly_error(&String::from_utf8_lossy(&name)));
+        }
+        // zend_std_read_property and zend_std_write_property of a name the
+        // class does not have
+        "get" => {
+            let name = args.first().map(conv::to_string_bytes).unwrap_or_default();
+            let msg = [b"Undefined property: ", CLASS.as_bytes(), b"::$", &name].concat();
+            host.emit_diagnostic(crate::E_WARNING, &msg)?;
+            return Ok(Value::Null);
+        }
+        "create" => {
+            let name = args.first().map(conv::to_string_bytes).unwrap_or_default();
+            return Err(Thrown::error(
+                "Error",
+                format!(
+                    "Cannot create dynamic property {CLASS}::${}",
+                    String::from_utf8_lossy(&name)
+                ),
+            ));
         }
         "__construct" => {
             let v = args.first().map(deref).unwrap_or(Value::Null);

@@ -400,6 +400,8 @@ impl ProtoBuilder<'_> {
                     self.emit(Instr::MakeRefLval { dst: r });
                     r
                 }
+                // `$$name`: the variable of that name.
+                Expression::Variable(_) => self.compile_ref_source(source)?,
                 // Any other expression (a call, `new`, a literal …): php
                 // iterates the temporary itself (FE_RESET_RW on a TMP) — a
                 // by-ref generator / its elements are referenced in place.

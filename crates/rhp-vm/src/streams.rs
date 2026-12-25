@@ -771,7 +771,7 @@ impl Vm {
             return true;
         };
         let max = temp_max_memory(uri);
-        let end = *pos as i64 + *skew + count as i64;
+        let end = (*pos as i64 + *skew).saturating_add(count as i64);
         if end < max || self.temp_stream_to_file(id) {
             return true;
         }

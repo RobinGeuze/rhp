@@ -3423,8 +3423,15 @@ impl Vm {
                 }
                 StreamState::Mem { buf, pos, .. } => {
                     // php://memory writes at the current position.
-                    let end = *pos + data.len();
+                    let end = pos.saturating_add(data.len());
                     if end > buf.len() {
+                        // zend_string_frealloc(…, fallible)
+                        if !rhp_values::mem::reserve_realloc(
+                            rhp_values::mem::zstr_size(buf.len()),
+                            rhp_values::mem::zstr_size(end),
+                        ) {
+                            return None;
+                        }
                         buf.resize(end, 0);
                     }
                     buf[*pos..end].copy_from_slice(data);

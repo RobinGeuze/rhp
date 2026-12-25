@@ -14,6 +14,8 @@
 //! (3- and 4-pass, one N-pass implementation) in their own files. `context`
 //! holds the incremental contexts and their serialized form.
 
+use std::rc::Rc;
+
 use digest::Digest;
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, PhpStr, Value};
@@ -28,6 +30,7 @@ mod xxhash;
 use crate::ext::standard::file::path_param;
 use crate::ext::standard::string::to_hex;
 use crate::ext::zlib::zraw as zlib;
+use crate::zend::object_handlers::{object_of, set_payload};
 use crate::{Host, Thrown};
 
 // ---------------------------------------------------------------------------
@@ -383,11 +386,29 @@ struct Wiped(Vec<u8>);
 
 impl Drop for Wiped {
     fn drop(&mut self) {
-        for b in self.0.iter_mut() {
-            // Volatile, or the compiler drops the writes to freed memory.
-            unsafe { std::ptr::write_volatile(b, 0) };
+        wipe(&mut self.0);
+    }
+}
+
+fn wipe(bytes: &mut [u8]) {
+    for b in bytes {
+        // Volatile, or the compiler drops the writes to freed memory.
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
+/// A context's HMAC key block (`$__k`), as the object's payload: the last
+/// owner of the string wipes it (php_hashcontext_dtor). A copy shares the
+/// string; one made by `clone` instead of hash_copy() has no guard, so its key
+/// is wiped by hash_final only.
+struct ContextKey(PhpStr);
+
+impl Drop for ContextKey {
+    fn drop(&mut self) {
+        if let Some(mut k) = self.0.get_mut() {
+            wipe(&mut k);
         }
-        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -667,9 +688,9 @@ fn fn_hash_context_final(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     let mut raw = c.finish();
     if let Some(Value::Str(key)) = args.get(2).map(crate::deref) {
         // K to opad: 0x6A = 0x36 ^ 0x5C
-        let opad: Vec<u8> = key.as_bytes().iter().map(|b| b ^ 0x6a).collect();
+        let opad = Wiped(key.as_bytes().iter().map(|b| b ^ 0x6a).collect());
         let mut outer = context::new(&algo, 0).ok_or_else(fail)?;
-        outer.update(&opad);
+        outer.update(&opad.0);
         outer.update(&raw);
         raw = outer.finish();
     }
@@ -678,14 +699,40 @@ fn fn_hash_context_final(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 
 /// `__hash_hmac_key($algo, $key)`: the key as one block over HMAC's inner pad.
 fn fn_hash_hmac_key(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (algo, mut key) = (bytes(args, 0), bytes(args, 1));
-    let block = hmac_block_size(&algo).ok_or_else(|| invalid_algo("hash_init"))?;
-    if key.len() > block {
-        key = digest(&algo, &key).unwrap_or_default();
+    let (algo, key) = (bytes(args, 0), Wiped(bytes(args, 1)));
+    let fail = || invalid_algo("hash_init");
+    let block = hmac_block_size(&algo).ok_or_else(fail)?;
+    let k = Wiped::key(block, &key.0, |k| digest(&algo, k)).ok_or_else(fail)?;
+    Ok(Value::Str(PhpStr::from_slice(&k.pad(0x36, 0).0)))
+}
+
+/// `__hash_key_guard($context)`: see that the context's key block is wiped
+/// with the object.
+fn fn_hash_key_guard(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(h) = object_of(&args[0]) {
+        if let Value::Str(k) = ContextObject(h.clone()).get(KEY) {
+            set_payload(&h, Rc::new(ContextKey(k)));
+        }
     }
-    key.resize(block, 0);
-    key.iter_mut().for_each(|b| *b ^= 0x36);
-    Ok(Value::str(key))
+    Ok(Value::Null)
+}
+
+/// `__hash_key_free($context)`: "Zero the key" of hash_final, unless a copy
+/// of the context still needs it.
+fn fn_hash_key_free(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(h) = object_of(&args[0]) {
+        let k = ContextObject(h.clone()).get(KEY);
+        let guard = {
+            let mut o = h.borrow_mut();
+            o.props_mut().insert(PhpStr::from_bytes(KEY), Value::Null);
+            o.take_payload()
+        };
+        drop(guard);
+        if let Value::Str(k) = k {
+            drop(ContextKey(k));
+        }
+    }
+    Ok(Value::Null)
 }
 
 /// `__hash_context_serialize($algo, $context, $object)`: `[state, magic,
@@ -705,13 +752,16 @@ fn fn_hash_context_serialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, 
     Ok(Value::Array(out))
 }
 
+/// HMAC's key block of a context.
+const KEY: &[u8] = b"\0HashContext\0__k";
+
 /// The private properties a context keeps its state in. php has none: they
 /// are no members, and no member may overwrite them.
 const INTERNAL: [&[u8]; 6] = [
     b"\0HashContext\0__algo",
     b"\0HashContext\0__c",
     b"\0HashContext\0__d",
-    b"\0HashContext\0__k",
+    KEY,
     b"\0HashContext\0__o",
     b"\0HashContext\0__init",
 ];
@@ -1282,6 +1332,8 @@ pub fn register(m: &mut crate::Registry) {
             ("__hash_context_final", fn_hash_context_final, 3, Some(3)),
             ("__hash_context_load", fn_hash_context_load, 2, Some(2)),
             ("__hash_hmac_key", fn_hash_hmac_key, 2, Some(2)),
+            ("__hash_key_guard", fn_hash_key_guard, 1, Some(1)),
+            ("__hash_key_free", fn_hash_key_free, 1, Some(1)),
             (
                 "__hash_context_serialize",
                 fn_hash_context_serialize,

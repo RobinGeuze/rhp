@@ -742,10 +742,10 @@ impl ProtoBuilder<'_> {
     fn compile_coalesce(&mut self, b: &crate::parse::cst::Binary) -> Result<Reg, Thrown> {
         let dst = self.alloc_temp();
         let a = self.compile_quiet(b.lhs)?;
-        if crate::control::may_own(b.lhs) {
-            self.mov_branch(dst, a);
-        } else {
+        if a < self.num_cvs {
             self.emit(Instr::MovIs { dst, src: a });
+        } else {
+            self.mov_branch(dst, a);
         }
         let jnn = self.code.len();
         self.emit(Instr::Nop); // JmpNotNull dst -> end
@@ -816,12 +816,6 @@ impl ProtoBuilder<'_> {
             return Ok(dst);
         }
         self.emit(instr);
-        if matches!(
-            u.operator,
-            Op::ArrayCast(..) | Op::ObjectCast(..) | Op::StringCast(..)
-        ) {
-            self.free_operand(u.operand, a);
-        }
         Ok(dst)
     }
 

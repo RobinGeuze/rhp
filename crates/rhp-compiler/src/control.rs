@@ -1188,10 +1188,27 @@ impl ProtoBuilder<'_> {
     }
 }
 
-/// Whether the value of `e` can be a handle nothing else holds.
+/// Whether the value of `e`, in a temporary, can be a handle that something
+/// else lets go of before the temporary is written again, or never held.
 pub(crate) fn may_own(e: &Expression) -> bool {
+    use crate::parse::cst::{Access, BinaryOperator, UnaryPrefixOperator, Variable};
+    match crate::util::unparen(e) {
+        Expression::Binary(b) => matches!(b.operator, BinaryOperator::NullCoalesce(_)),
+        Expression::Access(a) => !matches!(a, Access::ClassConstant(_)),
+        Expression::Variable(v) => !matches!(v, Variable::Direct(_)),
+        Expression::UnaryPrefix(u) => matches!(
+            u.operator,
+            UnaryPrefixOperator::ErrorControl(_)
+                | UnaryPrefixOperator::ArrayCast(..)
+                | UnaryPrefixOperator::ObjectCast(..)
+        ),
+        e => owns(e),
+    }
+}
+
+fn owns(e: &Expression) -> bool {
     matches!(
-        crate::util::unparen(e),
+        e,
         Expression::Call(_)
             | Expression::Instantiation(_)
             | Expression::AnonymousClass(_)
@@ -1200,5 +1217,8 @@ pub(crate) fn may_own(e: &Expression) -> bool {
             | Expression::Match(_)
             | Expression::Clone(_)
             | Expression::Pipe(_)
+            | Expression::ArrayAccess(_)
+            | Expression::Array(_)
+            | Expression::LegacyArray(_)
     )
 }

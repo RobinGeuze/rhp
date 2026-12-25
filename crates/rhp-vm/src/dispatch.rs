@@ -794,24 +794,26 @@ impl Vm {
     /// `isset($c[$k])` on what is no array, or with an unusual key.
     #[inline(never)]
     fn isset_dim(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
+        let r = self.isset_dim_value(top, arr, key)?;
+        let n = self.stack[top].proto.num_cvs;
+        self.free_tmp(top, n, arr);
+        self.reg_set(top, dst, Value::Bool(r));
+        Ok(())
+    }
+
+    fn isset_dim_value(&mut self, top: usize, arr: Reg, key: Reg) -> Result<bool, Thrown> {
         let a = self.reg_get(top, arr);
         let k = self.reg_r(top, key)?;
         if let Value::Object(h) = &a {
             if let Some(base) = self.spl_array_base(h) {
-                let r = self.spl_array_has_dim(h, base, k, false)?;
-                self.reg_set(top, dst, Value::Bool(r));
-                return Ok(());
+                return self.spl_array_has_dim(h, base, k, false);
             }
             if self.offset_object(h) {
-                let r = self.aa_offset_exists(h, k)?;
-                self.reg_set(top, dst, Value::Bool(r));
-                return Ok(());
+                return self.aa_offset_exists(h, k);
             }
             // Native dimension handlers (PDORow).
             if let Some(d) = self.handlers_of(h).and_then(|t| t.dimension) {
-                let r = (d.has)(self, h, &k, false)?;
-                self.reg_set(top, dst, Value::Bool(r));
-                return Ok(());
+                return (d.has)(self, h, &k, false);
             }
         }
         // zend_std_has_dimension: an object without ArrayAccess
@@ -830,9 +832,7 @@ impl Vm {
                 ),
             ));
         }
-        let r = self.isset_isempty_dim(&a, &k, false)?;
-        self.reg_set(top, dst, Value::Bool(r));
-        Ok(())
+        self.isset_isempty_dim(&a, &k, false)
     }
 
     /// Drop `old`, which a property held.
@@ -1611,7 +1611,8 @@ impl Vm {
                             Ok(v) => v,
                             Err(e) => return Err(self.compound_failed(top, dst, a, e)),
                         };
-                        self.reg_set(top, dst, v);
+                        drop((x, y));
+                        self.free_bin_operands(top, dst, a, b, v)?;
                     }
                     Instr::Concat { dst, a, b } => {
                         if self.concat_in_place(top, &proto.code, at!(), proto.num_cvs, dst, a, b) {
@@ -1655,7 +1656,12 @@ impl Vm {
                             Value::Int(n) if n != i64::MIN => Value::Int(-n),
                             Value::Float(f) => Value::Float(-f),
                             // php compiles `-$x` to `$x * -1`.
-                            _ => self.bin_slow(Op::Mul, ops::mul, &v, &Value::Int(-1))?,
+                            _ => {
+                                let r = self.bin_slow(Op::Mul, ops::mul, &v, &Value::Int(-1))?;
+                                drop(v);
+                                self.free_tmp(top, proto.num_cvs, a);
+                                r
+                            }
                         };
                         self.reg_set(top, dst, r);
                     }
@@ -1663,7 +1669,12 @@ impl Vm {
                         let v = self.reg_r(top, a)?;
                         let r = match v {
                             Value::Int(n) => Value::Int(!n),
-                            _ => self.bitwise_not_slow(&v)?,
+                            _ => {
+                                let r = self.bitwise_not_slow(&v)?;
+                                drop(v);
+                                self.free_tmp(top, proto.num_cvs, a);
+                                r
+                            }
                         };
                         self.reg_set(top, dst, r);
                     }
@@ -1696,6 +1707,8 @@ impl Vm {
                             Value::Float(f) => self.dval_to_lval(f)?,
                             _ => conv::to_int(&v),
                         };
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, a);
                         self.reg_set(top, dst, Value::Int(n));
                     }
                     Instr::CastFloat { dst, a } => {
@@ -1713,6 +1726,8 @@ impl Vm {
                             }
                             _ => conv::to_float(&v),
                         };
+                        drop(v);
+                        self.free_tmp(top, proto.num_cvs, a);
                         self.reg_set(top, dst, Value::Float(f));
                     }
                     Instr::CastString { dst, a } => {
@@ -1723,6 +1738,7 @@ impl Vm {
                             Value::Int(n) => Value::Str(conv::int_str(*n)),
                             v => Value::str(self.to_string_vm(v)?),
                         };
+                        drop(v);
                         self.free_tmp(top, proto.num_cvs, a);
                         self.reg_set(top, dst, s);
                     }
@@ -1754,6 +1770,7 @@ impl Vm {
                             }
                             _ => cast_to_array(v),
                         };
+                        self.free_tmp(top, proto.num_cvs, a);
                         self.reg_set(top, dst, out);
                     }
                     Instr::CastObject { dst, a } => {
@@ -1764,6 +1781,7 @@ impl Vm {
                             }
                         }
                         let obj = self.cast_to_object(v);
+                        self.free_tmp(top, proto.num_cvs, a);
                         self.reg_set(top, dst, obj);
                     }
 
@@ -1900,6 +1918,7 @@ impl Vm {
                         if !replaced.is_empty() {
                             self.note_drops(replaced.iter());
                         }
+                        self.free_tmp(top, proto.num_cvs, src);
                     }
                     Instr::ArgSpreadRef { arr, src, sig } => {
                         self.arg_spread_ref(top, proto, arr, src, sig)?;
@@ -3039,6 +3058,11 @@ impl Vm {
                         if let Some(v) = elem_plain(reg!(arr), reg!(key)) {
                             let set = !matches!(v, None | Some(Value::Null));
                             drop(v);
+                            if arr >= proto.num_cvs {
+                                self.free_tmp(top, proto.num_cvs, arr);
+                                self.reg_set(top, dst, Value::Bool(set));
+                                stay!();
+                            }
                             set!(dst, Value::Bool(set));
                         }
                         self.isset_dim(top, dst, arr, key)?;
@@ -3050,6 +3074,8 @@ impl Vm {
                             Value::Object(h) if self.spl_array_base(h).is_some() => {
                                 let base = self.spl_array_base(h).unwrap_or_default();
                                 let r = self.spl_array_has_dim(h, base, k, true)?;
+                                drop(a);
+                                self.free_tmp(top, proto.num_cvs, arr);
                                 self.reg_set(top, dst, Value::Bool(!r));
                                 continue 'frame;
                             }
@@ -3059,6 +3085,8 @@ impl Vm {
                             {
                                 let d = self.handlers_of(h).and_then(|t| t.dimension).unwrap();
                                 let r = (d.has)(self, h, &k, true)?;
+                                drop(a);
+                                self.free_tmp(top, proto.num_cvs, arr);
                                 self.reg_set(top, dst, Value::Bool(!r));
                                 continue 'frame;
                             }
@@ -3074,11 +3102,15 @@ impl Vm {
                             }
                             _ => {
                                 let r = self.isset_isempty_dim(&a, &k, true)?;
+                                drop(a);
+                                self.free_tmp(top, proto.num_cvs, arr);
                                 self.reg_set(top, dst, Value::Bool(r));
                                 continue 'frame;
                             }
                         };
                         let b = self.truthy(&v)?;
+                        drop((a, v));
+                        self.free_tmp(top, proto.num_cvs, arr);
                         self.reg_set(top, dst, Value::Bool(!b));
                     }
                     Instr::IssetProp { dst, obj, name } => {
@@ -6413,14 +6445,14 @@ impl Vm {
 }
 
 impl Vm {
-    /// An array literal's element: an object in a temporary moves into the
+    /// An array literal's element: a handle in a temporary moves into the
     /// array (the temporary is dead, and php frees it there).
     #[inline]
     fn elem_operand(&mut self, top: usize, proto: &FunctionProto, r: Reg) -> Result<Value, Thrown> {
         if r >= proto.num_cvs
             && matches!(
                 self.stack[top].regs[r as usize],
-                Value::Object(_) | Value::Closure(_)
+                Value::Object(_) | Value::Array(_) | Value::Closure(_)
             )
         {
             return Ok(std::mem::replace(

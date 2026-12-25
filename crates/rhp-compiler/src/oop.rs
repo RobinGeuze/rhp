@@ -457,7 +457,7 @@ impl ProtoBuilder<'_> {
                         name,
                     }),
                 }
-                self.emit(Instr::Mov { dst, src: t });
+                self.emit(Instr::MovTake { dst, src: t });
                 let end = self.here();
                 self.code[jn] = Instr::JmpNull {
                     src: dst,

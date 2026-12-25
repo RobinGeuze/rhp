@@ -2892,8 +2892,13 @@ impl Vm {
                                 let taken = obj >= proto.num_cvs
                                     && (!self.release_pending()
                                         || !self.holds_destructible(top, obj));
-                                let this = if taken && matches!(reg!(obj), Value::Object(_)) {
-                                    This::Take(reg!(obj))
+                                let this = if taken {
+                                    let r = reg!(obj);
+                                    if let Value::Ref(_) = r {
+                                        // (A function returned it by reference.)
+                                        *r = Value::Object(h.clone());
+                                    }
+                                    This::Take(r)
                                 } else {
                                     This::Copy(o)
                                 };
@@ -2904,7 +2909,9 @@ impl Vm {
                                 } {
                                     continue 'frame;
                                 }
-                                let h = h.clone();
+                                let Value::Object(h) = self.reg_r(top, obj)? else {
+                                    unreachable!("the receiver is an object");
+                                };
                                 if taken {
                                     self.take_temp(top, obj);
                                 }

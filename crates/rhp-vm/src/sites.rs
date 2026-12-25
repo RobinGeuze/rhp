@@ -490,7 +490,7 @@ impl Vm {
     #[inline(always)]
     pub(crate) fn store_site_learns(&mut self, site: &Cell<Site>) -> bool {
         self.sites.misses = self.sites.misses.wrapping_add(1);
-        site.get().is_empty() || self.sites.misses % 8 == 0
+        site.get().is_empty() || self.sites.misses.is_multiple_of(8)
     }
 
     /// What sites that store to slot `at` of the class `cls` point to.

@@ -298,6 +298,12 @@ thread_local! {
     /// [`assign_string_offset`] stopped at an object value: the caller
     /// converts it with `__toString` and writes again.
     static STRING_OFFSET_OBJECT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// How many of a string offset write's diagnostics are out already; the
+    /// write waits for them, because a handler that throws prevents it.
+    static STRING_OFFSET_SHOWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// [`assign_string_offset`] stopped for diagnostics that are not:
+    /// the value.
+    static STRING_OFFSET_WAITS: RefCell<Option<Value>> = const { RefCell::new(None) };
 }
 
 /// The value of the string offset assignment the last cursor write made,
@@ -681,17 +687,34 @@ impl Vm {
                                 // the dynamic-property rules, then the
                                 // property exists (null) before the warning.
                                 self.flush_rw_warnings(std::mem::take(&mut warnings))?;
-                                self.check_dynamic_prop(top, cls, name)?;
-                                h.borrow_mut().props_mut().insert(key, Value::Null);
+                                holds.clear();
+                                let r = self.check_dynamic_prop(top, cls, name);
+                                let made = r.is_ok() || std::mem::take(&mut self.dyn_prop_threw);
+                                if made {
+                                    h.borrow_mut().props_mut().insert(key.clone(), Value::Null);
+                                }
+                                if r.is_err() {
+                                    self.rw_leaf_threw = made && i + 1 == steps.len();
+                                    return r.map(|_| None);
+                                }
                             }
-                            warnings.push((
-                                builtins::E_WARNING,
-                                format!(
-                                    "Undefined property: {}::${}",
-                                    lossless(self.class(cls).name.as_bytes()),
-                                    lossless(name.as_bytes())
-                                ),
-                            ));
+                            let msg = format!(
+                                "Undefined property: {}::${}",
+                                lossless(self.class(cls).name.as_bytes()),
+                                lossless(name.as_bytes())
+                            );
+                            if !holds.is_empty() {
+                                warnings.push((builtins::E_WARNING, msg));
+                            } else {
+                                self.flush_rw_warnings(std::mem::take(&mut warnings))?;
+                                if let Err(e) = self.diag(builtins::E_WARNING, &msg) {
+                                    // (ZVAL_NULL comes before the warning.)
+                                    let mut o = h.borrow_mut();
+                                    o.props_mut().get_or_insert_null(key);
+                                    self.rw_leaf_threw = i + 1 == steps.len();
+                                    return Err(e);
+                                }
+                            }
                             None
                         }
                     }
@@ -1021,14 +1044,157 @@ impl Vm {
         Ok(HeldSrc::Write(None))
     }
 
+    /// The next key of the open cursor is an undefined variable. php runs one
+    /// fetch per step, so what the steps before it have to say (their keys'
+    /// diagnostics, a false that becomes an array, a container that is
+    /// refused) comes before that variable's warning.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn settle_path_so_far(&mut self, top: usize) -> Result<(), Thrown> {
+        let r = self.settle_path(top);
+        if r.is_err() {
+            self.cursor_steps.clear();
+            self.cursor_release();
+        }
+        r
+    }
+
+    fn settle_path(&mut self, top: usize) -> Result<(), Thrown> {
+        let mut steps = self.cursor_steps.clone();
+        if self.cursor_static.is_some()
+            || !matches!(self.cursor_magic_split(top, &steps), MagicSplit::Plain)
+        {
+            return Ok(());
+        }
+        let f = &self.stack[top];
+        let is_step = |i: &&Instr| {
+            !matches!(
+                i,
+                Instr::LvalKey { .. }
+                    | Instr::LvalAppend
+                    | Instr::LvalProp { .. }
+                    | Instr::LvalPropDyn { .. }
+            )
+        };
+        let (rw, incdec) = match f.proto.code[f.pc()..].iter().find(is_step) {
+            Some(Instr::FetchLvalRw { .. }) => (true, false),
+            Some(Instr::IncDecLval { .. }) => (true, true),
+            Some(Instr::AssignLval { .. } | Instr::AssignLvalRef { .. }) => (false, false),
+            _ if steps.is_empty() => return Ok(()),
+            _ => (false, false),
+        };
+        // A container on the way that takes no key (or property): the write
+        // says so, and nothing after it is read.
+        for i in 0..=steps.len() {
+            let c = deref(&self.cursor_read_steps(top, &steps[..i]));
+            let refused = match (&c, steps.get(i)) {
+                (Value::Null | Value::Undef, Some(CursorStep::Prop(_))) => true,
+                (Value::Object(h), Some(CursorStep::Prop(p))) => {
+                    let missing = !h.borrow().props().contains_key(p);
+                    if missing {
+                        let cls = h.borrow().class;
+                        let scope = self.stack[top].defining_class;
+                        let made = matches!(
+                            classes::resolve_prop(&self.classes, cls, scope, p),
+                            PropRes::Dynamic
+                        );
+                        // (Any other: the write has its own order.)
+                        if rw || !made || self.lookup_method(cls, b"__set").is_some() {
+                            return Ok(());
+                        }
+                        self.cursor_write(top, &steps[..=i], Value::Null)?;
+                    }
+                    false
+                }
+                (Value::Str(_), Some(_)) => true,
+                (Value::Int(_) | Value::Float(_) | Value::Bool(true) | Value::Resource(_), _) => {
+                    true
+                }
+                (Value::Array(_) | Value::Null, Some(CursorStep::Key(k))) => {
+                    ArrayKey::from_value(&deref(k)).is_none()
+                }
+                _ => false,
+            };
+            if refused {
+                let mut path = CursorSteps::from(&steps[..steps.len().min(i + 1)]);
+                path.push(CursorStep::Key(Value::Int(0)));
+                return self.cursor_write(top, &path, Value::Null);
+            }
+        }
+        if rw && !steps.is_empty() {
+            self.cursor_read_open(top, &mut steps, incdec)?;
+            if self.rw_aborted {
+                self.rw_aborted = false;
+                self.cursor_detach();
+                steps.clear();
+            }
+        } else {
+            self.w_key_diags_of(top, true)?;
+            steps = std::mem::take(&mut self.cursor_steps);
+        }
+        for step in &mut steps {
+            if let CursorStep::Key(Value::Null) = step {
+                *step = CursorStep::Key(Value::str(Vec::new()));
+            }
+        }
+        self.rw_null_keys = 0;
+        self.cursor_null_key = false;
+        if rw && !steps.is_empty() && matches!(self.cursor_read_steps(top, &steps), Value::Null) {
+            // The elements exist (as null) once their warnings are out.
+            self.cursor_write(top, &steps, Value::Null)?;
+        }
+        if let Value::Bool(false) = deref(&self.cursor_read_steps(top, &steps)) {
+            // (The last key of an assignment: `assign_undef_key`.)
+            let f = &self.stack[top];
+            let last = matches!(f.proto.code.get(f.pc()), Some(Instr::AssignLval { .. }));
+            if !last && !rw {
+                self.false_to_array(top, &steps)?;
+            }
+        }
+        self.cursor_steps = steps;
+        Ok(())
+    }
+
+    /// The false at `path` becomes an array, with the deprecation; not one
+    /// whose type has a say in it.
+    fn false_to_array(&mut self, top: usize, path: &[CursorStep]) -> Result<(), Thrown> {
+        let made = Value::Array(PhpArray::new());
+        let done = if path.is_empty() {
+            self.cursor_root_replace(top, made)
+        } else if path.iter().all(|s| matches!(s, CursorStep::Key(_)))
+            && self.cursor_leaf_ref(top, path).is_none()
+        {
+            self.cursor_write(top, path, made)?;
+            true
+        } else {
+            false
+        };
+        if done {
+            self.diag(builtins::E_DEPRECATED, FALSE_TO_ARRAY)?;
+        }
+        Ok(())
+    }
+
     /// The null, float and resource keys of an assignment's path: php's
     /// write fetches convert them (with the diagnostic) before the assigned
     /// value is read; the write then converts them quietly. True: the handler
     /// dropped the array the element is for, nothing is written.
     #[cold]
     pub(crate) fn w_key_diags(&mut self, top: usize) -> Result<bool, Thrown> {
+        self.w_key_diags_of(top, false)
+    }
+
+    /// `more`: the open cursor's steps are not the whole path yet.
+    fn w_key_diags_of(&mut self, top: usize, more: bool) -> Result<bool, Thrown> {
         let mut i = 0;
-        while let Some(CursorStep::Key(k)) = self.cursor_steps.get(i) {
+        while let Some(step) = self.cursor_steps.get(i) {
+            let CursorStep::Key(k) = step else {
+                if !more {
+                    break;
+                }
+                i += 1;
+                continue;
+            };
             let k = k.clone();
             let path = CursorSteps::from(&self.cursor_steps[..i]);
             let mut c = deref(&self.cursor_read_steps(top, &path));
@@ -1066,7 +1232,7 @@ impl Vm {
             if a.ref_count() > owners || !self.path_holds(top, &path, &a) {
                 // slow_index_convert_w: the array went with the variable, or
                 // is shared now.
-                if i == self.cursor_steps.len() {
+                if i == self.cursor_steps.len() && !more {
                     return Ok(true);
                 }
                 self.cursor_detach();
@@ -1606,6 +1772,18 @@ impl Vm {
         Ok(())
     }
 
+    /// The length of the path up to the first property its object lacks.
+    fn missing_prop_at(&self, top: usize, steps: &[CursorStep]) -> Option<usize> {
+        (0..steps.len())
+            .find(|&i| {
+                matches!(
+                    (deref(&self.cursor_read_steps(top, &steps[..i])), &steps[i]),
+                    (Value::Object(h), CursorStep::Prop(p)) if !h.borrow().props().contains_key(p)
+                )
+            })
+            .map(|i| i + 1)
+    }
+
     /// `unset($o->p[k])` fetches `p` for the unset: an absent dynamic
     /// property is created as null (zend_std_get_property_ptr_ptr).
     fn cursor_unset_create(&mut self, top: usize, steps: &[CursorStep]) -> Result<(), Thrown> {
@@ -1660,7 +1838,12 @@ impl Vm {
                     if !std::mem::take(&mut self.dyn_prop_threw) {
                         return Err(e);
                     }
-                    return Err(self.go_on(e, |vm| vm.cursor_write(top, steps, v)));
+                    // (A property on the way is made, and that is all.)
+                    let at = self.missing_prop_at(top, steps);
+                    return Err(self.go_on(e, |vm| match at {
+                        Some(n) if n < steps.len() => vm.cursor_write(top, &steps[..n], Value::Null),
+                        _ => vm.cursor_write(top, steps, v),
+                    }));
                 }
                 // zend_assign_to_typed_prop / zend_binary_assign_op_typed_prop.
                 if steps.is_empty() && !matches!(v, Value::Ref(_)) && self.cursor_static.is_some() {
@@ -1791,10 +1974,12 @@ impl Vm {
         if let (Some(b), Some(bv), true) = (bind, &bound, r.is_ok()) {
             self.finish_ref_bind(b, bv);
         }
-        self.flush_path_diags()?;
-        if STRING_OFFSET_OBJECT.with(|f| f.replace(false)) {
-            return self.string_offset_object_write(top, steps, obj_val, r);
+        let object = STRING_OFFSET_OBJECT.with(|f| f.replace(false));
+        let waits = STRING_OFFSET_WAITS.with(|w| w.borrow_mut().take());
+        if object || waits.is_some() {
+            return self.string_offset_go_on(top, steps, if object { obj_val } else { waits }, r);
         }
+        self.flush_path_diags()?;
         r
     }
 
@@ -2280,19 +2465,63 @@ impl Vm {
     /// offset's checks, the value goes through `__toString`, then the
     /// write runs again with the string (its offset diagnostics already
     /// shown).
+    ///
+    /// Any other value waits for each diagnostic: when its handler throws
+    /// or replaces the string, nothing is written.
     #[cold]
-    fn string_offset_object_write(
+    #[inline(never)]
+    fn string_offset_go_on(
         &mut self,
         top: usize,
         steps: &[CursorStep],
         v: Option<Value>,
         r: Result<(), Thrown>,
     ) -> Result<(), Thrown> {
+        let string = |vm: &Self| match deref(&vm.cursor_read_steps(top, &steps[..steps.len() - 1])) {
+            Value::Str(s) => Some(s),
+            _ => None,
+        };
+        let mut shown = PATH_DIAGS.with(|d| d.borrow().len());
+        let mut held = string(self);
+        self.flush_path_diags()?;
         r?;
-        let Some(v) = v else {
+        let Some(mut v) = v else {
             return Ok(());
         };
-        let s = Value::str(self.to_string_vm(&v)?);
+        if let Value::Object(_) | Value::Closure(_) = v {
+            v = Value::str(self.to_string_vm(&v)?);
+        }
+        loop {
+            // zend_assign_to_string_offset holds the string meanwhile.
+            if !matches!((&held, string(self)), (Some(a), Some(b)) if a.ptr_eq(&b)) {
+                set_string_offset_result(Value::Null);
+                return Ok(());
+            }
+            held = None;
+            STRING_OFFSET_SHOWN.set(shown);
+            let r = self.string_offset_assign(top, steps, v.clone());
+            STRING_OFFSET_SHOWN.set(0);
+            let waits = STRING_OFFSET_WAITS.with(|w| w.borrow_mut().take()).is_some();
+            if waits {
+                held = string(self);
+            }
+            let diags = PATH_DIAGS.with(|d| std::mem::take(&mut *d.borrow_mut()));
+            for (level, msg) in diags.iter().skip(shown) {
+                self.diag(*level, msg)?;
+            }
+            if !waits {
+                return r;
+            }
+            shown = diags.len();
+        }
+    }
+
+    fn string_offset_assign(
+        &mut self,
+        top: usize,
+        steps: &[CursorStep],
+        s: Value,
+    ) -> Result<(), Thrown> {
         let cx = PropCtx {
             classes: &self.classes,
             typed: &self.typed_refs,
@@ -2309,12 +2538,6 @@ impl Vm {
             }
         };
         self.note_replaced();
-        // Keep only what the conversion's write adds after the offset.
-        PATH_DIAGS.with(|d| {
-            d.borrow_mut()
-                .retain(|(_, m)| m.starts_with(b"Only the first byte"))
-        });
-        self.flush_path_diags()?;
         r.map(|_| ())
     }
 
@@ -3507,7 +3730,13 @@ impl Vm {
             self.cursor_steps = steps;
             r?;
         }
-        let v = self.cursor_read(top)?;
+        let v = match self.cursor_read(top) {
+            Ok(v) => v,
+            Err(e) if std::mem::take(&mut self.rw_leaf_threw) => {
+                return Err(self.compound_after_fetch(top, dst, e));
+            }
+            Err(e) => return Err(e),
+        };
         if self.rw_aborted {
             self.rw_abort_compound(top, proto);
         } else {
@@ -3769,7 +3998,18 @@ impl Vm {
                 return Ok(());
             }
         }
-        let old = self.cursor_read_open(top, &mut steps, true)?;
+        let old = match self.cursor_read_open(top, &mut steps, true) {
+            Ok(v) => v,
+            Err(e) if std::mem::take(&mut self.rw_leaf_threw) => {
+                let e = self.go_on(e, |vm| {
+                    let new = vm.inc_dec_vm(&Value::Null, delta as i64)?;
+                    vm.cursor_write(top, &steps, new)
+                });
+                self.cursor_release();
+                return Err(e);
+            }
+            Err(e) => return Err(e),
+        };
         if self.rw_aborted {
             self.rw_aborted = false;
             self.cursor_release();
@@ -4160,6 +4400,10 @@ fn assign_string_offset(
             builtins::E_WARNING,
             "Only the first byte will be assigned to the string offset",
         );
+    }
+    if PATH_DIAGS.with(|d| d.borrow().len()) > STRING_OFFSET_SHOWN.get() {
+        STRING_OFFSET_WAITS.with(|w| *w.borrow_mut() = Some(value.clone()));
+        return Ok(());
     }
     set_string_offset_result(Value::str(vec![c]));
     if at >= s.len() {

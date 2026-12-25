@@ -328,6 +328,7 @@ impl Vm {
     #[cold]
     #[inline(never)]
     fn lval_undef_key_step(&mut self, top: usize, key: Reg) -> Result<Option<Value>, Thrown> {
+        self.settle_path_so_far(top)?;
         let f = &self.stack[top];
         if key < f.proto.num_cvs
             && self.deferred_undef_key.is_none()
@@ -4238,6 +4239,22 @@ impl Vm {
         })
     }
 
+    /// The fetch of a compound assignment's property threw `e` from the
+    /// error handler: the operator and the write still run, on null.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn compound_after_fetch(&mut self, top: usize, cur: Reg, e: Thrown) -> Thrown {
+        let pc = self.stack[top].pc();
+        let Some((dst, a, b)) = self.stack[top].proto.code.get(pc).and_then(bin_regs) else {
+            return e;
+        };
+        self.reg_set(top, cur, Value::Null);
+        self.stack[top].set_pc(pc + 1);
+        let e = self.compound_undef(top, dst, a, b, e);
+        self.stack[top].set_pc(pc);
+        e
+    }
+
     /// The operator of `dst = a <op> b` threw `e`: a compound assignment to
     /// a typed property or reference stores "no value" all the same
     /// ([`Vm::store_failed_op`]).
@@ -6562,5 +6579,24 @@ pub(crate) fn release_fe_iter(regs: &mut [Value], pos: Reg, arr: Reg, by_ref: bo
         }
         Some(v) => release(v),
         None => {}
+    }
+}
+
+/// The registers of a binary operator that a compound assignment runs.
+fn bin_regs(i: &Instr) -> Option<(Reg, Reg, Reg)> {
+    match *i {
+        Instr::Add { dst, a, b }
+        | Instr::Sub { dst, a, b }
+        | Instr::Mul { dst, a, b }
+        | Instr::Div { dst, a, b }
+        | Instr::Mod { dst, a, b }
+        | Instr::Pow { dst, a, b }
+        | Instr::Concat { dst, a, b }
+        | Instr::BitAnd { dst, a, b }
+        | Instr::BitOr { dst, a, b }
+        | Instr::BitXor { dst, a, b }
+        | Instr::Shl { dst, a, b }
+        | Instr::Shr { dst, a, b } => Some((dst, a, b)),
+        _ => None,
     }
 }

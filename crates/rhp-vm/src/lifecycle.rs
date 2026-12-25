@@ -222,6 +222,7 @@ impl Vm {
             deferred_undef_src: None,
             hold_throw: false,
             dyn_prop_threw: false,
+            rw_leaf_threw: false,
             deferred_undef_key: None,
             skip_false_dep: 0,
             compound_free: None,

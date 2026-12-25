@@ -392,6 +392,10 @@ pub struct Vm {
     /// [`Vm::check_dynamic_prop`]'s last error was thrown by the handler of
     /// the deprecation.
     dyn_prop_threw: bool,
+    /// The error handler threw on the missing property a compound
+    /// assignment or `++` works on ([`Vm::cursor_read`]'s error): php made
+    /// it null and computes all the same.
+    rw_leaf_threw: bool,
     /// The include kind while an include opens its file (php's docref
     /// names the include then).
     include_docref: Option<&'static str>,

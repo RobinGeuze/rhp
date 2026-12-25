@@ -823,6 +823,14 @@ impl Vm {
     #[inline(never)]
     fn dim_fetch_is(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
         let n = self.stack[top].proto.num_cvs;
+        if arr >= n {
+            let regs = &self.stack[top].regs;
+            if let Some(v) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
+                self.free_tmp_slot(top, arr);
+                self.reg_set(top, dst, v.unwrap_or(Value::Null));
+                return Ok(());
+            }
+        }
         let a = self.reg_get(top, arr);
         let k = self.reg_r(top, key)?;
         let r = self.dim_read(&a, &k, DimMode::Is)?;
@@ -5805,23 +5813,30 @@ fn plain_copy(v: &Value) -> Option<Value> {
 }
 
 /// The element an array holds at an int or string key (`Some(None)`: it has
-/// none), read without a copy of the array. `None`: not such an operation.
+/// none), or the byte of a string at an offset it has, read without a copy
+/// of the container. `None`: not such an operation.
 #[inline(never)]
 fn elem_plain(arr: &Value, key: &Value) -> Option<Option<Value>> {
-    let a = match arr {
-        Value::Array(a) => a,
-        // (A global variable.)
-        Value::Ref(rc) => return elem_plain_in(&*rc.borrow(), key),
-        _ => return None,
-    };
-    elem_of(a, key)
-}
-
-fn elem_plain_in(arr: &Value, key: &Value) -> Option<Option<Value>> {
     match arr {
         Value::Array(a) => elem_of(a, key),
+        Value::Str(s) => byte_of(s, key),
+        // (A global variable.)
+        Value::Ref(rc) => match &*rc.borrow() {
+            Value::Array(a) => elem_of(a, key),
+            Value::Str(s) => byte_of(s, key),
+            _ => None,
+        },
         _ => None,
     }
+}
+
+#[inline(always)]
+fn byte_of(s: &PhpStr, key: &Value) -> Option<Option<Value>> {
+    let Value::Int(n) = key else {
+        return None;
+    };
+    let b = s.as_bytes().get(usize::try_from(*n).ok()?)?;
+    Some(Some(Value::str(&[*b][..])))
 }
 
 #[inline(always)]

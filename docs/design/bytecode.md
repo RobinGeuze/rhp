@@ -596,6 +596,11 @@ RetNull     {}                                    return Null
    instruction, reported at this one; a compound assignment's operands go
    after its store, as php frees OP_DATA last (`AssignLval` frees them; a
    variable's `Assign` runs inside the operator)
+   A dimension read frees the key, then the container; a write through a
+   temporary (`f()[$k] = v`) the value, the last key, then the container, by
+   `ClearTemps` after it (`free_write_path`, only where one may own an
+   object). An object that zpp makes a string goes while the arguments are
+   parsed (`Vm::zpp_freed`)
 -- php's live ranges, approximated: an exception caught by a try frees the
    try body's temporaries (`ExRegion::temps` up), and one leaving a frame
    frees the frame's, their destructors running (chained) before the

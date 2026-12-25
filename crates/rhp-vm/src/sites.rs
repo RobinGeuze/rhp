@@ -21,6 +21,7 @@ use rhp_builtins as builtins;
 use rhp_bytecode::{signatures, ClassRef, FunctionProto, NIdx, SiteIdx, NO_NAME};
 use rhp_values::{ClassId, ObjectHandle, Thrown, Value};
 
+use crate::callables::Found;
 use crate::calls::undefined_function;
 use crate::classes::ResolvedMethod;
 use crate::direct::{Target, This};
@@ -211,11 +212,19 @@ impl Vm {
 
     /// Remember `t` at `site`, the call frame `top` is at.
     fn remember(&self, top: usize, site: &Cell<Site>, key: u32, t: &'static Target) {
-        let discards = self.frame_at_discarded_call(top);
+        let old = site.get();
+        let discards = if old.key != 0 {
+            // (It is the same call.)
+            old.ptr & DISCARDS
+        } else if self.frame_at_discarded_call(top) {
+            DISCARDS
+        } else {
+            0
+        };
         site.set(Site {
             key,
             scope: scope_key(self.stack[top].defining_class),
-            ptr: std::ptr::from_ref(t) as usize | if discards { DISCARDS } else { 0 },
+            ptr: std::ptr::from_ref(t) as usize | discards,
         });
     }
 
@@ -318,22 +327,32 @@ impl Vm {
         Some(unsafe { s.target() })
     }
 
-    /// Let the site of the method call that frame `top` is at remember `m`,
-    /// found for objects of class `cls`.
+    /// [`Vm::method_target`] for a site that knows none for `cls`: look the
+    /// method up and let the site remember it. `None` for what a site can't
+    /// remember, and for a call that fails.
     #[inline(never)]
-    pub(crate) fn remember_method(
+    pub(crate) fn find_method(
         &mut self,
         top: usize,
         site: &Cell<Site>,
         cls: ClassId,
-        m: &ResolvedMethod,
-    ) {
+        name: NIdx,
+    ) -> Option<(&'static Target, bool)> {
+        let f = &self.stack[top];
+        let key = &f.proto.names[name as usize];
+        let m = match self.get_method_by(cls, key.as_bytes(), Some(key), f.defining_class) {
+            Ok(Some(Found::Method(m))) => m,
+            _ => return None,
+        };
         // (A static method gets no `$this`. A generator's methods are the
         // engine's while it lives.)
-        if !m.is_static && self.class(cls).name.as_bytes() != b"Generator" {
-            let t = self.target(&m.unit_fn(), Some(m.defining_class), false);
-            self.remember(top, site, cls + 1, t);
+        if m.is_static || self.class(cls).name.as_bytes() == b"Generator" {
+            return None;
         }
+        let t = self.target(&m.unit_fn(), Some(m.defining_class), false);
+        self.remember(top, site, cls + 1, t);
+        // SAFETY: just set.
+        Some(unsafe { site.get().target() })
     }
 
     /// The method that `C::m()` run by the frame `f` calls, with its `$this`

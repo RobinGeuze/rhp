@@ -2630,7 +2630,7 @@ impl Vm {
                             ));
                         };
                         let cls = h.borrow().class;
-                        self.invoke_method(top, h, cls, &mname, None, None, dst, base, argc)?;
+                        self.invoke_method(top, h, cls, &mname, None, dst, base, argc)?;
                     }
                     Instr::StoreProp { obj, name, src } => {
                         let val = match self.reg_r(top, src) {
@@ -2885,9 +2885,9 @@ impl Vm {
                         };
                         if let Value::Object(h) = unsafe { &*o } {
                             let cls = h.borrow().class;
-                            if let Some((t, discard)) =
-                                Self::method_target(site, unsafe { &*fp }, cls)
-                            {
+                            let known = Self::method_target(site, unsafe { &*fp }, cls)
+                                .or_else(|| self.find_method(top, site, cls, name));
+                            if let Some((t, discard)) = known {
                                 let call = CallRegs { dst, base, argc };
                                 let taken = obj >= proto.num_cvs
                                     && (!self.release_pending()
@@ -2936,7 +2936,7 @@ impl Vm {
                         };
                         let cls = h.borrow().class;
                         let key = Some(&proto.names[name as usize]);
-                        self.invoke_method(top, h, cls, mname, key, Some(site), dst, base, argc)?;
+                        self.invoke_method(top, h, cls, mname, key, dst, base, argc)?;
                     }
                     Instr::MethodArgIsRef {
                         dst,
@@ -5873,17 +5873,7 @@ impl Vm {
                 .lookup_method(cls, b"__invoke")
                 .is_some_and(|m| !m.is_static && m.visibility == rhp_values::Visibility::Public)
             {
-                self.invoke_method(
-                    top,
-                    h.clone(),
-                    cls,
-                    b"__invoke",
-                    None,
-                    None,
-                    dst,
-                    base,
-                    argc,
-                )?;
+                self.invoke_method(top, h.clone(), cls, b"__invoke", None, dst, base, argc)?;
                 return Ok(());
             }
         }

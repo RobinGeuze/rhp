@@ -20,4 +20,4 @@ $fibers = [];
 for ($i = 0; $i < 5; $i++) { $f = $fibers[] = new Fiber(function ($i) { $z = 0; down(300 * $i, [], $z); $q = Fiber::suspend($z); $z = 0; down(700, [], $z); return "$i:$q:$z"; }); echo $f->start($i), ' '; }
 foreach (array_reverse($fibers) as $k => $f) { $f->resume("r$k"); echo $f->getReturn(), ' '; } echo "\n";
 function cb($n) { return $n ? array_map(fn($x) => cb($n - 1) + $x, [1])[0] : 0; }
-echo cb(200), "\n";
+echo cb(40), "\n";

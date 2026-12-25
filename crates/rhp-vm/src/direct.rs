@@ -56,6 +56,10 @@ fn kind_of(v: &Value) -> Kinds {
     }
 }
 
+/// The classes a [`TypeMask`] remembers. (A program that passes the nodes of
+/// a syntax tree around has many for one parameter.)
+const CLASSES: usize = 4;
+
 /// A declared type, for one function in one scope: which values it takes as
 /// they are.
 struct TypeMask {
@@ -64,8 +68,8 @@ struct TypeMask {
     /// Values of other kinds are the general path's business (`callable`
     /// looks at the calling scope).
     only: bool,
-    /// The classes last found to fit.
-    classes: [Cell<ClassId>; 2],
+    /// Classes found to fit, each at its id modulo the size.
+    classes: [Cell<ClassId>; CLASSES],
 }
 
 impl TypeMask {
@@ -105,8 +109,14 @@ impl TypeMask {
         TypeMask {
             kinds,
             only,
-            classes: [Cell::new(ClassId::MAX), Cell::new(ClassId::MAX)],
+            classes: [const { Cell::new(ClassId::MAX) }; CLASSES],
         }
+    }
+
+    /// Where `class` is remembered.
+    #[inline(always)]
+    fn place(&self, class: ClassId) -> &Cell<ClassId> {
+        &self.classes[class as usize % CLASSES]
     }
 
     fn takes_all(&self) -> bool {
@@ -277,7 +287,8 @@ impl Vm {
             return true;
         }
         if let Value::Object(h) = v {
-            if h.borrow().class == t.classes[0].get() {
+            let c = h.borrow().class;
+            if t.place(c).get() == c {
                 return true;
             }
         }
@@ -295,14 +306,6 @@ impl Vm {
     ) -> bool {
         match v {
             Value::Bool(b) if t.kinds & if *b { TRUE } else { FALSE } != 0 => return true,
-            Value::Object(h) => {
-                let c = h.borrow().class;
-                let [a, b] = &t.classes;
-                if b.get() == c {
-                    b.set(a.replace(c));
-                    return true;
-                }
-            }
             Value::Undef | Value::Ref(_) => return false,
             _ => {}
         }
@@ -318,8 +321,8 @@ impl Vm {
             return false;
         }
         if let Value::Object(h) = v {
-            let [a, b] = &t.classes;
-            b.set(a.replace(h.borrow().class));
+            let c = h.borrow().class;
+            t.place(c).set(c);
         }
         true
     }

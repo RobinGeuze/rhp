@@ -320,7 +320,6 @@ impl Vm {
         cls: ClassId,
         mname: &[u8],
         key: Option<&PhpStr>,
-        site: Option<&Cell<Site>>,
         dst: Reg,
         base: Reg,
         argc: u16,
@@ -343,9 +342,6 @@ impl Vm {
         let scope = self.stack[top].defining_class;
         match self.get_method_by(cls, mname, key, scope)? {
             Some(Found::Method(m)) => {
-                if let Some(site) = site {
-                    self.remember_method(top, site, cls, &m);
-                }
                 self.enter_method(top, &m, Some(h), cls, dst, base, argc)?;
             }
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
@@ -2683,7 +2679,8 @@ impl Vm {
                 && self.destructibles.iter().rev().any(|d| Rc::ptr_eq(d, obj));
             let ptr = Rc::as_ptr(obj) as usize;
             self.push_method_frame(&m, Some(obj.clone()), cls, Args::Slice(&argv), Reg::MAX)?;
-            if tracked {
+            // (A generator's body has no frame yet.)
+            if tracked && self.stack.len() > top + 1 {
                 self.ctor_frames.push((self.stack.len() - 1, ptr));
             }
         } else {
@@ -3406,7 +3403,8 @@ impl Vm {
                 self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
                 return Err(e);
             }
-            if tracked {
+            // (A generator's body has no frame yet.)
+            if tracked && self.stack.len() > top + 1 {
                 self.ctor_frames.push((self.stack.len() - 1, ptr));
             }
         } else if self.class(cls).name.as_bytes() == b"Generator" {

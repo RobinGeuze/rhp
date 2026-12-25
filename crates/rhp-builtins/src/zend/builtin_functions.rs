@@ -221,6 +221,17 @@ pub fn const_key(name: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     }
 }
 
+/// The name an internal constant in a namespace was registered with
+/// (`Dom\INDEX_SIZE_ERR`), from any spelling of it.
+pub fn declared_const_name(name: &[u8]) -> Option<&'static str> {
+    if !name.contains(&b'\\') {
+        return None;
+    }
+    let key = const_key(name);
+    let mut names = CONST_MODULES.iter().flat_map(|(_, n)| n.split(' '));
+    names.find(|n| n.contains('\\') && const_key(n.as_bytes()) == key)
+}
+
 /// The identifiers that are deprecated as a name, and since when: `name` is
 /// the table key of a class alias or a constant (zend_assert_valid_class_name,
 /// zend_register_constant).

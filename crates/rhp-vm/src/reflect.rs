@@ -397,7 +397,10 @@ impl Vm {
                     {
                         s(&name.to_ascii_uppercase())
                     }
-                    None => s(&name),
+                    None => {
+                        use rhp_builtins::zend::builtin_functions::declared_const_name;
+                        declared_const_name(&name).map_or_else(|| s(&name), |n| s(n.as_bytes()))
+                    }
                 });
                 out.push(match user.and_then(|i| self.user_const_files[i].as_ref()) {
                     Some(f) => s(f),

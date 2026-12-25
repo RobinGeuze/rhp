@@ -944,10 +944,6 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         i("OPENSSL_RSA_PSS_SALTLEN_DIGEST", -1),
         i("OPENSSL_RSA_PSS_SALTLEN_AUTO", -2),
         i("OPENSSL_RSA_PSS_SALTLEN_MAX", -3),
-        // (ext/standard's, of the function xp_ssl implements)
-        i("STREAM_CRYPTO_STATUS_NONE", xp_ssl::STATUS_NONE),
-        i("STREAM_CRYPTO_STATUS_WANT_READ", xp_ssl::STATUS_WANT_READ),
-        i("STREAM_CRYPTO_STATUS_WANT_WRITE", xp_ssl::STATUS_WANT_WRITE),
         (
             "OPENSSL_DEFAULT_STREAM_CIPHERS",
             Value::str(DEFAULT_STREAM_CIPHERS),

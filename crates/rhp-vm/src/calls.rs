@@ -2578,7 +2578,8 @@ impl Vm {
                     if matches!(
                         value,
                         Value::Object(_) | Value::Array(_) | Value::Closure(_)
-                    ) && self.frame_at_discarded_call(caller)
+                    ) && !frame.proto.is_internal()
+                        && self.frame_at_discarded_call(caller)
                     {
                         // ZEND_RETURN frees an unused result before the
                         // callee's variables and `$this` (the handles come

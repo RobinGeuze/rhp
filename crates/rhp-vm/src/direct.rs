@@ -790,10 +790,12 @@ impl Vm {
         let pending = self.release_pending();
         if (CLOSURE || f.direct & DISCARDED != 0)
             && matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_))
+            && !s.internal
             && (!CLOSURE || self.frame_at_discarded_call(self.stack.len() - 2))
         {
             // ZEND_RETURN frees an unused result before the callee's
-            // variables and `$this` (the handles come back in that order).
+            // variables and `$this` (the handles come back in that order);
+            // ZEND_DO_FCALL that of an internal function after them.
             if pending {
                 let temps = f.regs.iter().skip(f.proto.num_cvs as usize);
                 self.note_drops(std::iter::once(&v).chain(temps));

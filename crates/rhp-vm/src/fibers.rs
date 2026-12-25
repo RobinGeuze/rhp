@@ -91,9 +91,8 @@ pub(crate) struct FiberData {
     args: Vec<Value>,
     named: Vec<(PhpStr, Value)>,
     result: Value,
-    /// fiber_execute holds the callable on the fiber's
-    /// stack (until the callable returns): the cycle collector counts
-    /// them once more.
+    /// fiber_execute holds the callable on the fiber's stack (until it
+    /// returns): the cycle collector counts it once more.
     executing: bool,
     /// The cycle collector's destructor fiber (gc_destructor_fiber is
     /// its function).
@@ -289,8 +288,11 @@ impl Vm {
                     d.destroyed = true;
                     d.unlinked = true;
                 }
-                self.fiber_switch(h, &cell, Err(graceful_exit()))
-                    .map(|_| Value::Null)
+                // (php's graceful exit is an object.)
+                let exit = self.alloc_object_id();
+                let r = self.fiber_switch(h, &cell, Err(graceful_exit()));
+                rhp_values::release_object_id(exit);
+                r.map(|_| Value::Null)
             }
             FiberOp::ReflectCallable => {
                 let d = cell.borrow();

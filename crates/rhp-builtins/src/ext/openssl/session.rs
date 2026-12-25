@@ -112,11 +112,18 @@ pub(super) fn is_psk(host: &dyn Host, v: &Value) -> bool {
     is_a(host, v, PSK_CLASS)
 }
 
-/// `php_openssl_psk_get_psk` / `_get_identity`: `None` unless a string.
-pub(super) fn psk_prop(host: &dyn Host, psk: &Value, name: &[u8]) -> Option<PhpStr> {
-    match host.object_prop(psk, name) {
-        Some(Value::Str(s)) => Some(s),
-        _ => None,
+/// `php_openssl_psk_get_psk` / `_get_identity`: `None` unless a string, an
+/// Error for an object never initialized.
+pub(super) fn psk_prop(host: &dyn Host, psk: &Value, name: &str) -> Result<Option<PhpStr>, Thrown> {
+    match host.object_prop(psk, name.as_bytes()) {
+        Some(Value::Str(s)) => Ok(Some(s)),
+        None | Some(Value::Undef) => Err(Thrown::error(
+            "Error",
+            format!(
+                "Typed property {PSK_CLASS}::${name} must not be accessed before initialization"
+            ),
+        )),
+        Some(_) => Ok(None),
     }
 }
 

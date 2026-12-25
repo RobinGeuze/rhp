@@ -31,6 +31,9 @@ function shake(array $method, array $client, array $server, $parent = null): arr
 {
     global $pem;
     $client += ['cafile' => $pem, 'peer_name' => 'sessions.test'];
+    if ($client['cafile'] === null) {
+        unset($client['cafile']);
+    }
     $server += ['local_cert' => $pem, 'verify_peer' => false];
     if ($server['local_cert'] === null) {
         unset($server['local_cert']);
@@ -166,6 +169,33 @@ $r = $quiet(fn() => shake(V12, ['session_new_cb' => function ($stream) {
 show('closed', $r);
 var_dump(talk($r[2], $r[3]));
 
+echo "== options changed in a callback\n";
+$quiet(function () use ($cache) {
+    // (session_new_cb runs before the peer's name and fingerprint are checked)
+    foreach ([
+        'peer_name' => [[], 'other.test'],
+        'verify_peer_name' => [['peer_name' => 'other.test', 'verify_peer_name' => false], true],
+        'peer_fingerprint' => [[], str_repeat('0', 40)],
+        'capture_peer_cert' => [[], true],
+    ] as $name => [$o, $value]) {
+        $r = shake(V12, $o + ['session_new_cb' => function ($stream) use ($name, $value) {
+            stream_context_set_option($stream, 'ssl', $name, $value);
+        }], $cache);
+        show($name, $r);
+        var_dump(isset(stream_context_get_options($r[2])['ssl']['peer_certificate']));
+    }
+    // psk_client_cb runs before the certificate is checked
+    foreach ([null, false] as $value) {
+        [$done] = @shake(V13, ['cafile' => null, 'verify_peer' => true, 'allow_self_signed' => true,
+            'psk_client_cb' => function ($stream) use ($value) {
+                if ($value !== null) {
+                    stream_context_set_option($stream, 'ssl', 'allow_self_signed', $value);
+                }
+            }], []);
+        echo 'allow_self_signed ', json_encode($value), ': ', json_encode($done), "\n";
+    }
+});
+
 echo "== exceptions\n";
 $boom = fn(string $m) => function () use ($m) { throw new DomainException($m); };
 $quiet(function () use ($boom, $own, $got) {
@@ -186,12 +216,13 @@ $psk = fn($k, $i = null) => function ($stream, $identity = null) use ($k, $i) {
     }
     return new Psk($k, $i);
 };
+$raw = fn() => (new ReflectionClass(Psk::class))->newInstanceWithoutConstructor();
 foreach (['1.2' => V12, '1.3' => V13] as $name => $v) {
     $o = $v === V12 ? ['ciphers' => 'PSK'] : [];
     // no certificate at either end: only the key authenticates
     $o += ['verify_peer' => false, 'verify_peer_name' => false];
     $so = $o + ['local_cert' => null];
-    $quiet(function () use ($name, $v, $o, $so, $psk, $key, $boom) {
+    $quiet(function () use ($name, $v, $o, $so, $psk, $key, $boom, $raw) {
         show("PSK $name", $r = shake($v, $o + ['psk_client_cb' => $psk($key, 'me')], $so + ['psk_server_cb' => $psk($key)]));
         var_dump(talk($r[2], $r[3]));
         foreach ([
@@ -201,6 +232,8 @@ foreach (['1.2' => V12, '1.3' => V13] as $name => $v) {
             'client type' => [fn() => 'key', $psk($key)],
             'server type' => [$psk($key, 'me'), fn() => 'key'],
             'no identity' => [$psk($key), $psk($key)],
+            'client raw' => [$raw, $psk($key)],
+            'server raw' => [$psk($key, 'me'), $raw],
         ] as $what => [$cc, $sc]) {
             [$c, $s, $cs, $ss] = @shake($v, $o + ['psk_client_cb' => $cc], $so + ['psk_server_cb' => $sc]);
             echo "$name $what: ", $c === true ? 'client connected' : 'client refused', ', ',
@@ -243,6 +276,10 @@ foreach ([
         ['session_cache' => true, 'session_cache_size' => 0], ['session_cache' => true, 'session_timeout' => -1],
         ['session_cache' => true, 'session_cache_size' => 0, 'session_timeout' => 0],
         ['session_new_cb' => 'strlen', 'session_get_cb' => 'strlen', 'no_ticket' => false],
+        // an exception is pending when the later callback is checked
+        ['verify_peer' => true, 'cafile' => $pem, 'session_cache' => true, 'psk_server_cb' => 'DateTime::createFromFormat'],
+        ['verify_peer' => true, 'cafile' => $pem, 'session_cache' => true, 'psk_server_cb' => 'NoClass::x'],
+        ['verify_peer' => true, 'cafile' => $pem, 'session_cache' => true, 'early_data_cb' => ['DateTime', 'nope']],
         ['psk_server_cb' => 'nope'], ['max_early_data' => -1], ['max_early_data' => 1 << 32], ['early_data_cb' => 'nope'],
     ],
 ] as $end => $list) {
@@ -259,3 +296,12 @@ foreach ([
         }
     }
 }
+
+echo "== numbers that are objects\n";
+$quiet(function () use ($l) {
+    $o = array_fill_keys(['num_tickets', 'min_proto_version', 'security_level', 'session_cache_size', 'session_timeout', 'max_early_data'], new stdClass);
+    $x = stream_socket_client('tcp://' . stream_socket_get_name($l, false), $no, $str, 5, STREAM_CLIENT_CONNECT,
+        stream_context_create(['ssl' => $o + ['session_cache' => true, 'verify_peer' => false]]));
+    stream_set_blocking($x, false);
+    var_dump(stream_socket_enable_crypto($x, true, V13[1]));
+});

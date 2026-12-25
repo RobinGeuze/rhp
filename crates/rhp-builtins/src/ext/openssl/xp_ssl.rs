@@ -25,6 +25,7 @@ use crate::ext::libxml::ffi;
 use crate::main::streams::errno;
 use crate::main::streams::plain_wrapper::{poll_fd, FdStream, SockInfo};
 use crate::main::streams::stream_errors::{self, Code, Kind, StreamError, OF_STREAM};
+use crate::zend::object_handlers::{object_to_number, CastTarget};
 use crate::{Host, E_WARNING};
 
 mod callbacks;
@@ -140,6 +141,8 @@ fn quoting(before: &str, arg: &[u8], after: &str) -> Vec<u8> {
 pub struct Opts {
     pub has_ctx: bool,
     ssl: Option<PhpArray>,
+    /// What [`Opts::with`] set.
+    set: Vec<(String, Value)>,
 }
 
 impl Opts {
@@ -155,7 +158,24 @@ impl Opts {
             },
             _ => None,
         };
-        Opts { has_ctx, ssl }
+        Opts {
+            has_ctx,
+            ssl,
+            set: Vec::new(),
+        }
+    }
+
+    /// These options as they are now: PHP code (a callback) has run since
+    /// they were read. What [`Opts::with`] set stays, unless the context
+    /// has got a value of its own.
+    fn read_again(&self, host: &dyn Host, ctx: Option<&Value>) -> Opts {
+        let mut now = stream_opts(host, ctx);
+        for (name, v) in &self.set {
+            if now.get(name).is_none() {
+                now = now.with(name, v.clone());
+            }
+        }
+        now
     }
 
     pub fn get(&self, name: &str) -> Option<Value> {
@@ -174,7 +194,8 @@ impl Opts {
         self.has_ctx = true;
         self.ssl
             .get_or_insert_with(PhpArray::new)
-            .insert(ArrayKey::from_bytes(name.as_bytes()), v);
+            .insert(ArrayKey::from_bytes(name.as_bytes()), v.clone());
+        self.set.push((name.to_string(), v));
         self
     }
 
@@ -182,8 +203,24 @@ impl Opts {
         self.get(name).map(|v| conv::to_bool(&v))
     }
 
-    fn long(&self, name: &str) -> Option<i64> {
-        self.get(name).map(|v| conv::to_int(&v))
+    /// `GET_VER_OPT_LONG`: `zval_get_long`, which warns about an object. An
+    /// exception that makes is left with the host.
+    fn long(&self, host: &mut dyn Host, name: &str) -> Option<i64> {
+        let v = self.get(name)?;
+        let n = match object_to_number(host, &v, CastTarget::Int) {
+            Ok(n) => n,
+            Err(t) => {
+                raise(host, t);
+                Some(Value::Int(1))
+            }
+        };
+        Some(conv::to_int(&n.unwrap_or(v)))
+    }
+
+    /// `verify_depth`, for the certificate checks of a handshake.
+    fn verify_depth(&self) -> u64 {
+        self.get("verify_depth")
+            .map_or(DEFAULT_VERIFY_DEPTH, |v| conv::to_int(&v) as u64)
     }
 
     /// `GET_VER_OPT_STRING`: `try_convert_to_string`.
@@ -262,6 +299,15 @@ struct Shared {
     psk_identity: RefCell<Option<Box<[u8; super::session::PSK_MAX_IDENTITY_LEN]>>>,
     /// Callbacks a read owes ([`FdStream::run_tls_callbacks`]).
     deferred: RefCell<Vec<Deferred>>,
+}
+
+impl Shared {
+    /// What [`verify_callback`] reads of the options.
+    fn set_verify_options(&self, opts: &Opts) {
+        let allow = opts.is_true("allow_self_signed") == Some(true);
+        self.allow_self_signed.set(allow);
+        self.verify_depth.set(opts.verify_depth());
+    }
 }
 
 /// php's `php_openssl_netstream_data_t` minus the socket half (that is the
@@ -398,6 +444,7 @@ extern "C" fn verify_callback(preverify_ok: c_int, ctx: *mut sys::X509_STORE_CTX
         let Some(sh) = shared_of(ssl) else {
             return preverify_ok;
         };
+        callbacks::read_verify_options(sh);
         let mut ret = preverify_ok;
         if err == sys::X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT && sh.allow_self_signed.get() {
             ret = 1;
@@ -1476,14 +1523,14 @@ fn create_ctx(cx: &mut Setup, method_flags: i64) -> bool {
         return false;
     }
     callbacks::set_ctx_stream(t.ctx, &t.shared);
-    let min_version = opts.long("min_proto_version").unwrap_or(0);
-    let max_version = opts.long("max_proto_version").unwrap_or(0);
+    let min_version = opts.long(cx.host, "min_proto_version").unwrap_or(0);
+    let max_version = opts.long(cx.host, "max_proto_version").unwrap_or(0);
     let method_flags = proto_version_flags(method_flags, min_version, max_version);
     let mut options = sys::SSL_OP_ALL;
     if opts.is_true("no_ticket") == Some(true) {
         options |= sys::SSL_OP_NO_TICKET;
     }
-    if let Some(n) = opts.long("num_tickets").filter(|&n| n >= 0) {
+    if let Some(n) = opts.long(cx.host, "num_tickets").filter(|&n| n >= 0) {
         unsafe { sys::SSL_CTX_set_num_tickets(t.ctx, n as usize) };
     }
     options &= !sys::SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS;
@@ -1517,7 +1564,7 @@ fn create_ctx(cx: &mut Setup, method_flags: i64) -> bool {
     if unsafe { sys::SSL_CTX_set_cipher_list(t.ctx, ciphers.as_ptr()) } != 1 {
         return false;
     }
-    if let Some(level) = opts.long("security_level") {
+    if let Some(level) = opts.long(cx.host, "security_level") {
         if !(0..=5).contains(&level) {
             warn(Code::Generic, "Security level must be between 0 and 5");
         }
@@ -1817,12 +1864,16 @@ fn capture_peer_certs(t: &SslSock, peer: *mut sys::X509, opts: &Opts, out: &mut 
 }
 
 /// `php_openssl_init_server_reneg_limit`.
-fn init_server_reneg_limit(t: &SslSock, opts: &Opts) {
-    let limit = opts.long("reneg_limit").unwrap_or(DEFAULT_RENEG_LIMIT);
+fn init_server_reneg_limit(host: &mut dyn Host, t: &SslSock, opts: &Opts) {
+    let limit = opts
+        .long(host, "reneg_limit")
+        .unwrap_or(DEFAULT_RENEG_LIMIT);
     if limit < 0 {
         return;
     }
-    let window = opts.long("reneg_window").unwrap_or(DEFAULT_RENEG_WINDOW);
+    let window = opts
+        .long(host, "reneg_window")
+        .unwrap_or(DEFAULT_RENEG_WINDOW);
     *t.shared.reneg.borrow_mut() = Some(Reneg {
         prev_handshake: 0,
         limit,
@@ -1870,6 +1921,11 @@ fn handshake(t: &mut SslSock, h: &mut Handshake, quit: &Cell<bool>) -> Option<(c
         let n = super::with_callbacks(|| callbacks::do_handshake(t));
         let last_errno = errno();
         if quit.get() {
+            // after exit() php reports a failure before the script ends; a
+            // fatal error does not come back here
+            if n <= 0 && callbacks::exited() {
+                handle_ssl_error(t, false, &mut h.io.eof, n, false, last_errno);
+            }
             return Some((-1, last_errno));
         }
         let elapsed = start.elapsed();
@@ -1902,10 +1958,11 @@ fn handshake(t: &mut SslSock, h: &mut Handshake, quit: &Cell<bool>) -> Option<(c
 
 /// `php_openssl_enable_crypto`: 1 done, 0 would block, -1 failed. What a
 /// callback threw is left with the host, as php's `EG(exception)`; `Err`
-/// only when one ended the script.
+/// only when one ended the script. `opts` were read from `ctx`.
 fn enable_crypto(
     host: &mut dyn Host,
     mut slot: Slot,
+    ctx: Option<&Value>,
     opts: &Opts,
     activate: bool,
 ) -> Result<(i32, Captured), Thrown> {
@@ -1957,7 +2014,7 @@ fn enable_crypto(
             enable_client_sni(&t, opts);
             unsafe { sys::SSL_set_connect_state(t.ssl) };
         } else {
-            init_server_reneg_limit(&t, opts);
+            init_server_reneg_limit(host, &t, opts);
             unsafe { sys::SSL_set_accept_state(t.ssl) };
         }
         callbacks::start_early_data(&mut t);
@@ -1976,11 +2033,7 @@ fn enable_crypto(
         unsafe { sys::SSL_set_mode(t.ssl, mode) };
     }
     // What the verify callback reads during the handshake.
-    let allow = opts.is_true("allow_self_signed") == Some(true);
-    t.shared.allow_self_signed.set(allow);
-    let depth = opts.long("verify_depth");
-    let depth = depth.map_or(DEFAULT_VERIFY_DEPTH, |d| d as u64);
-    t.shared.verify_depth.set(depth);
+    t.shared.set_verify_options(opts);
 
     let quit = Rc::new(Cell::new(false));
     let (done, thrown) = {
@@ -2013,6 +2066,15 @@ fn enable_crypto(
         put_back(host, &mut slot, t, h.io.eof);
         return Ok((-1, cap));
     };
+    // php reads the options where it needs them: a callback may have asked
+    // for a stricter check of the peer.
+    let now;
+    let mut opts = opts;
+    if t.shared.callbacks.borrow().any() {
+        now = opts.read_again(host, ctx);
+        opts = &now;
+        t.shared.set_verify_options(opts);
+    }
     let mut captured = false;
     let mut peer = ptr::null_mut();
     if n == 1 {
@@ -2412,7 +2474,7 @@ pub(crate) fn crypto_enable(
         crate::warn(host, fname, "This stream does not support SSL/crypto")?;
         return Ok(-2);
     }
-    let (n, cap) = enable_crypto(host, Slot::Res(res), &opts, activate)?;
+    let (n, cap) = enable_crypto(host, Slot::Res(res), ctx.as_ref(), &opts, activate)?;
     store_captured(host, ctx.as_ref(), cap)?;
     crate::flush_stream_diags(host, fname)?;
     Ok(n)
@@ -2540,6 +2602,29 @@ impl FdStream {
         self.tls.as_deref().is_some_and(|t| t.registered.is_some())
     }
 
+    /// The resource [`FdStream::take_tls_resource`] has.
+    pub fn tls_resource(&self) -> Option<Value> {
+        self.tls.as_deref()?.registered.clone()
+    }
+
+    /// The function that opened this stream ends with an exception. Its
+    /// callbacks were given a resource that PHP code may still hold: the
+    /// stream itself with `keep` (php had it as the return value), or a
+    /// closed one (php closed the stream).
+    pub fn abandon(mut self, host: &mut dyn Host, keep: bool) {
+        let Some(res) = self.take_tls_resource() else {
+            return;
+        };
+        if keep {
+            if let Some(slot) = host.stream_fd_mut(&res) {
+                *slot = self;
+            }
+        } else {
+            drop(self);
+            host.stream_close(&res);
+        }
+    }
+
     /// The LISTEN half of `php_openssl_sockop_set_option`: a TLS server that
     /// caches sessions or takes early data creates its context at once, for
     /// the clients it accepts to share. `false` is a failure.
@@ -2549,7 +2634,7 @@ impl FdStream {
         let Some(t) = self.tls.as_deref_mut().filter(|t| t.enable_on_connect) else {
             return true;
         };
-        if !callbacks::wants_shared_ctx(&opts) {
+        if !callbacks::wants_shared_ctx(host, &opts) {
             return true;
         }
         unsafe { sys::ERR_clear_error() };
@@ -2599,7 +2684,7 @@ fn connect(
         let Some(res) = lend(host, stream, ctx) else {
             return Ok(false);
         };
-        let r = enable_crypto(host, Slot::Res(&res), opts, true);
+        let r = enable_crypto(host, Slot::Res(&res), ctx, opts, true);
         let there = take_back(host, stream, res.clone());
         if !there || !matches!(r, Ok((0.., _))) {
             // php closes the stream it had allocated
@@ -2607,7 +2692,7 @@ fn connect(
         }
         r?
     } else {
-        enable_crypto(host, Slot::Own(stream), opts, true)?
+        enable_crypto(host, Slot::Own(stream), ctx, opts, true)?
     };
     store_captured(host, ctx, cap)?;
     Ok(n >= 0)
@@ -2654,8 +2739,8 @@ pub(crate) fn crypto_with_opts(
 pub(crate) fn transport(proto: &[u8], opts: &Opts) -> Option<Result<(bool, i64), ()>> {
     // php_openssl_get_crypto_method
     let ctx_method = |default: i64| {
-        opts.long("crypto_method")
-            .map_or(default, |m| m | IS_CLIENT)
+        opts.get("crypto_method")
+            .map_or(default, |m| conv::to_int(&m) | IS_CLIENT)
     };
     let missing = |name: &str| {
         warn(

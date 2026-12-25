@@ -54,6 +54,22 @@ warning: fclose(): cannot close the provided stream, as it must not be manually 
 bool(false)
 closed: client true, server true, TLSv1.2 new
 string(5) "hello"
+== options changed in a callback
+warning: stream_socket_enable_crypto(): Peer certificate subjectAltName did not match expected name `other.test'
+peer_name: client false, server true
+bool(false)
+warning: stream_socket_enable_crypto(): Peer certificate subjectAltName did not match expected name `other.test'
+verify_peer_name: client false, server true
+bool(false)
+warning: stream_socket_enable_crypto(): peer_fingerprint match failure
+peer_fingerprint: client false, server true
+bool(false)
+capture_peer_cert: client true, server true, TLSv1.2 new
+bool(true)
+allow_self_signed null: true
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+allow_self_signed false: false
 == exceptions
 client threw DomainException: client new
 session_new_cb: client "threw", server true, TLSv1.2 new
@@ -87,6 +103,12 @@ warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSS
 client threw ValueError: Client PSK callback must return Openssl\Psk with a non-null identity
 warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
 1.2 no identity: client refused, server refused, inactive
+client threw Error: Typed property Openssl\Psk::$identity must not be accessed before initialization after Typed property Openssl\Psk::$psk must not be accessed before initialization
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.2 client raw: client refused, server refused, inactive
+server threw Error: Typed property Openssl\Psk::$psk must not be accessed before initialization
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.2 server raw: client refused, server refused, inactive
 identity me
 PSK 1.3: client true, server true, TLSv1.3 resumed
 string(5) "hello"
@@ -109,6 +131,12 @@ warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSS
 client threw ValueError: Client PSK callback must return Openssl\Psk with a non-null identity
 warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
 1.3 no identity: client refused, server refused, inactive
+client threw Error: Typed property Openssl\Psk::$identity must not be accessed before initialization after Typed property Openssl\Psk::$psk must not be accessed before initialization
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.3 client raw: client refused, server refused, inactive
+server threw Error: Typed property Openssl\Psk::$psk must not be accessed before initialization
+warning: stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:
+1.3 server raw: client refused, server refused, inactive
 == early data
 no session: client true, server true, TLSv1.3 new, server early data not_sent
 session_new_cb stream Openssl\Session TLSv1.3
@@ -134,7 +162,18 @@ server session_cache,session_cache_size: ValueError: session_cache_size must be 
 server session_cache,session_timeout: ValueError: session_timeout must be positive
 server session_cache,session_cache_size,session_timeout: ValueError: session_timeout must be positive after session_cache_size must be positive
 server session_new_cb,session_get_cb,no_ticket: ValueError: Session tickets cannot be enabled when session_get_cb is set
+server verify_peer,cafile,session_cache,psk_server_cb: TypeError: psk_server_cb must be a valid callback after session_id_context must be set for internal session cache
+server verify_peer,cafile,session_cache,psk_server_cb: TypeError: psk_server_cb must be a valid callback, class "NoClass" not found after session_id_context must be set for internal session cache
+server verify_peer,cafile,session_cache,early_data_cb: TypeError: early_data_cb must be a valid callback after session_id_context must be set for internal session cache
 server psk_server_cb: TypeError: psk_server_cb must be a valid callback, function "nope" not found or invalid function name
 server max_early_data: ValueError: max_early_data must be between 0 and 4294967295
 server max_early_data: ValueError: max_early_data must be between 0 and 4294967295
 server early_data_cb: TypeError: early_data_cb must be a valid callback, function "nope" not found or invalid function name
+== numbers that are objects
+warning: Object of class stdClass could not be converted to int
+warning: Object of class stdClass could not be converted to int
+warning: Object of class stdClass could not be converted to int
+warning: Object of class stdClass could not be converted to int
+warning: Object of class stdClass could not be converted to int
+warning: Object of class stdClass could not be converted to int
+int(0)

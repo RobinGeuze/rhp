@@ -14,6 +14,13 @@
 //! handshake) or a session OpenSSL drops is kept in [`Shared::deferred`]
 //! for the code that ran the read to deliver
 //! ([`FdStream::run_tls_callbacks`]).
+//!
+//! PHP code can see that difference. Such a callback runs when the read
+//! ends, so one that waits for data that does not come calls it only after
+//! its timeout; shutting the stream down or throwing no longer stops the
+//! read; and `stream_get_meta_data()` shows the stream as after the read.
+//! An https:// stream has its status line (or headers) read by then. The
+//! peer has been verified before in either case.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_void};
@@ -21,7 +28,7 @@ use std::ptr;
 use std::rc::{Rc, Weak};
 use std::sync::OnceLock;
 
-use rhp_values::{conv, ResourceData, Thrown, Value};
+use rhp_values::{ArrayKey, PhpStr, ResourceData, Thrown, Value};
 
 use super::super::session::{self, SessionRef, PSK_MAX_IDENTITY_LEN};
 use super::super::sys;
@@ -186,8 +193,44 @@ fn call_psk(sh: &Shared, cb: &Value, identity: Option<&[u8]>) -> Result<Option<V
     }
 }
 
-fn psk_prop(psk: &Value, name: &[u8]) -> Option<rhp_values::PhpStr> {
-    ffi::call_host(|host| Ok(session::psk_prop(host, psk, name))).flatten()
+/// `php_openssl_psk_get_psk`.
+fn psk_key(psk: &Value) -> Option<PhpStr> {
+    ffi::call_host(|host| session::psk_prop(host, psk, "psk")).flatten()
+}
+
+/// `php_openssl_psk_get_psk` and `_get_identity`: php reads both first, so
+/// one error may have the other as its previous.
+fn psk_key_and_identity(psk: &Value) -> (Option<PhpStr>, Option<PhpStr>) {
+    ffi::call_host(|host| {
+        let key = session::psk_prop(host, psk, "psk");
+        let identity = session::psk_prop(host, psk, "identity");
+        match (key, identity) {
+            (Err(first), Err(t)) => Err(host.chain_thrown(t, first)),
+            (key, identity) => Ok((key?, identity?)),
+        }
+    })
+    .unwrap_or_default()
+}
+
+/// `GET_VER_OPT` in `verify_callback`: a callback may have changed the
+/// options since the handshake began. Without a resource none has run.
+pub(super) fn read_verify_options(sh: &Shared) {
+    if !matches!(op(), Op::Handshake) || !sh.callbacks.borrow().any() {
+        return;
+    }
+    let Some(res) = sh.stream.borrow().upgrade() else {
+        return;
+    };
+    ffi::call_host(|host| {
+        let ctx = host.stream_context_of(&Value::Resource(res));
+        sh.set_verify_options(&super::stream_opts(host, ctx.as_ref()));
+        Ok(())
+    });
+}
+
+/// Whether the callback that ended the script did so with `exit`.
+pub(super) fn exited() -> bool {
+    ffi::call_host(|host| Ok(!host.unclean_shutdown())) == Some(true)
 }
 
 const NO_IDENTITY: &str = "Client PSK callback must return Openssl\\Psk with a non-null identity";
@@ -212,10 +255,10 @@ extern "C" fn psk_client_cb(
         let Ok(Some(result)) = call_psk(sh, cb, None) else {
             return 0;
         };
-        let Some(psk) = psk_prop(&result, b"psk") else {
+        let (Some(psk), identity) = psk_key_and_identity(&result) else {
             return 0;
         };
-        let Some(identity) = psk_prop(&result, b"identity") else {
+        let Some(identity) = identity else {
             stash_error("ValueError", NO_IDENTITY.into());
             return 0;
         };
@@ -258,7 +301,7 @@ extern "C" fn psk_server_cb(
         let Ok(Some(result)) = call_psk(sh, cb, Some(&identity)) else {
             return 0;
         };
-        let Some(psk) = psk_prop(&result, b"psk") else {
+        let Some(psk) = psk_key(&result) else {
             return 0;
         };
         if psk.len() > max_psk_len as usize {
@@ -329,10 +372,10 @@ unsafe extern "C" fn psk_use_session_cb(
             Ok(None) => return 1,
             Ok(Some(v)) => v,
         };
-        let Some(psk) = psk_prop(&result, b"psk") else {
+        let (Some(psk), identity) = psk_key_and_identity(&result) else {
             return 0;
         };
-        let Some(identity) = psk_prop(&result, b"identity") else {
+        let Some(identity) = identity else {
             stash_error("ValueError", NO_IDENTITY.into());
             return 0;
         };
@@ -376,7 +419,7 @@ unsafe extern "C" fn psk_find_session_cb(
             Ok(None) => return 1,
             Ok(Some(v)) => v,
         };
-        let Some(psk) = psk_prop(&result, b"psk") else {
+        let Some(psk) = psk_key(&result) else {
             return 0;
         };
         let Some(session) = psk_build_session(ssl, psk.as_bytes(), ptr::null()) else {
@@ -571,7 +614,13 @@ impl Setup<'_> {
             );
             return Err(());
         }
+        // zend_is_callable_check_class refuses any class while an earlier
+        // option's exception is pending, and gives no reason if it exists.
+        let refused = names_class(&v) && self.host.has_pending_throw();
         let t = match self.host.check_callable(&v) {
+            Ok(why) if refused && !why.as_ref().is_some_and(|w| w.0.starts_with(b"class \"")) => {
+                Thrown::type_error(format!("{name} must be a valid callback"))
+            }
             Ok(None) => return Ok(Some(self.host.keep_callable(v))),
             Ok(Some(why)) => {
                 let head = format!("{name} must be a valid callback, ");
@@ -678,7 +727,7 @@ impl Setup<'_> {
                 raise_value_error(self.host, msg);
             }
             unsafe { sys::SSL_CTX_set_session_cache_mode(ctx, sys::SSL_SESS_CACHE_SERVER) };
-            match self.opts.long("session_cache_size") {
+            match self.opts.long(self.host, "session_cache_size") {
                 None => {
                     unsafe { sys::SSL_CTX_sess_set_cache_size(ctx, 20480) };
                 }
@@ -689,7 +738,7 @@ impl Setup<'_> {
                     raise_value_error(self.host, "session_cache_size must be positive");
                 }
             }
-            match self.opts.long("session_timeout") {
+            match self.opts.long(self.host, "session_timeout") {
                 None => {
                     unsafe { sys::SSL_CTX_set_timeout(ctx, 300) };
                 }
@@ -754,7 +803,7 @@ impl Setup<'_> {
 
     /// `php_openssl_setup_server_early_data`.
     pub fn server_early_data(&mut self) -> Done {
-        let mut max = self.opts.long("max_early_data").unwrap_or(0);
+        let mut max = self.opts.long(self.host, "max_early_data").unwrap_or(0);
         if !(0..=u32::MAX as i64).contains(&max) {
             let msg = format!("max_early_data must be between 0 and {}", u32::MAX);
             raise_value_error(self.host, &msg);
@@ -784,6 +833,18 @@ impl Setup<'_> {
     }
 }
 
+/// Whether the callable names its class: `'A::b'` or `['A', 'b']`.
+fn names_class(v: &Value) -> bool {
+    match v {
+        Value::Str(s) => s.as_bytes().windows(2).skip(1).any(|w| w == b"::"),
+        Value::Array(a) => {
+            let class = a.get(&ArrayKey::Int(0)).map(rhp_values::ops::deref);
+            matches!(class, Some(Value::Str(_)))
+        }
+        _ => false,
+    }
+}
+
 fn set_session_id_context(ctx: *mut sys::SSL_CTX, id: &[u8]) {
     unsafe { sys::SSL_CTX_set_session_id_context(ctx, id.as_ptr(), id.len() as c_uint) };
 }
@@ -791,7 +852,7 @@ fn set_session_id_context(ctx: *mut sys::SSL_CTX, id: &[u8]) {
 /// Whether a listener creates its context at once, to share it for session
 /// resumption and early data (`php_openssl_is_session_cache_enabled`,
 /// `php_openssl_is_server_early_data_enabled`).
-pub(super) fn wants_shared_ctx(opts: &Opts) -> bool {
+pub(super) fn wants_shared_ctx(host: &mut dyn Host, opts: &Opts) -> bool {
     let cache = match opts.is_true("session_cache") {
         Some(on) => on,
         None => opts.get("session_get_cb").is_some(),
@@ -799,9 +860,7 @@ pub(super) fn wants_shared_ctx(opts: &Opts) -> bool {
     cache
         || (super::have_tls13()
             && (opts.get("early_data_cb").is_some()
-                || opts
-                    .get("max_early_data")
-                    .is_some_and(|v| conv::to_int(&v) > 0)))
+                || opts.long(host, "max_early_data").is_some_and(|n| n > 0)))
 }
 
 /// `php_openssl_apply_client_session_data`.

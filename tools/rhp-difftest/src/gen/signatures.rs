@@ -912,6 +912,17 @@ fn resolve_class(i: &Identifier, ns: &str) -> String {
     }
 }
 
+/// The parent as registered. A stub in a namespace may name a global class
+/// without the backslash (Openssl\OpensslException extends Exception): the
+/// parent is an argument of the C registration call, so nothing there notices.
+fn parent_name<'a>(parent: &'a str, classes: &BTreeMap<String, ClassRow>) -> &'a str {
+    let known = |n: &str| classes.contains_key(&n.to_ascii_lowercase());
+    match parent.rsplit_once('\\') {
+        Some((_, short)) if !known(parent) && known(short) => short,
+        _ => parent,
+    }
+}
+
 /// php-parser's NameResolver for a constant name: unqualified names stay as
 /// written (php falls back to the global constant at run time).
 fn resolve_const(i: &Identifier, ns: &str) -> String {
@@ -1371,7 +1382,7 @@ fn render(out: &Out) -> String {
             lit(c.ext),
             c.kind,
             c.flags,
-            lit(&c.parent),
+            lit(parent_name(&c.parent, &out.classes)),
             ifaces.join(", ")
         ));
     }

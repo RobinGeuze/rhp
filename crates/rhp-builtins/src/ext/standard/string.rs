@@ -339,6 +339,11 @@ fn strrpos_impl(args: &[Value], ci: bool, fname: &str) -> Result<Value, Thrown> 
     let window = &haystack[p_min as usize..e_max as usize + needle.len()];
     let found = if ci {
         let n = needle.len();
+        // The one-byte shortcut keeps the needle in a `char`: where that is
+        // signed, a byte from 0x80 on equals none of the haystack's.
+        if n == 1 && needle[0] >= 0x80 && std::ffi::c_char::MIN != 0 {
+            return Ok(Value::Bool(false));
+        }
         (0..=window.len() - n)
             .rev()
             .find(|&i| window[i..i + n].eq_ignore_ascii_case(&needle))
@@ -650,13 +655,16 @@ fn fn_wordwrap(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len() + bytes.len() / 8 + 8);
     let bl = brk.len();
+    // An existing break is found with strncmp(), which a NUL ends; without
+    // cut, a one-byte break is compared as it is.
+    let cmp = brk.iter().position(|&b| b == 0).map_or(bl, |i| i + 1);
     let mut laststart: i64 = 0;
     let mut lastspace: i64 = 0;
     let mut current: i64 = 0;
 
     while current < n {
         let ci = current as usize;
-        if bl <= (n - current) as usize && bytes[ci..ci + bl] == brk[..] {
+        if bl <= (n - current) as usize && bytes[ci..ci + cmp] == brk[..cmp] {
             // existing break: copy through it.
             out.extend_from_slice(&bytes[laststart as usize..ci + bl]);
             current += bl as i64;
@@ -1679,12 +1687,12 @@ fn fn_str_word_count(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     if s[e - 1] == b'-' && !ch[b'-' as usize] {
         e -= 1;
     }
+    // isalpha() in the C library's locale: more than ASCII on macOS.
+    let is_alpha = crate::ext::ctype::is_alpha;
     let mut count = 0i64;
     while p < e {
         let start = p;
-        while p < e
-            && (s[p].is_ascii_alphabetic() || ch[s[p] as usize] || s[p] == b'\'' || s[p] == b'-')
-        {
+        while p < e && (is_alpha(s[p]) || ch[s[p] as usize] || s[p] == b'\'' || s[p] == b'-') {
             p += 1;
         }
         if p > start {

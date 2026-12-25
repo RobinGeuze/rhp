@@ -196,7 +196,7 @@ impl Vm {
                 let cid = self.refl_class(args)?;
                 let name = rhp_values::conv::to_str(&arg(args, 1));
                 match self.method_memo(cid, &name)? {
-                    Some(m) => self.method_object(&m),
+                    Some(m) => self.method_object(cid, &m),
                     None => Ok(Value::Null),
                 }
             }
@@ -206,6 +206,14 @@ impl Vm {
                 pair.push(Value::Str(self.classes[cid as usize].name.clone()));
                 pair.push(arg(args, 1));
                 Ok(Value::Bool(self.fn_subject(&Value::Array(pair))?.is_some()))
+            }
+            b"method_prototype" => {
+                let cid = self.refl_class(args)?;
+                let lname = arg_bytes(args, 1).to_ascii_lowercase();
+                Ok(match self.method_prototype(cid, &lname) {
+                    Some(c) => Value::Str(self.classes[c as usize].name.clone()),
+                    None => Value::Null,
+                })
             }
             b"param_objects" => self.param_objects(&arg(args, 0), &arg(args, 1)),
             b"methods_visible" => {
@@ -2625,17 +2633,12 @@ impl Vm {
         }
         let mut is_static = proto.is_static;
         match sub {
-            FnSubject::Method { class, m } => {
+            FnSubject::Method { m, .. } => {
                 is_static = m.is_static;
                 put(
                     &mut a,
                     "class",
                     s(self.classes[m.defining_class as usize].name.as_bytes()),
-                );
-                put(
-                    &mut a,
-                    "reflClass",
-                    s(self.classes[*class as usize].name.as_bytes()),
                 );
                 put(&mut a, "vis", Value::Int(vis_flag(m.visibility)));
                 let mut mods = vis_flag(m.visibility);
@@ -2651,16 +2654,6 @@ impl Vm {
                 put(&mut a, "modifiers", Value::Int(mods));
                 put(&mut a, "abstract", Value::Bool(m.is_abstract));
                 put(&mut a, "final", Value::Bool(m.is_final));
-                let lname = lc(proto.name.as_bytes());
-                let proto_cls = self.method_prototype(*class, &lname);
-                put(
-                    &mut a,
-                    "prototype",
-                    match proto_cls {
-                        Some(c) => s(self.classes[c as usize].name.as_bytes()),
-                        None => Value::Null,
-                    },
-                );
             }
             FnSubject::Closure { cd, proto } => {
                 put(&mut a, "closure", Value::Bool(true));
@@ -2945,7 +2938,6 @@ impl Vm {
         put(&mut a, "variadic", Value::Bool(true));
         put(&mut a, "static", Value::Bool(is_static));
         put(&mut a, "class", Value::Str(cname.clone()));
-        put(&mut a, "reflClass", Value::Str(cname.clone()));
         put(&mut a, "scope", Value::Str(cname.clone()));
         put(&mut a, "calledScope", Value::Str(cname));
         put(&mut a, "vis", Value::Int(1));
@@ -2998,7 +2990,6 @@ impl Vm {
         put(&mut a, "variadic", Value::Bool(false));
         put(&mut a, "static", Value::Bool(true));
         put(&mut a, "class", Value::Str(cname.clone()));
-        put(&mut a, "reflClass", Value::Str(cname.clone()));
         put(&mut a, "vis", Value::Int(1));
         put(&mut a, "modifiers", Value::Int(17));
         put(&mut a, "abstract", Value::Bool(false));

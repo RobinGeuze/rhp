@@ -61,7 +61,7 @@ pub(crate) struct ReflectMemo {
     len: usize,
     /// The slots of the `Reflection*` classes that `Vm::object_with` fills,
     /// in the order of its values.
-    method_slots: Option<(ClassId, [usize; 4])>,
+    method_slots: Option<(ClassId, [usize; 5])>,
     param_slots: Option<(ClassId, [usize; 4])>,
     prop_slots: Option<(ClassId, [usize; 4])>,
 }
@@ -106,12 +106,30 @@ impl Vm {
         v
     }
 
+    /// The class whose memo has method `name` of `cid`: the one that declares
+    /// it, when `cid` has it unchanged. (What depends on the reflected class
+    /// is not in the descriptor.)
+    fn method_owner(&self, cid: ClassId, name: &PhpStr) -> ClassId {
+        let methods = |c: ClassId| &self.classes[c as usize].methods;
+        with_lc(name.as_bytes(), |k| {
+            let m = methods(cid).get(k)?;
+            let own = methods(m.defining_class).get(k)?;
+            let same = Rc::ptr_eq(&m.proto, &own.proto)
+                && m.defining_class == own.defining_class
+                && (m.visibility, m.is_static, m.is_final, m.is_abstract)
+                    == (own.visibility, own.is_static, own.is_final, own.is_abstract);
+            same.then_some(m.defining_class)
+        })
+        .unwrap_or(cid)
+    }
+
     /// Method `name` of class `cid` as Reflection sees it.
     pub(crate) fn method_memo(
         &mut self,
         cid: ClassId,
         name: &PhpStr,
     ) -> Result<Option<Rc<MethodMemo>>, Thrown> {
+        let cid = self.method_owner(cid, name);
         if let Some(c) = self.reflect_memo.classes.get(&cid) {
             if let Some(m) = with_lc(name.as_bytes(), |k| c.methods.get(k).cloned()) {
                 return Ok(Some(m));
@@ -183,7 +201,7 @@ impl Vm {
         let mut out = PhpArray::new();
         for m in list.iter() {
             if filter.is_none_or(|f| m.modifiers & f != 0) {
-                out.push(self.method_object(m)?);
+                out.push(self.method_object(cid, m)?);
             }
         }
         Ok(Value::Array(out))
@@ -247,11 +265,12 @@ impl Vm {
     }
 
     /// A `ReflectionMethod` for `m`, as its constructor leaves one.
-    pub(crate) fn method_object(&mut self, m: &MethodMemo) -> Result<Value, Thrown> {
+    pub(crate) fn method_object(&mut self, cid: ClassId, m: &MethodMemo) -> Result<Value, Thrown> {
         let at = match self.reflect_memo.method_slots {
             Some(at) => at,
             None => {
-                let at = self.slots_of(b"ReflectionMethod", ["name", "class", "__i", "__l"])?;
+                let at =
+                    self.slots_of(b"ReflectionMethod", ["name", "class", "__i", "__l", "__r"])?;
                 self.reflect_memo.method_slots = Some(at);
                 at
             }
@@ -261,6 +280,7 @@ impl Vm {
             m.class.clone(),
             m.info.clone(),
             m.loc.clone(),
+            Value::Str(self.classes[cid as usize].name.clone()),
         ];
         Ok(Value::Object(self.object_with(at, values)))
     }
@@ -295,10 +315,10 @@ impl Vm {
         Ok(Value::Array(out))
     }
 
-    fn object_with(
+    fn object_with<const N: usize>(
         &mut self,
-        (cid, slots): (ClassId, [usize; 4]),
-        values: [Value; 4],
+        (cid, slots): (ClassId, [usize; N]),
+        values: [Value; N],
     ) -> ObjectHandle {
         let obj = self.new_object(cid);
         {
@@ -313,7 +333,11 @@ impl Vm {
         obj
     }
 
-    fn slots_of(&self, class: &[u8], names: [&str; 4]) -> Result<(ClassId, [usize; 4]), Thrown> {
+    fn slots_of<const N: usize>(
+        &self,
+        class: &[u8],
+        names: [&str; N],
+    ) -> Result<(ClassId, [usize; N]), Thrown> {
         let cid = self.resolve_class_by_name(class)?;
         let slot = |name: &str| {
             self.decl_prop_key(cid, &PhpStr::from(name))

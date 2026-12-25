@@ -308,7 +308,7 @@ abstract class ReflectionFunctionAbstract implements Reflector {
                 if (strcasecmp($pm->class, $fscope) !== 0 && !$pm->isPrivate()) { $s .= ', overwrites ' . $pm->class; }
             }
         }
-        if ($m && ($i['prototype'] ?? null) !== null) { $s .= ', prototype ' . $i['prototype']; }
+        if ($m && ($p = $this->__proto()) !== null) { $s .= ', prototype ' . $p; }
         if ($m && strcasecmp($i['name'], '__construct') === 0) { $s .= ', ctor'; }
         $s .= '> ';
         if ($i['abstract'] ?? false) { $s .= 'abstract '; }
@@ -375,6 +375,8 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     const IS_ABSTRACT = 64;
     const IS_FINAL = 32;
     public string $class;
+    // The reflected class (intern->ce): $class or one that inherits from it.
+    protected $__r;
     public function __construct(object|string $objectOrMethod, ?string $method = null) {
         if (self::$__hookOf !== null) {
             $i = __reflect('fn', self::$__hookOf);
@@ -440,8 +442,14 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         }
         $this->__i = $i;
         $this->__l = [$i['class'], $i['name']];
+        $this->__r = $cn;
         $this->name = $i['name'];
         $this->class = $i['class'];
+    }
+    // common.prototype's class.
+    private function __proto() {
+        $i = $this->__i;
+        return array_key_exists('prototype', $i) ? $i['prototype'] : __reflect('method_prototype', $this->__r ?? $this->class, $this->name);
     }
     // The __invoke() getMethod() and getMethods() give (its intern->obj is not set): invoke() takes any closure.
     public function __anyClosure(): void { $this->__i['anyClosure'] = true; }
@@ -456,7 +464,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $o->__init($method, null, 'createFromMethodName(): Argument #1 ($method)');
         return $o;
     }
-    public function __toString(): string { return $this->__str($this->__i['reflClass'] ?? $this->class); }
+    public function __toString(): string { return $this->__str($this->__r ?? $this->class); }
     public function isPublic(): bool { return $this->__i['vis'] === 1; }
     public function isPrivate(): bool { return $this->__i['vis'] === 4; }
     public function isProtected(): bool { return $this->__i['vis'] === 2; }
@@ -484,7 +492,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $object = __zpp_arg('ReflectionMethod::invoke', 1, 'object', '?object', $object);
         if ($this->__i['static']) {
             if ($object !== null) { __reflect('deprecated', 'Calling ReflectionMethod::invoke() for static method ' . $this->class . '::' . $this->name . '() does not need an object parameter'); }
-            return __reflect_invoke($this->__i['reflClass'] ?? null, $this->class, $this->name, $args);
+            return __reflect_invoke($this->__r, $this->class, $this->name, $args);
         }
         if ($object === null) { throw new ReflectionException('Trying to invoke non static method ' . $this->class . '::' . $this->name . '() without an object'); }
         if ($this->__l instanceof Closure) {
@@ -500,7 +508,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $args = __zpp_arg('ReflectionMethod::invokeArgs', 2, 'args', 'array', $args);
         if ($this->__i['static']) {
             if ($object !== null) { __reflect('deprecated', 'Calling ReflectionMethod::invokeArgs() for static method ' . $this->class . '::' . $this->name . '() does not need an object parameter'); }
-            return __reflect_invoke($this->__i['reflClass'] ?? null, $this->class, $this->name, $args);
+            return __reflect_invoke($this->__r, $this->class, $this->name, $args);
         }
         if ($object === null) { throw new ReflectionException('Trying to invoke non static method ' . $this->class . '::' . $this->name . '() without an object'); }
         if ($this->__l instanceof Closure) {
@@ -512,11 +520,11 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     }
     public function getDeclaringClass(): ReflectionClass { return Reflection::__class($this->class); }
     public function getPrototype(): ReflectionMethod {
-        $p = $this->__i['prototype'];
-        if ($p === null) { throw new ReflectionException('Method ' . ($this->__i['reflClass'] ?? $this->class) . '::' . $this->name . '() does not have a prototype'); }
+        $p = $this->__proto();
+        if ($p === null) { throw new ReflectionException('Method ' . ($this->__r ?? $this->class) . '::' . $this->name . '() does not have a prototype'); }
         return new ReflectionMethod($p, $this->name);
     }
-    public function hasPrototype(): bool { return $this->__i['prototype'] !== null; }
+    public function hasPrototype(): bool { return $this->__proto() !== null; }
     #[\Deprecated(since: '8.5', message: "as it has no effect since PHP 8.1")]
     public function setAccessible(bool $accessible): void {}
 }

@@ -1,0 +1,93 @@
+string(64) "63257fe9b93074b3dd92398ff15ba33c3703325f925b9fde92a14fa0e944fad3"
+bool(true)
+bool(true)
+int(7200)
+int(1798196236)
+string(7) "TLSv1.2"
+string(21) "PSK-AES128-GCM-SHA256"
+bool(true)
+int(300)
+bool(true)
+bool(true)
+array(1) {
+  [0]=>
+  string(3) "pem"
+}
+bool(true)
+bool(true)
+bool(true)
+int(1)
+bool(true)
+ValueError: Openssl\Session::export(): Argument #1 ($format) must be OPENSSL_ENCODING_DER or OPENSSL_ENCODING_PEM
+ValueError: Openssl\Session::export(): Argument #1 ($format) must be OPENSSL_ENCODING_DER or OPENSSL_ENCODING_PEM
+Error: Cannot call Openssl\Session::__unserialize() on an already-initialized session
+Error: Trying to clone an uncloneable object of class Openssl\Session
+bool(false)
+Error: Cannot modify readonly property Openssl\Session::$id
+Error: Cannot create dynamic property Openssl\Session::$other
+-- refused
+Error: Cannot directly construct Openssl\Session, use Openssl\Session::import() or TLS session callbacks
+ReflectionException: Class Openssl\Session is an internal class marked as final that cannot be instantiated without invoking its constructor
+ReflectionException: Class Openssl\Session is an internal class marked as final that cannot be instantiated without invoking its constructor
+ReflectionException: Class Openssl\Session is an internal class marked as final that cannot be instantiated without invoking its constructor
+Openssl\OpensslException: Failed to import session data
+Openssl\OpensslException: Failed to import session data
+Openssl\OpensslException: Failed to import session data
+ValueError: Openssl\Session::import(): Argument #2 ($format) must be OPENSSL_ENCODING_DER or OPENSSL_ENCODING_PEM
+Openssl\OpensslException: Invalid serialization data
+Openssl\OpensslException: Invalid serialization data
+Openssl\OpensslException: Failed to unserialize session
+-- Psk
+object(Openssl\Psk)#5 (2) {
+  ["psk"]=>
+  string(3) "key"
+  ["identity"]=>
+  string(2) "me"
+}
+object(Openssl\Psk)#3 (2) {
+  ["psk"]=>
+  string(3) "key"
+  ["identity"]=>
+  NULL
+}
+int(256)
+int(128)
+ValueError: Openssl\Psk::__construct(): Argument #1 ($psk) must not be empty
+ValueError: Openssl\Psk::__construct(): Argument #1 ($psk) must not exceed 256 bytes
+int(128)
+ValueError: Openssl\Psk::__construct(): Argument #2 ($identity) must not exceed 128 bytes
+object(Openssl\Psk)#5 (2) {
+  ["psk"]=>
+  string(1) "k"
+  ["identity"]=>
+  string(0) ""
+}
+object(Openssl\Psk)#5 (2) {
+  ["psk"]=>
+  string(1) "k"
+  ["identity"]=>
+  string(5) "named"
+}
+Error: Cannot modify readonly property Openssl\Psk::$psk
+Error: Cannot modify readonly property Openssl\Psk::$identity
+bool(true)
+bool(true)
+-- reflection
+string(15) "Openssl\Session"
+bool(true)
+bool(true)
+bool(false)
+NULL
+export import isResumable getTimeout getCreatedAt getProtocol getCipher hasTicket getTicketLifetimeHint __serialize __unserialize
+string(11) "Openssl\Psk"
+bool(true)
+bool(true)
+bool(true)
+NULL
+__construct
+string(24) "Openssl\OpensslException"
+bool(false)
+bool(true)
+bool(false)
+string(9) "Exception"
+__construct __wakeup getMessage getCode getFile getLine getTrace getPrevious getTraceAsString __toString

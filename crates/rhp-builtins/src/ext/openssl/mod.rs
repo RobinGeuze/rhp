@@ -41,6 +41,11 @@ pub(crate) static CLASSES: &[crate::zend::object_handlers::ClassHandlers] = &[
         handlers: &crate::zend::object_handlers::ObjectHandlers::OPAQUE,
         create_object: true,
     },
+    crate::zend::object_handlers::ClassHandlers {
+        class: session::SESSION_CLASS,
+        handlers: &crate::zend::object_handlers::ObjectHandlers::OPAQUE,
+        create_object: true,
+    },
 ];
 
 mod backend;
@@ -48,6 +53,7 @@ mod cipher;
 mod csr;
 mod pkcs;
 pub(crate) mod pkey;
+mod session;
 mod smime;
 pub(crate) mod sys;
 mod x509;
@@ -392,9 +398,16 @@ pub(crate) fn object_freed(id: u32) {
     let old = NATIVES
         .try_with(|m| {
             // Runs for every object freed: an empty table is not hashed into.
-            m.try_borrow_mut()
-                .ok()
-                .and_then(|mut m| (!m.is_empty()).then(|| m.remove(&id)).flatten())
+            let mut m = m.try_borrow_mut().ok()?;
+            if m.is_empty() {
+                return None;
+            }
+            let old = m.remove(&id);
+            if m.is_empty() {
+                // the last one: memory_get_usage() is back where it was
+                *m = HashMap::new();
+            }
+            old
         })
         .ok()
         .flatten();
@@ -868,6 +881,7 @@ pub fn register(m: &mut crate::Registry) {
     pkcs::register(m);
     smime::register(m);
     xp_ssl::register(m);
+    session::register(m);
     crate::register(
         m,
         &[

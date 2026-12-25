@@ -94,6 +94,7 @@ Kinds:
 | `ext/openssl` | `ERRORS`, `ERRORS_MARK` (`openssl_error_string` ring) | request (php: per worker) | `openssl::reset_state` |
 | `ext/openssl` | `PENDING` (an exception thrown mid-call) | call | `openssl::reset_state` |
 | `ext/openssl` | `CALLBACK_PANIC` | call | — |
+| `ext/openssl/xp_ssl/callbacks.rs` | `OP` (whether the running TLS operation is a handshake, whose callbacks call PHP, or a read or write, whose callbacks are queued) | call | — |
 | `ext/openssl` | `CUSTOM_LIBCTX` | thread | — |
 | `ext/pdo/persistent.rs` | `PERSISTENT_LIST` (PDO's part of php's `EG(persistent_list)`) | thread, holds no value of a request: the last PDO object that uses a connection drops the statement of `query()` and the driver's callbacks when it is freed, and one freed without a host takes its connection off the list | — |
 | `ext/mysqli/mod.rs` | `GLOBALS` (php's `MyG()`) | request (the last connect error, the report mode, the class of `fetch_object`); thread, as php's persistent list (the free persistent links and the link counts) | `mysqli::reset_state`; links that are not persistent close with their objects |

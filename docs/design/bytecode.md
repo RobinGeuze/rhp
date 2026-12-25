@@ -423,6 +423,17 @@ as in php, each instruction decides how it fetches its operands.
   (`settle_path_so_far`): `__get` and offsetGet run and the cursor moves to
   what they return, keys give their diagnostics, containers are made (or
   refused, and then the key is not read).
+  A compound assignment and `++` settle the path before the operator runs, so
+  a container that refuses the write refuses it first. What the finished
+  fetches made or turned into an array stays when a later one fails
+  (`settle_path`, `path_put`), and a `false` reached through a PHP reference
+  becomes an array without the deprecation (`path_is_ref`).
+- The object of `$o->a->b = v` is fetched for writing after `v` is evaluated,
+  as php's zend_delayed_compile_var orders it: `write_object_steps` compiles
+  the offsets, names and calls of the target before the value,
+  `emit_write_fetches` the `FetchPropW`, `DimFetchW`, … after it. `??=` reads
+  the same parts quietly first (`quiet_read`), and fetches for writing only
+  when it assigns.
 - `CheckCv` warns once where php reads once but rhp fetches several times
   (a `list()` source, a `match` subject php puts in a jump table, the
   operand of a `?->` guard).

@@ -474,9 +474,9 @@ impl Vm {
             closure: how.closure.cloned(),
             rare: RareBox::default(),
             internal_caller: how.internal_caller,
-            direct: u8::from(how.discard) * DISCARDED
-                | u8::from(how.capture) * CAPTURED
-                | u8::from(how.closure.is_some()) * OF_CLOSURE,
+            direct: (u8::from(how.discard) * DISCARDED)
+                | (u8::from(how.capture) * CAPTURED)
+                | (u8::from(how.closure.is_some()) * OF_CLOSURE),
             vm_size,
             vm_page,
         });

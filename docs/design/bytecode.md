@@ -703,6 +703,13 @@ its body's array, so an instruction reaches its site without a lookup.
   are evaluated, so no autoload, visibility error, deprecation or first
   evaluation is skipped. `InstanceOf` remembers the class named and the answer
   for the last object's class, and nothing while the class is not declared.
+- `New` remembers a `NewTarget` for its class: the constructor's `Target`,
+  whether objects of the class are destructed, and whether they are
+  Throwables. `NewCall` finds it by the object's class (`Vm::new_target`). A
+  constructor the scope may not call never gets into a site.
+- A closure's `Target` hangs on the closure's body and the class it is bound
+  to (`Vm::closure_target`), not on a site, so every call of it has one:
+  `$f()`, a callback and `call_user_func`.
 - `flush_lookup_caches` empties every site, as a class id is about to name
   another class. The arrays and targets themselves stay allocated until the
   VM goes, so a running frame's pointers stay good.
@@ -977,8 +984,8 @@ a capacity it is an allocation of the frame's own. Without one, the registers
 lie in the `Arena` of the frame's `FrameStack`: chunks of 16 K values that
 never move, used in stack order as php's VM stack is. Each fiber has a stack
 and so an arena of its own, whose first chunk is small. Only frames that the
-direct path pushes use the arena. `{main}`, includes, generators, callbacks
-and every frame that is built before it is pushed own their registers,
+direct path pushes use the arena, callbacks among them. `{main}`, includes,
+generators and every frame that is built before it is pushed own their registers,
 because they may outlive their place on the stack.
 
 The rule: **registers of the arena are given back only after every value in
@@ -1085,9 +1092,27 @@ register borrow and `&mut self`.
 >   arguments into new registers of the arena and write the frame in place.
 >   Otherwise nothing has changed and the general path makes the call, with
 >   its conversions, errors and notices.
-> - Functions with by-reference or variadic parameters, captures or
->   superglobals, generators, internal bodies and those with `#[Deprecated]`
->   or `#[NoDiscard]` have no direct form (`Shape::of`).
+> - Functions with by-reference or variadic parameters or superglobals,
+>   generators and those with `#[Deprecated]` or `#[NoDiscard]` have no direct
+>   form (`Shape::of`).
+> - Functions and methods of the prelude have one, unless they check something
+>   before zpp (`BEFORE_ZPP`) or have parameters only the prelude may pass.
+>   The number of arguments is then checked against php's own signature. Their
+>   variables are not offered to the cycle collector, as php has none there.
+> - `new` enters the constructor this way (`Vm::new_construct`). The object is
+>   in its register before, so the order of errors stays php's; the pair in
+>   `ctor_frames` is made after the frame is pushed, and an object whose
+>   constructor can't be entered is taken off `destructibles`.
+> - A closure's frame (`Vm::enter_closure`) has the captures as its first
+>   variables, before the parameters; one by reference shares its cell. Scope,
+>   called class and `$this` are the closure's. `$f()` in PHP code pushes a
+>   frame on the general path too and never nests a run of the interpreter, so
+>   recursion through closures is bounded by memory, as in php.
+> - A callback, a magic method or another call from Rust code goes through
+>   `Vm::enter_captured`. That frame is the first of a nested run and has the
+>   `CAPTURED` bit: the stack limit is checked on entry, and `return_captured`
+>   gives its value to the Rust caller. Where the stream layer has something
+>   to put aside for the PHP code (`Vm::enter_php`), the general path calls it.
 > - `return_direct` checks the return type the same way, moves the value to
 >   the caller's register and releases the frame in place in php's order: the
 >   variables, each as a possible root of a cycle, the temporaries, then
@@ -1095,8 +1120,7 @@ register borrow and `&mut self`.
 >   `release_frame_held` or `release_frame_noted` first, like `do_return`. A
 >   frame with anything in `Rare`, or a by-reference return, goes to
 >   `do_return`.
-> - A direct frame is never the first of a nested run, so its caller is
->   always the frame below it.
+> - The caller of a direct frame without `CAPTURED` is the frame below it.
 >
 > **Builtins on the window** (`builtin_calls.rs`). The site of a `Call` of a
 > builtin has, for its number of arguments and its flags, the set of value
@@ -1117,8 +1141,10 @@ register borrow and `&mut self`.
 >   `fiber_gc_values` leaves the windows of running builtins out.
 > - Never on the window (`OnWindow::of`): deprecated functions, by-reference
 >   arguments, `USER_CALL`, `CT_BOUND`, `CHECKED` and `RESULT_UNUSED` calls,
->   calls by the prelude, parameters that want an open stream or a class name,
+>   parameters that want an open stream or a class name,
 >   and `implode`, `strtr` and `array_key_exists`.
+> - A call by the prelude runs on the window too, without a frame in traces;
+>   the engine's helpers, which have no signature, take every kind of value.
 > - What can be due when the builtin returns (an exception, a memory limit
 >   crossing, a timeout, a signal) is one test; `builtin_returns` then does it
 >   in php's order, for both paths.

@@ -96,7 +96,9 @@ A fiber's machine stack holds values the walk cannot see. fiber_execute
 calls a closure callable directly, so its own hold on the callable and the
 arguments is counted; the arguments of a builtin call in progress are not
 traversed, as in php (zend_unfinished_execution_gc stops at internal
-frames), so a fiber suspended inside `Fiber::suspend($v)` keeps `$v`.
+frames), so a fiber suspended inside `Fiber::suspend($v)` keeps `$v`. Of a
+suspended frame of the prelude, which php has as an internal function, the
+walk sees only its object.
 
 An edge the walk cannot see counts as an outside reference: the value is
 kept, never freed early. Native payloads that hold values must list them

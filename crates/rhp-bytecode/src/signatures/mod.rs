@@ -326,7 +326,7 @@ pub fn class_const_type(class: &[u8], name: &[u8]) -> Option<&'static str> {
     t[lo..]
         .iter()
         .take_while(|r| cmp_ci(r.0.as_bytes(), class) == Ordering::Equal)
-        .find(|r| r.2.split(' ').any(|n| n.as_bytes() == name))
+        .find(|r| r.2.binary_search_by(|n| n.as_bytes().cmp(name)).is_ok())
         .map(|r| r.1)
 }
 

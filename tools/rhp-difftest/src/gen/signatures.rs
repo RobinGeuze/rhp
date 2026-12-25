@@ -1410,15 +1410,19 @@ fn render(out: &Out) -> String {
         ));
     }
     s.push_str("];\n\n");
-    s.push_str("/// Typed class constants, sorted by lowercase class name: class, type, names.\n");
-    s.push_str("#[rustfmt::skip]\npub static CLASS_CONSTS: &[(&str, &str, &str)] = &[\n");
+    s.push_str(
+        "/// Typed class constants, sorted by lowercase class name: class, type, sorted names.\n",
+    );
+    s.push_str("#[rustfmt::skip]\npub static CLASS_CONSTS: &[(&str, &str, &[&str])] = &[\n");
     for (class, types) in out.consts.values() {
         for (ty, names) in types {
+            let mut names: Vec<String> = names.iter().map(|n| lit(n)).collect();
+            names.sort();
             s.push_str(&format!(
-                "({}, {}, {}),\n",
+                "({}, {}, &[{}]),\n",
                 lit(class),
                 lit(ty),
-                lit(&names.join(" "))
+                names.join(", ")
             ));
         }
     }

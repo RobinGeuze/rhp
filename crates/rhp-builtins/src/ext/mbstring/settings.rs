@@ -287,11 +287,13 @@ fn deprecated_ini(d: &mut Diags, name: &str) {
 
 /// php_mb_parse_encoding_list's warning for a directive.
 fn invalid_list(item: &[u8], d: &mut Diags) {
+    d.push((crate::E_WARNING, invalid_encoding_text(item)));
+}
+
+/// What php says about `item` of an encoding list.
+pub(super) fn invalid_encoding_text(item: &[u8]) -> String {
     let shown = String::from_utf8_lossy(c_str(item));
-    d.push((
-        crate::E_WARNING,
-        format!("INI setting contains invalid encoding \"{shown}\""),
-    ));
+    format!("INI setting contains invalid encoding \"{shown}\"")
 }
 
 /// The OnUpdate_mbstring_* handlers; false when the value is refused.

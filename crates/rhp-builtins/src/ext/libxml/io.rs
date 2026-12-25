@@ -142,8 +142,12 @@ fn open_wrapper(
     };
     // Only fail quietly when a stat says the file is not there: libxml2
     // probes for files (DTDs) whose absence is no error.
-    if read_only && !has_url_stat(h, &fname, &path, plain)? {
-        return Ok(None);
+    if read_only {
+        if !has_url_stat(h, &fname, &path, plain)? {
+            return Ok(None);
+        }
+    } else if !plain {
+        crate::locate_url(h, &fname, &path)?;
     }
     // php_libxml_get_stream_context: libxml's own context, else the default.
     let ctx = super::stream_context().unwrap_or(Value::Null);

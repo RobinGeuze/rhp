@@ -375,6 +375,31 @@ pub(crate) fn startup_check(name: &[u8], v: &[u8]) -> Option<String> {
     Some(msg)
 }
 
+/// OnUpdateCounter, OnUpdateUnrollC / R / L and OnUpdateMaxTraceLength: the
+/// warning about a value they refuse.
+pub(crate) fn jit_limit_refused(name: &[u8], v: i64) -> Option<String> {
+    // (the text names the limits; the ranges leave the last one out)
+    let (ok, range) = match name.strip_prefix(b"opcache.jit_")? {
+        b"hot_func"
+        | b"hot_loop"
+        | b"hot_return"
+        | b"hot_side_exit"
+        | b"blacklist_root_trace"
+        | b"blacklist_side_trace" => (
+            0..256,
+            "; using default value instead. Should be between 0 and 255",
+        ),
+        b"max_recursive_calls" | b"max_loop_unrolls" => (1..10, ". Should be between 1 and 10"),
+        b"max_recursive_returns" => (0..4, ". Should be between 0 and 4"),
+        b"max_trace_length" => (4..1025, ". Should be between 4 and 1024"),
+        _ => return None,
+    };
+    (!ok.contains(&v)).then(|| {
+        let name = String::from_utf8_lossy(name);
+        format!("Invalid \"{name}\" setting{range}")
+    })
+}
+
 /// The runtime OnModify handlers of `opcache.enable` (OnEnable: it may only
 /// be switched off) and `opcache.jit` (OnUpdateJit). `Ok(false)`: refused.
 pub(crate) fn on_modify(host: &mut dyn Host, name: &[u8], v: &[u8]) -> Result<bool, Thrown> {

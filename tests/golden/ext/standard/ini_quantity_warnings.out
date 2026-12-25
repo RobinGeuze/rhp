@@ -17,3 +17,12 @@ bool(true)
 string(2) "5x"
 string(7) "no-ctrl"
 string(3) "raw"
+[2] Invalid "intl.error_level" setting. Invalid quantity "5x": unknown multiplier "x", interpreting as "5" for backwards compatibility
+[8192] ini_set(): Using a value different than 0 for intl.error_level is deprecated, as the intl.error_level INI setting is deprecated. Instead the intl.use_exceptions INI setting should be enabled to throw exceptions on errors or intl_get_error_code()/intl_get_error_message() should be used to manually deal with errors
+string(1) "0"
+string(2) "5x"
+[2] Invalid "intl.error_level" setting. Invalid quantity "x": no valid leading digits, interpreting as "0" for backwards compatibility
+string(2) "5x"
+string(1) "x"
+bool(false)
+string(0) ""

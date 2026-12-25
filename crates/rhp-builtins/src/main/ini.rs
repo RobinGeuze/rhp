@@ -315,10 +315,14 @@ const QUANTITY_DIRECTIVES: &[&str] = &[
     "opcache.jit_blacklist_root_trace",
     "opcache.jit_blacklist_side_trace",
     "opcache.jit_debug",
+    "opcache.jit_hot_func",
+    "opcache.jit_hot_loop",
+    "opcache.jit_hot_return",
     "opcache.jit_hot_side_exit",
     "opcache.jit_max_loop_unrolls",
     "opcache.jit_max_polymorphic_calls",
     "opcache.jit_max_recursive_calls",
+    "opcache.jit_max_recursive_returns",
     "opcache.jit_max_trace_length",
 ];
 
@@ -339,6 +343,10 @@ fn on_modify_check(name: &[u8], v: &[u8]) -> (Vec<String>, Option<Vec<u8>>) {
     if name == b"syslog.filter" && !matches!(v, b"all" | b"no-ctrl" | b"ascii" | b"raw") {
         return (Vec::new(), None);
     }
+    // OnUpdateScriptEncoding
+    if name == b"zend.script_encoding" && !crate::zend::multibyte::enabled() {
+        return (Vec::new(), None);
+    }
     // Their handlers refuse a value without a word.
     if matches!(
         name,
@@ -357,6 +365,10 @@ fn on_modify_check(name: &[u8], v: &[u8]) -> (Vec<String>, Option<Vec<u8>>) {
             let name = String::from_utf8_lossy(name);
             warnings.push(format!("Invalid \"{name}\" setting. {err}"));
         }
+    }
+    if let Some(w) = crate::ext::opcache::jit_limit_refused(name, ini_parse_quantity(v)) {
+        warnings.push(w);
+        return (warnings, None);
     }
     // OnUpdateFiberStackSize.
     if name == b"fiber.stack_size" && ini_parse_quantity(v) < 0 {
@@ -822,13 +834,21 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
         // intl's OnUpdateErrorLevel, raised again when the startup value
         // is restored over a runtime change.
         let msg = crate::ext::intl::ERROR_LEVEL_DEPRECATION;
+        let diags = |when: &str| {
+            let malformed = on_modify_check(name, v).0;
+            let mut d: Vec<_> = malformed
+                .into_iter()
+                .map(|w| (crate::E_WARNING, w))
+                .collect();
+            d.push((crate::E_DEPRECATED, format!("PHP {when}: {msg}")));
+            d
+        };
         STARTUP_DIAGS.with(|d| {
-            d.borrow_mut().restore_leveled.insert(
-                key.clone(),
-                vec![(crate::E_DEPRECATED, format!("PHP Request Shutdown: {msg}"))],
-            )
+            d.borrow_mut()
+                .restore_leveled
+                .insert(key.clone(), diags("Request Shutdown"))
         });
-        leveled = Some(vec![(crate::E_DEPRECATED, format!("PHP Startup: {msg}"))]);
+        leveled = Some(diags("Startup"));
         (Vec::new(), Some(v.to_vec()))
     } else if name == b"report_memleaks" && !ini_parse_bool(v) {
         // OnUpdateReportMemleaks.
@@ -900,6 +920,15 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
     }
     ini_store(name, v.clone());
     INI_STARTUP.with(|m| m.borrow_mut().insert(key, v));
+    if name == b"zend.multibyte" {
+        // Registered before zend.script_encoding, whose handler asks for it.
+        if let Some(list) = cfg_get(b"zend.script_encoding") {
+            ini_startup(
+                b"zend.script_encoding",
+                &rhp_values::conv::to_string_bytes(&list),
+            );
+        }
+    }
     if name == b"max_memory_limit" {
         // php registers max_memory_limit first: memory_limit's handler then
         // runs against it, whatever the order of the -d options.
@@ -1156,9 +1185,6 @@ pub(crate) fn alter_ini_entry_ex(
     if name == b"report_memleaks" && !ini_parse_bool(&newv) {
         crate::deprecated(host, func, "Directive 'report_memleaks' is deprecated")?;
     }
-    if name == b"intl.error_level" && ini_parse_quantity(&newv) != 0 {
-        crate::deprecated(host, func, crate::ext::intl::ERROR_LEVEL_DEPRECATION)?;
-    }
     if name == b"auto_detect_line_endings" && ini_parse_bool(&newv) {
         host.emit_diagnostic(
             crate::E_DEPRECATED,
@@ -1202,6 +1228,20 @@ pub(crate) fn alter_ini_entry_ex(
     let Some(newv) = stored else {
         return Ok(None);
     };
+    // OnUpdateErrorLevel
+    if name == b"intl.error_level" && ini_parse_quantity(&newv) != 0 {
+        crate::deprecated(host, func, crate::ext::intl::ERROR_LEVEL_DEPRECATION)?;
+    }
+    // zend_multibyte_set_script_encoding_by_string
+    #[cfg(feature = "mbstring-libmbfl")]
+    if name == b"zend.script_encoding" {
+        if let Err(refused) = crate::ext::mbstring::check_script_encoding(&newv) {
+            if let Some(msg) = refused {
+                host.emit_diagnostic(crate::E_WARNING, format!("{func}(): {msg}").as_bytes())?;
+            }
+            return Ok(None);
+        }
+    }
     if !crate::ext::opcache::on_modify(host, name, &newv)? {
         return Ok(None);
     }

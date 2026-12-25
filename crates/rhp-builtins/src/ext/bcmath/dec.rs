@@ -672,7 +672,7 @@ impl Dec {
             Rounding::HalfAwayFromZero => true,
             Rounding::HalfTowardsZero => false,
             Rounding::HalfEven => self.digit(at) % 2 == 1,
-            Rounding::HalfOdd => self.digit(at) % 2 == 0,
+            Rounding::HalfOdd => self.digit(at) % 2 != 1,
         };
         if !up && low.is_zero() {
             return (low, shown);

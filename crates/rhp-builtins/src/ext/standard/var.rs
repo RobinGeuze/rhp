@@ -1195,6 +1195,8 @@ struct Serializer {
     /// every value after it serializes to nothing, as php's
     /// php_var_serialize_intern returns early once one is pending.
     held: Option<Option<Thrown>>,
+    /// A `__serialize()` returned objects, which may go with `d`.
+    made_objects: bool,
 }
 
 impl Serializer {
@@ -1365,6 +1367,7 @@ impl Serializer {
                 self.nested(host, out, val)?;
             }
             out.push(b'}');
+            self.made_objects |= data.values().any(|v| matches!(v, Value::Object(_)));
             return Ok(());
         }
         if host.reflect_is_a(&cname, b"Serializable") {
@@ -1560,10 +1563,15 @@ fn fn_serialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mut s = Serializer {
         d: ser_init(),
         held: None,
+        made_objects: false,
     };
     let r = s.value(host, &mut out, &deref(&args[0]));
     ser_destroy();
     r?;
+    if s.made_objects {
+        drop(s);
+        host.run_released_destructors()?;
+    }
     Ok(Value::str(out))
 }
 
@@ -3557,6 +3565,7 @@ impl SessionSer {
         SessionSer(Serializer {
             d: ser_init(),
             held: Some(None),
+            made_objects: false,
         })
     }
 

@@ -1,0 +1,119 @@
+-- 1
+body
+~c0
+~k0
+body
+~It
+~k1
+~c1
+-- 2
+body
+~It
+~c0
+-- 3
+ap
+ap
+~It
+-- 4
+~a
+~gfoo
+gfoo
+~a
+~gfoo
+~gbar
+-- 5
+~a
+~b
+-- 6
+~z
+~ex
+~in
+-- 7
+in
+~def
+~def2
+in
+~given
+~def2
+in
+~def
+~n
+-- 8
+~ret
+back
+~arg
+-- 9
+~p2
+~p1
+w
+~p3
+-- 10
+set
+~h1
+set
+~h2
+-- 11
+~conv
+s1,s2
+~i1
+~i2
+i1,i2
+~s1
+~s2
+-- 12
+~k
+K
+-- 14
+~w1
+~w2
+walked
+~r1
+~r2
+-- 15
+cow
+~deep
+gone
+-- 16
+~r0
+refd
+-- 17
+~self
+gc
+-- 18
+~ao
+~ao2
+ex
+-- 19
+~key
+~val
+0
+-- 20
+got
+~g1
+~s1
+~g2
+ug
+~gr
+-- 21
+~su
+res
+~fa
+~fb
+~fr
+-- 22
+~bnd
+~this
+-- 23
+eh
+ue~ue
+
+~uk
+~uk
+eh
+eh
+|
+-- 24
+~sw
+c
+~st
+st

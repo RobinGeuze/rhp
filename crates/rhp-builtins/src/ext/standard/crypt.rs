@@ -8,7 +8,7 @@ use md5::{Digest, Md5};
 use rhp_csrc::crypt as c;
 use rhp_values::Value;
 
-use crate::zend::zpp::str_param;
+use crate::zend::zpp::zstr_param;
 use crate::{Host, Thrown};
 
 /// The C string `s` points at: everything before the first NUL.
@@ -139,8 +139,8 @@ fn md5_crypt(pw: &[u8], salt: &[u8]) -> Vec<u8> {
 
 /// `crypt(string $string, string $salt): string`.
 fn fn_crypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let password = str_param(host, args, 0, "crypt", "string")?;
-    let salt_in = str_param(host, args, 1, "crypt", "salt")?;
+    let password = zstr_param(host, args, 0, "crypt", "string")?;
+    let salt_in = zstr_param(host, args, 1, "crypt", "salt")?;
     // php copies at most PHP_MAX_SALT_LEN bytes into a NUL-terminated buffer.
     let salt = &salt_in[..salt_in.len().min(c::MAX_SALT_LEN)];
     Ok(Value::str(match php_crypt(&password, salt) {

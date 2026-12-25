@@ -9,7 +9,7 @@ use crate::main::php_variables::post_form_vars;
 use crate::main::rfc1867::{
     actual_length_exceeds, content_type_dup, cstr, media_type, parse, BodyOptions, Diag, Limits,
 };
-use crate::zend::zpp::{str_or_null_param, str_param, zpp_long, zval_value_name};
+use crate::zend::zpp::{str_or_null_param, zpp_long, zstr_param, zval_value_name};
 use crate::{Host, Thrown};
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -232,8 +232,8 @@ fn fn_http_build_query(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
         }
     }
     let prefix = match args.get(1) {
-        Some(_) => str_param(host, args, 1, "http_build_query", "numeric_prefix")?,
-        None => Vec::new(),
+        Some(_) => zstr_param(host, args, 1, "http_build_query", "numeric_prefix")?,
+        None => Default::default(),
     };
     // A null separator falls back to `arg_separator.output` (never empty).
     let sep = str_or_null_param(host, args, 2, "http_build_query", "arg_separator")?

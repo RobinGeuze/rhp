@@ -250,7 +250,7 @@ fn fn_inflate_init(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
 
 fn fn_inflate_add(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let ctx = context_arg::<Inflate>(host, args, "inflate_add", "InflateContext")?;
-    let input = crate::zend::zpp::str_arg(host, args, 1, "inflate_add", "data")?;
+    let input = crate::zend::zpp::zstr_arg(host, args, 1, "inflate_add", "data")?;
     let flush = flush_arg(args, "inflate_add")?;
     let mut c = ctx.borrow_mut();
     if c.status == z::Z_STREAM_END {
@@ -395,7 +395,7 @@ fn fn_deflate_init(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
 
 fn fn_deflate_add(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let ctx = context_arg::<Deflate>(host, args, "deflate_add", "DeflateContext")?;
-    let input = crate::zend::zpp::str_arg(host, args, 1, "deflate_add", "data")?;
+    let input = crate::zend::zpp::zstr_arg(host, args, 1, "deflate_add", "data")?;
     let flush = flush_arg(args, "deflate_add")?;
     if input.is_empty() && flush != z::Z_FINISH as i64 {
         return Ok(Value::str(Vec::new()));

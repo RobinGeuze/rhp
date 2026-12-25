@@ -1081,12 +1081,10 @@ fn fn_phpinfo(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_phpversion(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // phpversion($extension) returns the ext's version or false; plain → engine.
     match args.first() {
-        Some(v) if !matches!(deref(v), Value::Null) => {
-            match loaded_ext(&conv::to_str(v)) {
-                Some(e) => Ok(Value::str(ext_version(e))),
-                None => Ok(Value::Bool(false)),
-            }
-        }
+        Some(v) if !matches!(deref(v), Value::Null) => match loaded_ext(&conv::to_str(v)) {
+            Some(e) => Ok(Value::str(ext_version(e))),
+            None => Ok(Value::Bool(false)),
+        },
         _ => Ok(Value::str(crate::version::PHP_VERSION)),
     }
 }

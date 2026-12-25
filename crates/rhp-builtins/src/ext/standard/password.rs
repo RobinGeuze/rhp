@@ -11,7 +11,7 @@ use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use crate::ext::standard::base64::base64_encode as base64;
 use crate::ext::standard::crypt::php_crypt;
-use crate::zend::zpp::{str_param, zval_value_name};
+use crate::zend::zpp::{zstr_param, zval_value_name};
 use crate::{Host, Thrown, E_DEPRECATED};
 
 // php_password.h
@@ -377,7 +377,7 @@ fn options_arg(args: &[Value], i: usize) -> Option<PhpArray> {
 }
 
 fn fn_password_hash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let password = str_param(host, args, 0, "password_hash", "password")?;
+    let password = zstr_param(host, args, 0, "password_hash", "password")?;
     let Some(algo) = algo_find_zval(host, "password_hash", args.get(1))? else {
         return Err(value_error(
             "password_hash(): Argument #2 ($algo) must be a valid password hashing algorithm",
@@ -394,8 +394,8 @@ fn fn_password_hash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 }
 
 fn fn_password_verify(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let password = str_param(host, args, 0, "password_verify", "password")?;
-    let hash = str_param(host, args, 1, "password_verify", "hash")?;
+    let password = zstr_param(host, args, 0, "password_verify", "password")?;
+    let hash = zstr_param(host, args, 1, "password_verify", "hash")?;
     let ok = match identify_ex(&hash, Some(Algo::Bcrypt)) {
         Some(Algo::Bcrypt) | None => bcrypt_verify(&password, &hash),
         Some(algo) => argon2_verify(&password, &hash, algo),
@@ -404,7 +404,7 @@ fn fn_password_verify(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 }
 
 fn fn_password_needs_rehash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let hash = str_param(host, args, 0, "password_needs_rehash", "hash")?;
+    let hash = zstr_param(host, args, 0, "password_needs_rehash", "hash")?;
     let Some(new_algo) = algo_find_zval(host, "password_needs_rehash", args.get(1))? else {
         // Unknown new algorithm: never prompt to rehash.
         return Ok(Value::Bool(false));
@@ -431,7 +431,7 @@ fn fn_password_needs_rehash(host: &mut dyn Host, args: &[Value]) -> Result<Value
 }
 
 fn fn_password_get_info(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let hash = str_param(host, args, 0, "password_get_info", "hash")?;
+    let hash = zstr_param(host, args, 0, "password_get_info", "hash")?;
     let mut out = PhpArray::new();
     let mut options = PhpArray::new();
     let ident = extract_ident(&hash);

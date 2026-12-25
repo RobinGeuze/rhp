@@ -1282,7 +1282,10 @@ const FUNCTIONS: &[(&str, crate::NativeFn)] = &[
 /// `__xml_fn($function, ...$args)`.
 fn fn_dispatch(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let name = conv::to_str(&arg(args, 0));
-    let Some(&(_, f)) = FUNCTIONS.iter().find(|(n, _)| n.as_bytes() == name.as_bytes()) else {
+    let Some(&(_, f)) = FUNCTIONS
+        .iter()
+        .find(|(n, _)| n.as_bytes() == name.as_bytes())
+    else {
         return Err(Thrown::error(
             "Error",
             format!(

@@ -1715,7 +1715,9 @@ pub fn lookup_namespace_uri(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
 pub fn is_default_namespace(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let uri = opt_bytes(args, 0).filter(|u| !u.is_empty());
     let (_, nodep) = get_obj(cx, this)?;
-    Ok(Value::Bool(locate_namespace(nodep, None) .as_deref() == uri.as_deref()))
+    Ok(Value::Bool(
+        locate_namespace(nodep, None).as_deref() == uri.as_deref(),
+    ))
 }
 
 pub fn get_node_path(cx: &mut Cx, this: &Value, _: &[Value]) -> Result<Value, Thrown> {

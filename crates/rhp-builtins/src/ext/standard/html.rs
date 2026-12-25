@@ -6,7 +6,7 @@ use rhp_values::{ArrayKey, PhpArray, Value};
 
 use crate::ext::standard::html_tables as t;
 use crate::ext::standard::html_tables::Enc;
-use crate::zend::zpp::{bool_param, int_param, str_or_null_param, str_param};
+use crate::zend::zpp::{bool_param, int_param, str_or_null_param, zstr_param};
 use crate::{Host, Thrown};
 
 const ENT_HTML_QUOTE_SINGLE: i64 = 1;
@@ -851,7 +851,7 @@ fn fn_htmlentities(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
 
 /// `php_html_entities`.
 fn html_entities(host: &mut dyn Host, args: &[Value], all: bool, f: &str) -> Result<Value, Thrown> {
-    let s = str_param(host, args, 0, f, "string")?;
+    let s = zstr_param(host, args, 0, f, "string")?;
     let flags = int_param(host, args, 1, f, "flags", DEFAULT_FLAGS)?;
     let hint = str_or_null_param(host, args, 2, f, "encoding")?;
     let double_encode = bool_param(host, args, 3, f, "double_encode", true)?;
@@ -913,14 +913,14 @@ pub(crate) fn escape_html(host: &mut dyn Host, s: &[u8]) -> Vec<u8> {
 
 fn fn_htmlspecialchars_decode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "htmlspecialchars_decode";
-    let s = str_param(host, args, 0, f, "string")?;
+    let s = zstr_param(host, args, 0, f, "string")?;
     let flags = int_param(host, args, 1, f, "flags", DEFAULT_FLAGS)? as i32 as i64;
     Ok(Value::str(unescape(host, f, &s, false, flags, None)?))
 }
 
 fn fn_html_entity_decode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "html_entity_decode";
-    let s = str_param(host, args, 0, f, "string")?;
+    let s = zstr_param(host, args, 0, f, "string")?;
     let flags = int_param(host, args, 1, f, "flags", DEFAULT_FLAGS)? as i32 as i64;
     let hint = str_or_null_param(host, args, 2, f, "encoding")?;
     Ok(Value::str(unescape(
@@ -969,7 +969,7 @@ fn fn_get_html_translation_table(host: &mut dyn Host, args: &[Value]) -> Result<
     let all = int_param(host, args, 0, f, "table", 0)?;
     let flags = int_param(host, args, 1, f, "flags", DEFAULT_FLAGS)?;
     let hint = match args.get(2) {
-        Some(_) => Some(str_param(host, args, 2, f, "encoding")?),
+        Some(_) => Some(zstr_param(host, args, 2, f, "encoding")?),
         None => None,
     };
     let cs = determine_charset(host, f, hint.as_deref(), false)?;

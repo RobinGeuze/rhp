@@ -18,7 +18,7 @@ use crate::zend::builtin_functions::resolve_const;
 use crate::zend::ini_parser::{syntax_error, Event, Parser};
 use crate::zend::ini_scanner::{lexer, trim_ws, MODE_NORMAL, MODE_RAW, MODE_TYPED};
 use crate::zend::virtual_cwd::os_path;
-use crate::zend::zpp::{bool_param, int_param, str_or_null_param, str_param, zpp_long};
+use crate::zend::zpp::{bool_param, int_param, str_or_null_param, zpp_long, zstr_param};
 use crate::{ext, zend, Host, Thrown};
 
 fn fn_print_r(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -628,7 +628,7 @@ fn ini_opt_value(v: Option<Vec<u8>>) -> Value {
 }
 
 fn fn_ini_get(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = str_param(host, args, 0, "ini_get", "option")?;
+    let name = zstr_param(host, args, 0, "ini_get", "option")?;
     Ok(match ini_value(&name) {
         None => Value::Bool(false),
         Some(v) => Value::str(v.unwrap_or_default()),
@@ -636,7 +636,7 @@ fn fn_ini_get(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn ini_set_impl(host: &mut dyn Host, args: &[Value], func: &str) -> Result<Value, Thrown> {
-    let name = str_param(host, args, 0, func, "option")?;
+    let name = zstr_param(host, args, 0, func, "option")?;
     let newv = match deref(&args[1]) {
         Value::Null => Vec::new(),
         v @ (Value::Str(_) | Value::Int(_) | Value::Float(_) | Value::Bool(_)) => {
@@ -681,7 +681,7 @@ const INI_WITHOUT_HANDLER: &[&str] = &[
 ];
 
 fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = str_param(host, args, 0, "ini_restore", "option")?;
+    let name = zstr_param(host, args, 0, "ini_restore", "option")?;
     let key = String::from_utf8_lossy(&name).into_owned();
     if INI_WITHOUT_HANDLER.contains(&key.as_str()) {
         return Ok(Value::Null);
@@ -819,7 +819,7 @@ fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 // ---------------------------------------------------------------------------
 
 fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let msg = str_param(host, args, 0, "error_log", "message")?;
+    let msg = zstr_param(host, args, 0, "error_log", "message")?;
     let ty = int_param(host, args, 1, "error_log", "message_type", 0)?;
     let dest = match args.get(2).map(deref) {
         None | Some(Value::Null) => None,
@@ -1103,7 +1103,7 @@ fn cstr(b: &[u8]) -> Vec<u8> {
 
 /// `getopt(string $short_options, array $long_options = [], &$rest_index = null)`.
 fn fn_getopt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let short = cstr(&str_param(host, args, 0, "getopt", "short_options")?);
+    let short = cstr(&zstr_param(host, args, 0, "getopt", "short_options")?);
     let longs = match args.get(1) {
         None => PhpArray::new(),
         Some(_) => crate::zend::zpp::array_param(host, args, 1, "getopt")?,
@@ -1189,7 +1189,7 @@ fn fn_long2ip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_get_cfg_var(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = str_param(host, args, 0, "get_cfg_var", "option")?;
+    let name = zstr_param(host, args, 0, "get_cfg_var", "option")?;
     Ok(crate::main::ini::cfg_get(&name).unwrap_or(Value::Bool(false)))
 }
 
@@ -1249,7 +1249,7 @@ fn fn_inet_pton(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// `inet_ntop(string $ip): string|false`: a 4- or 16-byte address as text.
 fn fn_inet_ntop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let b = crate::zend::zpp::str_param(host, args, 0, "inet_ntop", "ip")?;
+    let b = crate::zend::zpp::zstr_param(host, args, 0, "inet_ntop", "ip")?;
     Ok(network::ntop(&b).map_or(Value::Bool(false), Value::str))
 }
 
@@ -1281,7 +1281,7 @@ fn fn_sleep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `ftok($filename, $project_id)`: ext/standard/ftok.c.
 fn fn_ftok(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = crate::zend::zpp::path_param(host, args, 0, "ftok", "filename")?;
-    let proj = str_param(host, args, 1, "ftok", "project_id")?;
+    let proj = zstr_param(host, args, 1, "ftok", "project_id")?;
     let error = |n, p, msg| Err(crate::zend::zpp::value_error("ftok", n, p, msg));
     if path.is_empty() {
         return error(1, "filename", "must not be empty");
@@ -1307,7 +1307,7 @@ fn fn_ftok(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `ini_parse_quantity($shorthand)`: zend_ini_parse_quantity, its
 /// complaint as a plain warning.
 fn fn_ini_parse_quantity(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = str_param(host, args, 0, "ini_parse_quantity", "shorthand")?;
+    let s = zstr_param(host, args, 0, "ini_parse_quantity", "shorthand")?;
     let n = crate::main::ini::ini_parse_quantity(&s);
     if let Some(e) = crate::main::ini::quantity_error(&s) {
         host.emit_diagnostic(crate::E_WARNING, e.as_bytes())?;
@@ -1458,7 +1458,7 @@ fn path_param(
     fname: &str,
     pname: &str,
 ) -> Result<Vec<u8>, Thrown> {
-    let p = crate::zend::zpp::str_param(host, args, i, fname, pname)?;
+    let p = crate::zend::zpp::zstr_param(host, args, i, fname, pname)?;
     if p.contains(&0) {
         return Err(Thrown::error(
             "ValueError",
@@ -1468,7 +1468,7 @@ fn path_param(
             ),
         ));
     }
-    Ok(p)
+    Ok(p.to_vec())
 }
 
 fn fn_is_uploaded_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1741,7 +1741,7 @@ fn mode_ok(mode: i64) -> bool {
 }
 
 fn fn_parse_ini_string(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = str_param(host, args, 0, "parse_ini_string", "ini_string")?;
+    let s = zstr_param(host, args, 0, "parse_ini_string", "ini_string")?;
     let sections = bool_param(host, args, 1, "parse_ini_string", "process_sections", false)?;
     let mode = int_param(
         host,
@@ -1765,7 +1765,7 @@ fn fn_parse_ini_string(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
 }
 
 fn fn_parse_ini_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = str_param(host, args, 0, "parse_ini_file", "filename")?;
+    let path = zstr_param(host, args, 0, "parse_ini_file", "filename")?;
     if path.is_empty() {
         return Err(Thrown::error(
             "ValueError",

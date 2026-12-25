@@ -2653,7 +2653,13 @@ fn fn_sxe_prop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             if mode == crate::MagicFetch::Write {
                 return property_get_adr(&mut cx, &sxe, &name);
             }
-            prop_dim_read(&mut cx, &sxe, Some(Member::Name(name.to_vec())), false, Fetch::R)
+            prop_dim_read(
+                &mut cx,
+                &sxe,
+                Some(Member::Name(name.to_vec())),
+                false,
+                Fetch::R,
+            )
         }
         1 => {
             let value = arg(args, 3);

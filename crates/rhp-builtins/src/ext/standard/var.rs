@@ -848,7 +848,7 @@ fn print_r_value(
             rhp_values::stack::deep(|| print_r_block(host, out, &entries, indent, printing));
             printing.objects.pop();
         }
-        scalar => out.extend_from_slice(&conv::to_str(scalar)),
+        scalar => out.extend_from_slice(&conv::str_bytes(scalar)),
     }
 }
 
@@ -873,7 +873,7 @@ fn print_r_block(
         ) {
             print_r_value(host, out, val, indent + 8, printing);
         } else {
-            out.extend_from_slice(&conv::to_str(val));
+            out.extend_from_slice(&conv::str_bytes(val));
         }
         out.push(b'\n');
     }
@@ -3216,9 +3216,9 @@ pub(crate) fn unserialize_with_options(
 fn fn_unserialize_value(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let bytes = conv::to_str(&args[0]);
     let at = args.get(1).map_or(0, |v| conv::to_int(&deref(v))).max(0) as usize;
-    let fname = args.get(2).map_or(PhpStr::from_slice(b"unserialize"), |v| {
-        conv::to_str(v)
-    });
+    let fname = args
+        .get(2)
+        .map_or(PhpStr::from_slice(b"unserialize"), |v| conv::to_str(v));
     let d = unser_init();
     let nested = unser_level() > 1;
     let mut p = Parser {
@@ -3338,9 +3338,9 @@ fn fn_spl_obj_store(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 /// payload throws UnexpectedValueException "Error at offset".
 fn fn_spl_array_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let bytes = conv::to_str(&args[0]);
-    let fname = args.get(1).map_or(PhpStr::from_slice(b"unserialize"), |v| {
-        conv::to_str(v)
-    });
+    let fname = args
+        .get(1)
+        .map_or(PhpStr::from_slice(b"unserialize"), |v| conv::to_str(v));
     let n = bytes.len();
     let mut out = PhpArray::new();
     if n == 0 {

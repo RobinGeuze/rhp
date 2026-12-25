@@ -501,7 +501,12 @@ pub fn register_php_function_ns(
     }
     let intern = this_xpath(this);
     let mut st = state(&intern).borrow_mut();
-    let idx = match st.callbacks.namespaces.iter().position(|(n, _)| ns == n[..]) {
+    let idx = match st
+        .callbacks
+        .namespaces
+        .iter()
+        .position(|(n, _)| ns == n[..])
+    {
         Some(i) => i,
         None => {
             st.callbacks

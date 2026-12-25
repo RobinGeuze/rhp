@@ -23,9 +23,7 @@ use crate::zend::zpp::{int_param, str_param};
 use crate::{Host, StreamKind, Thrown};
 
 pub(crate) fn str_arg(args: &[Value], i: usize) -> rhp_values::PhpStr {
-    args.get(i)
-        .map(|v| conv::to_str(v))
-        .unwrap_or_default()
+    args.get(i).map(|v| conv::to_str(v)).unwrap_or_default()
 }
 
 pub(crate) fn int_arg(args: &[Value], i: usize, default: i64) -> i64 {

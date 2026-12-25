@@ -318,8 +318,7 @@ impl<'a> Call<'a> {
         args: &'a [Value],
         aliases: &'static [(&'static str, &'static str)],
     ) -> Call<'a> {
-        let what =
-            String::from_utf8_lossy(&rhp_values::conv::to_str(&args[0])).into_owned();
+        let what = String::from_utf8_lossy(&rhp_values::conv::to_str(&args[0])).into_owned();
         let argc = match args[1] {
             Value::Int(n) => n as usize,
             _ => 0,

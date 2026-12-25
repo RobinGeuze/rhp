@@ -10,7 +10,7 @@ use crate::const_modules::CONST_MODULES;
 use crate::ext::standard::string::find_subslice;
 use crate::func_modules::FUNC_MODULES;
 use crate::zend::exceptions::trace_to_string;
-use crate::zend::zpp::{arg_bytes, bool_param, str_param, zval_value_name};
+use crate::zend::zpp::{arg_bytes, bool_param, zstr_param, zval_value_name};
 use crate::{ext, zend, Host, Thrown, E_DEPRECATED, E_WARNING};
 
 fn declared(host: &mut dyn Host, kind: &str) -> Result<Value, Thrown> {
@@ -30,7 +30,7 @@ fn fn_get_declared_traits(host: &mut dyn Host, _args: &[Value]) -> Result<Value,
 }
 
 fn fn_trait_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = str_param(host, args, 0, "trait_exists", "trait")?;
+    let name = zstr_param(host, args, 0, "trait_exists", "trait")?;
     let autoload = bool_param(host, args, 1, "trait_exists", "autoload", true)?;
     let id = if autoload {
         host.resolve_class_autoload(&name)?
@@ -828,7 +828,7 @@ fn fn_get_loaded_extensions(host: &mut dyn Host, args: &[Value]) -> Result<Value
 /// lists its functions. An array, maybe empty, for a module php gives
 /// functions; false for one it gives none or that is not loaded.
 fn fn_get_extension_funcs(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = str_param(host, args, 0, "get_extension_funcs", "extension")?;
+    let name = zstr_param(host, args, 0, "get_extension_funcs", "extension")?;
     let module = if name.eq_ignore_ascii_case(b"zend") {
         Some("Core")
     } else {
@@ -1131,8 +1131,8 @@ fn fn_error_reporting(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 }
 
 fn fn_class_alias(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let class = str_param(host, args, 0, "class_alias", "class")?;
-    let alias = str_param(host, args, 1, "class_alias", "alias")?;
+    let class = zstr_param(host, args, 0, "class_alias", "class")?;
+    let alias = zstr_param(host, args, 1, "class_alias", "alias")?;
     let autoload = bool_param(host, args, 2, "class_alias", "autoload", true)?;
     let id = if autoload {
         host.resolve_class_autoload(&class)?
@@ -1424,7 +1424,9 @@ fn fn_get_resources(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         Some(v) => Some(conv::to_str(&v)),
     };
     if let Some(t) = &ty {
-        if t.as_bytes() != b"Unknown" && !RESOURCE_TYPES.iter().any(|n| n.as_bytes() == t.as_bytes()) {
+        if t.as_bytes() != b"Unknown"
+            && !RESOURCE_TYPES.iter().any(|n| n.as_bytes() == t.as_bytes())
+        {
             return Err(Thrown::error(
                 "ValueError",
                 "get_resources(): Argument #1 ($type) must be a valid resource type",

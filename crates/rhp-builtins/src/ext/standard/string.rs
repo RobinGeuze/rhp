@@ -12,7 +12,7 @@ use rhp_values::{conv, ArrayKey, PhpArray, PhpStr, Value};
 use crate::ext::random::mt_range;
 use crate::ext::standard::file::path_arg;
 use crate::zend::builtin_functions::{binary_strncasecmp, binary_strncmp};
-use crate::zend::zpp::{bool_param, str_or_null_param, str_param, zstr_param, zval_get_string, zval_get_zstr};
+use crate::zend::zpp::{bool_param, str_or_null_param, zstr_param, zval_get_string, zval_get_zstr};
 use crate::{deprecated, Host, Thrown};
 
 // ---------------------------------------------------------------------------
@@ -1260,22 +1260,22 @@ fn split_result(h: &[u8], at: Option<usize>, before: bool) -> Value {
 }
 
 fn fn_strstr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let h = str_param(host, args, 0, "strstr", "haystack")?;
-    let n = str_param(host, args, 1, "strstr", "needle")?;
+    let h = zstr_param(host, args, 0, "strstr", "haystack")?;
+    let n = zstr_param(host, args, 1, "strstr", "needle")?;
     let before = bool_param(host, args, 2, "strstr", "before_needle", false)?;
     Ok(split_result(&h, find(&h, &n), before))
 }
 
 fn fn_strchr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let h = str_param(host, args, 0, "strchr", "haystack")?;
-    let n = str_param(host, args, 1, "strchr", "needle")?;
+    let h = zstr_param(host, args, 0, "strchr", "haystack")?;
+    let n = zstr_param(host, args, 1, "strchr", "needle")?;
     let before = bool_param(host, args, 2, "strchr", "before_needle", false)?;
     Ok(split_result(&h, find(&h, &n), before))
 }
 
 fn fn_stristr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let h = str_param(host, args, 0, "stristr", "haystack")?;
-    let n = str_param(host, args, 1, "stristr", "needle")?;
+    let h = zstr_param(host, args, 0, "stristr", "haystack")?;
+    let n = zstr_param(host, args, 1, "stristr", "needle")?;
     let before = bool_param(host, args, 2, "stristr", "before_needle", false)?;
     Ok(split_result(&h, find_ci(&h, &n), before))
 }
@@ -1283,8 +1283,8 @@ fn fn_stristr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `strrchr`: only the needle's first byte is searched for (an empty needle
 /// searches for its NUL terminator, as php's `*ZSTR_VAL(needle)` does).
 fn fn_strrchr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let h = str_param(host, args, 0, "strrchr", "haystack")?;
-    let n = str_param(host, args, 1, "strrchr", "needle")?;
+    let h = zstr_param(host, args, 0, "strrchr", "haystack")?;
+    let n = zstr_param(host, args, 1, "strrchr", "needle")?;
     let before = bool_param(host, args, 2, "strrchr", "before_needle", false)?;
     let c = n.first().copied().unwrap_or(0);
     Ok(split_result(&h, h.iter().rposition(|&b| b == c), before))
@@ -1292,7 +1292,7 @@ fn fn_strrchr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// strtok's per-request state (`BG(strtok_string)` / `BG(strtok_last)`).
 struct TokState {
-    string: Option<Vec<u8>>,
+    string: Option<PhpStr>,
     last: usize,
 }
 
@@ -1311,7 +1311,7 @@ pub(crate) fn reset_state() {
 }
 
 fn fn_strtok(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = str_param(host, args, 0, "strtok", "string")?;
+    let s = zstr_param(host, args, 0, "strtok", "string")?;
     let tok = str_or_null_param(host, args, 1, "strtok", "token")?;
     let started = STRTOK.with(|st| {
         let mut st = st.borrow_mut();
@@ -1328,7 +1328,7 @@ fn fn_strtok(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )?;
         return Ok(Value::Bool(false));
     }
-    let tok = tok.unwrap_or(s);
+    let tok = tok.map_or(s, PhpStr::from_vec);
     STRTOK.with(|st| {
         let mut st = st.borrow_mut();
         let Some(string) = st.string.as_ref() else {
@@ -1359,7 +1359,7 @@ fn fn_strtok(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
         }
         if p - st.last > 0 {
-            let out = string[st.last + skipped..p].to_vec();
+            let out = PhpStr::from_slice(&string[st.last + skipped..p]);
             st.last = p + 1;
             Ok(Value::str(out))
         } else {
@@ -2311,9 +2311,9 @@ fn check_alnum(s: &[u8], func: &str) -> Result<(), Thrown> {
 }
 
 fn fn_str_increment(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = str_param(host, args, 0, "str_increment", "string")?;
+    let s = zstr_param(host, args, 0, "str_increment", "string")?;
     check_alnum(&s, "str_increment")?;
-    let mut v = s.clone();
+    let mut v = s.to_vec();
     let mut pos = v.len();
     let mut carry = true;
     while carry && pos > 0 {
@@ -2347,12 +2347,12 @@ fn out_of_range(s: &[u8]) -> Thrown {
 }
 
 fn fn_str_decrement(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = str_param(host, args, 0, "str_decrement", "string")?;
+    let s = zstr_param(host, args, 0, "str_decrement", "string")?;
     check_alnum(&s, "str_decrement")?;
     if s[0] == b'0' {
         return Err(out_of_range(&s));
     }
-    let mut v = s.clone();
+    let mut v = s.to_vec();
     let mut pos = v.len();
     let mut carry = true;
     while carry && pos > 0 {
@@ -2376,7 +2376,7 @@ fn fn_str_decrement(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 }
 
 fn fn_str_shuffle(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let mut s = str_param(host, args, 0, "str_shuffle", "string")?;
+    let mut s = zstr_param(host, args, 0, "str_shuffle", "string")?.to_vec();
     crate::ext::random::shuffle(&mut s, &mut |lo, hi| Ok(mt_range(lo, hi)))?;
     Ok(Value::str(s))
 }
@@ -2808,10 +2808,7 @@ pub(crate) fn parse_query(host: &mut dyn Host, s: Vec<u8>, func: &str) -> Result
 /// php (trailing slashes ignored; an exact suffix stripped unless it's the whole).
 fn fn_basename(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_arg(args, 0);
-    let suffix = args
-        .get(1)
-        .map(|v| conv::to_str(v))
-        .unwrap_or_default();
+    let suffix = args.get(1).map(|v| conv::to_str(v)).unwrap_or_default();
     let mut base = php_basename(&path);
     if !suffix.is_empty() && base.len() > suffix.len() && base.ends_with(&suffix[..]) {
         base = &base[..base.len() - suffix.len()];

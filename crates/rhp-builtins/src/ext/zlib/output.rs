@@ -242,9 +242,7 @@ fn output_handler(host: &mut dyn Host, cx: &mut OutputHandlerCtx) -> bool {
 /// The handlers on the stack (`php_output_handler_started`).
 fn handler_started(host: &mut dyn Host, name: &str) -> bool {
     match host.output_control(ObCall::ListHandlers) {
-        Ok(Value::Array(a)) => a
-            .iter()
-            .any(|(_, v)| conv::to_str(v) == name.as_bytes()),
+        Ok(Value::Array(a)) => a.iter().any(|(_, v)| conv::to_str(v) == name.as_bytes()),
         _ => false,
     }
 }
@@ -337,7 +335,7 @@ pub(crate) fn ini_update(
 
 /// `ob_gzhandler(string $data, int $flags): string|false`.
 pub(crate) fn fn_ob_gzhandler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let data = crate::zend::zpp::str_arg(host, args, 0, "ob_gzhandler", "data")?;
+    let data = crate::zend::zpp::zstr_arg(host, args, 0, "ob_gzhandler", "data")?;
     let flags = args.get(1).map_or(0, |v| conv::to_int(&deref(v)));
     let coding = output_encoding(host);
     if coding == 0 {

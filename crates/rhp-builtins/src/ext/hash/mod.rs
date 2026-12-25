@@ -49,7 +49,7 @@ fn as_int(v: &Value) -> i64 {
 fn str_arg(v: &Value) -> PhpStr {
     match deref(v) {
         Value::Str(s) => s,
-        v => PhpStr::from_slice(&conv::to_str(&v)),
+        v => conv::to_str(&v),
     }
 }
 

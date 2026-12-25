@@ -4,7 +4,7 @@
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
-use crate::zend::zpp::{array_param, str_param, zval_value_name};
+use crate::zend::zpp::{array_param, zstr_param, zval_value_name};
 use crate::{zend, Host, Thrown};
 
 fn fn_gettype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -293,7 +293,7 @@ pub(crate) fn fn_array_is_list(host: &mut dyn Host, args: &[Value]) -> Result<Va
 
 /// `settype(mixed &$var, string $type)`.
 fn fn_settype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let ty = str_param(host, args, 1, "settype", "type")?.to_ascii_lowercase();
+    let ty = zstr_param(host, args, 1, "settype", "type")?.to_ascii_lowercase();
     let cur = deref(&args[0]);
     // convert_to_long / convert_to_double: an object warns and becomes 1.
     let object_warn = |host: &mut dyn Host, to: &str| -> Result<(), Thrown> {

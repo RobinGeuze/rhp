@@ -12,7 +12,7 @@ use rhp_values::{PhpArray, Value};
 
 use super::sys::{self, UBreakIterator, UChar, UErrorCode, UBRK_DONE, USEARCH_DONE};
 use super::{has_oom, path_arg, utf16_to_utf8, utf8_to_utf16};
-use crate::zend::zpp::{bool_arg_or, int_arg, int_arg_or, opt_int_arg, str_arg, value_error};
+use crate::zend::zpp::{bool_arg_or, int_arg, int_arg_or, opt_int_arg, value_error, zstr_arg};
 use crate::{Host, Thrown};
 
 // ---------------------------------------------------------------------------
@@ -416,15 +416,15 @@ fn strpos_utf16(
 // ---------------------------------------------------------------------------
 
 struct PosArgs {
-    h: Vec<u8>,
-    n: Vec<u8>,
+    h: rhp_values::PhpStr,
+    n: rhp_values::PhpStr,
     offset: i32,
     locale: Vec<u8>,
 }
 
 fn pos_args(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<PosArgs, Thrown> {
-    let h = str_arg(host, args, 0, fname, "haystack")?;
-    let n = str_arg(host, args, 1, fname, "needle")?;
+    let h = zstr_arg(host, args, 0, fname, "haystack")?;
+    let n = zstr_arg(host, args, 1, fname, "needle")?;
     let offset = int_arg_or(host, args, 2, fname, "offset", 0)?;
     let locale = path_arg(host, args, 3, fname, "locale")?;
     if outside_string(offset, h.len()) {
@@ -452,7 +452,7 @@ fn ret_pos(r: Option<(i32, i32)>) -> Value {
 
 pub(super) fn fn_strlen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "grapheme_strlen";
-    let s = str_arg(host, args, 0, f, "string")?;
+    let s = zstr_arg(host, args, 0, f, "string")?;
     if ascii_check(&s) {
         return Ok(Value::Int(s.len() as i64));
     }
@@ -567,7 +567,7 @@ pub(super) fn fn_strripos(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
 
 pub(super) fn fn_substr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "grapheme_substr";
-    let s = str_arg(host, args, 0, f, "string")?;
+    let s = zstr_arg(host, args, 0, f, "string")?;
     let lstart = int_arg(host, args, 1, f, "offset")?;
     let length = opt_int_arg(host, args, 2, f, "length")?;
     path_arg(host, args, 3, f, "locale")?;
@@ -681,8 +681,8 @@ fn strstr_common(host: &mut dyn Host, args: &[Value], ignore_case: bool) -> Resu
     } else {
         "grapheme_strstr"
     };
-    let h = str_arg(host, args, 0, f, "haystack")?;
-    let n = str_arg(host, args, 1, f, "needle")?;
+    let h = zstr_arg(host, args, 0, f, "haystack")?;
+    let n = zstr_arg(host, args, 1, f, "needle")?;
     let part = bool_arg_or(host, args, 2, f, "beforeNeedle", false)?;
     let locale = path_arg(host, args, 3, f, "locale")?;
     if !ignore_case && ascii_check(&h) && ascii_check(&n) {
@@ -718,7 +718,7 @@ pub(super) fn fn_stristr(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
 
 pub(super) fn fn_str_split(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "grapheme_str_split";
-    let s = str_arg(host, args, 0, f, "string")?;
+    let s = zstr_arg(host, args, 0, f, "string")?;
     let split_len = int_arg_or(host, args, 1, f, "length", 1)?;
     let max = (u32::MAX / 4) as i64;
     if split_len <= 0 || split_len > max {
@@ -774,7 +774,7 @@ pub(super) fn fn_str_split(host: &mut dyn Host, args: &[Value]) -> Result<Value,
 
 pub(super) fn fn_extract(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "grapheme_extract";
-    let s = str_arg(host, args, 0, f, "haystack")?;
+    let s = zstr_arg(host, args, 0, f, "haystack")?;
     let size = int_arg(host, args, 1, f, "size")?;
     let extract_type = int_arg_or(host, args, 2, f, "type", 0)?;
     let mut lstart = int_arg_or(host, args, 3, f, "offset", 0)?;
@@ -969,7 +969,7 @@ impl Drop for Collator {
 
 pub(super) fn fn_strrev(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "grapheme_strrev";
-    let s = str_arg(host, args, 0, f, "string")?;
+    let s = zstr_arg(host, args, 0, f, "string")?;
     if s.is_empty() {
         return Ok(Value::str(""));
     }
@@ -1001,8 +1001,8 @@ pub(super) fn fn_strrev(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
 
 pub(super) fn fn_levenshtein(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "grapheme_levenshtein";
-    let mut s1 = str_arg(host, args, 0, f, "string1")?;
-    let mut s2 = str_arg(host, args, 1, f, "string2")?;
+    let mut s1 = zstr_arg(host, args, 0, f, "string1")?;
+    let mut s2 = zstr_arg(host, args, 1, f, "string2")?;
     let ins = int_arg_or(host, args, 2, f, "insertion_cost", 1)?;
     let rep = int_arg_or(host, args, 3, f, "replacement_cost", 1)?;
     let del = int_arg_or(host, args, 4, f, "deletion_cost", 1)?;

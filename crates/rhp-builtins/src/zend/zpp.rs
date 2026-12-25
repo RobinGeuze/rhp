@@ -404,6 +404,28 @@ pub fn str_arg(
     }
 }
 
+/// [`str_arg`] as a php string: a string argument is shared, not copied.
+pub fn zstr_arg(
+    host: &mut dyn Host,
+    args: &[Value],
+    i: usize,
+    fname: &str,
+    pname: &str,
+) -> Result<PhpStr, Thrown> {
+    let shared = match args.get(i) {
+        Some(Value::Str(s)) => Some(s.clone()),
+        Some(Value::Ref(r)) => match &*r.borrow() {
+            Value::Str(s) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    match shared {
+        Some(s) => Ok(s),
+        None => str_arg(host, args, i, fname, pname).map(PhpStr::from_vec),
+    }
+}
+
 /// An optional `?string` parameter: `None` when absent or null.
 pub fn opt_str_arg(
     host: &mut dyn Host,

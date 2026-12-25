@@ -490,12 +490,7 @@ fn match_setup(
 // ---------------------------------------------------------------------------
 
 fn fn_preg_match(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(re) = compile_warn(
-        host,
-        "preg_match",
-        &conv::to_str(&args[0]),
-    )?
-    else {
+    let Some(re) = compile_warn(host, "preg_match", &conv::to_str(&args[0]))? else {
         return Ok(Value::Bool(false));
     };
     let subject = conv::to_str(&args[1]);
@@ -535,12 +530,7 @@ fn fn_preg_match(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_preg_match_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(re) = compile_warn(
-        host,
-        "preg_match_all",
-        &conv::to_str(&args[0]),
-    )?
-    else {
+    let Some(re) = compile_warn(host, "preg_match_all", &conv::to_str(&args[0]))? else {
         return Ok(Value::Bool(false));
     };
     let subject = conv::to_str(&args[1]);
@@ -605,10 +595,7 @@ fn fn_preg_match_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
                 col.push(group_value(ov, &subject, i, offset_capture, unmatched_null));
             }
             if let Some(name) = names.get(i).and_then(|o| o.as_ref()) {
-                outer.insert(
-                    ArrayKey::Str(name.clone()),
-                    Value::Array(col.clone()),
-                );
+                outer.insert(ArrayKey::Str(name.clone()), Value::Array(col.clone()));
             }
             outer.insert(ArrayKey::Int(i as i64), Value::Array(col));
         }
@@ -1163,12 +1150,7 @@ fn fn_preg_last_error_msg(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Th
 // ---------------------------------------------------------------------------
 
 fn fn_preg_split(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(re) = compile_warn(
-        host,
-        "preg_split",
-        &conv::to_str(&args[0]),
-    )?
-    else {
+    let Some(re) = compile_warn(host, "preg_split", &conv::to_str(&args[0]))? else {
         return Ok(Value::Bool(false));
     };
     let subject = conv::to_str(&args[1]);
@@ -1245,9 +1227,7 @@ fn fn_preg_split(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_preg_quote(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let s = conv::to_str(&args[0]);
     // delimiter: first byte of the second argument, if any.
-    let delim = args
-        .get(1)
-        .and_then(|d| conv::to_str(d).first().copied());
+    let delim = args.get(1).and_then(|d| conv::to_str(d).first().copied());
     let mut out = Vec::with_capacity(s.len() + s.len() / 2);
     for &b in &s {
         match b {
@@ -1273,12 +1253,7 @@ fn fn_preg_quote(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_preg_grep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(re) = compile_warn(
-        host,
-        "preg_grep",
-        &conv::to_str(&args[0]),
-    )?
-    else {
+    let Some(re) = compile_warn(host, "preg_grep", &conv::to_str(&args[0]))? else {
         return Ok(Value::Bool(false));
     };
     let Value::Array(input) = deref(&args[1]) else {

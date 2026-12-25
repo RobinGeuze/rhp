@@ -5,7 +5,7 @@ use rhp_values::{ArrayKey, PhpArray, Value};
 
 use super::sys::{self, UErrorCode};
 use super::{error_reset, error_set_code, int_const};
-use crate::zend::zpp::{int_arg_or, set_ref, str_arg, value_error};
+use crate::zend::zpp::{int_arg_or, set_ref, value_error, zstr_arg};
 use crate::{Host, Thrown};
 
 /// `INTL_IDN_VARIANT_UTS46`.
@@ -43,7 +43,7 @@ fn handoff(host: &mut dyn Host, args: &[Value], to_ascii: bool) -> Result<Value,
         "idn_to_utf8"
     };
     error_reset();
-    let domain = str_arg(host, args, 0, f, "domain")?;
+    let domain = zstr_arg(host, args, 0, f, "domain")?;
     let option = int_arg_or(host, args, 1, f, "flags", int_const("IDNA_DEFAULT"))?;
     let variant = int_arg_or(host, args, 2, f, "variant", VARIANT_UTS46)?;
     if domain.is_empty() {

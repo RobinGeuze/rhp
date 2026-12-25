@@ -1571,6 +1571,21 @@ pub struct CatchArm {
 pub struct DebugInfo {
     pub file: PhpStr,
     pub lines: Vec<(Pc, u32)>,
+    /// The code of the parameters' default values, in order.
+    pub param_defaults: Vec<ParamDefaultCode>,
+}
+
+/// The code `start..end` that evaluates a parameter's default value: to php
+/// it is one ZEND_RECV_INIT, on the parameter's `line`, and `DebugInfo::lines`
+/// has the lines that zend_ast_evaluate_ex reports at.
+#[derive(Clone, Copy, Debug)]
+pub struct ParamDefaultCode {
+    pub start: Pc,
+    pub end: Pc,
+    pub line: u32,
+    /// Just a global constant name, which php looks up without
+    /// zend_ast_evaluate_ex.
+    pub plain: bool,
 }
 
 /// What the compiler knows about a function that the VM checks while

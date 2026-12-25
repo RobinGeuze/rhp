@@ -246,6 +246,7 @@ fn program_size(p: &Program) -> i64 {
             + f.consts.len() * std::mem::size_of::<Value>()
             + f.params.len() * std::mem::size_of::<rhp_bytecode::ParamInfo>()
             + f.debug.lines.len() * 8
+            + f.debug.param_defaults.len() * std::mem::size_of::<rhp_bytecode::ParamDefaultCode>()
             + f.send_kinds.len() * 8
             + f.sent_vars.len() * std::mem::size_of::<rhp_bytecode::SentVar>()
             + f.exception_table.len() * std::mem::size_of::<rhp_bytecode::ExRegion>();

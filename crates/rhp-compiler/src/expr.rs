@@ -22,7 +22,7 @@ impl ProtoBuilder<'_> {
 
     fn compile_expr_deep(&mut self, expr: &Expression) -> Result<Reg, Thrown> {
         use mago_span::HasSpan;
-        if self.scope_kind == ScopeKind::Init {
+        if self.scope_kind == ScopeKind::Init || self.in_param_default {
             // A constant expression reports at the line of the node being
             // evaluated (zend_ast_evaluate_ex's EG(lineno_override)).
             let line = self.cx.line_of(expr.span().start.offset);
@@ -576,6 +576,7 @@ impl ProtoBuilder<'_> {
         // (A constant expression reports at the node's own line.)
         let line = match self.scope_kind {
             ScopeKind::Init => self.cur_line,
+            _ if self.in_param_default => self.cur_line,
             _ => line.max(self.cur_line),
         };
         let saved = std::mem::replace(&mut self.cur_line, line);

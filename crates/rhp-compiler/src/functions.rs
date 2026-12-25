@@ -712,17 +712,39 @@ impl ProtoBuilder<'_> {
     }
 }
 
-/// One parameter list's lowered parameters, their non-constant defaults
-/// (index, cv, expression) and php's view of each declared type.
+/// A default value that is evaluated at each call: the parameter's index and
+/// CV, the expression, the parameter's line, and whether it has a type.
+pub(crate) type ComputedDefault<'a> = (u16, Reg, &'a Expression<'a>, u32, bool);
+
+/// One parameter list's lowered parameters, their non-constant defaults and
+/// php's view of each declared type.
 type LoweredParams<'a> = (
     Vec<rhp_bytecode::ParamInfo>,
-    Vec<(u16, Reg, &'a Expression<'a>, Option<u32>)>,
+    Vec<ComputedDefault<'a>>,
     Vec<Option<PhpType>>,
 );
 
 /// Whether the parameter `p` declares a property too.
 fn is_promoted(p: &crate::parse::cst::FunctionLikeParameter) -> bool {
     !p.modifiers.is_empty() || p.hooks.is_some()
+}
+
+/// Where the last constant name of a default value is:
+/// zend_compile_const_expr_const leaves CG(zend_lineno) at its line, so that
+/// the parameter's ZEND_RECV_INIT gets it.
+fn last_constant(e: &Expression) -> Option<u32> {
+    use mago_span::HasSpan;
+    fn walk(node: Node, last: &mut Option<u32>) {
+        match node {
+            Node::ConstantAccess(c) => *last = Some(c.span().start.offset),
+            Node::Closure(_) | Node::ArrowFunction(_) => return,
+            _ => {}
+        }
+        node.visit_children(|ch| crate::deep_node(ch, || walk(ch, last)));
+    }
+    let mut last = None;
+    walk(Node::Expression(e), &mut last);
+    last
 }
 
 /// Where php's ZEND_AST_PARAM starts: at the type, else the variable, not
@@ -869,7 +891,8 @@ impl ProtoBuilder<'_> {
                             true => e,
                             false => &REFUSED,
                         };
-                    nonconst.push((idx as u16, cv, e, type_hint.is_some().then_some(line)));
+                    let line = last_constant(e).map_or(line, |at| cx.line_of(at));
+                    nonconst.push((idx as u16, cv, e, line, type_hint.is_some()));
                     rhp_bytecode::ParamDefault::Init
                 }
             });

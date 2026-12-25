@@ -515,17 +515,34 @@ impl Vm {
 
     /// EG(filename_override)/EG(lineno_override) while a constant expression
     /// is evaluated (zend_ast_evaluate_ex): the innermost thunk's file and
-    /// current line (a plain constant name sets none).
+    /// current line (a plain constant name sets none), a parameter's default
+    /// value in a function with a class scope included. The file is that of
+    /// the scope (`scope->info.user.filename`), also for a trait's code.
     pub(crate) fn const_expr_site(&self) -> Option<(Vec<u8>, u32)> {
         use rhp_bytecode::ProtoFlags as F;
         let i = (0..self.stack.len()).rev().find(|&i| {
             let flags = self.stack[i].proto.flags;
-            flags.contains(F::CONST_EXPR) && !flags.contains(F::CONST_EXPR_PLAIN)
+            if flags.contains(F::CONST_EXPR) {
+                return !flags.contains(F::CONST_EXPR_PLAIN);
+            }
+            self.stack[i].defining_class.is_some()
+                && param_default_code(&self.stack[i]).is_some_and(|d| !d.plain)
         })?;
         if self.autoload_depths.last().is_some_and(|&d| d > i) {
             return None;
         }
-        Some((self.current_file(i), self.current_line(i)))
+        let f = &self.stack[i];
+        let file = match f.defining_class {
+            Some(c) => {
+                let file = &self.classes[c as usize].decl_file;
+                match file.as_bytes() {
+                    b"" => self.current_file(i),
+                    file => file.to_vec(),
+                }
+            }
+            _ => self.current_file(i),
+        };
+        Some((file, node_line(f)))
     }
 
     /// Where php's `zend_get_executed_filename/lineno` point: the innermost
@@ -2054,6 +2071,25 @@ pub(crate) fn display_errors_mode(v: &[u8]) -> DisplayErrors {
 
 /// The current line of frame `f`.
 pub(crate) fn frame_line(f: &Frame) -> u32 {
+    match param_default_code(f) {
+        Some(d) => d.line,
+        None => node_line(f),
+    }
+}
+
+/// The parameter default whose code frame `f` is running.
+fn param_default_code(f: &Frame) -> Option<&rhp_bytecode::ParamDefaultCode> {
+    let defaults = &f.proto.debug.param_defaults;
+    if defaults.is_empty() {
+        return None;
+    }
+    let pc = f.pc().saturating_sub(1) as u32;
+    defaults.iter().find(|d| (d.start..d.end).contains(&pc))
+}
+
+/// The line of `f`'s current instruction itself; in a constant expression
+/// that of the node being evaluated.
+fn node_line(f: &Frame) -> u32 {
     let pc = f.pc().saturating_sub(1) as u32;
     let lines = &f.proto.debug.lines;
     // Largest (pc,line) entry whose pc <= the current pc.

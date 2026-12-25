@@ -568,6 +568,13 @@ has no class scope (a function's attribute argument or parameter default),
 is `CONST_EXPR_PLAIN` and sets no override, and an autoloader runs without one
 (`zend_lookup_class`).
 
+A parameter's default is compiled into its function instead of a thunk;
+`DebugInfo::param_defaults` lists that code. To php it is one ZEND_RECV_INIT:
+the frame's own line is the parameter's (or that of the default's last constant
+name, where the compiler leaves its line), and with a class scope the nodes'
+lines are the override. The override's file is always that of the scope's
+class, also for code from a trait in another file.
+
 ---
 
 ## 6. Linking: compiler → `Vm` (flatten in dependency order)

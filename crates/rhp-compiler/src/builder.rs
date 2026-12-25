@@ -128,6 +128,10 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) sc_jumps: Vec<(usize, Reg)>,
     /// Compiling a `const` declaration's value (a constant expression).
     pub(crate) in_const_decl: bool,
+    /// Compiling a parameter's default value: each node reports at its own
+    /// line, as in a constant-expression thunk.
+    pub(crate) in_param_default: bool,
+    pub(crate) param_defaults: Vec<rhp_bytecode::ParamDefaultCode>,
     /// CV 0 is `$this`, always set (instance methods and hooks).
     pub(crate) this_bound: bool,
     /// The body contains `yield`.
@@ -227,6 +231,8 @@ impl<'c> ProtoBuilder<'c> {
             ret_type: None,
             this_bound: false,
             in_const_decl: false,
+            in_param_default: false,
+            param_defaults: Vec::new(),
             sc_inner: 0,
             sc_jumps: Vec::new(),
             func_arg_read: false,
@@ -352,6 +358,8 @@ impl<'c> ProtoBuilder<'c> {
             .map(|n| PhpStr::from_bytes(n.clone()))
             .collect();
         proto.debug.lines = self.lines;
+        proto.debug.param_defaults = self.param_defaults;
+        proto.debug.param_defaults.shrink_to_fit();
         proto.debug.file = self.cx.file.clone();
         proto.superglobals = self
             .cv_map
@@ -615,9 +623,9 @@ impl<'c> ProtoBuilder<'c> {
     /// (php's RECV_INIT), at the parameter's line.
     pub(crate) fn emit_param_defaults(
         &mut self,
-        defs: &[(u16, Reg, &Expression, Option<u32>)],
+        defs: &[crate::functions::ComputedDefault],
     ) -> Result<(), Thrown> {
-        for &(index, cv, expr, check_line) in defs {
+        for &(index, cv, expr, param_line, typed) in defs {
             let jpos = self.code.len();
             self.emit(Instr::Nop); // JmpIfArg index -> after (patched)
             let cache = crate::constexpr::recv_init_cacheable(expr);
@@ -626,15 +634,21 @@ impl<'c> ProtoBuilder<'c> {
                 self.emit(Instr::Nop); // RecvInitCached index -> check (patched)
             }
             let saved_line = self.cur_line;
-            {
-                // RECV_INIT runs on the parameter's line
-                use mago_span::HasSpan;
-                self.cur_line = self.cx.line_of(expr.span().start.offset);
-            }
+            let start = self.here();
             self.in_const_decl = true;
+            self.in_param_default = true;
             let t = self.compile_expr(expr);
+            self.in_param_default = false;
             self.in_const_decl = false;
             self.cur_line = saved_line;
+            if !self.cx.is_prelude {
+                self.param_defaults.push(rhp_bytecode::ParamDefaultCode {
+                    start,
+                    end: self.here(),
+                    line: param_line,
+                    plain: matches!(expr, Expression::ConstantAccess(_)),
+                });
+            }
             let t = t?;
             self.emit(Instr::Mov { dst: cv, src: t });
             if let Some(strings) = cache {
@@ -644,8 +658,8 @@ impl<'c> ProtoBuilder<'c> {
                     target: self.here(),
                 };
             }
-            if let Some(line) = check_line {
-                let saved = std::mem::replace(&mut self.cur_line, line);
+            if typed {
+                let saved = std::mem::replace(&mut self.cur_line, param_line);
                 self.emit(Instr::RecvInitCheck { index });
                 self.cur_line = saved;
             }

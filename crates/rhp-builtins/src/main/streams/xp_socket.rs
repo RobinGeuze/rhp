@@ -101,11 +101,7 @@ pub(crate) fn ctx_socket_opt(host: &dyn Host, ctx: &Value, name: &str) -> Option
 /// over-long path with a notice). A relative path is taken from the
 /// request's working directory while that still fits; the path bound and
 /// the name as given come back too then.
-fn unix_addr(
-    host: &mut dyn Host,
-    fname: &str,
-    path: &[u8],
-) -> Result<(Addr, Option<Prefixed>), Thrown> {
+fn unix_addr(host: &mut dyn Host, fname: &str, path: &[u8]) -> (Addr, Option<Prefixed>) {
     let mut storage: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
     let un = unsafe { &mut *(&mut storage as *mut _ as *mut libc::sockaddr_un) };
     un.sun_family = libc::AF_UNIX as libc::sa_family_t;
@@ -119,7 +115,10 @@ fn unix_addr(
             "socket path exceeded the maximum allowed length of {max} bytes and was truncated"
         );
         let e = StreamError::notice(Code::InvalidPath, "stream", m);
-        stream_errors::add(host, fname, e)?;
+        // (What a handler throws waits: the socket is connected or bound.)
+        if let Err(t) = stream_errors::add(host, fname, e) {
+            host.set_pending_throw(t);
+        }
     }
     let resolved = if abstract_ns {
         Cow::Borrowed(&path[..n])
@@ -140,7 +139,7 @@ fn unix_addr(
         storage,
         len: (off + n) as libc::socklen_t,
     };
-    Ok((addr, alias))
+    (addr, alias)
 }
 
 fn new_socket(family: i32, socktype: i32) -> Option<OwnedFd> {
@@ -465,7 +464,7 @@ pub(crate) fn xport_client_held(
         let Some(fd) = new_socket(libc::AF_UNIX, proto.socktype()) else {
             return Ok(fail(0, Some("Failed to create unix socket".into())));
         };
-        let (addr, _) = unix_addr(host, fname, rest)?;
+        let (addr, _) = unix_addr(host, fname, rest);
         return match connect_socket(fd.as_raw_fd(), &addr, asynchronous, tv) {
             Ok(_) => client_stream(host, fname, fd, proto, tls, name, timeout, ctx),
             Err(e) => Ok(fail(e, Some(strerror(e)))),
@@ -654,7 +653,7 @@ pub(crate) fn xport_server(
                 strerror(e)
             ))));
         };
-        let (addr, alias) = unix_addr(host, fname, rest)?;
+        let (addr, alias) = unix_addr(host, fname, rest);
         if unsafe { libc::bind(fd.as_raw_fd(), addr.ptr(), addr.len) } != 0 {
             let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
             return Ok(fail(Some(strerror(e))));

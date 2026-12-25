@@ -455,7 +455,7 @@ impl ProtoBuilder<'_> {
                 Ok(dst)
             }
             Expression::Access(Access::StaticProperty(spa)) => {
-                let class = self.class_ref(spa.class)?;
+                let class = self.fetch_class_ref(spa.class)?;
                 let dst = self.alloc_temp();
                 match self.static_prop_sel(&spa.property)? {
                     Sel::Static(name) => self.emit(Instr::FetchStaticPropIs { dst, class, name }),
@@ -526,7 +526,7 @@ impl ProtoBuilder<'_> {
         &mut self,
         spa: &crate::parse::cst::StaticPropertyAccess,
     ) -> Result<Reg, Thrown> {
-        let class = self.class_ref(spa.class)?;
+        let class = self.fetch_class_ref(spa.class)?;
         let dst = self.alloc_temp();
         match self.static_prop_sel(&spa.property)? {
             Sel::Static(name) => self.emit(Instr::FetchStaticProp {
@@ -615,7 +615,7 @@ impl ProtoBuilder<'_> {
                 self.fetch_prop(obj, &npa.property)
             }
             Access::StaticProperty(spa) => {
-                let class = self.class_ref(spa.class)?;
+                let class = self.fetch_class_ref(spa.class)?;
                 let dst = self.alloc_temp();
                 match self.static_prop_sel(&spa.property)? {
                     Sel::Static(name) => {
@@ -647,7 +647,7 @@ impl ProtoBuilder<'_> {
                         return self.compile_class_name(cca.class);
                     }
                 }
-                let class = self.class_ref(cca.class)?;
+                let class = self.fetch_class_ref(cca.class)?;
                 let name = match &cca.constant {
                     crate::parse::cst::ClassLikeConstantSelector::Identifier(li) => {
                         self.intern_name(li.value)

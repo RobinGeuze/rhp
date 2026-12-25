@@ -21,6 +21,8 @@ pub type NIdx = u32; // index into FunctionProto.names (interned identifier byte
 /// on namespaced unqualified function/const references (see `Call`/`FetchConst`).
 pub const NO_NAME: NIdx = u32::MAX;
 pub type Pc = u32; // instruction index into FunctionProto.code (NOT a byte offset)
+/// See [`Instr::ArgName`].
+pub const NO_ARGS: Reg = Reg::MAX;
 /// The `idx` of an `*ArgIsRef` that asks by name (see [`Instr::ArgName`]).
 pub const NAMED_ARG: u16 = u16::MAX;
 /// No instruction (see [`Instr::FeFree`]).
@@ -975,8 +977,12 @@ pub enum Instr {
     },
     /// The parameter's name for the `*ArgIsRef` before it, whose `idx` is
     /// [`NAMED_ARG`] (php's op2 of ZEND_CHECK_FUNC_ARG). Does nothing itself.
+    /// For a variable (ZEND_SEND_VAR_EX), `args` holds the arguments sent so
+    /// far, and a name that the callee does not take, or has already, throws;
+    /// else it is [`NO_ARGS`].
     ArgName {
         name: NIdx,
+        args: Reg,
     },
     /// `$o->m(args)`.
     CallMethod {

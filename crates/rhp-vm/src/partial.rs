@@ -565,7 +565,7 @@ impl Vm {
         let at = |a: &PhpArray, i: usize| a.get(&ArrayKey::Int(i as i64)).cloned();
         let name = at(&desc.names, usize::from(idx)).unwrap_or(Value::Null);
         // Only a by-reference parameter refuses a positional argument.
-        if !matches!(name, Value::Str(_)) && !self.value_arg_is_ref(top, &func, idx) {
+        if !matches!(name, Value::Str(_)) && !self.value_arg_is_ref(top, &func, idx)? {
             return Ok(());
         }
         let target = self.partial_target(top, &func)?;
@@ -1428,13 +1428,21 @@ impl Vm {
     }
 
     /// `ValueArgIsRef`: whether parameter `idx` of `callee` is by reference.
-    pub(crate) fn value_arg_is_ref(&self, top: usize, callee: &Value, idx: u16) -> bool {
+    pub(crate) fn value_arg_is_ref(
+        &self,
+        top: usize,
+        callee: &Value,
+        idx: u16,
+    ) -> Result<bool, Thrown> {
+        if let Some(closure) = rhp_builtins::zend::closures::closure_invoke_of(callee) {
+            return self.value_arg_is_ref(top, &closure, idx);
+        }
         match self.callable_proto(callee) {
             Some((p, _)) => self.arg_is_ref(top, &p, idx),
             // A builtin's by-reference positions (its stub).
             None => {
                 let name = self.asked_arg_name(top, idx);
-                self.builtin_callable_arg_is_ref(callee, idx, name)
+                self.builtin_callable_arg_is_ref(callee, idx, top, name)
             }
         }
     }

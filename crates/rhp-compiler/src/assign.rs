@@ -684,15 +684,17 @@ impl ProtoBuilder<'_> {
         target: &Expression,
         steps: &mut Vec<CursorStep>,
     ) -> Result<LvalRoot, Thrown> {
-        self.lvalue_steps(target, steps, false)
+        self.lvalue_steps(target, steps, false, false)
     }
 
-    /// `via_prop`: see [`Self::check_write_chain_via`].
+    /// `via_prop`: see [`Self::check_write_chain_via`]. `memoized`: `??=`
+    /// keeps the operand of a static property's class to its end.
     fn lvalue_steps(
         &mut self,
         target: &Expression,
         steps: &mut Vec<CursorStep>,
         via_prop: bool,
+        memoized: bool,
     ) -> Result<LvalRoot, Thrown> {
         match target {
             Expression::Variable(Variable::Direct(d)) => {
@@ -703,18 +705,18 @@ impl ProtoBuilder<'_> {
                 Ok(LvalRoot::Global(name))
             }
             Expression::ArrayAccess(aa) => {
-                let root = self.lvalue_steps(aa.array, steps, via_prop)?;
+                let root = self.lvalue_steps(aa.array, steps, via_prop, memoized)?;
                 let key = self.compile_expr(aa.index)?;
                 steps.push(CursorStep::Key(key));
                 Ok(root)
             }
             Expression::ArrayAppend(ap) => {
-                let root = self.lvalue_steps(ap.array, steps, via_prop)?;
+                let root = self.lvalue_steps(ap.array, steps, via_prop, memoized)?;
                 steps.push(CursorStep::Append);
                 Ok(root)
             }
             Expression::Access(Access::Property(pa)) => {
-                let root = self.lvalue_steps(pa.object, steps, true)?;
+                let root = self.lvalue_steps(pa.object, steps, true, memoized)?;
                 match self.compile_prop_selector(&pa.property)? {
                     Sel::Static(name) => steps.push(CursorStep::Prop(name)),
                     Sel::Dyn(r) => steps.push(CursorStep::PropDyn(r)),
@@ -723,14 +725,20 @@ impl ProtoBuilder<'_> {
             }
             Expression::Access(Access::StaticProperty(spa)) => {
                 // Static property is the cursor root, not a step.
-                let class = self.class_ref(spa.class)?;
+                let class = if memoized {
+                    self.class_ref(spa.class)?
+                } else {
+                    self.fetch_class_ref(spa.class)?
+                };
                 Ok(match self.static_prop_sel(&spa.property)? {
                     Sel::Static(name) => LvalRoot::StaticProp(class, name),
                     Sel::Dyn(name) => LvalRoot::StaticPropDyn(class, name),
                 })
             }
             Expression::Variable(v) => Ok(LvalRoot::VarVar(self.var_name_reg(v)?)),
-            Expression::Parenthesized(p) => self.lvalue_steps(p.expression, steps, via_prop),
+            Expression::Parenthesized(p) => {
+                self.lvalue_steps(p.expression, steps, via_prop, memoized)
+            }
             Expression::Access(Access::NullSafeProperty(_))
             | Expression::Call(crate::parse::cst::Call::NullSafeMethod(_)) => Err(Thrown::error(
                 "Error",
@@ -1255,7 +1263,7 @@ impl ProtoBuilder<'_> {
             }
             _ => {
                 let mut steps = Vec::new();
-                let root = self.collect_lvalue_steps(lhs, &mut steps)?;
+                let root = self.lvalue_steps(lhs, &mut steps, false, true)?;
                 // Quiet read along the same (pre-evaluated) path.
                 let mut cur = match &root {
                     LvalRoot::Cv(r) => *r,

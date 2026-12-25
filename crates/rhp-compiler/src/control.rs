@@ -305,6 +305,14 @@ impl ProtoBuilder<'_> {
         }
     }
 
+    /// The class before `::` of a property or constant (ZEND_FETCH_CLASS,
+    /// which frees its operand).
+    pub(crate) fn fetch_class_ref(&mut self, e: &Expression) -> Result<ClassRef, Thrown> {
+        let class = self.class_ref(e)?;
+        self.class_of_temp(e, class);
+        Ok(class)
+    }
+
     /// [`ProtoBuilder::free_operand`] for the operand of `expr::`.
     pub(crate) fn free_class_operand(&mut self, e: &Expression, class: ClassRef) {
         if let ClassRef::Dynamic(r) = class {
@@ -748,7 +756,7 @@ impl ProtoBuilder<'_> {
                     }
                 }
                 Expression::Access(Access::StaticProperty(spa)) => {
-                    let class = self.class_ref(spa.class)?;
+                    let class = self.fetch_class_ref(spa.class)?;
                     let name = match self.static_prop_sel(&spa.property)? {
                         Sel::Dyn(r) => r,
                         Sel::Static(n) => {

@@ -2579,10 +2579,7 @@ impl Vm {
                         let o = self.reg_r(top, obj)?;
                         let mname = dyn_method_name(&self.reg_r(top, name)?)?;
                         if let Value::Closure(_) = o {
-                            let args: Vec<Value> =
-                                (0..argc).map(|i| self.reg_get(top, base + i)).collect();
-                            let r = self.closure_method(&o, &mname, args)?;
-                            self.reg_set(top, dst, r);
+                            self.call_closure_method(top, &o, &mname, dst, base, argc)?;
                             continue 'frame;
                         }
                         let Value::Object(h) = o else {
@@ -2881,11 +2878,20 @@ impl Vm {
                                 // A method the scope cannot call goes to `__call`
                                 // (zend_std_get_method's trampoline): by value.
                                 let scope = self.stack[top].defining_class;
-                                m.is_some_and(|m| {
-                                    self.arg_is_ref(top, &m.proto, idx)
-                                        && (self.method_accessible(&m, scope)
-                                            || self.lookup_method(cls, b"__call").is_none())
-                                })
+                                match m {
+                                    Some(m) if self.method_accessible(&m, scope) => {
+                                        self.arg_is_ref(top, &m.proto, idx)?
+                                    }
+                                    _ if self.lookup_method(cls, b"__call").is_some() => false,
+                                    m => self.failing_arg_is_ref(top, m, idx),
+                                }
+                            }
+                            // zend_closure_get_method: `__invoke` has the
+                            // closure's own parameters.
+                            c @ Value::Closure(_) => {
+                                let m = proto.names[name as usize].as_bytes();
+                                m.eq_ignore_ascii_case(b"__invoke")
+                                    && self.value_arg_is_ref(top, &c, idx)?
                             }
                             _ => false,
                         };
@@ -2911,15 +2917,15 @@ impl Vm {
                     }
                     Instr::ValueArgIsRef { dst, callee, idx } => {
                         let c = self.reg_get(top, callee);
-                        let r = self.value_arg_is_ref(top, &c, idx);
+                        let r = self.value_arg_is_ref(top, &c, idx)?;
                         self.reg_set(top, dst, Value::Bool(r));
                     }
                     Instr::FuncArgIsRef { dst, func, idx } => {
-                        let r = self.resolved_param_is_ref(top, func, idx);
+                        let r = self.resolved_param_is_ref(top, func, idx)?;
                         self.reg_set(top, dst, Value::Bool(r));
                     }
                     Instr::SendVarEx { dst, cv, func, idx } => {
-                        let v = if self.resolved_param_is_ref(top, func, idx) {
+                        let v = if self.resolved_param_is_ref(top, func, idx)? {
                             Value::Ref(self.promote(top, cv))
                         } else {
                             self.reg_r(top, cv)?
@@ -2934,7 +2940,7 @@ impl Vm {
                     } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let m = self.lookup_method_str(cls, &proto.names[name as usize]);
-                        let r = m.is_some_and(|m| self.arg_is_ref(top, &m.proto, idx));
+                        let r = self.static_arg_is_ref(top, m, idx)?;
                         self.reg_set(top, dst, Value::Bool(r));
                     }
                     Instr::StaticDynArgIsRef {
@@ -2948,7 +2954,7 @@ impl Vm {
                         let mname = dyn_method_name(&self.reg_r(top, name)?)?;
                         let cls = self.resolve_class_autoload(top, class)?;
                         let m = self.lookup_method(cls, &mname);
-                        let r = m.is_some_and(|m| self.arg_is_ref(top, &m.proto, idx));
+                        let r = self.static_arg_is_ref(top, m, idx)?;
                         self.reg_set(top, dst, Value::Bool(r));
                     }
                     Instr::ArgName { .. } => {}
@@ -3451,6 +3457,7 @@ impl Vm {
         callee: Reg,
     ) -> Result<(), Thrown> {
         let c = self.reg_get(top, callee);
+        let c = builtins::zend::closures::closure_invoke_of(&c).unwrap_or(c);
         let (fname, variadic, flags, names) = match self.callable_proto(&c) {
             Some((p, scope)) if p.params.iter().any(|q| q.by_ref) => (
                 self.func_display_name(&p, scope).into_bytes(),
@@ -5974,8 +5981,13 @@ impl Vm {
         // The call consumes its argument registers: php frees the
         // arguments before the closure it was called on.
         let ncv = self.stack[top].proto.num_cvs;
+        let invoke = mname.eq_ignore_ascii_case(b"__invoke");
         let args: Vec<Value> = (0..argc)
             .map(|i| match base + i {
+                // A by-reference parameter of what the closure was made from.
+                r if invoke && matches!(self.value_arg_is_ref(top, o, i), Ok(true)) => {
+                    std::mem::replace(&mut self.stack[top].regs[r as usize], Value::Null)
+                }
                 r if r >= ncv => self.take_temp(top, r),
                 r => self.reg_get(top, r),
             })

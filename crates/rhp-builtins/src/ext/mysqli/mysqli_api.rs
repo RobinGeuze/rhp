@@ -7,6 +7,7 @@ use crate::ext::mysqlnd::connection::OptionValue;
 use crate::ext::mysqlnd::enum_n_def::*;
 use crate::ext::mysqlnd::ps::ParamBind;
 use crate::ext::mysqlnd::structs::{c_str, Field};
+use rhp_values::ArrayKey;
 
 type R = Result<Value, Thrown>;
 
@@ -60,10 +61,19 @@ pub(super) fn mysqli_autocommit(cx: &mut Cx, args: &[Value], _: bool) -> R {
 
 /// The variables of a `mixed &...$vars`: the function's own arguments, or
 /// the array the method hands its helper.
-fn variables(args: &[Value], i: usize, method: bool) -> Vec<Value> {
+fn variables(cx: &Cx, args: &[Value], i: usize, method: bool) -> Result<Vec<Value>, Thrown> {
     match args.get(i) {
-        Some(Value::Array(a)) if method => a.values().cloned().collect(),
-        _ => args.get(i..).unwrap_or_default().to_vec(),
+        Some(Value::Array(a)) if method => {
+            // ZPP_ERROR_UNEXPECTED_EXTRA_NAMED
+            if a.keys().any(|k| matches!(k, ArrayKey::Str(_))) {
+                return Err(argument_count_error(format!(
+                    "Internal function {}() does not accept named variadic arguments",
+                    cx.fname
+                )));
+            }
+            Ok(a.values().cloned().collect())
+        }
+        _ => Ok(args.get(i..).unwrap_or_default().to_vec()),
     }
 }
 
@@ -72,9 +82,9 @@ fn argument_count_error(msg: impl Into<String>) -> Thrown {
 }
 
 pub(super) fn mysqli_stmt_bind_param(cx: &mut Cx, args: &[Value], method: bool) -> R {
+    let vars = variables(cx, args, 2, method)?;
     let stmt = valid_stmt(cx, args)?;
     let types = arg_bytes(args, 1);
-    let vars = variables(args, 2, method);
     if types.is_empty() {
         return Err(arg_value_error(cx, method, 2, "types", "must not be empty"));
     }
@@ -108,7 +118,7 @@ pub(super) fn mysqli_stmt_bind_param(cx: &mut Cx, args: &[Value], method: bool) 
 }
 
 pub(super) fn mysqli_stmt_bind_result(cx: &mut Cx, args: &[Value], method: bool) -> R {
-    let vars = variables(args, 1, method);
+    let vars = variables(cx, args, 1, method)?;
     if vars.is_empty() {
         return Err(argument_count_error(if method {
             "mysqli_stmt::bind_result() expects at least 1 argument, 0 given"

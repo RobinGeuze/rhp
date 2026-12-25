@@ -145,14 +145,14 @@ pub enum MagicFetch {
     Empty,
 }
 
-/// The interpreter surface a builtin may use. Implemented by the VM, and
-/// for the unit tests by `test_support::TestHost`. Every method is required
-/// except the three whose bodies are shared: [`Host::emit_diagnostic`],
-/// [`Host::ini_get`] and [`Host::ini_set`].
 /// The context argument of an open that gets none, not even the default one:
 /// C code that passes NULL ([`Host::stream_open_ctx`]).
 pub const NO_CONTEXT: Value = Value::Bool(false);
 
+/// The interpreter surface a builtin may use. Implemented by the VM, and
+/// for the unit tests by `test_support::TestHost`. Every method is required
+/// except the three whose bodies are shared: [`Host::emit_diagnostic`],
+/// [`Host::ini_get`] and [`Host::ini_set`].
 pub trait Host {
     /// Append bytes to the single output sink (stdout / output buffer).
     fn write_out(&mut self, bytes: &[u8]);

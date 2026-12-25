@@ -1,0 +1,74 @@
+-- __invoke
+["W","W","W","w"]
+["W","W",{"k":"W"},["W"],{"k":"W"},"W"]
+[{"k":"W"},["W"],"W","W",{"k":"W"}]
+["W",{"k":"W"},"W","W"]
+["W","W","W","w"]
+["W","W",{"k":"W"},["W"],{"k":"W"},"W"]
+[{"k":"W"},["W"],"W","W",{"k":"W"}]
+["W",{"k":"W"},"W","W"]
+W
+[Undefined variable $none]
+null
+-- names
+Error: Unknown named parameter $zz
+Error: Unknown named parameter $zz
+Error: Unknown named parameter $zz
+Error: Unknown named parameter $zz
+Error: Unknown named parameter $zz
+Error: Unknown named parameter $zz
+Error: Unknown named parameter $zz
+Error: Unknown named parameter $c
+Error: Unknown named parameter $zz
+Error: Unknown named parameter $zz
+[Undefined variable $q]
+[Trying to access array offset on null]
+Error: Unknown named parameter $zz
+[Undefined variable $q]
+[Attempt to read property "x" on null]
+Error: Unknown named parameter $zz
+[Undefined variable $q]
+[Trying to access array offset on null]
+Error: Unknown named parameter $zz
+Error: Named parameter $a overwrites previous argument
+Error: Named parameter $pattern overwrites previous argument
+Error: Named parameter $a overwrites previous argument
+sent Error: Unknown named parameter $zz
+Error: Call to undefined function nofn()
+Error: Call to private method K::priv() from global scope
+Error: Call to private method K::priv() from global scope
+Error: Call to undefined method K::none()
+[Undefined variable $q]
+call foo {"0":1,"zz":null}
+[Undefined variable $q]
+call hidden {"zz":null}
+[Undefined variable $q]
+static shidden {"zz":null}
+[Undefined variable $q]
+static none {"zz":null}
+-- freed when fetched
+[0] +1 ~1 2 =null
+[1] +1 ~1 2 =null
+[2] +1 ~1 2 =null
+[3] +1 ~1 2 =null
+[4] +1 ~1 2 g ="g"
+[5] +1 ~1 2 g ="g"
+[6] +1 ~1 rhs ="rhs"
+[7] +1 ~1 rhs ="rhs"
+[8] +1 ~1 =4
+[9] +1 ~1 x =true
+[10] +1 ~1 x =true
+[11] +1 ~1 zz rhs ="rhs"
+[12] +1 ~1 v ="v"
+[13] +1 ~1 v ="vv"
+[14] +1 v ~1 ="v"
+[15] +1 ~1 3 ="vv3"
+[16] +1 ~1 rhs ="rhs"
+[17] +1 ~1 X ="c"
+[18] +1 ~1 u =null
+[19] +1 ~1 a =["v","a"]
+-- many
+7000 948f3f5cc61f4b8facc186692ead4240
+7000 948f3f5cc61f4b8facc186692ead4240
+7000 948f3f5cc61f4b8facc186692ead4240
+7000 [{"x":{"5":"r"}},{"x":{"5":"r"}}]

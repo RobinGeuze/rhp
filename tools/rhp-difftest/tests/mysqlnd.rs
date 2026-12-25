@@ -1197,3 +1197,41 @@ for ($i = 0; $i < {CASES}; $i++) {
     cases.extend((0..6).map(|_| vec![hello.clone(), packet(2, &[1, 4])]));
     check("streams_that_a_connection_opens", &client, cases);
 }
+
+/// The variables of a statement have no names; and what a handler throws for
+/// a socket path that is too long waits for the connection.
+#[test]
+fn named_variables_and_a_long_socket_path() {
+    let client = r#"<?php
+function attempt($f) {
+    try {
+        var_dump($f());
+    } catch (Throwable $e) {
+        echo get_class($e), ': ', $e->getMessage(), ' after ', $e->getPrevious()?->getMessage(), "\n";
+    }
+}
+mysqli_report(MYSQLI_REPORT_OFF);
+$m = mysqli_connect('127.0.0.1', 'user', 'secret', '', {PORT});
+$s = $m->prepare('SELECT');
+$t = 's';
+attempt(fn () => $s->bind_param(types: 's', vars: $v));
+attempt(fn () => $s->bind_param('s', x: $v));
+attempt(fn () => $s->bind_param(...['types' => 's', 'x' => 1]));
+attempt(fn () => mysqli_stmt_bind_param($s, 's', x: $v));
+attempt(fn () => $s->bind_result(vars: $v));
+attempt(fn () => mysqli_stmt_bind_result($s, x: $v));
+attempt(fn () => $s->bind_param('s', $t));
+set_error_handler(function ($no, $text) {
+    echo "$text\n";
+    throw new Exception('handler');
+});
+foreach ([MYSQLI_REPORT_OFF, MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT] as $report) {
+    mysqli_report($report);
+    $m = mysqli_init();
+    attempt(fn () => $m->real_connect('localhost', 'u', 'p', '', 0, str_repeat('/long', 60)));
+    echo json_encode([$m->connect_errno, $m->connect_error]), "\n";
+}
+"#;
+    let case = vec![greeting(), ok(2), prepared()];
+    check("named_variables_and_a_long_socket_path", client, vec![case]);
+}

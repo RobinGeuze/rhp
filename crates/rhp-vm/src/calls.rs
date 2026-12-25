@@ -133,37 +133,122 @@ impl NativeCall {
 impl Vm {
     /// Whether parameter `idx` of the function `Instr::ResolveFunc` left in
     /// register `func` is by reference.
-    pub(crate) fn resolved_param_is_ref(&self, top: usize, func: Reg, idx: u16) -> bool {
+    pub(crate) fn resolved_param_is_ref(
+        &self,
+        top: usize,
+        func: Reg,
+        idx: u16,
+    ) -> Result<bool, Thrown> {
         match self.stack[top].regs[func as usize] {
             Value::Int(f) if f >= 0 => self.arg_is_ref(top, &self.functions[f as usize].proto, idx),
-            _ => false,
+            // (The call to an undefined function fails: no warning first.)
+            _ => Ok(self.failing_arg_is_ref(top, None, idx)),
         }
     }
 
     /// Whether the argument an `*ArgIsRef` of frame `top` asks about binds to
     /// a by-reference parameter of `p`: the one at `idx`, or the one named
     /// by the [`Instr::ArgName`] that follows (zend_get_arg_num: an unknown
-    /// name is the variadic's; without one the call throws, later).
-    pub(crate) fn arg_is_ref(&self, top: usize, p: &FunctionProto, idx: u16) -> bool {
-        let Some(name) = self.asked_arg_name(top, idx) else {
-            return param_is_ref(p, idx);
+    /// name is the variadic's; without one zend_handle_named_arg throws,
+    /// before the argument is fetched).
+    pub(crate) fn arg_is_ref(
+        &self,
+        top: usize,
+        p: &FunctionProto,
+        idx: u16,
+    ) -> Result<bool, Thrown> {
+        let Some((name, args)) = self.asked_arg_name(top, idx) else {
+            return Ok(param_is_ref(p, idx));
         };
-        p.params
+        let pos = p
+            .params
             .iter()
-            .find(|q| !q.variadic && p.names[q.name as usize].as_bytes() == name.as_bytes())
-            .or_else(|| p.params.last().filter(|q| q.variadic))
-            .is_some_and(|q| q.by_ref)
+            .position(|q| !q.variadic && p.names[q.name as usize].as_bytes() == name.as_bytes());
+        let to = match pos {
+            Some(i) => Some(&p.params[i]),
+            None => p.params.last().filter(|q| q.variadic),
+        };
+        self.check_arg_name(top, name, args, pos, to.is_some())?;
+        Ok(to.is_some_and(|q| q.by_ref))
+    }
+
+    /// [`Vm::arg_is_ref`] for a method called statically. An unknown name is
+    /// not the error of a method that the scope cannot call.
+    pub(crate) fn static_arg_is_ref(
+        &self,
+        top: usize,
+        m: Option<classes::ResolvedMethod>,
+        idx: u16,
+    ) -> Result<bool, Thrown> {
+        let scope = self.stack[top].defining_class;
+        match m {
+            Some(m) if self.method_accessible(&m, scope) => self.arg_is_ref(top, &m.proto, idx),
+            Some(m)
+                if self
+                    .lookup_method(m.defining_class, b"__callStatic")
+                    .is_none() =>
+            {
+                Ok(self.failing_arg_is_ref(top, Some(m), idx))
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// [`Vm::arg_is_ref`] where the call will fail: `m` is not accessible, or
+    /// there is no such function or method. php has failed already: a variable
+    /// sent by name does not warn first.
+    pub(crate) fn failing_arg_is_ref(
+        &self,
+        top: usize,
+        m: Option<classes::ResolvedMethod>,
+        idx: u16,
+    ) -> bool {
+        let variable = matches!(self.asked_arg_name(top, idx),
+            Some((_, args)) if args != rhp_bytecode::NO_ARGS);
+        variable || m.is_some_and(|m| matches!(self.arg_is_ref(top, &m.proto, idx), Ok(true)))
+    }
+
+    /// zend_handle_named_arg's errors for the variable sent as `name` after
+    /// the arguments in register `args`, for the parameter at `pos` or, if
+    /// `known`, the variadic one.
+    fn check_arg_name(
+        &self,
+        top: usize,
+        name: &PhpStr,
+        args: Reg,
+        pos: Option<usize>,
+        known: bool,
+    ) -> Result<(), Thrown> {
+        if args == rhp_bytecode::NO_ARGS {
+            return Ok(());
+        }
+        if !known {
+            return Err(unknown_named_param(name));
+        }
+        let Value::Array(sent) = &self.stack[top].regs[args as usize] else {
+            return Ok(());
+        };
+        if pos.is_some_and(|i| sent.get(&ArrayKey::Int(i as i64)).is_some())
+            || sent.get(&ArrayKey::Str(name.clone())).is_some()
+        {
+            let name = String::from_utf8_lossy(name.as_bytes());
+            let msg = format!("Named parameter ${name} overwrites previous argument");
+            return Err(Thrown::error("Error", msg));
+        }
+        Ok(())
     }
 
     /// The name an `*ArgIsRef` with `idx` [`rhp_bytecode::NAMED_ARG`] asks
-    /// about: the next instruction's.
-    pub(crate) fn asked_arg_name(&self, top: usize, idx: u16) -> Option<&PhpStr> {
+    /// about, and its `args`: the next instruction's.
+    pub(crate) fn asked_arg_name(&self, top: usize, idx: u16) -> Option<(&PhpStr, Reg)> {
         if idx != rhp_bytecode::NAMED_ARG {
             return None;
         }
         let f = &self.stack[top];
         match f.proto.code.get(f.pc) {
-            Some(rhp_bytecode::Instr::ArgName { name }) => Some(&f.proto.names[*name as usize]),
+            Some(rhp_bytecode::Instr::ArgName { name, args }) => {
+                Some((&f.proto.names[*name as usize], *args))
+            }
             _ => None,
         }
     }
@@ -1716,7 +1801,9 @@ impl Vm {
                     let refs: Vec<bool> = (0..args.len() as u16)
                         .map(|i| match &proto {
                             Some(p) => param_is_ref(p, i),
-                            None => self.builtin_callable_arg_is_ref(&w, i, None),
+                            None => {
+                                matches!(self.builtin_callable_arg_is_ref(&w, i, 0, None), Ok(true))
+                            }
                         })
                         .collect();
                     let is_ref = |i: usize| refs.get(i).copied().unwrap_or(false);
@@ -2288,15 +2375,7 @@ impl Vm {
                     }
                     extra.push((name, v));
                 }
-                None => {
-                    return Err(Thrown::error(
-                        "Error",
-                        format!(
-                            "Unknown named parameter ${}",
-                            String::from_utf8_lossy(name.as_bytes())
-                        ),
-                    ))
-                }
+                None => return Err(unknown_named_param(&name)),
             }
         }
         let mut holes = 0u64;
@@ -2416,12 +2495,7 @@ impl Vm {
                     }
                     extra.push((name, v));
                 }
-                None => {
-                    return Err(Thrown::error(
-                        "Error",
-                        format!("Unknown named parameter ${}", lossy()),
-                    ))
-                }
+                None => return Err(unknown_named_param(&name)),
             }
         }
         let by_ref = |i: usize| {
@@ -2603,13 +2677,7 @@ impl Vm {
         let arr = self.reg_get(top, args);
         let (_, named) = self.split_call_args(&arr)?;
         match named.first() {
-            Some((name, _)) => Err(Thrown::error(
-                "Error",
-                format!(
-                    "Unknown named parameter ${}",
-                    String::from_utf8_lossy(name.as_bytes())
-                ),
-            )),
+            Some((name, _)) => Err(unknown_named_param(name)),
             None => Ok(()),
         }
     }
@@ -2701,27 +2769,36 @@ impl Vm {
         &self,
         c: &Value,
         idx: u16,
-        name: Option<&PhpStr>,
-    ) -> bool {
+        top: usize,
+        name: Option<(&PhpStr, Reg)>,
+    ) -> Result<bool, Thrown> {
         use rhp_bytecode::signatures::Signature;
         if let Value::Closure(cd) = c {
-            let w = cd.wrapped.as_deref();
-            return w.is_some_and(|w| self.builtin_callable_arg_is_ref(w, idx, name));
+            return match cd.wrapped.as_deref() {
+                Some(w) => self.builtin_callable_arg_is_ref(w, idx, top, name),
+                None => Ok(false),
+            };
         }
         let Ok(Callee::Builtin(n)) = self.resolve_callable(c) else {
-            return false;
+            return Ok(false);
         };
         let Some(s) = rhp_bytecode::signatures::function(n.as_bytes()) else {
-            return false;
+            return Ok(false);
         };
         match name {
-            None => s.by_ref(idx as usize),
-            Some(name) => s
-                .params
-                .iter()
-                .find(|q| !q.variadic() && q.name.as_bytes() == name.as_bytes())
-                .or_else(|| s.params.last().filter(|q| q.variadic()))
-                .is_some_and(|q| q.by_ref()),
+            None => Ok(s.by_ref(idx as usize)),
+            Some((name, args)) => {
+                let pos = s
+                    .params
+                    .iter()
+                    .position(|q| !q.variadic() && q.name.as_bytes() == name.as_bytes());
+                let to = match pos {
+                    Some(i) => Some(&s.params[i]),
+                    None => s.params.last().filter(|q| q.variadic()),
+                };
+                self.check_arg_name(top, name, args, pos, to.is_some())?;
+                Ok(to.is_some_and(|q| q.by_ref()))
+            }
         }
     }
 
@@ -3588,6 +3665,13 @@ fn required_params(proto: &FunctionProto) -> usize {
 
 /// Whether argument `idx` binds to a by-reference parameter of `p` (a
 /// by-reference variadic covers every argument from its position on).
+/// zend_handle_named_arg: a callee without such a parameter.
+#[cold]
+fn unknown_named_param(name: &PhpStr) -> Thrown {
+    let name = String::from_utf8_lossy(name.as_bytes());
+    Thrown::error("Error", format!("Unknown named parameter ${name}"))
+}
+
 pub(crate) fn param_is_ref(p: &FunctionProto, idx: u16) -> bool {
     let i = idx as usize;
     match p.params.get(i) {

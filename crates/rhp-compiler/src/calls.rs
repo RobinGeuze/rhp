@@ -1536,7 +1536,7 @@ impl ProtoBuilder<'_> {
         use rhp_bytecode::{PARTIAL_CALL, PARTIAL_VAL, PARTIAL_VAR, SEND_VAR};
         let kind = self.send_kind(e);
         let at = match name {
-            Some(n) => ArgAt::Name(self.intern_name(n)),
+            Some(n) => ArgAt::Name(self.intern_name(n), rhp_bytecode::NO_ARGS),
             None => ArgAt::Pos(u16::try_from(idx).map_or(MAX_ARG_POS, |i| i.min(MAX_ARG_POS))),
         };
         let is_ref = |b: &mut Self| b.emit_arg_is_ref(ArgRefTarget::Value(func), at);
@@ -1778,10 +1778,13 @@ impl ProtoBuilder<'_> {
                                 if unknown {
                                     self.cur_line = line;
                                 }
-                                Some(self.send_named_var_ex(var, t, n.name.value, late))
+                                Some(self.send_named_var_ex(var, t, n.name.value, dst, late))
                             }
                             (None, Some(t)) if known.is_none() && self.sends_func_arg(n.value) => {
-                                let at = ArgAt::Name(self.intern_name(n.name.value));
+                                let at = ArgAt::Name(
+                                    self.intern_name(n.name.value),
+                                    rhp_bytecode::NO_ARGS,
+                                );
                                 Some(self.compile_func_arg(n.value, t, at)?)
                             }
                             _ => self.compile_known_ref_arg(n.value, known, idx, late)?,
@@ -2204,12 +2207,14 @@ impl ProtoBuilder<'_> {
     /// SEND_VAR_EX of variable `var` for the parameter `name` of `target`. A
     /// variable that has a value travels as a reference, which a by-value
     /// parameter dereferences; the callee is asked only about another one,
-    /// or when a later argument may change it (`late`).
+    /// or when a later argument may change it (`late`). `args`: the ones sent
+    /// so far.
     fn send_named_var_ex(
         &mut self,
         var: &[u8],
         target: ArgRefTarget,
         name: &[u8],
+        args: Reg,
         late: bool,
     ) -> Reg {
         let cv = self.cv(var);
@@ -2220,7 +2225,7 @@ impl ProtoBuilder<'_> {
             set = Some(self.code.len());
             self.emit(Instr::Nop); // JmpNotNull t -> by reference
         }
-        let at = ArgAt::Name(self.intern_name(name));
+        let at = ArgAt::Name(self.intern_name(name), args);
         let flag = self.emit_arg_is_ref(target, at);
         let jf = self.code.len();
         self.emit(Instr::Nop); // JmpFalse flag -> by value
@@ -2267,6 +2272,7 @@ impl ProtoBuilder<'_> {
             let root = self.collect_lvalue_steps(e, &mut steps)?;
             self.emit_cursor(root, &steps);
             self.emit(Instr::MakeRefLval { dst: t });
+            self.free_fetched(e, t + 1);
         }
         let jend = self.code.len();
         self.emit(Instr::Nop); // Jmp -> end
@@ -2276,6 +2282,7 @@ impl ProtoBuilder<'_> {
             target: by_value,
         };
         // FETCH_DIM_FUNC_ARG reading: `[]` fails when the call runs.
+        let by_value_mark = self.next_temp;
         let saved = std::mem::replace(&mut self.func_arg_read, true);
         let v = self.compile_expr(e)?;
         self.func_arg_read = saved;
@@ -2286,9 +2293,28 @@ impl ProtoBuilder<'_> {
         } else {
             self.emit(Instr::Mov { dst: t, src: v });
         }
+        self.free_fetched(e, by_value_mark);
         let end = self.here();
         self.code[jend] = Instr::Jmp { target: end };
         Ok(t)
+    }
+
+    /// FETCH_*_FUNC_ARG frees the call's result it fetches from: the
+    /// temporaries from `from` up, which `e`, now sent, needed.
+    fn free_fetched(&mut self, e: &Expression, from: Reg) {
+        let mut root = unparen(e);
+        loop {
+            root = unparen(match root {
+                Expression::ArrayAccess(a) => a.array,
+                Expression::ArrayAppend(a) => a.array,
+                Expression::Access(Access::Property(p)) => p.object,
+                _ => break,
+            });
+        }
+        if from < self.next_temp && crate::control::may_own(root) {
+            let to = self.next_temp;
+            self.emit(Instr::ClearTemps { from, to });
+        }
     }
 
     /// A positional argument at `idx` of a spread / named call to a callee
@@ -2362,7 +2388,7 @@ impl ProtoBuilder<'_> {
     fn emit_arg_is_ref(&mut self, target: ArgRefTarget, at: ArgAt) -> Reg {
         let idx = match at {
             ArgAt::Pos(i) => i,
-            ArgAt::Name(_) => rhp_bytecode::NAMED_ARG,
+            ArgAt::Name(..) => rhp_bytecode::NAMED_ARG,
         };
         let flag = self.alloc_temp();
         match target {
@@ -2423,8 +2449,8 @@ impl ProtoBuilder<'_> {
                 });
             }
         }
-        if let ArgAt::Name(name) = at {
-            self.emit(Instr::ArgName { name });
+        if let ArgAt::Name(name, args) = at {
+            self.emit(Instr::ArgName { name, args });
         }
         flag
     }
@@ -2986,7 +3012,7 @@ pub(crate) fn has_spread(list: &crate::parse::cst::ArgumentList) -> bool {
 }
 
 /// See [`has_spread`].
-const MANY_ARGS: usize = 10_000;
+const MANY_ARGS: usize = 4096;
 
 /// A known callee's parameters (see `ProtoBuilder::known_params`).
 pub(crate) struct KnownParams {
@@ -3044,7 +3070,7 @@ const MAX_ARG_POS: u16 = rhp_bytecode::NAMED_ARG - 1;
 #[derive(Clone, Copy)]
 pub(crate) enum ArgAt {
     Pos(u16),
-    Name(NIdx),
+    Name(NIdx, Reg),
 }
 
 /// The variable name (without `$`) of a plain-variable argument php sends

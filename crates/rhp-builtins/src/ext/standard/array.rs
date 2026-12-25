@@ -244,6 +244,10 @@ fn fn_array_unique(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
         .get(1)
         .map(|v| conv::to_int(&deref(v)))
         .unwrap_or(SORT_STRING);
+    // Nothing to compare: the elements are not converted either.
+    if a.len() <= 1 {
+        return Ok(Value::Array(a));
+    }
     if flags == SORT_STRING {
         // The first occurrence of each string form.
         let mut seen: HashSet<Vec<u8>> = HashSet::new();

@@ -87,7 +87,7 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 for (k, _) in &mut rows {
                     use crate::zend::builtin_functions::declared_const_name;
                     if let Some(name) = declared_const_name(k.as_bytes()) {
-                        *k = name.into();
+                        *k = name;
                     }
                 }
                 rows.sort_by_cached_key(|(k, _)| {

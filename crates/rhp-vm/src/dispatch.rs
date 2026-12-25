@@ -376,6 +376,7 @@ impl Vm {
     /// Within a compound assignment (between its FetchLvalRw and its
     /// AssignLval) php points to the element or property already: the write
     /// goes there whatever `f` does to the variable.
+    #[inline(never)] // (it would grow `run_frames`'s native frame)
     pub(crate) fn with_saved_cursor<T>(&mut self, f: impl FnOnce(&mut Vm) -> T) -> T {
         let mut held = None;
         if !self.cursor_steps.is_empty() {
@@ -493,6 +494,343 @@ impl Vm {
         } else {
             self.reg_set_slow(top, r, v);
         }
+    }
+
+    /// `StoreProp` that its site can't answer.
+    #[inline(never)]
+    fn store_prop(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        obj: Reg,
+        name: NIdx,
+        src: Reg,
+        site: &std::cell::Cell<Site>,
+    ) -> Result<(), Thrown> {
+        let val = match self.reg_r(top, src) {
+            Ok(v) => v,
+            // php stores null all the same.
+            Err(e) => {
+                let pname = proto.names[name as usize].clone();
+                if self.release_pending() {
+                    self.note_prop_store(top, obj, &pname);
+                }
+                let o = self.reg_get(top, obj);
+                return Err(self.go_on(e, |vm| vm.prop_store(top, o, pname, Value::Null)));
+            }
+        };
+        let val = match self.prop_store_cached(top, obj, &proto.names[name as usize], site, val) {
+            Ok(()) => return Ok(()),
+            Err(val) => val,
+        };
+        if self.release_pending() {
+            self.note_prop_store(top, obj, &proto.names[name as usize]);
+        }
+        let o = self.reg_get(top, obj);
+        let pname = proto.names[name as usize].clone();
+        self.want_typed_result = true;
+        self.prop_store(top, o, pname, val)?;
+        // A typed property coerced the value: a temporary
+        // source is the assignment's result.
+        if let Some(v) = self.typed_write_result.take() {
+            if src as usize >= proto.num_cvs as usize {
+                self.reg_set(top, src, v);
+            }
+        }
+        Ok(())
+    }
+
+    /// `FetchStaticProp` that its site can't answer.
+    #[inline(never)]
+    fn fetch_static_prop(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        dst: Reg,
+        (class, name): (ClassRef, NIdx),
+        write: bool,
+        site: &std::cell::Cell<Site>,
+    ) -> Result<(), Thrown> {
+        let cls = self.resolve_class_autoload(top, class)?;
+        let key = &proto.names[name as usize];
+        if let Some(c) = self.static_prop_plain(top, cls, key) {
+            self.remember_static_prop(top, site, class, c);
+            let c = c.borrow();
+            if !c.is_undef() {
+                let v = c.clone();
+                drop(c);
+                self.reg_set(top, dst, v);
+                return Ok(());
+            }
+        }
+        let pname = key.as_bytes();
+        self.check_static_prop_access(top, cls, pname)?;
+        let cell = self.static_prop_cell(cls, pname)?;
+        if !write && cell.borrow().is_undef() {
+            return Err(self.uninit_static_err(cls, pname));
+        }
+        // (A clone of an unset value is null.)
+        let v = cell.borrow().clone();
+        self.reg_set(top, dst, v);
+        Ok(())
+    }
+
+    /// `InstanceOf` that its site can't answer.
+    #[inline(never)]
+    fn exec_instance_of(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        dst: Reg,
+        val: Reg,
+        class: ClassRef,
+        site: &std::cell::Cell<Site>,
+    ) -> Result<(), Thrown> {
+        let scope = self.stack[top].defining_class;
+        // ZEND_FETCH_CLASS comes first.
+        if let ClassRef::Dynamic(r) = class {
+            if !matches!(
+                self.reg_r(top, r)?,
+                Value::Str(_) | Value::Object(_) | Value::Closure(_)
+            ) {
+                return Err(Thrown::error(
+                    "Error",
+                    "Class name must be a valid object or a string",
+                ));
+            }
+        }
+        let v = self.reg_r(top, val)?;
+        // Closures / arrow fns / first-class callables are
+        // objects of the built-in `Closure` class.
+        let vcls = self.value_class(&v);
+        let result = match vcls {
+            // ZEND_INSTANCEOF never autoloads.
+            Some(vc) => match self.resolve_class(top, class) {
+                Ok(cid) => match class {
+                    ClassRef::StaticClass | ClassRef::Dynamic(_) => {
+                        self.class(vc).ancestors.contains(&cid)
+                    }
+                    _ => self.remember_instance(site, scope, vc, cid),
+                },
+                // self/parent/static without a scope throw
+                // (zend_fetch_class).
+                Err(e)
+                    if matches!(
+                        class,
+                        ClassRef::SelfClass | ClassRef::ParentClass | ClassRef::StaticClass
+                    ) =>
+                {
+                    return Err(e)
+                }
+                Err(_) => false,
+            },
+            None => false,
+        };
+        drop(v);
+        self.free_tmp(top, proto.num_cvs, val);
+        self.reg_set(top, dst, Value::Bool(result));
+        Ok(())
+    }
+
+    /// `unset(C::$p)`.
+    #[inline(never)]
+    fn unset_static_prop(&mut self, top: usize, class: ClassRef, name: Reg) -> Result<(), Thrown> {
+        let cls = self.resolve_class_autoload(top, class)?;
+        let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
+        Err(Thrown::error(
+            "Error",
+            format!(
+                "Attempt to unset static property {}::${}",
+                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
+                String::from_utf8_lossy(&pname)
+            ),
+        ))
+    }
+
+    /// `C::$$p`.
+    #[inline(never)]
+    fn fetch_static_prop_dyn(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        class: ClassRef,
+        name: Reg,
+        write: bool,
+    ) -> Result<(), Thrown> {
+        let cls = self.resolve_class_autoload(top, class)?;
+        let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
+        self.check_static_prop_access(top, cls, &pname)?;
+        let cell = self.static_prop_cell(cls, &pname)?;
+        if !write && cell.borrow().is_undef() {
+            return Err(self.uninit_static_err(cls, &pname));
+        }
+        // (A clone of an unset value is null.)
+        let v = cell.borrow().clone();
+        self.reg_set(top, dst, v);
+        Ok(())
+    }
+
+    /// `C::$$p ?? ...`.
+    #[inline(never)]
+    fn fetch_static_prop_dyn_is(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        class: ClassRef,
+        name: Reg,
+    ) -> Result<(), Thrown> {
+        let cls = self.resolve_class_autoload(top, class)?;
+        let pname = conv::to_string_bytes(&self.reg_get(top, name));
+        let v = match self.class(cls).static_props.get(&pname[..]) {
+            Some(sp) if self.static_prop_accessible(self.stack[top].defining_class, sp) => {
+                match deref(&sp.cell.borrow()) {
+                    Value::Undef => Value::Null,
+                    v => v,
+                }
+            }
+            _ => Value::Null,
+        };
+        self.reg_set(top, dst, v);
+        Ok(())
+    }
+
+    /// `$GLOBALS[name]`.
+    #[inline(never)]
+    fn fetch_global(&mut self, top: usize, dst: Reg, name: Reg, write: bool) -> Result<(), Thrown> {
+        let n = conv::to_string_bytes(&self.reg_r(top, name)?);
+        if write {
+            cell_define(&self.global_cell(&n));
+        }
+        let v = match self.globals.get(&n[..]) {
+            Some(c) if !c.borrow().is_undef() => deref(&c.borrow()),
+            _ => {
+                let msg = format!("Undefined global variable ${}", String::from_utf8_lossy(&n));
+                self.diag(builtins::E_WARNING, &msg)?;
+                Value::Null
+            }
+        };
+        self.reg_set(top, dst, v);
+        Ok(())
+    }
+
+    /// `$o->$m(...)`.
+    #[inline(never)]
+    fn call_method_dyn(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        obj: Reg,
+        name: Reg,
+        base: Reg,
+        argc: u16,
+    ) -> Result<(), Thrown> {
+        let o = self.reg_r(top, obj)?;
+        let mname = dyn_method_name(&self.reg_r(top, name)?)?;
+        if let Value::Closure(_) = o {
+            self.call_closure_method(top, &o, &mname, dst, base, argc)?;
+            return Ok(());
+        }
+        let Value::Object(h) = o else {
+            return Err(Thrown::error(
+                "Error",
+                format!(
+                    "Call to a member function {}() on {}",
+                    String::from_utf8_lossy(&mname),
+                    rhp_builtins::zval_value_name(self, &o)
+                ),
+            ));
+        };
+        let cls = h.borrow().class;
+        self.invoke_method(top, h, cls, &mname, None, dst, base, argc)?;
+        Ok(())
+    }
+
+    /// `$o->$p = src`.
+    #[inline(never)]
+    fn store_prop_dyn(&mut self, top: usize, obj: Reg, name: Reg, src: Reg) -> Result<(), Thrown> {
+        // ZEND_ASSIGN_OBJ reads the value before the name.
+        let o = self.reg_get(top, obj);
+        let val = match self.reg_r(top, src) {
+            Ok(v) => v,
+            Err(e) => {
+                return Err(self.go_on(e, |vm| {
+                    let pname = vm.dyn_prop_name(top, name)?;
+                    vm.prop_store(top, o, pname, Value::Null)
+                }))
+            }
+        };
+        let pname = self.dyn_prop_name(top, name)?;
+        self.prop_store(top, o, pname, val)?;
+        if self.release_pending() {
+            self.dtor_check = true; // the old value may be released
+        }
+        Ok(())
+    }
+
+    /// A function declared where the program reaches it.
+    #[inline(never)]
+    fn declare_func(&mut self, top: usize, idx: u32) -> Result<(), Thrown> {
+        // The proto is stored in the closures table (file-local index).
+        let f = self.closures[(self.unit_base(top).closures + idx) as usize].clone();
+        let lc = f.proto.name.as_bytes().to_ascii_lowercase();
+        if self.function_declared(&lc) {
+            // A preloaded file's declaration of a preloaded function
+            // was removed by preloading.
+            if self.preloaded.as_ref().is_some_and(|p| p.has_function(&lc)) {
+                return Ok(());
+            }
+            // do_bind_function_error at run time: E_ERROR.
+            let msg = self.redeclare_function_msg(&lc, &f.proto.name);
+            return Err(self.fatal_error_here(1, msg.as_bytes()));
+        }
+        let i = self.functions.len();
+        self.functions.push(f);
+        self.add_fn_name(lc, i);
+        Ok(())
+    }
+
+    /// `isset($c[$k])` on what is no array, or with an unusual key.
+    #[inline(never)]
+    fn isset_dim(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
+        let a = self.reg_get(top, arr);
+        let k = self.reg_r(top, key)?;
+        if let Value::Object(h) = &a {
+            if let Some(base) = self.spl_array_base(h) {
+                let r = self.spl_array_has_dim(h, base, k, false)?;
+                self.reg_set(top, dst, Value::Bool(r));
+                return Ok(());
+            }
+            if self.offset_object(h) {
+                let r = self.aa_offset_exists(h, k)?;
+                self.reg_set(top, dst, Value::Bool(r));
+                return Ok(());
+            }
+            // Native dimension handlers (PDORow).
+            if let Some(d) = self.handlers_of(h).and_then(|t| t.dimension) {
+                let r = (d.has)(self, h, &k, false)?;
+                self.reg_set(top, dst, Value::Bool(r));
+                return Ok(());
+            }
+        }
+        // zend_std_has_dimension: an object without ArrayAccess
+        // throws (like empty() and `??` already do).
+        let cls_name = match deref(&a) {
+            Value::Object(h) => Some(self.class(h.borrow().class).name.clone()),
+            Value::Closure(_) => Some(PhpStr::from("Closure")),
+            _ => None,
+        };
+        if let Some(n) = cls_name {
+            return Err(Thrown::error(
+                "Error",
+                format!(
+                    "Cannot use object of type {} as array",
+                    String::from_utf8_lossy(n.as_bytes())
+                ),
+            ));
+        }
+        let r = self.isset_isempty_dim(&a, &k, false)?;
+        self.reg_set(top, dst, Value::Bool(r));
+        Ok(())
     }
 
     /// Drop `old`, which a property held.
@@ -830,6 +1168,12 @@ impl Vm {
         // `continue` would mean the same, so every one names its loop. A
         // debug build compares the pointers with the real frame before every
         // instruction.
+        //
+        // A callback run by a builtin is a nested call of this function, so
+        // the size of its native frame decides how deep those go (php's
+        // stream_errors_operation_depth_limit.phpt needs 1010 levels in
+        // 8 MB): what an arm does off its fast path belongs in a method of
+        // its own that is not inlined.
         let mut top = self.stack.len() - 1;
         let mut fp: *mut Frame;
         let mut regs: *mut Value;
@@ -2033,65 +2377,18 @@ impl Vm {
                         name,
                         write,
                     } => {
-                        let cls = self.resolve_class_autoload(top, class)?;
-                        let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
-                        self.check_static_prop_access(top, cls, &pname)?;
-                        let cell = self.static_prop_cell(cls, &pname)?;
-                        if !write && cell.borrow().is_undef() {
-                            return Err(self.uninit_static_err(cls, &pname));
-                        }
-                        // (A clone of an unset value is null.)
-                        let v = cell.borrow().clone();
-                        self.reg_set(top, dst, v);
+                        self.fetch_static_prop_dyn(top, dst, class, name, write)?;
                     }
                     Instr::UnsetStaticProp { class, name } => {
-                        let cls = self.resolve_class_autoload(top, class)?;
-                        let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
-                        return Err(Thrown::error(
-                            "Error",
-                            format!(
-                                "Attempt to unset static property {}::${}",
-                                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                                String::from_utf8_lossy(&pname)
-                            ),
-                        ));
+                        self.unset_static_prop(top, class, name)?;
                     }
                     Instr::FetchStaticPropDynIs { dst, class, name } => {
-                        let cls = self.resolve_class_autoload(top, class)?;
-                        let pname = conv::to_string_bytes(&self.reg_get(top, name));
-                        let v = match self.class(cls).static_props.get(&pname[..]) {
-                            Some(sp)
-                                if self
-                                    .static_prop_accessible(self.stack[top].defining_class, sp) =>
-                            {
-                                match deref(&sp.cell.borrow()) {
-                                    Value::Undef => Value::Null,
-                                    v => v,
-                                }
-                            }
-                            _ => Value::Null,
-                        };
-                        self.reg_set(top, dst, v);
+                        self.fetch_static_prop_dyn_is(top, dst, class, name)?;
                     }
                     Instr::LvalGlobal { name } => self.lval_global(top, name, false)?,
                     Instr::LvalGlobalRw { name } => self.lval_global(top, name, true)?,
                     Instr::FetchGlobal { dst, name, write } => {
-                        let n = conv::to_string_bytes(&self.reg_r(top, name)?);
-                        if write {
-                            cell_define(&self.global_cell(&n));
-                        }
-                        let v = match self.globals.get(&n[..]) {
-                            Some(c) if !c.borrow().is_undef() => deref(&c.borrow()),
-                            _ => {
-                                let msg = format!(
-                                    "Undefined global variable ${}",
-                                    String::from_utf8_lossy(&n)
-                                );
-                                self.diag(builtins::E_WARNING, &msg)?;
-                                Value::Null
-                            }
-                        };
-                        self.reg_set(top, dst, v);
+                        self.fetch_global(top, dst, name, write)?;
                     }
                     Instr::FetchGlobals { dst } => {
                         let v = self.globals_array();
@@ -2671,22 +2968,7 @@ impl Vm {
                         self.reg_set(top, dst, v);
                     }
                     Instr::StorePropDyn { obj, name, src } => {
-                        // ZEND_ASSIGN_OBJ reads the value before the name.
-                        let o = self.reg_get(top, obj);
-                        let val = match self.reg_r(top, src) {
-                            Ok(v) => v,
-                            Err(e) => {
-                                return Err(self.go_on(e, |vm| {
-                                    let pname = vm.dyn_prop_name(top, name)?;
-                                    vm.prop_store(top, o, pname, Value::Null)
-                                }))
-                            }
-                        };
-                        let pname = self.dyn_prop_name(top, name)?;
-                        self.prop_store(top, o, pname, val)?;
-                        if self.release_pending() {
-                            self.dtor_check = true; // the old value may be released
-                        }
+                        self.store_prop_dyn(top, obj, name, src)?;
                     }
                     Instr::CallMethodDyn {
                         dst,
@@ -2695,24 +2977,7 @@ impl Vm {
                         base,
                         argc,
                     } => {
-                        let o = self.reg_r(top, obj)?;
-                        let mname = dyn_method_name(&self.reg_r(top, name)?)?;
-                        if let Value::Closure(_) = o {
-                            self.call_closure_method(top, &o, &mname, dst, base, argc)?;
-                            continue 'frame;
-                        }
-                        let Value::Object(h) = o else {
-                            return Err(Thrown::error(
-                                "Error",
-                                format!(
-                                    "Call to a member function {}() on {}",
-                                    String::from_utf8_lossy(&mname),
-                                    rhp_builtins::zval_value_name(self, &o)
-                                ),
-                            ));
-                        };
-                        let cls = h.borrow().class;
-                        self.invoke_method(top, h, cls, &mname, None, dst, base, argc)?;
+                        self.call_method_dyn(top, dst, obj, name, base, argc)?;
                     }
                     Instr::StoreProp {
                         obj,
@@ -2730,44 +2995,7 @@ impl Vm {
                             self.release_prop(old);
                             stay!();
                         }
-                        let val = match self.reg_r(top, src) {
-                            Ok(v) => v,
-                            // php stores null all the same.
-                            Err(e) => {
-                                let pname = proto.names[name as usize].clone();
-                                if self.release_pending() {
-                                    self.note_prop_store(top, obj, &pname);
-                                }
-                                let o = self.reg_get(top, obj);
-                                return Err(
-                                    self.go_on(e, |vm| vm.prop_store(top, o, pname, Value::Null))
-                                );
-                            }
-                        };
-                        let val = match self.prop_store_cached(
-                            top,
-                            obj,
-                            &proto.names[name as usize],
-                            site,
-                            val,
-                        ) {
-                            Ok(()) => stay!(),
-                            Err(val) => val,
-                        };
-                        if self.release_pending() {
-                            self.note_prop_store(top, obj, &proto.names[name as usize]);
-                        }
-                        let o = self.reg_get(top, obj);
-                        let pname = proto.names[name as usize].clone();
-                        self.want_typed_result = true;
-                        self.prop_store(top, o, pname, val)?;
-                        // A typed property coerced the value: a temporary
-                        // source is the assignment's result.
-                        if let Some(v) = self.typed_write_result.take() {
-                            if src as usize >= proto.num_cvs as usize {
-                                self.reg_set(top, src, v);
-                            }
-                        }
+                        self.store_prop(top, proto, obj, name, src, site)?;
                     }
                     Instr::IssetDim { dst, arr, key } => {
                         if let Some(v) = elem_plain(reg!(arr), reg!(key)) {
@@ -2775,44 +3003,7 @@ impl Vm {
                             drop(v);
                             set!(dst, Value::Bool(set));
                         }
-                        let a = self.reg_get(top, arr);
-                        let k = self.reg_r(top, key)?;
-                        if let Value::Object(h) = &a {
-                            if let Some(base) = self.spl_array_base(h) {
-                                let r = self.spl_array_has_dim(h, base, k, false)?;
-                                self.reg_set(top, dst, Value::Bool(r));
-                                continue 'frame;
-                            }
-                            if self.offset_object(h) {
-                                let r = self.aa_offset_exists(h, k)?;
-                                self.reg_set(top, dst, Value::Bool(r));
-                                continue 'frame;
-                            }
-                            // Native dimension handlers (PDORow).
-                            if let Some(d) = self.handlers_of(h).and_then(|t| t.dimension) {
-                                let r = (d.has)(self, h, &k, false)?;
-                                self.reg_set(top, dst, Value::Bool(r));
-                                continue 'frame;
-                            }
-                        }
-                        // zend_std_has_dimension: an object without ArrayAccess
-                        // throws (like empty() and `??` already do).
-                        let cls_name = match deref(&a) {
-                            Value::Object(h) => Some(self.class(h.borrow().class).name.clone()),
-                            Value::Closure(_) => Some(PhpStr::from("Closure")),
-                            _ => None,
-                        };
-                        if let Some(n) = cls_name {
-                            return Err(Thrown::error(
-                                "Error",
-                                format!(
-                                    "Cannot use object of type {} as array",
-                                    String::from_utf8_lossy(n.as_bytes())
-                                ),
-                            ));
-                        }
-                        let r = self.isset_isempty_dim(&a, &k, false)?;
-                        self.reg_set(top, dst, Value::Bool(r));
+                        self.isset_dim(top, dst, arr, key)?;
                     }
                     Instr::EmptyDim { dst, arr, key } => {
                         let a = self.reg_get(top, arr);
@@ -2930,27 +3121,7 @@ impl Vm {
                                 set!(dst, v);
                             }
                         }
-                        let cls = self.resolve_class_autoload(top, class)?;
-                        let key = &proto.names[name as usize];
-                        if let Some(c) = self.static_prop_plain(top, cls, key) {
-                            self.remember_static_prop(top, site, class, c);
-                            let c = c.borrow();
-                            if !c.is_undef() {
-                                let v = c.clone();
-                                drop(c);
-                                self.reg_set(top, dst, v);
-                                continue 'frame;
-                            }
-                        }
-                        let pname = key.as_bytes();
-                        self.check_static_prop_access(top, cls, pname)?;
-                        let cell = self.static_prop_cell(cls, pname)?;
-                        if !write && cell.borrow().is_undef() {
-                            return Err(self.uninit_static_err(cls, pname));
-                        }
-                        // (A clone of an unset value is null.)
-                        let v = cell.borrow().clone();
-                        self.reg_set(top, dst, v);
+                        self.fetch_static_prop(top, proto, dst, (class, name), write, site)?;
                     }
                     Instr::FetchClassConst {
                         dst,
@@ -3247,73 +3418,14 @@ impl Vm {
                             }
                             set!(dst, Value::Bool(is));
                         }
-                        // ZEND_FETCH_CLASS comes first.
-                        if let ClassRef::Dynamic(r) = class {
-                            if !matches!(
-                                self.reg_r(top, r)?,
-                                Value::Str(_) | Value::Object(_) | Value::Closure(_)
-                            ) {
-                                return Err(Thrown::error(
-                                    "Error",
-                                    "Class name must be a valid object or a string",
-                                ));
-                            }
-                        }
-                        let v = self.reg_r(top, val)?;
-                        // Closures / arrow fns / first-class callables are
-                        // objects of the built-in `Closure` class.
-                        let vcls = self.value_class(&v);
-                        let result = match vcls {
-                            // ZEND_INSTANCEOF never autoloads.
-                            Some(vc) => match self.resolve_class(top, class) {
-                                Ok(cid) => match class {
-                                    ClassRef::StaticClass | ClassRef::Dynamic(_) => {
-                                        self.class(vc).ancestors.contains(&cid)
-                                    }
-                                    _ => self.remember_instance(site, scope, vc, cid),
-                                },
-                                // self/parent/static without a scope throw
-                                // (zend_fetch_class).
-                                Err(e)
-                                    if matches!(
-                                        class,
-                                        ClassRef::SelfClass
-                                            | ClassRef::ParentClass
-                                            | ClassRef::StaticClass
-                                    ) =>
-                                {
-                                    return Err(e)
-                                }
-                                Err(_) => false,
-                            },
-                            None => false,
-                        };
-                        drop(v);
-                        self.free_tmp(top, proto.num_cvs, val);
-                        self.reg_set(top, dst, Value::Bool(result));
+                        self.exec_instance_of(top, proto, dst, val, class, site)?;
                     }
                     Instr::CloneObj { dst, src } => self.exec_clone(top, dst, src)?,
                     Instr::DeclareClass { class_idx } => {
                         self.declare_class_at((self.unit_base(top).classes + class_idx) as usize)?;
                     }
                     Instr::DeclareFunc { idx } => {
-                        // The proto is stored in the closures table (file-local index).
-                        let f =
-                            self.closures[(self.unit_base(top).closures + idx) as usize].clone();
-                        let lc = f.proto.name.as_bytes().to_ascii_lowercase();
-                        if self.function_declared(&lc) {
-                            // A preloaded file's declaration of a preloaded function
-                            // was removed by preloading.
-                            if self.preloaded.as_ref().is_some_and(|p| p.has_function(&lc)) {
-                                continue 'frame;
-                            }
-                            // do_bind_function_error at run time: E_ERROR.
-                            let msg = self.redeclare_function_msg(&lc, &f.proto.name);
-                            return Err(self.fatal_error_here(1, msg.as_bytes()));
-                        }
-                        let i = self.functions.len();
-                        self.functions.push(f);
-                        self.add_fn_name(lc, i);
+                        self.declare_func(top, idx)?;
                     }
 
                     Instr::BindRef { dst_cv, src_cv } => {

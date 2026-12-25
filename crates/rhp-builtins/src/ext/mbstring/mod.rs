@@ -2591,10 +2591,12 @@ mod mime;
 mod settings;
 mod trim;
 
-pub(crate) use gpc::{gpc_detect, GpcEnc};
+pub(crate) use gpc::{gpc_detect, treat_data, GpcEnc, Input};
 pub(crate) use mbregex::ONIGURUMA_VERSION;
 use settings::{default_detect_order, illegal_settings, ini, internal, st, strict_detection};
-pub(crate) use settings::{ini_changed, ini_internal_encoding, reset_state, startup};
+pub(crate) use settings::{
+    ini_changed, ini_internal_encoding, ini_on_modify, reset_state, startup,
+};
 
 #[cfg(test)]
 mod tests;

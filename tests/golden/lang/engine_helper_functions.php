@@ -18,7 +18,7 @@ $helpers = [
     '__xmlwriter_fn', '__xmlwriter_to', '__xr', '__xr_prop', '__zip',
     '__zip_prop', '__zpp_arg',
     '__breakiter', '__cpbiter', '__datefmt', '__datepatgen', '__intlcal', '__intlchar', '__intlgregcal',
-    '__intliter', '__intltz', '__listfmt', '__msgfmt', '__partsiter', '__rbbiter', '__resbundle', '__spoof',
+    '__intliter', '__intltz', '__listfmt', '__rangefmt', '__msgfmt', '__partsiter', '__rbbiter', '__resbundle', '__spoof',
     '__translit', '__uconv',
     '__pcntl_qos', '__phar_basedir', '__phar_entry', '__phar_info', '__phar_open', '__phar_path', '__phar_stub', '__phar_valid_filename',
     '__spl_fopen', '__spl_can_truncate', '__spl_path_arg', '__spl_readlink', '__spl_scandir',

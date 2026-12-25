@@ -1137,12 +1137,18 @@ pub(crate) fn alter_ini_entry_ex(
     #[cfg(feature = "mbstring-libmbfl")]
     let mb_changed = matches!(
         name,
-        b"internal_encoding"
-            | b"input_encoding"
-            | b"output_encoding"
-            | b"default_charset"
-            | b"mbstring.internal_encoding"
+        b"internal_encoding" | b"input_encoding" | b"output_encoding" | b"default_charset"
     );
+    // The mbstring.* handlers, which may refuse the value.
+    #[cfg(feature = "mbstring-libmbfl")]
+    if let Some((diags, ok)) = crate::ext::mbstring::ini_on_modify(name, Some(&newv)) {
+        for (level, msg) in diags {
+            host.emit_diagnostic(level, format!("{func}(): {msg}").as_bytes())?;
+        }
+        if !ok {
+            return Ok(None);
+        }
+    }
     if name == b"date.timezone" && !tz_valid(&newv) {
         let func = format!("{func}()");
         host.emit_diagnostic(crate::E_WARNING, invalid_timezone(&newv, &func).as_bytes())?;

@@ -1,6 +1,7 @@
 //! Request input in other encodings (mb_gpc.c): mb_parse_str() and the
 //! encoding of multipart parts under mbstring.encoding_translation.
 
+use super::settings::{encoding_translation, ini, strict_detection};
 use super::*;
 use crate::main::php_variables::{register_variable_ex, url_decode};
 
@@ -127,6 +128,69 @@ pub(super) fn fn_mb_parse_str(host: &mut dyn Host, args: &[Value]) -> Result<Val
     *result.borrow_mut() = Value::Array(out.vars);
     st(|s| s.http_input_identify = out.detected);
     Ok(Value::Bool(out.detected.is_some()))
+}
+
+/// The request input [`treat_data`] parses.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Input {
+    Get,
+    Post,
+    Cookie,
+    /// parse_str().
+    Str,
+}
+
+/// mbstr_treat_data / php_mb_post_handler: `$_GET`, `$_POST` (urlencoded)
+/// or `$_COOKIE`, or parse_str()'s string, with names and values converted
+/// to the internal encoding, and whether max_input_vars was exceeded (then
+/// nothing is kept). None
+/// without mbstring.encoding_translation: php_default_treat_data and
+/// php_std_post_handler parse it.
+pub(crate) fn treat_data(
+    kind: Input,
+    data: &[u8],
+    separators: &[u8],
+    max_vars: i64,
+) -> Option<(PhpArray, bool)> {
+    if !encoding_translation() {
+        return None;
+    }
+    if kind != Input::Post {
+        // mbstr_treat_data returns early, keeping what was identified last.
+        if kind != Input::Str && c_str(data).is_empty() {
+            return Some((PhpArray::new(), false));
+        }
+        st(|s| s.illegalchars = 0);
+    }
+    let illegal = st(|s| s.illegalchars);
+    let out = encoding_handler(
+        &Info {
+            separators: match kind {
+                Input::Get | Input::Str => separators,
+                Input::Post => b"&",
+                Input::Cookie => b";",
+            },
+            cookie: kind == Input::Cookie,
+            max_vars,
+            to: ini_internal_encoding(),
+            from: st(|s| s.http_input_list.clone()),
+        },
+        data,
+    );
+    st(|s| {
+        if kind != Input::Str {
+            // The request's input is parsed before RINIT, which clears it.
+            s.illegalchars = illegal;
+        }
+        s.http_input_identify = out.detected;
+        match kind {
+            Input::Get => s.identify_get = out.detected,
+            Input::Post => s.identify_post = out.detected,
+            Input::Cookie => s.identify_cookie = out.detected,
+            Input::Str => s.identify_string = out.detected,
+        }
+    });
+    Some((out.vars, out.exceeded))
 }
 
 /// An encoding rfc1867 detected for a multipart part

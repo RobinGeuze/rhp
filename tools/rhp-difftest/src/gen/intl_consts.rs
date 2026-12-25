@@ -30,6 +30,10 @@ const CLASS_STUBS: &[(&str, &str)] = &[
         "ext/intl/listformatter/listformatter.stub.php",
         "IntlListFormatter",
     ),
+    (
+        "ext/intl/rangeformatter/rangeformatter.stub.php",
+        "IntlNumberRangeFormatter",
+    ),
     ("ext/intl/locale/locale.stub.php", "Locale"),
     (
         "ext/intl/dateformat/dateformat.stub.php",

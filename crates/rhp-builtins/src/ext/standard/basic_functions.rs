@@ -690,6 +690,20 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             return Ok(Value::Null);
         }
         crate::ext::iconv::ini_runtime_update(host, &name, "ini_restore")?;
+        #[cfg(feature = "mbstring-libmbfl")]
+        {
+            let v = INI_STARTUP
+                .with(|m| m.borrow().get(&key).cloned())
+                .or_else(|| ini_default_value(&name).flatten());
+            if let Some((diags, ok)) = crate::ext::mbstring::ini_on_modify(&name, v.as_deref()) {
+                for (level, msg) in diags {
+                    host.emit_diagnostic(level, format!("ini_restore(): {msg}").as_bytes())?;
+                }
+                if !ok {
+                    return Ok(Value::Null);
+                }
+            }
+        }
     }
     for w in restore.flatten().unwrap_or_default() {
         host.emit_diagnostic(crate::E_WARNING, w.as_bytes())?;
@@ -717,6 +731,14 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             rhp_values::mem::set_limit(v.min(usize::MAX as u64) as usize);
         }
         ini_apply(&name, v.as_deref());
+    }
+    // php_internal_encoding_changed: mbstring follows internal_encoding,
+    // input_encoding, output_encoding and default_charset back.
+    #[cfg(feature = "mbstring-libmbfl")]
+    if modified && !name.starts_with(b"mbstring.") {
+        for (level, msg) in crate::ext::mbstring::ini_changed(&name) {
+            host.emit_diagnostic(level, format!("ini_restore(): {msg}").as_bytes())?;
+        }
     }
     Ok(Value::Null)
 }

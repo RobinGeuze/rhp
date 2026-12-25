@@ -348,7 +348,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         }
         $ents = [];
         foreach ($r['entries'] ?? [] as $e) { $ents[$e['name']] = $e; }
-        $alias = isset($r['entries']) ? ($ents['.phar/alias.txt']['content'] ?? $file) : null;
+        $alias = isset($r['entries']) ? ($r['alias'] ?? $ents['.phar/alias.txt']['content'] ?? $file) : null;
         if ($zip === null) {
             // phar_tar_process_metadata
             foreach ($ents as $name => $e) {
@@ -600,15 +600,22 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         $this->__flush('addEmptyDir');
     }
     public function buildFromIterator(Traversable $iterator, ?string $baseDirectory = null): array {
+        return $this->__build('buildFromIterator', $iterator, (string) $baseDirectory);
+    }
+    // phar_build, for every value of the iterator
+    private function __build(string $method, Traversable $iterator, string $baseDirectory): array {
         $map = [];
+        $based = $baseDirectory !== '';
+        // (expand_filepath)
+        if ($based) { $baseDirectory = realpath($baseDirectory) ?: $baseDirectory; }
         foreach ($iterator as $key => $value) {
-            $based = $baseDirectory !== null && $baseDirectory !== '';
             if ($value instanceof SplFileInfo) {
                 if (!$based) {
                     throw new BadMethodCallException('Iterator ' . get_class($iterator) . ' returns an SplFileInfo object, so base directory must be specified');
                 }
                 if ($value->isDir()) { continue; }
                 $fname = $value->getPathname();
+                $fname = realpath($fname) ?: $fname;
             } elseif (is_string($value)) {
                 $fname = $value;
             } elseif (is_resource($value)) {
@@ -626,14 +633,17 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
                 throw new UnexpectedValueException('Iterator ' . get_class($iterator) . ' returned an invalid key (must return a string)');
             }
             if ($based) {
-                if (!str_starts_with($fname, $baseDirectory)) {
+                $end = rtrim($baseDirectory, '/') === '' ? strlen($baseDirectory) - 1 : strlen($baseDirectory);
+                if (!str_starts_with($fname, $baseDirectory) || !in_array($fname[$end] ?? '', ['', '/'], true)) {
                     throw new UnexpectedValueException('Iterator ' . get_class($iterator) . ' returned a path "' . $fname . '" that is not in the base directory "' . $baseDirectory . '"');
                 }
-                $local = ltrim(substr($fname, strlen($baseDirectory)), '/\\');
+                $local = substr($fname, strlen($baseDirectory));
+                if ($local === '') { continue; }
+                if ($local[0] === '/' || $local[0] === '\\') { $local = substr($local, 1); }
             } else {
                 $local = $key;
             }
-            if (!__phar_basedir('PharData::buildFromIterator', $fname)) {
+            if (!__phar_basedir('PharData::' . $method, $fname)) {
                 throw new UnexpectedValueException('Iterator ' . get_class($iterator) . ' returned a path "' . $fname . '" that open_basedir prevents opening');
             }
             $c = preg_match('~^data:|://~i', $fname) || is_readable($fname) ? @file_get_contents($fname) : false;
@@ -642,18 +652,13 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
             $this->__add($local, $c, @fileperms($fname) & 0777, ' cannot be created');
             $map[$local] = realpath($fname) ?: $fname;
         }
-        if ($map) { $this->__flush('buildFromIterator'); }
+        if ($map) { $this->__flush($method); }
         return $map;
     }
     public function buildFromDirectory(string $directory, string $pattern = ''): array {
-        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS));
-        $files = [];
-        foreach ($it as $f) {
-            if ($pattern !== '' && !preg_match($pattern, $f->getPathname())) { continue; }
-            $files[$f->getPathname()] = $f;
-        }
-        ksort($files);
-        return $this->buildFromIterator(new ArrayIterator($files), $directory);
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS));
+        if ($pattern !== '') { $it = new RegexIterator($it, $pattern); }
+        return $this->__build('buildFromDirectory', $it, $directory);
     }
     // phar_rename_archive and phar_convert_to_other: a data archive with the
     // entries $ents, in $format, next to $file.
@@ -859,7 +864,7 @@ class PharData extends RecursiveDirectoryIterator implements Countable, ArrayAcc
         return $format === ($this->__zip === null ? Phar::TAR : Phar::ZIP);
     }
     public function getPath(): string { return $this->__file; }
-    public function getPathname(): string { return $this->__dir . '/' . $this->getFilename(); }
+    public function getPathname(): string { $f = $this->getFilename(); return $f === '' ? '' : $this->__dir . '/' . $f; }
     public function isCompressed(): int|false { return $this->__comp === 0 ? false : $this->__comp; }
     public function isWritable(): bool { return true; }
     public function isDir(): bool { $e = $this->__find($this->__base . $this->getFilename()); return $e !== null && $e['dir']; }

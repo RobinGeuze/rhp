@@ -1156,6 +1156,15 @@ pub(crate) fn alter_ini_entry_ex(
     {
         return Ok(None);
     }
+    // phar_ini_modify_handler: what is on at startup stays on.
+    if matches!(name, b"phar.readonly" | b"phar.require_hash")
+        && !ini_parse_bool(&newv)
+        && ini_default_value(name)
+            .flatten()
+            .is_some_and(|v| ini_parse_bool(&v))
+    {
+        return Ok(None);
+    }
     // ext/exif's OnUpdateEncode / OnUpdateDecode.
     if let Some(msgs) = crate::ext::exif::ini_refused(name, &newv) {
         for m in msgs {

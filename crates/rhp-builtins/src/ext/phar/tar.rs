@@ -208,7 +208,12 @@ pub fn read(src: &Source, raw: &[u8], path: &[u8]) -> Result<Tar, String> {
         // size, and what follows the header for its own content)
         let has_data = !matches!(typeflag, b'1'..=b'6');
         let body = raw.get(body_start..body_start + size);
-        if name.starts_with(b".phar/.metadata") && body.is_none() {
+        // phar_tar_process_metadata: nothing has its metadata twice
+        let twice = name == b".phar/.metadata.bin"
+            && index
+                .get(&name)
+                .is_some_and(|&i: &usize| !out[i].content.is_empty());
+        if name.starts_with(b".phar/.metadata") && (body.is_none() || twice) {
             return Err(format!(
                 "phar error: tar-based phar \"{shown}\" has invalid metadata in magic file \"{}\"",
                 String::from_utf8_lossy(&name)
@@ -765,6 +770,10 @@ pub fn fn_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::str("Phar creation or opening failed"));
     }
     let path = crate::zend::virtual_cwd::expand_filepath(&fname);
+    // MAXPATHLEN
+    if fname.len() >= 1024 || path.len() >= 1024 {
+        return Ok(Value::str("Phar creation or opening failed"));
+    }
     let known = match super::deref(&args[1]) {
         Value::Array(open) => open.get(&ArrayKey::from_bytes(&path)).is_some(),
         _ => false,
@@ -810,6 +819,9 @@ pub fn fn_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             put(b"comp", Value::Int(0));
             put(b"signature", signature(zip.signature.take()));
             put(b"meta", Value::str(std::mem::take(&mut zip.meta)));
+            if !zip.alias.is_empty() {
+                put(b"alias", Value::str(zip.alias.clone()));
+            }
             put(b"entries", archive_entries(&zip));
         }
         None => {}

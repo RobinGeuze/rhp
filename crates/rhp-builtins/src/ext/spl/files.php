@@ -53,6 +53,11 @@ class SplFileInfo implements Stringable {
         $this->__path ?? $this->__usable();
         if ($this->__path === null) { return __spl_user_props($this) + ["\0SplFileInfo\0pathName" => '']; }
         $r = __spl_user_props($this) + ["\0SplFileInfo\0pathName" => $this->getPathname(), "\0SplFileInfo\0fileName" => $this->getFilename()];
+        if ($this instanceof DirectoryIterator) {
+            $r += ["\0DirectoryIterator\0glob" => $this->__glob, "\0RecursiveDirectoryIterator\0subPathName" => $this instanceof RecursiveDirectoryIterator ? $this->__subPath : ''];
+            // (nothing was read)
+            if ($r["\0SplFileInfo\0pathName"] === '') { unset($r["\0SplFileInfo\0fileName"]); }
+        }
         if ($this instanceof SplFileObject) { $r += $this->__fileDebug(); }
         return $r;
     }
@@ -122,7 +127,7 @@ class SplFileInfo implements Stringable {
 }
 
 class DirectoryIterator extends SplFileInfo implements SeekableIterator {
-    protected $__entries = []; protected $__pos = 0; protected $__flags = 0;
+    protected $__entries = []; protected $__pos = 0; protected $__flags = 0; protected $__glob = false;
     public function __construct(string $directory) { $this->__open('DirectoryIterator', $directory, 0); }
     protected function __open(string $cls, string $directory, int $flags): void {
         __spl_path_arg("$cls::__construct", 'directory', $directory);
@@ -225,6 +230,7 @@ class GlobIterator extends FilesystemIterator implements Countable {
         $this->__flags = $flags;
         if ($this->__path !== null) { throw new Error('Directory object is already initialized'); }
         $this->__path = '';
+        $this->__glob = str_starts_with($pattern, 'glob://') ? $pattern : 'glob://' . $pattern;
         $list = glob($pattern);
         $this->__entries = $list === false ? [] : $list;
         $this->__pos = 0;

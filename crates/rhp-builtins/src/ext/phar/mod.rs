@@ -130,16 +130,22 @@ impl Source {
         Some(())
     }
 
-    /// Offset of the first `needle` (php scans the stub in chunks too).
+    /// Offset of the first `needle` in any case (php_memnistr; php scans the
+    /// stub in chunks too).
     fn find(&self, needle: &[u8]) -> Option<usize> {
         match self {
-            Source::Mem(d) => d.windows(needle.len()).position(|w| w == needle),
+            Source::Mem(d) => d
+                .windows(needle.len())
+                .position(|w| w.eq_ignore_ascii_case(needle)),
             Source::File { len, .. } => {
                 let mut off = 0;
                 while off < *len {
                     let n = (CHUNK + needle.len()).min(len - off);
                     let buf = self.read_at(off, n)?;
-                    if let Some(i) = buf.windows(needle.len()).position(|w| w == needle) {
+                    if let Some(i) = buf
+                        .windows(needle.len())
+                        .position(|w| w.eq_ignore_ascii_case(needle))
+                    {
                         return Some(off + i);
                     }
                     if off + n >= *len {
@@ -379,29 +385,33 @@ impl PharArchive {
         let mut names = Vec::with_capacity(num_files);
         let mut cursor = data_start;
         for _ in 0..num_files {
-            let name_len = u32le(data, pos).ok_or("truncated entry name length")? as usize;
+            let entry = || corrupt("truncated manifest entry");
+            let num = |at: usize| u32le(data, at).ok_or_else(entry);
+            // (the lengths and numbers of an entry: 28 bytes)
+            if data.len() < pos + 28 {
+                return Err(entry());
+            }
+            let name_len = num(pos)? as usize;
             pos += 4;
-            let name = data
-                .get(pos..pos + name_len)
-                .ok_or("truncated entry name")?
-                .to_vec();
+            if name_len == 0 {
+                return Err(format!(
+                    "zero-length filename encountered in phar \"{}\"",
+                    String::from_utf8_lossy(path)
+                ));
+            }
+            if name_len > data.len() - pos - 24 {
+                return Err(entry());
+            }
+            let name = data[pos..pos + name_len].to_vec();
             pos += name_len;
-            let usize_ = u32le(data, pos).ok_or("truncated usize")? as usize;
-            pos += 4;
-            let timestamp = u32le(data, pos).ok_or("truncated mtime")?;
-            pos += 4;
-            let csize = u32le(data, pos).ok_or("truncated csize")? as usize;
-            pos += 4;
-            let crc32 = u32le(data, pos).ok_or("truncated crc32")?;
-            pos += 4;
-            let flags = u32le(data, pos).ok_or("truncated entry flags")?;
-            pos += 4;
-            let em_len = u32le(data, pos).ok_or("truncated entry metadata length")? as usize;
-            pos += 4;
-            let meta = data
-                .get(pos..pos + em_len)
-                .ok_or_else(|| corrupt("truncated manifest entry"))?
-                .to_vec();
+            let usize_ = num(pos)? as usize;
+            let timestamp = num(pos + 4)?;
+            let csize = num(pos + 8)? as usize;
+            let crc32 = num(pos + 12)?;
+            let flags = num(pos + 16)?;
+            let em_len = num(pos + 20)? as usize;
+            pos += 24;
+            let meta = data.get(pos..pos + em_len).ok_or_else(entry)?.to_vec();
             pos += em_len;
             if flags & (COMPRESSED_GZ | COMPRESSED_BZ2) == 0 && usize_ != csize {
                 return Err(corrupt(
@@ -633,8 +643,7 @@ fn require_hash() -> bool {
 /// Whether the file ends where its stub does: fewer than three bytes after
 /// the token, or nothing after the ` ?>` there.
 fn ends_in_stub(src: &Source) -> bool {
-    let tok = b"__HALT_COMPILER();";
-    let Some(after) = src.find(tok).map(|at| at + tok.len()) else {
+    let Some(after) = src.find(HALT).map(|at| at + HALT.len()) else {
         return false;
     };
     match src.read_at(after, 3).as_deref() {
@@ -648,35 +657,22 @@ fn ends_in_stub(src: &Source) -> bool {
     }
 }
 
-/// Offset of the manifest: just after the `__HALT_COMPILER` token and its
-/// optional `(); ?>` plus one trailing newline.
+/// The token before the manifest, in any case.
+const HALT: &[u8] = b"__HALT_COMPILER();";
+
+/// Offset of the manifest: just after the token and, if they follow, ` ?>`
+/// and a newline.
 fn halt_offset(src: &Source) -> Option<usize> {
-    let tok = b"__HALT_COMPILER";
-    let at = src.find(tok)?;
-    // the token and what follows it: `(); ?>` and a newline, give or take blanks
-    let data = src.read_at(at, (src.len() - at).min(256))?;
-    let mut i = tok.len();
-    // skip "(" ")" ";" and surrounding whitespace
-    while i < data.len() && matches!(data[i], b' ' | b'\t' | b'(' | b')') {
-        i += 1;
-    }
-    if i < data.len() && data[i] == b';' {
-        i += 1;
-    }
-    while i < data.len() && matches!(data[i], b' ' | b'\t') {
-        i += 1;
-    }
-    if data.get(i..i + 2) == Some(b"?>") {
-        i += 2;
-    }
-    // one trailing newline (\r\n, \n, or \r)
-    if data.get(i) == Some(&b'\r') {
-        i += 1;
-    }
-    if data.get(i) == Some(&b'\n') {
-        i += 1;
-    }
-    Some(at + i)
+    let at = src.find(HALT)? + HALT.len();
+    let data = src.read_at(at, (src.len() - at).min(5))?;
+    Some(
+        at + match &data[..] {
+            [b' ' | b'\n', b'?', b'>', b'\r', b'\n'] => 5,
+            [b' ' | b'\n', b'?', b'>', b'\n', ..] => 4,
+            [b' ' | b'\n', b'?', b'>', ..] => 3,
+            _ => 0,
+        },
+    )
 }
 
 /// Verify the trailing signature `[hash][type(4,LE)][GBMB]` over
@@ -1534,6 +1530,10 @@ fn open_source(host: &mut dyn Host, path: &[u8]) -> Option<Source> {
 /// `Phar::mapPhar($alias)`: parse the currently-running phar (the top-level
 /// script) and register `$alias` → the archive.
 fn fn_phar_mapphar(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    use crate::ext::tokenizer::{
+        ids::T_HALT_COMPILER,
+        lexer::{tokenize, Tok},
+    };
     let alias = args
         .first()
         .map(|v| conv::to_string_bytes(&deref(v)))
@@ -1547,10 +1547,18 @@ fn fn_phar_mapphar(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     })?;
     let src = open_source(host, &path)
         .ok_or_else(|| Thrown::error("PharException", "cannot read the running phar"))?;
-    with_phar_wrapper(host, |pw| {
-        pw.map_phar(&path, alias.as_deref(), src)
-            .map_err(|e| Thrown::error("PharException", &e))
+    let mapped = with_phar_wrapper(host, |pw| {
+        Ok(pw.map_phar(&path, alias.as_deref(), src).map(|_| ()))
     })?;
+    if let Err(mut e) = mapped {
+        // (php asks first whether __COMPILER_HALT_OFFSET__ is defined)
+        let code = open_source(host, &path).and_then(|s| Some(s.read_at(0, s.len())?.into_owned()));
+        let halts = |t: &Tok| t.id == T_HALT_COMPILER;
+        if code.is_some_and(|c| !tokenize(&c).iter().any(halts)) {
+            e = "__HALT_COMPILER(); must be declared in a phar".to_string();
+        }
+        return Err(Thrown::error("PharException", e));
+    }
     Ok(Value::Bool(true))
 }
 

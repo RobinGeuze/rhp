@@ -210,6 +210,9 @@ pub struct ObjectHandlers {
     /// compound assignment and an unset reach the declared slot, which no
     /// read shows (mysqli).
     pub hooks_leave_slot: bool,
+    /// Only the unset is standard: it reaches the declared slot, while
+    /// `get_property_ptr_ptr` is php's own (ZipArchive).
+    pub unset_leaves_hooks: bool,
     /// php's `has_property` for a prelude-hooked property under `isset()`
     /// / `empty()` / `??`: whether it is set, or not empty, without running
     /// the get hook; `None` leaves the answer to the property's value.
@@ -244,6 +247,7 @@ impl ObjectHandlers {
         write_property: None,
         unset_property: None,
         hooks_leave_slot: false,
+        unset_leaves_hooks: false,
         has_property: None,
         get_method: &[],
     };

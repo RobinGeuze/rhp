@@ -820,7 +820,7 @@ class ReflectionClass implements Reflector {
             if ($filter === null || ($rp->getModifiers() & $filter)) { $o[] = $rp; }
         }
         if ($this->__o !== null && ($filter === null || ($filter & 1))) {
-            foreach (__reflect('obj_props', $this->__o) as $n) { $o[] = new ReflectionProperty($this->__o, $n); }
+            foreach (__reflect('obj_props', $this->__o) as $n) { $o[] = ReflectionProperty::__ofTable($this->__o, $n); }
         }
         return $o;
     }
@@ -1045,6 +1045,12 @@ class ReflectionProperty implements Reflector {
     private $__i;
     // The reflected class (intern->ce): $class or one that inherits from it.
     private $__c;
+    private static $__dyn = false;
+    // One that get_properties() has beside the class's own.
+    public static function __ofTable($object, $property) {
+        self::$__dyn = true;
+        try { return new ReflectionProperty($object, $property); } finally { self::$__dyn = false; }
+    }
     public function __construct(object|string $class, string $property) {
         if (is_object($class)) {
             $obj = $class;
@@ -1055,7 +1061,7 @@ class ReflectionProperty implements Reflector {
             if ($c === null) { throw new ReflectionException('Class "' . $class . '" does not exist'); }
             $cn = $c['name'];
         }
-        $i = __reflect('prop', $cn, $property);
+        $i = self::$__dyn ? null : __reflect('prop', $cn, $property);
         if ($i === null) {
             if ($obj !== null && in_array($property, __reflect('obj_props', $obj), true)) {
                 $i = ['name' => $property, 'class' => $cn, 'static' => false, 'vis' => 1, 'modifiers' => 1, 'readonly' => false,

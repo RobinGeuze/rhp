@@ -709,9 +709,27 @@ impl Vm {
                 let Value::Object(h) = arg(args, 0) else {
                     return Ok(Value::Array(PhpArray::new()));
                 };
+                let mut out = PhpArray::new();
+                // A get_properties that puts values over the declared slots
+                // (ZipArchive): php takes those for dynamic ones too.
+                let cls = h.borrow().class;
+                let made = self
+                    .class(cls)
+                    .handlers
+                    .filter(|t| t.foreach_properties)
+                    .and_then(|t| t.get_properties_for);
+                if let Some(f) = made {
+                    use rhp_builtins::zend::object_handlers::PropPurpose;
+                    let table = f(self, &h, PropPurpose::ArrayCast)?.unwrap_or_default();
+                    for (k, _) in table.iter() {
+                        let ArrayKey::Str(k) = k else { continue };
+                        if self.hooked_entry(cls, &k).is_some() {
+                            out.push(Value::Str(k.clone()));
+                        }
+                    }
+                }
                 let b = h.borrow();
                 let entry = &self.classes[b.class as usize];
-                let mut out = PhpArray::new();
                 for k in b.props().keys() {
                     if !entry.props.contains_key(k) && k.as_bytes().first() != Some(&0) {
                         out.push(Value::Str(k.clone()));
@@ -3000,7 +3018,11 @@ impl Vm {
                     t => self.stub_type_desc(t, false),
                 },
             );
-            put(&mut d, "attrs", Value::Array(PhpArray::new()));
+            let mut attrs = PhpArray::new();
+            if p.sensitive() {
+                attrs.push(sensitive_attr_desc());
+            }
+            put(&mut d, "attrs", Value::Array(attrs));
             params.push(Value::Array(d));
         }
         (params, nreq)
@@ -3287,6 +3309,20 @@ impl StubSig {
             params: f.params,
         }
     }
+}
+
+/// The descriptor of an internal parameter's `#[\SensitiveParameter]`.
+fn sensitive_attr_desc() -> Value {
+    let mut at = PhpArray::new();
+    at.push(s(b"internal"));
+    at.push(Value::Array(PhpArray::new()));
+    let mut d = PhpArray::new();
+    d.push(s(b"SensitiveParameter"));
+    d.push(Value::Int(T_PARAMETER));
+    d.push(Value::Bool(false));
+    d.push(Value::Array(at));
+    d.push(Value::Null);
+    Value::Array(d)
 }
 
 fn named_desc(name: &[u8], nullable: bool, builtin: bool) -> Value {

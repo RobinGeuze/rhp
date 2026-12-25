@@ -888,7 +888,7 @@ impl Vm {
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
         if let PropRes::Slot(k) = &res {
             if let Some(pe) = self.hooked_entry(cls, k) {
-                if !self.hooks_leave_slot(pe) {
+                if !self.unhooked_unset(pe) {
                     return Err(self.hooked_unset_err(cls, pe));
                 }
             }

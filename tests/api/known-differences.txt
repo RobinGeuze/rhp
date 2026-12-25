@@ -57,7 +57,6 @@
 - M Phar::stopBuffering public
 - M Phar::unlinkArchive final public static
 - M Phar::webPhar final public static
-- M PharData::__destruct public
 - M PharData::apiVersion final public static
 - M PharData::compressFiles public
 - M PharData::convertToData public
@@ -65,7 +64,6 @@
 - M PharData::copy public
 - M PharData::createDefaultStub final public static
 - M PharData::decompressFiles public
-- M PharData::delMetadata public
 - M PharData::getModified public
 - M PharData::getSupportedCompression final public static
 - M PharData::getSupportedSignatures final public static
@@ -77,7 +75,6 @@
 - M PharData::running final public static
 - M PharData::setAlias public
 - M PharData::setDefaultStub public
-- M PharData::setSignatureAlgorithm public
 - M PharData::setStub public
 - M PharData::unlinkArchive final public static
 - M PharData::webPhar final public static
@@ -88,9 +85,3 @@
 - M PharFileInfo::delMetadata public
 - M PharFileInfo::setMetadata public
 - P PDORow::$queryString public string
-- P ZipArchive::$comment public string
-- P ZipArchive::$filename public string
-- P ZipArchive::$lastId public int
-- P ZipArchive::$numFiles public int
-- P ZipArchive::$status public int
-- P ZipArchive::$statusSys public int

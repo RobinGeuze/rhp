@@ -3658,10 +3658,19 @@ impl Vm {
         {
             return r;
         }
-        match r {
+        // (zend_call_function looks when a builtin that is a callback has
+        // left the trace.)
+        let callback = match &self.native_calls[..] {
+            [before @ .., last] => before.iter().any(|n| n.caller == last.caller),
+            [] => false,
+        };
+        let last = callback.then(|| self.native_calls.pop()).flatten();
+        let r = match r {
             Ok(v) => self.dispatch_interrupt().map(|()| v),
             Err(e) => Err(self.signals_after_throw(e)),
-        }
+        };
+        self.native_calls.extend(last);
+        r
     }
 
     /// The queued async signals of a call that threw `e`: the exception is

@@ -418,6 +418,11 @@ as in php, each instruction decides how it fetches its operands.
   (`undef_src_held`), and between a compound assignment's or `++`'s fetch and
   its write (`hold_target` / `follow_target`: the cursor moves to the element's
   own reference, the object, or a null nothing sees).
+- php runs one fetch per step of a path. rhp collects the steps first, so an
+  undefined variable as a key first settles the steps before it
+  (`settle_path_so_far`): `__get` and offsetGet run and the cursor moves to
+  what they return, keys give their diagnostics, containers are made (or
+  refused, and then the key is not read).
 - `CheckCv` warns once where php reads once but rhp fetches several times
   (a `list()` source, a `match` subject php puts in a jump table, the
   operand of a `?->` guard).
@@ -778,6 +783,12 @@ an enum case is read directly too (`class_const_plain`), and so is a
 static property of an initialized class other than a trait that the
 scope may access (`static_prop_plain`: FETCH_STATIC_PROP_R/IS and the
 cursor root of `self::$a[...] = v`).
+
+`lval .= v` with a string that only its place holds, and a string, number,
+bool or null as `v`, extends the string there: `FetchLvalRw` does the work of
+the `Concat` and the `AssignLval` too and skips them (`append_to_lval`). A
+copy per append would make a loop of them quadratic. On a variable, `Concat`
+does the same with the `AssignOp` after it (`concat_in_place`).
 
 `tests/bench/bench.py` measures CPU time and (on macOS) instructions
 retired on the micro benchmarks there; compare engines with it before and

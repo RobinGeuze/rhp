@@ -1035,7 +1035,9 @@ impl ProtoBuilder<'_> {
             (&a.operator, a.lhs)
         {
             if let ClassLikeMemberSelector::Identifier(li) = &pa.property {
-                let obj = self.compile_write_object(pa.object)?;
+                let mut steps = Vec::new();
+                let root = self.write_object_steps(pa.object, &mut steps, false)?;
+                let fetched_at = self.cur_line;
                 let name = self.intern_name(li.value);
                 let at = self.cx.line_of(li.span.start.offset);
                 let mut rhs = self.compile_expr(a.rhs)?;
@@ -1046,8 +1048,11 @@ impl ProtoBuilder<'_> {
                     self.emit(Instr::Mov { dst: t, src: rhs });
                     rhs = t;
                 }
-                // The opline was made before the value was compiled.
-                let after = std::mem::replace(&mut self.cur_line, at);
+                // The oplines were made before the value was compiled, and
+                // run after it.
+                let after = std::mem::replace(&mut self.cur_line, fetched_at);
+                let obj = self.emit_write_fetches(root, &steps);
+                self.cur_line = at;
                 self.emit(Instr::StoreProp {
                     obj,
                     name,
@@ -1062,7 +1067,8 @@ impl ProtoBuilder<'_> {
                 &pa.property,
                 ClassLikeMemberSelector::Variable(_) | ClassLikeMemberSelector::Expression(_)
             ) {
-                let obj = self.compile_write_object(pa.object)?;
+                let mut steps = Vec::new();
+                let root = self.write_object_steps(pa.object, &mut steps, false)?;
                 let sel = self.compile_prop_selector(&pa.property)?;
                 let at = self.cur_line;
                 let mut rhs = self.compile_expr(a.rhs)?;
@@ -1072,6 +1078,7 @@ impl ProtoBuilder<'_> {
                     rhs = t;
                 }
                 let after = std::mem::replace(&mut self.cur_line, at);
+                let obj = self.emit_write_fetches(root, &steps);
                 match sel {
                     Sel::Dyn(name) => self.emit(Instr::StorePropDyn {
                         obj,
@@ -1210,6 +1217,80 @@ impl ProtoBuilder<'_> {
         t
     }
 
+    /// The value at `steps` below `root`, read quietly; both stay as they are
+    /// for the write.
+    fn quiet_read(&mut self, root: &LvalRoot, steps: &[CursorStep]) -> Result<Reg, Thrown> {
+        let mut cur = match root {
+            LvalRoot::Cv(r) => *r,
+            LvalRoot::StaticProp(class, name) => {
+                let t = self.alloc_temp();
+                self.emit(Instr::FetchStaticPropIs {
+                    dst: t,
+                    class: *class,
+                    name: *name,
+                });
+                t
+            }
+            LvalRoot::StaticPropDyn(class, name) => {
+                let t = self.alloc_temp();
+                self.emit(Instr::FetchStaticPropDynIs {
+                    dst: t,
+                    class: *class,
+                    name: *name,
+                });
+                t
+            }
+            LvalRoot::VarVar(name) => {
+                let t = self.alloc_temp();
+                self.emit(Instr::FetchVarVarIs {
+                    dst: t,
+                    name: *name,
+                });
+                t
+            }
+            // `$GLOBALS[$k] ??= v`: a quiet read of the global.
+            LvalRoot::Global(name) => {
+                let all = self.alloc_temp();
+                self.emit(Instr::FetchGlobals { dst: all });
+                let t = self.alloc_temp();
+                self.emit(Instr::DimFetchIs {
+                    dst: t,
+                    arr: all,
+                    key: *name,
+                });
+                t
+            }
+        };
+        // (The write goes through the root again: see above.)
+        cur = self.keep_temp(cur);
+        for step in steps {
+            let t = self.alloc_temp();
+            match step {
+                CursorStep::Key(key) => self.emit(Instr::DimFetchIs {
+                    dst: t,
+                    arr: cur,
+                    key: *key,
+                }),
+                CursorStep::Prop(name) => self.emit(Instr::FetchPropIs {
+                    dst: t,
+                    obj: cur,
+                    name: *name,
+                    site: 0,
+                }),
+                CursorStep::PropDyn(name) => self.emit(Instr::FetchPropDynIs {
+                    dst: t,
+                    obj: cur,
+                    name: *name,
+                }),
+                CursorStep::Append => {
+                    return Err(compile_error("Cannot use [] for reading", self.cur_line))
+                }
+            }
+            cur = t;
+        }
+        Ok(cur)
+    }
+
     fn compile_coalesce_assign(
         &mut self,
         lhs: &Expression,
@@ -1237,11 +1318,12 @@ impl ProtoBuilder<'_> {
             // The container is fetched quietly too (php compiles the whole
             // left side in BP_VAR_IS mode for the check).
             Expression::Access(Access::Property(pa)) => {
-                let obj = self.compile_quiet(pa.object)?;
+                let mut steps = Vec::new();
+                let root = self.write_object_steps(pa.object, &mut steps, true)?;
                 let sel = self.compile_prop_selector(&pa.property)?;
                 // The read frees a temporary container (FREE_OP): read a
                 // copy, the write below needs it.
-                let read = self.keep_temp(obj);
+                let read = self.quiet_read(&root, &steps)?;
                 match sel {
                     Sel::Static(name) => self.emit(Instr::FetchPropIs {
                         dst,
@@ -1258,6 +1340,7 @@ impl ProtoBuilder<'_> {
                 let jnn = self.code.len();
                 self.emit(Instr::Nop);
                 let r = self.compile_expr(rhs)?;
+                let obj = self.emit_write_fetches(root, &steps);
                 match sel {
                     Sel::Static(name) => self.emit(Instr::StoreProp {
                         obj,
@@ -1277,75 +1360,7 @@ impl ProtoBuilder<'_> {
             _ => {
                 let mut steps = Vec::new();
                 let root = self.lvalue_steps(lhs, &mut steps, false, true)?;
-                // Quiet read along the same (pre-evaluated) path.
-                let mut cur = match &root {
-                    LvalRoot::Cv(r) => *r,
-                    LvalRoot::StaticProp(class, name) => {
-                        let t = self.alloc_temp();
-                        self.emit(Instr::FetchStaticPropIs {
-                            dst: t,
-                            class: *class,
-                            name: *name,
-                        });
-                        t
-                    }
-                    LvalRoot::StaticPropDyn(class, name) => {
-                        let t = self.alloc_temp();
-                        self.emit(Instr::FetchStaticPropDynIs {
-                            dst: t,
-                            class: *class,
-                            name: *name,
-                        });
-                        t
-                    }
-                    LvalRoot::VarVar(name) => {
-                        let t = self.alloc_temp();
-                        self.emit(Instr::FetchVarVarIs {
-                            dst: t,
-                            name: *name,
-                        });
-                        t
-                    }
-                    // `$GLOBALS[$k] ??= v`: a quiet read of the global.
-                    LvalRoot::Global(name) => {
-                        let all = self.alloc_temp();
-                        self.emit(Instr::FetchGlobals { dst: all });
-                        let t = self.alloc_temp();
-                        self.emit(Instr::DimFetchIs {
-                            dst: t,
-                            arr: all,
-                            key: *name,
-                        });
-                        t
-                    }
-                };
-                // (The write goes through the root again: see above.)
-                cur = self.keep_temp(cur);
-                for step in &steps {
-                    let t = self.alloc_temp();
-                    match step {
-                        CursorStep::Key(key) => self.emit(Instr::DimFetchIs {
-                            dst: t,
-                            arr: cur,
-                            key: *key,
-                        }),
-                        CursorStep::Prop(name) => self.emit(Instr::FetchPropIs {
-                            dst: t,
-                            obj: cur,
-                            name: *name,
-                            site: 0,
-                        }),
-                        CursorStep::PropDyn(name) => self.emit(Instr::FetchPropDynIs {
-                            dst: t,
-                            obj: cur,
-                            name: *name,
-                        }),
-                        CursorStep::Append => {
-                            return Err(compile_error("Cannot use [] for reading", self.cur_line))
-                        }
-                    }
-                    cur = t;
-                }
+                let cur = self.quiet_read(&root, &steps)?;
                 self.emit(Instr::Mov { dst, src: cur });
                 let jnn = self.code.len();
                 self.emit(Instr::Nop);

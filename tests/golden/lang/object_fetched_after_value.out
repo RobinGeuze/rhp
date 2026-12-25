@@ -1,0 +1,79 @@
+f
+object(stdClass)#1 (1) {
+  ["a"]=>
+  object(stdClass)#3 (1) {
+    ["x"]=>
+    int(1)
+  }
+}
+f
+Attempt to assign property "x" on int
+g
+array(1) {
+  [0]=>
+  object(stdClass)#5 (1) {
+    ["q"]=>
+    int(1)
+  }
+}
+g
+
+Warning: Undefined property: stdClass::$q in /Users/robing/gits/rhp/.claude/worktrees/rest/w4-engine/tests/golden/lang/object_fetched_after_value.php on line 8
+array(1) {
+  [0]=>
+  object(stdClass)#4 (1) {
+    ["q"]=>
+    string(1) "1"
+  }
+}
+f
+Attempt to assign property "x" on int
+f
+get k
+get k
+get j
+f
+get j
+-- fetched after the value
+NULL
+int(5)
+int(5)
+NULL
+int(6)
+NULL
+int(6)
+key a
+key b
+key st
+value
+key a
+key b
+key log
+key a
+key b
+key new
+value
+
+Deprecated: Creation of dynamic property S::$new is deprecated in /Users/robing/gits/rhp/.claude/worktrees/rest/w4-engine/tests/golden/lang/object_fetched_after_value.php on line 27
+key a
+key c
+key new
+value
+Attempt to assign property "new" on null
+array(1) {
+  ["a"]=>
+  array(2) {
+    ["b"]=>
+    object(S)#11 (3) {
+      ["st"]=>
+      int(1)
+      ["log"]=>
+      array(0) {
+      }
+      ["new"]=>
+      int(1)
+    }
+    ["c"]=>
+    NULL
+  }
+}

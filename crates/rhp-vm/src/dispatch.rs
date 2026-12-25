@@ -2232,7 +2232,7 @@ impl Vm {
                             }
                             // The object of a property write (FETCH_DIM_W then
                             // ASSIGN_OBJ & co.): zend_wrong_string_offset_error.
-                            Value::Str(_) => return Err(self.string_offset_as_object(top, &k)),
+                            Value::Str(_) => return Err(self.string_offset_as_object(top, &k, dst)),
                             a => self.dim_fetch_w(top, arr, &a, &k)?,
                         };
                         self.reg_set(top, dst, r);
@@ -2247,7 +2247,7 @@ impl Vm {
                         let k = self.reg_r(top, key)?;
                         let r = match deref(&a) {
                             Value::Array(_) => self.dim_read(&a, &k, DimMode::Is)?,
-                            Value::Str(_) => return Err(self.string_offset_as_object(top, &k)),
+                            Value::Str(_) => return Err(self.string_offset_as_object(top, &k, dst)),
                             Value::Null => Value::Null,
                             Value::Bool(false) => {
                                 self.diag(
@@ -2354,6 +2354,11 @@ impl Vm {
                         self.cursor_steps.push(CursorStep::Prop(p));
                     }
                     Instr::LvalPropDyn { name } => {
+                        if self.stack[top].regs[name as usize].is_undef()
+                            && !self.cursor_steps.is_empty()
+                        {
+                            self.settle_before_prop(top)?;
+                        }
                         let p = self.dyn_prop_name(top, name)?;
                         self.cursor_steps.push(CursorStep::Prop(p));
                     }

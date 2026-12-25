@@ -730,6 +730,18 @@ impl Vm {
                                 break;
                             }
                         };
+                    // (What may not be modified indirectly is refused before
+                    // the next step is looked at.)
+                    let restricted = self
+                        .class(cls)
+                        .props
+                        .get(&key)
+                        .is_some_and(|p| p.readonly || p.set_visibility.is_some());
+                    if restricted && !dynamic && i + 1 < steps.len() {
+                        self.flush_rw_warnings(top, steps, std::mem::take(&mut warnings))?;
+                        holds.clear();
+                        self.cursor_readonly_check(top, &steps[..i + 2], false)?;
+                    }
                     let present = h.borrow().props().get(&key).map(deref);
                     match present {
                         Some(v) => Some(v),
@@ -745,7 +757,7 @@ impl Vm {
                                 // property exists (null) before the warning.
                                 self.flush_rw_warnings(top, steps, std::mem::take(&mut warnings))?;
                                 holds.clear();
-                                let r = self.check_dynamic_prop(top, cls, name);
+                                let r = self.check_dynamic_prop_held(top, &h, 1, name);
                                 let made = r.is_ok() || std::mem::take(&mut self.dyn_prop_threw);
                                 if made {
                                     h.borrow_mut().props_mut().insert(key.clone(), Value::Null);
@@ -930,9 +942,19 @@ impl Vm {
                 matches!(self.stack[top].regs[*cv as usize], Value::Ref(_))
                     && !self.reg_is_php_ref(top, *cv)
             }
-            // (A typed cell is walked as a `Ref`.)
-            CursorRoot::Cell(rc) => !matches!(&*rc.borrow(), Value::Ref(_)),
+            // (Walked as a `Ref` when it is one.)
+            CursorRoot::Cell(_) => false,
         })
+    }
+
+    /// Whether the open cursor starts at a global (by its name) that is a
+    /// PHP reference.
+    fn root_is_ref_global(&self) -> bool {
+        matches!(self.cursor_root, CursorRoot::Cell(_))
+            && self
+                .cursor_global
+                .as_ref()
+                .is_some_and(|n| self.ref_globals.contains(&n[..]))
     }
 
     /// Whether what `steps` lead to is held by a reference.
@@ -942,7 +964,9 @@ impl Vm {
         let Some((last, path)) = steps.split_last() else {
             return match &self.cursor_root {
                 CursorRoot::Cv(cv) => self.reg_is_php_ref(top, *cv),
-                CursorRoot::Cell(rc) => matches!(&*rc.borrow(), Value::Ref(_)),
+                CursorRoot::Cell(rc) => {
+                    matches!(&*rc.borrow(), Value::Ref(_)) || self.root_is_ref_global()
+                }
             };
         };
         match (deref(&self.cursor_read_steps(top, path)), last) {
@@ -1307,6 +1331,14 @@ impl Vm {
         self.settle_before(top, op, SettleNext::Key { last })
     }
 
+    /// The same before an undefined variable that names a property.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn settle_before_prop(&mut self, top: usize) -> Result<(), Thrown> {
+        let op = self.path_op(top);
+        self.settle_before(top, op, SettleNext::Prop(PhpStr::from("")))
+    }
+
     /// Run the fetches of the open cursor's steps, which `next` follows.
     fn settle_before(&mut self, top: usize, op: PathOp, next: SettleNext) -> Result<(), Thrown> {
         let r = self.settle_path(top, op, next);
@@ -1401,11 +1433,11 @@ impl Vm {
                         _ => false,
                     }
                 }
-                (Value::Object(_) | Value::Closure(_), _) => false,
+                (Value::Object(h), Some(_)) => !self.offset_object(h),
+                (Value::Object(_) | Value::Closure(_), None) => false,
                 (_, Some(CursorStep::Prop(_))) | (Value::Str(_), Some(_)) => true,
-                (Value::Int(_) | Value::Float(_) | Value::Bool(true) | Value::Resource(_), _) => {
-                    true
-                }
+                (Value::Int(_) | Value::Float(_) | Value::Bool(true) | Value::Resource(_), _)
+                | (Value::Closure(_), Some(_)) => true,
                 (Value::Array(_), Some(CursorStep::Key(k)))
                 | (Value::Null, Some(CursorStep::Key(k))) => {
                     op != PathOp::Unset && ArrayKey::from_value(&deref(k)).is_none()
@@ -1702,9 +1734,12 @@ impl Vm {
             return;
         }
         for i in 0..steps.len() {
+            if !is_cast_key(&steps[i]) {
+                continue;
+            }
             let c = deref(&self.cursor_read_steps(top, &steps[..i]));
             let (Value::Array(_) | Value::Null, CursorStep::Key(k)) = (c, &steps[i]) else {
-                return;
+                continue;
             };
             if let Some(n) = cast_key(k) {
                 steps[i] = CursorStep::Key(n);
@@ -1992,8 +2027,12 @@ impl Vm {
                     }
                     CursorRoot::Cell(rc) => {
                         let rc = rc.clone();
-                        let c = make_ref_path(&mut rc.borrow_mut(), steps, &cx);
-                        c
+                        if self.root_is_ref_global() && !steps.is_empty() {
+                            make_ref_path(&mut Value::Ref(rc), steps, &cx)
+                        } else {
+                            let c = make_ref_path(&mut rc.borrow_mut(), steps, &cx);
+                            c
+                        }
                     }
                 };
                 if let (Ok(rc), Some((obj, cls, key))) = (&r, leaf) {
@@ -2415,7 +2454,9 @@ impl Vm {
                 // A global's cell that is itself a typed reference
                 // (`$GLOBALS['x']` bound to a typed property): written
                 // through it as a reference.
-                if cx.typed.has(&rc) && !(steps.is_empty() && matches!(v, Value::Ref(_))) {
+                if (cx.typed.has(&rc) || self.root_is_ref_global())
+                    && !(steps.is_empty() && matches!(v, Value::Ref(_)))
+                {
                     assign_path(&mut Value::Ref(rc), steps, v, &cx)
                 } else {
                     let r = assign_path(&mut rc.borrow_mut(), steps, v, &cx);
@@ -2949,8 +2990,12 @@ impl Vm {
             CursorRoot::Cv(r) => unset_path(&mut self.stack[top].regs[*r as usize], steps, &cx),
             CursorRoot::Cell(rc) => {
                 let rc = rc.clone();
-                let r = unset_path(&mut rc.borrow_mut(), steps, &cx);
-                r
+                if self.root_is_ref_global() {
+                    unset_path(&mut Value::Ref(rc), steps, &cx)
+                } else {
+                    let r = unset_path(&mut rc.borrow_mut(), steps, &cx);
+                    r
+                }
             }
         };
         self.note_replaced();
@@ -3043,8 +3088,9 @@ impl Vm {
     }
 
     /// `$str[$k]->…` written: the offset's own checks, then "Cannot use
-    /// string offset as an object".
-    pub(crate) fn string_offset_as_object(&mut self, top: usize, k: &Value) -> Thrown {
+    /// string offset as an object" (or "as an array" for an element of it,
+    /// `dst`, which the next instruction fetches).
+    pub(crate) fn string_offset_as_object(&mut self, top: usize, k: &Value, dst: Reg) -> Thrown {
         let cx = PropCtx {
             classes: &self.classes,
             typed: &self.typed_refs,
@@ -3057,8 +3103,13 @@ impl Vm {
         if let Err(t) = self.flush_path_diags() {
             return t;
         }
+        let f = &self.stack[top];
+        let element = matches!(f.proto.code.get(f.pc()),
+            Some(Instr::DimFetchW { arr, .. } | Instr::DimAppendW { arr, .. }
+                | Instr::DimFetchUnset { arr, .. }) if *arr == dst);
         match checked {
             Err(t) => t,
+            Ok(_) if element => Thrown::error("Error", "Cannot use string offset as an array"),
             Ok(_) => Thrown::error("Error", "Cannot use string offset as an object"),
         }
     }
@@ -3245,13 +3296,15 @@ impl Vm {
         let mut steps = CursorSteps::new();
         let (mut r, mut pc) = (r, self.stack[top].pc());
         let proto = self.stack[top].proto.clone();
-        while r >= proto.num_cvs {
+        // (A reference `__get` handed out is written through.)
+        while r >= proto.num_cvs && !matches!(self.stack[top].regs[r as usize], Value::Ref(_)) {
             let made = |i: &Instr| match *i {
                 Instr::DimFetchW { dst, .. }
                 | Instr::DimAppendW { dst, .. }
                 | Instr::FetchPropW { dst, .. }
                 | Instr::FetchPropDynW { dst, .. }
-                | Instr::FetchStaticProp { dst, .. } => dst == r,
+                | Instr::FetchStaticProp { dst, .. }
+                | Instr::FetchGlobal { dst, .. } => dst == r,
                 _ => false,
             };
             let Some(at) = proto.code[..pc].iter().rposition(made) else {
@@ -3288,6 +3341,13 @@ impl Vm {
                     if !matches!(deref(&self.reg_get(top, obj)), Value::Object(_)) {
                         return false;
                     }
+                    break;
+                }
+                Instr::FetchGlobal {
+                    name, write: true, ..
+                } => {
+                    let n = conv::to_string_bytes(&self.reg_get(top, name));
+                    self.cursor_root = CursorRoot::Cell(self.global_cell(&n));
                     break;
                 }
                 Instr::FetchStaticProp {

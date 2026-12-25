@@ -326,6 +326,12 @@ fn open_blob(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
     let column = c_string(&conv::to_string_bytes(&arg(a, 1)));
     let rowid = conv::to_int(&arg(a, 2));
     let dbname = match arg(a, 3) {
+        // An explicit null is deprecated, and names no database.
+        Value::Null if a.len() > 3 => {
+            let m = "Passing null to parameter #4 ($dbname) of type ?string is deprecated";
+            cx.docref(crate::E_DEPRECATED, m)?;
+            c_string(b"")
+        }
         Value::Null => c_string(b"main"),
         v => c_string(&conv::to_string_bytes(&v)),
     };

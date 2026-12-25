@@ -644,8 +644,11 @@ fn call_ctor(cx: &mut Cx, obj: &Value, cls: &[u8], args: Option<&PhpArray>) -> R
 }
 
 fn has_ctor(host: &mut dyn Host, cls: &[u8]) -> bool {
-    host.resolve_class(cls)
-        .is_some_and(|c| host.class_has_method(c, b"__construct"))
+    // (PDORow's is the prelude's; php refuses `new PDORow` without one.)
+    cls != b"PDORow"
+        && host
+            .resolve_class(cls)
+            .is_some_and(|c| host.class_has_method(c, b"__construct"))
 }
 
 /// The canonical name of class `name` (autoloading it), if it exists.
@@ -789,6 +792,13 @@ fn do_fetch_row(
                 }
             } else {
                 let obj = cx.host.reflect_new_instance(&ce, Vec::new(), false)?;
+                if flags & FETCH_PROPS_LATE != 0 && ce == b"Closure" {
+                    // zend_closure_get_constructor
+                    return Err(Thrown::error(
+                        "Error",
+                        "Instantiation of class Closure is not allowed",
+                    ));
+                }
                 if flags & FETCH_PROPS_LATE != 0 && has_ctor(cx.host, &ce) {
                     call_ctor(cx, &obj, &ce, ctor_args.as_ref())?;
                 }
@@ -1061,7 +1071,7 @@ pub(crate) fn setup_fetch_mode(
                     "must be greater than or equal to 0",
                 ));
             }
-            new.column = n;
+            new.column = n as i32 as i64; // (an int in php)
         }
         FETCH_CLASS => {
             if flags & FETCH_CLASSTYPE == FETCH_CLASSTYPE {
@@ -1582,7 +1592,7 @@ fn fetch_all(cx: &mut Cx, stmt: &Stmt, dbh: &Dbh, a: &[Value]) -> Result<Value, 
                             "must be greater than or equal to 0",
                         ));
                     }
-                    stmt.fetch.borrow_mut().column = *n;
+                    stmt.fetch.borrow_mut().column = *n as i32 as i64;
                 }
                 Some(v) => {
                     let msg = format!("must be of type int, {} given", cx.value_name(v));

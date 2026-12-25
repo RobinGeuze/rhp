@@ -2565,7 +2565,11 @@ impl Vm {
                             // (WeakMap), which the reference replaces.
                             if let (true, Some(d)) = (
                                 i + 1 == steps.len(),
-                                self.handlers_of(&h).and_then(|t| t.dimension),
+                                self.handlers_of(&h)
+                                    .and_then(|t| t.dimension)
+                                    // (what an overriding offsetGet() returns
+                                    // is no slot)
+                                    .filter(|_| !self.spl_array_user_get(&h)),
                             ) {
                                 self.cursor_release();
                                 let key = crate::lvalue::aa_key_opt(&steps[i]);
@@ -2574,10 +2578,7 @@ impl Vm {
                                     if !matches!(slot, Some(Value::Object(_))) {
                                         self.indirect_overloaded_notice(&h)?;
                                     }
-                                    return Err(Thrown::error(
-                                        "Error",
-                                        "Cannot assign by reference to an array dimension of an object",
-                                    ));
+                                    return Err(crate::lvalue::no_slot_error(&steps[i]));
                                 }
                                 (d.write)(self, &h, key.as_ref(), v)?;
                                 if !self.destructibles.is_empty() {
@@ -2590,10 +2591,7 @@ impl Vm {
                                 let r = self.aa_fetch_w(&h, &steps[i], key, DimFetch::W);
                                 self.cursor_release();
                                 r?;
-                                return Err(Thrown::error(
-                                    "Error",
-                                    "Cannot assign by reference to an array dimension of an object",
-                                ));
+                                return Err(crate::lvalue::no_slot_error(&steps[i]));
                             }
                         }
                         let r = self.cursor_write(top, &steps, v);

@@ -2157,6 +2157,11 @@ impl Vm {
                         }
                         return Ok(());
                     }
+                    if let Some(f) = self.handlers_of(&h).and_then(|t| t.unset_dimension) {
+                        if f(self, &h, &key)? {
+                            return Ok(());
+                        }
+                    }
                     let cls = h.borrow().class;
                     if let Some(m) = self.lookup_method(cls, b"offsetunset") {
                         self.call_sync(&m, Some(h), cls, vec![key])?;
@@ -2570,10 +2575,7 @@ impl Vm {
         key: Value,
         mode: DimFetch,
     ) -> Result<Rc<RefCell<Value>>, Thrown> {
-        if matches!(step, CursorStep::Append)
-            && self.spl_array_base(h).is_some()
-            && self.spl_array_owner(h, b"offsetget").is_none()
-        {
+        if matches!(step, CursorStep::Append) && self.spl_array_user_get(h) {
             return self.spl_array_append_fetch(h);
         }
         if let Some(d) = self.handlers_of(h).and_then(|t| t.dimension) {
@@ -2611,6 +2613,12 @@ impl Vm {
                 Rc::new(RefCell::new(other))
             }
         })
+    }
+
+    /// Whether `h` is an ArrayObject / ArrayIterator with an overriding
+    /// offsetGet() (php's fptr_offset_get).
+    pub(crate) fn spl_array_user_get(&self, h: &ObjectHandle) -> bool {
+        self.spl_array_base(h).is_some() && self.spl_array_owner(h, b"offsetget").is_none()
     }
 
     /// The ArrayObject / ArrayIterator class `h` is or derives from.
@@ -4023,6 +4031,17 @@ pub(crate) fn cannot_add_element() -> Thrown {
         "Error",
         "Cannot add element to the array as the next element is already occupied",
     )
+}
+
+/// What a write by reference to `step` throws when the object it is on
+/// hands out no slot.
+#[cold]
+pub(crate) fn no_slot_error(step: &CursorStep) -> Thrown {
+    let to = match step {
+        CursorStep::Prop(_) => "overloaded object",
+        _ => "an array dimension of an object",
+    };
+    Thrown::error("Error", format!("Cannot assign by reference to {to}"))
 }
 
 /// The key value for an ArrayAccess cursor step: `Key(k)` -> k, `Append` -> null

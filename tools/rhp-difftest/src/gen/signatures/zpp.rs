@@ -4,8 +4,9 @@
 //! format string. Only four parses matter to the VM's zpp pass:
 //! `Z_PARAM_ZVAL` / `z` (anything goes), `Z_PARAM_RESOURCE` / `r` (a
 //! resource), `PHP_Z_PARAM_STREAM` (an open stream) and `Z_PARAM_PATH` /
-//! `p` (no NUL byte). A function whose
-//! parse is in a helper, split over several blocks, not one entry per
+//! `p` (no NUL byte). A body that only passes its call on to a helper of
+//! the same file (`INTERNAL_FUNCTION_PARAM_PASSTHRU`) has the helper's
+//! parse. A function whose parse is split over several blocks, not one entry per
 //! stub parameter, or after code that may raise or return (assert's
 //! early return, stream_context_set_option's deprecation) gets nothing,
 //! and the VM leaves its checks to the body.
@@ -50,6 +51,7 @@ pub(super) fn scan(php_src: &Path, dirs: &[&str]) -> Result<Parses, String> {
         let src = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let src = strip_comments(&src);
         for (name, body) in functions(&src) {
+            let body = passthru(&src, body).unwrap_or(body);
             let parse = parses(body);
             // Defined twice (#if branches): keep it only when both agree.
             seen.entry(name)
@@ -173,6 +175,36 @@ fn functions(src: &[u8]) -> Vec<(String, &[u8])> {
     out
 }
 
+/// For a body that is one call `helper(INTERNAL_FUNCTION_PARAM_PASSTHRU…);`:
+/// the body of `helper`, defined in the same file. (lchown() sets its return
+/// value first.)
+fn passthru<'s>(src: &'s [u8], body: &[u8]) -> Option<&'s [u8]> {
+    let body = body.trim_ascii();
+    let body = body.strip_prefix(b"RETVAL_TRUE;").unwrap_or(body);
+    let body = body.trim_ascii();
+    let open = body.iter().position(|&c| c == b'(')?;
+    let name = &body[..open];
+    let ident = |c: &u8| c.is_ascii_alphanumeric() || *c == b'_';
+    if name.is_empty()
+        || !name.iter().all(ident)
+        || !body[open + 1..].starts_with(b"INTERNAL_FUNCTION_PARAM_PASSTHRU")
+        || matching(body, open, b'(', b')')? + 2 != body.len()
+        || !body.ends_with(b";")
+    {
+        return None;
+    }
+    let def = [name, b"(INTERNAL_FUNCTION_PARAMETERS"].concat();
+    let mut from = 0;
+    while let Some(at) = find(src, &def, from) {
+        let close = matching(src, at + name.len(), b'(', b')')?;
+        if let Some(body) = body_after(src, close + 1) {
+            return Some(body);
+        }
+        from = close;
+    }
+    None
+}
+
 /// The `{…}` that starts after `at` (only whitespace before it).
 fn body_after(src: &[u8], at: usize) -> Option<&[u8]> {
     let open = at
@@ -286,9 +318,8 @@ fn parses(body: &[u8]) -> Option<Vec<Parse>> {
         return Some(block(&body[at..end]));
     }
     let at = calls[0];
-    if body[at..].starts_with(b"zend_parse_method_parameters") {
-        return None;
-    }
+    // (zend_parse_method_parameters' format names the object as well, which
+    // the function's stub does too)
     let open = at + body[at..].iter().position(|&c| c == b'(')?;
     let close = matching(body, open, b'(', b')')?;
     let args = &body[open + 1..close];

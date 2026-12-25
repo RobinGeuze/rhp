@@ -8,6 +8,10 @@ foreach ([
     fn() => file_put_contents($bad, 'x', []), fn() => scandir($bad, []), fn() => getimagesize($bad, []),
     fn() => copy($bad, []), fn() => copy('a', $bad), fn() => rename($bad, []), fn() => readfile($bad, []),
     fn() => md5_file($bad, []), fn() => parse_ini_file($bad, []), fn() => tempnam($bad, []), fn() => glob($bad, []),
+    fn() => chown($bad, []), fn() => chgrp($bad, []), fn() => lchown($bad, []), fn() => lchgrp($bad, []),
+    fn() => simplexml_load_file($bad, []), fn() => simplexml_load_file($bad, 'x'),
+    fn() => finfo_file(finfo_open(), $bad, []), fn() => finfo_file(finfo_open(), $bad, 0, 1),
+    fn() => opendir($bad, 1), fn() => dir($bad, 1), fn() => finfo_buffer(finfo_open(), $bad, 0, 1),
 ] as $f) {
     try {
         var_dump($f());

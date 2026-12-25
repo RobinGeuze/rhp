@@ -170,8 +170,14 @@ impl Vm {
                 if user && !sp.by_ref && matches!(args[i], Value::Ref(_)) {
                     args[i] = deref(&args[i]);
                 }
+                // (php parses in order: a path before it with a NUL byte
+                // fails first)
+                let first =
+                    |e: Thrown, args: &[Value]| path_error(name, sig, &args[..i]).unwrap_or(e);
                 if sp.kind == Zpp::Callable {
-                    self.zpp_callable(name, sp, i, &args[i])?;
+                    if let Err(e) = self.zpp_callable(name, sp, i, &args[i]) {
+                        return Err(first(e, args));
+                    }
                     continue;
                 }
                 let got = if sp.by_ref {
@@ -186,9 +192,11 @@ impl Vm {
                         _ => Got::Keep,
                     }
                 } else if user && i < prefix {
-                    self.zpp_arg(name, sp, i, &args[i], strict)?
+                    self.zpp_arg(name, sp, i, &args[i], strict)
+                        .map_err(|e| first(e, args))?
                 } else if user {
-                    self.zpp_generic_arg(name, sp, i, &args[i], strict)?
+                    self.zpp_generic_arg(name, sp, i, &args[i], strict)
+                        .map_err(|e| first(e, args))?
                 } else {
                     self.zpp_object_arg(sp, &args[i], false)?
                 };
@@ -213,8 +221,6 @@ impl Vm {
                         }
                     }
                     Got::Fail => {
-                        // (php parses in order: a path before it with a NUL
-                        // byte fails first)
                         if let Some(e) = path_error(name, sig, &args[..i]) {
                             return Err(e);
                         }

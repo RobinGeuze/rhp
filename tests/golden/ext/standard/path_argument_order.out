@@ -16,3 +16,14 @@ ValueError: md5_file(): Argument #1 ($filename) must not contain any null bytes
 ValueError: parse_ini_file(): Argument #1 ($filename) must not contain any null bytes
 ValueError: tempnam(): Argument #1 ($directory) must not contain any null bytes
 ValueError: glob(): Argument #1 ($pattern) must not contain any null bytes
+ValueError: chown(): Argument #1 ($filename) must not contain any null bytes
+ValueError: chgrp(): Argument #1 ($filename) must not contain any null bytes
+ValueError: lchown(): Argument #1 ($filename) must not contain any null bytes
+ValueError: lchgrp(): Argument #1 ($filename) must not contain any null bytes
+ValueError: simplexml_load_file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: simplexml_load_file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: finfo_file(): Argument #2 ($filename) must not contain any null bytes
+ValueError: finfo_file(): Argument #2 ($filename) must not contain any null bytes
+ValueError: opendir(): Argument #1 ($directory) must not contain any null bytes
+ValueError: dir(): Argument #1 ($directory) must not contain any null bytes
+TypeError: finfo_buffer(): Argument #4 ($context) must be of type resource or null, int given

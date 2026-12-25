@@ -1053,14 +1053,10 @@ class RecursiveCachingIterator extends CachingIterator implements RecursiveItera
 class RecursiveArrayIterator extends ArrayIterator implements RecursiveIterator {
     const CHILD_ARRAYS_ONLY = 4;
     // php reads the element itself, not through an overriding current().
-    public function hasChildren(): bool {
-        $c = parent::current();
-        return is_array($c) || (is_object($c) && !($this->__arFlags() & self::CHILD_ARRAYS_ONLY));
-    }
+    public function hasChildren(): bool { return __spl_array_child($this, false); }
     public function getChildren(): ?RecursiveArrayIterator {
-        $c = parent::current();
-        if ($c instanceof static) { return $c; }
-        return new static($c, $this->__arFlags());
+        $c = __spl_array_child($this, true);
+        return is_array($c) ? new static(...$c) : $c;
     }
 }
 

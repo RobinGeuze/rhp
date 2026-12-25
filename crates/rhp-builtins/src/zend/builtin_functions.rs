@@ -581,6 +581,7 @@ fn fn_property_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
             host.class_has_property(cid, &prop)
                 || internal_declared_property(host, cid, &prop)
                 || host.object_prop_exists(&Value::Object(h.clone()), &prop)
+                || ext::spl::array_prop_exists(host, &h, &prop)?
         }
         Value::Str(s) => host
             .resolve_class_autoload(s.as_bytes())?

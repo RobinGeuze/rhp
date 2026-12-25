@@ -221,6 +221,10 @@ pub struct ObjectHandlers {
     /// Native dimension access (WeakMap); `None` goes through the
     /// class's `ArrayAccess` methods.
     pub dimension: Option<&'static DimensionHandlers>,
+    /// php's property handlers of ArrayObject: while this says so for the
+    /// object, a property that does not exist (`zend_std_has_property` with
+    /// ZEND_PROPERTY_EXISTS) is the dimension of that name.
+    pub props_as_dims: Option<fn(&ObjectHandle) -> bool>,
     /// php's `ce->get_iterator` for `foreach` (a class field in php, kept
     /// here with the handlers); `None` uses `getIterator()` / `Iterator`.
     pub get_iterator: Option<GetIteratorFn>,
@@ -275,6 +279,7 @@ impl ObjectHandlers {
         free_obj_host: None,
         free_on_request: false,
         dimension: None,
+        props_as_dims: None,
         get_iterator: None,
         get_gc: None,
         count_elements: None,

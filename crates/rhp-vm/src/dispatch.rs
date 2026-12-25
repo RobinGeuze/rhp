@@ -795,11 +795,6 @@ impl Vm {
         let a = self.reg_get(top, arr);
         let k = self.reg_r(top, key)?;
         if let Value::Object(h) = &a {
-            if let Some(base) = self.spl_array_base(h) {
-                let r = self.spl_array_has_dim(h, base, k, false)?;
-                self.reg_set(top, dst, Value::Bool(r));
-                return Ok(());
-            }
             if self.offset_object(h) {
                 let r = self.aa_offset_exists(h, k)?;
                 self.reg_set(top, dst, Value::Bool(r));
@@ -2590,32 +2585,7 @@ impl Vm {
                                 }
                                 continue 'frame;
                             }
-                            // ArrayObject: its storage holds the reference.
-                            let owner = self.spl_array_owner(&h, b"offsetget");
-                            if let (true, Some(owner)) = (i + 1 == steps.len(), owner) {
-                                let cell = self.spl_array_storage(&h, owner);
-                                self.cursor_release();
-                                let cell = cell?;
-                                // `$ao[] =& $v`: no slot (php's uninitialized_zval)
-                                let CursorStep::Key(k) = &steps[i] else {
-                                    self.indirect_overloaded_notice(&h)?;
-                                    return Err(Thrown::error(
-                                    "Error",
-                                    "Cannot assign by reference to an array dimension of an object",
-                                ));
-                                };
-                                let key = self.spl_array_key(&h, k)?;
-                                let mut st = cell.borrow_mut();
-                                if let Value::Array(a) = &mut *st {
-                                    let old = a.make_mut().insert(key, v);
-                                    drop(st);
-                                    if let Some(old) = old {
-                                        self.note_drop(&old);
-                                    }
-                                    continue 'frame;
-                                }
-                            }
-                            if i + 1 == steps.len() && owner.is_none() {
+                            if i + 1 == steps.len() {
                                 let key = crate::lvalue::aa_key(&steps[i]).unwrap_or(Value::Null);
                                 let r = self.aa_fetch_w(&h, &steps[i], key, DimFetch::W);
                                 self.cursor_release();
@@ -3023,12 +2993,6 @@ impl Vm {
                         let a = self.reg_get(top, arr);
                         let k = self.reg_r(top, key)?;
                         let v = match &a {
-                            Value::Object(h) if self.spl_array_base(h).is_some() => {
-                                let base = self.spl_array_base(h).unwrap_or_default();
-                                let r = self.spl_array_has_dim(h, base, k, true)?;
-                                self.reg_set(top, dst, Value::Bool(!r));
-                                continue 'frame;
-                            }
                             // zend_std_has_dimension(check_empty = 1).
                             Value::Object(h)
                                 if self.handlers_of(h).is_some_and(|t| t.dimension.is_some()) =>
@@ -4461,6 +4425,15 @@ impl Vm {
                 // (a get_iterator that only checks answers the object: its
                 // methods are the funcs)
                 let internal = internal && oid != id;
+                let (obj, internal) = match self.native_get_iterator(&obj) {
+                    Some(f) if oid != id && !internal => {
+                        let it = f(self, &obj, false)?;
+                        let made = !Rc::ptr_eq(&it, &obj);
+                        (it, made)
+                    }
+                    _ => (obj, internal),
+                };
+                let oid = obj.borrow().id;
                 let ocls = obj.borrow().class;
                 if self.generators.contains_key(&oid) {
                     // (`yield from` an aggregate's Generator iterates it
@@ -4698,22 +4671,12 @@ impl Vm {
             // fetched-once flag], as for a generator.
             if let Some(f) = self.native_get_iterator(&h) {
                 let it = f(self, &h, true)?;
-                builtins::zend::internal_iterator::step(
-                    self,
-                    &it,
-                    builtins::zend::internal_iterator::Step::Rewind,
-                )?;
-                let mut st = PhpArray::new();
-                st.push(Value::Object(it));
-                st.push(Value::Bool(false));
-                self.reg_set(top, pos_reg, Value::Array(st));
-                return Ok(());
+                return self.fe_reset_ref_internal(top, pos_reg, it);
             }
             let mut obj = h;
             let mut traversable = false;
             while self.class_implements(obj.borrow().class, b"IteratorAggregate") {
-                // A built-in ArrayObject iterates its storage itself.
-                if self.spl_array_owner(&obj, b"getiterator").is_some() {
+                if self.native_get_iterator(&obj).is_some() {
                     break;
                 }
                 traversable = true;
@@ -4754,35 +4717,10 @@ impl Vm {
                 self.reg_set(top, pos_reg, Value::Array(st));
                 return Ok(());
             }
-            // ArrayObject / ArrayIterator (unless `current()` is
-            // overridden): by reference over the backing array.
-            let spl = self
-                .spl_array_owner(&obj, b"getiterator")
-                .or_else(|| self.spl_array_owner(&obj, b"current"));
-            if let Some(owner) = spl {
-                // Backed by an object: its property table (spl_array's
-                // object storage), `pos_reg` holding [object, iterator id].
-                if let Some(backing) = self.spl_array_backing(&obj, owner)? {
-                    let cls = obj.borrow().class;
-                    self.fe_iter_handle(top, pos_reg, cls);
-                    let backing = self.lazy_props_object(&backing)?;
-                    let id = rhp_values::next_ht_iter_id();
-                    backing.borrow_mut().prop_iter_set(id, 0);
-                    let mut st = PhpArray::new();
-                    st.push(Value::Object(backing));
-                    st.push(Value::Int(id as i64));
-                    self.reg_set(top, pos_reg, Value::Array(st));
-                    return Ok(());
-                }
-                // `pos_reg` holds [storage reference, position].
-                let cell = self.spl_array_storage(&obj, owner)?;
-                let cls = obj.borrow().class;
-                self.fe_iter_handle(top, pos_reg, cls);
-                let mut st = PhpArray::new();
-                st.push(Value::Ref(cell));
-                st.push(Value::Int(0));
-                self.reg_set(top, pos_reg, Value::Array(st));
-                return Ok(());
+            // An aggregate's iterator with a get_iterator of its own.
+            if let Some(f) = self.native_get_iterator(&obj) {
+                let it = f(self, &obj, true)?;
+                return self.fe_reset_ref_internal(top, pos_reg, it);
             }
             if traversable || self.class_implements(obj.borrow().class, b"Iterator") {
                 return Err(Thrown::error(
@@ -4866,6 +4804,22 @@ impl Vm {
                 self.stack[top].set_pc(end as usize);
             }
         }
+        Ok(())
+    }
+
+    /// The start of [`Self::fe_reset_ref`] over a get_iterator iterator.
+    fn fe_reset_ref_internal(
+        &mut self,
+        top: usize,
+        pos_reg: Reg,
+        it: ObjectHandle,
+    ) -> Result<(), Thrown> {
+        use builtins::zend::internal_iterator::{step, Step};
+        step(self, &it, Step::Rewind)?;
+        let mut st = PhpArray::new();
+        st.push(Value::Object(it));
+        st.push(Value::Bool(false));
+        self.reg_set(top, pos_reg, Value::Array(st));
         Ok(())
     }
 

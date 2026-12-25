@@ -279,7 +279,7 @@ pub struct Vm {
     /// A callable check's deprecation threw, and the value is no callable
     /// either: php's reason, which is null when the check stopped at the
     /// exception (see `Vm::check_callable_ex`).
-    callable_refused: Option<Option<String>>,
+    callable_refused: Option<Option<rhp_builtins::NotCallable>>,
     /// The callable argument the running builtin's zpp resolved, by its
     /// address in the builtin's argument vector (alive and unmodified for
     /// the call), so calling it needs no second lookup. Cleared before

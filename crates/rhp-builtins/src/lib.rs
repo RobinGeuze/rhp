@@ -45,6 +45,7 @@ pub use ext::standard::php_fopen_wrapper::output_stream;
 pub use ext::standard::streamsfuncs::chunk_size as stream_chunk_size;
 /// `error_log = syslog` (main/php_syslog.c).
 pub use ext::standard::syslog::{error_priority as syslog_error_priority, php_syslog};
+pub use host::NotCallable;
 pub use host::{
     host_compare, host_loose_eq, Host, MagicFetch, ObCall, ScopeVar, StreamKind, StreamMeta,
     UnserProp, WrapperRestore,

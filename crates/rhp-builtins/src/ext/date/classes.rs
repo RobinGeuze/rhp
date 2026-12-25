@@ -16,6 +16,7 @@ use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, Value};
 use super::format::date_format;
 use super::objects::*;
 use super::{c_str, parse_tzfile, tzdb};
+use crate::zend::zpp::error_bytes;
 use crate::{Host, Thrown};
 
 const PHP_DATE_PERIOD_EXCLUDE_START_DATE: i64 = 0x0001;
@@ -71,15 +72,27 @@ fn path_check(fname: &str, n: usize, pname: &str, v: &[u8]) -> Result<(), Thrown
 }
 
 /// The first error of a parse, as php_date.c quotes it: `(position)
-/// (character)` and the message.
-fn first_error(err: &timelib::Errors) -> (i32, char, String) {
+/// (character)` and the message, after what could not be parsed. The
+/// character is one byte, of UTF-8 text perhaps the first of several.
+fn first_error(what: &str, text: &[u8], note: &str, err: &timelib::Errors) -> Vec<u8> {
     let m = err.errors().next().expect("an error");
-    let c = if m.character != 0 {
-        m.character as char
-    } else {
-        ' '
+    let c = match m.character as u8 {
+        0 => b' ',
+        c => c,
     };
-    (m.position, c, s(m.message))
+    let at = format!(") at position {} (", m.position);
+    [
+        what.as_bytes(),
+        b" (",
+        text,
+        at.as_bytes(),
+        &[c],
+        b")",
+        note.as_bytes(),
+        b": ",
+        m.message,
+    ]
+    .concat()
 }
 
 /// `update_errors_warnings`: keep the container when it has anything in it.
@@ -104,7 +117,7 @@ const INIT_FORMAT: u8 = 2;
 /// `php_date_initialize`: false (with the object left uninitialized) when
 /// the string doesn't parse. With [`INIT_CTOR`] that also throws.
 fn date_initialize(
-    _host: &mut dyn Host,
+    host: &mut dyn Host,
     h: &ObjectHandle,
     time_str: &[u8],
     format: Option<&[u8]>,
@@ -125,14 +138,8 @@ fn date_initialize(
     };
     let failed = err.error_count() > 0;
     let thrown = (flags & INIT_CTOR != 0 && failed).then(|| {
-        let (pos, c, msg) = first_error(&err);
-        Thrown::error(
-            "DateMalformedStringException",
-            format!(
-                "Failed to parse time string ({}) at position {pos} ({c}): {msg}",
-                s(c_str(time_str))
-            ),
-        )
+        let msg = first_error("Failed to parse time string", c_str(time_str), "", &err);
+        error_bytes(host, "DateMalformedStringException", &msg)
     });
     update_errors_warnings(err);
     if let Some(t) = thrown {
@@ -413,23 +420,15 @@ fn date_modify(
     };
     let (tmp, err) = super::strtotime(modify);
     let failed = err.error_count() > 0;
-    let msg = failed.then(|| {
-        let (pos, c, m) = first_error(&err);
-        format!(
-            "Failed to parse time string ({}) at position {pos} ({c}): {m}",
-            s(c_str(modify))
-        )
-    });
+    let msg = failed.then(|| first_error("Failed to parse time string", c_str(modify), "", &err));
     update_errors_warnings(err);
     if let Some(msg) = msg {
         if fname == "date_modify" {
             crate::warn(host, fname, &msg)?;
             return Ok(false);
         }
-        return Err(Thrown::error(
-            "DateMalformedStringException",
-            format!("{fname}(): {msg}"),
-        ));
+        let msg = [fname.as_bytes(), b"(): ", &msg].concat();
+        return Err(error_bytes(host, "DateMalformedStringException", &msg));
     }
     let mut guard = d.time.borrow_mut();
     let t = guard.as_mut().expect("initialized");
@@ -1291,14 +1290,9 @@ fn interval_initialize_from_hash(
     if let Some(Value::Str(ds)) = hash_get(myht, "date_string") {
         let (time, err) = super::strtotime(ds.as_bytes());
         if err.error_count() > 0 {
-            let (pos, c, msg) = first_error(&err);
-            return Err(Thrown::error(
-                "Error",
-                format!(
-                    "Unknown or bad format ({}) at position {pos} ({c}) while unserializing: {msg}",
-                    s(ds.as_bytes())
-                ),
-            ));
+            let note = " while unserializing";
+            let msg = first_error("Unknown or bad format", ds.as_bytes(), note, &err);
+            return Err(error_bytes(host, "Error", &msg));
         }
         let mut diff = RelTime::new();
         *diff = time.relative;
@@ -1416,27 +1410,30 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
             let time_str = bytes(args, 0);
             let method = conv::to_bool(&arg(args, 1));
             let (time, err) = super::strtotime(&time_str);
-            let shown = s(&time_str);
-            let fail = |host: &mut dyn Host, msg: String| -> Result<Option<Value>, Thrown> {
+            let fail = |host: &mut dyn Host, msg: Vec<u8>| -> Result<Option<Value>, Thrown> {
                 if method {
-                    Err(Thrown::error("DateMalformedIntervalStringException", msg))
+                    Err(error_bytes(
+                        host,
+                        "DateMalformedIntervalStringException",
+                        &msg,
+                    ))
                 } else {
                     crate::warn(host, "date_interval_create_from_date_string", &msg)?;
                     Ok(Some(Value::Bool(false)))
                 }
             };
             if err.error_count() > 0 {
-                let (pos, c, msg) = first_error(&err);
-                return fail(
-                    host,
-                    format!("Unknown or bad format ({shown}) at position {pos} ({c}): {msg}"),
-                );
+                let msg = first_error("Unknown or bad format", &time_str, "", &err);
+                return fail(host, msg);
             }
             if time.have_date != 0 || time.have_time != 0 || time.have_zone != 0 {
-                return fail(
-                    host,
-                    format!("String '{shown}' contains non-relative elements"),
-                );
+                let msg = [
+                    b"String '",
+                    &time_str[..],
+                    b"' contains non-relative elements",
+                ]
+                .concat();
+                return fail(host, msg);
             }
             let mut diff = RelTime::new();
             *diff = time.relative;

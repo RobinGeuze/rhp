@@ -91,6 +91,7 @@ static HANDLERS: ObjectHandlers = ObjectHandlers {
     compare: Some(compare),
     do_operation: Some(do_operation),
     cast_object: Some(cast_object),
+    has_property: Some(has_property),
     unset_property: Some(unset_property),
     ..ObjectHandlers::STD
 };
@@ -118,6 +119,21 @@ fn get_properties_for(
     props.insert(ArrayKey::Str("value".into()), Value::Str(n.value()));
     props.insert(ArrayKey::Str("scale".into()), Value::Int(n.scale as i64));
     Ok(Some(props))
+}
+
+/// `bcmath_number_has_property`: a zero is empty also with decimals.
+fn has_property(
+    _: &mut dyn Host,
+    h: &ObjectHandle,
+    name: &[u8],
+    check_empty: bool,
+) -> Result<Option<bool>, Thrown> {
+    let n = number_of(h);
+    Ok(match name {
+        b"value" => Some(!check_empty || !n.num.is_zero()),
+        b"scale" => Some(!check_empty || n.scale != 0),
+        _ => None,
+    })
 }
 
 /// `bcmath_number_unset_property`.

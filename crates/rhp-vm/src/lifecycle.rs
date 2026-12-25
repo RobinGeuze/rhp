@@ -1138,9 +1138,9 @@ impl Vm {
         if self.streams.is_empty() {
             // Forget drops left over from a previous VM on this thread.
             rhp_values::take_dropped_streams();
-            let stdin = self.make_stream(StreamState::Stdin, "stream");
-            let stdout = self.make_stream(StreamState::Stdout, "stream");
-            let stderr = self.make_stream(StreamState::Stderr, "stream");
+            let stdin = self.std_stream(StreamState::Stdin, 0, b"php://stdin", b"rb");
+            let stdout = self.std_stream(StreamState::Stdout, 1, b"php://stdout", b"wb");
+            let stderr = self.std_stream(StreamState::Stderr, 2, b"php://stderr", b"wb");
             // (php-cli's --rf, --rc, --re and --rz run without them.)
             let reflects = matches!(self.cli_mode, Some(CliMode::Reflection { .. }));
             if builtins::main::sapi::sapi_name() == "cli" && !reflects {

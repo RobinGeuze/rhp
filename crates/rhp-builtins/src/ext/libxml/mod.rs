@@ -462,9 +462,7 @@ fn fn_set_external_entity_loader(host: &mut dyn Host, args: &[Value]) -> Result<
     if !matches!(cb, Value::Null) {
         // Checked by the engine's zpp already.
         if let Some(why) = host.callable_error(&cb) {
-            return Err(Thrown::type_error(format!(
-                "libxml_set_external_entity_loader(): Argument #1 ($resolver_function) must be a valid callback or null, {why}"
-            )));
+            return Err(why.type_error(host, "libxml_set_external_entity_loader(): Argument #1 ($resolver_function) must be a valid callback or null, "));
         }
     }
     let cb = (!matches!(cb, Value::Null)).then_some(cb);

@@ -479,6 +479,7 @@ fn has_property(
     host: &mut dyn Host,
     h: &ObjectHandle,
     name: &[u8],
+    _check_empty: bool,
 ) -> Result<Option<bool>, Thrown> {
     let obj = mysqli_object(host, h);
     let Some(name) = obj.prop_handler.find(name) else {

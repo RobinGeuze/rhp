@@ -86,6 +86,14 @@ impl Vm {
         let cuf = (self.cuf_caller, self.cuf_direct);
         let checked = self.check_callable_ex(v, suppress);
         (self.cuf_caller, self.cuf_direct) = cuf;
+        let head = || {
+            format!(
+                "{name}(): Argument #{}{} must be a valid callback{}, ",
+                i + 1,
+                arg_label(sp),
+                if sp.nullable { " or null" } else { "" }
+            )
+        };
         let why = match checked {
             Ok(Ok(callee)) => {
                 // Kept for the builtin's call of this argument (php's fcc).
@@ -101,22 +109,12 @@ impl Vm {
                 let Some(why) = self.callable_refused.take().filter(|_| cuf.0.is_some()) else {
                     return Err(t);
                 };
-                let e = Thrown::type_error(format!(
-                    "{name}(): Argument #{}{} must be a valid callback{}, {}",
-                    i + 1,
-                    arg_label(sp),
-                    if sp.nullable { " or null" } else { "" },
-                    why.as_deref().unwrap_or("(null)")
-                ));
+                let why = why.unwrap_or_else(|| rhp_builtins::NotCallable(b"(null)".to_vec()));
+                let e = why.type_error(self, &head());
                 return Err(rhp_builtins::Host::chain_thrown(self, e, t));
             }
         };
-        Err(Thrown::type_error(format!(
-            "{name}(): Argument #{}{} must be a valid callback{}, {why}",
-            i + 1,
-            arg_label(sp),
-            if sp.nullable { " or null" } else { "" }
-        )))
+        Err(why.type_error(self, &head()))
     }
 
     #[allow(clippy::too_many_arguments)]

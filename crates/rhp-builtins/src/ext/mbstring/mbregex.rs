@@ -560,7 +560,7 @@ fn init_options(host: &mut dyn Host, arg: &[u8]) -> Result<(c_uint, Syntax), Thr
             b'd' => syntax = Syntax::PosixExtended,
             _ => {
                 let msg = [b"Option \"".as_slice(), &[c], b"\" is not supported"].concat();
-                return Err(super::error_bytes(host, "ValueError", &msg));
+                return Err(crate::zend::zpp::error_bytes(host, "ValueError", &msg));
             }
         }
     }

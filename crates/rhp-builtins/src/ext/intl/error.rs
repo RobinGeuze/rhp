@@ -118,23 +118,7 @@ fn prefix(fname: &str, msg: &[u8]) -> Vec<u8> {
     [fname.as_bytes(), b"(): ", msg].concat()
 }
 
-/// `class` with message `msg`, which may be any bytes (an argument echoed
-/// back): a [`Thrown::Error`] holds only UTF-8, so other text is given to a
-/// new object.
-pub(super) fn error_bytes(host: &mut dyn Host, class: &'static str, msg: &[u8]) -> Thrown {
-    if let Ok(m) = std::str::from_utf8(msg) {
-        return Thrown::error(class, m);
-    }
-    match host.reflect_new_instance(
-        class.as_bytes(),
-        vec![rhp_values::Value::str(msg.to_vec())],
-        true,
-    ) {
-        Ok(rhp_values::Value::Object(h)) => Thrown::Object(h),
-        Ok(_) => Thrown::error(class, String::from_utf8_lossy(msg)),
-        Err(t) => t,
-    }
-}
+pub(super) use crate::zend::zpp::error_bytes;
 
 /// `zend_argument_value_error(n, "\"%s\" is invalid", locale)`.
 pub(super) fn invalid_locale(host: &mut dyn Host, fname: &str, n: usize, locale: &CStr) -> Thrown {

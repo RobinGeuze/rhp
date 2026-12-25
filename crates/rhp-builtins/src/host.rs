@@ -34,6 +34,27 @@ use crate::main::{ini, rfc1867, sapi};
 use crate::zend::object_handlers;
 use crate::{StatInfo, StreamWrapper, Thrown};
 
+/// Why a value is no callback, in zend_is_callable_error's words. They quote
+/// the script's names, which may be any bytes: an exception gets them as
+/// they are through [`crate::zend::zpp::error_bytes`], text formatted with
+/// `{}` with what is not UTF-8 replaced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotCallable(pub Vec<u8>);
+
+impl NotCallable {
+    /// The TypeError with `head` before the reason.
+    pub fn type_error(self, host: &mut dyn Host, head: &str) -> Thrown {
+        let msg = [head.as_bytes(), &self.0].concat();
+        crate::zend::zpp::error_bytes(host, "TypeError", &msg)
+    }
+}
+
+impl std::fmt::Display for NotCallable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&String::from_utf8_lossy(&self.0))
+    }
+}
+
 /// The kind of an open stream resource (see [`Host::stream_kind`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum StreamKind {
@@ -471,8 +492,8 @@ pub trait Host {
 
     /// Why a value is not a valid callback (zend_is_callable_error's message,
     /// e.g. `function "f" not found or invalid function name`), or None when it
-    /// is callable. A String: every caller puts it in an exception message.
-    fn callable_error(&self, callable: &Value) -> Option<String>;
+    /// is callable.
+    fn callable_error(&self, callable: &Value) -> Option<NotCallable>;
 
     /// Wrap a callable as a Closure (`Closure::fromCallable`) that resolves it
     /// in the calling scope.
@@ -486,7 +507,7 @@ pub trait Host {
     /// [`Host::callable_error`] after autoloading a class the callable names
     /// (zend_is_callable looks classes up with autoloading; a loader's
     /// exception propagates).
-    fn check_callable(&mut self, callable: &Value) -> Result<Option<String>, Thrown>;
+    fn check_callable(&mut self, callable: &Value) -> Result<Option<NotCallable>, Thrown>;
 
     /// [`Host::check_callable`], and whether the value is no callable when
     /// the handler of one of its deprecations threw: php's reason, null when
@@ -494,7 +515,10 @@ pub trait Host {
     fn check_callable_noted(
         &mut self,
         callable: &Value,
-    ) -> (Result<Option<String>, Thrown>, Option<Option<String>>) {
+    ) -> (
+        Result<Option<NotCallable>, Thrown>,
+        Option<Option<NotCallable>>,
+    ) {
         (self.check_callable(callable), None)
     }
 

@@ -301,8 +301,9 @@ impl Host for Vm {
     fn chain_thrown(&mut self, thrown: Thrown, previous: Thrown) -> Thrown {
         match previous {
             Thrown::Error { .. } | Thrown::Object(_) => {
-                let thrown = self.materialize(thrown, None);
+                // (php made the object of the one pending first)
                 let previous = self.materialize(previous, None);
+                let thrown = self.materialize(thrown, None);
                 self.chain_previous(&thrown, previous);
                 thrown
             }
@@ -1787,6 +1788,10 @@ impl Host for Vm {
             Some(StreamState::Stdin) => Some(0),
             Some(StreamState::Stdout) => Some(1),
             Some(StreamState::Stderr) => Some(2),
+            // (Vm::std_stream's sockets: the request's first resources)
+            Some(StreamState::Fd(_)) if id <= 3 && self.sapi.sapi.owns_std_fds() => {
+                Some(id as i32 - 1)
+            }
             _ => None,
         };
         let closed = match self.free_stream(id) {
@@ -3251,19 +3256,25 @@ impl Host for Vm {
         self.resolve_callable(callable).is_ok()
     }
 
-    fn callable_error(&self, callable: &Value) -> Option<String> {
+    fn callable_error(&self, callable: &Value) -> Option<builtins::NotCallable> {
         let e = self.resolve_callable(callable).err()?;
-        Some(String::from_utf8_lossy(&e).into_owned())
+        Some(builtins::NotCallable(e))
     }
 
-    fn check_callable(&mut self, callable: &Value) -> Result<Option<String>, Thrown> {
+    fn check_callable(
+        &mut self,
+        callable: &Value,
+    ) -> Result<Option<builtins::NotCallable>, Thrown> {
         Ok(self.check_callable_ex(callable, false)?.err())
     }
 
     fn check_callable_noted(
         &mut self,
         callable: &Value,
-    ) -> (Result<Option<String>, Thrown>, Option<Option<String>>) {
+    ) -> (
+        Result<Option<builtins::NotCallable>, Thrown>,
+        Option<Option<builtins::NotCallable>>,
+    ) {
         self.callable_refused = None;
         let r = rhp_builtins::Host::check_callable(self, callable);
         (r, self.callable_refused.take())

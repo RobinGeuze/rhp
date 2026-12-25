@@ -574,9 +574,10 @@ fn fn_register_shutdown_function(host: &mut dyn Host, args: &[Value]) -> Result<
     let cb = deref(&args[0]);
     // Checked by the engine's zpp already.
     if let Some(why) = host.callable_error(&cb) {
-        return Err(Thrown::type_error(format!(
-            "register_shutdown_function(): Argument #1 ($callback) must be a valid callback, {why}"
-        )));
+        return Err(why.type_error(
+            host,
+            "register_shutdown_function(): Argument #1 ($callback) must be a valid callback, ",
+        ));
     }
     // php keeps the resolved zend_fcall_info_cache: `self` / `static` mean
     // the registering scope, not the (absent) one at shutdown.

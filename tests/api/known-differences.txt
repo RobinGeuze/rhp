@@ -22,7 +22,6 @@
 + M PharFileInfo::isLink public
 + M PharFileInfo::isReadable public
 + M PharFileInfo::isWritable public
-- C BcMath\Number class final readonly implements Stringable
 - K Phar::OPENSSL_SHA256 public = 17
 - K Phar::OPENSSL_SHA512 public = 18
 - K Phar::PHP public = 0

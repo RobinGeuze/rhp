@@ -835,9 +835,24 @@ pub fn require_callback(
 ) -> Result<(), Thrown> {
     match host.check_callable(callable)? {
         None => Ok(()),
-        Some(why) => Err(Thrown::type_error(format!(
-            "{func}(): Argument #{n} ($callback) must be a valid callback, {why}"
-        ))),
+        Some(why) => {
+            let head = format!("{func}(): Argument #{n} ($callback) must be a valid callback, ");
+            Err(why.type_error(host, &head))
+        }
+    }
+}
+
+/// `class` with a message of any bytes (an argument echoed back): a
+/// [`Thrown::Error`] holds only UTF-8, so other text is given to a new
+/// object.
+pub fn error_bytes(host: &mut dyn Host, class: &'static str, msg: &[u8]) -> Thrown {
+    if let Ok(m) = std::str::from_utf8(msg) {
+        return Thrown::error(class, m);
+    }
+    match host.reflect_new_instance(class.as_bytes(), vec![Value::str(msg)], true) {
+        Ok(Value::Object(h)) => Thrown::Object(h),
+        Ok(_) => Thrown::error(class, String::from_utf8_lossy(msg)),
+        Err(t) => t,
     }
 }
 

@@ -357,12 +357,12 @@ impl Vm {
                         let why =
                             not_callable.unwrap_or_else(|| b"no array or string given".to_vec());
                         let null = if ty.nullable { " or null" } else { "" };
-                        let e = Thrown::type_error(format!(
-                            "{}(): Argument #{}{label} must be a valid callback{null}, {}",
+                        let head = format!(
+                            "{}(): Argument #{}{label} must be a valid callback{null}, ",
                             self.func_display_name(proto, ctx),
                             i + 1,
-                            String::from_utf8_lossy(&why)
-                        ));
+                        );
+                        let e = rhp_builtins::NotCallable(why).type_error(self, &head);
                         return Err((i, e));
                     }
                     return Err((

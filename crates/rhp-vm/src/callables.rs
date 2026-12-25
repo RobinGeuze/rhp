@@ -764,7 +764,7 @@ impl Vm {
         &mut self,
         callable: &Value,
         suppress: bool,
-    ) -> Result<Result<Callee, String>, Thrown> {
+    ) -> Result<Result<Callee, rhp_builtins::NotCallable>, Thrown> {
         self.autoload_callable_class(callable)?;
         let mut deps = Vec::new();
         let r = self.resolve_callable_ex(callable, suppress, &mut deps);
@@ -776,12 +776,12 @@ impl Vm {
                     Some(None)
                 } else {
                     let why = r.err();
-                    why.map(|e| Some(String::from_utf8_lossy(&e).into_owned()))
+                    why.map(|e| Some(rhp_builtins::NotCallable(e)))
                 };
                 return Err(t);
             }
         }
-        Ok(r.map_err(|e| String::from_utf8_lossy(&e).into_owned()))
+        Ok(r.map_err(rhp_builtins::NotCallable))
     }
 
     /// A dynamic call's callee (`$f()` on a string or array:

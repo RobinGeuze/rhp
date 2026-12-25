@@ -1840,10 +1840,11 @@ fn parse_args(
     let cbs: Vec<Value> = args[narr..].iter().map(deref).collect();
     for (i, cb) in cbs.iter().enumerate() {
         if let Some(why) = host.check_callable(cb)? {
-            return Err(Thrown::type_error(format!(
-                "{func}(): Argument #{} must be a valid callback, {why}",
-                narr + i + 1,
-            )));
+            let head = format!(
+                "{func}(): Argument #{} must be a valid callback, ",
+                narr + i + 1
+            );
+            return Err(why.type_error(host, &head));
         }
     }
     let mut arrays = Vec::with_capacity(narr);

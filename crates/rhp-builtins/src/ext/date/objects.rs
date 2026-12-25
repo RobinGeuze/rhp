@@ -262,6 +262,7 @@ fn date_period_has_property(
     _host: &mut dyn Host,
     h: &ObjectHandle,
     name: &[u8],
+    _check_empty: bool,
 ) -> Result<Option<bool>, Thrown> {
     if super::classes::is_period_prop(name) && !period_state(h).initialized {
         return Ok(Some(false));

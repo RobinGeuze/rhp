@@ -940,6 +940,26 @@ impl Vm {
         v
     }
 
+    /// The stream of `STDIN`, `STDOUT` or `STDERR`: `state`, or a socket
+    /// stream where the script's descriptor `fd` is a socket.
+    pub(crate) fn std_stream(
+        &mut self,
+        state: StreamState,
+        fd: std::os::fd::RawFd,
+        uri: &[u8],
+        mode: &[u8],
+    ) -> Value {
+        let socket = self.sapi.sapi.owns_std_fds()
+            && builtins::main::streams::sys_fstat(fd)
+                .is_some_and(|s| s.mode & 0o170000 == 0o140000);
+        if socket {
+            if let Some(dup) = builtins::main::streams::plain_wrapper::dup_raw(fd) {
+                return self.php_fd_stream(dup, uri, mode);
+            }
+        }
+        self.make_stream(state, "stream")
+    }
+
     /// `fclose()` of `STDIN`, `STDOUT` or `STDERR` closes the descriptor
     /// (php_stdiop_close), where it is the script's.
     pub(crate) fn close_std_fd(&mut self, fd: std::os::fd::RawFd) {

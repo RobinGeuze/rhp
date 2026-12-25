@@ -641,10 +641,10 @@ impl Vm {
         self.callable_refused = None;
         match self.check_callable_ex(callee, false) {
             Ok(Ok(_)) => Ok(()),
-            Ok(Err(why)) => Err(error(&why)),
+            Ok(Err(why)) => Err(error(&why.to_string())),
             Err(t) => Err(match self.callable_refused.take() {
                 Some(why) => {
-                    let e = error(why.as_deref().unwrap_or("(null)"));
+                    let e = error(&why.map_or("(null)".into(), |w| w.to_string()));
                     rhp_builtins::Host::chain_thrown(self, e, t)
                 }
                 None => t,

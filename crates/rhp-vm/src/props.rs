@@ -568,17 +568,18 @@ impl Vm {
         }
     }
 
-    /// The class's `has_property` handler says a hooked property is not
-    /// set (DatePeriod made without its constructor).
-    fn handler_says_unset(
+    /// What the class's `has_property` handler says about a hooked property,
+    /// for empty() with `check_empty`.
+    fn handler_has_property(
         &mut self,
         h: &ObjectHandle,
         cls: ClassId,
         k: &PhpStr,
-    ) -> Result<bool, Thrown> {
+        check_empty: bool,
+    ) -> Result<Option<bool>, Thrown> {
         match self.class(cls).handlers.and_then(|t| t.has_property) {
-            Some(f) => Ok(f(self, h, k.as_bytes())? == Some(false)),
-            None => Ok(false),
+            Some(f) => f(self, h, k.as_bytes(), check_empty),
+            None => Ok(None),
         }
     }
 
@@ -600,8 +601,8 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
-                if self.handler_says_unset(&h, cls, k)? {
-                    return Ok(false);
+                if let Some(set) = self.handler_has_property(&h, cls, k, false)? {
+                    return Ok(set);
                 }
                 match self.hooked_read(&h, cls, k) {
                     Some(r) => return Ok(!matches!(deref(&r?), Value::Null)),
@@ -718,8 +719,8 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
-                if self.handler_says_unset(&h, cls, k)? {
-                    return Ok(true);
+                if let Some(set) = self.handler_has_property(&h, cls, k, true)? {
+                    return Ok(!set);
                 }
                 match self.hooked_read(&h, cls, k) {
                     Some(r) => return Ok(!self.truthy(&deref(&r?))?),
@@ -792,7 +793,7 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
-                if self.handler_says_unset(&h, cls, k)? {
+                if self.handler_has_property(&h, cls, k, false)? == Some(false) {
                     return Ok(Value::Null);
                 }
                 match self.hooked_read(&h, cls, k) {

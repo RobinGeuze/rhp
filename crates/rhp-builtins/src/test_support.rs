@@ -216,20 +216,21 @@ impl Host for TestHost<'_> {
     fn is_callable_value(&self, callable: &Value) -> bool {
         self.callback.is_some() || matches!(deref(callable), Value::Closure(_))
     }
-    fn callable_error(&self, callable: &Value) -> Option<String> {
+    fn callable_error(&self, callable: &Value) -> Option<crate::NotCallable> {
         if self.is_callable_value(callable) {
             return None;
         }
-        Some(match deref(callable) {
+        let why = match deref(callable) {
             Value::Str(s) => format!(
                 "function \"{}\" not found or invalid function name",
                 String::from_utf8_lossy(s.as_bytes())
             ),
             Value::Array(_) => "array callback must have exactly two members".to_string(),
             _ => "no array or string given".to_string(),
-        })
+        };
+        Some(crate::NotCallable(why.into_bytes()))
     }
-    fn check_callable(&mut self, callable: &Value) -> Result<Option<String>, Thrown> {
+    fn check_callable(&mut self, callable: &Value) -> Result<Option<crate::NotCallable>, Thrown> {
         Ok(self.callable_error(callable))
     }
     fn wrap_callable(&self, callable: Value) -> Value {

@@ -1735,7 +1735,7 @@ fn fetch_all(cx: &mut Cx, stmt: &Stmt, dbh: &Dbh, a: &[Value]) -> Result<Value, 
                 return Err(variadic_type_error(cx, 2, "must be a callable, null given"));
             };
             if let Some(why) = cx.host.check_callable(&f)? {
-                return Err(Thrown::type_error(why));
+                return Err(why.type_error(cx.host, ""));
             }
             stmt.fetch.borrow_mut().func = Some(f);
         }

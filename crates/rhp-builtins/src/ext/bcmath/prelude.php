@@ -1,5 +1,5 @@
 namespace BcMath {
-    final class Number implements \Stringable {
+    final readonly class Number implements \Stringable {
         // The stub's @virtual properties, served by the object handlers.
         public string $value { get => __bcmath_number('value', $this); set(mixed $value) { __bcmath_number('set', $this, 'value'); } }
         public int $scale { get => __bcmath_number('scale', $this); set(mixed $value) { __bcmath_number('set', $this, 'scale'); } }

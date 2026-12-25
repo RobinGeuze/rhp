@@ -134,9 +134,7 @@ fn parse_context_params(
             } else {
                 "context"
             };
-            return Err(Thrown::type_error(format!(
-                "{fname}(): Argument #1 (${arg}) must be an array with valid callbacks as values, {err}"
-            )));
+            return Err(err.type_error(host, &format!("{fname}(): Argument #1 (${arg}) must be an array with valid callbacks as values, ")));
         }
         host.set_stream_context_notifier(ctx, Some(cb));
         crate::ext::standard::http_fopen_wrapper::reset_progress(host, ctx);

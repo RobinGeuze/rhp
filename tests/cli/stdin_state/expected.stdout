@@ -1,0 +1,24 @@
+[false,0,false,false]
+string(6) "line1
+"
+[false,11,false,5]
+string(2) "li"
+[false,9,false,7]
+string(9) "ne2
+line3"
+[true,0,true,16]
+bool(false)
+[true,0,true,16]
+
+Warning: fseek(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w8-apps/tests/cli/stdin_state/state.inc on line 17
+int(-1)
+[true,0,true,16]
+string(0) ""
+[true,0,true,16]
+
+Warning: rewind(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w8-apps/tests/cli/stdin_state/state.inc on line 23
+int(0)
+string(0) ""
+string(0) ""
+[true,0,true,16]
+string(0) ""

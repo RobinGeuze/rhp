@@ -3785,7 +3785,11 @@ impl Vm {
             Some(StreamState::File(f)) => f.rewind(),
             Some(StreamState::Fd(f)) => f.seek(0, 0),
             Some(StreamState::Ops(s)) => s.seek(0, 0) == 0,
-            Some(StreamState::Stdout | StreamState::Stderr | StreamState::Stdin) => false,
+            Some(StreamState::Stdin) => match self.stdin_stream() {
+                Some(f) => f.seek(0, 0),
+                None => false,
+            },
+            Some(StreamState::Stdout | StreamState::Stderr) => false,
             _ => true,
         }
     }

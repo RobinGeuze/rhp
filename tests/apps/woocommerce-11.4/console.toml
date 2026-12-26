@@ -87,7 +87,7 @@ commands = ["cron-run"]
 
 [[mask]]
 name = "cron-duration"
-pattern = "(Executed the cron event '\\w+' in )[\\d.]+s"
+pattern = "(Executed the cron event '[^']+' in )[\\d.]+s"
 replace = '\1<TIME>'
 in = ["stdout"]
 

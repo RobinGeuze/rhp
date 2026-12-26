@@ -61,7 +61,7 @@ replace = "post_type_<UNIQID>"
 # The orders placed during the run: their age and the time in the edit form.
 [[mask]]
 name = "order-age"
-pattern = '(<time datetime="[^"]*" title="[^"]*">)\d+ (?:second|minute)s? ago'
+pattern = '(<time datetime="[^"]*" title="[^"]*">)\d+ (?:second|min(?:ute)?)s? ago'
 replace = "$1<AGE>"
 
 [[mask]]
@@ -74,6 +74,13 @@ replace = "$1<NOW>"
 name = "soap"
 pattern = '(?s)(data-export-label="SoapClient">.*?<mark class=").*?</mark>'
 replace = "$1<SOAP></mark>"
+
+# uniqid() in action-scheduler's lock.
+[[mask]]
+name = "runner-lock"
+pattern = "(action_scheduler_lock_async-request-runner',')[0-9a-f]{14}\\.\\d{8}"
+replace = "$1<UNIQID>"
+in = ["files"]
 
 # The cart token: a JWT of the session id and the time.
 [[mask]]

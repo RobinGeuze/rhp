@@ -1084,6 +1084,10 @@ fn readonly_owner(
 struct UserIter(ObjectHandle);
 
 impl IteratorFuncs for UserIter {
+    fn holds_current(&self) -> bool {
+        true
+    }
+
     fn object(&self) -> Option<&ObjectHandle> {
         Some(&self.0)
     }

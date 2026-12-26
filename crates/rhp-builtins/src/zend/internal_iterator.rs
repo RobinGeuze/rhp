@@ -39,6 +39,11 @@ pub trait IteratorFuncs {
     fn fetch_plain(&self, _fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
         None
     }
+    /// Whether php iterates the class through its methods, and so holds what
+    /// `current()` gave until it moves on (`zend_user_iterator::value`).
+    fn holds_current(&self) -> bool {
+        false
+    }
     /// The object it iterates, when that is all that goes with it.
     fn object(&self) -> Option<&ObjectHandle> {
         None
@@ -109,6 +114,12 @@ pub fn fetch_plain(h: &ObjectHandle, fetched: bool) -> Option<Option<(ArrayKey, 
         it.index.set(it.index.get() + 1);
     }
     Some(r)
+}
+
+/// [`IteratorFuncs::holds_current`] of the InternalIterator `h`.
+#[inline]
+pub fn holds_current(h: &ObjectHandle) -> bool {
+    object_handlers::payload_of::<InternalIter>(h).is_some_and(|it| it.funcs.holds_current())
 }
 
 /// The iterator steps `foreach` takes on an InternalIterator (the

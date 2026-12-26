@@ -352,7 +352,9 @@ fn fn_elements(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(list(all.into_iter()));
     }
     Ok(list(
-        all.chunks_exact(2)
+        all.as_chunks::<2>()
+            .0
+            .iter()
             .map(|e| pair(e[0].clone(), e[1].clone())),
     ))
 }

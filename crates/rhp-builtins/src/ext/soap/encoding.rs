@@ -996,8 +996,10 @@ unsafe fn to_zval_hexbin(host: &mut dyn Host, e: &EncodePtr, node: Node) -> R<Va
     }
     let digit = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
     let out: Option<Vec<u8>> = s
-        .chunks_exact(2)
-        .map(|c| Some(digit(c[0])? << 4 | digit(c[1])?))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[a, b]| Some(digit(a)? << 4 | digit(b)?))
         .collect();
     match out {
         Some(out) => Ok(Value::str(out)),

@@ -640,8 +640,8 @@ fn transform_to_uri(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, 
         let (r, t) = ffi::with_host_keep(cx.host, &cx.fname, || unsafe {
             sys::xsltSaveResultToFilename(uri.as_ptr().cast(), newdocp.0, sheet, 0)
         });
-        if thrown.is_none() && t.is_some() {
-            return Err(t.expect("checked"));
+        if let (None, Some(t)) = (&thrown, t) {
+            return Err(t);
         }
         ret = r;
     }

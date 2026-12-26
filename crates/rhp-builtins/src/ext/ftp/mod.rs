@@ -5,6 +5,8 @@
 //! A connection is the payload of its `FTP\Connection`, a [`Slot`]: NULL
 //! once ftp_close() ran.
 
+// (php's file names: ftp.c, php_ftp.c)
+#[allow(clippy::module_inception)]
 mod ftp;
 
 use std::cell::RefCell;

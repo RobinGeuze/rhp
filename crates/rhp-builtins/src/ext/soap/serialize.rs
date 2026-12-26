@@ -874,8 +874,7 @@ unsafe fn write_fault(
         set_name(node, name);
         Ok(node)
     };
-    let detail_name: &[u8];
-    if version == SOAP_1_1 {
+    let detail_name: &[u8] = if version == SOAP_1_1 {
         if let v @ Value::Str(_) = prop("faultcode") {
             let node = new_doc_node(doc.0, b"faultcode");
             xmlAddChild(param, node);
@@ -887,7 +886,7 @@ unsafe fn write_fault(
         if let v @ Value::Str(_) = prop("faultactor") {
             text(host, v, param, b"faultactor")?;
         }
-        detail_name = b"detail";
+        b"detail"
     } else {
         if let v @ Value::Str(_) = prop("faultcode") {
             let node = new_child(param, ns, b"Code");
@@ -903,8 +902,8 @@ unsafe fn write_fault(
                 xmlNodeSetLang(node, zp(&z(lang.as_bytes())));
             }
         }
-        detail_name = b"env:Detail";
-    }
+        b"env:Detail"
+    };
 
     let mut detail = Some(prop("detail")).filter(|v| !matches!(v, Value::Null | Value::Undef));
     let Some(sparam) = sparam else {

@@ -264,7 +264,7 @@ fn construct(host: &mut dyn Host, this: &ObjectHandle, args: &[Value]) -> R<Valu
     let mut typemap_ht = None;
     match opt(options, "typemap") {
         None => {}
-        Some(Value::Array(a)) => typemap_ht = Some(a).filter(|a| a.len() > 0),
+        Some(Value::Array(a)) => typemap_ht = Some(a).filter(|a| !a.is_empty()),
         Some(v) => return Err(option_type(host, "SoapServer", "typemap", "array", &v)),
     }
     let int = |host: &mut dyn Host, name: &str, default: i64| match opt(options, name) {

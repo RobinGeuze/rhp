@@ -747,7 +747,7 @@ pub(super) fn make_http_soap_request(
         // Send cookies along with request
         let mut has_cookies = false;
         if let Value::Array(cookies) = client_prop(this, "_cookies") {
-            if cookies.len() != 0 && !cookies.is_packed() {
+            if !cookies.is_empty() && !cookies.is_packed() {
                 has_cookies = true;
                 cookies_header(host, &cookies, url, use_ssl, &mut out)?;
             }

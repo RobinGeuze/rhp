@@ -250,7 +250,7 @@ fn construct_code(
             }
         }
         if let Some(Value::Array(a)) = get("typemap") {
-            typemap_ht = Some(a).filter(|a| a.len() > 0);
+            typemap_ht = Some(a).filter(|a| !a.is_empty());
         }
         if let Some(n) = int("features") {
             set_client_prop(host, this, "_features", Value::Int(n));
@@ -385,7 +385,7 @@ fn soap_call(host: &mut dyn Host, this: &ObjectHandle, args: &[Value]) -> R<Valu
         headers,
         output.is_some().then_some(&mut out),
     );
-    if let (Some(r), true) = (&output, out.len() > 0) {
+    if let (Some(r), true) = (&output, !out.is_empty()) {
         try_assign_ref(host, r, 0, Value::Array(out))?;
     }
     r

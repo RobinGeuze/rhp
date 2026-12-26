@@ -178,16 +178,6 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             object_freed: None,
         },
         ModuleDef {
-            name: "ftp",
-            cli_only: false,
-            functions: ftp::register,
-            constants: ftp::constants,
-            prelude_php: ftp::PRELUDE_PHP,
-            wrappers: no_wrappers,
-            reset: no_state,
-            object_freed: None,
-        },
-        ModuleDef {
             name: "gd",
             cli_only: false,
             functions: gd::register,
@@ -527,6 +517,16 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             prelude_php: soap::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: soap::reset_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "ftp",
+            cli_only: false,
+            functions: ftp::register,
+            constants: ftp::constants,
+            prelude_php: ftp::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
             object_freed: None,
         },
         ModuleDef {

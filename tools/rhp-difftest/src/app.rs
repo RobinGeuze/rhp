@@ -1354,6 +1354,37 @@ impl<'a> Normalizer<'a> {
 
 const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
 
+/// A dump with the blobs that hold text (`X'48692c'`) as that text (`X'Hi,'`,
+/// control characters and backslashes escaped), so that the masks for tokens
+/// and times reach serialized values.
+fn readable_blobs(dump: &[u8]) -> Vec<u8> {
+    let re = regex("X'((?:[0-9a-fA-F]{2})+)'").expect("builtin regex");
+    let mut out = Vec::with_capacity(dump.len());
+    let mut last = 0;
+    for caps in re.captures_all(dump) {
+        let Some((s, e)) = caps[1] else { continue };
+        let nibble = |c: u8| (c as char).to_digit(16).unwrap_or(0) as u8;
+        let bytes: Vec<u8> = dump[s..e]
+            .chunks(2)
+            .map(|p| nibble(p[0]) << 4 | nibble(p[1]))
+            .collect();
+        let Ok(text) = String::from_utf8(bytes) else {
+            continue;
+        };
+        out.extend_from_slice(&dump[last..s]);
+        for c in text.chars() {
+            if c.is_control() || c == '\\' {
+                out.extend(c.escape_default().map(|c| c as u8));
+            } else {
+                out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+            }
+        }
+        last = e;
+    }
+    out.extend_from_slice(&dump[last..]);
+    out
+}
+
 /// A SQLite database file as `sqlite3 .dump` prints it: its schema and
 /// rows as SQL text, without the page layout, free lists and change
 /// counter, which differ between any two runs. `None` when `data` is not a
@@ -1366,16 +1397,20 @@ fn sqlite_dump(data: &[u8]) -> Option<Vec<u8>> {
     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = std::env::temp_dir().join(format!("rhp-app-dump-{}-{n}.sqlite", std::process::id()));
     let out = fs::write(&tmp, data).and_then(|()| {
+        // Not -readonly: a database in WAL mode needs its -shm file made.
         Command::new("sqlite3")
-            .arg("-readonly")
             .arg(&tmp)
             .arg(".dump")
             .stdin(Stdio::null())
             .output()
     });
-    let _ = fs::remove_file(&tmp);
+    for suffix in ["", "-wal", "-shm"] {
+        let mut file = tmp.clone().into_os_string();
+        file.push(suffix);
+        let _ = fs::remove_file(file);
+    }
     Some(match out {
-        Ok(o) if o.status.success() => o.stdout,
+        Ok(o) if o.status.success() => readable_blobs(&o.stdout),
         Ok(o) => format!(
             "<sqlite3 .dump failed: {}>\n",
             String::from_utf8_lossy(&o.stderr).trim()

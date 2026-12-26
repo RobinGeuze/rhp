@@ -227,6 +227,12 @@ class ConsoleTimeMasks(unittest.TestCase):
         self.assertEqual(self.mask("1800000002", None), "1800000002")
 
 
+class Blobs(unittest.TestCase):
+    def test_text_is_readable(self):
+        got = console.readable_blobs("VALUES(1,X'733a323a2241220a00',X'ff00',X'');")
+        self.assertEqual(got, "VALUES(1,X's:2:\"A\"\\n\\x00',X'ff00',X'');")
+
+
 class Retries(unittest.TestCase):
     def compare(self, php, cand):
         runs, waits = {"php": iter(php), "candidate": iter(cand)}, []

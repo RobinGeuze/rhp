@@ -409,6 +409,20 @@ def ini_args(spec):
 # --- one command --------------------------------------------------------------
 
 
+def readable_blobs(dump):
+    """A SQL dump with the blobs that hold text (X'48692c') as that text
+    (X'Hi,', control characters escaped), which the masks then reach."""
+
+    def text(m):
+        try:
+            s = bytes.fromhex(m[1]).decode()
+        except UnicodeDecodeError:
+            return m[0]
+        return "X'" + re.sub(r"[\x00-\x1f\x7f\\]", lambda c: ascii(c[0])[1:-1], s) + "'"
+
+    return re.sub(r"\bX'((?:[0-9a-fA-F]{2})+)'", text, dump)
+
+
 def file_text(path, st):
     if st is None:
         return "<deleted>"
@@ -420,7 +434,7 @@ def file_text(path, st):
     if data.startswith(b"SQLite format 3\0"):
         con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
         try:
-            return "<sqlite dump>\n" + "\n".join(con.iterdump()) + "\n"
+            return "<sqlite dump>\n" + readable_blobs("\n".join(con.iterdump())) + "\n"
         finally:
             con.close()
     try:

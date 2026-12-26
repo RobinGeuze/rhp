@@ -422,6 +422,32 @@ fn sqlite_files_are_compared_as_dumps() {
 }
 
 #[test]
+fn a_database_in_wal_mode_is_dumped() {
+    let db = std::env::temp_dir().join(format!("rhp-app-wal-{}.sqlite", std::process::id()));
+    let made = Command::new("sqlite3")
+        .arg(&db)
+        .arg("PRAGMA journal_mode=WAL; CREATE TABLE t(k TEXT); INSERT INTO t VALUES('row');")
+        .stdout(Stdio::null())
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        eprintln!("skipped: no sqlite3");
+        return;
+    }
+    let dump = String::from_utf8(sqlite_dump(&fs::read(&db).unwrap()).unwrap()).unwrap();
+    assert!(dump.contains("INSERT INTO t VALUES('row');"), "{dump}");
+    let _ = fs::remove_file(&db);
+}
+
+#[test]
+fn blobs_of_text_are_readable_in_a_dump() {
+    let m = |s: &str| String::from_utf8(readable_blobs(s.as_bytes())).unwrap();
+    assert_eq!(
+        m("VALUES(1,X'733a323a2241220a00',X'ff00',X'');"),
+        "VALUES(1,X's:2:\"A\"\\n\\u{0}',X'ff00',X'');"
+    );
+}
+
+#[test]
 fn values_are_grabbed_for_later_requests() {
     let grab = |name: &str, pattern: &str, html| Grab {
         name: name.into(),

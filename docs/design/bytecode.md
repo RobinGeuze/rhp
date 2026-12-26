@@ -430,6 +430,12 @@ as in php, each instruction decides how it fetches its operands.
   fetches made or turned into an array stays when a later one fails
   (`settle_path`, `path_put`), and a `false` reached through a PHP reference
   becomes an array without the deprecation (`path_is_ref`).
+- A read of a chain (`$this->a[f()]->b`, under `isset()`, `empty()` and `??`
+  too) runs every key and name before its first fetch: `fetch_link` puts the
+  fetches off (`delayed`), `fetch_chain` emits them. What stands before a
+  `?->` is fetched before its guard, which leaves the whole chain, keys and
+  all (`chain_scope`, `end_chain`). A constant expression is evaluated from
+  the tree, link by link.
 - The object of `$o->a->b = v` is fetched for writing after `v` is evaluated,
   as php's zend_delayed_compile_var orders it: `write_object_steps` compiles
   the offsets, names and calls of the target before the value,

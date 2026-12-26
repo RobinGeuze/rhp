@@ -446,6 +446,28 @@ impl<'c> ProtoBuilder<'c> {
         Ok(proto)
     }
 
+    /// The read `instr` of an element whose key `index` was compiled last: a
+    /// literal key becomes part of the instruction.
+    pub(crate) fn with_literal_key(&mut self, instr: Instr, index: &Expression) -> Instr {
+        let (Expression::Literal(_), Some(&Instr::LoadConst { dst: r, k })) =
+            (index, self.code.last())
+        else {
+            return instr;
+        };
+        let fused = match instr {
+            Instr::DimFetch { dst, arr, key } if key == r => Instr::DimFetchK { dst, arr, key, k },
+            Instr::DimFetchIs { dst, arr, key } if key == r => {
+                Instr::DimFetchIsK { dst, arr, key, k }
+            }
+            Instr::IssetDim { dst, arr, key } if key == r => Instr::IssetDimK { dst, arr, key, k },
+            _ => return instr,
+        };
+        self.code.pop();
+        let end = self.code.len() as rhp_bytecode::Pc;
+        self.lines.pop_if(|(pc, _)| *pc >= end);
+        fused
+    }
+
     pub(crate) fn emit(&mut self, instr: Instr) {
         let line = match (&instr, self.call_lines.last()) {
             (

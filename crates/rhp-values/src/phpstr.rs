@@ -294,6 +294,21 @@ impl PhpStr {
         s
     }
 
+    /// `parts`, which are `len` bytes together, in one allocation.
+    #[inline]
+    pub fn join<'a>(len: usize, parts: impl Iterator<Item = &'a [u8]>) -> PhpStr {
+        let s = PhpStr::alloc_uninit(len);
+        let mut at = 0;
+        for b in parts {
+            assert!(b.len() <= len - at);
+            // SAFETY: the block holds `len` bytes after the header.
+            unsafe { ptr::copy_nonoverlapping(b.as_ptr(), s.data().add(at), b.len()) };
+            at += b.len();
+        }
+        assert!(at == len);
+        s
+    }
+
     /// Take over a `Vec`'s buffer. A short one is copied (cheaper than a
     /// realloc); a long one is realloc'd to the string's block and its
     /// bytes moved behind the header, so no second copy is alive at once.

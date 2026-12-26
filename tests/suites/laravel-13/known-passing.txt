@@ -4589,6 +4589,7 @@ Illuminate\Tests\Filesystem\FilesystemAdapterTest::testCopyToDisk
 Illuminate\Tests\Filesystem\FilesystemAdapterTest::testCopyToDiskRejectsSameDiskAndPath
 Illuminate\Tests\Filesystem\FilesystemAdapterTest::testCopyToDiskWithFilesystem
 Illuminate\Tests\Filesystem\FilesystemAdapterTest::testCopyToDiskWithFilesystemRejectsSameDiskAndPath
+Illuminate\Tests\Filesystem\FilesystemAdapterTest::testCreateFtpDriver
 Illuminate\Tests\Filesystem\FilesystemAdapterTest::testDelete
 Illuminate\Tests\Filesystem\FilesystemAdapterTest::testDeleteReturnsTrueWhenFileNotFound
 Illuminate\Tests\Filesystem\FilesystemAdapterTest::testDirectoryExists
@@ -4666,6 +4667,7 @@ Illuminate\Tests\Filesystem\FilesystemManagerTest::testCanBuildOnDemandDisk
 Illuminate\Tests\Filesystem\FilesystemManagerTest::testCanBuildReadOnlyDisks
 Illuminate\Tests\Filesystem\FilesystemManagerTest::testCanBuildReadThroughDisks
 Illuminate\Tests\Filesystem\FilesystemManagerTest::testCanBuildRemoteDisksThatDetectMimeTypesUsingThePath with data set #0
+Illuminate\Tests\Filesystem\FilesystemManagerTest::testCanBuildRemoteDisksThatDetectMimeTypesUsingThePath with data set #1
 Illuminate\Tests\Filesystem\FilesystemManagerTest::testCanBuildScopedDiskFromScopedDisk
 Illuminate\Tests\Filesystem\FilesystemManagerTest::testCanBuildScopedDisks
 Illuminate\Tests\Filesystem\FilesystemManagerTest::testCanBuildScopedDisksWithThrow

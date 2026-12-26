@@ -25,6 +25,7 @@ rhp-bytecode = { path = "../rhp-bytecode" }
 libc = "0.2"
 indexmap = { workspace = true }
 rustc-hash = { workspace = true }
+smallvec = { workspace = true }
 # Substring search (explode, …), as php_memnstr.
 memchr = "2"
 # No -sys crate for PCRE2: build.rs links the system libpcre2-8 (see

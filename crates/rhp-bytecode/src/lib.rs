@@ -447,6 +447,27 @@ pub enum Instr {
         arr: Reg,
         key: Reg,
     },
+    /// `DimFetch`, `DimFetchIs` and `IssetDim` of a literal key, constant `k`.
+    /// `key` is the register the key goes to where the element is not simply
+    /// there.
+    DimFetchK {
+        dst: Reg,
+        arr: Reg,
+        key: Reg,
+        k: CIdx,
+    },
+    DimFetchIsK {
+        dst: Reg,
+        arr: Reg,
+        key: Reg,
+        k: CIdx,
+    },
+    IssetDimK {
+        dst: Reg,
+        arr: Reg,
+        key: Reg,
+        k: CIdx,
+    },
     /// `DimFetch` for a `list()`/`[...] =` destructuring element
     /// (`ZEND_FETCH_LIST_R`).
     DimFetchList {
@@ -1413,6 +1434,7 @@ pub enum Instr {
         dst: Reg,
         name: NIdx,
         fallback: NIdx,
+        site: SiteIdx,
     },
     /// `__halt_compiler()`: stop this proto as a top-level return.
     Halt,
@@ -1999,6 +2021,7 @@ impl FunctionProto {
             | Instr::StoreProp { site, .. }
             | Instr::FetchStaticProp { site, .. }
             | Instr::FetchClassConst { site, .. }
+            | Instr::FetchConst { site, .. }
             | Instr::InstanceOf { site, .. }
             | Instr::New { site, .. }
             | Instr::NewObj { site, .. } = i

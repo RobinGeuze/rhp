@@ -294,10 +294,19 @@ impl Clone for ArrayData {
                     out.used += 1;
                 }
             }
+            View::Hash(b, index) if self.count as usize == used => {
+                out.data = alloc_block(hash_layout(self.size()));
+                out.index_mut().copy_from_slice(index);
+                for p in b {
+                    // SAFETY: as in the arm above; the index names the same
+                    // positions.
+                    unsafe { out.write_bucket(dup(&p.val), p) };
+                }
+            }
             View::Hash(b, _) => {
                 out.data = alloc_block(hash_layout(self.size()));
                 out.index_mut().fill(EMPTY);
-                let holes = self.count as usize != used;
+                let holes = true;
                 // One past the previous live position: the iterators and the
                 // pointer on the holes before an element move with it
                 // (zend_array_dup_elements).
@@ -625,6 +634,26 @@ impl ArrayData {
                 v,
             )
         };
+        self.used += 1;
+    }
+
+    /// Append the value `val` with the key of `at`, which the index has
+    /// already.
+    ///
+    /// # Safety
+    /// The table is a hash with room.
+    #[inline(always)]
+    unsafe fn write_bucket(&mut self, val: Value, at: &Bucket) {
+        debug_assert!(self.is_hash() && self.used < self.size());
+        let b = Bucket {
+            val,
+            h: at.h,
+            key: at.key.clone(),
+        };
+        ptr::write(
+            (self.data.as_ptr() as *mut Bucket).add(self.used as usize),
+            b,
+        );
         self.used += 1;
     }
 
@@ -1382,6 +1411,54 @@ impl ArrayData {
         out
     }
 
+    /// Append the values of `from`, leaving nulls there.
+    pub fn append_moved(&mut self, from: &mut [Value]) {
+        // (The first one may allocate the table.)
+        let mut at = 0;
+        while at < from.len() {
+            let room = !self.is_hash()
+                && self.allocated()
+                && self.next_append_key() == Some(self.used as i64)
+                && self.used as usize + (from.len() - at) <= self.size() as usize;
+            if room {
+                break;
+            }
+            self.try_push(std::mem::replace(&mut from[at], Value::Null));
+            at += 1;
+        }
+        let from = &mut from[at..];
+        let n = from.len();
+        if n == 0 {
+            return;
+        }
+        debug_assert!(!from.iter().any(|v| matches!(v, Value::Undef)));
+        // SAFETY: the table is packed and has room for `n` more after its
+        // `used` first slots; each value moves, and is overwritten where it
+        // was without being dropped.
+        unsafe {
+            let to = (self.data.as_ptr() as *mut Value).add(self.used as usize);
+            ptr::copy_nonoverlapping(from.as_ptr(), to, n);
+            for v in from {
+                ptr::write(v, Value::Null);
+            }
+        }
+        self.used += n as u32;
+        self.count += n as u32;
+        self.next_free += n as i64;
+    }
+
+    /// The elements of a list without holes that no iterator walks, for a
+    /// caller that moves them to another table and puts nulls in their place.
+    pub fn list_mut(&mut self) -> Option<&mut [Value]> {
+        if self.has_iters() || self.used != self.count {
+            return None;
+        }
+        match self.view_mut() {
+            ViewMut::Packed(v) => Some(v),
+            _ => None,
+        }
+    }
+
     /// Take the contents of `from` (table, size, count, next free key),
     /// keeping this array's iterators; the pointer is reset (array_unshift
     /// replacing its HashTable data).
@@ -1660,6 +1737,28 @@ impl PhpArray {
         PhpArray(Rc::new(d))
     }
 
+    /// An array with the keys of this one, a hash without holes, and `vals`
+    /// for its values, in order.
+    pub fn with_values<const N: usize>(&self, vals: [Value; N]) -> PhpArray {
+        let from = &*self.0;
+        let View::Hash(b, index) = from.view() else {
+            panic!("a list has no keys");
+        };
+        assert!(b.len() == N && from.count as usize == N);
+        let mut d = ArrayData::new();
+        d.size = from.size;
+        d.next_free = from.next_free;
+        d.data = alloc_block(hash_layout(from.size()));
+        d.index_mut().copy_from_slice(index);
+        for (v, p) in vals.into_iter().zip(b) {
+            // SAFETY: `N` buckets fit, as they do in `from`; `count` stays 0
+            // until all are there.
+            unsafe { d.write_bucket(v, p) };
+        }
+        d.count = N as u32;
+        PhpArray(Rc::new(d))
+    }
+
     /// Identity of the shared array storage (php's `zend_array *`): equal for
     /// copies that have not been written since, so a recursive array reached
     /// through a reference is recognized (`*RECURSION*` / circular-reference
@@ -1862,6 +1961,37 @@ impl PhpArray {
     #[inline]
     pub fn append_mut(&mut self) -> Option<&mut Value> {
         self.make_mut().append_mut()
+    }
+
+    /// Move `v` to `key` (`None`: `[]`) when nothing is copied, allocated or
+    /// released for it but a string: an array of this handle alone, with room
+    /// for a new element. False, with nothing done, otherwise.
+    #[inline]
+    pub fn store_in_place(&mut self, key: Option<ArrayKey>, v: &mut Value) -> bool {
+        debug_assert!(!matches!(v, Value::Undef | Value::Ref(_)));
+        if self.ref_count() != 1 {
+            return false;
+        }
+        let d = self.make_mut();
+        if let Some(slot) = key.as_ref().and_then(|k| d.get_mut(k)) {
+            let plain = matches!(
+                slot,
+                Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_)
+            );
+            if plain {
+                *slot = std::mem::replace(v, Value::Null);
+            }
+            return plain;
+        }
+        let Some(key) = key.or_else(|| d.next_append_key().map(ArrayKey::Int)) else {
+            return false;
+        };
+        let next = ArrayKey::Int(i64::from(d.used));
+        if !d.allocated() || d.used == d.size() || !d.is_hash() && key != next {
+            return false;
+        }
+        *d.get_or_insert_mut(key) = std::mem::replace(v, Value::Null);
+        true
     }
 
     /// COW mutable access to an existing slot (no insert).

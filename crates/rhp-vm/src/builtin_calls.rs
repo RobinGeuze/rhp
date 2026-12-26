@@ -19,7 +19,7 @@ use std::sync::atomic::Ordering;
 
 use rhp_builtins as builtins;
 use rhp_bytecode::signatures::{self, Func, Signature, Zpp};
-use rhp_bytecode::{CallFlags, Instr};
+use rhp_bytecode::CallFlags;
 use rhp_values::{Thrown, Value};
 
 use crate::calls::{builtin_arg_count_error, NativeCall};
@@ -52,6 +52,8 @@ pub(crate) struct OnWindow {
     icall: bool,
     /// `CallFlags::RESULT_UNUSED`.
     unused: bool,
+    /// php's ZEND_CALL_DYNAMIC: a callback.
+    dynamic: bool,
 }
 
 /// zpp of these depends on more than the kinds of the arguments: `implode`
@@ -59,17 +61,14 @@ pub(crate) struct OnWindow {
 const BY_ARGUMENTS: &[&str] = &["implode", "join", "strtr", "array_key_exists"];
 
 impl OnWindow {
-    /// For the call `at`, in prelude code when `internal`. `None`: always
+    /// For a call with `argc` arguments, in prelude code when `internal`. `None`: always
     /// the general path.
     pub(crate) fn of(
         b: &'static builtins::Builtin,
         sig: Option<&'static Func>,
-        at: &Instr,
+        (argc, flags): (u16, CallFlags),
         internal: bool,
     ) -> Option<OnWindow> {
-        let &Instr::Call { argc, flags, .. } = at else {
-            return None;
-        };
         // (The engine's helpers, which only the prelude calls, have none.)
         if sig.is_none() && !internal {
             return None;
@@ -103,6 +102,22 @@ impl OnWindow {
             internal,
             icall,
             unused: flags.contains(CallFlags::RESULT_UNUSED),
+            dynamic: false,
+        })
+    }
+
+    /// The same for a call of the callback `b`; `direct`: of one that php
+    /// binds when it compiles the call.
+    pub(crate) fn of_callback(
+        b: &'static builtins::Builtin,
+        sig: Option<&'static Func>,
+        call: (u16, CallFlags),
+        direct: bool,
+    ) -> Option<OnWindow> {
+        sig?;
+        Some(OnWindow {
+            dynamic: !direct,
+            ..OnWindow::of(b, sig, call, false)?
         })
     }
 }
@@ -209,7 +224,7 @@ impl Vm {
     /// Something is due that a builtin call takes care of: a throw that
     /// waits, a memory limit crossing, a timeout or signal.
     #[inline(always)]
-    fn call_owes(&self) -> bool {
+    pub(crate) fn call_owes(&self) -> bool {
         self.mem.attention() | self.interrupt.load(Ordering::Relaxed)
             || self.pending_throw.is_some()
     }
@@ -291,7 +306,6 @@ impl Vm {
         self.cuf_direct = false;
         self.cuf_checked = false;
         self.call_direct = false;
-        self.zpp_fcc = None;
         let framed = !(d.inline || d.internal);
         if framed {
             self.native_calls.push(NativeCall {
@@ -308,7 +322,7 @@ impl Vm {
         if d.unused {
             self.unused_call_depth = self.stack.len();
         }
-        let mut r = self.run_builtin_fn(d.b, args, false, d.icall);
+        let mut r = self.run_builtin_fn(d.b, args, d.dynamic, d.icall);
         self.flush_stream_diags(d.b.name, args);
         if !framed {
             if let Some(t) = self.pending_throw.take() {
@@ -326,7 +340,6 @@ impl Vm {
             // (The entry owns nothing.)
             std::mem::forget(self.native_calls.pop());
         }
-        self.zpp_fcc = None;
         self.unused_call_depth = usize::MAX;
         if framed {
             self.call_ends(args.as_ptr());

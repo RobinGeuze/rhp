@@ -675,11 +675,13 @@ impl ProtoBuilder<'_> {
                 let arr = self.fetch_link(aa.array, Some(Quiet::Value))?;
                 let key = self.compile_expr(aa.index)?;
                 let dst = self.alloc_temp();
-                self.emit_delayed();
-                self.emit(match empty {
+                let test = match empty {
                     false => Instr::IssetDim { dst, arr, key },
                     true => Instr::EmptyDim { dst, arr, key },
-                });
+                };
+                let test = self.with_literal_key(test, aa.index);
+                self.emit_delayed();
+                self.emit(test);
                 return Ok(dst);
             }
         }
@@ -1308,7 +1310,8 @@ impl ProtoBuilder<'_> {
                 let arr = var(self);
                 let key = self.compile_expr(aa.index)?;
                 let dst = self.alloc_temp();
-                self.emit(Instr::DimFetch { dst, arr, key });
+                let read = self.with_literal_key(Instr::DimFetch { dst, arr, key }, aa.index);
+                self.emit(read);
                 Ok(dst)
             }
             _ => Ok(var(self)),
@@ -1326,6 +1329,7 @@ impl ProtoBuilder<'_> {
                 dst,
                 name: n,
                 fallback: rhp_bytecode::NO_NAME,
+                site: 0,
             });
             return Ok(dst);
         }
@@ -1353,6 +1357,7 @@ impl ProtoBuilder<'_> {
                     dst,
                     name: n,
                     fallback: fb,
+                    site: 0,
                 });
             }
         }

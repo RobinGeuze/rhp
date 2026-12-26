@@ -1,0 +1,39 @@
+[2,3,4,"x",["x",5]]
+[12,3,"5"]
+TypeError: Cannot assign string to property S::$int of type int
+TypeError: Cannot assign int to property S::$list of type array
+Error: Cannot modify private(set) property S::$ro from global scope
+Error: Cannot access private property S::$own
+Error: Access to undeclared static property S::$none
+{"0":"a","k":"b","1":"d","n":{"m":1}}
+"over"
+8
+~a | ~b | ~c null
+Error: [] operator not supported for strings
+["sxr",[5,[5]]]
+null
+load A1 load A2 load A3 load A4 load A5 [5,[1,6],true,false,1]
+=0  =0  .-1< =0  .-1< .-1< =0  .1  .1  .1  .-1< .1  .1  .1  
+=0  =0  .-1< =0  .-1< .-1< =0  .1  .1  .1  .-1< .1  .1  .1  
+.1  .1  =0  .1  .1  .1  .1  .1  .1  .1  .-1< .1  .1  .1  
+=0  =0  .-1< =0  .-1< .-1< =0  .1  .1  .1  .-1< .1  .1  .1  
+.1  .1  .-1< .1  =0  .1  .1  .1  .1  .1  .-1< .1  .1  .1  
+.1  .1  .-1< .1  .-1< =0  .1  .1  .1  .1  .-1< .1  .1  .1  
+=0  =0  .-1< =0  .-1< .-1< =0  .1  .1  .1  .-1< .1  .1  .1  
+.-1< .-1< .-1< .-1< .-1< .-1< .-1< =0  =0  .-1< .-1< .-1< .-1< .-1< 
+.-1< .-1< .-1< .-1< .-1< .-1< .-1< =0  =0  .-1< .-1< .-1< .-1< .-1< 
+.1  .1  .1  .1  .1  .1  .1  .1  .1  =0  .-1< .1  .1  .1  
+.1  .1  .1  .1  .1  .1  .1  .1  .1  .1  =0  .1  .1  .1  
+.1  .1  .-1< .1  .1  .1  .1  .1  .1  .1  .-1< =0  .1  .1  
+.-1< .-1< .-1< .-1< .-1< .-1< .-1< .1  .1  .1  .-1< .1  =0  =0  
+.-1< .-1< .-1< .-1< .-1< .-1< .-1< .1  .1  .1  .-1< .1  =0  =0  
+~1 ~1 bool(true)
+bool(false)
+bool(false)
+bool(true)
+bool(false)
+bool(true)
+Nesting level too deep - recursive dependency?
+bool(false)
+int(1)
+init bool(true)

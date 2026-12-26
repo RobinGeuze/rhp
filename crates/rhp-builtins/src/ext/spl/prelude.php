@@ -179,6 +179,9 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
 // `__nx` / `__pv` the links (a missing link is NULL). A node the traverse
 // pointer still holds after it left the list has no value and no links, as
 // php's element kept alive by its refcount.
+// Its elements and handlers are native: ext/spl/dllist.rs, which knows the
+// properties by their place. What a helper returns for no use goes where php
+// frees it.
 class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializable {
     const IT_MODE_LIFO = 2; const IT_MODE_FIFO = 0; const IT_MODE_DELETE = 1; const IT_MODE_KEEP = 0;
     private $__v = []; private $__nx = []; private $__pv = [];
@@ -186,130 +189,56 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
     private $__tp = null; private $__pos = 0;
     // null until first used: spl_dllist_object_new_ex's SplStack/SplQueue bits.
     private $__fl = null;
-    private function __flags(): int {
-        return $this->__fl ??= ($this instanceof SplStack ? 6 : ($this instanceof SplQueue ? 4 : 0));
-    }
-    protected function __push($v): void {
-        $id = ++$this->__id;
-        $this->__v[$id] = $v;
-        if ($this->__t !== null) { $this->__pv[$id] = $this->__t; $this->__nx[$this->__t] = $id; } else { $this->__h = $id; }
-        $this->__t = $id; $this->__n++;
-    }
-    private function __drop($id): void { unset($this->__v[$id], $this->__nx[$id], $this->__pv[$id]); }
-    private function __pop() {
-        $t = $this->__t;
-        $p = $this->__pv[$t] ?? null;
-        if ($p !== null) { unset($this->__nx[$p]); } else { $this->__h = null; }
-        $this->__t = $p; $this->__n--;
-        $v = $this->__v[$t]; $this->__drop($t);
-        return $v;
-    }
-    protected function __shift() {
-        if ($this->__n === 0) { throw new RuntimeException("Can't shift from an empty datastructure"); }
-        $h = $this->__h;
-        $nx = $this->__nx[$h] ?? null;
-        if ($nx !== null) { unset($this->__pv[$nx]); } else { $this->__t = null; }
-        $this->__h = $nx; $this->__n--;
-        $v = $this->__v[$h]; $this->__drop($h);
-        return $v;
-    }
-    // spl_ptr_llist_offset
-    private function __offset(int $i) {
-        $back = ($this->__flags() & 2) !== 0;
-        $c = $back ? $this->__t : $this->__h;
-        for ($p = 0; $c !== null && $p < $i; $p++) { $c = $back ? ($this->__pv[$c] ?? null) : ($this->__nx[$c] ?? null); }
-        return $c;
-    }
     private static function __index($fn, $i): int { return __zpp_arg("SplDoublyLinkedList::$fn", 1, 'index', 'int', $i); }
     private static function __range($fn): never { throw new OutOfRangeException("SplDoublyLinkedList::$fn(): Argument #1 (\$index) is out of range"); }
     public function add(int $index, mixed $value): void {
         if ($index < 0 || $index > $this->__n) { self::__range('add'); }
-        if ($index === $this->__n) { $this->__push($value); return; }
-        $e = $this->__offset($index);
-        $id = ++$this->__id;
-        $this->__v[$id] = $value;
-        $p = $this->__pv[$e] ?? null;
-        $this->__nx[$id] = $e;
-        if ($p === null) { $this->__h = $id; } else { $this->__pv[$id] = $p; $this->__nx[$p] = $id; }
-        $this->__pv[$e] = $id;
-        $this->__n++;
+        if ($index === $this->__n) { __spl_dll_push($this, $value); } else { __spl_dll_add($this, $index, $value); }
     }
-    public function pop(): mixed { if ($this->__n === 0) { throw new RuntimeException("Can't pop from an empty datastructure"); } return $this->__pop(); }
-    public function shift(): mixed { return $this->__shift(); }
-    public function push(mixed $value): void { $this->__push($value); }
-    public function unshift(mixed $value): void {
-        $id = ++$this->__id;
-        $this->__v[$id] = $value;
-        if ($this->__h !== null) { $this->__nx[$id] = $this->__h; $this->__pv[$this->__h] = $id; } else { $this->__t = $id; }
-        $this->__h = $id; $this->__n++;
-    }
-    public function top(): mixed { if ($this->__t === null) { throw new RuntimeException("Can't peek at an empty datastructure"); } return $this->__v[$this->__t]; }
-    public function bottom(): mixed { if ($this->__h === null) { throw new RuntimeException("Can't peek at an empty datastructure"); } return $this->__v[$this->__h]; }
-    private function __list(): array { $a = []; for ($c = $this->__h; $c !== null; $c = $this->__nx[$c] ?? null) { $a[] = $this->__v[$c]; } return $a; }
+    public function pop(): mixed { return __spl_dll_pop($this); }
+    public function shift(): mixed { return __spl_dll_shift($this); }
+    public function push(mixed $value): void { __spl_dll_push($this, $value); }
+    public function unshift(mixed $value): void { __spl_dll_unshift($this, $value); }
+    public function top(): mixed { return __spl_dll_end($this, true); }
+    public function bottom(): mixed { return __spl_dll_end($this, false); }
     public function __debugInfo(): array {
-        return __spl_user_props($this) + ["\0SplDoublyLinkedList\0flags" => $this->__flags(), "\0SplDoublyLinkedList\0dllist" => $this->__list()];
+        return __spl_user_props($this) + ["\0SplDoublyLinkedList\0flags" => __spl_dll_flags($this), "\0SplDoublyLinkedList\0dllist" => __spl_dll_list($this)];
     }
     public function count(): int { return $this->__n; }
     public function isEmpty(): bool { return $this->__n === 0; }
     public function setIteratorMode(int $mode): int {
-        $f = $this->__flags();
+        $f = __spl_dll_flags($this);
         if (($f & 4) && ($f & 2) !== ($mode & 2)) { throw new RuntimeException("Iterators' LIFO/FIFO modes for SplStack/SplQueue objects are frozen"); }
         return $this->__fl = ($mode & 3) | ($f & 4);
     }
-    public function getIteratorMode(): int { return $this->__flags(); }
+    public function getIteratorMode(): int { return __spl_dll_flags($this); }
     public function offsetExists($index): bool { $index = self::__index('offsetExists', $index); return $index >= 0 && $index < $this->__n; }
     public function offsetGet($index): mixed {
-        $index = self::__index('offsetGet', $index);
+        if (!is_int($index)) { $index = self::__index('offsetGet', $index); }
         if ($index < 0 || $index >= $this->__n) { self::__range('offsetGet'); }
-        return $this->__v[$this->__offset($index)];
+        return __spl_dll_get($this, $index);
     }
     public function offsetSet($index, mixed $value): void {
-        if ($index === null) { $this->__push($value); return; }
-        $index = __zpp_arg('SplDoublyLinkedList::offsetSet', 1, 'index', '?int', $index);
+        if ($index === null) { __spl_dll_push($this, $value); return; }
+        if (!is_int($index)) { $index = __zpp_arg('SplDoublyLinkedList::offsetSet', 1, 'index', '?int', $index); }
         if ($index < 0 || $index >= $this->__n) { self::__range('offsetSet'); }
-        $e = $this->__offset($index);
         // The old value is released after the new one is in place.
-        $old = $this->__v[$e]; $this->__v[$e] = $value; unset($old);
+        __spl_dll_set($this, $index, $value);
     }
     public function offsetUnset($index): void {
         $index = self::__index('offsetUnset', $index);
         if ($index < 0 || $index >= $this->__n) { self::__range('offsetUnset'); }
-        $e = $this->__offset($index);
-        $p = $this->__pv[$e] ?? null; $x = $this->__nx[$e] ?? null;
-        if ($p !== null) { if ($x !== null) { $this->__nx[$p] = $x; } else { unset($this->__nx[$p]); } }
-        if ($x !== null) { if ($p !== null) { $this->__pv[$x] = $p; } else { unset($this->__pv[$x]); } }
-        if ($e === $this->__h) { $this->__h = $x; }
-        if ($e === $this->__t) { $this->__t = $p; }
-        $this->__n--;
-        if ($this->__tp === $e) { $this->__tp = null; }
-        // The value is released while the element is unlinked (a destructor
-        // may use the list).
-        $old = $this->__v[$e]; $this->__drop($e); unset($old);
+        __spl_dll_unset($this, $index);
     }
-    public function rewind(): void {
-        if ($this->__flags() & 2) { $this->__pos = $this->__n - 1; $this->__tp = $this->__t; }
-        else { $this->__pos = 0; $this->__tp = $this->__h; }
-    }
-    public function current(): mixed { return $this->__tp === null ? null : ($this->__v[$this->__tp] ?? null); }
+    public function rewind(): void { __spl_dll_rewind($this); }
+    public function current(): mixed { return __spl_dll_current($this); }
     public function key(): int { return $this->__pos; }
-    // spl_dllist_it_helper_move_forward
-    private function __forward(int $f): void {
-        $old = $this->__tp;
-        if ($old === null) { return; }
-        if ($f & 2) {
-            $this->__tp = $this->__pv[$old] ?? null; $this->__pos--;
-            if (($f & 1) && $this->__n > 0) { $this->__pop(); }
-        } else {
-            $this->__tp = $this->__nx[$old] ?? null;
-            if ($f & 1) { if ($this->__n > 0) { $this->__shift(); } } else { $this->__pos++; }
-        }
-    }
-    public function prev(): void { $this->__forward($this->__flags() ^ 2); }
-    public function next(): void { $this->__forward($this->__flags()); }
+    public function prev(): void { __spl_dll_move($this, 2); }
+    public function next(): void { __spl_dll_move($this, 0); }
     public function valid(): bool { return $this->__tp !== null; }
     public function unserialize(string $data): void {
         if ($data === '') { return; }
-        while ($this->__n > 0) { $this->__pop(); }
+        while ($this->__n > 0) { __spl_dll_pop($this); }
         $n = strlen($data);
         __unserialize_init();
         try {
@@ -320,7 +249,7 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
                     $p++;
                     [$ok, $v, $p] = __unserialize_value($data, $p, 'SplDoublyLinkedList::unserialize');
                     if (!$ok) { break; }
-                    $this->__push($v);
+                    __spl_dll_push($this, $v);
                 }
                 if ($ok && $p >= $n) { return; }
             }
@@ -330,30 +259,30 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
     public function serialize(): string {
         __serialize_init();
         try {
-            $s = serialize($this->__flags());
+            $s = serialize(__spl_dll_flags($this));
             // The next element is held while a value's __serialize() runs: one
             // that left the list meanwhile ends the loop.
             for ($c = $this->__h; $c !== null && array_key_exists($c, $this->__v); $c = $next) {
-                $next = $this->__nx[$c] ?? null;
+                $next = __spl_dll_next($this, $c);
                 $s .= ':' . serialize($this->__v[$c]);
             }
         } finally { __serialize_destroy(); }
         return $s;
     }
-    public function __serialize(): array { return [$this->__flags(), $this->__list(), get_mangled_object_vars($this)]; }
+    public function __serialize(): array { return [__spl_dll_flags($this), __spl_dll_list($this), get_mangled_object_vars($this)]; }
     public function __unserialize(array $data): void {
         if (!isset($data[0], $data[1], $data[2]) || !is_int($data[0]) || !is_array($data[1]) || !is_array($data[2])) {
             throw new UnexpectedValueException('Incomplete or ill-typed serialization data');
         }
         $this->__fl = $data[0];
-        foreach ($data[1] as $v) { $this->__push($v); }
+        foreach ($data[1] as $v) { __spl_dll_push($this, $v); }
         __object_properties_load($this, $data[2]);
     }
 }
 
 class SplQueue extends SplDoublyLinkedList {
-    public function enqueue(mixed $value): void { $this->__push($value); }
-    public function dequeue(): mixed { return $this->__shift(); }
+    public function enqueue(mixed $value): void { __spl_dll_push($this, $value); }
+    public function dequeue(): mixed { return __spl_dll_shift($this); }
 }
 
 class SplStack extends SplDoublyLinkedList {}

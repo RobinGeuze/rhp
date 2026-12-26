@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use rhp_values::{conv, ObjectHandle, PhpRef, Thrown, Value};
+use rhp_values::{conv, ArrayKey, ObjectHandle, PhpRef, Thrown, Value};
 
 use crate::zend::object_handlers;
 use crate::Host;
@@ -31,6 +31,13 @@ pub trait IteratorFuncs {
     /// (`get_iterator` with `by_ref`); `None` past the end.
     fn current_ref(&self, _host: &mut dyn Host) -> Result<Option<PhpRef>, Thrown> {
         Ok(None)
+    }
+    /// Move on when `fetched`, and the key and value then current (`None`
+    /// inside: past the end), in one step: for an iterator whose functions
+    /// here run no code of the program and drop no value. `None`: take the
+    /// steps.
+    fn fetch_plain(&self, _fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
+        None
     }
     /// The object it iterates, when that is all that goes with it.
     fn object(&self) -> Option<&ObjectHandle> {
@@ -91,6 +98,17 @@ impl InternalIter {
         }
         Ok(())
     }
+}
+
+/// [`IteratorFuncs::fetch_plain`] of the InternalIterator `h`.
+#[inline]
+pub fn fetch_plain(h: &ObjectHandle, fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
+    let it = object_handlers::payload_of::<InternalIter>(h)?;
+    let r = it.funcs.fetch_plain(fetched)?;
+    if fetched {
+        it.index.set(it.index.get() + 1);
+    }
+    Some(r)
 }
 
 /// The iterator steps `foreach` takes on an InternalIterator (the

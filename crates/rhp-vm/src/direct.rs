@@ -17,6 +17,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use rhp_builtins::PlainMethod;
 use rhp_bytecode::{FunctionProto, ParamDefault, ProtoFlags, Reg, TypeHint, TypeKind};
 use rhp_values::{gc, ClassId, ClosureData, ObjectHandle, Value};
 
@@ -132,6 +133,19 @@ impl TypeMask {
     }
 }
 
+/// Take the `n` arguments at `at`, which a function has no parameters for.
+///
+/// # Safety
+/// They are there.
+#[cold]
+#[inline(never)]
+unsafe fn more_args(at: *mut Value, n: usize) -> RareBox {
+    let mut rare = RareBox::default();
+    let take = |i| std::ptr::replace(at.add(i), Value::Null);
+    rare.make().extra_args = (0..n).map(take).collect();
+    rare
+}
+
 /// How a function can be called and returned from directly.
 struct Shape {
     nregs: u16,
@@ -225,6 +239,8 @@ pub(crate) struct Target {
     /// The body's call sites (`Frame::sites`).
     pub(crate) sites: *const Cell<Site>,
     shape: Option<Shape>,
+    /// What a method of the prelude mostly does, without a frame.
+    plain: Option<&'static PlainMethod>,
 }
 
 impl Target {
@@ -233,6 +249,7 @@ impl Target {
         class: Option<ClassId>,
         sites: *const Cell<Site>,
         range: Option<ArgRange>,
+        plain: Option<&'static PlainMethod>,
     ) -> Target {
         let shape = Shape::of(&f.proto, range);
         Target {
@@ -240,6 +257,7 @@ impl Target {
             class,
             sites,
             shape,
+            plain,
         }
     }
 
@@ -252,6 +270,23 @@ impl Target {
     fn closure_shape(&self, cd: &ClosureData) -> Option<&Shape> {
         let s = self.shape.as_ref()?;
         (s.ncaptures as usize == cd.captures.len()).then_some(s)
+    }
+
+    /// How the closure `cd`, whose body it is, or else it with its `$this`
+    /// can be called directly.
+    #[inline(always)]
+    fn callable_shape(
+        &self,
+        this: Option<&ObjectHandle>,
+        cd: Option<&Rc<ClosureData>>,
+    ) -> Option<&Shape> {
+        match cd {
+            Some(cd) => self.closure_shape(cd),
+            None => self
+                .shape
+                .as_ref()
+                .filter(|s| s.ncaptures == 0 && (this.is_none() || s.this != Reg::MAX)),
+        }
     }
 
     /// A class id is about to name another class.
@@ -412,12 +447,13 @@ impl Vm {
     /// nothing of the general path. A reference to a by-value argument is
     /// read, and an int converted (php converts the arguments in their order
     /// too, up to the first that is refused). `weak`: the caller is known to
-    /// be in coercive typing mode.
+    /// be in coercive typing mode. `MORE`: a function of the program may get
+    /// more arguments than it has parameters.
     ///
     /// # Safety
     /// There are `argc` values at `window`.
     #[inline(always)]
-    unsafe fn args_fit(
+    unsafe fn args_fit<const MORE: bool>(
         &self,
         t: &Target,
         s: &Shape,
@@ -426,10 +462,16 @@ impl Vm {
         called: Option<ClassId>,
         weak: bool,
     ) -> bool {
-        if argc > s.nparams || argc < s.required {
+        if argc < s.required || (argc > s.nparams && (!MORE || s.internal)) {
             return false;
         }
-        for i in 0..argc as usize {
+        for i in s.nparams..argc {
+            let v = &mut *window.add(i as usize);
+            if matches!(v, Value::Ref(_) | Value::Undef) && !settle(v) {
+                return false;
+            }
+        }
+        for i in 0..argc.min(s.nparams) as usize {
             let v = &mut *window.add(i);
             if matches!(v, Value::Ref(_) | Value::Undef) && !settle(v) {
                 return false;
@@ -453,7 +495,7 @@ impl Vm {
     /// [`Vm::args_fit`] said yes. `t` has a place for `this`, and as many
     /// captures as the closure.
     #[inline(always)]
-    unsafe fn push_direct(
+    unsafe fn push_direct<const MORE: bool>(
         &mut self,
         t: &'static Target,
         s: &Shape,
@@ -464,7 +506,9 @@ impl Vm {
     ) {
         let proto = &t.f.proto;
         let n = s.nregs as usize;
-        let (at, frame, vm_size, vm_page) = self.stack.reserve(n);
+        let given = if MORE { argc.min(s.nparams) } else { argc };
+        let more = (argc - given) as usize;
+        let (at, frame, vm_size, vm_page) = self.stack.reserve(n, more);
         let regs = at.as_ptr();
         for i in 0..n {
             regs.add(i).write(Value::Undef);
@@ -475,7 +519,7 @@ impl Vm {
             }
         }
         let params = regs.add(s.first as usize);
-        for i in 0..argc as usize {
+        for i in 0..given as usize {
             // The value moves (php moves arguments into the callee's
             // frame, so they go with it).
             std::ptr::copy_nonoverlapping(window.add(i), params.add(i), 1);
@@ -512,7 +556,11 @@ impl Vm {
             global_scope: false,
             closure: how.closure.cloned(),
             variadic_args: None,
-            rare: RareBox::default(),
+            rare: if more > 0 {
+                more_args(window.add(given as usize), more)
+            } else {
+                RareBox::default()
+            },
             internal_caller: how.internal_caller,
             direct: (u8::from(how.discard) * DISCARDED)
                 | (u8::from(how.capture) * CAPTURED)
@@ -523,8 +571,106 @@ impl Vm {
         self.stack.push_reserved();
     }
 
+    /// Do what the method `t` does for the object `h` and the arguments at
+    /// `window` when that needs no frame ([`PlainMethod`]):
+    /// its value. The arguments are gone then. `None`, with nothing done but
+    /// references read: the method has to run.
+    ///
+    /// # Safety
+    /// [`Vm::args_fit`] said yes for the `argc` values at `window`, and `t`
+    /// has [`Target::plain`].
+    #[inline(never)]
+    unsafe fn call_plain(
+        &mut self,
+        t: &Target,
+        h: &ObjectHandle,
+        (window, argc): (*mut Value, u16),
+    ) -> Option<Value> {
+        let m = t.plain?;
+        if argc != m.argc || self.dropped_streams.get() || self.call_owes() {
+            return None;
+        }
+        let args = std::slice::from_raw_parts_mut(window, argc as usize);
+        if self.release_pending() {
+            // (So nothing the dispatch loop polls for becomes due.)
+            let matters = |v: &Value| !is_scalar(v) && self.release_matters(v);
+            if self.releases.owed || args.iter().any(matters) {
+                return None;
+            }
+            self.pay_scan();
+        }
+        let v = (m.run)(self, h, args)?;
+        for a in args {
+            if !is_scalar(a) {
+                clear(a);
+            }
+        }
+        Some(v)
+    }
+
+    /// [`Vm::call_plain`] for a call of the running frame `fp`. `this` is
+    /// released as when the method returns. False, with nothing done: the
+    /// method has to run.
+    ///
+    /// # Safety
+    /// As for [`Vm::enter_direct`], and as for [`Vm::call_plain`].
+    #[inline(never)]
+    unsafe fn enter_plain(
+        &mut self,
+        fp: *mut Frame,
+        t: &Target,
+        s: &Shape,
+        this: This,
+        CallRegs { dst, base, argc }: CallRegs,
+        discard: bool,
+    ) -> bool {
+        if dst == Reg::MAX {
+            return false;
+        }
+        let (at, taken) = match this {
+            This::None => return false,
+            This::Copy(p) => (p, None),
+            This::Take(p) => (p.cast_const(), Some(p)),
+        };
+        let Value::Object(h) = &*at else {
+            return false;
+        };
+        if taken.is_some() && (Rc::strong_count(h) == 1 || self.release_pending()) {
+            return false;
+        }
+        // (The method may let go of the variable's last other holder.)
+        let h = h.clone();
+        let caller = &*fp;
+        let window = caller.regs.base().add(base as usize);
+        let Some(v) = self.call_plain(t, &h, (window, argc)) else {
+            return false;
+        };
+        debug_assert!(
+            s.falls || self.fits(&s.ret, t.f.proto.return_type.as_ref(), &v, t.class, None)
+        );
+        if let Some(p) = taken {
+            clear(p);
+        }
+        if discard && matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_)) {
+            // (As in `leave_direct`.)
+            self.release_unused_internal(v, Value::Object(h));
+            return true;
+        }
+        let d = &mut *caller.regs.base().add(dst as usize);
+        if is_scalar(d) {
+            std::ptr::write(d, v);
+        } else {
+            self.reg_set(self.stack.len() - 1, dst, v);
+        }
+        if !(t.class.is_some() && caller.proto.is_internal()) {
+            gc::possible_root_in(self.gc, &Value::Object(h));
+        }
+        true
+    }
+
     /// Call `t` from the running frame `fp`: move the arguments into a new
-    /// frame and push that. False, with nothing done: the general path has
+    /// frame and push that, or have the call done already
+    /// ([`Vm::enter_plain`]). False, with nothing done: the general path has
     /// to make the call.
     ///
     /// # Safety
@@ -552,8 +698,11 @@ impl Vm {
         }
         let window = caller.regs.base().add(base as usize);
         debug_assert!(s.this != Reg::MAX || matches!(this, This::None));
-        if !self.args_fit(t, s, window, argc, called, !caller.proto.strict_types) {
+        if !self.args_fit::<false>(t, s, window, argc, called, !caller.proto.strict_types) {
             return false;
+        }
+        if t.plain.is_some() && self.enter_plain(fp, t, s, this, call, discard) {
+            return true;
         }
         let this = match this {
             This::None => None,
@@ -567,7 +716,7 @@ impl Vm {
             internal_caller: t.class.is_some() && caller.proto.is_internal(),
             closure: None,
         };
-        self.push_direct(t, s, this, called, (window, argc), how);
+        self.push_direct::<false>(t, s, this, called, (window, argc), how);
         true
     }
 
@@ -590,7 +739,7 @@ impl Vm {
             return false;
         }
         let window = caller.regs.base().add(base as usize);
-        if !self.args_fit(
+        if !self.args_fit::<false>(
             t,
             s,
             window,
@@ -609,7 +758,7 @@ impl Vm {
             closure: Some(cd),
         };
         let this = s.bound_this(cd);
-        self.push_direct(t, s, this, cd.bound_static, (window, argc), how);
+        self.push_direct::<false>(t, s, this, cd.bound_static, (window, argc), how);
         true
     }
 
@@ -626,14 +775,7 @@ impl Vm {
         cd: Option<&Rc<ClosureData>>,
         args: &mut Vec<Value>,
     ) -> bool {
-        let s = match cd {
-            Some(cd) => t.closure_shape(cd),
-            None => t
-                .shape
-                .as_ref()
-                .filter(|s| s.ncaptures == 0 && (this.is_none() || s.this != Reg::MAX)),
-        };
-        let Some(s) = s else {
+        let Some(s) = t.callable_shape(this, cd) else {
             return false;
         };
         let argc = args.len().min(u16::MAX as usize) as u16;
@@ -641,7 +783,7 @@ impl Vm {
         // SAFETY: `argc` is at most the length. What the arguments leave
         // behind is null.
         unsafe {
-            if !self.args_fit(t, s, window, argc, called, false) {
+            if !self.args_fit::<true>(t, s, window, argc, called, false) {
                 return false;
             }
             let how = Entry {
@@ -655,8 +797,50 @@ impl Vm {
                 Some(cd) => s.bound_this(cd),
                 None => this.map(|o| Value::Object(o.clone())),
             };
-            self.push_direct(t, s, this, called, (window, argc), how);
+            self.push_direct::<true>(t, s, this, called, (window, argc), how);
         }
+        true
+    }
+
+    /// Push the frame of a call that frame `top` makes of a callback: of the
+    /// closure `cd`, or else of `t` with its `$this`. The `argc` arguments
+    /// move from `window`. False, with nothing done but references read: the
+    /// general path has to make the call.
+    ///
+    /// # Safety
+    /// `top` is the top frame. There are `argc` values at `window`, no
+    /// variables among them.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) unsafe fn enter_callback(
+        &mut self,
+        top: usize,
+        t: &'static Target,
+        this: Option<&ObjectHandle>,
+        called: Option<ClassId>,
+        cd: Option<&Rc<ClosureData>>,
+        (window, argc): (*mut Value, u16),
+        dst: Reg,
+    ) -> bool {
+        let Some(s) = t.callable_shape(this, cd) else {
+            return false;
+        };
+        let weak = !self.stack[top].proto.strict_types;
+        if !self.args_fit::<true>(t, s, window, argc, called, weak) {
+            return false;
+        }
+        let how = Entry {
+            dst,
+            // (A closure's is looked up when it returns something to free.)
+            discard: cd.is_none() && self.frame_at_discarded_call(top),
+            capture: false,
+            internal_caller: false,
+            closure: cd,
+        };
+        let this = match cd {
+            Some(cd) => s.bound_this(cd),
+            None => this.map(|o| Value::Object(o.clone())),
+        };
+        self.push_direct::<true>(t, s, this, called, (window, argc), how);
         true
     }
 
@@ -684,7 +868,7 @@ impl Vm {
         // null.
         unsafe {
             let window = args.as_mut_ptr();
-            if !self.args_fit(t, s, window, 2, Some(called), weak) {
+            if !self.args_fit::<false>(t, s, window, 2, Some(called), weak) {
                 return false;
             }
             let how = Entry {
@@ -695,7 +879,7 @@ impl Vm {
                 closure: None,
             };
             let this = this.map(|o| Value::Object(o.clone()));
-            self.push_direct(t, s, this, Some(called), (window, 2), how);
+            self.push_direct::<false>(t, s, this, Some(called), (window, 2), how);
         }
         true
     }

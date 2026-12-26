@@ -27,7 +27,10 @@ use crate::sites::Site;
 use crate::{DeclSlot, UnitFn, UnitId, Vm};
 
 /// A linked class's method table.
-pub type MethodTable = IndexMap<Vec<u8>, ResolvedMethod, FxBuildHasher>;
+pub type MethodTable = IndexMap<MethodName, ResolvedMethod, FxBuildHasher>;
+/// A lowercase method name. The table of a class shares the names of its
+/// parent's: a class of a deep hierarchy has hundreds.
+pub type MethodName = Rc<[u8]>;
 
 /// A linked class: all tables flattened from the inheritance chain.
 pub struct ClassEntry {
@@ -1025,10 +1028,10 @@ fn unit_fn(proto: &Rc<FunctionProto>, unit: UnitId) -> UnitFn {
 /// parent's table, itself already in this order, followed by interface
 /// members). Only the order changes — which member won is decided by the
 /// caller. This is what reflection and `get_class_*` enumerate.
-fn php_member_order<V, S: std::hash::BuildHasher + Default>(
-    map: IndexMap<Vec<u8>, V, S>,
-    first: impl IntoIterator<Item = Vec<u8>>,
-) -> IndexMap<Vec<u8>, V, S> {
+fn php_member_order<K: std::hash::Hash + Eq, V, S: std::hash::BuildHasher + Default>(
+    map: IndexMap<K, V, S>,
+    first: impl IntoIterator<Item = K>,
+) -> IndexMap<K, V, S> {
     let n = map.len();
     let mut taken = vec![false; n];
     let mut order = Vec::with_capacity(n);
@@ -1044,7 +1047,7 @@ fn php_member_order<V, S: std::hash::BuildHasher + Default>(
         return map;
     }
     order.extend((0..n).filter(|&i| !taken[i]));
-    let mut slots: Vec<Option<(Vec<u8>, V)>> = map.into_iter().map(Some).collect();
+    let mut slots: Vec<Option<(K, V)>> = map.into_iter().map(Some).collect();
     let mut out = IndexMap::with_capacity_and_hasher(n, S::default());
     for i in order {
         if let Some((k, v)) = slots[i].take() {
@@ -1556,13 +1559,11 @@ impl Vm {
         // An *abstract* method is only a requirement: it must never clobber an
         // already-present concrete method (e.g. a trait's `abstract foo()`
         // alongside a concrete `foo()` inherited from the parent class).
-        let mut methods: IndexMap<Vec<u8>, ResolvedMethod, FxBuildHasher> = parent
+        let mut methods: MethodTable = parent
             .map(|p| (*self.classes[p as usize].methods).clone())
             .unwrap_or_default();
         let parent_methods = parent.map(|p| &self.classes[p as usize].methods);
-        let insert_method = |methods: &mut IndexMap<Vec<u8>, ResolvedMethod, FxBuildHasher>,
-                             k: Vec<u8>,
-                             mut m: ResolvedMethod| {
+        let insert_method = |methods: &mut MethodTable, k: MethodName, mut m: ResolvedMethod| {
             if m.is_abstract {
                 if let Some(existing) = methods.get(&k) {
                     if !existing.is_abstract {
@@ -1577,13 +1578,13 @@ impl Vm {
             if let Some(pm) = parent_methods.and_then(|pms| pms.get(&k)) {
                 let private = pm.visibility == Visibility::Private;
                 m.changed = private || pm.changed;
-                if !(private && !pm.is_abstract) && k != b"__construct" {
+                if !(private && !pm.is_abstract) && k[..] != *b"__construct" {
                     m.root = pm.root;
                 }
             }
             methods.insert(k, m);
         };
-        let trait_order: Vec<Vec<u8>> = tm.concrete.keys().cloned().collect();
+        let trait_order: Vec<MethodName> = tm.concrete.keys().cloned().collect();
         for (k, m) in std::mem::take(&mut tm.concrete) {
             // Trait methods adopt the using class as their defining class.
             insert_method(
@@ -1600,7 +1601,7 @@ impl Vm {
         for m in &proto.methods {
             insert_method(
                 &mut methods,
-                lc(m.name.as_bytes()),
+                lc(m.name.as_bytes()).into(),
                 ResolvedMethod {
                     proto: m.proto.clone(),
                     unit,
@@ -1619,10 +1620,10 @@ impl Vm {
         // that is already there is checked against it (`inherit`), the
         // others are added.
         for (k, m) in &tm.abstracts {
-            if !methods.contains_key(k) {
+            if !methods.contains_key(&k[..]) {
                 insert_method(
                     &mut methods,
-                    k.clone(),
+                    k[..].into(),
                     ResolvedMethod {
                         defining_class: id,
                         prototype: None,
@@ -1647,7 +1648,7 @@ impl Vm {
                 // An enum's cases()/from()/tryFrom() are the engine's
                 // (zend_enum_register_funcs), not UnitEnum's abstract ones.
                 if proto.kind == ClassKind::Enum
-                    && matches!(k.as_slice(), b"cases" | b"from" | b"tryfrom")
+                    && matches!(&k[..], b"cases" | b"from" | b"tryfrom")
                 {
                     continue;
                 }
@@ -1656,10 +1657,10 @@ impl Vm {
                 }
             }
         }
-        let mut own_methods: Vec<Vec<u8>> = proto
+        let mut own_methods: Vec<MethodName> = proto
             .methods
             .iter()
-            .map(|m| lc(m.name.as_bytes()))
+            .map(|m| lc(m.name.as_bytes()).into())
             .collect();
         // A prelude class lists its methods in its stub's order, as php's
         // internal classes do.
@@ -1673,7 +1674,7 @@ impl Vm {
                 });
             }
         }
-        let methods = php_member_order(methods, own_methods.into_iter().chain(trait_order));
+        let mut methods = php_member_order(methods, own_methods.into_iter().chain(trait_order));
 
         // Instance properties, flattened. A redeclared public/protected property
         // keeps its inherited slot (same plain key, same position); a property
@@ -2050,7 +2051,7 @@ impl Vm {
             .collect();
         // (an internal class declares its constants after it has inherited
         // its parent's: zend_register_internal_class_ex)
-        let constants = if self.internal_classes == 0 && parent.is_some() {
+        let mut constants = if self.internal_classes == 0 && parent.is_some() {
             constants
         } else {
             php_member_order(constants, own_consts.chain(trait_consts))
@@ -2178,6 +2179,13 @@ impl Vm {
         // Not compiled into a slot (prelude): after everything compiled so far.
         self.class_order.push(self.decl_classes.len());
         let layout = rhp_values::PropLayout::new(props.keys().cloned());
+        // (They live as long as the class: no room to grow.)
+        methods.shrink_to_fit();
+        props.shrink_to_fit();
+        prop_visible.shrink_to_fit();
+        own_private.shrink_to_fit();
+        constants.shrink_to_fit();
+        static_props.shrink_to_fit();
         self.classes.push(ClassEntry {
             name: proto.name.clone(),
             kind: proto.kind,
@@ -2656,7 +2664,7 @@ impl Vm {
         top: usize,
         cls: ClassId,
         name: &PhpStr,
-    ) -> Option<&Rc<RefCell<Value>>> {
+    ) -> Option<&StaticProp> {
         let ce = &self.classes[cls as usize];
         if !ce.updated || ce.kind == ClassKind::Trait {
             return None;
@@ -2675,7 +2683,7 @@ impl Vm {
         if sp.init.is_some() || !self.static_prop_accessible(self.stack[top].defining_class, sp) {
             return None;
         }
-        Some(&sp.cell)
+        Some(sp)
     }
 
     pub(crate) fn static_prop_cell(

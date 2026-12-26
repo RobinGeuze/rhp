@@ -531,10 +531,12 @@ impl ProtoBuilder<'_> {
                 let key = self.compile_expr(aa.index)?;
                 let dst = self.alloc_temp();
                 if want.is_some() {
-                    self.delay(Instr::DimFetchIs { dst, arr, key });
+                    let read = self.with_literal_key(Instr::DimFetchIs { dst, arr, key }, aa.index);
+                    self.delay(read);
                     return Ok(dst);
                 }
-                self.delay(Instr::DimFetch { dst, arr, key });
+                let read = self.with_literal_key(Instr::DimFetch { dst, arr, key }, aa.index);
+                self.delay(read);
                 // FETCH_DIM_R frees a call's result once the element is
                 // out, so the rest of the statement no longer holds it.
                 if matches!(aa.array, Expression::Call(_)) && arr >= self.num_cvs {

@@ -20,6 +20,7 @@ mod classes;
 mod cli_modes;
 mod closures;
 mod compare;
+mod concat_direct;
 mod const_link;
 mod direct;
 mod dispatch;
@@ -57,7 +58,9 @@ mod streams;
 mod stub_default;
 mod traits;
 mod types;
+mod user_calls;
 mod user_streams;
+mod write_direct;
 mod zpp;
 
 use std::cell::RefCell;
@@ -301,11 +304,9 @@ pub struct Vm {
     /// either: php's reason, which is null when the check stopped at the
     /// exception (see `Vm::check_callable_ex`).
     callable_refused: Option<Option<rhp_builtins::NotCallable>>,
-    /// The callable argument the running builtin's zpp resolved, by its
-    /// address in the builtin's argument vector (alive and unmodified for
-    /// the call), so calling it needs no second lookup. Cleared before
-    /// each builtin's zpp and after it returns.
-    zpp_fcc: Option<(*const Value, calls::Callee)>,
+    /// What zpp resolved the callable arguments of the running builtins to,
+    /// so calling them needs no second lookup.
+    zpp_fcc: user_calls::CheckedCallables,
     // Stream wrappers by scheme (`file`, `phar`, …), installed at startup from
     // the module list; runtime-mutable later via `stream_wrapper_register`.
     wrappers: HashMap<Vec<u8>, Rc<dyn builtins::StreamWrapper>>,
@@ -494,7 +495,7 @@ pub struct Vm {
     // The shutdown sequence's stack ({main} as an internal frame) is set up.
     in_shutdown_scope: bool,
     // Per-run extension state (`Host::module_state`), by module key.
-    module_states: HashMap<&'static str, Box<dyn std::any::Any>>,
+    module_states: rustc_hash::FxHashMap<&'static str, Box<dyn std::any::Any>>,
     /// The server API layer: sink, response headers, request input.
     sapi: request::SapiState,
     /// This request's view of the compiled-script cache, once used.
@@ -645,7 +646,7 @@ impl Rare {
     /// Whether a frame with these can go like one without.
     fn holds_nothing(&self) -> bool {
         self.pending.is_empty()
-            && self.extra_args.is_empty()
+            && self.extra_args.iter().all(|v| release::handles_of(v) == 0)
             && self.dyn_vars.0.is_none()
             && self.fe_live.is_empty()
             && self.include.is_none()

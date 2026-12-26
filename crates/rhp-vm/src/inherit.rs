@@ -18,7 +18,7 @@ use rhp_bytecode::{
 };
 use rhp_values::{conv, ClassId, ClassKind, PhpStr, Thrown, Value, Visibility};
 
-use crate::classes::ResolvedMethod;
+use crate::classes::{MethodName, ResolvedMethod};
 use crate::Vm;
 
 /// php's `inheritance_status`.
@@ -1496,7 +1496,7 @@ impl Vm {
         };
         let mut overall = Status::Success;
         let mut none = Vec::new();
-        let keys: Vec<Vec<u8>> = self.class(parent).methods.keys().cloned().collect();
+        let keys: Vec<MethodName> = self.class(parent).methods.keys().cloned().collect();
         for k in keys {
             let Some(child) = self.own_method_sig(ce, &k) else {
                 continue;
@@ -1712,7 +1712,7 @@ impl Vm {
             }
         }
         if let Some(parent) = parent {
-            let keys: Vec<Vec<u8>> = self.class(parent).methods.keys().cloned().collect();
+            let keys: Vec<MethodName> = self.class(parent).methods.keys().cloned().collect();
             for k in keys {
                 let Some(child) = self.own_method_sig(ce, &k) else {
                     continue;
@@ -1741,7 +1741,7 @@ impl Vm {
                 None => self
                     .class(ce)
                     .methods
-                    .get(k)
+                    .get(&k[..])
                     .filter(|em| !Rc::ptr_eq(&em.proto, &m.proto))
                     .cloned()
                     .and_then(|em| self.method_sig(&em).map(|s| (s, em.defining_class))),
@@ -1778,7 +1778,7 @@ impl Vm {
             }
         }
         for iface in ifaces {
-            let ims: Vec<(Vec<u8>, ResolvedMethod)> = self
+            let ims: Vec<(MethodName, ResolvedMethod)> = self
                 .class(iface)
                 .methods
                 .iter()

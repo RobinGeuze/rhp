@@ -21,8 +21,21 @@ use crate::{classes, deref, Vm};
 /// this request defined, replaced or removed, which is asked first.
 pub(crate) struct Constants {
     builtin: Rc<builtins::ConstantTable>,
-    /// `None`: a built-in constant this SAPI does not have.
-    own: rustc_hash::FxHashMap<Vec<u8>, Option<Value>>,
+    /// Where in `values` its value is. `None`: a built-in constant this SAPI
+    /// does not have.
+    own: rustc_hash::FxHashMap<Vec<u8>, Option<u32>>,
+    values: Vec<Value>,
+    /// Goes up when the request takes the place of a built-in one, which a
+    /// site may know ([`FoundConst`]).
+    replaced: u32,
+}
+
+/// Where a fetch found its constant, which is never undefined again.
+#[derive(Clone, Copy)]
+pub(crate) enum FoundConst {
+    /// Good while [`Constants::replaced`] is the same.
+    Builtin(*const Value),
+    Own(u32),
 }
 
 impl Constants {
@@ -31,6 +44,8 @@ impl Constants {
         Constants {
             builtin: builtins::constant_table(),
             own: Default::default(),
+            values: Vec::new(),
+            replaced: 0,
         }
     }
 
@@ -39,9 +54,33 @@ impl Constants {
     #[inline(never)]
     pub(crate) fn get(&self, key: &[u8]) -> Option<&Value> {
         match self.own.get(key) {
-            Some(v) => v.as_ref(),
+            Some(v) => v.map(|i| &self.values[i as usize]),
             None => self.builtin.get(key),
         }
+    }
+
+    #[inline(never)]
+    pub(crate) fn find(&self, key: &[u8]) -> Option<FoundConst> {
+        match self.own.get(key) {
+            Some(v) => v.map(FoundConst::Own),
+            None => self.builtin.get(key).map(|v| FoundConst::Builtin(v)),
+        }
+    }
+
+    /// # Safety
+    /// `at` is from [`Constants::find`], and nothing was `replaced` since.
+    #[inline(always)]
+    pub(crate) unsafe fn at(&self, at: FoundConst) -> &Value {
+        match at {
+            // SAFETY: the table is never written, and held.
+            FoundConst::Builtin(v) => &*v,
+            FoundConst::Own(i) => &self.values[i as usize],
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn replaced(&self) -> u32 {
+        self.replaced
     }
 
     #[inline]
@@ -51,11 +90,20 @@ impl Constants {
 
     #[inline(never)]
     pub(crate) fn insert(&mut self, key: Vec<u8>, value: Value) {
-        self.own.insert(key, Some(value));
+        if let Some(Some(i)) = self.own.get(&key) {
+            self.values[*i as usize] = value;
+            return;
+        }
+        self.replaced += u32::from(self.builtin.contains_key(&key[..]));
+        self.own.insert(key, Some(self.values.len() as u32));
+        self.values.push(value);
     }
 
     pub(crate) fn remove(&mut self, key: &[u8]) {
-        self.own.insert(key.to_vec(), None);
+        self.replaced += 1;
+        if let Some(Some(i)) = self.own.insert(key.to_vec(), None) {
+            self.values[i as usize] = Value::Null;
+        }
     }
 }
 
@@ -79,12 +127,6 @@ pub(crate) fn const_key_in<'a>(
 }
 
 impl Vm {
-    /// The global constant stored under `key` (see `const_key`).
-    #[inline]
-    pub(crate) fn const_lookup(&self, key: &[u8]) -> Option<&Value> {
-        self.constants.get(key)
-    }
-
     /// Whether a global constant is stored under `key`.
     #[inline]
     pub(crate) fn const_exists(&self, key: &[u8]) -> bool {
@@ -1411,18 +1453,15 @@ impl Host for Vm {
         callback: Value,
         args: Vec<Value>,
     ) -> Result<(), Thrown> {
-        // php keeps the checked callable's fcc: a method callable bound to
-        // the registering frame's `$this` keeps it.
+        // php keeps the checked callable's fcc: a method keeps the `$this` and
+        // the class (`self::m`, a private one) it has in the registering frame.
         let callback = match (&callback, self.resolve_callable(&callback)) {
-            (
-                Value::Str(_) | Value::Array(_),
-                Ok(crate::calls::Callee::Method(_, Some(this), _)),
-            ) => {
+            (Value::Str(_) | Value::Array(_), Ok(crate::calls::Callee::Method(_, this, _))) => {
                 let (scope, called, _) = self.callable_scope();
                 Value::Closure(Rc::new(rhp_values::ClosureData {
                     fnidx: u32::MAX,
                     captures: Vec::new(),
-                    bound_this: Some(this),
+                    bound_this: this,
                     bound_class: scope,
                     bound_static: called,
                     wrapped: Some(Box::new(callback.clone())),

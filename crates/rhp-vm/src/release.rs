@@ -24,7 +24,9 @@ use std::rc::{Rc, Weak};
 use rhp_builtins::zend::object_handlers::FreeOrder;
 use rhp_bytecode::Reg;
 use rhp_values::handles::{self, Due};
-use rhp_values::{gc, ClassId, ClosureHandle, ObjectData, ObjectHandle, PhpStr, Thrown, Value};
+use rhp_values::{
+    gc, ArrayKey, ClassId, ClosureHandle, ObjectData, ObjectHandle, PhpStr, Thrown, Value,
+};
 use smallvec::SmallVec;
 
 use crate::{Frame, Vm};
@@ -305,7 +307,7 @@ impl Walk<'_> {
             }
             let handlers = self.vm.class(o.class).handlers;
             let order = handlers.map_or(FreeOrder::Stored, |t| t.free_order);
-            let last_first = order == FreeOrder::LastFirst;
+            let last_first = matches!(order, FreeOrder::LastFirst);
             let mut map = Vec::new();
             if let Some(get_gc) = handlers.and_then(|t| t.get_gc) {
                 let mut held = Vec::new();
@@ -334,7 +336,7 @@ impl Walk<'_> {
                     self.object(i);
                 }
             }
-            if order == FreeOrder::ObjectThenInfo {
+            if let FreeOrder::ObjectThenInfo = order {
                 if let (Some(Value::Array(objects)), Some(Value::Array(infos))) =
                     (o.props().slot(0), o.props().slot(1))
                 {
@@ -348,9 +350,25 @@ impl Walk<'_> {
                     }
                 }
             }
+            if let (FreeOrder::Linked(ids), Some(Value::Array(a))) = (order, o.props().slot(0)) {
+                if a.ref_count() == 1 {
+                    // (zend_object_std_dtor first.)
+                    self.values(o.props().values().skip(1));
+                    let ids = ids(h).unwrap_or_else(|| {
+                        let ids = a.keys().filter_map(|k| match k {
+                            ArrayKey::Int(id) => Some(id),
+                            ArrayKey::Str(_) => None,
+                        });
+                        let mut ids: Vec<i64> = ids.collect();
+                        ids.reverse();
+                        ids
+                    });
+                    self.values(ids.iter().filter_map(|&id| a.get(&ArrayKey::Int(id))));
+                    return;
+                }
+            }
             for v in o.props().values() {
                 match v {
-                    // (SplDoublyLinkedList's elements.)
                     Value::Array(a) if last_first && a.ref_count() == 1 => {
                         let mut vs: Vec<&Value> = a.values().collect();
                         vs.reverse();
@@ -395,7 +413,7 @@ impl Walk<'_> {
 /// How many handles share what `v` refers to; 0 for a value that can't
 /// hold an object.
 #[inline(always)]
-fn handles_of(v: &Value) -> usize {
+pub(crate) fn handles_of(v: &Value) -> usize {
     match v {
         Value::Object(h) => Rc::strong_count(h),
         Value::Array(a) => a.ref_count(),

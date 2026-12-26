@@ -12,6 +12,7 @@ use rhp_values::ops::{copy_elem, deref};
 use rhp_values::{conv, gc, ArrayKey, ObjectHandle, PhpArray, PhpRef, PhpStr, Value};
 use rustc_hash::FxHashMap;
 
+use super::plain::{method, PlainMethod};
 use crate::zend::internal_iterator::{self, IteratorFuncs};
 use crate::zend::object_handlers::{
     self, CloneObj, DimType, DimensionHandlers, ObjectHandlers, PropPurpose,
@@ -1016,6 +1017,16 @@ impl IteratorFuncs for ArrayIter {
         Ok(())
     }
 
+    fn fetch_plain(&self, fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
+        let st = &*self.st;
+        plain_walk(st, |a, id, mut pos| {
+            if fetched {
+                pos = step_plain(st, a, id, pos);
+            }
+            a.fetch_from(pos).map(|(_, k, v)| (k, deref(v)))
+        })
+    }
+
     /// `spl_array_it_get_current_data` by reference: a typed property of an
     /// object given to this very iterator becomes the reference's source,
     /// and a readonly one gives none.
@@ -1562,6 +1573,164 @@ fn fn_child(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     a.push(Value::Int(st.flags.get()));
     Ok(Value::Array(a))
 }
+
+// --- without a frame (see `plain`) ---------------------------------------------
+
+/// `f` of the array that `st` stands for: its own, or that of the object it
+/// is an iterator of.
+#[inline]
+fn plain_table<R>(st: &SplArray, f: impl FnOnce(&mut PhpArray) -> Option<R>) -> Option<R> {
+    if st.has(IS_SELF) {
+        return None;
+    }
+    let other = match &*st.array.try_borrow().ok()? {
+        Value::Array(_) => None,
+        Value::Object(o) if st.has(USE_OTHER) => {
+            let other = object_handlers::payload_of::<SplArray>(o)?;
+            Some(other).filter(|o| !o.has(IS_SELF))
+        }
+        _ => return None,
+    };
+    let root = other.as_deref().unwrap_or(st);
+    let mut table = root.array.try_borrow_mut().ok()?;
+    match &mut *table {
+        Value::Array(a) => f(a),
+        _ => None,
+    }
+}
+
+/// [`plain_table`] with the position of `st` in it, once it has one: `f`
+/// gets the array, the iterator's id and the position.
+#[inline]
+fn plain_walk<R>(st: &SplArray, f: impl FnOnce(&mut PhpArray, u32, usize) -> R) -> Option<R> {
+    let id = st.iter.get();
+    if id == 0 {
+        return None;
+    }
+    plain_table(st, |a| {
+        let pos = a.iter_pos(id)?;
+        Some(f(a, id, pos))
+    })
+}
+
+/// `spl_array_next_ex` from `pos`: the new position.
+#[inline]
+fn step_plain(st: &SplArray, a: &mut PhpArray, id: u32, pos: usize) -> usize {
+    let Some((p, _, _)) = a.fetch_from(pos) else {
+        return pos;
+    };
+    st.pos.set(p + 1);
+    a.make_mut().iter_add(id, p + 1);
+    p + 1
+}
+
+/// The key that `offset` is without a conversion.
+#[inline]
+fn plain_key(offset: &Value) -> Option<ArrayKey> {
+    match offset {
+        Value::Int(n) => Some(ArrayKey::Int(*n)),
+        Value::Str(s) => Some(ArrayKey::from_php_str(s)),
+        _ => None,
+    }
+}
+
+type Args<'a> = &'a mut [Value];
+
+fn plain_count(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    plain_table(&st, |a| Some(Value::Int(a.len() as i64)))
+}
+
+fn plain_exists(_: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    let key = plain_key(&args[0])?;
+    plain_table(&st, |a| Some(Value::Bool(a.contains_key(&key))))
+}
+
+fn plain_get(_: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    let key = plain_key(&args[0])?;
+    plain_table(&st, |a| a.get(&key).map(deref))
+}
+
+fn plain_set(_: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    let key = match &args[0] {
+        Value::Null => None,
+        k => Some(plain_key(k)?),
+    };
+    plain_store(&st, key, &mut args[1])
+}
+
+fn plain_append(_: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    if st.overrides & OVERRIDES_SET != 0 {
+        return None;
+    }
+    plain_store(&st, None, &mut args[0])
+}
+
+fn plain_store(st: &SplArray, key: Option<ArrayKey>, v: &mut Value) -> Option<Value> {
+    // (A Closure given has an empty array here. Another object's table is
+    // rare.)
+    if st.sorting.get() > 0 || st.has(USE_OTHER) || st.closure.try_borrow().ok()?.is_some() {
+        return None;
+    }
+    plain_table(st, |a| a.store_in_place(key, v).then_some(Value::Null))
+}
+
+fn plain_valid(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    plain_walk(&st, |a, _, pos| Value::Bool(a.fetch_from(pos).is_some()))
+}
+
+fn plain_current(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    plain_walk(&st, |a, _, pos| {
+        a.fetch_from(pos).map_or(Value::Null, |(_, _, v)| deref(v))
+    })
+}
+
+fn plain_position(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    plain_walk(&st, |a, _, pos| {
+        a.fetch_from(pos)
+            .map_or(Value::Null, |(_, k, _)| k.to_value())
+    })
+}
+
+fn plain_next(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    plain_walk(&st, |a, id, pos| step_plain(&st, a, id, pos))?;
+    Some(Value::Null)
+}
+
+fn plain_rewind(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<SplArray>(h)?;
+    plain_walk(&st, |a, id, _| {
+        st.pos.set(0);
+        a.make_mut().iter_add(id, 0);
+    })?;
+    Some(Value::Null)
+}
+
+pub(super) static PLAIN: &[PlainMethod] = &[
+    method("ArrayObject", "offsetExists", 1, plain_exists),
+    method("ArrayObject", "offsetGet", 1, plain_get),
+    method("ArrayObject", "offsetSet", 2, plain_set),
+    method("ArrayObject", "append", 1, plain_append),
+    method("ArrayObject", "count", 0, plain_count),
+    method("ArrayIterator", "offsetExists", 1, plain_exists),
+    method("ArrayIterator", "offsetGet", 1, plain_get),
+    method("ArrayIterator", "offsetSet", 2, plain_set),
+    method("ArrayIterator", "append", 1, plain_append),
+    method("ArrayIterator", "count", 0, plain_count),
+    method("ArrayIterator", "valid", 0, plain_valid),
+    method("ArrayIterator", "current", 0, plain_current),
+    method("ArrayIterator", "key", 0, plain_position),
+    method("ArrayIterator", "next", 0, plain_next),
+    method("ArrayIterator", "rewind", 0, plain_rewind),
+];
 
 pub(super) fn register(m: &mut crate::Registry) {
     crate::register_helpers(

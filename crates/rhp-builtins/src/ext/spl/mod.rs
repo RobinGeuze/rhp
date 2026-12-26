@@ -5,6 +5,10 @@
 mod array;
 mod dllist;
 mod fixedarray;
+mod heap;
+mod observer;
+pub mod plain;
+mod slots;
 
 pub(crate) use array::prop_exists as array_prop_exists;
 
@@ -15,46 +19,23 @@ use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, ObjectData, ObjectHandle, PhpArray, PhpStr, Value};
 
 use crate::zend::object_handlers::{
-    is_true, ClassHandlers, CloneObj, DimType, DimensionHandlers, FreeOrder, ObjectHandlers,
+    is_true, ClassHandlers, CloneObj, DimType, DimensionHandlers, ObjectHandlers,
 };
 use crate::zend::zpp::{bool_param, zval_value_name};
 use crate::{Host, Thrown};
 
-/// `SplObjectStorage`'s spl_object_storage_compare_objects.
-static SPL_OBJECT_STORAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
-    compare: Some(spl_object_storage_compare_objects),
-    clone_obj: CloneObj::Custom(spl_object_storage_clone),
-    unset_dimension: Some(spl_object_storage_unset_dimension),
-    free_order: FreeOrder::ObjectThenInfo,
-    ..ObjectHandlers::STD
-};
-
-/// spl_object_storage_unset_dimension, which unlike offsetUnset() leaves the
-/// position alone.
-fn spl_object_storage_unset_dimension(
-    host: &mut dyn Host,
-    h: &ObjectHandle,
-    offset: &Value,
-) -> Result<bool, Thrown> {
-    let it = deref(offset);
-    if !matches!(it, Value::Object(_) | Value::Closure(_)) {
-        return Ok(false);
-    }
-    host.call_method(h, b"__unset_dimension", vec![it])
-        .map(|r| conv::to_bool(&r))
-}
-
 /// spl_object_storage_new_ex's clone attaches the elements one by one, which
-/// a running getHash() prohibits.
+/// a running getHash() prohibits, and stands on the first.
 fn spl_object_storage_clone(
     host: &mut dyn Host,
     src: &ObjectHandle,
-    _dst: &ObjectHandle,
+    dst: &ObjectHandle,
 ) -> Result<(), Thrown> {
+    observer::rewind(dst);
     if storage_is_empty(src, "\0SplObjectStorage\0__o") {
         return Ok(());
     }
-    refuse_in_get_hash(host)
+    observer::refuse_in_get_hash(host)
 }
 
 fn storage_is_empty(h: &ObjectHandle, slot: &str) -> bool {
@@ -85,13 +66,7 @@ fn multiple_iterator_clone(
     if storage_is_empty(src, "\0MultipleIterator\0__its") {
         return Ok(());
     }
-    refuse_in_get_hash(host)
-}
-
-/// spl_object_storage_is_mutating_within_get_hash_call
-fn refuse_in_get_hash(host: &mut dyn Host) -> Result<(), Thrown> {
-    host.call_callable(&Value::str("SplObjectStorage::__mutating"), &[])
-        .map(drop)
+    observer::refuse_in_get_hash(host)
 }
 
 /// An offset that the dimension handlers of spl_observer.c answer: an
@@ -144,6 +119,39 @@ fn array_access(
     host.call_method(h, name.as_bytes(), args)
 }
 
+/// zend_std_read_dimension of an ArrayAccess object.
+fn std_read_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Option<&Value>,
+    ty: DimType,
+) -> Result<Option<Value>, Thrown> {
+    let key = dimension_arg(offset);
+    if ty == DimType::Is {
+        let set = array_access(host, h, "offsetexists", vec![key.clone()])?;
+        if !is_true(host, &set)? {
+            return Ok(None);
+        }
+    }
+    array_access(host, h, "offsetget", vec![key]).map(Some)
+}
+
+/// zend_std_has_dimension of an ArrayAccess object.
+fn std_has_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: &Value,
+    check_empty: bool,
+) -> Result<bool, Thrown> {
+    let key = deref(offset);
+    let set = array_access(host, h, "offsetexists", vec![key.clone()])?;
+    if !is_true(host, &set)? || !check_empty {
+        return is_true(host, &set);
+    }
+    let v = array_access(host, h, "offsetget", vec![key])?;
+    is_true(host, &v)
+}
+
 fn dimension_arg(offset: Option<&Value>) -> Value {
     offset.map_or(Value::Null, deref)
 }
@@ -168,14 +176,7 @@ fn multiple_iterator_read_dimension(
     ty: DimType,
 ) -> Result<Option<Value>, Thrown> {
     let Some(it) = storage_offset(host, h, offset, 1)? else {
-        let key = dimension_arg(offset);
-        if ty == DimType::Is {
-            let set = array_access(host, h, "offsetexists", vec![key.clone()])?;
-            if !is_true(host, &set)? {
-                return Ok(None);
-            }
-        }
-        return array_access(host, h, "offsetget", vec![key]).map(Some);
+        return std_read_dimension(host, h, offset, ty);
     };
     match multiple_iterator_info(host, h, it)? {
         None if ty != DimType::Is => Err(Thrown::error(
@@ -193,7 +194,7 @@ fn multiple_iterator_write_dimension(
     offset: Option<&Value>,
     value: Value,
 ) -> Result<(), Thrown> {
-    refuse_in_get_hash(host)?;
+    observer::refuse_in_get_hash(host)?;
     let value = deref(&value);
     match storage_offset(host, h, offset, 2)? {
         Some(it) => host.call_method(h, b"__attach", vec![it, value]),
@@ -210,13 +211,7 @@ fn multiple_iterator_has_dimension(
     check_empty: bool,
 ) -> Result<bool, Thrown> {
     let Some(it) = storage_offset(host, h, Some(offset), 1)? else {
-        let key = deref(offset);
-        let set = array_access(host, h, "offsetexists", vec![key.clone()])?;
-        if !is_true(host, &set)? || !check_empty {
-            return is_true(host, &set);
-        }
-        let v = array_access(host, h, "offsetget", vec![key])?;
-        return is_true(host, &v);
+        return std_has_dimension(host, h, offset, check_empty);
     };
     match multiple_iterator_info(host, h, it)? {
         Some(info) if check_empty => is_true(host, &info),
@@ -230,7 +225,7 @@ fn multiple_iterator_unset_dimension(
     h: &ObjectHandle,
     offset: &Value,
 ) -> Result<(), Thrown> {
-    refuse_in_get_hash(host)?;
+    observer::refuse_in_get_hash(host)?;
     match storage_offset(host, h, Some(offset), 4)? {
         Some(it) => host.call_method(h, b"__detach", vec![it]),
         None => array_access(host, h, "offsetunset", vec![deref(offset)]),
@@ -456,41 +451,6 @@ fn recursive_tree_get_iterator(
     Ok(h.clone())
 }
 
-/// spl_heap_get_iterator, spl_pqueue_get_iterator.
-static HEAP_HANDLERS: ObjectHandlers = ObjectHandlers {
-    get_iterator: Some(heap_get_iterator),
-    frameless_foreach: true,
-    ..ObjectHandlers::STD
-};
-
-/// Its `get_current_data` refuses a corrupted heap, which `current()` does
-/// not; `next()` finds one that is corrupted later.
-fn heap_get_iterator(
-    _: &mut dyn Host,
-    h: &ObjectHandle,
-    by_ref: bool,
-) -> Result<ObjectHandle, Thrown> {
-    no_foreach_by_reference(by_ref)?;
-    let slot = |n: &str| {
-        let b = h.borrow();
-        ["SplHeap", "SplPriorityQueue"]
-            .iter()
-            .find_map(|c| {
-                b.props()
-                    .get(&PhpStr::from(format!("\0{c}\0{n}").as_str()))
-                    .map(deref)
-            })
-            .unwrap_or(Value::Null)
-    };
-    if conv::to_bool(&slot("__corrupt")) && conv::to_int(&slot("__n")) > 0 {
-        return Err(Thrown::error(
-            "RuntimeException",
-            "Heap is corrupted, heap properties are no longer ensured.",
-        ));
-    }
-    Ok(h.clone())
-}
-
 pub(crate) static CLASSES: &[ClassHandlers] = &[
     ClassHandlers {
         class: "SplDoublyLinkedList",
@@ -499,7 +459,7 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "SplObjectStorage",
-        handlers: &SPL_OBJECT_STORAGE_HANDLERS,
+        handlers: &observer::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
@@ -540,12 +500,12 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "SplHeap",
-        handlers: &HEAP_HANDLERS,
+        handlers: &heap::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "SplPriorityQueue",
-        handlers: &HEAP_HANDLERS,
+        handlers: &heap::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
@@ -574,8 +534,8 @@ fn spl_object_storage_compare_objects(
     b: &Value,
 ) -> Result<Option<i32>, Thrown> {
     // ZEND_COMPARE_OBJECTS_FALLBACK
-    if !crate::zend::object_handlers::has_handlers(host, a, &SPL_OBJECT_STORAGE_HANDLERS)
-        || !crate::zend::object_handlers::has_handlers(host, b, &SPL_OBJECT_STORAGE_HANDLERS)
+    if !crate::zend::object_handlers::has_handlers(host, a, &observer::HANDLERS)
+        || !crate::zend::object_handlers::has_handlers(host, b, &observer::HANDLERS)
     {
         return Ok(None);
     }
@@ -1055,7 +1015,10 @@ pub fn register(m: &mut crate::Registry) {
         ],
     );
     array::register(m);
+    dllist::register(m);
     fixedarray::register(m);
+    heap::register(m);
+    observer::register(m);
 }
 
 /// `__spl_fcc($callable)`: a callable checked by a `ZPP_CALLABLE` parameter,

@@ -13,6 +13,8 @@ use crate::{deref, Frame, UnitFn, UnitId, Vm};
 
 /// An attributed global constant's attributes (`DeclareAttrConst`).
 pub(crate) struct ConstAttrs {
+    /// The constant as declared: only the namespace of its key is lower case.
+    pub name: PhpStr,
     pub attrs: Rc<Vec<AttributeProto>>,
     pub unit: UnitId,
 }
@@ -260,12 +262,12 @@ impl Vm {
         if find(&ca.attrs, b"deprecated").is_none() || self.const_guard.iter().any(|k| k == key) {
             return Ok(());
         }
-        let (attrs, unit) = (ca.attrs.clone(), ca.unit);
+        let (attrs, unit, name) = (ca.attrs.clone(), ca.unit, ca.name.clone());
         self.const_guard.push(key.to_vec());
         let suffix = self.attribute_suffix(&attrs, "Deprecated", None, unit);
         self.const_guard.pop();
         let msg = cat(
-            format!("Constant {} is deprecated", lossless(key)),
+            format!("Constant {} is deprecated", lossless(&name)),
             &suffix?,
         );
         self.diag(rhp_builtins::E_USER_DEPRECATED, &msg)

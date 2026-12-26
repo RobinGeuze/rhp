@@ -151,7 +151,7 @@ them. rhp resets them, so each request starts as a fresh php process does.
 | `handles.rs` | `STORE` (object handles: the next one and the free ones) | request | `handles::reset_object_ids` |
 | `stack.rs` | `BOUNDS` and `CLEAR` (the native stack's base and limit, and where nested runs need not look at them; a fiber switch swaps them) | request | set by `call_stack::init` at request start |
 | `stack.rs` | `SPARE` (in `on_fresh`: the native stack that ended last, for the next one needed) | thread | — |
-| `mem.rs` | `STATE` (memory counters, limit; the free lists of small blocks) | request (counters, limit); thread (free lists: they hold no values, only unused blocks) | `mem::end_request` in `Vm::new` and `finish_request`, which also trims the lists |
+| `mem.rs` | `STATE` (memory counters, limit; the free lists of small blocks; the mapped blocks kept for reuse) | request (counters, limit, mapped blocks); thread (free lists: they hold no values, only unused blocks) | `mem::end_request` in `Vm::new` and `finish_request`, which also trims the lists |
 | `phpstr.rs` | `SHARED` (php's one-character strings and the empty one), `DROP_SHARED` (lets go of them when the thread exits) | thread | — |
 | `mem.rs` | `CLOSE_BINS` (gives the free lists back when the thread exits) | thread | — |
 | `ops.rs` | `CMP_GUARD` (objects being compared) | call | — |

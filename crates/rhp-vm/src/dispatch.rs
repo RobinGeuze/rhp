@@ -633,8 +633,8 @@ impl Vm {
         let cls = self.resolve_class_autoload(top, class)?;
         let key = &proto.names[name as usize];
         if let Some(c) = self.static_prop_plain(top, cls, key) {
-            self.remember_static_prop(top, site, class, c);
-            let c = c.borrow();
+            self.remember_static_prop(top, site, class, &c.cell);
+            let c = c.cell.borrow();
             if !c.is_undef() {
                 let v = c.clone();
                 drop(c);
@@ -953,6 +953,26 @@ impl Vm {
         self.free_dim_temps(top, n, key, arr);
         self.reg_set(top, dst, r);
         Ok(())
+    }
+
+    /// `DimFetchK` of anything but a plain element of a variable.
+    #[inline(never)]
+    fn dim_fetch_const(
+        &mut self,
+        top: usize,
+        (dst, arr, key): (Reg, Reg, Reg),
+        k: &Value,
+    ) -> Result<(), Thrown> {
+        let regs = &self.stack[top].regs;
+        if arr >= self.stack[top].proto.num_cvs && !holds(&regs[key as usize]) {
+            if let Some(Some(v)) = elem_plain(&regs[arr as usize], k) {
+                self.free_tmp_slot(top, arr);
+                self.reg_set(top, dst, v);
+                return Ok(());
+            }
+        }
+        self.reg_set(top, key, k.clone());
+        self.dim_fetch(top, dst, arr, key)
     }
 
     /// `DimFetchIs`, likewise.
@@ -1551,6 +1571,10 @@ impl Vm {
                             unsafe { std::ptr::write(slot, v) };
                             continue 'next;
                         }
+                        if let Value::Str(_) = slot {
+                            *slot = v;
+                            continue 'next;
+                        }
                         self.release_reg(std::mem::replace(slot, v), $r < proto.num_cvs, proto);
                         stay!();
                     }};
@@ -1856,6 +1880,10 @@ impl Vm {
                         for r in from..to {
                             let slot = reg!(r);
                             if !is_scalar(slot) {
+                                if let Value::Str(_) = slot {
+                                    *slot = Value::Null;
+                                    continue;
+                                }
                                 self.clear_temps_slow(top, r, to);
                                 stay!();
                             }
@@ -1895,6 +1923,17 @@ impl Vm {
                         self.free_bin_operands(top, dst, a, b, v)?;
                     }
                     Instr::Concat { dst, a, b } => {
+                        // SAFETY: the running frame's.
+                        if unsafe { self.append_direct(regs, ip, [dst, a, b]) } {
+                            unsafe { (*fp).ip = ip.add(2) };
+                            stay!();
+                        }
+                        if let Some(n) =
+                            unsafe { self.concat_direct(top, proto, regs, ip, [dst, a, b]) }
+                        {
+                            unsafe { (*fp).ip = ip.add(n) };
+                            stay!();
+                        }
                         if self.concat_in_place(top, &proto.code, at!(), proto.num_cvs, dst, a, b) {
                             continue 'frame;
                         }
@@ -2281,6 +2320,17 @@ impl Vm {
                             let &BuiltinTarget {
                                 b: builtin, sig, ..
                             } = t;
+                            if flags.contains(CallFlags::USER_CALL)
+                                && flags.contains(CallFlags::INLINE)
+                                && self.enter_user_call(
+                                    top,
+                                    argc == 2 && builtin.name == "call_user_func_array",
+                                    CallRegs { dst, base, argc },
+                                    flags,
+                                )?
+                            {
+                                continue 'frame;
+                            }
                             let inline = flags.contains(CallFlags::INLINE);
                             let icall = flags.contains(CallFlags::ICALL);
                             self.cuf_caller = flags
@@ -2386,6 +2436,7 @@ impl Vm {
                             self.const_attrs.insert(
                                 key.to_vec(),
                                 crate::attributes::ConstAttrs {
+                                    name: proto.names[name as usize].clone(),
                                     attrs: proto.const_attrs[attrs as usize].clone(),
                                     unit,
                                 },
@@ -2551,6 +2602,25 @@ impl Vm {
                         }
                         self.dim_fetch(top, dst, arr, key)?;
                     }
+                    Instr::DimFetchK { dst, arr, key, k } => {
+                        let k = &proto.consts[k as usize];
+                        if arr < proto.num_cvs && !holds(reg!(key)) {
+                            if let Some(Some(v)) = elem_plain(reg!(arr), k) {
+                                set!(dst, v);
+                            }
+                        }
+                        self.dim_fetch_const(top, (dst, arr, key), k)?;
+                    }
+                    Instr::DimFetchIsK { dst, arr, key, k } => {
+                        let k = &proto.consts[k as usize];
+                        if arr < proto.num_cvs && !holds(reg!(key)) {
+                            if let Some(v) = elem_plain(reg!(arr), k) {
+                                set!(dst, v.unwrap_or(Value::Null));
+                            }
+                        }
+                        self.reg_set(top, key, k.clone());
+                        self.dim_fetch_is(top, dst, arr, key)?;
+                    }
                     Instr::DimFetchW { dst, arr, key } => {
                         let a = self.reg_get(top, arr);
                         let k = self.reg_r(top, key)?;
@@ -2616,6 +2686,11 @@ impl Vm {
 
                     // -- lvalue cursor --
                     Instr::LvalCvRw { cv } => {
+                        // SAFETY: the running frame's.
+                        if let Some(n) = unsafe { self.compound_direct(top, proto, regs, ip, cv) } {
+                            unsafe { (*fp).ip = ip.add(n) };
+                            stay!();
+                        }
                         if self.stack[top].regs[cv as usize].is_undef() {
                             if let Err(e) = self.undef_cv(top, cv) {
                                 return Err(self.undef_rw_root_threw(top, cv, e));
@@ -2651,6 +2726,23 @@ impl Vm {
                     // value was read: `$a[0] = $a` reads an undefined `$a`):
                     // `assign_path` / `make_ref_path` see `Undef` as null.
                     Instr::LvalCv { cv } => {
+                        // Not for a write to a property itself (`$o->p = v`
+                        // has a way of its own) or by an object's handler.
+                        // SAFETY: the running frame's; a write is three
+                        // instructions at least when the second is a property.
+                        let other = if let Instr::LvalProp { .. } = next_instr!() {
+                            matches!(unsafe { *ip.add(2) }, Instr::AssignLval { .. })
+                        } else {
+                            matches!(reg!(cv), Value::Object(_))
+                        };
+                        if !other {
+                            // SAFETY: the running frame's.
+                            let n = unsafe { self.assign_direct(top, proto, regs, ip, cv) };
+                            if let Some(n) = n {
+                                unsafe { (*fp).ip = ip.add(n) };
+                                stay!();
+                            }
+                        }
                         self.cursor_root = CursorRoot::Cv(cv);
                         self.cursor_global = None;
                         self.cursor_steps.clear();
@@ -2695,9 +2787,19 @@ impl Vm {
                     Instr::LvalStaticProp { class, name, rw } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let key = &proto.names[name as usize];
+                        if !rw {
+                            // (An autoloader may have run.)
+                            load_frame!();
+                            // SAFETY: the running frame's.
+                            let n = unsafe { self.assign_static_direct(top, regs, ip, cls, key) };
+                            if let Some(n) = n {
+                                unsafe { (*fp).ip = ip.add(n) };
+                                stay!();
+                            }
+                        }
                         let pname = key.as_bytes();
                         let cell = match self.static_prop_plain(top, cls, key) {
-                            Some(c) => c.clone(),
+                            Some(sp) => sp.cell.clone(),
                             None => {
                                 self.check_static_prop_access(top, cls, pname)?;
                                 self.static_prop_cell(cls, pname)?
@@ -3294,7 +3396,10 @@ impl Vm {
                     } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let key = &proto.names[name as usize];
-                        if let Some(c) = self.static_prop_plain(top, cls, key) {
+                        // (An autoloader may have run.)
+                        load_frame!();
+                        if let Some(sp) = self.static_prop_plain(top, cls, key) {
+                            let c = &sp.cell;
                             if let Quiet::Isset = want {
                                 let set = !is_null(&c.borrow());
                                 test!(dst, set);
@@ -3366,6 +3471,18 @@ impl Vm {
                             }
                             test!(dst, set);
                         }
+                        self.isset_dim(top, dst, arr, key)?;
+                    }
+                    Instr::IssetDimK { dst, arr, key, k } => {
+                        let k = &proto.consts[k as usize];
+                        if arr < proto.num_cvs && !holds(reg!(key)) {
+                            if let Some(v) = elem_plain(reg!(arr), k) {
+                                let set = !matches!(v, None | Some(Value::Null));
+                                drop(v);
+                                test!(dst, set);
+                            }
+                        }
+                        self.reg_set(top, key, k.clone());
                         self.isset_dim(top, dst, arr, key)?;
                     }
                     Instr::EmptyDim { dst, arr, key } => {
@@ -3905,7 +4022,16 @@ impl Vm {
                         dst,
                         name,
                         fallback,
-                    } => self.fetch_const(top, proto, dst, name, fallback)?,
+                        site,
+                    } => {
+                        let site = site!(site);
+                        let replaced = self.constants.replaced();
+                        if let Some(at) = site.get().found_const(replaced) {
+                            // SAFETY: the site was filled at this `replaced`.
+                            set!(dst, unsafe { self.constants.at(at) }.clone());
+                        }
+                        self.fetch_const(top, proto, dst, (name, fallback), site)?
+                    }
 
                     Instr::Ret { src } => {
                         // SAFETY: `fp` is the running frame.
@@ -5331,7 +5457,22 @@ impl Vm {
         it: &ObjectHandle,
         fetched: bool,
     ) -> Result<(), Thrown> {
-        use builtins::zend::internal_iterator::{current, step, Step};
+        use builtins::zend::internal_iterator::{current, fetch_plain, step, Step};
+        // (A destructor of the variables' values may move the iterator.)
+        if !self.release_pending() {
+            if let Some(next) = fetch_plain(it, fetched) {
+                let Some((k, v)) = next else {
+                    self.stack[top].set_pc(end as usize);
+                    return Ok(());
+                };
+                self.cv_assign(top, val_cv, v)?;
+                if key_cv != Reg::MAX {
+                    self.cv_assign(top, key_cv, k.to_value())?;
+                }
+                self.reg_set(top, pos_reg, Value::Bool(true));
+                return Ok(());
+            }
+        }
         if fetched {
             step(self, it, Step::Next)?;
             self.collect_stepped()?;
@@ -6033,44 +6174,48 @@ impl Vm {
     }
 
     /// `FetchConst`: the global constant `name` (or `fallback`) into `dst`.
+    /// `site` keeps it unless it is deprecated, also when `name` is defined
+    /// later.
+    #[inline(never)]
     fn fetch_const(
         &mut self,
         top: usize,
         proto: &FunctionProto,
         dst: Reg,
-        name: NIdx,
-        fallback: NIdx,
+        (name, fallback): (NIdx, NIdx),
+        site: &std::cell::Cell<Site>,
     ) -> Result<(), Thrown> {
         let cname = proto.names[name as usize].as_bytes();
         let mut buf = [0; 64];
         let key = crate::host::const_key_in(cname, &mut buf);
         // The constant found: `name`, else the global `fallback`.
-        let (v, hit): (Option<Value>, &[u8]) = match self.const_lookup(&key) {
-            Some(v) => (Some(v.clone()), &key),
+        let (at, hit): (_, &[u8]) = match self.constants.find(&key) {
             None if fallback != rhp_bytecode::NO_NAME => {
                 let f = proto.names[fallback as usize].as_bytes();
-                (self.const_lookup(f).cloned(), f)
+                (self.constants.find(f), f)
             }
-            None => (None, &key),
+            at => (at, &key),
         };
-        match v {
-            Some(v) => {
-                if let Some(msg) = self.internal_const_deprecation(hit) {
-                    self.diag(builtins::E_DEPRECATED, &msg)?;
-                }
-                if !self.const_attrs.is_empty() {
-                    let hit = hit.to_vec();
-                    self.deprecated_user_constant(&hit)?;
-                }
-                self.reg_set(top, dst, v);
-            }
-            None => {
-                return Err(Thrown::error(
-                    "Error",
-                    format!("Undefined constant \"{}\"", lossless(cname)),
-                ))
-            }
+        let Some(at) = at else {
+            return Err(Thrown::error(
+                "Error",
+                format!("Undefined constant \"{}\"", lossless(cname)),
+            ));
+        };
+        // SAFETY: just found.
+        let v = unsafe { self.constants.at(at) }.clone();
+        let internal = self.internal_const_deprecation(hit);
+        if internal.is_none() && !self.const_attrs.contains_key(hit) {
+            site.set(Site::constant(at, self.constants.replaced()));
         }
+        if let Some(msg) = internal {
+            self.diag(builtins::E_DEPRECATED, &msg)?;
+        }
+        if !self.const_attrs.is_empty() {
+            let hit = hit.to_vec();
+            self.deprecated_user_constant(&hit)?;
+        }
+        self.reg_set(top, dst, v);
         Ok(())
     }
 }
@@ -6078,7 +6223,7 @@ impl Vm {
 /// The int in `v`, also behind a reference (not while it is borrowed:
 /// the slow path then fails as it always did).
 #[inline(always)]
-fn int_of(v: &Value) -> Option<i64> {
+pub(crate) fn int_of(v: &Value) -> Option<i64> {
     match v {
         Value::Int(n) => Some(*n),
         Value::Ref(rc) => match *rc.try_borrow().ok()? {
@@ -6172,6 +6317,21 @@ fn elem_of(a: &PhpArray, key: &Value) -> Option<Option<Value>> {
         _ => return None,
     };
     Some(v.map(deref))
+}
+
+/// Whether a register's old value has to go now, where a literal key would
+/// have been loaded over it: what it holds may have a destructor.
+#[inline(always)]
+fn holds(v: &Value) -> bool {
+    !matches!(
+        v,
+        Value::Null
+            | Value::Undef
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::Str(_)
+    )
 }
 
 /// Whether `v` reads as null.

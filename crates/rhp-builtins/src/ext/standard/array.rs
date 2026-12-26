@@ -3433,10 +3433,14 @@ fn fn_array_unshift(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     for v in vals {
         out.push(v);
     }
-    for (k, v) in d.take_entries() {
-        match k {
-            ArrayKey::Int(_) => out.push(v),
-            s => out.insert(s, v),
+    if let Some(list) = d.list_mut() {
+        out.make_mut().append_moved(list);
+    } else {
+        for (k, v) in d.take_entries() {
+            match k {
+                ArrayKey::Int(_) => out.push(v),
+                s => out.insert(s, v),
+            }
         }
     }
     d.iters_advance(argc);
@@ -3505,6 +3509,42 @@ fn fn_array_splice(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     let size = (kept as u32).wrapping_add(replacement.len() as u32);
     let mut out = PhpArray::with_capacity(size as usize);
     let mut removed = PhpArray::new();
+    // A list moves to the new table when destroying what it loses runs no
+    // code.
+    let cut = offset as usize..offset.saturating_add(length.max(0)) as usize;
+    drop(arr);
+    if let Value::Array(a) = &mut *rc.borrow_mut() {
+        let list = a.make_mut().list_mut().filter(|l| {
+            let plain = |v: &Value| {
+                matches!(
+                    v,
+                    Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_)
+                )
+            };
+            cut.end <= l.len() && (!unused || l[cut.clone()].iter().all(plain))
+        });
+        if let Some(list) = list {
+            let (head, tail) = list.split_at_mut(cut.start);
+            let (cut, tail) = tail.split_at_mut(cut.len());
+            out.make_mut().append_moved(head);
+            if !unused {
+                removed.make_mut().append_moved(cut);
+            }
+            for v in replacement {
+                out.push(v);
+            }
+            out.make_mut().append_moved(tail);
+            if rhp_values::mem::has_oom() {
+                return Ok(Value::Null);
+            }
+            *a = out;
+            return Ok(Value::Array(removed));
+        }
+    }
+    let arr = match &*rc.borrow() {
+        Value::Array(a) => a.clone(),
+        _ => return Ok(Value::Array(PhpArray::new())),
+    };
     let mut dropped: Vec<ArrayKey> = Vec::new();
     let add = |a: &mut PhpArray, k: &ArrayKey, v: &Value| match k {
         ArrayKey::Int(_) => a.push(v.clone()),

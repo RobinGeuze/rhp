@@ -61,6 +61,7 @@ enum Status {
 pub(crate) struct ExecCtx {
     stack: crate::frame_stack::FrameStack,
     native_calls: Vec<NativeCall>,
+    zpp_fcc: crate::user_calls::CheckedCallables,
     gen_stack: Vec<u32>,
     gen_resumes: Vec<(usize, u32, u32)>,
     yield_out: Option<crate::generators::YieldOut>,
@@ -390,6 +391,7 @@ impl Vm {
                 s
             },
             native_calls: Vec::new(),
+            zpp_fcc: Default::default(),
             gen_stack: Vec::new(),
             gen_resumes: Vec::new(),
             yield_out: None,
@@ -419,6 +421,7 @@ impl Vm {
         use std::mem::swap;
         swap(&mut self.stack, &mut c.stack);
         swap(&mut self.native_calls, &mut c.native_calls);
+        swap(&mut self.zpp_fcc, &mut c.zpp_fcc);
         swap(&mut self.gen_stack, &mut c.gen_stack);
         swap(&mut self.gen_resumes, &mut c.gen_resumes);
         swap(&mut self.yield_out, &mut c.yield_out);

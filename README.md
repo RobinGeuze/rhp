@@ -65,6 +65,7 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/exif | 107 | 107 | 100.0% | a port of exif.c, reading through the stream layer |
 | ext/fileinfo | 63 | 68 | 92.6% | php's bundled libmagic and magic database, compiled in (rhp-csrc); the 5 others skip |
 | ext/filter | 127 | 130 | 97.7% | all functions and filters; `uri_parser_class` takes the parsers of ext/uri |
+| ext/ftp | 66 | 66 | 100.0% | FTP and FTPS, active and passive |
 | ext/gd | 287 | 345 | 83.2% | on libgd; php skips the others (bundled libgd, GD formats, 32-bit) |
 | ext/gettext | 20 | 20 | 100.0% | on libintl (glibc's on Linux) |
 | ext/gmp | 103 | 106 | 97.2% | on libgmp |
@@ -89,6 +90,7 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/reflection | 555 | 582 | 95.4% | |
 | ext/session | 287 | 293 | 98.0% | |
 | ext/simplexml | 166 | 169 | 98.2% | on libxml2 |
+| ext/soap | 675 | 683 | 98.8% | client, server and WSDL cache, on libxml2 |
 | ext/sockets | 109 | 140 | 77.9% | the socket calls, `socket_sendmsg`/`socket_recvmsg` and the multicast options included, `AddressInfo` and the constants |
 | ext/sodium | 44 | 44 | 100.0% | on libsodium, linked statically |
 | ext/spl | 810 | 823 | 98.4% | |
@@ -98,13 +100,14 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/xml | 63 | 73 | 86.3% | on libxml2 |
 | ext/xmlreader | 63 | 65 | 96.9% | on libxml2 |
 | ext/xmlwriter | 53 | 53 | 100.0% | on libxml2 |
+| ext/xsl | 86 | 89 | 96.6% | on libxslt and libexslt |
 | ext/zip | 151 | 154 | 98.1% | `ZipArchive` on libzip |
 | ext/zlib | 160 | 172 | 93.0% | system zlib |
-| other ext/ | 0 | 1,916 | 0.0% | |
+| other ext/ | 0 | 1,078 | 0.0% | |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **20,619** | **24,006** | **85.9%** | |
+| **total** | **21,446** | **24,006** | **89.3%** | |
 
-Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, odbc, pdo_dblib, pdo_firebird, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
+Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, imap, ldap, odbc, pdo_dblib, pdo_firebird, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, sysvmsg, sysvsem, sysvshm, tidy, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->
 
 ## Application support

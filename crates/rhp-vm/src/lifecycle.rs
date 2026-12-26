@@ -194,7 +194,7 @@ impl Vm {
             builtin_dynamic: false,
             builtin_frameless: false,
             callable_refused: None,
-            zpp_fcc: None,
+            zpp_fcc: Default::default(),
             wrappers,
             wrappers_off: HashMap::new(),
             user_wrappers: Vec::new(),
@@ -266,7 +266,7 @@ impl Vm {
             script_filename: Vec::new(),
             hide_script: false,
             in_shutdown_scope: false,
-            module_states: HashMap::new(),
+            module_states: rustc_hash::FxHashMap::default(),
             sapi: request::SapiState::new(sapi),
             opcache: None,
             preload_rec: None,
@@ -1105,6 +1105,10 @@ impl Vm {
                 drop(h);
                 self.globals.shift_remove(&name[..]);
                 let v = std::mem::replace(&mut *cell.borrow_mut(), Value::Null);
+                if idx.is_none() {
+                    // (What it holds goes in its class's order.)
+                    self.note_drop(&v);
+                }
                 drop(v);
                 if let Some(h) = idx.and_then(|i| self.destructibles.remove(i)) {
                     let base = self.steps_base();

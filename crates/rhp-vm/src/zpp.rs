@@ -136,7 +136,7 @@ impl Vm {
         let why = match checked {
             Ok(Ok(callee)) => {
                 // Kept for the builtin's call of this argument (php's fcc).
-                self.zpp_fcc = Some((v as *const Value, callee));
+                self.keep_checked(v, callee);
                 return Ok(());
             }
             Ok(Err(why)) => why,

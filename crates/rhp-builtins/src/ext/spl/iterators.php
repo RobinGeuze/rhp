@@ -6,6 +6,8 @@ interface SplSubject {
     public function notify(): void;
 }
 
+// Its elements and handlers are native: ext/spl/observer.rs. What a helper
+// returns for no use goes where php frees it.
 class SplObjectStorage implements Countable, SeekableIterator, Serializable, ArrayAccess {
     // The elements and what comes with them, by hash; intern->pos is the
     // internal pointer of __o, intern->index is __p.
@@ -26,22 +28,22 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
     public function removeAll(SplObjectStorage $storage): int {
         // php stays on an element of $storage until its detach fails, so a
         // removed one is hashed twice.
-        foreach ($storage->__o as $o) { while ($this->__detach($o) && $storage !== $this) {} }
+        foreach ($storage->__o as $o) { while (__spl_storage_detach($this, $o) && $storage !== $this) {} }
         self::rewind();
         return count($this->__o);
     }
     public function removeAllExcept(SplObjectStorage $storage): int {
-        foreach ($this->__o as $o) { if (!array_key_exists($storage->__hash($o), $storage->__o)) { $this->__detach($o); } }
+        foreach ($this->__o as $o) { if (!__spl_storage_has($storage, $o)) { __spl_storage_detach($this, $o); } }
         self::rewind();
         return count($this->__o);
     }
     public function getInfo(): mixed { $h = key($this->__o); return $h === null ? null : $this->__v[$h]; }
-    public function setInfo(mixed $info): void { self::__mutating(); $h = key($this->__o); if ($h !== null) { $this->__v[$h] = $info; } }
+    public function setInfo(mixed $info): void { __spl_storage_mutating(); $h = key($this->__o); if ($h !== null) { $this->__v[$h] = $info; } }
     public function count(int $mode = COUNT_NORMAL): int {
         if ($mode === COUNT_RECURSIVE) { $n = count($this->__o); foreach ($this->__o as $o) { $n += count((array) $o, COUNT_RECURSIVE) * 0; } return $n; }
         return count($this->__o);
     }
-    public function rewind(): void { reset($this->__o); $this->__p = 0; }
+    public function rewind(): void { __spl_storage_step($this, 0); }
     public function valid(): bool { return key($this->__o) !== null; }
     public function key(): int { return $this->__p; }
     public function current(): object {
@@ -49,68 +51,17 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
         if ($h === null) { throw new RuntimeException('Called current() on invalid iterator'); }
         return $this->__o[$h];
     }
-    public function next(): void { next($this->__o); $this->__p++; }
+    public function next(): void { __spl_storage_step($this, 1); }
     public function seek(int $offset): void {
         if ($offset < 0 || $offset >= count($this->__o)) { throw new OutOfBoundsException("Seek position $offset is out of range"); }
         if ($offset === 0 || ($offset < $this->__p && $this->__p - $offset > $offset)) { $this->rewind(); }
-        while ($offset > $this->__p) { next($this->__o); $this->__p++; }
-        while ($offset < $this->__p) { prev($this->__o); $this->__p--; }
+        while ($offset > $this->__p) { __spl_storage_step($this, 1); }
+        while ($offset < $this->__p) { __spl_storage_step($this, -1); }
     }
-    // Per class: whether it overrides getHash() (fptr_get_hash).
-    private static $__gh = [];
-    // spl_object_storage_get_hash_depth: how many overriding getHash()
-    // calls are running, in any storage.
-    private static $__depth = 0;
-    // spl_object_storage_is_mutating_within_get_hash_call
-    public static function __mutating(): void {
-        if (self::$__depth) { throw new Error('Modification of SplObjectStorage during getHash() is prohibited'); }
-    }
-    // spl_object_storage_get_hash: the object's handle, or what an
-    // overriding getHash() returns, which must be a string.
-    private function __hash(object $object): int|string {
-        if (!(self::$__gh[static::class] ??= (new ReflectionMethod(static::class, 'getHash'))->class !== 'SplObjectStorage')) { return spl_object_id($object); }
-        self::$__depth++;
-        try { $h = $this->getHash($object); } finally { self::$__depth--; }
-        if (!is_string($h)) { throw new TypeError(static::class . '::getHash(): Return value must be of type string, ' . (is_bool($h) ? ($h ? 'true' : 'false') : get_debug_type($h)) . ' returned'); }
-        return $h;
-    }
-    // spl_object_storage_detach: whether the object was there.
-    private function __detach(object $object): bool {
-        self::__mutating();
-        $h = $this->__hash($object);
-        if (!array_key_exists($h, $this->__o)) { return false; }
-        unset($this->__o[$h], $this->__v[$h]);
-        return true;
-    }
-    // Per class: SOS_OVERRIDDEN_UNSET_DIMENSION.
-    private static $__ud = [];
-    // spl_object_storage_unset_dimension: false when it is offsetUnset()'s
-    public function __unset_dimension(object $object): bool {
-        if (self::$__ud[static::class] ??= (new ReflectionMethod(static::class, 'getHash'))->class !== 'SplObjectStorage'
-            || (new ReflectionMethod(static::class, 'offsetUnset'))->class !== 'SplObjectStorage') { return false; }
-        $this->__detach($object);
-        return true;
-    }
-    public function offsetExists($object): bool {
-        $object = __zpp_arg('SplObjectStorage::offsetExists', 1, 'object', 'object', $object);
-        return array_key_exists($this->__hash($object), $this->__o);
-    }
-    public function offsetGet($object): mixed {
-        $object = __zpp_arg('SplObjectStorage::offsetGet', 1, 'object', 'object', $object);
-        $h = $this->__hash($object);
-        if (!array_key_exists($h, $this->__o)) { throw new UnexpectedValueException('Object not found'); }
-        return $this->__v[$h];
-    }
-    // spl_object_storage_attach
-    public function offsetSet(mixed $object, mixed $info = null): void {
-        if (!is_object($object)) { throw new TypeError('SplObjectStorage::offsetSet(): Argument #1 ($object) must be of type object, ' . get_debug_type($object) . ' given'); }
-        self::__mutating();
-        $h = $this->__hash($object); $this->__o[$h] = $object; $this->__v[$h] = $info;
-    }
-    public function offsetUnset($object): void {
-        $this->__detach(__zpp_arg('SplObjectStorage::offsetUnset', 1, 'object', 'object', $object));
-        self::rewind();
-    }
+    public function offsetExists($object): bool { return __spl_storage_has($this, $object); }
+    public function offsetGet($object): mixed { return __spl_storage_get($this, $object); }
+    public function offsetSet(mixed $object, mixed $info = null): void { __spl_storage_attach($this, $object, $info); }
+    public function offsetUnset($object): void { __spl_storage_detach($this, $object); self::rewind(); }
     public function getHash(object $object): string { return sprintf('%016x%016x', spl_object_id($object), 0); }
     public function __serialize(): array {
         $s = [];
@@ -194,80 +145,36 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
     }
 }
 
+// The heap proper is native, for both classes: ext/spl/heap.rs, which knows
+// the first properties by their place.
 abstract class SplHeap implements Iterator, Countable {
     private $__h = []; private $__n = 0; private $__corrupt = false; private $__locked = false;
     abstract protected function compare(mixed $value1, mixed $value2): int;
-    protected function __cmp($a, $b): int { return $this->compare($a, $b); }
     // spl_heap_consistency_validations
     private function __check(bool $write = false): void {
         if ($this->__corrupt) { throw new RuntimeException('Heap is corrupted, heap properties are no longer ensured.'); }
         if ($write && $this->__locked) { throw new RuntimeException('Heap cannot be changed when it is already being modified.'); }
     }
-    public function insert(mixed $value): true {
-        $this->__check(true);
-        $this->__locked = true;
-        try {
-            for ($pos = $this->__n; $pos > 0 && $this->__cmp($this->__h[intdiv($pos - 1, 2)], $value) < 0; $pos = intdiv($pos - 1, 2)) {
-                $this->__h[$pos] = $this->__h[intdiv($pos - 1, 2)];
-            }
-        } catch (Throwable $e) { $this->__corrupt = true; throw $e; } finally {
-            $this->__n++; $this->__locked = false;
-            $this->__h[$pos] = $value;
-        }
-        return true;
-    }
-    // spl_ptr_heap_delete_top; the heap is not empty
-    private function __deleteTop() {
-        $this->__locked = true;
-        $limit = intdiv($this->__n - 1, 2);
-        $top = $this->__h[0];
-        $bottom = $this->__h[--$this->__n];
-        $parent = 0;
-        try {
-            for ($parent = 0; $parent < $limit; $parent = $child) {
-                $child = $parent * 2 + 1;
-                if ($child !== $this->__n && $this->__cmp($this->__h[$child + 1], $this->__h[$child]) > 0) { $child++; }
-                if ($this->__cmp($bottom, $this->__h[$child]) < 0) { $this->__h[$parent] = $this->__h[$child]; } else { break; }
-            }
-        } catch (Throwable $e) { $this->__corrupt = true; throw $e; } finally {
-            // the vacated last slot still holds `bottom` during the sift (as in C)
-            $this->__locked = false;
-            if ($parent !== $this->__n) { $this->__h[$parent] = $bottom; }
-            unset($this->__h[$this->__n]);
-        }
-        return $top;
-    }
-    public function extract(): mixed {
-        $this->__check(true);
-        if ($this->__n === 0) { throw new RuntimeException("Can't extract from an empty heap"); }
-        return $this->__deleteTop();
-    }
-    public function top(): mixed {
-        $this->__check();
-        if ($this->__n === 0) { throw new RuntimeException("Can't peek at an empty heap"); }
-        return $this->__h[0];
-    }
+    public function insert(mixed $value): true { return __spl_heap_insert($this, $value); }
+    public function extract(): mixed { return __spl_heap_extract($this); }
+    public function top(): mixed { return __spl_heap_top($this); }
     public function count(): int { return $this->__n; }
     public function isEmpty(): bool { return $this->__n === 0; }
     public function rewind(): void {}
-    public function current(): mixed { return $this->__n === 0 ? null : $this->__h[0]; }
+    public function current(): mixed { return __spl_heap_current($this); }
     public function key(): int { return $this->__n - 1; }
-    public function next(): void { $this->__check(true); if ($this->__n > 0) { $this->__deleteTop(); } }
+    public function next(): void { __spl_heap_next($this); }
     public function valid(): bool { return $this->__n > 0; }
     public function recoverFromCorruption(): true { $this->__corrupt = false; return true; }
     public function isCorrupted(): bool { return $this->__corrupt; }
     public function __debugInfo(): array {
-        $h = [];
-        for ($i = 0; $i < $this->__n; $i++) { $h[] = $this->__h[$i]; }
-        return __spl_user_props($this) + ["\0SplHeap\0flags" => 0, "\0SplHeap\0isCorrupted" => $this->__corrupt, "\0SplHeap\0heap" => $h];
+        return __spl_user_props($this) + ["\0SplHeap\0flags" => 0, "\0SplHeap\0isCorrupted" => $this->__corrupt, "\0SplHeap\0heap" => __spl_heap_elements($this)];
     }
     // spl_heap_serialize_internal / spl_heap_unserialize_internal_state
     public function __serialize(): array {
         $this->__check();
         if ($this->__locked) { throw new RuntimeException('Cannot serialize heap while it is being modified.'); }
-        $h = [];
-        for ($i = 0; $i < $this->__n; $i++) { $h[] = $this->__h[$i]; }
-        return [__spl_user_props($this), ['flags' => 0, 'heap_elements' => $h]];
+        return [__spl_user_props($this), ['flags' => 0, 'heap_elements' => __spl_heap_elements($this)]];
     }
     public function __unserialize(array $data): void {
         $this->__check(true);
@@ -289,54 +196,16 @@ class SplMaxHeap extends SplHeap {
 
 class SplPriorityQueue implements Iterator, Countable {
     const EXTR_BOTH = 3; const EXTR_PRIORITY = 2; const EXTR_DATA = 1;
-    private $__h = []; private $__n = 0; private $__flags = 1; private $__corrupt = false; private $__locked = false;
+    private $__h = []; private $__n = 0; private $__corrupt = false; private $__locked = false; private $__flags = 1;
     public function compare(mixed $priority1, mixed $priority2): int { return $priority1 <=> $priority2; }
-    private function __cmp($a, $b): int { return $this->compare($a['priority'], $b['priority']); }
-    private function __out($e) {
-        switch ($this->__flags) {
-            case 3: return $e;
-            case 2: return $e['priority'];
-            default: return $e['data'];
-        }
-    }
     // spl_heap_consistency_validations
     private function __check(bool $write = false): void {
         if ($this->__corrupt) { throw new RuntimeException('Heap is corrupted, heap properties are no longer ensured.'); }
         if ($write && $this->__locked) { throw new RuntimeException('Heap cannot be changed when it is already being modified.'); }
     }
-    public function insert(mixed $value, mixed $priority): true {
-        $this->__check(true);
-        $elem = ['data' => $value, 'priority' => $priority];
-        $this->__locked = true;
-        try {
-            for ($pos = $this->__n; $pos > 0 && $this->__cmp($this->__h[intdiv($pos - 1, 2)], $elem) < 0; $pos = intdiv($pos - 1, 2)) {
-                $this->__h[$pos] = $this->__h[intdiv($pos - 1, 2)];
-            }
-        } catch (Throwable $e) { $this->__corrupt = true; throw $e; } finally {
-            $this->__n++; $this->__locked = false;
-            $this->__h[$pos] = $elem;
-        }
-        return true;
-    }
-    private function __deleteTop() {
-        $this->__locked = true;
-        $limit = intdiv($this->__n - 1, 2);
-        $top = $this->__h[0];
-        $bottom = $this->__h[--$this->__n];
-        $parent = 0;
-        try {
-            for ($parent = 0; $parent < $limit; $parent = $child) {
-                $child = $parent * 2 + 1;
-                if ($child !== $this->__n && $this->__cmp($this->__h[$child + 1], $this->__h[$child]) > 0) { $child++; }
-                if ($this->__cmp($bottom, $this->__h[$child]) < 0) { $this->__h[$parent] = $this->__h[$child]; } else { break; }
-            }
-        } catch (Throwable $e) { $this->__corrupt = true; throw $e; } finally {
-            $this->__locked = false;
-            if ($parent !== $this->__n) { $this->__h[$parent] = $bottom; }
-            unset($this->__h[$this->__n]);
-        }
-        return $top;
-    }
+    public function insert(mixed $value, mixed $priority): true { return __spl_heap_insert($this, $value, $priority); }
+    public function extract(): mixed { return __spl_heap_extract($this); }
+    public function top(): mixed { return __spl_heap_top($this); }
     public function setExtractFlags(int $flags): int {
         $flags &= 3;
         if ($flags === 0) { throw new RuntimeException('Must specify at least one extract flag'); }
@@ -344,36 +213,22 @@ class SplPriorityQueue implements Iterator, Countable {
         return $flags;
     }
     public function getExtractFlags(): int { return $this->__flags; }
-    public function extract(): mixed {
-        $this->__check(true);
-        if ($this->__n === 0) { throw new RuntimeException("Can't extract from an empty heap"); }
-        return $this->__out($this->__deleteTop());
-    }
-    public function top(): mixed {
-        $this->__check();
-        if ($this->__n === 0) { throw new RuntimeException("Can't peek at an empty heap"); }
-        return $this->__out($this->__h[0]);
-    }
     public function count(): int { return $this->__n; }
     public function isEmpty(): bool { return $this->__n === 0; }
     public function rewind(): void {}
-    public function current(): mixed { return $this->__n === 0 ? null : $this->__out($this->__h[0]); }
+    public function current(): mixed { return __spl_heap_current($this); }
     public function key(): int { return $this->__n - 1; }
-    public function next(): void { $this->__check(true); if ($this->__n > 0) { $this->__deleteTop(); } }
+    public function next(): void { __spl_heap_next($this); }
     public function valid(): bool { return $this->__n > 0; }
     public function recoverFromCorruption(): true { $this->__corrupt = false; return true; }
     public function isCorrupted(): bool { return $this->__corrupt; }
     public function __debugInfo(): array {
-        $h = [];
-        for ($i = 0; $i < $this->__n; $i++) { $h[] = $this->__h[$i]; }
-        return __spl_user_props($this) + ["\0SplPriorityQueue\0flags" => $this->__flags, "\0SplPriorityQueue\0isCorrupted" => $this->__corrupt, "\0SplPriorityQueue\0heap" => $h];
+        return __spl_user_props($this) + ["\0SplPriorityQueue\0flags" => $this->__flags, "\0SplPriorityQueue\0isCorrupted" => $this->__corrupt, "\0SplPriorityQueue\0heap" => __spl_heap_elements($this)];
     }
     public function __serialize(): array {
         $this->__check();
         if ($this->__locked) { throw new RuntimeException('Cannot serialize heap while it is being modified.'); }
-        $h = [];
-        for ($i = 0; $i < $this->__n; $i++) { $h[] = ['data' => $this->__h[$i]['data'], 'priority' => $this->__h[$i]['priority']]; }
-        return [__spl_user_props($this), ['flags' => $this->__flags, 'heap_elements' => $h]];
+        return [__spl_user_props($this), ['flags' => $this->__flags, 'heap_elements' => __spl_heap_elements($this)]];
     }
     public function __unserialize(array $data): void {
         $bad = 'Invalid serialization data for ' . static::class . ' object';
@@ -1181,7 +1036,7 @@ class MultipleIterator implements Iterator {
                 if ($i === $info) { throw new InvalidArgumentException('Key duplication error'); }
             }
         }
-        SplObjectStorage::__mutating();
+        __spl_storage_mutating();
         $this->__its[$h] = $iterator; $this->__infos[$h] = $info;
     }
     // The dimension handlers' part (ext/spl/mod.rs).
@@ -1194,7 +1049,7 @@ class MultipleIterator implements Iterator {
         $h = spl_object_id($o); $this->__its[$h] = $o; $this->__infos[$h] = $info;
     }
     public function __detach($o): void { $h = spl_object_id($o); unset($this->__its[$h], $this->__infos[$h]); }
-    public function detachIterator(Iterator $iterator): void { SplObjectStorage::__mutating(); $h = spl_object_id($iterator); unset($this->__its[$h], $this->__infos[$h]); }
+    public function detachIterator(Iterator $iterator): void { __spl_storage_mutating(); $h = spl_object_id($iterator); unset($this->__its[$h], $this->__infos[$h]); }
     public function containsIterator(Iterator $iterator): bool { return isset($this->__its[spl_object_id($iterator)]); }
     public function countIterators(): int { return count($this->__its); }
     public function rewind(): void { foreach ($this->__its as $it) { $it->rewind(); } }

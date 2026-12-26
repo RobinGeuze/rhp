@@ -114,7 +114,8 @@ return [
     |
     */
 
-    'lottery' => [2, 100],
+    // Always, not by chance: it is a query more in Telescope's list.
+    'lottery' => [1, 1],
 
     /*
     |--------------------------------------------------------------------------

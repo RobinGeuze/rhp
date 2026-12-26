@@ -45,6 +45,8 @@ return [
             'table' => env('DB_CACHE_TABLE', 'cache'),
             'lock_connection' => env('DB_CACHE_LOCK_CONNECTION'),
             'lock_table' => env('DB_CACHE_LOCK_TABLE'),
+            // Prune always, not by chance.
+            'lock_lottery' => [1, 1],
         ],
 
         'file' => [

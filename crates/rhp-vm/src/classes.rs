@@ -412,7 +412,7 @@ pub(crate) fn resolve_prop_at(
             .get_index(*at)
             .is_some_and(|(_, pe)| pe.name == *name)
         {
-            entry.cache.put_prop(name, scope, *at);
+            entry.cache.put_prop(name, scope, *at, entry.props.len());
         }
     }
     r
@@ -2676,7 +2676,7 @@ impl Vm {
             },
             None => {
                 let (i, _, sp) = ce.static_props.get_full(name.as_bytes())?;
-                ce.cache.put_static_prop(name, i);
+                ce.cache.put_static_prop(name, i, ce.static_props.len());
                 sp
             }
         };

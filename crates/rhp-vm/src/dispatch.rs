@@ -1653,16 +1653,18 @@ impl Vm {
                     ($dst:expr, $obj:expr, $name:expr, $site:expr) => {
                         let site = site!($site);
                         let scope = unsafe { (*fp).defining_class };
-                        let v = match Self::fetch_at_site(reg!($obj), site, scope) {
-                            None => self.prop_fetch_cached(
-                                top,
-                                $obj,
-                                &proto.names[$name as usize],
-                                site,
-                            ),
-                            v => v,
-                        };
-                        if let Some(v) = v {
+                        if let Some(v) = Self::fetch_at_site(reg!($obj), site, scope) {
+                            if $obj < proto.num_cvs {
+                                set!($dst, v.clone());
+                            }
+                            let v = v.clone();
+                            // (The object goes before the old value.)
+                            self.free_tmp(top, proto.num_cvs, $obj);
+                            self.reg_set(top, $dst, v);
+                            stay!();
+                        }
+                        let name = &proto.names[$name as usize];
+                        if let Some(v) = self.prop_fetch_cached(top, $obj, name, site) {
                             if $obj < proto.num_cvs {
                                 set!($dst, v);
                             }
@@ -1862,11 +1864,23 @@ impl Vm {
                         // (compare_values raises a waiting pending_throw.)
                         if self.pending_throw.is_none() {
                             let (x, y) = (&*reg!(a), &*reg!(b));
+                            if let (Value::Int(x), Value::Int(y)) = (x, y) {
+                                if !matches!(kind, CmpKind::Spaceship) {
+                                    // (`holds`, in as few steps as it takes.)
+                                    let ord = match x == y {
+                                        true => 2,
+                                        false if x < y => 1,
+                                        false => 4,
+                                    };
+                                    debug_assert!(kind.holds(x.cmp(y)) == (kind as u8 & ord != 0));
+                                    test!(dst, kind as u8 & ord != 0);
+                                }
+                            }
                             if let (Some(x), Some(y)) = (int_of(x), int_of(y)) {
                                 if let CmpKind::Spaceship = kind {
                                     set!(dst, Value::Int(x.cmp(&y) as i64));
                                 }
-                                test!(dst, cmp_holds(kind, x.cmp(&y)));
+                                test!(dst, kind.holds(x.cmp(&y)));
                             }
                             if let CmpKind::Identical | CmpKind::NotIdentical = kind {
                                 if let Some(same) = identical_plain(free, x, y) {
@@ -6502,29 +6516,6 @@ fn plain_truth(v: &Value) -> Option<bool> {
     }
 }
 
-/// Whether the comparison `kind` (not `<=>`) holds for operands that compare
-/// as `ord`.
-#[inline(always)]
-fn cmp_holds(kind: CmpKind, ord: std::cmp::Ordering) -> bool {
-    debug_assert!(!matches!(kind, CmpKind::Spaceship));
-    // The orderings that make a kind true, three bits for each: less, equal,
-    // greater.
-    const HOLDS: u32 = {
-        const fn at(k: CmpKind) -> u32 {
-            3 * k as u32
-        }
-        0b010 << at(CmpKind::Eq)
-            | 0b010 << at(CmpKind::Identical)
-            | 0b101 << at(CmpKind::Ne)
-            | 0b101 << at(CmpKind::NotIdentical)
-            | 0b001 << at(CmpKind::Lt)
-            | 0b011 << at(CmpKind::Le)
-            | 0b100 << at(CmpKind::Gt)
-            | 0b110 << at(CmpKind::Ge)
-    };
-    HOLDS >> (3 * kind as i32 + ord as i32 + 1) & 1 != 0
-}
-
 /// The comparisons beside two ints and `===` that need no conversion and
 /// raise nothing: floats, bools and `==` of words. `None`: ask eval_cmp.
 #[inline(never)]
@@ -6534,9 +6525,9 @@ fn cmp_plain(kind: CmpKind, x: &Value, y: &Value) -> Option<bool> {
         return None;
     }
     match (x, y) {
-        (Float(x), Float(y)) => x.partial_cmp(y).map(|o| cmp_holds(kind, o)),
-        (Bool(x), Bool(y)) => Some(cmp_holds(kind, x.cmp(y))),
-        (Null, Null) => Some(cmp_holds(kind, std::cmp::Ordering::Equal)),
+        (Float(x), Float(y)) => x.partial_cmp(y).map(|o| kind.holds(o)),
+        (Bool(x), Bool(y)) => Some(kind.holds(x.cmp(y))),
+        (Null, Null) => Some(kind.holds(std::cmp::Ordering::Equal)),
         // Neither is a number: `==` looks at the bytes.
         (Str(x), Str(y))
             if matches!(kind, CmpKind::Eq | CmpKind::Ne)

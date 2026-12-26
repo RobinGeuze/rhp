@@ -33,17 +33,36 @@ pub const NAMED_ARG: u16 = u16::MAX;
 pub const NO_PC: Pc = Pc::MAX;
 
 /// Comparison kind for the single `Cmp` opcode (all route to `ops::`).
+///
+/// The low bits say which orderings make it true: 1 less, 2 equal, 4 greater
+/// (see [`CmpKind::holds`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub enum CmpKind {
-    Eq,
-    Ne,
-    Identical,
-    NotIdentical,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    Spaceship,
+    Eq = 0b010,
+    Ne = 0b101,
+    Identical = 0b1010,
+    NotIdentical = 0b1101,
+    Lt = 0b001,
+    Le = 0b011,
+    Gt = 0b100,
+    Ge = 0b110,
+    Spaceship = 0b1000,
+}
+
+impl CmpKind {
+    /// Whether the comparison (not `<=>`) holds for operands that compare as
+    /// `ord`.
+    #[inline(always)]
+    pub fn holds(self, ord: std::cmp::Ordering) -> bool {
+        debug_assert!(!matches!(self, CmpKind::Spaceship));
+        let bit = match ord {
+            std::cmp::Ordering::Less => 1,
+            std::cmp::Ordering::Equal => 2,
+            std::cmp::Ordering::Greater => 4,
+        };
+        self as u8 & bit != 0
+    }
 }
 
 /// What a quiet read of a whole variable or static property is for: the

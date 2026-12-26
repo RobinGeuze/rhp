@@ -4,7 +4,7 @@
 //!
 //! php keeps one slot per opline in the op_array. rhp's protos are shared
 //! and never written (docs/design/bytecode.md §3.6), so the slots live in
-//! the VM's own data instead: a small two-way table in each linked
+//! the VM's own data instead: a small four-way table in each linked
 //! class for its property, static property and method lookups, and one in the VM for class
 //! names. An entry is keyed by the name's hash (a `PhpStr` caches it) and
 //! holds only indices into the class's own tables, so a hit is checked
@@ -50,15 +50,19 @@ pub(crate) struct Hit {
     pub(crate) same_key: bool,
 }
 
+/// The slot of a name. The scope has no part in it: which names share a slot
+/// would change with the number of classes loaded before.
 #[inline(always)]
-fn slot(hash: u64, scope: u32, n: usize) -> usize {
-    let x = (hash ^ scope as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    (x >> 40) as usize & (n - 1)
+fn slot(hash: u64, n: usize) -> usize {
+    (hash.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as usize & (n - 1)
 }
 
-/// A two-way table: a key's slot and its neighbour. It has no block until
-/// it is first filled, and grows, up to a size its user chooses, when a key
-/// finds both its slots taken: most classes of a program that loads a
+/// How many slots a key can be in: its own and the others of its group.
+const WAYS: usize = 4;
+
+/// A four-way table: a key's slot and its three neighbours. It has no block
+/// until it is first filled, and grows, up to a size its user chooses, when a
+/// key finds all its slots taken: most classes of a program that loads a
 /// thousand test classes have a few of their hundreds of methods called.
 #[derive(Default)]
 struct Table(UnsafeCell<Box<[Entry]>>);
@@ -80,12 +84,11 @@ impl Table {
         if t.is_empty() {
             return None;
         }
-        let i = slot(hash, scope, t.len());
-        let has = |e: &Entry| e.hash == hash && e.scope == scope;
-        if has(&t[i]) {
-            return Some(i);
-        }
-        has(&t[i ^ 1]).then_some(i ^ 1)
+        let i = slot(hash, t.len());
+        (0..WAYS).map(|w| i ^ w).find(|&i| {
+            let e = &t[i];
+            e.hash == hash && e.scope == scope
+        })
     }
 
     #[inline(always)]
@@ -108,18 +111,13 @@ impl Table {
         }
     }
 
-    /// Put `e` in one of its two slots, over what is there if it must.
-    /// Two ways: a key whose slot is taken goes to its neighbour, so two
-    /// keys a loop uses together (a property read from the class's scope
-    /// and from outside) don't evict each other on every pass.
+    /// Put `e` in the first free one of its slots, or over what is in its
+    /// own. Several ways: keys a loop uses together (a property read from the
+    /// class's scope and from outside) don't evict each other on every pass.
     fn place(t: &mut [Entry], e: Entry) {
-        let i = slot(e.hash, e.scope, t.len());
-        let i = if t[i].hash != 0 && t[i ^ 1].hash == 0 {
-            i ^ 1
-        } else {
-            i
-        };
-        t[i] = e;
+        let i = slot(e.hash, t.len());
+        let free = (0..WAYS).map(|w| i ^ w).find(|&i| t[i].hash == 0);
+        t[free.unwrap_or(i)] = e;
     }
 
     /// Add an entry to a table of at most `n` slots.
@@ -130,8 +128,8 @@ impl Table {
         // (the allocator does not come here).
         let t = unsafe { &mut *self.0.get() };
         let full = t.is_empty() || {
-            let i = slot(hash, scope, t.len());
-            t[i].hash != 0 && t[i ^ 1].hash != 0
+            let i = slot(hash, t.len());
+            (0..WAYS).all(|w| t[i ^ w].hash != 0)
         };
         if full && t.len() < n {
             // Engine data php keeps in the op_array's run-time cache: not
@@ -157,9 +155,9 @@ impl Table {
     }
 }
 
-/// The most method-cache slots of a class of `n` methods: room for each (php
-/// caches per call site, so a class with many methods never thrashes).
-fn method_slots(n: usize) -> usize {
+/// The most cache slots for the `n` methods or properties of a class: room for
+/// each (php caches per call site, so a class with many never thrashes).
+fn slots(n: usize) -> usize {
     (2 * n).next_power_of_two().clamp(SLOTS, 1024)
 }
 
@@ -191,13 +189,15 @@ impl ClassCache {
             .get(name.hash_value(), scope_key(scope), name.addr())
     }
 
-    pub(crate) fn put_prop(&self, name: &PhpStr, scope: Option<ClassId>, at: usize) {
+    /// Cache `name` at slot `at` of a class of `n` properties. (Scopes take
+    /// entries of their own, so there is room for more than one each.)
+    pub(crate) fn put_prop(&self, name: &PhpStr, scope: Option<ClassId>, at: usize, n: usize) {
         self.props.put(
             name.hash_value(),
             scope_key(scope),
             at as u32,
             name.addr(),
-            SLOTS,
+            slots(2 * n),
         );
     }
 
@@ -216,13 +216,8 @@ impl ClassCache {
 
     /// Cache `name` at index `at` of a table of `n` methods.
     pub(crate) fn put_method(&self, name: &PhpStr, at: usize, n: usize) {
-        self.methods.put(
-            name.hash_value(),
-            0,
-            at as u32,
-            name.addr(),
-            method_slots(n),
-        );
+        self.methods
+            .put(name.hash_value(), 0, at as u32, name.addr(), slots(n));
     }
 
     /// `name` matched the method entry it hit.
@@ -237,8 +232,9 @@ impl ClassCache {
         self.statics.get(name.hash_value(), 0, 0).map(|h| h.at)
     }
 
-    pub(crate) fn put_static_prop(&self, name: &PhpStr, at: usize) {
-        self.statics.put(name.hash_value(), 0, at as u32, 0, SLOTS);
+    pub(crate) fn put_static_prop(&self, name: &PhpStr, at: usize, n: usize) {
+        self.statics
+            .put(name.hash_value(), 0, at as u32, 0, slots(n));
     }
 
     /// Forget the property entries (they name scope classes).
@@ -324,7 +320,31 @@ impl Vm {
 
 #[cfg(test)]
 mod tests {
-    use super::fold_hash;
+    use super::{fold_hash, slot, Entry, Table, SLOTS, WAYS};
+
+    #[test]
+    fn keys_stay_whatever_the_class_ids_are() {
+        // One name from as many scopes as a group has slots, whose ids move.
+        for first in 0..2000 {
+            let t = Table::default();
+            for w in 0..WAYS as u32 {
+                t.put(77, first + w, w, 0, SLOTS);
+            }
+            for w in 0..WAYS as u32 {
+                assert_eq!(t.get(77, first + w, 0).unwrap().at, w as usize);
+            }
+            assert_eq!(t.entries().len(), SLOTS);
+        }
+        // One more scope: the table grows no further than it may.
+        let t = Table::default();
+        for w in 0..=WAYS as u32 {
+            t.put(77, w, w, 0, 4 * SLOTS);
+        }
+        assert_eq!(t.entries().len(), 4 * SLOTS);
+        assert_eq!(t.get(77, WAYS as u32, 0).unwrap().at, WAYS);
+        assert_eq!(slot(77, SLOTS), slot(77, 4 * SLOTS) % SLOTS);
+        assert!(t.entries().iter().filter(|e: &&Entry| e.hash != 0).count() == WAYS);
+    }
 
     #[test]
     fn fold_hash_ignores_ascii_case_only() {

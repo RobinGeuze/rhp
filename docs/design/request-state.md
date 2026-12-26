@@ -171,6 +171,7 @@ them. rhp resets them, so each request starts as a fresh php process does.
 | vm `reflect.rs` | `KEYS` (the key strings of Reflection's descriptor arrays) | thread | — |
 | vm `lvalue.rs` | `PATH_DIAGS` (warnings of a cursor walk) | call | `lvalue::reset_path_diags` via `lifecycle::reset_request_state` |
 | vm `lvalue.rs` | `STRING_OFFSET_RESULT`, `STRING_OFFSET_OBJECT` (what the last string offset write did), `DEFERRED_WRITE`, `REPLACED` (writes and releases that wait for a path's borrows to end) | call | taken by the caller |
+| vm `sites.rs` | `BUILTINS` (how a call of a builtin runs, by the builtin and the call's shape; made of the process's tables only) | thread | — |
 | vm `props.rs` | `CLONE_WITH` (the object a `clone()` with properties is writing) | call | — |
 | vm `generators.rs` | `FREED`, `LIVE` (handles of generators freed since the last look) | request | `generators::reset_freed` |
 | rhp-sapi `cli_server.rs` | `COLOR` (`cli_server.color`) | thread, set when the server starts | — |

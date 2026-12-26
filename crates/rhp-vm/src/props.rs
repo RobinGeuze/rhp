@@ -120,19 +120,21 @@ fn object_data(h: &ObjectHandle) -> &ObjectData {
 
 impl Vm {
     /// The property `$o->p` of an instruction that knows it: what
-    /// [`Vm::prop_fetch_cached`] gives.
+    /// [`Vm::prop_fetch_cached`] gives, in place. Good until the next write.
     #[inline(always)]
-    pub(crate) fn fetch_at_site(
-        o: &Value,
+    pub(crate) fn fetch_at_site<'a>(
+        o: &'a Value,
         site: &Cell<Site>,
         scope: Option<ClassId>,
-    ) -> Option<Value> {
+    ) -> Option<&'a Value> {
         let od = object_data(object_in(o)?);
         let at = site.get().read_slot(od.class, scope)?;
         // SAFETY: the site knows the class, and its objects have its layout.
         match unsafe { od.props().slot_at(at) } {
             Value::Undef => None,
-            v => Some(deref(v)),
+            // SAFETY: the instruction reads the value and writes nothing yet.
+            Value::Ref(rc) => Some(unsafe { &*rc.as_ptr() }),
+            v => Some(v),
         }
     }
 

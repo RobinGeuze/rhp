@@ -397,6 +397,7 @@ impl Vm {
     fn stream_include_kind(&self, path: &[u8]) -> Option<IncludeUrl> {
         use builtins::main::streams;
         // (Asked only about a path that has a scheme.)
+        streams::protocol_len(path)?;
         let known = |s: &[u8]| {
             let schemes = builtins::Host::stream_wrapper_schemes(self);
             schemes.iter().any(|k| k == s)
@@ -592,7 +593,6 @@ impl Vm {
             Some(url) if user.is_none() && userspace::protocol_len(&url).is_some() => url,
             _ => raw_path,
         };
-        let path_str = lossless(&raw_path).into_owned();
         let found = if let Some(u) = user {
             match u {
                 crate::user_streams::UserInclude::Opened { key, data, stream } => {
@@ -608,8 +608,9 @@ impl Vm {
             }
         } else if nul.is_some() {
             None
-        } else if let builtins::main::streams::Located::RemoteHost =
-            builtins::main::streams::locate_url_wrapper(&raw_path, |_| true)
+        } else if userspace::protocol_len(&raw_path).is_some()
+            && builtins::main::streams::locate_url_wrapper(&raw_path, |_| true)
+                == builtins::main::streams::Located::RemoteHost
         {
             let msg = [
                 kind.name().as_bytes(),
@@ -658,7 +659,8 @@ impl Vm {
         } else if let Some(real) = self.opcache_lookup_name(top, &raw_path) {
             Some((real, IncludeSource::Cached))
         } else {
-            let found = self.resolve_include_file(top, &path_str).or_else(|| {
+            let found = self.resolve_include_file(top, &lossless(&raw_path));
+            let found = found.or_else(|| {
                 self.opcache_cached_name(&raw_path)
                     .map(|real| (real, IncludeSource::Cached))
             });
@@ -683,7 +685,7 @@ impl Vm {
             // Not found: the plain opener still checks the name as given.
             None if reason_override.is_none()
                 && nul.is_none()
-                && !path_str.is_empty()
+                && !raw_path.is_empty()
                 && builtins::main::fopen_wrappers::active()
                 && builtins::main::streams::split_scheme(&raw_path).0 == b"file"
                 && !builtins::main::fopen_wrappers::check_queued(
@@ -702,7 +704,7 @@ impl Vm {
                 // php_stream_open_for_zend_ex's warning, then the include's.
                 let fname = kind.name();
                 let ip = lossless(&self.ini_get(b"include_path").unwrap_or_default()).into_owned();
-                let reason = if (path_str.is_empty() && !kind.is_once()) || quiet_open {
+                let reason = if (raw_path.is_empty() && !kind.is_once()) || quiet_open {
                     None
                 } else if let Some(r) = reason_override {
                     Some(r)
@@ -775,7 +777,9 @@ impl Vm {
         }
         let prog = prog?;
         // (compile_filename lists what compiled)
-        self.included_files.insert(realpath.clone());
+        if !kind.is_once() && !self.included_files.contains(&realpath) {
+            self.included_files.insert(realpath.clone());
+        }
         self.report_compiled(&prog, false);
         let (main, unit) = self.install_file(&realpath, &prog)?;
         if let Some(t) = self.pending_throw.take() {
@@ -844,14 +848,14 @@ impl Vm {
         source: IncludeSource,
         primary: bool,
     ) -> Result<Rc<Program>, Thrown> {
-        let rp_str = String::from_utf8_lossy(realpath).into_owned();
+        let rp_str = || String::from_utf8_lossy(realpath);
         let mut compile = |vm: &mut Vm, src: &[u8]| -> Result<Program, IncludeError> {
             // Compile via the SAPI-provided callback (keeps the VM compiler-agnostic).
             let mut cb = vm
                 .includer
                 .take()
                 .ok_or_else(|| Thrown::error("Error", "file inclusion is not available"))?;
-            let r = cb(&rp_str, src);
+            let r = cb(&rp_str(), src);
             vm.includer = Some(cb);
             r
         };
@@ -916,7 +920,7 @@ impl Vm {
             if primary {
                 self.main_compile_failed(realpath, e)
             } else {
-                self.include_error(e, &rp_str, false)
+                self.include_error(e, &rp_str(), false)
             }
         })
     }

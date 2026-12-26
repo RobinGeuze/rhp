@@ -1088,7 +1088,7 @@ impl Vm {
                     e.traits
                         .iter()
                         .map(|&t| &self.classes[t as usize])
-                        .find(|t| t.methods.contains_key(&lcm))
+                        .find(|t| t.methods.contains_key(&lcm[..]))
                         .map(|t| t.name.as_bytes().to_vec())
                 });
             let mut v = cn.unwrap_or_default();

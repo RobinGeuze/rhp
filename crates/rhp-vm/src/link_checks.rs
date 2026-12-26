@@ -306,7 +306,7 @@ impl Vm {
                 .collect();
             for t in &proto.traits {
                 if let Some(tid) = class_of(self, t) {
-                    names.extend(self.classes[tid].methods.keys().cloned());
+                    names.extend(self.classes[tid].methods.keys().map(|k| k.to_vec()));
                 }
             }
             // Trait aliases (`m as __get`) add methods too.
@@ -348,7 +348,7 @@ impl Vm {
                 continue;
             }
             let by_parent = parent.and_then(|p| p.methods.get(k)).is_some_and(|pm| {
-                if k == b"__construct" {
+                if k[..] == *b"__construct" {
                     let pc = pm.prototype.unwrap_or(pm.defining_class);
                     self.classes[pc as usize]
                         .methods
@@ -623,7 +623,7 @@ impl Vm {
                         ("validateId", b"SessionUpdateTimestampHandlerInterface"),
                     ] {
                         // SessionHandler has both.
-                        if !e.methods.contains_key(&lc(method.as_bytes()))
+                        if !e.methods.contains_key(&lc(method.as_bytes())[..])
                             && !has(iface)
                             && !self.is_or_extends(ce, b"sessionhandler")
                         {

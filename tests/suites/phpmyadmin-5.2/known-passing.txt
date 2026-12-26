@@ -1228,6 +1228,8 @@ PhpMyAdmin\Tests\Gis\GisVisualizationTest::testModifyQueryTrimSqlEnd
 PhpMyAdmin\Tests\Gis\GisVisualizationTest::testModifyQueryVersion8
 PhpMyAdmin\Tests\Gis\GisVisualizationTest::testModifyQueryWithLimit
 PhpMyAdmin\Tests\Gis\GisVisualizationTest::testScaleDataSet
+PhpMyAdmin\Tests\GitTest::testCheckGitRevisionPacksFile
+PhpMyAdmin\Tests\GitTest::testCheckGitRevisionPacksFolder
 PhpMyAdmin\Tests\GitTest::testCheckGitRevisionRefFile
 PhpMyAdmin\Tests\GitTest::testCheckGitRevisionRevisionInfo
 PhpMyAdmin\Tests\GitTest::testCheckGitRevisionSkipped
@@ -2847,16 +2849,31 @@ PhpMyAdmin\Tests\Utils\GisTest::testConvertToWellKnownText with data set #7
 PhpMyAdmin\Tests\Utils\GisTest::testCreateDataNewMysql
 PhpMyAdmin\Tests\Utils\GisTest::testCreateDataOldMysql
 PhpMyAdmin\Tests\Utils\GisTest::testGetFunctions
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCreate with data set #0
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testCreate with data set #1
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testCreate with data set #2
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCreate with data set #3
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCreate with data set #4
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurl with data set #0
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurl with data set #1
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurl with data set #2
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurl with data set #3
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurl with data set #4
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAInfo with data set #0
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAInfo with data set #1
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAInfo with data set #2
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAInfo with data set #3
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAInfo with data set #4
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAPath with data set #0
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAPath with data set #1
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAPath with data set #2
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAPath with data set #3
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testCurlCAPath with data set #4
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testFopen with data set #0
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testFopen with data set #1
 PhpMyAdmin\Tests\Utils\HttpRequestTest::testFopen with data set #2
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testFopen with data set #3
+PhpMyAdmin\Tests\Utils\HttpRequestTest::testFopen with data set #4
 PhpMyAdmin\Tests\Utils\SessionCacheTest::testGet
 PhpMyAdmin\Tests\Utils\SessionCacheTest::testHas
 PhpMyAdmin\Tests\Utils\SessionCacheTest::testKeyWithUser

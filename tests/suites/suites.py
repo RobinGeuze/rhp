@@ -37,6 +37,12 @@ where php passes) also fails --check-known, listed or not: a test class that is
 silently left out looks like a smaller suite, not like a failure. The ones known
 not to run are in <suite>/not-run.txt, each group with its reason.
 
+The check fails as well when it could not see everything: a part that php did
+not run to its end (nothing after that point was compared), a part whose
+process rhp did not end properly although every test passed, and a part in
+which rhp raises other warnings, notices or deprecations than php (PHPUnit
+only counts those, the tests pass).
+
 php is $RHP_PHP or `php`; rhp is $RHP or target/release/rhp; composer is
 $COMPOSER or `composer`. Needs python >= 3.11 (tomllib).
 """
@@ -262,7 +268,9 @@ def parse_teamcity(text, root=None):
         cls = _class_of(attrs.get("locationHint", "")) or (suite_class[-1] if suite_class and suite_class[-1] else "?")
         return f"{cls}::{relative(attrs.get('name', ''), root)}"
 
-    for line in text.splitlines():
+    # (Not splitlines: PHPUnit escapes only \n and \r, so a name or message can
+    # hold U+2028, a form feed or the like.)
+    for line in text.split("\n"):
         m = _TC_LINE.match(line)
         if not m:
             continue
@@ -293,6 +301,25 @@ def parse_teamcity(text, root=None):
     if current:
         record(current[0], "crash", "started, never finished")
     return tests
+
+
+_SGR = re.compile(r"\x1b\[[0-9;]*m")
+# PHPUnit's counts of what does not change a test's outcome.
+ISSUES = ("Warnings", "Notices", "Deprecations", "Risky", "PHPUnit Warnings", "PHPUnit Notices", "PHPUnit Deprecations")
+
+
+def parse_issues(log):
+    """The issue counts on the last line PHPUnit prints (`Tests: 3, Assertions:
+    5, Warnings: 1.`; without any issue `OK (3 tests, 5 assertions)`), or None
+    when it did not get that far."""
+    last = None
+    for line in _SGR.sub("", log).split("\n"):
+        if re.match(r"Tests: \d+, Assertions: \d+.*\.$", line):
+            counts = dict(re.findall(r"([A-Z][A-Za-z ]*): (\d+)", line))
+            last = {k: int(counts[k]) for k in ISSUES if k in counts}
+        elif re.match(r"OK \(\d+ tests?, \d+ assertions?\)$", line):
+            last = {}
+    return last
 
 
 # ---------------------------------------------------------------- run
@@ -397,8 +424,9 @@ def run_part(s, d, eng, part, out):
                 server.wait()
     secs = round(time.monotonic() - start, 1)
     tests = parse_teamcity(tc.read_text(errors="replace"), str(d)) if tc.exists() else {}
+    issues = parse_issues(log.read_text(errors="replace"))
     tail = log.read_bytes()[-2000:].decode(errors="replace").strip().splitlines()
-    return {"exit": code, "seconds": secs, "timeout": timed_out, "tail": tail[-5:],
+    return {"exit": code, "seconds": secs, "timeout": timed_out, "tail": tail[-5:], "issues": issues,
             "tests": {k: list(v) for k, v in tests.items()}}
 
 
@@ -437,6 +465,35 @@ def flat(res):
     return t
 
 
+def stopped(r):
+    """Why a part's process did not run to its end, or None. (PHPUnit itself
+    exits with 0, 1 or 2; php with 255 after a fatal error.)"""
+    if r["timeout"]:
+        return "timeout"
+    if r["exit"] < 0 or r["exit"] >= 128:
+        return f"exited {r['exit']}"
+    if any(v[0] == "crash" for v in r["tests"].values()):
+        return "a test never finished"
+    return None
+
+
+def issue_changes(ref, cand):
+    """Per part, how the candidate's issue counts differ from php's, as
+    (part, text, wrong). Fewer than php's is only wrong when no test was lost
+    in that part: a test that fails early does not raise what comes after."""
+    out = []
+    for part, r in ref["parts"].items():
+        c = cand["parts"].get(part)
+        a, b = r.get("issues"), c and c.get("issues")
+        if a is None or b is None or a == b:
+            continue
+        lost = any(st == "pass" and c["tests"].get(k, ["x"])[0] != "pass" for k, (st, _) in r["tests"].items())
+        diff = [(k, a.get(k, 0), b.get(k, 0)) for k in ISSUES if a.get(k, 0) != b.get(k, 0)]
+        out.append((part, ", ".join(f"{k} {x} under php, {y} under rhp" for k, x, y in diff),
+                    not lost or any(y > x for _, x, y in diff)))
+    return out
+
+
 def list_key(k):
     """A test name as one line of a list (data set names can hold newlines)."""
     return k.replace("\n", "\\n").replace("\r", "\\r")
@@ -445,7 +502,7 @@ def list_key(k):
 def read_list(p):
     if not p.exists():
         return []
-    return [l for l in p.read_text().splitlines() if l and not l.startswith("#")]
+    return [l for l in p.read_text().split("\n") if l and not l.startswith("#")]
 
 
 def write_list(p, header, keys):
@@ -523,6 +580,10 @@ def compare(suite_name, refs, cand, known, flaky, not_run=()):
         "reasons": reasons.most_common(), "example": example, "counts": counts,
         # A part in which php ran no test at all (a bad install, say) checks nothing.
         "dead": sorted({p for r in refs for p, v in r["parts"].items() if not v["tests"]}),
+        # Nor does what comes after the point where a process stopped.
+        "ref_stopped": sorted({(p, w) for r in refs for p, v in r["parts"].items() if (w := stopped(v))}),
+        "cand_stopped": sorted((p, w) for p, v in cand["parts"].items() if (w := stopped(v))),
+        "issues": issue_changes(refs[0], cand) if refs else [],
         "ref_total": len(rt[0]) if rt else 0, "cand_total": len(ct),
     }
 
@@ -535,7 +596,13 @@ def load_results(s, d, out=None):
     d = Path(d)
     for p in (d / "results.json", d / s["name"] / "results.json"):
         if p.exists():
-            return json.loads(p.read_text())
+            res = json.loads(p.read_text())
+            if "mysql" in s:
+                # The parts are the drivers and run the same tests, each under
+                # its own conditions: a test counts once for each of them.
+                for part, r in res["parts"].items():
+                    r["tests"] = {f"{part}: {k}": v for k, v in r["tests"].items()}
+            return res
     sys.exit(f"{s['name']}: no results.json in {d}")
 
 
@@ -564,6 +631,10 @@ def cmd_compare(s, refs, cand, out, check_known, write_known, write_flaky, summa
         lines.append(f"  run by php, not by rhp: {len(c['not_run'])} (and {len(c['excused'])} listed in not-run.txt)")
     if c["dead"]:
         lines.append(f"  NO TEST RAN under php in: {', '.join(c['dead'])}")
+    for who, keys in (("php", c["ref_stopped"]), ("rhp", c["cand_stopped"])):
+        lines += [f"  {who} DID NOT FINISH part {p}: {why}" for p, why in keys]
+    for p, text, wrong in c["issues"]:
+        lines.append(f"  {'OTHER ISSUES' if wrong else 'fewer issues (tests were lost)'} in part {p}: {text}")
     if c["reasons"]:
         lines.append("  why rhp doesn't pass what php passes:")
         for r, n in c["reasons"][:top]:
@@ -593,7 +664,9 @@ def cmd_compare(s, refs, cand, out, check_known, write_known, write_flaky, summa
             keep = [k for k in read_list(known_p) if k not in seen]
         write_list(p, LIST_HEADER, c["passing"] + keep)
         print(f"  wrote {p} ({len(read_list(p))} tests)")
-    return 1 if check_known and (c["regressions"] or c["not_run"] or c["dead"]) else 0
+    bad = (c["regressions"] or c["not_run"] or c["dead"] or c["ref_stopped"] or c["cand_stopped"]
+           or any(wrong for _, _, wrong in c["issues"]))
+    return 1 if check_known and bad else 0
 
 
 def main(argv):

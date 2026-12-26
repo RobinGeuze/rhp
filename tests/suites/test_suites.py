@@ -85,6 +85,24 @@ class TeamCity(unittest.TestCase):
                 "?::/elsewhere/b.phpt": ("pass", ""),
             })
 
+    def test_only_a_newline_ends_a_line(self):
+        for ch in "\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029":
+            n = f't with data set "{ch}"'
+            log = (f"##teamcity[testStarted name='{n}' locationHint='{LOC}::{n}' flowId='1']\n"
+                   f"##teamcity[testFailed name='{n}' message='a{ch}b' flowId='1']\n"
+                   f"##teamcity[testFinished name='{n}' flowId='1']\n")
+            self.assertEqual(suites.parse_teamcity(log), {f"Tests\\CalcTest::{n}": ("fail", f"a{ch}b")})
+
+    def test_issues(self):
+        for log, want in (
+            ("x\nOK (1 test, 1 assertion)\n", {}),
+            ("OK, but there were issues!\nTests: 2, Assertions: 3, Warnings: 1, PHPUnit Deprecations: 4, Skipped: 1.\n",
+             {"Warnings": 1, "PHPUnit Deprecations": 4}),
+            ("\x1b[30;43mTests: 5\x1b[0m\x1b[30;43m, Assertions: 6\x1b[0m\x1b[30;43m, Risky: 2\x1b[0m\x1b[30;43m.\x1b[0m\n", {"Risky": 2}),
+            ("PHP Fatal error: x\n", None),
+        ):
+            self.assertEqual(suites.parse_issues(log), want)
+
     def test_unescape(self):
         self.assertEqual(suites.tc_unescape("a|'b|nc|||[d|]|0x00e9"), "a'b\nc|[d]é")
 
@@ -148,6 +166,66 @@ class Compare(unittest.TestCase):
                 (Path(d) / "none-such" / "php" / "results.json").write_text(json.dumps(results({"A": (255, {})})))
                 self.assertEqual(suites.cmd_compare(s, ["php"], "same", d, True, None, False, None, 5), 1)
 
+    def check(self, php, rhp, known=(), **suite):
+        """(exit code, report) of `compare --check-known`."""
+        with tempfile.TemporaryDirectory() as d:
+            s = {"name": "x", "title": "t", "version": "1", "parts": ["A", "B"], **suite}
+            (Path(d) / "x").mkdir()
+            suites.write_list(Path(d) / "x" / "known-passing.txt", "", known)
+            for label, res in (("php", php), ("rhp", rhp)):
+                p = Path(d) / "out" / "x" / label
+                p.mkdir(parents=True)
+                (p / "results.json").write_text(json.dumps(res))
+            with unittest.mock.patch.object(suites, "HERE", Path(d)), contextlib.redirect_stdout(io.StringIO()) as out:
+                return suites.cmd_compare(s, ["php"], "rhp", f"{d}/out", True, None, False, None, 5), out.getvalue()
+
+    def test_a_process_that_stops_fails_the_check(self):
+        ok = results({"A": (0, {"a": ["pass", ""]})})
+        self.assertEqual(self.check(ok, ok)[0], 0)
+        # PHPUnit's own failure codes are no reason.
+        self.assertEqual(self.check(results({"A": (2, {"a": ["pass", ""]})}), ok)[0], 0)
+        late = results({"A": (0, {"a": ["pass", ""], "b": ["fail", "m"]})})
+        for code in (255, -9, 139):
+            # php died after `a`: the known `b` was not checked.
+            rc, out = self.check(results({"A": (code, {"a": ["pass", ""]})}), late, ["a", "b"])
+            self.assertEqual(rc, 1)
+            self.assertIn(f"php DID NOT FINISH part A: exited {code}\n", out)
+            # rhp died after the last test.
+            rc, out = self.check(ok, results({"A": (code, {"a": ["pass", ""]})}), ["a"])
+            self.assertEqual(rc, 1)
+            self.assertIn(f"rhp DID NOT FINISH part A: exited {code}\n", out)
+        slow = results({"A": (-9, {"a": ["pass", ""]})})
+        slow["parts"]["A"]["timeout"] = True
+        self.assertIn("php DID NOT FINISH part A: timeout\n", self.check(slow, ok)[1])
+        self.assertEqual(self.check(results({"A": (0, {"a": ["crash", ""]})}), ok)[0], 1)
+
+    def test_issues_of_one_engine_fail_the_check(self):
+        def run(issues, **tests):
+            r = results({"A": (0, {"a": ["pass", ""], **tests})})
+            r["parts"]["A"]["issues"] = issues
+            return r
+        rc, out = self.check(run({}), run({"Warnings": 1, "Deprecations": 2}))
+        self.assertEqual(rc, 1)
+        self.assertIn("OTHER ISSUES in part A: Warnings 0 under php, 1 under rhp, Deprecations 0 under php, 2 under rhp\n", out)
+        self.assertEqual(self.check(run({"Warnings": 1}), run({}))[0], 1)
+        # A lost test can take its warnings with it, but adds none.
+        p, f = {"b": ["pass", ""]}, {"b": ["fail", "x"]}
+        rc, out = self.check(run({"Warnings": 1}, **p), run({}, **f))
+        self.assertEqual(rc, 0)
+        self.assertIn("fewer issues (tests were lost) in part A", out)
+        self.assertEqual(self.check(run({}, **p), run({"Warnings": 1}, **f))[0], 1)
+
+    def test_each_driver_counts(self):
+        # `my` runs only with mysqli: skipped with the other driver.
+        php = results({"pdo": (0, {"a": ["pass", ""], "my": ["skip", ""]}), "mysqli": (0, {"a": ["pass", ""], "my": ["pass", ""]})})
+        rhp = results({"pdo": (0, {"a": ["pass", ""], "my": ["skip", ""]}), "mysqli": (1, {"a": ["pass", ""], "my": ["fail", "x"]})})
+        known = ["mysqli: a", "mysqli: my", "pdo: a"]
+        s = {"parts": ["pdo", "mysqli"], "mysql": {}}
+        rc, out = self.check(php, rhp, known, **s)
+        self.assertEqual(rc, 1)
+        self.assertIn("REGRESSION:\n    mysqli: my\n", out)
+        self.assertEqual(self.check(php, php, known, **s)[0], 0)
+
     def test_partial_run_keeps_the_other_lines(self):
         with tempfile.TemporaryDirectory() as d:
             s = {"name": "x", "title": "t", "version": "1", "parts": ["A", "B"]}
@@ -173,7 +251,8 @@ class Compare(unittest.TestCase):
     def test_list_roundtrip(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "known.txt"
-            keys = ["B::t", "A::t with data set \"x\\ny\"", suites.list_key("A::t2 with data set \"a\nb\"")]
+            keys = ["B::t", "A::t with data set \"x\\ny\"", suites.list_key("A::t2 with data set \"a\nb\""),
+                    "C::t with data set \"\u2028\x0c\""]
             suites.write_list(p, suites.LIST_HEADER, keys)
             self.assertEqual(suites.read_list(p), sorted(keys))
             self.assertNotIn("a\nb", p.read_text())
@@ -183,7 +262,10 @@ class Manifest(unittest.TestCase):
     def test_lists_hold_no_absolute_path(self):
         for s in suites.load():
             for f in ("known-passing.txt", "flaky.txt"):
-                self.assertEqual([k for k in suites.read_list(suites.HERE / s["name"] / f) if k.startswith("?::/")], [], s["name"])
+                keys = suites.read_list(suites.HERE / s["name"] / f)
+                self.assertEqual([k for k in keys if k.startswith("?::/")], [], s["name"])
+                if "mysql" in s:  # `<driver>: Class::test`
+                    self.assertEqual([k for k in keys if k.split(": ")[0] not in s["parts"]], [], s["name"])
 
     def test_suites_are_well_formed(self):
         for s in suites.load():

@@ -36,7 +36,7 @@ Per suite, in `tests/suites/<suite>/`:
   `WP_PHP_BINARY`, which the bootstrap runs `includes/install.php` with, is
   the engine under test.
 - `known-passing.txt`: the tests that pass under php and rhp, one
-  `Class::test` per line (data sets included: `Class::test with data set #0`);
+  `Class::test` per line, sorted (data sets included: `Class::test with data set #0`);
   a `.phpt` test of a suite is `phpt::<its path in the work dir>`.
 - `flaky.txt` (when needed): tests whose outcome under php varies between
   runs; every comparison leaves them out.
@@ -71,7 +71,9 @@ and create the databases `rhp_suite_*`. Without a server the run fails.
   rest of that part is lost; the test that was running counts as `crash`.
 - Outcomes: `pass`, `fail` (failure or error), `skip` (skipped or
   incomplete), `crash`. A test run by two parts (WordPress groups overlap)
-  keeps the worse outcome.
+  keeps the worse outcome. Where the parts are database drivers (the suites
+  with a `mysql` table) a test counts for each driver, as
+  `mysqli: Class::test`: some run with one driver only.
 - `compare`: a test passes when it passed in every `--ref` run and in the
   `--cand` run. `--check-known` exits 1 when a listed test that php passes
   doesn't pass under rhp; a listed test php doesn't pass either is reported
@@ -83,6 +85,13 @@ and create the databases `rhp_suite_*`. Without a server the run fails.
   makes the suite smaller. Put it in `not-run.txt` when the reason is known;
   a line there whose test runs again is reported. A part in which php itself
   runs no test fails as well.
+- It also fails when a comparison could not see everything. A part that php
+  did not run to its end (timeout, signal, exit code 255, a test that never
+  finished) checks nothing after that point. A part in which rhp's process
+  ends that way is a failure even when every test passed: it died in shutdown.
+  And warnings, notices, deprecations and risky tests do not change a test's
+  outcome, so the counts on PHPUnit's last line are compared per part: rhp may
+  not have more than php, and fewer only in a part where it lost a test.
 - `--write-known` rewrites the list (keep each list in step with what rhp
   passes, like the phpt ratchet: drop a line only with a stated reason); after
   a run of some parts, the lines of the others stay.

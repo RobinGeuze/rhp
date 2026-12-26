@@ -2637,12 +2637,13 @@ impl ProtoBuilder<'_> {
         null_safe: bool,
     ) -> Result<Reg, Thrown> {
         self.check_method_name(selector)?;
+        let quiet = std::mem::take(&mut self.sc_quiet) == object as *const Expression as usize;
         let obj = self.compile_expr(object)?;
         let obj = self.snapshot_callee(args, object, obj);
         // `$o?->m(...)`: a null object makes the whole chain null, without
         // evaluating the arguments.
         if null_safe {
-            self.nullsafe_guard(obj);
+            self.nullsafe_guard(obj, quiet);
         }
         {
             match self.compile_selector(selector)? {

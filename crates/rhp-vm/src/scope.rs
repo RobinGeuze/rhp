@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_builtins::ScopeVar;
-use rhp_bytecode::{FunctionProto, Reg};
+use rhp_bytecode::{FunctionProto, Quiet, Reg};
 use rhp_values::{ArrayKey, PhpArray, Thrown, Value};
 
 use crate::dispatch::cell_define;
@@ -225,7 +225,7 @@ impl Vm {
     }
 
     /// `$$n` read: "Undefined variable" when it does not exist, unless
-    /// `quiet` (isset, empty, `??`).
+    /// it is for isset, empty or `??` (`want`).
     #[cold]
     #[inline(never)]
     pub(crate) fn fetch_var_var(
@@ -233,12 +233,14 @@ impl Vm {
         top: usize,
         dst: Reg,
         name: Reg,
-        quiet: bool,
+        want: Option<Quiet>,
     ) -> Result<(), Thrown> {
-        let vname = self.var_name(top, name, quiet)?;
-        // A read (not isset) of `$$n` with `$n = 'this'` is `$this`
-        // (zend_fetch_var's BP_VAR_R special case).
-        if !quiet && vname == b"this" {
+        let quiet = want.is_some();
+        // (Under `??` the name is read as anywhere.)
+        let vname = self.var_name(top, name, quiet && want != Some(Quiet::Value))?;
+        // A read (not isset()) of `$$n` with `$n = 'this'` is `$this`
+        // (zend_fetch_var_address_helper's special case).
+        if matches!(want, None | Some(Quiet::Value)) && vname == b"this" {
             if let Some(cv) = self.stack[top].proto.this_cv {
                 if let v @ Value::Object(_) = self.reg_get(top, cv) {
                     self.reg_set(top, dst, v);
@@ -257,8 +259,11 @@ impl Vm {
                 Value::Null
             }
         };
-        self.reg_set(top, dst, v);
-        Ok(())
+        let v = match v {
+            Value::Undef => Value::Null,
+            v => v,
+        };
+        self.set_quiet(top, dst, v, want.unwrap_or(Quiet::Value))
     }
 
     /// `$this` of the builtin's scope (compact('this')).

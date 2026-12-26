@@ -392,7 +392,13 @@ impl ProtoBuilder<'_> {
                 Some(name) => {
                     self.cv(name);
                 }
-                None => self.scan_expr_vars(iv.expression),
+                None => {
+                    // `${'this'}`: is_this_fetch.
+                    if crate::util::is_this_name(iv) {
+                        self.cv(b"this");
+                    }
+                    self.scan_expr_vars(iv.expression)
+                }
             },
             Variable::Nested(nv) => self.scan_variable(nv.variable),
         }

@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rhp_builtins as builtins;
 use rhp_builtins::zend::object_handlers::{CastTarget, DimType, Op};
-use rhp_bytecode::{CallFlags, ClassRef, CmpKind, FunctionProto, Instr, NIdx, Pc, Reg, NO_PC};
+use rhp_bytecode::{
+    CallFlags, ClassRef, CmpKind, FunctionProto, Instr, NIdx, Pc, Quiet, Reg, NO_PC,
+};
 use rhp_values::ops::{self, cast_to_array, inc_dec_value};
 use rhp_values::text::lossless;
 use rhp_values::{
@@ -680,6 +682,7 @@ impl Vm {
         dst: Reg,
         class: ClassRef,
         name: Reg,
+        want: Quiet,
     ) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
         let pname = self.name_str(top, name)?;
@@ -691,6 +694,23 @@ impl Vm {
                 }
             }
             _ => Value::Null,
+        };
+        self.set_quiet(top, dst, v, want)
+    }
+
+    /// The result of a quiet read that found `v`.
+    #[inline]
+    pub(crate) fn set_quiet(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        v: Value,
+        want: Quiet,
+    ) -> Result<(), Thrown> {
+        let v = match want {
+            Quiet::Value => v,
+            Quiet::Isset => Value::Bool(!is_null(&v)),
+            Quiet::Empty => Value::Bool(!self.truthy(&v)?),
         };
         self.reg_set(top, dst, v);
         Ok(())
@@ -730,18 +750,22 @@ impl Vm {
         top: usize,
         dst: Reg,
         name: Reg,
-        test: bool,
+        want: Quiet,
     ) -> Result<(), Thrown> {
-        let n = self.name_str(top, name)?;
-        let v = self.globals.get(n.as_bytes()).map(|c| deref(&c.borrow()));
-        self.free_tmp(top, self.stack[top].proto.num_cvs, name);
-        let v = match v {
-            _ if test => Value::Bool(v.is_some_and(|v| !is_null(&v))),
+        // (ZEND_ISSET_ISEMPTY_VAR reads the name quietly too, ZEND_FETCH_IS
+        // does not.)
+        let undef = want != Quiet::Value && self.stack[top].regs[name as usize].is_undef();
+        let n = if undef {
+            PhpStr::default()
+        } else {
+            self.name_str(top, name)?
+        };
+        let v = match self.globals.get(n.as_bytes()).map(|c| deref(&c.borrow())) {
             None | Some(Value::Undef) => Value::Null,
             Some(v) => v,
         };
-        self.reg_set(top, dst, v);
-        Ok(())
+        self.free_tmp(top, self.stack[top].proto.num_cvs, name);
+        self.set_quiet(top, dst, v, want)
     }
 
     /// `$o->$m(...)`.
@@ -902,7 +926,9 @@ impl Vm {
             }
         };
         let b = self.truthy(&v)?;
-        drop((a, v));
+        // (The element goes before its container.)
+        self.note_drop(&v);
+        drop((v, a));
         self.free_dim_temps(top, n, key, arr);
         self.reg_set(top, dst, Value::Bool(!b));
         Ok(())
@@ -1683,12 +1709,20 @@ impl Vm {
                                 set!(dst, r);
                             }
                         }
-                        let (x, y) = (self.reg_r(top, a)?, self.reg_r(top, b)?);
-                        let r = self.eval_cmp(kind, &x, &y)?;
+                        // (php compiles `a > b` as `b < a`.)
+                        let (first, second) = match kind {
+                            CmpKind::Gt | CmpKind::Ge => (b, a),
+                            _ => (a, b),
+                        };
+                        let (x, y) = (self.reg_r(top, first)?, self.reg_r(top, second)?);
+                        let r = match kind {
+                            CmpKind::Gt | CmpKind::Ge => self.eval_cmp(kind, &y, &x)?,
+                            _ => self.eval_cmp(kind, &x, &y)?,
+                        };
                         if free {
                             drop((x, y));
-                            self.free_tmp(top, proto.num_cvs, a);
-                            self.free_tmp(top, proto.num_cvs, b);
+                            self.free_tmp(top, proto.num_cvs, first);
+                            self.free_tmp(top, proto.num_cvs, second);
                         }
                         self.reg_set(top, dst, r);
                     }
@@ -2603,12 +2637,10 @@ impl Vm {
                     Instr::LvalVarVarRw { name } => self.lval_var_var(top, name, true)?,
                     Instr::BindVarVarRef { name, src } => self.bind_var_var_ref(top, name, src)?,
                     Instr::UnsetVarVar { name } => self.unset_var_var(top, name)?,
-                    Instr::FetchVarVarIs { dst, name } => {
-                        self.fetch_var_var(top, dst, name, true)?
+                    Instr::FetchVarVarIs { dst, name, want } => {
+                        self.fetch_var_var(top, dst, name, Some(want))?
                     }
-                    Instr::FetchVarVar { dst, name } => {
-                        self.fetch_var_var(top, dst, name, false)?
-                    }
+                    Instr::FetchVarVar { dst, name } => self.fetch_var_var(top, dst, name, None)?,
                     Instr::FetchStaticPropDyn {
                         dst,
                         class,
@@ -2620,16 +2652,21 @@ impl Vm {
                     Instr::UnsetStaticProp { class, name } => {
                         self.unset_static_prop(top, class, name)?;
                     }
-                    Instr::FetchStaticPropDynIs { dst, class, name } => {
-                        self.fetch_static_prop_dyn_is(top, dst, class, name)?;
+                    Instr::FetchStaticPropDynIs {
+                        dst,
+                        class,
+                        name,
+                        want,
+                    } => {
+                        self.fetch_static_prop_dyn_is(top, dst, class, name, want)?;
                     }
                     Instr::LvalGlobal { name } => self.lval_global(top, name, false)?,
                     Instr::LvalGlobalRw { name } => self.lval_global(top, name, true)?,
                     Instr::FetchGlobal { dst, name, write } => {
                         self.fetch_global(top, dst, name, write)?;
                     }
-                    Instr::FetchGlobalIs { dst, name, test } => {
-                        self.fetch_global_is(top, dst, name, test)?
+                    Instr::FetchGlobalIs { dst, name, want } => {
+                        self.fetch_global_is(top, dst, name, want)?
                     }
                     Instr::FetchGlobals { dst } => {
                         let v = self.globals_array();
@@ -3151,15 +3188,24 @@ impl Vm {
                         self.free_tmp(top, proto.num_cvs, obj);
                         self.reg_set(top, dst, v);
                     }
-                    Instr::FetchStaticPropIs { dst, class, name } => {
+                    Instr::FetchStaticPropIs {
+                        dst,
+                        class,
+                        name,
+                        want,
+                    } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let key = &proto.names[name as usize];
                         if let Some(c) = self.static_prop_plain(top, cls, key) {
+                            if let Quiet::Isset = want {
+                                let set = !is_null(&c.borrow());
+                                test!(dst, set);
+                            }
                             let v = match deref(&c.borrow()) {
                                 Value::Undef => Value::Null,
                                 v => v,
                             };
-                            self.reg_set(top, dst, v);
+                            self.set_quiet(top, dst, v, want)?;
                             continue 'frame;
                         }
                         let pname = key.as_bytes();
@@ -3179,7 +3225,7 @@ impl Vm {
                         } else {
                             Value::Null
                         };
-                        self.reg_set(top, dst, v);
+                        self.set_quiet(top, dst, v, want)?;
                     }
                     Instr::StorePropDyn { obj, name, src } => {
                         self.store_prop_dyn(top, obj, name, src)?;

@@ -1,0 +1,214 @@
+1
+bool(false)
+2
+bool(false)
+3
+string(1) "d"
+4
+bool(true)
+5
+bool(false)
+6
+bool(false)
+7
+bool(false)
+8
+string(1) "d"
+9
+bool(false)
+10
+bool(false)
+11
+bool(true)
+12
+bool(false)
+13
+f()
+f()
+f()
+bool(true)
+int(1)
+bool(false)
+14
+bool(false)
+15
+~x
+~xo
+string(3) "yes"
+16
+~y
+~yo
+string(2) "yo"
+17
+~z
+~zo
+bool(false)
+18
+~q
+~qo
+in
+19
+me
+~l0
+~l0o
+in
+me
+~l1
+~l1o
+in
+me
+~l2
+~l2o
+20
+el
+21
+in
+22
+in
+23
+dd
+24
+me
+bool(false)
+bool(false)
+25
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+bool(true)
+26
+W Undefined variable $u
+W Undefined variable $u
+int(1)
+int(1)
+27
+W Undefined variable $u
+W Undefined variable $u
+W Undefined variable $u
+bool(false)
+bool(false)
+bool(true)
+28
+bool(false)
+29
+bool(false)
+30
+bool(true)
+string(1) "d"
+31
+string(2) "xy"
+32
+W Undefined variable $u
+W Undefined variable $u
+W Undefined variable $u
+W Undefined variable $u
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+33
+bool(false)
+int(3)
+bool(true)
+bool(false)
+34
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+35
+~S
+in
+bool(true)
+36
+~S
+in
+37
+~S
+in
+38
+~S
+in
+39
+~S
+no
+40
+~S
+in
+1
+41
+~S
+in
+bool(true)
+42
+bool(false)
+bool(true)
+int(1)
+43
+Class "No" not found
+~v
+~vo
+isset o
+get o
+~go
+~G
+b
+l
+ex
+og
+~d
+~A
+c
+isset o
+get o
+~G
+~go
+isset o
+get o
+~G
+~go
+bool(true)
+string(2) "go"
+d
+isset o
+get o
+~G
+~go
+bool(true)
+e
+isset o
+get o
+~G
+~go
+bool(false)
+f
+isset o
+get o
+~go
+isset o
+get o
+~go
+isset o
+get o
+~go
+bool(false)
+bool(false)
+bool(true)
+g
+ex
+og
+~d
+ex
+og
+~d
+ex
+og
+~d
+bool(false)
+bool(true)
+string(1) "d"
+~G
+~A

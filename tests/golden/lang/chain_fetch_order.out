@@ -1,0 +1,230 @@
+-- 1
+f()
+isset x
+get x
+~gx
+bool(true)
+-- 2
+f()
+2()
+isset x
+get x
+isset y
+get y
+~gx
+~gy
+bool(true)
+-- 3
+f()
+isset x
+get x
+~gx
+-- 4
+f()
+2()
+isset x
+get x
+isset y
+get y
+~gx
+~gy
+-- 5
+f()
+isset x
+get x
+~gx
+-- 6
+f()
+2()
+ex
+og
+isset x
+get x
+~d
+~gx
+-- 7
+f()
+2()
+ex
+og
+isset x
+get x
+~d
+~gx
+-- 8
+f()
+ex
+og
+isset x
+get x
+~d
+~gx
+-- 9
+~k
+~g
+-- 10
+~k
+~g
+-- 11
+~k
+~g
+-- 12
+~k
+~g
+2()
+-- 13
+~k
+2()
+~g
+-- 14
+f()
+f()
+-- 15
+f()
+2()
+f()
+isset x
+get x
+~gx
+-- 16
+f()
+2()
+f()
+isset x
+get x
+~gx
+-- 17
+f()
+2()
+f()
+isset x
+get x
+~gx
+-- 18
+f()
+2()
+isset k
+get k
+~gk
+-- 19
+f()
+2()
+isset k
+get k
+~gk
+-- 20
+isset x
+get x
+2()
+isset y
+get y
+~gx
+~gy
+-- 21
+isset x
+get x
+~gx
+-- 22
+1()
+isset x
+get x
+~gx
+-- 23
+1()
+isset x
+get x
+~gx
+2()
+-- 24
+f()
+2()
+ex
+og
+gex
+~d
+-- 25
+f()
+2()
+ex
+og
+~a
+isset x
+get x
+~d
+~gx
+-- 26
+~k
+~k
+ex
+og
+~a
+~d
+-- 27
+~k
+~k
+ex
+og
+~a
+~d
+-- 28
+f()
+W Undefined variable $u2
+W Undefined variable $u3
+-- 29
+1()
+2()
+isset k
+get k
+~gk
+-- 30
+get x
+~gx
+-- 31
+f()
+2()
+-- 32
+f()
+2()
+-- 33
+f()
+W Undefined variable $u
+W Using null as an array offset is deprecated, use an empty string instead
+-- 34
+s()
+2()
+-- 35
+1()
+get x
+~gx
+2()
+-- 36
+f()
+2()
+isset x
+get x
+isset y
+get y
+~gx
+~gy
+-- 37
+f()
+get x
+2()
+get y
+~gx
+-- 38
+f()
+2()
+get x
+get y
+~gx
+~gy
+-- 39
+~k
+~g
+~gy
+-- 40
+~k
+~g
+~V
+~v

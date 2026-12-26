@@ -1,0 +1,112 @@
+-- 0
+W Undefined variable $b
+W Undefined variable $a
+bool(false)
+W Undefined variable $b
+W Undefined variable $a
+-- 1
+W Undefined variable $a
+W Undefined variable $b
+bool(false)
+W Undefined variable $a
+W Undefined variable $b
+-- 2
+W Undefined variable $b
+W Undefined variable $a
+bool(true)
+W Undefined variable $b
+W Undefined variable $a
+-- 3
+W Undefined variable $a
+W Undefined variable $b
+bool(true)
+W Undefined variable $a
+W Undefined variable $b
+-- 4
+W Undefined variable $a
+W Undefined variable $b
+int(0)
+W Undefined variable $a
+W Undefined variable $b
+-- 5
+W Undefined variable $a
+W Undefined variable $b
+bool(true)
+W Undefined variable $a
+W Undefined variable $b
+-- 6
+W Undefined variable $a
+W Undefined variable $b
+bool(false)
+W Undefined variable $a
+W Undefined variable $b
+-- 7
+~b
+~a
+bool(false)
+~b
+~a
+-- 8
+~b
+~a
+bool(false)
+~b
+~a
+-- 9
+~a
+~b
+bool(true)
+~a
+~b
+-- 10
+~a
+~b
+bool(true)
+~a
+~b
+-- 11
+~a
+~b
+int(-1)
+~a
+~b
+-- 12
+~a
+~b
+bool(false)
+~a
+~b
+-- 13
+~a
+~b
+bool(true)
+~a
+~b
+-- 14
+~a
+~b
+bool(false)
+~a
+~b
+-- 15
+~a
+~b
+bool(true)
+~a
+~b
+-- 16
+~b
+~a
+bool(false)
+~b
+~a
+-- 17
+~a
+bool(true)
+~a
+-- 18
+W Object of class D could not be converted to int
+~b
+bool(true)
+W Object of class D could not be converted to int
+~b

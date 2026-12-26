@@ -46,6 +46,19 @@ pub enum CmpKind {
     Spaceship,
 }
 
+/// What a quiet read of a whole variable or static property is for: the
+/// container of a longer `isset()`, `empty()` or `??`, or the operand itself,
+/// whose value php does not keep (ZEND_ISSET_ISEMPTY_*).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quiet {
+    /// The value, null when there is none.
+    Value,
+    /// The answer of `isset()`.
+    Isset,
+    /// The answer of `empty()`.
+    Empty,
+}
+
 /// What php's compiler decides about a call by name (`Call`) that reaches a
 /// builtin.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -910,6 +923,7 @@ pub enum Instr {
         dst: Reg,
         class: ClassRef,
         name: NIdx,
+        want: Quiet,
     },
     /// `$o->$p = src`: dynamic-name property write.
     StorePropDyn {
@@ -1241,6 +1255,7 @@ pub enum Instr {
         dst: Reg,
         class: ClassRef,
         name: Reg,
+        want: Quiet,
     },
     /// `$$name` / `${expr}` read: the current scope's variable of that name
     /// ("Undefined variable" warning and null when it does not exist).
@@ -1252,6 +1267,7 @@ pub enum Instr {
     FetchVarVarIs {
         dst: Reg,
         name: Reg,
+        want: Quiet,
     },
     /// Cursor root: the current scope's variable named by register `name`
     /// (created on write), for `$$name = v`, `${expr}[] = v`, ….
@@ -1298,8 +1314,7 @@ pub enum Instr {
     FetchGlobalIs {
         dst: Reg,
         name: Reg,
-        /// The answer of `isset()` instead of the value.
-        test: bool,
+        want: Quiet,
     },
     /// Bare `$GLOBALS` read: a by-value copy of the global symbol table.
     FetchGlobals {

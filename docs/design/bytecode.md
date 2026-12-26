@@ -360,7 +360,8 @@ FetchLvalRw{ dst }                    read current cursor value into dst AND kee
 -- isset / empty / unset --
 IssetCv    { dst, cv }                Bool(!is_null(deref(cv)))           (unset≡null to isset)
 IssetDim   { dst, arr, key }          Bool(present AND not null); no warning; chains via DimFetchIs
-FetchGlobalIs { dst, name, test }     $GLOBALS[name] or Null, no warning; test: Bool(not null)
+FetchGlobalIs { dst, name, want }     $GLOBALS[name] or Null, no warning; want: the value, or isset()'s or
+                                      empty()'s answer (FetchStaticPropIs and FetchVarVarIs too)
 EmptyCv    { dst, cv }                Bool(!conv::to_bool(deref(cv)))
 EmptyDim   { dst, arr, key }          Bool(!to_bool(element)); missing ⇒ true
 UnsetCv    { cv }                     regs[cv] = Undef  (see "Undefined variables")

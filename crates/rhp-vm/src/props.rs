@@ -975,7 +975,10 @@ impl Vm {
         match self.magic(&h, cls, b"__get", &pname) {
             Some(g) => {
                 let v = self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()])?;
-                Ok(!self.truthy(&deref(&v))?)
+                let set = self.truthy(&deref(&v))?;
+                // (It goes before the object.)
+                self.note_drop(&v);
+                Ok(!set)
             }
             None => Ok(true),
         }

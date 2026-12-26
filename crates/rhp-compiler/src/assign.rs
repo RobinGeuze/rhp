@@ -4,7 +4,7 @@ use crate::parse::cst::{
     Access, ArrayElement, AssignmentOperator, ClassLikeMemberSelector, Expression,
     UnaryPrefixOperator, Variable,
 };
-use rhp_bytecode::{ClassRef, Instr, NIdx, Reg};
+use rhp_bytecode::{ClassRef, Instr, NIdx, Quiet, Reg};
 use rhp_values::Thrown;
 
 use crate::builder::ProtoBuilder;
@@ -1308,6 +1308,7 @@ impl ProtoBuilder<'_> {
                     dst: t,
                     class: *class,
                     name: *name,
+                    want: Quiet::Value,
                 });
                 t
             }
@@ -1317,6 +1318,7 @@ impl ProtoBuilder<'_> {
                     dst: t,
                     class: *class,
                     name: *name,
+                    want: Quiet::Value,
                 });
                 t
             }
@@ -1325,6 +1327,7 @@ impl ProtoBuilder<'_> {
                 self.emit(Instr::FetchVarVarIs {
                     dst: t,
                     name: *name,
+                    want: Quiet::Value,
                 });
                 t
             }
@@ -1335,7 +1338,7 @@ impl ProtoBuilder<'_> {
                 self.emit(Instr::FetchGlobalIs {
                     dst: t,
                     name,
-                    test: false,
+                    want: Quiet::Value,
                 });
                 t
             }

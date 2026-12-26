@@ -161,6 +161,14 @@ pub(crate) struct ProtoBuilder<'c> {
     /// ...and the pending `JmpNull` guards of the open chain, jumping to
     /// where its outermost link's result is set to null.
     pub(crate) sc_jumps: Vec<(usize, Reg)>,
+    /// The fetches of the open chain that wait for its keys, each with its
+    /// line.
+    pub(crate) delayed: Vec<(Instr, u32)>,
+    /// The open chain is the operand of `isset()` or `empty()`: none of its
+    /// guards warns.
+    pub(crate) sc_isset: bool,
+    /// The object of a `?->m()` whose guard does not warn (BP_VAR_IS).
+    pub(crate) sc_quiet: usize,
     /// Compiling a `const` declaration's value (a constant expression).
     pub(crate) in_const_decl: bool,
     /// Compiling a parameter's default value: each node reports at its own
@@ -276,6 +284,9 @@ impl<'c> ProtoBuilder<'c> {
             param_defaults: Vec::new(),
             sc_inner: 0,
             sc_jumps: Vec::new(),
+            delayed: Vec::new(),
+            sc_isset: false,
+            sc_quiet: 0,
             func_arg_read: false,
             static_vars: Vec::new(),
             is_generator: false,

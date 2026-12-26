@@ -1111,7 +1111,7 @@ unsafe fn realloc_class(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u
     // The system knows a listed class's blocks by the class's size.
     let from = old.map_or(layout, class_layout);
     let to = new.map_or(new_layout, class_layout);
-    let p = if MOVES && resized_much(from.size(), to.size()) {
+    let p = if cut_much(from.size(), to.size()) {
         realloc_moved(ptr, from, to)
     } else {
         System.realloc(ptr, from, to.size())
@@ -1122,18 +1122,109 @@ unsafe fn realloc_class(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u
     p
 }
 
-/// macOS's realloc of a large block moves its pages or cuts some off, and
-/// leaves a region of another size each time in its cache of free ones: a
-/// server that fills the same buffers for every request grew by a few MB
-/// with each, up to hundreds.
-const MOVES: bool = cfg!(target_os = "macos");
+/// The blocks this allocator maps itself, as zend_mm does its huge ones.
+/// macOS's malloc keeps freed large regions, each of the size it had, and
+/// their pages stay with the process: a run of WordPress's tests held 700 MB
+/// of them, a server grew by a few MB with each request.
+const MAPS_HUGE: bool = cfg!(target_os = "macos") && !SYSTEM_ONLY;
+/// From this size on.
+const HUGE: usize = 1 << 20;
 
-/// Whether a large block goes from `old` to `new` bytes as a buffer does that
-/// doubles, or is cut to its size at the end. And whether a smaller one is cut
-/// by an eighth or more: macOS's realloc leaves it as it is down to half its
-/// size, which kept a quarter of the memory of compiled code.
-fn resized_much(old: usize, new: usize) -> bool {
-    old.max(new) >= 1 << 20 && (new < old || new / 5 >= old / 4) || new <= old - old / 8
+#[inline(always)]
+fn is_huge(layout: Layout) -> bool {
+    MAPS_HUGE && layout.size() >= HUGE && layout.align() <= PAGE_SIZE
+}
+
+/// The bytes mapped for a huge block of `size` bytes.
+fn mapped(size: usize) -> Option<usize> {
+    size.checked_next_multiple_of(real_page_size())
+}
+
+/// zend_mm_mmap: `size` bytes, a multiple of the page size, all zero; at
+/// `at` if there is room (null: anywhere).
+unsafe fn map(at: *mut u8, size: usize) -> *mut u8 {
+    let p = libc::mmap(
+        at.cast(),
+        size,
+        libc::PROT_READ | libc::PROT_WRITE,
+        libc::MAP_PRIVATE | libc::MAP_ANON,
+        -1,
+        0,
+    );
+    if p == libc::MAP_FAILED {
+        std::ptr::null_mut()
+    } else {
+        p.cast()
+    }
+}
+
+/// zend_mm_munmap.
+unsafe fn unmap(p: *mut u8, size: usize) {
+    let r = libc::munmap(p.cast(), size);
+    debug_assert_eq!(r, 0);
+}
+
+/// A new huge block, all zero.
+#[inline(never)]
+unsafe fn alloc_huge(layout: Layout) -> *mut u8 {
+    match mapped(layout.size()) {
+        Some(n) => map(std::ptr::null_mut(), n),
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[inline(never)]
+unsafe fn dealloc_huge(ptr: *mut u8, layout: Layout) {
+    if let Some(n) = mapped(layout.size()) {
+        unmap(ptr, n);
+    }
+}
+
+/// `realloc` of a huge block or to one: in place where the pages after it
+/// are free (zend_mm_chunk_extend) or it shrinks (zend_mm_chunk_truncate).
+#[inline(never)]
+unsafe fn realloc_huge(ptr: *mut u8, old: Layout, new: Layout) -> *mut u8 {
+    let Some(to) = mapped(new.size()) else {
+        return std::ptr::null_mut();
+    };
+    if let (true, true, Some(from)) = (is_huge(old), is_huge(new), mapped(old.size())) {
+        if to <= from {
+            if to < from {
+                unmap(ptr.add(to), from - to);
+            }
+            return ptr;
+        }
+        let end = ptr.add(from);
+        let more = map(end, to - from);
+        if more == end {
+            return ptr;
+        }
+        if !more.is_null() {
+            unmap(more, to - from);
+        }
+    }
+    let raw = |l: Layout| class(l).map_or(l, class_layout);
+    let p = if is_huge(new) {
+        alloc_huge(new)
+    } else {
+        System.alloc(raw(new))
+    };
+    if !p.is_null() {
+        std::ptr::copy_nonoverlapping(ptr, p, old.size().min(new.size()));
+        if is_huge(old) {
+            dealloc_huge(ptr, old);
+        } else {
+            System.dealloc(ptr, raw(old));
+        }
+    }
+    p
+}
+
+/// Whether a block goes to one of its own when it is cut from `old` to `new`
+/// bytes: macOS's realloc leaves it as it is down to half its size, which
+/// kept a quarter of the memory of compiled code.
+fn cut_much(old: usize, new: usize) -> bool {
+    cfg!(target_os = "macos") && new <= old - old / 8
 }
 
 /// `realloc` to another block, so that the system can use the old one again.
@@ -1148,8 +1239,8 @@ unsafe fn realloc_moved(ptr: *mut u8, old: Layout, new: Layout) -> *mut u8 {
 }
 
 // SAFETY: a block of a listed size class is a `System` block of
-// `class_layout`, every other block a `System` block of the caller's layout,
-// wherever it is allocated, resized or freed. A block is on a free list only
+// `class_layout`, a huge one is mapped (`mapped` bytes of its layout's size),
+// every other block a `System` block of the caller's layout, wherever it is allocated, resized or freed. A block is on a free list only
 // between its `dealloc` and the `alloc` that returns it. The bookkeeping
 // only touches this thread's `Cell`s and never allocates.
 unsafe impl GlobalAlloc for CountingAlloc {
@@ -1161,7 +1252,11 @@ unsafe impl GlobalAlloc for CountingAlloc {
                 _ => alloc_class(c, layout.size()),
             };
         }
-        let p = System.alloc(layout);
+        let p = if is_huge(layout) {
+            alloc_huge(layout)
+        } else {
+            System.alloc(layout)
+        };
         if !p.is_null() {
             Self::count(|s| s.on_alloc(layout.size()));
         }
@@ -1178,7 +1273,11 @@ unsafe impl GlobalAlloc for CountingAlloc {
             }
             whole = class_layout(c);
         }
-        let p = System.alloc_zeroed(whole);
+        let p = if is_huge(layout) {
+            alloc_huge(layout) // (fresh pages)
+        } else {
+            System.alloc_zeroed(whole)
+        };
         if !p.is_null() {
             Self::count(|s| s.on_alloc(layout.size()));
         }
@@ -1203,6 +1302,9 @@ unsafe impl GlobalAlloc for CountingAlloc {
         }
         // Counted first, so that the free is a tail call.
         Self::count(|s| s.on_free(layout.size()));
+        if is_huge(layout) {
+            return dealloc_huge(ptr, layout);
+        }
         System.dealloc(ptr, layout);
     }
 
@@ -1214,10 +1316,17 @@ unsafe impl GlobalAlloc for CountingAlloc {
             Self::count(|s| s.on_realloc(layout.size(), new_size));
             return ptr;
         }
+        if is_huge(layout) || is_huge(new_layout) {
+            let p = realloc_huge(ptr, layout, new_layout);
+            if !p.is_null() {
+                Self::count(|s| s.on_realloc(layout.size(), new_size));
+            }
+            return p;
+        }
         if old.is_some() || new.is_some() {
             return realloc_class(ptr, layout, new_size);
         }
-        let p = if MOVES && resized_much(layout.size(), new_size) {
+        let p = if cut_much(layout.size(), new_size) {
             realloc_moved(ptr, layout, new_layout)
         } else {
             System.realloc(ptr, layout, new_size)

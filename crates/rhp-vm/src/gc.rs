@@ -91,7 +91,7 @@ struct GInfo {
     /// This node's edges: `edges[first..first + len]`.
     first: u32,
     len: u32,
-    rc: isize,
+    rc: i32,
     black: bool,
     /// Visited by gc_collect_white.
     collected: bool,
@@ -175,6 +175,8 @@ impl Graph {
 /// GC_G(dtor_fiber) and the destructor phase's state.
 #[derive(Default)]
 pub(crate) struct DtorState {
+    /// How many nodes and edges the graph of the last run had.
+    last_size: (usize, usize),
     /// GC_G(dtor_fiber): the fiber destructors run in when the collection
     /// runs inside a fiber; it waits, suspended, for the next collection.
     fiber: Option<rhp_values::ObjectHandle>,
@@ -451,7 +453,16 @@ impl Vm {
         // gc_mark_roots: the graph reachable from the roots, with every
         // count minus the edges inside it.
         gc::compact();
-        let mut g = Graph::default();
+        // Room for as many as the last run met: a heap changes little from
+        // one run to the next, and every doubling of a large table leaves
+        // the smaller ones with the allocator.
+        let (nodes, edges) = self.gc_dtor.last_size;
+        let mut g = Graph {
+            nodes: Vec::with_capacity(nodes),
+            index: FxHashMap::with_capacity_and_hasher(nodes, Default::default()),
+            edges: Vec::with_capacity(edges),
+            ..Graph::default()
+        };
         let mut todo = Vec::new();
         let mut roots = Vec::new();
         for (k, s) in gc::slots().into_iter().enumerate() {
@@ -484,6 +495,7 @@ impl Vm {
             n.first = first;
             n.len = g.edges.len() as u32 - first;
         }
+        self.gc_dtor.last_size = (g.nodes.len(), g.edges.len());
         // The references php does not count: the destructor list's.
         let tracked: FxHashSet<usize> = self
             .destructibles
@@ -503,10 +515,12 @@ impl Vm {
             .collect();
         for i in 0..g.nodes.len() {
             let n = &g.nodes[i];
-            let mut rc = n.n.strong() as isize;
+            // (No heap has room for more references than an i32 counts: each
+            // one is a value of 16 bytes.)
+            let mut rc = n.n.strong().min(i32::MAX as usize) as i32;
             let a = n.n.addr();
             if let GNode::Obj(_) = &n.n {
-                rc -= tracked.contains(&a) as isize + held.contains(&a) as isize;
+                rc -= tracked.contains(&a) as i32 + held.contains(&a) as i32;
             }
             if zombie_addrs.contains(&a) {
                 rc -= 1;

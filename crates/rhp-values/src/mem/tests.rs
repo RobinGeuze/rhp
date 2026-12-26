@@ -369,6 +369,47 @@ fn realloc_keeps_the_bytes_in_and_across_classes() {
 /// Random blocks of all sizes and alignments never overlap, and the
 /// counters are the ones the calls alone give.
 #[test]
+fn huge_blocks_grow_shrink_and_move() {
+    // SAFETY: each block is used and freed with the layout it has.
+    unsafe {
+        let sizes = [
+            100,
+            HUGE - 1,
+            HUGE,
+            HUGE + 1,
+            3 * HUGE + 5,
+            64 * HUGE,
+            2 * HUGE,
+            HUGE,
+            5000,
+            2 * HUGE,
+            HUGE - 16,
+            40,
+        ];
+        let mut l = layout(sizes[0]);
+        let mut p = CountingAlloc.alloc(l);
+        fill(p, l.size(), 7);
+        for size in sizes {
+            // (Keeps the pages after the block taken every other time.)
+            let next = CountingAlloc.alloc_zeroed(layout(HUGE));
+            assert!(holds(next, HUGE, 0));
+            p = CountingAlloc.realloc(p, l, size);
+            assert!(!p.is_null());
+            assert!(holds(p, l.size().min(size), 7), "{size}");
+            fill(next, HUGE, 9);
+            l = layout(size);
+            fill(p, size, 7);
+            assert!(holds(next, HUGE, 9));
+            CountingAlloc.dealloc(next, layout(HUGE));
+        }
+        CountingAlloc.dealloc(p, l);
+        assert!(CountingAlloc
+            .alloc(layout(isize::MAX as usize - 100))
+            .is_null());
+    }
+}
+
+#[test]
 fn random_blocks_keep_their_bytes_and_counts() {
     request(|| unsafe {
         let mut seed: u64 = 0x2545f4914f6cdd1d;

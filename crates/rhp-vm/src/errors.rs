@@ -1302,6 +1302,9 @@ impl Vm {
         }
         if soap == ErrorCb::Log {
             let fault = soap::fault_of_error(self, ty, message);
+            if self.mem.oom_handled() {
+                self.output_discard_all_unlocked();
+            }
             self.show_error(ty, label, message, (file, line), trace, false);
             if let Some(fault) = fault {
                 soap::send_fault(self, &fault);

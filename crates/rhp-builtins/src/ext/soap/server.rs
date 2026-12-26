@@ -86,30 +86,20 @@ pub(super) fn call(
     if method == "__construct" {
         return construct(host, this, args);
     }
+    let class = match method {
+        "setClass" => Some(class_param(host, &args[0])?),
+        _ => None,
+    };
     let Some(service) = object_handlers::payload_of::<Service>(this) else {
         return Err(Thrown::error("Error", "Cannot fetch SoapServer object"));
     };
     match method {
         "setPersistence" => set_persistence(&service, args),
         "setClass" => {
-            let name = conv::to_str(&args[0]);
-            let Some(id) = host.resolve_class_autoload(name.as_bytes())? else {
-                let msg = [
-                    b"SoapServer::setClass(): Argument #1 ($class) must be a valid class name, \"",
-                    name.as_bytes(),
-                    b"\" given",
-                ]
-                .concat();
-                return Err(Thrown::type_error(
-                    rhp_values::text::lossless(&msg).into_owned(),
-                ));
-            };
             set_handler(
                 &service,
                 Handler::Class {
-                    name: host
-                        .class_name(id)
-                        .unwrap_or_else(|| name.as_bytes().to_vec()),
+                    name: class.unwrap_or_default(),
                     args: args[1..].to_vec(),
                     persistence: SOAP_PERSISTENCE_REQUEST,
                 },
@@ -127,13 +117,14 @@ pub(super) fn call(
         "handle" => {
             let code = Code::begin(this, "Server");
             let r = handle(host, this, &service, args);
+            if matches!(r, Err(Thrown::Exit(_))) {
+                return r.map(|()| Value::Null);
+            }
             if mem::has_oom() {
                 // The VM reports it when this returns, and asks error_cb().
                 return Ok(Value::Null);
             }
-            if !matches!(r, Err(Thrown::Exit(_))) {
-                code.end();
-            }
+            code.end();
             r.map(|()| Value::Null)
         }
         "fault" => {
@@ -178,6 +169,25 @@ pub(super) fn call(
             .map_or(Value::Null, |b| Value::str(b.clone()))),
         _ => Ok(Value::Null),
     }
+}
+
+/// setClass()'s class name, as declared.
+fn class_param(host: &mut dyn Host, v: &Value) -> R<Vec<u8>> {
+    let name = conv::to_str(v);
+    if let Some(id) = host.resolve_class_autoload(name.as_bytes())? {
+        return Ok(host
+            .class_name(id)
+            .unwrap_or_else(|| name.as_bytes().to_vec()));
+    }
+    let msg = [
+        b"SoapServer::setClass(): Argument #1 ($class) must be a valid class name, \"",
+        name.as_bytes(),
+        b"\" given",
+    ]
+    .concat();
+    Err(Thrown::type_error(
+        rhp_values::text::lossless(&msg).into_owned(),
+    ))
 }
 
 fn set_handler(service: &Service, h: Handler) {
@@ -719,12 +729,10 @@ fn answer(
     let actor = service.actor.as_deref();
     let call = unsafe { deserialize_function_call(host, sdl, &doc, actor, soap_action) };
     drop(doc);
-    if mem::has_oom() {
-        return Ok(());
-    }
     let call = match call {
-        Ok(call) => call,
         Err(t @ Thrown::Exit(_)) => return Err(t),
+        _ if mem::has_oom() => return Ok(()),
+        Ok(call) => call,
         Err(t) => {
             discard(host);
             return server_exception(host, service, None, this, t);

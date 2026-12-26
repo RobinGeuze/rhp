@@ -206,7 +206,10 @@ impl Vm {
         let Some(d) = self.delayed_oom.take() else {
             return Thrown::Exit(255);
         };
-        self.output_discard_all_unlocked();
+        // (A SoapServer's fault takes the output first.)
+        if rhp_builtins::soap::error_cb(self, 1) != rhp_builtins::soap::ErrorCb::Log {
+            self.output_discard_all_unlocked();
+        }
         let backtraces = self.ini_get(b"fatal_error_backtraces").unwrap_or_default();
         let trace = if ini_bool(&backtraces) {
             let mut first = PhpArray::new();

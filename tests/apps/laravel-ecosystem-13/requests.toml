@@ -59,6 +59,14 @@ pattern = 'eyJpdiI6[A-Za-z0-9+/=%_-]+'
 replace = "<ENCRYPTED>"
 in = ["body", "files"]
 
+# In the response headers it stored: a second less when the clock ticks
+# between the expiry's calculation and the header.
+[[mask]]
+name = "max-age"
+pattern = 'Max-Age=\d+'
+replace = "Max-Age=<SECS>"
+in = ["files"]
+
 [[mask]]
 name = "filament-signature"
 pattern = '^[0-9a-f]{40}$'

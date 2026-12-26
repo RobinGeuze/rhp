@@ -773,8 +773,14 @@ impl Vm {
             std::mem::swap(&mut self.stack, &mut ctx.stack);
             std::mem::swap(&mut self.native_calls, &mut ctx.native_calls);
             std::mem::swap(&mut self.gen_resumes, &mut ctx.gen_resumes);
-            let part =
-                self.build_trace_part(provide_object, ignore_args, false, false, 0, &mut Vec::new());
+            let part = self.build_trace_part(
+                provide_object,
+                ignore_args,
+                false,
+                false,
+                0,
+                &mut Vec::new(),
+            );
             std::mem::swap(&mut self.stack, &mut ctx.stack);
             std::mem::swap(&mut self.native_calls, &mut ctx.native_calls);
             std::mem::swap(&mut self.gen_resumes, &mut ctx.gen_resumes);

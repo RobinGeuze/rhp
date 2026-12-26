@@ -360,6 +360,7 @@ FetchLvalRw{ dst }                    read current cursor value into dst AND kee
 -- isset / empty / unset --
 IssetCv    { dst, cv }                Bool(!is_null(deref(cv)))           (unset≡null to isset)
 IssetDim   { dst, arr, key }          Bool(present AND not null); no warning; chains via DimFetchIs
+FetchGlobalIs { dst, name, test }     $GLOBALS[name] or Null, no warning; test: Bool(not null)
 EmptyCv    { dst, cv }                Bool(!conv::to_bool(deref(cv)))
 EmptyDim   { dst, arr, key }          Bool(!to_bool(element)); missing ⇒ true
 UnsetCv    { cv }                     regs[cv] = Undef  (see "Undefined variables")
@@ -738,6 +739,9 @@ its body's array, so an instruction reaches its site without a lookup.
 - A store site that already remembers another class learns the new one only on
   every eighth miss (`Vm::store_site_learns`): a site that meets many classes
   would otherwise pay for remembering each time.
+- A method call that meets another class than its site remembers finds the
+  method of a user class in `Sites::known`, a table by name, class and scope
+  (`Vm::find_method`), and only then in the class.
 - A closure's `Target` hangs on the closure's body and the class it is bound
   to (`Vm::closure_target`), not on a site, so every call of it has one:
   `$f()`, a callback and `call_user_func`.
@@ -1527,7 +1531,10 @@ $x ?? $y → t0:           Mov t0,cv(x) (or DimFetchIs) ; JmpNotNull t0,Le ; Mov
 while(C)B:   Ltop: <C→t0> ; JmpFalse t0,Lend ; <B: break→Jmp Lend, continue→Jmp Ltop> ; Jmp Ltop ; Lend:
 ```
 `for`/`do-while` same shape (the `for` condition is the last expr of its
-conditions list; others run for side effects). `switch` → `Cmp Eq; JmpTrue
+conditions list; others run for side effects). A condition made of `&&`, `||`,
+`!`, `isset()` and tests jumps from each part (`compile_cond`), with no Bool
+built in between; the VM runs a test and the jump on its temporary in one step
+(`test!` in dispatch.rs). `switch` → `Cmp Eq; JmpTrue
 case_i` + fall-through + `break→Jmp Lend`. `match` → `Cmp Identical; JmpTrue
 arm_i` ending in `ThrowMatchError subject`. `break 2;` across two loops → `Jmp
 <outer Lend>` (resolved at compile time; crossing a finally routes via §3.5).

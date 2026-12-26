@@ -711,8 +711,14 @@ impl Vm {
         limit: usize,
     ) -> PhpArray {
         let mut free = Vec::new();
-        let mut out =
-            self.build_trace_part(provide_object, ignore_args, skip_last, true, limit, &mut free);
+        let mut out = self.build_trace_part(
+            provide_object,
+            ignore_args,
+            skip_last,
+            true,
+            limit,
+            &mut free,
+        );
         if limit != 0 && out.len() - free.len() == limit {
             return out;
         }
@@ -743,7 +749,7 @@ impl Vm {
             return;
         }
         let file = ArrayKey::Str("file".into());
-        let Some((at, Value::Array(last))) = out.iter().last() else {
+        let Some((at, Value::Array(last))) = out.iter().next_back() else {
             return;
         };
         if last.get(&file).is_some() {

@@ -18,6 +18,7 @@
 
 use std::alloc::{alloc, dealloc, handle_alloc_error, realloc, Layout};
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 use std::ptr::{self, NonNull};
@@ -27,6 +28,42 @@ use bstr::{BStr, BString};
 
 /// Header bytes before the string's bytes.
 const HDR: usize = 24;
+
+/// php's `zend_one_char_string` and `zend_empty_string`: one string for each
+/// byte (made when first asked for) and the empty one, shared by all that
+/// have them.
+struct Shared {
+    chars: [Cell<Option<NonNull<u8>>>; 257],
+}
+
+/// The index of the empty string in [`Shared::chars`].
+const NO_CHAR: usize = 256;
+
+thread_local! {
+    /// No destructor: strings outlive other thread-locals.
+    static SHARED: Shared = const {
+        Shared { chars: [const { Cell::new(None) }; 257] }
+    };
+    /// Lets go of them as the thread exits.
+    static DROP_SHARED: DropShared = const { DropShared };
+}
+
+struct DropShared;
+
+impl Drop for DropShared {
+    fn drop(&mut self) {
+        SHARED.with(|t| {
+            for c in &t.chars {
+                if let Some(ptr) = c.take() {
+                    drop(PhpStr {
+                        ptr,
+                        _rc: PhantomData,
+                    });
+                }
+            }
+        });
+    }
+}
 const OFF_RC: usize = 0;
 /// Flags (php's GC type info): [`OWN_CHAR`], [`VALID_UTF8`].
 const OFF_FLAGS: usize = 4;
@@ -195,8 +232,47 @@ impl PhpStr {
         b.into_php_str()
     }
 
-    /// A copy of `b`.
+    /// A copy of `b`; the shared string of a single byte and of none.
+    #[inline]
     pub fn from_slice(b: &[u8]) -> PhpStr {
+        match *b {
+            [] => PhpStr::shared(NO_CHAR),
+            [c] => PhpStr::shared(c as usize),
+            _ => PhpStr::copy_of(b),
+        }
+    }
+
+    /// String `i` of [`Shared`] (`ZSTR_CHAR`, `ZSTR_EMPTY_ALLOC`).
+    #[inline(never)]
+    fn shared(i: usize) -> PhpStr {
+        SHARED.with(|t| {
+            let ptr = match t.chars[i].get() {
+                Some(ptr) => ptr,
+                None => {
+                    let s = crate::mem::uncounted(|| {
+                        if i == NO_CHAR {
+                            PhpStr::copy_of(&[])
+                        } else {
+                            PhpStr::copy_of(&[i as u8])
+                        }
+                    });
+                    // (Once the thread's values are gone, they stay.)
+                    let _ = DROP_SHARED.try_with(|_| ());
+                    t.chars[i].set(Some(s.ptr));
+                    std::mem::ManuallyDrop::new(s).ptr
+                }
+            };
+            let s = std::mem::ManuallyDrop::new(PhpStr {
+                ptr,
+                _rc: PhantomData,
+            });
+            // (The table keeps its own handle.)
+            PhpStr::clone(&s)
+        })
+    }
+
+    /// A string of its own holding a copy of `b`.
+    fn copy_of(b: &[u8]) -> PhpStr {
         let s = PhpStr::alloc_uninit(b.len());
         // SAFETY: the block holds `b.len()` bytes after the header.
         unsafe { ptr::copy_nonoverlapping(b.as_ptr(), s.data(), b.len()) };
@@ -291,6 +367,7 @@ impl PhpStr {
     /// Notes that php allocated this string of one byte, where it usually
     /// takes the interned one (ZSTR_CHAR). debug_zval_dump() tells.
     pub fn mark_own_char(&self) {
+        debug_assert_eq!(self.rc(), 1);
         self.set_flags(self.flags() | OWN_CHAR);
     }
 
@@ -351,7 +428,7 @@ impl PhpStr {
     #[inline]
     pub fn make_mut(&mut self) -> StrMut<'_> {
         if self.rc() != 1 {
-            *self = PhpStr::from_slice(self.as_bytes());
+            *self = PhpStr::copy_of(self.as_bytes());
         }
         self.forget();
         StrMut { s: self }
@@ -431,6 +508,18 @@ impl PartialEq for PhpStr {
 }
 
 impl PhpStr {
+    /// Whether `other`, whose hash is the same, holds the same bytes: a hash
+    /// table's probe.
+    #[inline(always)]
+    pub(crate) fn same(&self, other: &PhpStr) -> bool {
+        self.ptr_eq(other) || self.same_bytes(other)
+    }
+
+    #[inline(never)]
+    fn same_bytes(&self, other: &PhpStr) -> bool {
+        self.as_bytes() == other.as_bytes()
+    }
+
     /// Out of line: keeps hash-table probes that compare keys small.
     #[inline(never)]
     fn eq_bytes(&self, other: &Self) -> bool {

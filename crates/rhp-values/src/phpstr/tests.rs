@@ -20,8 +20,10 @@ fn construct_and_read() {
         for s in [&a, &b, &c] {
             assert_eq!(s.as_bytes(), src);
             assert_eq!(s.len(), src.len());
-            assert_eq!(s.ref_count(), 1);
+            // The short ones are shared.
+            assert_eq!(s.ref_count() == 1, src.len() > 1);
         }
+        assert_eq!(a.ptr_eq(&b), src.len() <= 1);
         assert_eq!(a, b);
         assert_eq!(b, c);
     }
@@ -31,6 +33,20 @@ fn construct_and_read() {
     assert_eq!(PhpStr::concat(b"ab", b"cd").as_bytes(), b"abcd");
     assert_eq!(PhpStr::from_bytes("x".to_string()).as_bytes(), b"x");
     assert_eq!(PhpStr::default().as_bytes(), b"");
+}
+
+#[test]
+fn short_strings_are_shared_until_written() {
+    let mut a = PhpStr::from("x");
+    a.make_mut()[0] = b'y';
+    assert_eq!(a.as_bytes(), b"y");
+    assert_eq!(PhpStr::from("x").as_bytes(), b"x");
+    a.make_mut().truncate(0);
+    a.make_mut().push(b'x');
+    assert!(!a.ptr_eq(&PhpStr::from("x")));
+    let mut e = PhpStr::default();
+    e.make_mut().push(b'z');
+    assert!(PhpStr::default().is_empty());
 }
 
 #[test]
@@ -55,7 +71,8 @@ fn growth_keeps_contents() {
     let mut want = Vec::new();
     for i in 0..20_000u32 {
         let piece = format!("{i},");
-        s.get_mut().unwrap().extend_from_slice(piece.as_bytes());
+        s.make_mut().extend_from_slice(piece.as_bytes());
+        assert_eq!(s.ref_count(), 1);
         want.extend_from_slice(piece.as_bytes());
     }
     assert_eq!(s.as_bytes(), &want[..]);

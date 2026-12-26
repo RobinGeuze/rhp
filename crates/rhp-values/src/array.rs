@@ -21,11 +21,8 @@
 //! allocations match php's.
 
 use std::alloc::{alloc, dealloc, handle_alloc_error, realloc, Layout};
-use std::hash::Hasher;
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
-
-use rustc_hash::FxHasher;
 
 use crate::{gc, ArrayKey, PhpStr, Value};
 
@@ -106,14 +103,6 @@ fn alloc_block(layout: Layout) -> NonNull<u8> {
     }
 }
 
-/// The hash of a string key.
-#[inline]
-fn str_hash(b: &[u8]) -> u64 {
-    let mut h = FxHasher::default();
-    h.write(b);
-    h.finish()
-}
-
 /// The home slot of hash `h` in an index with `mask + 1` slots.
 #[inline]
 fn home(h: u64, mask: usize) -> usize {
@@ -129,10 +118,10 @@ fn check_size(n: usize) -> u32 {
     }
 }
 
-/// A key to look up, its string hash computed once.
+/// A key to look up, with its hash (a string's is kept in the string).
 enum Probe<'a> {
     Int(i64),
-    Str(&'a [u8], u64),
+    Str(&'a PhpStr, u64),
 }
 
 impl<'a> Probe<'a> {
@@ -140,8 +129,13 @@ impl<'a> Probe<'a> {
     fn of(k: &'a ArrayKey) -> Self {
         match k {
             ArrayKey::Int(n) => Probe::Int(*n),
-            ArrayKey::Str(s) => Probe::Str(s.as_bytes(), str_hash(s.as_bytes())),
+            ArrayKey::Str(s) => Probe::str(s),
         }
+    }
+
+    #[inline]
+    fn str(s: &'a PhpStr) -> Self {
+        Probe::Str(s, s.hash_value())
     }
 
     #[inline]
@@ -156,7 +150,7 @@ impl<'a> Probe<'a> {
     fn matches(&self, b: &Bucket) -> bool {
         match *self {
             Probe::Int(n) => b.key.is_none() && b.h == n as u64,
-            Probe::Str(s, h) => b.h == h && b.key.as_ref().is_some_and(|k| k.as_bytes() == s),
+            Probe::Str(s, h) => b.h == h && b.key.as_ref().is_some_and(|k| k.same(s)),
         }
     }
 }
@@ -167,11 +161,15 @@ fn find_bucket(buckets: &[Bucket], index: &[u32], p: &Probe) -> Option<usize> {
     let mask = index.len() - 1;
     let mut i = home(p.h(), mask);
     loop {
-        let e = index[i];
+        debug_assert!(i < index.len());
+        // SAFETY: the mask keeps `i` below the index's length, a power of two.
+        let e = unsafe { *index.get_unchecked(i) };
         if e == EMPTY {
             return None;
         }
-        if p.matches(&buckets[e as usize]) {
+        debug_assert!((e as usize) < buckets.len());
+        // SAFETY: the index holds positions of buckets in use, or `EMPTY`.
+        if p.matches(unsafe { buckets.get_unchecked(e as usize) }) {
             return Some(e as usize);
         }
         i = (i + 1) & mask;
@@ -727,6 +725,22 @@ impl ArrayData {
         }
     }
 
+    /// The element at the string key `s`, or at the integer it spells
+    /// (zend_symtable_find).
+    #[inline]
+    pub fn get_sym(&self, s: &PhpStr) -> Option<&Value> {
+        if let Some(n) = crate::canonical_int_string(s.as_bytes()) {
+            return self.get(&ArrayKey::Int(n));
+        }
+        match self.view() {
+            View::Packed(_) => None,
+            View::Hash(b, index) => {
+                let i = find_bucket(b, index, &Probe::str(s))?;
+                Some(&b[i].val)
+            }
+        }
+    }
+
     #[inline]
     pub fn get_mut(&mut self, k: &ArrayKey) -> Option<&mut Value> {
         match self.view_mut() {
@@ -1004,7 +1018,7 @@ impl ArrayData {
     }
 
     fn str_lookup(&mut self, s: PhpStr) -> (&mut Value, bool) {
-        let h = str_hash(s.as_bytes());
+        let h = s.hash_value();
         if !self.is_hash() {
             if self.allocated() {
                 self.packed_to_hash(self.size());
@@ -1014,7 +1028,7 @@ impl ArrayData {
             }
         } else {
             let found = match self.view() {
-                View::Hash(b, index) => find_bucket(b, index, &Probe::Str(s.as_bytes(), h)),
+                View::Hash(b, index) => find_bucket(b, index, &Probe::Str(&s, h)),
                 View::Packed(_) => None,
             };
             if let Some(i) = found {
@@ -1697,6 +1711,12 @@ impl PhpArray {
         self.0.get(k)
     }
 
+    /// See [`ArrayData::get_sym`].
+    #[inline]
+    pub fn get_sym(&self, s: &PhpStr) -> Option<&Value> {
+        self.0.get_sym(s)
+    }
+
     #[inline]
     pub fn contains_key(&self, k: &ArrayKey) -> bool {
         self.0.contains_key(k)
@@ -1743,6 +1763,10 @@ impl PhpArray {
 
     /// The storage, taken out (copied when shared).
     pub fn into_data(self) -> ArrayData {
+        if Rc::strong_count(&self.0) == 1 {
+            // The value is gone; a root would be left with nothing in it.
+            gc::array_freed(Rc::as_ptr(&self.0) as usize);
+        }
         Rc::try_unwrap(self.0).unwrap_or_else(|rc| (*rc).clone())
     }
 
@@ -1759,7 +1783,16 @@ impl PhpArray {
     /// COW mutable access to the backing buffer.
     #[inline]
     pub fn make_mut(&mut self) -> &mut ArrayData {
-        Rc::make_mut(&mut self.0)
+        if Rc::strong_count(&self.0) != 1 {
+            self.0 = Rc::new((*self.0).clone());
+        }
+        // SAFETY: this is the only handle. What else may refer to the
+        // allocation is the `Weak` of the cycle collector's root buffer,
+        // which is not looked through while an array is written to (the
+        // collector runs between instructions). `Rc::make_mut` would move
+        // the array out of the allocation for its sake, and leave a dead
+        // root behind at each write.
+        unsafe { &mut *Rc::as_ptr(&self.0).cast_mut() }
     }
 
     /// Insert/overwrite at an explicit key (COW). Updates the append counter.

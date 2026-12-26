@@ -5934,7 +5934,7 @@ fn byte_of(s: &PhpStr, key: &Value) -> Option<Option<Value>> {
 fn elem_of(a: &PhpArray, key: &Value) -> Option<Option<Value>> {
     let v = match key {
         Value::Int(n) => a.get(&ArrayKey::Int(*n)),
-        Value::Str(s) => a.get(&ArrayKey::from_php_str(s)),
+        Value::Str(s) => a.get_sym(s),
         _ => return None,
     };
     Some(v.map(deref))

@@ -806,7 +806,7 @@ impl ArrayKey {
         Some(match v {
             Value::Int(n) => ArrayKey::Int(*n),
             Value::Bool(b) => ArrayKey::Int(if *b { 1 } else { 0 }),
-            Value::Null | Value::Undef => ArrayKey::Str(PhpStr::from_bytes(Vec::new())),
+            Value::Null | Value::Undef => ArrayKey::Str(PhpStr::default()),
             Value::Float(f) => ArrayKey::Int(float_to_int(*f)),
             Value::Str(s) => ArrayKey::from_php_str(s),
             Value::Resource(r) => ArrayKey::Int(r.id as i64),
@@ -856,10 +856,17 @@ impl std::fmt::Debug for ArrayKey {
 /// A string is an integer key iff it is the canonical decimal form of an i64:
 /// `^-?(0|[1-9][0-9]*)$`, in range, and not `"-0"`. Equivalent to
 /// `(string)(int)s === s`.
+#[inline(always)]
 fn canonical_int_string(s: &[u8]) -> Option<i64> {
-    if s.is_empty() {
-        return None;
+    match s.first() {
+        Some(b'-' | b'0'..=b'9') => canonical_int(s),
+        _ => None,
     }
+}
+
+/// [`canonical_int_string`] of a string that begins like a number.
+#[inline(never)]
+fn canonical_int(s: &[u8]) -> Option<i64> {
     let (neg, digits) = match s[0] {
         b'-' => (true, &s[1..]),
         _ => (false, s),

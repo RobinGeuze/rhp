@@ -230,7 +230,7 @@ impl Vm {
             .parent
             .as_ref()
             .and_then(|p| class_of(self, p))
-            .map(|p| self.classes[p].interfaces.clone())
+            .map(|p| self.classes[p].interfaces.to_vec())
             .unwrap_or_default();
         let mut listed: Vec<ClassId> = Vec::new();
         for i in &proto.interfaces {
@@ -552,7 +552,7 @@ impl Vm {
         };
         let mut err: Option<(i64, String)> = None;
         let mut warnings: Vec<Vec<u8>> = Vec::new();
-        for &i in &e.interfaces {
+        for &i in e.interfaces.iter() {
             let iname = self.classes[i as usize]
                 .name
                 .as_bytes()

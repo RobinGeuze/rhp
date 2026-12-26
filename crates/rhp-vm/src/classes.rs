@@ -39,13 +39,13 @@ pub struct ClassEntry {
     pub flags: ClassFlags,
     pub parent: Option<ClassId>,
     /// self + all transitive parents + interfaces (the instanceof set).
-    pub ancestors: Vec<ClassId>,
+    pub ancestors: Rc<[ClassId]>,
     /// Implemented interfaces in php's `ce->interfaces` order (parent's first,
     /// then own, then interfaces inherited through own interfaces) — what
     /// `class_implements` / `getInterfaceNames` report.
-    pub interfaces: Vec<ClassId>,
+    pub interfaces: Rc<[ClassId]>,
     /// Traits used directly by this class (`class_uses`), in `use` order.
-    pub traits: Vec<ClassId>,
+    pub traits: Rc<[ClassId]>,
     /// Flattened vtable, keyed by lowercase method name, in php's member
     /// order (see [`php_member_order`]). Immutable once linked, so the
     /// request's copies of a linked class share it.
@@ -2119,7 +2119,7 @@ impl Vm {
             // list is copied as is; without, `zend_do_inherit_interfaces`
             // inherits it walking backwards.
             if let Some(p) = parent {
-                interfaces = self.classes[p as usize].interfaces.clone();
+                interfaces = self.classes[p as usize].interfaces.to_vec();
                 if proto.interfaces.is_empty() {
                     interfaces.reverse();
                 }
@@ -2191,9 +2191,9 @@ impl Vm {
             kind: proto.kind,
             flags,
             parent,
-            ancestors,
-            interfaces,
-            traits,
+            ancestors: ancestors.into(),
+            interfaces: interfaces.into(),
+            traits: traits.into(),
             methods: Rc::new(methods),
             props: Rc::new(props),
             layout,
@@ -2277,7 +2277,19 @@ impl Vm {
                 ),
             };
             let obj = self.new_enum_case(id, &case.name, value);
-            Rc::make_mut(&mut self.classes[id as usize].constants).insert(
+            let constants = Rc::make_mut(&mut self.classes[id as usize].constants);
+            match constants.get_mut(case.name.as_bytes()) {
+                // (The entry is an earlier request's.)
+                Some(c) if c.declaring_class == id && matches!(c.value, Value::Object(_)) => {
+                    c.value = Value::Object(obj.clone());
+                    c.init = init;
+                    c.deprecated = deprecated_const(&case.meta.attributes, true, unit);
+                    self.classes[id as usize].enum_cases.push(obj);
+                    continue;
+                }
+                _ => {}
+            }
+            constants.insert(
                 case.name.as_bytes().to_vec(),
                 ClassConst {
                     value: Value::Object(obj.clone()),

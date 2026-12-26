@@ -175,6 +175,7 @@ impl Vm {
             included_files: Default::default(),
             internal_classes: 0,
             link_cache: Default::default(),
+            trace_names: Default::default(),
             diag_seq: 0,
             autoloaders: Vec::new(),
             autoload_depths: Vec::new(),

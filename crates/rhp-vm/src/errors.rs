@@ -642,6 +642,13 @@ impl Vm {
 
     /// The arguments frame `f` was called with, as a trace shows them.
     pub(crate) fn frame_args_of(&self, f: &Frame) -> PhpArray {
+        if f.argc == 0
+            && f.extra_args().is_empty()
+            && !f.proto.params.last().is_some_and(|p| p.variadic)
+        {
+            // (ZVAL_EMPTY_ARRAY.)
+            return self.trace_names.no_args.clone();
+        }
         let mut args = PhpArray::new();
         let shown = |k: usize, v: Value| {
             if crate::attributes::param_is_sensitive(&f.proto, k) {
@@ -779,30 +786,10 @@ impl Vm {
         free: &mut Vec<usize>,
     ) -> PhpArray {
         let mut skip_native = skip_last;
-        // Keys and file names are shared (Rc) rather than re-allocated per
+        // Keys, type and file names are shared rather than allocated for each
         // frame: a trace is built at every Throwable creation.
-        let key = |s: &str| ArrayKey::Str(rhp_values::PhpStr::from(s));
-        let keys = [
-            key("file"),
-            key("line"),
-            key("function"),
-            key("class"),
-            key("object"),
-            key("type"),
-            key("args"),
-        ];
-        let k = |s: &[u8]| -> ArrayKey {
-            let i = match s {
-                b"file" => 0,
-                b"line" => 1,
-                b"function" => 2,
-                b"class" => 3,
-                b"object" => 4,
-                b"type" => 5,
-                _ => 6,
-            };
-            keys[i].clone()
-        };
+        let k = &self.trace_names;
+        let frame = || PhpArray::with_capacity_mixed(8);
         let file_of = |i: usize| Value::Str(self.stack[i].proto.debug.file.clone());
         let full = |out: &PhpArray, free: &[usize]| limit != 0 && out.len() - free.len() >= limit;
         let mut out = PhpArray::new();
@@ -818,10 +805,10 @@ impl Vm {
             if let Some(i) = user {
                 let (file, line) = (self.current_file(i), self.current_line(i));
                 if file != ofile || line != oline {
-                    let mut e = PhpArray::new();
-                    e.insert(k(b"file"), Value::str(file));
-                    e.insert(k(b"line"), Value::Int(line as i64));
-                    e.insert(k(b"function"), Value::str("[constant expression]"));
+                    let mut e = frame();
+                    e.insert_new(k.file.clone(), Value::str(file));
+                    e.insert_new(k.line.clone(), Value::Int(line as i64));
+                    e.insert_new(k.function.clone(), Value::str("[constant expression]"));
                     out.push(Value::Array(e));
                 }
             }
@@ -851,28 +838,28 @@ impl Vm {
                     if std::mem::take(&mut skip_native) {
                         continue;
                     }
-                    let mut e = PhpArray::new();
+                    let mut e = frame();
                     if no_frame || internal || !self.traced_through(at, i) {
                         include_file = None;
                     } else {
                         include_file = Some(file_of(i));
-                        e.insert(k(b"file"), file_of(i));
-                        e.insert(k(b"line"), Value::Int(self.current_line(i) as i64));
+                        e.insert_new(k.file.clone(), file_of(i));
+                        e.insert_new(k.line.clone(), Value::Int(self.current_line(i) as i64));
                     }
                     let name = match &n.hook {
                         Some(hook) => Value::Str(hook.clone()),
                         None => Value::str(n.name),
                     };
-                    e.insert(k(b"function"), name);
+                    e.insert_new(k.function.clone(), name);
                     if let Some((class, this)) = &n.method_of {
                         let class = rhp_values::text::bytes(class);
-                        e.insert(k(b"class"), Value::str(&*class));
+                        e.insert_new(k.class.clone(), Value::str(&*class));
                         let on_object = !matches!(this, Value::Null);
                         if provide_object && on_object {
-                            e.insert(k(b"object"), this.clone());
+                            e.insert_new(k.object.clone(), this.clone());
                         }
-                        let ty = if on_object { "->" } else { "::" };
-                        e.insert(k(b"type"), Value::str(ty));
+                        let ty = if on_object { &k.arrow } else { &k.colons };
+                        e.insert_new(k.r#type.clone(), Value::Str(ty.clone()));
                     }
                     if !ignore_args {
                         let mut a = PhpArray::new();
@@ -892,7 +879,7 @@ impl Vm {
                         for (name, v) in unsafe { &*n.named } {
                             a.insert(ArrayKey::Str(name.clone()), deref(v));
                         }
-                        e.insert(k(b"args"), Value::Array(a));
+                        e.insert_new(k.args.clone(), Value::Array(a));
                     }
                     if n.frameless_icall {
                         free.push(out.len());
@@ -935,48 +922,48 @@ impl Vm {
                 include_file = None;
                 continue;
             }
-            let mut e = PhpArray::new();
+            let mut e = frame();
             if !self.is_internal_frame(caller)
                 && self.traced_through(self.native_calls.len(), caller)
             {
-                e.insert(k(b"file"), file_of(caller));
-                e.insert(k(b"line"), Value::Int(self.current_line(caller) as i64));
+                e.insert_new(k.file.clone(), file_of(caller));
+                e.insert_new(k.line.clone(), Value::Int(self.current_line(caller) as i64));
             }
             if let Some(kind) = f.include_kind() {
                 if kind != "eval" {
                     if let Some(file) = &include_file {
                         let mut a = PhpArray::new();
                         a.push(file.clone());
-                        e.insert(k(b"args"), Value::Array(a));
+                        e.insert_new(k.args.clone(), Value::Array(a));
                     }
                 }
-                e.insert(k(b"function"), Value::str(kind));
+                e.insert_new(k.function.clone(), Value::str(kind));
             } else if let Some((name, args)) = shown_as {
                 let c = f.defining_class.expect("a method frame");
-                e.insert(k(b"function"), Value::str(name));
-                e.insert(k(b"class"), Value::Str(self.class(c).name.clone()));
+                e.insert_new(k.function.clone(), Value::str(name));
+                e.insert_new(k.class.clone(), Value::Str(self.class(c).name.clone()));
                 let this = self.current_this(i);
-                let ty = if this.is_some() { "->" } else { "::" };
+                let ty = if this.is_some() { &k.arrow } else { &k.colons };
                 if let (true, Some(o)) = (provide_object, this) {
-                    e.insert(k(b"object"), Value::Object(o));
+                    e.insert_new(k.object.clone(), Value::Object(o));
                 }
-                e.insert(k(b"type"), Value::str(ty));
+                e.insert_new(k.r#type.clone(), Value::Str(ty.clone()));
                 if !ignore_args {
-                    e.insert(k(b"args"), Value::Array(args));
+                    e.insert_new(k.args.clone(), Value::Array(args));
                 }
             } else {
-                e.insert(k(b"function"), Value::Str(f.proto.name.clone()));
+                e.insert_new(k.function.clone(), Value::Str(f.proto.name.clone()));
                 if let Some(c) = f.defining_class {
-                    e.insert(k(b"class"), Value::Str(self.class(c).name.clone()));
+                    e.insert_new(k.class.clone(), Value::Str(self.class(c).name.clone()));
                     let this = self.current_this(i);
-                    let ty = if this.is_some() { "->" } else { "::" };
+                    let ty = if this.is_some() { &k.arrow } else { &k.colons };
                     if let (true, Some(o)) = (provide_object, this) {
-                        e.insert(k(b"object"), Value::Object(o));
+                        e.insert_new(k.object.clone(), Value::Object(o));
                     }
-                    e.insert(k(b"type"), Value::str(ty));
+                    e.insert_new(k.r#type.clone(), Value::Str(ty.clone()));
                 }
                 if !ignore_args {
-                    e.insert(k(b"args"), Value::Array(self.frame_args(i)));
+                    e.insert_new(k.args.clone(), Value::Array(self.frame_args(i)));
                 }
             }
             // A generator run through the `yield from` chain of a leaf
@@ -987,27 +974,32 @@ impl Vm {
                 _ => Vec::new(),
             };
             if !chain.is_empty() {
-                let site = (e.get(&k(b"file")).cloned(), e.get(&k(b"line")).cloned());
+                let site = (
+                    e.get(&ArrayKey::Str(k.file.clone())).cloned(),
+                    e.get(&ArrayKey::Str(k.line.clone())).cloned(),
+                );
                 let at = |e: &mut PhpArray, f: &Frame| {
-                    e.insert(k(b"file"), Value::Str(f.proto.debug.file.clone()));
-                    e.insert(k(b"line"), Value::Int(frame_line(f) as i64));
+                    let file = Value::Str(f.proto.debug.file.clone());
+                    e.insert(ArrayKey::Str(k.file.clone()), file);
+                    let line = Value::Int(frame_line(f) as i64);
+                    e.insert(ArrayKey::Str(k.line.clone()), line);
                 };
                 at(&mut e, &chain[0]);
                 out.push(Value::Array(e));
                 for (n, g) in chain.iter().enumerate() {
-                    let mut e = PhpArray::new();
+                    let mut e = frame();
                     match chain.get(n + 1) {
                         Some(next) => at(&mut e, next),
                         None => {
                             if let (Some(file), Some(line)) = site.clone() {
-                                e.insert(k(b"file"), file);
-                                e.insert(k(b"line"), line);
+                                e.insert_new(k.file.clone(), file);
+                                e.insert_new(k.line.clone(), line);
                             }
                         }
                     }
-                    e.insert(k(b"function"), Value::Str(g.proto.name.clone()));
+                    e.insert_new(k.function.clone(), Value::Str(g.proto.name.clone()));
                     if let Some(c) = g.defining_class {
-                        e.insert(k(b"class"), Value::Str(self.class(c).name.clone()));
+                        e.insert_new(k.class.clone(), Value::Str(self.class(c).name.clone()));
                         let this =
                             g.proto
                                 .this_cv
@@ -1015,21 +1007,21 @@ impl Vm {
                                     Value::Object(h) => Some(h),
                                     _ => None,
                                 });
-                        let ty = if this.is_some() { "->" } else { "::" };
+                        let ty = if this.is_some() { &k.arrow } else { &k.colons };
                         if let (true, Some(o)) = (provide_object, this) {
-                            e.insert(k(b"object"), Value::Object(o));
+                            e.insert_new(k.object.clone(), Value::Object(o));
                         }
-                        e.insert(k(b"type"), Value::str(ty));
+                        e.insert_new(k.r#type.clone(), Value::Str(ty.clone()));
                     }
                     if !ignore_args {
-                        e.insert(k(b"args"), Value::Array(self.frame_args_of(g)));
+                        e.insert_new(k.args.clone(), Value::Array(self.frame_args_of(g)));
                     }
                     out.push(Value::Array(e));
                 }
                 include_file = site.0;
                 continue;
             }
-            let file = e.get(&k(b"file")).cloned();
+            let file = e.get(&ArrayKey::Str(k.file.clone())).cloned();
             out.push(Value::Array(e));
             // A frame the engine called (an error handler, an autoloader)
             // while its caller runs an include or eval that has not started a
@@ -1043,15 +1035,15 @@ impl Vm {
                     _ => None,
                 };
                 if let Some(kind) = kind {
-                    let mut e = PhpArray::new();
-                    e.insert(k(b"file"), file_of(caller));
-                    e.insert(k(b"line"), Value::Int(self.current_line(caller) as i64));
+                    let mut e = frame();
+                    e.insert_new(k.file.clone(), file_of(caller));
+                    e.insert_new(k.line.clone(), Value::Int(self.current_line(caller) as i64));
                     if let Some(file) = include_file.as_ref().filter(|_| kind != "eval") {
                         let mut a = PhpArray::new();
                         a.push(file.clone());
-                        e.insert(k(b"args"), Value::Array(a));
+                        e.insert_new(k.args.clone(), Value::Array(a));
                     }
-                    e.insert(k(b"function"), Value::str(kind));
+                    e.insert_new(k.function.clone(), Value::str(kind));
                     out.push(Value::Array(e));
                 }
             }
@@ -2259,6 +2251,39 @@ pub(crate) fn display_errors_mode(v: &[u8]) -> DisplayErrors {
             2 => DisplayErrors::Stderr,
             _ => DisplayErrors::Stdout,
         },
+    }
+}
+
+/// The strings every trace frame is made of: its keys and the values of
+/// `type` (php's ZSTR_KNOWN).
+pub(crate) struct TraceNames {
+    file: rhp_values::PhpStr,
+    line: rhp_values::PhpStr,
+    function: rhp_values::PhpStr,
+    class: rhp_values::PhpStr,
+    object: rhp_values::PhpStr,
+    r#type: rhp_values::PhpStr,
+    args: rhp_values::PhpStr,
+    arrow: rhp_values::PhpStr,
+    colons: rhp_values::PhpStr,
+    /// The arguments of a call without any.
+    no_args: PhpArray,
+}
+
+impl Default for TraceNames {
+    fn default() -> Self {
+        TraceNames {
+            file: "file".into(),
+            line: "line".into(),
+            function: "function".into(),
+            class: "class".into(),
+            object: "object".into(),
+            r#type: "type".into(),
+            args: "args".into(),
+            arrow: "->".into(),
+            colons: "::".into(),
+            no_args: PhpArray::new(),
+        }
     }
 }
 

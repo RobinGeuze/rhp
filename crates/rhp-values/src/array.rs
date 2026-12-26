@@ -1212,6 +1212,23 @@ impl ArrayData {
         Some(old)
     }
 
+    /// Add an element under a string key the table does not hold
+    /// (zend_hash_add_new): no lookup.
+    #[inline]
+    pub fn insert_new(&mut self, key: PhpStr, value: Value) {
+        debug_assert!(self.find_pos(&ArrayKey::Str(key.clone())).is_none());
+        if !self.is_hash() || self.used == self.size() || matches!(value, Value::Undef) {
+            self.insert(ArrayKey::Str(key), value);
+            return;
+        }
+        self.count += 1;
+        self.push_bucket(Bucket {
+            h: key.hash_value(),
+            key: Some(key),
+            val: value,
+        });
+    }
+
     /// The slot at `key`, inserting `Null` if absent.
     #[inline]
     pub fn get_or_insert_mut(&mut self, key: ArrayKey) -> &mut Value {
@@ -1222,12 +1239,24 @@ impl ArrayData {
     /// element is occupied.
     #[inline]
     pub fn try_push(&mut self, value: Value) -> bool {
+        let value = match value {
+            Value::Undef => Value::Null,
+            v => v,
+        };
+        // append_mut's fast path, without a `Null` to overwrite.
+        if !self.is_hash()
+            && self.allocated()
+            && self.used < self.size()
+            && self.next_append_key() == Some(self.used as i64)
+        {
+            self.next_free = self.used as i64 + 1;
+            self.count += 1;
+            self.push_val(value);
+            return true;
+        }
         match self.append_mut() {
             Some(slot) => {
-                *slot = match value {
-                    Value::Undef => Value::Null,
-                    v => v,
-                };
+                *slot = value;
                 true
             }
             None => false,
@@ -1799,6 +1828,12 @@ impl PhpArray {
     #[inline]
     pub fn insert(&mut self, key: ArrayKey, value: Value) {
         self.make_mut().insert(key, value);
+    }
+
+    /// See [`ArrayData::insert_new`] (COW).
+    #[inline]
+    pub fn insert_new(&mut self, key: PhpStr, value: Value) {
+        self.make_mut().insert_new(key, value);
     }
 
     /// Append `$a[] = value` (COW); nothing is inserted when the next

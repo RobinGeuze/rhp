@@ -245,6 +245,8 @@ pub struct Vm {
     internal_classes: usize,
     /// The linked-class cache's per-request side (`link_cache`).
     link_cache: link_cache::LinkCacheState,
+    /// See [`errors::TraceNames`].
+    trace_names: errors::TraceNames,
     /// Diagnostics raised so far (a link that raised one is not cached).
     diag_seq: u64,
     // Registered `spl_autoload_register` callables, in call order.

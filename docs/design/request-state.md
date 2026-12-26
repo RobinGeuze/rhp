@@ -56,7 +56,8 @@ Kinds:
 | `ext/standard/var.rs` | `DUMPING` (the arrays and objects `var_dump` / `debug_zval_dump` are inside of: php's recursion guards) | call | emptied as each dump returns |
 | `ext/standard/var.rs` | `SER`, `UNSER`, `SERIALIZE_LOCK` (`BG(serialize)`, `BG(unserialize)`, `BG(serialize_lock)`: what nested calls share) | call | emptied as the outermost call returns; `var::reset_state` |
 | `ext/standard/assert.rs` | `G` (`ASSERTG`: the assert settings and callback) | request | `assert::reset_state` via `ini::reset_state` |
-| `ext/phar/intercept.rs` | `INTERCEPTED` (`PHAR_G(intercepted)`; the module's other globals are in the `phar://` wrapper, one per `Vm`) | request | `phar::reset` |
+| `ext/phar/mod.rs` | `GLOBALS` (a weak reference to the module's other globals, which the `phar://` wrapper of the `Vm` holds) | request | `phar::reset` |
+| `ext/phar/intercept.rs` | `INTERCEPTED` (`PHAR_G(intercepted)`) | request | `phar::reset` |
 | `ext/standard/uniqid.rs` | `PREV` (the last time `uniqid()` handed out) | thread | — |
 | `main/poll/io_poll.rs` | `WATCHED` (the active watchers of each watched stream, by stream id) | request | `poll::io_poll::reset_state` |
 | `main/poll/io_poll.rs` | `CASTING` (the stream a cast error is about) | call | `poll::io_poll::reset_state` |

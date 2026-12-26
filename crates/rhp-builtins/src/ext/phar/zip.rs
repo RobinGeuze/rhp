@@ -308,6 +308,9 @@ impl Phar {
         if let Some(alias) = &alias {
             let holder = self.alias_map.borrow().get(alias).cloned();
             if holder.is_some_and(|h| !self.free_alias(&h)) {
+                // (php has the new one in the map by now, unless the archive
+                // is open, and that goes then)
+                self.close(fname);
                 let kind = if own { "implicit" } else { "explicit" };
                 return Err(limited(format!(
                     "phar error: Unable to add zip-based phar \"{}\" with {kind} alias, alias is already in use",

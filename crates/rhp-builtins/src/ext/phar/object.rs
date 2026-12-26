@@ -16,6 +16,7 @@ use super::source::{self, raw, shown, Fp, Stream};
 use super::tar::{named, ALIAS, STUB};
 use super::util::{Dir, Open};
 use super::{COMPRESSED, COMPRESSED_BZ2, COMPRESSED_GZ, WHOLE, WHOLE_BZ2, WHOLE_GZ};
+use crate::main::streams::stream_errors::{self, Kind};
 use crate::zend::object_handlers::{self, ClassHandlers, CloneObj, ObjectHandlers};
 use crate::zend::virtual_cwd;
 use crate::{Host, Thrown};
@@ -170,7 +171,7 @@ pub(super) fn fn_archive(host: &mut dyn Host, args: &[Value]) -> Done {
         Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
         _ => Vec::new(),
     };
-    let phar = super::globals(host)?;
+    let phar = super::globals()?;
     phar.sync();
     let done = match method.as_str() {
         "__construct" => construct(host, &phar, &args[0], class == "PharData", &rest),
@@ -516,16 +517,16 @@ impl Call<'_> {
             let stub = fp.read(e.offset_abs, len).ok_or_else(unread)?;
             return Ok(Value::str(stub));
         }
-        let out = Stream::temp();
-        source::inflate(
-            &fp,
-            e.offset_abs,
-            fp.len() - e.offset_abs,
-            comp,
-            false,
-            &out,
-        );
-        Ok(Value::str(out.read(0, len).ok_or_else(unread)?))
+        // php seeks after it has put the filter on the file, which that does
+        // not allow, and unpacks the archive from its beginning
+        let filter = match comp {
+            COMPRESSED_GZ => "zlib.inflate",
+            _ => "bzip2.decompress",
+        };
+        let why = format!("Stream filter {filter} is seekable only to start position");
+        stream_errors::push_kind(Kind::Docref, crate::E_WARNING, why.into_bytes());
+        source::filter_notice(comp);
+        Err(unread())
     }
 
     fn delete(&self, name: &[u8]) -> Done {
@@ -739,7 +740,7 @@ impl Call<'_> {
         let contents = given(args, 1).map(|v| bytes(&v));
         self.add(&string(args, 0), mode, |fp| {
             let contents = contents.ok_or(())?;
-            fp.append(&contents).map_err(|_| ())?;
+            fp.append_noting(&contents).map_err(|_| ())?;
             Ok(contents.len())
         })
     }
@@ -1372,7 +1373,7 @@ pub(super) fn fn_entry(host: &mut dyn Host, args: &[Value]) -> Done {
         Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
         _ => Vec::new(),
     };
-    let phar = super::globals(host)?;
+    let phar = super::globals()?;
     phar.sync();
     let object = object_handlers::payload::<EntryObject>(&deref(&args[0]));
     let object = object.filter(|o| !o.gone.get());

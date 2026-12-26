@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use super::{COMPRESSED_BZ2, COMPRESSED_GZ};
 use crate::ext::zlib::zraw::ZStream;
+use crate::main::streams::plain_wrapper;
 use crate::main::streams::stream_errors::{self, Kind};
 
 /// Read size for scanning and hashing.
@@ -53,9 +54,10 @@ impl Stream {
         Some(Rc::new(Stream(RefCell::new(Store::File(file)))))
     }
 
-    /// The plain file `path`, "w+b".
-    pub fn create(path: &[u8]) -> io::Result<Fp> {
-        let flags = libc::O_RDWR | libc::O_CREAT | libc::O_TRUNC | libc::O_CLOEXEC;
+    /// The plain file `path`, "w+b"; without `cut` it keeps what it has.
+    pub fn create(path: &[u8], cut: bool) -> io::Result<Fp> {
+        let cut = if cut { libc::O_TRUNC } else { 0 };
+        let flags = libc::O_RDWR | libc::O_CREAT | libc::O_CLOEXEC | cut;
         let fd = crate::zend::virtual_cwd::open(path, flags, 0o666)?;
         Ok(Rc::new(Stream(RefCell::new(Store::File(File::from(fd))))))
     }
@@ -116,7 +118,8 @@ impl Stream {
         let mut store = self.0.borrow_mut();
         if let Store::Mem(d) = &mut *store {
             let end = pos + data.len();
-            if end <= IN_MEMORY {
+            // (a file that is too large is to fail as php's does)
+            if end <= d.len() || end <= IN_MEMORY && end <= largest_file() {
                 if d.len() < end {
                     d.resize(end, 0);
                 }
@@ -144,6 +147,51 @@ impl Stream {
     /// Behind what there is.
     pub fn append(&self, data: &[u8]) -> io::Result<()> {
         self.write_at(self.len(), data)
+    }
+
+    /// [`Stream::append`] as php_stream_write() does it: with a notice for
+    /// what a file does not take.
+    pub fn append_noting(&self, data: &[u8]) -> io::Result<()> {
+        let at = self.len();
+        self.append(data).inspect_err(|e| {
+            let left = data.len() - (self.end() - at).min(data.len());
+            plain_wrapper::write_failed(left, e.raw_os_error().unwrap_or(0));
+        })
+    }
+
+    /// Where the file ends, also after a write that failed halfway.
+    fn end(&self) -> usize {
+        match &*self.0.borrow() {
+            Store::Mem(d) => d.len(),
+            Store::Temp(f, _) | Store::File(f) => f.metadata().map_or(0, |m| m.len() as usize),
+        }
+    }
+
+    /// Puts all of `new` in place of what this file has. It grows first:
+    /// that is what fails on a full disk, and leaves it as it was.
+    pub fn replace(&self, new: &Stream) -> io::Result<()> {
+        let (old_len, len) = (self.len(), new.len());
+        let Store::File(file) = &*self.0.borrow() else {
+            return Err(io::Error::other("not a file"));
+        };
+        let put = |from: usize, to: usize| {
+            let mut out = FileAt(file, from as u64);
+            let n = io::copy(&mut new.buffered(from, to - from), &mut out)?;
+            match n as usize == to - from {
+                true => Ok(()),
+                false => Err(io::Error::from(io::ErrorKind::UnexpectedEof)),
+            }
+        };
+        if len > old_len {
+            put(old_len, len).inspect_err(|_| {
+                let _ = file.set_len(old_len as u64);
+            })?;
+        }
+        put(0, len.min(old_len))?;
+        match len < old_len {
+            true => file.set_len(len as u64),
+            false => Ok(()),
+        }
     }
 
     /// php_stream_truncate_set_size(stream, 0)
@@ -199,6 +247,33 @@ impl Stream {
             crc.update(&buf[..n]);
         }
         crc.sum()
+    }
+}
+
+/// Writes to a file from this place on.
+struct FileAt<'a>(&'a File, u64);
+
+impl Write for FileAt<'_> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        let n = self.0.write_at(data, self.1)?;
+        self.1 += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// RLIMIT_FSIZE
+fn largest_file() -> usize {
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    match unsafe { libc::getrlimit(libc::RLIMIT_FSIZE, &mut limit) } {
+        0 => usize::try_from(limit.rlim_cur).unwrap_or(usize::MAX),
+        _ => usize::MAX,
     }
 }
 
@@ -288,7 +363,7 @@ fn inflate_file(mut packed: impl Read, out: &mut dyn Write) -> io::Result<bool> 
 }
 
 /// The notice of the stream filter that met broken data.
-fn filter_notice(flag: u32) {
+pub(super) fn filter_notice(flag: u32) {
     let what: &[u8] = match flag {
         COMPRESSED_GZ => b"zlib: data error",
         _ => b"bzip2 decompression failed",

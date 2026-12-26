@@ -38,7 +38,6 @@ mod tar;
 mod util;
 mod zip;
 
-pub(crate) use intercept::reset;
 pub(crate) use object::CLASSES;
 
 use model::{s, Meta, Phar, Why};
@@ -51,7 +50,8 @@ use crate::main::streams::stream_errors::{self, StreamError};
 use crate::main::streams::WrapperReg;
 use crate::{Host, Thrown};
 
-use std::rc::Rc;
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
 
 /// PHAR_FILE_COMPRESSION_MASK, and PHAR_ENT_COMPRESSION_MASK
 const COMPRESSED: u32 = 0xF000;
@@ -71,14 +71,38 @@ fn ini_flag(name: &[u8]) -> bool {
         .is_some_and(|v| crate::ini_parse_bool(&v))
 }
 
-/// The module's globals, which the registered `phar://` wrapper holds.
-fn globals(host: &dyn Host) -> Result<Rc<Phar>, Thrown> {
-    let wrapper = host.stream_wrapper(b"phar");
-    let phar = wrapper.as_ref().and_then(|w| {
-        let w = w.as_any().downcast_ref::<Wrapper>()?;
-        Some(w.phar.clone())
-    });
+thread_local! {
+    /// The module's globals, which the request's `phar://` wrapper holds,
+    /// registered or not.
+    static GLOBALS: RefCell<Weak<Phar>> = const { RefCell::new(Weak::new()) };
+}
+
+fn globals() -> Result<Rc<Phar>, Thrown> {
+    let phar = GLOBALS.with_borrow(Weak::upgrade);
     phar.ok_or_else(|| Thrown::error("PharException", "phar:// wrapper is not registered"))
+}
+
+pub(crate) fn reset() {
+    GLOBALS.take();
+    intercept::reset();
+}
+
+/// PHP_RSHUTDOWN_FUNCTION(phar): the open archives are forgotten. Streams of
+/// entries are closed after that and still write theirs; but a zip archive
+/// that is executable does not find itself in the maps then and is left as it
+/// is, in php too.
+pub(crate) fn rshutdown() {
+    if let Ok(phar) = globals() {
+        phar.forget_last();
+        phar.alias_map.take();
+        phar.fname_map.take();
+    }
+}
+
+/// Whether `phar://` is this module's: a script may have taken it off.
+fn registered(host: &dyn Host) -> bool {
+    let wrapper = host.stream_wrapper(b"phar");
+    wrapper.is_some_and(|w| w.as_any().is::<Wrapper>())
 }
 
 /// A value as the metadata of an archive or an entry.
@@ -109,7 +133,7 @@ pub(crate) fn change(
     op: WriteOp,
     url: &[u8],
 ) -> Result<Value, Thrown> {
-    let (done, log) = globals(host)?.change(op, url);
+    let (done, log) = globals()?.change(op, url);
     for (code, msg) in log {
         if !msg.is_empty() {
             stream_errors::push(StreamError::warning(code, "phar", source::raw(&msg)));
@@ -123,15 +147,17 @@ pub(crate) fn change(
 /// archive (its stub does not count) sets the directory that names are
 /// looked up in.
 pub fn included(host: &dyn Host, url: &[u8]) {
-    if let Ok(phar) = globals(host) {
-        phar.included(url);
+    if registered(host) {
+        if let Ok(phar) = globals() {
+            phar.included(url);
+        }
     }
 }
 
 /// phar_find_in_include_path: where a file that runs from an archive finds
 /// `name` in it.
 pub fn find_in_include_path(host: &mut dyn Host, name: &[u8]) -> Option<Vec<u8>> {
-    let phar = globals(host).ok()?;
+    let phar = globals().ok()?;
     phar.find_in_include_path(host, name)
 }
 
@@ -170,11 +196,15 @@ fn has_marker(path: &[u8]) -> bool {
 
 /// phar_compile_file: a file that is named like an archive and is a tar or
 /// zip archive runs its stub, a phar compressed as a whole the phar in it.
-pub fn compiled(host: &mut dyn Host, path: &[u8]) -> Option<Compiled> {
+/// `main`: as the main script.
+pub fn compiled(host: &mut dyn Host, path: &[u8], main: bool) -> Option<Compiled> {
     if !has_marker(path) || path.windows(3).any(|w| w == b"://") {
         return None;
     }
-    let phar = globals(host).ok()?;
+    if !registered(host) {
+        return None;
+    }
+    let phar = globals().ok()?;
     phar.sync();
     let archive = phar.open_filename(path, None, false).ok()?;
     let (stubbed, packed) = {
@@ -186,8 +216,8 @@ pub fn compiled(host: &mut dyn Host, path: &[u8]) -> Option<Compiled> {
         return Some(Compiled::Code(fp.read_some(0, fp.len())));
     }
     let url = [b"phar://", path, b"/.phar/stub.php"].concat();
-    Some(match phar.contents_of(&url) {
-        Some(stub) => Compiled::Code(stub.read_some(0, stub.len())),
+    Some(match phar.stub_of(&url, main) {
+        Some(stub) => Compiled::Code(stub),
         None => {
             let why = format!("'{}' {}", String::from_utf8_lossy(path), native::USE);
             Compiled::NoStub(url, ini_flag(b"phar.readonly").then_some(why))
@@ -245,7 +275,7 @@ fn fn_static(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let method = conv::to_string_bytes(&deref(&args[1]));
     let method = String::from_utf8_lossy(&method).into_owned();
     let name = format!("{}::{method}", String::from_utf8_lossy(&class));
-    let phar = globals(host)?;
+    let phar = globals()?;
     phar.sync();
     let done = static_method(host, &phar, &name, &method, &args[2..]);
     // (extractTo() is several calls)
@@ -507,7 +537,11 @@ pub fn register(m: &mut crate::Registry) {
 pub fn wrappers() -> Vec<WrapperReg> {
     vec![WrapperReg {
         scheme: "phar",
-        factory: || Rc::new(Wrapper::default()),
+        factory: || {
+            let wrapper = Wrapper::default();
+            GLOBALS.set(Rc::downgrade(&wrapper.phar));
+            Rc::new(wrapper)
+        },
     }]
 }
 

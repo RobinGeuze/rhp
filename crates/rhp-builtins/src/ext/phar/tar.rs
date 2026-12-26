@@ -122,6 +122,12 @@ impl Phar {
         // (an empty one counts)
         let own = phar.alias.is_some();
         phar.is_temporary_alias = !own;
+        if self.fname_map.borrow().contains(fname) {
+            return Err(limited(format!(
+                "phar error: Unable to add tar-based phar \"{}\" to phar registry",
+                s(fname)
+            )));
+        }
         let alias = phar.alias.clone().or(alias.map(<[u8]>::to_vec));
         if let Some(alias) = &alias {
             let holder = self.alias_map.borrow().get(alias).cloned();

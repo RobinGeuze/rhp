@@ -24,7 +24,7 @@ pub(super) fn intercept() {
     INTERCEPTED.set(true);
 }
 
-pub(crate) fn reset() {
+pub(super) fn reset() {
     INTERCEPTED.set(false);
 }
 
@@ -132,7 +132,7 @@ enum Found {
 }
 
 fn intercepted(host: &mut dyn Host, name: &str, args: &[Value]) -> Result<Found, Thrown> {
-    let phar = super::globals(host)?;
+    let phar = super::globals()?;
     let path = match args.first().map(deref) {
         Some(Value::Str(path)) => path.as_bytes().to_vec(),
         Some(Value::Object(_) | Value::Array(_)) | None => return Ok(Found::Skip),

@@ -711,7 +711,7 @@ impl Vm {
             builtins::phar_included(self, &realpath);
         }
         // php's phar extension compiles an archive's stub for the archive.
-        let source = match builtins::phar_compiled(self, &realpath) {
+        let source = match builtins::phar_compiled(self, &realpath, false) {
             None => source,
             Some(builtins::PharCompiled::Code(code)) => IncludeSource::Bytes(code),
             Some(builtins::PharCompiled::NoStub(url, reason)) => {
@@ -916,7 +916,7 @@ impl Vm {
         compile: impl FnOnce(&[u8]) -> Result<Program, IncludeError>,
     ) -> Result<Rc<Program>, IncludeError> {
         if let Some(builtins::PharCompiled::Code(code)) =
-            builtins::phar_compiled(self, path.as_bytes())
+            builtins::phar_compiled(self, path.as_bytes(), true)
         {
             return compile(&code).map(Rc::new);
         }

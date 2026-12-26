@@ -10,8 +10,9 @@ use super::model::{limited, s, Archive, ArchiveRef, Entry, FpType, Meta, Phar, W
 use super::path::Ext;
 use super::source::{self, Fp, Stream};
 use super::{sig, tar, COMPRESSED, COMPRESSED_BZ2, COMPRESSED_GZ, HALT, WHOLE, WHOLE_GZ};
+use crate::main::streams::plain_wrapper;
 use crate::main::streams::stream_errors::{self, Code, StreamError};
-use crate::zend::virtual_cwd::expand_filepath;
+use crate::zend::virtual_cwd::{self, expand_filepath};
 
 /// PHAR_HDR_SIGNATURE
 const SIGNED: u32 = 0x1_0000;
@@ -56,8 +57,13 @@ pub(super) fn end_of_stub(stub: &[u8]) -> Option<usize> {
 
 /// php_stream_open_wrapper(fname, "w+b", REPORT_ERRORS)
 pub(super) fn create(fname: &[u8]) -> Option<Fp> {
+    open_created(fname, true)
+}
+
+/// [`create`]; `cut`: a file that is there is emptied.
+fn open_created(fname: &[u8], cut: bool) -> Option<Fp> {
     let created = match crate::main::fopen_wrappers::check_queued(fname, true) {
-        true => Stream::create(fname),
+        true => Stream::create(fname, cut),
         false => Err(std::io::Error::from_raw_os_error(libc::EPERM)),
     };
     let e = match created {
@@ -78,22 +84,46 @@ pub(super) fn create(fname: &[u8]) -> Option<Fp> {
     None
 }
 
-/// What a new archive is written to: the archive's file, or with `flags`
-/// that say it is compressed as a whole, that and the temporary file
-/// `newfile`, which stays in use. None if the file does not open.
-pub(super) fn write_file(newfile: Fp, fname: &[u8], flags: u32) -> Option<Fp> {
-    let file = create(fname)?;
+/// How [`write_file`] failed.
+enum Unwritten {
+    /// The archive's file does not open.
+    Unopened,
+    /// It does not take the data, and has what it had.
+    Full,
+}
+
+/// Puts the new archive `newfile` into the archive's file, compressed as a
+/// whole if `flags` say so. What is open of the archive then: that file, or
+/// `newfile` if it is compressed.
+///
+/// php cuts the file off and copies, and does not notice when that fails; as
+/// it has written a temporary file by then, that takes another file system.
+/// Here the temporary file may be memory, so this may be the first write
+/// that finds the disk full: see [`Stream::replace`].
+fn write_file(newfile: Fp, fname: &[u8], flags: u32) -> Result<Fp, Unwritten> {
+    let new = !virtual_cwd::os_path(fname).exists();
+    let file = open_created(fname, false).ok_or(Unwritten::Unopened)?;
     let len = newfile.len();
-    let comp = match flags & WHOLE {
-        0 => {
-            let _ = newfile.copy(0, len, &file);
-            return Some(file);
+    let packed = match flags & WHOLE {
+        0 => Ok(newfile.clone()),
+        f => {
+            let packed = Stream::temp();
+            let comp = match f & WHOLE_GZ {
+                0 => COMPRESSED_BZ2,
+                _ => COMPRESSED_GZ,
+            };
+            source::pack(&newfile, 0, len, comp, true, &packed).map(|()| packed)
         }
-        f if f & WHOLE_GZ != 0 => COMPRESSED_GZ,
-        _ => COMPRESSED_BZ2,
     };
-    let _ = source::pack(&newfile, 0, len, comp, true, &file);
-    Some(newfile)
+    if packed.and_then(|packed| file.replace(&packed)).is_err() {
+        if new {
+            // (of a symlink, what it leads to)
+            let made = std::fs::canonicalize(virtual_cwd::os_path(fname));
+            let _ = made.and_then(std::fs::remove_file);
+        }
+        return Err(Unwritten::Full);
+    }
+    Ok(if flags & WHOLE == 0 { file } else { newfile })
 }
 
 impl Phar {
@@ -284,6 +314,14 @@ impl Phar {
         }
         let actual = expand_filepath(fname);
         let Some(fp) = Stream::open(&actual) else {
+            if !fname.is_empty() && virtual_cwd::os_path(&actual).is_dir() {
+                // (php opens it, and finds out as it reads)
+                plain_wrapper::read_failed(8192, libc::EISDIR);
+                return Err(format!(
+                    "internal corruption of phar \"{}\" (truncated entry)",
+                    s(&actual)
+                ));
+            }
             return Err(match report {
                 true => format!("unable to open phar for reading \"{}\"", s(fname)),
                 false => Why::new(),
@@ -820,19 +858,22 @@ impl Phar {
         }
         // (a zip archive is not compressed as a whole)
         let flags = if p.is_zip { 0 } else { p.flags };
-        match write_file(newfile.clone(), &p.fname, flags) {
-            Some(fp) => {
+        let done = write_file(newfile.clone(), &p.fname, flags);
+        p.is_unwritten = matches!(done, Err(Unwritten::Full));
+        let why = match done {
+            Ok(fp) => {
                 p.fp = Some(fp);
-                Ok(())
+                return Ok(());
             }
-            None => {
-                p.fp = Some(newfile);
-                Err(limited(format!(
-                    "unable to open new phar \"{}\" for writing",
-                    s(&p.fname)
-                )))
+            Err(Unwritten::Unopened) => {
+                format!("unable to open new phar \"{}\" for writing", s(&p.fname))
             }
-        }
+            Err(Unwritten::Full) => {
+                format!("unable to write contents of new phar \"{}\"", s(&p.fname))
+            }
+        };
+        p.fp = Some(newfile);
+        Err(limited(why))
     }
 }
 

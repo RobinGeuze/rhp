@@ -256,6 +256,9 @@ pub(super) struct Archive {
     pub is_modified: bool,
     pub is_writeable: bool,
     pub is_brandnew: bool,
+    /// Its file did not take what was written last (php has no such flag),
+    /// so the archive is read again when nothing uses it any more.
+    pub is_unwritten: bool,
     pub donotflush: bool,
     pub is_zip: bool,
     pub is_tar: bool,
@@ -327,6 +330,9 @@ pub struct Phar {
     /// it is in one.
     pub(super) cwd: RefCell<Option<Option<Vec<u8>>>>,
     pub(super) openssl_privatekey: RefCell<Option<Vec<u8>>>,
+    /// The stub that runs as the main script: php has its file open until
+    /// the request ends, and with it the archive.
+    pub(super) main_stub: RefCell<Option<EntryData>>,
 }
 
 impl Phar {
@@ -382,7 +388,7 @@ impl Phar {
             } else {
                 self.forget_last();
                 // a new archive that was never flushed
-                let mut gone = p.manifest.is_empty();
+                let mut gone = p.manifest.is_empty() || p.is_unwritten;
                 if p.fp.is_some() && (p.flags & super::WHOLE == 0 || p.alias.is_none()) {
                     p.fp = None;
                     gone |= p.flags & super::WHOLE != 0;

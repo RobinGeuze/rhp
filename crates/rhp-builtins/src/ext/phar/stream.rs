@@ -8,7 +8,8 @@ use rhp_values::ops::deref;
 use rhp_values::{ArrayKey, Value};
 
 use super::model::{
-    s, tmpfile_with, Archive, ArchiveRef, Entry, EntryData, EntryRef, FpType, Meta, Phar, Table,
+    cstr, s, tmpfile_with, Archive, ArchiveRef, Entry, EntryData, EntryRef, FpType, Meta, Phar,
+    Table,
 };
 use super::native::now;
 use super::path::{is_magic, path_check};
@@ -179,6 +180,20 @@ impl Phar {
         let contents = whole(&opened);
         self.entry_delref(opened);
         Some(tmpfile_with(&contents))
+    }
+
+    /// The stub at a `phar://` URL that is compiled in place of its archive;
+    /// it stays open if it is the main script.
+    pub(super) fn stub_of(&self, url: &[u8], main: bool) -> Option<Vec<u8>> {
+        let opened = self.open_url(None, url, b"rb", &Value::Null, &mut Log::new());
+        let opened = opened.ok()??;
+        let contents = whole(&opened);
+        if main {
+            *self.main_stub.borrow_mut() = Some(opened);
+        } else {
+            self.entry_delref(opened);
+        }
+        Some(contents)
     }
 
     /// phar_wrapper_stat
@@ -642,7 +657,8 @@ impl Phar {
         let fits = |name: &Vec<u8>| name.len() < libc::PATH_MAX as usize;
         let end = names.iter().position(|name| !fits(name));
         names.truncate(end.unwrap_or(names.len()));
-        names
+        // (and is a C string)
+        names.iter().map(|name| cstr(name).to_vec()).collect()
     }
 }
 
@@ -833,6 +849,7 @@ impl StreamOps for EntryStream {
         match phar.flush(&data.phar) {
             Ok(true) => 0,
             Ok(false) => -1,
+            Err(why) if why.is_empty() => -1,
             Err(why) => {
                 stream_errors::push(StreamError::warning(
                     Code::FlushFailed,

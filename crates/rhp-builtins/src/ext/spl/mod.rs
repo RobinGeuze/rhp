@@ -355,8 +355,22 @@ fn recursive_it_method_check(host: &dyn Host, h: &ObjectHandle) -> Result<(), Th
 /// spl_filesystem_object_check_handlers
 static FILE_CHECK_HANDLERS: ObjectHandlers = ObjectHandlers {
     method_check: Some(filesystem_method_check),
+    dtor_obj_after: Some(file_object_dtor),
     ..ObjectHandlers::UNCLONEABLE
 };
+
+/// spl_filesystem_object_destroy_object: the file is closed, whoever still
+/// holds the object.
+fn file_object_dtor(host: &mut dyn Host, h: &ObjectHandle, _: bool) -> Result<(), Thrown> {
+    let stream = match h.borrow_mut().props_mut().get_mut(&PhpStr::from("__fp")) {
+        Some(fp) => std::mem::replace(fp, Value::Null),
+        None => return Ok(()),
+    };
+    match stream {
+        Value::Null => Ok(()),
+        stream => host.release_value(stream),
+    }
+}
 
 /// The same for GlobIterator, with its foreach.
 static GLOB_HANDLERS: ObjectHandlers = ObjectHandlers {

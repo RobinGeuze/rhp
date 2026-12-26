@@ -26,7 +26,7 @@ pub(crate) fn array_cell(v: &Value) -> Option<*const RefCell<Value>> {
         rc.try_borrow().as_deref(),
         Ok(Value::Array(_) | Value::Null)
     );
-    array.then(|| Rc::as_ptr(rc))
+    array.then_some(Rc::as_ptr(rc))
 }
 
 impl Vm {

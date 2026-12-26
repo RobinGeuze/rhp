@@ -6527,18 +6527,12 @@ impl Vm {
     #[inline(never)]
     fn init_dyn_call(&mut self, top: usize, callee: Reg) -> Result<(), Thrown> {
         // A function's name, as most often: found without a copy.
-        let name = match &self.stack[top].regs[callee as usize] {
-            Value::Str(s) => Some(s.clone()),
-            Value::Ref(r) => match &*r.borrow() {
-                Value::Str(s) => Some(s.clone()),
-                _ => None,
-            },
-            _ => None,
-        };
-        if let Some(s) = name {
-            if self.fn_index(s.as_bytes()).is_some() {
-                return Ok(());
-            }
+        let found = |v: &Value| matches!(v, Value::Str(s) if self.fn_index(s.as_bytes()).is_some());
+        if match &self.stack[top].regs[callee as usize] {
+            Value::Ref(r) => found(&r.borrow()),
+            v => found(v),
+        } {
+            return Ok(());
         }
         let c = deref(&self.reg_r(top, callee)?);
         if !matches!(c, Value::Closure(_)) {

@@ -342,6 +342,7 @@ fn new_object(host: &mut dyn Host, class: &str, native: Native) -> Result<Value,
         ));
     };
     if let Some(id) = obj_id(&obj) {
+        crate::registry::keeps_object_state();
         let old = NATIVES.with(|m| m.borrow_mut().insert(id, native));
         drop(old);
     }

@@ -237,6 +237,7 @@ fn curl_clone_obj(
         return Err(Thrown::error("Exception", "Failed to clone CurlHandle"));
     };
     let dst_id = dst.borrow().id;
+    crate::registry::keeps_object_state();
     EASY.with(|m| m.borrow_mut().insert(dst_id, copy));
     Ok(())
 }

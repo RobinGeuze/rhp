@@ -7,6 +7,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use rhp_values::Value;
@@ -270,9 +271,27 @@ pub fn class_constant_deprecation(class: &[u8], name: &[u8]) -> Option<String> {
         .or_else(|| ext::pdo::class_constant_deprecation(class, name))
 }
 
+/// Set once any module kept state by object id: until then a free asks none.
+static OBJECT_STATE: AtomicBool = AtomicBool::new(false);
+
+/// A module is about to keep state by object id: from now on its
+/// `Module::object_freed` runs. (The state is the thread's own, so the store
+/// is always seen by the frees that matter.)
+#[inline]
+pub(crate) fn keeps_object_state() {
+    OBJECT_STATE.store(true, Ordering::Relaxed);
+}
+
 /// The engine's object free hook (`rhp_values::set_object_free_hook`): the
 /// modules that keep state by object id drop it.
+#[inline]
 pub fn object_freed(id: u32) {
+    if OBJECT_STATE.load(Ordering::Relaxed) {
+        run_object_freed(id);
+    }
+}
+
+fn run_object_freed(id: u32) {
     static HOOKS: OnceLock<Vec<fn(u32)>> = OnceLock::new();
     let hooks = HOOKS.get_or_init(|| modules().iter().filter_map(|md| md.object_freed).collect());
     for hook in hooks {

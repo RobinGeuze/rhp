@@ -3274,6 +3274,7 @@ fn object_ptr(
     while pos < n && table[pos].1.is_none() {
         pos = if forward { pos + 1 } else { back(pos) };
     }
+    crate::registry::keeps_object_state();
     OBJECT_POS.with(|m| m.borrow_mut().insert(id, pos));
     Ok(match (op, table.get(pos)) {
         (PtrOp::Key, Some((k, _))) => k.clone(),

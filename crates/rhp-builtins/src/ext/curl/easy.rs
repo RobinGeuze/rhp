@@ -362,6 +362,7 @@ pub(super) fn duplicate(
 }
 
 fn register(id: u32, e: Rc<RefCell<Easy>>) {
+    crate::registry::keeps_object_state();
     EASY.with(|m| m.borrow_mut().insert(id, e));
 }
 

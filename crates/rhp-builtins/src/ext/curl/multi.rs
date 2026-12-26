@@ -85,6 +85,7 @@ pub(super) fn fn_curl_multi_init(host: &mut dyn Host, _args: &[Value]) -> Result
         push: None,
     };
     let id = h.borrow().id;
+    crate::registry::keeps_object_state();
     MULTI.with(|map| map.borrow_mut().insert(id, Rc::new(RefCell::new(m))));
     Ok(v)
 }

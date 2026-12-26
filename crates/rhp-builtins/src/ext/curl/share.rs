@@ -37,6 +37,7 @@ thread_local! {
 }
 
 fn register(id: u32, s: Share) {
+    crate::registry::keeps_object_state();
     SHARE.with(|m| m.borrow_mut().insert(id, Rc::new(s)));
 }
 

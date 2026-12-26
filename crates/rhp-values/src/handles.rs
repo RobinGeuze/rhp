@@ -26,6 +26,9 @@ pub enum Due {
     /// An object to destruct, by its address: only the destructor list holds
     /// it now.
     Object(*const ()),
+    /// An object that something else still held as this let go of it: the
+    /// index of it in a list of the caller's.
+    Later(u32),
     /// A handle to give back. `freed`: its object is gone.
     Handle { id: u32, freed: bool },
 }

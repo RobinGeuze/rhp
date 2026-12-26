@@ -17,13 +17,14 @@
 //! state, a generator), `Vm::dtor_check` asks for a scan of the whole list
 //! instead. A debug build checks the walk: see [`Vm::debug_check_released`].
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use rhp_builtins::zend::object_handlers::FreeOrder;
 use rhp_bytecode::Reg;
 use rhp_values::handles::{self, Due};
-use rhp_values::{gc, ClassId, ClosureHandle, ObjectHandle, PhpStr, Thrown, Value};
+use rhp_values::{gc, ClassId, ClosureHandle, ObjectData, ObjectHandle, PhpStr, Thrown, Value};
 use smallvec::SmallVec;
 
 use crate::{Frame, Vm};
@@ -37,6 +38,11 @@ pub(crate) struct Pending {
     /// What [`Vm::run_steps`] has still to do, the next last. (Never given
     /// back before the engine goes, and no request memory.)
     steps: Vec<Step>,
+    /// The objects of [`Due::Later`] (no request memory).
+    held: Vec<Weak<RefCell<ObjectData>>>,
+    /// How many [`Step::Later`] there are of an object, by its address (no
+    /// request memory).
+    later: rustc_hash::FxHashMap<*const (), u32>,
     /// The first object put off was released before any stream whose
     /// filters still have to run.
     before_streams: bool,
@@ -61,12 +67,17 @@ enum Step {
     /// ([`Vm::take_put_off`]). Only compared with the list's entries, never
     /// followed.
     Due(*const ()),
+    /// One of several holders lets go of this object here. If it was the
+    /// last (an earlier step freed the others), destruct it.
+    Later(Weak<RefCell<ObjectData>>),
     /// Destruct this object, off the list, unless something holds it again.
     Object(ObjectHandle),
     /// Free an object that was destructed, unless it was kept.
     Free(ObjectHandle),
     /// Give a handle back.
     Handle(u32),
+    /// Nothing.
+    Done,
 }
 
 /// Objects put off together from which on the list is searched once for all.
@@ -114,6 +125,9 @@ pub(crate) struct Walk<'a> {
     due: SmallVec<[Due; 8]>,
     /// An object is among them.
     any: bool,
+    /// The objects of [`Due::Later`] among them, numbered from `held_from`.
+    held: SmallVec<[Weak<RefCell<ObjectData>>; 4]>,
+    held_from: usize,
     /// Something freed holds values the walk can't see.
     opaque: bool,
 }
@@ -351,6 +365,15 @@ impl Walk<'_> {
             // (Less the list's.)
             if self.met(Rc::as_ptr(h).cast(), n - 1) == n - 1 {
                 self.put(Due::Object(Rc::as_ptr(h).cast()));
+            } else {
+                let at = self.held_from + self.held.len();
+                if self.held.len() < self.held.capacity() {
+                    self.held.push(Rc::downgrade(h));
+                } else {
+                    let held = &mut self.held;
+                    rhp_values::mem::uncounted(|| held.push(Rc::downgrade(h)));
+                }
+                self.put(Due::Later(at as u32));
             }
         } else if self.met(Rc::as_ptr(h).cast(), n) == n {
             self.freed(h);
@@ -528,35 +551,35 @@ impl Vm {
             self.dtor_check = true;
         }
         let gc = self.gc;
-        let mut note = |v: &Value| {
-            if self.drop_matters(v) {
-                self.note_drops(std::iter::once(v));
-            }
-        };
+        let mut note = |v: &Value| self.note_held(v);
         frame.release_variables(gc, &mut note);
         if generator {
             frame.release_this(gc, &mut note);
         }
         if let Some(r) = frame.rare.get_mut() {
             for v in std::mem::take(&mut r.extra_args) {
-                self.note_drop(&v);
+                self.note_held(&v);
             }
         }
         if let Some(a) = frame.variadic_args.take() {
             self.walk_drops(|w| w.variadic(&a));
         }
-        frame.release_this(gc, |v| {
-            if self.drop_matters(v) {
-                self.note_drops(std::iter::once(v));
-            }
-        });
+        frame.release_this(gc, |v| self.note_held(v));
         for slot in frame.regs.iter_mut() {
             if handles_of(slot) > 0 {
                 let v = std::mem::replace(slot, Value::Null);
-                self.note_drop(&v);
+                self.note_held(&v);
             }
         }
         self.pay_scan();
+    }
+
+    /// A frame lets go of `v`, among other values.
+    #[inline(always)]
+    fn note_held(&mut self, v: &Value) {
+        if self.drop_matters(v) || (self.releases.any && matches!(v, Value::Object(_))) {
+            self.note_drops(std::iter::once(v));
+        }
     }
 
     /// An exception or `exit` left `frame`: let go of what it holds.
@@ -628,6 +651,8 @@ impl Vm {
             more: rustc_hash::FxHashMap::default(),
             due: SmallVec::new(),
             any: false,
+            held: SmallVec::new(),
+            held_from: self.releases.held.len(),
             opaque: false,
         };
         f(&mut w);
@@ -636,22 +661,31 @@ impl Vm {
             any,
             more,
             opaque,
+            mut held,
             ..
         } = w;
         if more.capacity() > 0 {
             rhp_values::mem::uncounted(|| drop(more));
         }
         self.dtor_check |= opaque;
-        if any {
+        // (An object let go of for good later on matters behind others only.)
+        if any || (self.releases.any && !held.is_empty()) {
             let r = &mut self.releases;
             if self.filtered_streams > 0 && !r.any {
                 r.before_streams = !rhp_values::any_dropped_streams();
             }
             r.any = true;
+            if !held.is_empty() {
+                let all = &mut r.held;
+                rhp_values::mem::uncounted(|| all.extend(held.drain(..)));
+            }
             handles::put_off(&due);
         }
         if due.spilled() {
             rhp_values::mem::uncounted(|| drop(due));
+        }
+        if held.spilled() {
+            rhp_values::mem::uncounted(|| drop(held));
         }
     }
 
@@ -736,17 +770,28 @@ impl Vm {
         let steps = &mut self.releases.steps;
         let from = steps.len();
         let mut objects = 0;
+        let (held, later) = (&mut self.releases.held, &mut self.releases.later);
         rhp_values::mem::uncounted(|| {
             handles::take_put_off(|d| match d {
                 Due::Object(p) => {
                     objects += 1;
                     steps.push(Step::Due(p));
                 }
+                Due::Later(i) => {
+                    if let Some(h) = held.get_mut(i as usize).map(std::mem::take) {
+                        *later.entry(h.as_ptr().cast()).or_insert(0) += 1;
+                        steps.push(Step::Later(h));
+                    }
+                }
                 Due::Handle { id, freed: true } => steps.push(Step::Handle(id)),
                 // (Something else holds it after all.)
                 Due::Handle { .. } => {}
             });
         });
+        self.releases.held.clear();
+        if !self.releases.later.is_empty() {
+            self.leave_to_later(from);
+        }
         if objects > MANY {
             rhp_values::mem::uncounted(|| self.take_many(from));
             return;
@@ -760,6 +805,43 @@ impl Vm {
                 }
             }
         }
+    }
+
+    /// An object of the steps from `from` up that a step further on lets go
+    /// of too is destructed there.
+    fn leave_to_later(&mut self, from: usize) {
+        let Pending { steps, later, .. } = &mut self.releases;
+        rhp_values::mem::uncounted(|| {
+            let mut passed = rustc_hash::FxHashMap::default();
+            for s in steps[from..].iter_mut().rev() {
+                match s {
+                    Step::Later(h) => *passed.entry(h.as_ptr().cast()).or_insert(0) += 1,
+                    Step::Due(p) => {
+                        let all = later.get(p).copied().unwrap_or(0);
+                        if all > passed.get(p).copied().unwrap_or(0) {
+                            *s = Step::Done;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        });
+    }
+
+    /// The object of a [`Step::Later`], when that is what frees it.
+    fn let_go_later(&mut self, h: &Weak<RefCell<ObjectData>>) -> Option<ObjectHandle> {
+        let p = h.as_ptr().cast();
+        let left = self.releases.later.get_mut(&p)?;
+        *left -= 1;
+        if *left > 0 {
+            return None;
+        }
+        self.releases.later.remove(&p);
+        if h.strong_count() != 1 {
+            return None;
+        }
+        let at = self.destructible_at(p)?;
+        self.destructibles.remove(at)
     }
 
     /// Take the objects of the steps from `from` up off the list at once:
@@ -835,8 +917,12 @@ impl Vm {
                     continue;
                 }
                 Some(Step::Object(h)) => h,
+                Some(Step::Later(h)) => match self.let_go_later(&h) {
+                    Some(h) => h,
+                    None => continue,
+                },
                 // (It was not released, or listed twice.)
-                Some(Step::Due(_)) => continue,
+                Some(Step::Due(_) | Step::Done) => continue,
                 None => break,
             };
             // The cycle collector destructed it already (it leaves the
@@ -896,6 +982,15 @@ impl Vm {
         while self.releases.steps.len() > base {
             match self.releases.steps.pop() {
                 Some(Step::Handle(id)) => rhp_values::release_object_id(id),
+                Some(Step::Later(h)) => {
+                    let p = h.as_ptr().cast();
+                    if let Some(left) = self.releases.later.get_mut(&p) {
+                        *left -= 1;
+                        if *left == 0 {
+                            self.releases.later.remove(&p);
+                        }
+                    }
+                }
                 // (A fatal error leaves nothing to destruct.)
                 Some(Step::Object(h)) if self.unclean_shutdown => {
                     self.marked_destructed.push(h);

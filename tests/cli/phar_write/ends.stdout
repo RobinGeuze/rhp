@@ -1,0 +1,106 @@
+== a.phar exit
+status 0
+status 3
+new=data
+old=old
+== a.phar fatal
+status 0
+
+Fatal error: Uncaught Error: Call to undefined function nofunc() in DIR/a_phar_fatal/end.php:1
+Stack trace:
+#0 {main}
+  thrown in DIR/a_phar_fatal/end.php on line 1
+status 255
+new=data
+old=old
+== a.phar cycle
+status 0
+status 0
+new=data
+old=old
+== a.phar object
+status 0
+status 0
+new=data
+old=old
+== a.phar gone
+status 0
+end
+
+Warning: PHP Request Shutdown: Failed to open stream: No such file or directory in Unknown on line 0
+
+Warning: PHP Request Shutdown: unable to open new phar "DIR/a_phar_gone/a.phar" for writing in Unknown on line 0
+status 0
+== a.phar.tar exit
+status 0
+status 3
+new=data
+old=old
+== a.phar.tar fatal
+status 0
+
+Fatal error: Uncaught Error: Call to undefined function nofunc() in DIR/a_phar_tar_fatal/end.php:1
+Stack trace:
+#0 {main}
+  thrown in DIR/a_phar_tar_fatal/end.php on line 1
+status 255
+new=data
+old=old
+== a.phar.tar cycle
+status 0
+status 0
+new=data
+old=old
+== a.phar.tar object
+status 0
+status 0
+new=data
+old=old
+== a.phar.tar gone
+status 0
+end
+
+Warning: PHP Request Shutdown: Failed to open stream: No such file or directory in Unknown on line 0
+
+Warning: PHP Request Shutdown: unable to open new phar "DIR/a_phar_tar_gone/a.phar.tar" for writing in Unknown on line 0
+status 0
+== a.phar.zip exit
+status 0
+status 3
+old=old
+== a.phar.zip fatal
+status 0
+
+Fatal error: Uncaught Error: Call to undefined function nofunc() in DIR/a_phar_zip_fatal/end.php:1
+Stack trace:
+#0 {main}
+  thrown in DIR/a_phar_zip_fatal/end.php on line 1
+status 255
+old=old
+== a.phar.zip cycle
+status 0
+status 0
+old=old
+== a.phar.zip object
+status 0
+status 0
+new=data
+old=old
+== a.phar.zip gone
+status 0
+end
+status 0
+== a.phar unlink(FILE)
+== a.phar rename("new", FILE)
+== a.phar.tar unlink(FILE)
+[old]done
+status 0
+== a.phar.tar rename("new", FILE)
+[old]done
+status 0
+== a.phar.zip unlink(FILE)
+[old]done
+status 0
+== a.phar.zip rename("new", FILE)
+[old]done
+status 0

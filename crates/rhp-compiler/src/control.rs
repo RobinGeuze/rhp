@@ -133,9 +133,29 @@ impl ProtoBuilder<'_> {
         Ok(())
     }
 
+    /// An expression of a `for` whose value is not used: php frees it at once
+    /// (zend_compile_expr_list and zend_do_free).
+    fn compile_for_part(&mut self, e: &Expression) -> Result<(), Thrown> {
+        use crate::parse::cst::AssignmentOperator as Op;
+        let from = self.next_temp;
+        self.compile_discarded(e)?;
+        let owns = match crate::util::unparen(e) {
+            // (The value of the others is no handle, and the loop's step.)
+            Expression::Assignment(a) => {
+                matches!(a.operator, Op::Assign(_) | Op::Coalesce(_)) && may_own(a.rhs)
+            }
+            e => may_own(e),
+        };
+        let to = self.next_temp;
+        if owns && to > from {
+            self.emit(Instr::ClearTemps { from, to });
+        }
+        Ok(())
+    }
+
     pub(crate) fn compile_for(&mut self, f: &crate::parse::cst::For) -> Result<(), Thrown> {
         for e in f.initializations.iter() {
-            self.compile_discarded(e)?;
+            self.compile_for_part(e)?;
         }
         self.emit_loop_entry();
         let top = self.here();
@@ -147,7 +167,7 @@ impl ProtoBuilder<'_> {
             let n = f.conditions.len();
             for (i, e) in f.conditions.iter().enumerate() {
                 if i + 1 < n {
-                    self.compile_discarded(e)?;
+                    self.compile_for_part(e)?;
                 } else {
                     exits = self.compile_cond(e, false)?;
                 }
@@ -164,7 +184,7 @@ impl ProtoBuilder<'_> {
         self.goto_scope.pop();
         let cont = self.here(); // continue -> increments
         for e in f.increments.iter() {
-            self.compile_discarded(e)?;
+            self.compile_for_part(e)?;
         }
         self.emit(Instr::Jmp { target: top });
         let end = self.here();

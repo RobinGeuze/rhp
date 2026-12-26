@@ -13,7 +13,8 @@ use rhp_bytecode::{
 use rhp_values::ops::{self, cast_to_array, inc_dec_value};
 use rhp_values::text::lossless;
 use rhp_values::{
-    conv, ArrayKey, ClassId, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown, Value,
+    array::KeyAt, conv, ArrayKey, ClassId, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown,
+    Value,
 };
 
 use crate::calls::{dyn_method_name, Args};
@@ -31,6 +32,16 @@ use crate::{classes, deref, Frame, StaticKey, UnitBase, Vm};
 /// What the dispatch loop polls while a check other than the interrupt
 /// flag's is due.
 static CHECKS_DUE: AtomicBool = AtomicBool::new(true);
+
+/// What [`Vm::fe_fetch_direct`] did.
+enum FeStep {
+    /// The variables have the next element.
+    Element,
+    /// There is none.
+    End,
+    /// Nothing: it is not that simple.
+    Other,
+}
 
 /// What the callee of `f(...)` or `f(?)` resolved to.
 struct FccTarget {
@@ -1579,17 +1590,28 @@ impl Vm {
                         stay!();
                     }};
                 }
-                // The instruction after this one. (A body ends with a return.)
+                // The instruction after the one at `$ip`, this one if not said.
+                // (A body ends with a return.)
                 macro_rules! next_instr {
-                    () => {{
-                        debug_assert!(unsafe { ip.add(1) } < proto.code.as_ptr_range().end);
-                        unsafe { *ip.add(1) }
+                    () => {
+                        next_instr!(ip)
+                    };
+                    ($ip:expr) => {{
+                        debug_assert!(unsafe { $ip.add(1) } < proto.code.as_ptr_range().end);
+                        unsafe { *$ip.add(1) }
                     }};
                 }
                 // Write the bool `$b` to a temporary and go on: through the
                 // jump on it when that is next.
                 macro_rules! test {
-                    ($r:expr, $b:expr) => {{
+                    ($r:expr, $b:expr) => {
+                        test_at!(ip, $r, $b)
+                    };
+                }
+                // The same for the instruction at `$ip`.
+                macro_rules! test_at {
+                    ($ip:expr, $r:expr, $b:expr) => {{
+                        let ip: *const Instr = $ip;
                         let b: bool = $b;
                         let slot = reg!($r);
                         if !is_scalar(slot) {
@@ -1597,7 +1619,7 @@ impl Vm {
                         }
                         // SAFETY: a scalar needs no drop.
                         unsafe { std::ptr::write(slot, Value::Bool(b)) };
-                        let (on, target) = match next_instr!() {
+                        let (on, target) = match next_instr!(ip) {
                             Instr::JmpFalse { cond, target } if cond == $r => (false, target),
                             Instr::JmpTrue { cond, target } if cond == $r => (true, target),
                             _ => continue 'next,
@@ -1610,6 +1632,30 @@ impl Vm {
                         }
                         continue 'next;
                     }};
+                }
+                // `… === literal`, whose literal `$k` this instruction would load
+                // into `$r`: both in one step. The literal's temporary is read
+                // by the comparison alone, and so stays as it is.
+                macro_rules! identical {
+                    ($r:expr, $k:expr) => {
+                        if let Instr::Cmp {
+                            dst,
+                            a,
+                            b,
+                            kind: kind @ (CmpKind::Identical | CmpKind::NotIdentical),
+                            free,
+                        } = next_instr!()
+                        {
+                            if b == $r && a != $r && self.pending_throw.is_none() {
+                                if let Some(same) = identical_plain(free, reg!(a), $k) {
+                                    // SAFETY: a body ends with a return.
+                                    unsafe { (*fp).ip = ip.add(2) };
+                                    let is = matches!(kind, CmpKind::Identical);
+                                    test_at!(unsafe { ip.add(1) }, dst, same == is);
+                                }
+                            }
+                        }
+                    };
                 }
                 // A set declared property without hooks.
                 macro_rules! fetch_prop {
@@ -1685,9 +1731,19 @@ impl Vm {
                         let v = self.take_temp(top, src);
                         self.reg_set(top, dst, v);
                     }
-                    Instr::LoadConst { dst, k } => set!(dst, proto.consts[k as usize].clone()),
-                    Instr::LoadNull { dst } => set!(dst, Value::Null),
-                    Instr::LoadBool { dst, b } => set!(dst, Value::Bool(b)),
+                    Instr::LoadConst { dst, k } => {
+                        let k = &proto.consts[k as usize];
+                        identical!(dst, k);
+                        set!(dst, k.clone());
+                    }
+                    Instr::LoadNull { dst } => {
+                        identical!(dst, &Value::Null);
+                        set!(dst, Value::Null);
+                    }
+                    Instr::LoadBool { dst, b } => {
+                        identical!(dst, &Value::Bool(b));
+                        set!(dst, Value::Bool(b));
+                    }
                     Instr::LoadInt { dst, n } => set!(dst, Value::Int(n)),
                     Instr::CheckCv { cv } => {
                         if !reg!(cv).is_undef() {
@@ -1809,7 +1865,11 @@ impl Vm {
                                     v => set!(dst, v),
                                 }
                             }
-                            if let Some(r) = cmp_plain(kind, free, x, y) {
+                            if let CmpKind::Identical | CmpKind::NotIdentical = kind {
+                                if let Some(same) = identical_plain(free, x, y) {
+                                    test!(dst, same == matches!(kind, CmpKind::Identical));
+                                }
+                            } else if let Some(r) = cmp_plain(kind, x, y) {
                                 if let Value::Bool(b) = r {
                                     test!(dst, b);
                                 }
@@ -3111,7 +3171,19 @@ impl Vm {
                         key_cv,
                         val_cv,
                         end,
-                    } => self.fe_fetch(top, arr_reg, pos_reg, key_cv, val_cv, end)?,
+                    } => {
+                        let at = [arr_reg, pos_reg, key_cv, val_cv];
+                        // SAFETY: the running frame's.
+                        match unsafe { self.fe_fetch_direct(proto, regs, at) } {
+                            FeStep::Element => stay!(),
+                            FeStep::End => {
+                                jump!(end);
+                                continue 'next;
+                            }
+                            FeStep::Other => {}
+                        }
+                        self.fe_fetch(top, arr_reg, pos_reg, key_cv, val_cv, end)?
+                    }
 
                     Instr::FeResetRef {
                         arr_cv,
@@ -5141,6 +5213,64 @@ impl Vm {
         self.diag(builtins::E_WARNING, &msg)
     }
 
+    /// `FeFetch` over an array into variables that hold no reference:
+    /// ZEND_FE_FETCH_R's straight line, and with a key.
+    ///
+    /// # Safety
+    /// `regs` is the register file of the running frame, whose body is
+    /// `proto`, and `at` are its registers for the array, the position, the
+    /// key (or `Reg::MAX`) and the value.
+    #[inline(never)]
+    unsafe fn fe_fetch_direct(
+        &mut self,
+        proto: &FunctionProto,
+        regs: *mut Value,
+        [arr, pos, key, val]: [Reg; 4],
+    ) -> FeStep {
+        let (Value::Array(a), Value::Int(at)) =
+            (&*regs.add(arr as usize), &mut *regs.add(pos as usize))
+        else {
+            return FeStep::Other;
+        };
+        let Some((p, k, v)) = a.data().element_from(*at as usize) else {
+            return FeStep::End;
+        };
+        if matches!(*regs.add(val as usize), Value::Ref(_))
+            || (key != Reg::MAX && matches!(*regs.add(key as usize), Value::Ref(_)))
+        {
+            return FeStep::Other;
+        }
+        *at = p as i64 + 1;
+        let v = match v {
+            Value::Ref(rc) => rc.borrow().clone(),
+            v => v.clone(),
+        };
+        let k = (key != Reg::MAX).then(|| match k {
+            KeyAt::Int(n) => Value::Int(n),
+            KeyAt::Str(s) => Value::Str(s.clone()),
+        });
+        self.put_cv(proto, regs.add(val as usize), v);
+        if let Some(k) = k {
+            self.put_cv(proto, regs.add(key as usize), k);
+        }
+        FeStep::Element
+    }
+
+    /// Put `v` in the variable at `slot`, which holds no reference.
+    ///
+    /// # Safety
+    /// It is a variable of the running frame, whose body is `proto`.
+    #[inline(always)]
+    unsafe fn put_cv(&mut self, proto: &FunctionProto, slot: *mut Value, v: Value) {
+        debug_assert!(!matches!(*slot, Value::Ref(_)));
+        let old = std::ptr::replace(slot, v);
+        match old {
+            Value::Str(s) => drop(s),
+            old if is_scalar(&old) => std::mem::forget(old),
+            old => self.release_reg(old, true, proto),
+        }
+    }
+
     /// `FeFetch`: bind the next key/value of a by-value foreach, or jump to `end`.
     #[inline]
     fn fe_fetch(
@@ -6362,56 +6492,67 @@ fn cmp_result(kind: CmpKind, ord: std::cmp::Ordering) -> Value {
     if let CmpKind::Spaceship = kind {
         return Value::Int(ord as i64);
     }
-    // The orderings that make `kind` true: bit 0 less, 1 equal, 2 greater.
-    let holds: u8 = match kind {
-        CmpKind::Eq | CmpKind::Identical => 0b010,
-        CmpKind::Ne | CmpKind::NotIdentical => 0b101,
-        CmpKind::Lt => 0b001,
-        CmpKind::Le => 0b011,
-        CmpKind::Gt => 0b100,
-        CmpKind::Ge => 0b110,
-        CmpKind::Spaceship => 0,
+    // The orderings that make a kind true, three bits for each: less, equal,
+    // greater.
+    const HOLDS: u32 = {
+        const fn at(k: CmpKind) -> u32 {
+            3 * k as u32
+        }
+        0b010 << at(CmpKind::Eq)
+            | 0b010 << at(CmpKind::Identical)
+            | 0b101 << at(CmpKind::Ne)
+            | 0b101 << at(CmpKind::NotIdentical)
+            | 0b001 << at(CmpKind::Lt)
+            | 0b011 << at(CmpKind::Le)
+            | 0b100 << at(CmpKind::Gt)
+            | 0b110 << at(CmpKind::Ge)
     };
-    Value::Bool((holds >> (ord as i8 + 1)) & 1 != 0)
+    Value::Bool(HOLDS >> (3 * kind as i32 + ord as i32 + 1) & 1 != 0)
 }
 
-/// The comparisons beside two ints that need no conversion and raise
-/// nothing: floats, bools, `==` of words, and `===` of anything but arrays (and, with `free`, of
-/// what a temporary releases). `None`: ask eval_cmp.
+/// The comparisons beside two ints and `===` that need no conversion and
+/// raise nothing: floats, bools and `==` of words. `None`: ask eval_cmp.
 #[inline(never)]
-fn cmp_plain(kind: CmpKind, free: bool, x: &Value, y: &Value) -> Option<Value> {
+fn cmp_plain(kind: CmpKind, x: &Value, y: &Value) -> Option<Value> {
     use Value::*;
-    if !matches!(kind, CmpKind::Identical | CmpKind::NotIdentical) {
-        return match (x, y) {
-            (Float(x), Float(y)) => x.partial_cmp(y).map(|o| cmp_result(kind, o)),
-            (Bool(x), Bool(y)) => Some(cmp_result(kind, x.cmp(y))),
-            (Null, Null) => Some(cmp_result(kind, std::cmp::Ordering::Equal)),
-            // Neither is a number: `==` looks at the bytes.
-            (Str(x), Str(y))
-                if matches!(kind, CmpKind::Eq | CmpKind::Ne)
-                    && (ops::plainly_text(x) || ops::plainly_text(y)) =>
-            {
-                Some(Bool((x == y) == matches!(kind, CmpKind::Eq)))
-            }
-            _ => None,
-        };
+    match (x, y) {
+        (Float(x), Float(y)) => x.partial_cmp(y).map(|o| cmp_result(kind, o)),
+        (Bool(x), Bool(y)) => Some(cmp_result(kind, x.cmp(y))),
+        (Null, Null) => Some(cmp_result(kind, std::cmp::Ordering::Equal)),
+        // Neither is a number: `==` looks at the bytes.
+        (Str(x), Str(y))
+            if matches!(kind, CmpKind::Eq | CmpKind::Ne)
+                && (ops::plainly_text(x) || ops::plainly_text(y)) =>
+        {
+            Some(Bool((x == y) == matches!(kind, CmpKind::Eq)))
+        }
+        _ => None,
     }
+}
+
+/// `x === y` of anything but arrays (and, with `free`, of what a temporary
+/// releases). `None`: ask eval_cmp.
+#[inline(always)]
+fn identical_plain(free: bool, x: &Value, y: &Value) -> Option<bool> {
+    use Value::*;
     if free && (holds_handle(x) || holds_handle(y)) {
         return None;
     }
-    let same = match (x, y) {
-        (Ref(_) | Undef, _) | (_, Ref(_) | Undef) => return None,
-        (Null, Null) => true,
-        (Bool(x), Bool(y)) => x == y,
-        (Float(x), Float(y)) => x == y,
-        (Str(x), Str(y)) => x == y,
-        (Object(x), Object(y)) => Rc::ptr_eq(x, y),
-        (Array(_), Array(_)) | (Closure(_), Closure(_)) | (Resource(_), Resource(_)) => {
-            return None
-        }
-        _ => false,
-    };
-    Some(Bool(same == matches!(kind, CmpKind::Identical)))
+    if matches!(x, Ref(_) | Undef) || matches!(y, Ref(_) | Undef) {
+        return None;
+    }
+    if std::mem::discriminant(x) != std::mem::discriminant(y) {
+        return Some(false);
+    }
+    match (x, y) {
+        (Null, Null) => Some(true),
+        (Bool(x), Bool(y)) => Some(x == y),
+        (Int(x), Int(y)) => Some(x == y),
+        (Float(x), Float(y)) => Some(x == y),
+        (Str(x), Str(y)) => Some(x == y),
+        (Object(x), Object(y)) => Some(Rc::ptr_eq(x, y)),
+        _ => None,
+    }
 }
 
 /// Whether dropping `v` may release an object ([`Vm::free_tmp`] acts).

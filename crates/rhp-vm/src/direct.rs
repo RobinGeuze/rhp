@@ -936,42 +936,58 @@ impl Vm {
         s: &Shape,
         pending: bool,
     ) {
-        if pending && !self.release_frame_held(f) {
-            self.release_frame_noted(f, false);
+        if pending && self.filtered_streams > 0 {
+            self.dtor_check = true;
         }
         let regs = f.regs.base();
         let ncvs = f.proto.num_cvs;
         for i in 0..s.nregs {
             let p = regs.add(i as usize);
             if !is_scalar(&*p) && i != s.this {
-                if i < ncvs && !s.internal {
-                    gc::possible_root_in(self.gc, &*p);
-                }
-                clear(p);
+                self.release_held(p, i < ncvs && !s.internal, pending);
             }
         }
         if s.this != Reg::MAX {
             let p = regs.add(s.this as usize);
             if !is_scalar(&*p) {
-                if !CLOSURE && !f.internal_caller {
-                    gc::possible_root_in(self.gc, &*p);
-                }
-                clear(p);
+                self.release_held(p, !CLOSURE && !f.internal_caller, pending);
             }
         }
         if CLOSURE {
-            Self::release_closure(self.gc, f);
+            self.release_closure(f, pending);
         }
         if f.rare.get().is_some() {
             f.rare = RareBox::default();
         }
+        if pending {
+            self.pay_scan();
+        }
+    }
+
+    /// A frame lets go of the value at `p`, which is not a scalar. `root`:
+    /// it may leave a cycle behind.
+    #[inline(always)]
+    unsafe fn release_held(&mut self, p: *mut Value, root: bool, pending: bool) {
+        match std::ptr::replace(p, Value::Null) {
+            Value::Str(s) => drop(s),
+            v => self.release_handle(v, root, pending),
+        }
     }
 
     #[inline(never)]
-    fn release_closure(st: &gc::State, f: &mut Frame) {
+    fn release_handle(&mut self, v: Value, root: bool, pending: bool) {
+        if root {
+            gc::possible_root_in(self.gc, &v);
+        }
+        if pending {
+            self.note_held(&v);
+        }
+    }
+
+    #[inline(never)]
+    fn release_closure(&mut self, f: &mut Frame, pending: bool) {
         if let Some(c) = f.closure.take() {
-            let c = Value::Closure(c);
-            gc::possible_root_in(st, &c);
+            self.release_handle(Value::Closure(c), true, pending);
         }
     }
 

@@ -605,7 +605,7 @@ impl Vm {
 
     /// A frame lets go of `v`, among other values.
     #[inline(always)]
-    fn note_held(&mut self, v: &Value) {
+    pub(crate) fn note_held(&mut self, v: &Value) {
         if self.drop_matters(v) || (self.releases.any && matches!(v, Value::Object(_))) {
             self.note_drops(std::iter::once(v));
         }

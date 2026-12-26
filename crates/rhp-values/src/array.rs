@@ -219,6 +219,12 @@ fn index_del(buckets: &[Bucket], index: &mut [u32], idx: usize) {
     index[hole] = EMPTY;
 }
 
+/// An element's key, where it is.
+pub enum KeyAt<'a> {
+    Int(i64),
+    Str(&'a PhpStr),
+}
+
 /// The array buffer: php's HashTable.
 pub struct ArrayData {
     /// The table block (packed or hash layout, see `HASH`), or dangling
@@ -929,6 +935,32 @@ impl ArrayData {
                 let x = b.get(p)?;
                 if !matches!(x.val, Value::Undef) {
                     return Some((p, x.array_key(), &x.val));
+                }
+                p += 1;
+            },
+        }
+    }
+
+    /// [`ArrayData::fetch_from`] without a handle to the key, for a foreach
+    /// that may not want it.
+    #[inline(always)]
+    pub fn element_from(&self, pos: usize) -> Option<(usize, KeyAt<'_>, &Value)> {
+        let mut p = pos;
+        match self.view() {
+            View::Packed(v) => loop {
+                match v.get(p)? {
+                    Value::Undef => p += 1,
+                    x => return Some((p, KeyAt::Int(p as i64), x)),
+                }
+            },
+            View::Hash(b, _) => loop {
+                let x = b.get(p)?;
+                if !matches!(x.val, Value::Undef) {
+                    let k = match &x.key {
+                        Some(s) => KeyAt::Str(s),
+                        None => KeyAt::Int(x.h as i64),
+                    };
+                    return Some((p, k, &x.val));
                 }
                 p += 1;
             },

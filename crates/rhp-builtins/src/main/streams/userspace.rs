@@ -504,7 +504,7 @@ fn create_object(host: &mut dyn Host, w: &UserWrapper, ctx: Option<&Value>) -> O
 
 /// A wrapper's error for the "Failed to open stream" warning (options
 /// without REPORT_ERRORS: queued).
-fn log_error(host: &mut dyn Host, options: i64, code: Code, msg: String) {
+fn log_error(host: &mut dyn Host, options: i64, code: Code, msg: Vec<u8>) {
     if options & REPORT_ERRORS != 0 {
         error(host, StreamError::warning(code, LABEL, msg));
     } else {
@@ -512,8 +512,10 @@ fn log_error(host: &mut dyn Host, options: i64, code: Code, msg: String) {
     }
 }
 
-fn quoted(class: &[u8], method: &str) -> String {
-    format!("\"{}::{method}\"", String::from_utf8_lossy(c_str(class)))
+/// `"class::method" what`.
+fn quoted(class: &[u8], method: &str, what: &str) -> Vec<u8> {
+    let tail = format!("::{method}\" {what}");
+    [b"\"", c_str(class), tail.as_bytes()].concat()
 }
 
 /// What a user opener produced.
@@ -588,7 +590,7 @@ fn open_inner(
                 host,
                 options,
                 Code::NotImplemented,
-                format!("{} is not implemented", quoted(&w.class, "stream_open")),
+                quoted(&w.class, "stream_open", "is not implemented"),
             );
             None
         }
@@ -608,7 +610,7 @@ fn open_inner(
                     host,
                     options,
                     Code::UserspaceCallFailed,
-                    format!("{} call failed", quoted(&w.class, "stream_open")),
+                    quoted(&w.class, "stream_open", "call failed"),
                 );
                 None
             }
@@ -640,7 +642,7 @@ pub fn opendir(
                     host,
                     options,
                     Code::NotImplemented,
-                    format!("{} is not implemented", quoted(&w.class, "dir_opendir")),
+                    quoted(&w.class, "dir_opendir", "is not implemented"),
                 );
                 None
             }
@@ -655,7 +657,7 @@ pub fn opendir(
                         host,
                         options,
                         Code::UserspaceCallFailed,
-                        format!("{} call failed", quoted(&w.class, "dir_opendir")),
+                        quoted(&w.class, "dir_opendir", "call failed"),
                     );
                     None
                 }
@@ -859,13 +861,13 @@ impl UserStream {
             return (-1, Vec::new());
         };
         if data.len() > count {
-            let m = format!(
-                "{}::stream_read - read {} bytes more data than requested ({} read, {} max) - excess data will be lost",
-                String::from_utf8_lossy(c_str(&self.class())),
+            let tail = format!(
+                "::stream_read - read {} bytes more data than requested ({} read, {} max) - excess data will be lost",
                 data.len() - count,
                 data.len(),
                 count
             );
+            let m = [c_str(&self.class()), tail.as_bytes()].concat();
             let e = StreamError::warning(Code::UserspaceInvalidReturn, LABEL, m);
             error(host, e.non_terminating());
             data.truncate(count);
@@ -913,13 +915,13 @@ impl UserStream {
         };
         let count = data.len() as isize;
         if didwrite > 0 && didwrite > count {
-            let m = format!(
-                "{}::stream_write wrote {} bytes more data than requested ({} written, {} max)",
-                String::from_utf8_lossy(c_str(&self.class())),
+            let tail = format!(
+                "::stream_write wrote {} bytes more data than requested ({} written, {} max)",
                 didwrite - count,
                 didwrite,
                 count
             );
+            let m = [c_str(&self.class()), tail.as_bytes()].concat();
             let e = StreamError::warning(Code::UserspaceInvalidReturn, LABEL, m);
             error(host, e.non_terminating());
             didwrite = count;

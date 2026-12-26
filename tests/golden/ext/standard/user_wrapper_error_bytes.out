@@ -1,0 +1,12 @@
+raw fopen(): Failed to open stream: "W<e9>::stream_open" call failed
+raw opendir(): Failed to open directory: "W<e9>::dir_opendir" call failed
+raw include(): Failed to open stream: "W<e9>::stream_open" call failed
+raw file_get_contents(): Failed to open stream: "W<e9>::stream_open" call failed
+raw dir(): Failed to open directory: "W<e9>::dir_opendir" call failed
+raw fopen(): Failed to open stream: "X<e9>::stream_open" is not implemented
+raw opendir(): Failed to open directory: "X<e9>::dir_opendir" is not implemented
+raw include(): Failed to open stream: "X<e9>::stream_open" is not implemented
+raw file_get_contents(): Failed to open stream: "X<e9>::stream_open" is not implemented
+raw dir(): Failed to open directory: "X<e9>::dir_opendir" is not implemented
+raw fwrite(): Y<e9>::stream_write wrote 96 bytes more data than requested (99 written, 3 max)
+raw fread(): Y<e9>::stream_read - read 1 bytes more data than requested (8193 read, 8192 max) - excess data will be lost

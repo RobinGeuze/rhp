@@ -250,7 +250,7 @@ pub(crate) enum UserInclude {
     },
     /// The open failed: the reason for "Failed to open stream" (none:
     /// no such warning).
-    Failed(Option<String>),
+    Failed(Option<Vec<u8>>),
     /// An `_once` include of a file already included.
     AlreadyIncluded,
 }
@@ -342,7 +342,7 @@ impl Vm {
         let Some(opened) = opened else {
             self.include_docref = None;
             let reason = builtins::main::streams::take_wrapper_error()
-                .unwrap_or_else(|| "operation failed".to_string());
+                .unwrap_or_else(|| b"operation failed".to_vec());
             return Ok(Some(UserInclude::Failed(Some(reason))));
         };
         let mut s = opened.stream;

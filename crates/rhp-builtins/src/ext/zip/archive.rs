@@ -1084,7 +1084,9 @@ fn scandir(cx: &mut Cx<'_>, path: &[u8]) -> Result<Option<Vec<Vec<u8>>>, Thrown>
         (names, stream_errors::wrapper_label(host, &url), reason)
     } else {
         let names = streams::sys_readdir(streams::file_path(path));
-        let reason = names.is_none().then(streams::last_strerror);
+        let reason = names
+            .is_none()
+            .then(|| streams::last_strerror().into_bytes());
         (names, "plainfile", reason)
     };
     if names.is_some() {
@@ -1092,7 +1094,7 @@ fn scandir(cx: &mut Cx<'_>, path: &[u8]) -> Result<Option<Vec<Vec<u8>>>, Thrown>
         return Ok(names);
     }
     let reason = reason.unwrap_or_else(|| "operation failed".into());
-    let msg = format!("Failed to open directory: {reason}");
+    let msg = [b"Failed to open directory: ", &reason[..]].concat();
     let e = stream_errors::StreamError::warning(stream_errors::Code::OpenFailed, wrapper, msg);
     stream_errors::add(host, &cx.fname, e)?;
     Ok(None)

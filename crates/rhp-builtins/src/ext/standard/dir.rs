@@ -91,7 +91,7 @@ fn open_dir(
             }
             let label = stream_errors::wrapper_label(host, &url);
             if !matches!(streams::split_scheme(&url).0, b"glob" | b"phar") {
-                let why = Some("not implemented");
+                let why = Some(&b"not implemented"[..]);
                 failed(host, fname, Code::NoOpener, label, why)?;
                 return Ok(None);
             }
@@ -119,7 +119,13 @@ fn open_dir(
             };
             if entries.is_none() {
                 let reason = streams::last_strerror();
-                failed(host, fname, Code::OpenFailed, "plainfile", Some(&reason))?;
+                failed(
+                    host,
+                    fname,
+                    Code::OpenFailed,
+                    "plainfile",
+                    Some(reason.as_bytes()),
+                )?;
             }
             entries
         }
@@ -150,10 +156,10 @@ fn failed(
     fname: &str,
     code: Code,
     wrapper: &'static str,
-    reason: Option<&str>,
+    reason: Option<&[u8]>,
 ) -> Result<(), Thrown> {
     let msg = match reason {
-        Some(r) => format!("Failed to open directory: {r}"),
+        Some(r) => [b"Failed to open directory: ", r].concat(),
         None => "Failed to open directory".into(),
     };
     stream_errors::add(host, fname, StreamError::warning(code, wrapper, msg))

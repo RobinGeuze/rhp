@@ -124,18 +124,18 @@ pub fn last_errno() -> Option<i32> {
 }
 
 thread_local! {
-    static WRAPPER_ERR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static WRAPPER_ERR: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Record a wrapper's error (`php_stream_wrapper_log_error`) for the
 /// "Failed to open stream" warning of the failed open.
-pub fn note_wrapper_error(msg: impl Into<String>) {
+pub fn note_wrapper_error(msg: impl Into<Vec<u8>>) {
     let msg = msg.into();
     WRAPPER_ERR.with(|e| *e.borrow_mut() = Some(msg));
 }
 
 /// The recorded wrapper error, taken.
-pub fn take_wrapper_error() -> Option<String> {
+pub fn take_wrapper_error() -> Option<Vec<u8>> {
     WRAPPER_ERR.with(|e| e.borrow_mut().take())
 }
 

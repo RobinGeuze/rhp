@@ -80,13 +80,13 @@ enum StreamInclude {
     /// The file's name (`opened_path`) and contents.
     Opened(Vec<u8>, Vec<u8>),
     /// The open failed for that reason, or the failure is reported already.
-    Failed(Option<String>),
+    Failed(Option<Vec<u8>>),
     AlreadyIncluded,
 }
 
 /// What a wrapper logged about a failed open.
-fn wrapper_reason() -> String {
-    builtins::main::streams::take_wrapper_error().unwrap_or_else(|| "operation failed".to_string())
+fn wrapper_reason() -> Vec<u8> {
+    builtins::main::streams::take_wrapper_error().unwrap_or_else(|| b"operation failed".to_vec())
 }
 
 impl Vm {
@@ -366,14 +366,14 @@ impl Vm {
         &mut self,
         fname: &'static str,
         label: &'static str,
-        reason: &str,
+        reason: &[u8],
     ) -> Result<(), Thrown> {
-        let label = if reason == builtins::NO_SUITABLE_WRAPPER {
+        let label = if reason == builtins::NO_SUITABLE_WRAPPER.as_bytes() {
             stream_errors::NO_WRAPPER
         } else {
             label
         };
-        let msg = format!("Failed to open stream: {reason}");
+        let msg = [b"Failed to open stream: ", reason].concat();
         stream_errors::push(StreamError::warning(Code::OpenFailed, label, msg));
         // (an include around the code that runs this one)
         let outer = self.include_docref.take();
@@ -468,7 +468,9 @@ impl Vm {
                 for _ in 0..if kind.is_once() { 3 } else { 2 } {
                     self.include_warning(&msg)?;
                 }
-                return Ok(StreamInclude::Failed(Some(streams::strerror(2)))); // ENOENT
+                return Ok(StreamInclude::Failed(Some(
+                    streams::strerror(2).into_bytes(),
+                ))); // ENOENT
             }
             IncludeUrl::Remote(url) => {
                 let off = ["allow_url_fopen", "allow_url_include"]
@@ -477,7 +479,7 @@ impl Vm {
                 if let Some(off) = off {
                     self.include_url_refused(kind, path, off)?;
                     let reason = builtins::NO_SUITABLE_WRAPPER.to_string();
-                    return Ok(StreamInclude::Failed(Some(reason)));
+                    return Ok(StreamInclude::Failed(Some(reason.into_bytes())));
                 }
                 self.include_docref = Some(fname);
                 self.include_docref_depth = self.stack.len();
@@ -612,11 +614,11 @@ impl Vm {
                 &raw_path,
             ];
             self.include_warning(&msg.concat())?;
-            reason_override = Some("no suitable wrapper could be found".to_string());
+            reason_override = Some(b"no suitable wrapper could be found".to_vec());
             None
         } else if userspace::include_refused(self, &raw_path) {
             // the php:// wrapper's STREAM_OPEN_FOR_INCLUDE checks
-            reason_override = Some("operation failed".to_string());
+            reason_override = Some(b"operation failed".to_vec());
             None
         } else if let Some(how) = self.stream_include_kind(&raw_path) {
             match self.stream_include(kind, &raw_path, how)? {
@@ -639,13 +641,13 @@ impl Vm {
             };
             if let Some(off) = off {
                 self.include_url_refused(kind, &raw_path, off)?;
-                reason_override = Some("no suitable wrapper could be found".to_string());
+                reason_override = Some(b"no suitable wrapper could be found".to_vec());
                 None
             } else {
                 match builtins::main::streams::parse_data_url(&raw_path) {
                     Ok((data, _)) => Some((raw_path.clone(), IncludeSource::Bytes(data))),
                     Err(e) => {
-                        reason_override = Some(e.to_string());
+                        reason_override = Some(e.into());
                         None
                     }
                 }
@@ -702,10 +704,8 @@ impl Vm {
                 } else if let Some(r) = reason_override {
                     Some(r)
                 } else {
-                    Some(match builtins::main::streams::last_errno() {
-                        Some(c) => builtins::main::streams::strerror(c),
-                        None => builtins::main::streams::strerror(2), // ENOENT
-                    })
+                    let e = builtins::main::streams::last_errno().unwrap_or(libc::ENOENT);
+                    Some(builtins::main::streams::strerror(e).into_bytes())
                 };
                 if let Some(reason) = reason {
                     let label = stream_errors::wrapper_label(self, &raw_path);
@@ -746,7 +746,7 @@ impl Vm {
             None => source,
             Some(builtins::PharCompiled::Code(code)) => IncludeSource::Bytes(code),
             Some(builtins::PharCompiled::NoStub(url, reason)) => {
-                let reason = reason.unwrap_or_else(|| {
+                let reason = reason.map(Vec::from).unwrap_or_else(|| {
                     if let Some(res) = self.open_for_include(kind, &url) {
                         builtins::Host::stream_close(self, &res);
                     }

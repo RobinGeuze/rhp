@@ -301,7 +301,7 @@ command (`sqlite3 .dump`); CI installs it when the runner lacks it.
   `.env` as both frameworks let the real environment win): the exception
   pages. Symfony's needs masks for the var-dumper ids (`sf-dump-<mt_rand>`),
   the log panel's times and object handles (`#58`); the masks name the pass.
-- `server` (WordPress and the larger applications): one server process per
+- `server` (every app): one server process per
   engine answers the corpus, with opcache on, so state that leaks from one
   request into the next shows. It is also much faster than a process for
   each request.

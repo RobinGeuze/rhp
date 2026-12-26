@@ -227,6 +227,9 @@ pub(crate) struct Globals {
     features: Cell<i64>,
     /// The method at work, not one of php's globals.
     method: RefCell<Option<String>>,
+    /// The fault a fatal error became ([`throw_fatal`]), until the client's
+    /// method ends; not one of php's globals either.
+    thrown: RefCell<Option<Value>>,
 }
 
 thread_local! {
@@ -245,6 +248,7 @@ thread_local! {
             class_map: RefCell::new(None),
             features: Cell::new(0),
             method: RefCell::new(None),
+            thrown: RefCell::new(None),
         }
     };
 }
@@ -267,6 +271,7 @@ pub(crate) fn reset_state() {
             g.error_object.take(),
             g.class_map.take(),
             g.method.take(),
+            g.thrown.take(),
         )
     });
     drop(old);
@@ -342,6 +347,16 @@ impl Code {
             g.error_object.replace(self.error_object)
         });
         drop(old);
+    }
+
+    /// [`Code::end`] of a client's method: a bailout that [`throw_fatal`]
+    /// began ends here.
+    fn end_client<T>(self, r: R<T>) -> R<T> {
+        self.end();
+        match (r, with(|g| g.thrown.take())) {
+            (Err(Thrown::Exit(_)), Some(Value::Object(fault))) => Err(Thrown::Object(fault)),
+            (r, _) => r,
+        }
     }
 }
 
@@ -471,6 +486,29 @@ pub fn error_cb(host: &dyn Host, level: i64) -> ErrorCb {
             }
         }
         _ => ErrorCb::Log,
+    }
+}
+
+/// soap_real_error_handler for a fatal error under a client that throws: it
+/// is no error but a SoapFault, thrown where the client's method ends. The
+/// caller bails out then.
+pub fn throw_fatal(host: &mut dyn Host, level: i64, message: &[u8]) -> bool {
+    if level & E_FATAL_ERRORS == 0 || !with(|g| g.use_soap_error_handler.get()) {
+        return false;
+    }
+    let Some(client) = with(|g| g.error_object.borrow().clone()) else {
+        return false;
+    };
+    if !is_a(host, &client, "SoapClient") || !throws(&client) {
+        return false;
+    }
+    let code = with(|g| g.error_code.get()).unwrap_or("Client");
+    match add_soap_fault(host, &client, Some(code), Some(message)) {
+        Ok(fault) => {
+            drop(with(|g| g.thrown.replace(Some(fault))));
+            true
+        }
+        Err(_) => false,
     }
 }
 

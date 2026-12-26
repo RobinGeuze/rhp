@@ -127,8 +127,7 @@ fn construct(host: &mut dyn Host, this: &ObjectHandle, args: &[Value]) -> R<Valu
     };
     let code = Code::begin(this, "Client");
     let r = construct_code(host, this, wsdl.as_deref(), options);
-    code.end();
-    r.map(|()| Value::Null)
+    code.end_client(r).map(|()| Value::Null)
 }
 
 /// `"name" option must be of type ...`
@@ -475,8 +474,7 @@ fn call_common(
     }
     drop(old.set());
     encode_finish();
-    code.end();
-    r
+    code.end_client(r)
 }
 
 struct Outgoing<'a> {

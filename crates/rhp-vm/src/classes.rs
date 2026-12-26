@@ -2289,6 +2289,9 @@ impl Vm {
     /// An E_COMPILE_ERROR (64) / E_ERROR (1) raised while linking `proto`,
     /// reported at its declaration.
     pub(crate) fn link_fatal(&mut self, proto: &ClassProto, level: i64, msg: &str) -> Thrown {
+        if rhp_builtins::soap::throw_fatal(self, level, &rhp_values::text::bytes(msg)) {
+            return Thrown::Exit(255);
+        }
         let trace = self.fatal_trace();
         let file = proto.decl_file.as_bytes().to_vec();
         let line = proto.decl_line as i64;

@@ -117,6 +117,9 @@ impl Vm {
                 false
             }
         };
+        if builtins::soap::throw_fatal(self, ty, msg) {
+            return Thrown::Exit(255);
+        }
         self.last_error = Some((ty, msg.to_vec(), file.clone(), line));
         let trace = if pending {
             self.last_fatal_trace = None;
@@ -312,6 +315,10 @@ impl Vm {
             }
         }
         if builtins::soap::error_cb(self, level) == builtins::soap::ErrorCb::Ignore {
+            return;
+        }
+        if builtins::soap::throw_fatal(self, level, msg) {
+            self.pending_throw = Some(Thrown::Exit(255));
             return;
         }
         // php_error_cb: ignore_repeated_errors drops a message equal to the

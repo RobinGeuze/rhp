@@ -338,13 +338,17 @@ impl<'s> FileCtx<'s> {
     }
 
     /// All diagnostics in php's order: the scanner's in source order, then
-    /// the compiler's.
+    /// the compiler's up to the compile error, if there is one.
     pub(crate) fn take_diags(&self) -> Vec<(i64, String, u32)> {
         let mut scan = self.scan_diags.take();
         scan.sort_by_key(|d| d.2);
         // An expression compiled twice is still scanned once.
         scan.dedup();
         let mut rest = self.compile_diags.take();
+        // (php stops at the compile error.)
+        if let Some((order, _, _)) = self.fatal.borrow().as_ref() {
+            rest.retain(|d| d.0 <= *order);
+        }
         rest.sort_by_key(|d| d.0);
         scan.into_iter()
             .map(|(l, m, o)| (l, m, self.line_of(o)))

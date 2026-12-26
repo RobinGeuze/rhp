@@ -51,3 +51,4 @@ arg partial_nullsafe.inc
 arg partial_static_coalesce.inc
 arg partial_variable.inc
 arg diagnostics_before.inc
+arg namespace_after_code.inc

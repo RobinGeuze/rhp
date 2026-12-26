@@ -236,3 +236,8 @@ Fatal error: Cannot re-assign $this in diagnostics_before.inc on line 6
 Stack trace:
 #0 {main}
 Errors parsing diagnostics_before.inc
+
+Fatal error: Namespace declaration statement has to be the very first statement or after any declare call in the script in namespace_after_code.inc on line 3
+Stack trace:
+#0 {main}
+Errors parsing namespace_after_code.inc

@@ -32,6 +32,8 @@ fn only_times_of_the_run_are_masked() {
     assert_eq!(m("Sat, 26 Dec 2026 01:18:55 GMT"), "<DATENOW> GMT");
     assert_eq!(m("exp%7C1798247950%7C"), "exp%7C<NOW>%7C");
     assert_eq!(m("December 26, 2026 1:18 am"), "<MINUTENOW>");
+    assert_eq!(m("Sat, 26 Dec 2026 - 01:19"), "Sat, <MINUTENOW>");
+    assert_eq!(m("26 Dec 2026 - 01:17"), "26 Dec 2026 - 01:17");
     assert_eq!(m("January 2, 2026 1:18 am"), "January 2, 2026 1:18 am");
     // The app's own dates stay.
     for s in [

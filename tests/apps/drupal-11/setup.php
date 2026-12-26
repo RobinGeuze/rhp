@@ -25,7 +25,8 @@ function remove(string $path): void {
 function drush(string ...$args): void {
   $cmd = [PHP_BINARY, '-d', 'memory_limit=512M', 'vendor/bin/drush.php', '--yes', '--no-ansi', ...$args];
   echo '$ drush ', implode(' ', $args), "\n";
-  $p = proc_open($cmd, [STDIN, STDOUT, STDERR], $pipes, __DIR__);
+  // Drush looks for the site and for scripts in $PWD, which can be the caller's.
+  $p = proc_open($cmd, [STDIN, STDOUT, STDERR], $pipes, __DIR__, ['PWD' => __DIR__] + getenv());
   if (proc_close($p) !== 0) {
     exit(1);
   }

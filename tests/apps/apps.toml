@@ -198,6 +198,7 @@ framework = "drupal"
 version = "11"
 docroot = "web"
 front_controller = "web/index.php"
+router = false
 console = "vendor/bin/drush.php"
 install = "composer install --no-scripts --no-interaction"
 setup = ["composer drupal:scaffold", "php setup.php"]

@@ -38,17 +38,12 @@ replace = "$1<RANDOM>"
 # How long ago something happened, and the time in the form of a new node.
 [[mask]]
 name = "age"
-pattern = '\b\d+ minutes? \d+ seconds?|\b\d+ hours? \d+ minutes?|\b\d+ (?:seconds?\b|(?:minute|hour)s?(?=(?:</em>)? ago))'
+pattern = '\b\d+ min(?:utes?)? \d+ sec(?:onds?)?|\b\d+ hours? \d+ min(?:utes?)?|\b\d+ (?:sec(?:onds?)?\b|(?:min(?:ute)?|hour)s?(?=(?:</em>)? ago))'
 replace = "<AGE>"
 
 [[mask]]
 name = "created-now"
 pattern = '(name="created\[0\]\[value\]\[time\]" value=")[\d:]+'
-replace = "$1<TIME>"
-
-[[mask]]
-name = "log-time"
-pattern = '(view-timestamp-table-column">)\d\d \w{3} \d{4} - \d\d:\d\d'
 replace = "$1<TIME>"
 
 # Pages with such ids are a digit longer or shorter.
@@ -363,6 +358,26 @@ content_type = "application/x-www-form-urlencoded"
 body = 'title[0][value]=Hello&body[0][value]=%3Cp%3Ehi+%3Cscript%3Ex%3C/script%3E%3C/p%3E&body[0][format]=basic_html&field_tags[target_id]=php,+new+tag&status[value]=1&promote[value]=1&created[0][value][date]=2026-02-01&created[0][value][time]=10:00:00&form_id=node_article_form&form_build_id={grab:build}&form_token={grab:token}&langcode[0][value]=en&op=Save'
 status = 303
 
+# Cron indexes the article for the search, before a comment dates it.
+[[request]]
+id = "cron-form"
+path = "/admin/config/system/cron"
+flow = "a"
+grab = [
+    { name = "build", pattern = 'name="form_build_id" value="([^"]+)"' },
+    { name = "token", pattern = 'name="form_token" value="([^"]+)"' },
+]
+status = 200
+
+[[request]]
+id = "cron-run"
+method = "POST"
+path = "/admin/config/system/cron"
+flow = "a"
+content_type = "application/x-www-form-urlencoded"
+body = 'form_id=system_cron_settings&form_build_id={grab:build}&form_token={grab:token}&op=Run+cron'
+status = 303
+
 [[request]]
 id = "article-saved"
 path = "/node/25"
@@ -427,25 +442,6 @@ path = "/admin/config/system/site-information"
 flow = "a"
 content_type = "application/x-www-form-urlencoded"
 body = 'site_name=Renamed&site_slogan=A+slogan&site_mail=site@example.com&site_frontpage=/node&site_403=&site_404=&form_id=system_site_information_settings&form_build_id={grab:build}&form_token={grab:token}&op=Save+configuration'
-status = 303
-
-[[request]]
-id = "cron-form"
-path = "/admin/config/system/cron"
-flow = "a"
-grab = [
-    { name = "build", pattern = 'name="form_build_id" value="([^"]+)"' },
-    { name = "token", pattern = 'name="form_token" value="([^"]+)"' },
-]
-status = 200
-
-[[request]]
-id = "cron-run"
-method = "POST"
-path = "/admin/config/system/cron"
-flow = "a"
-content_type = "application/x-www-form-urlencoded"
-body = 'form_id=system_cron_settings&form_build_id={grab:build}&form_token={grab:token}&op=Run+cron'
 status = 303
 
 # The visitor sees the new article and name.

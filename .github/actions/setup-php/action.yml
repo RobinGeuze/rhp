@@ -44,7 +44,7 @@ runs:
         php-version: ${{ inputs.php-version }}
         extensions: >-
           bcmath, bz2, calendar, ctype, curl, dom, exif, fileinfo, ftp, gd, gettext, gmp, iconv,
-          intl, mbstring, pcntl, phar, posix, readline, shmop, simplexml, sockets, sodium,
+          intl, mbstring, pcntl, phar, posix, readline, shmop, simplexml, soap, sockets, sodium,
           sysvmsg, sysvsem, sysvshm, tokenizer, xml, xmlreader, xmlwriter, xsl, zip, pdo, pdo_sqlite, sqlite3,
           mysqlnd, mysqli, pdo_mysql${{ inputs.extra-extensions != '' && format(', {0}', inputs.extra-extensions) || '' }}
         coverage: none

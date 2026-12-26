@@ -27,7 +27,7 @@ extdir="$(php-config --extension-dir)"
 builtin="$(php -n -m | tr 'A-Z' 'a-z')"
 exts=""
 for e in bcmath bz2 calendar ctype curl dom exif fileinfo ftp gd gettext gmp iconv intl \
-         mbstring openssl pcntl phar posix readline session shmop simplexml sockets sodium \
+         mbstring openssl pcntl phar posix readline session shmop simplexml soap sockets sodium \
          sysvmsg sysvsem sysvshm tokenizer xml xmlreader xmlwriter xsl zip pdo pdo_sqlite sqlite3 \
          mysqlnd mysqli pdo_mysql \
          "$@"; do

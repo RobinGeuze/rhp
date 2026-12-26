@@ -514,10 +514,13 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $object = __zpp_arg('ReflectionMethod::invoke', 1, 'object', '?object', $object);
         if ($this->__i['static']) {
             if ($object !== null) { __reflect('deprecated', 'Calling ReflectionMethod::invoke() for static method ' . $this->class . '::' . $this->name . '() does not need an object parameter'); }
+            if ($this->__l instanceof Closure) { return call_user_func_array($this->__l, $args); }
             return __reflect_invoke($this->__r, $this->class, $this->name, $args);
         }
         if ($object === null) { throw new ReflectionException('Trying to invoke non static method ' . $this->class . '::' . $this->name . '() without an object'); }
         if ($this->__l instanceof Closure) {
+            // (a closure's function with a scope: __ofClosure)
+            if ($this->class !== 'Closure' && $object instanceof $this->class) { return call_user_func_array($this->__l->bindTo($object), $args); }
             if (!($object instanceof Closure)) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
             if (!isset($this->__i['anyClosure']) && !__reflect('same_closure', $this->__l, $object)) { throw new ReflectionException('Given Closure is not the same as the reflected Closure'); }
             return call_user_func_array([$object, '__invoke'], $args);
@@ -531,10 +534,13 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $args = __zpp_arg('ReflectionMethod::invokeArgs', 2, 'args', 'array', $args);
         if ($this->__i['static']) {
             if ($object !== null) { __reflect('deprecated', 'Calling ReflectionMethod::invokeArgs() for static method ' . $this->class . '::' . $this->name . '() does not need an object parameter'); }
+            if ($this->__l instanceof Closure) { return call_user_func_array($this->__l, $args); }
             return __reflect_invoke($this->__r, $this->class, $this->name, $args);
         }
         if ($object === null) { throw new ReflectionException('Trying to invoke non static method ' . $this->class . '::' . $this->name . '() without an object'); }
         if ($this->__l instanceof Closure) {
+            // (a closure's function with a scope: __ofClosure)
+            if ($this->class !== 'Closure' && $object instanceof $this->class) { return call_user_func_array($this->__l->bindTo($object), $args); }
             if (!($object instanceof Closure)) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
             if (!isset($this->__i['anyClosure']) && !__reflect('same_closure', $this->__l, $object)) { throw new ReflectionException('Given Closure is not the same as the reflected Closure'); }
             return call_user_func_array([$object, '__invoke'], $args);

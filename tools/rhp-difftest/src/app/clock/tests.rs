@@ -75,3 +75,20 @@ fn times_from_before_the_run_stay() {
         b"<NOW> 1798334330 <NOW+86400> <NOW> 1798247541"
     );
 }
+
+#[test]
+fn a_minute_from_before_that_a_run_started_in() {
+    let t = 1_798_247_932; // 01:18:52
+    let w = |start| Window {
+        start,
+        end: start + 10,
+    };
+    // Stored at 01:18:30; one engine's run started in that minute, the
+    // other's later. Both must print it alike.
+    for (mine, other) in [(t, t + 200), (t + 200, t)] {
+        let mut c = Clock::new(w(mine), w(other));
+        c.know(b"2026-12-26 01:18:30");
+        let out = c.mask(b"December 26, 2026 1:18 am").unwrap();
+        assert_eq!(out, b"<MINUTENOW>");
+    }
+}

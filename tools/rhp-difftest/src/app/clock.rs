@@ -86,16 +86,17 @@ impl Clock {
 
     /// The mask for the time `t`: `NOW` within the run (or [`SOON`] after), `NOW+<seconds>` a
     /// whole number of minutes, hours or days after a time in it (`LATER`
-    /// when the runs are too long to tell which); `None` for any other.
-    fn tag(&self, t: i64) -> Option<String> {
+    /// when the runs are too long to tell which); `None` for any other. A
+    /// time without seconds is any of the `slack` seconds after `t` too.
+    fn tag(&self, t: i64, slack: i64) -> Option<String> {
         let Window { start, end } = self.window;
-        if self.known.contains(&t) {
+        if self.known.range(t..=t + slack).next().is_some() {
             // One that lies within a run can't be told from the run's own
             // times: masked for both engines, whichever run it is in.
-            let within = |w: Window| (w.start..=w.end + SOON).contains(&t);
+            let within = |w: Window| w.start <= t + slack && t <= w.end + SOON;
             return (within(self.window) || within(self.other)).then(|| "NOW".into());
         }
-        if t < start || t > end + HORIZON {
+        if t + slack < start || t > end + HORIZON {
             return None;
         }
         if t <= end + SOON {
@@ -105,7 +106,7 @@ impl Clock {
             return Some("LATER".into());
         }
         [86400, 3600, 60].into_iter().find_map(|unit| {
-            let ahead = (t - start) / unit * unit;
+            let ahead = (t + slack - start) / unit * unit;
             (ahead > 0 && t - ahead <= end).then(|| format!("NOW+{ahead}"))
         })
     }
@@ -122,7 +123,7 @@ impl Clock {
 
     /// `data` with the run's times masked; `None` when it has none.
     pub(super) fn mask(&self, data: &[u8]) -> Option<Vec<u8>> {
-        self.scan(data, |t, slack| self.tag(t).or_else(|| self.tag(t + slack)))
+        self.scan(data, |t, slack| self.tag(t, slack))
     }
 
     /// Replace each time in `data` that `tag` (given it, and how many

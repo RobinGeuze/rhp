@@ -647,16 +647,21 @@ fn base_env() -> Vec<(String, String)> {
 
 /// The script a request runs and its `SCRIPT_NAME`: the `.php` file under
 /// the docroot that the path names (`/wp-login.php`), as a web server's
-/// `location ~ \.php$` does; any other path goes to the front controller.
-fn script_for(app: &App, uri: &str) -> (PathBuf, String) {
+/// `location ~ \.php(/|$)` does, and what follows it (`/rest.php/v1/page`) as
+/// `PATH_INFO`; any other path goes to the front controller.
+fn script_for<'a>(app: &App, uri: &'a str) -> (PathBuf, String, Option<&'a str>) {
     let path = uri.split_once('?').map_or(uri, |(p, _)| p);
-    if path.ends_with(".php") && !path.split('/').any(|c| c == "..") {
-        let file = app.docroot.join(path.trim_start_matches('/'));
+    let (script, info) = match path.find(".php/") {
+        Some(i) => (&path[..i + 4], Some(&path[i + 4..])),
+        None => (path, None),
+    };
+    if script.ends_with(".php") && !script.split('/').any(|c| c == "..") {
+        let file = app.docroot.join(script.trim_start_matches('/'));
         if file.is_file() {
-            return (file, path.to_string());
+            return (file, script.to_string(), info);
         }
     }
-    (app.front.clone(), app.script_name.clone())
+    (app.front.clone(), app.script_name.clone(), None)
 }
 
 /// The CGI/1.1 environment for one request.
@@ -677,9 +682,15 @@ fn cgi_env(app: &App, req: &Request, b: &Built) -> Vec<(String, String)> {
     set("REQUEST_URI", uri);
     set("QUERY_STRING", query);
     set("DOCUMENT_ROOT", &app.docroot.to_string_lossy());
-    let (script, script_name) = script_for(app, uri);
+    let (script, script_name, info) = script_for(app, uri);
     set("SCRIPT_FILENAME", &script.to_string_lossy());
     set("SCRIPT_NAME", &script_name);
+    if let Some(info) = info {
+        set(
+            "PATH_INFO",
+            &String::from_utf8_lossy(&url_decode(&info.replace('+', "%2B"))),
+        );
+    }
     set("HTTP_HOST", "localhost");
     if req.sends_body(body_len) {
         set("CONTENT_TYPE", req.content_type());

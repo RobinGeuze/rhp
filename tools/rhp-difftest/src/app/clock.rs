@@ -60,6 +60,8 @@ pub(super) struct Clock {
     rfc: Regex,
     minute: Regex,
     day_minute: Regex,
+    minute_day: Regex,
+    digits: Regex,
 }
 
 impl Clock {
@@ -85,6 +87,10 @@ impl Clock {
             day_minute: re(
                 r"(?<!\d)(\d\d?) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (20\d\d),?(?: -| at)? (\d\d):(\d\d)(?![:\d])",
             ),
+            minute_day: re(
+                r"(?<![\d:])(\d\d):(\d\d), (\d\d?) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (20\d\d)",
+            ),
+            digits: re(r"(?<!\d)(20\d\d)([01]\d)([0-3]\d)([0-2]\d)([0-5]\d)([0-5]\d)(?!\d)"),
         }
     }
 
@@ -138,7 +144,7 @@ impl Clock {
         mut tag: impl FnMut(i64, i64) -> Option<String>,
     ) -> Option<Vec<u8>> {
         type Parse = fn(&[&str]) -> Option<i64>;
-        let kinds: [(&Regex, &str, Parse); 5] = [
+        let kinds: [(&Regex, &str, Parse); 7] = [
             (&self.epoch, "", |g| g[0].parse().ok()),
             (&self.datetime, "DT", |g| {
                 utc(g[0], g[1].parse().ok()?, [g[2], g[3], g[4], g[5]])
@@ -153,6 +159,13 @@ impl Clock {
             }),
             (&self.day_minute, "MINUTE", |g| {
                 utc(g[2], month(g[1])?, [g[0], g[3], g[4], "0"])
+            }),
+            (&self.minute_day, "MINUTE", |g| {
+                utc(g[4], month(g[3])?, [g[2], g[0], g[1], "0"])
+            }),
+            // MediaWiki's timestamps.
+            (&self.digits, "TS", |g| {
+                utc(g[0], g[1].parse().ok()?, [g[2], g[3], g[4], g[5]])
             }),
         ];
         let mut out = data.to_vec();

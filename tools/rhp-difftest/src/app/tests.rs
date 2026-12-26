@@ -270,11 +270,20 @@ fn a_php_path_runs_that_script() {
         front: dir.join("web/index.php"),
         script_name: "/index.php".into(),
     };
-    let front = (dir.join("web/index.php"), "/index.php".to_string());
+    let front = (dir.join("web/index.php"), "/index.php".to_string(), None);
     assert_eq!(
         script_for(&app, "/login.php?x=1"),
-        (dir.join("web/login.php"), "/login.php".to_string())
+        (dir.join("web/login.php"), "/login.php".to_string(), None)
     );
+    assert_eq!(
+        script_for(&app, "/login.php/v1/x?y=/z.php/"),
+        (
+            dir.join("web/login.php"),
+            "/login.php".to_string(),
+            Some("/v1/x")
+        )
+    );
+    assert_eq!(script_for(&app, "/missing.php/v1"), front);
     assert_eq!(script_for(&app, "/hello/"), front);
     assert_eq!(script_for(&app, "/missing.php"), front);
     assert_eq!(script_for(&app, "/../secret.php"), front);

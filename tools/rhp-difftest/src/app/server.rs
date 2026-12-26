@@ -38,8 +38,7 @@ pub(super) fn free_port() -> Result<u16, String> {
 /// `/sitemap.xml` that the application serves.
 const ROUTER: &str = r#"<?php
 $_SERVER['DOCUMENT_ROOT'] = '{DOCROOT}';
-if (str_ends_with(explode('?', $_SERVER['REQUEST_URI'], 2)[0], '.php')
-    && is_file('{DOCROOT}' . explode('?', $_SERVER['REQUEST_URI'], 2)[0])) {
+if (preg_match('~^[^?]*?\.php(?=[/?]|$)~', $_SERVER['REQUEST_URI'], $m) && is_file('{DOCROOT}' . $m[0])) {
     return false;
 }
 $_SERVER['SCRIPT_FILENAME'] = '{FRONT}';

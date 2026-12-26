@@ -166,7 +166,10 @@ def cmd_smoke(apps):
     for a in apps:
         d = HERE / a["name"]
         out = subprocess.run(
-            [php, a["console"], "--version"], cwd=d, capture_output=True, text=True
+            [php, a["console"], a.get("console_version", "--version")],
+            cwd=d,
+            capture_output=True,
+            text=True,
         )
         print(f"[{a['name']}] {a['console']} --version: {out.stdout.strip()}")
         if out.returncode != 0:

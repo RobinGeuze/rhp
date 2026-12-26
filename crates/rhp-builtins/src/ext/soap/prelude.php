@@ -7,6 +7,13 @@ final class Url
 final class Sdl
 {
     public function __construct() { throw new \Error("Cannot directly construct Soap\\Sdl"); }
+    // to_xml_array()'s copy of a Traversable's elements (no frame in php).
+    public static function __elements($it)
+    {
+        $copy = [];
+        foreach ($it as $k => $v) { $copy[$k] = $v; }
+        return $copy;
+    }
 }
 }
 
@@ -124,6 +131,4 @@ class SoapClient
     public function __setSoapHeaders($headers = null) { return __soap('SoapClient::__setSoapHeaders', $this, $headers); }
     public function __setLocation(?string $location = null) { return __soap('SoapClient::__setLocation', $this, $location); }
 }
-
-function __soap_iterator_to_array($it) { return iterator_to_array($it, true); }
 }

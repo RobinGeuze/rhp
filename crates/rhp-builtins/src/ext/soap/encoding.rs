@@ -2455,7 +2455,7 @@ unsafe fn to_xml_array(
         let class = host.class_name(class).unwrap_or_default();
         if host.reflect_is_a(&class, b"Traversable") {
             value = host.call_callable(
-                &Value::str("__soap_iterator_to_array"),
+                &Value::str("Soap\\Sdl::__elements"),
                 std::slice::from_ref(&data.v),
             )?;
             REF_MAP.with(|m| {

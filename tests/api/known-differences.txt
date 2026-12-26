@@ -3,4 +3,3 @@
 # rhp lacks, `+ row` rhp has and php lacks. Only shrink this list (`--check-known`
 # names the FIXED rows); rewrite it with
 # `cargo run -p rhp-difftest -- api --write-known tests/api/known-differences.txt`.
-- P PDORow::$queryString public string

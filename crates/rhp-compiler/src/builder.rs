@@ -521,6 +521,27 @@ impl<'c> ProtoBuilder<'c> {
         };
     }
 
+    /// Point the conditional jumps at `positions` to `target`.
+    pub(crate) fn patch_cond(&mut self, positions: &[usize], to: u32) {
+        for &p in positions {
+            match &mut self.code[p] {
+                Instr::JmpFalse { target, .. }
+                | Instr::JmpTrue { target, .. }
+                | Instr::JmpNull { target, .. }
+                | Instr::JmpNotNull { target, .. } => *target = to,
+                i => unreachable!("no conditional jump: {i:?}"),
+            }
+        }
+    }
+
+    /// Take back the instruction emitted last, to which nothing jumps.
+    pub(crate) fn drop_last(&mut self) {
+        self.code.pop();
+        if self.lines.last().map(|&(pc, _)| pc as usize) == Some(self.code.len()) {
+            self.lines.pop();
+        }
+    }
+
     pub(crate) fn here(&self) -> u32 {
         self.code.len() as u32
     }

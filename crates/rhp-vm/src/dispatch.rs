@@ -300,7 +300,7 @@ impl Vm {
     #[cold]
     #[inline(never)]
     fn lval_global(&mut self, top: usize, name: Reg, rw: bool) -> Result<(), Thrown> {
-        let n = conv::to_string_bytes(&self.reg_r(top, name)?);
+        let n = self.name_str(top, name)?;
         if rw
             && self
                 .globals
@@ -314,7 +314,7 @@ impl Vm {
         cell_define(&cell);
         self.cursor_root = CursorRoot::Cell(cell);
         self.cursor_static = None;
-        self.cursor_global = Some(n);
+        self.cursor_global = Some(n.as_bytes().to_vec());
         self.cursor_steps.clear();
         self.rw_null_keys = 0;
         self.cursor_null_key = false;
@@ -638,7 +638,7 @@ impl Vm {
     #[inline(never)]
     fn unset_static_prop(&mut self, top: usize, class: ClassRef, name: Reg) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
-        let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
+        let pname = self.name_str(top, name)?;
         Err(Thrown::error(
             "Error",
             format!(
@@ -660,7 +660,7 @@ impl Vm {
         write: bool,
     ) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
-        let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
+        let pname = self.name_str(top, name)?;
         self.check_static_prop_access(top, cls, &pname)?;
         let cell = self.static_prop_cell(cls, &pname)?;
         if !write && cell.borrow().is_undef() {
@@ -682,7 +682,7 @@ impl Vm {
         name: Reg,
     ) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
-        let pname = conv::to_string_bytes(&self.reg_get(top, name));
+        let pname = self.name_str(top, name)?;
         let v = match self.class(cls).static_props.get(&pname[..]) {
             Some(sp) if self.static_prop_accessible(self.stack[top].defining_class, sp) => {
                 match deref(&sp.cell.borrow()) {
@@ -696,10 +696,19 @@ impl Vm {
         Ok(())
     }
 
+    /// The name of a variable that is looked up at run time, in `r`
+    /// (zval_try_get_tmp_string).
+    fn name_str(&mut self, top: usize, r: Reg) -> Result<PhpStr, Thrown> {
+        Ok(match self.reg_r(top, r)? {
+            Value::Str(s) => s,
+            v => PhpStr::from_vec(self.to_string_vm(&v)?),
+        })
+    }
+
     /// `$GLOBALS[name]`.
     #[inline(never)]
     fn fetch_global(&mut self, top: usize, dst: Reg, name: Reg, write: bool) -> Result<(), Thrown> {
-        let n = conv::to_string_bytes(&self.reg_r(top, name)?);
+        let n = self.name_str(top, name)?;
         if write {
             cell_define(&self.global_cell(&n));
         }
@@ -710,6 +719,26 @@ impl Vm {
                 self.diag(builtins::E_WARNING, &msg)?;
                 Value::Null
             }
+        };
+        self.reg_set(top, dst, v);
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn fetch_global_is(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        name: Reg,
+        test: bool,
+    ) -> Result<(), Thrown> {
+        let n = self.name_str(top, name)?;
+        let v = self.globals.get(n.as_bytes()).map(|c| deref(&c.borrow()));
+        self.free_tmp(top, self.stack[top].proto.num_cvs, name);
+        let v = match v {
+            _ if test => Value::Bool(v.is_some_and(|v| !is_null(&v))),
+            None | Some(Value::Undef) => Value::Null,
+            Some(v) => v,
         };
         self.reg_set(top, dst, v);
         Ok(())
@@ -2510,7 +2539,7 @@ impl Vm {
                     }
                     Instr::LvalStaticPropDyn { class, name, rw } => {
                         let cls = self.resolve_class_autoload(top, class)?;
-                        let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
+                        let pname = self.name_str(top, name)?;
                         self.check_static_prop_access(top, cls, &pname)?;
                         let cell = self.static_prop_cell(cls, &pname)?;
                         if rw && cell.borrow().is_undef() {
@@ -2553,12 +2582,15 @@ impl Vm {
                     Instr::FetchGlobal { dst, name, write } => {
                         self.fetch_global(top, dst, name, write)?;
                     }
+                    Instr::FetchGlobalIs { dst, name, test } => {
+                        self.fetch_global_is(top, dst, name, test)?
+                    }
                     Instr::FetchGlobals { dst } => {
                         let v = self.globals_array();
                         self.reg_set(top, dst, v);
                     }
                     Instr::UnsetGlobal { name } => {
-                        let n = conv::to_string_bytes(&self.reg_r(top, name)?);
+                        let n = self.name_str(top, name)?;
                         self.unset_global(&n);
                     }
                     // (Each one call: see `lvalue.rs`.)
@@ -6802,22 +6834,27 @@ impl Vm {
 
 /// Where php's code for the loop whose head (condition) is at `pc` starts
 /// its body: rhp tests a while/for condition at the top, behind a
-/// `Jmp` to the next instruction, and leaves through a `JmpFalse` to just
-/// past the back edge; php tests it at the bottom. `None`: not a loop head.
+/// `Jmp` to the next instruction, and leaves through conditional jumps to
+/// just past the back edge, the last one before the body; php tests it at
+/// the bottom. `None`: not a loop head.
 fn loop_body_start(code: &[Instr], pc: usize) -> Option<usize> {
     let back_edge = |i: &Instr| matches!(i, Instr::Jmp { target } if *target as usize == pc);
     if pc == 0 || !back_edge(&code[pc - 1]) {
         return None;
     }
+    let mut body = pc;
     for (k, i) in code.iter().enumerate().skip(pc) {
         match i {
             Instr::JmpFalse { target, .. }
+            | Instr::JmpTrue { target, .. }
+            | Instr::JmpNull { target, .. }
+            | Instr::JmpNotNull { target, .. }
                 if (*target as usize) > 0
                     && code.get(*target as usize - 1).is_some_and(back_edge) =>
             {
-                return Some(k + 1);
+                body = k + 1;
             }
-            i if back_edge(i) => return Some(pc),
+            i if back_edge(i) => return Some(body),
             _ => {}
         }
     }

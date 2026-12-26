@@ -8,7 +8,7 @@ use crate::parse::cst::{
 use rhp_bytecode::{ClassRef, CmpKind, IncludeKind, Instr, Reg};
 use rhp_values::{Thrown, Value};
 
-use crate::assign::{as_reference, check_globals_write, is_globals_var};
+use crate::assign::{as_reference, check_globals_write, globals_index, is_globals_var};
 use crate::builder::{ProtoBuilder, ScopeKind};
 use crate::fold::{literal_array, literal_value, php_swaps_operands};
 use crate::names::{identifier_name, NameKind};
@@ -695,6 +695,165 @@ impl ProtoBuilder<'_> {
         Ok(self.reclaim_temps_but(mark, dst))
     }
 
+    /// The tests of an `isset()`: for each operand a `Nop` in the place of a
+    /// jump, the register it looks at, and whether that holds the answer (a
+    /// bool) or the value (set unless null).
+    pub(crate) fn compile_isset_tests(
+        &mut self,
+        i: &crate::parse::cst::IssetConstruct,
+    ) -> Result<Vec<(usize, Reg, bool)>, Thrown> {
+        for v in i.values.iter() {
+            let mut e: &Expression = v;
+            while let Expression::Parenthesized(p) = e {
+                e = p.expression;
+            }
+            if !crate::assign::is_variable(e) {
+                return Err(compile_error(
+                    "Cannot use isset() on the result of an expression (you can use \"null !== expression\" instead)",
+                    self.cur_line,
+                ));
+            }
+        }
+        let mut jumps = Vec::new();
+        for v in i.values.iter() {
+            // `isset($o->prop)` must consult `__isset`, not `__get`.
+            // A nullsafe `$o?->prop` too: a null object makes IssetProp false.
+            let prop = match v {
+                Expression::Access(Access::Property(pa)) => Some((pa.object, &pa.property)),
+                Expression::Access(Access::NullSafeProperty(pa)) => Some((pa.object, &pa.property)),
+                _ => None,
+            };
+            if let Some((object, property)) = prop {
+                let obj = self.compile_quiet(object)?;
+                let r = self.alloc_temp();
+                match self.compile_prop_selector(property)? {
+                    Sel::Static(name) => self.emit(Instr::IssetProp { dst: r, obj, name }),
+                    Sel::Dyn(name) => self.emit(Instr::IssetPropDyn { dst: r, obj, name }),
+                }
+                // IssetProp yields a bool; false short-circuits.
+                let pos = self.code.len();
+                self.emit(Instr::Nop); // JmpFalse r -> false
+                jumps.push((pos, r, true));
+                continue;
+            }
+            // `isset($c[$k])`: a string offset out of range reads as
+            // "" (not null), so dimension isset has its own opcode.
+            if let Some(index) = globals_index(v) {
+                let name = self.compile_expr(index)?;
+                let r = self.alloc_temp();
+                self.emit(Instr::FetchGlobalIs {
+                    dst: r,
+                    name,
+                    test: true,
+                });
+                let pos = self.code.len();
+                self.emit(Instr::Nop); // JmpFalse r -> false
+                jumps.push((pos, r, true));
+                continue;
+            }
+            if let Expression::ArrayAccess(aa) = v {
+                let arr = self.compile_quiet(aa.array)?;
+                let key = self.compile_expr(aa.index)?;
+                let r = self.alloc_temp();
+                self.emit(Instr::IssetDim { dst: r, arr, key });
+                let pos = self.code.len();
+                self.emit(Instr::Nop); // JmpFalse r -> false
+                jumps.push((pos, r, true));
+                continue;
+            }
+            // isset($this): ZEND_ISSET_ISEMPTY_THIS, no error.
+            let r = if crate::util::is_this(v) {
+                self.cv(b"this")
+            } else {
+                self.compile_quiet(v)? // null if absent (DimFetch returns null)
+            };
+            let pos = self.code.len();
+            self.emit(Instr::Nop); // JmpNull r -> false
+            jumps.push((pos, r, false));
+        }
+        Ok(jumps)
+    }
+
+    /// A condition: jumps, still without their target, for when the truth
+    /// of `expr` is `on`; the code goes on when it is not. `!`, `&&`, `||`
+    /// and `isset()` become jumps themselves, and leave no bool behind.
+    pub(crate) fn compile_cond(
+        &mut self,
+        expr: &Expression,
+        on: bool,
+    ) -> Result<Vec<usize>, Thrown> {
+        rhp_values::stack::deep(|| self.compile_cond_deep(expr, on))
+    }
+
+    fn compile_cond_deep(&mut self, expr: &Expression, on: bool) -> Result<Vec<usize>, Thrown> {
+        use mago_span::HasSpan;
+        use BinaryOperator as Op;
+        // (An operand compiled before is in its register.)
+        if self.expr_regs.is_empty() {
+            match expr {
+                Expression::Parenthesized(p) => return self.compile_cond(p.expression, on),
+                Expression::UnaryPrefix(u) if matches!(u.operator, UnaryPrefixOperator::Not(_)) => {
+                    return self.compile_cond(u.operand, !on);
+                }
+                Expression::Binary(b) if literal_bool(b.lhs).is_none() => {
+                    let is_and = match b.operator {
+                        Op::And(_) | Op::LowAnd(_) => Some(true),
+                        Op::Or(_) | Op::LowOr(_) => Some(false),
+                        _ => None,
+                    };
+                    if let Some(is_and) = is_and {
+                        self.cur_line = self.cx.line_of(crate::stmt::ast_offset(expr));
+                        // The left side decides alone when it is not `is_and`.
+                        let mut out = self.compile_cond(b.lhs, !is_and)?;
+                        if on != is_and {
+                            out.extend(self.compile_cond(b.rhs, on)?);
+                            return Ok(out);
+                        }
+                        let decided = out;
+                        let out = self.compile_cond(b.rhs, on)?;
+                        let end = self.here();
+                        self.patch_cond(&decided, end);
+                        return Ok(out);
+                    }
+                }
+                Expression::Construct(Construct::Isset(i)) => {
+                    self.cur_line = self.cx.line_of(crate::stmt::ast_offset(expr));
+                    let tests = self
+                        .compile_isset_tests(i)
+                        .map_err(|e| self.cx.locate(e, expr.span().start.offset))?;
+                    let n = tests.len();
+                    let (mut set, mut unset) = (Vec::new(), Vec::new());
+                    for (k, (pos, r, is_bool)) in tests.into_iter().enumerate() {
+                        // All but the last can only answer "not set".
+                        let on = on && k + 1 == n;
+                        self.code[pos] = match (is_bool, on) {
+                            (true, true) => Instr::JmpTrue { cond: r, target: 0 },
+                            (true, false) => Instr::JmpFalse { cond: r, target: 0 },
+                            (false, true) => Instr::JmpNotNull { src: r, target: 0 },
+                            (false, false) => Instr::JmpNull { src: r, target: 0 },
+                        };
+                        if on { &mut set } else { &mut unset }.push(pos);
+                    }
+                    if !on {
+                        return Ok(unset);
+                    }
+                    let end = self.here();
+                    self.patch_cond(&unset, end);
+                    return Ok(set);
+                }
+                _ => {}
+            }
+        }
+        let cond = self.compile_expr(expr)?;
+        let pos = self.code.len();
+        self.emit(if on {
+            Instr::JmpTrue { cond, target: 0 }
+        } else {
+            Instr::JmpFalse { cond, target: 0 }
+        });
+        Ok(vec![pos])
+    }
+
     /// `&&`/`and` (is_and=true) or `||`/`or` lowered to short-circuit branches,
     /// materializing a bool in `dst`. On the short path `&&`→false, `||`→true;
     /// on the full path `dst = (bool)rhs`.
@@ -715,9 +874,7 @@ impl ProtoBuilder<'_> {
             }
         }
         let dst = self.alloc_temp();
-        let a = self.compile_expr(b.lhs)?;
-        let jcond = self.code.len();
-        self.emit(Instr::Nop); // JmpFalse(&&)/JmpTrue(||) a -> short
+        let short_jumps = self.compile_cond(b.lhs, !is_and)?;
         let rb = self.compile_expr(b.rhs)?;
         self.emit(Instr::CastBool { dst, a: rb });
         let jend = self.code.len();
@@ -725,17 +882,7 @@ impl ProtoBuilder<'_> {
         let short = self.code.len() as u32;
         self.emit(Instr::LoadBool { dst, b: !is_and });
         let end = self.code.len() as u32;
-        self.code[jcond] = if is_and {
-            Instr::JmpFalse {
-                cond: a,
-                target: short,
-            }
-        } else {
-            Instr::JmpTrue {
-                cond: a,
-                target: short,
-            }
-        };
+        self.patch_cond(&short_jumps, short);
         self.code[jend] = Instr::Jmp { target: end };
         Ok(dst)
     }
@@ -896,35 +1043,36 @@ impl ProtoBuilder<'_> {
             }
         }
         let dst = self.alloc_temp();
-        let cond = self.compile_expr(c.condition)?;
-        // Elvis: the condition is the value when truthy. The jump frees a
-        // temporary.
-        let early = c.then.is_none() && cond >= self.num_cvs;
-        if early {
-            self.emit(Instr::Mov { dst, src: cond });
-        }
-        let jf = self.code.len();
-        self.emit(Instr::Nop); // JmpFalse cond -> else
-        match &c.then {
+        let jf = match &c.then {
             Some(then) => {
+                let jf = self.compile_cond(c.condition, false)?;
                 let t = self.compile_expr(then)?;
                 self.mov_branch(dst, t);
+                jf
             }
-            None if early => {}
+            // Elvis: the condition is the value when truthy. The jump frees
+            // a temporary.
             None => {
-                self.emit(Instr::Mov { dst, src: cond });
+                let cond = self.compile_expr(c.condition)?;
+                let early = cond >= self.num_cvs;
+                if early {
+                    self.emit(Instr::Mov { dst, src: cond });
+                }
+                let jf = self.code.len();
+                self.emit(Instr::JmpFalse { cond, target: 0 });
+                if !early {
+                    self.emit(Instr::Mov { dst, src: cond });
+                }
+                vec![jf]
             }
-        }
+        };
         let jend = self.code.len();
         self.emit(Instr::Nop); // Jmp end
         let else_label = self.code.len() as u32;
         let e = self.compile_expr(c.r#else)?;
         self.mov_branch(dst, e);
         let end = self.code.len() as u32;
-        self.code[jf] = Instr::JmpFalse {
-            cond,
-            target: else_label,
-        };
+        self.patch_cond(&jf, else_label);
         self.code[jend] = Instr::Jmp { target: end };
         Ok(dst)
     }
@@ -1338,65 +1486,15 @@ impl ProtoBuilder<'_> {
             Construct::Require(i) => self.compile_include(i.value, IncludeKind::Require),
             Construct::RequireOnce(i) => self.compile_include(i.value, IncludeKind::RequireOnce),
             Construct::Isset(i) => {
-                // AND over each operand: true iff every value is non-null.
-                for v in i.values.iter() {
-                    let mut e: &Expression = v;
-                    while let Expression::Parenthesized(p) = e {
-                        e = p.expression;
-                    }
-                    if !crate::assign::is_variable(e) {
-                        return Err(compile_error(
-                            "Cannot use isset() on the result of an expression (you can use \"null !== expression\" instead)",
-                            self.cur_line,
-                        ));
-                    }
-                }
+                // (The operands' temporaries come after the result.)
                 let dst = self.alloc_temp();
-                let mut jumps = Vec::new();
-                for v in i.values.iter() {
-                    // `isset($o->prop)` must consult `__isset`, not `__get`.
-                    // A nullsafe `$o?->prop` too: a null object makes IssetProp false.
-                    let prop = match v {
-                        Expression::Access(Access::Property(pa)) => Some((pa.object, &pa.property)),
-                        Expression::Access(Access::NullSafeProperty(pa)) => {
-                            Some((pa.object, &pa.property))
-                        }
-                        _ => None,
-                    };
-                    if let Some((object, property)) = prop {
-                        let obj = self.compile_quiet(object)?;
-                        let r = self.alloc_temp();
-                        match self.compile_prop_selector(property)? {
-                            Sel::Static(name) => self.emit(Instr::IssetProp { dst: r, obj, name }),
-                            Sel::Dyn(name) => self.emit(Instr::IssetPropDyn { dst: r, obj, name }),
-                        }
-                        // IssetProp yields a bool; false short-circuits.
-                        let pos = self.code.len();
-                        self.emit(Instr::Nop); // JmpFalse r -> false
-                        jumps.push((pos, r, true));
-                        continue;
-                    }
-                    // `isset($c[$k])`: a string offset out of range reads as
-                    // "" (not null), so dimension isset has its own opcode.
-                    if let Expression::ArrayAccess(aa) = v {
-                        let arr = self.compile_quiet(aa.array)?;
-                        let key = self.compile_expr(aa.index)?;
-                        let r = self.alloc_temp();
-                        self.emit(Instr::IssetDim { dst: r, arr, key });
-                        let pos = self.code.len();
-                        self.emit(Instr::Nop); // JmpFalse r -> false
-                        jumps.push((pos, r, true));
-                        continue;
-                    }
-                    // isset($this): ZEND_ISSET_ISEMPTY_THIS, no error.
-                    let r = if crate::util::is_this(v) {
-                        self.cv(b"this")
-                    } else {
-                        self.compile_quiet(v)? // null if absent (DimFetch returns null)
-                    };
-                    let pos = self.code.len();
-                    self.emit(Instr::Nop); // JmpNull r -> false
-                    jumps.push((pos, r, false));
+                // AND over each operand: true iff every value is non-null.
+                let jumps = self.compile_isset_tests(i)?;
+                if let [(pos, r, true)] = jumps[..] {
+                    // One dimension or property: its test is the answer.
+                    debug_assert_eq!(pos + 1, self.code.len());
+                    self.drop_last();
+                    return Ok(r);
                 }
                 self.emit(Instr::LoadBool { dst, b: true });
                 let jend = self.code.len();
@@ -1774,7 +1872,7 @@ fn is_this_var(e: &Expression) -> bool {
 /// The truth value of a literal (`0`, `'x'`, `true`, `null`, ...), which
 /// php's compiler knows as a constant, or of `!` and `&&` / `||` over
 /// such constants (zend_compile_short_circuiting's constant result).
-fn literal_bool(e: &Expression) -> Option<bool> {
+pub(crate) fn literal_bool(e: &Expression) -> Option<bool> {
     let mut e = e;
     while let Expression::Parenthesized(p) = e {
         e = p.expression;

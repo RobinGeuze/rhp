@@ -1330,14 +1330,12 @@ impl ProtoBuilder<'_> {
             }
             // `$GLOBALS[$k] ??= v`: a quiet read of the global.
             LvalRoot::Global(name) => {
-                let all = self.alloc_temp();
-                self.emit(Instr::FetchGlobals { dst: all });
                 let t = self.alloc_temp();
-                let key = self.keep_temp(*name);
-                self.emit(Instr::DimFetchIs {
+                let name = self.keep_temp(*name);
+                self.emit(Instr::FetchGlobalIs {
                     dst: t,
-                    arr: all,
-                    key,
+                    name,
+                    test: false,
                 });
                 t
             }

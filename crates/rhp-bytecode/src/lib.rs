@@ -1293,6 +1293,14 @@ pub enum Instr {
         /// warning.
         write: bool,
     },
+    /// `isset($GLOBALS[$name])` and `??`: the global variable's value, null
+    /// when there is none.
+    FetchGlobalIs {
+        dst: Reg,
+        name: Reg,
+        /// The answer of `isset()` instead of the value.
+        test: bool,
+    },
     /// Bare `$GLOBALS` read: a by-value copy of the global symbol table.
     FetchGlobals {
         dst: Reg,

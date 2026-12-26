@@ -34,16 +34,14 @@ impl ProtoBuilder<'_> {
         // no jump to the end (declare(ticks) skips a tick right after one).
         macro_rules! clause {
             ($cond:expr, $last:expr, $body:block) => {{
-                let cond = self.compile_expr($cond)?;
-                let jf = self.code.len();
-                self.emit(Instr::Nop); // JmpFalse cond -> next clause
+                let jf = self.compile_cond($cond, false)?; // -> next clause
                 $body
                 if !$last {
                     end_jumps.push(self.code.len());
                     self.emit(Instr::Nop); // Jmp -> end
                 }
                 let next = self.here();
-                self.code[jf] = Instr::JmpFalse { cond, target: next };
+                self.patch_cond(&jf, next);
             }};
         }
 
@@ -99,9 +97,7 @@ impl ProtoBuilder<'_> {
     pub(crate) fn compile_while(&mut self, w: &crate::parse::cst::While) -> Result<(), Thrown> {
         self.emit_loop_entry();
         let top = self.here();
-        let cond = self.compile_expr(w.condition)?;
-        let jf = self.code.len();
-        self.emit(Instr::Nop); // JmpFalse cond -> end
+        let jf = self.compile_cond(w.condition, false)?; // -> end
         self.loops.push(self.loop_ctx(false));
         self.enter_goto_scope(false);
         match &w.body {
@@ -112,7 +108,7 @@ impl ProtoBuilder<'_> {
         self.goto_scope.pop();
         self.emit(Instr::Jmp { target: top });
         let end = self.here();
-        self.code[jf] = Instr::JmpFalse { cond, target: end };
+        self.patch_cond(&jf, end);
         self.patch_all(ctx.break_jumps, end);
         self.patch_all(ctx.continue_jumps, top);
         Ok(())
@@ -129,8 +125,8 @@ impl ProtoBuilder<'_> {
         let ctx = self.loops.pop().unwrap();
         self.goto_scope.pop();
         let cont = self.here(); // continue -> re-test the condition
-        let cond = self.compile_expr(d.condition)?;
-        self.emit(Instr::JmpTrue { cond, target: top });
+        let jt = self.compile_cond(d.condition, true)?;
+        self.patch_cond(&jt, top);
         let end = self.here();
         self.patch_all(ctx.break_jumps, end);
         self.patch_all(ctx.continue_jumps, cont);
@@ -147,18 +143,16 @@ impl ProtoBuilder<'_> {
         let jf = if f.conditions.is_empty() {
             None
         } else {
-            let mut last = None;
+            let mut exits = Vec::new();
             let n = f.conditions.len();
             for (i, e) in f.conditions.iter().enumerate() {
-                last = Some(if i + 1 < n {
-                    self.compile_discarded(e)?
+                if i + 1 < n {
+                    self.compile_discarded(e)?;
                 } else {
-                    self.compile_expr(e)?
-                });
+                    exits = self.compile_cond(e, false)?;
+                }
             }
-            let pos = self.code.len();
-            self.emit(Instr::Nop); // JmpFalse last -> end
-            Some((last.unwrap(), pos))
+            Some(exits)
         };
         self.loops.push(self.loop_ctx(false));
         self.enter_goto_scope(false);
@@ -174,8 +168,8 @@ impl ProtoBuilder<'_> {
         }
         self.emit(Instr::Jmp { target: top });
         let end = self.here();
-        if let Some((cond, pos)) = jf {
-            self.code[pos] = Instr::JmpFalse { cond, target: end };
+        if let Some(jf) = jf {
+            self.patch_cond(&jf, end);
         }
         self.patch_all(ctx.break_jumps, end);
         self.patch_all(ctx.continue_jumps, cont);

@@ -416,6 +416,16 @@ impl ProtoBuilder<'_> {
     pub(crate) fn compile_quiet(&mut self, e: &Expression) -> Result<Reg, Thrown> {
         match e {
             Expression::Parenthesized(p) => self.compile_quiet(p.expression),
+            Expression::ArrayAccess(aa) if crate::assign::is_globals_var(aa.array) => {
+                let name = self.compile_expr(aa.index)?;
+                let dst = self.alloc_temp();
+                self.emit(Instr::FetchGlobalIs {
+                    dst,
+                    name,
+                    test: false,
+                });
+                Ok(dst)
+            }
             Expression::ArrayAccess(aa) => {
                 let arr = self.compile_quiet(aa.array)?;
                 let key = self.compile_expr(aa.index)?;

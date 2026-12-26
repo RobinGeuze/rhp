@@ -84,3 +84,18 @@ print_r($p); echo str_replace("\0", '?', serialize($p)), "\n";
 foreach ($p as $k => $v) echo $k, '=>', $v, ' '; echo count($p), "\n";
 $p = new class extends SplPriorityQueue { public function compare($a, $b): int { return $b <=> $a; } };
 foreach ([3, 1, 2] as $i) $p->insert(new D("p$i"), $i); echo $p->extract()->n, ' '; $p->next(); echo count($p), ' '; $p = null; echo "\n";
+
+// foreach over a SplFixedArray: a position in the live array.
+$fa = SplFixedArray::fromArray([1, null, 'c', 4, 5]);
+foreach ($fa as $k => $v) {
+    echo $k, '=', json_encode($v), ' ';
+    if ($k === 0) { $fa[1] = 'written'; }
+    if ($k === 2) { $fa->setSize(4); }
+    if ($k === 3) { $fa->setSize(6); $fa[4] = new ArrayObject([$k]); }
+    foreach ($fa as $in) { if ($in === 'c') { break; } echo '.'; }
+}
+echo "\n";
+foreach (new SplFixedArray(0) as $v) { echo 'never'; }
+class Doubled extends SplFixedArray { function offsetGet($i): mixed { return 'got'; } }
+$d = new Doubled(2); $d[0] = 7;
+foreach ($d as $k => $v) { var_dump($k, $v, $d[$k]); }

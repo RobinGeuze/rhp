@@ -629,6 +629,15 @@ impl IteratorFuncs for FixedArrayIter {
         self.current.set(0);
         Ok(())
     }
+
+    fn fetch_plain(&self, fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
+        if fetched {
+            self.current.set(self.current.get() + 1);
+        }
+        let at = self.current.get();
+        let v = self.st.elements.borrow().get(at as usize).cloned();
+        Some(v.map(|v| (ArrayKey::Int(at), v)))
+    }
 }
 
 /// `spl_fixedarray_get_iterator`.

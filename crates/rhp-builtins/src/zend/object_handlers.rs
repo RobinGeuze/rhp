@@ -201,12 +201,16 @@ pub enum CloneObj {
 }
 
 /// See [`ObjectHandlers::free_order`].
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub enum FreeOrder {
     /// As they are stored.
     Stored,
     /// From the last to the first.
     LastFirst,
+    /// The other properties, then the array in the first one from its last
+    /// to its first element. The function gives the keys in that order when
+    /// it is not the array's own (`SplDoublyLinkedList`).
+    Linked(fn(&ObjectHandle) -> Option<Vec<i64>>),
     /// Each object, then its data (`SplObjectStorage`, whose first two
     /// properties are the objects and the data).
     ObjectThenInfo,

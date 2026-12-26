@@ -22,7 +22,7 @@ use crate::{Host, Thrown};
 
 pub(super) static HANDLERS: ObjectHandlers = ObjectHandlers {
     get_iterator: Some(get_iterator),
-    free_order: FreeOrder::LastFirst,
+    free_order: FreeOrder::Linked(from_tail),
     ..ObjectHandlers::STD
 };
 
@@ -90,6 +90,21 @@ fn link(h: &ObjectHandle, id: i64, next: bool) -> Option<i64> {
         _ => None,
     });
     Some(other.flatten().unwrap_or(id + by))
+}
+
+/// The ids from the tail to the head (spl_dllist_object_free_storage pops
+/// the elements); `None` for a list without links, which has them in order.
+fn from_tail(h: &ObjectHandle) -> Option<Vec<i64>> {
+    if slots::array(h, PREV, PhpArray::is_empty)? {
+        return None;
+    }
+    let mut ids = Vec::new();
+    let mut at = slots::int(h, TAIL);
+    while let Some(id) = at {
+        ids.push(id);
+        at = link(h, id, false);
+    }
+    Some(ids)
 }
 
 /// Make `a` and `b` neighbours; `None`: beyond that end of the list.

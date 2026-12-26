@@ -1191,7 +1191,16 @@ impl ProtoBuilder<'_> {
             let mut steps = Vec::new();
             let root = self.collect_lvalue_steps(a.lhs, &mut steps)?;
             let at = self.cur_line;
-            let rhs = self.compile_expr(a.rhs)?;
+            let mut rhs = self.compile_expr(a.rhs)?;
+            // The value of an assignment is a copy: what it assigned to may
+            // refer to the array written here (`own_store`).
+            if rhs < self.num_cvs
+                && matches!(crate::util::unparen(a.rhs), Expression::Assignment(_))
+            {
+                let t = self.alloc_temp();
+                self.emit(Instr::Mov { dst: t, src: rhs });
+                rhs = t;
+            }
             let after = std::mem::replace(&mut self.cur_line, at);
             let r = match &a.operator {
                 AssignmentOperator::Assign(_) => {

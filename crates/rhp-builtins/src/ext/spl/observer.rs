@@ -8,6 +8,7 @@ use rhp_values::ops::deref;
 use rhp_values::{gc, ArrayKey, ObjectHandle, PhpArray, Value};
 use rustc_hash::FxHashMap;
 
+use super::plain::{method, PlainMethod};
 use super::slots;
 use crate::zend::internal_iterator::{self, IteratorFuncs};
 use crate::zend::object_handlers::{
@@ -422,6 +423,81 @@ fn fn_step(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     Ok(Value::Null)
 }
+
+// --- without a frame (see `plain`) ---------------------------------------------
+
+type Args<'a> = &'a mut [Value];
+
+/// The key of the object `o` in the storage `h`, unless its class has a
+/// getHash() of its own.
+#[inline]
+fn plain_key(host: &mut dyn Host, h: &ObjectHandle, o: &Value) -> Option<ArrayKey> {
+    let id = object_id(o)?;
+    let own = overridden(host, h).ok()? & HASH == 0;
+    own.then_some(ArrayKey::Int(i64::from(id)))
+}
+
+fn plain_has(host: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let key = plain_key(host, h, &args[0])?;
+    slots::array(h, OBJECTS, |a| Value::Bool(a.contains_key(&key)))
+}
+
+fn plain_get(host: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let key = plain_key(host, h, &args[0])?;
+    info(h, &key)
+}
+
+/// offsetSet() for an object that is there: its new info.
+fn plain_set(host: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let key = plain_key(host, h, &args[0])?;
+    if globals(host)?.depth > 0 {
+        return None;
+    }
+    let stored = slots::array_mut(h, INFOS, |a| {
+        a.contains_key(&key) && a.store_in_place(Some(key), &mut args[1])
+    });
+    (stored == Some(true)).then_some(Value::Null)
+}
+
+fn plain_count(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::array(h, OBJECTS, |a| Value::Int(a.len() as i64))
+}
+
+fn plain_valid(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::array(h, OBJECTS, |a| Value::Bool(a.current().is_some()))
+}
+
+fn plain_current(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::array(h, OBJECTS, |a| a.current().map(|(_, v)| deref(v))).flatten()
+}
+
+fn plain_position(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::int(h, INDEX).map(Value::Int)
+}
+
+fn plain_next(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    step(h);
+    Some(Value::Null)
+}
+
+fn plain_rewind(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    rewind(h);
+    Some(Value::Null)
+}
+
+const STORAGE: &str = "SplObjectStorage";
+
+pub(super) static PLAIN: &[PlainMethod] = &[
+    method(STORAGE, "offsetExists", 1, plain_has),
+    method(STORAGE, "offsetGet", 1, plain_get),
+    method(STORAGE, "offsetSet", 2, plain_set),
+    method(STORAGE, "count", 0, plain_count),
+    method(STORAGE, "valid", 0, plain_valid),
+    method(STORAGE, "current", 0, plain_current),
+    method(STORAGE, "key", 0, plain_position),
+    method(STORAGE, "next", 0, plain_next),
+    method(STORAGE, "rewind", 0, plain_rewind),
+];
 
 pub(super) fn register(m: &mut crate::Registry) {
     crate::register_helpers(

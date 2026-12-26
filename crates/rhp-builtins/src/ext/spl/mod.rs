@@ -7,6 +7,7 @@ mod dllist;
 mod fixedarray;
 mod heap;
 mod observer;
+pub mod plain;
 mod slots;
 
 pub(crate) use array::prop_exists as array_prop_exists;

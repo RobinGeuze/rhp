@@ -967,6 +967,7 @@ dependencies = [
  "sha1",
  "sha2",
  "sha3",
+ "smallvec",
  "whirlpool",
  "xxhash-rust",
 ]

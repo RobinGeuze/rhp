@@ -1963,6 +1963,37 @@ impl PhpArray {
         self.make_mut().append_mut()
     }
 
+    /// Move `v` to `key` (`None`: `[]`) when nothing is copied, allocated or
+    /// released for it but a string: an array of this handle alone, with room
+    /// for a new element. False, with nothing done, otherwise.
+    #[inline]
+    pub fn store_in_place(&mut self, key: Option<ArrayKey>, v: &mut Value) -> bool {
+        debug_assert!(!matches!(v, Value::Undef | Value::Ref(_)));
+        if self.ref_count() != 1 {
+            return false;
+        }
+        let d = self.make_mut();
+        if let Some(slot) = key.as_ref().and_then(|k| d.get_mut(k)) {
+            let plain = matches!(
+                slot,
+                Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_)
+            );
+            if plain {
+                *slot = std::mem::replace(v, Value::Null);
+            }
+            return plain;
+        }
+        let Some(key) = key.or_else(|| d.next_append_key().map(ArrayKey::Int)) else {
+            return false;
+        };
+        let next = ArrayKey::Int(i64::from(d.used));
+        if !d.allocated() || d.used == d.size() || !d.is_hash() && key != next {
+            return false;
+        }
+        *d.get_or_insert_mut(key) = std::mem::replace(v, Value::Null);
+        true
+    }
+
     /// COW mutable access to an existing slot (no insert).
     #[inline]
     pub fn get_mut(&mut self, key: &ArrayKey) -> Option<&mut Value> {

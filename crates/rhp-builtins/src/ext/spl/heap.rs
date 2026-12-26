@@ -6,7 +6,9 @@
 use std::cmp::Ordering;
 
 use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
+use smallvec::SmallVec;
 
+use super::plain::{method, PlainMethod};
 use super::slots;
 use crate::host::host_compare;
 use crate::zend::internal_iterator::{self, IteratorFuncs};
@@ -398,6 +400,166 @@ fn get_iterator(
     super::no_foreach_by_reference(by_ref)?;
     internal_iterator::create(host, Box::new(HeapIter(h.clone())))
 }
+
+// --- without a frame (see `plain`) ---------------------------------------------
+
+type Args<'a> = &'a mut [Value];
+
+fn plain_count(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::int(h, COUNT).map(Value::Int)
+}
+
+fn plain_is_empty(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::int(h, COUNT).map(|n| Value::Bool(n == 0))
+}
+
+fn plain_valid(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::int(h, COUNT).map(|n| Value::Bool(n > 0))
+}
+
+/// The heap of `h` with its class's own order, when a change of it now is
+/// allowed and calls no code.
+fn plain_heap<'h>(host: &mut dyn Host, h: &'h ObjectHandle) -> Option<Heap<'h>> {
+    check(h, true).ok()?;
+    Heap::of(host, h).ok().filter(|p| p.cmp != Cmp::User)
+}
+
+impl Heap<'_> {
+    /// Whether the int `a` is less than the int `b` in the heap's order.
+    fn below(&self, a: i64, b: i64) -> bool {
+        match self.cmp {
+            Cmp::Min => b < a,
+            _ => a < b,
+        }
+    }
+
+    /// The int that element `i` of `list` is compared by.
+    fn int_at(&self, list: &[Value], i: usize) -> Option<i64> {
+        match list.get(i * self.width + self.width - 1)? {
+            Value::Int(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    fn swap(&self, list: &mut [Value], a: usize, b: usize) {
+        for i in 0..self.width {
+            list.swap(a * self.width + i, b * self.width + i);
+        }
+    }
+
+    /// The path of the last element of `list` when it takes the place of
+    /// the first: spl_ptr_heap_delete_top's comparisons, all of ints.
+    fn path_down(&self, list: &[Value], n: usize) -> Option<SmallVec<[usize; 32]>> {
+        let mut path = SmallVec::new();
+        let bottom = self.int_at(list, n)?;
+        let mut parent = 0;
+        while parent < n / 2 {
+            let mut child = parent * 2 + 1;
+            let mut at = self.int_at(list, child)?;
+            if child != n {
+                let other = self.int_at(list, child + 1)?;
+                if self.below(at, other) {
+                    (child, at) = (child + 1, other);
+                }
+            }
+            if !self.below(bottom, at) {
+                break;
+            }
+            path.push(child);
+            parent = child;
+        }
+        Some(path)
+    }
+}
+
+/// insert() where ints are compared.
+fn plain_insert(host: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let heap = plain_heap(host, h)?;
+    let w = heap.width;
+    let Value::Int(own) = *args.get(w - 1)? else {
+        return None;
+    };
+    let n = count(h);
+    slots::array_mut(h, ELEMENTS, |a| {
+        if a.ref_count() != 1 || a.len() != n * w || a.data().table_size() < (n + 1) * w {
+            return None;
+        }
+        let mut path: SmallVec<[usize; 32]> = SmallVec::new();
+        let list = a.make_mut().list_mut()?;
+        let mut pos = n;
+        while pos > 0 {
+            let parent = (pos - 1) / 2;
+            if !heap.below(heap.int_at(list, parent)?, own) {
+                break;
+            }
+            path.push(parent);
+            pos = parent;
+        }
+        for (i, v) in args.iter_mut().enumerate() {
+            let v = std::mem::replace(v, Value::Null);
+            a.insert(ArrayKey::Int((n * w + i) as i64), v);
+        }
+        let list = a.make_mut().list_mut()?;
+        let mut pos = n;
+        for parent in path {
+            heap.swap(list, pos, parent);
+            pos = parent;
+        }
+        Some(())
+    })??;
+    slots::set(h, COUNT, Value::Int(n as i64 + 1));
+    Some(Value::Bool(true))
+}
+
+/// extract() where ints are compared, of a priority queue the data.
+fn plain_extract(host: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let heap = plain_heap(host, h)?;
+    let w = heap.width;
+    if w == 2 && slots::int(h, EXTRACT) != Some(EXTR_DATA) {
+        return None;
+    }
+    let n = count(h).checked_sub(1)?;
+    let top = slots::array_mut(h, ELEMENTS, |a| {
+        if a.ref_count() != 1 || a.len() != (n + 1) * w {
+            return None;
+        }
+        let list = a.make_mut().list_mut()?;
+        // (The priority goes, so it is an int too.)
+        if w == 2 {
+            heap.int_at(list, 0)?;
+        }
+        let path = heap.path_down(list, n)?;
+        heap.swap(list, 0, n);
+        let mut parent = 0;
+        for child in path {
+            heap.swap(list, parent, child);
+            parent = child;
+        }
+        let mut last = None;
+        for i in (n * w..(n + 1) * w).rev() {
+            last = a.make_mut().remove_at(i);
+        }
+        last.map(|(_, v)| v)
+    })??;
+    slots::set(h, COUNT, Value::Int(n as i64));
+    Some(top)
+}
+
+const HEAP: &str = "SplHeap";
+const PRIORITY_QUEUE: &str = "SplPriorityQueue";
+
+pub(super) static PLAIN: &[PlainMethod] = &[
+    method(HEAP, "count", 0, plain_count),
+    method(HEAP, "isEmpty", 0, plain_is_empty),
+    method(HEAP, "valid", 0, plain_valid),
+    method(HEAP, "insert", 1, plain_insert),
+    method(HEAP, "extract", 0, plain_extract),
+    method(PRIORITY_QUEUE, "count", 0, plain_count),
+    method(PRIORITY_QUEUE, "isEmpty", 0, plain_is_empty),
+    method(PRIORITY_QUEUE, "valid", 0, plain_valid),
+    method(PRIORITY_QUEUE, "insert", 2, plain_insert),
+    method(PRIORITY_QUEUE, "extract", 0, plain_extract),
+];
 
 pub(super) fn register(m: &mut crate::Registry) {
     crate::register_helpers(

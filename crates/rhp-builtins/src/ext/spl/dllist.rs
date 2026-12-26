@@ -14,6 +14,7 @@ use std::cell::Cell;
 use rhp_values::ops::deref;
 use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 
+use super::plain::{method, PlainMethod};
 use super::slots;
 use crate::zend::internal_iterator::{self, IteratorFuncs};
 use crate::zend::object_handlers::{FreeOrder, ObjectHandlers};
@@ -419,6 +420,100 @@ fn fn_move(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     set_walk(h, walk);
     Ok(gone.unwrap_or(Value::Null))
 }
+
+// --- without a frame (see `plain`) ---------------------------------------------
+
+type Args<'a> = &'a mut [Value];
+
+fn plain_count(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::int(h, COUNT).map(Value::Int)
+}
+
+fn plain_is_empty(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::int(h, COUNT).map(|n| Value::Bool(n == 0))
+}
+
+/// push() onto an empty list, or one that ends in the newest element: no
+/// links.
+fn plain_push(_: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let (last, tail) = (slots::int(h, LAST_ID)?, slots::int(h, TAIL));
+    if tail.is_some_and(|t| t != last) {
+        return None;
+    }
+    let id = last + 1;
+    let stored = slots::array_mut(h, VALUES, |a| {
+        a.store_in_place(Some(ArrayKey::Int(id)), &mut args[0])
+    });
+    if stored != Some(true) {
+        return None;
+    }
+    slots::set(h, LAST_ID, Value::Int(id));
+    if tail.is_none() {
+        slots::set(h, HEAD, Value::Int(id));
+    }
+    slots::set(h, TAIL, Value::Int(id));
+    slots::set(h, COUNT, Value::Int(count(h) + 1));
+    Some(Value::Null)
+}
+
+fn plain_pop(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    take_end(h, true)
+}
+
+fn plain_shift(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    take_end(h, false)
+}
+
+fn plain_top(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    value(h, slots::int(h, TAIL)?)
+}
+
+fn plain_bottom(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    value(h, slots::int(h, HEAD)?)
+}
+
+fn plain_valid(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    Some(Value::Bool(slots::int(h, TRAVERSE).is_some()))
+}
+
+fn plain_current(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let v = slots::int(h, TRAVERSE).and_then(|e| value(h, e));
+    Some(v.unwrap_or(Value::Null))
+}
+
+fn plain_position(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    slots::int(h, POSITION).map(Value::Int)
+}
+
+fn plain_next(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let f = slots::int(h, FLAGS).filter(|f| f & IT_DELETE == 0)?;
+    set_walk(h, move_forward(h, f, own_walk(h)).0);
+    Some(Value::Null)
+}
+
+fn plain_rewind(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    set_walk(h, start(h, slots::int(h, FLAGS)?));
+    Some(Value::Null)
+}
+
+const LIST: &str = "SplDoublyLinkedList";
+
+pub(super) static PLAIN: &[PlainMethod] = &[
+    method(LIST, "count", 0, plain_count),
+    method(LIST, "isEmpty", 0, plain_is_empty),
+    method(LIST, "push", 1, plain_push),
+    method(LIST, "pop", 0, plain_pop),
+    method(LIST, "shift", 0, plain_shift),
+    method(LIST, "top", 0, plain_top),
+    method(LIST, "bottom", 0, plain_bottom),
+    method(LIST, "valid", 0, plain_valid),
+    method(LIST, "current", 0, plain_current),
+    method(LIST, "key", 0, plain_position),
+    method(LIST, "next", 0, plain_next),
+    method(LIST, "rewind", 0, plain_rewind),
+    method("SplQueue", "enqueue", 1, plain_push),
+    method("SplQueue", "dequeue", 0, plain_shift),
+];
 
 pub(super) fn register(m: &mut crate::Registry) {
     crate::register_helpers(

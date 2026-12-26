@@ -224,7 +224,7 @@ impl Vm {
     /// Something is due that a builtin call takes care of: a throw that
     /// waits, a memory limit crossing, a timeout or signal.
     #[inline(always)]
-    fn call_owes(&self) -> bool {
+    pub(crate) fn call_owes(&self) -> bool {
         self.mem.attention() | self.interrupt.load(Ordering::Relaxed)
             || self.pending_throw.is_some()
     }

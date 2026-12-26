@@ -17,6 +17,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use rhp_builtins::PlainMethod;
 use rhp_bytecode::{FunctionProto, ParamDefault, ProtoFlags, Reg, TypeHint, TypeKind};
 use rhp_values::{gc, ClassId, ClosureData, ObjectHandle, Value};
 
@@ -238,6 +239,8 @@ pub(crate) struct Target {
     /// The body's call sites (`Frame::sites`).
     pub(crate) sites: *const Cell<Site>,
     shape: Option<Shape>,
+    /// What a method of the prelude mostly does, without a frame.
+    plain: Option<&'static PlainMethod>,
 }
 
 impl Target {
@@ -246,6 +249,7 @@ impl Target {
         class: Option<ClassId>,
         sites: *const Cell<Site>,
         range: Option<ArgRange>,
+        plain: Option<&'static PlainMethod>,
     ) -> Target {
         let shape = Shape::of(&f.proto, range);
         Target {
@@ -253,6 +257,7 @@ impl Target {
             class,
             sites,
             shape,
+            plain,
         }
     }
 
@@ -566,8 +571,106 @@ impl Vm {
         self.stack.push_reserved();
     }
 
+    /// Do what the method `t` does for the object `h` and the arguments at
+    /// `window` when that needs no frame ([`PlainMethod`]):
+    /// its value. The arguments are gone then. `None`, with nothing done but
+    /// references read: the method has to run.
+    ///
+    /// # Safety
+    /// [`Vm::args_fit`] said yes for the `argc` values at `window`, and `t`
+    /// has [`Target::plain`].
+    #[inline(never)]
+    unsafe fn call_plain(
+        &mut self,
+        t: &Target,
+        h: &ObjectHandle,
+        (window, argc): (*mut Value, u16),
+    ) -> Option<Value> {
+        let m = t.plain?;
+        if argc != m.argc || self.dropped_streams.get() || self.call_owes() {
+            return None;
+        }
+        let args = std::slice::from_raw_parts_mut(window, argc as usize);
+        if self.release_pending() {
+            // (So nothing the dispatch loop polls for becomes due.)
+            let matters = |v: &Value| !is_scalar(v) && self.release_matters(v);
+            if self.releases.owed || args.iter().any(matters) {
+                return None;
+            }
+            self.pay_scan();
+        }
+        let v = (m.run)(self, h, args)?;
+        for a in args {
+            if !is_scalar(a) {
+                clear(a);
+            }
+        }
+        Some(v)
+    }
+
+    /// [`Vm::call_plain`] for a call of the running frame `fp`. `this` is
+    /// released as when the method returns. False, with nothing done: the
+    /// method has to run.
+    ///
+    /// # Safety
+    /// As for [`Vm::enter_direct`], and as for [`Vm::call_plain`].
+    #[inline(never)]
+    unsafe fn enter_plain(
+        &mut self,
+        fp: *mut Frame,
+        t: &Target,
+        s: &Shape,
+        this: This,
+        CallRegs { dst, base, argc }: CallRegs,
+        discard: bool,
+    ) -> bool {
+        if dst == Reg::MAX {
+            return false;
+        }
+        let (at, taken) = match this {
+            This::None => return false,
+            This::Copy(p) => (p, None),
+            This::Take(p) => (p.cast_const(), Some(p)),
+        };
+        let Value::Object(h) = &*at else {
+            return false;
+        };
+        if taken.is_some() && (Rc::strong_count(h) == 1 || self.release_pending()) {
+            return false;
+        }
+        // (The method may let go of the variable's last other holder.)
+        let h = h.clone();
+        let caller = &*fp;
+        let window = caller.regs.base().add(base as usize);
+        let Some(v) = self.call_plain(t, &h, (window, argc)) else {
+            return false;
+        };
+        debug_assert!(
+            s.falls || self.fits(&s.ret, t.f.proto.return_type.as_ref(), &v, t.class, None)
+        );
+        if let Some(p) = taken {
+            clear(p);
+        }
+        if discard && matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_)) {
+            // (As in `leave_direct`.)
+            self.release_unused_internal(v, Value::Object(h));
+            return true;
+        }
+        let d = &mut *caller.regs.base().add(dst as usize);
+        if is_scalar(d) {
+            std::ptr::write(d, v);
+        } else {
+            self.reg_set(self.stack.len() - 1, dst, v);
+        }
+        if !(t.class.is_some() && caller.proto.is_internal()) {
+            gc::possible_root_in(self.gc, &Value::Object(h));
+        }
+        true
+    }
+
     /// Call `t` from the running frame `fp`: move the arguments into a new
-    /// frame and push that. False, with nothing done: the general path has
+    /// frame and push that, or have the call done already
+    /// ([`Vm::enter_plain`]). False, with nothing done: the general path has
     /// to make the call.
     ///
     /// # Safety
@@ -597,6 +700,9 @@ impl Vm {
         debug_assert!(s.this != Reg::MAX || matches!(this, This::None));
         if !self.args_fit::<false>(t, s, window, argc, called, !caller.proto.strict_types) {
             return false;
+        }
+        if t.plain.is_some() && self.enter_plain(fp, t, s, this, call, discard) {
+            return true;
         }
         let this = match this {
             This::None => None,

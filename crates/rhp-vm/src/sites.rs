@@ -616,9 +616,12 @@ impl Vm {
             true => self.internal_arg_counts(&f.proto, class).map(|c| c.2),
             false => None,
         };
+        let plain = class.filter(|_| f.proto.is_internal()).and_then(|c| {
+            builtins::plain_method(self.class(c).name.as_bytes(), f.proto.name.as_bytes())
+        });
         let targets = &mut self.sites.targets;
         self.mem.uncounted(|| {
-            let t = Target::new(f.clone(), class, sites, range);
+            let t = Target::new(f.clone(), class, sites, range, plain);
             let t: &'static Target = Box::leak(Box::new(t));
             targets.insert(key, t);
             t

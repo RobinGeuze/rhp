@@ -14,6 +14,7 @@ use rhp_values::ops::deref;
 use rhp_values::{conv, gc, mem, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 use rustc_hash::FxHashMap;
 
+use super::plain::{method, PlainMethod};
 use crate::zend::internal_iterator::{self, IteratorFuncs};
 use crate::zend::object_handlers::{
     self, CloneObj, DimType, DimensionHandlers, FreeOrder, ObjectHandlers, PropPurpose,
@@ -840,6 +841,49 @@ fn fn_unserialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
     }
     Ok(Value::Array(members))
 }
+
+// --- without a frame (see `plain`) ---------------------------------------------
+
+type Args<'a> = &'a mut [Value];
+
+fn plain_size(_: &mut dyn Host, h: &ObjectHandle, _: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<FixedArray>(h)?;
+    (st.cached_resize.get() < 0).then(|| Value::Int(st.size()))
+}
+
+fn plain_get(_: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<FixedArray>(h)?;
+    let Value::Int(i) = args[0] else {
+        return None;
+    };
+    let elements = st.elements.try_borrow().ok()?;
+    elements.get(usize::try_from(i).ok()?).map(deref)
+}
+
+fn plain_set(_: &mut dyn Host, h: &ObjectHandle, args: Args) -> Option<Value> {
+    let st = object_handlers::payload_of::<FixedArray>(h)?;
+    let Value::Int(i) = args[0] else {
+        return None;
+    };
+    let mut elements = st.elements.try_borrow_mut().ok()?;
+    match elements.get_mut(usize::try_from(i).ok()?)? {
+        Value::Array(_) | Value::Object(_) | Value::Closure(_) => None,
+        Value::Ref(_) | Value::Resource(_) => None,
+        e => {
+            *e = std::mem::replace(&mut args[1], Value::Null);
+            Some(Value::Null)
+        }
+    }
+}
+
+const FIXED: &str = "SplFixedArray";
+
+pub(super) static PLAIN: &[PlainMethod] = &[
+    method(FIXED, "count", 0, plain_size),
+    method(FIXED, "getSize", 0, plain_size),
+    method(FIXED, "offsetGet", 1, plain_get),
+    method(FIXED, "offsetSet", 2, plain_set),
+];
 
 pub(super) fn register(m: &mut crate::Registry) {
     crate::register_helpers(

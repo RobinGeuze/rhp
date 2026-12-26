@@ -1,14 +1,20 @@
-//! `SplDoublyLinkedList`'s `get_iterator` (spl_dllist_get_iterator): a
-//! `foreach` walks the list with its own traverse pointer and position, so
-//! nested loops over one list (and the list's own `current()`) don't
-//! disturb each other. The list itself is prelude.php's linked arrays
-//! (`__v` values, `__nx` / `__pv` links, `__h` / `__t` ends, by element id).
+//! `SplDoublyLinkedList` (ext/spl/spl_dllist.c). The class is in
+//! prelude.php, its methods declarations around the `__spl_dll_*` helpers
+//! here. An element has an id, never used again, and the list is made of
+//! arrays by id: the values, and the ids of the next and the previous
+//! element where these are not the ids next to its own. So a list that only
+//! grows and shrinks at its ends has no links at all.
+//!
+//! `get_iterator` (spl_dllist_get_iterator): a `foreach` walks the list with
+//! its own traverse pointer and position, so nested loops over one list (and
+//! the list's own `current()`) don't disturb each other.
 
 use std::cell::Cell;
 
 use rhp_values::ops::deref;
-use rhp_values::{conv, ArrayKey, ObjectHandle, PhpStr, Value};
+use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 
+use super::slots;
 use crate::zend::internal_iterator::{self, IteratorFuncs};
 use crate::zend::object_handlers::{FreeOrder, ObjectHandlers};
 use crate::{Host, Thrown};
@@ -19,89 +25,171 @@ pub(super) static HANDLERS: ObjectHandlers = ObjectHandlers {
     ..ObjectHandlers::STD
 };
 
-const IT_LIFO: i64 = 2;
+const VALUES: usize = 0;
+const NEXT: usize = 1;
+const PREV: usize = 2;
+const HEAD: usize = 3;
+const TAIL: usize = 4;
+const COUNT: usize = 5;
+const LAST_ID: usize = 6;
+const TRAVERSE: usize = 7;
+const POSITION: usize = 8;
+const FLAGS: usize = 9;
+
 const IT_DELETE: i64 = 1;
+const IT_LIFO: i64 = 2;
+/// SPL_DLLIST_IT_FIX: the direction can't change.
+const IT_FIX: i64 = 4;
 
-fn key(name: &str) -> PhpStr {
-    PhpStr::from(format!("\0SplDoublyLinkedList\0{name}").as_str())
+fn count(h: &ObjectHandle) -> i64 {
+    slots::int(h, COUNT).unwrap_or(0)
 }
 
-fn slot(h: &ObjectHandle, name: &str) -> Value {
-    h.borrow()
-        .props()
-        .get(&key(name))
-        .map(deref)
-        .unwrap_or(Value::Null)
-}
-
-fn id_of(v: &Value) -> Option<i64> {
-    match v {
-        Value::Int(i) => Some(*i),
-        _ => None,
+/// intern->flags; the class's own until something sets them
+/// (spl_dllist_object_new_ex).
+#[inline]
+fn flags(host: &mut dyn Host, h: &ObjectHandle) -> i64 {
+    match slots::int(h, FLAGS) {
+        Some(f) => f,
+        None => class_flags(host, h),
     }
 }
 
-/// The element after (`next`) or before `id`.
+#[cold]
+fn class_flags(host: &mut dyn Host, h: &ObjectHandle) -> i64 {
+    let class = host.class_name(h.borrow().class).unwrap_or_default();
+    let f = if host.reflect_is_a(&class, b"SplStack") {
+        IT_FIX | IT_LIFO
+    } else if host.reflect_is_a(&class, b"SplQueue") {
+        IT_FIX
+    } else {
+        0
+    };
+    slots::set(h, FLAGS, Value::Int(f));
+    f
+}
+
+/// The element after (`next`) or before the element `id`; none once that
+/// left the list.
 fn link(h: &ObjectHandle, id: i64, next: bool) -> Option<i64> {
-    match slot(h, if next { "__nx" } else { "__pv" }) {
-        Value::Array(a) => a
-            .get(&ArrayKey::Int(id))
-            .map(deref)
-            .as_ref()
-            .and_then(id_of),
-        _ => None,
-    }
-}
-
-fn set(h: &ObjectHandle, name: &str, v: Value) {
-    let old = h.borrow_mut().props_mut().insert(key(name), v);
-    drop(old);
-}
-
-/// Remove `id` from link table `name`.
-fn unlink(h: &ObjectHandle, name: &str, id: i64) {
-    let mut b = h.borrow_mut();
-    let old = match b.props_mut().get_mut(&key(name)) {
-        Some(Value::Array(a)) => a.remove(&ArrayKey::Int(id)),
-        _ => None,
+    let (end, links, by) = if next {
+        (TAIL, NEXT, 1)
+    } else {
+        (HEAD, PREV, -1)
     };
-    drop(b);
-    drop(old);
+    if slots::int(h, end) == Some(id) {
+        return None;
+    }
+    let key = ArrayKey::Int(id);
+    if !slots::array(h, VALUES, |a| a.contains_key(&key))? {
+        return None;
+    }
+    let other = slots::array(h, links, |a| match a.get(&key) {
+        Some(Value::Int(i)) => Some(*i),
+        _ => None,
+    });
+    Some(other.flatten().unwrap_or(id + by))
 }
 
-/// prelude.php's `__pop` (`back`) or `__shift`: unlink the tail or head
-/// and release its value.
-fn take_end(h: &ObjectHandle, back: bool) {
-    let (end, other_end) = if back { ("__t", "__h") } else { ("__h", "__t") };
-    let Some(e) = id_of(&slot(h, end)) else {
+/// Make `a` and `b` neighbours; `None`: beyond that end of the list.
+fn join(h: &ObjectHandle, a: Option<i64>, b: Option<i64>) {
+    if let (Some(a), Some(b)) = (a, b) {
+        let put = |links: usize, id: i64, to: i64, plain: bool| {
+            slots::array_mut(h, links, |l| match plain {
+                true if l.is_empty() => {}
+                true => drop(l.remove(&ArrayKey::Int(id))),
+                false => l.insert(ArrayKey::Int(id), Value::Int(to)),
+            });
+        };
+        put(NEXT, a, b, b == a + 1);
+        put(PREV, b, a, b == a + 1);
         return;
-    };
-    let inner = link(h, e, !back);
-    match inner {
-        Some(i) => unlink(h, if back { "__nx" } else { "__pv" }, i),
-        None => set(h, other_end, Value::Null),
     }
-    set(h, end, inner.map_or(Value::Null, Value::Int));
-    let n = conv::to_int(&slot(h, "__n"));
-    set(h, "__n", Value::Int(n - 1));
-    unlink(h, "__nx", e);
-    unlink(h, "__pv", e);
-    let v = {
-        let mut b = h.borrow_mut();
-        match b.props_mut().get_mut(&key("__v")) {
-            Some(Value::Array(a)) => a.remove(&ArrayKey::Int(e)),
-            _ => None,
-        }
+    if a.is_none() {
+        slots::set_int(h, HEAD, b);
+    }
+    if b.is_none() {
+        slots::set_int(h, TAIL, a);
+    }
+}
+
+/// Put `v` between the neighbours `before` and `after`.
+fn add(h: &ObjectHandle, v: Value, before: Option<i64>, after: Option<i64>) {
+    let id = slots::int(h, LAST_ID).unwrap_or(0) + 1;
+    slots::set(h, LAST_ID, Value::Int(id));
+    slots::array_mut(h, VALUES, |a| a.insert(ArrayKey::Int(id), v));
+    join(h, before, Some(id));
+    join(h, Some(id), after);
+    slots::set(h, COUNT, Value::Int(count(h) + 1));
+}
+
+fn push(h: &ObjectHandle, v: Value) {
+    add(h, v, slots::int(h, TAIL), None);
+}
+
+/// Unlink the element `id`; its value.
+fn take(h: &ObjectHandle, id: i64) -> Value {
+    let (before, after) = (link(h, id, false), link(h, id, true));
+    let key = ArrayKey::Int(id);
+    for links in [NEXT, PREV] {
+        slots::array_mut(h, links, |a| {
+            if !a.is_empty() {
+                drop(a.remove(&key));
+            }
+        });
+    }
+    if before.is_none() && after.is_none() {
+        slots::set(h, HEAD, Value::Null);
+        slots::set(h, TAIL, Value::Null);
+    } else {
+        join(h, before, after);
+    }
+    slots::set(h, COUNT, Value::Int(count(h) - 1));
+    let v = slots::array_mut(h, VALUES, |a| a.remove(&key));
+    v.flatten().unwrap_or(Value::Null)
+}
+
+/// spl_ptr_llist_pop (`back`) or spl_ptr_llist_shift.
+fn take_end(h: &ObjectHandle, back: bool) -> Option<Value> {
+    let end = slots::int(h, if back { TAIL } else { HEAD })?;
+    Some(take(h, end))
+}
+
+fn value(h: &ObjectHandle, id: i64) -> Option<Value> {
+    slots::array(h, VALUES, |a| a.get(&ArrayKey::Int(id)).map(deref)).flatten()
+}
+
+/// Where a walk stands: the element's id, and the position.
+type Walk = (Option<i64>, i64);
+
+/// spl_dllist_it_helper_move_forward; also the value it took off the list.
+fn move_forward(h: &ObjectHandle, flags: i64, (at, position): Walk) -> (Walk, Option<Value>) {
+    let Some(old) = at else {
+        return ((at, position), None);
     };
-    drop(v);
+    let back = flags & IT_LIFO != 0;
+    let next = link(h, old, !back);
+    if flags & IT_DELETE != 0 {
+        let position = if back { position - 1 } else { position };
+        return ((next, position), take_end(h, back));
+    }
+    ((next, if back { position - 1 } else { position + 1 }), None)
+}
+
+/// spl_dllist_it_helper_rewind
+fn start(h: &ObjectHandle, flags: i64) -> Walk {
+    if flags & IT_LIFO != 0 {
+        (slots::int(h, TAIL), count(h) - 1)
+    } else {
+        (slots::int(h, HEAD), 0)
+    }
 }
 
 /// `spl_dllist_it`.
 struct DllIter {
     list: ObjectHandle,
     flags: i64,
-    traverse: Cell<Option<i64>>,
-    position: Cell<i64>,
+    walk: Cell<Walk>,
 }
 
 impl IteratorFuncs for DllIter {
@@ -110,58 +198,26 @@ impl IteratorFuncs for DllIter {
     }
 
     fn valid(&self, _: &mut dyn Host) -> Result<bool, Thrown> {
-        Ok(self.traverse.get().is_some())
+        Ok(self.walk.get().0.is_some())
     }
 
     fn current(&self, _: &mut dyn Host) -> Result<Option<Value>, Thrown> {
-        let Some(e) = self.traverse.get() else {
-            return Ok(None);
-        };
-        Ok(match slot(&self.list, "__v") {
-            Value::Array(a) => a.get(&ArrayKey::Int(e)).map(deref),
-            _ => None,
-        })
+        Ok(self.walk.get().0.and_then(|e| value(&self.list, e)))
     }
 
     fn key(&self, _: &mut dyn Host) -> Result<Option<Value>, Thrown> {
-        Ok(Some(Value::Int(self.position.get())))
+        Ok(Some(Value::Int(self.walk.get().1)))
     }
 
-    /// spl_dllist_it_helper_move_forward.
     fn move_forward(&self, _: &mut dyn Host) -> Result<(), Thrown> {
-        let Some(old) = self.traverse.get() else {
-            return Ok(());
-        };
-        let has = || conv::to_int(&slot(&self.list, "__n")) > 0;
-        if self.flags & IT_LIFO != 0 {
-            self.traverse.set(link(&self.list, old, false));
-            self.position.set(self.position.get() - 1);
-            if self.flags & IT_DELETE != 0 && has() {
-                take_end(&self.list, true);
-            }
-        } else {
-            self.traverse.set(link(&self.list, old, true));
-            if self.flags & IT_DELETE != 0 {
-                if has() {
-                    take_end(&self.list, false);
-                }
-            } else {
-                self.position.set(self.position.get() + 1);
-            }
-        }
+        let (walk, gone) = move_forward(&self.list, self.flags, self.walk.get());
+        self.walk.set(walk);
+        drop(gone);
         Ok(())
     }
 
-    /// spl_dllist_it_helper_rewind.
     fn rewind(&self, _: &mut dyn Host) -> Result<(), Thrown> {
-        let n = conv::to_int(&slot(&self.list, "__n"));
-        if self.flags & IT_LIFO != 0 {
-            self.position.set(n - 1);
-            self.traverse.set(id_of(&slot(&self.list, "__t")));
-        } else {
-            self.position.set(0);
-            self.traverse.set(id_of(&slot(&self.list, "__h")));
-        }
+        self.walk.set(start(&self.list, self.flags));
         Ok(())
     }
 }
@@ -172,33 +228,202 @@ fn get_iterator(
     h: &ObjectHandle,
     by_ref: bool,
 ) -> Result<ObjectHandle, Thrown> {
-    if by_ref {
-        return Err(Thrown::error(
-            "Error",
-            "An iterator cannot be used with foreach by reference",
-        ));
-    }
-    // `__fl` is null until first used: the class's own bits.
-    let flags = match slot(h, "__fl") {
-        Value::Int(f) => f,
-        _ => {
-            let cls = host.class_name(h.borrow().class).unwrap_or_default();
-            if host.reflect_is_a(&cls, b"SplStack") {
-                6
-            } else if host.reflect_is_a(&cls, b"SplQueue") {
-                4
-            } else {
-                0
-            }
-        }
+    super::no_foreach_by_reference(by_ref)?;
+    let it = DllIter {
+        list: h.clone(),
+        flags: flags(host, h),
+        walk: Cell::new(own_walk(h)),
     };
-    internal_iterator::create(
-        host,
-        Box::new(DllIter {
-            list: h.clone(),
-            flags: flags & 3,
-            traverse: Cell::new(id_of(&slot(h, "__tp"))),
-            position: Cell::new(conv::to_int(&slot(h, "__pos"))),
-        }),
+    internal_iterator::create(host, Box::new(it))
+}
+
+// --- the methods -------------------------------------------------------------
+
+/// `$this`, the first argument of every helper.
+fn this(args: &[Value]) -> Result<&ObjectHandle, Thrown> {
+    match &args[0] {
+        Value::Object(h) => Ok(h),
+        _ => Err(Thrown::error("Error", "no list")),
+    }
+}
+
+#[cold]
+fn empty(what: &str) -> Thrown {
+    Thrown::error(
+        "RuntimeException",
+        format!("Can't {what} an empty datastructure"),
     )
+}
+
+/// intern->traverse_pointer and intern->traverse_position.
+fn own_walk(h: &ObjectHandle) -> Walk {
+    (
+        slots::int(h, TRAVERSE),
+        slots::int(h, POSITION).unwrap_or(0),
+    )
+}
+
+fn set_walk(h: &ObjectHandle, (at, position): Walk) {
+    slots::set_int(h, TRAVERSE, at);
+    slots::set(h, POSITION, Value::Int(position));
+}
+
+/// `__spl_dll_flags($this)`
+fn fn_flags(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    Ok(Value::Int(flags(host, this(args)?)))
+}
+
+/// `__spl_dll_push($this, $value)`
+fn fn_push(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    push(this(args)?, args[1].clone());
+    Ok(Value::Null)
+}
+
+/// `__spl_dll_unshift($this, $value)`
+fn fn_unshift(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let h = this(args)?;
+    add(h, args[1].clone(), None, slots::int(h, HEAD));
+    Ok(Value::Null)
+}
+
+/// `__spl_dll_pop($this)`
+fn fn_pop(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    take_end(this(args)?, true).ok_or_else(|| empty("pop from"))
+}
+
+/// `__spl_dll_shift($this)`
+fn fn_shift(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    take_end(this(args)?, false).ok_or_else(|| empty("shift from"))
+}
+
+/// `__spl_dll_end($this, $last)`: top() and bottom().
+fn fn_end(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let h = this(args)?;
+    let last = matches!(args[1], Value::Bool(true));
+    let end = slots::int(h, if last { TAIL } else { HEAD });
+    end.and_then(|e| value(h, e))
+        .ok_or_else(|| empty("peek at"))
+}
+
+/// `__spl_dll_next($this, $id)`: the id after `$id` (none given: the first).
+fn fn_next(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let h = this(args)?;
+    let next = match args[1] {
+        Value::Int(id) => link(h, id, true),
+        _ => slots::int(h, HEAD),
+    };
+    Ok(next.map_or(Value::Null, Value::Int))
+}
+
+/// `__spl_dll_list($this)`: the values in their order.
+fn fn_list(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let h = this(args)?;
+    let mut list = PhpArray::new();
+    let mut at = slots::int(h, HEAD);
+    while let Some(e) = at {
+        list.push(value(h, e).unwrap_or(Value::Null));
+        at = link(h, e, true);
+    }
+    Ok(Value::Array(list))
+}
+
+/// spl_ptr_llist_offset for the index in `args[1]`, checked by the method.
+fn offset(host: &mut dyn Host, args: &[Value]) -> Result<i64, Thrown> {
+    let h = this(args)?;
+    let back = flags(host, h) & IT_LIFO != 0;
+    let mut at = slots::int(h, if back { TAIL } else { HEAD });
+    if let Value::Int(n) = args[1] {
+        for _ in 0..n {
+            at = at.and_then(|e| link(h, e, !back));
+        }
+    }
+    at.ok_or_else(|| Thrown::error("OutOfRangeException", "Offset invalid"))
+}
+
+/// `__spl_dll_get($this, $index)`
+fn fn_get(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let e = offset(host, args)?;
+    Ok(value(this(args)?, e).unwrap_or(Value::Null))
+}
+
+/// `__spl_dll_set($this, $index, $value)`: the old value, for the caller to
+/// drop.
+fn fn_set(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let e = ArrayKey::Int(offset(host, args)?);
+    let old = slots::array_mut(this(args)?, VALUES, |a| {
+        a.get_mut(&e).map(|v| std::mem::replace(v, args[2].clone()))
+    });
+    Ok(old.flatten().unwrap_or(Value::Null))
+}
+
+/// `__spl_dll_add($this, $index, $value)`: before the element there.
+fn fn_add(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let e = offset(host, args)?;
+    let h = this(args)?;
+    add(h, args[2].clone(), link(h, e, false), Some(e));
+    Ok(Value::Null)
+}
+
+/// `__spl_dll_unset($this, $index)`: the value, for the caller to drop (a
+/// destructor may use the list).
+fn fn_unset(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let e = offset(host, args)?;
+    let h = this(args)?;
+    let v = take(h, e);
+    if slots::int(h, TRAVERSE) == Some(e) {
+        slots::set(h, TRAVERSE, Value::Null);
+    }
+    Ok(v)
+}
+
+/// `__spl_dll_rewind($this)`
+fn fn_rewind(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let h = this(args)?;
+    let f = flags(host, h);
+    set_walk(h, start(h, f));
+    Ok(Value::Null)
+}
+
+/// `__spl_dll_current($this)`
+fn fn_current(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let h = this(args)?;
+    let v = slots::int(h, TRAVERSE).and_then(|e| value(h, e));
+    Ok(v.unwrap_or(Value::Null))
+}
+
+/// `__spl_dll_move($this, $toggle)`: next(), or prev() with IT_MODE_LIFO to
+/// toggle. The value it took off the list, for the caller to drop.
+fn fn_move(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let h = this(args)?;
+    let toggle = match args[1] {
+        Value::Int(n) => n,
+        _ => 0,
+    };
+    let f = flags(host, h) ^ toggle;
+    let (walk, gone) = move_forward(h, f, own_walk(h));
+    set_walk(h, walk);
+    Ok(gone.unwrap_or(Value::Null))
+}
+
+pub(super) fn register(m: &mut crate::Registry) {
+    crate::register_helpers(
+        m,
+        &[
+            ("__spl_dll_flags", fn_flags, 1, Some(1)),
+            ("__spl_dll_push", fn_push, 2, Some(2)),
+            ("__spl_dll_unshift", fn_unshift, 2, Some(2)),
+            ("__spl_dll_pop", fn_pop, 1, Some(1)),
+            ("__spl_dll_shift", fn_shift, 1, Some(1)),
+            ("__spl_dll_end", fn_end, 2, Some(2)),
+            ("__spl_dll_next", fn_next, 2, Some(2)),
+            ("__spl_dll_list", fn_list, 1, Some(1)),
+            ("__spl_dll_get", fn_get, 2, Some(2)),
+            ("__spl_dll_set", fn_set, 3, Some(3)),
+            ("__spl_dll_add", fn_add, 3, Some(3)),
+            ("__spl_dll_unset", fn_unset, 2, Some(2)),
+            ("__spl_dll_rewind", fn_rewind, 1, Some(1)),
+            ("__spl_dll_current", fn_current, 1, Some(1)),
+            ("__spl_dll_move", fn_move, 2, Some(2)),
+        ],
+    );
 }

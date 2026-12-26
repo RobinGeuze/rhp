@@ -1196,6 +1196,12 @@ register borrow and `&mut self`.
 >   frame with anything in `Rare`, or a by-reference return, goes to
 >   `do_return`.
 > - The caller of a direct frame without `CAPTURED` is the frame below it.
+> - Some methods of the prelude's SPL classes have a native form next to the
+>   declaration (`rhp_builtins::PlainMethod`, ext/spl/plain.rs):
+>   `enter_direct` runs that without a frame (`Vm::enter_plain`). It too looks
+>   first: a call with anything to report, convert, call or release, or that
+>   needs a larger table, is declined with nothing done, and the declaration
+>   runs in a frame that traces and errors can show.
 >
 > **Builtins on the window** (`builtin_calls.rs`). The site of a `Call` of a
 > builtin has, for its number of arguments and its flags, the set of value

@@ -2895,22 +2895,10 @@ impl Vm {
         }
     }
 
-    /// Enter a user function: bind args to the callee's CV registers and push.
-    pub(crate) fn enter_user_call(
-        &mut self,
-        top: usize,
-        callee: UnitFn,
-        dst: Reg,
-        base: Reg,
-        argc: u16,
-    ) -> Result<(), Thrown> {
-        // Raw window: by-ref args arrive as `Value::Ref` and must be kept as
-        // references; by-value binding derefs in `bind_params`.
-        let args = Args::Window { top, base, argc };
-        self.push_user_frame(callee, args, dst, std::ptr::null())
-    }
-
-    /// [`Vm::enter_user_call`] for the function that a call site remembers.
+    /// Enter the user function `t` on the general path: bind the arguments to
+    /// the callee's CV registers and push. (The window is raw: arguments by
+    /// reference arrive as `Value::Ref` and stay so, `bind_params` reads the
+    /// others.)
     pub(crate) fn enter_known(
         &mut self,
         top: usize,

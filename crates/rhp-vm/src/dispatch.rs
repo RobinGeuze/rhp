@@ -6541,6 +6541,23 @@ impl Vm {
         Ok(())
     }
 
+    /// Enter the user function `i`, which frame `top` calls through a value.
+    /// False: it is one of the prelude's.
+    fn enter_function(&mut self, top: usize, i: usize, call: CallRegs) -> Result<bool, Thrown> {
+        let f = self.functions[i].clone();
+        if f.proto.is_internal() {
+            return Ok(false);
+        }
+        let t = self.target(&f, None);
+        let discard = self.frame_at_discarded_call(top);
+        let fp: *mut Frame = &mut self.stack[top];
+        // SAFETY: `fp` is the running frame.
+        if !unsafe { self.enter_direct(fp, t, This::None, None, call, discard) } {
+            self.enter_known(top, t, call)?;
+        }
+        Ok(true)
+    }
+
     /// `CallDyn`: `$f(...)` with the arguments in a window.
     #[inline(never)]
     fn call_dyn(
@@ -6564,9 +6581,7 @@ impl Vm {
             // call (by-reference parameters and return).
             if let Some(Value::Str(n)) = cd.wrapped.as_deref() {
                 if let Some(i) = self.fn_index(n.as_bytes()) {
-                    let callee = self.functions[i].clone();
-                    if !callee.proto.is_internal() {
-                        self.enter_user_call(top, callee, dst, base, argc)?;
+                    if self.enter_function(top, i, CallRegs { dst, base, argc })? {
                         return Ok(());
                     }
                 }
@@ -6579,9 +6594,7 @@ impl Vm {
             let n = n.strip_prefix(b"\\").unwrap_or(n);
             if !n.contains(&b':') {
                 if let Some(i) = self.fn_index(s.as_bytes()) {
-                    let callee = self.functions[i].clone();
-                    if !callee.proto.is_internal() {
-                        self.enter_user_call(top, callee, dst, base, argc)?;
+                    if self.enter_function(top, i, CallRegs { dst, base, argc })? {
                         return Ok(());
                     }
                 }

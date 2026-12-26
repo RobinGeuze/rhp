@@ -36,7 +36,8 @@
 //! thread may free it (it joins that thread's list) and a list can give its
 //! blocks back at any time: above [`KEEP`] bytes when a request ends (what
 //! the engine frees after that can't take the lists above it again), and all
-//! of them when the thread exits. A build with
+//! of them when the thread exits. Blocks of a megabyte and more are mapped
+//! ones on macOS; a request keeps a few it freed ([`KEEP_MAPPED`]). A build with
 //! `RUSTFLAGS="--cfg rhp_system_alloc"` has no lists, for tools that watch
 //! the system allocator (AddressSanitizer, `MallocStackLogging`).
 

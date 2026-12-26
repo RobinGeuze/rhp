@@ -266,8 +266,10 @@ impl Vm {
             let mut od = h.borrow_mut();
             if self.classes[od.class as usize]
                 .handlers
-                .is_some_and(|t| t.write_property.is_some())
-                && !self.is_internal_frame(top)
+                .is_some_and(|t| {
+                    t.property.is_some()
+                        || (t.write_property.is_some() && !self.is_internal_frame(top))
+                })
             {
                 return None;
             }
@@ -392,7 +394,7 @@ impl Vm {
             let mut od = h.borrow_mut();
             if self.classes[od.class as usize]
                 .handlers
-                .is_some_and(|t| t.write_property.is_some())
+                .is_some_and(|t| t.checks_writes())
             {
                 return None;
             }
@@ -430,7 +432,7 @@ impl Vm {
             let mut od = h.borrow_mut();
             if self.classes[od.class as usize]
                 .handlers
-                .is_some_and(|t| t.write_property.is_some())
+                .is_some_and(|t| t.checks_writes())
             {
                 return None;
             }
@@ -445,6 +447,35 @@ impl Vm {
     /// Whether `v` is an instance of the named class/interface (or a Closure for
     /// the `Closure` type). Unresolvable target class → lenient `true` (the class
     /// may be autoloadable; we don't reject on a name we can't see).
+    /// The dimension handlers that answer for property `name` of `h`, which
+    /// does not exist (spl_array_read_property and its siblings, with
+    /// ARRAY_AS_PROPS).
+    #[inline]
+    pub(crate) fn prop_as_dim(
+        &self,
+        h: &ObjectHandle,
+        scope: Option<ClassId>,
+        name: &PhpStr,
+    ) -> Option<&'static builtins::zend::object_handlers::DimensionHandlers> {
+        let cls = h.borrow().class;
+        let t = self.classes[cls as usize].handlers?;
+        if !(t.props_as_dims?)(h) {
+            return None;
+        }
+        // zend_std_has_property(ZEND_PROPERTY_EXISTS): a static or an
+        // inaccessible property is none, a virtual one is there.
+        let key = match classes::resolve_prop(&self.classes, cls, scope, name) {
+            PropRes::Slot(k) if self.class(cls).props.get(&k).is_some_and(|p| p.virt) => {
+                return None
+            }
+            PropRes::Slot(k) => k,
+            PropRes::Dynamic => name.clone(),
+            PropRes::Denied(_) => return t.dimension,
+        };
+        let there = h.borrow().props().contains_key(&key);
+        (!there).then_some(t.dimension).flatten()
+    }
+
     /// Read property `pname` off `o` (visibility-checked, `__get` fallback).
     pub(crate) fn prop_fetch(
         &mut self,
@@ -467,6 +498,11 @@ impl Vm {
         Ok(match o {
             Value::Object(h) => {
                 let cls = h.borrow().class;
+                if let Some(d) = self.prop_as_dim(&h, scope, &pname) {
+                    let k = Value::Str(pname);
+                    let ty = builtins::zend::object_handlers::DimType::R;
+                    return Ok((d.read)(self, &h, Some(&k), ty)?.unwrap_or(Value::Null));
+                }
                 let mut absent_slot = None;
                 let (res, at) = classes::resolve_prop_at(&self.classes, cls, scope, &pname);
                 let denied = match res {
@@ -604,6 +640,12 @@ impl Vm {
                 }
                 let cls = h.borrow().class;
                 let scope = self.stack[top].defining_class;
+                if let Some(d) = self.prop_as_dim(h, scope, &pname) {
+                    use builtins::zend::object_handlers::DimType;
+                    let ty = if unset { DimType::Unset } else { DimType::W };
+                    let v = (d.read)(self, h, Some(&Value::Str(pname)), ty)?;
+                    return Ok(v.map_or(Value::Null, |v| deref(&v)));
+                }
                 // A readonly / set-restricted property (zend_std_read_property
                 // for BP_VAR_W/UNSET).
                 if let PropRes::Slot(k) = classes::resolve_prop(&self.classes, cls, scope, &pname) {
@@ -726,6 +768,9 @@ impl Vm {
         };
         let cls = h.borrow().class;
         let scope = self.stack[top].defining_class;
+        if let Some(d) = self.prop_as_dim(&h, scope, &pname) {
+            return (d.has)(self, &h, &Value::Str(pname), false);
+        }
         let (res, at) = classes::resolve_prop_at(&self.classes, cls, scope, &pname);
         let present = match &res {
             PropRes::Slot(k)
@@ -766,6 +811,17 @@ impl Vm {
         match self.magic(&h, cls, b"__isset", &pname) {
             Some(m) => {
                 let nm = Value::str(pname.as_bytes());
+                let r = self.call_magic(&m, &h, cls, b"__isset", &pname, vec![nm.clone()])?;
+                let r = self.truthy(&r)?;
+                if !self.has_reads(&h) {
+                    return Ok(r);
+                }
+                // has_property reads the property (BP_VAR_IS) and asks the
+                // standard handler only when that finds none.
+                if let Some(g) = self.magic(&h, cls, b"__get", &pname).filter(|_| r) {
+                    let v = self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm])?;
+                    return Ok(!matches!(deref(&v), Value::Null));
+                }
                 let r = self.call_magic(&m, &h, cls, b"__isset", &pname, vec![nm])?;
                 self.truthy(&r)
             }
@@ -774,6 +830,15 @@ impl Vm {
             }
             None => Ok(false),
         }
+    }
+
+    /// [`builtins::zend::object_handlers::PropertyHandlers::has_reads`] of
+    /// `h`'s class.
+    fn has_reads(&self, h: &ObjectHandle) -> bool {
+        let handlers = self.class(h.borrow().class).handlers;
+        handlers
+            .and_then(|t| t.property)
+            .is_some_and(|p| (p.has_reads)(h))
     }
 
     /// has_property's lazy_init label: initialize `h`, then ask the
@@ -844,6 +909,9 @@ impl Vm {
         };
         let cls = h.borrow().class;
         let scope = self.stack[top].defining_class;
+        if let Some(d) = self.prop_as_dim(&h, scope, &pname) {
+            return Ok(!(d.has)(self, &h, &Value::Str(pname), true)?);
+        }
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
         let present = match &res {
             PropRes::Slot(k)
@@ -889,7 +957,14 @@ impl Vm {
         };
         self.pending_magic_fetch = builtins::MagicFetch::Empty;
         let r = self.call_magic(&m, &h, cls, b"__isset", &pname, vec![nm()])?;
-        if !self.truthy(&r)? {
+        let r = self.truthy(&r)?;
+        if self.has_reads(&h) && (!r || self.magic(&h, cls, b"__get", &pname).is_none()) {
+            // (the read found nothing: the standard handler asks again)
+            let r = self.call_magic(&m, &h, cls, b"__isset", &pname, vec![nm()])?;
+            self.truthy(&r)?;
+            return Ok(true);
+        }
+        if !r {
             return Ok(true);
         }
         if let Some(v) = made_by_isset(&h, &res, &pname) {
@@ -918,6 +993,11 @@ impl Vm {
         };
         let cls = h.borrow().class;
         let scope = self.stack[top].defining_class;
+        if let Some(d) = self.prop_as_dim(&h, scope, &pname) {
+            let k = Value::Str(pname);
+            let ty = builtins::zend::object_handlers::DimType::Is;
+            return Ok((d.read)(self, &h, Some(&k), ty)?.unwrap_or(Value::Null));
+        }
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
         let present = match &res {
             PropRes::Slot(k)
@@ -1015,6 +1095,13 @@ impl Vm {
             }
         }
         let scope = self.stack[top].defining_class;
+        if let Some(d) = self.prop_as_dim(&h, scope, &pname) {
+            (d.unset)(self, &h, &Value::Str(pname))?;
+            if self.release_pending() {
+                self.dtor_check = true;
+            }
+            return Ok(());
+        }
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
         if let PropRes::Slot(k) = &res {
             if let Some(pe) = self.hooked_entry(cls, k) {
@@ -1030,9 +1117,13 @@ impl Vm {
             PropRes::Dynamic => Some(pname.clone()),
             PropRes::Denied(_) => None,
         };
-        let present = key
-            .as_ref()
-            .is_some_and(|k| h.borrow().props().contains_key(k));
+        let owned = self.owned_prop(&h, &pname);
+        // (a declared property has its slot in any case)
+        let present = (matches!(res, PropRes::Slot(_))
+            || owned.is_none_or(|p| (p.in_table)(&h, pname.as_bytes())))
+            && key
+                .as_ref()
+                .is_some_and(|k| h.borrow().props().contains_key(k));
         // zend_std_unset_property: the readonly and set visibility checks,
         // unless an unset (not uninitialized) slot defers to `__unset`.
         if let PropRes::Slot(k) = &res {
@@ -1066,6 +1157,9 @@ impl Vm {
             }
             drop(old);
             self.mark_typed_unset(&h, &key);
+            if let Some(p) = owned {
+                (p.refresh)(&h, pname.as_bytes());
+            }
         } else if was_uninit {
             // Reset IS_PROP_UNINIT, bypassing __unset().
             self.mark_typed_unset(&h, key.as_ref().unwrap());
@@ -1306,6 +1400,9 @@ impl Vm {
             if Some(cls) == self.incomplete_class {
                 return Err(self.incomplete_error(&h, "modify a property"));
             }
+            if let Some(d) = self.prop_as_dim(&h, scope, &pname) {
+                return (d.write)(self, &h, Some(&Value::Str(pname)), val);
+            }
             // Directory: readonly properties (which its own scope, as
             // ReflectionProperty or PDO's FETCH_CLASS uses, may still
             // initialize), no dynamic properties.
@@ -1329,7 +1426,17 @@ impl Vm {
                     f(self, &h, pname.as_bytes())?;
                 }
             }
+            let owned = self.owned_prop(&h, &pname);
+            let val = match owned {
+                Some(p) => match (p.write)(self, &h, pname.as_bytes(), val)? {
+                    Some(v) => v,
+                    None => return Ok(()),
+                },
+                None => val,
+            };
             let (res, at) = classes::resolve_prop_at(&self.classes, cls, scope, &pname);
+            let absent = matches!(res, PropRes::Dynamic)
+                && owned.is_some_and(|p| !(p.in_table)(&h, pname.as_bytes()));
             let val = match &res {
                 PropRes::Slot(k) if self.classes[cls as usize].hooked => {
                     match self.hooked_store(&h, cls, k, scope, called, val)? {
@@ -1348,7 +1455,8 @@ impl Vm {
                 PropRes::Dynamic => (pname.clone(), None),
                 PropRes::Denied(vis) => (pname.clone(), Some(vis)),
             };
-            let present = denied.is_none() && h.borrow().props().get_at(at, &key).is_some();
+            let present =
+                denied.is_none() && !absent && h.borrow().props().get_at(at, &key).is_some();
             if !present && denied.is_none() {
                 // A lazy slot (bypassing __set()) or an undefined property
                 // with no unguarded __set() initializes the object, and the
@@ -1500,6 +1608,9 @@ impl Vm {
             };
             rhp_values::gc::possible_root(&old);
             drop(old);
+            if let Some(p) = owned {
+                (p.refresh)(&h, pname.as_bytes());
+            }
             return Ok(());
         }
         if let Value::Closure(_) = o {

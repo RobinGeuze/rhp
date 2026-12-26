@@ -1672,7 +1672,12 @@ fn setup_crypto(
     session: Option<Session>,
 ) -> i32 {
     let taken = slot.with(host, |s| {
-        let raw = s.raw_fd()?;
+        let Some(raw) = s.raw_fd() else {
+            // a client that was never connected
+            let e = crate::main::streams::strerror(libc::EBADF);
+            warn(Code::ProtocolError, format!("SSL: {e}"));
+            return None;
+        };
         let (blocked, persistent) = s
             .sock
             .as_ref()
@@ -2526,9 +2531,7 @@ fn lend(host: &mut dyn Host, stream: &mut FdStream, ctx: Option<&Value>) -> Opti
         std::mem::swap(host.stream_fd_mut(&res)?, stream);
         return Some(res);
     }
-    let null = std::fs::File::open("/dev/null").ok()?;
-    let info = SockInfo::new("generic_socket", None);
-    let stand_in = FdStream::new_socket(null.into(), info);
+    let stand_in = FdStream::new_socket(None, SockInfo::new("generic_socket", None));
     let stream = std::mem::replace(stream, stand_in);
     host.stream_insert_fd(stream, ctx.cloned())
 }

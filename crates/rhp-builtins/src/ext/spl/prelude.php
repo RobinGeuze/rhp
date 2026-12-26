@@ -3,165 +3,66 @@ interface SeekableIterator extends Iterator { public function seek(int $offset):
 class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Countable {
     const STD_PROP_LIST = 1;
     const ARRAY_AS_PROPS = 2;
-    private $__s = []; private $__f = 0; private $__k = []; private $__p = 0;
-    // nApplyCount: the sorts running on this storage.
-    private $__n = 0;
-    // The backing object (foreach by reference reaches its property slots).
-    private $__o = null;
-    // The ArrayObject / ArrayIterator whose storage this one shares.
-    private $__w = null;
-    public function __construct($array = [], int $flags = 0) { if (!func_num_args()) { return; } if (!is_array($array) && !is_object($array)) { __spl_not_array('ArrayIterator::__construct', $array); } if ($this->__n) { self::__sorting(); } $this->__o = is_object($array) && !($array instanceof ArrayObject || $array instanceof ArrayIterator) ? $array : null; if (is_object($array)) { __spl_deprecated('ArrayIterator::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__k = array_keys($this->__s); }
-    // The storage of an ArrayObject / ArrayIterator over $array: another
-    // one's storage (shared, shown as that object), else the array or the
-    // object's properties.
-    private static function __store($me, $array): void {
-        // (storage another one shares stays shared: it sees the new array)
-        if ($me->__w !== null) { __spl_array_bind($me, null); $me->__w = null; }
-        if (($array instanceof ArrayObject || $array instanceof ArrayIterator) && $array !== $me) { __spl_array_bind($me, $array); $me->__w = $array; }
-        else { $me->__s = is_object($array) ? get_object_vars($array) : $array; }
-    }
-    public function current(): mixed { $k = $this->__k[$this->__p] ?? null; return $k === null ? null : ($this->__s[$k] ?? null); }
-    public function key(): mixed { return $this->__k[$this->__p] ?? null; }
-    public function next(): void { $this->__p++; }
-    public function rewind(): void { $this->__k = array_keys($this->__s); $this->__p = 0; }
-    public function valid(): bool { return $this->__p < count($this->__k); }
-    public function seek(int $offset): void {
-        if ($offset < 0 || $offset >= count($this->__s)) { throw new OutOfBoundsException("Seek position $offset is out of range"); }
-        $this->__k = array_keys($this->__s); $this->__p = $offset;
-    }
-    public function count(): int { return count($this->__s); }
-    private static function __sorting(): never { throw new Error('Modification of ArrayObject during sorting is prohibited'); }
-    // spl_array_has_dimension_ex(check_empty=2): the key exists, even
-    // with a null value.
-    public function offsetExists($k): bool { return isset($this->__s[$k]) || ($k === null || is_scalar($k)) && array_key_exists($k === null ? '' : (is_float($k) || is_bool($k) ? (int) $k : $k), $this->__s); }
-    public function offsetGet($k): mixed { return $this->__s[$k]; }
-    public function offsetSet($k, $v): void {
-        if ($this->__n) { self::__sorting(); }
-        if ($k === null) { $this->__s[] = $v; $this->__k[] = array_key_last($this->__s); }
-        else { $new = !array_key_exists($k, $this->__s); $this->__s[$k] = $v; if ($new) { $this->__k[] = array_key_last($this->__s); } }
-    }
-    public function offsetUnset($k): void {
-        if ($this->__n) { self::__sorting(); }
-        if (!array_key_exists($k, $this->__s)) { return; }
-        unset($this->__s[$k]);
-        $i = array_search($k, $this->__k, true);
-        if ($i !== false) { array_splice($this->__k, $i, 1); if ($i < $this->__p) { $this->__p--; } }
-    }
-    public function getArrayCopy(): array { return $this->__s; }
-    public function append($v): void { $this->offsetSet(null, $v); }
-    // spl_array_object's ar_flags, for the iterators that read them.
-    protected function __arFlags(): int { return $this->__f; }
+    public function __construct($array = [], int $flags = 0) { if (func_num_args()) { __spl_array_set($this, $array, func_num_args() === 1 ? null : $flags, 'ArrayIterator::__construct'); } }
+    public function offsetExists($k): bool { return __spl_array_exists($this, $k); }
+    public function offsetGet($k): mixed { return __spl_array_get($this, $k); }
+    public function offsetSet($k, $v): void { __spl_array_put($this, $k, $v); }
+    public function offsetUnset($k): void { __spl_array_unset($this, $k); }
+    public function append($v): void { __spl_array_append($this, $v); }
+    public function getArrayCopy(): array { return __spl_array_copy($this); }
+    public function count(): int { return __spl_array_count($this); }
     #[\Deprecated(since: '8.6')]
-    public function getFlags(): int { return $this->__f; }
+    public function getFlags(): int { return __spl_array_flags($this); }
     #[\Deprecated(since: '8.6')]
-    public function setFlags(int $flags): void { $this->__f = $flags; }
+    public function setFlags(int $flags): void { __spl_array_flags($this, $flags); }
     #[\Deprecated(since: '8.6')]
-    public function asort(int $flags = SORT_REGULAR): true { $this->__n++; try { asort($this->__s, $flags); } finally { $this->__n--; } return true; }
+    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'asort'); try { asort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function ksort(int $flags = SORT_REGULAR): true { $this->__n++; try { ksort($this->__s, $flags); } finally { $this->__n--; } return true; }
+    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'ksort'); try { ksort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
     // spl_array_method parses the callback as "z": uasort() checks it.
     #[\Deprecated(since: '8.6')]
-    public function uasort($callback): true { $this->__n++; try { uasort($this->__s, $callback); } finally { $this->__n--; } return true; }
+    public function uasort($callback): true { $a = __spl_array_sort($this, 'uasort'); try { uasort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function uksort($callback): true { $this->__n++; try { uksort($this->__s, $callback); } finally { $this->__n--; } return true; }
+    public function uksort($callback): true { $a = __spl_array_sort($this, 'uksort'); try { uksort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function natsort(): true { $this->__n++; try { natsort($this->__s); } finally { $this->__n--; } return true; }
+    public function natsort(): true { $a = __spl_array_sort($this, 'natsort'); try { natsort($a); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function natcasesort(): true { $this->__n++; try { natcasesort($this->__s); } finally { $this->__n--; } return true; }
-    public function __serialize(): array { return [$this->__f & 0xffff, $this->__w ?? $this->__s, get_mangled_object_vars($this), null]; }
-    public function __unserialize(array $data): void {
-        self::__checkData($data);
-        $this->__f = $data[0];
-        if ($this->__n) { self::__sorting(); }
-        if (is_object($data[1])) { __spl_deprecated('ArrayIterator::__unserialize(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); }
-        self::__store($this, $data[1]);
-        $this->__loadMembers($data[2]);
-    }
-    // ArrayObject::__unserialize's checks.
-    private static function __checkData(array $data): void {
-        if (!isset($data[0]) || !array_key_exists(1, $data) || !isset($data[2]) || !is_int($data[0]) || !is_array($data[2])
-                || (isset($data[3]) && !is_string($data[3]))) {
-            throw new UnexpectedValueException('Incomplete or ill-typed serialization data');
-        }
-        if (!is_array($data[1]) && !is_object($data[1])) {
-            throw new InvalidArgumentException('Passed variable is not an array or object');
-        }
-    }
-    // object_properties_load: members keyed by mangled names.
-    private function __loadMembers(array $m): void { __object_properties_load($this, $m); }
+    public function natcasesort(): true { $a = __spl_array_sort($this, 'natcasesort'); try { natcasesort($a); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
     public function serialize(): string {
         __serialize_init();
         try {
-            $s = 'x:' . serialize($this->__f & 0x0100ffff);
-            if ($this->__o !== $this) { $s .= serialize($this->__o ?? $this->__w ?? $this->__s) . ';'; }
+            [$f, $a] = __spl_array_state($this);
+            $s = 'x:' . serialize($f);
+            if ($a !== null) { $s .= serialize($a) . ';'; }
             $s .= 'm:' . serialize(get_mangled_object_vars($this));
         } finally { __serialize_destroy(); }
         return $s;
     }
-    public function __debugInfo(): array { return __spl_array_debug_info($this); }
     #[\Deprecated(since: '8.6')]
     public function unserialize(string $data): void {
-        if ($this->__n) { self::__sorting(); }
-        [$f, $s, $m] = __spl_array_unserialize($data, 'ArrayIterator::unserialize');
-        if ($f === null) { return; }
-        if (is_object($s)) { __spl_deprecated('ArrayIterator::unserialize(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); $s = get_object_vars($s); }
-        $this->__f = $f; if ($s !== null) { $this->__s = $s; $this->__k = array_keys($s); }
-        $this->__loadMembers($m);
+        if ($data === '') { return; }
+        __spl_array_lock($this);
+        [$f, $a, $m] = __spl_array_unserialize($data, 'ArrayIterator::unserialize');
+        // (php loads the members even if it refuses the storage)
+        try { __spl_array_restore($this, $f, $a, 'ArrayIterator::unserialize'); } finally { __object_properties_load($this, $m); }
     }
-}
-class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Countable {
-    const STD_PROP_LIST = 1;
-    const ARRAY_AS_PROPS = 2;
-    private $__s = []; private $__f = 0; private $__i = 'ArrayIterator';
-    // nApplyCount: the sorts running on this storage.
-    private $__n = 0;
-    // The backing object, whose property table offset writes also update
-    // (not another ArrayObject / ArrayIterator: php uses its storage).
-    private $__o = null;
-    // The ArrayObject / ArrayIterator whose storage this one shares.
-    private $__w = null;
-    private static function __store($me, $array): void {
-        // (storage another one shares stays shared: it sees the new array)
-        if ($me->__w !== null) { __spl_array_bind($me, null); $me->__w = null; }
-        if (($array instanceof ArrayObject || $array instanceof ArrayIterator) && $array !== $me) { __spl_array_bind($me, $array); $me->__w = $array; }
-        else { $me->__s = is_object($array) ? get_object_vars($array) : $array; }
+    public function __serialize(): array {
+        $c = __spl_array_iterator_class($this);
+        return [...__spl_array_state($this), get_mangled_object_vars($this), $c === 'ArrayIterator' ? null : $c];
     }
-    private static function __backing($a, $self) { return is_object($a) && ($a === $self || !($a instanceof ArrayObject || $a instanceof ArrayIterator)) ? $a : null; }
-    public function __construct($array = [], int $flags = 0, $iteratorClass = 'ArrayIterator') { if (!func_num_args()) { return; } if (!is_array($array) && !is_object($array)) { __spl_not_array('ArrayObject::__construct', $array); } if ($iteratorClass !== 'ArrayIterator') { $iteratorClass = __spl_class_arg('ArrayObject::__construct', 3, 'iteratorClass', 'ArrayIterator', false, $iteratorClass); } if ($this->__n) { if (func_num_args() > 2) { $this->__i = $iteratorClass; } self::__sorting(); } $this->__o = self::__backing($array, $this); if (is_object($array)) { __spl_deprecated('ArrayObject::__construct(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } self::__store($this, $array); $this->__f = $flags; $this->__i = $iteratorClass; }
-    public function getIterator(): Iterator { $c = $this->__i; return new $c($this->__s); }
-    public function exchangeArray($array): array { if (!is_array($array) && !is_object($array)) { __spl_not_array('ArrayObject::exchangeArray', $array); } if ($this->__n) { self::__sorting(); } if (is_object($array)) { __spl_deprecated('ArrayObject::exchangeArray(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); } $old = $this->__s; $this->__o = self::__backing($array, $this); self::__store($this, $array); return $old; }
-    public function getIteratorClass(): string { return $this->__i; }
-    public function setIteratorClass($iteratorClass): void { $this->__i = __spl_class_arg('ArrayObject::setIteratorClass', 1, 'iteratorClass', 'ArrayIterator', false, $iteratorClass); }
-    public function count(): int { return count($this->__s); }
-    private static function __sorting(): never { throw new Error('Modification of ArrayObject during sorting is prohibited'); }
-    // spl_array_has_dimension_ex(check_empty=2): the key exists, even
-    // with a null value.
-    public function offsetExists($k): bool { return isset($this->__s[$k]) || ($k === null || is_scalar($k)) && array_key_exists($k === null ? '' : (is_float($k) || is_bool($k) ? (int) $k : $k), $this->__s); }
-    public function offsetGet($k): mixed { if (is_array($k) || is_object($k)) { self::__badKey($k, $this); } return $this->__s[$k]; }
-    public function offsetSet($k, $v): void { if ($this->__n) { self::__sorting(); } if ($k === null) { $this->__s[] = $v; if ($this->__o !== null) { __spl_obj_store($this->__o, array_key_last($this->__s), $v); } } else { if (is_array($k) || is_object($k)) { self::__badKey($k, $this); } $this->__s[$k] = $v; if ($this->__o !== null) { __spl_obj_store($this->__o, $k, $v); } } }
-    // spl_array get_hash_key's failure (zend_illegal_container_offset).
-    private static function __badKey($k, $o): never { throw new TypeError('Cannot access offset of type ' . (is_object($k) ? get_class($k) : 'array') . ' on ' . get_class($o)); }
-    public function offsetUnset($k): void { if ($this->__n) { self::__sorting(); } unset($this->__s[$k]); if ($this->__o !== null) { __spl_obj_store($this->__o, $k, null, true); } }
-    public function getArrayCopy(): array { return $this->__s; }
-    public function append($v): void { if ($this->__n) { self::__sorting(); } if ($this->__o !== null) { throw new Error('Cannot append properties to objects, use ' . get_class($this) . '::offsetSet() instead'); } $this->__s[] = $v; }
-    public function getFlags(): int { return $this->__f; }
-    public function setFlags(int $flags): void { $this->__f = $flags; }
-    public function asort(int $flags = SORT_REGULAR): true { $this->__n++; try { asort($this->__s, $flags); } finally { $this->__n--; } return true; }
-    public function ksort(int $flags = SORT_REGULAR): true { $this->__n++; try { ksort($this->__s, $flags); } finally { $this->__n--; } return true; }
-    // spl_array_method parses the callback as "z": uasort() checks it.
-    public function uasort($callback): true { $this->__n++; try { uasort($this->__s, $callback); } finally { $this->__n--; } return true; }
-    public function uksort($callback): true { $this->__n++; try { uksort($this->__s, $callback); } finally { $this->__n--; } return true; }
-    public function natsort(): true { $this->__n++; try { natsort($this->__s); } finally { $this->__n--; } return true; }
-    public function natcasesort(): true { $this->__n++; try { natcasesort($this->__s); } finally { $this->__n--; } return true; }
-    public function __serialize(): array { return [$this->__f & 0xffff, $this->__w ?? $this->__s, get_mangled_object_vars($this), $this->__i === 'ArrayIterator' ? null : $this->__i]; }
     public function __unserialize(array $data): void {
-        self::__checkData($data);
-        $this->__f = $data[0];
-        if ($this->__n) { self::__sorting(); }
-        if (is_object($data[1])) { __spl_deprecated('ArrayObject::__unserialize(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); }
-        self::__store($this, $data[1]);
-        $this->__loadMembers($data[2]);
+        if (!isset($data[0]) || !array_key_exists(1, $data) || !isset($data[2]) || !is_int($data[0]) || !is_array($data[2])
+                || (isset($data[3]) && !is_string($data[3]))) {
+            throw new UnexpectedValueException('Incomplete or ill-typed serialization data');
+        }
+        // (SPL_ARRAY_IS_SELF: no storage)
+        if (!($data[0] & 0x01000000) && !is_array($data[1]) && !is_object($data[1])) {
+            throw new InvalidArgumentException('Passed variable is not an array or object');
+        }
+        __spl_array_restore($this, $data[0], $data[1], 'ArrayIterator::__unserialize');
+        // object_properties_load: members keyed by mangled names.
+        __object_properties_load($this, $data[2]);
         if (isset($data[3])) {
             $c = $data[3];
             // zend_lookup_class: what the autoloader throws becomes the previous exception.
@@ -173,39 +74,103 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
             if (!is_a($c, 'ArrayIterator', true)) {
                 throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$c'; this class is not derived from ArrayIterator");
             }
-            $this->__i = $c;
+            __spl_array_iterator_class($this, $c);
         }
     }
-    // ArrayObject::__unserialize's checks.
-    private static function __checkData(array $data): void {
-        if (!isset($data[0]) || !array_key_exists(1, $data) || !isset($data[2]) || !is_int($data[0]) || !is_array($data[2])
-                || (isset($data[3]) && !is_string($data[3]))) {
-            throw new UnexpectedValueException('Incomplete or ill-typed serialization data');
+    public function __debugInfo(): array { return __spl_array_debug_info($this); }
+    public function rewind(): void { __spl_array_rewind($this); }
+    public function current(): mixed { return __spl_array_current($this); }
+    public function key(): string|int|null { return __spl_array_key($this); }
+    public function next(): void { __spl_array_next($this); }
+    public function valid(): bool { return __spl_array_valid($this); }
+    public function seek(int $offset): void { __spl_array_seek($this, $offset); }
+}
+class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Countable {
+    const STD_PROP_LIST = 1;
+    const ARRAY_AS_PROPS = 2;
+    public function __construct($array = [], int $flags = 0, $iteratorClass = 'ArrayIterator') {
+        $n = func_num_args();
+        if (!$n) { return; }
+        if ($n > 2) {
+            if (!is_array($array) && !is_object($array)) { __spl_not_array('ArrayObject::__construct', $array); }
+            __spl_array_iterator_class($this, __spl_class_arg('ArrayObject::__construct', 3, 'iteratorClass', 'ArrayIterator', false, $iteratorClass));
         }
-        if (!is_array($data[1]) && !is_object($data[1])) {
-            throw new InvalidArgumentException('Passed variable is not an array or object');
-        }
+        __spl_array_set($this, $array, $n === 1 ? null : $flags, 'ArrayObject::__construct');
     }
-    // object_properties_load: members keyed by mangled names.
-    private function __loadMembers(array $m): void { __object_properties_load($this, $m); }
+    public function offsetExists($k): bool { return __spl_array_exists($this, $k); }
+    public function offsetGet($k): mixed { return __spl_array_get($this, $k); }
+    public function offsetSet($k, $v): void { __spl_array_put($this, $k, $v); }
+    public function offsetUnset($k): void { __spl_array_unset($this, $k); }
+    public function append($v): void { __spl_array_append($this, $v); }
+    public function getArrayCopy(): array { return __spl_array_copy($this); }
+    public function count(): int { return __spl_array_count($this); }
+    public function getFlags(): int { return __spl_array_flags($this); }
+    public function setFlags(int $flags): void { __spl_array_flags($this, $flags); }
+    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'asort'); try { asort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'ksort'); try { ksort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    // spl_array_method parses the callback as "z": uasort() checks it.
+    public function uasort($callback): true { $a = __spl_array_sort($this, 'uasort'); try { uasort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function uksort($callback): true { $a = __spl_array_sort($this, 'uksort'); try { uksort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natsort(): true { $a = __spl_array_sort($this, 'natsort'); try { natsort($a); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natcasesort(): true { $a = __spl_array_sort($this, 'natcasesort'); try { natcasesort($a); } finally { __spl_array_sort($this, $a); } return true; }
     public function serialize(): string {
         __serialize_init();
         try {
-            $s = 'x:' . serialize($this->__f & 0x0100ffff);
-            if ($this->__o !== $this) { $s .= serialize($this->__o ?? $this->__w ?? $this->__s) . ';'; }
+            [$f, $a] = __spl_array_state($this);
+            $s = 'x:' . serialize($f);
+            if ($a !== null) { $s .= serialize($a) . ';'; }
             $s .= 'm:' . serialize(get_mangled_object_vars($this));
         } finally { __serialize_destroy(); }
         return $s;
     }
-    public function __debugInfo(): array { return __spl_array_debug_info($this); }
     public function unserialize(string $data): void {
-        if ($this->__n) { self::__sorting(); }
-        [$f, $s, $m] = __spl_array_unserialize($data, 'ArrayObject::unserialize');
-        if ($f === null) { return; }
-        if (is_object($s)) { __spl_deprecated('ArrayObject::unserialize(): Using an object as a backing array for ' . ($this instanceof ArrayIterator ? 'ArrayIterator' : 'ArrayObject') . ' is deprecated, as it allows violating class constraints and invariants'); $s = get_object_vars($s); }
-        $this->__f = $f; if ($s !== null) { $this->__s = $s; }
-        $this->__loadMembers($m);
+        if ($data === '') { return; }
+        __spl_array_lock($this);
+        [$f, $a, $m] = __spl_array_unserialize($data, 'ArrayObject::unserialize');
+        // (php loads the members even if it refuses the storage)
+        try { __spl_array_restore($this, $f, $a, 'ArrayObject::unserialize'); } finally { __object_properties_load($this, $m); }
     }
+    public function __serialize(): array {
+        $c = __spl_array_iterator_class($this);
+        return [...__spl_array_state($this), get_mangled_object_vars($this), $c === 'ArrayIterator' ? null : $c];
+    }
+    public function __unserialize(array $data): void {
+        if (!isset($data[0]) || !array_key_exists(1, $data) || !isset($data[2]) || !is_int($data[0]) || !is_array($data[2])
+                || (isset($data[3]) && !is_string($data[3]))) {
+            throw new UnexpectedValueException('Incomplete or ill-typed serialization data');
+        }
+        // (SPL_ARRAY_IS_SELF: no storage)
+        if (!($data[0] & 0x01000000) && !is_array($data[1]) && !is_object($data[1])) {
+            throw new InvalidArgumentException('Passed variable is not an array or object');
+        }
+        __spl_array_restore($this, $data[0], $data[1], 'ArrayObject::__unserialize');
+        // object_properties_load: members keyed by mangled names.
+        __object_properties_load($this, $data[2]);
+        if (isset($data[3])) {
+            $c = $data[3];
+            // zend_lookup_class: what the autoloader throws becomes the previous exception.
+            $e = null;
+            try { $known = class_exists($c) || interface_exists($c, false) || trait_exists($c, false); } catch (Throwable $e) { $known = false; }
+            if (!$known) {
+                throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$c'; no such class exists", 0, $e);
+            }
+            if (!is_a($c, 'ArrayIterator', true)) {
+                throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$c'; this class is not derived from ArrayIterator");
+            }
+            __spl_array_iterator_class($this, $c);
+        }
+    }
+    public function __debugInfo(): array { return __spl_array_debug_info($this); }
+    public function getIterator(): Iterator { return __spl_array_iterator($this); }
+    public function exchangeArray($array): array {
+        if (!is_array($array) && !is_object($array)) { __spl_not_array('ArrayObject::exchangeArray', $array); }
+        __spl_array_lock($this);
+        $old = __spl_array_copy($this);
+        __spl_array_set($this, $array, null, 'ArrayObject::exchangeArray');
+        return $old;
+    }
+    public function setIteratorClass($iteratorClass): void { __spl_array_iterator_class($this, __spl_class_arg('ArrayObject::setIteratorClass', 1, 'iteratorClass', 'ArrayIterator', false, $iteratorClass)); }
+    public function getIteratorClass(): string { return __spl_array_iterator_class($this); }
 }
 
 
@@ -429,19 +394,34 @@ function iterator_to_array(Traversable|array $iterator, bool $preserve_keys = tr
 function iterator_count(Traversable|array $iterator) {
     if (is_array($iterator)) { return count($iterator); }
     $count = 0;
-    foreach ($iterator as $_) { unset($_); $count++; }
+    // (the parameter stays as it was: a trace shows it)
+    $it = IteratorIterator::__newIterator($iterator, true);
+    // (a list's foreach has a position of its own, a directory's runs
+    // without the constructor)
+    if (!($it instanceof Iterator) || $it instanceof SplDoublyLinkedList || $it instanceof DirectoryIterator) {
+        foreach ($it as $_) { unset($_); $count++; }
+        return $count;
+    }
+    IteratorIterator::__opened($it);
+    $free = $it instanceof RecursiveIteratorIterator ? __spl_iterator_dtor($it) : null;
+    for ($it->rewind(); $it->valid(); $it->next()) { $count++; }
     return $count;
 }
 
 function iterator_apply(Traversable $iterator, callable $callback, ?array $args = null) {
     $callback = __spl_fcc($callback);
-    if ($iterator instanceof IteratorAggregate) { $iterator = $iterator->getIterator(); }
     $count = 0;
-    $iterator->rewind();
-    while ($iterator->valid()) {
-        if (call_user_func_array($callback, $args ?? []) === false) { break; }
+    $it = IteratorIterator::__newIterator($iterator, true);
+    if (!($it instanceof Iterator) || $it instanceof SplDoublyLinkedList || $it instanceof DirectoryIterator) {
+        foreach ($it as $_) { unset($_); $count++; if (!call_user_func_array($callback, $args ?? [])) { break; } }
+        return $count;
+    }
+    IteratorIterator::__opened($it);
+    $free = $it instanceof RecursiveIteratorIterator ? __spl_iterator_dtor($it) : null;
+    for ($it->rewind(); $it->valid(); $it->next()) {
+        // spl_iterator_func_apply: the call that stops it counts too.
         $count++;
-        $iterator->next();
+        if (!call_user_func_array($callback, $args ?? [])) { break; }
     }
     return $count;
 }

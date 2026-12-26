@@ -348,6 +348,9 @@ impl Vm {
             }
         }
         let scope = self.stack[top].defining_class;
+        if let Some(check) = self.method_check(cls, scope) {
+            check(self, &h)?;
+        }
         match self.get_method_by(cls, mname, key, scope)? {
             Some(Found::Method(m)) => {
                 self.enter_method(top, &m, Some(h), cls, dst, base, argc)?;
@@ -592,6 +595,9 @@ impl Vm {
         }
         let cls = h.borrow().class;
         let scope = self.stack[top].defining_class;
+        if let Some(check) = self.method_check(cls, scope) {
+            check(self, &h)?;
+        }
         match self.get_method(cls, &mname, scope)? {
             Some(Found::Method(m)) => {
                 let (argv, named) = self.split_call_args(&arr)?;

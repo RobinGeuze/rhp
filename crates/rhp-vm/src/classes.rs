@@ -2053,7 +2053,13 @@ impl Vm {
                     .collect::<Vec<_>>()
             })
             .collect();
-        let constants = php_member_order(constants, own_consts.chain(trait_consts));
+        // (an internal class declares its constants after it has inherited
+        // its parent's: zend_register_internal_class_ex)
+        let constants = if self.internal_classes == 0 && parent.is_some() {
+            constants
+        } else {
+            php_member_order(constants, own_consts.chain(trait_consts))
+        };
 
         // Ancestors = self + parent's + each interface's closure.
         let mut ancestors = vec![id];

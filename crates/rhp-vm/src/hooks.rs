@@ -252,6 +252,9 @@ impl Vm {
 
     /// Whether `$h->name` is a hooked property an internal class declares.
     fn internal_virtual_prop(&self, top: usize, h: &ObjectHandle, name: &PhpStr) -> bool {
+        if self.owned_prop(h, name).is_some() {
+            return true;
+        }
         let cls = h.borrow().class;
         let scope = self.stack[top].defining_class;
         let PropRes::Slot(k) = classes::resolve_prop(&self.classes, cls, scope, name) else {
@@ -308,7 +311,25 @@ impl Vm {
     #[inline]
     pub(crate) fn cursor_hooked(&self, top: usize, h: &ObjectHandle, name: &PhpStr) -> bool {
         let cls = h.borrow().class;
-        self.classes[cls as usize].hooked && self.cursor_hooked_slow(top, h, cls, name)
+        let ce = &self.classes[cls as usize];
+        ce.hooked && self.cursor_hooked_slow(top, h, cls, name)
+            || ce.handlers.is_some() && self.owned_prop(h, name).is_some()
+    }
+
+    /// The class's property handlers when `name` is one the object's native
+    /// state holds
+    /// ([`rhp_builtins::zend::object_handlers::ObjectHandlers::property`]).
+    #[inline]
+    pub(crate) fn owned_prop(
+        &self,
+        h: &ObjectHandle,
+        name: &PhpStr,
+    ) -> Option<&'static rhp_builtins::zend::object_handlers::PropertyHandlers> {
+        let cls = h.borrow().class;
+        self.classes[cls as usize]
+            .handlers
+            .and_then(|t| t.property)
+            .filter(|p| (p.owns)(h, name.as_bytes()))
     }
 
     #[cold]

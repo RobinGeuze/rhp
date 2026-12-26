@@ -324,7 +324,10 @@ impl Vm {
                         None => (1, 0, i, n),
                     })
                     .collect();
-                keyed.sort_by_key(|(a, b, c, _)| (*a, *b, *c));
+                // (an internal class's come after its parent's, as in the table)
+                if !self.is_internal_class(cid) || !e.proto.enum_cases.is_empty() {
+                    keyed.sort_by_key(|(a, b, c, _)| (*a, *b, *c));
+                }
                 let names: Vec<(Vec<u8>, ClassId)> = keyed.into_iter().map(|t| t.3).collect();
                 for (k, decl) in names {
                     let mut d = PhpArray::new();

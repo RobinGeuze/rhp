@@ -19,7 +19,7 @@ have, which the top-level README lists under its test table.
 | # | What | Breaks | Effort | Priority |
 |---|---|---|---|---|
 | 1 | Writing executable phars | building or changing a `.phar`, `composer self-update` | high | low |
-| 2 | ArrayObject / ArrayIterator over an object | later changes to the object, nested writes, integer keys | med | low |
+| 2 | ArrayObject over an object: protected names, `[]`, sorting | a dynamic property beside a protected one; integer keys in the object | med | low |
 | 3 | Typed class constants: no autoload in the check | a redeclaration that names a class not loaded yet | low | low |
 | 4 | `unserialize()` references to typed properties | the type is not enforced through the reference | low | low |
 | 5 | Resetting a lazy object during `foreach` over it | an Error php throws; the loop may not end | low | low |
@@ -42,21 +42,19 @@ have, which the top-level README lists under its test table.
 - **Full impl:** a writer for the native format (stub, manifest, data,
   signature) and the write half of the `phar://` wrapper.
 
-## 2. ArrayObject / ArrayIterator over an object: a snapshot plus write-through
+## 2. ArrayObject / ArrayIterator over an object: what the property table cannot hold
 
-- **Now:** the prelude keeps the object's properties as an array, taken when
-  the ArrayObject is made. Offset writes, unsets and `exchangeArray()` also
-  write through to the object (`__spl_obj_store`), and `append()` throws as
-  php's does.
-- **Breaks:** properties the object gains or changes afterwards are not seen
-  through the ArrayObject; after `$ao[5] = v`, iterating or copying `$ao`
-  gives the key `5` where php gives `"5"`; `$ao['z'] = v` writes a protected
-  property `z` of the object, which php leaves alone; `serialize($ao)` writes
-  the array instead of the object; nested writes (`$ao['a']['b'] = v`)
-  and `foreach ($ao as &$v)` do not reach the object; an ArrayIterator, and an
-  ArrayObject over another object-backed one, do not write through at all.
-- **Full impl:** let the storage be the object's property table itself
-  (`spl_array_get_hash_table`). php 8.5 deprecated an object as the backing array.
+- **Now:** the storage is the object's property table itself
+  (`ext/spl/array.rs`, after spl_array.c), as in php.
+- **Breaks:** `$ao['z'] = v`, where `z` is a protected property of the
+  object, overwrites that property: php's table then holds a second, dynamic
+  property `z`, which rhp's (keyed by the plain name) cannot. `$ao[] = v`
+  makes the property `"0"`; php makes the integer key `0`, which `var_dump`
+  of the object shows and `$ao[0]` does not find. Sorting the storage
+  (`$ao->ksort()`) leaves declared properties in their slots' order, where
+  php reorders the table.
+- **Full impl:** protected properties under their mangled name, and integer
+  keys, in `PropTable`. php 8.5 deprecated an object as the backing array.
 
 ## 3. Typed class constant compatibility: no autoload
 

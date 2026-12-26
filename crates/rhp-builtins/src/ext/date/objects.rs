@@ -3,11 +3,9 @@
 //! `php_period_obj`, kept in the object's payload, and the handler tables
 //! php gives them. The methods are in `classes.rs`.
 //!
-//! A DateInterval's fields are also real properties (php's
-//! `get_properties` writes them into the property table, and its
-//! read/write handlers map them to the struct): the payload is filled from
-//! them before it is read ([`interval_sync_in`]) and they are rewritten
-//! from it after it changes ([`interval_sync_out`]).
+//! A DateInterval's fields are also in its property table, a copy of what
+//! php's `read_property` answers ([`interval_mirror`]); writes go to the
+//! payload through [`INTERVAL_PROPERTIES`].
 
 use std::cell::{Cell, RefCell};
 use std::ops::{Deref, DerefMut};
@@ -17,7 +15,9 @@ use rhp_csrc::timelib::{self, sys, RelTime, Time, Tz, TIMELIB_UNSET};
 use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
 use super::format::date_format;
-use crate::zend::object_handlers::{ClassHandlers, CloneObj, ObjectHandlers, PropPurpose};
+use crate::zend::object_handlers::{
+    ClassHandlers, CloneObj, ObjectHandlers, PropPurpose, PropertyHandlers,
+};
 use crate::{Host, Thrown};
 
 /// A `timelib_time` with the zone its `tz_info` points to kept alive.
@@ -170,6 +170,11 @@ pub(crate) struct IntervalState {
 #[derive(Default)]
 pub(crate) struct IntervalObj {
     pub(crate) st: RefCell<IntervalState>,
+    /// php's `get_properties` ran: the property table has the fields.
+    in_table: Cell<bool>,
+    /// `days` was written before that: the standard write made it, behind
+    /// the dynamic properties there were.
+    days_written: Cell<bool>,
 }
 
 /// `php_period_obj`. `start_ce` is the start date's class.
@@ -221,7 +226,9 @@ static TIMEZONE_HANDLERS: ObjectHandlers = ObjectHandlers {
 static INTERVAL_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(date_object_get_properties_interval),
     hooks_replace_properties: true,
+    foreach_properties: true,
     properties_copied: true,
+    property: Some(&INTERVAL_PROPERTIES),
     clone_obj: CloneObj::Custom(date_object_clone_interval),
     compare: Some(date_interval_compare_objects),
     ..ObjectHandlers::STD
@@ -391,6 +398,7 @@ pub(crate) fn set_interval(h: &ObjectHandle, st: IntervalState) {
             h,
             Rc::new(IntervalObj {
                 st: RefCell::new(st),
+                ..IntervalObj::default()
             }),
         ),
     }
@@ -506,7 +514,7 @@ pub(crate) fn new_date(host: &mut dyn Host, class: &[u8], t: ZTime) -> Result<Va
 pub(crate) fn new_interval(host: &mut dyn Host, st: IntervalState) -> Result<Value, Thrown> {
     let h = instantiate(host, b"DateInterval")?;
     set_interval(&h, st);
-    interval_sync_out(&h);
+    interval_mirror(&h);
     Ok(Value::Object(h))
 }
 
@@ -554,7 +562,7 @@ pub(crate) fn date_timezone_object_to_hash(tz: &TzKind, props: &mut PhpArray) {
 
 /// `zend_std_get_properties` as a property-table view.
 fn std_props(host: &dyn Host, h: &ObjectHandle) -> PhpArray {
-    host.object_props_mangled(h)
+    host.object_props_dup(h)
 }
 
 /// The shared prologue of php's `get_properties_for` handlers: the
@@ -629,8 +637,15 @@ fn date_object_clone_interval(
     src: &ObjectHandle,
     dst: &ObjectHandle,
 ) -> Result<(), Thrown> {
-    if interval_obj(src).is_some() {
-        set_interval(dst, interval_state(src));
+    if let Some(o) = interval_obj(src) {
+        crate::zend::object_handlers::set_payload(
+            dst,
+            Rc::new(IntervalObj {
+                st: o.st.clone(),
+                in_table: o.in_table.clone(),
+                days_written: o.days_written.clone(),
+            }),
+        );
     }
     Ok(())
 }
@@ -770,14 +785,14 @@ pub(crate) fn interval_field(diff: &RelTime, name: &str) -> Value {
     }
 }
 
-/// Writes the payload's fields into the property table, as php's
-/// `date_object_get_properties_interval` does.
-pub(crate) fn interval_sync_out(h: &ObjectHandle) {
-    let st = interval_state(h);
-    if !st.initialized {
+/// Copies the payload's fields into the property table, where reads find
+/// what `date_interval_read_property` answers.
+pub(crate) fn interval_mirror(h: &ObjectHandle) {
+    let Some(obj) = interval_obj(h) else {
         return;
-    }
-    let Some(diff) = st.diff.as_ref() else {
+    };
+    let st = obj.st.borrow();
+    let Some(diff) = st.diff.as_ref().filter(|_| st.initialized) else {
         return;
     };
     let mut o = h.borrow_mut();
@@ -785,6 +800,29 @@ pub(crate) fn interval_sync_out(h: &ObjectHandle) {
         o.props_mut()
             .insert(PhpStr::from(f), interval_field(diff, f));
     }
+}
+
+/// `date_object_get_properties_interval`'s table: the first time, the fields
+/// go behind the dynamic properties the object has by then.
+pub(crate) fn interval_properties(h: &ObjectHandle) {
+    let Some(obj) = interval_obj(h) else {
+        return;
+    };
+    if !obj.st.borrow().initialized {
+        return;
+    }
+    if !obj.in_table.replace(true) {
+        for f in INTERVAL_FIELDS {
+            if f == "days" && obj.days_written.get() {
+                continue;
+            }
+            // (A declared one keeps its slot.)
+            h.borrow_mut().remove_prop(&PhpStr::from(f));
+        }
+    }
+    interval_mirror(h);
+    let st = obj.st.borrow();
+    let mut o = h.borrow_mut();
     o.props_mut()
         .insert(PhpStr::from("from_string"), Value::Bool(st.from_string));
     if st.from_string {
@@ -794,53 +832,85 @@ pub(crate) fn interval_sync_out(h: &ObjectHandle) {
     }
 }
 
-/// Reads the fields a script may have written back into the payload, with
-/// `date_interval_write_property`'s conversions (`days` is not writable).
-pub(crate) fn interval_sync_in(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
-    let Some(obj) = interval_obj(h) else {
-        return Ok(());
+/// `date_interval_write_property` and `date_interval_get_property_ptr_ptr`.
+static INTERVAL_PROPERTIES: PropertyHandlers = PropertyHandlers {
+    owns: |h, name| {
+        std::str::from_utf8(name).is_ok_and(|n| INTERVAL_FIELDS.contains(&n))
+            && interval_obj(h).is_some_and(|o| o.st.borrow().initialized)
+    },
+    write: date_interval_write_property,
+    in_table: |h, name| {
+        interval_obj(h).is_some_and(|o| o.in_table.get() || name == b"days" && o.days_written.get())
+    },
+    get_properties: |h| {
+        interval_properties(h);
+        interval_obj(h).is_none_or(|o| !o.st.borrow().from_string)
+    },
+    refresh: |h, name| {
+        if let Some(o) = interval_obj(h).filter(|o| name == b"days" && !o.in_table.get()) {
+            let days = PhpStr::from("days");
+            let written = h.borrow().props().contains_key(&days);
+            if !o.days_written.replace(written) && written {
+                h.borrow_mut().remove_prop(&days);
+            }
+        }
+        interval_mirror(h);
+    },
+    has_reads: |h| interval_obj(h).is_some_and(|o| o.st.borrow().initialized),
+};
+
+/// `date_interval_write_property`: the value converts when it is written;
+/// `days` goes to the standard handler, which no read shows.
+fn date_interval_write_property(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    name: &[u8],
+    value: Value,
+) -> Result<Option<Value>, Thrown> {
+    let v = rhp_values::ops::deref(&value);
+    // php stores what the conversion gives even if a warning of it threw.
+    let mut thrown = None;
+    let n = match name {
+        b"days" => return Ok(Some(value)),
+        b"f" => {
+            let d = crate::ext::standard::formatted_print::zval_get_double(host, &v);
+            let d = d.unwrap_or_else(|e| {
+                thrown = Some(e);
+                conv::to_float(&v)
+            }) * 1000000.0;
+            match thrown {
+                // (no error handler is called with an exception pending)
+                Some(_) => rhp_values::float_to_int(d),
+                None => dval_to_lval(host, d).unwrap_or_else(|e| {
+                    thrown = Some(e);
+                    rhp_values::float_to_int(d)
+                }),
+            }
+        }
+        _ => crate::zend::zpp::zval_get_long(host, &v).unwrap_or_else(|e| {
+            thrown = Some(e);
+            conv::to_int(&v)
+        }),
     };
-    if !obj.st.borrow().initialized {
-        return Ok(());
-    }
-    let mut vals = Vec::new();
-    {
-        let o = h.borrow();
-        for f in ["y", "m", "d", "h", "i", "s", "f", "invert"] {
-            if let Some(v) = o.props().get(&PhpStr::from(f)) {
-                vals.push((f, rhp_values::ops::deref(v)));
-            }
+    let Some(obj) = interval_obj(h) else {
+        return thrown.map_or(Ok(None), Err);
+    };
+    if let Some(diff) = obj.st.borrow_mut().diff.as_mut() {
+        match name {
+            b"y" => diff.y = n,
+            b"m" => diff.m = n,
+            b"d" => diff.d = n,
+            b"h" => diff.h = n,
+            b"i" => diff.i = n,
+            b"s" => diff.s = n,
+            b"f" => diff.us = n,
+            _ => diff.invert = n as i32,
         }
+        let name = PhpStr::from_bytes(name.to_vec());
+        let shown = interval_field(diff, &String::from_utf8_lossy(name.as_bytes()));
+        h.borrow_mut().props_mut().insert(name, shown);
     }
-    let mut longs = Vec::new();
-    for (f, v) in vals {
-        let n = if f == "f" {
-            let d = match &v {
-                Value::Float(d) => *d,
-                other => conv::to_float(other),
-            };
-            dval_to_lval(host, d * 1000000.0)?
-        } else {
-            crate::zend::zpp::zval_get_long(host, &v)?
-        };
-        longs.push((f, n));
-    }
-    let mut st = obj.st.borrow_mut();
-    if let Some(diff) = st.diff.as_mut() {
-        for (f, n) in longs {
-            match f {
-                "y" => diff.y = n,
-                "m" => diff.m = n,
-                "d" => diff.d = n,
-                "h" => diff.h = n,
-                "i" => diff.i = n,
-                "s" => diff.s = n,
-                "f" => diff.us = n,
-                _ => diff.invert = n as i32,
-            }
-        }
-    }
-    Ok(())
+    thrown.map_or(Ok(None), Err)
 }
 
 /// `zend_dval_to_lval`: out of range (or not finite) warns.
@@ -884,8 +954,7 @@ fn date_object_get_properties_interval(
     h: &ObjectHandle,
     purpose: PropPurpose,
 ) -> Result<Option<PhpArray>, Thrown> {
-    interval_sync_in(host, h)?;
-    interval_sync_out(h);
+    interval_properties(h);
     let st = interval_state(h);
     let hidden = |k: &ArrayKey| match k {
         ArrayKey::Str(s) => st.initialized && interval_hidden(&st, s.as_bytes()),

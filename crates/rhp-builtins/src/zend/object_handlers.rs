@@ -124,7 +124,11 @@ pub struct DimensionHandlers {
     pub unset: fn(&mut dyn Host, &ObjectHandle, &Value) -> Result<(), Thrown>,
 }
 
-/// `ce->get_iterator`: the iterator `foreach` drives, an `InternalIterator`
+/// See [`ObjectHandlers::unset_dimension`]: whether the element is unset.
+pub type UnsetDimFn = fn(&mut dyn Host, &ObjectHandle, &Value) -> Result<bool, Thrown>;
+
+/// `ce->get_iterator`: the iterator `foreach` drives, an `InternalIterator`,
+/// or the object itself when its `Iterator` methods are the iterator's funcs
 /// object (zend/internal_iterator.rs); `by_ref` for `foreach (… as &$v)`.
 pub type GetIteratorFn = fn(&mut dyn Host, &ObjectHandle, bool) -> Result<ObjectHandle, Thrown>;
 
@@ -132,6 +136,37 @@ pub type GetIteratorFn = fn(&mut dyn Host, &ObjectHandle, bool) -> Result<Object
 /// handlers, run before the standard write or unset of property `name`
 /// (PDOStatement's read-only `queryString`); an error stops it.
 pub type PropCheckFn = fn(&mut dyn Host, &ObjectHandle, &[u8]) -> Result<(), Thrown>;
+
+/// See [`ObjectHandlers::property`]: php's `write_property`,
+/// `get_property_ptr_ptr` and `unset_property` for names that live in the
+/// object's native state. The object's property table holds a copy of what
+/// `read_property` answers, so that reads need no handler.
+pub struct PropertyHandlers {
+    /// Whether the native state holds `name`. A write fetch of one (`&$o->p`,
+    /// `$o->p[] = …`) works on a copy (`get_property_ptr_ptr` gives NULL).
+    pub owns: fn(&ObjectHandle, &[u8]) -> bool,
+    /// The write: `None` when it is done, else the value back for
+    /// zend_std_write_property.
+    pub write: WritePropFn,
+    /// Whether php's own property table has the name yet (its
+    /// `get_properties` ran): a standard write or unset finds them only then.
+    pub in_table: fn(&ObjectHandle, &[u8]) -> bool,
+    /// php's `get_properties`, called for each element a loop over the live
+    /// table fetches: bring the property table up to date. Whether that
+    /// table is all the loop sees (else it walks the
+    /// [`ObjectHandlers::get_properties_for`] view).
+    pub get_properties: fn(&ObjectHandle) -> bool,
+    /// Write the state into the property table again, after a standard write
+    /// or unset of an owned name (given).
+    pub refresh: fn(&ObjectHandle, &[u8]),
+    /// Whether `has_property` reads the property first: isset() of a name
+    /// only magic methods know then calls `__get` as well.
+    pub has_reads: fn(&ObjectHandle) -> bool,
+}
+
+/// See [`PropertyHandlers::write`].
+pub type WritePropFn =
+    fn(&mut dyn Host, &ObjectHandle, &[u8], Value) -> Result<Option<Value>, Thrown>;
 
 /// See [`ObjectHandlers::has_property`]. The flag is php's `check_empty`:
 /// the caller is `empty()` (ZEND_PROPERTY_NOT_EMPTY).
@@ -142,6 +177,9 @@ pub type PropHasFn = fn(&mut dyn Host, &ObjectHandle, &[u8], bool) -> Result<Opt
 /// value must be one the payload really holds a reference to; leaving
 /// one out only keeps garbage alive.
 pub type GetGcFn = fn(&ObjectHandle, &mut Vec<Value>);
+
+/// See [`ObjectHandlers::method_check`].
+pub type MethodCheckFn = fn(&dyn Host, &ObjectHandle) -> Result<(), Thrown>;
 
 /// See [`ObjectHandlers::count_elements`].
 pub type CountFn = fn(&mut dyn Host, &ObjectHandle) -> Result<i64, Thrown>;
@@ -194,9 +232,20 @@ pub struct ObjectHandlers {
     /// Native dimension access (WeakMap); `None` goes through the
     /// class's `ArrayAccess` methods.
     pub dimension: Option<&'static DimensionHandlers>,
+    /// `unset_dimension` of a class without the other three; `false` leaves
+    /// the unset to its offsetUnset().
+    pub unset_dimension: Option<UnsetDimFn>,
+    /// php's property handlers of ArrayObject: while this says so for the
+    /// object, a property that does not exist (`zend_std_has_property` with
+    /// ZEND_PROPERTY_EXISTS) is the dimension of that name.
+    pub props_as_dims: Option<fn(&ObjectHandle) -> bool>,
     /// php's `ce->get_iterator` for `foreach` (a class field in php, kept
     /// here with the handlers); `None` uses `getIterator()` / `Iterator`.
     pub get_iterator: Option<GetIteratorFn>,
+    /// `get_iterator` answered the object itself (given first): attach to
+    /// the object that stands for the iterator a state whose drop is the
+    /// `dtor` of php's iterator funcs.
+    pub iterator_made: Option<fn(&ObjectHandle, &ObjectHandle)>,
     pub get_gc: Option<GetGcFn>,
     /// `count_elements`: what `count($o)` answers, instead of calling the
     /// class's `count()` method.
@@ -205,6 +254,8 @@ pub struct ObjectHandlers {
     pub write_property: Option<PropCheckFn>,
     /// Checks before a property unset (`unset_property`).
     pub unset_property: Option<PropCheckFn>,
+    /// Properties kept in the native state (DateInterval).
+    pub property: Option<&'static PropertyHandlers>,
     /// php has its own `read_property` and `write_property` here, but the
     /// standard `get_property_ptr_ptr` and `unset_property`: a reference, a
     /// compound assignment and an unset reach the declared slot, which no
@@ -223,9 +274,22 @@ pub struct ObjectHandlers {
     /// on an object runs the class's hidden `__`-prefixed prelude method
     /// `helper`.
     pub get_method: &'static [(&'static str, &'static str)],
+    /// The part of php's `get_method` handler that refuses every `$o->m()`
+    /// of an object whose constructor did not run (SplFileObject,
+    /// RecursiveIteratorIterator), the methods of a subclass included.
+    pub method_check: Option<MethodCheckFn>,
+    /// `get_iterator` answers the object itself, whose methods stand for
+    /// iterator funcs that php runs without a call frame: a trace leaves
+    /// out the frames `foreach` made (RecursiveIteratorIterator).
+    pub frameless_foreach: bool,
 }
 
 impl ObjectHandlers {
+    /// Whether a property write has to ask the class first.
+    #[inline(always)]
+    pub fn checks_writes(&self) -> bool {
+        self.write_property.is_some() || self.property.is_some()
+    }
     /// php's `std_object_handlers`.
     pub const STD: ObjectHandlers = ObjectHandlers {
         get_properties_for: None,
@@ -241,15 +305,21 @@ impl ObjectHandlers {
         free_obj_host: None,
         free_on_request: false,
         dimension: None,
+        unset_dimension: None,
+        props_as_dims: None,
         get_iterator: None,
+        iterator_made: None,
         get_gc: None,
         count_elements: None,
         write_property: None,
         unset_property: None,
+        property: None,
         hooks_leave_slot: false,
         unset_leaves_hooks: false,
         has_property: None,
         get_method: &[],
+        method_check: None,
+        frameless_foreach: false,
     };
     /// `clone_obj = NULL`.
     pub const UNCLONEABLE: ObjectHandlers = ObjectHandlers {

@@ -830,20 +830,8 @@ pub fn register(m: &mut crate::Registry) {
     );
 }
 
-/// php_stdiop_write on a descriptor: write(2) until done, EINTR retried; a
-/// full non-blocking pipe (EAGAIN) or an error ends it with the count so far.
+/// php_stdiop_write on a descriptor: the count written so far when a full
+/// non-blocking pipe (EAGAIN) or an error, whose notice is queued, ends it.
 pub fn write_fd(fd: i32, data: &[u8]) -> usize {
-    let mut done = 0;
-    while done < data.len() {
-        let rest = &data[done..];
-        let n = unsafe { libc::write(fd, rest.as_ptr() as *const libc::c_void, rest.len()) };
-        if n > 0 {
-            done += n as usize;
-        } else if n < 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
-            continue;
-        } else {
-            break;
-        }
-    }
-    done
+    super::streams::plain_wrapper::write_all(fd, data).0
 }

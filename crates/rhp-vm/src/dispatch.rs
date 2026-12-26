@@ -795,11 +795,6 @@ impl Vm {
         let a = self.reg_get(top, arr);
         let k = self.reg_r(top, key)?;
         if let Value::Object(h) = &a {
-            if let Some(base) = self.spl_array_base(h) {
-                let r = self.spl_array_has_dim(h, base, k, false)?;
-                self.reg_set(top, dst, Value::Bool(r));
-                return Ok(());
-            }
             if self.offset_object(h) {
                 let r = self.aa_offset_exists(h, k)?;
                 self.reg_set(top, dst, Value::Bool(r));
@@ -2570,7 +2565,11 @@ impl Vm {
                             // (WeakMap), which the reference replaces.
                             if let (true, Some(d)) = (
                                 i + 1 == steps.len(),
-                                self.handlers_of(&h).and_then(|t| t.dimension),
+                                self.handlers_of(&h)
+                                    .and_then(|t| t.dimension)
+                                    // (what an overriding offsetGet() returns
+                                    // is no slot)
+                                    .filter(|_| !self.spl_array_user_get(&h)),
                             ) {
                                 self.cursor_release();
                                 let key = crate::lvalue::aa_key_opt(&steps[i]);
@@ -2579,10 +2578,7 @@ impl Vm {
                                     if !matches!(slot, Some(Value::Object(_))) {
                                         self.indirect_overloaded_notice(&h)?;
                                     }
-                                    return Err(Thrown::error(
-                                        "Error",
-                                        "Cannot assign by reference to an array dimension of an object",
-                                    ));
+                                    return Err(crate::lvalue::no_slot_error(&steps[i]));
                                 }
                                 (d.write)(self, &h, key.as_ref(), v)?;
                                 if !self.destructibles.is_empty() {
@@ -2590,40 +2586,12 @@ impl Vm {
                                 }
                                 continue 'frame;
                             }
-                            // ArrayObject: its storage holds the reference.
-                            let owner = self.spl_array_owner(&h, b"offsetget");
-                            if let (true, Some(owner)) = (i + 1 == steps.len(), owner) {
-                                let cell = self.spl_array_storage(&h, owner);
-                                self.cursor_release();
-                                let cell = cell?;
-                                // `$ao[] =& $v`: no slot (php's uninitialized_zval)
-                                let CursorStep::Key(k) = &steps[i] else {
-                                    self.indirect_overloaded_notice(&h)?;
-                                    return Err(Thrown::error(
-                                    "Error",
-                                    "Cannot assign by reference to an array dimension of an object",
-                                ));
-                                };
-                                let key = self.spl_array_key(&h, k)?;
-                                let mut st = cell.borrow_mut();
-                                if let Value::Array(a) = &mut *st {
-                                    let old = a.make_mut().insert(key, v);
-                                    drop(st);
-                                    if let Some(old) = old {
-                                        self.note_drop(&old);
-                                    }
-                                    continue 'frame;
-                                }
-                            }
-                            if i + 1 == steps.len() && owner.is_none() {
+                            if i + 1 == steps.len() {
                                 let key = crate::lvalue::aa_key(&steps[i]).unwrap_or(Value::Null);
                                 let r = self.aa_fetch_w(&h, &steps[i], key, DimFetch::W);
                                 self.cursor_release();
                                 r?;
-                                return Err(Thrown::error(
-                                    "Error",
-                                    "Cannot assign by reference to an array dimension of an object",
-                                ));
+                                return Err(crate::lvalue::no_slot_error(&steps[i]));
                             }
                         }
                         let r = self.cursor_write(top, &steps, v);
@@ -3023,12 +2991,6 @@ impl Vm {
                         let a = self.reg_get(top, arr);
                         let k = self.reg_r(top, key)?;
                         let v = match &a {
-                            Value::Object(h) if self.spl_array_base(h).is_some() => {
-                                let base = self.spl_array_base(h).unwrap_or_default();
-                                let r = self.spl_array_has_dim(h, base, k, true)?;
-                                self.reg_set(top, dst, Value::Bool(!r));
-                                continue 'frame;
-                            }
                             // zend_std_has_dimension(check_empty = 1).
                             Value::Object(h)
                                 if self.handlers_of(h).is_some_and(|t| t.dimension.is_some()) =>
@@ -3188,7 +3150,7 @@ impl Vm {
                         if let Value::Object(h) = unsafe { &*o } {
                             let cls = h.borrow().class;
                             let known = Self::method_target(site, unsafe { &*fp }, cls)
-                                .or_else(|| self.find_method(top, site, cls, name));
+                                .or_else(|| self.find_method(top, site, (h, cls), name));
                             if let Some((t, discard)) = known {
                                 let call = CallRegs { dst, base, argc };
                                 let taken = obj >= proto.num_cvs
@@ -4378,7 +4340,7 @@ impl Vm {
     /// `getIterator()` (zend_implement_aggregate then switches to
     /// zend_user_it_get_new_iterator), or, for an Iterator, one of its
     /// methods (zend_implement_iterator: zend_user_it_get_iterator).
-    fn native_get_iterator(
+    pub(crate) fn native_get_iterator(
         &self,
         h: &ObjectHandle,
     ) -> Option<rhp_builtins::zend::object_handlers::GetIteratorFn> {
@@ -4455,7 +4417,20 @@ impl Vm {
                 // accessible properties (snapshotted to an array).
                 // A get_iterator iterator object already holds the handle.
                 let internal = self.native_get_iterator(&h).is_some();
+                let id = h.borrow().id;
                 let obj = self.unwrap_aggregate(h)?;
+                let oid = obj.borrow().id;
+                // (a get_iterator that only checks answers the object: its
+                // methods are the funcs)
+                let internal = internal && oid != id;
+                let (obj, internal) = match self.native_get_iterator(&obj) {
+                    Some(f) if oid != id && !internal => {
+                        let it = f(self, &obj, false)?;
+                        let made = !Rc::ptr_eq(&it, &obj);
+                        (it, made)
+                    }
+                    _ => (obj, internal),
+                };
                 let oid = obj.borrow().id;
                 let ocls = obj.borrow().class;
                 if self.generators.contains_key(&oid) {
@@ -4477,6 +4452,11 @@ impl Vm {
                     self.reg_set(top, pos_reg, Value::Bool(false));
                 } else if self.class_implements(ocls, b"Iterator") {
                     self.fe_iter_handle(top, pos_reg, ocls);
+                    if let Some(made) = self.handlers_of(&obj).and_then(|t| t.iterator_made) {
+                        if self.native_get_iterator(&obj).is_some() {
+                            self.fe_iter_dtor(top, pos_reg, &obj, made)?;
+                        }
+                    }
                     self.call_iter_method(&obj, b"rewind")?;
                     self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, Value::Int(0));
@@ -4487,7 +4467,10 @@ impl Vm {
                     let st = self.hooked_iter_state(&obj, scope);
                     self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, st);
-                } else if let Some(t) = self.foreach_table(&obj)? {
+                } else if let Some(t) = match self.live_properties(&obj) {
+                    true => None,
+                    false => self.foreach_table(&obj)?,
+                } {
                     self.reg_set(top, arr_reg, Value::Array(t));
                     self.reg_set(top, pos_reg, Value::Int(0));
                 } else {
@@ -4517,6 +4500,15 @@ impl Vm {
             }
         }
         Ok(())
+    }
+
+    /// Whether foreach walks `obj`'s property table itself, although its
+    /// class has a `get_properties` (which runs now).
+    fn live_properties(&self, obj: &ObjectHandle) -> bool {
+        let handlers = self.class(obj.borrow().class).handlers;
+        handlers
+            .and_then(|t| t.property)
+            .is_some_and(|p| (p.get_properties)(obj))
     }
 
     /// The table foreach walks for an object whose `get_properties` handler
@@ -4694,28 +4686,19 @@ impl Vm {
             // fetched-once flag], as for a generator.
             if let Some(f) = self.native_get_iterator(&h) {
                 let it = f(self, &h, true)?;
-                builtins::zend::internal_iterator::step(
-                    self,
-                    &it,
-                    builtins::zend::internal_iterator::Step::Rewind,
-                )?;
-                let mut st = PhpArray::new();
-                st.push(Value::Object(it));
-                st.push(Value::Bool(false));
-                self.reg_set(top, pos_reg, Value::Array(st));
-                return Ok(());
+                return self.fe_reset_ref_internal(top, pos_reg, it);
             }
             let mut obj = h;
             let mut traversable = false;
             while self.class_implements(obj.borrow().class, b"IteratorAggregate") {
-                // A built-in ArrayObject iterates its storage itself.
-                if self.spl_array_owner(&obj, b"getiterator").is_some() {
+                if self.native_get_iterator(&obj).is_some() {
                     break;
                 }
                 traversable = true;
                 match self.call_iter_method(&obj, b"getiterator")? {
                     Value::Object(it)
-                        if self.class_implements(it.borrow().class, b"Traversable") =>
+                        if self.class_implements(it.borrow().class, b"Traversable")
+                            && !Rc::ptr_eq(&it, &obj) =>
                     {
                         obj = it
                     }
@@ -4750,35 +4733,10 @@ impl Vm {
                 self.reg_set(top, pos_reg, Value::Array(st));
                 return Ok(());
             }
-            // ArrayObject / ArrayIterator (unless `current()` is
-            // overridden): by reference over the backing array.
-            let spl = self
-                .spl_array_owner(&obj, b"getiterator")
-                .or_else(|| self.spl_array_owner(&obj, b"current"));
-            if let Some(owner) = spl {
-                // Backed by an object: its property table (spl_array's
-                // object storage), `pos_reg` holding [object, iterator id].
-                if let Some(backing) = self.spl_array_backing(&obj, owner)? {
-                    let cls = obj.borrow().class;
-                    self.fe_iter_handle(top, pos_reg, cls);
-                    let backing = self.lazy_props_object(&backing)?;
-                    let id = rhp_values::next_ht_iter_id();
-                    backing.borrow_mut().prop_iter_set(id, 0);
-                    let mut st = PhpArray::new();
-                    st.push(Value::Object(backing));
-                    st.push(Value::Int(id as i64));
-                    self.reg_set(top, pos_reg, Value::Array(st));
-                    return Ok(());
-                }
-                // `pos_reg` holds [storage reference, position].
-                let cell = self.spl_array_storage(&obj, owner)?;
-                let cls = obj.borrow().class;
-                self.fe_iter_handle(top, pos_reg, cls);
-                let mut st = PhpArray::new();
-                st.push(Value::Ref(cell));
-                st.push(Value::Int(0));
-                self.reg_set(top, pos_reg, Value::Array(st));
-                return Ok(());
+            // An aggregate's iterator with a get_iterator of its own.
+            if let Some(f) = self.native_get_iterator(&obj) {
+                let it = f(self, &obj, true)?;
+                return self.fe_reset_ref_internal(top, pos_reg, it);
             }
             if traversable || self.class_implements(obj.borrow().class, b"Iterator") {
                 return Err(Thrown::error(
@@ -4830,6 +4788,20 @@ impl Vm {
                     self.reg_set(top, pos_reg, st);
                     return Ok(());
                 }
+                if self
+                    .class(cls)
+                    .handlers
+                    .is_some_and(|t| t.property.is_some())
+                    && !self.live_properties(&h)
+                {
+                    if let Some(t) = self.foreach_table(&h)? {
+                        let mut st = PhpArray::new();
+                        st.push(Value::Ref(Rc::new(RefCell::new(Value::Array(t)))));
+                        st.push(Value::Int(0));
+                        self.reg_set(top, pos_reg, Value::Array(st));
+                        return Ok(());
+                    }
+                }
                 if h.borrow().props().is_empty() {
                     self.reg_set(top, pos_reg, Value::Null);
                     self.stack[top].set_pc(end as usize);
@@ -4847,6 +4819,22 @@ impl Vm {
                 self.stack[top].set_pc(end as usize);
             }
         }
+        Ok(())
+    }
+
+    /// The start of [`Self::fe_reset_ref`] over a get_iterator iterator.
+    fn fe_reset_ref_internal(
+        &mut self,
+        top: usize,
+        pos_reg: Reg,
+        it: ObjectHandle,
+    ) -> Result<(), Thrown> {
+        use builtins::zend::internal_iterator::{step, Step};
+        step(self, &it, Step::Rewind)?;
+        let mut st = PhpArray::new();
+        st.push(Value::Object(it));
+        st.push(Value::Bool(false));
+        self.reg_set(top, pos_reg, Value::Array(st));
         Ok(())
     }
 
@@ -4981,6 +4969,20 @@ impl Vm {
                 ));
             }
         }
+        if self
+            .class(cls)
+            .handlers
+            .is_some_and(|t| t.property.is_some())
+        {
+            let v = b.props()[i].clone();
+            drop(b);
+            if self.owned_prop(h, &skey).is_some() {
+                // The reference is to php's copy of the native state, which
+                // no read shows.
+                return Ok(Some((key, Value::Ref(Rc::new(RefCell::new(v))))));
+            }
+            b = h.borrow_mut();
+        }
         let slot = &mut b.props_mut()[i];
         let rc = match slot {
             Value::Ref(rc) => rc.clone(),
@@ -5018,6 +5020,32 @@ impl Vm {
         let id = self.alloc_object_id();
         let o = ObjectData::new(cls, id, Default::default());
         self.stack[top].regs[pos_reg as usize + 1] = Value::Object(Rc::new(RefCell::new(o)));
+    }
+
+    /// Make the loop's iterator object one that `made` gave the `dtor` of
+    /// `obj`'s iterator to (`ObjectHandlers::iterator_made`).
+    #[cold]
+    fn fe_iter_dtor(
+        &mut self,
+        top: usize,
+        pos_reg: Reg,
+        obj: &ObjectHandle,
+        made: fn(&ObjectHandle, &ObjectHandle),
+    ) -> Result<(), Thrown> {
+        let cls = self.resolve_class_by_name(b"InternalIterator")?;
+        let slot = &mut self.stack[top].regs[pos_reg as usize + 1];
+        let Value::Object(it) = slot else {
+            return Ok(());
+        };
+        it.borrow_mut().class = cls;
+        made(obj, it);
+        if self.gen_resumes.last().is_some_and(|g| g.0 == top) {
+            // A generator's frame goes with it only when objects released
+            // are looked for: this one is.
+            rhp_values::gc::set_flag(it.borrow().id, rhp_values::gc::TRACKED, true);
+            self.destructibles.push(it.clone());
+        }
+        Ok(())
     }
 
     /// `FeFree` (ZEND_FE_FREE): see the instruction.

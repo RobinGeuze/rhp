@@ -332,12 +332,13 @@ impl FdStream {
     }
 
     /// A socket stream (`stream_socket_server` / `_client` / `_accept` /
-    /// `_pair`, `fsockopen`): never seekable, position 0.
-    pub fn new_socket(fd: OwnedFd, info: SockInfo) -> Self {
+    /// `_pair`, `fsockopen`): never seekable, position 0. Without a
+    /// descriptor it is a client that was never connected (php's socket -1).
+    pub fn new_socket(fd: impl Into<Option<OwnedFd>>, info: SockInfo) -> Self {
         FdStream {
             eol: super::Eol::for_new_stream(),
             tls: None,
-            fd: Some(fd),
+            fd: fd.into(),
             eof: false,
             rbuf: Vec::new(),
             position: 0,
@@ -576,7 +577,7 @@ impl FdStream {
     /// shutdown (0) or a hard error means the peer is gone.
     fn sock_alive(&self) -> bool {
         let (Some(sock), Some(raw)) = (self.sock.as_ref(), self.raw_fd()) else {
-            return true;
+            return false;
         };
         if sock.peer_closed.get() {
             return false;
@@ -726,7 +727,9 @@ impl FdStream {
     /// then `write(2)` until everything is written. `Some(0)` when a
     /// non-blocking pipe is full, `None` on a hard error before any byte.
     pub fn write(&mut self, data: &[u8]) -> Option<usize> {
-        let raw = self.raw_fd()?;
+        let Some(raw) = self.raw_fd() else {
+            return self.sock.is_some().then_some(0);
+        };
         if data.is_empty() {
             return Some(0);
         }

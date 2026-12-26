@@ -1635,6 +1635,11 @@ impl PhpArray {
         self.0.iters.is_some()
     }
 
+    /// See [`ArrayData::iter_pos`].
+    pub fn iter_pos(&self, id: u32) -> Option<usize> {
+        self.0.iter_pos(id)
+    }
+
     /// The registered HashTable iterators: (id, position).
     pub fn iters(&self) -> Vec<(u32, usize)> {
         self.0.iters()

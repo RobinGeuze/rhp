@@ -912,8 +912,23 @@ fn fn_zpp_arg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let coerced: Option<Value> = match (&v, base.as_slice()) {
         (Value::Null, _) if nullable => Some(Value::Null),
         // Coercive mode: null to a scalar internal param is the scalar's zero.
-        (Value::Null, b"string") => Some(Value::str("")),
-        (Value::Null, b"int") => Some(Value::Int(0)),
+        (Value::Null, b"string" | b"int") => {
+            host.emit_diagnostic(
+                crate::E_DEPRECATED,
+                format!(
+                    "{}(): Passing null to parameter #{n} (${}) of type {} is deprecated",
+                    String::from_utf8_lossy(&func),
+                    String::from_utf8_lossy(&name),
+                    String::from_utf8_lossy(&base),
+                )
+                .as_bytes(),
+            )?;
+            Some(if base == b"int" {
+                Value::Int(0)
+            } else {
+                Value::str("")
+            })
+        }
         (Value::Str(_), b"string") => Some(v.clone()),
         (Value::Int(_) | Value::Float(_) | Value::Bool(_), b"string") => {
             Some(Value::str(conv::to_str(&v)))

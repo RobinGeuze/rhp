@@ -244,6 +244,10 @@ fn fn_array_unique(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
         .get(1)
         .map(|v| conv::to_int(&deref(v)))
         .unwrap_or(SORT_STRING);
+    // Nothing to compare: the elements are not converted either.
+    if a.len() <= 1 {
+        return Ok(Value::Array(a));
+    }
     if flags == SORT_STRING {
         // The first occurrence of each string form.
         let mut seen: HashSet<Vec<u8>> = HashSet::new();
@@ -745,7 +749,7 @@ fn count_impl(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value,
             &mut Vec::new(),
         )?)),
         Value::Array(a) => Ok(Value::Int(a.len() as i64)),
-        // A Countable object: count($obj) calls $obj->count().
+        // The handler, else a Countable's count() (php_count).
         obj @ Value::Object(_) => {
             if let Value::Object(h) = &obj {
                 let class = h.borrow().class;
@@ -753,15 +757,17 @@ fn count_impl(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value,
                     return Ok(Value::Int(f(host, h)?));
                 }
             }
-            let callable = Value::Array({
-                let mut a = rhp_values::PhpArray::new();
-                a.push(obj.clone());
-                a.push(Value::str("count"));
-                a
-            });
-            if host.is_callable_value(&callable) {
-                let r = host.call_callable(&callable, &[])?;
-                return Ok(Value::Int(conv::to_int(&deref(&r))));
+            let countable = host
+                .object_class_name(&obj)
+                .is_some_and(|c| host.reflect_is_a(&c, b"Countable"));
+            if let (Value::Object(h), true) = (&obj, countable) {
+                let r = deref(&host.call_method(h, b"count", vec![])?);
+                let n = zend::object_handlers::object_to_number(
+                    host,
+                    &r,
+                    zend::object_handlers::CastTarget::Int,
+                )?;
+                return Ok(Value::Int(conv::to_int(&n.unwrap_or(r))));
             }
             Err(Thrown::type_error(format!(
                 "{fname}(): Argument #1 ($value) must be of type Countable|array, {} given",
@@ -2949,8 +2955,13 @@ fn walk_next_object(
     h: &rhp_values::ObjectHandle,
     pos: &mut usize,
 ) -> Option<(Cell, Value)> {
+    // Z_OBJPROP_P, for each element
+    let class = h.borrow().class;
+    let handlers = host.object_handlers(class).and_then(|t| t.property);
+    if let Some(p) = handlers {
+        (p.get_properties)(h);
+    }
     let mut b = h.borrow_mut();
-    let class = b.class;
     while *pos < b.props().pos_len() {
         let i = *pos;
         *pos += 1;

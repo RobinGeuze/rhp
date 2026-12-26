@@ -1361,6 +1361,10 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
             for el in a.values() {
                 let el = deref(el);
                 if let Some((fd, _)) = select_fd(host, &el, &mut spare)? {
+                    if fd < 0 {
+                        // (a socket that was never connected)
+                        continue;
+                    }
                     // (PHP_SAFE_FD_SET: one too large is refused below)
                     if (fd as usize) < libc::FD_SETSIZE {
                         unsafe { libc::FD_SET(fd, &mut sets[i]) };
@@ -1489,7 +1493,9 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         let mut kept = PhpArray::new();
         for (k, el) in a.iter() {
             if let Some((fd, _)) = select_fd(host, &deref(el), &mut spare)? {
-                if (fd as usize) < libc::FD_SETSIZE && unsafe { libc::FD_ISSET(fd, &sets[i]) } {
+                if (0..libc::FD_SETSIZE as RawFd).contains(&fd)
+                    && unsafe { libc::FD_ISSET(fd, &sets[i]) }
+                {
                     kept.insert(k.clone(), el.clone());
                 }
             }
@@ -1541,6 +1547,12 @@ fn select_fd(
                     *spare = tmpfile();
                 }
                 spare.as_ref().map(|f| (f.as_raw_fd(), false))
+            }
+            None if host
+                .stream_fd_mut(el)
+                .is_some_and(|f| f.sock().is_some() && f.raw_fd().is_none()) =>
+            {
+                Some((-1, false))
             }
             fd => fd,
         });

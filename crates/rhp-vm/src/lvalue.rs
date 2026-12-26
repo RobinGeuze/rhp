@@ -1058,6 +1058,9 @@ impl Vm {
                     if self.incomplete_class == Some(h.borrow().class) {
                         return MagicSplit::Incomplete(h);
                     }
+                    if self.prop_as_dim(&h, scope, name).is_some() {
+                        return MagicSplit::Offset(i, h);
+                    }
                     if self.cursor_hooked(top, &h, name) {
                         return if i + 1 == steps.len() {
                             MagicSplit::Leaf(h, name.clone())
@@ -1642,25 +1645,23 @@ impl Vm {
             // `$obj[$k] = v` / `$obj[] = v` on an ArrayAccess object ->
             // offsetSet; below it, the element is fetched with offsetGet.
             MagicSplit::Offset(i, h) => {
-                let mut key = aa_key(&steps[i]).unwrap_or(Value::Null);
+                let key = aa_key(&steps[i]).unwrap_or(Value::Null);
                 if i + 1 == steps.len() {
                     self.flush_deferred_undef(top)?;
                     if let Some(d) = self.handlers_of(&h).and_then(|t| t.dimension) {
-                        (d.write)(self, &h, aa_key_opt(&steps[i]).as_ref(), v)?;
+                        // (spl_array_write_dimension_ex: a reference to null
+                        // is an offset, not an append.)
+                        let k = aa_key_opt(&steps[i]).map(|k| match k {
+                            Value::Null if i < 64 && self.cursor_ref_null & (1 << i) != 0 => {
+                                Value::Ref(Rc::new(RefCell::new(Value::Null)))
+                            }
+                            k => k,
+                        });
+                        (d.write)(self, &h, k.as_ref(), v)?;
                         if !self.destructibles.is_empty() {
                             self.dtor_check = true;
                         }
                         return Ok(());
-                    }
-                    // spl_array_write_dimension_ex: a reference to null is
-                    // an offset (get_hash_key's deprecation), not an append.
-                    if i < 64
-                        && self.cursor_ref_null & (1 << i) != 0
-                        && matches!(steps[i], CursorStep::Key(Value::Null))
-                        && self.spl_array_owner(&h, b"offsetset").is_some()
-                    {
-                        self.diag(builtins::E_DEPRECATED, NULL_OFFSET_DEPRECATION)?;
-                        key = Value::str(Vec::new());
                     }
                     let cls = h.borrow().class;
                     if let Some(m) = self.lookup_method(cls, b"offsetset") {
@@ -2156,12 +2157,10 @@ impl Vm {
                         }
                         return Ok(());
                     }
-                    if let Some(base) = self.spl_array_owner(&h, b"offsetunset") {
-                        // ArrayIterator's own offsetUnset keeps its position.
-                        if self.class(base).name.as_bytes() == b"ArrayObject" {
-                            return self.spl_array_unset_dim(&h, base, &key);
+                    if let Some(f) = self.handlers_of(&h).and_then(|t| t.unset_dimension) {
+                        if f(self, &h, &key)? {
+                            return Ok(());
                         }
-                        self.spl_array_key_in(&h, &key, SplKeyUse::Unset)?;
                     }
                     let cls = h.borrow().class;
                     if let Some(m) = self.lookup_method(cls, b"offsetunset") {
@@ -2405,22 +2404,6 @@ impl Vm {
         if let Some(d) = self.handlers_of(h).and_then(|t| t.dimension) {
             return Ok((d.read)(self, h, Some(&key), DimType::R)?.unwrap_or(Value::Null));
         }
-        // spl_array_read_dimension: no call, so no frame.
-        if let Some(owner) = self.spl_array_owner(h, b"offsetget") {
-            let storage = self.spl_array_storage(h, owner)?;
-            let is_array = matches!(&*storage.borrow(), Value::Array(_));
-            if is_array {
-                let akey = self.spl_array_key(h, &key)?;
-                let found = match &*storage.borrow() {
-                    Value::Array(a) => a.get(&akey).map(deref),
-                    _ => None,
-                };
-                if found.is_none() {
-                    self.undefined_key(&akey)?;
-                }
-                return Ok(found.unwrap_or(Value::Null));
-            }
-        }
         let cls = h.borrow().class;
         match self.lookup_method(cls, b"offsetget") {
             Some(m) => self.call_sync(&m, Some(h.clone()), cls, vec![key]),
@@ -2585,8 +2568,6 @@ impl Vm {
     /// cell further writes land in — a temporary unless it returned by
     /// reference ("Indirect modification of overloaded element" notice when
     /// that temporary is not an object, which writes could still reach).
-    /// ArrayObject / ArrayIterator without a user `offsetGet` hand out their
-    /// storage element directly (spl_array_get_dimension_ptr).
     pub(crate) fn aa_fetch_w(
         &mut self,
         h: &ObjectHandle,
@@ -2594,8 +2575,8 @@ impl Vm {
         key: Value,
         mode: DimFetch,
     ) -> Result<Rc<RefCell<Value>>, Thrown> {
-        if let Some(cell) = self.spl_array_dim_ptr(h, step, &key, mode)? {
-            return Ok(cell);
+        if matches!(step, CursorStep::Append) && self.spl_array_user_get(h) {
+            return self.spl_array_append_fetch(h);
         }
         if let Some(d) = self.handlers_of(h).and_then(|t| t.dimension) {
             let ty = match mode {
@@ -2608,15 +2589,15 @@ impl Vm {
                 Some(Value::Ref(rc)) => rc,
                 other => {
                     let other = other.unwrap_or(Value::Null);
-                    if !matches!(other, Value::Object(_) | Value::Closure(_)) {
+                    // (read_property's value raises no such notice.)
+                    if !matches!(other, Value::Object(_) | Value::Closure(_))
+                        && !matches!(step, CursorStep::Prop(_))
+                    {
                         self.indirect_overloaded_notice(h)?;
                     }
                     Rc::new(RefCell::new(other))
                 }
             });
-        }
-        if matches!(step, CursorStep::Append) && self.spl_array_base(h).is_some() {
-            return self.spl_array_append_fetch(h);
         }
         let fetch = match mode {
             DimFetch::W | DimFetch::Rw => builtins::MagicFetch::Write,
@@ -2634,6 +2615,12 @@ impl Vm {
         })
     }
 
+    /// Whether `h` is an ArrayObject / ArrayIterator with an overriding
+    /// offsetGet() (php's fptr_offset_get).
+    pub(crate) fn spl_array_user_get(&self, h: &ObjectHandle) -> bool {
+        self.spl_array_base(h).is_some() && self.spl_array_owner(h, b"offsetget").is_none()
+    }
+
     /// The ArrayObject / ArrayIterator class `h` is or derives from.
     pub(crate) fn spl_array_base(&self, h: &ObjectHandle) -> Option<ClassId> {
         let cls = h.borrow().class;
@@ -2641,120 +2628,6 @@ impl Vm {
             let n = self.class(a).name.as_bytes();
             n == b"ArrayObject" || n == b"ArrayIterator"
         })
-    }
-
-    /// spl_array_has_dimension_ex: `isset($ao[$k])` (`check_empty` false)
-    /// or `!empty($ao[$k])`. A user offsetExists is asked first; the
-    /// storage is read directly unless a user offsetGet must supply the
-    /// value.
-    pub(crate) fn spl_array_has_dim(
-        &mut self,
-        h: &ObjectHandle,
-        base: ClassId,
-        k: Value,
-        check_empty: bool,
-    ) -> Result<bool, Thrown> {
-        let user_has = self.spl_array_owner(h, b"offsetexists").is_none();
-        let user_get = self.spl_array_owner(h, b"offsetget").is_none();
-        let mut value = None;
-        if user_has {
-            if !self.aa_offset_exists(h, k.clone())? {
-                return Ok(false);
-            }
-            if !check_empty {
-                return Ok(true);
-            }
-            if user_get {
-                value = Some(self.aa_offset_get(h, k.clone())?);
-            }
-        }
-        let value = match value {
-            Some(v) => v,
-            None => {
-                let storage = self.spl_array_storage(h, base)?;
-                let akey = self.spl_array_key_in(h, &k, SplKeyUse::Isset)?;
-                let found = match &*storage.borrow() {
-                    Value::Array(a) => a.get(&akey).map(deref),
-                    _ => None,
-                };
-                let Some(found) = found else {
-                    return Ok(false);
-                };
-                if check_empty && user_get {
-                    self.aa_offset_get(h, k)?
-                } else {
-                    found
-                }
-            }
-        };
-        if check_empty {
-            self.truthy(&deref(&value))
-        } else {
-            Ok(!matches!(deref(&value), Value::Null))
-        }
-    }
-
-    /// spl_array_read_dimension_ex in BP_VAR_IS (`$ao[$k] ?? ...`, a
-    /// nested isset): one key conversion, no warning for a missing key.
-    fn spl_array_read_is(
-        &mut self,
-        h: &ObjectHandle,
-        base: ClassId,
-        k: Value,
-    ) -> Result<Value, Thrown> {
-        let user_has = self.spl_array_owner(h, b"offsetexists").is_none();
-        let user_get = self.spl_array_owner(h, b"offsetget").is_none();
-        if user_get || user_has {
-            if !self.spl_array_has_dim(h, base, k.clone(), false)? {
-                return Ok(Value::Null);
-            }
-            if user_get {
-                return self.aa_offset_get(h, k);
-            }
-        }
-        let storage = self.spl_array_storage(h, base)?;
-        let akey = self.spl_array_key_in(h, &k, SplKeyUse::Isset)?;
-        let found = match &*storage.borrow() {
-            Value::Array(a) => a.get(&akey).map(deref),
-            _ => None,
-        };
-        Ok(found.unwrap_or(Value::Null))
-    }
-
-    /// spl_array_unset_dimension_ex for ArrayObject's built-in offsetUnset.
-    fn spl_array_unset_dim(
-        &mut self,
-        h: &ObjectHandle,
-        base: ClassId,
-        k: &Value,
-    ) -> Result<(), Thrown> {
-        self.spl_array_check_sorting(h, base)?;
-        let akey = self.spl_array_key_in(h, k, SplKeyUse::Unset)?;
-        let storage = self.spl_array_storage(h, base)?;
-        if let Value::Array(a) = &mut *storage.borrow_mut() {
-            a.remove(&akey);
-        }
-        // Backed by an object: its property table too.
-        {
-            let cx = PropCtx {
-                classes: &self.classes,
-                typed: &self.typed_refs,
-                scope: Some(base),
-                called: Some(base),
-                incdec: false,
-            };
-            let mut obj = Value::Object(h.clone());
-            let o = make_ref_path(&mut obj, &[CursorStep::Prop(PhpStr::from("__o"))], &cx)?;
-            let backing = o.borrow().clone();
-            if let Value::Object(o) = backing {
-                let key = match akey {
-                    rhp_values::ArrayKey::Int(n) => PhpStr::from_bytes(n.to_string().into_bytes()),
-                    rhp_values::ArrayKey::Str(s) => s,
-                };
-                rhp_builtins::Host::prop_store(self, &o, &key, None);
-            }
-        }
-        self.collect_released()
     }
 
     /// spl_array_read_dimension_ex for `$ao[]` with a user offsetGet: it is
@@ -2793,7 +2666,11 @@ impl Vm {
             Ok(Value::Ref(rc)) => Ok(rc),
             Ok(v @ (Value::Object(_) | Value::Closure(_))) => Ok(Rc::new(RefCell::new(v))),
             Err(e) => {
-                self.indirect_overloaded_notice(h)?;
+                // (No error handler is called with an exception pending.)
+                use rhp_builtins::Host;
+                if self.user_error_handler_mask() & builtins::E_NOTICE == 0 {
+                    self.indirect_overloaded_notice(h)?;
+                }
                 Err(e)
             }
             Ok(v) => {
@@ -2819,167 +2696,6 @@ impl Vm {
         let m = self.lookup_method(cls, method)?;
         let owner = self.class(m.defining_class).name.as_bytes();
         (owner == b"ArrayObject" || owner == b"ArrayIterator").then_some(m.defining_class)
-    }
-
-    /// A reference to the backing array of a built-in ArrayObject /
-    /// ArrayIterator (`owner` declares the storage property).
-    pub(crate) fn spl_array_storage(
-        &mut self,
-        h: &ObjectHandle,
-        owner: ClassId,
-    ) -> Result<Rc<RefCell<Value>>, Thrown> {
-        let cx = PropCtx {
-            classes: &self.classes,
-            typed: &self.typed_refs,
-            scope: Some(owner),
-            called: Some(owner),
-            incdec: false,
-        };
-        let mut obj = Value::Object(h.clone());
-        make_ref_path(&mut obj, &[CursorStep::Prop(PhpStr::from("__s"))], &cx)
-    }
-
-    /// spl_array_object's nApplyCount (the prelude's `__n`): no write while
-    /// the array is being sorted.
-    fn spl_array_check_sorting(&mut self, h: &ObjectHandle, owner: ClassId) -> Result<(), Thrown> {
-        let k = classes::resolve_prop(
-            &self.classes,
-            h.borrow().class,
-            Some(owner),
-            &PhpStr::from("__n"),
-        );
-        let PropRes::Slot(k) = k else { return Ok(()) };
-        if matches!(h.borrow().props().get(&k).map(deref), Some(Value::Int(n)) if n > 0) {
-            return Err(Thrown::error(
-                "Error",
-                "Modification of ArrayObject during sorting is prohibited",
-            ));
-        }
-        Ok(())
-    }
-
-    /// The object a built-in ArrayIterator is backed by (its `__o`).
-    pub(crate) fn spl_array_backing(
-        &mut self,
-        h: &ObjectHandle,
-        owner: ClassId,
-    ) -> Result<Option<ObjectHandle>, Thrown> {
-        if self.class(owner).name.as_bytes() != b"ArrayIterator" {
-            return Ok(None);
-        }
-        let cx = PropCtx {
-            classes: &self.classes,
-            typed: &self.typed_refs,
-            scope: Some(owner),
-            called: Some(owner),
-            incdec: false,
-        };
-        let mut obj = Value::Object(h.clone());
-        let o = make_ref_path(&mut obj, &[CursorStep::Prop(PhpStr::from("__o"))], &cx)?;
-        let v = o.borrow().clone();
-        Ok(match v {
-            Value::Object(o) => Some(o),
-            _ => None,
-        })
-    }
-
-    /// The storage key of offset `key` of the built-in ArrayObject /
-    /// ArrayIterator `h` (spl_array_get_dimension_ptr's conversion).
-    pub(crate) fn spl_array_key(
-        &mut self,
-        h: &ObjectHandle,
-        key: &Value,
-    ) -> Result<rhp_values::ArrayKey, Thrown> {
-        self.spl_array_key_in(h, key, SplKeyUse::Access)
-    }
-
-    /// spl_array's get_hash_key, failing with zend_illegal_container_offset's
-    /// message for the fetch type.
-    fn spl_array_key_in(
-        &mut self,
-        h: &ObjectHandle,
-        key: &Value,
-        how: SplKeyUse,
-    ) -> Result<rhp_values::ArrayKey, Thrown> {
-        let akey = self.dim_key(&deref(key), false)?;
-        akey.ok_or_else(|| {
-            let ty = rhp_builtins::zval_type_name(self, key);
-            // (%pS: an anonymous class's whole name.)
-            let on = self.class_name_lossy(h.borrow().class);
-            Thrown::type_error(match how {
-                SplKeyUse::Access => format!("Cannot access offset of type {ty} on {on}"),
-                SplKeyUse::Isset => format!("Cannot access offset of type {ty} in isset or empty"),
-                SplKeyUse::Unset => format!("Cannot unset offset of type {ty} on {on}"),
-            })
-        })
-    }
-
-    /// zend_undefined_offset / zend_undefined_index.
-    fn undefined_key(&mut self, key: &ArrayKey) -> Result<(), Thrown> {
-        let msg = match key.to_value() {
-            Value::Int(n) => format!("Undefined array key {n}"),
-            k => format!(
-                "Undefined array key \"{}\"",
-                String::from_utf8_lossy(&conv::to_string_bytes(&k))
-            ),
-        };
-        self.diag(builtins::E_WARNING, &msg)
-    }
-
-    /// php's spl_array_get_dimension_ptr for a built-in ArrayObject /
-    /// ArrayIterator whose `offsetGet` is not overridden: the storage element
-    /// itself (created as null for a write; "Undefined array key" first for a
-    /// read-modify-write). `None`: not such an object.
-    fn spl_array_dim_ptr(
-        &mut self,
-        h: &ObjectHandle,
-        step: &CursorStep,
-        key: &Value,
-        mode: DimFetch,
-    ) -> Result<Option<Rc<RefCell<Value>>>, Thrown> {
-        let Some(owner) = self.spl_array_owner(h, b"offsetget") else {
-            return Ok(None);
-        };
-        // `$ao[][...]`: no offset — php's uninitialized_zval.
-        if matches!(step, CursorStep::Append) {
-            self.indirect_overloaded_notice(h)?;
-            return Ok(Some(Rc::new(RefCell::new(Value::Null))));
-        }
-        if !matches!(mode, DimFetch::Unset) {
-            self.spl_array_check_sorting(h, owner)?;
-        }
-        let storage = self.spl_array_storage(h, owner)?;
-        let akey = match mode {
-            // uninitialized_zval after the TypeError: the notice follows.
-            DimFetch::Unset => match self.spl_array_key_in(h, key, SplKeyUse::Unset) {
-                Ok(k) => k,
-                Err(e) => {
-                    self.indirect_overloaded_notice(h)?;
-                    return Err(e);
-                }
-            },
-            _ => self.spl_array_key(h, key)?,
-        };
-        let exists = matches!(&*storage.borrow(), Value::Array(a) if a.get(&akey).is_some());
-        if !exists {
-            match mode {
-                DimFetch::Unset => {
-                    self.indirect_overloaded_notice(h)?;
-                    return Ok(Some(Rc::new(RefCell::new(Value::Null))));
-                }
-                DimFetch::Rw => self.undefined_key(&akey)?,
-                DimFetch::W => {}
-            }
-        }
-        let cx = PropCtx {
-            classes: &self.classes,
-            typed: &self.typed_refs,
-            scope: Some(owner),
-            called: Some(owner),
-            incdec: false,
-        };
-        let mut slot = storage.borrow_mut();
-        make_ref_path(&mut slot, &[CursorStep::Key(akey.to_value())], &cx).map(Some)
     }
 
     /// Promote a CV slot to a shared reference cell, returning the cell. If the
@@ -3227,9 +2943,6 @@ impl Vm {
                 }
                 let cls = h.borrow().class;
                 if self.class_implements(cls, b"ArrayAccess") {
-                    if let (true, Some(base)) = (quiet, self.spl_array_base(h)) {
-                        return self.spl_array_read_is(h, base, key.clone());
-                    }
                     // zend_std_read_dimension(BP_VAR_IS): offsetExists first.
                     if quiet && !self.aa_offset_exists(h, key.clone())? {
                         return Ok(Value::Null);
@@ -3632,7 +3345,10 @@ impl Vm {
         // element for RW (offsetGet) and increments that; there
         // is no offsetSet.
         if let MagicSplit::Offset(i, h) = self.cursor_magic_split(top, &steps) {
-            if i + 1 == steps.len() {
+            // (`$o->k++` with an overridden offsetGet() reads and writes)
+            let ptr = !matches!(steps[i], CursorStep::Prop(_))
+                || self.spl_array_owner(&h, b"offsetget").is_some();
+            if i + 1 == steps.len() && ptr {
                 let key = aa_key(&steps[i]).unwrap_or(Value::Null);
                 let cell = self.aa_fetch_w(&h, &steps[i], key, DimFetch::Rw)?;
                 if self.typed_refs.has(&cell) {
@@ -4317,6 +4033,17 @@ pub(crate) fn cannot_add_element() -> Thrown {
     )
 }
 
+/// What a write by reference to `step` throws when the object it is on
+/// hands out no slot.
+#[cold]
+pub(crate) fn no_slot_error(step: &CursorStep) -> Thrown {
+    let to = match step {
+        CursorStep::Prop(_) => "overloaded object",
+        _ => "an array dimension of an object",
+    };
+    Thrown::error("Error", format!("Cannot assign by reference to {to}"))
+}
+
 /// The key value for an ArrayAccess cursor step: `Key(k)` -> k, `Append` -> null
 /// (`$obj[] = v` calls offsetSet(null, v)); `Prop` is not array access.
 /// The offset of an ArrayAccess step for a native dimension handler:
@@ -4324,7 +4051,9 @@ pub(crate) fn cannot_add_element() -> Thrown {
 pub(crate) fn aa_key_opt(step: &CursorStep) -> Option<Value> {
     match step {
         CursorStep::Key(k) => Some(k.clone()),
-        _ => None,
+        // (a property that is a dimension: ArrayObject::ARRAY_AS_PROPS)
+        CursorStep::Prop(name) => Some(Value::Str(name.clone())),
+        CursorStep::Append => None,
     }
 }
 
@@ -4332,7 +4061,7 @@ pub(crate) fn aa_key(step: &CursorStep) -> Option<Value> {
     match step {
         CursorStep::Key(k) => Some(k.clone()),
         CursorStep::Append => Some(Value::Null),
-        CursorStep::Prop(_) => None,
+        CursorStep::Prop(name) => Some(Value::Str(name.clone())),
     }
 }
 
@@ -4597,12 +4326,4 @@ fn illegal_offset_on_array(k: &Value, cx: &PropCtx) -> Thrown {
         "Cannot access offset of type {} on array",
         cx.type_name(k)
     ))
-}
-
-/// What an ArrayObject offset is used for (the wording of its TypeError).
-#[derive(Clone, Copy)]
-enum SplKeyUse {
-    Access,
-    Isset,
-    Unset,
 }

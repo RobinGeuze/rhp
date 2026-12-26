@@ -370,18 +370,6 @@ fn update_property(
             (c.to_vec(), n)
         }
     } else {
-        let id = h.borrow().class;
-        if !host.class_has_property(id, key) {
-            host.emit_diagnostic(
-                crate::E_DEPRECATED,
-                format!(
-                    "Creation of dynamic property {}::${} is deprecated",
-                    s(c_str(&class)),
-                    s(key)
-                )
-                .as_bytes(),
-            )?;
-        }
         (class.clone(), key)
     };
     host.reflect_set_prop(&Value::Object(h.clone()), &scope, name, val)
@@ -493,7 +481,6 @@ fn date_add_sub(
     if !interval_state(ih).initialized {
         return Err(uninitialized(host, ih));
     }
-    interval_sync_in(host, ih)?;
     let st = interval_state(ih);
     let diff = st.diff.as_ref().expect("initialized interval");
     if let Some(fname) = sub {
@@ -1408,7 +1395,7 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
                     ..IntervalState::default()
                 },
             );
-            interval_sync_out(&h);
+            interval_mirror(&h);
             Value::Null
         }
         b"iv_from_string" => {
@@ -1458,7 +1445,6 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
             if !interval_state(&h).initialized {
                 return Err(uninitialized(host, &h));
             }
-            interval_sync_in(host, &h)?;
             let st = interval_state(&h);
             Value::str(date_interval_format(
                 &bytes(args, 1),
@@ -1470,7 +1456,6 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
             if !interval_state(&h).initialized {
                 return Err(uninitialized(host, &h));
             }
-            interval_sync_in(host, &h)?;
             let st = interval_state(&h);
             let mut a = PhpArray::new();
             date_interval_object_to_hash(&st, &mut a);
@@ -1486,6 +1471,7 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
                     _ => PhpArray::new(),
                 }
             } else {
+                interval_properties(&h);
                 h.borrow()
                     .props()
                     .iter()
@@ -1496,7 +1482,7 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
             if unserialize {
                 restore_custom_properties(host, &h, &myht, &INTERVAL_INTERNAL)?;
             }
-            interval_sync_out(&h);
+            interval_mirror(&h);
             Value::Null
         }
         b"iv_set_state" => {
@@ -1506,7 +1492,7 @@ fn interval_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<
                 _ => PhpArray::new(),
             };
             interval_initialize_from_hash(host, &h, &myht)?;
-            interval_sync_out(&h);
+            interval_mirror(&h);
             Value::Object(h)
         }
         _ => return Ok(None),
@@ -1708,7 +1694,6 @@ fn period_initialize_from_hash(
             if !interval_state(&h).initialized {
                 return Ok(false);
             }
-            interval_sync_in(host, &h)?;
             st.interval = interval_state(&h).diff;
         }
         _ => return Ok(false),
@@ -1965,7 +1950,6 @@ fn period_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<Va
                     if !interval_state(&interval).initialized {
                         return Err(uninitialized(host, &interval));
                     }
-                    interval_sync_in(host, &interval)?;
                     st.start = Some(t);
                     st.start_ce = Some(class_name(host, &start));
                     st.interval = interval_state(&interval).diff;

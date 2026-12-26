@@ -1,0 +1,50 @@
+== DirectoryIterator
+[0,"a.txt","D/s1","D/s1/a.txt",3,false,"a.txt"]
+[1,"b.txt","D/s2","D/s2/b.txt",5,false,"b.txt"]
+bool(false)
+string(0) ""
+string(0) ""
+string(0) ""
+string(4) "D/s1"
+== FilesystemIterator
+["D/s1/a.txt","a.txt","D/s1","D/s1/a.txt",3,false,"D/s1/a.txt"]
+["D/s2/b.txt","b.txt","D/s2","D/s2/b.txt",5,false,"D/s2/b.txt"]
+bool(false)
+string(0) ""
+string(0) ""
+string(0) ""
+string(4) "D/s1"
+== GlobIterator
+["D/s1/a.txt","a.txt","D/s1","D/s1/a.txt",3,false,"D/s1/a.txt"]
+["D/s2/b.txt","b.txt","D/s2","D/s2/b.txt",5,false,"D/s2/b.txt"]
+bool(false)
+string(0) ""
+string(0) ""
+string(0) ""
+string(4) "D/s1"
+== RecursiveDirectoryIterator
+["D/s1","s1","D","D/s1","dir",true,"D/s1"]
+["D/s2","s2","D","D/s2","dir",true,"D/s2"]
+bool(false)
+string(0) ""
+string(0) ""
+string(0) ""
+string(1) "D"
+["s1","","s1"]
+["s2","","s2"]
+bool(false)
+string(0) ""
+string(0) ""
+["s1","","s1"]
+["s2","","s2"]
+bool(false)
+string(0) ""
+string(0) ""
+int(2)
+string(5) "a.txt"
+Error: Cannot call constructor twice
+Error: Cannot call constructor twice
+bool(false)
+string(77) "fclose(): cannot close the provided stream, as it must not be manually closed"
+string(3) "abc"
+string(43) "x:i:2;O:5:"Store":0:{},s:4:"info";;m:a:0:{}"

@@ -2,88 +2,46 @@
 //! (`spl_autoload_register` and friends). The callables live on the [`Host`]
 //! (the VM), which invokes them when a class reference fails to resolve.
 
+mod array;
 mod dllist;
 mod fixedarray;
 
-use rhp_values::ops::deref;
-use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
+pub(crate) use array::prop_exists as array_prop_exists;
 
-use crate::zend::object_handlers::{ClassHandlers, ObjectHandlers, PropPurpose};
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+
+use rhp_values::ops::deref;
+use rhp_values::{conv, ArrayKey, ObjectData, ObjectHandle, PhpArray, PhpStr, Value};
+
+use crate::zend::object_handlers::{
+    is_true, ClassHandlers, CloneObj, DimType, DimensionHandlers, ObjectHandlers,
+};
 use crate::zend::zpp::{bool_param, zval_value_name};
 use crate::{Host, Thrown};
-
-/// `ArrayObject` / `ArrayIterator`'s handlers: spl_array's
-/// `get_properties_for` (the storage stands in for the properties) and its
-/// debug info.
-static SPL_ARRAY_HANDLERS: ObjectHandlers = ObjectHandlers {
-    get_properties_for: Some(spl_array_get_properties_for),
-    clone_obj: crate::zend::object_handlers::CloneObj::Custom(spl_array_clone),
-    ..ObjectHandlers::STD
-};
-
-/// spl_array_object_new_ex's clone: an ArrayObject gets its own copy of the
-/// storage (zend_array_dup), even when it shared another one's
-/// (`__spl_array_bind`); an ArrayIterator's clone uses the original's
-/// (SPL_ARRAY_USE_OTHER), at a position of its own.
-fn spl_array_clone(
-    host: &mut dyn Host,
-    src: &ObjectHandle,
-    dst: &ObjectHandle,
-) -> Result<(), Thrown> {
-    let mut b = dst.borrow_mut();
-    for c in ["ArrayObject", "ArrayIterator"] {
-        // The clone has its own nApplyCount.
-        let n = PhpStr::from(format!("\0{c}\0__n").as_str());
-        if b.props().contains_key(&n) {
-            b.props_mut().insert(n, Value::Int(0));
-        }
-        let s = PhpStr::from(format!("\0{c}\0__s").as_str());
-        let w = PhpStr::from(format!("\0{c}\0__w").as_str());
-        if !b.props().contains_key(&s) {
-            continue;
-        }
-        let wraps = matches!(b.props().get(&w).map(deref), Some(Value::Object(_)));
-        if c == "ArrayIterator" {
-            let slot = |n: &str| PhpStr::from(format!("\0ArrayIterator\0{n}").as_str());
-            let keys = match b.props().get(&s).map(deref) {
-                Some(Value::Array(a)) => a.iter().map(|(k, _)| k.to_value()).collect(),
-                _ => Vec::new(),
-            };
-            let props = b.props_mut();
-            props.insert(
-                slot("__k"),
-                Value::Array(
-                    keys.into_iter()
-                        .enumerate()
-                        .map(|(i, k)| (ArrayKey::Int(i as i64), k))
-                        .collect(),
-                ),
-            );
-            props.insert(slot("__p"), Value::Int(0));
-            props.insert(slot("__o"), Value::Null);
-            props.insert(w, Value::Object(src.clone()));
-            drop(b);
-            let pair = [Value::Object(dst.clone()), Value::Object(src.clone())];
-            return fn_spl_array_bind(host, &pair).map(drop);
-        }
-        if matches!(b.props().get(&s), Some(Value::Ref(_))) {
-            let v = deref(b.props().get(&s).expect("checked"));
-            b.props_mut().insert(s, v);
-        }
-        if wraps {
-            b.props_mut().insert(w, Value::Null);
-        }
-        break;
-    }
-    Ok(())
-}
 
 /// `SplObjectStorage`'s spl_object_storage_compare_objects.
 static SPL_OBJECT_STORAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
     compare: Some(spl_object_storage_compare_objects),
-    clone_obj: crate::zend::object_handlers::CloneObj::Custom(spl_object_storage_clone),
+    clone_obj: CloneObj::Custom(spl_object_storage_clone),
+    unset_dimension: Some(spl_object_storage_unset_dimension),
     ..ObjectHandlers::STD
 };
+
+/// spl_object_storage_unset_dimension, which unlike offsetUnset() leaves the
+/// position alone.
+fn spl_object_storage_unset_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: &Value,
+) -> Result<bool, Thrown> {
+    let it = deref(offset);
+    if !matches!(it, Value::Object(_) | Value::Closure(_)) {
+        return Ok(false);
+    }
+    host.call_method(h, b"__unset_dimension", vec![it])
+        .map(|r| conv::to_bool(&r))
+}
 
 /// spl_object_storage_new_ex's clone attaches the elements one by one, which
 /// a running getHash() prohibits.
@@ -92,16 +50,444 @@ fn spl_object_storage_clone(
     src: &ObjectHandle,
     _dst: &ObjectHandle,
 ) -> Result<(), Thrown> {
-    let storage = PhpStr::from("\0SplObjectStorage\0__o");
-    let empty = match src.borrow().props().get(&storage).map(deref) {
-        Some(Value::Array(a)) => a.is_empty(),
-        _ => true,
-    };
-    if empty {
+    if storage_is_empty(src, "\0SplObjectStorage\0__o") {
         return Ok(());
     }
+    refuse_in_get_hash(host)
+}
+
+fn storage_is_empty(h: &ObjectHandle, slot: &str) -> bool {
+    match h.borrow().props().get(&PhpStr::from(slot)).map(deref) {
+        Some(Value::Array(a)) => a.is_empty(),
+        _ => true,
+    }
+}
+
+/// spl_handler_MultipleIterator
+static MULTIPLE_ITERATOR_HANDLERS: ObjectHandlers = ObjectHandlers {
+    clone_obj: CloneObj::Custom(multiple_iterator_clone),
+    dimension: Some(&DimensionHandlers {
+        read: multiple_iterator_read_dimension,
+        write: multiple_iterator_write_dimension,
+        has: multiple_iterator_has_dimension,
+        unset: multiple_iterator_unset_dimension,
+    }),
+    ..ObjectHandlers::STD
+};
+
+/// spl_object_storage_clone
+fn multiple_iterator_clone(
+    host: &mut dyn Host,
+    src: &ObjectHandle,
+    _dst: &ObjectHandle,
+) -> Result<(), Thrown> {
+    if storage_is_empty(src, "\0MultipleIterator\0__its") {
+        return Ok(());
+    }
+    refuse_in_get_hash(host)
+}
+
+/// spl_object_storage_is_mutating_within_get_hash_call
+fn refuse_in_get_hash(host: &mut dyn Host) -> Result<(), Thrown> {
     host.call_callable(&Value::str("SplObjectStorage::__mutating"), &[])
-        .map(|_| ())
+        .map(drop)
+}
+
+/// An offset that the dimension handlers of spl_observer.c answer: an
+/// object, unless the flag `overridden` (SOS_OVERRIDDEN_*) is set. `None`
+/// is zend_std_*_dimension's.
+fn storage_offset(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Option<&Value>,
+    overridden: i64,
+) -> Result<Option<Value>, Thrown> {
+    let it = offset
+        .map(deref)
+        .filter(|v| matches!(v, Value::Object(_) | Value::Closure(_)));
+    if it.is_some() {
+        let r = host.call_method(h, b"__overridden", vec![Value::Int(overridden)])?;
+        if conv::to_bool(&r) {
+            return Ok(None);
+        }
+    }
+    Ok(it)
+}
+
+/// zend_std_*_dimension: the ArrayAccess method `name` of a subclass that
+/// has them.
+fn array_access(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    name: &str,
+    args: Vec<Value>,
+) -> Result<Value, Thrown> {
+    let class = h.borrow().class;
+    let implements = host
+        .class_relations(class)
+        .is_some_and(|(_, interfaces, _)| {
+            interfaces
+                .iter()
+                .any(|i| i.eq_ignore_ascii_case(b"ArrayAccess"))
+        });
+    if !implements {
+        let class = host.class_name(class).unwrap_or_default();
+        return Err(Thrown::error(
+            "Error",
+            format!(
+                "Cannot use object of type {} as array",
+                String::from_utf8_lossy(&class)
+            ),
+        ));
+    }
+    host.call_method(h, name.as_bytes(), args)
+}
+
+fn dimension_arg(offset: Option<&Value>) -> Value {
+    offset.map_or(Value::Null, deref)
+}
+
+/// The info stored with an iterator, `None` when it is not attached.
+fn multiple_iterator_info(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Value,
+) -> Result<Option<Value>, Thrown> {
+    match host.call_method(h, b"__info", vec![offset])? {
+        Value::Array(a) => Ok(a.values().next().map(deref)),
+        _ => Ok(None),
+    }
+}
+
+/// spl_object_storage_read_dimension
+fn multiple_iterator_read_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Option<&Value>,
+    ty: DimType,
+) -> Result<Option<Value>, Thrown> {
+    let Some(it) = storage_offset(host, h, offset, 1)? else {
+        let key = dimension_arg(offset);
+        if ty == DimType::Is {
+            let set = array_access(host, h, "offsetexists", vec![key.clone()])?;
+            if !is_true(host, &set)? {
+                return Ok(None);
+            }
+        }
+        return array_access(host, h, "offsetget", vec![key]).map(Some);
+    };
+    match multiple_iterator_info(host, h, it)? {
+        None if ty != DimType::Is => Err(Thrown::error(
+            "UnexpectedValueException",
+            "Object not found",
+        )),
+        info => Ok(info),
+    }
+}
+
+/// spl_multiple_iterator_write_dimension
+fn multiple_iterator_write_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: Option<&Value>,
+    value: Value,
+) -> Result<(), Thrown> {
+    refuse_in_get_hash(host)?;
+    let value = deref(&value);
+    match storage_offset(host, h, offset, 2)? {
+        Some(it) => host.call_method(h, b"__attach", vec![it, value]),
+        None => array_access(host, h, "offsetset", vec![dimension_arg(offset), value]),
+    }
+    .map(drop)
+}
+
+/// spl_object_storage_has_dimension: isset() is true for a null info too.
+fn multiple_iterator_has_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: &Value,
+    check_empty: bool,
+) -> Result<bool, Thrown> {
+    let Some(it) = storage_offset(host, h, Some(offset), 1)? else {
+        let key = deref(offset);
+        let set = array_access(host, h, "offsetexists", vec![key.clone()])?;
+        if !is_true(host, &set)? || !check_empty {
+            return is_true(host, &set);
+        }
+        let v = array_access(host, h, "offsetget", vec![key])?;
+        return is_true(host, &v);
+    };
+    match multiple_iterator_info(host, h, it)? {
+        Some(info) if check_empty => is_true(host, &info),
+        info => Ok(info.is_some()),
+    }
+}
+
+/// spl_object_storage_unset_dimension
+fn multiple_iterator_unset_dimension(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    offset: &Value,
+) -> Result<(), Thrown> {
+    refuse_in_get_hash(host)?;
+    match storage_offset(host, h, Some(offset), 4)? {
+        Some(it) => host.call_method(h, b"__detach", vec![it]),
+        None => array_access(host, h, "offsetunset", vec![deref(offset)]),
+    }
+    .map(drop)
+}
+
+/// spl_handlers_rec_it_it, and spl_recursive_it_get_iterator.
+static RECURSIVE_IT_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(recursive_it_get_iterator),
+    iterator_made: Some(recursive_it_iterator),
+    method_check: Some(recursive_it_method_check),
+    frameless_foreach: true,
+    ..ObjectHandlers::UNCLONEABLE
+};
+
+/// spl_recursive_it_dtor, for the object that stands for foreach's or
+/// another iterator's `zend_object_iterator`: when that is freed, a
+/// RecursiveIteratorIterator goes back to its first level.
+struct RecursiveItIterator(Weak<RefCell<ObjectData>>);
+
+impl Drop for RecursiveItIterator {
+    fn drop(&mut self) {
+        let Some(h) = self.0.upgrade() else {
+            return;
+        };
+        let level = PhpStr::from("__level");
+        let own = |n: &str| PhpStr::from(format!("\0RecursiveIteratorIterator\0{n}").as_str());
+        let depth = match h.try_borrow() {
+            Ok(b) => b.props().get(&level).map_or(0, conv::to_int),
+            Err(_) => 0,
+        };
+        for l in (1..=depth).rev() {
+            for slot in [PhpStr::from("__its"), own("__st"), own("__cc")] {
+                let old = match h.borrow_mut().props_mut().get_mut(&slot) {
+                    Some(Value::Array(a)) => a.make_mut().remove(&ArrayKey::Int(l)),
+                    _ => None,
+                };
+                // (freed with nothing borrowed)
+                drop(old);
+            }
+        }
+        if depth > 0 {
+            if let Some(v) = h.borrow_mut().props_mut().get_mut(&level) {
+                *v = Value::Int(0);
+            }
+        }
+    }
+}
+
+fn recursive_it_iterator(h: &ObjectHandle, iterator: &ObjectHandle) {
+    let dtor = RecursiveItIterator(Rc::downgrade(h));
+    crate::zend::object_handlers::set_payload(iterator, Rc::new(dtor));
+}
+
+/// `__spl_iterator_dtor($iterator)`: an object to hold as long as php holds
+/// the iterator that `get_iterator` made for the RecursiveIteratorIterator;
+/// null for a class whose own methods are the iterator.
+fn fn_iterator_dtor(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let Some(h) = args
+        .first()
+        .and_then(crate::zend::object_handlers::object_of)
+    else {
+        return Ok(Value::Null);
+    };
+    let class = host.class_name(h.borrow().class).unwrap_or_default();
+    if class != b"RecursiveIteratorIterator" {
+        for m in ["rewind", "valid", "key", "current", "next"] {
+            let mut c = PhpArray::with_capacity(2);
+            c.push(Value::str(class.clone()));
+            c.push(Value::str(m));
+            let scope = match host.reflect_op(b"fn", &[Value::Array(c)])? {
+                Value::Array(a) => a.get(&ArrayKey::from_bytes(b"class")).map(deref),
+                _ => None,
+            };
+            let scope = scope.map(|v| conv::to_string_bytes(&v)).unwrap_or_default();
+            if scope != b"RecursiveIteratorIterator" {
+                return Ok(Value::Null);
+            }
+        }
+    }
+    let Some(Value::Object(it)) = host.instantiate(b"InternalIterator", Vec::new()) else {
+        return Ok(Value::Null);
+    };
+    recursive_it_iterator(&h, &it);
+    Ok(Value::Object(it))
+}
+
+fn no_foreach_by_reference(by_ref: bool) -> Result<(), Thrown> {
+    if by_ref {
+        return Err(Thrown::error(
+            "Error",
+            "An iterator cannot be used with foreach by reference",
+        ));
+    }
+    Ok(())
+}
+
+/// The checks only: the prelude's methods are the iterator's funcs.
+fn recursive_it_get_iterator(
+    _: &mut dyn Host,
+    h: &ObjectHandle,
+    by_ref: bool,
+) -> Result<ObjectHandle, Thrown> {
+    no_foreach_by_reference(by_ref)?;
+    if !recursive_it_ready(h) {
+        return Err(Thrown::error("Error", "Object is not initialized"));
+    }
+    Ok(h.clone())
+}
+
+/// spl_recursive_it_get_method
+fn recursive_it_method_check(host: &dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
+    if recursive_it_ready(h) {
+        return Ok(());
+    }
+    let class = host.class_name(h.borrow().class).unwrap_or_default();
+    Err(Thrown::error(
+        "Error",
+        format!(
+            "The {} instance wasn't initialized properly",
+            String::from_utf8_lossy(&class)
+        ),
+    ))
+}
+
+/// spl_filesystem_object_check_handlers
+static FILE_CHECK_HANDLERS: ObjectHandlers = ObjectHandlers {
+    method_check: Some(filesystem_method_check),
+    ..ObjectHandlers::UNCLONEABLE
+};
+
+/// The same for GlobIterator, with its foreach.
+static GLOB_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(filesystem_get_iterator),
+    method_check: Some(filesystem_method_check),
+    ..ObjectHandlers::UNCLONEABLE
+};
+
+static DIRECTORY_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(filesystem_get_iterator),
+    ..ObjectHandlers::STD
+};
+
+/// spl_filesystem_dir_get_iterator, spl_filesystem_tree_get_iterator: an
+/// object whose constructor did not run has no entry, where its methods
+/// throw.
+fn filesystem_get_iterator(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    by_ref: bool,
+) -> Result<ObjectHandle, Thrown> {
+    no_foreach_by_reference(by_ref)?;
+    if filesystem_ready(h) {
+        return Ok(h.clone());
+    }
+    crate::zend::internal_iterator::create(host, Box::new(NoEntries))
+}
+
+struct NoEntries;
+
+impl crate::zend::internal_iterator::IteratorFuncs for NoEntries {
+    fn valid(&self, _: &mut dyn Host) -> Result<bool, Thrown> {
+        Ok(false)
+    }
+    fn current(&self, _: &mut dyn Host) -> Result<Option<Value>, Thrown> {
+        Ok(None)
+    }
+    fn key(&self, _: &mut dyn Host) -> Result<Option<Value>, Thrown> {
+        Ok(None)
+    }
+    fn move_forward(&self, _: &mut dyn Host) -> Result<(), Thrown> {
+        Ok(())
+    }
+    fn rewind(&self, _: &mut dyn Host) -> Result<(), Thrown> {
+        Ok(())
+    }
+}
+
+/// Whether the constructor of the SplFileInfo `h` ran.
+fn filesystem_ready(h: &ObjectHandle) -> bool {
+    let path = PhpStr::from("__path");
+    let b = h.borrow();
+    !matches!(b.props().get(&path).map(deref), None | Some(Value::Null))
+}
+
+/// spl_filesystem_object_get_method_check
+fn filesystem_method_check(_: &dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
+    if !filesystem_ready(h) {
+        return Err(Thrown::error(
+            "Error",
+            "The parent constructor was not called: the object is in an invalid state",
+        ));
+    }
+    Ok(())
+}
+
+fn recursive_it_ready(h: &ObjectHandle) -> bool {
+    let its = PhpStr::from("__its");
+    let b = h.borrow();
+    matches!(b.props().get(&its).map(deref), Some(Value::Array(_)))
+}
+
+/// RecursiveTreeIterator iterates through its methods.
+static RECURSIVE_TREE_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(recursive_tree_get_iterator),
+    method_check: Some(recursive_it_method_check),
+    ..ObjectHandlers::UNCLONEABLE
+};
+
+fn recursive_tree_get_iterator(
+    _: &mut dyn Host,
+    h: &ObjectHandle,
+    by_ref: bool,
+) -> Result<ObjectHandle, Thrown> {
+    no_foreach_by_reference(by_ref)?;
+    if !recursive_it_ready(h) {
+        return Err(Thrown::error(
+            "Error",
+            "The object is in an invalid state as the parent constructor was not called",
+        ));
+    }
+    Ok(h.clone())
+}
+
+/// spl_heap_get_iterator, spl_pqueue_get_iterator.
+static HEAP_HANDLERS: ObjectHandlers = ObjectHandlers {
+    get_iterator: Some(heap_get_iterator),
+    frameless_foreach: true,
+    ..ObjectHandlers::STD
+};
+
+/// Its `get_current_data` refuses a corrupted heap, which `current()` does
+/// not; `next()` finds one that is corrupted later.
+fn heap_get_iterator(
+    _: &mut dyn Host,
+    h: &ObjectHandle,
+    by_ref: bool,
+) -> Result<ObjectHandle, Thrown> {
+    no_foreach_by_reference(by_ref)?;
+    let slot = |n: &str| {
+        let b = h.borrow();
+        ["SplHeap", "SplPriorityQueue"]
+            .iter()
+            .find_map(|c| {
+                b.props()
+                    .get(&PhpStr::from(format!("\0{c}\0{n}").as_str()))
+                    .map(deref)
+            })
+            .unwrap_or(Value::Null)
+    };
+    if conv::to_bool(&slot("__corrupt")) && conv::to_int(&slot("__n")) > 0 {
+        return Err(Thrown::error(
+            "RuntimeException",
+            "Heap is corrupted, heap properties are no longer ensured.",
+        ));
+    }
+    Ok(h.clone())
 }
 
 pub(crate) static CLASSES: &[ClassHandlers] = &[
@@ -116,18 +502,23 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
         create_object: true,
     },
     ClassHandlers {
+        class: "MultipleIterator",
+        handlers: &MULTIPLE_ITERATOR_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
         class: "SplFixedArray",
         handlers: &fixedarray::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ArrayObject",
-        handlers: &SPL_ARRAY_HANDLERS,
+        handlers: &array::HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "ArrayIterator",
-        handlers: &SPL_ARRAY_HANDLERS,
+        handlers: &array::HANDLERS,
         create_object: true,
     },
     // spl_handlers_dual_it, spl_handlers_rec_it_it
@@ -138,59 +529,40 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "RecursiveIteratorIterator",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &RECURSIVE_IT_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
+        class: "RecursiveTreeIterator",
+        handlers: &RECURSIVE_TREE_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
+        class: "SplHeap",
+        handlers: &HEAP_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
+        class: "SplPriorityQueue",
+        handlers: &HEAP_HANDLERS,
+        create_object: true,
+    },
+    ClassHandlers {
+        class: "DirectoryIterator",
+        handlers: &DIRECTORY_HANDLERS,
         create_object: true,
     },
     ClassHandlers {
         class: "GlobIterator",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &GLOB_HANDLERS,
         create_object: true,
     },
-    // spl_filesystem_object_check_handlers
     ClassHandlers {
         class: "SplFileObject",
-        handlers: &ObjectHandlers::UNCLONEABLE,
+        handlers: &FILE_CHECK_HANDLERS,
         create_object: true,
     },
 ];
-
-/// The storage of an ArrayObject / ArrayIterator (or a subclass); `None`
-/// with `STD_PROP_LIST`, where the properties are the properties.
-fn spl_array_storage(h: &ObjectHandle) -> Option<Value> {
-    let b = h.borrow();
-    for base in ["ArrayObject", "ArrayIterator"] {
-        let key = |n: &str| PhpStr::from(format!("\0{base}\0{n}").as_str());
-        if let Some(s) = b.props().get(&key("__s")) {
-            let flags = b.props().get(&key("__f")).map(|f| conv::to_int(&deref(f)));
-            if flags.unwrap_or(0) & 1 != 0 {
-                return None;
-            }
-            return Some(deref(s));
-        }
-    }
-    None
-}
-
-/// spl_array_get_properties_for: `(array)`, `var_export` and `json_encode`
-/// see an array storage. The debug view is `ArrayObject::__debugInfo()`
-/// (`__spl_array_debug_info`).
-fn spl_array_get_properties_for(
-    _host: &mut dyn Host,
-    h: &ObjectHandle,
-    purpose: PropPurpose,
-) -> Result<Option<PhpArray>, Thrown> {
-    match purpose {
-        PropPurpose::ArrayCast | PropPurpose::VarExport | PropPurpose::Json => {
-            Ok(match spl_array_storage(h) {
-                Some(Value::Array(a)) => Some(a),
-                _ => None,
-            })
-        }
-        // ArrayObject::__debugInfo() (`__spl_array_debug_info`).
-        PropPurpose::Debug => Ok(None),
-        PropPurpose::Serialize | PropPurpose::GetObjectVars => Ok(None),
-    }
-}
 
 /// spl_object_storage_compare_objects: two plain SplObjectStorage objects
 /// compare their storage as zend_hash_compare (unordered): the counts, then
@@ -240,50 +612,6 @@ fn spl_object_storage_compare_objects(
         }
     }
     Ok(Some(0))
-}
-
-/// `__spl_array_debug_info($object)`: spl_array_get_debug_info, the body
-/// of ArrayObject's and ArrayIterator's `__debugInfo()`: the properties,
-/// plus the storage as the base class's private `storage` unless the
-/// object is its own storage.
-fn fn_spl_array_debug_info(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Value::Object(h) = deref(&args[0]) else {
-        return Ok(Value::Array(PhpArray::new()));
-    };
-    let b = h.borrow();
-    let mut a = PhpArray::new();
-    for (k, v) in b.props().iter() {
-        if !host.is_internal_slot(b.class, k) {
-            a.insert(
-                ArrayKey::Str(host.mangled_prop_name(b.class, k)),
-                rhp_values::ops::copy_elem(v),
-            );
-        }
-    }
-    for base in ["ArrayObject", "ArrayIterator"] {
-        let key = |n: &str| PhpStr::from(format!("\0{base}\0{n}").as_str());
-        let Some(st) = b.props().get(&key("__s")) else {
-            continue;
-        };
-        let st = match (
-            b.props().get(&key("__o")).map(deref),
-            b.props().get(&key("__w")).map(deref),
-        ) {
-            (Some(Value::Object(o)), _) if std::rc::Rc::ptr_eq(&o, &h) => break,
-            (Some(o @ Value::Object(_)), _) | (_, Some(o @ Value::Object(_))) => o,
-            _ => deref(st),
-        };
-        let cname = host.class_name(b.class).unwrap_or_default();
-        let base = if host.reflect_is_a(&cname, b"ArrayIterator") {
-            "ArrayIterator"
-        } else {
-            "ArrayObject"
-        };
-        let name = PhpStr::from(format!("\0{base}\0storage").as_str());
-        a.insert(ArrayKey::Str(name), st);
-        break;
-    }
-    Ok(Value::Array(a))
 }
 
 /// `spl_autoload_register(?callable $callback = null, bool $throw = true, bool $prepend = false): bool`
@@ -370,6 +698,12 @@ fn fn_spl_deprecated(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     Ok(Value::Null)
 }
 
+/// `__spl_warning($message)`: an E_WARNING of an SPL prelude method.
+fn fn_spl_warning(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    host.emit_diagnostic(crate::E_WARNING, &conv::to_string_bytes(&deref(&args[0])))?;
+    Ok(Value::Null)
+}
+
 /// `__spl_user_props($object)`: the object's properties by mangled name,
 /// without the engine slots of SPL prelude classes (for `__debugInfo`).
 /// SplFileInfo::getRealPath's VCWD_REALPATH: no open_basedir check.
@@ -444,6 +778,13 @@ fn fn_spl_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )),
         v => Ok(v),
     }
+}
+
+/// `__spl_no_fclose($stream)`: PHP_STREAM_FLAG_NO_FCLOSE; the stream.
+fn fn_spl_no_fclose(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let stream = deref(&args[0]);
+    host.stream_no_fclose(&stream, true);
+    Ok(stream)
 }
 
 /// `__spl_scandir($fn, $directory)`: spl_filesystem_dir_open's entries.
@@ -697,25 +1038,22 @@ pub fn register(m: &mut crate::Registry) {
         m,
         &[
             ("__spl_deprecated", fn_spl_deprecated, 1, Some(1)),
+            ("__spl_iterator_dtor", fn_iterator_dtor, 1, Some(1)),
+            ("__spl_warning", fn_spl_warning, 1, Some(1)),
             ("__spl_not_array", fn_spl_not_array, 2, Some(2)),
             ("__spl_user_props", fn_spl_user_props, 1, Some(1)),
-            (
-                "__spl_array_debug_info",
-                fn_spl_array_debug_info,
-                1,
-                Some(1),
-            ),
             ("__spl_class_arg", fn_spl_class_arg, 6, Some(6)),
             ("__spl_fgetcsv", fn_spl_fgetcsv, 5, Some(5)),
             ("__spl_realpath", fn_spl_realpath, 1, Some(1)),
             ("__spl_path_arg", fn_spl_path_arg, 3, Some(4)),
             ("__spl_readlink", fn_spl_readlink, 1, Some(1)),
             ("__spl_fopen", fn_spl_fopen, 5, Some(5)),
+            ("__spl_no_fclose", fn_spl_no_fclose, 1, Some(1)),
             ("__spl_scandir", fn_spl_scandir, 2, Some(2)),
             ("__spl_fcc", fn_spl_fcc, 1, Some(1)),
-            ("__spl_array_bind", fn_spl_array_bind, 2, Some(2)),
         ],
     );
+    array::register(m);
     fixedarray::register(m);
 }
 
@@ -728,46 +1066,6 @@ fn fn_spl_fcc(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Value::Str(_) | Value::Array(_) => host.wrap_callable(v),
         v => v,
     })
-}
-
-/// The storage slot (`__s`) of an ArrayObject or ArrayIterator.
-fn spl_array_slot(h: &ObjectHandle) -> Option<PhpStr> {
-    let b = h.borrow();
-    ["ArrayObject", "ArrayIterator"]
-        .into_iter()
-        .map(|c| PhpStr::from(format!("\0{c}\0__s").as_str()))
-        .find(|k| b.props().contains_key(k))
-}
-
-/// `__spl_array_bind($this, $inner)`: an ArrayObject / ArrayIterator over
-/// another one uses that one's storage (php's spl_array_get_hash_table
-/// follows the inner object), so `$this`'s storage slot becomes a reference
-/// to `$inner`'s. With `$inner` null, the slot stops being shared.
-fn fn_spl_array_bind(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Value::Object(me) = deref(&args[0]) else {
-        return Ok(Value::Null);
-    };
-    let Some(key) = spl_array_slot(&me) else {
-        return Ok(Value::Null);
-    };
-    let cell = match deref(&args[1]) {
-        Value::Object(inner) => {
-            let Some(ikey) = spl_array_slot(&inner) else {
-                return Ok(Value::Null);
-            };
-            let mut ib = inner.borrow_mut();
-            let slot = ib.props_mut().get_or_insert_null(ikey);
-            if !matches!(slot, Value::Ref(_)) {
-                let v = std::mem::replace(slot, Value::Null);
-                *slot = Value::Ref(std::rc::Rc::new(std::cell::RefCell::new(v)));
-            }
-            slot.clone()
-        }
-        _ => deref(me.borrow().props().get(&key).unwrap_or(&Value::Null)),
-    };
-    let old = me.borrow_mut().props_mut().insert(key, cell);
-    drop(old);
-    Ok(Value::Null)
 }
 
 /// SPL's classes in PHP source:

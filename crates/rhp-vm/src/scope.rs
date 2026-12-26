@@ -235,7 +235,7 @@ impl Vm {
         name: Reg,
         quiet: bool,
     ) -> Result<(), Thrown> {
-        let vname = self.var_name(top, name, quiet)?;
+        let vname = self.var_name(top, name, false)?;
         // A read (not isset) of `$$n` with `$n = 'this'` is `$this`
         // (zend_fetch_var's BP_VAR_R special case).
         if !quiet && vname == b"this" {

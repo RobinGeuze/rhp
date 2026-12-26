@@ -1,0 +1,41 @@
+bool(false)
+
+Warning: Undefined variable $z in variable_variable_undefined_name.php on line 4
+
+Warning: Undefined variable $z in variable_variable_undefined_name.php on line 4
+
+Warning: Undefined variable $z in variable_variable_undefined_name.php on line 4
+bool(false)
+bool(true)
+int(1)
+-
+
+Warning: Undefined variable $z in variable_variable_undefined_name.php on line 4
+-
+
+Warning: Undefined variable $z in variable_variable_undefined_name.php on line 4
+-
+
+Warning: Undefined variable $z in variable_variable_undefined_name.php on line 4
+-
+
+Warning: Undefined variable $z in variable_variable_undefined_name.php on line 4
+
+Warning: Undefined variable $z in variable_variable_undefined_name.php on line 4
+-
+
+Warning: Undefined variable $y in variable_variable_undefined_name.php on line 4
+-
+
+Warning: Undefined variable $x in variable_variable_undefined_name.php on line 4
+
+Warning: Array to string conversion in variable_variable_undefined_name.php on line 4
+-
+
+Warning: Undefined variable $w in variable_variable_undefined_name.php on line 4
+
+Fatal error: Uncaught TypeError: Cannot access offset of type string on string in variable_variable_undefined_name.php:4
+Stack trace:
+#0 variable_variable_undefined_name.php(4): f()
+#1 {main}
+  thrown in variable_variable_undefined_name.php on line 4

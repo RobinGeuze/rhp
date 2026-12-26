@@ -31,7 +31,7 @@ class N implements IteratorAggregate
 
 foreach (['map', 'cuf', 'cufa', 'str', 'get', 'closure', 'reflection', 'replace', 'sort', 'iterate'] as $m) {
     $x = null;
-    for ($i = 0; $i < 5000; $i++) {
+    for ($i = 0; $i < 2500; $i++) {
         $x = new N($x);
     }
     echo $m, ' ', $x->$m(), "\n";

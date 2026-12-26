@@ -932,8 +932,7 @@ impl Vm {
             CursorRoot::Cv(r) => assign_path(&mut self.stack[top].regs[*r as usize], steps, v, &cx),
             CursorRoot::Cell(rc) => {
                 let rc = rc.clone();
-                let r = assign_path(&mut rc.borrow_mut(), steps, v, &cx);
-                r
+                assign_cell(&rc, steps, v, &cx)
             }
         };
         PATH_DIAGS.with(|d| *d.borrow_mut() = said);
@@ -2094,8 +2093,7 @@ impl Vm {
                         if self.root_is_ref_global() && !steps.is_empty() {
                             make_ref_path(&mut Value::Ref(rc), steps, &cx)
                         } else {
-                            let c = make_ref_path(&mut rc.borrow_mut(), steps, &cx);
-                            c
+                            make_ref_cell(&rc, steps, &cx)
                         }
                     }
                 };
@@ -2523,8 +2521,7 @@ impl Vm {
                 {
                     assign_path(&mut Value::Ref(rc), steps, v, &cx)
                 } else {
-                    let r = assign_path(&mut rc.borrow_mut(), steps, v, &cx);
-                    r
+                    assign_cell(&rc, steps, v, &cx)
                 }
             }
         };
@@ -3057,8 +3054,7 @@ impl Vm {
                 if self.root_is_ref_global() {
                     unset_path(&mut Value::Ref(rc), steps, &cx)
                 } else {
-                    let r = unset_path(&mut rc.borrow_mut(), steps, &cx);
-                    r
+                    unset_cell(&rc, steps, &cx)
                 }
             }
         };
@@ -3143,8 +3139,7 @@ impl Vm {
             CursorRoot::Cv(r) => assign_path(&mut self.stack[top].regs[*r as usize], steps, s, &cx),
             CursorRoot::Cell(rc) => {
                 let rc = rc.clone();
-                let r = assign_path(&mut rc.borrow_mut(), steps, s, &cx);
-                r
+                assign_cell(&rc, steps, s, &cx)
             }
         };
         self.note_replaced();
@@ -5403,13 +5398,77 @@ fn assign_elem(arr: &mut PhpArray, steps: &[CursorStep], val: &mut Value) -> Opt
     Some(())
 }
 
+/// How far one part of a walk along a cursor path came. A part ends at the
+/// first object or reference below where it began: the containers it went
+/// through are let go of before the walk goes on in that, as it may be one
+/// of them again (`$child->parent->list[] = 1` with `$parent->child`).
+enum Walked<T> {
+    Done(T),
+    /// The object or reference, and how many steps are left.
+    On(Value, usize),
+}
+
+/// Whether the walk of a path ends its part at `slot`.
+#[inline(always)]
+fn part_ends(slot: &Value, steps: &[CursorStep], below: bool) -> bool {
+    below && !steps.is_empty() && matches!(slot, Value::Object(_) | Value::Ref(_))
+}
+
+/// Go on with a walk whose first part returned `r`, `part` by `part`.
+#[inline]
+fn walk_on<T>(
+    mut r: Result<Walked<T>, Thrown>,
+    steps: &[CursorStep],
+    mut part: impl FnMut(&mut Value, &[CursorStep]) -> Result<Walked<T>, Thrown>,
+) -> Result<T, Thrown> {
+    loop {
+        match r? {
+            Walked::Done(v) => return Ok(v),
+            Walked::On(mut at, left) => r = part(&mut at, &steps[steps.len() - left..]),
+        }
+    }
+}
+
 /// Write `value` at a cursor path, autovivifying + COW-bubbling along the way.
 fn assign_path(
     slot: &mut Value,
     steps: &[CursorStep],
-    value: Value,
+    mut value: Value,
     cx: &PropCtx,
 ) -> Result<Option<Box<TypedStop>>, Thrown> {
+    let r = assign_part(slot, steps, &mut value, cx, false);
+    walk_on(r, steps, |at, steps| {
+        assign_part(at, steps, &mut value, cx, false)
+    })
+}
+
+/// [`assign_path`] below the variable in `rc`.
+fn assign_cell(
+    rc: &RefCell<Value>,
+    steps: &[CursorStep],
+    mut value: Value,
+    cx: &PropCtx,
+) -> Result<Option<Box<TypedStop>>, Thrown> {
+    let r = assign_part(&mut rc.borrow_mut(), steps, &mut value, cx, false);
+    walk_on(r, steps, |at, steps| {
+        assign_part(at, steps, &mut value, cx, false)
+    })
+}
+
+/// A part of [`assign_path`]; `value` is taken when it is stored. `below`:
+/// `slot` is in a container the part went through.
+fn assign_part(
+    slot: &mut Value,
+    steps: &[CursorStep],
+    value: &mut Value,
+    cx: &PropCtx,
+    below: bool,
+) -> Result<Walked<Option<Box<TypedStop>>>, Thrown> {
+    if part_ends(slot, steps, below) {
+        return Ok(Walked::On(slot.clone(), steps.len()));
+    }
+    let stop = |s: TypedStop| Ok(Walked::Done(Some(Box::new(s))));
+    let taken = |v: &mut Value| std::mem::replace(v, Value::Null);
     // An undefined variable at the root is created by the write (not by a
     // property write, which fails on it).
     if let Value::Undef = slot {
@@ -5420,21 +5479,21 @@ fn assign_path(
     // `lval = &$x` (a `Ref` value at the leaf) rebinds the slot itself: it
     // does not write through a reference the slot already held.
     if steps.is_empty() && matches!(value, Value::Ref(_)) {
-        replaced(std::mem::replace(slot, value));
-        return Ok(None);
+        replaced(std::mem::replace(slot, taken(value)));
+        return Ok(Walked::Done(None));
     }
     // Descend through a reference to its underlying storage.
     if let Value::Ref(rc) = slot {
         if cx.typed.has(rc) {
             if steps.is_empty() {
-                return Ok(Some(Box::new(TypedStop::Leaf(rc.clone(), value))));
+                return stop(TypedStop::Leaf(rc.clone(), taken(value)));
             }
             let nested = matches!(steps[0], CursorStep::Key(_) | CursorStep::Append);
             if nested
                 && rc.try_borrow().is_ok_and(|v| promotes_to_array(&v))
                 && !cx.typed.accepts_array(cx.classes, rc)
             {
-                return Ok(Some(Box::new(TypedStop::RefInit(rc.clone()))));
+                return stop(TypedStop::RefInit(rc.clone()));
             }
         }
         let Ok(mut inner) = rc.try_borrow_mut() else {
@@ -5442,8 +5501,8 @@ fn assign_path(
             // holding a reference to itself): the value is stored once the
             // path is released.
             if steps.is_empty() {
-                DEFERRED_WRITE.with(|d| d.borrow_mut().push((rc.clone(), value)));
-                return Ok(None);
+                DEFERRED_WRITE.with(|d| d.borrow_mut().push((rc.clone(), taken(value))));
+                return Ok(Walked::Done(None));
             }
             return Err(Thrown::error(
                 "Error",
@@ -5454,11 +5513,11 @@ fn assign_path(
         if php_ref && steps.len() > 1 {
             ref_false_to_array(&mut inner, &steps[0]);
         }
-        return assign_path(&mut inner, steps, value, cx);
+        return assign_part(&mut inner, steps, value, cx, true);
     }
     let Some((head, rest)) = steps.split_first() else {
-        replaced(std::mem::replace(slot, value));
-        return Ok(None);
+        replaced(std::mem::replace(slot, taken(value)));
+        return Ok(Walked::Done(None));
     };
     if let CursorStep::Prop(name) = head {
         // Descend into an object property (handle semantics: no COW).
@@ -5502,14 +5561,14 @@ fn assign_path(
                     .and_then(|pe| pe.ty.as_ref())
                     .is_some_and(|t| !crate::refsrc::takes_array(t))
             {
-                return Ok(Some(Box::new(TypedStop::PropInit(od.class, key))));
+                return stop(TypedStop::PropInit(od.class, key));
             }
             if let Some(i) = at {
-                return assign_path(&mut od.props_mut()[i], rest, value, cx);
+                return assign_part(&mut od.props_mut()[i], rest, value, cx, true);
             }
         }
         let child = od.props_mut().get_or_insert_null(key);
-        return assign_path(child, rest, value, cx);
+        return assign_part(child, rest, value, cx, true);
     }
     if let Value::Str(_) = slot {
         let CursorStep::Key(k) = head else {
@@ -5519,7 +5578,7 @@ fn assign_path(
             ));
         };
         if rest.is_empty() && !matches!(value, Value::Ref(_)) {
-            return assign_string_offset(slot, k, &value, cx).map(|_| None);
+            return assign_string_offset(slot, k, value, cx).map(|_| Walked::Done(None));
         }
         string_offset(k, false, cx)?;
         // `$str[k] =& $v`
@@ -5530,7 +5589,7 @@ fn assign_path(
     }
     if !rest.is_empty() && matches!(slot, Value::Bool(false)) {
         *slot = Value::Array(PhpArray::new());
-        return Ok(Some(Box::new(TypedStop::False(steps.len(), value))));
+        return stop(TypedStop::False(steps.len(), taken(value)));
     }
     autovivify(slot, cx)?;
     let Value::Array(arr) = slot else {
@@ -5541,7 +5600,7 @@ fn assign_path(
         CursorStep::Append => arr.append_mut().ok_or_else(cannot_add_element)?,
         CursorStep::Prop(_) => unreachable!("handled above"),
     };
-    assign_path(child, rest, value, cx)
+    assign_part(child, rest, value, cx, true)
 }
 
 /// A false behind a reference becomes an array without the deprecation
@@ -5588,19 +5647,43 @@ fn make_ref_path(
     steps: &[CursorStep],
     cx: &PropCtx,
 ) -> Result<Rc<RefCell<Value>>, Thrown> {
+    let r = make_ref_part(slot, steps, cx, false);
+    walk_on(r, steps, |at, steps| make_ref_part(at, steps, cx, false))
+}
+
+/// [`make_ref_path`] below the variable in `rc`.
+fn make_ref_cell(
+    rc: &RefCell<Value>,
+    steps: &[CursorStep],
+    cx: &PropCtx,
+) -> Result<Rc<RefCell<Value>>, Thrown> {
+    let r = make_ref_part(&mut rc.borrow_mut(), steps, cx, false);
+    walk_on(r, steps, |at, steps| make_ref_part(at, steps, cx, false))
+}
+
+/// A part of [`make_ref_path`]; `below` as for [`assign_part`].
+fn make_ref_part(
+    slot: &mut Value,
+    steps: &[CursorStep],
+    cx: &PropCtx,
+    below: bool,
+) -> Result<Walked<Rc<RefCell<Value>>>, Thrown> {
+    if part_ends(slot, steps, below) {
+        return Ok(Walked::On(slot.clone(), steps.len()));
+    }
     if let Value::Undef = slot {
         *slot = Value::Null;
     }
     // Follow an existing reference: reuse it if this is the target, else descend.
     if let Value::Ref(rc) = slot {
         if steps.is_empty() {
-            return Ok(rc.clone());
+            return Ok(Walked::Done(rc.clone()));
         }
         let rc = rc.clone();
         if !cx.root_cell.replace(false) {
             ref_false_to_array(&mut rc.borrow_mut(), &steps[0]);
         }
-        let r = make_ref_path(&mut rc.borrow_mut(), steps, cx);
+        let r = make_ref_part(&mut rc.borrow_mut(), steps, cx, true);
         return r;
     }
     let Some((head, rest)) = steps.split_first() else {
@@ -5608,7 +5691,7 @@ fn make_ref_path(
         let v = std::mem::replace(slot, Value::Null);
         let rc = Rc::new(RefCell::new(v));
         *slot = Value::Ref(rc.clone());
-        return Ok(rc);
+        return Ok(Walked::Done(rc));
     };
     if let CursorStep::Prop(name) = head {
         let handle = match slot {
@@ -5653,7 +5736,7 @@ fn make_ref_path(
             }
         }
         let child = od.props_mut().get_or_insert_null(key);
-        return make_ref_path(child, rest, cx);
+        return make_ref_part(child, rest, cx, true);
     }
     if let Value::Str(_) = slot {
         let CursorStep::Key(k) = head else {
@@ -5674,53 +5757,58 @@ fn make_ref_path(
         CursorStep::Append => arr.append_mut().ok_or_else(cannot_add_element)?,
         CursorStep::Prop(_) => unreachable!("handled above"),
     };
-    make_ref_path(child, rest, cx)
+    make_ref_part(child, rest, cx, true)
 }
 
 /// Remove the leaf key of a cursor path (COW), descending to the parent first.
 fn unset_path(slot: &mut Value, steps: &[CursorStep], cx: &PropCtx) -> Result<(), Thrown> {
+    let r = unset_part(slot, steps, cx, false);
+    walk_on(r, steps, |at, steps| unset_part(at, steps, cx, false))
+}
+
+/// [`unset_path`] below the variable in `rc`.
+fn unset_cell(rc: &RefCell<Value>, steps: &[CursorStep], cx: &PropCtx) -> Result<(), Thrown> {
+    let r = unset_part(&mut rc.borrow_mut(), steps, cx, false);
+    walk_on(r, steps, |at, steps| unset_part(at, steps, cx, false))
+}
+
+/// A part of [`unset_path`]; `below` as for [`assign_part`].
+fn unset_part(
+    slot: &mut Value,
+    steps: &[CursorStep],
+    cx: &PropCtx,
+    below: bool,
+) -> Result<Walked<()>, Thrown> {
+    if part_ends(slot, steps, below) {
+        return Ok(Walked::On(slot.clone(), steps.len()));
+    }
+    const DONE: Result<Walked<()>, Thrown> = Ok(Walked::Done(()));
     if let Value::Ref(rc) = slot {
-        // An object is changed in place: the reference may be one of its own
-        // properties (`$o->u = &$o`), so it is not held on the way down.
-        let object = match &*rc.borrow() {
-            Value::Object(h) => Some(Value::Object(h.clone())),
-            _ => None,
-        };
-        if let Some(mut o) = object {
-            return unset_path(&mut o, steps, cx);
-        }
         let php_ref = !cx.root_cell.replace(false);
         if php_ref && steps.len() > 1 && matches!(&*rc.borrow(), Value::Bool(false)) {
-            return Ok(());
+            return DONE;
         }
-        return unset_path(&mut rc.borrow_mut(), steps, cx);
+        return unset_part(&mut rc.borrow_mut(), steps, cx, true);
     }
     let Some((head, rest)) = steps.split_first() else {
-        return Ok(());
+        return DONE;
     };
     match head {
         CursorStep::Prop(name) => {
             let Value::Object(h) = slot else {
-                return Ok(());
+                return DONE;
             };
             let h = h.clone();
             let mut od = h.borrow_mut();
             let Ok(key) = cx.key(od.class, name) else {
-                return Ok(());
+                return DONE;
             };
             if rest.is_empty() {
                 if let Some(old) = od.remove_prop(&key) {
                     replaced(old);
                 }
             } else if let Some(child) = od.props_mut().get_mut(&key) {
-                // (The object itself may be met again below a reference.)
-                if let Value::Ref(rc) = child {
-                    let mut child = Value::Ref(rc.clone());
-                    drop(od);
-                    unset_path(&mut child, rest, cx)?;
-                } else {
-                    unset_path(child, rest, cx)?;
-                }
+                return unset_part(child, rest, cx, true);
             }
         }
         CursorStep::Key(k) => {
@@ -5741,7 +5829,7 @@ fn unset_path(slot: &mut Value, steps: &[CursorStep], cx: &PropCtx) -> Result<()
                         builtins::E_DEPRECATED,
                         "Automatic conversion of false to array is deprecated",
                     );
-                    return Ok(());
+                    return DONE;
                 }
                 Value::Bool(true) | Value::Int(_) | Value::Float(_) | Value::Resource(_) => {
                     return Err(Thrown::error(
@@ -5761,7 +5849,7 @@ fn unset_path(slot: &mut Value, steps: &[CursorStep], cx: &PropCtx) -> Result<()
                         format!("Cannot use object of type {} as array", lossless(&name)),
                     ));
                 }
-                _ => return Ok(()),
+                _ => return DONE,
             };
             let Some(key) = ArrayKey::from_value(k) else {
                 if !rest.is_empty() {
@@ -5778,12 +5866,12 @@ fn unset_path(slot: &mut Value, steps: &[CursorStep], cx: &PropCtx) -> Result<()
                     replaced(old);
                 }
             } else if let Some(child) = arr.get_mut(&key) {
-                unset_path(child, rest, cx)?;
+                return unset_part(child, rest, cx, true);
             }
         }
         CursorStep::Append => {}
     }
-    Ok(())
+    DONE
 }
 
 /// For by-reference foreach: promote the first array element at position

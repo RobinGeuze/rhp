@@ -1,0 +1,203 @@
+# Console battery of the store (format: tests/apps/console.py). The plugins'
+# own wp-cli commands, their installation into a site that has none
+# (console/activate.php) and their APIs without a request.
+
+shared = ["wordpress/wp-admin", "wordpress/wp-includes", "wordpress/wp-content/plugins", "wordpress/wp-content/themes", "wp-cli.phar"]
+ini = ["memory_limit=512M"]
+# Boot once each way, so that the schedules are in the pristine database.
+prepare = ["-d memory_limit=512M wp-cli.phar cron event list", "-d memory_limit=512M wp-cli.phar eval-file console/seo.php"]
+
+[[mask]]
+name = "now-epoch"
+builtin = "now-epoch"
+
+[[mask]]
+name = "now-datetime"
+builtin = "now-datetime"
+
+# Times with microseconds (cache versions, action-scheduler's lock).
+[[mask]]
+name = "microtime"
+pattern = '(<NOW>)\.\d+'
+replace = '\1.<US>'
+in = ["files"]
+
+[[mask]]
+name = "runner-lock"
+pattern = "(action_scheduler_lock_async-request-runner',')[0-9a-f]{14}\\.\\d{8}"
+replace = '\1<UNIQID>'
+in = ["files"]
+
+# Random values: the telemetry id, an order's key, a guest's session.
+[[mask]]
+name = "tracks-id"
+pattern = 'woo:[A-Za-z0-9+/]{24}'
+replace = 'woo:<RANDOM>'
+in = ["files"]
+
+[[mask]]
+name = "order-key"
+pattern = '\bwc_order_[A-Za-z0-9]{13}\b'
+replace = 'wc_order_<RANDOM>'
+
+# What an installation draws at random: the store's id, its experiment groups
+# and the name of the GeoIP database.
+[[mask]]
+name = "store-id"
+pattern = "('woocommerce_store_id',')[0-9a-f-]{36}"
+replace = '\1<UUID>'
+in = ["files"]
+
+[[mask]]
+name = "store-variants"
+pattern = "('woocommerce_(?:inbox|remote)_variant_assignment',')\\d+"
+replace = '\1<RANDOM>'
+in = ["files"]
+
+[[mask]]
+name = "geoip-prefix"
+pattern = '("database_prefix";s:32:")[A-Za-z0-9]{32}'
+replace = '\1<RANDOM>'
+in = ["files"]
+
+# One minute before the installation.
+[[mask]]
+name = "orders-since"
+pattern = "(scheduler_last_processed_order_modified_date',')[^']*"
+replace = '\1<NOW-60>'
+in = ["files"]
+
+# The schedules of an installation, grouped by the second each was made in:
+# console/activate.php prints them as a list instead.
+[[mask]]
+name = "cron-option"
+pattern = "(VALUES\\(\\d+,'cron',').*"
+replace = '\1<CRON>'
+in = ["files"]
+commands = ["activate-woocommerce", "activate-acf", "activate-yoast", "activate-all"]
+
+# The queue runner is due every minute from setup on: within the run or soon
+# after it.
+[[mask]]
+name = "cron-next-minute"
+pattern = "(VALUES\\(\\d+,'cron','a:\\d+:\\{i:)<NOW(?:\\+short|\\+60s)?>"
+replace = '\1<SOON>'
+in = ["files"]
+commands = ["cron-run"]
+
+[[mask]]
+name = "cron-duration"
+pattern = "(Executed the cron event '\\w+' in )[\\d.]+s"
+replace = '\1<TIME>'
+in = ["stdout"]
+
+# The export's channel date.
+[[mask]]
+name = "export-date"
+pattern = '<pubDate>[^<]*</pubDate>(\n<language>)'
+replace = '<pubDate><NOW></pubDate>\1'
+in = ["stdout"]
+commands = ["export"]
+
+[[mask]]
+name = "export-created"
+pattern = '(<!-- generator="WordPress/[^"]*" created=")[^"]*'
+replace = '\1<NOW>'
+in = ["stdout"]
+commands = ["export"]
+
+[[command]]
+id = "activate-woocommerce"
+script = "console/activate.php"
+args = "woocommerce"
+
+[[command]]
+id = "activate-acf"
+script = "console/activate.php"
+args = "advanced-custom-fields"
+
+[[command]]
+id = "activate-yoast"
+script = "console/activate.php"
+args = "wordpress-seo"
+
+[[command]]
+id = "activate-all"
+script = "console/activate.php"
+args = "woocommerce advanced-custom-fields wordpress-seo"
+
+[[command]]
+id = "plugins"
+args = "plugin list"
+
+[[command]]
+id = "theme-switch"
+args = "theme activate storefront"
+
+[[command]]
+id = "products"
+args = "wc product list --user=1 --fields=id,name,sku,price,stock_quantity"
+
+[[command]]
+id = "product-json"
+args = "wc product list --user=1 --format=json --sku=S-1"
+
+[[command]]
+id = "product-create"
+args = "wc product create --user=1 --name=Mug --type=simple --regular_price=7.5 --sku=M-1"
+
+[[command]]
+id = "orders"
+args = "wc shop_order list --user=1 --fields=id,status,total,currency"
+
+[[command]]
+id = "coupon-create"
+args = "wc shop_coupon create --user=1 --code=half --discount_type=percent --amount=50"
+
+[[command]]
+id = "tax"
+args = "wc tax list --user=1"
+
+[[command]]
+id = "zones"
+args = "wc shipping_zone list --user=1"
+
+[[command]]
+id = "regenerate-lookup"
+args = "wc tool run regenerate_product_lookup_tables --user=1"
+
+[[command]]
+id = "hpos-status"
+args = "wc hpos status"
+
+[[command]]
+id = "actions"
+args = "action-scheduler action list --fields=hook,status,group"
+
+[[command]]
+id = "actions-run"
+args = "action-scheduler run"
+
+[[command]]
+id = "cron-run"
+args = "cron event run --all"
+
+[[command]]
+id = "yoast-reindex"
+args = "yoast index --reindex --skip-confirmation"
+
+[[command]]
+id = "regenerate-thumbnails"
+args = "media regenerate --yes"
+
+[[command]]
+id = "export"
+args = "export --stdout"
+
+[[command]]
+id = "shop"
+args = "eval-file console/shop.php --user=1"
+
+[[command]]
+id = "seo"
+args = "eval-file console/seo.php --user=1"

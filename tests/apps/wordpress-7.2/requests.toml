@@ -122,6 +122,12 @@ pattern = 's:64:"[0-9a-f]{64}"'
 replace = 's:64:"<SESSION>"'
 in = ["files"]
 
+# The corpus once more through one `php -S` and one `rhp -S`, opcache on.
+[[pass]]
+name = "server"
+server = true
+ini = ["opcache.enable=1"]
+
 [[request]]
 id = "home"
 path = "/"

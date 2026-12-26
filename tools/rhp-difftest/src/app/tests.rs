@@ -68,6 +68,7 @@ fn a_broken_reference_is_a_harness_error() {
         status,
         pass_status: BTreeMap::from([("debug".to_string(), 500)]),
         in_warmup: true,
+        grab: Vec::new(),
     };
     let ok = |status| {
         Ok(Response {
@@ -123,8 +124,11 @@ fn cookie_jar_sets_and_expires() {
         "a=deleted; expires=Thu, 01 Jan 1970 00:00:01 GMT; Max-Age=0",
     ));
     assert_eq!(jar.header(), "b=x%3D");
-    assert_eq!(expand("t={cookie:b}", &jar, None).unwrap(), b"t=x=");
-    assert!(expand("{cookie:zz}", &jar, None).is_err());
+    assert_eq!(
+        expand("t={cookie:b}", &jar, &Grabs::new(), None).unwrap(),
+        b"t=x="
+    );
+    assert!(expand("{cookie:zz}", &jar, &Grabs::new(), None).is_err());
 }
 
 #[test]
@@ -134,6 +138,7 @@ fn tokens_rename_consistently_and_rules_are_named() {
         warmup_clear: vec![],
         warmup_drop: vec![],
         ini: vec![],
+        clock: false,
         tokens: vec![regex(r"sid=([A-Za-z0-9]+)").unwrap()],
         masks: vec![],
         passes: vec![],
@@ -414,4 +419,44 @@ fn sqlite_files_are_compared_as_dumps() {
     );
     assert!(n.fired.contains("sqlite-dump"));
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn values_are_grabbed_for_later_requests() {
+    let grab = |name: &str, pattern: &str, html| Grab {
+        name: name.into(),
+        re: regex(pattern).unwrap(),
+        html,
+    };
+    let mut grabs = Grabs::new();
+    grabs.insert("gone".into(), "stale".into());
+    let r = Response {
+        headers: vec![("Nonce".into(), "0123456789".into())],
+        body: b"<div snapshot=\"{&quot;a&quot;:&quot;x\\/&amp;&#039;&quot;}\">".to_vec(),
+        ..Response::default()
+    };
+    let wanted = [
+        grab("n", "(?m)^Nonce: (\\w+)", false),
+        grab("s", "snapshot=\"([^\"]+)\"", true),
+        grab("gone", "nothing (here)", false),
+    ];
+    take_grabs(&mut grabs, &wanted, &r);
+    let jar = Jar::default();
+    let e = |s: &str| expand(s, &jar, &grabs, None).map(|v| String::from_utf8(v).unwrap());
+    // Braces that are no placeholder are text, also right before one.
+    assert_eq!(
+        e(r#"{"a":[{"s":{grab-json:s}}],"n":"{grab:n}"}"#).unwrap(),
+        r#"{"a":[{"s":"{\"a\":\"x\\/&'\"}"}],"n":"0123456789"}"#
+    );
+    assert!(e("{grab:gone}").is_err());
+}
+
+#[test]
+fn server_passes_parse() {
+    let c =
+        corpus_from("[[pass]]\nname = \"server\"\nserver = true\nini = [\"opcache.enable=1\"]\n")
+            .unwrap();
+    assert!(!c.passes[0].server);
+    assert!(c.passes[1].server);
+    assert_eq!(c.passes[1].ini, ["opcache.enable=1"]);
 }

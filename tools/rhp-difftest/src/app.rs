@@ -31,6 +31,11 @@ use rhp_builtins::pcre::Pattern as Regex;
 
 use crate::phpt::split_cgi;
 use crate::{read_known, replace_bytes};
+use clock::{Clock, Window};
+use server::Server;
+
+mod clock;
+mod server;
 
 // ---------------------------------------------------------------------------
 // manifest + corpus
@@ -61,7 +66,8 @@ struct Mask {
     name: String,
     re: Regex,
     replace: Vec<u8>,
-    /// Where it applies: any of "headers", "body", "stderr", "files".
+    /// Where it applies: any of "headers", "body", "stderr", "files", "paths"
+    /// (the names of written files).
     targets: Vec<String>,
     /// The passes it applies in (`pass = [...]`); empty means every pass.
     passes: Vec<String>,
@@ -80,6 +86,11 @@ struct Pass {
     clear: Vec<String>,
     /// Only these request ids (with the flows they need); `None` = all.
     only: Option<BTreeSet<String>>,
+    /// `server = true`: one `php -S` / `rhp -S` process answers the whole
+    /// corpus, instead of one CGI process per request ([`server`]).
+    server: bool,
+    /// More `-d` settings, after `opcache.enable=0` and the corpus's `ini`.
+    ini: Vec<String>,
 }
 
 impl Pass {
@@ -114,6 +125,17 @@ impl Pass {
     }
 }
 
+/// A value a request takes from its response for later requests
+/// (`{grab:NAME}`, `{grab-json:NAME}`): the nonce or token a page prints.
+struct Grab {
+    name: String,
+    /// Searched in `Name: value` header lines, a blank line and the body;
+    /// capture group 1 is the value.
+    re: Regex,
+    /// The value is HTML-escaped text (an attribute): unescape it.
+    html: bool,
+}
+
 struct Request {
     id: String,
     method: String,
@@ -134,9 +156,21 @@ struct Request {
     /// effect must not be in the pristine state (a comment posted twice
     /// is a duplicate).
     in_warmup: bool,
+    grab: Vec<Grab>,
 }
 
 impl Request {
+    /// Whether the request carries a body (an empty one included).
+    fn sends_body(&self, len: usize) -> bool {
+        len > 0 || matches!(&*self.method, "POST" | "PUT" | "PATCH")
+    }
+
+    fn content_type(&self) -> &str {
+        self.content_type
+            .as_deref()
+            .unwrap_or("application/x-www-form-urlencoded")
+    }
+
     /// The status the reference must answer with in `pass`.
     fn expected_status(&self, pass: &str) -> Option<u16> {
         self.pass_status.get(pass).copied().or(self.status)
@@ -148,6 +182,8 @@ struct Corpus {
     warmup_clear: Vec<String>,
     warmup_drop: Vec<String>,
     ini: Vec<String>,
+    /// `clock = true`: mask the times of the run ([`clock`]).
+    clock: bool,
     tokens: Vec<Regex>,
     masks: Vec<Mask>,
     /// `default` first, then the `[[pass]]` tables in order.
@@ -228,6 +264,8 @@ fn load_corpus(app: &App, path: &Path) -> Result<Corpus, String> {
         warmup,
         clear: Vec::new(),
         only: None,
+        server: false,
+        ini: Vec::new(),
     }];
     for p in t
         .get("pass")
@@ -274,6 +312,11 @@ fn load_corpus(app: &App, path: &Path) -> Result<Corpus, String> {
             warmup,
             clear: strs_of(p, "clear")?,
             only,
+            server: match p.get("server") {
+                None => false,
+                Some(v) => v.as_bool().ok_or("pass server: must be true or false")?,
+            },
+            ini: strs_of(p, "ini")?,
         });
     }
     let known = |n: &String| passes.iter().any(|p| &p.name == n);
@@ -329,7 +372,25 @@ fn load_corpus(app: &App, path: &Path) -> Result<Corpus, String> {
                 pass_status.insert(k.clone(), n);
             }
         }
+        let mut grab = Vec::new();
+        for g in r
+            .get("grab")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
+            let g = g
+                .as_table()
+                .ok_or_else(|| format!("{id}: grab: expected tables"))?;
+            let need = |k: &str| str_of(g, k).ok_or_else(|| format!("{id}: grab needs a {k}"));
+            grab.push(Grab {
+                name: need("name")?,
+                re: regex(&need("pattern")?)?,
+                html: g.get("html").and_then(|v| v.as_bool()).unwrap_or(false),
+            });
+        }
         requests.push(Request {
+            grab,
             pass_status,
             in_warmup: match r.get("warmup") {
                 None => true,
@@ -368,6 +429,7 @@ fn load_corpus(app: &App, path: &Path) -> Result<Corpus, String> {
         warmup_clear: strs_of(&t, "warmup_clear")?,
         warmup_drop: strs_of(&t, "warmup_drop")?,
         ini: strs_of(&t, "ini")?,
+        clock: t.get("clock").and_then(|v| v.as_bool()).unwrap_or(false),
         tokens,
         masks,
         passes,
@@ -598,14 +660,9 @@ fn script_for(app: &App, uri: &str) -> (PathBuf, String) {
 }
 
 /// The CGI/1.1 environment for one request.
-fn cgi_env(
-    app: &App,
-    method: &str,
-    req: &Request,
-    body_len: usize,
-    cookie: &str,
-) -> Vec<(String, String)> {
-    let query = req.uri.split_once('?').map_or("", |(_, q)| q);
+fn cgi_env(app: &App, req: &Request, b: &Built) -> Vec<(String, String)> {
+    let (method, uri, body_len, cookie) = (&*req.method, &*b.uri, b.body.len(), &*b.cookie);
+    let query = uri.split_once('?').map_or("", |(_, q)| q);
     let mut env = base_env();
     let mut set = |k: &str, v: &str| env.push((k.to_string(), v.to_string()));
     set("REDIRECT_STATUS", "1");
@@ -617,19 +674,15 @@ fn cgi_env(
     set("REMOTE_ADDR", "127.0.0.1");
     set("REMOTE_PORT", "50000");
     set("REQUEST_METHOD", method);
-    set("REQUEST_URI", &req.uri);
+    set("REQUEST_URI", uri);
     set("QUERY_STRING", query);
     set("DOCUMENT_ROOT", &app.docroot.to_string_lossy());
-    let (script, script_name) = script_for(app, &req.uri);
+    let (script, script_name) = script_for(app, uri);
     set("SCRIPT_FILENAME", &script.to_string_lossy());
     set("SCRIPT_NAME", &script_name);
     set("HTTP_HOST", "localhost");
-    if body_len > 0 || method == "POST" || method == "PUT" || method == "PATCH" {
-        let ct = req
-            .content_type
-            .as_deref()
-            .unwrap_or("application/x-www-form-urlencoded");
-        set("CONTENT_TYPE", ct);
+    if req.sends_body(body_len) {
+        set("CONTENT_TYPE", req.content_type());
         set("CONTENT_LENGTH", &body_len.to_string());
     }
     if !cookie.is_empty() {
@@ -897,14 +950,78 @@ fn strip_cookie_prefix(plain: &[u8]) -> &[u8] {
     }
 }
 
-/// Expand `{cookie:NAME}` (the jar's url-decoded value) and
-/// `{cookie-plain:NAME}` (decrypted, prefix stripped) in `s`.
-fn expand(s: &str, jar: &Jar, key: Option<&[u8]>) -> Result<Vec<u8>, String> {
+/// The values one engine's responses gave so far ([`Grab`]).
+type Grabs = HashMap<String, String>;
+
+/// Take the request's grabs from its response. One that does not match
+/// removes the name: the request that needs it is then reported as not sent.
+fn take_grabs(grabs: &mut Grabs, wanted: &[Grab], r: &Response) {
+    if wanted.is_empty() {
+        return;
+    }
+    let mut hay: Vec<u8> = r
+        .headers
+        .iter()
+        .flat_map(|(k, v)| format!("{k}: {v}\n").into_bytes())
+        .collect();
+    hay.push(b'\n');
+    hay.extend_from_slice(&r.body);
+    for g in wanted {
+        let found =
+            g.re.captures_all(&hay)
+                .first()
+                .and_then(|c| c.get(1).copied().flatten())
+                .map(|(s, e)| String::from_utf8_lossy(&hay[s..e]).into_owned());
+        match found {
+            Some(v) => grabs.insert(g.name.clone(), if g.html { html_unescape(&v) } else { v }),
+            None => grabs.remove(&g.name),
+        };
+    }
+}
+
+/// The entities htmlspecialchars() writes.
+fn html_unescape(s: &str) -> String {
+    s.replace("&quot;", "\"")
+        .replace("&#039;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+/// `s` as a JSON string, quotes included.
+fn json_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            c if c < ' ' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Expand `{cookie:NAME}` (the jar's url-decoded value), `{cookie-plain:NAME}`
+/// (decrypted, prefix stripped), `{grab:NAME}` and `{grab-json:NAME}` (as a
+/// JSON string, quotes included) in `s`. Other braces are text.
+fn expand(s: &str, jar: &Jar, grabs: &Grabs, key: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    const KINDS: [&str; 4] = ["{cookie:", "{cookie-plain:", "{grab:", "{grab-json:"];
     let mut out = Vec::new();
     let mut rest = s;
     while let Some(at) = rest.find('{') {
         out.extend_from_slice(&rest.as_bytes()[..at]);
         let tail = &rest[at..];
+        if !KINDS.iter().any(|k| tail.starts_with(k)) {
+            out.push(b'{');
+            rest = &tail[1..];
+            continue;
+        }
+        let grabbed = |name: &str| {
+            grabs
+                .get(name)
+                .ok_or_else(|| format!("no earlier response gave {name:?}"))
+        };
         let Some(end) = tail.find('}') else {
             out.extend_from_slice(tail.as_bytes());
             return Ok(out);
@@ -925,8 +1042,11 @@ fn expand(s: &str, jar: &Jar, key: Option<&[u8]>) -> Result<Vec<u8>, String> {
             let plain = laravel_decrypt(&url_decode(raw), key)
                 .map_err(|e| format!("cookie {name:?}: {e}"))?;
             strip_cookie_prefix(&plain).to_vec()
+        } else if let Some(name) = inner.strip_prefix("grab-json:") {
+            json_string(grabbed(name)?).into_bytes()
         } else {
-            tail.as_bytes()[..=end].to_vec()
+            let name = inner.strip_prefix("grab:").unwrap_or(inner);
+            grabbed(name)?.clone().into_bytes()
         };
         out.extend_from_slice(&value);
         rest = &tail[end + 1..];
@@ -992,6 +1112,7 @@ struct Normalizer<'a> {
     version: Option<(String, String)>,
     tokens: Vec<(Vec<u8>, String)>,
     timestamps: Vec<Regex>,
+    clock: Option<Clock>,
     fired: BTreeSet<String>,
 }
 
@@ -1003,6 +1124,7 @@ impl<'a> Normalizer<'a> {
             version,
             tokens: Vec::new(),
             timestamps: log_timestamp_masks(),
+            clock: None,
             fired: BTreeSet::new(),
         }
     }
@@ -1046,7 +1168,23 @@ impl<'a> Normalizer<'a> {
         out
     }
 
+    /// The times of the run, when the corpus asks for it.
+    fn times(&mut self, data: Vec<u8>) -> Vec<u8> {
+        match self.clock.as_ref().and_then(|c| c.mask(&data)) {
+            Some(out) => {
+                self.fired.insert("clock".into());
+                out
+            }
+            None => data,
+        }
+    }
+
+    /// Every timestamp in a log or written file; with `clock`, only the
+    /// run's.
     fn timestamps(&mut self, data: Vec<u8>) -> Vec<u8> {
+        if self.clock.is_some() {
+            return self.times(data);
+        }
         let mut out = data;
         for re in &self.timestamps {
             let next = regex_replace(re, &out, b"<TIMESTAMP>");
@@ -1111,10 +1249,12 @@ impl<'a> Normalizer<'a> {
         self.collect(&r.body);
         for (_, v) in &mut r.headers {
             let nv = self.rename(v.as_bytes());
+            let nv = self.times(nv);
             let nv = self.masks("headers", nv);
             *v = String::from_utf8_lossy(&nv).into_owned();
         }
         let body = self.rename(&r.body);
+        let body = self.times(body);
         r.body = self.masks("body", body);
         let stderr = self.rename(&r.stderr);
         let stderr = self.timestamps(stderr);
@@ -1201,6 +1341,7 @@ impl<'a> Normalizer<'a> {
             self.collect(d);
         }
         let p = self.rename(path.to_string_lossy().as_bytes());
+        let p = self.masks("paths", p);
         let p = String::from_utf8_lossy(&p).into_owned();
         let data = data.map(|d| {
             let d = self.rename(&d);
@@ -1252,38 +1393,83 @@ struct EngineRun {
     /// Raw responses, in corpus order (`Err` = the request couldn't be sent).
     responses: Vec<Result<Response, String>>,
     written: BTreeMap<PathBuf, Option<Vec<u8>>>,
+    /// What a `server = true` pass's server logged (see [`Server::stop`]).
+    log: Vec<u8>,
+    window: Window,
 }
 
 type Env = Vec<(String, String)>;
 
-/// One request's environment and stdin, placeholders expanded from `jar`.
+/// How a run's requests reach the engine.
+enum Via<'a> {
+    /// A new CGI process per request.
+    Cgi(&'a Engine),
+    /// One built-in web server for all of them.
+    Server(&'a Server),
+}
+
+/// One request with its placeholders expanded.
+struct Built {
+    uri: String,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+    cookie: String,
+}
+
 fn build_request(
-    app: &App,
     req: &Request,
     jar: &Jar,
+    grabs: &Grabs,
     key: Option<&[u8]>,
+) -> Result<Built, String> {
+    let text =
+        |s: &str| expand(s, jar, grabs, key).map(|v| String::from_utf8_lossy(&v).into_owned());
+    Ok(Built {
+        uri: text(&req.uri)?,
+        headers: req
+            .headers
+            .iter()
+            .map(|(k, v)| Ok((k.clone(), text(v)?)))
+            .collect::<Result<_, String>>()?,
+        body: expand(&String::from_utf8_lossy(&req.body), jar, grabs, key)?,
+        cookie: jar.header(),
+    })
+}
+
+/// Send one request to a new CGI process.
+fn run_cgi(
+    app: &App,
+    engine: &Engine,
+    req: &Request,
+    b: &Built,
     pass_env: &[(String, String)],
-) -> Result<(Env, Vec<u8>), String> {
-    let body = expand(&String::from_utf8_lossy(&req.body), jar, key)?;
-    let mut env = cgi_env(app, &req.method, req, body.len(), &jar.header());
+    timeout: Duration,
+) -> Response {
+    let mut env: Env = cgi_env(app, req, b);
     env.extend(pass_env.iter().cloned());
-    for (k, v) in &req.headers {
-        let v = expand(v, jar, key)?;
-        env.push((header_var(k), String::from_utf8_lossy(&v).into_owned()));
+    for (k, v) in &b.headers {
+        env.push((header_var(k), v.clone()));
     }
-    Ok((env, body))
+    let script = script_for(app, &b.uri).0;
+    let cwd = script.parent().unwrap_or(&app.root);
+    run_engine(engine, cwd, &env, &b.body, timeout)
 }
 
 fn run_corpus(
     app: &App,
     corpus: &Corpus,
     pass: &Pass,
-    engine: &Engine,
+    via: &Via,
     warmup: bool,
     timeout: Duration,
     verbose: bool,
 ) -> Vec<Result<Response, String>> {
     let mut jars: HashMap<String, Jar> = HashMap::new();
+    let mut grabs = Grabs::new();
+    let label = match via {
+        Via::Cgi(e) => e.label,
+        Via::Server(s) => s.label,
+    };
     let mut out = Vec::new();
     for req in pass.select(&corpus.requests) {
         if warmup && !req.in_warmup {
@@ -1294,16 +1480,17 @@ fn run_corpus(
             .as_ref()
             .and_then(|f| jars.get(f).cloned())
             .unwrap_or_default();
-        let built = build_request(app, req, &jar, corpus.laravel_key.as_deref(), &pass.env);
-        let resp = built.map(|(env, body)| {
-            let script = script_for(app, &req.uri).0;
-            let cwd = script.parent().unwrap_or(&app.root);
+        let built = build_request(req, &jar, &grabs, corpus.laravel_key.as_deref());
+        let resp = built.map(|b| {
             let started = Instant::now();
-            let r = run_engine(engine, cwd, &env, &body, timeout);
+            let r = match via {
+                Via::Cgi(engine) => run_cgi(app, engine, req, &b, &pass.env, timeout),
+                Via::Server(server) => server.request(req, &b, timeout),
+            };
             if verbose {
                 eprintln!(
                     "  [{}] {} {} {} -> {} ({:.0} ms)",
-                    engine.label,
+                    label,
                     pass.key(&req.id),
                     req.method,
                     req.uri,
@@ -1315,6 +1502,7 @@ fn run_corpus(
         });
         if let Ok(r) = &resp {
             jar.update(&r.headers);
+            take_grabs(&mut grabs, &req.grab, r);
         }
         if let Some(f) = &req.flow {
             jars.insert(f.clone(), jar);
@@ -1670,10 +1858,10 @@ pub fn main(args: &[String]) -> ExitCode {
 fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Result<bool, String> {
     let app = resolve_app(target, o.manifest.as_deref())?;
     let corpus = load_corpus(&app, &app.root.join("requests.toml"))?;
-    let engine_args = |prefix: Vec<String>| -> Vec<String> {
+    let engine_args = |prefix: Vec<String>, pass_ini: &[String]| -> Vec<String> {
         let mut cmd = prefix;
         cmd.extend(["-n", "-d", "opcache.enable=0"].map(String::from));
-        for kv in &corpus.ini {
+        for kv in corpus.ini.iter().chain(pass_ini) {
             cmd.push("-d".into());
             cmd.push(kv.clone());
         }
@@ -1681,11 +1869,11 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
     };
     let reference = Engine {
         label: "php-cgi",
-        cmd: engine_args(vec![php_cgi.to_string_lossy().into_owned()]),
+        cmd: engine_args(vec![php_cgi.to_string_lossy().into_owned()], &[]),
     };
     let cand = Engine {
         label: "candidate",
-        cmd: engine_args(candidate.to_vec()),
+        cmd: engine_args(candidate.to_vec(), &[]),
     };
     let timeout = Duration::from_secs(o.timeout);
     let scratch = std::env::temp_dir().join(format!("rhp-app-{}-{}", app.name, std::process::id()));
@@ -1732,11 +1920,24 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
     // The app as found, put back at the end whatever happens in between.
     let original = take_snapshot(&app.root, &corpus.state);
     let ctx = PassCtx {
+        engines: &|pass| {
+            let cgi = vec![php_cgi.to_string_lossy().into_owned()];
+            [("php-cgi", cgi), ("candidate", candidate.to_vec())].map(|(label, cmd)| Engine {
+                label,
+                cmd: engine_args(
+                    if pass.server {
+                        server::command(cmd)
+                    } else {
+                        cmd
+                    },
+                    &pass.ini,
+                ),
+            })
+        },
         o,
         app: &app,
         corpus: &corpus,
-        reference: &reference,
-        cand: &cand,
+        scratch: &scratch,
         timeout,
         version_pair: version_pair.clone(),
         original: &original,
@@ -1850,8 +2051,9 @@ struct PassCtx<'a> {
     o: &'a Opts,
     app: &'a App,
     corpus: &'a Corpus,
-    reference: &'a Engine,
-    cand: &'a Engine,
+    /// The reference and the candidate, as the pass runs them.
+    engines: &'a dyn Fn(&Pass) -> [Engine; 2],
+    scratch: &'a Path,
     timeout: Duration,
     version_pair: Option<(String, String)>,
     /// The state as the run found it; each pass starts from it.
@@ -1870,6 +2072,21 @@ struct PassResult {
 fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
     let (app, corpus) = (c.app, c.corpus);
     let io = |e: std::io::Error| format!("restoring app state: {e}");
+    let engines = (c.engines)(pass);
+    // Both servers listen on the same port: a page may print it.
+    let port = if pass.server { server::free_port()? } else { 0 };
+    let run = |engine: &Engine, warmup: bool| {
+        let (timeout, verbose) = (c.timeout, c.o.verbose);
+        if !pass.server {
+            let via = Via::Cgi(engine);
+            let r = run_corpus(app, corpus, pass, &via, warmup, timeout, verbose);
+            return Ok::<_, String>((r, Vec::new()));
+        }
+        let server = Server::start(app, engine, &pass.env, port, c.scratch)?;
+        let via = Via::Server(&server);
+        let r = run_corpus(app, corpus, pass, &via, warmup, timeout, verbose);
+        Ok((r, server.stop()))
+    };
     restore_snapshot(&app.root, &corpus.state, c.original).map_err(io)?;
     if pass.warmup == Warmup::Corpus {
         for d in &corpus.warmup_clear {
@@ -1879,7 +2096,7 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
                 fs::create_dir_all(&p).map_err(io)?;
             }
         }
-        let warm = run_corpus(app, corpus, pass, c.reference, true, c.timeout, c.o.verbose);
+        let (warm, _) = run(&engines[0], true)?;
         let failed = warm
             .iter()
             .filter(|r| !matches!(r, Ok(r) if r.error.is_none()))
@@ -1903,13 +2120,17 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
     }
     let pristine = take_snapshot(&app.root, &corpus.state);
     let mut runs = Vec::new();
-    for engine in [c.reference, c.cand] {
+    for engine in &engines {
         restore_snapshot(&app.root, &corpus.state, &pristine).map_err(io)?;
-        let responses = run_corpus(app, corpus, pass, engine, false, c.timeout, c.o.verbose);
+        let mut window = Window::open();
+        let (responses, log) = run(engine, false)?;
+        window.close();
         let after = take_snapshot(&app.root, &corpus.state);
         runs.push(EngineRun {
             responses,
             written: written_files(&pristine, &after),
+            log,
+            window,
         });
     }
     let requests = pass.select(&corpus.requests);
@@ -1924,6 +2145,17 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
     // Normalize each run with its own token numbering.
     let mut norm_ref = Normalizer::new(corpus, &pass.name, c.version_pair.clone());
     let mut norm_cand = Normalizer::new(corpus, &pass.name, None);
+    if corpus.clock {
+        let (a, b) = (runs[0].window, runs[1].window);
+        let (mut x, mut y) = (Clock::new(a, b), Clock::new(b, a));
+        for (data, _) in pristine.files.values() {
+            let dump = sqlite_dump(data);
+            let data = dump.as_ref().unwrap_or(data);
+            x.know(data);
+            y.know(data);
+        }
+        (norm_ref.clock, norm_cand.clock) = (Some(x), Some(y));
+    }
     let gap = version_gap(c.version_pair.as_ref());
     let mut verdicts = Vec::new();
     let mut rendered: [Vec<(String, String)>; 2] = [Vec::new(), Vec::new()];
@@ -1962,6 +2194,31 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
             detail,
             rules,
         });
+    }
+    // The servers' logs: what the requests' errors and error_log() wrote.
+    if pass.server {
+        norm_ref.fired.clear();
+        norm_cand.fired.clear();
+        let log = |n: &mut Normalizer, run: &EngineRun| {
+            Ok(n.response(&Response {
+                stderr: run.log.clone(),
+                ..Response::default()
+            }))
+        };
+        let (a, b) = (log(&mut norm_ref, &runs[0]), log(&mut norm_cand, &runs[1]));
+        let same = a == b;
+        verdicts.push(Verdict {
+            id: pass.key("@log"),
+            same,
+            detail: if same {
+                format!("{} byte(s) logged", runs[0].log.len())
+            } else {
+                first_difference(&a, &b)
+            },
+            rules: norm_ref.fired.union(&norm_cand.fired).cloned().collect(),
+        });
+        rendered[0].push(("@log".into(), render(&a)));
+        rendered[1].push(("@log".into(), render(&b)));
     }
     // Written files, normalized with the same token maps.
     norm_ref.fired.clear();

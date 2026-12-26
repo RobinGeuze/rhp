@@ -1,0 +1,577 @@
+# Request corpus for `rhp-difftest app woocommerce-11.4` (tests/apps/README.md).
+#
+# A WooCommerce store with ACF and Yoast SEO: the storefront, a purchase up
+# to a placed order, the admin's order, product and report pages, ACF's forms
+# and the REST API. `{grab:NAME}` is a value an earlier response of the same
+# engine gave (a nonce, an id).
+
+state = ["var/database", "wordpress/wp-content/uploads"]
+# As in wordpress-7.2: the first requests after setup store schedules,
+# transients and lookup tables; both engines start from that database.
+warmup = "corpus"
+ini = ["memory_limit=512M", "max_execution_time=300"]
+
+# The dates and Unix times the engines took from the clock during their runs.
+clock = true
+
+# Random values, renamed consistently: a guest's session id, the nonces that
+# depend on it, an order's key.
+tokens = [
+    '\b(t_[0-9a-f]{30})\b',
+    'remove_item=[0-9a-f]+&#038;_wpnonce=([0-9a-f]{10})',
+    '\b(wc_order_[A-Za-z0-9]{13})\b',
+    'place-order-debug-([0-9a-f]{8})',
+    '"order_uid":"([0-9a-f-]{36})"',
+]
+
+# uniqid() in the quantity field's id.
+[[mask]]
+name = "quantity-id"
+pattern = 'quantity_[0-9a-f]{13}'
+replace = "quantity_<UNIQID>"
+
+# The session cookie's hash covers its expiry time and the random session id.
+[[mask]]
+name = "session-hash"
+pattern = '(wp_woocommerce_session_[0-9a-f]{32}=[^;]*%7C)[0-9a-f]{32}'
+replace = "$1<HASH>"
+in = ["headers"]
+
+# The name of the log WooCommerce keeps of a checkout: a random id, and a hash
+# of the name.
+[[mask]]
+name = "order-log-name"
+pattern = '(place-order-debug-).*(-20\d\d-\d\d-\d\d-)[0-9a-f]{32}'
+replace = "$1<ID>$2<HASH>"
+in = ["paths"]
+
+# The comment moderation hash covers the comment's time.
+[[mask]]
+name = "moderation-hash"
+pattern = 'moderation-hash=[0-9a-f]+'
+replace = "moderation-hash=<HASH>"
+in = ["headers"]
+
+# uniqid() in the key of a new post type.
+[[mask]]
+name = "acf-new-key"
+pattern = 'post_type_[0-9a-f]{13}'
+replace = "post_type_<UNIQID>"
+
+# The orders placed during the run: their age and the time in the edit form.
+[[mask]]
+name = "order-age"
+pattern = '(<time datetime="[^"]*" title="[^"]*">)\d+ (?:second|minute)s? ago'
+replace = "$1<AGE>"
+
+[[mask]]
+name = "order-time"
+pattern = '(name="(?:order_date|cur)_(?:hour|minute|second|hh|mn)"[^>]*value=")\d+'
+replace = "$1<NOW>"
+
+# WooCommerce's status page looks for SoapClient; rhp has no soap extension.
+[[mask]]
+name = "soap"
+pattern = '(?s)(data-export-label="SoapClient">.*?<mark class=").*?</mark>'
+replace = "$1<SOAP></mark>"
+
+# The cart token: a JWT of the session id and the time.
+[[mask]]
+name = "cart-token"
+pattern = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[\w-]+\.[\w-]+'
+replace = "<JWT>"
+in = ["headers", "body"]
+
+# One `php -S` and one `rhp -S` for the whole corpus, with opcache: what PR CI
+# runs. The default pass (a CGI process per request, no opcache) is nightly.
+[[pass]]
+name = "server"
+server = true
+ini = ["opcache.enable=1"]
+
+# The storefront in a classic theme (mu-plugins/rhp-store.php).
+[[pass]]
+name = "classic"
+server = true
+ini = ["opcache.enable=1"]
+env = { RHP_THEME = "storefront" }
+only = ["home", "shop", "shop-sorted", "category", "search", "product", "product-variable", "product-virtual", "product-404", "post-acf", "cart-empty", "store-products", "order-received", "account", "account-orders"]
+
+# --- requests ---
+
+# The storefront, without a session.
+[[request]]
+id = "home"
+path = "/"
+status = 200
+
+[[request]]
+id = "shop"
+path = "/shop/"
+status = 200
+
+[[request]]
+id = "shop-sorted"
+path = "/shop/?orderby=price-desc&min_price=10"
+status = 200
+
+[[request]]
+id = "category"
+path = "/product-category/clothing/"
+status = 200
+
+[[request]]
+id = "search"
+path = "/?s=o&post_type=product"
+status = 200
+
+[[request]]
+id = "product"
+path = "/product/shirt/"
+grab = [
+    { name = "pid", pattern = '<body class="[^"]*postid-(\d+)' },
+]
+status = 200
+
+[[request]]
+id = "product-variable"
+path = "/product/hoodie/"
+status = 200
+
+[[request]]
+id = "product-virtual"
+path = "/product/album/"
+status = 200
+
+[[request]]
+id = "review"
+method = "POST"
+path = "/wp-comments-post.php"
+content_type = "application/x-www-form-urlencoded"
+body = 'comment=Good&author=Cor&email=cor%40example.com&rating=5&comment_post_ID={grab:pid}&comment_parent=0'
+status = 302
+warmup = false
+
+[[request]]
+id = "product-404"
+path = "/product/nope/"
+status = 404
+
+# ACF's values below the post, Yoast's tags in the head.
+[[request]]
+id = "post-acf"
+path = "/hello-world/"
+status = 200
+
+[[request]]
+id = "cart-empty"
+path = "/cart/"
+status = 200
+
+# A visitor buys: cart, coupon, checkout page, order (Store API), thank-you page.
+[[request]]
+id = "add-to-cart"
+method = "POST"
+path = "/product/shirt/"
+flow = "shop"
+content_type = "application/x-www-form-urlencoded"
+body = 'quantity=2&add-to-cart={grab:pid}'
+status = 200
+
+[[request]]
+id = "cart"
+path = "/cart/"
+flow = "shop"
+status = 200
+
+[[request]]
+id = "store-cart"
+path = "/wp-json/wc/store/v1/cart"
+flow = "shop"
+grab = [
+    { name = "store", pattern = '(?m)^Nonce: ([0-9a-f]{10})' },
+]
+status = 200
+
+[[request]]
+id = "fragments"
+method = "POST"
+path = "/?wc-ajax=get_refreshed_fragments"
+flow = "shop"
+content_type = "application/x-www-form-urlencoded"
+body = 'time=1'
+status = 200
+
+[[request]]
+id = "store-products"
+path = "/wp-json/wc/store/v1/products?type=variable"
+grab = [
+    { name = "var", pattern = '"variations":\[\{"id":\d+,"attributes":\[[^\]]*\]\},\{"id":(\d+)' },
+]
+status = 200
+
+[[request]]
+id = "store-add"
+method = "POST"
+path = "/wp-json/wc/store/v1/cart/add-item"
+flow = "shop"
+headers = ["Nonce: {grab:store}"]
+content_type = "application/json"
+body = '{"id": {grab:var}, "quantity": 1}'
+status = 201
+
+[[request]]
+id = "store-coupon"
+method = "POST"
+path = "/wp-json/wc/store/v1/cart/apply-coupon"
+flow = "shop"
+headers = ["Nonce: {grab:store}"]
+content_type = "application/json"
+body = '{"code": "ten"}'
+status = 200
+
+[[request]]
+id = "store-customer"
+method = "POST"
+path = "/wp-json/wc/store/v1/cart/update-customer"
+flow = "shop"
+headers = ["Nonce: {grab:store}"]
+content_type = "application/json"
+body = '{"billing_address": {"first_name": "Ann", "last_name": "Buyer", "address_1": "Straat 1", "address_2": "", "company": "", "city": "Delft", "postcode": "2611AA", "country": "NL", "state": "", "phone": "0101234567", "email": "ann@example.com"}, "shipping_address": {"first_name": "Ann", "last_name": "Buyer", "address_1": "Straat 1", "address_2": "", "company": "", "city": "Delft", "postcode": "2611AA", "country": "NL", "state": "", "phone": "0101234567"}}'
+status = 200
+
+[[request]]
+id = "checkout"
+path = "/checkout/"
+flow = "shop"
+status = 200
+
+[[request]]
+id = "order-invalid"
+method = "POST"
+path = "/wp-json/wc/store/v1/checkout"
+flow = "shop"
+headers = ["Nonce: {grab:store}"]
+content_type = "application/json"
+body = '{"billing_address": {"first_name": "Ann", "last_name": "Buyer", "address_1": "Straat 1", "address_2": "", "company": "", "city": "Delft", "postcode": "2611AA", "country": "NL", "state": "", "phone": "0101234567", "email": "no address"}, "shipping_address": {"first_name": "Ann", "last_name": "Buyer", "address_1": "Straat 1", "address_2": "", "company": "", "city": "Delft", "postcode": "2611AA", "country": "NL", "state": "", "phone": "0101234567"}, "payment_method": "cod"}'
+status = 400
+
+[[request]]
+id = "order-no-nonce"
+method = "POST"
+path = "/wp-json/wc/store/v1/checkout"
+flow = "shop"
+content_type = "application/json"
+body = '{"billing_address": {"first_name": "Ann", "last_name": "Buyer", "address_1": "Straat 1", "address_2": "", "company": "", "city": "Delft", "postcode": "2611AA", "country": "NL", "state": "", "phone": "0101234567", "email": "ann@example.com"}, "shipping_address": {"first_name": "Ann", "last_name": "Buyer", "address_1": "Straat 1", "address_2": "", "company": "", "city": "Delft", "postcode": "2611AA", "country": "NL", "state": "", "phone": "0101234567"}, "payment_method": "cod"}'
+status = 401
+
+[[request]]
+id = "order"
+method = "POST"
+path = "/wp-json/wc/store/v1/checkout"
+flow = "shop"
+headers = ["Nonce: {grab:store}"]
+content_type = "application/json"
+body = '{"billing_address": {"first_name": "Ann", "last_name": "Buyer", "address_1": "Straat 1", "address_2": "", "company": "", "city": "Delft", "postcode": "2611AA", "country": "NL", "state": "", "phone": "0101234567", "email": "ann@example.com"}, "shipping_address": {"first_name": "Ann", "last_name": "Buyer", "address_1": "Straat 1", "address_2": "", "company": "", "city": "Delft", "postcode": "2611AA", "country": "NL", "state": "", "phone": "0101234567"}, "payment_method": "cod", "customer_note": "Ring twice & wait"}'
+grab = [
+    { name = "oid", pattern = '"order_id":(\d+)' },
+    { name = "okey", pattern = '"order_key":"(\w+)"' },
+]
+status = 200
+
+[[request]]
+id = "order-received"
+path = "/checkout/order-received/{grab:oid}/?key={grab:okey}"
+flow = "shop"
+status = 200
+
+[[request]]
+id = "cart-after"
+path = "/cart/"
+flow = "shop"
+status = 200
+
+# Accounts.
+[[request]]
+id = "account"
+path = "/my-account/"
+status = 200
+
+[[request]]
+id = "account-orders"
+path = "/my-account/orders/"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+# Yoast's sitemaps.
+[[request]]
+id = "sitemap"
+path = "/sitemap_index.xml"
+status = 200
+
+[[request]]
+id = "sitemap-products"
+path = "/product-sitemap.xml"
+status = 200
+
+# The admin, logged in as user 1.
+[[request]]
+id = "admin-dashboard"
+path = "/wp-admin/index.php"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-post"
+path = "/wp-admin/post.php?post=1&action=edit"
+headers = ["X-Rhp-User: 1"]
+grab = [
+    { name = "rest", pattern = 'createNonceMiddleware\( "([0-9a-f]{10})"' },
+    { name = "metabox", pattern = 'meta-box-loader-nonce=([0-9a-f]{10})"' },
+    { name = "acfnonce", pattern = 'name="_acf_nonce" value="([0-9a-f]{10})"' },
+    { name = "postnonce", pattern = 'name="_wpnonce" value="([0-9a-f]{10})"' },
+]
+status = 200
+
+[[request]]
+id = "admin-products"
+path = "/wp-admin/edit.php?post_type=product"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-product-edit"
+path = "/wp-admin/post.php?post={grab:pid}&action=edit"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-orders"
+path = "/wp-admin/admin.php?page=wc-orders"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-order"
+path = "/wp-admin/admin.php?page=wc-orders&action=edit&id={grab:oid}"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-coupons"
+path = "/wp-admin/edit.php?post_type=shop_coupon"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-reports"
+path = "/wp-admin/admin.php?page=wc-reports&range=year"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-reports-stock"
+path = "/wp-admin/admin.php?page=wc-reports&tab=stock"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-analytics"
+path = "/wp-admin/admin.php?page=wc-admin&path=%2Fanalytics%2Foverview"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-settings"
+path = "/wp-admin/admin.php?page=wc-settings"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-shipping"
+path = "/wp-admin/admin.php?page=wc-settings&tab=shipping"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-tax"
+path = "/wp-admin/admin.php?page=wc-settings&tab=tax&section=standard"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-emails"
+path = "/wp-admin/admin.php?page=wc-settings&tab=email"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-status"
+path = "/wp-admin/admin.php?page=wc-status"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "admin-plugins"
+path = "/wp-admin/plugins.php"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "acf-groups"
+path = "/wp-admin/edit.php?post_type=acf-field-group"
+headers = ["X-Rhp-User: 1"]
+grab = [
+    { name = "group", pattern = 'post=(\d+)&amp;action=edit' },
+]
+status = 200
+
+[[request]]
+id = "acf-group"
+path = "/wp-admin/post.php?post={grab:group}&action=edit"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "acf-post-type"
+path = "/wp-admin/post-new.php?post_type=acf-post-type"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "acf-tools"
+path = "/wp-admin/edit.php?post_type=acf-field-group&page=acf-tools"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+# What the block editor sends to save a post's meta boxes.
+[[request]]
+id = "acf-save"
+method = "POST"
+path = "/wp-admin/post.php?post=1&action=edit&meta-box-loader=1&meta-box-loader-nonce={grab:metabox}"
+headers = ["X-Rhp-User: 1"]
+content_type = "application/x-www-form-urlencoded"
+body = '_wpnonce={grab:postnonce}&action=editpost&post_ID=1&post_type=post&user_ID=1&_acf_screen=post&_acf_post_id=1&_acf_validation=1&_acf_changed=1&_acf_nonce={grab:acfnonce}&acf%5Bfield_rhp_text%5D=Rotterdam&acf%5Bfield_rhp_number%5D=7&acf%5Bfield_rhp_select%5D%5B%5D=g&acf%5Bfield_rhp_true%5D=0&acf%5Bfield_rhp_date%5D=20260301&acf%5Bfield_rhp_group%5D%5Bfield_rhp_w%5D=3'
+status = 302
+warmup = false
+
+[[request]]
+id = "post-acf-saved"
+path = "/hello-world/"
+status = 200
+
+[[request]]
+id = "yoast-dashboard"
+path = "/wp-admin/admin.php?page=wpseo_dashboard"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "yoast-settings"
+path = "/wp-admin/admin.php?page=wpseo_page_settings"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "yoast-tools"
+path = "/wp-admin/admin.php?page=wpseo_tools"
+headers = ["X-Rhp-User: 1"]
+status = 200
+
+[[request]]
+id = "yoast-head"
+method = "GET"
+path = "/wp-json/yoast/v1/get_head?url=http%3A%2F%2Flocalhost%2Fproduct%2Fshirt%2F"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+status = 200
+
+[[request]]
+id = "yoast-index"
+method = "POST"
+path = "/wp-json/yoast/v1/indexing/posts"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+content_type = "application/json"
+body = '{}'
+status = 200
+
+# WooCommerce's REST API.
+[[request]]
+id = "api-products"
+method = "GET"
+path = "/wp-json/wc/v3/products"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+status = 200
+
+[[request]]
+id = "api-product-new"
+method = "POST"
+path = "/wp-json/wc/v3/products"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+content_type = "application/json"
+body = '{"name": "Cap", "type": "simple", "regular_price": "12.5", "sku": "C-1", "manage_stock": true, "stock_quantity": 3}'
+status = 201
+warmup = false
+
+[[request]]
+id = "api-product-bad"
+method = "POST"
+path = "/wp-json/wc/v3/products"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+content_type = "application/json"
+body = '{"name": "Cap", "sku": "S-1", "regular_price": "x"}'
+status = 400
+
+[[request]]
+id = "api-orders"
+method = "GET"
+path = "/wp-json/wc/v3/orders"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+status = 200
+
+[[request]]
+id = "api-order-new"
+method = "POST"
+path = "/wp-json/wc/v3/orders"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+content_type = "application/json"
+body = '{"payment_method": "cod", "set_paid": true, "line_items": [{"name": "x", "quantity": 3, "total": "9.99"}], "billing": {"country": "NL", "email": "c@example.com"}}'
+status = 201
+
+[[request]]
+id = "api-order-status"
+method = "PUT"
+path = "/wp-json/wc/v3/orders/{grab:oid}"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+content_type = "application/json"
+body = '{"status": "completed"}'
+status = 200
+
+[[request]]
+id = "api-refund"
+method = "POST"
+path = "/wp-json/wc/v3/orders/{grab:oid}/refunds"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+content_type = "application/json"
+body = '{"amount": "5.00", "reason": "late", "api_refund": false}'
+status = 201
+
+[[request]]
+id = "api-revenue"
+method = "GET"
+path = "/wp-json/wc-analytics/reports/revenue/stats?interval=month&after=2026-01-01T00:00:00&before=2026-01-31T23:59:59"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+status = 200
+
+[[request]]
+id = "api-top-sellers"
+method = "GET"
+path = "/wp-json/wc/v3/reports/top_sellers?date_min=2026-01-01&date_max=2026-12-31"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+status = 200
+
+[[request]]
+id = "api-system"
+method = "GET"
+path = "/wp-json/wc/v3/system_status/tools"
+headers = ["X-Rhp-User: 1", "X-WP-Nonce: {grab:rest}"]
+status = 200

@@ -168,6 +168,17 @@ def now_tag(tag, t, window, orig, keep):
     return f"<{tag}>" if d == 0 else f"<{tag}{d:+d}s>"
 
 
+def epoch(text):
+    """The Unix time of a match of one of the BUILTINS (0: no real date)."""
+    if text.isdigit():
+        return int(text)
+    try:
+        t = datetime.datetime.strptime(text.replace("T", " "), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return 0
+    return t.replace(tzinfo=datetime.timezone.utc).timestamp()
+
+
 def now_epoch(window, keep):
     return lambda m: now_tag("NOW", int(m.group(0)), window, m.group(0), keep)
 
@@ -303,6 +314,16 @@ class Work:
         self.index = {rel: key(st) for rel, st in self.tree.walk().items()}
         self.pindex = self.ptree.walk()
         self.setup_times = None  # see all_setup_times
+        self.settle()
+
+    def settle(self):
+        """Wait until the times just ahead that setup stored (a job due in
+        five seconds) are past: a command that runs in that very second would
+        have its own times taken for setup's."""
+        now = time.time()
+        soon = [t for t in map(epoch, all_setup_times(self, self.spec.get("mask", []))) if now - 1 < t < now + 15]
+        if soon:
+            time.sleep(max(soon) + 1 - now)
 
     def stamp(self, s):
         p = self.src / s

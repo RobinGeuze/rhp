@@ -2415,7 +2415,7 @@ impl Vm {
                 return r;
             }
         }
-        let zpp = self.zpp_fcc.find(callable).map(|c| c.callee.clone());
+        let zpp = self.checked(callable).map(|c| c.callee.clone());
         let callee = if let Some(callee) = zpp {
             // The running builtin's zpp resolved this very argument.
             callee

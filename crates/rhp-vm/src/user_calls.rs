@@ -39,6 +39,9 @@ pub(crate) struct Checked {
     at: *const Value,
     /// What it refers to ([`referred`]).
     to: *const (),
+    /// The frames below the builtin. What its callback calls runs in others,
+    /// where the same value may name something else, or nothing it may call.
+    depth: usize,
     pub(crate) callee: Callee,
     /// The same for a direct call.
     known: Option<Callback>,
@@ -73,19 +76,30 @@ impl CheckedCallables {
         }
     }
 
-    /// What zpp found for the argument `v`, or for the innermost one that
-    /// `v` is a copy of.
+    /// What the zpp of the builtin called by the innermost of `depth` frames
+    /// found for the argument `v`, or for its last one that `v` is a copy of.
     #[inline]
-    pub(crate) fn find(&self, v: &Value) -> Option<&Checked> {
-        let last = self.0.last()?;
+    fn find(&self, v: &Value, depth: usize) -> Option<&Checked> {
+        let last = self.0.last().filter(|c| c.depth == depth)?;
         if std::ptr::eq(last.at, v) || (!last.to.is_null() && last.to == referred(v)) {
             return Some(last);
         }
-        self.0.iter().rev().find(|c| std::ptr::eq(c.at, v))
+        let mut of_builtin = self.0.iter().rev().take_while(|c| c.depth == depth);
+        of_builtin.find(|c| std::ptr::eq(c.at, v))
     }
 }
 
 impl Vm {
+    /// What the running builtin's zpp resolved its callable argument `v` to.
+    /// (A first-class callable's own callable is resolved in its scope.)
+    #[inline]
+    pub(crate) fn checked(&self, v: &Value) -> Option<&Checked> {
+        if self.fcc_scope.get().is_some() {
+            return None;
+        }
+        self.zpp_fcc.find(v, self.stack.len())
+    }
+
     /// Keep what the callable argument `v` of the running builtin resolved to.
     pub(crate) fn keep_checked(&mut self, v: &Value, callee: Callee) {
         let known = match &callee {
@@ -97,13 +111,14 @@ impl Vm {
             Callee::Builtin(n) => rhp_builtins::lookup(n).map(Callback::Builtin),
             _ => None,
         };
-        let list = &mut self.zpp_fcc.0;
         let c = Checked {
             at: v,
             to: referred(v),
+            depth: self.stack.len(),
             callee,
             known,
         };
+        let list = &mut self.zpp_fcc.0;
         if list.len() == list.capacity() {
             self.mem.uncounted(|| list.reserve(8));
         }
@@ -119,7 +134,7 @@ impl Vm {
         callable: &Value,
         mut args: Vec<Value>,
     ) -> Result<Result<Value, Thrown>, Vec<Value>> {
-        let known = match self.zpp_fcc.find(callable) {
+        let known = match self.checked(callable) {
             Some(Checked { known: Some(k), .. }) => k.clone(),
             _ => return Err(args),
         };

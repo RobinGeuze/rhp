@@ -1,0 +1,13 @@
+Owner::p
+Call to private method Owner::p() from scope Other
+call_user_func(): Argument #1 ($callback) must be a valid callback, cannot access private method Owner::p()
+array_map(): Argument #1 ($callback) must be a valid callback or null, cannot access private method Owner::p()
+Failed to create closure from callable: cannot access private method Owner::p()
+iterator_apply(): Argument #2 ($callback) must be a valid callback, cannot access private method Owner::p()
+bool(false)
+A::m B::m B::m B::m B::m B::m B::m Class "self" not found
+F::m B::m B::m B::m B::m B::m B::m Class "self" not found
+end
+R2::m
+R2::m
+R::hidden

@@ -1453,18 +1453,15 @@ impl Host for Vm {
         callback: Value,
         args: Vec<Value>,
     ) -> Result<(), Thrown> {
-        // php keeps the checked callable's fcc: a method callable bound to
-        // the registering frame's `$this` keeps it.
+        // php keeps the checked callable's fcc: a method keeps the `$this` and
+        // the class (`self::m`, a private one) it has in the registering frame.
         let callback = match (&callback, self.resolve_callable(&callback)) {
-            (
-                Value::Str(_) | Value::Array(_),
-                Ok(crate::calls::Callee::Method(_, Some(this), _)),
-            ) => {
+            (Value::Str(_) | Value::Array(_), Ok(crate::calls::Callee::Method(_, this, _))) => {
                 let (scope, called, _) = self.callable_scope();
                 Value::Closure(Rc::new(rhp_values::ClosureData {
                     fnidx: u32::MAX,
                     captures: Vec::new(),
-                    bound_this: Some(this),
+                    bound_this: this,
                     bound_class: scope,
                     bound_static: called,
                     wrapped: Some(Box::new(callback.clone())),

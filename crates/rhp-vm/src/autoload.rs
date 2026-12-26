@@ -91,7 +91,7 @@ impl Vm {
 
     /// The callable `cb` (checked by zpp) as an autoloader entry.
     fn autoloader_of(&self, cb: &Value) -> Option<Autoloader> {
-        let callee = match self.zpp_fcc.find(cb) {
+        let callee = match self.checked(cb) {
             Some(c) => c.callee.clone(),
             None => self.resolve_callable(cb).ok()?,
         };

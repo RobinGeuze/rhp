@@ -379,7 +379,14 @@ impl Vm {
             }
         }
         let scope = self.stack[top].defining_class;
-        match self.get_method_by(cls, mname, key, scope)? {
+        let found = match self.get_method_by(cls, mname, key, scope) {
+            Ok(m) => m,
+            Err(t) => {
+                self.note_drop(&Value::Object(h));
+                return Err(t);
+            }
+        };
+        match found {
             Some(Found::Method(m)) => {
                 let this = if m.is_static {
                     // ZEND_INIT_METHOD_CALL lets go of the object already.
@@ -405,7 +412,10 @@ impl Vm {
                     let r = self.run_callee(callee, args, Some(strict), false)?;
                     self.reg_set(top, dst, r);
                 }
-                None => return Err(self.undefined_method(cls, mname)),
+                None => {
+                    self.note_drop(&Value::Object(h));
+                    return Err(self.undefined_method(cls, mname));
+                }
             },
         }
         Ok(())

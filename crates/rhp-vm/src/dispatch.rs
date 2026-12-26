@@ -3367,6 +3367,7 @@ impl Vm {
                             continue 'frame;
                         }
                         let Value::Object(h) = o else {
+                            self.note_drop(&o);
                             return Err(Thrown::error(
                                 "Error",
                                 format!(

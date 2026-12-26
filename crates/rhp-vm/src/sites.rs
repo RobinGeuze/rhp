@@ -23,7 +23,7 @@ use rhp_builtins as builtins;
 use rhp_bytecode::{
     signatures, ClassRef, FunctionProto, Instr, NIdx, ProtoFlags, SiteIdx, TypeHint, NO_NAME,
 };
-use rhp_values::{ClassId, ClosureData, ObjectHandle, Thrown, Value};
+use rhp_values::{ClassId, ClosureData, ObjectHandle, PhpStr, Thrown, Value};
 
 use crate::builtin_calls::OnWindow;
 use crate::callables::Found;
@@ -346,10 +346,32 @@ pub(crate) struct Sites {
     props: rustc_hash::FxHashMap<(ClassId, usize), &'static PropTarget>,
     /// By a closure's number: its body in the class it was last bound to.
     closures: Vec<Option<&'static Target>>,
+    /// The method calls found last ([`Vm::find_method`]), for the sites that
+    /// meet one class after another: [`KNOWN`] entries, or none yet.
+    known: Vec<Option<KnownMethod>>,
     /// Stores that met another class than their site remembers.
     misses: u8,
     /// By class.
     news: Vec<Option<&'static NewTarget>>,
+}
+
+/// How many method calls [`Sites::known`] holds.
+const KNOWN: usize = 256;
+
+/// What a call of `name` from `scope` runs on an object of `class`. (The
+/// name is held, so its address stays its own.)
+struct KnownMethod {
+    name: PhpStr,
+    class: ClassId,
+    scope: u32,
+    target: &'static Target,
+}
+
+impl KnownMethod {
+    #[inline(always)]
+    fn at(name: &PhpStr, class: ClassId) -> usize {
+        (name.hash_value() as usize ^ (class as usize).wrapping_mul(0x9e5)) % KNOWN
+    }
 }
 
 fn new_body(n: SiteIdx) -> Body {
@@ -446,6 +468,7 @@ impl Vm {
             b.iter().for_each(|c| c.set(EMPTY));
         }
         s.targets.values().for_each(|t| t.forget_classes());
+        self.sites.known.iter_mut().for_each(|k| *k = None);
         let props = std::mem::take(&mut self.sites.props);
         let news = std::mem::take(&mut self.sites.news);
         // SAFETY: only the sites pointed to them: whoever has one copies what
@@ -742,6 +765,16 @@ impl Vm {
         name: NIdx,
     ) -> Option<(&'static Target, bool)> {
         let f = &self.stack[top];
+        let key = &f.proto.names[name as usize];
+        let at = KnownMethod::at(key, cls);
+        if let Some(Some(k)) = self.sites.known.get(at) {
+            if k.name.ptr_eq(key) && k.class == cls && k.scope == scope_key(f.defining_class) {
+                self.remember(top, site, cls + 1, k.target, 0);
+                // SAFETY: just set.
+                return Some(unsafe { site.get().target() });
+            }
+        }
+        let mut checked = false;
         // The check asks the object each time, unless the class has php's
         // own constructor: then only newInstanceWithoutConstructor() makes
         // an object it refuses, which a site that knows the class misses.
@@ -752,8 +785,8 @@ impl Vm {
             if user_ctor || check(self, h).is_err() {
                 return None;
             }
+            checked = true;
         }
-        let key = &f.proto.names[name as usize];
         let m = match self.get_method_by(cls, key.as_bytes(), Some(key), f.defining_class) {
             Ok(Some(Found::Method(m))) => m,
             _ => return None,
@@ -763,9 +796,23 @@ impl Vm {
         if m.is_static || self.class(cls).name.as_bytes() == b"Generator" {
             return None;
         }
+        let known = (!checked && !m.proto.is_internal())
+            .then(|| (key.clone(), scope_key(f.defining_class)));
         let t = self.target(&m.unit_fn(), Some(m.defining_class));
         if !t.has_this() {
             return None;
+        }
+        if let Some((name, scope)) = known {
+            let list = &mut self.sites.known;
+            if list.is_empty() {
+                self.mem.uncounted(|| list.resize_with(KNOWN, || None));
+            }
+            list[at] = Some(KnownMethod {
+                name,
+                class: cls,
+                scope,
+                target: t,
+            });
         }
         self.remember(top, site, cls + 1, t, 0);
         // SAFETY: just set.

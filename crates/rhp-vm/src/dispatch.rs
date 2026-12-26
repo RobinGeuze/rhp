@@ -955,6 +955,26 @@ impl Vm {
         Ok(())
     }
 
+    /// `DimFetchK` of anything but a plain element of a variable.
+    #[inline(never)]
+    fn dim_fetch_const(
+        &mut self,
+        top: usize,
+        (dst, arr, key): (Reg, Reg, Reg),
+        k: &Value,
+    ) -> Result<(), Thrown> {
+        let regs = &self.stack[top].regs;
+        if arr >= self.stack[top].proto.num_cvs && !holds(&regs[key as usize]) {
+            if let Some(Some(v)) = elem_plain(&regs[arr as usize], k) {
+                self.free_tmp_slot(top, arr);
+                self.reg_set(top, dst, v);
+                return Ok(());
+            }
+        }
+        self.reg_set(top, key, k.clone());
+        self.dim_fetch(top, dst, arr, key)
+    }
+
     /// `DimFetchIs`, likewise.
     #[inline(never)]
     fn dim_fetch_is(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
@@ -2582,6 +2602,25 @@ impl Vm {
                         }
                         self.dim_fetch(top, dst, arr, key)?;
                     }
+                    Instr::DimFetchK { dst, arr, key, k } => {
+                        let k = &proto.consts[k as usize];
+                        if arr < proto.num_cvs && !holds(reg!(key)) {
+                            if let Some(Some(v)) = elem_plain(reg!(arr), k) {
+                                set!(dst, v);
+                            }
+                        }
+                        self.dim_fetch_const(top, (dst, arr, key), k)?;
+                    }
+                    Instr::DimFetchIsK { dst, arr, key, k } => {
+                        let k = &proto.consts[k as usize];
+                        if arr < proto.num_cvs && !holds(reg!(key)) {
+                            if let Some(v) = elem_plain(reg!(arr), k) {
+                                set!(dst, v.unwrap_or(Value::Null));
+                            }
+                        }
+                        self.reg_set(top, key, k.clone());
+                        self.dim_fetch_is(top, dst, arr, key)?;
+                    }
                     Instr::DimFetchW { dst, arr, key } => {
                         let a = self.reg_get(top, arr);
                         let k = self.reg_r(top, key)?;
@@ -3407,6 +3446,18 @@ impl Vm {
                             }
                             test!(dst, set);
                         }
+                        self.isset_dim(top, dst, arr, key)?;
+                    }
+                    Instr::IssetDimK { dst, arr, key, k } => {
+                        let k = &proto.consts[k as usize];
+                        if arr < proto.num_cvs && !holds(reg!(key)) {
+                            if let Some(v) = elem_plain(reg!(arr), k) {
+                                let set = !matches!(v, None | Some(Value::Null));
+                                drop(v);
+                                test!(dst, set);
+                            }
+                        }
+                        self.reg_set(top, key, k.clone());
                         self.isset_dim(top, dst, arr, key)?;
                     }
                     Instr::EmptyDim { dst, arr, key } => {
@@ -6241,6 +6292,21 @@ fn elem_of(a: &PhpArray, key: &Value) -> Option<Option<Value>> {
         _ => return None,
     };
     Some(v.map(deref))
+}
+
+/// Whether a register's old value has to go now, where a literal key would
+/// have been loaded over it: what it holds may have a destructor.
+#[inline(always)]
+fn holds(v: &Value) -> bool {
+    !matches!(
+        v,
+        Value::Null
+            | Value::Undef
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::Str(_)
+    )
 }
 
 /// Whether `v` reads as null.

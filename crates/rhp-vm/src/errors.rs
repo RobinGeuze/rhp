@@ -1986,9 +1986,12 @@ impl Vm {
                 // (OP_DATA before the dimension.)
                 Some(Instr::AssignLval { src, .. }) => [*src; 2],
                 Some(Instr::ArrSet { key, val, .. }) => [*val, *key],
-                Some(Instr::DimFetch { arr, key, .. } | Instr::DimFetchIs { arr, key, .. }) => {
-                    [*key, *arr]
-                }
+                Some(
+                    Instr::DimFetch { arr, key, .. }
+                    | Instr::DimFetchIs { arr, key, .. }
+                    | Instr::DimFetchK { arr, key, .. }
+                    | Instr::DimFetchIsK { arr, key, .. },
+                ) => [*key, *arr],
                 _ => [n; 2],
             };
             for r in operands {
@@ -2035,7 +2038,8 @@ impl Vm {
                 | Instr::CallStaticDynV { dst, .. }
                 | Instr::CloneObj { dst, .. }
                 | Instr::Add { dst, .. }
-                | Instr::DimFetch { dst, .. },
+                | Instr::DimFetch { dst, .. }
+                | Instr::DimFetchK { dst, .. },
             ) = made.and_then(|at| proto.code.get(at as usize))
             {
                 free(self, *dst);

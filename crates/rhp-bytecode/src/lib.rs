@@ -447,6 +447,27 @@ pub enum Instr {
         arr: Reg,
         key: Reg,
     },
+    /// `DimFetch`, `DimFetchIs` and `IssetDim` of a literal key, constant `k`.
+    /// `key` is the register the key goes to where the element is not simply
+    /// there.
+    DimFetchK {
+        dst: Reg,
+        arr: Reg,
+        key: Reg,
+        k: CIdx,
+    },
+    DimFetchIsK {
+        dst: Reg,
+        arr: Reg,
+        key: Reg,
+        k: CIdx,
+    },
+    IssetDimK {
+        dst: Reg,
+        arr: Reg,
+        key: Reg,
+        k: CIdx,
+    },
     /// `DimFetch` for a `list()`/`[...] =` destructuring element
     /// (`ZEND_FETCH_LIST_R`).
     DimFetchList {

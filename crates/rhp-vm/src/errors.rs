@@ -839,6 +839,14 @@ impl Vm {
                         continue;
                     }
                     let mut e = frame();
+                    let name = match &n.hook {
+                        Some(hook) => Value::Str(hook.clone()),
+                        None => Value::str(n.name),
+                    };
+                    // (php puts a frameless call's name before its place.)
+                    if n.frameless_icall {
+                        e.insert_new(k.function.clone(), name.clone());
+                    }
                     if no_frame || internal || !self.traced_through(at, i) {
                         include_file = None;
                     } else {
@@ -846,11 +854,9 @@ impl Vm {
                         e.insert_new(k.file.clone(), file_of(i));
                         e.insert_new(k.line.clone(), Value::Int(self.current_line(i) as i64));
                     }
-                    let name = match &n.hook {
-                        Some(hook) => Value::Str(hook.clone()),
-                        None => Value::str(n.name),
-                    };
-                    e.insert_new(k.function.clone(), name);
+                    if !n.frameless_icall {
+                        e.insert_new(k.function.clone(), name);
+                    }
                     if let Some((class, this)) = &n.method_of {
                         let class = rhp_values::text::bytes(class);
                         e.insert_new(k.class.clone(), Value::str(&*class));

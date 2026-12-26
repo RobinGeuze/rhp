@@ -9324,6 +9324,8 @@ Symfony\Component\HtmlSanitizer\Tests\TextSanitizer\UrlSanitizerTest::testParse 
 Symfony\Component\HtmlSanitizer\Tests\TextSanitizer\UrlSanitizerTest::testParse with data set "http://example.com/login.html#%E2%80%AE/moc.lave.www//:ptth"
 Symfony\Component\HtmlSanitizer\Tests\TextSanitizer\UrlSanitizerTest::testParse with data set "http://example.com/x?q=%E2%80%AD"
 Symfony\Component\HtmlSanitizer\Tests\TextSanitizer\UrlSanitizerTest::testParse with data set "http://example.com/‥/foo"
+Symfony\Component\HtmlSanitizer\Tests\TextSanitizer\UrlSanitizerTest::testParse with data set "http://example.com/ bar"
+Symfony\Component\HtmlSanitizer\Tests\TextSanitizer\UrlSanitizerTest::testParse with data set "http://example.com/ bar"
 Symfony\Component\HtmlSanitizer\Tests\TextSanitizer\UrlSanitizerTest::testParse with data set "http://example.com/ bar"
 Symfony\Component\HtmlSanitizer\Tests\TextSanitizer\UrlSanitizerTest::testParse with data set "http://example.com/　bar"
 Symfony\Component\HtmlSanitizer\Tests\TextSanitizer\UrlSanitizerTest::testParse with data set "http://example.com/你好你好"
@@ -11679,6 +11681,7 @@ Symfony\Component\Mailer\Tests\Transport\Smtp\Stream\AbstractStreamTest::testHas
 Symfony\Component\Mailer\Tests\Transport\Smtp\Stream\AbstractStreamTest::testReplace with data set #0
 Symfony\Component\Mailer\Tests\Transport\Smtp\Stream\AbstractStreamTest::testReplace with data set #1
 Symfony\Component\Mailer\Tests\Transport\Smtp\Stream\AbstractStreamTest::testReplace with data set #2
+Symfony\Component\Mailer\Tests\Transport\Smtp\Stream\SocketStreamTest::testSocketErrorBeforeConnectError
 Symfony\Component\Mailer\Tests\Transport\Smtp\Stream\SocketStreamTest::testSocketErrorNoConnection
 Symfony\Component\Mailer\Tests\Transport\TransportsTest::testDefaultTransport
 Symfony\Component\Mailer\Tests\Transport\TransportsTest::testOverrideTransport

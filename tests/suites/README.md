@@ -62,6 +62,10 @@ The suites with a `mysql` table need a server: `RHP_MYSQL_HOST`, `_PORT` and
 `_PASSWORD` (root's) say where, as for `tests/apps/mysql_apps.py`. They drop
 and create the databases `rhp_suite_*`. Without a server the run fails.
 
+Write lists with network access: some listed tests need it (phpMyAdmin's
+`HttpRequestTest` and `GitTest` fetch from a server, Laravel's email rule asks
+the DNS).
+
 - Each part is one PHPUnit process, run with a fixed environment (`HOME` and
   `TMPDIR` under the output dir, `TZ=UTC`, `LANG=LC_ALL=C`, `COLUMNS=120`,
   `NO_COLOR=1`, `TERM=dumb`, `PHPRC=tests/suites/php.ini`: both engines

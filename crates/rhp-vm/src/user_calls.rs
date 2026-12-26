@@ -37,9 +37,22 @@ pub(crate) struct Checked {
     /// The argument's address in the builtin's argument vector (alive and
     /// unmodified for the call).
     at: *const Value,
+    /// What it refers to ([`referred`]).
+    to: *const (),
     pub(crate) callee: Callee,
     /// The same for a direct call.
     known: Option<Callback>,
+}
+
+/// The string, array or object of a callable, by its address.
+#[inline]
+fn referred(v: &Value) -> *const () {
+    match v {
+        Value::Str(s) => s.as_bytes().as_ptr().cast(),
+        Value::Array(a) => std::ptr::from_ref(a.data()).cast(),
+        Value::Object(o) => Rc::as_ptr(o).cast(),
+        _ => std::ptr::null(),
+    }
 }
 
 /// The callables of the running builtins, innermost last.
@@ -60,9 +73,14 @@ impl CheckedCallables {
         }
     }
 
-    /// What zpp found for the argument at `v`.
+    /// What zpp found for the argument `v`, or for the innermost one that
+    /// `v` is a copy of.
     #[inline]
-    pub(crate) fn find(&self, v: *const Value) -> Option<&Checked> {
+    pub(crate) fn find(&self, v: &Value) -> Option<&Checked> {
+        let last = self.0.last()?;
+        if std::ptr::eq(last.at, v) || (!last.to.is_null() && last.to == referred(v)) {
+            return Some(last);
+        }
         self.0.iter().rev().find(|c| std::ptr::eq(c.at, v))
     }
 }
@@ -82,6 +100,7 @@ impl Vm {
         let list = &mut self.zpp_fcc.0;
         let c = Checked {
             at: v,
+            to: referred(v),
             callee,
             known,
         };

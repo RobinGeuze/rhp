@@ -282,6 +282,9 @@ impl ProtoBuilder<'_> {
                     global_lc.as_deref().unwrap_or(&name_lc),
                     fc.argument_list.arguments.len(),
                 )
+            })
+            .or_else(|| {
+                engine_helper(self.cx, global_lc.as_deref().unwrap_or(&name_lc)).then(Vec::new)
             });
         // A user function's parameter names, and a by-reference variadic's
         // later positions.
@@ -3071,6 +3074,14 @@ pub(crate) fn builtin_sig(
         .iter()
         .any(|pf| pf.name.as_bytes().eq_ignore_ascii_case(name_lc));
     in_prelude.then_some(f)
+}
+
+/// Whether the prelude's call of `name_lc` is one of a native helper of the
+/// engine, which has no stub: it exists, and takes values.
+fn engine_helper(cx: &FileCtx, name_lc: &[u8]) -> bool {
+    cx.is_prelude
+        && name_lc.starts_with(b"__")
+        && std::str::from_utf8(name_lc).is_ok_and(cx.builtins.native_function)
 }
 
 /// By-reference flags for the first `argc` arguments of a builtin call, from

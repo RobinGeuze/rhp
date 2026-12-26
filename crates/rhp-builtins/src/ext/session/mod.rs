@@ -345,7 +345,7 @@ fn headers_sent(host: &mut dyn Host) -> bool {
 // ---------------------------------------------------------------------------
 
 /// IF_SESSION_VARS: `$_SESSION`'s reference, when it holds an array.
-fn session_vars() -> Option<PhpRef> {
+pub(crate) fn session_vars() -> Option<PhpRef> {
     ps(|p| p.vars.clone()).filter(|c| matches!(&*c.borrow(), Value::Array(_)))
 }
 

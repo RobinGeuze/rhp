@@ -1014,15 +1014,29 @@ fn enum_value(host: &dyn Host, v: &Value) -> Option<Option<Value>> {
         .then(|| host.object_prop(v, b"value").map(|v| crate::deref(&v)))
 }
 
-fn value_error(msg: &str) -> Thrown {
-    Thrown::error("ValueError", msg)
+/// zend_value_error: the message goes on being written, [`take_raised`]
+/// throws it then.
+fn raise_value_error(host: &mut dyn Host, msg: &str) {
+    host.set_pending_throw(Thrown::error("ValueError", msg));
 }
+
+/// `r` of a message that was written, or what was thrown meanwhile.
+pub(super) fn take_raised<T>(host: &mut dyn Host, r: R<T>) -> R<T> {
+    match (host.take_pending_throw(), r) {
+        (None, r) => r,
+        (Some(t), Ok(_)) => Err(t),
+        (Some(old), Err(t)) => Err(host.chain_thrown(t, old)),
+    }
+}
+
+const NOT_BACKED: &str = "Non-backed enums have no default serialization";
 
 fn get_serialization_string(host: &mut dyn Host, v: &Value) -> R<Vec<u8>> {
     match enum_value(host, v) {
-        Some(None) => Err(value_error(
-            "Non-backed enums have no default serialization",
-        )),
+        Some(None) => {
+            raise_value_error(host, NOT_BACKED);
+            Ok(Vec::new())
+        }
         Some(Some(v)) => crate::zend::zpp::zval_get_string(host, &v),
         None => crate::zend::zpp::zval_get_string(host, v),
     }
@@ -1030,15 +1044,14 @@ fn get_serialization_string(host: &mut dyn Host, v: &Value) -> R<Vec<u8>> {
 
 fn get_serialization_long(host: &mut dyn Host, v: &Value) -> R<i64> {
     match enum_value(host, v) {
-        Some(None) => Err(value_error(
-            "Non-backed enums have no default serialization",
-        )),
-        Some(Some(Value::Int(n))) => Ok(n),
-        Some(Some(_)) => Err(value_error(
-            "String-backed enum cannot be serialized as int",
-        )),
-        None => crate::zend::zpp::zval_get_long(host, v),
+        Some(None) => raise_value_error(host, NOT_BACKED),
+        Some(Some(Value::Int(n))) => return Ok(n),
+        Some(Some(_)) => {
+            raise_value_error(host, "String-backed enum cannot be serialized as int");
+        }
+        None => return crate::zend::zpp::zval_get_long(host, v),
     }
+    Ok(0)
 }
 
 /// FIND_ZVAL_NULL
@@ -1282,22 +1295,38 @@ fn set_zval_property(host: &mut dyn Host, object: &Value, name: &[u8], v: Value)
     host.reflect_set_prop(object, &class, name, v)
 }
 
+/// zend_read_property, silent
 fn get_zval_property(host: &mut dyn Host, object: &Value, name: &[u8]) -> R<Option<Data>> {
     match object {
         Value::Object(h) => {
             let class = h.borrow().class;
-            if !host.has_user_hooks(class) {
-                let raw = h
-                    .borrow()
-                    .props()
-                    .get(&PhpStr::from_bytes(name.to_vec()))
-                    .cloned();
+            let hooked = host.has_user_hooks(class);
+            if !hooked {
+                let raw = host.object_prop(object, name);
                 if let Some(v) = raw.filter(|v| !matches!(v, Value::Undef)) {
                     return Ok(Some(Data::temp(v)));
                 }
             }
-            let class = host.class_name(class).unwrap_or_default();
-            let v = host.reflect_get_prop(object, &class, name)?;
+            let v = if hooked && host.class_has_property(class, name) {
+                let class = host.class_name(class).unwrap_or_default();
+                host.reflect_get_prop(object, &class, name)?
+            } else if host.object_prop_exists_as(object, name) {
+                host.object_prop(object, name)
+            } else if host.class_has_method(class, b"__get") {
+                let set = if host.class_has_method(class, b"__isset") {
+                    let set = host.call_method(h, b"__isset", vec![Value::str(name)])?;
+                    crate::zend::object_handlers::is_true(host, &set)?
+                } else {
+                    true
+                };
+                if set {
+                    Some(host.call_method(h, b"__get", vec![Value::str(name)])?)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
             Ok(v.filter(|v| !matches!(v, Value::Undef)).map(|v| {
                 let d = Data::temp(v);
                 // What a getter made goes with the message.
@@ -2287,7 +2316,8 @@ unsafe fn add_xml_array_elements(
     };
     if let Some(a) = array {
         if protected(a.data_ptr()) {
-            return Err(value_error("Recursive array cannot be encoded"));
+            raise_value_error(host, "Recursive array cannot be encoded");
+            return Ok(());
         }
         protect(a.data_ptr(), || -> R<()> {
             for v in a.values() {
@@ -2676,7 +2706,8 @@ unsafe fn to_xml_map(
     }
     if let Value::Array(a) = &data.v {
         if protected(a.data_ptr()) {
-            return Err(value_error("Recursive array cannot be encoded"));
+            raise_value_error(host, "Recursive array cannot be encoded");
+            return Ok(node);
         }
         protect(a.data_ptr(), || -> R<()> {
             for (k, v) in a.iter() {

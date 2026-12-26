@@ -180,7 +180,7 @@ pub(crate) fn soap_xml_parse_file(
     filename: &CStr,
 ) -> Result<Option<Doc>, Thrown> {
     let old = host.ini_set(b"allow_url_fopen", b"1".to_vec());
-    let fname = host.active_function_name();
+    let fname = super::running(host);
     let (ctxt, thrown) = ffi::with_host_keep(host, &fname, || unsafe {
         xmlCreateFileParserCtxt(filename.as_ptr())
     });
@@ -213,7 +213,7 @@ pub(crate) fn soap_xml_parse_memory(
     let Ok(len) = i32::try_from(buf.len()) else {
         return Ok(None);
     };
-    let fname = host.active_function_name();
+    let fname = super::running(host);
     let (ret, thrown) = ffi::with_host_keep(host, &fname, || unsafe {
         soap_xml_parse_ex(xmlCreateMemoryParserCtxt(mem_ptr(buf), len))
     });

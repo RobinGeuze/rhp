@@ -2,7 +2,7 @@
 
 use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 
-use super::encoding::{c_cut, encode_finish, encode_reset_ns, R};
+use super::encoding::{c_cut, encode_finish, encode_reset_ns, take_raised, R};
 use super::http::make_http_soap_request;
 use super::packet_soap::parse_packet_soap;
 use super::serialize::{
@@ -273,7 +273,8 @@ fn construct_code(
         }
         if let Some(n) = int("ssl_method") {
             set_client_prop(host, this, "_ssl_method", Value::Int(n));
-            host.docref_diagnostic(
+            docref(
+                host,
                 8192,
                 b"The \"ssl_method\" option is deprecated. Use \"ssl\" stream context options instead",
             )?;
@@ -503,7 +504,7 @@ fn do_soap_call(
     };
     let request = |host: &mut dyn Host, f: Option<&FunctionPtr>, uri: Option<&[u8]>| unsafe {
         let name = f.is_none().then_some(call.name);
-        serialize_function_call(
+        let doc = serialize_function_call(
             host,
             this,
             f,
@@ -512,7 +513,8 @@ fn do_soap_call(
             call.args,
             call.version,
             call.headers,
-        )
+        );
+        take_raised(host, doc)
     };
     let mut parsed = |host: &mut dyn Host, response: Option<Value>, f: Option<&FunctionPtr>| {
         let Some(Value::Str(response)) = response else {

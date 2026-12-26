@@ -3,10 +3,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, Value};
+use rhp_values::{conv, mem, ArrayKey, ObjectHandle, PhpArray, Value};
 
 use super::client::option_type;
-use super::encoding::{c_cut, R};
+use super::encoding::{c_cut, take_raised, R};
 use super::serialize::{deserialize_function_call, dump, serialize_response_call};
 use super::types::*;
 use super::xml::{get_node, soap_xml_parse_memory, z};
@@ -127,6 +127,10 @@ pub(super) fn call(
         "handle" => {
             let code = Code::begin(this, "Server");
             let r = handle(host, this, &service, args);
+            if mem::has_oom() {
+                // The VM reports it when this returns, and asks error_cb().
+                return Ok(Value::Null);
+            }
             if !matches!(r, Err(Thrown::Exit(_))) {
                 code.end();
             }
@@ -422,7 +426,8 @@ fn add_function(host: &mut dyn Host, service: &Service, functions: &Value) -> R<
             }
         },
         Value::Int(SOAP_FUNCTIONS_ALL) => {
-            host.docref_diagnostic(
+            docref(
+                host,
                 8192,
                 b"Enabling all functions via SOAP_FUNCTIONS_ALL is deprecated since 8.4, due to possible security concerns. If all PHP functions should be enabled, the flattened return value of get_defined_functions() can be used",
             )?;
@@ -600,7 +605,7 @@ fn request_body(host: &mut dyn Host) -> R<Option<Vec<u8>>> {
             b"'",
         ]
         .concat();
-        host.docref_diagnostic(2, &msg)?;
+        docref(host, 2, &msg)?;
         return Ok(None);
     }
     // (zlib.inflate with a window of 47: what does not inflate ends it)
@@ -714,6 +719,9 @@ fn answer(
     let actor = service.actor.as_deref();
     let call = unsafe { deserialize_function_call(host, sdl, &doc, actor, soap_action) };
     drop(doc);
+    if mem::has_oom() {
+        return Ok(());
+    }
     let call = match call {
         Ok(call) => call,
         Err(t @ Thrown::Exit(_)) => return Err(t),
@@ -782,9 +790,9 @@ fn answer(
         let headers = service.headers.take().unwrap_or_default();
         let uri = Some(&service.uri[..]);
         let doc = unsafe {
-            serialize_response_call(host, function, &name, uri, &ret, &headers, call.version)?
+            serialize_response_call(host, function, &name, uri, &ret, &headers, call.version)
         };
-        Ok(Some(doc))
+        take_raised(host, doc).map(Some)
     })();
     let doc = match r {
         Ok(Some(doc)) => doc,
@@ -855,7 +863,7 @@ fn target(host: &mut dyn Host, handler: &Handler) -> R<Option<Value>> {
     let v = host.reflect_new_instance(name, args.clone(), true)?;
     if session {
         // If session then update session hash with new object
-        if let Some(Value::Ref(r)) = host.global_var(b"_SESSION") {
+        if let Some(r) = crate::ext::session::session_vars() {
             if let Value::Array(vars) = &mut *r.borrow_mut() {
                 vars.insert(key, v.clone());
             }

@@ -225,6 +225,8 @@ pub(crate) struct Globals {
     pub(crate) encoding: Cell<*mut xmlCharEncodingHandler>,
     class_map: RefCell<Option<PhpArray>>,
     features: Cell<i64>,
+    /// The method at work, not one of php's globals.
+    method: RefCell<Option<String>>,
 }
 
 thread_local! {
@@ -242,6 +244,7 @@ thread_local! {
             encoding: Cell::new(std::ptr::null_mut()),
             class_map: RefCell::new(None),
             features: Cell::new(0),
+            method: RefCell::new(None),
         }
     };
 }
@@ -263,6 +266,7 @@ pub(crate) fn reset_state() {
             g.sdl.take(),
             g.error_object.take(),
             g.class_map.take(),
+            g.method.take(),
         )
     });
     drop(old);
@@ -418,8 +422,22 @@ pub(crate) fn soap_error(host: &mut dyn Host, msg: &[u8]) -> Thrown {
 
 /// `php_error_docref(NULL, E_ERROR, ...)`
 fn docref_error(host: &mut dyn Host, msg: &[u8]) -> Thrown {
-    let msg = host.docref_text(msg);
+    let msg = [running(host).as_bytes(), b"(): ", msg].concat();
+    let msg = host.docref_text(&msg);
     error(host, &msg)
+}
+
+/// `php_error_docref(NULL, level, ...)`
+fn docref(host: &mut dyn Host, level: i64, msg: &[u8]) -> R<()> {
+    let msg = [running(host).as_bytes(), b"(): ", msg].concat();
+    let msg = host.docref_text(&msg);
+    host.emit_diagnostic(level, &msg)
+}
+
+/// The function php's messages name: the method at work, also when another
+/// one of this extension called it (`__doRequest()`).
+pub(crate) fn running(host: &dyn Host) -> String {
+    with(|g| g.method.borrow().clone()).unwrap_or_else(|| host.active_function_name())
 }
 
 /// What php's `zend_error_cb` does with an error while a client or a server
@@ -877,7 +895,9 @@ fn fn_soap(host: &mut dyn Host, args: &[Value]) -> R<Value> {
         .ok()
         .and_then(|n| n.split_once("::"))
         .unwrap_or_default();
-    match (class, method) {
+    let running = String::from_utf8_lossy(name.as_bytes()).into_owned();
+    let old = with(|g| g.method.replace(Some(running)));
+    let r = match (class, method) {
         ("SoapParam", _) => soap_param_construct(host, this, args),
         ("SoapHeader", _) => soap_header_construct(host, this, args),
         ("SoapFault", "__construct") => soap_fault_construct(host, this, args),
@@ -885,7 +905,9 @@ fn fn_soap(host: &mut dyn Host, args: &[Value]) -> R<Value> {
         ("SoapVar", _) => soap_var_construct(host, this, args),
         ("SoapServer", _) => server::call(host, method, this, args),
         _ => client::call(host, method, this, args),
-    }
+    };
+    with(|g| g.method.replace(old));
+    r
 }
 
 /// `use_soap_error_handler(bool $enable = true): bool`

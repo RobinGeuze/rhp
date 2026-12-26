@@ -23,7 +23,7 @@ fn append_header_value(host: &mut dyn Host, dest: &mut Vec<u8>, value: &[u8], na
     dest.extend_from_slice(&value[..end.unwrap_or(value.len())]);
     if end.is_some() {
         let msg = format!("Header {name} value contains newline characters and has been truncated");
-        host.docref_diagnostic(2, msg.as_bytes())?;
+        docref(host, 2, msg.as_bytes())?;
     }
     Ok(())
 }
@@ -194,7 +194,7 @@ fn connect(
     .concat();
     let ctx = context.cloned().unwrap_or(Value::Null);
     let fname = running(host);
-    let fname = fname.as_str();
+    let fname = &fname[..];
     let opened = xp_socket::xport_client(host, fname, &address, true, false, timeout, &ctx)?;
     let mut stream = match opened {
         Opened::Ok(s) => *s,
@@ -256,13 +256,6 @@ fn connect(
 
 fn register(host: &mut dyn Host, stream: FdStream, ctx: &Value) -> Value {
     xp_socket::register_stream(host, stream, ctx, None)
-}
-
-/// The method php's messages name.
-fn running(host: &mut dyn Host) -> String {
-    let t = host.docref_text(b"");
-    let t = String::from_utf8_lossy(&t).into_owned();
-    t.trim_end_matches("(): ").to_string()
 }
 
 fn in_domain(host: &[u8], domain: &[u8]) -> bool {

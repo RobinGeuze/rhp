@@ -1171,13 +1171,16 @@ pub(crate) fn alter_ini_entry_ex(
     // ext/exif's OnUpdateEncode / OnUpdateDecode.
     if let Some(msgs) = crate::ext::exif::ini_refused(name, &newv) {
         for m in msgs {
-            host.emit_diagnostic(crate::E_WARNING, format!("{func}(): {m}").as_bytes())?;
+            host.emit_diagnostic(
+                crate::E_WARNING,
+                &rhp_values::text::bytes(&format!("{func}(): {m}")),
+            )?;
         }
         return Ok(None);
     }
     let (warnings, stored) = on_modify_check(name, &newv);
     for w in &warnings {
-        host.emit_diagnostic(crate::E_WARNING, w.as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(w))?;
     }
     let Some(newv) = stored else {
         return Ok(None);
@@ -1198,7 +1201,7 @@ pub(crate) fn alter_ini_entry_ex(
     #[cfg(feature = "mbstring-libmbfl")]
     if let Some((diags, ok)) = crate::ext::mbstring::ini_on_modify(name, Some(&newv)) {
         for (level, msg) in diags {
-            host.emit_diagnostic(level, format!("{func}(): {msg}").as_bytes())?;
+            host.emit_diagnostic(level, &rhp_values::text::bytes(&format!("{func}(): {msg}")))?;
         }
         if !ok {
             return Ok(None);
@@ -1234,7 +1237,7 @@ pub(crate) fn alter_ini_entry_ex(
     if mb_changed {
         for (level, msg) in crate::ext::mbstring::ini_changed(name) {
             let msg = format!("{func}(): {msg}");
-            host.emit_diagnostic(level, msg.as_bytes())?;
+            host.emit_diagnostic(level, &rhp_values::text::bytes(&msg))?;
         }
     }
     Ok(Some(old))

@@ -8,6 +8,7 @@ use rhp_builtins::main::streams::stream_errors::{self, Code, StreamError};
 use rhp_builtins::main::streams::userspace;
 use rhp_builtins::{self as builtins, Host};
 use rhp_bytecode::{FunctionProto, IncludeKind, Program, Reg};
+use rhp_values::text::lossless;
 use rhp_values::{Thrown, Value};
 
 use crate::errors::UnwindResult;
@@ -101,7 +102,7 @@ impl Vm {
         }
         for (level, msg, line) in &prog.compile_diags {
             let file = prog.main.debug.file.as_bytes().to_vec();
-            self.raise_error_at(*level, msg.as_bytes(), file, *line as i64);
+            self.raise_error_at(*level, &rhp_values::text::bytes(msg), file, *line as i64);
         }
     }
 
@@ -127,7 +128,13 @@ impl Vm {
         };
         let file = prog.main.debug.file.as_bytes().to_vec();
         for (level, msg, l) in prog.compile_diags.iter().filter(|d| d.2 <= line) {
-            self.raise_error_at_ex(*level, msg.as_bytes(), file.clone(), *l as i64, eval);
+            self.raise_error_at_ex(
+                *level,
+                &rhp_values::text::bytes(msg),
+                file.clone(),
+                *l as i64,
+                eval,
+            );
         }
     }
 
@@ -164,7 +171,7 @@ impl Vm {
         // php names eval'd code "FILE(LINE) : eval()'d code" (its __FILE__, getFile()).
         let file = format!(
             "{}({}) : eval()'d code",
-            String::from_utf8_lossy(&self.current_file(top)),
+            lossless(&self.current_file(top)),
             self.current_line(top)
         );
 
@@ -230,7 +237,12 @@ impl Vm {
     /// The diagnostics the parser raised in `file` before it failed.
     pub fn emit_parse_diags(&mut self, file: &[u8], diags: &[(i64, String, u32)]) {
         for (level, msg, l) in diags {
-            self.raise_error_at(*level, msg.as_bytes(), file.to_vec(), *l as i64);
+            self.raise_error_at(
+                *level,
+                &rhp_values::text::bytes(msg),
+                file.to_vec(),
+                *l as i64,
+            );
         }
     }
 
@@ -249,7 +261,7 @@ impl Vm {
         for (level, msg, l) in diags {
             self.raise_error_at_ex(
                 *level,
-                msg.as_bytes(),
+                &rhp_values::text::bytes(msg),
                 file.to_vec(),
                 *l as i64,
                 user_handler,
@@ -265,8 +277,20 @@ impl Vm {
     pub fn compile_error(&mut self, message: &str, file: &[u8], line: u32) {
         let trace = self.fatal_trace();
         let line = line as i64;
-        self.last_error = Some((64, message.as_bytes().to_vec(), file.to_vec(), line));
-        self.display_error_trace(64, "Fatal error", message.as_bytes(), file, line, &trace);
+        self.last_error = Some((
+            64,
+            rhp_values::text::bytes(message).into_owned(),
+            file.to_vec(),
+            line,
+        ));
+        self.display_error_trace(
+            64,
+            "Fatal error",
+            &rhp_values::text::bytes(message),
+            file,
+            line,
+            &trace,
+        );
         self.destructibles.clear();
     }
 
@@ -289,7 +313,7 @@ impl Vm {
     /// Report the main script's compile error `e`; the request then ends
     /// as after a fatal error (shutdown functions still run).
     pub(crate) fn main_compile_failed(&mut self, file: &[u8], e: IncludeError) -> Thrown {
-        let name = String::from_utf8_lossy(file).into_owned();
+        let name = lossless(file).into_owned();
         match e {
             IncludeError::Parse {
                 class,
@@ -320,11 +344,17 @@ impl Vm {
         } else {
             (64, "Fatal error")
         };
-        self.display_error(ty, label, message.as_bytes(), file.as_bytes(), line as i64);
+        self.display_error(
+            ty,
+            label,
+            &rhp_values::text::bytes(message),
+            file.as_bytes(),
+            line as i64,
+        );
         // php_error_cb records it (error_get_last(), the cli-server's log).
         self.last_error = Some((
             ty,
-            message.as_bytes().to_vec(),
+            rhp_values::text::bytes(message).into_owned(),
             file.as_bytes().to_vec(),
             line as i64,
         ));
@@ -554,7 +584,7 @@ impl Vm {
             Some(url) if user.is_none() && userspace::protocol_len(&url).is_some() => url,
             _ => raw_path,
         };
-        let path_str = String::from_utf8_lossy(&raw_path).into_owned();
+        let path_str = lossless(&raw_path).into_owned();
         let found = if let Some(u) = user {
             match u {
                 crate::user_streams::UserInclude::Opened { key, data, stream } => {
@@ -663,9 +693,7 @@ impl Vm {
             None => {
                 // php_stream_open_for_zend_ex's warning, then the include's.
                 let fname = kind.name();
-                let ip =
-                    String::from_utf8_lossy(&self.ini_get(b"include_path").unwrap_or_default())
-                        .into_owned();
+                let ip = lossless(&self.ini_get(b"include_path").unwrap_or_default()).into_owned();
                 let reason = if (path_str.is_empty() && !kind.is_once()) || quiet_open {
                     None
                 } else if let Some(r) = reason_override {
@@ -683,7 +711,7 @@ impl Vm {
                 let shown = &raw_path[..nul.unwrap_or(raw_path.len())];
                 let shown = builtins::http_fopen_wrapper::strip_url_passwd(shown);
                 if kind.is_require() {
-                    let path_str = String::from_utf8_lossy(&shown);
+                    let path_str = lossless(&shown);
                     return Err(Thrown::error(
                         "Error",
                         format!("Failed opening required '{path_str}' (include_path='{ip}')"),
@@ -768,12 +796,12 @@ impl Vm {
     /// do_bind_function_error's message for redeclaring user function
     /// `lc` (lowercase) as `name`.
     pub(crate) fn redeclare_function_msg(&self, lc: &[u8], name: &rhp_values::PhpStr) -> String {
-        let name = String::from_utf8_lossy(name.as_bytes());
+        let name = lossless(name.as_bytes());
         let old = self.fn_names.get(lc).map(|&i| &self.functions[i].proto);
         match old.filter(|p| !p.is_internal()) {
             Some(old) => format!(
                 "Cannot redeclare function {name}() (previously declared in {}:{})",
-                String::from_utf8_lossy(old.debug.file.as_bytes()),
+                lossless(old.debug.file.as_bytes()),
                 old.meta.start_line
             ),
             None => format!("Cannot redeclare function {name}()"),
@@ -1125,7 +1153,11 @@ impl Vm {
                 let msg = self.redeclare_function_msg(&lc, &proto.name);
                 let line = proto.meta.start_line as i64;
                 let file = proto.debug.file.as_bytes().to_vec();
-                return Err(self.fatal_compile_error_at(msg.as_bytes(), file, line));
+                return Err(self.fatal_compile_error_at(
+                    &rhp_values::text::bytes(&msg),
+                    file,
+                    line,
+                ));
             }
             let idx = self.functions.len();
             self.functions.push(UnitFn {

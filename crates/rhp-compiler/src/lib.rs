@@ -137,7 +137,23 @@ pub fn compile(
     file: &str,
     mode: Mode,
 ) -> Result<Program, Thrown> {
-    compile_program(builtins, program, source, file, mode == Mode::Main)
+    compile_converted(builtins, program, source, file, mode, &|n| n)
+}
+
+/// [`compile`] for a source converted from another encoding
+/// (zend.multibyte): `original` gives the offset in the file of an offset
+/// in `source` (zend_get_scanned_file_offset), for
+/// `__COMPILER_HALT_OFFSET__`.
+pub fn compile_converted(
+    builtins: &Builtins,
+    program: &AstProgram,
+    source: &[u8],
+    file: &str,
+    mode: Mode,
+    original: &dyn Fn(usize) -> usize,
+) -> Result<Program, Thrown> {
+    let with_prelude = mode == Mode::Main;
+    compile_program(builtins, program, source, file, with_prelude, original)
 }
 
 fn compile_program(
@@ -146,6 +162,7 @@ fn compile_program(
     source: &[u8],
     file: &str,
     with_prelude: bool,
+    original: &dyn Fn(usize) -> usize,
 ) -> Result<Program, Thrown> {
     // Flatten namespace/use into (context, statement) pairs in source order; every
     // pass below iterates this so name resolution is consistent across passes.
@@ -155,7 +172,8 @@ fn compile_program(
         Rc::new(NsContext::default()),
         &mut flat,
     );
-    let cx = FileCtx::new(builtins, file, source, program, &flat);
+    let mut cx = FileCtx::new(builtins, file, source, program, &flat);
+    cx.halt_offset = cx.halt_offset.map(|n| original(n as usize) as i64);
     decl::assign_rtd_keys(&cx, &flat);
     symbols::check_file(&cx, program);
     let r = compile_file(&cx, &flat, with_prelude);

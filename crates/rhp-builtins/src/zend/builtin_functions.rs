@@ -289,7 +289,10 @@ pub(crate) fn resolve_const(
             let shown = name.split(|&b| b == 0).next().unwrap_or_default();
             Err(Thrown::error(
                 "Error",
-                format!("Undefined constant \"{}\"", String::from_utf8_lossy(shown)),
+                format!(
+                    "Undefined constant \"{}\"",
+                    rhp_values::text::lossless(shown)
+                ),
             ))
         }
     }
@@ -358,7 +361,7 @@ fn subject_class(
         }
         Value::Str(_) => {
             let msg = format!("Calling {func}() with a string when $allow_string is false");
-            host.emit_diagnostic(E_DEPRECATED, msg.as_bytes())?;
+            host.emit_diagnostic(E_DEPRECATED, &rhp_values::text::bytes(&msg))?;
             None
         }
         _ => None,
@@ -568,11 +571,8 @@ fn fn_property_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     let found = match deref(&args[0]) {
         // SimpleXML's has_property handler: a child element (or attribute)
         // of that name.
-        v @ Value::Object(_) if ext::simplexml::is_sxe_object(&v) => {
-            let mut cb = PhpArray::new();
-            cb.push(v.clone());
-            cb.push(Value::str("__isset"));
-            conv::to_bool(&host.call_callable(&Value::Array(cb), &[Value::str(prop)])?)
+        Value::Object(h) if ext::simplexml::is_sxe_object(&args[0]) => {
+            conv::to_bool(&host.call_method(&h, b"__isset", vec![Value::str(prop)])?)
         }
         Value::Object(h) => {
             let cid = h.borrow().class;
@@ -960,15 +960,9 @@ fn fn_debug_backtrace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     use rhp_values::ArrayKey as K;
     let options = args.first().map(|v| conv::to_int(&deref(v))).unwrap_or(1);
     let limit = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
-    if let Some(Value::Array(t)) = host.backtrace(options & 1 != 0, options & 2 != 0) {
-        if limit <= 0 {
-            return Ok(Value::Array(t));
-        }
-        let mut out = PhpArray::new();
-        for v in t.values().take(limit as usize) {
-            out.push(v.clone());
-        }
-        return Ok(Value::Array(out));
+    let limit = usize::try_from(limit).unwrap_or(0);
+    if let Some(t) = host.backtrace(options & 1 != 0, options & 2 != 0, limit) {
+        return Ok(t);
     }
     let mut arr = PhpArray::new();
     for (func, class, file, line, this) in host.call_stack() {
@@ -995,16 +989,9 @@ fn fn_debug_backtrace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 fn fn_debug_print_backtrace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let options = args.first().map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     let limit = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
-    if let Some(Value::Array(t)) = host.backtrace(false, options & 2 != 0) {
-        let mut frames = PhpArray::new();
-        for v in t.values().take(if limit > 0 {
-            limit as usize
-        } else {
-            usize::MAX
-        }) {
-            frames.push(v.clone());
-        }
-        let mut s = trace_to_string(host, &Value::Array(frames));
+    let limit = usize::try_from(limit).unwrap_or(0);
+    if let Some(t) = host.backtrace(false, options & 2 != 0, limit) {
+        let mut s = trace_to_string(host, &t);
         // Strip the trailing "#N {main}".
         if let Some(pos) = s.iter().rposition(|&b| b == b'#') {
             s.truncate(pos);
@@ -1144,10 +1131,41 @@ fn fn_class_alias(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         Some(id) => Ok(Value::Bool(host.class_alias(id, &alias)?)),
         None => {
             let msg = format!("Class \"{}\" not found", String::from_utf8_lossy(&class));
-            host.emit_diagnostic(E_WARNING, msg.as_bytes())?;
+            host.emit_diagnostic(E_WARNING, &rhp_values::text::bytes(&msg))?;
             Ok(Value::Bool(false))
         }
     }
+}
+
+/// The names of [`CONST_MODULES`], and those a module registers on this
+/// platform only (the table is a macOS php's: Linux has AF_PACKET), each
+/// after the one registered before it.
+pub(crate) fn module_constants() -> &'static [(&'static str, Vec<String>)] {
+    const PLATFORM: &[&str] = &["pcntl", "posix", "sockets"];
+    static NAMES: std::sync::OnceLock<Vec<(&'static str, Vec<String>)>> =
+        std::sync::OnceLock::new();
+    NAMES.get_or_init(|| {
+        CONST_MODULES
+            .iter()
+            .map(|(module, names)| {
+                let mut names: Vec<String> = names.split(' ').map(str::to_owned).collect();
+                let md = crate::registry::modules()
+                    .iter()
+                    .find(|md| md.name == *module && PLATFORM.contains(module));
+                let mut at = 0;
+                for (k, _) in md.map(|md| (md.constants)()).unwrap_or_default() {
+                    at = match names.iter().position(|n| *n == *k) {
+                        Some(i) => i + 1,
+                        None => {
+                            names.insert(at, k.to_string());
+                            at + 1
+                        }
+                    };
+                }
+                (*module, names)
+            })
+            .collect()
+    })
 }
 
 fn fn_get_defined_constants(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1159,10 +1177,10 @@ fn fn_get_defined_constants(host: &mut dyn Host, args: &[Value]) -> Result<Value
     // Constants a module registers at run time (ext/session's SID) come
     // last in its category.
     const RUNTIME: &[(&str, &str)] = &[("session", "SID")];
-    for (module, names) in CONST_MODULES {
+    for (module, names) in module_constants() {
         let mut cat = PhpArray::new();
         let late = RUNTIME.iter().filter(|(m, _)| m == module).map(|(_, n)| *n);
-        for name in names.split(' ').chain(late) {
+        for name in names.iter().map(String::as_str).chain(late) {
             if is_user(name.as_bytes()) {
                 continue;
             }

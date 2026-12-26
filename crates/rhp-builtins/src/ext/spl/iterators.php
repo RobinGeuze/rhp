@@ -358,7 +358,7 @@ class RecursiveIteratorIterator implements OuterIterator {
     // Each level's current element, as php's zend_user_iterator caches it
     // until that level moves on.
     private $__cc = [];
-    public function __construct(Traversable $iterator, int $mode = self::LEAVES_ONLY, int $flags = 0) {
+    public function __construct(object $iterator, int $mode = self::LEAVES_ONLY, int $flags = 0) {
         if ($iterator instanceof IteratorAggregate) { $iterator = $iterator->getIterator(); }
         if (!($iterator instanceof RecursiveIterator)) {
             throw new InvalidArgumentException('An instance of RecursiveIterator or IteratorAggregate creating it is required');
@@ -897,19 +897,20 @@ class CachingIterator extends IteratorIterator implements ArrayAccess, Countable
         }
     }
     public function offsetGet($key): mixed {
+        $key = __zpp_arg('CachingIterator::offsetGet', 1, 'key', 'string', $key);
         $this->__full();
         if (!array_key_exists($key, $this->__cache)) { trigger_error("Undefined array key \"$key\"", E_USER_WARNING); return null; }
         return $this->__cache[$key];
     }
-    public function offsetSet($key, mixed $value): void { $this->__full(); $this->__cache[$key] = $value; }
-    public function offsetUnset($key): void { $this->__full(); unset($this->__cache[$key]); }
-    public function offsetExists($key): bool { $this->__full(); return isset($this->__cache[$key]); }
+    public function offsetSet($key, mixed $value): void { $key = __zpp_arg('CachingIterator::offsetSet', 1, 'key', 'string', $key); $this->__full(); $this->__cache[$key] = $value; }
+    public function offsetUnset($key): void { $key = __zpp_arg('CachingIterator::offsetUnset', 1, 'key', 'string', $key); $this->__full(); unset($this->__cache[$key]); }
+    public function offsetExists($key): bool { $key = __zpp_arg('CachingIterator::offsetExists', 1, 'key', 'string', $key); $this->__full(); return isset($this->__cache[$key]); }
     public function getCache(): array { $this->__full(); return $this->__cache; }
     public function count(): int { $this->__full(); return count($this->__cache); }
 }
 
 class RecursiveCachingIterator extends CachingIterator implements RecursiveIterator {
-    public function __construct(Iterator $iterator, int $flags = self::CALL_TOSTRING) { parent::__construct($iterator, $flags); }
+    public function __construct(RecursiveIterator $iterator, int $flags = self::CALL_TOSTRING) { parent::__construct($iterator, $flags); }
     public function hasChildren(): bool { return $this->__children !== null; }
     public function getChildren(): ?RecursiveCachingIterator { return $this->__children; }
 }
@@ -933,7 +934,7 @@ class RecursiveTreeIterator extends RecursiveIteratorIterator {
     const PREFIX_LEFT = 0; const PREFIX_MID_HAS_NEXT = 1; const PREFIX_MID_LAST = 2;
     const PREFIX_END_HAS_NEXT = 3; const PREFIX_END_LAST = 4; const PREFIX_RIGHT = 5;
     private $__rflags; private $__prefix = ['', '| ', '  ', '|-', '\\-', '']; private $__postfix = '';
-    public function __construct($iterator, int $flags = self::BYPASS_KEY, int $cachingIteratorFlags = CachingIterator::CATCH_GET_CHILD, int $mode = self::SELF_FIRST) {
+    public function __construct(object $iterator, int $flags = self::BYPASS_KEY, int $cachingIteratorFlags = CachingIterator::CATCH_GET_CHILD, int $mode = self::SELF_FIRST) {
         if ($iterator instanceof IteratorAggregate) { $iterator = $iterator->getIterator(); }
         parent::__construct(new RecursiveCachingIterator($iterator, $cachingIteratorFlags), $mode, $flags);
         $this->__rflags = $flags;

@@ -9,6 +9,7 @@
 
 mod dec;
 mod number;
+mod small;
 
 use std::cell::Cell;
 
@@ -29,7 +30,11 @@ const INT_MAX: usize = i32::MAX as usize;
 
 /// `php_str2num`: string argument `n` as a number.
 fn operand(args: &[Value], func: &str, n: usize, name: &str) -> Result<Dec, Thrown> {
-    Dec::parse(&conv::to_string_bytes(&args[n - 1]))
+    let parsed = match &args[n - 1] {
+        Value::Str(s) => Dec::parse(s.as_bytes()),
+        v => Dec::parse(&conv::to_string_bytes(v)),
+    };
+    parsed
         .map(|(num, _)| num)
         .ok_or_else(|| zpp::value_error(func, n, name, "is not well-formed"))
 }
@@ -154,17 +159,47 @@ fn operands(host: &mut dyn Host, args: &[Value], func: &str) -> Result<(Dec, Dec
     Ok((a, b, scale))
 }
 
+/// The operands of a call with two short numbers, as integers of the same
+/// (returned) number of decimals, and the scale.
+fn small_pair(args: &[Value]) -> Option<(i128, i128, usize, usize)> {
+    let scale = small_scale(args)?;
+    let (a, b) = (small::parse(&args[0])?, small::parse(&args[1])?);
+    let frac = a.1.max(b.1);
+    Some((small::at(a, frac), small::at(b, frac), frac, scale))
+}
+
+/// The scale of a call with two operands, if it is a small one.
+fn small_scale(args: &[Value]) -> Option<usize> {
+    let scale = match args.get(2) {
+        Some(Value::Int(s)) => *s,
+        None | Some(Value::Null) => default_scale(),
+        _ => return None,
+    };
+    usize::try_from(scale).ok().filter(|&s| s <= small::SCALE)
+}
+
 fn fn_bcadd(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some((a, b, frac, scale)) = small_pair(args) {
+        return small::format(a + b, frac, scale);
+    }
     let (a, b, scale) = operands(host, args, "bcadd")?;
     Ok(Value::str(a.add(&b).format(scale)))
 }
 
 fn fn_bcsub(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some((a, b, frac, scale)) = small_pair(args) {
+        return small::format(a - b, frac, scale);
+    }
     let (a, b, scale) = operands(host, args, "bcsub")?;
     Ok(Value::str(a.sub(&b).format(scale)))
 }
 
 fn fn_bcmul(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(scale) = small_scale(args) {
+        if let (Some(a), Some(b)) = (small::parse(&args[0]), small::parse(&args[1])) {
+            return small::format(a.0 * b.0, a.1 + b.1, scale);
+        }
+    }
     let (a, b, scale) = operands(host, args, "bcmul")?;
     Ok(Value::str(a.mul(&b).format(scale)))
 }
@@ -235,6 +270,9 @@ fn fn_bcsqrt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_bccomp(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some((a, b, frac, scale)) = small_pair(args) {
+        return Ok(Value::Int(small::compare(a, b, frac, scale)));
+    }
     let (a, b, scale) = operands(host, args, "bccomp")?;
     Ok(Value::Int(a.cmp_at(&b, scale)))
 }

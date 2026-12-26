@@ -1,0 +1,27 @@
+cufa string: enum(Su::B)
+cufa array: NULL
+cuf: enum(Su::A)
+first class: enum(Su::A)
+array call: enum(Su::B)
+string call: enum(Su::B)
+closure unpack: enum(Su::B)
+fromCallable: enum(Su::B)
+cufa closure: enum(Su::B)
+unknown: Error: Unknown named parameter $valu
+cases: Error: Unknown named parameter $x
+twice: Error: Named parameter $value overwrites previous argument
+no case: ValueError: "q" is not a valid backing value for enum Su
+fiber: enum(Su::A)
+iterator_apply: int(1)
+reflection: enum(Su::A)
+callback named: int(3)
+callback named, enum: enum(Su::A)
+callback named, user: array(2) {
+  ["x"]=>
+  int(1)
+  ["y"]=>
+  int(2)
+}
+callback only: bool(true)
+no callback: ArgumentCountError: call_user_func() expects at least 1 argument, 0 given
+through a value: int(3)

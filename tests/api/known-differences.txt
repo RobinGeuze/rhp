@@ -22,8 +22,6 @@
 + M PharFileInfo::isReadable public
 + M PharFileInfo::isWritable public
 - M Phar::mount final public static
-- M Phar::mungServer final public static
-- M Phar::webPhar final public static
 - M PharData::mount final public static
 - M PharData::mungServer final public static
 - M PharData::webPhar final public static

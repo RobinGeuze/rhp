@@ -89,8 +89,9 @@ fn driver_method(cx: &mut Cx, m: &str, this: &Value, a: &[Value]) -> Result<Valu
     };
     cx.host.emit_diagnostic(
         crate::E_DEPRECATED,
-        format!("Method {fname}() is deprecated since 8.5, use Pdo\\Sqlite::{new}() instead")
-            .as_bytes(),
+        &rhp_values::text::bytes(&format!(
+            "Method {fname}() is deprecated since 8.5, use Pdo\\Sqlite::{new}() instead"
+        )),
     )?;
     let (min, max) = match m {
         "CreateFunction" => (2, 4),
@@ -359,7 +360,8 @@ fn open_blob(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
             "Unable to open blob: {}",
             String::from_utf8_lossy(unsafe { sys::cstr(sys::sqlite3_errmsg(db)) })
         );
-        cx.host.emit_diagnostic(crate::E_WARNING, msg.as_bytes())?;
+        cx.host
+            .emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&msg))?;
         return Ok(Value::Bool(false));
     }
     let size = unsafe { sys::sqlite3_blob_bytes(blob) }.max(0) as usize;

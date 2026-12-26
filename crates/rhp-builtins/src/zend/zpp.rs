@@ -38,7 +38,7 @@ pub fn zval_type_name_by(v: &Value, class_name: impl FnOnce(&Value) -> Option<Ve
     match deref(v) {
         Value::Closure(_) => "Closure".into(),
         o @ Value::Object(_) => class_name(&o)
-            .map(|n| String::from_utf8_lossy(&crate::ext::standard::var::c_str(n)).into_owned())
+            .map(|n| rhp_values::text::lossless(&crate::ext::standard::var::c_str(n)).into_owned())
             .unwrap_or_else(|| "object".into()),
         other => type_by_const(&other).into(),
     }
@@ -155,8 +155,9 @@ pub(crate) fn zval_get_long(host: &mut dyn Host, v: &Value) -> Result<i64, Throw
                     String::from_utf8_lossy(&rhp_values::fmt::float_serialize(f)).into_owned();
                 host.emit_diagnostic(
                     crate::E_WARNING,
-                    format!("The float {shown} is not representable as an int, cast occurred")
-                        .as_bytes(),
+                    &rhp_values::text::bytes(&format!(
+                        "The float {shown} is not representable as an int, cast occurred"
+                    )),
                 )?;
             }
             Ok(rhp_values::float_to_int(f))
@@ -509,11 +510,10 @@ pub fn long_value(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{fname}(): Passing null to parameter #{} (${pname}) of type int is deprecated",
                     i + 1
-                )
-                .as_bytes(),
+                )),
             )?;
             Ok(0)
         }
@@ -523,8 +523,9 @@ pub fn long_value(
                     String::from_utf8_lossy(&rhp_values::fmt::float_serialize(*f)).into_owned();
                 host.emit_diagnostic(
                     crate::E_DEPRECATED,
-                    format!("Implicit conversion from float {shown} to int loses precision")
-                        .as_bytes(),
+                    &rhp_values::text::bytes(&format!(
+                        "Implicit conversion from float {shown} to int loses precision"
+                    )),
                 )?;
             }
             Ok(*f as i64)
@@ -535,11 +536,10 @@ pub fn long_value(
                 if f.fract() != 0.0 {
                     host.emit_diagnostic(
                         crate::E_DEPRECATED,
-                        format!(
+                        &rhp_values::text::bytes(&format!(
                             "Implicit conversion from float-string \"{}\" to int loses precision",
-                            String::from_utf8_lossy(s.as_bytes())
-                        )
-                        .as_bytes(),
+                            rhp_values::text::lossless(s.as_bytes())
+                        )),
                     )?;
                 }
                 Ok(f as i64)
@@ -578,11 +578,10 @@ pub fn double_value(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{fname}(): Passing null to parameter #{n} (${pname}) of type float is deprecated"
                 )
-                .as_bytes(),
-            )?;
+                ))?;
             Ok(0.0)
         }
         Value::Str(s) => match conv::numeric_string(s.as_bytes()) {
@@ -621,11 +620,10 @@ pub fn number_value(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{fname}(): Passing null to parameter #{n} (${pname}) of type int|float is deprecated"
                 )
-                .as_bytes(),
-            )?;
+                ))?;
             Ok(Value::Int(0))
         }
         Value::Str(s) => match conv::numeric_string(s.as_bytes()) {
@@ -751,7 +749,9 @@ fn dval_to_lval(host: &mut dyn Host, d: f64) -> Result<i64, Thrown> {
     let shown = String::from_utf8_lossy(&rhp_values::fmt::float_serialize(d)).into_owned();
     host.emit_diagnostic(
         crate::E_WARNING,
-        format!("The float {shown} is not representable as an int, cast occurred").as_bytes(),
+        &rhp_values::text::bytes(&format!(
+            "The float {shown} is not representable as an int, cast occurred"
+        )),
     )?;
     Ok(if d.is_finite() {
         rhp_values::float_to_int(d)
@@ -778,8 +778,9 @@ pub fn try_get_long(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Throw
                     String::from_utf8_lossy(&rhp_values::fmt::float_serialize(*f)).into_owned();
                 host.emit_diagnostic(
                     crate::E_DEPRECATED,
-                    format!("Implicit conversion from float {shown} to int loses precision")
-                        .as_bytes(),
+                    &rhp_values::text::bytes(&format!(
+                        "Implicit conversion from float {shown} to int loses precision"
+                    )),
                 )?;
             }
             l
@@ -812,11 +813,10 @@ pub fn try_get_long(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Throw
                     if l as f64 != f {
                         host.emit_diagnostic(
                             crate::E_DEPRECATED,
-                            format!(
+                            &rhp_values::text::bytes(&format!(
                                 "Implicit conversion from float-string \"{}\" to int loses precision",
-                                String::from_utf8_lossy(b)
-                            ).as_bytes(),
-                        )?;
+                                rhp_values::text::lossless(b)
+                            )))?;
                     }
                     l
                 }
@@ -842,18 +842,9 @@ pub fn require_callback(
     }
 }
 
-/// `class` with a message of any bytes (an argument echoed back): a
-/// [`Thrown::Error`] holds only UTF-8, so other text is given to a new
-/// object.
-pub fn error_bytes(host: &mut dyn Host, class: &'static str, msg: &[u8]) -> Thrown {
-    if let Ok(m) = std::str::from_utf8(msg) {
-        return Thrown::error(class, m);
-    }
-    match host.reflect_new_instance(class.as_bytes(), vec![Value::str(msg)], true) {
-        Ok(Value::Object(h)) => Thrown::Object(h),
-        Ok(_) => Thrown::error(class, String::from_utf8_lossy(msg)),
-        Err(t) => t,
-    }
+/// `class` with a message of any bytes (an argument echoed back).
+pub fn error_bytes(_host: &mut dyn Host, class: &'static str, msg: &[u8]) -> Thrown {
+    Thrown::error(class, rhp_values::text::lossless(msg))
 }
 
 pub(crate) fn arg_bytes(args: &[Value], i: usize) -> Vec<u8> {
@@ -910,10 +901,10 @@ fn fn_zpp_arg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             let given = zval_value_name(host, &v);
             Err(Thrown::type_error(format!(
                 "{}(): Argument #{} (${}) must be of type {}, {} given",
-                String::from_utf8_lossy(&func),
+                rhp_values::text::lossless(&func),
                 n,
-                String::from_utf8_lossy(&name),
-                String::from_utf8_lossy(&ty),
+                rhp_values::text::lossless(&name),
+                rhp_values::text::lossless(&ty),
                 given
             )))
         }

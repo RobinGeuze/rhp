@@ -14,6 +14,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use rhp_values::ops::{deref, strict_eq};
+use rhp_values::text::lossless;
 use rhp_values::{ArrayKey, ClassId, ObjectData, ObjectHandle, PhpStr, Value};
 
 use crate::classes::PropRes;
@@ -531,7 +532,7 @@ impl Vm {
                 return Err(Thrown::type_error(format!(
                     "Cannot auto-initialize an array inside a reference held by property {}::${} of type {}",
                     self.cname(s.decl),
-                    String::from_utf8_lossy(s.name.as_bytes()),
+                    lossless(s.name.as_bytes()),
                     self.prop_type_string(&s.ty, s.decl, Some(s.cls))
                 )));
             }
@@ -564,7 +565,7 @@ impl Vm {
                 return Err(Thrown::type_error(format!(
                     "Cannot {what} a reference held by property {}::${} of type {} past its {end} value",
                     self.cname(s.decl),
-                    String::from_utf8_lossy(s.name.as_bytes()),
+                    lossless(s.name.as_bytes()),
                     self.prop_type_string(&s.ty, s.decl, Some(s.cls))
                 )));
             }
@@ -598,10 +599,10 @@ impl Vm {
                         "Reference with value of type {} held by property {}::${} of type {} is not compatible with property {}::${} of type {}",
                         rhp_builtins::zval_type_name(self, &val),
                         self.cname(first.decl),
-                        String::from_utf8_lossy(first.name.as_bytes()),
+                        lossless(first.name.as_bytes()),
                         self.prop_type_string(&first.ty, first.decl, Some(first.cls)),
                         self.cname(s.decl),
-                        String::from_utf8_lossy(s.name.as_bytes()),
+                        lossless(s.name.as_bytes()),
                         self.prop_type_string(&s.ty, s.decl, Some(s.cls)),
                     )));
                 }
@@ -639,7 +640,7 @@ impl Vm {
     }
 
     fn cname(&self, c: ClassId) -> String {
-        String::from_utf8_lossy(self.class(c).name.as_bytes()).into_owned()
+        lossless(self.class(c).name.as_bytes()).into_owned()
     }
 
     fn prop_type_error(&self, s: &SrcInfo, v: &Value) -> Thrown {
@@ -647,7 +648,7 @@ impl Vm {
             "Cannot assign {} to property {}::${} of type {}",
             rhp_builtins::zval_value_name(self, v),
             self.cname(s.decl),
-            String::from_utf8_lossy(s.name.as_bytes()),
+            lossless(s.name.as_bytes()),
             self.prop_type_string(&s.ty, s.decl, Some(s.cls))
         ))
     }
@@ -657,7 +658,7 @@ impl Vm {
             "Cannot assign {} to reference held by property {}::${} of type {}",
             rhp_builtins::zval_value_name(self, v),
             self.cname(s.decl),
-            String::from_utf8_lossy(s.name.as_bytes()),
+            lossless(s.name.as_bytes()),
             self.prop_type_string(&s.ty, s.decl, Some(s.cls))
         ))
     }
@@ -667,10 +668,10 @@ impl Vm {
             "Cannot assign {} to reference held by property {}::${} of type {} and property {}::${} of type {}, as this would result in an inconsistent type conversion",
             rhp_builtins::zval_value_name(self, v),
             self.cname(a.decl),
-            String::from_utf8_lossy(a.name.as_bytes()),
+            lossless(a.name.as_bytes()),
             self.prop_type_string(&a.ty, a.decl, Some(a.cls)),
             self.cname(b.decl),
-            String::from_utf8_lossy(b.name.as_bytes()),
+            lossless(b.name.as_bytes()),
             self.prop_type_string(&b.ty, b.decl, Some(b.cls)),
         ))
     }

@@ -713,7 +713,7 @@ fn dispatch(
                     "Error",
                     format!(
                         "Invalid callback {}, {why}",
-                        String::from_utf8_lossy(function)
+                        rhp_values::text::lossless(function)
                     ),
                 ));
             }
@@ -726,7 +726,7 @@ fn dispatch(
                     "Error",
                     format!(
                         "No callback handler \"{}\" registered",
-                        String::from_utf8_lossy(function)
+                        rhp_values::text::lossless(function)
                     ),
                 ))
             }

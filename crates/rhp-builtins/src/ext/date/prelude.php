@@ -209,7 +209,7 @@ namespace Time {
         public static function fromMilliseconds($milliseconds) { return __time_duration('fromMilliseconds', $milliseconds); }
         public static function fromMinutes($minutes) { return __time_duration('fromMinutes', $minutes); }
         public static function fromHours($hours) { return __time_duration('fromHours', $hours); }
-        public static function fromIso8601DurationString($specification) { return __time_duration('fromIso8601DurationString', $specification); }
+        public static function fromIso8601DurationString(string $specification) { return __time_duration('fromIso8601DurationString', $specification); }
         public function negate() { return __time_duration('negate', $this); }
         public function absolute() { return __time_duration('absolute', $this); }
         public function add($duration) { return __time_duration('add', $this, $duration); }

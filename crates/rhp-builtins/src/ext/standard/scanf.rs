@@ -310,7 +310,7 @@ fn validate_format(f: &CStr, num_vars: usize) -> Result<usize, Thrown> {
                 let mut msg = b"Bad scan conversion character \"".to_vec();
                 msg.push(c);
                 msg.push(b'"');
-                return Err(value_error(String::from_utf8_lossy(&msg).into_owned()));
+                return Err(value_error(rhp_values::text::lossless(&msg).into_owned()));
             }
         }
         if flags & SCAN_SUPPRESS == 0 {

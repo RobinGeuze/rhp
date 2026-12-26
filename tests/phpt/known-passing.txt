@@ -2281,6 +2281,7 @@ Zend/tests/generators/gh15330-001.phpt
 Zend/tests/generators/gh15330-002.phpt
 Zend/tests/generators/gh15330-003.phpt
 Zend/tests/generators/gh15330-004.phpt
+Zend/tests/generators/gh15330-005.phpt
 Zend/tests/generators/gh15330-006.phpt
 Zend/tests/generators/gh15375.phpt
 Zend/tests/generators/gh15851.phpt
@@ -5562,6 +5563,7 @@ Zend/tests/weakrefs/weakmap_iteration.phpt
 Zend/tests/weakrefs/weakmap_multiple_weakrefs.phpt
 Zend/tests/weakrefs/weakmap_nested.phpt
 Zend/tests/weakrefs/weakmap_object_reference.phpt
+Zend/tests/weakrefs/weakmap_weakness.phpt
 Zend/tests/weakrefs/weakrefs_001.phpt
 Zend/tests/weakrefs/weakrefs_002.phpt
 Zend/tests/weakrefs/weakrefs_003.phpt
@@ -5732,7 +5734,9 @@ ext/bcmath/tests/number/operators/mul_int.phpt
 ext/bcmath/tests/number/operators/mul_object.phpt
 ext/bcmath/tests/number/operators/mul_string.phpt
 ext/bcmath/tests/number/operators/pow_div_by_zero.phpt
+ext/bcmath/tests/number/operators/pow_int.phpt
 ext/bcmath/tests/number/operators/pow_object.phpt
+ext/bcmath/tests/number/operators/pow_string.phpt
 ext/bcmath/tests/number/operators/sub_int.phpt
 ext/bcmath/tests/number/operators/sub_object.phpt
 ext/bcmath/tests/number/operators/sub_string.phpt
@@ -9680,6 +9684,7 @@ ext/mbstring/tests/zend_multibyte-09.phpt
 ext/mbstring/tests/zend_multibyte-10.phpt
 ext/mbstring/tests/zend_multibyte-11.phpt
 ext/mbstring/tests/zend_multibyte-12.phpt
+ext/mbstring/tests/zend_multibyte-13.phpt
 ext/mbstring/tests/zend_multibyte-14.phpt
 ext/mbstring/tests/zend_multibyte-15.phpt
 ext/mbstring/tests/zend_multibyte-16.phpt
@@ -10034,6 +10039,7 @@ ext/opcache/tests/jit/assign_dim_027.phpt
 ext/opcache/tests/jit/assign_dim_028.phpt
 ext/opcache/tests/jit/assign_dim_float_key.phpt
 ext/opcache/tests/jit/assign_dim_null_key.phpt
+ext/opcache/tests/jit/assign_dim_op_001.phpt
 ext/opcache/tests/jit/assign_dim_op_002.phpt
 ext/opcache/tests/jit/assign_dim_op_003.phpt
 ext/opcache/tests/jit/assign_dim_op_004.phpt
@@ -10058,6 +10064,7 @@ ext/opcache/tests/jit/assign_dim_undef_op_data_006.phpt
 ext/opcache/tests/jit/assign_dim_undef_op_data_007.phpt
 ext/opcache/tests/jit/assign_dim_undef_op_data_008.phpt
 ext/opcache/tests/jit/assign_dim_undef_op_data_009.phpt
+ext/opcache/tests/jit/assign_obj_001.phpt
 ext/opcache/tests/jit/assign_obj_002.phpt
 ext/opcache/tests/jit/assign_obj_003.phpt
 ext/opcache/tests/jit/assign_obj_004.phpt
@@ -10367,6 +10374,7 @@ ext/opcache/tests/jit/inc_obj_002.phpt
 ext/opcache/tests/jit/inc_obj_003.phpt
 ext/opcache/tests/jit/inc_obj_004.phpt
 ext/opcache/tests/jit/inc_obj_005.phpt
+ext/opcache/tests/jit/inc_obj_006.phpt
 ext/opcache/tests/jit/ini_leading_zero.phpt
 ext/opcache/tests/jit/init_array_float_key.phpt
 ext/opcache/tests/jit/init_fcall_001.phpt
@@ -10517,6 +10525,7 @@ ext/opcache/tests/opcache_invalidate_deleted_file.phpt
 ext/opcache/tests/opcache_jit_prof_threshold.phpt
 ext/opcache/tests/opt/add_sub_zero_signed_zero.phpt
 ext/opcache/tests/opt/assign_obj_001.phpt
+ext/opcache/tests/opt/assign_obj_op_001.phpt
 ext/opcache/tests/opt/assign_op_001.phpt
 ext/opcache/tests/opt/assign_op_002.phpt
 ext/opcache/tests/opt/block_pass_001.phpt
@@ -11187,6 +11196,7 @@ ext/pcre/tests/preg_replace_callback_basic.phpt
 ext/pcre/tests/preg_replace_callback_error1.phpt
 ext/pcre/tests/preg_replace_callback_fatal_error_leak.phpt
 ext/pcre/tests/preg_replace_callback_flags.phpt
+ext/pcre/tests/preg_replace_callback_matches_refcount.phpt
 ext/pcre/tests/preg_replace_callback_trampoline.phpt
 ext/pcre/tests/preg_replace_edit_basic.phpt
 ext/pcre/tests/preg_replace_error1.phpt
@@ -11811,6 +11821,7 @@ ext/reflection/tests/028.phpt
 ext/reflection/tests/ReflectionClassConstant_basic1.phpt
 ext/reflection/tests/ReflectionClassConstant_double_construct.phpt
 ext/reflection/tests/ReflectionClassConstant_getValue.phpt
+ext/reflection/tests/ReflectionClassConstant_getValue_typed.phpt
 ext/reflection/tests/ReflectionClassConstant_isDeprecated_userland.phpt
 ext/reflection/tests/ReflectionClassConstant_isEnumCase.phpt
 ext/reflection/tests/ReflectionClassConstant_toString.phpt
@@ -12304,12 +12315,15 @@ ext/reflection/tests/oss-fuzz-489355368.phpt
 ext/reflection/tests/parameters_002.phpt
 ext/reflection/tests/property_exists.phpt
 ext/reflection/tests/property_hooks/ReflectionClass_getMethods.phpt
+ext/reflection/tests/property_hooks/ReflectionProperty_getHook_inheritance.phpt
 ext/reflection/tests/property_hooks/ReflectionProperty_getHooks.phpt
 ext/reflection/tests/property_hooks/ReflectionProperty_getSetRawValue.phpt
 ext/reflection/tests/property_hooks/ReflectionProperty_getSetValue.phpt
 ext/reflection/tests/property_hooks/ReflectionProperty_isInitialized.phpt
+ext/reflection/tests/property_hooks/basics.phpt
 ext/reflection/tests/property_hooks/bug_001.phpt
 ext/reflection/tests/property_hooks/gh15718.phpt
+ext/reflection/tests/property_hooks/hook_guard.phpt
 ext/reflection/tests/readonly_class.phpt
 ext/reflection/tests/readonly_properties.phpt
 ext/reflection/tests/reflectionclass_for_traits.phpt
@@ -12920,6 +12934,7 @@ ext/sodium/tests/pwhash_argon2i.phpt
 ext/sodium/tests/pwhash_memlimit_below_min.phpt
 ext/sodium/tests/pwhash_scrypt.phpt
 ext/sodium/tests/pwhash_valueerror_scrub.phpt
+ext/sodium/tests/sensitive_parameter.phpt
 ext/sodium/tests/sodium_bin2ip.phpt
 ext/sodium/tests/sodium_crypto_sign_ed25519_pk_to_curve25519_failure_leak.phpt
 ext/sodium/tests/sodium_error_001.phpt
@@ -13595,6 +13610,7 @@ ext/spl/tests/pqueue_compare_basic.phpt
 ext/spl/tests/pqueue_current_error.phpt
 ext/spl/tests/recursive_tree_iterator_001.phpt
 ext/spl/tests/recursive_tree_iterator_002.phpt
+ext/spl/tests/recursive_tree_iterator_003.phpt
 ext/spl/tests/recursive_tree_iterator_004.phpt
 ext/spl/tests/recursive_tree_iterator_006.phpt
 ext/spl/tests/recursive_tree_iterator_007.phpt
@@ -13636,6 +13652,7 @@ ext/spl/tests/spl_heap_isempty.phpt
 ext/spl/tests/spl_heap_iteration_error.phpt
 ext/spl/tests/spl_iterator_apply_error.phpt
 ext/spl/tests/spl_iterator_apply_error_001.phpt
+ext/spl/tests/spl_iterator_apply_with_trampoline.phpt
 ext/spl/tests/spl_iterator_caching_count_basic.phpt
 ext/spl/tests/spl_iterator_caching_count_error.phpt
 ext/spl/tests/spl_iterator_caching_getcache_error.phpt
@@ -13671,6 +13688,7 @@ ext/sqlite3/tests/bug73333.phpt
 ext/sqlite3/tests/bug76665.phpt
 ext/sqlite3/tests/bug77051.phpt
 ext/sqlite3/tests/bug79294.phpt
+ext/sqlite3/tests/bug81742.phpt
 ext/sqlite3/tests/exception_from_toString.phpt
 ext/sqlite3/tests/gh11451.phpt
 ext/sqlite3/tests/gh11878.phpt
@@ -13736,6 +13754,7 @@ ext/sqlite3/tests/sqlite3_close_from_callback_authorizer.phpt
 ext/sqlite3/tests/sqlite3_close_from_callback_collation.phpt
 ext/sqlite3/tests/sqlite3_defensive.phpt
 ext/sqlite3/tests/sqlite3_dqs.phpt
+ext/sqlite3/tests/sqlite3_enable_exceptions.phpt
 ext/sqlite3/tests/sqlite3_fetch_all.phpt
 ext/sqlite3/tests/sqlite3_open_empty_string.phpt
 ext/sqlite3/tests/sqlite3_prepare_001.phpt

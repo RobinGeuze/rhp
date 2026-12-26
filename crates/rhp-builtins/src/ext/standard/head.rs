@@ -300,7 +300,7 @@ fn setcookie_common(
                         "ValueError",
                         format!(
                             "{func}(): option \"{}\" is invalid",
-                            String::from_utf8_lossy(kb)
+                            rhp_values::text::lossless(kb)
                         ),
                     ));
                 }

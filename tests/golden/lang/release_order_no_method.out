@@ -1,0 +1,24 @@
+-a
+~t
+~o
+Call to a member function m() on array
+-b
+~t
+~o
+Call to a member function m() on array
+-c
+~t
+~o
+Call to a member function m() on array
+-d
+~t
+~o
+Call to a member function m() on array
+-e
+~t
+~o
+Call to undefined method D::m()
+-g
+~t
+~o
+Array callback must have exactly two elements

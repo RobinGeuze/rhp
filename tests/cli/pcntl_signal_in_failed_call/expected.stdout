@@ -1,0 +1,3 @@
+handler
+deadline, previous: RuntimeException
+SplFileObject::__construct

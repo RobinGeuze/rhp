@@ -2,11 +2,12 @@
 //! and the shutdown sequence.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use rhp_builtins as builtins;
 use rhp_bytecode::{FunctionProto, Program, Reg};
+use rhp_values::text::lossless;
 use rhp_values::{ObjectHandle, Thrown, Value, Visibility};
 
 use crate::lvalue::CursorRoot;
@@ -25,7 +26,7 @@ type ShutdownThrow<'a> = dyn FnMut(&mut Vm, Thrown) -> Result<Option<i32>, Throw
 /// `left` is what the engine's own tables held: cycles they led to are
 /// broken here (`gc::free_all`), as php drops the request's heap.
 pub(crate) struct RequestStateReset {
-    left: Vec<Value>,
+    pub(crate) left: Vec<Value>,
     /// More requests may follow: a php-cli process ends with its only one
     /// and leaves the memory to the system.
     more: bool,
@@ -123,6 +124,7 @@ impl Vm {
             output: output::Output::default(),
             stack: crate::frame_stack::FrameStack::new(rhp_values::mem::state()),
             reg_pool: Default::default(),
+            spare_rare: Default::default(),
             arg_counts: Default::default(),
             units: Vec::new(),
             functions: Vec::new(),
@@ -181,9 +183,11 @@ impl Vm {
             cuf_caller: None,
             cuf_direct: false,
             cuf_checked: false,
+            cuf_args: None,
             unused_call_depth: usize::MAX,
             dyn_call: false,
             dyn_raw_args: false,
+            passed_args: Vec::new(),
             call_direct: false,
             builtin_dynamic: false,
             builtin_frameless: false,
@@ -221,6 +225,7 @@ impl Vm {
             deferred_undef_src: None,
             hold_throw: false,
             dyn_prop_threw: false,
+            rw_leaf_threw: false,
             deferred_undef_key: None,
             skip_false_dep: 0,
             compound_free: None,
@@ -240,7 +245,7 @@ impl Vm {
             filtered_streams: 0,
             native_resources: HashMap::new(),
             stdin_reader: None,
-            destructibles: Vec::new(),
+            destructibles: VecDeque::new(),
             marked_destructed: Vec::new(),
             free_at_end: Vec::new(),
             incomplete_class: None,
@@ -641,7 +646,7 @@ impl Vm {
     }
 
     /// Remember a new object whose class defines `__destruct` or has a
-    /// native `dtor_obj` / `free_obj_host` (that is not `free_on_request`).
+    /// native `dtor_obj`, `dtor_obj_after` or `free_obj_host` (that is not `free_on_request`).
     pub(crate) fn track_destructible(&mut self, h: &ObjectHandle) {
         let cls = h.borrow().class;
         if self.is_destructible(cls) {
@@ -652,7 +657,9 @@ impl Vm {
     /// Whether [`Vm::track_destructible`] remembers objects of class `cls`.
     pub(crate) fn is_destructible(&self, cls: rhp_values::ClassId) -> bool {
         self.class(cls).handlers.is_some_and(|t| {
-            t.dtor_obj.is_some() || (t.free_obj_host.is_some() && !t.free_on_request)
+            t.dtor_obj.is_some()
+                || t.dtor_obj_after.is_some()
+                || (t.free_obj_host.is_some() && !t.free_on_request)
         }) || self.lookup_method(cls, b"__destruct").is_some()
     }
 
@@ -661,25 +668,24 @@ impl Vm {
         let id = h.borrow().id;
         if rhp_values::gc::flags(id) & rhp_values::gc::TRACKED == 0 {
             rhp_values::gc::set_flag(id, rhp_values::gc::TRACKED, true);
-            self.destructibles.push(h.clone());
+            self.destructibles.push_back(h.clone());
         }
     }
 
     /// Destruct `h` (already removed from the tracking list, so it runs at
     /// most once): the class's native `dtor_obj` first, then `__destruct`
-    /// (zend_objects_destroy_object), then `free_obj_host` unless the
-    /// destructor kept a reference.
+    /// (zend_objects_destroy_object) and `dtor_obj_after`, then
+    /// `free_obj_host` unless the destructor kept a reference.
     pub(crate) fn call_destructor(&mut self, h: ObjectHandle) -> Result<(), Thrown> {
-        self.destroy_object(h, false)
+        self.destroy_object(&h, false)
     }
 
     /// Whether objects of class `cls` are only tracked for their
     /// `free_obj_host`: php runs no destructor for them.
     pub(crate) fn only_freed(&self, cls: rhp_values::ClassId) -> bool {
-        self.class(cls)
-            .handlers
-            .is_some_and(|t| t.dtor_obj.is_none() && t.free_obj_host.is_some())
-            && self.lookup_method(cls, b"__destruct").is_none()
+        self.class(cls).handlers.is_some_and(|t| {
+            t.dtor_obj.is_none() && t.dtor_obj_after.is_none() && t.free_obj_host.is_some()
+        }) && self.lookup_method(cls, b"__destruct").is_none()
     }
 
     /// The object's `free_obj_host`.
@@ -707,7 +713,7 @@ impl Vm {
 
     /// [`Vm::call_destructor`]; at the end of the request (`at_end`) an
     /// object that is still referenced is only freed after the shutdown.
-    fn destroy_object(&mut self, h: ObjectHandle, at_end: bool) -> Result<(), Thrown> {
+    pub(crate) fn destroy_object(&mut self, h: &ObjectHandle, at_end: bool) -> Result<(), Thrown> {
         let (cls, id) = {
             let o = h.borrow();
             (o.class, o.id)
@@ -718,7 +724,7 @@ impl Vm {
         }
         let handlers = self.class(cls).handlers;
         let native = match handlers.and_then(|t| t.dtor_obj) {
-            Some(f) => f(self, &h),
+            Some(f) => f(self, h),
             None => Ok(()),
         };
         let mut kept = false;
@@ -740,7 +746,7 @@ impl Vm {
                     );
                     self.raise_error_at(
                         rhp_values::E_WARNING,
-                        msg.as_bytes(),
+                        &rhp_values::text::bytes(&msg),
                         b"Unknown".to_vec(),
                         0,
                     );
@@ -761,26 +767,45 @@ impl Vm {
             }
         }
         if let Some(m) = dtor {
-            let before = Rc::strong_count(&h);
-            self.call_sync(&m, Some(h.clone()), cls, Vec::new())?;
-            kept = Rc::strong_count(&h) > before;
+            let before = Rc::strong_count(h);
+            let r = self.call_sync(&m, Some(h.clone()), cls, Vec::new());
+            if let Some(f) = handlers.and_then(|t| t.dtor_obj_after) {
+                let after = f(self, h, r.is_err());
+                r.and(after)?;
+            } else {
+                r?;
+            }
+            kept = Rc::strong_count(h) > before;
+        } else if let Some(f) = handlers.and_then(|t| t.dtor_obj_after) {
+            f(self, h, false)?;
         }
         let freed = match handlers.and_then(|t| t.free_obj_host) {
-            Some(_) if at_end && Rc::strong_count(&h) > 1 => {
-                self.free_at_end.push(h);
+            Some(_) if at_end && Rc::strong_count(h) > 1 => {
+                self.free_at_end.push(h.clone());
                 Ok(())
             }
-            Some(f) if !kept => f(self, &h),
+            Some(f) if !kept => {
+                // What the storage held goes with it, before the handle.
+                let mut held = Vec::new();
+                if let Some(get_gc) = handlers.and_then(|t| t.get_gc) {
+                    get_gc(h, &mut held);
+                }
+                let r = f(self, h);
+                for v in held {
+                    self.note_drop(&v);
+                }
+                r
+            }
             _ => Ok(()),
         };
         native.and(freed)
     }
 
     /// Destruct every tracked object nothing else references any more (php
-    /// destructs on the refcount reaching zero), in creation order.
+    /// destructs on the refcount reaching zero): the scan, in list order.
     pub(crate) fn collect_released(&mut self) -> Result<(), Thrown> {
         if self.scan_waits() {
-            return Ok(());
+            return self.collect_put_off();
         }
         let n = self.destructibles.len();
         self.releases.scanned = self.releases.scanned.saturating_add(n);
@@ -793,59 +818,32 @@ impl Vm {
     pub(crate) fn collect_released_now(&mut self) -> Result<(), Thrown> {
         self.releases.owed = false;
         self.releases.checks = self.releases.checks.wrapping_add(1);
+        let mut pending: Option<Thrown> = None;
         loop {
             let more = self.drop_freed_generators();
-            if !crate::release::any_released(&self.destructibles) {
-                if more {
-                    continue;
+            let put_off = self.collect_put_off();
+            let r = match put_off {
+                Ok(()) if !crate::release::any_released(&self.destructibles) => {
+                    if more {
+                        continue;
+                    }
+                    break;
                 }
-                return Ok(());
-            }
-            let (released, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.destructibles)
-                .into_iter()
-                .partition(|h| Rc::strong_count(h) == 1);
-            self.destructibles = kept;
-            let paid = released.len() * 4096;
-            self.releases.scanned = self.releases.scanned.saturating_sub(paid);
-            self.destruct_released(released)?;
-        }
-    }
-
-    /// Destruct `released`, taken off the tracking list. php destroys each
-    /// released object in turn: one whose destructor throws leaves the
-    /// exception pending, the next destructors still run
-    /// (zend_objects_destroy_object), and a later exception gets the
-    /// pending one as its previous.
-    pub(crate) fn destruct_released(&mut self, released: Vec<ObjectHandle>) -> Result<(), Thrown> {
-        #[cfg(debug_assertions)]
-        let several = released.len() > 1 || self.generator_freed();
-        #[cfg(debug_assertions)]
-        let outer = std::mem::replace(&mut self.releases.collecting, several);
-        let r = self.destruct_each(released);
-        #[cfg(debug_assertions)]
-        {
-            self.releases.collecting = outer;
-        }
-        r
-    }
-
-    fn destruct_each(&mut self, released: Vec<ObjectHandle>) -> Result<(), Thrown> {
-        let mut pending: Option<Thrown> = None;
-        let mut it = released.into_iter();
-        while let Some(h) = it.next() {
-            // The cycle collector destructed it already (it leaves the
-            // list when the collection ends).
-            let id = h.borrow().id;
-            if rhp_values::gc::flags(id) & rhp_values::gc::CALLED != 0 {
-                continue;
-            }
-            match self.call_destructor(h) {
+                Ok(()) => {
+                    let (released, kept): (Vec<_>, Vec<_>) =
+                        std::mem::take(&mut self.destructibles)
+                            .into_iter()
+                            .partition(|h| Rc::strong_count(h) == 1);
+                    self.destructibles = kept.into();
+                    let paid = released.len() * 4096;
+                    self.releases.scanned = self.releases.scanned.saturating_sub(paid);
+                    self.run_released(released, false)
+                }
+                r => r,
+            };
+            match r {
                 Ok(()) => {}
-                Err(e) if !e.is_catchable() => {
-                    let rest: Vec<_> = it.collect();
-                    self.destructibles.splice(0..0, rest);
-                    return Err(e);
-                }
+                Err(e) if !e.is_catchable() => return Err(e),
                 Err(e) => {
                     let e = self.materialize(e, None);
                     if let Some(prev) = pending.take() {
@@ -877,7 +875,7 @@ impl Vm {
             let (cb, args) = self.shutdown_functions[i].clone();
             i += 1;
             self.enter_shutdown_scope();
-            let r = self.call_callable_value(&cb, args);
+            let r = self.call_and_release(&cb, args);
             // zend_call_function's interrupt check after the call.
             if let Err(t) = r.and_then(|_| self.oom_interrupt()) {
                 self.enter_shutdown_scope();
@@ -1080,14 +1078,20 @@ impl Vm {
                 drop(h);
                 self.globals.shift_remove(&name[..]);
                 let v = std::mem::replace(&mut *cell.borrow_mut(), Value::Null);
-                if let Some(i) = idx {
-                    let h = self.destructibles.remove(i);
-                    let r = self.call_destructor(h);
-                    if let Some(c) = self.destructor_threw(r, on_throw)? {
-                        return Ok(Some(c));
+                drop(v);
+                if let Some(h) = idx.and_then(|i| self.destructibles.remove(i)) {
+                    let base = self.steps_base();
+                    let mut r = self.run_released(vec![h], true);
+                    loop {
+                        if let Some(c) = self.destructor_threw(r, on_throw)? {
+                            return Ok(Some(c));
+                        }
+                        if !self.steps_left(base) {
+                            break;
+                        }
+                        r = self.run_steps(base, true);
                     }
                 }
-                drop(v);
                 // Objects only the freed one held die with it.
                 let r = self.collect_released_now();
                 if let Some(c) = self.destructor_threw(r, on_throw)? {
@@ -1099,22 +1103,23 @@ impl Vm {
                 break;
             }
         }
-        // Then every object still alive, in creation order (objects created
-        // by destructors included). From here on freed handles are not
-        // reused (zend_objects_store_call_destructors).
+        // Then every object still alive, in the order of the handles (objects
+        // created by destructors included). From here on freed handles are
+        // not reused (zend_objects_store_call_destructors).
         rhp_values::handles::stop_object_id_reuse();
-        while !self.destructibles.is_empty() {
-            let batch = std::mem::take(&mut self.destructibles);
-            let mut it = batch.into_iter();
-            while let Some(h) = it.next() {
-                let weak = Rc::downgrade(&h);
-                let r = self.destroy_object(h, true);
-                let left = weak.upgrade().map(Value::Object);
-                self._request_state.left.extend(left);
+        let id = |h: &ObjectHandle| h.try_borrow().map_or(0, |o| o.id);
+        self.destructibles.make_contiguous().sort_by_key(id);
+        while let Some(h) = self.destructibles.pop_front() {
+            let mut r = self.destroy_object(&h, true);
+            // (Never freed here, even when the destructor let go of it.)
+            self._request_state.left.push(Value::Object(h));
+            loop {
                 if let Some(c) = self.destructor_threw(r, on_throw)? {
-                    let rest: Vec<_> = it.collect();
-                    self.destructibles.splice(0..0, rest);
                     return Ok(Some(c));
+                }
+                r = self.collect_put_off();
+                if r.is_ok() {
+                    break;
                 }
             }
         }
@@ -1371,7 +1376,12 @@ impl Vm {
         let checked = real.as_deref().unwrap_or(path.as_bytes());
         if let Some(m) = builtins::main::fopen_wrappers::refusal(checked) {
             let msg = format!("Unknown: {m}");
-            self.raise_error_at(builtins::E_WARNING, msg.as_bytes(), b"Unknown".to_vec(), 0);
+            self.raise_error_at(
+                builtins::E_WARNING,
+                &rhp_values::text::bytes(&msg),
+                b"Unknown".to_vec(),
+                0,
+            );
         }
         let errno = builtins::main::streams::last_errno().unwrap_or(2);
         let reason = builtins::main::streams::strerror(errno);
@@ -1385,9 +1395,9 @@ impl Vm {
         let ip = builtins::Host::ini_get(self, b"include_path").unwrap_or_default();
         let msg = format!(
             "Failed opening required '{path}' (include_path='{}')",
-            String::from_utf8_lossy(&ip)
+            lossless(&ip)
         );
-        self.fatal_error_at(1, msg.as_bytes(), b"Unknown".to_vec(), 0)
+        self.fatal_error_at(1, &rhp_values::text::bytes(&msg), b"Unknown".to_vec(), 0)
     }
 
     pub fn run_main(&mut self, prog: &Program) -> Result<i32, Thrown> {

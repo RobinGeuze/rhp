@@ -60,7 +60,9 @@ class DOMNode {
     public function normalize() { __dom('DOMNode::normalize', $this); }
     public function removeChild(DOMNode $child) { return __dom('DOMNode::removeChild', $this, $child); }
     public function replaceChild(DOMNode $node, DOMNode $child) { return __dom('DOMNode::replaceChild', $this, $node, $child); }
-    public function contains(DOMNode|DOMNameSpaceNode|null $other) { return __dom('DOMNode::contains', $this, $other); }
+    public function contains(?object $other) {
+        if ($other !== null && !$other instanceof DOMNode && !$other instanceof DOMNameSpaceNode) { __zpp_arg('DOMNode::contains', 1, 'other', 'DOMNode|DOMNameSpaceNode|null', $other); }
+        return __dom('DOMNode::contains', $this, $other); }
     public function getRootNode(?array $options = null) { return __dom('DOMNode::getRootNode', $this, $options); }
     public function compareDocumentPosition(DOMNode $other) { return __dom('DOMNode::compareDocumentPosition', $this, $other); }
     public function __sleep(): array { return __dom('DOMNode::__sleep', $this); }
@@ -297,7 +299,7 @@ class DOMXPath {
     public function evaluate(string $expression, ?DOMNode $contextNode = null, bool $registerNodeNS = true) { return __dom('DOMXPath::evaluate', $this, ...func_get_args()); }
     public function query(string $expression, ?DOMNode $contextNode = null, bool $registerNodeNS = true) { return __dom('DOMXPath::query', $this, ...func_get_args()); }
     public function registerNamespace(string $prefix, string $namespace) { return __dom('DOMXPath::registerNamespace', $this, $prefix, $namespace); }
-    public function registerPhpFunctions($restrict = null) { __dom('DOMXPath::registerPhpFunctions', $this, $restrict); }
+    public function registerPhpFunctions(array|string|null $restrict = null) { __dom('DOMXPath::registerPhpFunctions', $this, $restrict); }
     public function registerPhpFunctionNS(string $namespaceURI, string $name, $callable) { __dom('DOMXPath::registerPhpFunctionNS', $this, $namespaceURI, $name, $callable); }
     public static function quote(string $str) { return __dom('DOMXPath::quote', null, $str); }
 }

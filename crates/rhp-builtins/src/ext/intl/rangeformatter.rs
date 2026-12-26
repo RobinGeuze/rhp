@@ -58,7 +58,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
                 "Error",
                 format!(
                     "Cannot directly construct {}, use createFromSkeleton method instead",
-                    String::from_utf8_lossy(&class)
+                    rhp_values::text::lossless(&class)
                 ),
             ))
         }

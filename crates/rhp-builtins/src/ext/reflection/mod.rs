@@ -79,16 +79,13 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 .find(|md| md.name.eq_ignore_ascii_case(&name))
             {
                 // In the order the module registers them.
-                let order: &str = crate::const_modules::CONST_MODULES
+                let order = crate::zend::builtin_functions::module_constants()
                     .iter()
                     .find(|(m, _)| *m == md.name)
-                    .map_or("", |(_, names)| names);
+                    .map_or(&[][..], |(_, names)| names);
                 let mut rows = (md.constants)();
                 rows.sort_by_cached_key(|(k, _)| {
-                    order
-                        .split(' ')
-                        .position(|n| n == &**k)
-                        .unwrap_or(usize::MAX)
+                    order.iter().position(|n| n == &**k).unwrap_or(usize::MAX)
                 });
                 for (k, v) in rows {
                     out.insert(rhp_values::ArrayKey::from_bytes(k.as_bytes()), v);

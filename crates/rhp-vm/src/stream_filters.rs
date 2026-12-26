@@ -12,6 +12,7 @@ use rhp_builtins::main::streams::filter::{
 };
 use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
 use rhp_values::ops::deref;
+use rhp_values::text::lossless;
 use rhp_values::{ArrayKey, Thrown, Value};
 
 use crate::streams::{res_id, StreamState};
@@ -246,7 +247,9 @@ impl Vm {
 
     /// The name php's docref messages use for the running function.
     pub(crate) fn docref_function(&self) -> String {
-        if let Some(n) = self.native_calls.last() {
+        let top = self.stack.len().saturating_sub(1);
+        // (One below a running function is waiting for a callback.)
+        if let Some(n) = self.native_calls.last().filter(|n| n.caller >= top) {
             return match self.prelude_method(n.caller) {
                 Some(m) => m,
                 None => n.name.to_string(),
@@ -263,7 +266,7 @@ impl Vm {
         }
         match self.stack.get(f) {
             Some(fr) if !fr.proto.name.as_bytes().is_empty() && f > 0 => {
-                String::from_utf8_lossy(fr.proto.name.as_bytes()).into_owned()
+                lossless(fr.proto.name.as_bytes()).into_owned()
             }
             _ => "main".to_string(),
         }
@@ -286,7 +289,7 @@ impl Vm {
         // (`XMLReader::__open()` is `open()` on an instance.)
         let method = self.public_method_name(cls, fr.proto.name.as_bytes());
         let name = [class, b"::", method].concat();
-        Some(String::from_utf8_lossy(&name).into_owned())
+        Some(lossless(&name).into_owned())
     }
 
     /// Run a stream's write (else read) chain on `inb`: php's loop that stops
@@ -1357,7 +1360,7 @@ impl Vm {
         }
     }
 
-    /// Free the streams that still have filters at the end of the request
+    /// Free the streams whose close runs PHP code at the end of the request
     /// (zend_close_rsrc_list, last first): their filters see a null stream.
     pub(crate) fn close_filtered_streams(&mut self) -> Result<(), Thrown> {
         self.closing_resources = true;
@@ -1371,7 +1374,11 @@ impl Vm {
                 .into_iter()
                 .filter(|id| {
                     self.layer(*id).is_some()
-                        || matches!(self.streams.get(id), Some(StreamState::User(_)))
+                        || match self.streams.get(id) {
+                            Some(StreamState::User(_)) => true,
+                            Some(StreamState::Ops(s)) => s.close_runs_code(),
+                            _ => false,
+                        }
                         // a leaked tmpfile() is removed too
                         || self.streams.record(*id).is_some_and(|s| s.temp_name.is_some())
                 })
@@ -1483,7 +1490,11 @@ impl Vm {
                 "{}(): Cannot remove filter while it is being applied",
                 self.docref_function()
             );
-            builtins::main::streams::filter::raise(self, builtins::E_WARNING, msg.as_bytes());
+            builtins::main::streams::filter::raise(
+                self,
+                builtins::E_WARNING,
+                &rhp_values::text::bytes(&msg),
+            );
             return Ok(false);
         }
         let chain = if write { &l.write } else { &l.read };
@@ -1502,7 +1513,11 @@ impl Vm {
                 "{}(): Unable to flush filter, not removing",
                 self.docref_function()
             );
-            builtins::main::streams::filter::raise(self, builtins::E_WARNING, msg.as_bytes());
+            builtins::main::streams::filter::raise(
+                self,
+                builtins::E_WARNING,
+                &rhp_values::text::bytes(&msg),
+            );
             return Ok(false);
         }
         let Some(l) = self.layer_mut(stream) else {
@@ -1717,7 +1732,7 @@ impl Vm {
                 builtins::main::streams::filter::raise(
                     self,
                     builtins::E_DEPRECATED,
-                    msg.as_bytes(),
+                    &rhp_values::text::bytes(&msg),
                 );
             }
             let name = builtins::main::php_variables::url_decode(name);

@@ -398,7 +398,10 @@ fn callback_error(db: Option<&Db>, msg: &str) {
         if exc {
             return Err(exception(h, b"SQLite3Exception", msg, 0));
         }
-        h.emit_diagnostic(E_WARNING, format!("{fname}(): {msg}").as_bytes())
+        h.emit_diagnostic(
+            E_WARNING,
+            &rhp_values::text::bytes(&format!("{fname}(): {msg}")),
+        )
     });
 }
 
@@ -729,7 +732,8 @@ fn db_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<Val
             let on = conv::to_bool(&arg(a, 0));
             if !on {
                 let m = format!("{}(): Use of warnings for SQLite3 is deprecated", cx.fname);
-                cx.host.emit_diagnostic(E_DEPRECATED, m.as_bytes())?;
+                cx.host
+                    .emit_diagnostic(E_DEPRECATED, &rhp_values::text::bytes(&m))?;
             }
             d.exception.set(on);
             Ok(b(was))
@@ -772,7 +776,7 @@ fn open(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<(), Thrown> {
                 "Exception",
                 format!(
                     "open_basedir prohibits opening {}",
-                    String::from_utf8_lossy(&full)
+                    rhp_values::text::lossless(&full)
                 ),
             ));
         }

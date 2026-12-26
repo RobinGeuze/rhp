@@ -1,0 +1,2000 @@
+== st
+new: ~a#1  | 1
+arrnew: ~a#1  | 1
+two: ~a#1 ~b#2  | 2
+fn: ~a#1  | 1
+fnarr: ~a#1  | 1
+nestn: ~a#2  | 1
+prop: ~a#2  | 2
+proparr: ~a#2  | 2
+dim: ~a#1  | 1
+coal: ~a#2  | 2
+ter: ~a#1  | 1
+elv: ~a#1  | 1
+mat: ~a#1  | 1
+clone: ~a#1 ~a#2  | 2
+gen:  | 1
+clos: ~a#2  | 1
+asg:  | 2~a#1 
+cast: ~a#1  | 2
+casta: ~a#2  | 2
+spread: ~a#1 ~b#2  | 2
+meth: ~a#2  | 1
+fcc: ~a#2  | 2
+closobj:  | 2
+dyn: ~a#2  | 2
+ao: ~a#3  | 2
+aodim: ~a#3  | 3
+aa: ~a#3  | 3
+str: ~a#2  | 2
+inst: ~a#2  | 2
+cmp: ~a#2 ~b#3  | 3
+cmp2: ~a#2 ~a#3  | 3
+conc: ~a#2 ~b#3  | 3
+magic: ~foo#3  | 3
+call: ~a#3  | 2
+scall: ~a#2  | 2
+inv: ~i#4 ~a#3  | 2
+bif: ~b#3 ~a#2  | 2
+bif2: ~a#3 ~b#4  | 4
+usort: ~a#3 ~b#2  | 2
+chain: ~a#3 ~b#4  | 2
+nss: ~a#3  | 3
+args: S~a#2 ~b#3  | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5  | 5
+vari: ~v#4 ~a#2 ~b#3  | 3
+named: S~b#3 ~a#2  | 2
+spr: S~a#2 ~b#3  | 3
+cuf: S~a#2 ~b#3  | 3
+cufa: S~a#2 ~b#3  | 3
+thr: ~a#2  | 3
+== asg
+new: k~a#2  | 2
+arrnew: k~a#2  | 2
+two: k~a#2 ~b#3  | 3
+fn: k~a#2  | 2
+fnarr: k~a#2  | 2
+nestn: k~a#3  | 2
+prop: k~a#3  | 3
+proparr: k~a#3  | 3
+dim: k~a#2  | 2
+coal: k~a#3  | 3
+ter: k~a#2  | 2
+elv: k~a#2  | 2
+mat: k~a#2  | 2
+clone: ~a#2 k~a#3  | 3
+gen: k | 2
+clos: k~a#3  | 3
+asg: k | 3~a#2 
+cast: k~a#2  | 3
+casta: k~a#3  | 3
+spread: k~a#2 ~b#3  | 3
+meth: k~a#3  | 3
+fcc: k~a#2  | 2
+closobj: k | 2
+dyn: k~a#2  | 2
+ao: k~a#3  | 2
+aodim: k~a#3  | 3
+aa: k~a#3  | 3
+str: ~a#2 k | 2
+inst: ~a#2 k | 2
+cmp: ~a#2 ~b#3 k | 3
+cmp2: ~a#2 ~a#3 k | 3
+conc: ~a#2 ~b#3 k | 3
+magic: k~foo#3  | 3
+call: k~a#3  | 3
+scall: k~a#2  | 2
+inv: ~a#3 k~i#4  | 4
+bif: k~b#3 ~a#2  | 2
+bif2: ~a#3 k~b#4  | 4
+usort: k~a#3 ~b#2  | 2
+chain: ~a#3 k~b#4  | 2
+nss: ~a#3 k | 3
+args: S~a#2 k~b#3  | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k | 5
+vari: ~v#4 ~a#2 k~b#3  | 3
+named: S~b#3 k~a#2  | 2
+spr: S~a#2 k~b#3  | 3
+cuf: S~a#2 k~b#3  | 3
+cufa: S~a#2 k~b#3  | 3
+thr: k~a#2  | 2
+== asg2
+new: ~old#2 k~a#3  | 3
+arrnew: ~old#2 k~a#3  | 3
+two: ~old#2 k~a#3 ~b#4  | 4
+fn: ~old#2 k~a#3  | 3
+fnarr: ~old#2 k~a#3  | 3
+nestn: ~old#2 k~a#4  | 3
+prop: ~old#2 k~a#4  | 4
+proparr: ~old#2 k~a#4  | 4
+dim: ~old#2 k~a#3  | 3
+coal: ~old#2 k~a#4  | 4
+ter: ~old#2 k~a#3  | 3
+elv: ~old#2 k~a#3  | 3
+mat: ~old#2 k~a#3  | 3
+clone: ~a#3 ~old#2 k~a#4  | 4
+gen: ~old#2 k | 3
+clos: ~old#2 k~a#4  | 4
+asg: ~old#2 k | 2~a#3 
+cast: ~old#2 k~a#3  | 4
+casta: ~old#2 k~a#4  | 4
+spread: ~old#2 k~a#3 ~b#4  | 4
+meth: ~old#2 k~a#4  | 4
+fcc: ~old#2 k~a#3  | 3
+closobj: ~old#2 k | 3
+dyn: ~old#2 k~a#3  | 3
+ao: ~old#2 k~a#4  | 3
+aodim: ~old#2 k~a#4  | 4
+aa: ~old#2 k~a#4  | 4
+str: ~a#3 ~old#2 k | 2
+inst: ~a#3 ~old#2 k | 2
+cmp: ~a#3 ~b#4 ~old#2 k | 2
+cmp2: ~a#3 ~a#4 ~old#2 k | 2
+conc: ~a#3 ~b#4 ~old#2 k | 2
+magic: ~old#2 k~foo#4  | 4
+call: ~old#2 k~a#4  | 4
+scall: ~old#2 k~a#3  | 3
+inv: ~a#4 ~old#2 k~i#5  | 5
+bif: ~old#2 k~b#4 ~a#3  | 3
+bif2: ~a#4 ~old#2 k~b#5  | 5
+usort: ~old#2 k~a#4 ~b#3  | 3
+chain: ~a#4 ~old#2 k~b#5  | 3
+nss: ~a#4 ~old#2 k | 2
+args: S~a#3 ~old#2 k~b#4  | 4
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 ~old#2 k | 2
+vari: ~v#5 ~a#3 ~old#2 k~b#4  | 4
+named: S~b#4 ~old#2 k~a#3  | 3
+spr: S~a#3 ~old#2 k~b#4  | 4
+cuf: S~a#3 ~old#2 k~b#4  | 4
+cufa: S~a#3 ~old#2 k~b#4  | 4
+thr: ~old#2 k~a#3  | 3
+== echo
+new: ~a#2 1 | 2
+arrnew: ~a#2  | 2
+two: ~a#2 ~b#3  | 3
+fn: ~a#2 1 | 2
+fnarr: ~a#2  | 2
+nestn: ~a#3 1 | 2
+prop: ~a#3 1 | 3
+proparr: ~a#3  | 3
+dim: ~a#2 1 | 2
+coal: ~a#3 1 | 3
+ter: ~a#2 1 | 2
+elv: ~a#2 1 | 2
+mat: ~a#2 1 | 2
+clone: ~a#2 ~a#3 1 | 3
+gen: 1 | 2
+clos: ~a#3 1 | 3
+asg: 1 | 3~a#2 
+cast: ~a#2 1 | 3
+casta: ~a#3  | 3
+spread: ~a#2 ~b#3  | 3
+meth: ~a#3 1 | 3
+fcc: ~a#2 1 | 2
+closobj: 1 | 2
+dyn: ~a#2 1 | 2
+ao: ~a#3 1 | 2
+aodim: ~a#3 1 | 3
+aa: ~a#3 1 | 3
+str: ~a#2  | 2
+inst: ~a#2  | 2
+cmp: ~a#2 ~b#3  | 3
+cmp2: ~a#2 ~a#3  | 3
+conc: ~a#2 ~b#3  | 3
+magic: ~foo#3 1 | 3
+call: ~a#3 1 | 3
+scall: ~a#2 1 | 2
+inv: ~a#3 ~i#4 1 | 4
+bif: ~b#3 ~a#2  | 2
+bif2: ~a#3 ~b#4  | 4
+usort: ~a#3 ~b#2  | 2
+chain: ~a#3 ~b#4 1 | 2
+nss: ~a#3  | 3
+args: S~a#2 ~b#3 1 | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5  | 5
+vari: ~v#4 ~a#2 ~b#3 1 | 3
+named: S~b#3 ~a#2 1 | 2
+spr: S~a#2 ~b#3 1 | 3
+cuf: S~a#2 ~b#3 1 | 3
+cufa: S~a#2 ~b#3 1 | 3
+thr: ~a#2 1 | 2
+== if
+new: ~a#2 y | 2
+arrnew: ~a#2 y | 2
+two: ~a#2 ~b#3 y | 3
+fn: ~a#2 y | 2
+fnarr: ~a#2 y | 2
+nestn: ~a#3 y | 2
+prop: ~a#3 y | 3
+proparr: ~a#3 y | 3
+dim: ~a#2 y | 2
+coal: ~a#3 y | 3
+ter: ~a#2 y | 2
+elv: ~a#2 y | 2
+mat: ~a#2 y | 2
+clone: ~a#2 ~a#3 y | 3
+gen: y | 2
+clos: ~a#3 y | 3
+asg: y | 3~a#2 
+cast: ~a#2 y | 3
+casta: ~a#3 y | 3
+spread: ~a#2 ~b#3 y | 3
+meth: ~a#3 y | 3
+fcc: ~a#2 y | 2
+closobj: y | 2
+dyn: ~a#2 y | 2
+ao: ~a#3 y | 2
+aodim: ~a#3 y | 3
+aa: ~a#3 y | 3
+str: ~a#2 y | 2
+inst: ~a#2 y | 2
+cmp: ~a#2 ~b#3  | 3
+cmp2: ~a#2 ~a#3 y | 3
+conc: ~a#2 ~b#3 y | 3
+magic: ~foo#3 y | 3
+call: ~a#3 y | 3
+scall: ~a#2 y | 2
+inv: ~a#3 ~i#4 y | 4
+bif: ~b#3 ~a#2 y | 2
+bif2: ~a#3 ~b#4 y | 4
+usort: ~a#3 ~b#2 y | 2
+chain: ~a#3 ~b#4 y | 2
+nss: ~a#3 y | 3
+args: S~a#2 ~b#3 y | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5  | 5
+vari: ~v#4 ~a#2 ~b#3 y | 3
+named: S~b#3 ~a#2 y | 2
+spr: S~a#2 ~b#3 y | 3
+cuf: S~a#2 ~b#3 y | 3
+cufa: S~a#2 ~b#3 y | 3
+thr: ~a#2 y | 2
+== arg
+new: ~a#2 k | 2
+arrnew: ~a#2 k | 2
+two: ~a#2 ~b#3 k | 3
+fn: ~a#2 k | 2
+fnarr: ~a#2 k | 2
+nestn: ~a#3 k | 2
+prop: ~a#3 k | 3
+proparr: ~a#3 k | 3
+dim: ~a#2 k | 2
+coal: ~a#3 k | 3
+ter: ~a#2 k | 2
+elv: ~a#2 k | 2
+mat: ~a#2 k | 2
+clone: ~a#2 ~a#3 k | 3
+gen: k | 2
+clos: ~a#3 k | 3
+asg: k | 3~a#2 
+cast: ~a#2 k | 3
+casta: ~a#3 k | 3
+spread: ~a#2 ~b#3 k | 3
+meth: ~a#3 k | 3
+fcc: ~a#2 k | 2
+closobj: k | 2
+dyn: ~a#2 k | 2
+ao: ~a#3 k | 2
+aodim: ~a#3 k | 3
+aa: ~a#3 k | 3
+str: ~a#2 k | 2
+inst: ~a#2 k | 2
+cmp: ~a#2 ~b#3 k | 3
+cmp2: ~a#2 ~a#3 k | 3
+conc: ~a#2 ~b#3 k | 3
+magic: ~foo#3 k | 3
+call: ~a#3 k | 3
+scall: ~a#2 k | 2
+inv: ~a#3 ~i#4 k | 4
+bif: ~b#3 ~a#2 k | 2
+bif2: ~a#3 ~b#4 k | 4
+usort: ~a#3 ~b#2 k | 2
+chain: ~a#3 ~b#4 k | 2
+nss: ~a#3 k | 3
+args: S~a#2 ~b#3 k | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k | 5
+vari: ~v#4 ~a#2 ~b#3 k | 3
+named: S~b#3 ~a#2 k | 2
+spr: S~a#2 ~b#3 k | 3
+cuf: S~a#2 ~b#3 k | 3
+cufa: S~a#2 ~b#3 k | 3
+thr: ~a#2 k | 2
+== arr
+new: k~a#2 ~e#3  | 3
+arrnew: k~a#2 ~e#3  | 3
+two: k~a#2 ~b#3 ~e#4  | 4
+fn: k~a#2 ~e#3  | 3
+fnarr: k~a#2 ~e#3  | 3
+nestn: k~a#3 ~e#4  | 4
+prop: k~a#3 ~e#2  | 2
+proparr: k~a#3 ~e#2  | 2
+dim: k~a#2 ~e#3  | 3
+coal: k~a#3 ~e#2  | 2
+ter: k~a#2 ~e#3  | 3
+elv: k~a#2 ~e#3  | 3
+mat: k~a#2 ~e#3  | 3
+clone: ~a#2 k~a#3 ~e#2  | 2
+gen: k~e#3  | 3
+clos: k~a#3 ~e#2  | 2
+asg: k~e#3  | 3~a#2 
+cast: k~a#2 ~e#4  | 4
+casta: k~a#3 ~e#2  | 2
+spread: k~a#2 ~b#3 ~e#4  | 4
+meth: k~a#3 ~e#2  | 2
+fcc: k~a#2 ~e#3  | 3
+closobj: k~e#3  | 3
+dyn: k~a#2 ~e#3  | 3
+ao: k~a#3 ~e#4  | 4
+aodim: k~a#3 ~e#2  | 2
+aa: k~a#3 ~e#2  | 2
+str: ~a#2 k~e#2  | 2
+inst: ~a#2 k~e#2  | 2
+cmp: ~a#2 ~b#3 k~e#3  | 3
+cmp2: ~a#2 ~a#3 k~e#3  | 3
+conc: ~a#2 ~b#3 k~e#3  | 3
+magic: k~foo#3 ~e#2  | 2
+call: k~a#3 ~e#2  | 2
+scall: k~a#2 ~e#3  | 3
+inv: ~a#3 k~i#4 ~e#2  | 2
+bif: k~b#3 ~a#2 ~e#4  | 4
+bif2: ~a#3 k~b#4 ~e#3  | 3
+usort: k~a#3 ~b#2 ~e#4  | 4
+chain: ~a#3 k~b#4 ~e#3  | 3
+nss: ~a#3 k~e#3  | 3
+args: S~a#2 k~b#3 ~e#2  | 2
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k~e#5  | 5
+vari: ~v#4 ~a#2 k~b#3 ~e#2  | 2
+named: S~b#3 k~a#2 ~e#3  | 3
+spr: S~a#2 k~b#3 ~e#2  | 2
+cuf: S~a#2 k~b#3 ~e#2  | 2
+cufa: S~a#2 k~b#3 ~e#2  | 2
+thr: k~a#2 ~e#3  | 3
+== arrk
+new: k~a#2 ~e#3  | 3
+arrnew: k~a#2 ~e#3  | 3
+two: k~a#2 ~b#3 ~e#4  | 4
+fn: k~a#2 ~e#3  | 3
+fnarr: k~a#2 ~e#3  | 3
+nestn: k~a#3 ~e#4  | 4
+prop: k~a#3 ~e#2  | 2
+proparr: k~a#3 ~e#2  | 2
+dim: k~a#2 ~e#3  | 3
+coal: k~a#3 ~e#2  | 2
+ter: k~a#2 ~e#3  | 3
+elv: k~a#2 ~e#3  | 3
+mat: k~a#2 ~e#3  | 3
+clone: ~a#2 k~a#3 ~e#2  | 2
+gen: k~e#3  | 3
+clos: k~a#3 ~e#2  | 2
+asg: k~e#3  | 3~a#2 
+cast: k~a#2 ~e#4  | 4
+casta: k~a#3 ~e#2  | 2
+spread: k~a#2 ~b#3 ~e#4  | 4
+meth: k~a#3 ~e#2  | 2
+fcc: k~a#2 ~e#3  | 3
+closobj: k~e#3  | 3
+dyn: k~a#2 ~e#3  | 3
+ao: k~a#3 ~e#4  | 4
+aodim: k~a#3 ~e#2  | 2
+aa: k~a#3 ~e#2  | 2
+str: ~a#2 k~e#2  | 2
+inst: ~a#2 k~e#2  | 2
+cmp: ~a#2 ~b#3 k~e#3  | 3
+cmp2: ~a#2 ~a#3 k~e#3  | 3
+conc: ~a#2 ~b#3 k~e#3  | 3
+magic: k~foo#3 ~e#2  | 2
+call: k~a#3 ~e#2  | 2
+scall: k~a#2 ~e#3  | 3
+inv: ~a#3 k~i#4 ~e#2  | 2
+bif: k~b#3 ~a#2 ~e#4  | 4
+bif2: ~a#3 k~b#4 ~e#3  | 3
+usort: k~a#3 ~b#2 ~e#4  | 4
+chain: ~a#3 k~b#4 ~e#3  | 3
+nss: ~a#3 k~e#3  | 3
+args: S~a#2 k~b#3 ~e#2  | 2
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k~e#5  | 5
+vari: ~v#4 ~a#2 k~b#3 ~e#2  | 2
+named: S~b#3 k~a#2 ~e#3  | 3
+spr: S~a#2 k~b#3 ~e#2  | 2
+cuf: S~a#2 k~b#3 ~e#2  | 2
+cufa: S~a#2 k~b#3 ~e#2  | 2
+thr: k~a#2 ~e#3  | 3
+== prop
+new: ~old#3 k~a#4  | 2
+arrnew: ~old#3 k~a#4  | 2
+two: ~old#3 k~a#4 ~b#5  | 2
+fn: ~old#3 k~a#4  | 2
+fnarr: ~old#3 k~a#4  | 2
+nestn: ~old#3 k~a#5  | 2
+prop: ~old#3 k~a#5  | 2
+proparr: ~old#3 k~a#5  | 2
+dim: ~old#3 k~a#4  | 2
+coal: ~old#3 k~a#5  | 2
+ter: ~old#3 k~a#4  | 2
+elv: ~old#3 k~a#4  | 2
+mat: ~old#3 k~a#4  | 2
+clone: ~a#4 ~old#3 k~a#5  | 2
+gen: ~old#3 k | 2
+clos: ~old#3 k~a#5  | 2
+asg: ~old#3 k | 2~a#4 
+cast: ~old#3 k~a#4  | 2
+casta: ~old#3 k~a#5  | 2
+spread: ~old#3 k~a#4 ~b#5  | 2
+meth: ~old#3 k~a#5  | 2
+fcc: ~old#3 k~a#4  | 2
+closobj: ~old#3 k | 2
+dyn: ~old#3 k~a#4  | 2
+ao: ~old#3 k~a#5  | 2
+aodim: ~old#3 k~a#5  | 2
+aa: ~old#3 k~a#5  | 2
+str: ~a#4 ~old#3 k | 2
+inst: ~a#4 ~old#3 k | 2
+cmp: ~a#4 ~b#5 ~old#3 k | 2
+cmp2: ~a#4 ~a#5 ~old#3 k | 2
+conc: ~a#4 ~b#5 ~old#3 k | 2
+magic: ~old#3 k~foo#5  | 2
+call: ~old#3 k~a#5  | 2
+scall: ~old#3 k~a#4  | 2
+inv: ~a#5 ~old#3 k~i#6  | 2
+bif: ~old#3 k~b#5 ~a#4  | 2
+bif2: ~a#5 ~old#3 k~b#6  | 2
+usort: ~old#3 k~a#5 ~b#4  | 2
+chain: ~a#5 ~old#3 k~b#6  | 2
+nss: ~a#5 ~old#3 k | 2
+args: S~a#4 ~old#3 k~b#5  | 2
+argsx: ~a#4 ~b#5 ~c#6 ~d#7 ~old#3 k | 2
+vari: ~v#6 ~a#4 ~old#3 k~b#5  | 2
+named: S~b#5 ~old#3 k~a#4  | 2
+spr: S~a#4 ~old#3 k~b#5  | 2
+cuf: S~a#4 ~old#3 k~b#5  | 2
+cufa: S~a#4 ~old#3 k~b#5  | 2
+thr: ~old#3 k~a#4  | 2
+== sprop
+new: ~old#2 k~a#3  | 3
+arrnew: ~old#2 k~a#3  | 3
+two: ~old#2 k~a#3 ~b#4  | 4
+fn: ~old#2 k~a#3  | 3
+fnarr: ~old#2 k~a#3  | 3
+nestn: ~old#2 k~a#4  | 3
+prop: ~old#2 k~a#4  | 4
+proparr: ~old#2 k~a#4  | 4
+dim: ~old#2 k~a#3  | 3
+coal: ~old#2 k~a#4  | 4
+ter: ~old#2 k~a#3  | 3
+elv: ~old#2 k~a#3  | 3
+mat: ~old#2 k~a#3  | 3
+clone: ~a#3 ~old#2 k~a#4  | 4
+gen: ~old#2 k | 3
+clos: ~old#2 k~a#4  | 4
+asg: ~old#2 k | 2~a#3 
+cast: ~old#2 k~a#3  | 4
+casta: ~old#2 k~a#4  | 4
+spread: ~old#2 k~a#3 ~b#4  | 4
+meth: ~old#2 k~a#4  | 4
+fcc: ~old#2 k~a#3  | 3
+closobj: ~old#2 k | 3
+dyn: ~old#2 k~a#3  | 3
+ao: ~old#2 k~a#4  | 3
+aodim: ~old#2 k~a#4  | 4
+aa: ~old#2 k~a#4  | 4
+str: ~a#3 ~old#2 k | 2
+inst: ~a#3 ~old#2 k | 2
+cmp: ~a#3 ~b#4 ~old#2 k | 2
+cmp2: ~a#3 ~a#4 ~old#2 k | 2
+conc: ~a#3 ~b#4 ~old#2 k | 2
+magic: ~old#2 k~foo#4  | 4
+call: ~old#2 k~a#4  | 4
+scall: ~old#2 k~a#3  | 3
+inv: ~a#4 ~old#2 k~i#5  | 5
+bif: ~old#2 k~b#4 ~a#3  | 3
+bif2: ~a#4 ~old#2 k~b#5  | 5
+usort: ~old#2 k~a#4 ~b#3  | 3
+chain: ~a#4 ~old#2 k~b#5  | 3
+nss: ~a#4 ~old#2 k | 2
+args: S~a#3 ~old#2 k~b#4  | 4
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 ~old#2 k | 2
+vari: ~v#5 ~a#3 ~old#2 k~b#4  | 4
+named: S~b#4 ~old#2 k~a#3  | 3
+spr: S~a#3 ~old#2 k~b#4  | 4
+cuf: S~a#3 ~old#2 k~b#4  | 4
+cufa: S~a#3 ~old#2 k~b#4  | 4
+thr: ~old#2 k~a#3  | 3
+== dim
+new: ~old#2 k~a#3  | 3
+arrnew: ~old#2 k~a#3  | 3
+two: ~old#2 k~a#3 ~b#4  | 4
+fn: ~old#2 k~a#3  | 3
+fnarr: ~old#2 k~a#3  | 3
+nestn: ~old#2 k~a#4  | 3
+prop: ~old#2 k~a#4  | 4
+proparr: ~old#2 k~a#4  | 4
+dim: ~old#2 k~a#3  | 3
+coal: ~old#2 k~a#4  | 4
+ter: ~old#2 k~a#3  | 3
+elv: ~old#2 k~a#3  | 3
+mat: ~old#2 k~a#3  | 3
+clone: ~a#3 ~old#2 k~a#4  | 4
+gen: ~old#2 k | 3
+clos: ~old#2 k~a#4  | 4
+asg: ~old#2 k | 2~a#3 
+cast: ~old#2 k~a#3  | 4
+casta: ~old#2 k~a#4  | 4
+spread: ~old#2 k~a#3 ~b#4  | 4
+meth: ~old#2 k~a#4  | 4
+fcc: ~old#2 k~a#3  | 3
+closobj: ~old#2 k | 3
+dyn: ~old#2 k~a#3  | 3
+ao: ~old#2 k~a#4  | 3
+aodim: ~old#2 k~a#4  | 4
+aa: ~old#2 k~a#4  | 4
+str: ~a#3 ~old#2 k | 2
+inst: ~a#3 ~old#2 k | 2
+cmp: ~a#3 ~b#4 ~old#2 k | 2
+cmp2: ~a#3 ~a#4 ~old#2 k | 2
+conc: ~a#3 ~b#4 ~old#2 k | 2
+magic: ~old#2 k~foo#4  | 4
+call: ~old#2 k~a#4  | 4
+scall: ~old#2 k~a#3  | 3
+inv: ~a#4 ~old#2 k~i#5  | 5
+bif: ~old#2 k~b#4 ~a#3  | 3
+bif2: ~a#4 ~old#2 k~b#5  | 5
+usort: ~old#2 k~a#4 ~b#3  | 3
+chain: ~a#4 ~old#2 k~b#5  | 3
+nss: ~a#4 ~old#2 k | 2
+args: S~a#3 ~old#2 k~b#4  | 4
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 ~old#2 k | 2
+vari: ~v#5 ~a#3 ~old#2 k~b#4  | 4
+named: S~b#4 ~old#2 k~a#3  | 3
+spr: S~a#3 ~old#2 k~b#4  | 4
+cuf: S~a#3 ~old#2 k~b#4  | 4
+cufa: S~a#3 ~old#2 k~b#4  | 4
+thr: ~old#2 k~a#3  | 3
+== ref
+new: ~old#2 k~a#3  | 3
+arrnew: ~old#2 k~a#3  | 3
+two: ~old#2 k~a#3 ~b#4  | 4
+fn: ~old#2 k~a#3  | 3
+fnarr: ~old#2 k~a#3  | 3
+nestn: ~old#2 k~a#4  | 3
+prop: ~old#2 k~a#4  | 4
+proparr: ~old#2 k~a#4  | 4
+dim: ~old#2 k~a#3  | 3
+coal: ~old#2 k~a#4  | 4
+ter: ~old#2 k~a#3  | 3
+elv: ~old#2 k~a#3  | 3
+mat: ~old#2 k~a#3  | 3
+clone: ~a#3 ~old#2 k~a#4  | 4
+gen: ~old#2 k | 3
+clos: ~old#2 k~a#4  | 4
+asg: ~old#2 k | 2~a#3 
+cast: ~old#2 k~a#3  | 4
+casta: ~old#2 k~a#4  | 4
+spread: ~old#2 k~a#3 ~b#4  | 4
+meth: ~old#2 k~a#4  | 4
+fcc: ~old#2 k~a#3  | 3
+closobj: ~old#2 k | 3
+dyn: ~old#2 k~a#3  | 3
+ao: ~old#2 k~a#4  | 3
+aodim: ~old#2 k~a#4  | 4
+aa: ~old#2 k~a#4  | 4
+str: ~a#3 ~old#2 k | 2
+inst: ~a#3 ~old#2 k | 2
+cmp: ~a#3 ~b#4 ~old#2 k | 2
+cmp2: ~a#3 ~a#4 ~old#2 k | 2
+conc: ~a#3 ~b#4 ~old#2 k | 2
+magic: ~old#2 k~foo#4  | 4
+call: ~old#2 k~a#4  | 4
+scall: ~old#2 k~a#3  | 3
+inv: ~a#4 ~old#2 k~i#5  | 5
+bif: ~old#2 k~b#4 ~a#3  | 3
+bif2: ~a#4 ~old#2 k~b#5  | 5
+usort: ~old#2 k~a#4 ~b#3  | 3
+chain: ~a#4 ~old#2 k~b#5  | 3
+nss: ~a#4 ~old#2 k | 2
+args: S~a#3 ~old#2 k~b#4  | 4
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 ~old#2 k | 2
+vari: ~v#5 ~a#3 ~old#2 k~b#4  | 4
+named: S~b#4 ~old#2 k~a#3  | 3
+spr: S~a#3 ~old#2 k~b#4  | 4
+cuf: S~a#3 ~old#2 k~b#4  | 4
+cufa: S~a#3 ~old#2 k~b#4  | 4
+thr: ~old#2 k~a#3  | 3
+== ret
+new: ~a#3 k | 2
+arrnew: ~a#3 k | 2
+two: ~a#3 ~b#4 k | 2
+fn: ~a#3 k | 2
+fnarr: ~a#3 k | 2
+nestn: ~a#4 k | 2
+prop: ~a#4 k | 2
+proparr: ~a#4 k | 2
+dim: ~a#3 k | 2
+coal: ~a#4 k | 2
+ter: ~a#3 k | 2
+elv: ~a#3 k | 2
+mat: ~a#3 k | 2
+clone: ~a#3 ~a#4 k | 2
+gen: k | 2
+clos: ~a#4 k | 2
+asg: ~a#3 k | 2
+cast: ~a#3 k | 2
+casta: ~a#4 k | 2
+spread: ~a#3 ~b#4 k | 2
+meth: ~a#4 k | 2
+fcc: ~a#3 k | 2
+closobj: k | 2
+dyn: ~a#3 k | 2
+ao: ~a#4 k | 2
+aodim: ~a#4 k | 2
+aa: ~a#4 k | 2
+str: ~a#3 k | 2
+inst: ~a#3 k | 2
+cmp: ~a#3 ~b#4 k | 2
+cmp2: ~a#3 ~a#4 k | 2
+conc: ~a#3 ~b#4 k | 2
+magic: ~foo#4 k | 2
+call: ~a#4 k | 2
+scall: ~a#3 k | 2
+inv: ~a#4 ~i#5 k | 2
+bif: ~b#4 ~a#3 k | 2
+bif2: ~a#4 ~b#5 k | 2
+usort: ~a#4 ~b#3 k | 2
+chain: ~a#4 ~b#5 k | 2
+nss: ~a#4 k | 2
+args: S~a#3 ~b#4 k | 2
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 k | 2
+vari: ~v#5 ~a#3 ~b#4 k | 2
+named: S~b#4 ~a#3 k | 2
+spr: S~a#3 ~b#4 k | 2
+cuf: S~a#3 ~b#4 k | 2
+cufa: S~a#3 ~b#4 k | 2
+thr: ~a#3 k | 2
+== ret2
+new: ~loc#3 k~a#4  | 4
+arrnew: ~loc#3 k~a#4  | 4
+two: ~loc#3 k~a#4 ~b#5  | 5
+fn: ~loc#3 k~a#4  | 4
+fnarr: ~loc#3 k~a#4  | 4
+nestn: ~loc#3 k~a#5  | 4
+prop: ~loc#3 k~a#5  | 5
+proparr: ~loc#3 k~a#5  | 5
+dim: ~loc#3 k~a#4  | 4
+coal: ~loc#3 k~a#5  | 5
+ter: ~loc#3 k~a#4  | 4
+elv: ~loc#3 k~a#4  | 4
+mat: ~loc#3 k~a#4  | 4
+clone: ~a#4 ~loc#3 k~a#5  | 5
+gen: ~loc#3 k | 4
+clos: ~loc#3 k~a#5  | 5
+asg: ~loc#3 k~a#4  | 4
+cast: ~loc#3 k~a#4  | 5
+casta: ~loc#3 k~a#5  | 5
+spread: ~loc#3 k~a#4 ~b#5  | 5
+meth: ~loc#3 k~a#5  | 5
+fcc: ~loc#3 k~a#4  | 4
+closobj: ~loc#3 k | 4
+dyn: ~loc#3 k~a#4  | 4
+ao: ~loc#3 k~a#5  | 4
+aodim: ~loc#3 k~a#5  | 5
+aa: ~loc#3 k~a#5  | 5
+str: ~a#4 ~loc#3 k | 2
+inst: ~a#4 ~loc#3 k | 2
+cmp: ~a#4 ~b#5 ~loc#3 k | 2
+cmp2: ~a#4 ~a#5 ~loc#3 k | 2
+conc: ~a#4 ~b#5 ~loc#3 k | 2
+magic: ~loc#3 k~foo#5  | 5
+call: ~loc#3 k~a#5  | 5
+scall: ~loc#3 k~a#4  | 4
+inv: ~a#5 ~loc#3 k~i#6  | 6
+bif: ~loc#3 k~b#5 ~a#4  | 4
+bif2: ~a#5 ~loc#3 k~b#6  | 6
+usort: ~loc#3 k~a#5 ~b#4  | 4
+chain: ~a#5 ~loc#3 k~b#6  | 4
+nss: ~a#5 ~loc#3 k | 2
+args: S~a#4 ~loc#3 k~b#5  | 5
+argsx: ~a#4 ~b#5 ~c#6 ~d#7 ~loc#3 k | 2
+vari: ~v#6 ~a#4 ~loc#3 k~b#5  | 5
+named: S~b#5 ~loc#3 k~a#4  | 4
+spr: S~a#4 ~loc#3 k~b#5  | 5
+cuf: S~a#4 ~loc#3 k~b#5  | 5
+cufa: S~a#4 ~loc#3 k~b#5  | 5
+thr: ~loc#3 k~a#4  | 4
+== fin
+new: F~loc#3 k~a#4  | 4
+arrnew: F~loc#3 k~a#4  | 4
+two: F~loc#3 k~a#4 ~b#5  | 5
+fn: F~loc#3 k~a#4  | 4
+fnarr: F~loc#3 k~a#4  | 4
+nestn: F~loc#3 k~a#5  | 4
+prop: F~loc#3 k~a#5  | 5
+proparr: F~loc#3 k~a#5  | 5
+dim: F~loc#3 k~a#4  | 4
+coal: F~loc#3 k~a#5  | 5
+ter: F~loc#3 k~a#4  | 4
+elv: F~loc#3 k~a#4  | 4
+mat: F~loc#3 k~a#4  | 4
+clone: ~a#4 F~loc#3 k~a#5  | 5
+gen: F~loc#3 k | 4
+clos: F~loc#3 k~a#5  | 5
+asg: F~loc#3 k~a#4  | 4
+cast: F~loc#3 k~a#4  | 5
+casta: F~loc#3 k~a#5  | 5
+spread: F~loc#3 k~a#4 ~b#5  | 5
+meth: F~loc#3 k~a#5  | 5
+fcc: F~loc#3 k~a#4  | 4
+closobj: F~loc#3 k | 4
+dyn: F~loc#3 k~a#4  | 4
+ao: F~loc#3 k~a#5  | 4
+aodim: F~loc#3 k~a#5  | 5
+aa: F~loc#3 k~a#5  | 5
+str: ~a#4 F~loc#3 k | 2
+inst: ~a#4 F~loc#3 k | 2
+cmp: ~a#4 ~b#5 F~loc#3 k | 2
+cmp2: ~a#4 ~a#5 F~loc#3 k | 2
+conc: ~a#4 ~b#5 F~loc#3 k | 2
+magic: F~loc#3 k~foo#5  | 5
+call: F~loc#3 k~a#5  | 5
+scall: F~loc#3 k~a#4  | 4
+inv: ~a#5 F~loc#3 k~i#6  | 6
+bif: F~loc#3 k~b#5 ~a#4  | 4
+bif2: ~a#5 F~loc#3 k~b#6  | 6
+usort: F~loc#3 k~a#5 ~b#4  | 4
+chain: ~a#5 F~loc#3 k~b#6  | 4
+nss: ~a#5 F~loc#3 k | 2
+args: S~a#4 F~loc#3 k~b#5  | 5
+argsx: ~a#4 ~b#5 ~c#6 ~d#7 F~loc#3 k | 2
+vari: ~v#6 ~a#4 F~loc#3 k~b#5  | 5
+named: S~b#5 F~loc#3 k~a#4  | 4
+spr: S~a#4 F~loc#3 k~b#5  | 5
+cuf: S~a#4 F~loc#3 k~b#5  | 5
+cufa: S~a#4 F~loc#3 k~b#5  | 5
+thr: F~loc#3 k~a#4  | 4
+== fe
+new: ll~a#2 k | 2
+arrnew: ll~a#2 k | 2
+two: ll~a#2 ~b#3 k | 3
+fn: ll~a#2 k | 2
+fnarr: ll~a#2 k | 2
+nestn: ll~a#3 k | 2
+prop: ll~a#3 k | 3
+proparr: ll~a#3 k | 3
+dim: ll~a#2 k | 2
+coal: ll~a#3 k | 3
+ter: ll~a#2 k | 2
+elv: ll~a#2 k | 2
+mat: ll~a#2 k | 2
+clone: ~a#2 ll~a#3 k | 3
+gen: llk | 2
+clos: ll~a#3 k | 3
+asg: llk | 3~a#2 
+cast: ll~a#2 k | 3
+casta: ll~a#3 k | 3
+spread: ll~a#2 ~b#3 k | 3
+meth: ll~a#3 k | 3
+fcc: ll~a#2 k | 2
+closobj: llk | 2
+dyn: ll~a#2 k | 2
+ao: ll~a#3 k | 2
+aodim: ll~a#3 k | 3
+aa: ll~a#3 k | 3
+str: ~a#2 llk | 2
+inst: ~a#2 llk | 2
+cmp: ~a#2 ~b#3 llk | 3
+cmp2: ~a#2 ~a#3 llk | 3
+conc: ~a#2 ~b#3 llk | 3
+magic: ll~foo#3 k | 3
+call: ll~a#3 k | 3
+scall: ll~a#2 k | 2
+inv: ~a#3 ll~i#4 k | 4
+bif: ll~b#3 ~a#2 k | 2
+bif2: ~a#3 ll~b#4 k | 4
+usort: ll~a#3 ~b#2 k | 2
+chain: ~a#3 ll~b#4 k | 2
+nss: ~a#3 llk | 3
+args: S~a#2 ll~b#3 k | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 llk | 5
+vari: ~v#4 ~a#2 ll~b#3 k | 3
+named: S~b#3 ll~a#2 k | 2
+spr: S~a#2 ll~b#3 k | 3
+cuf: S~a#2 ll~b#3 k | 3
+cufa: S~a#2 ll~b#3 k | 3
+thr: ll~a#2 k | 2
+== list
+new: k~a#2 ~e#3  | 3
+arrnew: k~a#2 ~e#3  | 3
+two: k~a#2 ~b#3 ~e#4  | 4
+fn: k~a#2 ~e#3  | 3
+fnarr: k~a#2 ~e#3  | 3
+nestn: k~a#3 ~e#4  | 4
+prop: k~a#3 ~e#2  | 2
+proparr: k~a#3 ~e#2  | 2
+dim: k~a#2 ~e#3  | 3
+coal: k~a#3 ~e#2  | 2
+ter: k~a#2 ~e#3  | 3
+elv: k~a#2 ~e#3  | 3
+mat: k~a#2 ~e#3  | 3
+clone: ~a#2 k~a#3 ~e#2  | 2
+gen: k~e#3  | 3
+clos: k~a#3 ~e#2  | 2
+asg: k~e#3  | 3~a#2 
+cast: k~a#2 ~e#4  | 4
+casta: k~a#3 ~e#2  | 2
+spread: k~a#2 ~b#3 ~e#4  | 4
+meth: k~a#3 ~e#2  | 2
+fcc: k~a#2 ~e#3  | 3
+closobj: k~e#3  | 3
+dyn: k~a#2 ~e#3  | 3
+ao: k~a#3 ~e#4  | 4
+aodim: k~a#3 ~e#2  | 2
+aa: k~a#3 ~e#2  | 2
+str: ~a#2 k~e#2  | 2
+inst: ~a#2 k~e#2  | 2
+cmp: ~a#2 ~b#3 k~e#3  | 3
+cmp2: ~a#2 ~a#3 k~e#3  | 3
+conc: ~a#2 ~b#3 k~e#3  | 3
+magic: k~foo#3 ~e#2  | 2
+call: k~a#3 ~e#2  | 2
+scall: k~a#2 ~e#3  | 3
+inv: ~a#3 k~i#4 ~e#2  | 2
+bif: k~b#3 ~a#2 ~e#4  | 4
+bif2: ~a#3 k~b#4 ~e#3  | 3
+usort: k~a#3 ~b#2 ~e#4  | 4
+chain: ~a#3 k~b#4 ~e#3  | 3
+nss: ~a#3 k~e#3  | 3
+args: S~a#2 k~b#3 ~e#2  | 2
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k~e#5  | 5
+vari: ~v#4 ~a#2 k~b#3 ~e#2  | 2
+named: S~b#3 k~a#2 ~e#3  | 3
+spr: S~a#2 k~b#3 ~e#2  | 2
+cuf: S~a#2 k~b#3 ~e#2  | 2
+cufa: S~a#2 k~b#3 ~e#2  | 2
+thr: k~a#2 ~e#3  | 3
+== yield
+new: lY~a#5 l | 4
+arrnew: lY~a#5 l | 4
+two: lY~a#5 ~b#6 l | 4
+fn: lY~a#5 l | 4
+fnarr: lY~a#5 l | 4
+nestn: lY~a#6 l | 4
+prop: lY~a#6 l | 4
+proparr: lY~a#6 l | 4
+dim: lY~a#5 l | 4
+coal: lY~a#6 l | 4
+ter: lY~a#5 l | 4
+elv: lY~a#5 l | 4
+mat: lY~a#5 l | 4
+clone: ~a#5 lY~a#6 l | 4
+gen: lYl | 4
+clos: lY~a#6 l | 4
+asg: lYl~a#5  | 4
+cast: lY~a#5 l | 4
+casta: lY~a#6 l | 4
+spread: lY~a#5 ~b#6 l | 4
+meth: lY~a#6 l | 4
+fcc: lY~a#5 l | 4
+closobj: lYl | 4
+dyn: lY~a#5 l | 4
+ao: lY~a#6 l | 4
+aodim: lY~a#6 l | 4
+aa: lY~a#6 l | 4
+str: ~a#5 lYl | 4
+inst: ~a#5 lYl | 4
+cmp: ~a#5 ~b#6 lYl | 4
+cmp2: ~a#5 ~a#6 lYl | 4
+conc: ~a#5 ~b#6 lYl | 4
+magic: lY~foo#6 l | 4
+call: lY~a#6 l | 4
+scall: lY~a#5 l | 4
+inv: ~a#6 lY~i#7 l | 4
+bif: lY~b#6 ~a#5 l | 4
+bif2: ~a#6 lY~b#7 l | 4
+usort: lY~a#6 ~b#5 l | 4
+chain: ~a#6 lY~b#7 l | 4
+nss: ~a#6 lYl | 4
+args: S~a#5 lY~b#6 l | 4
+argsx: ~a#5 ~b#6 ~c#7 ~d#8 lYl | 4
+vari: ~v#7 ~a#5 lY~b#6 l | 4
+named: S~b#6 lY~a#5 l | 4
+spr: S~a#5 lY~b#6 l | 4
+cuf: S~a#5 lY~b#6 l | 4
+cufa: S~a#5 lY~b#6 l | 4
+thr: lY~a#5 l | 4
+== send
+new: Y~a#4 k | 3
+arrnew: Y~a#4 k | 3
+two: Y~a#4 ~b#5 k | 3
+fn: Y~a#4 k | 3
+fnarr: Y~a#4 k | 3
+nestn: Y~a#5 k | 3
+prop: Y~a#5 k | 3
+proparr: Y~a#5 k | 3
+dim: Y~a#4 k | 3
+coal: Y~a#5 k | 3
+ter: Y~a#4 k | 3
+elv: Y~a#4 k | 3
+mat: Y~a#4 k | 3
+clone: ~a#4 Y~a#5 k | 3
+gen: Yk | 3
+clos: Y~a#5 k | 3
+asg: Yk | 3~a#4 
+cast: Y~a#4 k | 3
+casta: Y~a#5 k | 3
+spread: Y~a#4 ~b#5 k | 3
+meth: Y~a#5 k | 3
+fcc: Y~a#4 k | 3
+closobj: Yk | 3
+dyn: Y~a#4 k | 3
+ao: Y~a#5 k | 3
+aodim: Y~a#5 k | 3
+aa: Y~a#5 k | 3
+str: ~a#4 Yk | 3
+inst: ~a#4 Yk | 3
+cmp: ~a#4 ~b#5 Yk | 3
+cmp2: ~a#4 ~a#5 Yk | 3
+conc: ~a#4 ~b#5 Yk | 3
+magic: Y~foo#5 k | 3
+call: Y~a#5 k | 3
+scall: Y~a#4 k | 3
+inv: ~a#5 Y~i#6 k | 3
+bif: Y~b#5 ~a#4 k | 3
+bif2: ~a#5 Y~b#6 k | 3
+usort: Y~a#5 ~b#4 k | 3
+chain: ~a#5 Y~b#6 k | 3
+nss: ~a#5 Yk | 3
+args: S~a#4 Y~b#5 k | 3
+argsx: ~a#4 ~b#5 ~c#6 ~d#7 Yk | 3
+vari: ~v#6 ~a#4 Y~b#5 k | 3
+named: S~b#5 Y~a#4 k | 3
+spr: S~a#4 Y~b#5 k | 3
+cuf: S~a#4 Y~b#5 k | 3
+cufa: S~a#4 Y~b#5 k | 3
+thr: Y~a#4 k | 3
+== match
+new: ~a#2 2 | 2
+arrnew: ~a#2 2 | 2
+two: ~a#2 ~b#3 2 | 3
+fn: ~a#2 2 | 2
+fnarr: ~a#2 2 | 2
+nestn: ~a#3 2 | 2
+prop: ~a#3 2 | 3
+proparr: ~a#3 2 | 3
+dim: ~a#2 2 | 2
+coal: ~a#3 2 | 3
+ter: ~a#2 2 | 2
+elv: ~a#2 2 | 2
+mat: ~a#2 2 | 2
+clone: ~a#2 ~a#3 2 | 3
+gen: 2 | 2
+clos: ~a#3 2 | 3
+asg: 2 | 3~a#2 
+cast: ~a#2 2 | 3
+casta: ~a#3 2 | 3
+spread: ~a#2 ~b#3 2 | 3
+meth: ~a#3 2 | 3
+fcc: ~a#2 2 | 2
+closobj: 2 | 2
+dyn: ~a#2 2 | 2
+ao: ~a#3 2 | 2
+aodim: ~a#3 2 | 3
+aa: ~a#3 2 | 3
+str: ~a#2 2 | 2
+inst: ~a#2 2 | 2
+cmp: ~a#2 ~b#3 2 | 3
+cmp2: ~a#2 ~a#3 2 | 3
+conc: ~a#2 ~b#3 2 | 3
+magic: ~foo#3 2 | 3
+call: ~a#3 2 | 3
+scall: ~a#2 2 | 2
+inv: ~a#3 ~i#4 2 | 4
+bif: ~b#3 ~a#2 2 | 2
+bif2: ~a#3 ~b#4 2 | 4
+usort: ~a#3 ~b#2 2 | 2
+chain: ~a#3 ~b#4 2 | 2
+nss: ~a#3 2 | 3
+args: S~a#2 ~b#3 2 | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 2 | 5
+vari: ~v#4 ~a#2 ~b#3 2 | 3
+named: S~b#3 ~a#2 2 | 2
+spr: S~a#2 ~b#3 2 | 3
+cuf: S~a#2 ~b#3 2 | 3
+cufa: S~a#2 ~b#3 2 | 3
+thr: ~a#2 2 | 2
+== sw
+new: d~a#2  | 2
+arrnew: d~a#2  | 2
+two: d~a#2 ~b#3  | 3
+fn: d~a#2  | 2
+fnarr: d~a#2  | 2
+nestn: d~a#3  | 2
+prop: d~a#3  | 3
+proparr: d~a#3  | 3
+dim: d~a#2  | 2
+coal: d~a#3  | 3
+ter: d~a#2  | 2
+elv: d~a#2  | 2
+mat: d~a#2  | 2
+clone: ~a#2 d~a#3  | 3
+gen: d | 2
+clos: d~a#3  | 3
+asg: d | 3~a#2 
+cast: d~a#2  | 3
+casta: d~a#3  | 3
+spread: d~a#2 ~b#3  | 3
+meth: d~a#3  | 3
+fcc: d~a#2  | 2
+closobj: d | 2
+dyn: d~a#2  | 2
+ao: d~a#3  | 2
+aodim: d~a#3  | 3
+aa: d~a#3  | 3
+str: ~a#2 d | 2
+inst: ~a#2 d | 2
+cmp: ~a#2 ~b#3 d | 3
+cmp2: ~a#2 ~a#3 d | 3
+conc: ~a#2 ~b#3 d | 3
+magic: d~foo#3  | 3
+call: d~a#3  | 3
+scall: d~a#2  | 2
+inv: ~a#3 d~i#4  | 4
+bif: d~b#3 ~a#2  | 2
+bif2: ~a#3 d~b#4  | 4
+usort: d~a#3 ~b#2  | 2
+chain: ~a#3 d~b#4  | 2
+nss: ~a#3 d | 3
+args: S~a#2 d~b#3  | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 d | 5
+vari: ~v#4 ~a#2 d~b#3  | 3
+named: S~b#3 d~a#2  | 2
+spr: S~a#2 d~b#3  | 3
+cuf: S~a#2 d~b#3  | 3
+cufa: S~a#2 d~b#3  | 3
+thr: d~a#2  | 2
+== coal
+new: k~a#2  | 2
+arrnew: k~a#2  | 2
+two: k~a#2 ~b#3  | 3
+fn: k~a#2  | 2
+fnarr: k~a#2  | 2
+nestn: k~a#3  | 2
+prop: k~a#3  | 3
+proparr: k~a#3  | 3
+dim: k~a#2  | 2
+coal: k~a#3  | 3
+ter: k~a#2  | 2
+elv: k~a#2  | 2
+mat: k~a#2  | 2
+clone: ~a#2 k~a#3  | 3
+gen: k | 2
+clos: k~a#3  | 3
+asg: k | 3~a#2 
+cast: k~a#2  | 3
+casta: k~a#3  | 3
+spread: k~a#2 ~b#3  | 3
+meth: k~a#3  | 3
+fcc: k~a#2  | 2
+closobj: k | 2
+dyn: k~a#2  | 2
+ao: k~a#3  | 2
+aodim: k~a#3  | 3
+aa: k~a#3  | 3
+str: ~a#2 k | 2
+inst: ~a#2 k | 2
+cmp: ~a#2 ~b#3 k | 3
+cmp2: ~a#2 ~a#3 k | 3
+conc: ~a#2 ~b#3 k | 3
+magic: k~foo#3  | 3
+call: k~a#3  | 3
+scall: k~a#2  | 2
+inv: ~a#3 k~i#4  | 4
+bif: k~b#3 ~a#2  | 2
+bif2: ~a#3 k~b#4  | 4
+usort: k~a#3 ~b#2  | 2
+chain: ~a#3 k~b#4  | 2
+nss: ~a#3 k | 3
+args: S~a#2 k~b#3  | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k | 5
+vari: ~v#4 ~a#2 k~b#3  | 3
+named: S~b#3 k~a#2  | 2
+spr: S~a#2 k~b#3  | 3
+cuf: S~a#2 k~b#3  | 3
+cufa: S~a#2 k~b#3  | 3
+thr: k~a#2  | 2
+== plus
+new: ~a#2 Ek | 3
+arrnew: ~a#2 Ek | 3
+two: ~a#2 ~b#3 Ek | 4
+fn: ~a#2 Ek | 3
+fnarr: ~a#2 Ek | 3
+nestn: ~a#3 Ek | 4
+prop: ~a#3 Ek | 2
+proparr: ~a#3 Ek | 2
+dim: ~a#2 Ek | 3
+coal: ~a#3 Ek | 2
+ter: ~a#2 Ek | 3
+elv: ~a#2 Ek | 3
+mat: ~a#2 Ek | 3
+clone: ~a#2 ~a#3 Ek | 2
+gen: Ek | 3
+clos: ~a#3 Ek | 2
+asg: Ek | 3~a#2 
+cast: ~a#2 Ek | 4
+casta: ~a#3 Ek | 2
+spread: ~a#2 ~b#3 Ek | 4
+meth: ~a#3 Ek | 2
+fcc: ~a#2 Ek | 3
+closobj: Ek | 3
+dyn: ~a#2 Ek | 3
+ao: ~a#3 Ek | 4
+aodim: ~a#3 Ek | 2
+aa: ~a#3 Ek | 2
+str: ~a#2 Ek | 2
+inst: ~a#2 k | 2
+cmp: ~a#2 ~b#3 k | 3
+cmp2: ~a#2 ~a#3 k | 3
+conc: ~a#2 ~b#3 Ek | 3
+magic: ~foo#3 Ek | 2
+call: ~a#3 Ek | 2
+scall: ~a#2 Ek | 3
+inv: ~a#3 ~i#4 Ek | 2
+bif: ~b#3 ~a#2 Ek | 4
+bif2: ~a#3 ~b#4 Ek | 3
+usort: ~a#3 ~b#2 Ek | 4
+chain: ~a#3 ~b#4 Ek | 3
+nss: ~a#3 Ek | 3
+args: S~a#2 ~b#3 Ek | 2
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k | 5
+vari: ~v#4 ~a#2 ~b#3 Ek | 2
+named: S~b#3 ~a#2 Ek | 3
+spr: S~a#2 ~b#3 Ek | 2
+cuf: S~a#2 ~b#3 Ek | 2
+cufa: S~a#2 ~b#3 Ek | 2
+thr: ~a#2 Ek | 3
+== unset
+new: ~a#2 k | 2
+arrnew: ~a#2 k | 2
+two: ~a#2 ~b#3 k | 3
+fn: ~a#2 k | 2
+fnarr: ~a#2 k | 2
+nestn: ~a#3 k | 2
+prop: ~a#3 k | 3
+proparr: ~a#3 k | 3
+dim: ~a#2 k | 2
+coal: ~a#3 k | 3
+ter: ~a#2 k | 2
+elv: ~a#2 k | 2
+mat: ~a#2 k | 2
+clone: ~a#2 ~a#3 k | 3
+gen: k | 2
+clos: ~a#3 k | 3
+asg: k | 3~a#2 
+cast: ~a#2 k | 3
+casta: ~a#3 k | 3
+spread: ~a#2 ~b#3 k | 3
+meth: ~a#3 k | 3
+fcc: ~a#2 k | 2
+closobj: k | 2
+dyn: ~a#2 k | 2
+ao: ~a#3 k | 2
+aodim: ~a#3 k | 3
+aa: ~a#3 k | 3
+str: ~a#2 k | 2
+inst: ~a#2 k | 2
+cmp: ~a#2 ~b#3 k | 3
+cmp2: ~a#2 ~a#3 k | 3
+conc: ~a#2 ~b#3 k | 3
+magic: ~foo#3 k | 3
+call: ~a#3 k | 3
+scall: ~a#2 k | 2
+inv: ~a#3 ~i#4 k | 4
+bif: ~b#3 ~a#2 k | 2
+bif2: ~a#3 ~b#4 k | 4
+usort: ~a#3 ~b#2 k | 2
+chain: ~a#3 ~b#4 k | 2
+nss: ~a#3 k | 3
+args: S~a#2 ~b#3 k | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k | 5
+vari: ~v#4 ~a#2 ~b#3 k | 3
+named: S~b#3 ~a#2 k | 2
+spr: S~a#2 ~b#3 k | 3
+cuf: S~a#2 ~b#3 k | 3
+cufa: S~a#2 ~b#3 k | 3
+thr: ~a#2 k | 2
+== static
+new: ~a#2 k | 2
+arrnew: ~a#2 k | 2
+two: ~a#2 ~b#3 k | 3
+fn: ~a#2 k | 2
+fnarr: ~a#2 k | 2
+nestn: ~a#3 k | 2
+prop: ~a#3 k | 3
+proparr: ~a#3 k | 3
+dim: ~a#2 k | 2
+coal: ~a#3 k | 3
+ter: ~a#2 k | 2
+elv: ~a#2 k | 2
+mat: ~a#2 k | 2
+clone: ~a#2 ~a#3 k | 3
+gen: k | 2
+clos: ~a#3 k | 3
+asg: k | 3~a#2 
+cast: ~a#2 k | 3
+casta: ~a#3 k | 3
+spread: ~a#2 ~b#3 k | 3
+meth: ~a#3 k | 3
+fcc: ~a#2 k | 2
+closobj: k | 2
+dyn: ~a#2 k | 2
+ao: ~a#3 k | 2
+aodim: ~a#3 k | 3
+aa: ~a#3 k | 3
+str: ~a#2 k | 2
+inst: ~a#2 k | 2
+cmp: ~a#2 ~b#3 k | 3
+cmp2: ~a#2 ~a#3 k | 3
+conc: ~a#2 ~b#3 k | 3
+magic: ~foo#3 k | 3
+call: ~a#3 k | 3
+scall: ~a#2 k | 2
+inv: ~a#3 ~i#4 k | 4
+bif: ~b#3 ~a#2 k | 2
+bif2: ~a#3 ~b#4 k | 4
+usort: ~a#3 ~b#2 k | 2
+chain: ~a#3 ~b#4 k | 2
+nss: ~a#3 k | 3
+args: S~a#2 ~b#3 k | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k | 5
+vari: ~v#4 ~a#2 ~b#3 k | 3
+named: S~b#3 ~a#2 k | 2
+spr: S~a#2 ~b#3 k | 3
+cuf: S~a#2 ~b#3 k | 3
+cufa: S~a#2 ~b#3 k | 3
+thr: ~a#2 k | 2
+== newa
+new: k~a#3  | 2
+arrnew: k~a#3  | 2
+two: k~a#3 ~b#4  | 2
+fn: k~a#3  | 2
+fnarr: k~a#3  | 2
+nestn: k~a#4  | 2
+prop: k~a#4  | 2
+proparr: k~a#4  | 2
+dim: k~a#3  | 2
+coal: k~a#4  | 2
+ter: k~a#3  | 2
+elv: k~a#3  | 2
+mat: k~a#3  | 2
+clone: ~a#3 k~a#4  | 2
+gen: k | 2
+clos: k~a#4  | 2
+asg: k | 2~a#3 
+cast: k~a#3  | 2
+casta: k~a#4  | 2
+spread: k~a#3 ~b#4  | 2
+meth: k~a#4  | 2
+fcc: k~a#3  | 2
+closobj: k | 2
+dyn: k~a#3  | 2
+ao: k~a#4  | 2
+aodim: k~a#4  | 2
+aa: k~a#4  | 2
+str: ~a#3 k | 2
+inst: ~a#3 k | 2
+cmp: ~a#3 ~b#4 k | 2
+cmp2: ~a#3 ~a#4 k | 2
+conc: ~a#3 ~b#4 k | 2
+magic: k~foo#4  | 2
+call: k~a#4  | 2
+scall: k~a#3  | 2
+inv: ~a#4 k~i#5  | 2
+bif: k~b#4 ~a#3  | 2
+bif2: ~a#4 k~b#5  | 2
+usort: k~a#4 ~b#3  | 2
+chain: ~a#4 k~b#5  | 2
+nss: ~a#4 k | 2
+args: S~a#3 k~b#4  | 2
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 k | 2
+vari: ~v#5 ~a#3 k~b#4  | 2
+named: S~b#4 k~a#3  | 2
+spr: S~a#3 k~b#4  | 2
+cuf: S~a#3 k~b#4  | 2
+cufa: S~a#3 k~b#4  | 2
+thr: k~a#3  | 2
+== closure
+new: c~a#3 k | 2
+arrnew: c~a#3 k | 2
+two: c~a#3 ~b#4 k | 2
+fn: c~a#3 k | 2
+fnarr: c~a#3 k | 2
+nestn: c~a#4 k | 2
+prop: c~a#4 k | 2
+proparr: c~a#4 k | 2
+dim: c~a#3 k | 2
+coal: c~a#4 k | 2
+ter: c~a#3 k | 2
+elv: c~a#3 k | 2
+mat: c~a#3 k | 2
+clone: ~a#3 c~a#4 k | 2
+gen: ck | 2
+clos: c~a#4 k | 2
+asg: ck | 2~a#3 
+cast: c~a#3 k | 2
+casta: c~a#4 k | 2
+spread: c~a#3 ~b#4 k | 2
+meth: c~a#4 k | 2
+fcc: c~a#3 k | 2
+closobj: ck | 2
+dyn: c~a#3 k | 2
+ao: c~a#4 k | 2
+aodim: c~a#4 k | 2
+aa: c~a#4 k | 2
+str: ~a#3 ck | 2
+inst: ~a#3 ck | 2
+cmp: ~a#3 ~b#4 ck | 2
+cmp2: ~a#3 ~a#4 ck | 2
+conc: ~a#3 ~b#4 ck | 2
+magic: c~foo#4 k | 2
+call: c~a#4 k | 2
+scall: c~a#3 k | 2
+inv: ~a#4 c~i#5 k | 2
+bif: c~b#4 ~a#3 k | 2
+bif2: ~a#4 c~b#5 k | 2
+usort: c~a#4 ~b#3 k | 2
+chain: ~a#4 c~b#5 k | 2
+nss: ~a#4 ck | 2
+args: S~a#3 c~b#4 k | 2
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 ck | 2
+vari: ~v#5 ~a#3 c~b#4 k | 2
+named: S~b#4 c~a#3 k | 2
+spr: S~a#3 c~b#4 k | 2
+cuf: S~a#3 c~b#4 k | 2
+cufa: S~a#3 c~b#4 k | 2
+thr: c~a#3 k | 2
+== meth
+new: ~a#3 k | 2
+arrnew: ~a#3 k | 2
+two: ~a#3 ~b#4 k | 2
+fn: ~a#3 k | 2
+fnarr: ~a#3 k | 2
+nestn: ~a#4 k | 2
+prop: ~a#4 k | 2
+proparr: ~a#4 k | 2
+dim: ~a#3 k | 2
+coal: ~a#4 k | 2
+ter: ~a#3 k | 2
+elv: ~a#3 k | 2
+mat: ~a#3 k | 2
+clone: ~a#3 ~a#4 k | 2
+gen: k | 2
+clos: ~a#4 k | 2
+asg: k | 2~a#3 
+cast: ~a#3 k | 2
+casta: ~a#4 k | 2
+spread: ~a#3 ~b#4 k | 2
+meth: ~a#4 k | 2
+fcc: ~a#3 k | 2
+closobj: k | 2
+dyn: ~a#3 k | 2
+ao: ~a#4 k | 2
+aodim: ~a#4 k | 2
+aa: ~a#4 k | 2
+str: ~a#3 k | 2
+inst: ~a#3 k | 2
+cmp: ~a#3 ~b#4 k | 2
+cmp2: ~a#3 ~a#4 k | 2
+conc: ~a#3 ~b#4 k | 2
+magic: ~foo#4 k | 2
+call: ~a#4 k | 2
+scall: ~a#3 k | 2
+inv: ~a#4 ~i#5 k | 2
+bif: ~b#4 ~a#3 k | 2
+bif2: ~a#4 ~b#5 k | 2
+usort: ~a#4 ~b#3 k | 2
+chain: ~a#4 ~b#5 k | 2
+nss: ~a#4 k | 2
+args: S~a#3 ~b#4 k | 2
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 k | 2
+vari: ~v#5 ~a#3 ~b#4 k | 2
+named: S~b#4 ~a#3 k | 2
+spr: S~a#3 ~b#4 k | 2
+cuf: S~a#3 ~b#4 k | 2
+cufa: S~a#3 ~b#4 k | 2
+thr: ~a#3 k | 2
+== exc
+new: ~tl#3 ck~a#2  | 4
+arrnew: ~tl#3 ck~a#2  | 4
+two: ~tl#4 ck~a#2 ~b#3  | 5
+fn: ~tl#3 ck~a#2  | 4
+fnarr: ~tl#3 ck~a#2  | 4
+nestn: ~tl#4 ck~a#3  | 5
+prop: ~tl#2 ck~a#3  | 4
+proparr: ~tl#2 ck~a#3  | 4
+dim: ~tl#3 ck~a#2  | 4
+coal: ~tl#2 ck~a#3  | 4
+ter: ~tl#3 ck~a#2  | 4
+elv: ~tl#3 ck~a#2  | 4
+mat: ~tl#3 ck~a#2  | 4
+clone: ~a#2 ~tl#2 ck~a#3  | 4
+gen: ~tl#3 ck | 4
+clos: ~tl#2 ck~a#3  | 4
+asg: ~tl#3 ck | 4~a#2 
+cast: ~tl#4 ck~a#2  | 5
+casta: ~tl#2 ck~a#3  | 4
+spread: ~tl#4 ck~a#2 ~b#3  | 5
+meth: ~tl#2 ck~a#3  | 4
+fcc: ~tl#3 ck~a#2  | 4
+closobj: ~tl#3 ck | 4
+dyn: ~tl#3 ck~a#2  | 4
+ao: ~tl#4 ck~a#3  | 5
+aodim: ~tl#2 ck~a#3  | 4
+aa: ~tl#2 ck~a#3  | 4
+str: ~a#2 ~tl#2 ck | 3
+inst: ~a#2 ~tl#2 ck | 3
+cmp: ~a#2 ~b#3 ~tl#3 ck | 2
+cmp2: ~a#2 ~a#3 ~tl#3 ck | 2
+conc: ~a#2 ~b#3 ~tl#3 ck | 2
+magic: ~tl#2 ck~foo#3  | 4
+call: ~tl#2 ck~a#3  | 4
+scall: ~tl#3 ck~a#2  | 4
+inv: ~a#3 ~tl#2 ck~i#4  | 3
+bif: ~tl#4 ck~b#3 ~a#2  | 5
+bif2: ~a#3 ~tl#3 ck~b#4  | 2
+usort: ~tl#4 ck~a#3 ~b#2  | 5
+chain: ~a#3 ~tl#3 ck~b#4  | 5
+nss: ~a#3 ~tl#3 ck | 2
+args: S~a#2 ~tl#2 ck~b#3  | 4
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 ~tl#5 ck | 4
+vari: ~v#4 ~a#2 ~tl#2 ck~b#3  | 4
+named: S~b#3 ~tl#3 ck~a#2  | 4
+spr: S~a#2 ~tl#2 ck~b#3  | 4
+cuf: S~a#2 ~tl#2 ck~b#3  | 4
+cufa: S~a#2 ~tl#2 ck~b#3  | 4
+thr: ~tl#3 ck~a#2  | 4
+== glob
+new: k~a#2  | 2
+arrnew: k~a#2  | 2
+two: k~a#2 ~b#3  | 3
+fn: k~a#2  | 2
+fnarr: k~a#2  | 2
+nestn: k~a#3  | 2
+prop: k~a#3  | 3
+proparr: k~a#3  | 3
+dim: k~a#2  | 2
+coal: k~a#3  | 3
+ter: k~a#2  | 2
+elv: k~a#2  | 2
+mat: k~a#2  | 2
+clone: ~a#2 k~a#3  | 3
+gen: k | 2
+clos: k~a#3  | 3
+asg: k | 3~a#2 
+cast: k~a#2  | 3
+casta: k~a#3  | 3
+spread: k~a#2 ~b#3  | 3
+meth: k~a#3  | 3
+fcc: k~a#2  | 2
+closobj: k | 2
+dyn: k~a#2  | 2
+ao: k~a#3  | 2
+aodim: k~a#3  | 3
+aa: k~a#3  | 3
+str: ~a#2 k | 2
+inst: ~a#2 k | 2
+cmp: ~a#2 ~b#3 k | 3
+cmp2: ~a#2 ~a#3 k | 3
+conc: ~a#2 ~b#3 k | 3
+magic: k~foo#3  | 3
+call: k~a#3  | 3
+scall: k~a#2  | 2
+inv: ~a#3 k~i#4  | 4
+bif: k~b#3 ~a#2  | 2
+bif2: ~a#3 k~b#4  | 4
+usort: k~a#3 ~b#2  | 2
+chain: ~a#3 k~b#4  | 2
+nss: ~a#3 k | 3
+args: S~a#2 k~b#3  | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k | 5
+vari: ~v#4 ~a#2 k~b#3  | 3
+named: S~b#3 k~a#2  | 2
+spr: S~a#2 k~b#3  | 3
+cuf: S~a#2 k~b#3  | 3
+cufa: S~a#2 k~b#3  | 3
+thr: k~a#2  | 2
+== json
+new: ~a#2 9 | 2
+arrnew: ~a#2 11 | 2
+two: ~a#2 ~b#3 21 | 3
+fn: ~a#2 9 | 2
+fnarr: ~a#2 11 | 2
+nestn: ~a#3 15 | 2
+prop: ~a#3 9 | 3
+proparr: ~a#3 11 | 3
+dim: ~a#2 9 | 2
+coal: ~a#3 9 | 3
+ter: ~a#2 9 | 2
+elv: ~a#2 9 | 2
+mat: ~a#2 9 | 2
+clone: ~a#2 ~a#3 9 | 3
+gen: 2 | 2
+clos: ~a#3 9 | 3
+asg: 9 | 3~a#2 
+cast: ~a#2 15 | 3
+casta: ~a#3 15 | 3
+spread: ~a#2 ~b#3 21 | 3
+meth: ~a#3 9 | 3
+fcc: ~a#2 9 | 2
+closobj: 2 | 2
+dyn: ~a#2 9 | 2
+ao: ~a#3 15 | 2
+aodim: ~a#3 9 | 3
+aa: ~a#3 9 | 3
+str: ~a#2 3 | 2
+inst: ~a#2 4 | 2
+cmp: ~a#2 ~b#3 5 | 3
+cmp2: ~a#2 ~a#3 4 | 3
+conc: ~a#2 ~b#3 4 | 3
+magic: ~foo#3 11 | 3
+call: ~a#3 9 | 3
+scall: ~a#2 9 | 2
+inv: ~a#3 ~i#4 9 | 4
+bif: ~b#3 ~a#2 21 | 2
+bif2: ~a#3 ~b#4 11 | 4
+usort: ~a#3 ~b#2 21 | 2
+chain: ~a#3 ~b#4 15 | 2
+nss: ~a#3 3 | 3
+args: S~a#2 ~b#3 9 | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 1 | 5
+vari: ~v#4 ~a#2 ~b#3 9 | 3
+named: S~b#3 ~a#2 9 | 2
+spr: S~a#2 ~b#3 9 | 3
+cuf: S~a#2 ~b#3 9 | 3
+cufa: S~a#2 ~b#3 9 | 3
+thr: ~a#2 9 | 2
+== cnt
+new: ~a#2 f | 2
+arrnew: ~a#2 t | 2
+two: ~a#2 ~b#3 t | 3
+fn: ~a#2 f | 2
+fnarr: ~a#2 t | 2
+nestn: ~a#3 f | 2
+prop: ~a#3 f | 3
+proparr: ~a#3 t | 3
+dim: ~a#2 f | 2
+coal: ~a#3 f | 3
+ter: ~a#2 f | 2
+elv: ~a#2 f | 2
+mat: ~a#2 f | 2
+clone: ~a#2 ~a#3 f | 3
+gen: f | 2
+clos: ~a#3 f | 3
+asg: f | 3~a#2 
+cast: ~a#2 f | 3
+casta: ~a#3 t | 3
+spread: ~a#2 ~b#3 t | 3
+meth: ~a#3 f | 3
+fcc: ~a#2 f | 2
+closobj: f | 2
+dyn: ~a#2 f | 2
+ao: ~a#3 f | 2
+aodim: ~a#3 f | 3
+aa: ~a#3 f | 3
+str: ~a#2 f | 2
+inst: ~a#2 f | 2
+cmp: ~a#2 ~b#3 f | 3
+cmp2: ~a#2 ~a#3 f | 3
+conc: ~a#2 ~b#3 f | 3
+magic: ~foo#3 f | 3
+call: ~a#3 f | 3
+scall: ~a#2 f | 2
+inv: ~a#3 ~i#4 f | 4
+bif: ~b#3 ~a#2 t | 2
+bif2: ~a#3 ~b#4 t | 4
+usort: ~a#3 ~b#2 t | 2
+chain: ~a#3 ~b#4 f | 2
+nss: ~a#3 f | 3
+args: S~a#2 ~b#3 f | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 f | 5
+vari: ~v#4 ~a#2 ~b#3 f | 3
+named: S~b#3 ~a#2 f | 2
+spr: S~a#2 ~b#3 f | 3
+cuf: S~a#2 ~b#3 f | 3
+cufa: S~a#2 ~b#3 f | 3
+thr: ~a#2 f | 2
+== conc
+new: ~a#2 k | 2
+arrnew: ~a#2 k | 2
+two: ~a#2 ~b#3 k | 3
+fn: ~a#2 k | 2
+fnarr: ~a#2 k | 2
+nestn: ~a#3 k | 2
+prop: ~a#3 k | 3
+proparr: ~a#3 k | 3
+dim: ~a#2 k | 2
+coal: ~a#3 k | 3
+ter: ~a#2 k | 2
+elv: ~a#2 k | 2
+mat: ~a#2 k | 2
+clone: ~a#2 ~a#3 k | 3
+gen: k | 2
+clos: ~a#3 k | 3
+asg: k | 3~a#2 
+cast: ~a#2 k | 3
+casta: ~a#3 k | 3
+spread: ~a#2 ~b#3 k | 3
+meth: ~a#3 k | 3
+fcc: ~a#2 k | 2
+closobj: k | 2
+dyn: ~a#2 k | 2
+ao: ~a#3 k | 2
+aodim: ~a#3 k | 3
+aa: ~a#3 k | 3
+str: ~a#2 k | 2
+inst: ~a#2 k | 2
+cmp: ~a#2 ~b#3 k | 3
+cmp2: ~a#2 ~a#3 k | 3
+conc: ~a#2 ~b#3 k | 3
+magic: ~foo#3 k | 3
+call: ~a#3 k | 3
+scall: ~a#2 k | 2
+inv: ~a#3 ~i#4 k | 4
+bif: ~b#3 ~a#2 k | 2
+bif2: ~a#3 ~b#4 k | 4
+usort: ~a#3 ~b#2 k | 2
+chain: ~a#3 ~b#4 k | 2
+nss: ~a#3 k | 3
+args: S~a#2 ~b#3 k | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 k | 5
+vari: ~v#4 ~a#2 ~b#3 k | 3
+named: S~b#3 ~a#2 k | 2
+spr: S~a#2 ~b#3 k | 3
+cuf: S~a#2 ~b#3 k | 3
+cufa: S~a#2 ~b#3 k | 3
+thr: ~a#2 k | 2
+== loop
+new: l~a#2 l~a#3  | 3
+arrnew: l~a#2 l~a#3  | 3
+two: l~a#2 ~b#3 l~a#4 ~b#5  | 5
+fn: l~a#2 l~a#3  | 3
+fnarr: l~a#2 l~a#3  | 3
+nestn: l~a#3 l~a#5  | 4
+prop: l~a#3 l~a#4  | 4
+proparr: l~a#3 l~a#4  | 4
+dim: l~a#2 l~a#3  | 3
+coal: l~a#3 l~a#4  | 4
+ter: l~a#2 l~a#3  | 3
+elv: l~a#2 l~a#3  | 3
+mat: l~a#2 l~a#3  | 3
+clone: ~a#2 l~a#2 ~a#3 l~a#4  | 4
+gen: ll | 3
+clos: l~a#3 l~a#4  | 4
+asg: l~a#2 l | 2~a#3 
+cast: l~a#2 l~a#4  | 5
+casta: l~a#3 l~a#4  | 4
+spread: l~a#2 ~b#3 l~a#4 ~b#5  | 5
+meth: l~a#3 l~a#4  | 4
+fcc: l~a#2 l~a#3  | 3
+closobj: ll | 3
+dyn: l~a#2 l~a#3  | 3
+ao: l~a#3 l~a#5  | 4
+aodim: l~a#3 l~a#4  | 4
+aa: l~a#3 l~a#4  | 4
+str: ~a#2 l~a#2 l | 2
+inst: ~a#2 l~a#2 l | 2
+cmp: ~a#2 ~b#3 l~a#3 ~b#2 l | 2
+cmp2: ~a#2 ~a#3 l~a#3 ~a#2 l | 2
+conc: ~a#2 ~b#3 l~a#3 ~b#2 l | 2
+magic: l~foo#3 l~foo#4  | 4
+call: l~a#3 l~a#4  | 4
+scall: l~a#2 l~a#3  | 3
+inv: ~a#3 l~a#3 ~i#4 l~i#5  | 5
+bif: l~b#3 ~a#2 l~b#5 ~a#4  | 4
+bif2: ~a#3 l~a#2 ~b#4 l~b#5  | 5
+usort: l~a#3 ~b#2 l~a#5 ~b#4  | 4
+chain: ~a#3 l~a#5 ~b#4 l~b#6  | 3
+nss: ~a#3 l~a#2 l | 2
+args: S~a#2 lS~a#2 ~b#3 l~b#4  | 4
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 l~a#5 ~b#4 ~c#3 ~d#2 l | 2
+vari: ~v#4 ~a#2 l~v#5 ~a#2 ~b#3 l~b#4  | 4
+named: S~b#3 lS~b#4 ~a#2 l~a#3  | 3
+spr: S~a#2 lS~a#2 ~b#3 l~b#4  | 4
+cuf: S~a#2 lS~a#2 ~b#3 l~b#4  | 4
+cufa: S~a#2 lS~a#2 ~b#3 l~b#4  | 4
+thr: l~a#2 l~a#3  | 3
+== cu
+new: k~a#3  | 4
+arrnew: k~a#3  | 4
+two: k~a#3 ~b#4  | 5
+fn: k~a#3  | 4
+fnarr: k~a#3  | 4
+nestn: k~a#4  | 5
+prop: k~a#4  | 3
+proparr: k~a#4  | 3
+dim: k~a#3  | 4
+coal: k~a#4  | 3
+ter: k~a#3  | 4
+elv: k~a#3  | 4
+mat: k~a#3  | 4
+clone: ~a#3 k~a#4  | 3
+gen: k | 4
+clos: k~a#4  | 3
+asg: k | 4~a#3 
+cast: k~a#3  | 5
+casta: k~a#4  | 3
+spread: k~a#3 ~b#4  | 5
+meth: k~a#4  | 3
+fcc: k~a#3  | 4
+closobj: k | 4
+dyn: k~a#3  | 4
+ao: k~a#4  | 5
+aodim: k~a#4  | 3
+aa: k~a#4  | 3
+str: ~a#3 k | 3
+inst: ~a#3 k | 3
+cmp: ~a#3 ~b#4 k | 4
+cmp2: ~a#3 ~a#4 k | 4
+conc: ~a#3 ~b#4 k | 4
+magic: k~foo#4  | 3
+call: k~a#4  | 3
+scall: k~a#3  | 4
+inv: ~a#4 k~i#5  | 3
+bif: k~b#4 ~a#3  | 5
+bif2: ~a#4 k~b#5  | 4
+usort: k~a#4 ~b#3  | 5
+chain: ~a#4 k~b#5  | 4
+nss: ~a#4 k | 4
+args: S~a#3 k~b#4  | 3
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 k | 6
+vari: ~v#5 ~a#3 k~b#4  | 3
+named: S~b#4 k~a#3  | 4
+spr: S~a#3 k~b#4  | 3
+cuf: S~a#3 k~b#4  | 3
+cufa: S~a#3 k~b#4  | 3
+thr: k~a#3  | 4
+== pr
+new: ~a#2 1 | 2
+arrnew: ~a#2  | 2
+two: ~a#2 ~b#3  | 3
+fn: ~a#2 1 | 2
+fnarr: ~a#2  | 2
+nestn: ~a#3 1 | 2
+prop: ~a#3 1 | 3
+proparr: ~a#3  | 3
+dim: ~a#2 1 | 2
+coal: ~a#3 1 | 3
+ter: ~a#2 1 | 2
+elv: ~a#2 1 | 2
+mat: ~a#2 1 | 2
+clone: ~a#2 ~a#3 1 | 3
+gen: 1 | 2
+clos: ~a#3 1 | 3
+asg: 1 | 3~a#2 
+cast: ~a#2 1 | 3
+casta: ~a#3  | 3
+spread: ~a#2 ~b#3  | 3
+meth: ~a#3 1 | 3
+fcc: ~a#2 1 | 2
+closobj: 1 | 2
+dyn: ~a#2 1 | 2
+ao: ~a#3 1 | 2
+aodim: ~a#3 1 | 3
+aa: ~a#3 1 | 3
+str: ~a#2  | 2
+inst: ~a#2  | 2
+cmp: ~a#2 ~b#3  | 3
+cmp2: ~a#2 ~a#3  | 3
+conc: ~a#2 ~b#3  | 3
+magic: ~foo#3 1 | 3
+call: ~a#3 1 | 3
+scall: ~a#2 1 | 2
+inv: ~a#3 ~i#4 1 | 4
+bif: ~b#3 ~a#2  | 2
+bif2: ~a#3 ~b#4  | 4
+usort: ~a#3 ~b#2  | 2
+chain: ~a#3 ~b#4 1 | 2
+nss: ~a#3  | 3
+args: S~a#2 ~b#3 1 | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5  | 5
+vari: ~v#4 ~a#2 ~b#3 1 | 3
+named: S~b#3 ~a#2 1 | 2
+spr: S~a#2 ~b#3 1 | 3
+cuf: S~a#2 ~b#3 1 | 3
+cufa: S~a#2 ~b#3 1 | 3
+thr: ~a#2 1 | 2
+== throw
+new: c~a#3  | 2
+arrnew: c~a#3  | 2
+two: c~a#3 ~b#4  | 2
+fn: c~a#3  | 2
+fnarr: c~a#3  | 2
+nestn: c~a#4  | 2
+prop: c~a#4  | 2
+proparr: c~a#4  | 2
+dim: c~a#3  | 2
+coal: c~a#4  | 2
+ter: c~a#3  | 2
+elv: c~a#3  | 2
+mat: c~a#3  | 2
+clone: ~a#3 c~a#4  | 2
+gen: c | 2
+clos: c~a#4  | 2
+asg: c | 2~a#3 
+cast: c~a#3  | 2
+casta: c~a#4  | 2
+spread: c~a#3 ~b#4  | 2
+meth: c~a#4  | 2
+fcc: c~a#3  | 2
+closobj: c | 2
+dyn: c~a#3  | 2
+ao: c~a#4  | 2
+aodim: c~a#4  | 2
+aa: c~a#4  | 2
+str: ~a#3 c | 2
+inst: ~a#3 c | 2
+cmp: ~a#3 ~b#4 c | 2
+cmp2: ~a#3 ~a#4 c | 2
+conc: ~a#3 ~b#4 c | 2
+magic: c~foo#4  | 2
+call: c~a#4  | 2
+scall: c~a#3  | 2
+inv: ~a#4 c~i#5  | 2
+bif: c~b#4 ~a#3  | 2
+bif2: ~a#4 c~b#5  | 2
+usort: c~a#4 ~b#3  | 2
+chain: ~a#4 c~b#5  | 2
+nss: ~a#4 c | 2
+args: S~a#3 c~b#4  | 2
+argsx: ~a#3 ~b#4 ~c#5 ~d#6 c | 2
+vari: ~v#5 ~a#3 c~b#4  | 2
+named: S~b#4 c~a#3  | 2
+spr: S~a#3 c~b#4  | 2
+cuf: S~a#3 c~b#4  | 2
+cufa: S~a#3 c~b#4  | 2
+thr: c~a#3  | 2
+== inst
+new: ~a#2 1 | 2
+arrnew: ~a#2 0 | 2
+two: ~a#2 ~b#3 0 | 3
+fn: ~a#2 1 | 2
+fnarr: ~a#2 0 | 2
+nestn: ~a#3 0 | 2
+prop: ~a#3 1 | 3
+proparr: ~a#3 0 | 3
+dim: ~a#2 1 | 2
+coal: ~a#3 1 | 3
+ter: ~a#2 1 | 2
+elv: ~a#2 1 | 2
+mat: ~a#2 1 | 2
+clone: ~a#2 ~a#3 1 | 3
+gen: 0 | 2
+clos: ~a#3 1 | 3
+asg: 1 | 3~a#2 
+cast: ~a#2 0 | 3
+casta: ~a#3 0 | 3
+spread: ~a#2 ~b#3 0 | 3
+meth: ~a#3 1 | 3
+fcc: ~a#2 1 | 2
+closobj: 0 | 2
+dyn: ~a#2 1 | 2
+ao: ~a#3 0 | 2
+aodim: ~a#3 1 | 3
+aa: ~a#3 1 | 3
+str: ~a#2 0 | 2
+inst: ~a#2 0 | 2
+cmp: ~a#2 ~b#3 0 | 3
+cmp2: ~a#2 ~a#3 0 | 3
+conc: ~a#2 ~b#3 0 | 3
+magic: ~foo#3 1 | 3
+call: ~a#3 1 | 3
+scall: ~a#2 1 | 2
+inv: ~a#3 ~i#4 1 | 4
+bif: ~b#3 ~a#2 0 | 2
+bif2: ~a#3 ~b#4 0 | 4
+usort: ~a#3 ~b#2 0 | 2
+chain: ~a#3 ~b#4 0 | 2
+nss: ~a#3 0 | 3
+args: S~a#2 ~b#3 1 | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 0 | 5
+vari: ~v#4 ~a#2 ~b#3 1 | 3
+named: S~b#3 ~a#2 1 | 2
+spr: S~a#2 ~b#3 1 | 3
+cuf: S~a#2 ~b#3 1 | 3
+cufa: S~a#2 ~b#3 1 | 3
+thr: ~a#2 1 | 2
+== and
+new: ~a#2 ~e#2 1 | 2
+arrnew: ~a#2 ~e#2 1 | 2
+two: ~a#2 ~b#3 ~e#3 1 | 3
+fn: ~a#2 ~e#2 1 | 2
+fnarr: ~a#2 ~e#2 1 | 2
+nestn: ~a#3 ~e#2 1 | 2
+prop: ~a#3 ~e#3 1 | 3
+proparr: ~a#3 ~e#3 1 | 3
+dim: ~a#2 ~e#2 1 | 2
+coal: ~a#3 ~e#3 1 | 3
+ter: ~a#2 ~e#2 1 | 2
+elv: ~a#2 ~e#2 1 | 2
+mat: ~a#2 ~e#2 1 | 2
+clone: ~a#2 ~a#3 ~e#3 1 | 3
+gen: ~e#2 1 | 2
+clos: ~a#3 ~e#3 1 | 3
+asg: ~e#3 1 | 3~a#2 
+cast: ~a#2 ~e#3 1 | 3
+casta: ~a#3 ~e#3 1 | 3
+spread: ~a#2 ~b#3 ~e#3 1 | 3
+meth: ~a#3 ~e#3 1 | 3
+fcc: ~a#2 ~e#2 1 | 2
+closobj: ~e#2 1 | 2
+dyn: ~a#2 ~e#2 1 | 2
+ao: ~a#3 ~e#2 1 | 2
+aodim: ~a#3 ~e#3 1 | 3
+aa: ~a#3 ~e#3 1 | 3
+str: ~a#2 ~e#2 1 | 2
+inst: ~a#2 ~e#2 1 | 2
+cmp: ~a#2 ~b#3 0 | 3
+cmp2: ~a#2 ~a#3 ~e#3 1 | 3
+conc: ~a#2 ~b#3 ~e#3 1 | 3
+magic: ~foo#3 ~e#3 1 | 3
+call: ~a#3 ~e#3 1 | 3
+scall: ~a#2 ~e#2 1 | 2
+inv: ~a#3 ~i#4 ~e#4 1 | 4
+bif: ~b#3 ~a#2 ~e#2 1 | 2
+bif2: ~a#3 ~b#4 ~e#4 1 | 4
+usort: ~a#3 ~b#2 ~e#2 1 | 2
+chain: ~a#3 ~b#4 ~e#2 1 | 2
+nss: ~a#3 ~e#3 1 | 3
+args: S~a#2 ~b#3 ~e#3 1 | 3
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 0 | 5
+vari: ~v#4 ~a#2 ~b#3 ~e#3 1 | 3
+named: S~b#3 ~a#2 ~e#2 1 | 2
+spr: S~a#2 ~b#3 ~e#3 1 | 3
+cuf: S~a#2 ~b#3 ~e#3 1 | 3
+cufa: S~a#2 ~b#3 ~e#3 1 | 3
+thr: ~a#2 ~e#2 1 | 2
+== dbl
+new: ~a#2 1~a#2 1 | 2
+arrnew: ~a#2 ~a#2  | 2
+two: ~a#2 ~b#3 ~a#3 ~b#2  | 2
+fn: ~a#2 1~a#2 1 | 2
+fnarr: ~a#2 ~a#2  | 2
+nestn: ~a#3 1~a#3 1 | 2
+prop: ~a#3 1~a#2 1 | 2
+proparr: ~a#3 ~a#2  | 2
+dim: ~a#2 1~a#2 1 | 2
+coal: ~a#3 1~a#2 1 | 2
+ter: ~a#2 1~a#2 1 | 2
+elv: ~a#2 1~a#2 1 | 2
+mat: ~a#2 1~a#2 1 | 2
+clone: ~a#2 ~a#3 1~a#3 ~a#2 1 | 2
+gen: 11 | 2
+clos: ~a#3 1~a#2 1 | 2
+asg: 1~a#2 1 | 2~a#3 
+cast: ~a#2 1~a#3 1 | 2
+casta: ~a#3 ~a#2  | 2
+spread: ~a#2 ~b#3 ~a#3 ~b#2  | 2
+meth: ~a#3 1~a#2 1 | 2
+fcc: ~a#2 1~a#2 1 | 2
+closobj: 11 | 2
+dyn: ~a#2 1~a#2 1 | 2
+ao: ~a#3 1~a#3 1 | 2
+aodim: ~a#3 1~a#2 1 | 2
+aa: ~a#3 1~a#2 1 | 2
+str: ~a#2 ~a#2  | 2
+inst: ~a#2 ~a#2  | 2
+cmp: ~a#2 ~b#3 ~a#3 ~b#2  | 2
+cmp2: ~a#2 ~a#3 ~a#3 ~a#2  | 2
+conc: ~a#2 ~b#3 ~a#3 ~b#2  | 2
+magic: ~foo#3 1~foo#2 1 | 2
+call: ~a#3 1~a#2 1 | 2
+scall: ~a#2 1~a#2 1 | 2
+inv: ~a#3 ~i#4 1~a#2 ~i#3 1 | 3
+bif: ~b#3 ~a#2 ~b#3 ~a#2  | 2
+bif2: ~a#3 ~b#4 ~a#3 ~b#2  | 2
+usort: ~a#3 ~b#2 ~a#3 ~b#2  | 2
+chain: ~a#3 ~b#4 1~a#4 ~b#3 1 | 2
+nss: ~a#3 ~a#2  | 2
+args: S~a#2 ~b#3 1S~a#3 ~b#2 1 | 2
+argsx: ~a#2 ~b#3 ~c#4 ~d#5 ~a#5 ~b#4 ~c#3 ~d#2  | 2
+vari: ~v#4 ~a#2 ~b#3 1~v#4 ~a#3 ~b#2 1 | 2
+named: S~b#3 ~a#2 1S~b#3 ~a#2 1 | 2
+spr: S~a#2 ~b#3 1S~a#3 ~b#2 1 | 2
+cuf: S~a#2 ~b#3 1S~a#3 ~b#2 1 | 2
+cufa: S~a#2 ~b#3 1S~a#3 ~b#2 1 | 2
+thr: ~a#2 1~a#2 1 | 2

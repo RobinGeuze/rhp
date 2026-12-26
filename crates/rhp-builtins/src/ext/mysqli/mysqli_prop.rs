@@ -329,7 +329,7 @@ pub(super) fn mysqli_write_property(host: &mut dyn Host, args: &[Value]) -> Resu
         "Error",
         format!(
             "Cannot write read-only property {}::${name}",
-            String::from_utf8_lossy(&class)
+            rhp_values::text::lossless(&class)
         ),
     ))
 }

@@ -360,7 +360,7 @@ fn parse_options(host: &mut dyn Host, opts: &PhpArray) -> Result<BodyOptions, Th
                     "ValueError",
                     format!(
                         "Invalid key \"{}\" in $options argument",
-                        String::from_utf8_lossy(k)
+                        rhp_values::text::lossless(k)
                     ),
                 ))
             }
@@ -370,7 +370,7 @@ fn parse_options(host: &mut dyn Host, opts: &PhpArray) -> Result<BodyOptions, Th
             Value::Int(i) => *i,
             Value::Str(s) => {
                 if let Some(err) = quantity_error(s.as_bytes()) {
-                    host.emit_diagnostic(crate::E_WARNING, err.as_bytes())?;
+                    host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&err))?;
                 }
                 crate::ini_parse_quantity(s.as_bytes())
             }
@@ -519,7 +519,9 @@ fn fn_request_parse_body(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
                     }
                     Diag::Notice(m) => crate::notice(host, "request_parse_body", &m)?,
                     Diag::Warning(m) => crate::warn(host, "request_parse_body", &m)?,
-                    Diag::Sapi(m) => host.emit_diagnostic(crate::E_WARNING, m.as_bytes())?,
+                    Diag::Sapi(m) => {
+                        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&m))?
+                    }
                 }
             }
             if let Some(t) = thrown {
@@ -534,7 +536,7 @@ fn fn_request_parse_body(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
                 host,
                 format!(
                     "Content-Type \"{}\" is not supported",
-                    String::from_utf8_lossy(cstr(&ct))
+                    rhp_values::text::lossless(cstr(&ct))
                 ),
             ));
         }

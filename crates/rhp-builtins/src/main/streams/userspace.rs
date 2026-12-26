@@ -389,7 +389,7 @@ fn try_to_string(host: &mut dyn Host, v: &Value) -> Option<Vec<u8>> {
                     m.extend_from_slice(b" could not be converted to string");
                     host.set_pending_throw(Thrown::error(
                         "Error",
-                        String::from_utf8_lossy(&m).into_owned(),
+                        rhp_values::text::lossless(&m).into_owned(),
                     ));
                     None
                 }
@@ -1659,7 +1659,7 @@ fn fn_stream_wrapper_register(host: &mut dyn Host, args: &[Value]) -> Result<Val
         None => {
             return Err(Thrown::type_error(format!(
                 "{fname}(): Argument #2 ($class) must be a valid class name, \"{}\" given",
-                String::from_utf8_lossy(c_str(&class))
+                rhp_values::text::lossless(c_str(&class))
             )))
         }
     };

@@ -825,7 +825,7 @@ pub fn fn_content(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         return Ok(Value::str(""));
     };
     let read = arc.contents(&arg_bytes(args, 1), false, true);
-    crate::flush_stream_diags(host, &String::from_utf8_lossy(&arg_bytes(args, 2)))?;
+    crate::flush_stream_diags(host, &rhp_values::text::lossless(&arg_bytes(args, 2)))?;
     Ok(read.map_or_else(why_value, |c| Value::str(c.read())))
 }
 
@@ -840,7 +840,7 @@ pub fn fn_read(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let item = Item(e);
     let src = source_of(host, &item)?;
     let read = item.open(src.as_ref(), &arg_bytes(args, 1));
-    crate::flush_stream_diags(host, &String::from_utf8_lossy(&arg_bytes(args, 2)))?;
+    crate::flush_stream_diags(host, &rhp_values::text::lossless(&arg_bytes(args, 2)))?;
     Ok(match read {
         Err(why) => why_value(why),
         Ok(_) if rhp_values::conv::to_bool(&super::deref(&args[3])) => Value::Null,

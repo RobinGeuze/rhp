@@ -1,0 +1,161 @@
+string(2) "ax"
+string(3) "ax1"
+string(6) "ax11.5"
+string(7) "ax11.51"
+string(7) "ax11.51"
+string(7) "ax11.51"
+string(14) "ax11.51ax11.51"
+object(P)#2 (8) {
+  ["s"]=>
+  string(14) "ax11.51ax11.51"
+  ["t"]=>
+  string(1) "b"
+  ["u"]=>
+  string(1) "c"
+  ["ro"]=>
+  string(1) "r"
+  ["ps"]=>
+  string(1) "e"
+  ["h"]=>
+  string(1) "f"
+  ["n"]=>
+  int(5)
+  ["arr"]=>
+  array(1) {
+    ["k"]=>
+    string(1) "v"
+  }
+}
+string(14) "ax11.51ax11.51"
+string(15) "ax11.51ax11.51Z"
+string(16) "ax11.51ax11.51ZY"
+string(17) "ax11.51ax11.51ZYW"
+set f5
+object(P)#2 (8) {
+  ["s"]=>
+  string(17) "ax11.51ax11.51ZYW"
+  ["t"]=>
+  string(2) "b5"
+  ["u"]=>
+  string(2) "c5"
+  ["ro"]=>
+  string(1) "r"
+  ["ps"]=>
+  string(1) "e"
+  ["h"]=>
+  string(2) "f5"
+  ["n"]=>
+  string(2) "55"
+  ["arr"]=>
+  array(1) {
+    ["k"]=>
+    string(1) "v"
+  }
+}
+string(4) "d5d5"
+object(P)#3 (8) {
+  ["s"]=>
+  string(1) "a"
+  ["t"]=>
+  string(1) "b"
+  ["u"]=>
+  string(1) "c"
+  ["ro"]=>
+  string(1) "r"
+  ["ps"]=>
+  string(1) "e"
+  ["h"]=>
+  string(1) "f"
+  ["n"]=>
+  int(5)
+  ["arr"]=>
+  array(1) {
+    ["k"]=>
+    string(1) "v"
+  }
+}
+Cannot modify private(set) property P::$ps from global scope
+Cannot modify readonly property P::$ro
+array(3) {
+  ["k"]=>
+  &string(5) "v1rst"
+  [0]=>
+  array(1) {
+    [0]=>
+    string(2) "w2"
+  }
+  ["n"]=>
+  string(4) "1.5x"
+}
+array(3) {
+  ["k"]=>
+  string(1) "v"
+  [0]=>
+  array(1) {
+    [0]=>
+    string(1) "w"
+  }
+  ["n"]=>
+  float(1.5)
+}
+array(3) {
+  ["k"]=>
+  &string(5) "v1rst"
+  [0]=>
+  array(1) {
+    [0]=>
+    string(2) "w2"
+  }
+  ["n"]=>
+  string(4) "1.5x"
+}
+array(3) {
+  ["k"]=>
+  &string(6) "v1rstk"
+  [0]=>
+  array(1) {
+    [0]=>
+    string(2) "w2"
+  }
+  ["n"]=>
+  string(8) "1.5xqqqn"
+}
+array(1) {
+  ["k"]=>
+  string(6) "vvvvvv"
+}
+E: Array to string conversion
+array(1) {
+  ["k"]=>
+  string(12) "vvvvvvArrayO"
+}
+E: Undefined array key "z"
+E: Undefined variable $undef
+array(2) {
+  ["k"]=>
+  string(3) "v12"
+  ["z"]=>
+  string(1) "u"
+}
+array(1) {
+  ["k"]=>
+  string(1) "v"
+}
+array(1) {
+  [0]=>
+  string(2) "a1"
+}
+E: unexpected NAN value was coerced to string
+string(18) "xNANINF-01.0E+1001"
+string(17) "xNANINF-01.0E+100"
+Object of class Closure could not be converted to string
+string(8) "a11b12.5"
+string(3) "1a1"
+string(2) "12"
+string(3) "123"
+Cannot use assign-op operators with string offsets
+int(2288890)
+int(800000)
+int(2288891)
+int(1200001)
+int(400004)

@@ -418,6 +418,22 @@ as in php, each instruction decides how it fetches its operands.
   (`undef_src_held`), and between a compound assignment's or `++`'s fetch and
   its write (`hold_target` / `follow_target`: the cursor moves to the element's
   own reference, the object, or a null nothing sees).
+- php runs one fetch per step of a path. rhp collects the steps first, so an
+  undefined variable as a key first settles the steps before it
+  (`settle_path_so_far`): `__get` and offsetGet run and the cursor moves to
+  what they return, keys give their diagnostics, containers are made (or
+  refused, and then the key is not read).
+  A compound assignment and `++` settle the path before the operator runs, so
+  a container that refuses the write refuses it first. What the finished
+  fetches made or turned into an array stays when a later one fails
+  (`settle_path`, `path_put`), and a `false` reached through a PHP reference
+  becomes an array without the deprecation (`path_is_ref`).
+- The object of `$o->a->b = v` is fetched for writing after `v` is evaluated,
+  as php's zend_delayed_compile_var orders it: `write_object_steps` compiles
+  the offsets, names and calls of the target before the value,
+  `emit_write_fetches` the `FetchPropW`, `DimFetchW`, … after it. `??=` reads
+  the same parts quietly first (`quiet_read`), and fetches for writing only
+  when it assigns.
 - `CheckCv` warns once where php reads once but rhp fetches several times
   (a `list()` source, a `match` subject php puts in a jump table, the
   operand of a `?->` guard).
@@ -447,7 +463,7 @@ reference over an array, the reference FE_RESET_RW keeps: the loop goes on
 over it when the variable is rebound (`foreach ($v as &$v)`).
 `keycv` = `Reg::MAX` means "no key target".
 ```
-FeReset    { arr_reg, pos_reg, src, end }            start; empty/non-iterable (warns) -> Jmp end
+FeReset    { arr_reg, pos_reg, src, end }            start, with an Iterator's rewind() and first valid(); empty/non-iterable (warns) -> Jmp end
 FeFetch    { arr_reg, pos_reg, keycv, valcv, end }    bind next key?/value, or Jmp end
 FeResetRef { arr_cv, pos_reg, end }                   by-ref: make arr_cv a Ref (held in pos_reg+1), separate, add an iterator
 FeFetchRef { arr_cv, pos_reg, keycv, valcv, end }     promote the next element of the held array to Ref, bind valcv to it
@@ -563,22 +579,28 @@ CallUser    { dst, fnidx, base, argc, cache }     push frame for functions[fnidx
 CallByName  { dst, name: NIdx, base, argc, cache} resolve name at runtime (Err if undefined), then as CallUser/Builtin
 CallDyn     { dst, callee, base, argc }           callee is a runtime callable (Closure/"fn" string/[obj,method]); resolve+dispatch
 InitDynCall { callee }                            INIT_DYNAMIC_CALL's checks before the arguments run (throws what the call would)
--- InitDynCall is emitted only when an argument is more than a literal or
-   a plain variable (otherwise running the arguments first can't be seen);
-   a call by name to an undefined function still runs its arguments first
-   (php's INIT_FCALL_BY_NAME throws before them)
+InitCall    { name, fallback }                    INIT_FCALL_BY_NAME's check: throws "Call to undefined function" before the arguments run
+-- InitDynCall and InitCall are emitted only when an argument is more than a
+   literal or a plain variable (otherwise running the arguments first can't
+   be seen)
 Ret         { src }                               return deref(src); run pending finallys (§3.5); pop frame
 RetNull     {}                                    return Null
 -- argument temporaries move into the callee as they are bound (and a builtin
    takes them), so an object passed as a temporary is freed when the call
    returns and its handle comes back as in php (oop-model.md, "Fresh id")
--- php's FREE_OP, approximated: an instruction that consumes a temporary
-   holding an object or array (binary operators and concatenation past
-   their scalar fast paths, `(string)`, property and dimension reads)
+-- php's FREE_OP: an instruction that consumes a temporary holding an object
+   or array (operators, unary ones too, and concatenation past their scalar
+   fast paths, casts, `??`, `?->`, array literals and unpacking, property and
+   dimension reads)
    clears it (`Vm::free_tmp`), so its destructor runs before the next
    instruction, reported at this one; a compound assignment's operands go
    after its store, as php frees OP_DATA last (`AssignLval` frees them; a
    variable's `Assign` runs inside the operator)
+   A dimension read frees the key, then the container; a write through a
+   temporary (`f()[$k] = v`) the value, the last key, then the container, by
+   `ClearTemps` after it (`free_write_path`, only where one may own an
+   object). An object that zpp makes a string goes while the arguments are
+   parsed (`Vm::zpp_freed`)
 -- php's live ranges, approximated: an exception caught by a try frees the
    try body's temporaries (`ExRegion::temps` up), and one leaving a frame
    frees the frame's, their destructors running (chained) before the
@@ -656,7 +678,9 @@ FetchConst { dst, name: NIdx }        read a user/engine constant (Err "Undefine
 DeclareFn  { fnidx }                  install functions[fnidx] into the live table (conditional/non-hoisted declarations)
 MagicConst { dst, which: u8 }         __LINE__/__FILE__/__FUNCTION__/… from frame/proto
 Halt       {}                         __halt_compiler(): stop this proto as top-level return
-                                      (__COMPILER_HALT_OFFSET__ is folded to the file's offset at compile time)
+                                      (__COMPILER_HALT_OFFSET__ is folded to the file's offset at compile time;
+                                      for a script that zend.multibyte converted, `compile_converted` maps it back
+                                      to the bytes of the file)
 Refuse     { feature: NIdx, reason: NIdx }  emitted ONLY for a structurally-refused node reachable at runtime (§4); raises Thrown::Unsupported
 ```
 OOP opcodes (`New`, `FetchProp`/`AssignProp`, `CallMethod`, `CallStatic`,
@@ -690,6 +714,7 @@ its body's array, so an instruction reaches its site without a lookup.
 - Only what depends on the key and the scope alone is remembered: not a call
   that `__call` answers, a generator's method, a class held in a variable, or
   a trait's static method called on the trait (deprecated each time).
+- `InitMethod` and `InitStatic` (§2.6) use the site of their call.
 - A property read's site holds the object's class, the scope and the slot; a
   store's the same with a `PropTarget`: the slot, what guards it (`readonly`, a
   set visibility) and the type as a mask of value kinds with the classes last
@@ -776,6 +801,18 @@ an enum case is read directly too (`class_const_plain`), and so is a
 static property of an initialized class other than a trait that the
 scope may access (`static_prop_plain`: FETCH_STATIC_PROP_R/IS and the
 cursor root of `self::$a[...] = v`).
+
+`lval .= v` with a string that only its place holds, and a string, number,
+bool or null as `v`, extends the string there: `FetchLvalRw` does the work of
+the `Concat` and the `AssignLval` too and skips them (`append_to_lval`). A
+copy per append would make a loop of them quadratic. On a variable, `Concat`
+does the same with the `AssignOp` after it (`concat_in_place`).
+The shapes most loops use are found directly; any other path of set elements
+and plain properties, references and objects on the way included, by
+`append_at_cursor` (`append.rs`), which looks first and changes nothing when a
+hook, a handler, a set visibility or another holder has a say. `.= $object`
+runs `__toString()` first and extends the string when it is still the one read
+before (`concat_or_append`).
 
 `tests/bench/bench.py` measures CPU time and (on macOS) instructions
 retired on the micro benchmarks there; compare engines with it before and
@@ -874,7 +911,20 @@ and `array_map` call a partial application directly, with its placeholder
 replaced (`partial_apply`), and make no Closure.
 
 `InitUserCall { callee, name }` is INIT_USER_CALL: `call_user_func` refuses
-its callback before the other arguments run.
+its callback before the other arguments run. `InitMethod` / `InitMethodDyn`
+and `InitStatic` / `InitStaticDyn` are INIT_METHOD_CALL and
+INIT_STATIC_METHOD_CALL: the method is looked up, and a missing or hidden one
+refused, before the arguments run. They only check: the call looks the method
+up again, normally on their shared site. The compiler leaves them out when
+the arguments only read (`only_reads`), where no program can tell.
+
+`FunctionProto::arg_ranges` has, for each call, the instructions that compute
+its arguments and the registers that those sent so far and the callee are in
+(for a function, whose arguments stay in their temporaries, a range each). An exception
+there frees the operands of what failed, then the arguments of the calls not
+made yet, innermost call first and each followed by its callee
+(cleanup_unfinished_calls), then the other temporaries
+(`Vm::free_try_temps`).
 
 The line of an instruction is php's CG(zend_lineno): compiling an
 expression sets `ProtoBuilder::cur_line` to its AST node's line and leaves
@@ -1164,16 +1214,37 @@ register borrow and `&mut self`.
 >   (`Vm::plain_answer`), unless something is due or freeing the argument may
 >   run a destructor.
 >
-> **Destructors.** `Vm::destructibles` holds a reference to every object with a
+> **Destructors and handles.** `Vm::destructibles` holds a reference to every object with a
 > destructor, so such an object is released when only that one is left. Code
 > that drops a value the program held calls `Vm::note_drop` first
-> (`release.rs`): it follows what the drop frees and queues the objects left to
-> the list, and their destructors run before the next instruction. A write or
+> (`release.rs`): it follows what the drop frees, in php's order (what an
+> object holds, depth first, then its handle), and queues the objects left to
+> the list; their destructors run before the next instruction, each followed by
+> what its object held. The handles freed around them wait in the same queue
+> (`rhp_values::handles::Due`), so the next `new` takes the one php would give.
+> The order in which a call lets go of things is php's as well: an unused result
+> of a user function goes first, then the variables, extra named arguments,
+> `$this` or the closure, extra arguments; after an internal function (a prelude
+> method too) the arguments, the unused result, then `$this`
+> (`Vm::release_unused_internal`). A write or
 > unset by path keeps what it replaced until its borrows are over, then notes
-> it (`Vm::note_replaced`). A returning frame whose every value has more
+> it (`Vm::note_replaced`). The path is walked part by part, a new part at each
+> object or reference below its start, with no borrow held across parts: a path
+> may come back to where it started (`$n->child->parent->list[] = 1`). A returning frame whose every value has more
 > handles than the frame could hold frees nothing and is not followed
 > (`Vm::release_frame_held`). Code that can't see what it drops sets
-> `Vm::dtor_check`, which scans the whole list.
+> `Vm::dtor_check`, which scans the whole list. What the walk
+> follows is freed next, which takes as long. Shared values count as freed once
+> it has met every handle to them (it counts up to 2048 of them); a value that is
+> borrowed, native state without `get_gc` and more shared values ask for a scan.
+> An object that something else still holds, itself due, is noted as
+> `Due::Later`: the last thing to let go of it is what frees it. `ObjectHandlers::free_order` is for
+> classes whose `free_obj` does not go through the elements as rhp stores them.
+> What the engine calls between instructions (an exception handler, a shutdown
+> function, an autoloader) is called through `Vm::call_and_release`, so that an
+> exception of a destructor there is one of the call. An object that the
+> shutdown sequence destructs stays until the end of the request, even when its
+> destructor let go of it (zend_objects_store_call_destructors).
 > A builtin that lets go of a value it kept from an earlier call (a replaced
 > callback or option) does so with `Host::values_released`; one given an object
 > with native handlers always counts as such, since an extension may keep the
@@ -1187,6 +1258,12 @@ register borrow and `&mut self`.
 > too early for what the builtin around it still holds, so `run_builtin_sig`
 > asks for another. A debug build checks before every instruction that no
 > release was missed.
+> A method of the prelude is one C function in php, so interrupts (async
+> signals, a memory limit crossing) wait inside it and are taken as it returns
+> to the program, with the method still on the trace (`Vm::leaves_prelude`,
+> `Vm::called_by_program`). Signals queued while a builtin threw run with its
+> exception set aside, and it becomes the previous one of what a handler
+> throws (`Vm::signals_after_throw`).
 
 ### 3.4 Exception-table unwinding
 
@@ -1194,6 +1271,11 @@ register borrow and `&mut self`.
 pub struct ExRegion { pub start: PC, pub end: PC, pub catches: Vec<CatchArm>, pub finally: Option<PC> } // protects [start,end)
 pub struct CatchArm { pub classes: Vec<PhpStr>, pub var_reg: Option<Reg>, pub target: PC }              // catch(A|B $e)
 ```
+
+Error texts are Rust `String`s, but quote names and values of any bytes:
+`rhp_values::text::lossless` writes a byte that is not UTF-8 as a private-use
+character, and `text::bytes` turns it back where the message leaves the
+engine. A message must not go through `from_utf8_lossy`.
 
 Both real throws and refusals ride `Err(Thrown)`, so Rust `?` does per-opcode
 unwinding for free; cross-frame unwinding is driven by the table, not by scanning
@@ -1275,7 +1357,13 @@ when it is already in the chain). A `return` or jump discards the pending
 work of each finally block it leaves only after the inner finally blocks
 it must run first have run (`Vm::leave_finallies`).
 
-Generators (generators.rs) follow zend_generators.c. A suspended
+Generators (generators.rs) follow zend_generators.c. `CreateGenerator`
+(ZEND_GENERATOR_CREATE) stands after the code of the parameters when that has
+any (defaults that are no constants, promoted properties): the call runs up to
+it, and what throws there throws from the call. Without such code the call
+makes the generator at once (`FunctionProto::starts_as_generator`). A call
+whose result is not used makes none. The state is the object's payload
+(`GenOwner`): it goes with the object, its last yielded value too. A suspended
 generator's `Frame` lives in its `GenState`; resuming pushes it and runs
 it until `Yield`/`YieldValues` (a yielded value) or `YieldFrom` (attached
 to another generator) hands `yield_out` to the driver. `yield from` over

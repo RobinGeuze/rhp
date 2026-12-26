@@ -256,8 +256,8 @@ fn fn_xr_prop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         "Error",
         format!(
             "Cannot modify readonly property {}::${}",
-            String::from_utf8_lossy(&host.object_class_name(&this).unwrap_or_default()),
-            String::from_utf8_lossy(&name)
+            rhp_values::text::lossless(&host.object_class_name(&this).unwrap_or_default()),
+            rhp_values::text::lossless(&name)
         ),
     ))
 }
@@ -272,8 +272,8 @@ fn unset_property(host: &mut dyn Host, h: &ObjectHandle, name: &[u8]) -> Result<
         "Error",
         format!(
             "Cannot unset {}::${}",
-            String::from_utf8_lossy(&class.unwrap_or_default()),
-            String::from_utf8_lossy(name)
+            rhp_values::text::lossless(&class.unwrap_or_default()),
+            rhp_values::text::lossless(name)
         ),
     ))
 }
@@ -1216,7 +1216,7 @@ fn fn_xr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "Error",
             format!(
                 "Call to undefined method {}()",
-                String::from_utf8_lossy(&name)
+                rhp_values::text::lossless(&name)
             ),
         ));
     };

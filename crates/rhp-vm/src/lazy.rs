@@ -11,12 +11,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use rhp_values::text::lossless;
 use rhp_values::{ClassId, ClassKind, LazyInfo, ObjectData, ObjectHandle, PhpStr, Thrown, Value};
 
 use crate::{deref, Vm};
 
 fn cname(vm: &Vm, cls: ClassId) -> String {
-    String::from_utf8_lossy(vm.class(cls).name.as_bytes()).into_owned()
+    lossless(vm.class(cls).name.as_bytes()).into_owned()
 }
 
 impl Vm {
@@ -133,7 +134,7 @@ impl Vm {
                     }
                     if flags & LazyInfo::SKIP_DESTRUCTOR == 0 {
                         if let Some(i) = self.destructibles.iter().position(|d| Rc::ptr_eq(d, &h)) {
-                            let d = self.destructibles.remove(i);
+                            let d = self.destructibles.remove(i).expect("listed");
                             self.call_destructor(d)?;
                         }
                     }
@@ -524,7 +525,14 @@ impl Vm {
                 // php calls the fcc its zpp resolved in the caller's scope.
                 let call = match arg(2) {
                     v @ (Value::Str(_) | Value::Array(_)) => {
-                        Some(rhp_builtins::Host::wrap_callable(self, v))
+                        let mut call = rhp_builtins::Host::wrap_callable(self, v);
+                        // Not an object php makes: no handle.
+                        if let Value::Closure(c) = &mut call {
+                            if let Some(c) = Rc::get_mut(c) {
+                                rhp_values::release_object_id(std::mem::take(&mut c.id));
+                            }
+                        }
+                        Some(call)
                     }
                     _ => None,
                 };
@@ -534,6 +542,16 @@ impl Vm {
                 }
                 Ok(Value::Object(h))
             }
+            // Z_PARAM_FUNC of a method whose earlier argument is checked in
+            // its body: ("F(): Argument #N ($name)", value).
+            b"lazy_callable" => match rhp_builtins::Host::check_callable(self, &arg(1))? {
+                Some(e) => {
+                    let head = rhp_values::conv::to_string_bytes(&arg(0));
+                    let head = format!("{} must be a valid callback, ", lossless(&head));
+                    Err(e.type_error(self, &head))
+                }
+                None => Ok(Value::Null),
+            },
             // 0: not lazy, 1: uninitialized, 2: initialized proxy
             b"lazy_state" => {
                 let h = obj(0)?;
@@ -578,7 +596,7 @@ impl Vm {
             ),
             _ => Err(Thrown::error(
                 "Error",
-                format!("unknown reflection op {}", String::from_utf8_lossy(op)),
+                format!("unknown reflection op {}", lossless(op)),
             )),
         }
     }
@@ -629,7 +647,7 @@ impl Vm {
         } else {
             "setRawValueWithoutLazyInitialization"
         };
-        let n = String::from_utf8_lossy(name.as_bytes()).into_owned();
+        let n = lossless(name.as_bytes()).into_owned();
         if is_static {
             let decl = self
                 .class(rcls)

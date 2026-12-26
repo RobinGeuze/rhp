@@ -454,7 +454,7 @@ fn fn_method(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "Error",
             format!(
                 "Call to undefined method finfo::{}()",
-                String::from_utf8_lossy(&method)
+                rhp_values::text::lossless(&method)
             ),
         )),
     }

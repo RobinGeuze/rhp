@@ -176,17 +176,17 @@ pub(super) fn functions_php(helper: &str, names: &[(&str, &str)]) -> String {
     for (name, _) in names {
         let f = sigs::function(name.as_bytes())
             .unwrap_or_else(|| panic!("no stub signature for function {name}"));
-        let mut body = body(helper, &format!("'fn:{name}'"), "null", f.params, f.ret);
+        let body = body(helper, &format!("'fn:{name}'"), "null", f.params, f.ret);
         if let Some((since, message)) = sigs::deprecation(f) {
-            let mut msg = format!("Function {}() is deprecated", f.name);
-            if !since.is_empty() {
-                write!(msg, " since {since}").unwrap();
-            }
-            if !message.is_empty() {
-                write!(msg, ", {message}").unwrap();
-            }
-            let msg = msg.replace('\\', "\\\\").replace('\'', "\\'");
-            body = format!("{{ __stdext_deprecated('{msg}'); {}", &body[2..]);
+            let args: Vec<String> = [("since", since), ("message", message)]
+                .into_iter()
+                .filter(|(_, v)| !v.is_empty())
+                .map(|(k, v)| {
+                    let v = v.replace('\\', "\\\\").replace('\'', "\\'");
+                    format!("{k}: '{v}'")
+                })
+                .collect();
+            writeln!(o, "#[\\Deprecated({})]", args.join(", ")).unwrap();
         }
         writeln!(
             o,

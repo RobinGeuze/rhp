@@ -10,6 +10,7 @@
 //! diagnostics and unwinds exceptions; `lifecycle` builds the engine and runs
 //! the shutdown sequence; `host` and `streams` serve the builtins.
 
+mod append;
 mod attributes;
 mod autoload;
 mod builtin_calls;
@@ -70,7 +71,7 @@ use rhp_values::{ClassId, ObjectHandle, PhpStr, Thrown, Value};
 
 use calls::NativeCall;
 use errors::FinallyCont;
-use generators::GenState;
+use generators::GenRef;
 use include::Includer;
 use lvalue::{CursorRoot, CursorSteps};
 use regs::Regs;
@@ -111,6 +112,9 @@ pub struct Vm {
     arg_counts: rustc_hash::FxHashMap<(ClassId, PhpStr), Option<calls::ArgRange>>,
     /// Register files of returned frames, for the next calls.
     reg_pool: frame_stack::RegPool,
+    /// An empty box of a frame that returned, for the next frame that
+    /// needs one.
+    spare_rare: RareBox,
     /// The programs installed so far: the main script is unit 0, then each
     /// included file and eval()'d string, in load order. A program installed
     /// right after one that added no closures and no class declarations
@@ -207,7 +211,7 @@ pub struct Vm {
     // Non-constant class const / static-prop / property-default initializers,
     // evaluated after all classes link (so cross-class/enum refs resolve).
     // Generator runtime state, keyed by the Generator object's id.
-    generators: rustc_hash::FxHashMap<u32, GenState>,
+    generators: rustc_hash::FxHashMap<u32, GenRef>,
     // Set by `Yield` / `YieldFrom` to tell the generator driver why the
     // frame stopped.
     yield_out: Option<generators::YieldOut>,
@@ -264,6 +268,10 @@ pub struct Vm {
     /// Set with `cuf_caller` when the callback was checked already
     /// (`CallFlags::CHECKED`): its deprecations were raised.
     cuf_checked: bool,
+    /// Set with `cuf_caller`: the callback's arguments, taken from the
+    /// builtin's. Only the callee's frame holds them (ZEND_SEND_USER,
+    /// ZEND_SEND_ARRAY).
+    cuf_args: Option<(Vec<Value>, crate::calls::NamedArgs)>,
     /// The stack depth of the builtin call whose result is unused
     /// (`CallFlags::RESULT_UNUSED`), else `usize::MAX`.
     unused_call_depth: usize,
@@ -273,6 +281,9 @@ pub struct Vm {
     /// The builtin about to run got a dynamic call's raw arguments: its
     /// by-value positions are dereferenced first.
     dyn_raw_args: bool,
+    /// For running builtins whose zpp parsed arguments into other types: the
+    /// start of the arguments, and those as they were passed (for traces).
+    passed_args: Vec<(*const Value, Vec<(usize, Value)>)>,
     /// Set by a direct call by name (`f(...)`) right before its builtin
     /// runs; any other way to reach a builtin is php's ZEND_CALL_DYNAMIC.
     call_direct: bool,
@@ -392,6 +403,10 @@ pub struct Vm {
     /// [`Vm::check_dynamic_prop`]'s last error was thrown by the handler of
     /// the deprecation.
     dyn_prop_threw: bool,
+    /// The error handler threw on the missing property a compound
+    /// assignment or `++` works on ([`Vm::cursor_read`]'s error): php made
+    /// it null and computes all the same.
+    rw_leaf_threw: bool,
     /// The include kind while an include opens its file (php's docref
     /// names the include then).
     include_docref: Option<&'static str>,
@@ -412,7 +427,8 @@ pub struct Vm {
     /// `CG(unclean_shutdown)`: a fatal error bailed out. User filters no
     /// longer run.
     unclean_shutdown: bool,
-    /// Open streams with a filter layer, plus user wrapper streams (their
+    /// Open streams with a filter layer, plus user wrapper streams and
+    /// others whose close may run PHP code (their
     /// release is checked at once: php frees a resource on its last
     /// reference, and their close runs PHP code).
     filtered_streams: u32,
@@ -425,7 +441,7 @@ pub struct Vm {
     // order). An entry whose only owner is this list has been released by the
     // program: its destructor runs at the next check (`dtor_check`), as php's
     // refcount release would. Whatever is left runs at request shutdown.
-    destructibles: Vec<ObjectHandle>,
+    destructibles: std::collections::VecDeque<ObjectHandle>,
     // Objects a fatal error's bailout marked destructed
     // (zend_objects_store_mark_destructed): kept, never destructed, until
     // shutdown ends.
@@ -574,7 +590,8 @@ struct Frame {
     /// What a variadic parameter collected, as bound: php copies those
     /// arguments into the parameter's array and keeps them in the frame
     /// until it goes, so `func_get_args()` and traces show them and their
-    /// objects live whatever the function does to the parameter.
+    /// objects live whatever the function does to the parameter. Of a
+    /// `__call` the named arguments, which php keeps likewise.
     variadic_args: Option<rhp_values::PhpArray>,
     /// What few frames have.
     rare: RareBox,
@@ -601,6 +618,9 @@ struct Rare {
     /// Arguments passed beyond the declared parameters (non-variadic callee):
     /// kept for `func_get_args()` and exception-trace `args`.
     extra_args: Vec<Value>,
+    /// Arguments of a prelude function as they were passed, where zpp
+    /// converts a copy (parameter, scalar): what a trace shows.
+    as_passed: Vec<(usize, Value)>,
     /// `include`/`require`/`eval` frame: the construct name shown in
     /// traces, and the frame whose variable scope it runs in.
     include: Option<(&'static str, usize)>,
@@ -637,6 +657,23 @@ impl RareBox {
     #[inline(always)]
     fn get_mut(&mut self) -> Option<&mut Rare> {
         self.0.as_deref_mut()
+    }
+
+    /// The box without what is in it.
+    #[inline]
+    fn emptied(&mut self) -> RareBox {
+        if let Some(r) = self.get_mut() {
+            drop(std::mem::take(r));
+        }
+        RareBox(self.0.take())
+    }
+
+    /// Take `spare`'s box if there is none yet.
+    #[inline]
+    fn reuse(&mut self, spare: &mut RareBox) {
+        if self.0.is_none() {
+            self.0 = spare.0.take();
+        }
     }
 
     fn make(&mut self) -> &mut Rare {
@@ -698,7 +735,7 @@ type FeLive = (Reg, Reg, bool, u32);
 impl Drop for Frame {
     fn drop(&mut self) {
         if !self.regs.is_empty() || self.closure.is_some() {
-            self.release(rhp_values::gc::state(), |_| {});
+            self.release(rhp_values::gc::state());
         }
         // Temporaries go with the register file.
         self.regs = Regs::from(Vec::new());
@@ -706,11 +743,30 @@ impl Drop for Frame {
 }
 
 impl Frame {
-    /// Free the frame's variables, `$this` and Closure as php's
-    /// leave helper does (what dropping it starts with; done again, it
-    /// does nothing). `note` sees each value before it is dropped.
+    /// The extra arguments and what a variadic parameter collected: they go
+    /// after the variables, and before `$this` and the temporaries.
     #[inline(always)]
-    fn release(&mut self, gc: &rhp_values::gc::State, mut note: impl FnMut(&Value)) {
+    fn release_arguments(&mut self) {
+        if let Some(r) = self.rare.get_mut() {
+            drop(std::mem::take(&mut r.extra_args));
+        }
+        drop(self.variadic_args.take());
+    }
+
+    /// Free the frame's variables, extra arguments, `$this` and Closure as
+    /// php's leave helper does (what dropping it starts with; done again, it
+    /// does nothing).
+    #[inline(always)]
+    fn release(&mut self, gc: &rhp_values::gc::State) {
+        self.release_variables(gc, |_| {});
+        self.release_arguments();
+        self.release_this(gc, |_| {});
+    }
+
+    /// The first step of [`Frame::release`]. `note` sees each value before
+    /// it is dropped.
+    #[inline(always)]
+    fn release_variables(&mut self, gc: &rhp_values::gc::State, mut note: impl FnMut(&Value)) {
         if let Some(r) = self.rare.get_mut() {
             for (pos, arr, by_ref, id) in std::mem::take(&mut r.fe_live) {
                 dispatch::release_fe_iter(&mut self.regs, pos, arr, by_ref, id);
@@ -721,16 +777,13 @@ impl Frame {
         // a cycle as it goes (a prelude function is internal in php: it
         // has none). Scalars and temporaries go with the register file.
         let proto = &*self.proto;
-        let this = match proto.this_cv {
-            Some(cv) => self
-                .regs
-                .get_mut(cv as usize)
-                .map(|s| std::mem::replace(s, Value::Null)),
-            None => None,
-        };
+        let this = proto.this_cv.map_or(usize::MAX, usize::from);
         if !proto.is_internal() {
             let n = (proto.num_cvs as usize).min(self.regs.len());
-            for slot in &mut self.regs[..n] {
+            for (i, slot) in self.regs[..n].iter_mut().enumerate() {
+                if i == this {
+                    continue;
+                }
                 if let Value::Object(_)
                 | Value::Array(_)
                 | Value::Ref(_)
@@ -744,14 +797,23 @@ impl Frame {
                 }
             }
         }
-        if let Some(this) = this {
+        if this < self.regs.len() {
             // A prelude method's variables go before its `$this` too.
-            for slot in &mut *self.regs {
-                if !dispatch::is_scalar(slot) {
+            for (i, slot) in self.regs.iter_mut().enumerate() {
+                if i != this && !dispatch::is_scalar(slot) {
                     let v = std::mem::replace(slot, Value::Null);
                     note(&v);
                 }
             }
+        }
+    }
+
+    /// The last step of [`Frame::release`]: `$this`, then the Closure.
+    #[inline(always)]
+    fn release_this(&mut self, gc: &rhp_values::gc::State, mut note: impl FnMut(&Value)) {
+        let this = self.proto.this_cv;
+        let this = this.and_then(|cv| self.regs.get_mut(cv as usize));
+        if let Some(this) = this.map(|s| std::mem::replace(s, Value::Null)) {
             if self.closure.is_none() && !self.internal_caller {
                 rhp_values::gc::possible_root_in(gc, &this);
             }
@@ -784,6 +846,12 @@ impl Frame {
     /// See [`Rare::extra_args`].
     fn extra_args(&self) -> &[Value] {
         self.rare.get().map_or(&[], |r| &r.extra_args)
+    }
+
+    /// See [`Rare::as_passed`].
+    fn as_passed(&self, i: usize) -> Option<&Value> {
+        let kept = &self.rare.get()?.as_passed;
+        kept.iter().find(|(k, _)| *k == i).map(|(_, v)| v)
     }
 
     /// See [`Rare::dyn_vars`].

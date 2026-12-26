@@ -750,7 +750,9 @@ fn tl_offset(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Thrown> {
             let id = r.id as i64;
             host.emit_diagnostic(
                 crate::E_WARNING,
-                format!("Resource ID#{id} used as offset, casting to integer ({id})").as_bytes(),
+                &rhp_values::text::bytes(&format!(
+                    "Resource ID#{id} used as offset, casting to integer ({id})"
+                )),
             )?;
             Some(id)
         }

@@ -20,6 +20,7 @@
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use rhp_builtins::zend::object_handlers::FreeOrder;
 use rhp_bytecode::Reg;
 use rhp_values::handles::{self, Due};
 use rhp_values::{gc, ClassId, ClosureHandle, ObjectHandle, PhpStr, Thrown, Value};
@@ -39,8 +40,6 @@ pub(crate) struct Pending {
     /// The first object put off was released before any stream whose
     /// filters still have to run.
     before_streams: bool,
-    /// The walk gave up: scan the list now, however long it is.
-    pub(crate) scan: bool,
     /// List entries looked at by scans, less a share for each object one
     /// released: past [`SCAN_FREE`], scans of a long list are rationed.
     pub(crate) scanned: usize,
@@ -105,18 +104,16 @@ struct Seen {
 /// Follows what dropping a set of values frees.
 pub(crate) struct Walk<'a> {
     vm: &'a Vm,
-    /// Shared values met so far. A shared value is freed too when every
+    /// The first shared values met. A shared value is freed too when every
     /// handle to it is among what is dropped.
     seen: SmallVec<[Seen; 16]>,
+    /// The other shared values met, with their count (no request memory).
+    more: rustc_hash::FxHashMap<*const (), usize>,
     /// What to put off: the objects left to the list, and the handles of
     /// those freed.
     due: SmallVec<[Due; 8]>,
     /// An object is among them.
     any: bool,
-    /// Values the walk may still look at.
-    budget: usize,
-    /// Too much to follow.
-    over: bool,
     /// Something freed holds values the walk can't see.
     opaque: bool,
 }
@@ -141,25 +138,18 @@ impl Walk<'_> {
             s.n += 1;
             return s.n;
         }
-        if self.seen.len() == self.seen.inline_size() {
-            // (A spilled list would count as request memory.)
-            self.over = true;
-        } else {
+        if self.seen.len() < self.seen.inline_size() {
             self.seen.push(Seen { ptr, n: 1 });
+            return 1;
         }
-        1
+        let more = &mut self.more;
+        let n = rhp_values::mem::uncounted(|| more.entry(ptr).or_insert(0));
+        *n += 1;
+        *n
     }
 
     pub(crate) fn values<'v>(&mut self, vs: impl Iterator<Item = &'v Value>) {
         for v in vs {
-            if self.over {
-                return;
-            }
-            if self.budget == 0 {
-                self.over = true;
-                return;
-            }
-            self.budget -= 1;
             self.value(v);
         }
     }
@@ -168,24 +158,28 @@ impl Walk<'_> {
         match v {
             Value::Object(h) => self.object(h),
             Value::Array(a) => self.array(a),
-            Value::Ref(r) => {
-                let n = Rc::strong_count(r);
-                if self.met(Rc::as_ptr(r).cast(), n) == n {
-                    match r.try_borrow() {
-                        Ok(v) => self.values(std::iter::once(&*v)),
-                        Err(_) => self.opaque = true,
-                    }
-                }
-            }
+            Value::Ref(r) => self.reference_of(r, Rc::strong_count(r)),
             Value::Closure(c) => self.closure(c),
             _ => {}
         }
     }
 
+    fn reference_of(&mut self, r: &rhp_values::PhpRef, n: usize) {
+        if self.met(Rc::as_ptr(r).cast(), n) == n {
+            match r.try_borrow() {
+                Ok(v) => self.value(&v),
+                Err(_) => self.opaque = true,
+            }
+        }
+    }
+
     pub(crate) fn array(&mut self, a: &rhp_values::PhpArray) {
-        let n = a.ref_count();
+        self.array_of(a, a.ref_count());
+    }
+
+    fn array_of(&mut self, a: &rhp_values::PhpArray, n: usize) {
         if self.met(std::ptr::from_ref(a.data()).cast(), n) == n {
-            self.values(a.values());
+            rhp_values::stack::deep(|| self.values(a.values()));
         }
     }
 
@@ -201,20 +195,28 @@ impl Walk<'_> {
     }
 
     pub(crate) fn closure(&mut self, c: &ClosureHandle) {
-        let n = Rc::strong_count(c);
+        self.closure_of(c, Rc::strong_count(c));
+    }
+
+    fn closure_of(&mut self, c: &ClosureHandle, n: usize) {
         if self.met(Rc::as_ptr(c).cast(), n) == n {
             if c.weakly_referenced.get() {
                 self.weak_entries(c.id);
             }
             self.values(c.captures.iter());
+            match c.statics.try_borrow() {
+                Ok(s) => {
+                    for (_, r) in s.iter() {
+                        self.reference_of(r, Rc::strong_count(r));
+                    }
+                }
+                Err(_) => self.opaque = true,
+            }
             if let Some(this) = &c.bound_this {
                 self.object(this);
             }
             if let Some(w) = &c.wrapped {
                 self.values(std::iter::once(&**w));
-            }
-            if c.statics.try_borrow().map_or(true, |s| !s.is_empty()) {
-                self.opaque = true;
             }
             self.put(Due::Handle {
                 id: c.id,
@@ -228,28 +230,32 @@ impl Walk<'_> {
     fn weak_entries(&mut self, id: u32) {
         let mut entries = Vec::new();
         rhp_builtins::zend::weakrefs::key_gc_entries(id, &mut entries);
-        for (_, v) in &entries {
-            match v {
-                // (Less the handle in `entries`.)
-                Value::Object(h) if Rc::strong_count(h) == 3 && self.vm.listed(h) => {
-                    self.put(Due::Object(Rc::as_ptr(h).cast()));
-                }
-                v if handles_of(v) == 0 => {}
-                _ => self.opaque = true,
-            }
-        }
+        let held: Vec<Value> = entries.into_iter().map(|(_, v)| v).collect();
+        self.copies(&held);
     }
 
     /// The values native state holds, given as second handles.
     fn copies(&mut self, held: &[Value]) {
+        let at = |v: &Value| match v {
+            Value::Object(h) => Rc::as_ptr(h).cast::<()>(),
+            Value::Array(a) => std::ptr::from_ref(a.data()).cast(),
+            Value::Ref(r) => Rc::as_ptr(r).cast(),
+            Value::Closure(c) => Rc::as_ptr(c).cast(),
+            _ => std::ptr::null(),
+        };
+        let mut second = rustc_hash::FxHashMap::default();
+        for v in held.iter().filter(|v| handles_of(v) > 2) {
+            *second.entry(at(v)).or_insert(0) += 1;
+        }
         for v in held {
-            let Value::Object(h) = v else {
-                self.opaque |= handles_of(v) > 0;
-                continue;
-            };
-            let same = |v: &&Value| matches!(v, Value::Object(o) if Rc::ptr_eq(o, h));
-            let n = Rc::strong_count(h) - held.iter().filter(same).count();
-            self.object_of(h, n);
+            let n = handles_of(v) - second.get(&at(v)).copied().unwrap_or(1).min(handles_of(v));
+            match v {
+                Value::Object(h) => self.object_of(h, n),
+                Value::Array(a) => self.array_of(a, n),
+                Value::Ref(r) => self.reference_of(r, n),
+                Value::Closure(c) => self.closure_of(c, n),
+                _ => {}
+            }
         }
     }
 
@@ -275,7 +281,8 @@ impl Walk<'_> {
                 self.weak_entries(o.id);
             }
             let handlers = self.vm.class(o.class).handlers;
-            let last_first = handlers.is_some_and(|t| t.frees_last_first);
+            let order = handlers.map_or(FreeOrder::Stored, |t| t.free_order);
+            let last_first = order == FreeOrder::LastFirst;
             let mut map = Vec::new();
             if let Some(get_gc) = handlers.and_then(|t| t.get_gc) {
                 let mut held = Vec::new();
@@ -300,6 +307,20 @@ impl Walk<'_> {
                 self.values(std::iter::once(&l.initializer).chain(&l.call));
                 if let Some(i) = &l.instance {
                     self.object(i);
+                }
+            }
+            if order == FreeOrder::ObjectThenInfo {
+                if let (Some(Value::Array(objects)), Some(Value::Array(infos))) =
+                    (o.props().slot(0), o.props().slot(1))
+                {
+                    if objects.ref_count() == 1 && infos.ref_count() == 1 {
+                        self.values(o.props().values().skip(2));
+                        for (k, v) in objects.iter() {
+                            self.value(v);
+                            self.values(infos.get(&k).into_iter());
+                        }
+                        return;
+                    }
                 }
             }
             for v in o.props().values() {
@@ -597,46 +618,37 @@ impl Vm {
     }
 
     fn walk_drops(&mut self, f: impl FnOnce(&mut Walk<'_>)) {
-        let live = self.destructibles.len();
-        if live == 0 {
+        if self.destructibles.is_empty() {
             return;
         }
-        // Following as many values as the list has entries costs no more
-        // than the scan it saves.
-        let budget = live.max(64);
+        // (What is followed is freed next, which takes as long.)
         let mut w = Walk {
             vm: self,
             seen: SmallVec::new(),
+            more: rustc_hash::FxHashMap::default(),
             due: SmallVec::new(),
             any: false,
-            budget,
-            over: false,
             opaque: false,
         };
         f(&mut w);
-        if w.opaque {
-            let any = w.any;
-            let over = w.over;
-            let due = w.due;
-            self.dtor_check = true;
-            self.put_off(due, any, over);
-        } else if w.any | w.over {
-            let (any, over, due) = (w.any, w.over, w.due);
-            self.put_off(due, any, over);
+        let Walk {
+            due,
+            any,
+            more,
+            opaque,
+            ..
+        } = w;
+        if more.capacity() > 0 {
+            rhp_values::mem::uncounted(|| drop(more));
         }
-    }
-
-    fn put_off(&mut self, due: SmallVec<[Due; 8]>, any: bool, over: bool) {
-        if any | over {
+        self.dtor_check |= opaque;
+        if any {
             let r = &mut self.releases;
             if self.filtered_streams > 0 && !r.any {
                 r.before_streams = !rhp_values::any_dropped_streams();
             }
             r.any = true;
-            r.scan |= over;
-            if any {
-                handles::put_off(&due);
-            }
+            handles::put_off(&due);
         }
         if due.spilled() {
             rhp_values::mem::uncounted(|| drop(due));
@@ -658,7 +670,6 @@ impl Vm {
         }
         // The filters' own frames must not run what waits for them.
         let any = std::mem::take(&mut self.releases.any);
-        let scan = std::mem::take(&mut self.releases.scan);
         let mut due = Vec::new();
         handles::take_put_off(|d| due.push(d));
         due.reverse();
@@ -672,7 +683,6 @@ impl Vm {
         }
         let p = &mut self.releases;
         p.any |= any;
-        p.scan |= scan;
         if !due.is_empty() {
             handles::put_off(&due);
         }
@@ -695,9 +705,7 @@ impl Vm {
         if r.as_ref().is_err_and(|e| !e.is_catchable()) {
             return r;
         }
-        let scan = if std::mem::take(&mut self.releases.scan) {
-            self.collect_released_now()
-        } else if check && !self.scan_waits() {
+        let scan = if check && !self.scan_waits() {
             self.collect_released()
         } else {
             return r;
@@ -908,7 +916,7 @@ impl Vm {
 
     fn take_put_off_now(&mut self) {
         if self.releases.any {
-            self.releases.any = self.releases.scan;
+            self.releases.any = false;
             self.take_put_off();
         }
     }

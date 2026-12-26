@@ -269,9 +269,9 @@ impl Drop for ClosureData {
             gc::possible_root(v);
         }
         self.captures.clear();
+        self.statics.vars.get_mut().clear();
         self.bound_this = None;
         self.wrapped = None;
-        self.statics.vars.get_mut().clear();
         gc::object_freed(self.id);
         release_object_id(self.id);
     }

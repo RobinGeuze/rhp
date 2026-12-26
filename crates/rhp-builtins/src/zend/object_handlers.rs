@@ -162,6 +162,18 @@ pub enum CloneObj {
     None,
 }
 
+/// See [`ObjectHandlers::free_order`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FreeOrder {
+    /// As they are stored.
+    Stored,
+    /// From the last to the first.
+    LastFirst,
+    /// Each object, then its data (`SplObjectStorage`, whose first two
+    /// properties are the objects and the data).
+    ObjectThenInfo,
+}
+
 /// One internal class's handlers. `free_obj` is the payload's `Drop`
 /// ([`rhp_values::Payload`]).
 #[derive(Clone, Copy)]
@@ -205,8 +217,8 @@ pub struct ObjectHandlers {
     /// here with the handlers); `None` uses `getIterator()` / `Iterator`.
     pub get_iterator: Option<GetIteratorFn>,
     pub get_gc: Option<GetGcFn>,
-    /// php's `free_obj` lets go of the elements from the last to the first.
-    pub frees_last_first: bool,
+    /// The order in which php's `free_obj` lets go of the elements.
+    pub free_order: FreeOrder,
     /// `count_elements`: what `count($o)` answers, instead of calling the
     /// class's `count()` method.
     pub count_elements: Option<CountFn>,
@@ -253,7 +265,7 @@ impl ObjectHandlers {
         dimension: None,
         get_iterator: None,
         get_gc: None,
-        frees_last_first: false,
+        free_order: FreeOrder::Stored,
         count_elements: None,
         write_property: None,
         unset_property: None,

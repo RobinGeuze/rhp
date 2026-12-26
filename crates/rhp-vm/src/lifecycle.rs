@@ -821,7 +821,6 @@ impl Vm {
         let mut pending: Option<Thrown> = None;
         loop {
             let more = self.drop_freed_generators();
-            self.releases.scan = false;
             let put_off = self.collect_put_off();
             let r = match put_off {
                 Ok(()) if !crate::release::any_released(&self.destructibles) => {
@@ -1112,9 +1111,8 @@ impl Vm {
         self.destructibles.make_contiguous().sort_by_key(id);
         while let Some(h) = self.destructibles.pop_front() {
             let mut r = self.destroy_object(&h, true);
-            if Rc::strong_count(&h) > 1 {
-                self._request_state.left.push(Value::Object(h));
-            }
+            // (Never freed here, even when the destructor let go of it.)
+            self._request_state.left.push(Value::Object(h));
             loop {
                 if let Some(c) = self.destructor_threw(r, on_throw)? {
                     return Ok(Some(c));

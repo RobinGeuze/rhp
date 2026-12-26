@@ -8,7 +8,7 @@ mod fixedarray;
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
-use crate::zend::object_handlers::{ClassHandlers, ObjectHandlers, PropPurpose};
+use crate::zend::object_handlers::{ClassHandlers, FreeOrder, ObjectHandlers, PropPurpose};
 use crate::zend::zpp::{bool_param, zval_value_name};
 use crate::{Host, Thrown};
 
@@ -82,6 +82,7 @@ fn spl_array_clone(
 static SPL_OBJECT_STORAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
     compare: Some(spl_object_storage_compare_objects),
     clone_obj: crate::zend::object_handlers::CloneObj::Custom(spl_object_storage_clone),
+    free_order: FreeOrder::ObjectThenInfo,
     ..ObjectHandlers::STD
 };
 

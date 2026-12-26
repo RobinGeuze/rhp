@@ -10,12 +10,12 @@ use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, ObjectHandle, PhpStr, Value};
 
 use crate::zend::internal_iterator::{self, IteratorFuncs};
-use crate::zend::object_handlers::ObjectHandlers;
+use crate::zend::object_handlers::{FreeOrder, ObjectHandlers};
 use crate::{Host, Thrown};
 
 pub(super) static HANDLERS: ObjectHandlers = ObjectHandlers {
     get_iterator: Some(get_iterator),
-    frees_last_first: true,
+    free_order: FreeOrder::LastFirst,
     ..ObjectHandlers::STD
 };
 

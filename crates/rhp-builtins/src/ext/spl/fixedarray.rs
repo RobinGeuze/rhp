@@ -16,7 +16,7 @@ use rustc_hash::FxHashMap;
 
 use crate::zend::internal_iterator::{self, IteratorFuncs};
 use crate::zend::object_handlers::{
-    self, CloneObj, DimType, DimensionHandlers, ObjectHandlers, PropPurpose,
+    self, CloneObj, DimType, DimensionHandlers, FreeOrder, ObjectHandlers, PropPurpose,
 };
 use crate::zend::zpp::zval_type_name;
 use crate::{Host, Thrown};
@@ -27,7 +27,7 @@ pub(super) static HANDLERS: ObjectHandlers = ObjectHandlers {
     dimension: Some(&DIMENSION),
     get_iterator: Some(get_iterator),
     get_gc: Some(get_gc),
-    frees_last_first: true,
+    free_order: FreeOrder::LastFirst,
     count_elements: Some(count_elements),
     ..ObjectHandlers::STD
 };
@@ -93,7 +93,7 @@ impl FixedArray {
 
 impl Drop for FixedArray {
     /// `spl_fixedarray_dtor`: from the last element to the first
-    /// ([`ObjectHandlers::frees_last_first`]).
+    /// ([`ObjectHandlers::free_order`]).
     fn drop(&mut self) {
         let elements = self.elements.get_mut();
         while let Some(v) = elements.pop() {

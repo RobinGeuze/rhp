@@ -390,9 +390,9 @@ fn construct_driver(
                 persistent::register(key, &dbh);
             }
         }
-        if persistent.is_some() || needs_host_to_free(&dbh) {
-            track(cx, &this);
-        }
+        // Every connection: one that a cycle keeps until the request ends
+        // closes then (an open SQLite one would leave its `-wal` behind).
+        track(cx, &this);
         if let Some(o) = &options {
             for (k, v) in o.iter() {
                 if let ArrayKey::Int(attr) = k {

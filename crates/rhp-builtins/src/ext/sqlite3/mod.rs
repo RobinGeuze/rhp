@@ -73,8 +73,26 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
 /// sqlite3_object_handlers
 static DB_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_gc: Some(db_get_gc),
+    free_obj_host: Some(db_free_storage),
     ..ObjectHandlers::UNCLONEABLE
 };
+
+/// php_sqlite3_object_free_storage of an object that a cycle or a static
+/// variable keeps until the request ends: its memory stays, and a
+/// connection left open would leave the `-wal` and `-shm` files behind. When
+/// nothing has the object any more but a statement has the connection, that
+/// closes it when it goes.
+fn db_free_storage(_host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
+    if let Some(d) = object_handlers::payload_of::<Db>(h) {
+        if Rc::strong_count(h) > 1 || Rc::strong_count(&d) <= 2 {
+            for s in d.free_list.take().iter().filter_map(Weak::upgrade) {
+                s.finalize();
+            }
+            d.free();
+        }
+    }
+    Ok(())
+}
 
 /// php_sqlite3_get_gc: the callbacks.
 fn db_get_gc(h: &ObjectHandle, out: &mut Vec<Value>) {
@@ -187,11 +205,17 @@ impl Db {
 }
 
 impl Drop for Db {
-    /// php_sqlite3_object_free_storage
     fn drop(&mut self) {
+        self.free();
+    }
+}
+
+impl Db {
+    /// php_sqlite3_object_free_storage
+    fn free(&self) {
         let db = self.db.get();
         let open = self.initialised.get() && !db.is_null();
-        for f in self.funcs.get_mut().drain(..) {
+        for f in self.funcs.borrow_mut().drain(..) {
             if open {
                 unsafe {
                     sys::sqlite3_create_function(
@@ -207,7 +231,7 @@ impl Drop for Db {
                 };
             }
         }
-        for c in self.collations.get_mut().drain(..) {
+        for c in self.collations.borrow_mut().drain(..) {
             if open {
                 unsafe {
                     sys::sqlite3_create_collation(

@@ -27,6 +27,9 @@ pub(crate) struct SqliteStmt {
 
 impl SqliteStmt {
     pub(crate) fn new(h: Rc<Handle>, stmt: *mut sys::sqlite3_stmt) -> SqliteStmt {
+        if !stmt.is_null() {
+            h.stmts.borrow_mut().insert(stmt);
+        }
         SqliteStmt {
             h,
             stmt: Cell::new(stmt),
@@ -36,7 +39,11 @@ impl SqliteStmt {
         }
     }
 
+    /// The statement; null once it, or its connection, is closed.
     fn s(&self) -> *mut sys::sqlite3_stmt {
+        if self.h.db.get().is_null() {
+            return std::ptr::null_mut();
+        }
         self.stmt.get()
     }
 
@@ -93,7 +100,7 @@ impl SqliteStmt {
 impl SqliteStmt {
     fn finalize(&self) {
         let s = self.stmt.replace(std::ptr::null_mut());
-        if !s.is_null() {
+        if self.h.stmts.borrow_mut().remove(&s) {
             unsafe { sys::sqlite3_finalize(s) };
         }
     }

@@ -2,6 +2,7 @@
 //! its user functions, aggregates, collations and authorizer.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::ptr;
 use std::rc::Rc;
@@ -54,6 +55,9 @@ pub(crate) struct Handle {
     pub(crate) collations: RefCell<Vec<Box<Collation>>>,
     pub(crate) authorizer: RefCell<Option<Value>>,
     transaction_mode: Cell<i64>,
+    /// The statements that are not finalized. Not sqlite3_next_stmt: it also
+    /// gives those that a virtual table (FTS) keeps for itself.
+    pub(crate) stmts: RefCell<HashSet<*mut sys::sqlite3_stmt>>,
 }
 
 impl Handle {
@@ -147,8 +151,13 @@ impl Handle {
         }
     }
 
-    /// sqlite_handle_closer
+    /// sqlite_handle_closer. Statements are only left when the request ends
+    /// with some in a cycle, which php frees too: with one, the connection
+    /// would stay open.
     fn closer(&self) {
+        for s in self.stmts.take() {
+            unsafe { sys::sqlite3_finalize(s) };
+        }
         self.cleanup_callbacks();
         let db = self.db.replace(ptr::null_mut());
         if !db.is_null() {
@@ -412,6 +421,7 @@ pub(crate) fn handle_factory(
         collations: RefCell::new(Vec::new()),
         authorizer: RefCell::new(None),
         transaction_mode: Cell::new(TRANSACTION_MODE_DEFERRED),
+        stmts: RefCell::new(HashSet::new()),
     });
     // skip all but this one param event
     dbh.skip_param_evt.set(0x7F ^ (1 << PARAM_EVT_EXEC_PRE));

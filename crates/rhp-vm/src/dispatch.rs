@@ -5982,7 +5982,7 @@ fn cmp_result(kind: CmpKind, ord: std::cmp::Ordering) -> Value {
 }
 
 /// The comparisons beside two ints that need no conversion and raise
-/// nothing: floats, and `===` of anything but arrays (and, with `free`, of
+/// nothing: floats, bools, `==` of words, and `===` of anything but arrays (and, with `free`, of
 /// what a temporary releases). `None`: ask eval_cmp.
 #[inline(never)]
 fn cmp_plain(kind: CmpKind, free: bool, x: &Value, y: &Value) -> Option<Value> {
@@ -5990,6 +5990,15 @@ fn cmp_plain(kind: CmpKind, free: bool, x: &Value, y: &Value) -> Option<Value> {
     if !matches!(kind, CmpKind::Identical | CmpKind::NotIdentical) {
         return match (x, y) {
             (Float(x), Float(y)) => x.partial_cmp(y).map(|o| cmp_result(kind, o)),
+            (Bool(x), Bool(y)) => Some(cmp_result(kind, x.cmp(y))),
+            (Null, Null) => Some(cmp_result(kind, std::cmp::Ordering::Equal)),
+            // Neither is a number: `==` looks at the bytes.
+            (Str(x), Str(y))
+                if matches!(kind, CmpKind::Eq | CmpKind::Ne)
+                    && (ops::plainly_text(x) || ops::plainly_text(y)) =>
+            {
+                Some(Bool((x == y) == matches!(kind, CmpKind::Eq)))
+            }
             _ => None,
         };
     }

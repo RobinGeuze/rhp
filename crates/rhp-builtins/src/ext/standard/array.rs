@@ -1493,6 +1493,14 @@ fn fn_in_array(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         ));
     };
     let strict = args.get(2).map(conv::to_bool).unwrap_or(false);
+    if let (true, Value::Str(s)) = (strict, &needle) {
+        // (As php_search_array has a loop for a string.)
+        return Ok(Value::Bool(a.values().any(|v| match v {
+            Value::Str(v) => v == s,
+            Value::Ref(r) => matches!(&*r.borrow(), Value::Str(v) if v == s),
+            _ => false,
+        })));
+    }
     for v in a.values() {
         let hit = if strict {
             ops::identical(&needle, v)?

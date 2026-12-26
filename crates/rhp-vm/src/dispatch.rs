@@ -716,6 +716,14 @@ impl Vm {
         Ok(())
     }
 
+    /// The operands of `a > b`, which php compiles as `b < a`: it reads `b`
+    /// first.
+    #[inline(never)]
+    fn greater_operands(&mut self, top: usize, a: Reg, b: Reg) -> Result<(Value, Value), Thrown> {
+        let y = self.reg_r(top, b)?;
+        Ok((self.reg_r(top, a)?, y))
+    }
+
     /// The name of a variable that is looked up at run time, in `r`
     /// (zval_try_get_tmp_string).
     fn name_str(&mut self, top: usize, r: Reg) -> Result<PhpStr, Thrown> {
@@ -1709,18 +1717,17 @@ impl Vm {
                                 set!(dst, r);
                             }
                         }
-                        // (php compiles `a > b` as `b < a`.)
-                        let (first, second) = match kind {
-                            CmpKind::Gt | CmpKind::Ge => (b, a),
-                            _ => (a, b),
+                        let greater = matches!(kind, CmpKind::Gt | CmpKind::Ge);
+                        let (x, y) = if greater {
+                            self.greater_operands(top, a, b)?
+                        } else {
+                            (self.reg_r(top, a)?, self.reg_r(top, b)?)
                         };
-                        let (x, y) = (self.reg_r(top, first)?, self.reg_r(top, second)?);
-                        let r = match kind {
-                            CmpKind::Gt | CmpKind::Ge => self.eval_cmp(kind, &y, &x)?,
-                            _ => self.eval_cmp(kind, &x, &y)?,
-                        };
+                        let r = self.eval_cmp(kind, &x, &y)?;
                         if free {
                             drop((x, y));
+                            // (`b` first there, too.)
+                            let (first, second) = if greater { (b, a) } else { (a, b) };
                             self.free_tmp(top, proto.num_cvs, first);
                             self.free_tmp(top, proto.num_cvs, second);
                         }

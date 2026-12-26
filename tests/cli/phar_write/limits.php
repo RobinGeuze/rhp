@@ -28,3 +28,11 @@ foreach (['a.phar', 'a.phar.tar', 'a.phar.zip', 'a.tar', 'a.zip'] as $name) {
     $q = new $class("copy.$name");
     var_dump(count($q), strlen($q['one']->getContent()));
 }
+echo "== a handle\n";
+$p = new Phar('h.phar');
+$p['o'] = 'o';
+$h = fopen("phar://$d/h.phar/n", 'w');
+var_dump(fwrite($h, str_repeat('x', 30000)), fwrite($h, str_repeat('x', 30000)), fwrite($h, 'yy'), ftell($h), fclose($h));
+var_dump(strlen(file_get_contents("phar://$d/h.phar/n")));
+$h = fopen("phar://$d/h.phar/n", 'r');
+var_dump(fwrite($h, 'read only'), fclose($h));

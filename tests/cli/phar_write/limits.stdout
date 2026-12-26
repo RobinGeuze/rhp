@@ -38,3 +38,14 @@ BadMethodCallException: Entry three could not be written to
 bool(true)
 int(2)
 int(20000)
+== a handle
+[8] fwrite(): Write of 10000 bytes failed with errno=27 File too large
+[2] fwrite(): phar error: Could not write 30000 characters to "n" in phar "DIR/h.phar"
+int(30000)
+bool(false)
+int(2)
+int(30002)
+bool(true)
+int(30002)
+int(9)
+bool(true)

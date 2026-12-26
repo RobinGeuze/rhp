@@ -740,7 +740,7 @@ impl Call<'_> {
         let contents = given(args, 1).map(|v| bytes(&v));
         self.add(&string(args, 0), mode, |fp| {
             let contents = contents.ok_or(())?;
-            fp.append_noting(&contents).map_err(|_| ())?;
+            fp.write_noting(fp.len(), &contents).map_err(|_| ())?;
             Ok(contents.len())
         })
     }

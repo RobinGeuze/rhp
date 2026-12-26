@@ -809,12 +809,14 @@ impl StreamOps for EntryStream {
             return -1;
         };
         let at = data.zero + data.position;
-        let done = data
-            .fp
-            .as_ref()
-            .is_some_and(|fp| fp.write_at(at, buf).is_ok());
+        let done = match &data.fp {
+            Some(fp) => fp.write_noting(at, buf).is_ok(),
+            None => {
+                plain_wrapper::write_refused(buf.len());
+                false
+            }
+        };
         if !done {
-            plain_wrapper::write_refused(buf.len());
             let msg = format!(
                 "phar error: Could not write {} characters to \"{}\" in phar \"{}\"",
                 buf.len(),

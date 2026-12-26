@@ -115,6 +115,20 @@ impl Stream {
     }
 
     pub fn write_at(&self, pos: usize, data: &[u8]) -> io::Result<()> {
+        self.put(pos, data).map_err(|(_, e)| e)
+    }
+
+    /// php_stream_write(): with a notice for what a file does not take.
+    pub fn write_noting(&self, pos: usize, data: &[u8]) -> io::Result<()> {
+        self.put(pos, data).map_err(|(left, e)| {
+            plain_wrapper::write_failed(left, e.raw_os_error().unwrap_or(libc::EBADF));
+            e
+        })
+    }
+
+    /// Writes `data` at `pos`; if that fails, how much was left and why.
+    fn put(&self, pos: usize, data: &[u8]) -> Result<(), (usize, io::Error)> {
+        let all = |e| (data.len(), e);
         let mut store = self.0.borrow_mut();
         if let Store::Mem(d) = &mut *store {
             let end = pos + data.len();
@@ -127,19 +141,19 @@ impl Stream {
                 return Ok(());
             }
             let fd = crate::ext::standard::streamsfuncs::tmpfile()
-                .ok_or_else(|| io::Error::other("no temporary file"))?;
+                .ok_or_else(|| all(io::Error::other("no temporary file")))?;
             let file = File::from(fd);
-            file.write_all_at(d, 0)?;
+            file.write_all_at(d, 0).map_err(all)?;
             let len = d.len();
             *store = Store::Temp(file, len);
         }
         match &mut *store {
             Store::Mem(_) => {}
             Store::Temp(f, len) => {
-                f.write_all_at(data, pos as u64)?;
+                write_all(f, data, pos)?;
                 *len = (*len).max(pos + data.len());
             }
-            Store::File(f) => f.write_all_at(data, pos as u64)?,
+            Store::File(f) => write_all(f, data, pos)?,
         }
         Ok(())
     }
@@ -147,24 +161,6 @@ impl Stream {
     /// Behind what there is.
     pub fn append(&self, data: &[u8]) -> io::Result<()> {
         self.write_at(self.len(), data)
-    }
-
-    /// [`Stream::append`] as php_stream_write() does it: with a notice for
-    /// what a file does not take.
-    pub fn append_noting(&self, data: &[u8]) -> io::Result<()> {
-        let at = self.len();
-        self.append(data).inspect_err(|e| {
-            let left = data.len() - (self.end() - at).min(data.len());
-            plain_wrapper::write_failed(left, e.raw_os_error().unwrap_or(0));
-        })
-    }
-
-    /// Where the file ends, also after a write that failed halfway.
-    fn end(&self) -> usize {
-        match &*self.0.borrow() {
-            Store::Mem(d) => d.len(),
-            Store::Temp(f, _) | Store::File(f) => f.metadata().map_or(0, |m| m.len() as usize),
-        }
     }
 
     /// Puts all of `new` in place of what this file has. It grows first:
@@ -248,6 +244,21 @@ impl Stream {
         }
         crc.sum()
     }
+}
+
+/// Writes all of `data` at `pos`; if that fails, how much was left and why.
+fn write_all(file: &File, data: &[u8], pos: usize) -> Result<(), (usize, io::Error)> {
+    let mut done = 0;
+    while done < data.len() {
+        let left = data.len() - done;
+        match file.write_at(&data[done..], (pos + done) as u64) {
+            Ok(0) => return Err((left, io::ErrorKind::WriteZero.into())),
+            Ok(n) => done += n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err((left, e)),
+        }
+    }
+    Ok(())
 }
 
 /// Writes to a file from this place on.

@@ -86,3 +86,11 @@ ext/xmlreader/tests/expand.phpt
 ext/xmlreader/tests/expand_error.phpt
 ext/xmlreader/tests/gh16292.phpt
 ext/xmlreader/tests/gh19098.phpt
+ext/xsl/tests/bug71571_a.phpt
+ext/xsl/tests/gh19988.phpt
+ext/xsl/tests/gh21357_1.phpt
+ext/xsl/tests/gh23730.phpt
+ext/xsl/tests/gh23897.phpt
+ext/xsl/tests/importStylesheet_clone_retained_document.phpt
+ext/xsl/tests/importStylesheet_clone_retained_node.phpt
+ext/xsl/tests/xsltprocessor_callback_node_list_gc_teardown.phpt

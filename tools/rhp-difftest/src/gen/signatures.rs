@@ -43,6 +43,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/exif", "exif"),
     ("ext/fileinfo", "fileinfo"),
     ("ext/filter", "filter"),
+    ("ext/ftp", "ftp"),
     ("ext/gd", "gd"),
     ("ext/gettext", "gettext"),
     ("ext/gmp", "gmp"),
@@ -69,6 +70,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/reflection", "Reflection"),
     ("ext/session", "session"),
     ("ext/simplexml", "SimpleXML"),
+    ("ext/soap", "soap"),
     ("ext/sockets", "sockets"),
     ("ext/sodium", "sodium"),
     ("ext/spl", "SPL"),
@@ -79,6 +81,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/xml", "xml"),
     ("ext/xmlreader", "xmlreader"),
     ("ext/xmlwriter", "xmlwriter"),
+    ("ext/xsl", "xsl"),
     ("ext/zip", "zip"),
     ("ext/zlib", "zlib"),
     // userspace.stub.php there has constants only.

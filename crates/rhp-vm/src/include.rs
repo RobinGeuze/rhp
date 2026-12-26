@@ -275,6 +275,9 @@ impl Vm {
     /// running the include/eval, `#0 {main}` for the main script), and
     /// objects are no longer destructed. The caller bails out (exit 255).
     pub fn compile_error(&mut self, message: &str, file: &[u8], line: u32) {
+        if builtins::soap::throw_fatal(self, 64, &rhp_values::text::bytes(message)) {
+            return;
+        }
         let trace = self.fatal_trace();
         let line = line as i64;
         self.last_error = Some((

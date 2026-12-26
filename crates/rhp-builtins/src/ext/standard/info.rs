@@ -741,7 +741,7 @@ fn print_module(o: &mut Info, e: &str) {
     } else {
         o.row(&[&format!("{e} support"), "enabled"]);
     }
-    if let "bcmath" | "filter" | "readline" | "exif" = e {
+    if let "bcmath" | "filter" | "readline" | "exif" | "soap" = e {
         o.table_end();
         print_ini(o, e);
     }
@@ -767,6 +767,10 @@ fn static_minfo(e: &str) -> Option<Vec<(&'static str, String)>> {
                 s(rhp_csrc::uriparser::version()),
             ),
         ],
+        "ftp" => vec![
+            ("FTP support", s("enabled")),
+            ("FTPS support", s("enabled")),
+        ],
         "gettext" => vec![("GetText Support", s("enabled"))],
         "sockets" => vec![("Sockets Support", s("enabled"))],
         "sodium" => crate::ext::sodium::info_rows(),
@@ -787,6 +791,8 @@ fn static_minfo(e: &str) -> Option<Vec<(&'static str, String)>> {
         "tokenizer" => vec![("Tokenizer Support", s("enabled"))],
         "xmlreader" => vec![("XMLReader", s("enabled"))],
         "xmlwriter" => vec![("XMLWriter", s("enabled"))],
+        "soap" => vec![("Soap Client", s("enabled")), ("Soap Server", s("enabled"))],
+        "xsl" => crate::ext::xsl::info(),
         "SimpleXML" => vec![
             ("SimpleXML support", s("enabled")),
             ("Schema support", s("enabled")),
@@ -872,6 +878,7 @@ const BOOLEAN_INI: &[&str] = &[
     "session.use_strict_mode",
     "session.use_trans_sid",
     "short_open_tag",
+    "soap.wsdl_cache_enabled",
     "sqlite3.defensive",
     "xmlrpc_errors",
     "zend.detect_unicode",

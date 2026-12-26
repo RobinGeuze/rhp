@@ -234,6 +234,9 @@ impl Vm {
         if let Some(f) = self.class(cls).handlers.and_then(|t| t.write_property) {
             f(self, h, name.as_bytes())?;
         }
+        if let Some(f) = self.class(cls).handlers.and_then(|t| t.write_fetch) {
+            f(self, h, name.as_bytes())?;
+        }
         let got = self.prop_fetch_raw(top, h, name)?;
         match &got {
             Value::Ref(_) | Value::Object(_) => Ok(got),

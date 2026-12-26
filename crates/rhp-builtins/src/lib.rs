@@ -82,6 +82,7 @@ mod const_modules;
 #[rustfmt::skip]
 mod func_modules;
 mod ext;
+pub use ext::soap;
 mod sapi;
 
 #[cfg(test)]

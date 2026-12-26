@@ -117,6 +117,9 @@ impl Vm {
                 false
             }
         };
+        if builtins::soap::throw_fatal(self, ty, msg) {
+            return Thrown::Exit(255);
+        }
         self.last_error = Some((ty, msg.to_vec(), file.clone(), line));
         let trace = if pending {
             self.last_fatal_trace = None;
@@ -310,6 +313,13 @@ impl Vm {
                     return;
                 }
             }
+        }
+        if builtins::soap::error_cb(self, level) == builtins::soap::ErrorCb::Ignore {
+            return;
+        }
+        if builtins::soap::throw_fatal(self, level, msg) {
+            self.pending_throw = Some(Thrown::Exit(255));
+            return;
         }
         // php_error_cb: ignore_repeated_errors drops a message equal to the
         // last one (from the same place, unless ignore_repeated_source).
@@ -1285,6 +1295,33 @@ impl Vm {
         line: i64,
         trace: &[u8],
     ) {
+        use builtins::soap::{self, ErrorCb};
+        let soap = soap::error_cb(self, ty);
+        if soap == ErrorCb::Default {
+            return self.show_error(ty, label, message, (file, line), trace, true);
+        }
+        if soap == ErrorCb::Log {
+            let fault = soap::fault_of_error(self, ty, message);
+            if self.mem.oom_handled() {
+                self.output_discard_all_unlocked();
+            }
+            self.show_error(ty, label, message, (file, line), trace, false);
+            if let Some(fault) = fault {
+                soap::send_fault(self, &fault);
+            }
+        }
+    }
+
+    /// php_error_cb's logging and display (the latter only with `display`).
+    fn show_error(
+        &mut self,
+        ty: i64,
+        label: &str,
+        message: &[u8],
+        (file, line): (&[u8], i64),
+        trace: &[u8],
+        display: bool,
+    ) {
         use builtins::{E_COMPILE_ERROR, E_CORE_ERROR, E_ERROR, E_PARSE, E_RECOVERABLE_ERROR};
         let fatal = E_ERROR
             | E_PARSE
@@ -1292,7 +1329,7 @@ impl Vm {
             | E_COMPILE_ERROR
             | builtins::E_USER_ERROR
             | E_RECOVERABLE_ERROR;
-        if ty & fatal != 0 {
+        if ty & fatal != 0 && display {
             // php_error_cb's bailout: a 200 becomes a 500 when nothing shows.
             self.fatal_status();
         }
@@ -1302,7 +1339,7 @@ impl Vm {
         let ini = |vm: &Self, n: &[u8]| vm.ini_get(n).unwrap_or_default();
         let log = self.sapi.diag_part != 2 && ini_bool(&ini(self, b"log_errors"));
         let mut mode = display_errors_mode(&ini(self, b"display_errors"));
-        if self.sapi.diag_part == 1 {
+        if self.sapi.diag_part == 1 || !display {
             mode = DisplayErrors::Off;
         }
         if matches!(mode, DisplayErrors::Stderr)

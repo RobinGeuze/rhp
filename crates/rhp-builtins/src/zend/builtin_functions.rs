@@ -737,6 +737,7 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "session",
     "fileinfo",
     "filter",
+    "ftp",
     "gd",
     "gettext",
     "gmp",
@@ -762,6 +763,7 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "Reflection",
     "dom",
     "SimpleXML",
+    "soap",
     "sockets",
     "sodium",
     "tokenizer",
@@ -769,6 +771,7 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "xml",
     "xmlreader",
     "xmlwriter",
+    "xsl",
     "zip",
 ];
 

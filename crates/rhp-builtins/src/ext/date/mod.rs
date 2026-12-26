@@ -265,6 +265,14 @@ pub(crate) fn has_virtual_property(host: &dyn Host, class: u32, name: &[u8]) -> 
             .is_some_and(|c| host.reflect_is_a(&c, b"DatePeriod"))
 }
 
+/// php_format_date_obj; `None`: not initialized.
+pub(crate) fn format_date_obj(format: &[u8], h: &rhp_values::ObjectHandle) -> Option<Vec<u8>> {
+    let d = objects::date_obj(h)?;
+    let t = d.time.borrow();
+    let t = t.as_ref()?;
+    Some(format::date_format(format, t, t.is_localtime != 0))
+}
+
 /// PHP_MINFO_FUNCTION(date)'s rows.
 pub(crate) fn info_rows() -> Vec<(&'static str, Vec<u8>)> {
     vec![

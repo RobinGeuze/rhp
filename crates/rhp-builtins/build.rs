@@ -34,6 +34,29 @@ fn main() {
         .flag_if_supported("-Wno-unused-parameter")
         .compile("rhp_libxml_shim");
 
+    // ext/xsl's struct access and error handler, against libxslt's headers.
+    println!("cargo:rerun-if-changed=src/ext/xsl/shim.c");
+    cc::Build::new()
+        .file("src/ext/xsl/shim.c")
+        .include(include("LIBXSLT"))
+        .include(include("LIBXML2"))
+        .warnings(true)
+        .extra_warnings(true)
+        .flag_if_supported("-Wno-deprecated-declarations")
+        .flag_if_supported("-Wno-unused-parameter")
+        .compile("rhp_xsl_shim");
+
+    // ext/soap's parser, against libxml2's headers.
+    println!("cargo:rerun-if-changed=src/ext/soap/shim.c");
+    cc::Build::new()
+        .file("src/ext/soap/shim.c")
+        .include(include("LIBXML2"))
+        .warnings(true)
+        .extra_warnings(true)
+        .flag_if_supported("-Wno-deprecated-declarations")
+        .flag_if_supported("-Wno-unused-parameter")
+        .compile("rhp_soap_shim");
+
     // ext/dom's HTML5 glue: libxml2 and rhp-csrc's lexbor (headers and
     // symbol prefix from its build script).
     println!("cargo:rerun-if-changed=src/ext/dom/html5c/glue.c");

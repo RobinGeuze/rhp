@@ -273,6 +273,11 @@ pub struct ObjectHandlers {
     pub count_elements: Option<CountFn>,
     /// Checks before a property write (`write_property`).
     pub write_property: Option<PropCheckFn>,
+    /// The refusal of a write fetch (`&$o->p`, `$o->p[] = …`) by a class
+    /// whose `get_property_ptr_ptr` gives NULL for the property and whose
+    /// `read_property` then throws (XSLTProcessor). Its `create_object` sets
+    /// such properties: Reflection shows no default for them.
+    pub write_fetch: Option<PropCheckFn>,
     /// Checks before a property unset (`unset_property`).
     pub unset_property: Option<PropCheckFn>,
     /// Properties kept in the native state (DateInterval).
@@ -335,6 +340,7 @@ impl ObjectHandlers {
         free_order: FreeOrder::Stored,
         count_elements: None,
         write_property: None,
+        write_fetch: None,
         unset_property: None,
         property: None,
         hooks_leave_slot: false,

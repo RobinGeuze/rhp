@@ -1,0 +1,30 @@
+user error: Client: boom, line 17
+user error: Client: boom, line 17
+compile error: Client: Access type for interface method I::f() must be public, line 18
+compile error: Client: Access type for interface method I::f() must be public, line 18
+linking: Client: Class X1 contains 1 abstract method and must therefore be declared abstract or implement the remaining method (Countable::count), line 1
+linking: Client: Class X2 contains 1 abstract method and must therefore be declared abstract or implement the remaining method (Countable::count), line 1
+finally: Client: deep 1, line 21
+finally: Client: deep 1, line 21
+kept
+buffer: Client: buffered, line 22
+kept
+buffer: Client: buffered, line 22
+int(2)
+-- a client in a client
+caught inner
+finally
+outer: Client: outer, line 30
+caught inner
+finally
+outer: Client: outer, line 30
+-- a handler takes a user error
+handler: Passing E_USER_ERROR to trigger_error() is deprecated since 8.4, throw an exception or call exit with a string message instead
+handler: mine
+NULL
+handler: Passing E_USER_ERROR to trigger_error() is deprecated since 8.4, throw an exception or call exit with a string message instead
+handler: mine
+NULL
+-- an exception goes through
+logic
+string(126) "Passing E_USER_ERROR to trigger_error() is deprecated since 8.4, throw an exception or call exit with a string message instead"

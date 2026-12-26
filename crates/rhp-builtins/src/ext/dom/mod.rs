@@ -31,9 +31,11 @@ mod props;
 mod util;
 mod xml_serializer;
 mod xpath;
+pub(crate) mod xpath_callbacks;
 
 pub(crate) use document::valid_file_path;
 pub(crate) use props::has_declared_property;
+pub(crate) use util::next_in_tree_order;
 
 use std::cell::{Cell, RefCell};
 use std::ptr;
@@ -950,8 +952,14 @@ pub(crate) fn export_node(v: &Value) -> Option<(*mut XmlNode, *mut lxn::RefObj)>
     (!n.is_null()).then(|| (n, d.document()))
 }
 
+/// `php_dom_ns_is_fast(attr, php_dom_ns_is_xmlns_magic_token)`: a namespace
+/// declaration of the modern DOM.
+pub(crate) fn is_xmlns_attribute(attr: *const sys::XmlAttr) -> bool {
+    nscompat::ns_is_fast(attr.cast(), &nscompat::XMLNS)
+}
+
 /// The document reference of a libxml-backed object (`nodeobj` in php).
-fn node_object_document(v: &Value) -> *mut lxn::RefObj {
+pub(crate) fn node_object_document(v: &Value) -> *mut lxn::RefObj {
     if let Some(d) = intern_of(v) {
         return d.document();
     }

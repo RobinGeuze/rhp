@@ -48,7 +48,7 @@ Status: policy (Phase L). It replaces the "pure-Rust by default" stance of
 | Kind | Linked | Examples |
 |---|---|---|
 | Code rhp compiles: php-src C, frozen vendored libraries | static | php-src's crypt C, timelib, libavifinfo, lexbor, uriparser, argon2 (in `rhp-csrc`); libmbfl and php_unicode.c (in `rhp-mbfl-sys`, LGPL) |
-| A third-party library whose static archive is the build php links | static | PCRE2, ICU, OpenSSL, libcurl, libsqlite3, libsodium, libxml2 on Linux, oniguruma on macOS |
+| A third-party library whose static archive is the build php links | static | PCRE2, ICU, OpenSSL, libcurl, libsqlite3, libsodium, libxml2, libxslt and libexslt on Linux, oniguruma on macOS |
 | The listed exceptions below | dynamic | |
 
 A static archive is "the build php links" when it comes from the same package
@@ -59,7 +59,7 @@ mac, the `-dev` package's `.a` on Debian/Ubuntu.
 rather than linking dynamically quietly.
 
 - OS libraries that php also takes from the OS and that ship no static
-  archive. macOS `/usr/lib`: libxml2, libxslt, libiconv, libz, libbz2,
+  archive. macOS `/usr/lib`: libxml2, libxslt, libexslt, libiconv, libz, libbz2,
   libedit, libffi, and what Homebrew's libcurl takes from the SDK
   (libicucore, libldap, libgssapi_krb5, libresolv, frameworks). Linux:
   glibc's iconv.
@@ -112,6 +112,7 @@ Today rhp-builtins links:
 |---|---|---|
 | PCRE2 (libpcre2-8) | static, Homebrew pcre2 | static, libpcre2-dev (CI: php's release, see below) |
 | libxml2 | dynamic, the SDK's /usr/lib/libxml2.2.dylib (php's; found with `xcrun --show-sdk-path`) | static, libxml2-dev (CI: php's release, see below) |
+| libxslt, libexslt (ext/xsl) | dynamic, the SDK's /usr/lib/libxslt.1.dylib and libexslt.0.dylib (php's) | static, libxslt1-dev, calling the libxml2 above; libexslt's libgcrypt (LGPL) dynamic, libgcrypt20-dev |
 | ICU (libicui18n, libicuuc, libicudata) | static, Homebrew icu4c@79 (keg-only; php's formula) | static, libicu-dev (CI: 78.2, the release php links) |
 | OpenSSL (libcrypto, libssl) | static, Homebrew openssl@4 | static, libssl-dev |
 | zlib (via libz-sys; also crc32, adler32) | dynamic, /usr/lib/libz | dynamic, zlib1g |

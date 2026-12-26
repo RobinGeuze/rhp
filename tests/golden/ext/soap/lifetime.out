@@ -1,0 +1,62 @@
+== disk
+Array
+(
+    [0] => T old(T $n)
+)
+  100600 file
+Array
+(
+    [0] => T old(T $n)
+)
+Array
+(
+    [0] => T say(T $n)
+)
+too old
+Array
+(
+    [0] => T old(T $n)
+)
+  100600 file
+not a cache file
+Array
+(
+    [0] => T say(T $n)
+)
+  100600 file
+a link
+Array
+(
+    [0] => T say(T $n)
+)
+  100600 file
+untouched
+== memory
+Array
+(
+    [0] => T say(T $n)
+)
+== what a call returned outlives client and server
+object(T)#6 (3) {
+  ["id"]=>
+  int(2)
+  ["tag"]=>
+  array(2) {
+    [0]=>
+    string(1) "a"
+    [1]=>
+    string(4) "more"
+  }
+  ["k"]=>
+  string(4) "dflt"
+}
+struct T {
+ int id;
+ string tag;
+ string k;
+}
+== loops
+calls: steady
+clients: steady
+disk cache: steady
+faults: steady

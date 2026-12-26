@@ -14,6 +14,7 @@ pub mod dom;
 pub mod exif;
 pub mod fileinfo;
 pub mod filter;
+pub mod ftp;
 pub mod gd;
 pub mod gettext;
 pub mod gmp;
@@ -40,6 +41,7 @@ pub mod readline;
 pub mod reflection;
 pub mod session;
 pub mod simplexml;
+pub mod soap;
 pub mod sockets;
 pub mod sodium;
 pub mod spl;
@@ -50,6 +52,7 @@ pub mod uri;
 pub mod xml;
 pub mod xmlreader;
 pub mod xmlwriter;
+pub mod xsl;
 pub mod zip;
 pub mod zlib;
 
@@ -59,6 +62,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         curl::CLASSES,
         dom::CLASSES,
         fileinfo::CLASSES,
+        ftp::CLASSES,
         gd::CLASSES,
         gmp::CLASSES,
         openssl::CLASSES,
@@ -72,6 +76,8 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         zlib::context::CLASSES,
         xmlreader::CLASSES,
         xmlwriter::CLASSES,
+        soap::CLASSES,
+        xsl::CLASSES,
         zip::CLASSES,
         intl::CLASSES,
         pdo::CLASSES,
@@ -489,6 +495,36 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             functions: xmlwriter::register,
             constants: no_constants,
             prelude_php: xmlwriter::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "xsl",
+            cli_only: false,
+            functions: xsl::register,
+            constants: xsl::constants,
+            prelude_php: xsl::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "soap",
+            cli_only: false,
+            functions: soap::register,
+            constants: soap::constants,
+            prelude_php: soap::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: soap::reset_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "ftp",
+            cli_only: false,
+            functions: ftp::register,
+            constants: ftp::constants,
+            prelude_php: ftp::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
             object_freed: None,

@@ -105,6 +105,10 @@ Kinds:
 | `ext/libxml/mod.rs` | `INSTALLED` (php's handlers set on this thread) | thread | — |
 | `ext/libxml/node.rs` | `LOOSE_NS` (namespaces of nodes without a document) | request | `libxml::reset_state` |
 | `ext/libxml/ffi.rs` | `FRAMES` (hosts of running libxml2 calls) | call | — |
+| `ext/soap/mod.rs` | `GLOBALS` (`SOAP_GLOBAL`: the running call's document, version, class map, type map, features and encoding, the error handler; the method at work; the fault a fatal error became) | request | `soap::reset_state` |
+| `ext/soap/encoding.rs` | `REF_MAP` (`SOAP_GLOBAL(ref_map)`), `PROTECTED` (the arrays and objects being encoded) | call | `soap::reset_state` |
+| `ext/soap/encoding.rs` | `DEFAULTS` (`php_soap_defEnc`) | thread | — |
+| `ext/soap/sdl_cache.rs` | `MEM_CACHE` (`SOAP_GLOBAL(mem_cache)`: the WSDL documents read, as php keeps them across requests) | thread | — |
 | `ext/uri/uri_parser_whatwg.rs` | `ARENA` (lexbor's URL parser, its error log and the memory of the request's URLs) | request | `uri::reset_state` |
 | `ext/xml` | `LIVE` (parsers, to break their cycles) | request | `xml::reset_state` |
 | `ext/zlib/output.rs` | `STATE` (the output compression) | request | `zlib::output::reset_state` |

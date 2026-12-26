@@ -8,6 +8,7 @@ heap2 true 0 false
 uasort true 1 true
 call_user_func true 1 true
 array call true 1 true
+first class true 1 true
 array_map true 0 false
 array_map closure true 0 false
 usort true 0 false

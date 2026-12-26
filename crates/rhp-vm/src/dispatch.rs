@@ -7021,7 +7021,7 @@ impl Vm {
         if !self.stack[top].proto.send_kinds.is_empty() {
             self.check_dyn_sends(top, &c, base, argc)?;
         }
-        if matches!(c, Value::Array(_))
+        if matches!(c, Value::Array(_) | Value::Closure(_))
             && self.enter_pair(top, callee, &c, CallRegs { dst, base, argc })
         {
             return Ok(());

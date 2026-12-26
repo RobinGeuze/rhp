@@ -163,9 +163,10 @@ that the memory stays level.
   or its current key or value is part of the cycle, `gc_collect_cycles()`
   returns less than php's (1 for php's 2 or 3).
 - A fiber suspended inside a callable that Rust code called through its
-  handles (a method's first-class callable, the fiber's own function given by
-  name or as `f(...)`) is held by that call, which the walk does not see:
-  such a cycle is kept until the end. Calls that push the callee's frame
-  (`$o->m()`, `[$o, 'm']()`, `call_user_func()`), a generator in a `foreach`
-  and a generator's own methods are seen.
+  handles (a static or by-reference one's first-class callable, the fiber's
+  own function given by name or as `f(...)`) is held by that call, which the
+  walk does not see: such a cycle is kept until the end. Calls that push the
+  callee's frame (`$o->m()`, `[$o, 'm']()`, `$o->m(...)()`,
+  `call_user_func()`), a generator in a `foreach` and a generator's own
+  methods are seen.
 - "GC buffer overflow (GC disabled)" at a billion roots.

@@ -41,6 +41,7 @@ pub mod readline;
 pub mod reflection;
 pub mod session;
 pub mod simplexml;
+pub mod soap;
 pub mod sockets;
 pub mod sodium;
 pub mod spl;
@@ -75,6 +76,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         zlib::context::CLASSES,
         xmlreader::CLASSES,
         xmlwriter::CLASSES,
+        soap::CLASSES,
         xsl::CLASSES,
         zip::CLASSES,
         intl::CLASSES,
@@ -515,6 +517,16 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             prelude_php: xsl::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "soap",
+            cli_only: false,
+            functions: soap::register,
+            constants: soap::constants,
+            prelude_php: soap::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: soap::reset_state,
             object_freed: None,
         },
         ModuleDef {

@@ -70,6 +70,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/reflection", "Reflection"),
     ("ext/session", "session"),
     ("ext/simplexml", "SimpleXML"),
+    ("ext/soap", "soap"),
     ("ext/sockets", "sockets"),
     ("ext/sodium", "sodium"),
     ("ext/spl", "SPL"),

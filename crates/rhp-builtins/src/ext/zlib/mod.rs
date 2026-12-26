@@ -171,6 +171,31 @@ fn fn_gzinflate(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_gzuncompress(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     decode(host, "gzuncompress", args, zraw::ENCODING_DEFLATE)
 }
+/// What the `zlib.inflate` filter makes of `data` with this window.
+pub(crate) fn inflate_prefix(data: &[u8], window: i64) -> Vec<u8> {
+    let mut out = Vec::new();
+    let Ok(mut z) = zraw::ZStream::inflate_init(window) else {
+        return out;
+    };
+    let mut buf = [0u8; 8192];
+    let mut at = 0;
+    loop {
+        z.set_io(&data[at..], &mut buf);
+        let before = z.total_in();
+        let status = z.run(0);
+        let read = (z.total_in() - before) as usize;
+        at += read;
+        let made = buf.len() - z.avail_out();
+        if !rhp_values::mem::grow_buffer(&mut out, made) {
+            return out;
+        }
+        out.extend_from_slice(&buf[..made]);
+        if status != libz_sys::Z_OK || (read == 0 && made == 0) {
+            return out;
+        }
+    }
+}
+
 fn fn_gzdecode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     decode(host, "gzdecode", args, zraw::ENCODING_GZIP)
 }

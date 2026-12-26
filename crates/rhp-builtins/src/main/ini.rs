@@ -1196,6 +1196,19 @@ pub(crate) fn alter_ini_entry_ex(
     if name == b"open_basedir" && !crate::main::fopen_wrappers::on_update(&newv) {
         return Ok(None);
     }
+    // ext/soap's OnUpdateCacheDir: "level;mode;path"
+    if name == b"soap.wsdl_cache_dir" {
+        if newv.contains(&0) {
+            return Ok(None);
+        }
+        let path = newv.splitn(3, |&b| b == b';').last().unwrap_or(&newv);
+        if crate::main::fopen_wrappers::active()
+            && !path.is_empty()
+            && !crate::main::fopen_wrappers::check(host, func, path, true)?
+        {
+            return Ok(None);
+        }
+    }
     // OnUpdateErrorLog / OnUpdateMailLog: a log file must be within
     // open_basedir.
     if crate::main::fopen_wrappers::active()

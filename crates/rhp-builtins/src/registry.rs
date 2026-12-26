@@ -141,6 +141,12 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
             String::from_utf8_lossy(name)
         ));
     }
+    if name == b"SOAP_FUNCTIONS_ALL" {
+        return Some(
+            "Constant SOAP_FUNCTIONS_ALL is deprecated since 8.4, as enabling all functions is a possible security concern"
+                .into(),
+        );
+    }
     if name == b"SORT_LOCALE_STRING" {
         return Some(
             "Constant SORT_LOCALE_STRING is deprecated since 8.6, use one of the Collator::*sort*() methods instead"

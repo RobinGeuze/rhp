@@ -741,7 +741,7 @@ fn print_module(o: &mut Info, e: &str) {
     } else {
         o.row(&[&format!("{e} support"), "enabled"]);
     }
-    if let "bcmath" | "filter" | "readline" | "exif" = e {
+    if let "bcmath" | "filter" | "readline" | "exif" | "soap" = e {
         o.table_end();
         print_ini(o, e);
     }
@@ -791,6 +791,7 @@ fn static_minfo(e: &str) -> Option<Vec<(&'static str, String)>> {
         "tokenizer" => vec![("Tokenizer Support", s("enabled"))],
         "xmlreader" => vec![("XMLReader", s("enabled"))],
         "xmlwriter" => vec![("XMLWriter", s("enabled"))],
+        "soap" => vec![("Soap Client", s("enabled")), ("Soap Server", s("enabled"))],
         "xsl" => crate::ext::xsl::info(),
         "SimpleXML" => vec![
             ("SimpleXML support", s("enabled")),

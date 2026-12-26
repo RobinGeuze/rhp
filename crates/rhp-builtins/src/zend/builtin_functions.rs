@@ -763,6 +763,7 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "Reflection",
     "dom",
     "SimpleXML",
+    "soap",
     "sockets",
     "sodium",
     "tokenizer",

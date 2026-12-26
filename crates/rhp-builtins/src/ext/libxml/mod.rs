@@ -161,8 +161,18 @@ pub(crate) fn entity_loader_disabled() -> bool {
     STATE.with(|s| s.borrow().entity_loader_disabled)
 }
 
+/// php_libxml_disable_entity_loader: the setting before.
+pub(crate) fn swap_entity_loader_disabled(on: bool) -> bool {
+    STATE.with(|s| std::mem::replace(&mut s.borrow_mut().entity_loader_disabled, on))
+}
+
 pub(crate) fn entity_loader_callback() -> Option<Value> {
     STATE.with(|s| s.borrow().entity_loader.clone())
+}
+
+/// Another stream context; the old one.
+pub(crate) fn swap_stream_context(context: Option<Value>) -> Option<Value> {
+    STATE.with(|s| std::mem::replace(&mut s.borrow_mut().stream_context, context))
 }
 
 /// The stream context `libxml_set_streams_context` set, if any.
@@ -436,8 +446,7 @@ fn fn_disable_entity_loader(_: &mut dyn Host, args: &[Value]) -> Result<Value, T
         .first()
         .map(|v| conv::to_bool(&deref(v)))
         .unwrap_or(true);
-    let prev = STATE.with(|s| std::mem::replace(&mut s.borrow_mut().entity_loader_disabled, on));
-    Ok(Value::Bool(prev))
+    Ok(Value::Bool(swap_entity_loader_disabled(on)))
 }
 
 fn fn_set_streams_context(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

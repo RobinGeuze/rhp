@@ -386,6 +386,7 @@ jobs:
             /Zend/**/*.c
             /main/**/*.c
             /ext/**/*.c
+            /ext/**/*.cpp
             /sapi/cgi/*.c
             /sapi/cli/*.c
             /ext/standard/html_tables/

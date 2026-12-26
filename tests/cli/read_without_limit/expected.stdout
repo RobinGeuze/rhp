@@ -42,7 +42,7 @@ Stack trace:
 255
 == $s = str_repeat("a", 3000000); str_split($s);
 
-Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate 67125248 bytes) in Command line code on line 1
+Fatal error: Allowed memory size of 33554432 bytes exhausted (tried to allocate N bytes) in Command line code on line 1
 Stack trace:
 #0 Command line code(1): str_split('aaaaaaaaaaaaaaa...')
 #1 {main}

@@ -367,9 +367,11 @@ pub(crate) fn as_reference<'a>(e: &'a Expression<'a>) -> Option<&'a Expression<'
 impl ProtoBuilder<'_> {
     /// zend_ensure_writable_variable.
     pub(crate) fn ensure_writable(&self, e: &Expression, line: u32) -> Result<(), Thrown> {
-        use crate::parse::cst::Call;
+        use crate::parse::cst::{Call, PartialApplication as Pa};
         match e {
-            Expression::Call(Call::Function(_)) | Expression::Pipe(_) => Err(compile_error(
+            Expression::Call(Call::Function(_))
+            | Expression::PartialApplication(Pa::Function(_))
+            | Expression::Pipe(_) => Err(compile_error(
                 "Can't use function return value in write context",
                 line,
             )),
@@ -377,7 +379,7 @@ impl ProtoBuilder<'_> {
                 "Can't use function return value in write context",
                 line,
             )),
-            Expression::Call(_) => Err(compile_error(
+            Expression::Call(_) | Expression::PartialApplication(_) => Err(compile_error(
                 "Can't use method return value in write context",
                 line,
             )),

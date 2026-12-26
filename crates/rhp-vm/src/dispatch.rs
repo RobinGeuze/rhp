@@ -314,7 +314,9 @@ impl Vm {
             .return_type
             .as_ref()
             .is_some_and(|t| !t.kinds.contains(&TypeKind::Mixed));
-        if undef && verified {
+        // (php fetches a superglobal into a temporary)
+        let global = proto.superglobals.iter().any(|(cv, _)| *cv == src);
+        if undef && verified && !global {
             return self.reg_r(top, src);
         }
         Ok(Value::Null)

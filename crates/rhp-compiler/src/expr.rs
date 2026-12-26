@@ -875,10 +875,12 @@ impl ProtoBuilder<'_> {
                 self.cx.fatal(target.span().start.offset, msg.into());
                 Ok(self.alloc_temp())
             }
-            _ => Err(Thrown::unsupported(
-                "++/-- target",
-                "variables, array elements, properties",
-            )),
+            _ => Err(self
+                .ensure_writable(target, self.cur_line)
+                .err()
+                .unwrap_or_else(|| {
+                    Thrown::unsupported("++/-- target", "variables, array elements, properties")
+                })),
         }
     }
 

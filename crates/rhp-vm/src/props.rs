@@ -264,13 +264,9 @@ impl Vm {
                 return None;
             }
             let mut od = h.borrow_mut();
-            if self.classes[od.class as usize]
-                .handlers
-                .is_some_and(|t| {
-                    t.property.is_some()
-                        || (t.write_property.is_some() && !self.is_internal_frame(top))
-                })
-            {
+            if self.classes[od.class as usize].handlers.is_some_and(|t| {
+                t.property.is_some() || (t.write_property.is_some() && !self.is_internal_frame(top))
+            }) {
                 return None;
             }
             match od.props().slot(at)? {

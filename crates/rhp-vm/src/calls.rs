@@ -3476,9 +3476,13 @@ impl Vm {
                         let (args, extra) = self.place_builtin_named_args(sig, args, named)?;
                         // Z_PARAM_VARIADIC_WITH_NAMED: forwarded.
                         if b.name == "call_user_func" && !args.is_empty() {
-                            return self.in_native_call(b.name, None, &args, &extra, |vm| {
+                            let r = self.in_native_call(b.name, None, &args, &extra, |vm| {
                                 vm.call_named(&args[0], args[1..].to_vec(), extra.clone(), None)
                             });
+                            if self.release_pending() {
+                                self.note_drops(args.iter().chain(extra.iter().map(|(_, v)| v)));
+                            }
+                            return r;
                         }
                         let strict = caller == Some(true);
                         return self.run_builtin_sig(
@@ -3933,7 +3937,7 @@ impl Vm {
                 r => r,
             };
             self.flush_stream_diags(builtin.name, &args);
-            self.forget_passed(args.as_ptr());
+            self.forget_passed(&args);
             self.unframed_call_ends();
             self.note_kept_args(checks, &args);
             // (php's opcodes for these have no interrupt check: an
@@ -3970,7 +3974,7 @@ impl Vm {
         self.flush_stream_diags(builtin.name, &args);
         let r = self.builtin_returns(r);
         self.native_calls.pop();
-        self.forget_passed(args.as_ptr());
+        self.forget_passed(&args);
         // `args` outlives the entry just popped (see `NativeCall::args`).
         self.note_kept_args(checks, &args);
         drop(args);
@@ -4119,7 +4123,11 @@ impl Vm {
         let r = self.coerce_builtin_args(builtin.name, sig, args, true, strict, icall, shown);
         stream_errors::set_outside(was);
         self.native_calls.truncate(depth);
-        // `snapshot` outlives the entry just removed.
+        // `snapshot` outlives the entry just removed. (An object that was made
+        // a string is freed.)
+        if self.release_pending() {
+            self.note_drops(snapshot.iter());
+        }
         drop(snapshot);
         if let Err((Thrown::Object(h), _)) = &r {
             if builtin.name.starts_with("sodium_") {
@@ -4429,7 +4437,11 @@ impl Vm {
                 }
                 let out = self.in_native_call(t.b.name, None, &argv, &named, |vm| {
                     vm.call_named(&argv[0], argv[1..].to_vec(), named.clone(), None)
-                })?;
+                });
+                if self.release_pending() {
+                    self.note_drops(argv.iter().chain(named.iter().map(|(_, v)| v)));
+                }
+                let out = out?;
                 self.reg_set(top, dst, out);
             }
             CallTarget::Builtin(&BuiltinTarget {

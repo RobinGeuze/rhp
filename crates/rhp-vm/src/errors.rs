@@ -1881,7 +1881,7 @@ impl Vm {
                 .iter()
                 .filter(|c| c.start <= at && at < c.end)
             {
-                for r in c.from..n {
+                for r in c.from..c.to {
                     free(self, r);
                 }
                 free(self, c.callee);

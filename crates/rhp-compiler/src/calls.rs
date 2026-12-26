@@ -379,10 +379,17 @@ impl ProtoBuilder<'_> {
                     .cx
                     .line_of(fc.argument_list.right_parenthesis.start.offset)
                     != self.cur_line);
-        let from = self.args_start(fc.argument_list.arguments.iter());
+        // (An operand of a frameless call is a temporary like any other.)
+        let from = self
+            .args_start(fc.argument_list.arguments.iter())
+            .filter(|_| !(frameless || key_exists));
+        let mut starts = Vec::new();
         for (i, arg) in fc.argument_list.arguments.iter().enumerate() {
             if i > 0 {
                 lines.push(self.cur_line);
+            }
+            if from.is_some() {
+                starts.push((self.here(), self.next_temp));
             }
             let p = match arg {
                 Argument::Positional(p) if p.ellipsis.is_none() => p,
@@ -590,7 +597,15 @@ impl ProtoBuilder<'_> {
                 vars: Vec::new(),
             });
         }
-        self.args_end(from, None);
+        if let Some((_, first)) = from {
+            // (The arguments stay where they were computed until all are.)
+            for (i, &(start, to)) in starts.iter().enumerate() {
+                if to > first {
+                    let end = starts.get(i + 1).map_or(self.here(), |s| s.0);
+                    self.args_end(Some((start, first)), end, to, None);
+                }
+            }
+        }
         let last_line = self.cur_line;
         if key_exists {
             lines.clear();
@@ -1878,7 +1893,7 @@ impl ProtoBuilder<'_> {
                 }
             }
         }
-        self.args_end(from, target);
+        self.args_end(from, self.here(), dst + 1, target);
         Ok(dst)
     }
 
@@ -2156,7 +2171,7 @@ impl ProtoBuilder<'_> {
         if !kinds.is_empty() || !vars.is_empty() {
             self.pending_sends = Some(PendingSends { base, kinds, vars });
         }
-        self.args_end(from, target);
+        self.args_end(from, self.here(), base.wrapping_add(argc), target);
         Ok((base, argc))
     }
 
@@ -2168,9 +2183,15 @@ impl ProtoBuilder<'_> {
         args_run_code(args).then(|| (self.here(), self.next_temp))
     }
 
-    /// The arguments that began at `from` ([`Self::args_start`]) are done:
-    /// see [`FunctionProto::arg_ranges`].
-    fn args_end(&mut self, from: Option<(rhp_bytecode::Pc, Reg)>, target: Option<ArgRefTarget>) {
+    /// The arguments that began at `from` ([`Self::args_start`]) are done at
+    /// `end`, those sent being below `to`: see [`FunctionProto::arg_ranges`].
+    fn args_end(
+        &mut self,
+        from: Option<(rhp_bytecode::Pc, Reg)>,
+        end: rhp_bytecode::Pc,
+        to: Reg,
+        target: Option<ArgRefTarget>,
+    ) {
         let Some((start, from)) = from else {
             return;
         };
@@ -2182,8 +2203,9 @@ impl ProtoBuilder<'_> {
         };
         self.arg_ranges.push(rhp_bytecode::ArgRange {
             start,
-            end: self.here(),
+            end,
             from,
+            to,
             callee,
         });
     }

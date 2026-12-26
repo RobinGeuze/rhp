@@ -1575,8 +1575,10 @@ pub struct ArgRange {
     pub start: Pc,
     /// The call itself, or before it.
     pub end: Pc,
-    /// Temporaries from here up hold the arguments.
+    /// The temporaries `from..to` hold the arguments sent so far (what is
+    /// computed for the next one is above).
     pub from: Reg,
+    pub to: Reg,
     /// The temporary of the object or closure called, freed after them;
     /// `Reg::MAX` if there is none.
     pub callee: Reg,

@@ -411,12 +411,28 @@ impl Vm {
 
     /// The builtin with the arguments at `args` is done.
     #[inline(always)]
-    pub(crate) fn forget_passed(&mut self, args: *const Value) {
+    pub(crate) fn forget_passed(&mut self, args: &[Value]) {
         if !self.passed_args.is_empty() {
-            // (By address: a fiber's calls come and go on their own.)
-            if let Some(i) = self.passed_args.iter().rposition(|(of, _)| *of == args) {
-                self.passed_args.remove(i);
-            }
+            self.forget_passed_args(args);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn forget_passed_args(&mut self, args: &[Value]) {
+        // (By address: a fiber's calls come and go on their own.)
+        let of = args.as_ptr();
+        let Some(i) = self.passed_args.iter().rposition(|p| p.0 == of) else {
+            return;
+        };
+        let (_, old) = self.passed_args.remove(i);
+        if self.release_pending() {
+            // (In the arguments' order.)
+            let passed = |(i, v)| match old.iter().find(|(p, _)| *p == i) {
+                Some((_, old)) => old,
+                None => v,
+            };
+            self.note_drops(args.iter().enumerate().map(passed));
         }
     }
 

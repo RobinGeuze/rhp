@@ -919,7 +919,8 @@ up again, normally on their shared site. The compiler leaves them out when
 the arguments only read (`only_reads`), where no program can tell.
 
 `FunctionProto::arg_ranges` has, for each call, the instructions that compute
-its arguments and the registers these and the callee are in. An exception
+its arguments and the registers that those sent so far and the callee are in
+(for a function, whose arguments stay in their temporaries, a range each). An exception
 there frees the operands of what failed, then the arguments of the calls not
 made yet, innermost call first and each followed by its callee
 (cleanup_unfinished_calls), then the other temporaries

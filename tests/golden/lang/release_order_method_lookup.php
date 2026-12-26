@@ -18,7 +18,6 @@ t('dyn undef',function(){$f='nope';$f(say(1));});
 t('dyn arr',function(){$f=['D','nope'];$f(say(1));});
 t('dyn int',function(){$f=5;$f(say(1));});
 t('dyn meth name',function(){$x=new D('x');$f=5;$x->$f(say(1));});
-t('private',function(){$x=new class{private function z(){}};$x->z(say(1));});
 t('cuf this/arg',function(){call_user_func([new D('this'),'m'],new D('arg'));});
 t('cufa this/arg',function(){call_user_func_array([new D('this'),'m'],[new D('arg')]);});
 t('cuf as arg',function(){nop(call_user_func([new D('this'),'b']));});

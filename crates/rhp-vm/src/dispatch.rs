@@ -1903,6 +1903,13 @@ impl Vm {
                         self.free_bin_operands(top, dst, a, b, v)?;
                     }
                     Instr::Concat { dst, a, b } => {
+                        // SAFETY: the running frame's.
+                        if let Some(n) =
+                            unsafe { self.concat_direct(top, proto, regs, ip, [dst, a, b]) }
+                        {
+                            unsafe { (*fp).ip = ip.add(n) };
+                            stay!();
+                        }
                         if self.concat_in_place(top, &proto.code, at!(), proto.num_cvs, dst, a, b) {
                             continue 'frame;
                         }
@@ -2636,6 +2643,11 @@ impl Vm {
 
                     // -- lvalue cursor --
                     Instr::LvalCvRw { cv } => {
+                        // SAFETY: the running frame's.
+                        if let Some(n) = unsafe { self.compound_direct(top, proto, regs, ip, cv) } {
+                            unsafe { (*fp).ip = ip.add(n) };
+                            stay!();
+                        }
                         if self.stack[top].regs[cv as usize].is_undef() {
                             if let Err(e) = self.undef_cv(top, cv) {
                                 return Err(self.undef_rw_root_threw(top, cv, e));
@@ -2671,6 +2683,11 @@ impl Vm {
                     // value was read: `$a[0] = $a` reads an undefined `$a`):
                     // `assign_path` / `make_ref_path` see `Undef` as null.
                     Instr::LvalCv { cv } => {
+                        // SAFETY: the running frame's.
+                        if let Some(n) = unsafe { self.assign_direct(top, proto, regs, ip, cv) } {
+                            unsafe { (*fp).ip = ip.add(n) };
+                            stay!();
+                        }
                         self.cursor_root = CursorRoot::Cv(cv);
                         self.cursor_global = None;
                         self.cursor_steps.clear();
@@ -6126,7 +6143,7 @@ impl Vm {
 /// The int in `v`, also behind a reference (not while it is borrowed:
 /// the slow path then fails as it always did).
 #[inline(always)]
-fn int_of(v: &Value) -> Option<i64> {
+pub(crate) fn int_of(v: &Value) -> Option<i64> {
     match v {
         Value::Int(n) => Some(*n),
         Value::Ref(rc) => match *rc.try_borrow().ok()? {

@@ -415,7 +415,7 @@ impl Vm {
         top: usize,
         f: impl FnOnce(&mut Value, bool) -> Option<R>,
     ) -> Option<R> {
-        if self.cursor_static.is_some() || !self.readonly_reinit.is_empty() {
+        if self.cursor_static.is_some() {
             return None;
         }
         let crate::lvalue::CursorRoot::Cv(cv) = self.cursor_root else {
@@ -424,7 +424,22 @@ impl Vm {
         let [crate::lvalue::CursorStep::Prop(name)] = &self.cursor_steps[..] else {
             return None;
         };
-        self.with_cached_slot(top, cv, name, |h, at, pe| {
+        self.with_cached_prop(top, cv, name, f)
+    }
+
+    /// The same for the property `name` of the object in register `r`.
+    #[inline(always)]
+    pub(crate) fn with_cached_prop<R>(
+        &self,
+        top: usize,
+        r: Reg,
+        name: &PhpStr,
+        f: impl FnOnce(&mut Value, bool) -> Option<R>,
+    ) -> Option<R> {
+        if !self.readonly_reinit.is_empty() {
+            return None;
+        }
+        self.with_cached_slot(top, r, name, |h, at, pe| {
             if pe.readonly || pe.set_visibility.is_some() || pe.hooks.is_some() {
                 return None;
             }

@@ -442,8 +442,18 @@ pub(crate) fn append_unique(v: &mut Value, tail: Option<&[u8]>) -> Option<PhpStr
     let Value::Str(s) = v else {
         return None;
     };
-    append(s.get_mut()?, tail);
-    Some(s.clone())
+    append_in(s, tail).then(|| s.clone())
+}
+
+/// [`append_unique`] to `s`; false: others hold it too.
+pub(crate) fn append_in(s: &mut PhpStr, tail: Option<&[u8]>) -> bool {
+    match s.get_mut() {
+        Some(buf) => {
+            append(buf, tail);
+            true
+        }
+        None => false,
+    }
 }
 
 /// php's zend_string_extend: grow to the new length's block (the string

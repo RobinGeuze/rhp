@@ -1,0 +1,53 @@
+[Implicit conversion from float 1.7 to int loses precision]
+[Using null as an array offset is deprecated, use an empty string instead]
+{"1":"t","01":"s","":"n","2":"next"}
+[Undefined variable $nope]
+[Using null as an array offset is deprecated, use an empty string instead]
+{"":1,"k":"2x"}
+TypeError: Cannot access offset of type array on array
+Error: Cannot add element to the array as the next element is already occupied
+[Undefined array key "z"]
+[Undefined array key "y"]
+{"0":1,"z":1,"y":"q"}
+[Undefined variable $gone]
+[null]
+[Automatic conversion of false to array is deprecated]
+[{"x":1},[2],{"a":3},[4]]
+"aXc  Y"
+Error: Cannot use a scalar value as an array
+[[1,2,[1,2]],[9,7]]
+[[10,2],[10,"2z"]]
+[3,5,7,1,3]
+[2,4,1,2]
+[{"x":7,"y":"y"},5,"y!",7]
+[9.223372036854776e+18,"2.5x",8,1,2,"q7"]
+TypeError: Unsupported operand types: string + int
+{"a":{"x":2,"0":3},"typed":{"k":1},"n":5,"m":2,"s":"ab","u":4,"ro":[1],"hooked":[1],"mine":[3]}
+TypeError: Cannot assign string to property P::$n of type int
+TypeError: Cannot assign float to property P::$n of type int
+Error: Cannot indirectly modify readonly property P::$ro
+Error: Indirect modification of P::$hooked is not allowed
+Error: Cannot indirectly modify private(set) property P::$mine from global scope
+get hidden [Indirect modification of overloaded property P::$hidden has no effect]
+{"k":1,"0":2}
+get u [Indirect modification of overloaded property P::$u has no effect]
+null
+TypeError: Cannot assign string to reference held by property P::$n of type int
+set set get set get set set {"a":6,"0":2,"b":"x","c":3}
+[Undefined property: stdClass::$n]
+{"list":{"a":2,"0":2},"n":1}
+~old set ~new over ~last end
+~1 | ~2 
+~cycle collected
+A-bee|Abee-12|Ax-12y-12z-12w-12|A1.5bee|(t)(t)Atbeet
+[Undefined variable $undefined]
+[Undefined variable $undefined]
+Abee
+AAbeeAAAAAbeeAAAAbeeAAAAAbeeAA
+01
+AAA1
+240001cb595ddd30fdf5f9db930401f45e43d0
+A12345beebeebeebeebeebeebeebeebee
+[Array to string conversion]
+AArraybee
+[{"n":8,"s":"xy","0":"1","k":"k1k"},{"n":2,"s":"xy","0":"1","k":"k1"}]

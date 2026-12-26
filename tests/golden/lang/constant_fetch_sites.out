@@ -1,25 +1,19 @@
 8
 8 own
 Undefined constant "App\MINE"
-
-Warning: Array to string conversion in constant_fetch_sites.php on line 16
+[Array to string conversion]
 Array
-
-Warning: Array to string conversion in constant_fetch_sites.php on line 16
+[Array to string conversion]
 Array
 {"0":1,"a":"b"} too late
 33
-
-Deprecated: Constant App\OLD is deprecated, use another in constant_fetch_sites.php on line 34
+[Constant App\OLD is deprecated, use another]
 5
-
-Deprecated: Constant App\OLD is deprecated, use another in constant_fetch_sites.php on line 34
+[Constant App\OLD is deprecated, use another]
 5
-
-Deprecated: Constant E_STRICT is deprecated since 8.4, the error level was removed in constant_fetch_sites.php on line 36
+[Constant E_STRICT is deprecated since 8.4, the error level was removed]
 2048
-
-Deprecated: Constant E_STRICT is deprecated since 8.4, the error level was removed in constant_fetch_sites.php on line 36
+[Constant E_STRICT is deprecated since 8.4, the error level was removed]
 2048
 App\Told
 App\Told

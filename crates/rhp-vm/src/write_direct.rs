@@ -1,0 +1,274 @@
+//! `$a[$k] = v`, `$a[] = v`, the same below a property (`$o->p[$k] = v`),
+//! and the compound assignments of ints and strings to such a place, in one
+//! step: ZEND_ASSIGN_DIM's, ZEND_ASSIGN_DIM_OP's and ZEND_ASSIGN_OBJ_OP's
+//! straight line.
+//!
+//! The compiler emits the instructions of a write one after the other, from
+//! the one that opens the lvalue cursor to its `AssignLval`, with nothing in
+//! between ([`rhp_bytecode::Instr::LvalCv`]). The first one looks at those
+//! that follow and, when they have one of these shapes, does the work of all
+//! of them without a cursor. **Look first, then write**: whatever has a
+//! diagnostic, a conversion, a reference or an object with a say on its way
+//! is declined with nothing changed, and the instructions run one by one.
+
+use rhp_bytecode::{FunctionProto, Instr, Reg};
+use rhp_values::{gc, ArrayKey, PhpArray, PhpStr, Value};
+
+use crate::dispatch::{int_of, is_scalar};
+use crate::memory::{append_in, concat_operand};
+use crate::Vm;
+
+/// The longest string made anew here: far from any limit.
+const SHORT: usize = 64 * 1024;
+
+/// Where below the variable the write goes.
+#[derive(Clone, Copy)]
+enum Last {
+    Key(Reg),
+    Append,
+}
+
+/// The key `v` writes at, unless that has a diagnostic or a conversion.
+#[inline(always)]
+fn key_of(v: &Value) -> Option<ArrayKey> {
+    match v {
+        Value::Int(n) => Some(ArrayKey::Int(*n)),
+        Value::Str(s) => Some(ArrayKey::from_php_str(s)),
+        Value::Ref(rc) => match &*rc.try_borrow().ok()? {
+            Value::Int(n) => Some(ArrayKey::Int(*n)),
+            Value::Str(s) => Some(ArrayKey::from_php_str(s)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether the temporary `r` is dropped by `next`, the instruction after.
+#[inline(always)]
+fn dead(next: Instr, r: Reg) -> bool {
+    matches!(next, Instr::ClearTemps { from, to } if (from..to).contains(&r))
+}
+
+/// Put `val` at `key` (`None`: `[]`) of `a`, the old value into `val`.
+/// `None`, with `val` left: there is a reference, or no next element, or a
+/// foreach by reference walks `a`.
+#[inline(always)]
+fn swap_elem(a: &mut PhpArray, key: Option<ArrayKey>, val: &mut Value) -> Option<()> {
+    if a.has_iters() {
+        return None;
+    }
+    let slot = match key {
+        None => a.append_mut()?,
+        Some(k) => a.get_or_insert_mut(k),
+    };
+    if let Value::Ref(_) = slot {
+        return None;
+    }
+    std::mem::swap(slot, val);
+    Some(())
+}
+
+/// The operator of a compound assignment and its right operand.
+#[derive(Clone, Copy)]
+enum Compound {
+    /// Of two ints that give one.
+    Int(fn(i64, i64) -> Option<i64>, i64),
+    Concat(Reg),
+}
+
+impl Vm {
+    /// The array in variable `cv`, or in its property `name`.
+    ///
+    /// # Safety
+    /// `regs` is the register file of the running frame `top`.
+    #[inline(always)]
+    unsafe fn with_array<R>(
+        &self,
+        top: usize,
+        regs: *mut Value,
+        cv: Reg,
+        name: Option<&PhpStr>,
+        f: impl FnOnce(&mut PhpArray) -> Option<R>,
+    ) -> Option<R> {
+        if let Some(name) = name {
+            return self.with_cached_array(top, cv, name, f);
+        }
+        match &mut *regs.add(cv as usize) {
+            Value::Array(a) => f(a),
+            Value::Ref(rc) if !self.typed_refs.has(rc) => {
+                match rc.try_borrow_mut().as_deref_mut() {
+                    Ok(Value::Array(a)) => f(a),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The write that the `LvalCv` at `ip` opens. Gives how many
+    /// instructions that was; `None`: nothing was done.
+    ///
+    /// # Safety
+    /// `ip` is an instruction of `proto`, which frame `top` runs with the
+    /// registers `regs`.
+    #[inline(never)]
+    pub(crate) unsafe fn assign_direct(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        regs: *mut Value,
+        ip: *const Instr,
+        cv: Reg,
+    ) -> Option<usize> {
+        // (A body ends with a return, so none of these looks is past it.)
+        let mut n = 1;
+        let mut name = None;
+        if let Instr::LvalProp { name: p } = *ip.add(n) {
+            name = Some(&proto.names[p as usize]);
+            n += 1;
+        }
+        let last = match *ip.add(n) {
+            Instr::LvalKey { key } => Last::Key(key),
+            Instr::LvalAppend => Last::Append,
+            _ => return None,
+        };
+        let Instr::AssignLval { src, dst } = *ip.add(n + 1) else {
+            return None;
+        };
+        let after = *ip.add(n + 2);
+        let key = match last {
+            Last::Key(r) => Some(key_of(&*regs.add(r as usize))?),
+            Last::Append => None,
+        };
+        debug_assert!(self.deferred_undef_key.is_none());
+        let source = regs.add(src as usize);
+        // (The end of a statement: the temporary moves.)
+        let moves = dead(after, src) && !matches!(*source, Value::Ref(_) | Value::Undef);
+        let mut val = if moves {
+            std::ptr::replace(source, Value::Null)
+        } else {
+            match &*source {
+                Value::Undef => return None,
+                Value::Ref(rc) => match &*rc.try_borrow().ok()? {
+                    Value::Undef => return None,
+                    v => v.clone(),
+                },
+                v => v.clone(),
+            }
+        };
+        let res = (dst != src && !dead(after, dst)).then(|| val.clone());
+        if self
+            .with_array(top, regs, cv, name, |a| swap_elem(a, key, &mut val))
+            .is_none()
+        {
+            if moves {
+                *source = val;
+            }
+            return None;
+        }
+        if !is_scalar(&val) {
+            if !matches!(val, Value::Str(_)) {
+                self.note_drop(&val);
+                gc::possible_root(&val);
+            }
+            drop(val);
+        }
+        if let Some(v) = res {
+            self.reg_set(top, dst, v);
+        }
+        Some(n + 2)
+    }
+
+    /// The compound assignment that the `LvalCvRw` at `ip` opens, when its
+    /// result is unused. As [`Vm::assign_direct`].
+    ///
+    /// # Safety
+    /// As [`Vm::assign_direct`].
+    #[inline(never)]
+    pub(crate) unsafe fn compound_direct(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        regs: *mut Value,
+        ip: *const Instr,
+        cv: Reg,
+    ) -> Option<usize> {
+        let mut n = 1;
+        let mut name = None;
+        let mut key = None;
+        if let Instr::LvalProp { name: p } = *ip.add(n) {
+            name = Some(&proto.names[p as usize]);
+            n += 1;
+        }
+        if let Instr::LvalKey { key: k } = *ip.add(n) {
+            key = Some(k);
+            n += 1;
+        }
+        let Instr::FetchLvalRw { dst: old } = *ip.add(n) else {
+            return None;
+        };
+        type IntOp = fn(i64, i64) -> Option<i64>;
+        let (res, a, b, f): (Reg, Reg, Reg, Option<IntOp>) = match *ip.add(n + 1) {
+            Instr::Add { dst, a, b } => (dst, a, b, Some(|x, y| x.checked_add(y))),
+            Instr::Sub { dst, a, b } => (dst, a, b, Some(|x, y| x.checked_sub(y))),
+            Instr::Mul { dst, a, b } => (dst, a, b, Some(|x, y| x.checked_mul(y))),
+            Instr::BitOr { dst, a, b } => (dst, a, b, Some(|x, y| Some(x | y))),
+            Instr::BitAnd { dst, a, b } => (dst, a, b, Some(|x, y| Some(x & y))),
+            Instr::Concat { dst, a, b } => (dst, a, b, None),
+            _ => return None,
+        };
+        let Instr::AssignLval { src, dst } = *ip.add(n + 2) else {
+            return None;
+        };
+        let after = *ip.add(n + 3);
+        if a != old || b == old || src != res || ![old, res, dst].iter().all(|&r| dead(after, r)) {
+            return None;
+        }
+        let op = match f {
+            Some(f) => Compound::Int(f, int_of(&*regs.add(b as usize))?),
+            None => Compound::Concat(b),
+        };
+        let key = match key {
+            Some(r) => Some(key_of(&*regs.add(r as usize))?),
+            None => None,
+        };
+        let mut digits = [0; 20];
+        let tail = match op {
+            Compound::Concat(b) => Some(concat_operand(&*regs.add(b as usize), &mut digits)?),
+            Compound::Int(..) => None,
+        };
+        // (An int stays an int, a string one: the type of the property that
+        // allowed it allows the new one.)
+        let write = |slot: &mut Value| match (op, slot) {
+            (Compound::Int(f, y), Value::Int(x)) => {
+                *x = f(*x, y)?;
+                Some(())
+            }
+            (Compound::Concat(_), Value::Str(s)) => {
+                let tail = tail.as_ref()?.bytes();
+                if !append_in(s, Some(tail)) {
+                    // (php has strings of one byte once.)
+                    if !(2..=SHORT).contains(&(s.len() + tail.len())) {
+                        return None;
+                    }
+                    *s = PhpStr::concat(s.as_bytes(), tail);
+                }
+                Some(())
+            }
+            _ => None,
+        };
+        match (name, key) {
+            (_, Some(key)) => self.with_array(top, regs, cv, name, |a| {
+                // (A shared array is copied only for a write that goes
+                // through.)
+                if a.has_iters() || a.ref_count() != 1 {
+                    return None;
+                }
+                write(a.get_mut(&key)?)
+            }),
+            (Some(name), None) => self.with_cached_prop(top, cv, name, |slot, _| write(slot)),
+            (None, None) => None,
+        }?;
+        Some(n + 3)
+    }
+}

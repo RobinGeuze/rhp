@@ -20,6 +20,7 @@ mod classes;
 mod cli_modes;
 mod closures;
 mod compare;
+mod concat_direct;
 mod const_link;
 mod direct;
 mod dispatch;
@@ -59,6 +60,7 @@ mod traits;
 mod types;
 mod user_calls;
 mod user_streams;
+mod write_direct;
 mod zpp;
 
 use std::cell::RefCell;

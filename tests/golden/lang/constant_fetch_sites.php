@@ -1,6 +1,7 @@
 <?php
 // What a constant fetch keeps from one run of it to the next.
 namespace App {
+    set_error_handler(function ($n, $m) { echo "[$m]\n"; });
     function size() { return PHP_INT_SIZE; }
     function mine() { return MINE; }
     function twice() { foreach ([1, 2] as $i) { yield LATE; } }

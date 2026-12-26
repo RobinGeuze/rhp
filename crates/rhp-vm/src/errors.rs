@@ -311,6 +311,9 @@ impl Vm {
                 }
             }
         }
+        if builtins::soap::error_cb(self, level) == builtins::soap::ErrorCb::Ignore {
+            return;
+        }
         // php_error_cb: ignore_repeated_errors drops a message equal to the
         // last one (from the same place, unless ignore_repeated_source).
         let repeated = ini_flag(b"ignore_repeated_errors")

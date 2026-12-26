@@ -31,6 +31,7 @@ use crate::callables::Found;
 use crate::calls::undefined_function;
 use crate::classes::ResolvedMethod;
 use crate::direct::{Target, This, TypeMask};
+use crate::host::FoundConst;
 use crate::props::Guard;
 use crate::{Frame, UnitFn, Vm};
 
@@ -57,7 +58,8 @@ pub(crate) struct Site {
     ptr: usize,
 }
 
-/// `Site::key` of a call by name: a user function.
+/// `Site::key` of a call by name: a user function. (Of a constant: one the
+/// program or the SAPI defined.)
 const FUNCTION: u32 = 1;
 /// `Site::key` of a call by name: a builtin.
 const BUILTIN: u32 = 2;
@@ -128,6 +130,30 @@ impl Site {
             key: cls + 1,
             scope: scope_key(scope),
             ptr: std::ptr::from_ref(t) as usize,
+        }
+    }
+
+    /// The global constant found at `at`, when `replaced`.
+    pub(crate) fn constant(at: FoundConst, replaced: u32) -> Site {
+        let (key, ptr) = match at {
+            FoundConst::Builtin(v) => (BUILTIN, v as usize),
+            FoundConst::Own(i) => (FUNCTION, i as usize),
+        };
+        Site {
+            key,
+            scope: replaced,
+            ptr,
+        }
+    }
+
+    /// Where the constant of the site of a [`Instr::FetchConst`] is.
+    #[inline(always)]
+    pub(crate) fn found_const(self, replaced: u32) -> Option<FoundConst> {
+        match self.key {
+            _ if self.scope != replaced => None,
+            BUILTIN => Some(FoundConst::Builtin(self.ptr as *const Value)),
+            FUNCTION => Some(FoundConst::Own(self.ptr as u32)),
+            _ => None,
         }
     }
 

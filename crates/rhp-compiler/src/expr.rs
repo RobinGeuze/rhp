@@ -1326,6 +1326,7 @@ impl ProtoBuilder<'_> {
                 dst,
                 name: n,
                 fallback: rhp_bytecode::NO_NAME,
+                site: 0,
             });
             return Ok(dst);
         }
@@ -1353,6 +1354,7 @@ impl ProtoBuilder<'_> {
                     dst,
                     name: n,
                     fallback: fb,
+                    site: 0,
                 });
             }
         }

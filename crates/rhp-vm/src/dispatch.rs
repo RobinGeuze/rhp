@@ -1551,6 +1551,10 @@ impl Vm {
                             unsafe { std::ptr::write(slot, v) };
                             continue 'next;
                         }
+                        if let Value::Str(_) = slot {
+                            *slot = v;
+                            continue 'next;
+                        }
                         self.release_reg(std::mem::replace(slot, v), $r < proto.num_cvs, proto);
                         stay!();
                     }};
@@ -1856,6 +1860,10 @@ impl Vm {
                         for r in from..to {
                             let slot = reg!(r);
                             if !is_scalar(slot) {
+                                if let Value::Str(_) = slot {
+                                    *slot = Value::Null;
+                                    continue;
+                                }
                                 self.clear_temps_slow(top, r, to);
                                 stay!();
                             }
@@ -2397,6 +2405,7 @@ impl Vm {
                             self.const_attrs.insert(
                                 key.to_vec(),
                                 crate::attributes::ConstAttrs {
+                                    name: proto.names[name as usize].clone(),
                                     attrs: proto.const_attrs[attrs as usize].clone(),
                                     unit,
                                 },
@@ -3916,7 +3925,16 @@ impl Vm {
                         dst,
                         name,
                         fallback,
-                    } => self.fetch_const(top, proto, dst, name, fallback)?,
+                        site,
+                    } => {
+                        let site = site!(site);
+                        let replaced = self.constants.replaced();
+                        if let Some(at) = site.get().found_const(replaced) {
+                            // SAFETY: the site was filled at this `replaced`.
+                            set!(dst, unsafe { self.constants.at(at) }.clone());
+                        }
+                        self.fetch_const(top, proto, dst, (name, fallback), site)?
+                    }
 
                     Instr::Ret { src } => {
                         // SAFETY: `fp` is the running frame.
@@ -6059,44 +6077,48 @@ impl Vm {
     }
 
     /// `FetchConst`: the global constant `name` (or `fallback`) into `dst`.
+    /// `site` keeps it unless it is deprecated, also when `name` is defined
+    /// later.
+    #[inline(never)]
     fn fetch_const(
         &mut self,
         top: usize,
         proto: &FunctionProto,
         dst: Reg,
-        name: NIdx,
-        fallback: NIdx,
+        (name, fallback): (NIdx, NIdx),
+        site: &std::cell::Cell<Site>,
     ) -> Result<(), Thrown> {
         let cname = proto.names[name as usize].as_bytes();
         let mut buf = [0; 64];
         let key = crate::host::const_key_in(cname, &mut buf);
         // The constant found: `name`, else the global `fallback`.
-        let (v, hit): (Option<Value>, &[u8]) = match self.const_lookup(&key) {
-            Some(v) => (Some(v.clone()), &key),
+        let (at, hit): (_, &[u8]) = match self.constants.find(&key) {
             None if fallback != rhp_bytecode::NO_NAME => {
                 let f = proto.names[fallback as usize].as_bytes();
-                (self.const_lookup(f).cloned(), f)
+                (self.constants.find(f), f)
             }
-            None => (None, &key),
+            at => (at, &key),
         };
-        match v {
-            Some(v) => {
-                if let Some(msg) = self.internal_const_deprecation(hit) {
-                    self.diag(builtins::E_DEPRECATED, &msg)?;
-                }
-                if !self.const_attrs.is_empty() {
-                    let hit = hit.to_vec();
-                    self.deprecated_user_constant(&hit)?;
-                }
-                self.reg_set(top, dst, v);
-            }
-            None => {
-                return Err(Thrown::error(
-                    "Error",
-                    format!("Undefined constant \"{}\"", lossless(cname)),
-                ))
-            }
+        let Some(at) = at else {
+            return Err(Thrown::error(
+                "Error",
+                format!("Undefined constant \"{}\"", lossless(cname)),
+            ));
+        };
+        // SAFETY: just found.
+        let v = unsafe { self.constants.at(at) }.clone();
+        let internal = self.internal_const_deprecation(hit);
+        if internal.is_none() && !self.const_attrs.contains_key(hit) {
+            site.set(Site::constant(at, self.constants.replaced()));
         }
+        if let Some(msg) = internal {
+            self.diag(builtins::E_DEPRECATED, &msg)?;
+        }
+        if !self.const_attrs.is_empty() {
+            let hit = hit.to_vec();
+            self.deprecated_user_constant(&hit)?;
+        }
+        self.reg_set(top, dst, v);
         Ok(())
     }
 }

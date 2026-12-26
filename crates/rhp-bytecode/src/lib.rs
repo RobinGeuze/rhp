@@ -1413,6 +1413,7 @@ pub enum Instr {
         dst: Reg,
         name: NIdx,
         fallback: NIdx,
+        site: SiteIdx,
     },
     /// `__halt_compiler()`: stop this proto as a top-level return.
     Halt,
@@ -1999,6 +2000,7 @@ impl FunctionProto {
             | Instr::StoreProp { site, .. }
             | Instr::FetchStaticProp { site, .. }
             | Instr::FetchClassConst { site, .. }
+            | Instr::FetchConst { site, .. }
             | Instr::InstanceOf { site, .. }
             | Instr::New { site, .. }
             | Instr::NewObj { site, .. } = i

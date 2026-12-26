@@ -495,7 +495,7 @@ pub struct Vm {
     // The shutdown sequence's stack ({main} as an internal frame) is set up.
     in_shutdown_scope: bool,
     // Per-run extension state (`Host::module_state`), by module key.
-    module_states: HashMap<&'static str, Box<dyn std::any::Any>>,
+    module_states: rustc_hash::FxHashMap<&'static str, Box<dyn std::any::Any>>,
     /// The server API layer: sink, response headers, request input.
     sapi: request::SapiState,
     /// This request's view of the compiled-script cache, once used.

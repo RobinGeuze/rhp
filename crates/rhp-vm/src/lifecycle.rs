@@ -266,7 +266,7 @@ impl Vm {
             script_filename: Vec::new(),
             hide_script: false,
             in_shutdown_scope: false,
-            module_states: HashMap::new(),
+            module_states: rustc_hash::FxHashMap::default(),
             sapi: request::SapiState::new(sapi),
             opcache: None,
             preload_rec: None,

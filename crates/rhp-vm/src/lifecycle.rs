@@ -208,6 +208,7 @@ impl Vm {
             input_body: false,
             resource_list: Default::default(),
             stream_contexts: HashMap::new(),
+            watched_contexts: Default::default(),
             stream_notifiers: HashMap::new(),
             argv: Vec::new(),
             silence: 0,
@@ -1165,36 +1166,7 @@ impl Vm {
         // (compiling the main script doesn't count, as with opcache).
         builtins::apply_memory_limits();
         rhp_values::mem::begin_request();
-        // The prelude functions; the script's own are declared once it
-        // compiles ([`Self::declare_main`]).
-        for (idx, proto) in prog.functions[..prog.num_prelude_functions]
-            .iter()
-            .enumerate()
-        {
-            // Engine helpers are builtins, not prelude functions, so a user
-            // function may take any helper's name.
-            debug_assert!(!crate::calls::is_helper_function(proto.name.as_bytes()));
-            self.functions.push(UnitFn {
-                proto: proto.clone(),
-                unit: 0,
-            });
-            self.add_fn_name(proto.name.as_bytes().to_ascii_lowercase(), idx);
-        }
-        // The main script is unit 0: register its anonymous closure /
-        // arrow-function protos (indexed by fnidx).
-        self.decl_classes.clear();
-        self.decl_runtime.clear();
-        let unit = self.add_unit(prog);
-        debug_assert_eq!(unit, 0);
-        // Link the built-in prelude classes, then hoist the user's top-level
-        // classes (those whose dependencies are available); the rest, and
-        // nested declarations, are declared when execution reaches them.
-        // (Engine data php has before a request starts: not counted. The upload
-        // progress of a request body needs the classes.)
-        rhp_values::mem::uncounted(|| {
-            self.install_prelude(&prog.classes[..prog.num_prelude_classes])
-        })?;
-        self.internal_classes = self.classes.len();
+        let unit = self.install_program(prog)?;
         // Bind the standard stream resources (CLI SAPI) once.
         if self.streams.is_empty() {
             // Forget drops left over from a previous VM on this thread.
@@ -1292,6 +1264,62 @@ impl Vm {
                 Ok(code)
             }
             Err(other) => Err(other),
+        }
+    }
+
+    /// The prelude of `prog` and its unit, the first one.
+    fn install_program(&mut self, prog: &Program) -> Result<crate::UnitId, Thrown> {
+        // The prelude functions; the script's own are declared once it
+        // compiles ([`Self::declare_main`]).
+        for (idx, proto) in prog.functions[..prog.num_prelude_functions]
+            .iter()
+            .enumerate()
+        {
+            // Engine helpers are builtins, not prelude functions, so a user
+            // function may take any helper's name.
+            debug_assert!(!crate::calls::is_helper_function(proto.name.as_bytes()));
+            self.functions.push(UnitFn {
+                proto: proto.clone(),
+                unit: 0,
+            });
+            self.add_fn_name(proto.name.as_bytes().to_ascii_lowercase(), idx);
+        }
+        // The main script is unit 0: register its anonymous closure /
+        // arrow-function protos (indexed by fnidx).
+        self.decl_classes.clear();
+        self.decl_runtime.clear();
+        let unit = self.add_unit(prog);
+        debug_assert_eq!(unit, 0);
+        // Link the built-in prelude classes, then hoist the user's top-level
+        // classes (those whose dependencies are available); the rest, and
+        // nested declarations, are declared when execution reaches them.
+        // (Engine data php has before a request starts: not counted. The upload
+        // progress of a request body needs the classes.)
+        rhp_values::mem::uncounted(|| {
+            self.install_prelude(&prog.classes[..prog.num_prelude_classes])
+        })?;
+        self.internal_classes = self.classes.len();
+        Ok(unit)
+    }
+
+    /// php_lint_script: declare what compiling `prog` declares and run
+    /// nothing. False, with the error reported, when that fails: the class
+    /// table php binds classes to their parents with is there.
+    pub fn lint(&mut self, prog: &Program) -> bool {
+        let r = self.install_program(prog).and_then(|unit| {
+            let top = self.register_decl_classes(prog, unit);
+            self.push_internal_main();
+            let r = self.declare_main(prog, top);
+            self.stack.pop();
+            r
+        });
+        match r {
+            Ok(()) => true,
+            Err(t) => {
+                // (without a handler that only reports it)
+                let _ = self.uncaught_in_main_handled(t);
+                false
+            }
         }
     }
 

@@ -822,6 +822,7 @@ impl Host for Vm {
         let id = self.next_resource_id;
         self.next_resource_id += 1;
         self.stream_contexts.insert(id, options);
+        self.watch_context(id);
         self.listed_resource(id, "stream-context")
     }
 
@@ -862,6 +863,7 @@ impl Host for Vm {
             inner.insert(ArrayKey::from_bytes(option), value);
             outer.insert(wk, Value::Array(inner));
         }
+        self.watch_context(id);
     }
 
     fn current_arg_count(&self) -> Option<i64> {
@@ -1543,7 +1545,11 @@ impl Host for Vm {
         &mut self,
         res: &Value,
     ) -> Option<&mut builtins::main::streams::plain_wrapper::FdStream> {
-        match self.streams.get_mut(&res_id(res)?)? {
+        let id = res_id(res)?;
+        if let StreamState::Stdin = self.streams.get(&id)? {
+            return self.stdin_stream();
+        }
+        match self.streams.get_mut(&id)? {
             StreamState::Fd(f) => Some(f),
             _ => None,
         }
@@ -1594,6 +1600,7 @@ impl Host for Vm {
         match cb {
             Some(cb) => {
                 self.stream_notifiers.insert(id, cb);
+                self.watch_context(id);
             }
             None => {
                 self.stream_notifiers.remove(&id);
@@ -2251,14 +2258,15 @@ impl Host for Vm {
                     let socket = fmt == 0o140000;
                     let seekable = !matches!(fmt, 0 | 0o010000 | 0o020000 | 0o140000);
                     let mode = if socket { b"r+" } else { mode };
+                    let read = self.stdin_reader.as_ref().filter(|_| fd == 0);
                     M {
                         wrapper_type: "PHP",
                         stream_type: if socket { "tcp_socket" } else { "STDIO" },
                         mode: mode.to_vec(),
                         uri: uri.to_vec(),
-                        unread_bytes: 0,
+                        unread_bytes: read.map_or(0, |f| f.unread() as i64),
                         seekable,
-                        eof: false,
+                        eof: read.is_some_and(|f| f.eof()),
                         blocked: true,
                         timed_out: false,
                         crypto: None,
@@ -2291,6 +2299,7 @@ impl Host for Vm {
             StreamState::Dir {
                 entries,
                 pos: 0,
+                at: 0,
                 url: url.to_vec(),
             },
             "stream",
@@ -2304,13 +2313,9 @@ impl Host for Vm {
             return r;
         }
         match self.streams.get_mut(&res_id(res)?)? {
-            StreamState::Dir { entries, pos, .. } => {
-                let e = entries.get(*pos).cloned();
-                if e.is_some() {
-                    *pos += 1;
-                }
-                e
-            }
+            StreamState::Dir {
+                entries, pos, at, ..
+            } => crate::streams::next_entry(entries, pos, at),
             _ => None,
         }
     }
@@ -2326,11 +2331,14 @@ impl Host for Vm {
             _ => return,
         };
         let fresh = self.wrapper_for(&url).and_then(|w| w.opendir(&url));
-        if let Some(StreamState::Dir { entries, pos, .. }) = self.streams.get_mut(&id) {
+        if let Some(StreamState::Dir {
+            entries, pos, at, ..
+        }) = self.streams.get_mut(&id)
+        {
             if let Some(f) = fresh {
                 *entries = f;
             }
-            *pos = 0;
+            crate::streams::seek_dir(entries.len(), (pos, at), url.starts_with(b"phar:"), 0, 0);
         }
     }
 
@@ -3612,6 +3620,8 @@ impl Vm {
                 builtins::main::streams::plain_wrapper::read_refused(8192);
                 None
             }
+            // (only a whole entry can be read)
+            StreamState::Dir { .. } if len >= 0 => None,
             _ => Some(Vec::new()),
         }
     }
@@ -3658,10 +3668,14 @@ impl Vm {
                 Some(f) => f.seek(offset, whence),
                 None => false,
             },
-            // php_plain_files_dirstream_rewind: any seek rewinds
-            Some(StreamState::Dir { pos, .. }) => {
-                *pos = 0;
-                true
+            Some(StreamState::Dir {
+                entries,
+                pos,
+                at,
+                url,
+            }) => {
+                let phar = url.starts_with(b"phar:");
+                crate::streams::seek_dir(entries.len(), (pos, at), phar, offset, whence)
             }
             Some(StreamState::Mem {
                 buf,
@@ -3746,16 +3760,7 @@ impl Vm {
                 (t != -1).then_some(t)
             }
             StreamState::FileWrite { buf, .. } => Some(buf.len() as i64),
-            // php reads a `php_stream_dirent` (char[MAXPATHLEN] + d_type) per
-            // entry, advancing the stream position by its size.
-            StreamState::Dir { pos, .. } => {
-                let dirent = if cfg!(target_os = "macos") {
-                    1025
-                } else {
-                    4097
-                };
-                Some(*pos as i64 * dirent)
-            }
+            StreamState::Dir { at, .. } => Some(*at),
             _ => Some(0),
         }
     }
@@ -3767,6 +3772,15 @@ impl Vm {
                 *skew = 0;
                 *eof = false;
                 true
+            }
+            Some(StreamState::Dir {
+                entries,
+                pos,
+                at,
+                url,
+            }) => {
+                let phar = url.starts_with(b"phar:");
+                crate::streams::seek_dir(entries.len(), (pos, at), phar, 0, 0)
             }
             Some(StreamState::File(f)) => f.rewind(),
             Some(StreamState::Fd(f)) => f.seek(0, 0),

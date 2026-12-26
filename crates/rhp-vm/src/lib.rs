@@ -342,6 +342,9 @@ pub struct Vm {
     default_context: Option<u32>,
     // Stream-context resources (`stream_context_create`), id -> options array.
     stream_contexts: HashMap<u32, Value>,
+    /// Those of them whose end may run a destructor: each counts in
+    /// [`Vm::filtered_streams`].
+    watched_contexts: rustc_hash::FxHashSet<u32>,
     // The `notification` callback of each stream context, by context id.
     stream_notifiers: HashMap<u32, Value>,
     // CLI arguments ($argv / $_SERVER['argv']); argv[0] is the script name.

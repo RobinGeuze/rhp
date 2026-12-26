@@ -1208,17 +1208,8 @@ pub(crate) fn lint_source(
         vm.finish_request();
         return None;
     }
-    let ok = match compile_file(compiled_as, source, Mode::Include) {
-        Ok(prog) => {
-            vm.emit_compile_diags(&prog);
-            match vm.internal_redeclaration(&prog) {
-                Some((message, line)) => {
-                    vm.compile_failed(&message, compiled_as.as_bytes(), line, &[], false);
-                    false
-                }
-                None => true,
-            }
-        }
+    let ok = match compile_file(compiled_as, source, Mode::Main) {
+        Ok(prog) => vm.lint(&prog),
         Err(IncludeError::Parse {
             class,
             message,

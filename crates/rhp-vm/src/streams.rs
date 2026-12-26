@@ -187,6 +187,51 @@ impl StreamTable {
     }
 }
 
+/// The size of a `php_stream_dirent` (char[MAXPATHLEN] and d_type), which php
+/// reads per directory entry.
+const DIRENT: i64 = if cfg!(target_os = "macos") {
+    1025
+} else {
+    4097
+};
+
+/// php_stream_readdir of a directory's snapshot.
+pub(crate) fn next_entry(entries: &[Vec<u8>], pos: &mut usize, at: &mut i64) -> Option<Vec<u8>> {
+    let e = entries.get(*pos).cloned();
+    if e.is_some() {
+        *pos += 1;
+        *at += DIRENT;
+    }
+    e
+}
+
+/// php_stream_seek on a directory: php_plain_files_dirstream_rewind goes back
+/// to the first entry, wherever to, and leaves the position; phar_dir_seek
+/// counts entries.
+pub(crate) fn seek_dir(
+    entries: usize,
+    (pos, at): (&mut usize, &mut i64),
+    phar: bool,
+    offset: i64,
+    whence: i32,
+) -> bool {
+    let offset = match whence {
+        0 if offset < 0 => return false,
+        1 => at.saturating_add(offset),
+        2 => offset.saturating_add(entries as i64),
+        _ => offset,
+    };
+    *pos = 0;
+    if phar {
+        if offset < 0 {
+            return false;
+        }
+        *pos = entries.min(offset as usize);
+        *at = *pos as i64;
+    }
+    true
+}
+
 /// The backing state of an open stream resource.
 pub(crate) enum StreamState {
     /// Standard output, written as is.
@@ -218,10 +263,12 @@ pub(crate) enum StreamState {
     FileWrite { buf: Vec<u8>, url: Vec<u8> },
     /// A plain local file with a real descriptor.
     File(Box<builtins::main::streams::LocalFile>),
-    /// A directory stream (`opendir`): the entries snapshot + read position.
+    /// A directory stream (`opendir`): the entries snapshot, the one to read
+    /// next and php's `stream->position`.
     Dir {
         entries: Vec<Vec<u8>>,
         pos: usize,
+        at: i64,
         url: Vec<u8>,
     },
     /// An OS file descriptor stream: a `proc_open` pipe's parent end or
@@ -355,9 +402,9 @@ impl Vm {
             }
             self.unwatch_stream(id);
         }
-        let (state, layer, temp_name) = match rec {
-            Some(r) => (Some(r.state), r.filters, r.temp_name),
-            None => (None, None, None),
+        let (state, layer, temp_name, ctx) = match rec {
+            Some(r) => (Some(r.state), r.filters, r.temp_name, r.ctx),
+            None => (None, None, None, None),
         };
         let write_filters = layer.as_ref().is_some_and(|l| !l.write.is_empty());
         let r = self
@@ -368,6 +415,9 @@ impl Vm {
             builtins::main::php_open_temporary_file::remove(&n);
         }
         self.free_filters(layer);
+        if let Some(ctx) = ctx {
+            self.release_context(ctx);
+        }
         if let Some(was) = was {
             if stream_errors::pending() {
                 self.settle_stream_errors();
@@ -383,6 +433,47 @@ impl Vm {
             }
         }
         r
+    }
+
+    /// php_stream_context_free: the options and the notifier of the context
+    /// `id` go once neither a value nor an open stream refers to it.
+    fn release_context(&mut self, id: u32) {
+        if self.default_context == Some(id)
+            || !self.stream_contexts.contains_key(&id)
+            || self
+                .resource_list
+                .get(&id)
+                .is_some_and(|ws| ws.iter().any(|w| w.strong_count() > 0))
+            || self.streams.open.values().any(|s| s.ctx == Some(id))
+        {
+            return;
+        }
+        let options = self.stream_contexts.remove(&id);
+        let notifier = self.stream_notifiers.remove(&id);
+        for v in options.iter().chain(&notifier) {
+            self.note_drop(v);
+        }
+        if self.watched_contexts.remove(&id) {
+            self.filtered_streams = self.filtered_streams.saturating_sub(1);
+        }
+    }
+
+    /// The context `id` was given something: its end has to be seen when
+    /// that is an object.
+    pub(crate) fn watch_context(&mut self, id: u32) {
+        let holds = |v: Option<&Value>| match v {
+            Some(Value::Array(wrappers)) => wrappers.values().any(|o| match o {
+                Value::Array(o) => o.values().any(rhp_values::gc::may_hold),
+                o => rhp_values::gc::may_hold(o),
+            }),
+            Some(v) => rhp_values::gc::may_hold(v),
+            None => false,
+        };
+        if (holds(self.stream_contexts.get(&id)) || holds(self.stream_notifiers.get(&id)))
+            && self.watched_contexts.insert(id)
+        {
+            self.filtered_streams += 1;
+        }
     }
 
     /// The watchers of a closing stream unregister while its descriptor is
@@ -465,6 +556,8 @@ impl Vm {
                 }
             } else if let Some(data) = self.native_resources.remove(&id) {
                 builtins::native_resource_dtor(self, data);
+            } else {
+                self.release_context(id);
             }
         }
         thrown.map_or(Ok(()), Err)

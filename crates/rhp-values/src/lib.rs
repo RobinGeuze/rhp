@@ -138,10 +138,13 @@ pub fn reset_dropped_streams() {
 
 impl Drop for ResourceData {
     fn drop(&mut self) {
-        // Streams, processes and filter buckets are freed on their last
-        // reference (php's refcount-0 resource destructors); other native
-        // resources live on.
-        if matches!(self.type_name, "stream" | "process" | "userfilter.bucket") {
+        // Streams, their contexts, processes and filter buckets are freed on
+        // their last reference (php's refcount-0 resource destructors); other
+        // native resources live on.
+        if matches!(
+            self.type_name,
+            "stream" | "stream-context" | "process" | "userfilter.bucket"
+        ) {
             let id = self.id;
             let _ = DROPPED_STREAMS.try_with(|q| {
                 if let Ok(mut q) = q.try_borrow_mut() {

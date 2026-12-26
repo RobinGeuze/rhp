@@ -20,6 +20,8 @@ pub struct Bounds {
 
 thread_local! {
     static BOUNDS: Cell<Bounds> = const { Cell::new(Bounds { base: 0, limit: 0, low: 0, spent: 0 }) };
+    /// Above this address [`deep_from`] has nothing to do.
+    static CLEAR: Cell<usize> = const { Cell::new(0) };
 }
 
 /// What [`deep`] keeps free, for the code between two of its calls (without
@@ -43,6 +45,7 @@ pub fn bounds() -> Bounds {
 /// Make `b` the running stack's (a fiber switch).
 pub fn set_bounds(b: Bounds) {
     BOUNDS.with(|c| c.set(b));
+    CLEAR.with(|c| c.set(nest_low(&b).saturating_add(RED_ZONE / 4)));
 }
 
 /// [`Bounds::low`] of a stack of `size` bytes below `base`.
@@ -85,16 +88,33 @@ pub fn deep_ahead<R>(share: usize, f: impl FnOnce() -> R) -> R {
     deep_from(RED_ZONE / 4, share, f)
 }
 
+/// Where [`deep_within`] leaves the stack `b`: well before the limit, also
+/// where zend.max_allowed_stack_size puts it above `low`, as the PHP functions
+/// its code calls check it.
+fn nest_low(b: &Bounds) -> usize {
+    match b.limit {
+        0 => b.low,
+        lim => b
+            .low
+            .max(lim + RED_ZONE.min(b.base.saturating_sub(lim) / 2)),
+    }
+}
+
 #[inline(always)]
 fn deep_from<R>(ahead: usize, share: usize, f: impl FnOnce() -> R) -> R {
+    if position() >= CLEAR.with(Cell::get) {
+        return f();
+    }
+    deep_near(ahead, share, f)
+}
+
+/// [`deep_from`] near the end of the stack.
+#[cold]
+#[inline(never)]
+fn deep_near<R>(ahead: usize, share: usize, f: impl FnOnce() -> R) -> R {
     let b = bounds();
-    // Well before the limit, also where zend.max_allowed_stack_size puts it
-    // above `low`: the PHP functions `f` calls check it.
     let allowed = b.base.saturating_sub(b.limit);
-    let low = match b.limit {
-        0 => b.low,
-        lim => b.low.max(lim + RED_ZONE.min(allowed / 2)),
-    };
+    let low = nest_low(&b);
     let here = position();
     if here < low + ahead {
         let used = b.spent.saturating_add(b.base.saturating_sub(here));

@@ -145,7 +145,7 @@ them. rhp resets them, so each request starts as a fresh php process does.
 | `lib.rs` | `HT_ITER_ID` (ids of the HashTable iterators) | thread, only grows | — |
 | `gc.rs` | `STATE` (the possible roots, the thresholds, `gc_status()`'s counts) | request | `gc::reset` |
 | `handles.rs` | `STORE` (object handles: the next one and the free ones) | request | `handles::reset_object_ids` |
-| `stack.rs` | `BOUNDS` (the native stack's base and limit; a fiber switch swaps them) | request | set by `call_stack::init` at request start |
+| `stack.rs` | `BOUNDS` and `CLEAR` (the native stack's base and limit, and where nested runs need not look at them; a fiber switch swaps them) | request | set by `call_stack::init` at request start |
 | `stack.rs` | `SPARE` (in `on_fresh`: the native stack that ended last, for the next one needed) | thread | — |
 | `mem.rs` | `STATE` (memory counters, limit; the free lists of small blocks) | request (counters, limit); thread (free lists: they hold no values, only unused blocks) | `mem::end_request` in `Vm::new` and `finish_request`, which also trims the lists |
 | `mem.rs` | `CLOSE_BINS` (gives the free lists back when the thread exits) | thread | — |

@@ -1390,6 +1390,19 @@ fn fn_str_split(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     let mut out = PhpArray::with_capacity(count);
     // php 8.2+: an empty subject yields an empty array.
+    if n == 1 {
+        // (ZVAL_CHAR: php's one-character strings exist once, so the array
+        // costs its slots only. Here once per call.)
+        let mut chars: [Option<Value>; 256] = [const { None }; 256];
+        for &c in s.iter() {
+            out.push(
+                chars[usize::from(c)]
+                    .get_or_insert_with(|| Value::str([c]))
+                    .clone(),
+            );
+        }
+        return Ok(Value::Array(out));
+    }
     for chunk in s.chunks(n) {
         out.push(Value::str(chunk));
     }

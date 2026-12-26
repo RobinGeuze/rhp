@@ -218,11 +218,11 @@ impl Vm {
         };
         let key = key_of(&*regs.add(key as usize))?;
         let old = self.with_array(top, regs, cv, name, |a| match a.data().get(&key) {
-            // (Nothing there: a shared array stays shared.)
-            None => Some(None),
             Some(Value::Ref(_)) => None,
-            Some(_) if a.has_iters() => None,
-            Some(_) => Some(a.remove(&key)),
+            _ if a.has_iters() => None,
+            // (php separates a shared array also when it has no such key,
+            // which moves an internal pointer that is past a hole.)
+            _ => Some(a.remove(&key)),
         })?;
         if let Some(old) = old.filter(|v| !is_scalar(v)) {
             self.note_drop(&old);

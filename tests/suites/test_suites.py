@@ -3,9 +3,13 @@
     python3 -m unittest discover -s tests/suites -p 'test_*.py'
 """
 
+import contextlib
+import io
+import json
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -109,6 +113,50 @@ class Compare(unittest.TestCase):
         self.assertEqual(c["incomplete"], ["b"])
         self.assertEqual((c["passing"], c["regressions"], c["env"]), ([], [], []))
 
+    def test_what_php_runs_and_rhp_does_not(self):
+        # rhp lost a whole test class (`gone`: its @group was not read) and
+        # skips a test: the run ends well, no listed test fails. Not good.
+        php = results({"A": (0, {"a": ["pass", ""], "gone": ["pass", ""], "gone2": ["fail", "x"], "soap": ["pass", ""],
+                                 "s": ["pass", ""], "pg": ["skip", "no pgsql"], "random 17": ["pass", ""]})})
+        rhp = results({"A": (0, {"a": ["pass", ""], "soap": ["skip", "no soap"], "s": ["skip", "?"], "random 4": ["pass", ""]})})
+        c = suites.compare("s", [php], rhp, known=["a"], flaky=["random 17"], not_run=["soap", "a"])
+        self.assertEqual(c["regressions"], [])
+        self.assertEqual(c["not_run"], ["gone", "gone2", "s"])
+        self.assertEqual((c["excused"], c["stale"]), (["soap"], ["a"]))
+        # Only some php runs know the test: incomplete, not lost.
+        php2 = results({"A": (0, {"a": ["pass", ""], "s": ["pass", ""], "soap": ["pass", ""]})})
+        self.assertEqual(suites.compare("s", [php, php2], rhp, known=[], flaky=[], not_run=["soap"])["not_run"], ["s"])
+
+    def test_not_run_fails_the_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = {"name": "none-such", "title": "t", "version": "1", "parts": ["A"]}
+            for label, tests in (("php", {"a": ["pass", ""], "b": ["pass", ""]}), ("rhp", {"a": ["pass", ""]}), ("same", {"a": ["pass", ""], "b": ["pass", ""]})):
+                p = Path(d) / "none-such" / label
+                p.mkdir(parents=True)
+                (p / "results.json").write_text(json.dumps(results({"A": (0, tests)})))
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(suites.cmd_compare(s, ["php"], "rhp", d, True, None, False, None, 5), 1)
+                self.assertIn("NOT RUN:\n    b\n", out.getvalue())
+                self.assertEqual(suites.cmd_compare(s, ["php"], "same", d, True, None, False, None, 5), 0)
+                # php itself ran nothing: nothing was checked.
+                (Path(d) / "none-such" / "php" / "results.json").write_text(json.dumps(results({"A": (255, {})})))
+                self.assertEqual(suites.cmd_compare(s, ["php"], "same", d, True, None, False, None, 5), 1)
+
+    def test_partial_run_keeps_the_other_lines(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = {"name": "x", "title": "t", "version": "1", "parts": ["A", "B"]}
+            (Path(d) / "x").mkdir()
+            (Path(d) / "x" / "known-passing.txt").write_text("a\nold\nb\n")
+            for label in ("php", "rhp"):
+                p = Path(d) / "out" / "x" / label
+                p.mkdir(parents=True)
+                t = {"a": ["pass", ""], "old": ["pass" if label == "php" else "fail", ""]}
+                (p / "results.json").write_text(json.dumps(results({"A": (0, t)})))
+            with unittest.mock.patch.object(suites, "HERE", Path(d)), contextlib.redirect_stdout(io.StringIO()):
+                suites.cmd_compare(s, ["php"], "rhp", f"{d}/out", False, "", False, None, 5)
+            # `b` belongs to part B, which did not run; `old` ran and failed.
+            self.assertEqual(suites.read_list(Path(d) / "x" / "known-passing.txt"), ["a", "b"])
+
     def test_flaky_left_out(self):
         php = results({"A": (0, {"a": ["pass", ""], "b": ["pass", ""]})})
         rhp = results({"A": (0, {"a": ["pass", ""]})})
@@ -133,15 +181,34 @@ class Manifest(unittest.TestCase):
 
     def test_suites_are_well_formed(self):
         for s in suites.load():
-            for k in ("name", "title", "version", "phpunit", "part_args", "parts"):
+            for k in ("name", "title", "version", "phpunit", "parts"):
                 self.assertIn(k, s, s["name"])
-            self.assertIn("{part}", s["part_args"])
+            if s["parts"] != ["all"]:
+                self.assertIn("{part}", s["part_args"])
+            for part in (p for ps in s.get("jobs", {}).values() for p in ps):
+                self.assertIn(part, s["parts"], s["name"])
+            self.assertTrue((suites.HERE / s["name"] / "known-passing.txt").is_file() or "off" in s, s["name"])
             d = suites.HERE / s["name"]
             for f in s.get("overlay", []):
                 self.assertTrue((d / f).is_file(), f"{s['name']}: overlay {f} missing")
             self.assertTrue((d / "composer.lock").is_file(), s["name"])
             if "git" in s:
                 self.assertRegex(s["git"]["commit"], r"^[0-9a-f]{40}$")
+
+    def test_jobs(self):
+        a = {"name": "a", "parts": ["1", "2", "3"], "jobs": {"a-3": ["3"]}}
+        b, c = {"name": "b", "parts": ["all"], "job": "small"}, {"name": "c", "parts": ["all"], "job": "small"}
+        off = {"name": "off", "parts": ["all"], "off": "too slow"}
+        l = [a, b, c, off]
+        self.assertEqual(suites.jobs(l), {"a": [(a, ["1", "2"])], "a-3": [(a, ["3"])], "small": [(b, ["all"]), (c, ["all"])]})
+        self.assertEqual(suites.targets(l, "small"), [(b, ["all"]), (c, ["all"])])
+        self.assertEqual(suites.targets(l, "b"), [(b, ["all"])])
+        self.assertEqual(suites.targets(l, "off"), [(off, ["all"])])
+
+    def test_every_suite_runs_in_exactly_one_job(self):
+        l = suites.load()
+        ran = [(s["name"], p) for ts in suites.jobs(l).values() for s, ps in ts for p in ps]
+        self.assertEqual(sorted(ran), sorted((s["name"], p) for s in l if "off" not in s for p in s["parts"]))
 
 
 if __name__ == "__main__":

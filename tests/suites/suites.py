@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Run frameworks' own PHPUnit suites (tests/suites/suites.toml) under php and rhp.
 
-    python3 tests/suites/suites.py setup [SUITE...]
-    python3 tests/suites/suites.py run SUITE --engine php|rhp|BIN --out DIR [--label L] [--part P]...
-    python3 tests/suites/suites.py compare SUITE --ref DIR [--ref DIR]... --cand DIR
+    python3 tests/suites/suites.py setup [NAME...]
+    python3 tests/suites/suites.py run NAME --engine php|rhp|BIN --out DIR [--label L] [--part P]...
+    python3 tests/suites/suites.py compare NAME [--out DIR] --ref DIR|LABEL [--ref ...]... --cand DIR|LABEL
             [--check-known] [--write-known [FILE]] [--write-flaky] [--summary FILE]
+    python3 tests/suites/suites.py lock SUITE...
     python3 tests/suites/suites.py matrix
+
+NAME is a suite or a nightly job: a job is several small suites (`job` in
+suites.toml) or some of the parts of a big one (`jobs`).
 
 `setup` clones the suite at its pinned commit into the work dir
 ($RHP_SUITES_DIR/<suite>, default tests/suites/work/<suite>), copies the
@@ -28,6 +32,11 @@ With several reference runs, tests whose outcome differs between them are
 flaky: --write-flaky records them in <suite>/flaky.txt, which every
 comparison leaves out.
 
+A test that php ran and the candidate did not (missing from its log, or skipped
+where php passes) also fails --check-known, listed or not: a test class that is
+silently left out looks like a smaller suite, not like a failure. The ones known
+not to run are in <suite>/not-run.txt, each group with its reason.
+
 php is $RHP_PHP or `php`; rhp is $RHP or target/release/rhp; composer is
 $COMPOSER or `composer`. Needs python >= 3.11 (tomllib).
 """
@@ -40,6 +49,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -78,6 +88,36 @@ def select(suites, names):
     return [by[n] for n in names]
 
 
+def jobs(suites):
+    """The nightly's jobs: name -> [(suite, parts)]. A suite runs in the job its
+    `job` names (default: one of its own name); `jobs` splits parts off into
+    jobs of their own. A suite with `off` (the reason) runs only by name."""
+    out = {}
+    for s in suites:
+        if "off" in s:
+            continue
+        split = s.get("jobs", {})
+        taken = {p for ps in split.values() for p in ps}
+        rest = [p for p in s["parts"] if p not in taken]
+        if rest:
+            out.setdefault(s.get("job", s["name"]), []).append((s, rest))
+        for j, ps in split.items():
+            out.setdefault(j, []).append((s, ps))
+    return out
+
+
+def targets(suites, name):
+    """[(suite, parts)] of a suite (all of its parts) or of a job."""
+    js = jobs(suites)
+    for s in suites:
+        # A suite whose parts are split keeps its name for the job of the rest.
+        if s["name"] == name and name not in js:
+            return [(s, s["parts"])]
+    if name in js:
+        return js[name]
+    sys.exit(f"unknown suite or job: {name} (suites: {', '.join(s['name'] for s in suites)}; jobs: {', '.join(js)})")
+
+
 def work_dir(s):
     base = os.environ.get("RHP_SUITES_DIR")
     return (Path(base) if base else HERE / "work") / s["name"]
@@ -91,20 +131,50 @@ def sh(cmd, cwd, env=None):
 # ---------------------------------------------------------------- setup
 
 
+def clone(s):
+    """The suite's work dir, at the pinned commit when it is a clone, with
+    `require_dev` applied to the clone's composer.json."""
+    d = work_dir(s)
+    g = s.get("git")
+    if g:
+        if not (d / ".git").is_dir():
+            d.parent.mkdir(parents=True, exist_ok=True)
+            sh(["git", "clone", "--quiet", "--depth", "1", "--branch", g["ref"], g["url"], str(d)], d.parent)
+        head = subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+        if head.stdout.strip() != g["commit"]:
+            sys.exit(f"{s['name']}: {d} is at {head.stdout.strip()}, the manifest pins {g['commit']}")
+    d.mkdir(parents=True, exist_ok=True)
+    if "require_dev" in s:
+        own = subprocess.run(["git", "-C", str(d), "show", "HEAD:composer.json"], capture_output=True, check=True)
+        c = json.loads(own.stdout)
+        c["require-dev"] = s["require_dev"]
+        c.get("config", {}).pop("lock", None)  # monolog's says false: no lock file
+        (d / "composer.json").write_text(json.dumps(c, indent=4, ensure_ascii=False) + "\n")
+    return d
+
+
+def cmd_lock(suites):
+    """Resolve the suite's composer.lock anew and copy it here."""
+    composer = os.environ.get("COMPOSER") or "composer"
+    for s in suites:
+        d = clone(s)
+        for f in s.get("overlay", []):
+            if f != "composer.lock":
+                shutil.copyfile(HERE / s["name"] / f, d / f)
+        # A lock the clone brings is its own, for other dev dependencies.
+        (d / "composer.lock").unlink(missing_ok=True)
+        ignore = [a for a in shlex.split(s["install"]) if a.startswith("--ignore-platform")]
+        sh([composer, "update", "--no-install", "--no-scripts", "--no-plugins", "--no-interaction", "--no-progress",
+            *ignore], d)
+        (HERE / s["name"]).mkdir(exist_ok=True)
+        shutil.copyfile(d / "composer.lock", HERE / s["name"] / "composer.lock")
+
+
 def cmd_setup(suites):
     php = os.environ.get("RHP_PHP", "php")
     composer = os.environ.get("COMPOSER") or "composer"
     for s in suites:
-        d = work_dir(s)
-        g = s.get("git")
-        if g:
-            if not (d / ".git").is_dir():
-                d.parent.mkdir(parents=True, exist_ok=True)
-                sh(["git", "clone", "--quiet", "--depth", "1", "--branch", g["ref"], g["url"], str(d)], d.parent)
-            head = subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
-            if head.stdout.strip() != g["commit"]:
-                sys.exit(f"{s['name']}: {d} is at {head.stdout.strip()}, the manifest pins {g['commit']}")
-        d.mkdir(parents=True, exist_ok=True)
+        d = clone(s)
         for f in s.get("overlay", []):
             shutil.copyfile(HERE / s["name"] / f, d / f)
         for dl in s.get("download", []):
@@ -224,6 +294,24 @@ def engine_cmd(engine):
     return shlex.split(engine)
 
 
+def start_server(s, d, eng, env, log):
+    """The suite's built-in web server (`server`), run by the engine under test."""
+    host, port = s["server"]["listen"].rsplit(":", 1)
+    with socket.socket() as probe:
+        if probe.connect_ex((host, int(port))) == 0:
+            sys.exit(f"{s['name']}: something already listens on {host}:{port}")
+    with open(log, "wb") as lf:
+        p = subprocess.Popen([*eng, "-S", s["server"]["listen"], "-t", s["server"]["docroot"]], cwd=d, env=env,
+                             stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT, start_new_session=True)
+    for _ in range(100):
+        with socket.socket() as probe:
+            if probe.connect_ex((host, int(port))) == 0:
+                return p
+        time.sleep(0.1)
+    os.killpg(p.pid, signal.SIGKILL)
+    sys.exit(f"{s['name']}: no server on {host}:{port}: {log.read_text(errors='replace')}")
+
+
 def run_part(s, d, eng, part, out):
     name = re.sub(r"[^A-Za-z0-9_.-]+", "_", part)
     tc, junit, log = out / f"{name}.teamcity", out / f"{name}.junit.xml", out / f"{name}.log"
@@ -251,8 +339,9 @@ def run_part(s, d, eng, part, out):
         "WP_PHP_BINARY": shlex.join(eng),
         **s.get("env", {}),
     }
-    argv = [*eng, s["phpunit"], *s.get("args", []), *shlex.split(s["part_args"].format(part=part)),
+    argv = [*eng, s["phpunit"], *s.get("args", []), *shlex.split(s.get("part_args", "").format(part=part)),
             "--log-teamcity", str(tc), "--log-junit", str(junit)]
+    server = start_server(s, d, eng, env, out / f"{name}.server.log") if "server" in s else None
     start = time.monotonic()
     timeout = s.get("timeout", 1800)
     timed_out = False
@@ -267,6 +356,10 @@ def run_part(s, d, eng, part, out):
             timed_out = True
             os.killpg(p.pid, signal.SIGKILL)
             code = p.wait()
+        finally:
+            if server:
+                os.killpg(server.pid, signal.SIGKILL)
+                server.wait()
     secs = round(time.monotonic() - start, 1)
     tests = parse_teamcity(tc.read_text(errors="replace"), str(d)) if tc.exists() else {}
     tail = log.read_bytes()[-2000:].decode(errors="replace").strip().splitlines()
@@ -274,7 +367,7 @@ def run_part(s, d, eng, part, out):
             "tests": {k: list(v) for k, v in tests.items()}}
 
 
-def cmd_run(s, engine, out_root, label, only):
+def cmd_run(s, engine, out_root, label, parts):
     d = work_dir(s)
     if not d.is_dir():
         sys.exit(f"{s['name']}: no work dir {d}; run `suites.py setup {s['name']}` first")
@@ -282,7 +375,6 @@ def cmd_run(s, engine, out_root, label, only):
     label = label or (engine if engine in ("php", "rhp") else "cand")
     out = (Path(out_root) / s["name"] / label).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    parts = [p for p in s["parts"] if not only or p in only]
     res = {"suite": s["name"], "engine": shlex.join(eng), "parts": {}}
     for part in parts:
         r = run_part(s, d, eng, part, out)
@@ -340,7 +432,7 @@ def reason(msg):
     return first[:200] or "<no message>"
 
 
-def compare(suite_name, refs, cand, known, flaky):
+def compare(suite_name, refs, cand, known, flaky, not_run=()):
     """The comparison as data; see cmd_compare."""
     rt = [flat(r) for r in refs]
     ct = flat(cand)
@@ -360,6 +452,12 @@ def compare(suite_name, refs, cand, known, flaky):
     regressions = sorted(k for k in known & ref_pass if k not in cand_pass)
     env = sorted(k for k in known - ref_pass - skip if k not in cand_pass)
     new = sorted(passing - known)
+    # What php ran and the candidate did not, listed in known-passing or not:
+    # no trace of the test, or skipped where php passes. (What php skips too
+    # depends on the machine: a data set per extension, say.)
+    excused = set(not_run)
+    absent = {k for k in all_ref - ct.keys() - skip if all(t.get(k, ("skip",))[0] != "skip" for t in rt)}
+    absent |= {k for k in ref_pass if k in ct and ct[k][0] == "skip"}
     # Why the candidate doesn't pass what php passes: the part's crash or
     # timeout when the test never ran, else the first line of its message.
     reasons = collections.Counter()
@@ -385,14 +483,20 @@ def compare(suite_name, refs, cand, known, flaky):
     }
     return {
         "suite": suite_name, "ref_pass": len(ref_pass), "cand_pass": len(cand_pass), "passing": sorted(passing),
-        "regressions": regressions, "env": env, "new": new, "unstable": unstable, "incomplete": incomplete,
+        "regressions": regressions, "not_run": sorted(absent - excused), "excused": sorted(absent & excused),
+        "stale": sorted(excused & ct.keys() - absent), "env": env, "new": new, "unstable": unstable, "incomplete": incomplete,
         "reasons": reasons.most_common(), "example": example, "counts": counts,
+        # A part in which php ran no test at all (a bad install, say) checks nothing.
+        "dead": sorted({p for r in refs for p, v in r["parts"].items() if not v["tests"]}),
         "ref_total": len(rt[0]) if rt else 0, "cand_total": len(ct),
     }
 
 
-def load_results(s, d):
-    """results.json of a run: DIR is the run's own dir or the --out of `run`."""
+def load_results(s, d, out=None):
+    """results.json of a run: `d` is a label below `out` (the --out of `run`),
+    or without `out` the run's own dir or the dir above the suite's."""
+    if out:
+        d = Path(out) / s["name"] / d
     d = Path(d)
     for p in (d / "results.json", d / s["name"] / "results.json"):
         if p.exists():
@@ -400,10 +504,12 @@ def load_results(s, d):
     sys.exit(f"{s['name']}: no results.json in {d}")
 
 
-def cmd_compare(s, refs, cand, check_known, write_known, write_flaky, summary, top):
+def cmd_compare(s, refs, cand, out, check_known, write_known, write_flaky, summary, top):
     sd = HERE / s["name"]
     known_p, flaky_p = sd / "known-passing.txt", sd / "flaky.txt"
-    c = compare(s["name"], [load_results(s, r) for r in refs], load_results(s, cand), read_list(known_p), read_list(flaky_p))
+    refs = [load_results(s, r, out) for r in refs]
+    c = compare(s["name"], refs, load_results(s, cand, out), read_list(known_p), read_list(flaky_p),
+                read_list(sd / "not-run.txt"))
     rc, cc = c["counts"]["ref"], c["counts"]["cand"]
     lines = [
         f"{s['name']} ({s['title']} {s['version']}): php passes {c['ref_pass']}, rhp passes {len(c['passing'])} of them",
@@ -416,14 +522,20 @@ def cmd_compare(s, refs, cand, check_known, write_known, write_flaky, summary, t
     if check_known:
         lines.append(f"  known-passing: {len(read_list(known_p))}, regressions: {len(c['regressions'])}, "
                      f"not passing under php either: {len(c['env'])}, newly passing: {len(c['new'])}")
+        lines.append(f"  run by php, not by rhp: {len(c['not_run'])} (and {len(c['excused'])} listed in not-run.txt)")
+    if c["dead"]:
+        lines.append(f"  NO TEST RAN under php in: {', '.join(c['dead'])}")
     if c["reasons"]:
         lines.append("  why rhp doesn't pass what php passes:")
         for r, n in c["reasons"][:top]:
             lines.append(f"    {n:6d}  {r}\n            e.g. {c['example'][r]}")
-    for title, keys in (("REGRESSION", c["regressions"]), ("not passing under php either", c["env"])):
+    for title, keys in (("REGRESSION", c["regressions"]), ("NOT RUN", c["not_run"]),
+                        ("in not-run.txt, but it runs: take it off", c["stale"]), ("not passing under php either", c["env"])):
         if check_known and keys:
             lines.append(f"  {title}:")
             lines += [f"    {k}" for k in keys[:200]]
+            if len(keys) > 200:
+                lines.append(f"    ... and {len(keys) - 200} more")
     text = "\n".join(lines)
     print(text, flush=True)
     if summary:
@@ -434,28 +546,38 @@ def cmd_compare(s, refs, cand, check_known, write_known, write_flaky, summary, t
         print(f"  wrote {flaky_p} ({len(read_list(flaky_p))} tests)")
     if write_known is not None:
         p = Path(write_known) if write_known else known_p
-        write_list(p, LIST_HEADER, c["passing"])
-        print(f"  wrote {p} ({len(c['passing'])} tests)")
-    return 1 if check_known and c["regressions"] else 0
+        # Lines of the parts this run left out stay (a job runs some of them).
+        ran = set().union(*(r["parts"] for r in refs))
+        keep = []
+        if not ran.issuperset(s["parts"]):
+            seen = set().union(*(flat(r) for r in refs))
+            keep = [k for k in read_list(known_p) if k not in seen]
+        write_list(p, LIST_HEADER, c["passing"] + keep)
+        print(f"  wrote {p} ({len(read_list(p))} tests)")
+    return 1 if check_known and (c["regressions"] or c["not_run"] or c["dead"]) else 0
 
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("setup")
-    p.add_argument("suites", nargs="*")
+    p.add_argument("names", nargs="*")
+    p = sub.add_parser("lock")
+    p.add_argument("suites", nargs="+")
     p = sub.add_parser("run")
-    p.add_argument("suite")
+    p.add_argument("name")
     p.add_argument("--engine", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--label")
     p.add_argument("--part", action="append", default=[])
     p = sub.add_parser("compare")
-    p.add_argument("suite")
+    p.add_argument("name")
+    p.add_argument("--out", help="the --out of `run`; --ref and --cand are labels below it")
     p.add_argument("--ref", action="append", required=True)
     p.add_argument("--cand", required=True)
     p.add_argument("--check-known", action="store_true")
-    p.add_argument("--write-known", nargs="?", const="", default=None)
+    p.add_argument("--write-known", nargs="?", const="", default=None,
+                   help="write the passing tests to the suite's list, or to FILE ({suite} is replaced)")
     p.add_argument("--write-flaky", action="store_true")
     p.add_argument("--summary")
     p.add_argument("--top", type=int, default=40)
@@ -463,14 +585,25 @@ def main(argv):
     a = ap.parse_args(argv)
     suites = load()
     if a.cmd == "setup":
-        cmd_setup(select(suites, a.suites))
+        names = a.names or [s["name"] for s in suites if "off" not in s]
+        todo = {s["name"]: s for n in names for s, _ in targets(suites, n)}
+        cmd_setup(todo.values())
+    elif a.cmd == "lock":
+        cmd_lock(select(suites, a.suites))
     elif a.cmd == "run":
-        cmd_run(select(suites, [a.suite])[0], a.engine, a.out, a.label, a.part)
+        for s, parts in targets(suites, a.name):
+            if a.part:
+                # A part of another job may be asked for by the suite's name.
+                parts = [p for p in (s["parts"] if s["name"] == a.name else parts) if p in a.part]
+            cmd_run(s, a.engine, a.out, a.label, parts)
     elif a.cmd == "compare":
-        s = select(suites, [a.suite])[0]
-        return cmd_compare(s, a.ref, a.cand, a.check_known, a.write_known, a.write_flaky, a.summary, a.top)
+        rc = 0
+        for s, _ in targets(suites, a.name):
+            known = a.write_known and a.write_known.replace("{suite}", s["name"])
+            rc |= cmd_compare(s, a.ref, a.cand, a.out, a.check_known, known, a.write_flaky, a.summary, a.top)
+        return rc
     elif a.cmd == "matrix":
-        print(json.dumps([{"suite": s["name"]} for s in suites]))
+        print(json.dumps([{"job": j} for j in jobs(suites)]))
     return 0
 
 

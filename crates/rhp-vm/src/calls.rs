@@ -646,14 +646,20 @@ impl Vm {
         &mut self,
         top: usize,
         obj: Reg,
-        name: &PhpStr,
+        name: NIdx,
         site: &Cell<Site>,
     ) -> Result<(), Thrown> {
         let o = self.reg_r(top, obj)?;
-        if let Some(cls) = self.method_callable(top, &o, name.as_bytes(), Some(name))? {
-            site.set(Site::checked_in(cls, self.stack[top].defining_class));
+        // An object of another class than the last one's. (An empty site is
+        // filled at the call, which knows more.)
+        if let (Value::Object(h), false) = (&o, site.get().is_empty()) {
+            let cls = h.borrow().class;
+            if self.find_method(top, site, cls, name).is_some() {
+                return Ok(());
+            }
         }
-        Ok(())
+        let name = self.stack[top].proto.names[name as usize].clone();
+        self.method_callable(top, &o, name.as_bytes(), Some(&name))
     }
 
     /// `InitMethodDyn`.
@@ -666,18 +672,17 @@ impl Vm {
     ) -> Result<(), Thrown> {
         let o = self.reg_r(top, obj)?;
         let mname = dyn_method_name(&self.reg_r(top, name)?)?;
-        self.method_callable(top, &o, &mname, None).map(|_| ())
+        self.method_callable(top, &o, &mname, None)
     }
 
-    /// Whether `o->mname()` can be called from frame `top`; the class whose
-    /// objects all have that method.
+    /// Whether `o->mname()` can be called from frame `top`.
     fn method_callable(
         &mut self,
         top: usize,
         o: &Value,
         mname: &[u8],
         key: Option<&PhpStr>,
-    ) -> Result<Option<ClassId>, Thrown> {
+    ) -> Result<(), Thrown> {
         let h = match o {
             Value::Object(h) => h,
             // (`__construct` reports the frame it is called from.)
@@ -692,7 +697,7 @@ impl Vm {
                     b"__construct",
                 ];
                 if known.iter().any(|n| n.eq_ignore_ascii_case(mname)) {
-                    return Ok(None);
+                    return Ok(());
                 }
                 return Err(Thrown::error(
                     "Error",
@@ -717,7 +722,7 @@ impl Vm {
         if self.generators.contains_key(&id)
             && crate::generators::generator_method_name(&mname.to_ascii_lowercase()).is_some()
         {
-            return Ok(None);
+            return Ok(());
         }
         let scope = self.stack[top].defining_class;
         if self.get_method_by(cls, mname, key, scope)?.is_none() {
@@ -728,7 +733,7 @@ impl Vm {
                 return Err(self.undefined_method(cls, mname));
             }
         }
-        Ok(Some(cls))
+        Ok(())
     }
 
     /// `InitStatic`: what [`Vm::do_call_static`] would throw for the method
@@ -739,21 +744,15 @@ impl Vm {
         top: usize,
         class: ClassRef,
         name: &PhpStr,
-        site: Option<&Cell<Site>>,
+        ctor: bool,
     ) -> Result<(), Thrown> {
         let mname = name.as_bytes();
-        let ctor = site.is_some() && mname.eq_ignore_ascii_case(b"__construct");
         let cls = self.resolve_class_autoload(top, class)?;
-        let is_static = match self.static_call_fast(top, class, cls, mname, Some(name), ctor) {
-            Some((m, ..)) => m.is_static,
-            None => match self.static_call_target(top, class, cls, mname, ctor)? {
-                StaticTarget::Method(m, ..) => m.is_static,
-                _ => false,
-            },
-        };
-        // (Whether another needs `$this` is the frame's question.)
-        if let (Some(site), true) = (site, is_static) {
-            self.remember_checked(top, site, class);
+        if self
+            .static_call_fast(top, class, cls, mname, Some(name), ctor)
+            .is_none()
+        {
+            self.static_call_target(top, class, cls, mname, ctor)?;
         }
         Ok(())
     }
@@ -3669,8 +3668,14 @@ impl Vm {
         }
         let strict = self.stack[top].proto.strict_types;
         self.call_direct = true;
-        let r = self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict);
+        let unused = self.unused_call_depth == self.stack.len();
+        let mut r = self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict);
         if let Some(c) = callback {
+            // (A result nobody uses goes as the callee returns.)
+            if let (true, Ok(v)) = (unused, &mut r) {
+                let v = std::mem::replace(v, Value::Null);
+                self.note_drop(&v);
+            }
             self.note_drop(&c);
         }
         r
@@ -3812,6 +3817,15 @@ impl Vm {
         r
     }
 
+    /// The arguments of a builtin go now. A check made since `checks`, in a
+    /// callback, forgot what [`Vm::note_builtin_args`] knew.
+    #[inline(always)]
+    pub(crate) fn note_kept_args(&mut self, checks: u32, args: &[Value]) {
+        if self.releases.checks != checks && self.release_pending() {
+            self.note_drops(args.iter());
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn run_builtin_call(
         &mut self,
@@ -3824,6 +3838,7 @@ impl Vm {
         strict: bool,
     ) -> Result<Value, Thrown> {
         let dynamic = !std::mem::take(&mut self.call_direct);
+        let checks = self.releases.checks;
         // Free streams whose last reference went away (php closes a resource
         // when its refcount drops to zero; what that throws is thrown there).
         self.reap_dropped_streams()?;
@@ -3910,6 +3925,7 @@ impl Vm {
             self.flush_stream_diags(builtin.name, &args);
             self.forget_passed(args.as_ptr());
             self.unframed_call_ends();
+            self.note_kept_args(checks, &args);
             // (php's opcodes for these have no interrupt check: an
             // out-of-memory error waits for the next one.)
             let r = match self.pending_throw.take() {
@@ -3946,6 +3962,7 @@ impl Vm {
         self.native_calls.pop();
         self.forget_passed(args.as_ptr());
         // `args` outlives the entry just popped (see `NativeCall::args`).
+        self.note_kept_args(checks, &args);
         drop(args);
         r
     }

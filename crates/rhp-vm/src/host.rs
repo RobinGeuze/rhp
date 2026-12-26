@@ -276,6 +276,19 @@ impl Host for Vm {
         prev
     }
 
+    fn release_value(&mut self, v: Value) -> Result<(), Thrown> {
+        if crate::dispatch::is_scalar(&v) || !self.release_pending() {
+            return Ok(());
+        }
+        self.note_drop(&v);
+        drop(v);
+        if self.releases.any {
+            self.collect_due()
+        } else {
+            Ok(())
+        }
+    }
+
     fn values_released(&mut self) {
         self.dtor_check |= self.release_pending();
     }

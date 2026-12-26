@@ -2710,9 +2710,13 @@ impl ProtoBuilder<'_> {
     }
 
     /// Whether a method call with these arguments checks its method first:
-    /// where they can show it, but not in the engine's own code.
+    /// where they can show it, but not in the engine's own code. The check
+    /// is an instruction of every such call, so it is left out where they
+    /// only read constants, variables and a variable's properties. (Those
+    /// can run code too, an autoloader or `__get`, before the Error of a call
+    /// that fails.)
     fn checks_method(&self, args: &crate::parse::cst::ArgumentList) -> bool {
-        !self.cx.is_prelude && args_run_code(args.arguments.iter())
+        !self.cx.is_prelude && !args.arguments.iter().all(|a| only_reads(arg_value(a)))
     }
 
     /// The object a method was called on, or the closure called, goes with
@@ -3300,6 +3304,32 @@ fn arg_value<'a>(a: &Argument<'a>) -> &'a Expression<'a> {
     match a {
         Argument::Positional(q) => q.value,
         Argument::Named(n) => n.value,
+    }
+}
+
+/// See [`ProtoBuilder::checks_method`].
+fn only_reads(e: &Expression) -> bool {
+    use crate::parse::cst::{Access, ArrayElement, ClassLikeMemberSelector};
+    let elements = |mut l: std::slice::Iter<ArrayElement>| {
+        l.all(|e| match e {
+            ArrayElement::KeyValue(kv) => only_reads(kv.key) && only_reads(kv.value),
+            ArrayElement::Value(v) => only_reads(v.value),
+            ArrayElement::Variadic(_) | ArrayElement::Missing(_) => false,
+        })
+    };
+    match e {
+        Expression::Literal(_)
+        | Expression::ConstantAccess(_)
+        | Expression::Variable(Variable::Direct(_))
+        | Expression::Access(Access::ClassConstant(_)) => true,
+        Expression::Access(Access::Property(p)) => {
+            matches!(p.object, Expression::Variable(Variable::Direct(_)))
+                && matches!(p.property, ClassLikeMemberSelector::Identifier(_))
+        }
+        Expression::Parenthesized(p) => only_reads(p.expression),
+        Expression::Array(a) => elements(a.elements.nodes.iter()),
+        Expression::LegacyArray(a) => elements(a.elements.nodes.iter()),
+        _ => false,
     }
 }
 

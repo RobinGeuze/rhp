@@ -135,21 +135,6 @@ impl Site {
         Site { key: 1, ..EMPTY }
     }
 
-    /// The site of an `InitMethod` that found its method in the class `cls`.
-    pub(crate) fn checked_in(cls: ClassId, scope: Option<ClassId>) -> Site {
-        Site {
-            key: cls + 1,
-            scope: scope_key(scope),
-            ptr: 0,
-        }
-    }
-
-    /// Whether it did for this class and scope.
-    #[inline(always)]
-    pub(crate) fn checked_for(self, cls: ClassId, scope: Option<ClassId>) -> bool {
-        self.knows(cls, scope)
-    }
-
     #[inline(always)]
     pub(crate) fn is_empty(self) -> bool {
         self.key == 0
@@ -188,16 +173,6 @@ impl Vm {
                 ptr,
             });
         }
-    }
-
-    /// Whether an `InitStatic` of the frame `f` found its method before.
-    #[inline(always)]
-    pub(crate) fn class_checked(site: &Cell<Site>, f: &Frame, class: ClassRef) -> bool {
-        Self::class_site(site, f, class).is_some()
-    }
-
-    pub(crate) fn remember_checked(&self, top: usize, site: &Cell<Site>, class: ClassRef) {
-        self.set_class_site(top, site, class, 0);
     }
 
     /// The static property an instruction of the frame `f` knows.

@@ -334,6 +334,7 @@ impl Vm {
             self.unframed_call_ends();
         }
         debug_assert!(self.stack.len() > top);
+        self.note_kept_args(checks, args);
         for i in 0..n {
             let p = w.add(i);
             if !is_scalar(&*p) {

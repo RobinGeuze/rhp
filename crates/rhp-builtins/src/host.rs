@@ -248,6 +248,11 @@ pub trait Host {
     /// callback or option): the destructors of what that released run when
     /// it returns.
     fn values_released(&mut self) {}
+    /// zval_ptr_dtor in the middle of a builtin: let go of `v`, and run the
+    /// destructors that makes due.
+    fn release_value(&mut self, _v: Value) -> Result<(), Thrown> {
+        Ok(())
+    }
     /// `EG(user_error_handler_error_reporting)`: the error types the
     /// current `set_error_handler` callback handles (0 without one).
     fn user_error_handler_mask(&self) -> i64 {

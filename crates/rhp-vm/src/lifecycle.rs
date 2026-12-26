@@ -26,7 +26,7 @@ type ShutdownThrow<'a> = dyn FnMut(&mut Vm, Thrown) -> Result<Option<i32>, Throw
 /// `left` is what the engine's own tables held: cycles they led to are
 /// broken here (`gc::free_all`), as php drops the request's heap.
 pub(crate) struct RequestStateReset {
-    left: Vec<Value>,
+    pub(crate) left: Vec<Value>,
     /// More requests may follow: a php-cli process ends with its only one
     /// and leaves the memory to the system.
     more: bool,
@@ -876,7 +876,7 @@ impl Vm {
             let (cb, args) = self.shutdown_functions[i].clone();
             i += 1;
             self.enter_shutdown_scope();
-            let r = self.call_from_shutdown(&cb, args);
+            let r = self.call_and_release(&cb, args);
             // zend_call_function's interrupt check after the call.
             if let Err(t) = r.and_then(|_| self.oom_interrupt()) {
                 self.enter_shutdown_scope();

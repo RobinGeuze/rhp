@@ -573,9 +573,20 @@ impl Vm {
                 // php destructs the handler's locals as its frame ends, while
                 // it still counts as running (their output is the handler's).
                 let r = match r {
-                    Ok(v) if self.dtor_check && !self.destructibles.is_empty() => {
+                    Ok(v)
+                        if (self.dtor_check || self.releases.any)
+                            && !self.destructibles.is_empty() =>
+                    {
                         self.dtor_check = false;
-                        self.collect_released().map(|()| v)
+                        match self.collect_released() {
+                            Ok(()) => Ok(v),
+                            // (What it returned stands.)
+                            Err(t) if t.is_catchable() && !at_shutdown => {
+                                self.ob_pending(t);
+                                Ok(v)
+                            }
+                            Err(t) => Err(t),
+                        }
                     }
                     r => r,
                 };

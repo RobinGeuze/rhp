@@ -1117,7 +1117,9 @@ fn fn_array_filter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
                     _ => vec![v.clone()],
                 };
                 let r = host.call_callable(cb, &call_args)?;
-                zend::object_handlers::is_true(host, &r)?
+                let keep = zend::object_handlers::is_true(host, &r)?;
+                host.release_value(r)?;
+                keep
             }
         };
         if keep {
@@ -1132,7 +1134,11 @@ fn fn_array_reduce(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     let cb = &args[1];
     let mut acc = args.get(2).map(deref).unwrap_or(Value::Null);
     for v in a.values() {
-        acc = host.call_callable(cb, &[acc, v.clone()])?;
+        let args = [acc, v.clone()];
+        let r = host.call_callable(cb, &args)?;
+        let [old, _] = args;
+        host.release_value(old)?;
+        acc = r;
     }
     Ok(acc)
 }

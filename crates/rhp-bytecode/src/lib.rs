@@ -586,7 +586,7 @@ pub enum Instr {
         site: SiteIdx,
     },
     /// INIT_METHOD_CALL before arguments that run code: throw the Error a
-    /// call of the method `name` of `obj` would.
+    /// call of the method `name` of `obj` would. The site is the call's.
     InitMethod {
         obj: Reg,
         name: NIdx,
@@ -1912,12 +1912,49 @@ impl FunctionProto {
     /// Number the instructions that remember what they call or reach.
     pub fn number_sites(&mut self) {
         let mut n = 0;
+        // An `InitMethod` or `InitStatic` asks the site of its call.
+        let mut methods: Vec<(Reg, NIdx, SiteIdx)> = Vec::new();
+        let mut statics: Vec<(NIdx, SiteIdx)> = Vec::new();
         for i in &mut self.code {
+            match i {
+                Instr::InitMethod { obj, name, site } => {
+                    *site = n;
+                    methods.push((*obj, *name, n));
+                    n += 1;
+                    continue;
+                }
+                Instr::InitStatic { name, site, .. } => {
+                    *site = n;
+                    statics.push((*name, n));
+                    n += 1;
+                    continue;
+                }
+                Instr::CallMethod {
+                    obj, name, site, ..
+                } => {
+                    if let Some(m) = methods.pop_if(|m| (m.0, m.1) == (*obj, *name)) {
+                        *site = m.2;
+                        continue;
+                    }
+                }
+                Instr::CallStatic { name, site, .. } => {
+                    if let Some(m) = statics.pop_if(|m| m.0 == *name) {
+                        *site = m.1;
+                        continue;
+                    }
+                }
+                // (These have none.)
+                Instr::CallMethodV { obj, name, .. } => {
+                    methods.pop_if(|m| (m.0, m.1) == (*obj, *name));
+                }
+                Instr::CallStaticV { name, .. } => {
+                    statics.pop_if(|m| m.0 == *name);
+                }
+                _ => {}
+            }
             if let Instr::Call { site, .. }
             | Instr::CallV { site, .. }
             | Instr::InitCall { site, .. }
-            | Instr::InitMethod { site, .. }
-            | Instr::InitStatic { site, .. }
             | Instr::CallMethod { site, .. }
             | Instr::CallStatic { site, .. }
             | Instr::FetchProp { site, .. }

@@ -333,7 +333,7 @@ impl Vm {
                 ));
             }
             // The trampoline's scope is the called class.
-            if self.class(cls).kind == ClassKind::Trait {
+            if self.class(cls).kind == ClassKind::Trait && !self.init_was_static(top) {
                 let msg = format!(
                     "Calling static trait method {}::{} is deprecated, it should only be called on a class using the trait",
                     self.class_name_lossy(cls),
@@ -346,7 +346,7 @@ impl Vm {
             if m.is_abstract {
                 return Err(self.abstract_method_call(m));
             }
-            if self.class(m.defining_class).kind == ClassKind::Trait {
+            if self.class(m.defining_class).kind == ClassKind::Trait && !self.init_was_static(top) {
                 let msg = format!(
                     "Calling static trait method {}::{} is deprecated, it should only be called on a class using the trait",
                     self.class_name_lossy(m.defining_class),
@@ -356,6 +356,25 @@ impl Vm {
             }
         }
         Ok(found)
+    }
+
+    /// Whether the static call that frame `top` is at had its `InitStatic`,
+    /// which has reported the method.
+    #[cold]
+    fn init_was_static(&self, top: usize) -> bool {
+        let f = &self.stack[top];
+        let at = (f.pc() as rhp_bytecode::Pc).wrapping_sub(1);
+        let mut args = f.proto.arg_ranges.iter().filter(|r| r.end == at);
+        args.any(|r| {
+            let before = (r.start as usize).checked_sub(1);
+            matches!(
+                before.and_then(|i| f.proto.code.get(i)),
+                Some(
+                    rhp_bytecode::Instr::InitStatic { .. }
+                        | rhp_bytecode::Instr::InitStaticDyn { .. }
+                )
+            )
+        })
     }
 
     /// The frame a callable resolves in (zend_is_callable_ex: the innermost

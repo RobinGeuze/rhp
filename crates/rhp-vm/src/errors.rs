@@ -1097,7 +1097,7 @@ impl Vm {
             return Some(self.stack_limit_fatal());
         }
         let before = self.exception_handlers.len();
-        let r = self.call_from_shutdown(&handler, vec![arg]);
+        let r = self.call_and_release(&handler, vec![arg]);
         self.stack.truncate(1);
         match r {
             Ok(_) => None,
@@ -1108,15 +1108,17 @@ impl Vm {
                 // The fatal error for it bails out before the handler is
                 // put back: none is set from here on.
                 self.exception_handlers.push(Value::Null);
+                // (And before the first exception is let go of.)
+                self._request_state.left.push(Value::Object(obj.clone()));
                 Some(t)
             }
         }
     }
 
-    /// Call `f` with no code running. What its frame let go of is destructed
-    /// before the call is over, so an exception from such a destructor is one
-    /// of the call.
-    pub(crate) fn call_from_shutdown(
+    /// Call `f` for the engine (an exception handler, an autoloader). What
+    /// its frame let go of is destructed before the call is over, so an
+    /// exception from such a destructor is one of the call.
+    pub(crate) fn call_and_release(
         &mut self,
         f: &Value,
         args: Vec<Value>,

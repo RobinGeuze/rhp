@@ -1,1 +1,25 @@
-
+# Console commands of woocommerce-11.4 that answer under rhp exactly as under php
+# (`python3 tests/apps/apps.py console`). Regenerate with --write-known.
+actions
+actions-run
+activate-acf
+activate-all
+activate-woocommerce
+activate-yoast
+coupon-create
+cron-run
+export
+hpos-status
+orders
+plugins
+product-create
+product-json
+products
+regenerate-lookup
+regenerate-thumbnails
+seo
+shop
+tax
+theme-switch
+yoast-reindex
+zones

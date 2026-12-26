@@ -51,6 +51,7 @@ $source = doc('<r><i>one</i><i>two</i></r>');
 echo $p->transformToXml($source), "\n", $source->saveXML();
 
 echo "-- exceptions\n";
+set_error_handler(function ($no, $msg) { echo "[$no] $msg\n"; return true; });
 $p = new XSLTProcessor;
 $p->registerPHPFunctions(['boom' => fn() => throw new LogicException('boom'), 'arr' => fn() => [1], 'obj' => fn() => new stdClass, 'null' => fn() => null, 'num' => fn() => 1.5]);
 foreach (['boom', 'arr', 'obj', 'null', 'num', 'missing'] as $f) {
@@ -107,7 +108,7 @@ $p->maxTemplateDepth = 5;
 $p->importStylesheet(sheet('<xsl:template match="/"><xsl:call-template name="x"/></xsl:template><xsl:template name="x"><xsl:call-template name="x"/></xsl:template>'));
 libxml_use_internal_errors(true);
 var_dump($p->transformToXml(doc('<r/>')));
-echo trim(libxml_get_errors()[0]->message), "\n";
+echo str_replace(getcwd(), "CWD", trim(libxml_get_errors()[0]->message)), "\n";
 libxml_clear_errors();
 libxml_use_internal_errors(false);
 

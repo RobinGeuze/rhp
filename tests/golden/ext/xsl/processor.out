@@ -14,11 +14,9 @@ dropped,1
 -- exceptions
 LogicException: boom
 LogicException: boom
-
-Warning: Array to string conversion in /Users/robing/gits/rhp/.claude/worktrees/rest/w9-exts/tests/golden/ext/xsl/processor.php on line 58
+[2] Array to string conversion
 string(7) "[Array]"
-
-Warning: Array to string conversion in /Users/robing/gits/rhp/.claude/worktrees/rest/w9-exts/tests/golden/ext/xsl/processor.php on line 59
+[2] Array to string conversion
 string(7) "[Array]"
 TypeError: Only objects that are instances of DOM nodes can be converted to an XPath expression
 TypeError: Only objects that are instances of DOM nodes can be converted to an XPath expression
@@ -63,7 +61,7 @@ Dom\XMLDocument <?xml version="1.0"?>
 
 -- limits
 bool(false)
-runtime error: file /Users/robing/gits/rhp/.claude/worktrees/rest/w9-exts/ line 1 element call-template
+runtime error: file CWD/ line 1 element call-template
 -- reflection
 Property [ public bool $doXInclude = false ]
 Property [ public bool $cloneDocument = false ]

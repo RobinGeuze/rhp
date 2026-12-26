@@ -1,0 +1,35 @@
+== unlink
+UnlinkFailed ftp "Error Deleting file: 550 no DELE \/a\r\n"
+== rename
+RenameFailed ftp "Error Renaming file: 550 no RNFR \/a\r\n"
+== rename to
+RenameFailed ftp "Error Renaming file: 550 no RNTO \/b\r\n"
+== mkdir
+bool(false)
+== mkdir recursive
+bool(false)
+== rmdir
+RmdirFailed ftp "550 no RMD \/a\r\n"
+== no login
+AuthFailed ftp "Unable to connect to ftp:\/\/locked@ADDR\/a"
+== no path
+AuthFailed ftp "Unable to connect to ftp:\/\/ADDR"
+== no server
+ConnectFailed :na "connect() failed: Connection refused"
+AuthFailed ftp "Unable to connect to ftp:\/\/127.0.0.1:1\/a"
+== exists
+OpenFailed ftp "Failed to open stream: Remote file already exists and overwrite context option not specified\nFTP server reports 213 4\r\n"
+== read
+OpenFailed ftp "Failed to open stream: FTP server reports 550 none\r\n"
+== mode
+OpenFailed ftp "Failed to open stream: FTP does not support simultaneous read\/write connections"
+== mode
+OpenFailed ftp "Failed to open stream: Unknown file open mode"
+== user
+OpenFailed ftp "Failed to open stream: Invalid login a\nb"
+== opendir
+OpenFailed ftp "Failed to open directory: FTP server reports 550 no NLST \/a\r\n"
+== close
+ProtocolError ftp "FTP server error 451:451 disk full\r\n"
+== close
+ProtocolError ftp "FTP server error 451:451 disk full\r\n"

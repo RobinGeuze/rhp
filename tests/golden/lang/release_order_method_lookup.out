@@ -1,0 +1,100 @@
+--int method
+Error: Call to a member function m() on int
+--null method
+Error: Call to a member function m() on null
+--undef method
+~x
+Error: Call to undefined method D::nope()
+--undef var method
+
+Warning: Undefined variable $x in release_order_method_lookup.php on line 12
+Error: Call to a member function m() on null
+--undef static
+Error: Call to undefined method D::nope()
+--undef class
+Error: Class "Nope" not found
+--new undef
+Error: Class "Nope" not found
+--abstract
+Error: Cannot instantiate interface Iterator
+--dyn undef
+Error: Call to undefined function nope()
+--dyn arr
+Error: Call to undefined method D::nope()
+--dyn int
+Error: Value of type int is not callable
+--dyn meth name
+~x
+Error: Method name must be a string
+--cuf this/arg
+~arg
+~this
+--cufa this/arg
+~arg
+~this
+--cuf as arg
+body
+~this
+nop
+--cufa as arg
+body
+~this
+nop
+--cufa T as arg
+body
+~this
+Exception: dt
+--cuf T as arg
+body
+~this
+Exception: dt
+--cuf inv T as arg
+inv
+~this
+Exception: dt
+--dyn T as arg
+body
+~this
+Exception: dt
+--dyn inv T as arg
+inv
+~this
+Exception: dt
+--cufa assign
+body
+~this
+Exception: dt
+--cufa switch
+body
+~this
+say case
+--cufa echo
+body
+~this
+x
+--cufa concat
+body
+~this
+say r
+--cufa if
+body
+~this
+say r
+--cufa ret
+body
+~this
+say r
+--cufa badarg
+~this
+Exception: dt
+--cufa 1 arg
+ArgumentCountError: call_user_func_array() expects exactly 2 arguments, 1 given
+~this
+--switch cufa
+~this
+Exception: dt
+--array_reduce
+~u
+~i
+~u
+say after

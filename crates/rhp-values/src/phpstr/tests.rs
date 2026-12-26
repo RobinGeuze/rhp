@@ -128,3 +128,23 @@ fn int_digits_match_to_string() {
         assert_eq!(crate::conv::int_str(n).as_bytes(), n.to_string().as_bytes());
     }
 }
+
+#[test]
+fn valid_utf8_is_forgotten_on_write() {
+    let mut s = PhpStr::from("h\u{e9}");
+    assert!(!s.is_valid_utf8());
+    s.mark_valid_utf8();
+    let copy = s.clone();
+    assert!(copy.is_valid_utf8());
+    // A shared string is copied, and its copy knows nothing.
+    s.make_mut()[1] = b'x';
+    assert!(!s.is_valid_utf8());
+    assert!(copy.is_valid_utf8());
+    // A unique one forgets.
+    drop(copy);
+    s.mark_own_char();
+    s.mark_valid_utf8();
+    s.get_mut().unwrap().push(0xff);
+    assert!(!s.is_valid_utf8());
+    assert!(s.is_own_char());
+}

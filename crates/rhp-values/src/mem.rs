@@ -642,6 +642,14 @@ impl MemState {
         }
     }
 
+    /// A block of `old` bytes that [`MemState::charge`] counted has `new`
+    /// bytes now: counted, and checked against the limit, as `realloc` is.
+    pub fn recharge(&self, old: usize, new: usize) {
+        if self.active.get() {
+            self.on_realloc(old, new);
+        }
+    }
+
     /// [`uncounted`] through this reference (no thread-local lookup).
     #[inline]
     pub fn uncounted<T>(&self, f: impl FnOnce() -> T) -> T {
@@ -752,8 +760,15 @@ pub fn compiling<T>(f: impl FnOnce() -> T) -> T {
     r
 }
 
-/// Has an allocation gone past the hard limit ([`compiling`])? The
-/// compiler then stops.
+/// [`compiling`]'s check for library code that php runs with emalloc and
+/// that takes as much as someone else sends (ext/mysqlnd reading a result):
+/// `f` must look at [`hard_oom_pending`] as it goes and stop.
+pub fn hard_limited<T>(f: impl FnOnce() -> T) -> T {
+    compiling(f)
+}
+
+/// Has an allocation gone past the hard limit ([`compiling`],
+/// [`hard_limited`])? The compiler then stops.
 #[inline]
 pub fn hard_oom_pending() -> bool {
     matches!(state().pending.get(), Some(Oom::Hard { .. }))
@@ -904,6 +919,44 @@ pub fn reserve_realloc(old: usize, new: usize) -> bool {
         return n <= o || s.check_limit(n - o);
     }
     reserve(new)
+}
+
+/// Room for `more` bytes in `buf`, which grows by itself (doubling), but
+/// near `memory_limit` in smaller steps, so that a buffer may take all
+/// there is. `false` when they do not fit: recorded as [`reserve`] does,
+/// and what reads into the buffer must stop.
+pub fn grow_buffer(buf: &mut Vec<u8>, more: usize) -> bool {
+    let old = buf.capacity();
+    let need = buf.len().saturating_add(more);
+    if need <= old {
+        return true;
+    }
+    let mut new = need.max(old.saturating_mul(2));
+    let s = state();
+    if s.active.get() {
+        let room = s.limit().saturating_sub(s.real());
+        if new - old > room {
+            new = need.max(old + room / 2);
+        }
+        if !reserve_realloc(old, new) {
+            return false;
+        }
+    }
+    buf.reserve_exact(new - buf.len());
+    true
+}
+
+/// Read `r` to its end into `out`, or as far as `memory_limit` allows
+/// ([`grow_buffer`]).
+pub fn read_to_end(r: &mut dyn std::io::Read, out: &mut Vec<u8>) -> std::io::Result<()> {
+    use std::io::Read;
+    while grow_buffer(out, 8192) {
+        let room = out.capacity() - out.len();
+        if r.take(room as u64).read_to_end(out)? < room {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// [`reserve`] for `n * size + offset` bytes, computed as zend_safe_address

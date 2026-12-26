@@ -1,0 +1,59 @@
+
+# --- on MySQL (appended to ../../wordpress-7.2/console.toml by mysql_apps.py) ---
+
+[[mask]]
+name = "password-hash"
+pattern = '\$wp\$2y\$\d\d\$[./A-Za-z0-9]{53}|\$2y\$\d\d\$[./A-Za-z0-9]{53}|\$P\$[./A-Za-z0-9]{31}'
+replace = "<HASH>"
+
+[[mask]]
+name = "placeholder-escape"
+pattern = '\{[0-9a-f]{64}\}'
+replace = "{PH}"
+
+# (As the base's mask, but escaped, in a query.)
+[[mask]]
+name = "session-token-escaped"
+pattern = 's:64:\\"[0-9a-f]{64}'
+replace = 's:64:\"<SESSION>'
+in = ["files"]
+
+# The commands that start `mysql` or `mysqldump` (db query, export, check, ...)
+# are left out: they need those programs, not mysqli.
+
+[[command]]
+id = "my-install"
+script = "setup.php"
+fresh = true
+
+[[command]]
+id = "my-db-columns"
+args = "db columns wp_posts"
+
+[[command]]
+id = "my-db-prefix"
+args = "db prefix"
+
+[[command]]
+id = "my-db-search"
+args = "db search WordPress --all-tables"
+
+[[command]]
+id = "my-db-clean"
+args = "db clean --yes"
+
+[[command]]
+id = "my-db-tables"
+args = "db tables --all-tables-with-prefix --format=csv"
+
+[[command]]
+id = "my-is-installed"
+args = "core is-installed"
+
+[[command]]
+id = "my-update-db"
+args = "core update-db"
+
+[[command]]
+id = "my-wpdb"
+args = "eval-file console/wpdb.php"

@@ -1,0 +1,127 @@
+== mb_encode_mimeheader('é b',null)
+ValueError: mb_encode_mimeheader(): Argument #2 ($charset) must be a valid encoding, "" given
+mb_encode_mimeheader(): Passing null to parameter #2 ($charset) of type ?string is deprecated
+== mb_encode_mimeheader('',null,null)
+ValueError: mb_encode_mimeheader(): Argument #2 ($charset) must be a valid encoding, "" given
+mb_encode_mimeheader(): Passing null to parameter #3 ($transfer_encoding) of type ?string is deprecated
+== mb_get_info('x')
+bool(false)
+mb_get_info(): argument #1 ($type) must be a valid type
+== mb_trim('  a ')
+string(1) "a"
+== mb_convert_kana('a','AHKx')
+ValueError: mb_convert_kana(): Argument #2 ($mode) contains invalid flag: 'x'
+== mb_convert_kana('a','Aa')
+ValueError: mb_convert_kana(): Argument #2 ($mode) must not combine 'A' and 'a' flags
+== mb_convert_kana('a','hC')
+ValueError: mb_convert_kana(): Argument #2 ($mode) must not combine 'h' and 'C' flags
+== mb_convert_kana('ｱﾞabc漢','KV')
+string(12) "ア゛abc漢"
+== mb_preferred_mime_name('sjis-win')
+string(9) "Shift_JIS"
+== mb_get_info()
+array(12) {
+  ["internal_encoding"]=>
+  string(5) "UTF-8"
+  ["http_output"]=>
+  string(5) "UTF-8"
+  ["http_output_conv_mimetypes"]=>
+  string(31) "^(text/|application/xhtml\+xml)"
+  ["mail_charset"]=>
+  string(5) "UTF-8"
+  ["mail_header_encoding"]=>
+  string(6) "BASE64"
+  ["mail_body_encoding"]=>
+  string(6) "BASE64"
+  ["illegal_chars"]=>
+  int(0)
+  ["encoding_translation"]=>
+  string(3) "Off"
+  ["language"]=>
+  string(7) "neutral"
+  ["detect_order"]=>
+  array(2) {
+    [0]=>
+    string(5) "ASCII"
+    [1]=>
+    string(5) "UTF-8"
+  }
+  ["substitute_character"]=>
+  int(63)
+  ["strict_detection"]=>
+  string(3) "Off"
+}
+== mb_detect_order(['ASCII','auto'])
+bool(true)
+== mb_detect_order()
+array(3) {
+  [0]=>
+  string(5) "ASCII"
+  [1]=>
+  string(5) "ASCII"
+  [2]=>
+  string(5) "UTF-8"
+}
+== mb_language('ja')
+bool(true)
+== mb_detect_order('auto')
+bool(true)
+== mb_detect_order()
+array(5) {
+  [0]=>
+  string(5) "ASCII"
+  [1]=>
+  string(3) "JIS"
+  [2]=>
+  string(5) "UTF-8"
+  [3]=>
+  string(6) "EUC-JP"
+  [4]=>
+  string(4) "SJIS"
+}
+== mb_get_info('mail_charset')
+string(11) "ISO-2022-JP"
+== mb_encode_mimeheader(str_repeat('日本語テキスト ',20))
+string(767) "=?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?=
+ =?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?=
+ =?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?=
+ =?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?=
+ =?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?=
+ =?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?=
+ =?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?=
+ =?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?=
+ =?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?=
+ =?ISO-2022-JP?B?GyRCRnxLXDhsJUYlLSU5JUgbKEIgGyRCRnxLXDhsJUYlLSU5JUgbKEIg?="
+== mb_encode_mimeheader('=?a b c'.str_repeat('日本',30),'UTF-8','Q',"\n",20)
+string(693) "=?UTF-8?Q?=3D=3Fa=20b=20c=E6=97=A5=E6=9C=AC=E6=97=A5?=
+ =?UTF-8?Q?=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC?=
+ =?UTF-8?Q?=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5?=
+ =?UTF-8?Q?=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC?=
+ =?UTF-8?Q?=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5?=
+ =?UTF-8?Q?=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC?=
+ =?UTF-8?Q?=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5?=
+ =?UTF-8?Q?=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC?=
+ =?UTF-8?Q?=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5=E6=9C=AC=E6=97=A5?=
+ =?UTF-8?Q?=E6=9C=AC?="
+== mb_decode_mimeheader('=?ISO-2022-JP?B?GyRCRnxLXBsoQg==?= =?utf-8?Q?a=C3=A9_?=  x')
+string(12) "日本aé  x"
+== mb_language('')
+ValueError: mb_language(): Argument #1 ($language) must be a valid language, "" given
+== mb_language()
+string(7) "neutral"
+== mb_ucfirst('ǆabc')
+string(5) "ǅabc"
+== mb_lcfirst('ÉA')
+string(3) "éA"
+== mb_http_input('x')
+ValueError: mb_http_input(): Argument #1 ($type) must be one of "G", "P", "C", "S", "I", or "L"
+== mb_send_mail("a\0",'','')
+ValueError: mb_send_mail(): Argument #1 ($to) must not contain any null bytes
+== mb_send_mail('a','b','c',['x'])
+TypeError: Header name cannot be numeric, 0 given
+== mb_send_mail('a','b','c',['To'=>'x'])
+ValueError: The additional headers cannot contain the "To" header
+== mb_send_mail('a','b','c',['A'=>1.5])
+TypeError: Header "A" must be of type array|string, float given
+== mb_language()
+string(7) "neutral"

@@ -9,7 +9,7 @@
 //! Raising unwinds like `exit` (no `finally`, no destructors afterwards).
 
 use rhp_builtins::Host;
-use rhp_bytecode::{Instr, Reg};
+use rhp_bytecode::{FunctionProto, Instr, Reg};
 use rhp_values::mem::{self, Oom};
 use rhp_values::{ArrayKey, PhpArray, PhpStr, StrMut, Thrown, Value};
 
@@ -24,6 +24,33 @@ pub(crate) struct DelayedOom {
     /// `(depth, pc + 1)` unless control flow jumped, entered or left a
     /// function.
     at: (usize, usize),
+}
+
+/// `$x . ''` of strings: php's ZEND_CONCAT hands on the other operand of an empty
+/// string, unless that one is a constant: then it allocates the result,
+/// also one of a single byte. (`dst` is `a` in an interpolated string,
+/// which php does not start from a constant.)
+#[inline]
+pub(crate) fn note_own_char(proto: &FunctionProto, pc: usize, regs: [Reg; 3], v: &Value) {
+    if let Value::Str(s) = v {
+        if s.len() == 1 && regs[0] != regs[1] && has_const_empty(proto, pc, regs) {
+            s.mark_own_char();
+        }
+    }
+}
+
+/// Whether the instruction before `pc` loads a constant `''` for `a` or `b`.
+/// `$x .= ''` leaves `$x` as it is.
+#[cold]
+fn has_const_empty(proto: &FunctionProto, pc: usize, [dst, a, b]: [Reg; 3]) -> bool {
+    if matches!(proto.code.get(pc + 1), Some(Instr::AssignOp { cv, src }) if (*cv, *src) == (a, dst))
+    {
+        return false;
+    }
+    let before = pc.checked_sub(1).and_then(|i| proto.code.get(i));
+    matches!(before, Some(Instr::LoadConst { dst, k })
+        if (*dst == a || *dst == b)
+            && matches!(proto.consts.get(*k as usize), Some(Value::Str(c)) if c.is_empty()))
 }
 
 impl Vm {
@@ -55,13 +82,19 @@ impl Vm {
                 line: line as i64,
                 at: (depth, pc),
             }));
-            return Ok(());
+            return match self.leaves_prelude(top, pc) {
+                Some(true) => Err(self.raise_oom()),
+                _ => Ok(()),
+            };
         }
         let Some(d) = self.delayed_oom.as_deref() else {
             return Ok(());
         };
         let (d0, p0) = d.at;
-        let interrupt = depth != d0 || pc != p0 + 1 || self.jump_checks(top, p0);
+        let interrupt = match self.leaves_prelude(top, pc) {
+            Some(leaves) => leaves,
+            None => depth != d0 || pc != p0 + 1 || self.jump_checks(top, p0),
+        };
         if interrupt {
             return Err(self.raise_oom());
         }
@@ -69,6 +102,28 @@ impl Vm {
             d.at = (depth, pc);
         }
         Ok(())
+    }
+
+    /// Frame `top` runs a method php has in C (`None`: it does not), and
+    /// returns to the program next: php's interrupt check comes then, with
+    /// the method on the trace.
+    pub(crate) fn leaves_prelude(&self, top: usize, pc: usize) -> Option<bool> {
+        if !self.stack[top].proto.is_internal() {
+            return None;
+        }
+        let returns = matches!(
+            self.stack[top].proto.code.get(pc),
+            Some(Instr::Ret { .. } | Instr::RetRef { .. } | Instr::RetNull)
+        );
+        Some(returns && (top == 0 || !self.stack[top - 1].proto.is_internal()))
+    }
+
+    /// Whether the program's code called frame `top` itself, not a builtin
+    /// it is waiting for (which checks for interrupts when it returns).
+    pub(crate) fn called_by_program(&self, top: usize) -> bool {
+        top > 0
+            && !self.stack[top - 1].proto.is_internal()
+            && self.native_calls.last().is_none_or(|n| n.caller != top - 1)
     }
 
     /// Did the instruction at `pc` in frame `top`, which went on to the next
@@ -182,11 +237,11 @@ impl Vm {
         };
         let magic =
             |n: &[u8]| n.eq_ignore_ascii_case(b"__call") || n.eq_ignore_ascii_case(b"__callstatic");
-        if f.pc != 0 || !magic(f.proto.name.as_bytes()) {
+        if f.pc() != 0 || !magic(f.proto.name.as_bytes()) {
             return;
         }
         let call = caller
-            .pc
+            .pc()
             .checked_sub(1)
             .and_then(|p| caller.proto.code.get(p));
         if let Some(
@@ -230,14 +285,16 @@ impl Vm {
     ) -> bool {
         if a != dst && a < num_cvs {
             let assigns_back = matches!(code.get(pc + 1),
-                Some(Instr::Assign { cv, src }) if *cv == a && *src == dst);
+                Some(Instr::Assign { cv, src } | Instr::AssignOp { cv, src })
+                    if *cv == a && *src == dst);
             return assigns_back && dst != b && self.concat_assign_in_place(top, dst, a, b);
         }
         if a == b {
             return false;
         }
         let regs = &mut self.stack[top].regs;
-        let Some(tail) = str_operand(&regs[b as usize]) else {
+        let mut digits = [0; 20];
+        let Some(tail) = concat_operand(&regs[b as usize], &mut digits) else {
             return false;
         };
         let Value::Str(head) = &mut regs[a as usize] else {
@@ -246,7 +303,7 @@ impl Vm {
         let Some(buf) = head.get_mut() else {
             return false;
         };
-        append(buf, Some(tail.as_bytes()));
+        append(buf, Some(tail.bytes()));
         let v = std::mem::replace(&mut regs[a as usize], Value::Null);
         self.reg_set(top, dst, v);
         true
@@ -258,15 +315,16 @@ impl Vm {
         // `dst` may still hold the previous `.=`'s result (the same string).
         self.reg_set(top, dst, Value::Null);
         let regs = &mut self.stack[top].regs;
+        let mut digits = [0; 20];
         let tail = if a == b {
             None
         } else {
-            match str_operand(&regs[b as usize]) {
+            match concat_operand(&regs[b as usize], &mut digits) {
                 Some(s) => Some(s),
                 None => return false,
             }
         };
-        let tail = tail.as_ref().map(|t| t.as_bytes());
+        let tail = tail.as_ref().map(Operand::bytes);
         let result = match &mut regs[a as usize] {
             Value::Ref(rc) => {
                 let rc = rc.clone();
@@ -344,21 +402,43 @@ impl Vm {
     }
 }
 
-/// A register's string, also through a reference (a global variable).
-fn str_operand(v: &Value) -> Option<PhpStr> {
-    match v {
-        Value::Str(s) => Some(s.clone()),
-        Value::Ref(rc) => match &*rc.borrow() {
-            Value::Str(s) => Some(s.clone()),
-            _ => None,
-        },
-        _ => None,
+/// What a concatenation appends.
+pub(crate) enum Operand<'a> {
+    Str(PhpStr),
+    Digits(&'a [u8]),
+    Text(Vec<u8>),
+}
+
+impl Operand<'_> {
+    pub(crate) fn bytes(&self) -> &[u8] {
+        match self {
+            Operand::Str(s) => s.as_bytes(),
+            Operand::Digits(d) => d,
+            Operand::Text(t) => t,
+        }
     }
+}
+
+/// A register's string, or its number, bool or null as one, also through a
+/// reference (a global variable). `None`: the conversion has something to
+/// say or to run.
+pub(crate) fn concat_operand<'a>(v: &Value, digits: &'a mut [u8; 20]) -> Option<Operand<'a>> {
+    Some(match v {
+        Value::Str(s) => Operand::Str(s.clone()),
+        Value::Int(n) => Operand::Digits(rhp_values::conv::int_digits(*n, digits)),
+        Value::Float(f) if !f.is_nan() => Operand::Text(rhp_values::conv::to_string_bytes(v)),
+        Value::Bool(_) | Value::Null => Operand::Text(rhp_values::conv::to_string_bytes(v)),
+        Value::Ref(rc) => match &*rc.borrow() {
+            Value::Ref(_) => return None,
+            v => return concat_operand(v, digits),
+        },
+        _ => return None,
+    })
 }
 
 /// Append `tail` (`None`: the string itself) to a string only `v` holds;
 /// the new value, or `None` when `v` is not such a string.
-fn append_unique(v: &mut Value, tail: Option<&[u8]>) -> Option<PhpStr> {
+pub(crate) fn append_unique(v: &mut Value, tail: Option<&[u8]>) -> Option<PhpStr> {
     let Value::Str(s) = v else {
         return None;
     };

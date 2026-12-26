@@ -1,0 +1,68 @@
+name 0: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\fw)
+
+name 1: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\fw)
+
+array 0: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W2::w)
+
+array 1: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W2::w)
+
+invokable 0: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W2::__invoke)
+
+invokable 1: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W2::__invoke)
+
+closure 0: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: {closure:N\W::mk():10})
+
+closure 1: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: {closure:N\W::mk():10})
+
+fw(...) 0: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\fw)
+
+fw(...) 1: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\fw)
+
+w->w(...) 0: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W::w)
+
+w->w(...) 1: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W::w)
+
+W2::sw(...) 0: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W::sw)
+
+W2::sw(...) 1: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W::sw)
+
+w(...) 0: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W::__invoke)
+
+w(...) 1: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W::__invoke)
+
+fromCallable 0: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W::w)
+
+fromCallable 1: [8192] session_set_save_handler(): Providing individual callbacks instead of an object implementing SessionHandlerInterface is deprecated
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: , handler: N\W::w)
+
+[2] ini_set(): session.cookie_lifetime must be between 0 and 9223372034707292159
+bool(false)
+[2] ini_set(): session.cookie_lifetime must be between 0 and 9223372034707292159
+bool(false)
+[2] ini_set(): session.cookie_lifetime must be of type int
+bool(false)
+[2] ini_set(): session.cookie_lifetime must be between 0 and 9223372034707292159
+bool(false)
+[2] ini_set(): session.cookie_lifetime must be of type int
+bool(false)
+[2] ini_set(): session.cookie_lifetime must be between 0 and 9223372034707292159
+bool(false)
+[2] ini_set(): session.cookie_lifetime must be between 0 and 9223372034707292159
+bool(false)

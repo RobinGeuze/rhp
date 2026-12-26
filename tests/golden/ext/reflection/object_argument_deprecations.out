@@ -1,0 +1,63 @@
+[8192] Calling ReflectionMethod::invoke() for static method P::s() does not need an object parameter
+[8192] Calling ReflectionMethod::invokeArgs() for static method P::s() does not need an object parameter
+string(1) "Q"
+string(1) "Q"
+string(1) "Q"
+[8192] Calling ReflectionMethod::invoke() for static method P::throwing() does not need an object parameter
+from handler
+Q 6
+[8192] Calling ReflectionProperty::setValue() with a given object that is not an instance of the class this property was declared in is deprecated
+[8192] Calling ReflectionProperty::setRawValue() with a given object that is not an instance of the class this property was declared in is deprecated
+P 6
+[8192] Calling ReflectionProperty::setValue() with a given object that is not an instance of the class this property was declared in is deprecated
+[8192] Creation of dynamic property U::$p is deprecated
+[8192] Calling ReflectionProperty::setRawValue() with a given object that is not an instance of the class this property was declared in is deprecated
+U 6
+[8192] Calling ReflectionProperty::setRawValue() with a given object that is not an instance of the class this property was declared in is deprecated
+[8192] Creation of dynamic property P::$zz is deprecated
+ReflectionException: Given object is not an instance of the class this property was declared in
+ReflectionException: Method U::__construct() does not have a prototype
+ReflectionException: Property Q::$nope does not exist
+ReflectionException: Cannot use skipLazyInitialization() on static property Q::$zz
+ReflectionException: Cannot use setRawValueWithoutLazyInitialization() on static property Q::$zz
+ReflectionException: Cannot use skipLazyInitialization() on dynamic property U::$p
+ReflectionException: Cannot use skipLazyInitialization() on internal class ReflectionClass
+TypeError: ReflectionProperty::skipLazyInitialization(): Argument #1 ($object) must be of type Q, P given
+Trying to create a closure from abstract method Ab::make()
+Trying to invoke abstract method Ab::make()
+int(1)
+int(2)
+Given Closure is not the same as the reflected Closure
+Given Closure is not the same as the reflected Closure
+Given object is not an instance of the class this method was declared in
+string(1) "P"
+Given Closure is not the same as the reflected Closure
+Constant [ public bool T ] { true }
+Constant [ public bool F ] { false }
+Constant [ <persistent> bool PHP_ZTS ] { false }
+Constant [ <persistent> bool ZEND_THREAD_SAFE ] { false }
+Constant [ bool A\B\K ] { false }
+bool(true)
+bool(false)
+bool(true)
+string(1) "A"
+string(4) "Attr"
+bool(false)
+string(0) ""
+string(5) "Plain"
+Closure [ <user> function {closure:F:46} ] {
+  @@
+
+  - Bound Variables [3] {
+      Variable #0 [ $bound ]
+      Variable #1 [ $n ]
+      Variable #2 [ $z ]
+  }
+}
+Closure [ <user> function {closure:F:46} ] {
+  @@
+
+  - Bound Variables [1] {
+      Variable #0 [ $n ]
+  }
+}

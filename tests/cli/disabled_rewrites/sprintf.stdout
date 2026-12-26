@@ -1,0 +1,14 @@
+a-5
+int(4)
+plain
+int(6)
+unused
+Error: Call to undefined function sprintf()
+array(1) {
+  [0]=>
+  int(2)
+}
+TypeError: array_map(): Argument #2 ($array) must be of type array, int given
+TypeError: array_map(): Argument #2 ($array) must be of type array, true given
+TypeError: array_map(): Argument #2 ($array) must be of type array, null given
+TypeError: array_map(): Argument #2 ($array) must be of type array, resource given

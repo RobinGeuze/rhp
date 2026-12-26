@@ -37,7 +37,8 @@ use crate::cst::cst::UnaryPostfixOperator;
 use crate::cst::cst::UnaryPrefix;
 use crate::cst::cst::UnaryPrefixOperator;
 use crate::error::ParseError;
-use crate::parser::MAX_RECURSION_DEPTH;
+use crate::parser::deep;
+use crate::parser::max_recursion_depth;
 use crate::parser::Parser;
 use crate::token::Associativity;
 use crate::token::GetPrecedence;
@@ -116,7 +117,7 @@ where
         precedence: Precedence,
     ) -> Result<&'arena Expression<'arena>, ParseError> {
         self.state.recursion_depth += 1;
-        if self.state.recursion_depth > MAX_RECURSION_DEPTH {
+        if self.state.recursion_depth > max_recursion_depth() {
             self.state.recursion_depth -= 1;
             let file_id = self.stream.file_id();
             let span =
@@ -127,7 +128,7 @@ where
             return Err(ParseError::RecursionLimitExceeded(span));
         }
 
-        let result = self.parse_expression_with_precedence_inner(precedence);
+        let result = deep(self.state.recursion_depth, || self.parse_expression_with_precedence_inner(precedence));
         self.state.recursion_depth -= 1;
         result
     }
@@ -489,7 +490,8 @@ where
                         object: lhs,
                         question_mark_arrow,
                         method: selector,
-                        argument_list: self.parse_argument_list()?,
+                        // rhp: the compiler refuses placeholders.
+                        argument_list: self.parse_partial_argument_list()?.into_checked_argument_list(self.arena),
                     })))
                 } else {
                     Expression::Access(self.arena.alloc(Access::NullSafeProperty(NullSafePropertyAccess {

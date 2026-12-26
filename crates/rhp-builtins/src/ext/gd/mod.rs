@@ -20,6 +20,7 @@ use std::rc::Rc;
 use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 
 use crate::ext::libxml::ffi;
+use crate::host::NO_CONTEXT;
 use crate::zend::object_handlers::{self, ClassHandlers, CloneObj, ObjectHandlers};
 use crate::zend::zpp::{self, deref};
 use crate::{Host, StreamKind, Thrown};
@@ -198,11 +199,14 @@ extern "C" fn rhp_gd_error(kind: c_int, msg: *const std::ffi::c_char, len: usize
                 crate::E_ERROR
             }
         };
-        if ffi::aborted() {
-            return;
-        }
+        let aborted = ffi::aborted();
         let fname = ffi::fname();
         ffi::call_host(|h| {
+            // With an exception pending a message is still printed, but
+            // zend_error can call no user handler.
+            if aborted && h.user_error_handler_mask() & level != 0 {
+                return Ok(());
+            }
             if level == crate::E_ERROR {
                 let mut m = fname.clone().into_bytes();
                 m.extend_from_slice(b"(): ");
@@ -212,7 +216,14 @@ extern "C" fn rhp_gd_error(kind: c_int, msg: *const std::ffi::c_char, len: usize
             let mut m = fname.clone().into_bytes();
             m.extend_from_slice(b"(): ");
             m.extend_from_slice(&msg);
-            h.emit_diagnostic(level, &m)
+            match h.emit_diagnostic(level, &m) {
+                // What was pending stays so.
+                Err(t) if aborted => {
+                    h.set_pending_throw(t);
+                    Ok(())
+                }
+                r => r,
+            }
         });
     })
 }
@@ -512,7 +523,7 @@ fn output_context(
                     "{f}(): Argument #{n} (${p}) must not contain null bytes"
                 )));
             }
-            let res = open_stream(host, f, s.as_bytes(), b"wb", &Value::Null, false)?;
+            let res = open_stream(host, f, s.as_bytes(), b"wb", &NO_CONTEXT, false)?;
             Ok(res.map(|res| Out::new(Sink::Stream { res, close: true })))
         }
         other => Err(Thrown::type_error(format!(
@@ -790,36 +801,32 @@ fn read_n(host: &mut dyn Host, res: &Value, want: usize) -> (Vec<u8>, bool) {
 fn fn_imageloadfont(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "imageloadfont";
     let file = zpp::path_param(host, args, 0, f, "filename")?;
-    let Some(res) = open_stream(host, f, &file, b"rb", &Value::Null, false)? else {
+    let Some(res) = open_stream(host, f, &file, b"rb", &NO_CONTEXT, false)? else {
         return Ok(Value::Bool(false));
     };
     let fail = |host: &mut dyn Host, msg: &str| -> Result<Value, Thrown> {
+        // (a failed read has its notice first)
+        let warned = crate::flush_stream_diags(host, f).and_then(|()| crate::warn(host, f, msg));
         host.stream_close(&res);
-        crate::warn(host, f, msg)?;
-        Ok(Value::Bool(false))
+        warned.map(|()| Value::Bool(false))
     };
     const HDR: usize = 16;
     let (hdr, ok) = read_n(host, &res, HDR);
     if !ok {
-        let eof = host.stream_eof(&res);
-        host.stream_close(&res);
-        crate::warn(
-            host,
-            f,
-            if eof {
-                "End of file while reading header"
-            } else {
-                "Error while reading header"
-            },
-        )?;
-        return Ok(Value::Bool(false));
+        let msg = if host.stream_eof(&res) {
+            "End of file while reading header"
+        } else {
+            "Error while reading header"
+        };
+        return fail(host, msg);
     }
     let word = |i: usize| i32::from_ne_bytes([hdr[i], hdr[i + 1], hdr[i + 2], hdr[i + 3]]);
     let (mut nchars, offset, mut w, mut h) = (word(0), word(4), word(8), word(12));
     let pos = host.stream_tell(&res).unwrap_or(0);
-    host.stream_seek(&res, 0, libc::SEEK_END);
+    use crate::ext::standard::file::stream_seek;
+    stream_seek(host, f, &res, 0, libc::SEEK_END)?;
     let body_size_check = (host.stream_tell(&res).unwrap_or(0) - HDR as i64) as i32;
-    host.stream_seek(&res, pos, libc::SEEK_SET);
+    stream_seek(host, f, &res, pos, libc::SEEK_SET)?;
     let check = |host: &mut dyn Host, nchars: i32, w: i32, h: i32| -> Result<bool, Thrown> {
         Ok(overflow2(host, f, nchars, h)? || overflow2(host, f, nchars.wrapping_mul(h), w)?)
     };
@@ -841,18 +848,12 @@ fn fn_imageloadfont(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
     let (mut data, ok) = read_n(host, &res, body_size as usize);
     if !ok {
-        let eof = host.stream_eof(&res);
-        host.stream_close(&res);
-        crate::warn(
-            host,
-            f,
-            if eof {
-                "End of file while reading body"
-            } else {
-                "Error while reading body"
-            },
-        )?;
-        return Ok(Value::Bool(false));
+        let msg = if host.stream_eof(&res) {
+            "End of file while reading body"
+        } else {
+            "Error while reading body"
+        };
+        return fail(host, msg);
     }
     host.stream_close(&res);
     let font = Box::new(sys::GdFont {
@@ -895,7 +896,16 @@ fn font_arg(
     }
     let n = match &v {
         Value::Int(n) => *n,
-        Value::Null if !host.caller_strict_types() => 0,
+        Value::Null if !host.caller_strict_types() => {
+            host.emit_diagnostic(
+                crate::E_DEPRECATED,
+                &rhp_values::text::bytes(&format!(
+                    "{f}(): Passing null to parameter #{} ($font) of type GdFont|int is deprecated",
+                    i + 1
+                )),
+            )?;
+            0
+        }
         _ => zpp::long_value(host, &v, i + 1, f, "font", "GdFont|int")?,
     };
     let n = match n {
@@ -1092,6 +1102,11 @@ impl Kind {
 fn with_ctx(data: &[u8], f: impl FnOnce(*mut sys::GdIoCtx) -> Im) -> Im {
     let ctx =
         unsafe { sys::gdNewDynamicCtxEx(data.len() as c_int, data.as_ptr() as *mut c_void, 0) };
+    read_ctx(ctx, f)
+}
+
+/// The image `f` reads through `ctx`, which is freed.
+fn read_ctx(ctx: *mut sys::GdIoCtx, f: impl FnOnce(*mut sys::GdIoCtx) -> Im) -> Im {
     if ctx.is_null() {
         return ptr::null_mut();
     }
@@ -1109,7 +1124,7 @@ fn read_all(host: &mut dyn Host, res: &Value) -> Vec<u8> {
     let mut buf = Vec::new();
     loop {
         match host.stream_read(res, 8192) {
-            Some(d) if !d.is_empty() => buf.extend_from_slice(&d),
+            Some(d) if !d.is_empty() && !rhp_values::mem::has_oom() => buf.extend_from_slice(&d),
             _ => break,
         }
     }
@@ -1139,53 +1154,132 @@ fn create_from(
         }
         part = (x as c_int, y as c_int, w as c_int, h as c_int);
     }
-    let Some(res) = open_stream(host, f, &file, b"rb", &Value::Null, false)? else {
+    let Some(res) = open_stream(host, f, &file, b"rb", &NO_CONTEXT, false)? else {
         return Ok(Value::Bool(false));
     };
-    // A plain file is read through a FILE* in php; other streams through a
-    // memory context. Only JPEG's ignore_warning and XBM tell them apart.
-    let plain = host.stream_kind(&res) == Some(StreamKind::File);
-    let data = read_all(host, &res);
-    if data.len() as u64 > INT_MAX as u64 && !plain {
-        host.stream_close(&res);
-        crate::warn(
-            host,
-            f,
-            &format!("Cannot read images with more than {INT_MAX} bytes"),
-        )?;
-        return Ok(Value::Bool(false));
-    }
-    let ignore_warning = crate::ini_value(b"gd.jpeg_ignore_warning")
-        .flatten()
-        .map_or(0, |v| crate::c_atol(&v)) as c_int;
-    let xpm_path = CString::new(crate::zend::virtual_cwd::absolute(&file)).unwrap_or_default();
-    let im = gd(host, f, || unsafe {
-        match kind {
-            Kind::Xbm => sys::rhp_gd_from_xbm(data.as_ptr().cast(), data.len()),
-            // gdImageCreateFromXpm(file): libXpm reads the path itself.
-            Kind::Xpm if plain => sys::rhp_gd_from_xpm(xpm_path.as_ptr()),
-            Kind::Xpm => ptr::null_mut(),
-            Kind::Gd2Part => with_ctx(&data, |c| {
-                sys::gdImageCreateFromGd2PartCtx(c, part.0, part.1, part.2, part.3)
-            }),
-            Kind::Jpg if plain => with_ctx(&data, |c| {
-                sys::gdImageCreateFromJpegCtxEx(c, ignore_warning)
-            }),
-            k => {
-                let r = k.ctx_reader().expect("ctx reader");
-                with_ctx(&data, |c| r(c))
-            }
+    let im = load_image(host, f, kind, &file, part, &res);
+    let failed = match im {
+        Ok(Some(im)) if !im.is_null() => {
+            host.stream_close(&res);
+            return new_image(host, im);
         }
-    })?;
+        Ok(Some(_)) => {
+            let mut m = b"\"".to_vec();
+            m.extend_from_slice(&file);
+            m.extend_from_slice(format!("\" is not a valid {tn} file").as_bytes());
+            crate::warn(host, f, &m)
+        }
+        Ok(None) => Ok(()),
+        Err(t) => Err(t),
+    };
     host.stream_close(&res);
-    if !im.is_null() {
-        return new_image(host, im);
+    failed.map(|()| Value::Bool(false))
+}
+
+/// The image in the open stream `res`; `None` once its failure is reported
+/// (or memory ran out reading it, which the engine reports).
+fn load_image(
+    host: &mut dyn Host,
+    f: &str,
+    kind: Kind,
+    file: &[u8],
+    part: (c_int, c_int, c_int, c_int),
+    res: &Value,
+) -> Result<Option<Im>, Thrown> {
+    // php_stream_is(stream, PHP_STREAM_IS_STDIO): libgd reads the file
+    // itself, through a FILE*. Other streams are read into memory.
+    let plain = matches!(
+        host.stream_kind(res),
+        Some(StreamKind::File | StreamKind::Pipe | StreamKind::Stdio)
+    ) && host
+        .stream_meta(res)
+        .is_some_and(|m| m.stream_type == "STDIO");
+    let read = |c: *mut sys::GdIoCtx| unsafe {
+        match kind {
+            Kind::Gd2Part => sys::gdImageCreateFromGd2PartCtx(c, part.0, part.1, part.2, part.3),
+            Kind::Jpg if plain => {
+                let ignore_warning = crate::ini_value(b"gd.jpeg_ignore_warning")
+                    .flatten()
+                    .is_some_and(|v| crate::ini_parse_bool(&v));
+                sys::gdImageCreateFromJpegCtxEx(c, ignore_warning as c_int)
+            }
+            k => k.ctx_reader().expect("ctx reader")(c),
+        }
+    };
+    // The cast of a filtered stream (php://filter) reads through its filters.
+    let filtered = crate::main::streams::split_scheme(file).0;
+    let filtered = plain && filtered.eq_ignore_ascii_case(b"php") && kind != Kind::Xpm && {
+        let rest = &file[filtered.len()..];
+        rest.len() >= 9 && rest[..9].eq_ignore_ascii_case(b"://filter")
+    };
+    if plain && !filtered {
+        // gdImageCreateFromXpm(file): libXpm reads the path itself.
+        if kind == Kind::Xpm {
+            let path = CString::new(crate::zend::virtual_cwd::absolute(file)).unwrap_or_default();
+            return gd(host, f, || unsafe { sys::rhp_gd_from_xpm(path.as_ptr()) }).map(Some);
+        }
+        let Some(fp) = host.stream_dup_fd(res).ok().and_then(CFile::new) else {
+            return Ok(None);
+        };
+        return gd(host, f, || unsafe {
+            if kind == Kind::Xbm {
+                return sys::gdImageCreateFromXbm(fp.0);
+            }
+            let ctx = sys::gdNewFileCtx(fp.0);
+            read_ctx(ctx, read)
+        })
+        .map(Some);
     }
-    let mut m = b"\"".to_vec();
-    m.extend_from_slice(&file);
-    m.extend_from_slice(format!("\" is not a valid {tn} file").as_bytes());
-    crate::warn(host, f, &m)?;
-    Ok(Value::Bool(false))
+    if matches!(kind, Kind::Xpm) {
+        return Ok(Some(ptr::null_mut()));
+    }
+    if kind == Kind::Xbm && !plain {
+        // The cast to a FILE* starts at the stream's position.
+        crate::ext::standard::file::stream_seek(host, f, res, 0, libc::SEEK_SET)?;
+    }
+    let data = read_all(host, res);
+    if rhp_values::mem::has_oom() {
+        return Ok(None);
+    }
+    if kind == Kind::Xbm {
+        return gd(host, f, || unsafe {
+            sys::rhp_gd_from_xbm(data.as_ptr().cast(), data.len())
+        })
+        .map(Some);
+    }
+    if data.is_empty() && !plain {
+        crate::warn(host, f, "Cannot read image data")?;
+        return Ok(None);
+    }
+    if data.len() as u64 > INT_MAX as u64 {
+        let m = format!("Cannot read images with more than {INT_MAX} bytes");
+        crate::warn(host, f, &m)?;
+        return Ok(None);
+    }
+    gd(host, f, || with_ctx(&data, read)).map(Some)
+}
+
+/// A `FILE*` of its own on a stream's file.
+struct CFile(*mut libc::FILE);
+
+impl CFile {
+    fn new(fd: std::os::fd::OwnedFd) -> Option<CFile> {
+        use std::os::fd::{AsRawFd, IntoRawFd};
+        // SAFETY: an open descriptor, which the FILE* owns from here on.
+        let fp = unsafe { libc::fdopen(fd.as_raw_fd(), c"rb".as_ptr()) };
+        if fp.is_null() {
+            return None;
+        }
+        let _ = fd.into_raw_fd();
+        Some(CFile(fp))
+    }
+}
+
+impl Drop for CFile {
+    fn drop(&mut self) {
+        // SAFETY: opened by `new`, closed once.
+        unsafe { libc::fclose(self.0) };
+    }
 }
 
 macro_rules! create_from_fn {
@@ -1360,7 +1454,7 @@ fn fn_imagegif(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Some(mut out) = output_context(host, &file_arg(args, 1), f, 2)? else {
         return Ok(Value::Bool(false));
     };
-    write_image(host, f, &mut out, |c| unsafe { sys::gdImageGifCtx(im, c) })?;
+    write_image(host, f, &mut out, |c| unsafe { sys::rhp_gd_gif_ctx(im, c) })?;
     Ok(Value::Bool(true))
 }
 
@@ -1496,12 +1590,21 @@ fn fn_imagexbm(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let im = img(host, args, 0, f, "image")?;
     let file = match arg(args, 1) {
         Value::Null => None,
-        _ => Some(zpp::path_param(host, args, 1, f, "filename")?),
+        _ => Some(
+            zpp::path_param(host, args, 1, f, "filename").map_err(|t| match t {
+                Thrown::Error {
+                    class: "TypeError",
+                    message,
+                    ..
+                } => Thrown::type_error(message.replacen("type string", "type ?string", 1)),
+                t => t,
+            })?,
+        ),
     };
     let fg = lng_or_null(host, args, 2, f, "foreground_color")?;
     let mut out = match &file {
         Some(path) => {
-            let Some(res) = open_stream(host, f, path, b"wb", &Value::Null, false)? else {
+            let Some(res) = open_stream(host, f, path, b"wb", &NO_CONTEXT, false)? else {
                 return Ok(Value::Bool(false));
             };
             Out::new(Sink::Stream { res, close: true })
@@ -1636,7 +1739,22 @@ fn fn_imagesetstyle(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
     let mut v = Vec::with_capacity(styles.len());
     for (_, item) in styles.iter() {
-        v.push(elem_long(host, item)? as c_int);
+        let item = deref(item);
+        let Some(n) = zpp::try_get_long(host, &item)? else {
+            return Err(Thrown::type_error(format!(
+                "{f}(): Argument #2 ($style) must only have elements of type int, {} given",
+                zpp::zval_value_name(host, &item)
+            )));
+        };
+        let Ok(n) = c_int::try_from(n) else {
+            return Err(verr(
+                f,
+                2,
+                "style",
+                &format!("elements must be between {} and {}", i32::MIN, i32::MAX),
+            ));
+        };
+        v.push(n);
     }
     gd(host, f, || unsafe {
         sys::gdImageSetStyle(im, v.as_mut_ptr(), v.len() as c_int)
@@ -2486,19 +2604,17 @@ fn ttftext(host: &mut dyn Host, args: &[Value], f: &str, draw: bool) -> Result<V
         Some(_) => Some(arr(host, args, rest + 2, f)?),
         None => None,
     };
-    // gd.c names argument 2 for both forms: `$angle` for imageftbbox.
-    let arg2 = if draw { "size" } else { "angle" };
-    let lim = (i64::MIN as f64 / 64.0, i64::MAX as f64 / 64.0);
-    if ptsize < lim.0 || ptsize > lim.1 {
+    // FT_F26Dot6 is a signed long.
+    if ptsize < i64::MIN as f64 / 64.0 || ptsize >= i64::MAX as f64 / 64.0 {
         return Err(verr(
             f,
-            2,
-            arg2,
-            &format!("must be between {} and {}", lim.0 as i64, lim.1 as i64),
+            base + 1,
+            "size",
+            &format!("must be between {} and {}", i64::MIN / 64, i64::MAX / 64),
         ));
     }
     if !ptsize.is_finite() {
-        return Err(verr(f, 2, arg2, "must be finite"));
+        return Err(verr(f, base + 1, "size", "must be finite"));
     }
     angle *= std::f64::consts::PI / 180.0;
     let mut linespace = None;
@@ -2636,11 +2752,10 @@ fn filter_null(host: &mut dyn Host, i: usize, f: &str, ty: &str) -> Result<(), T
     }
     host.emit_diagnostic(
         crate::E_DEPRECATED,
-        format!(
+        &rhp_values::text::bytes(&format!(
             "{f}(): Passing null to parameter #{} of type {ty} is deprecated",
             i + 1
-        )
-        .as_bytes(),
+        )),
     )
 }
 
@@ -2657,16 +2772,10 @@ fn unname(e: Thrown, _f: &str, _i: usize) -> Thrown {
 }
 
 const IMAGE_FILTER_MAX: i64 = 12;
-const IMAGE_FILTER_MAX_ARGS: usize = 6;
 
 fn fn_imagefilter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "imagefilter";
-    if args.len() < 2 || args.len() > IMAGE_FILTER_MAX_ARGS {
-        return Err(Thrown::error(
-            "ArgumentCountError",
-            format!("Wrong parameter count for {f}()"),
-        ));
-    }
+    between(f, args.len(), 2, usize::MAX)?;
     let im = img(host, args, 0, f, "image")?;
     let kind = lng(host, args, 1, f, "filter")?;
     if !(0..=IMAGE_FILTER_MAX).contains(&kind) {
@@ -2762,7 +2871,17 @@ fn fn_imagefilter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
                 Some(c) => {
                     let mut v = Vec::with_capacity(c.len());
                     for (_, x) in c.iter() {
-                        v.push(elem_long(host, x)? as c_int);
+                        let x = deref(x);
+                        let Some(n) = zpp::try_get_long(host, &x)? else {
+                            return Err(filter_type(host, &x, 4, f, "int"));
+                        };
+                        if !(0..=INT_MAX).contains(&n) {
+                            return Err(Thrown::error(
+                                "ValueError",
+                                format!("{f}(): Argument #5 value must be between 0 and {INT_MAX}"),
+                            ));
+                        }
+                        v.push(n as c_int);
                     }
                     gd(host, f, || unsafe {
                         sys::gdImageScatterColor(
@@ -2904,7 +3023,31 @@ fn fn_imageantialias(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     Ok(Value::Bool(true))
 }
 
+/// php_gd_zval_try_get_c_int, for imagecrop's `$rectangle`.
+fn try_get_c_int(host: &mut dyn Host, v: &Value, f: &str, key: &str) -> Result<c_int, Thrown> {
+    let v = deref(v);
+    let Some(n) = zpp::try_get_long(host, &v)? else {
+        return Err(Thrown::type_error(format!(
+            "{f}(): Argument #2 ($rectangle) \"{key}\" key must be of type int, {} given",
+            zpp::zval_value_name(host, &v)
+        )));
+    };
+    c_int::try_from(n).map_err(|_| {
+        verr(
+            f,
+            2,
+            "rectangle",
+            &format!(
+                "\"{key}\" key must be between {} and {}",
+                i32::MIN,
+                i32::MAX
+            ),
+        )
+    })
+}
+
 /// The `x`, `y`, `width` and `height` keys of a rectangle argument.
+/// imagecrop checks their type and range; imageaffine's clip converts.
 fn rect_arg(
     host: &mut dyn Host,
     r: &PhpArray,
@@ -2918,6 +3061,7 @@ fn rect_arg(
         .enumerate()
     {
         match r.get(&akey(key)) {
+            Some(v) if n == 2 => out[k] = try_get_c_int(host, v, f, key)?,
             Some(v) => out[k] = elem_long(host, v)? as c_int,
             None => {
                 return Err(verr(f, n, p, &format!("must have {article} \"{key}\" key")));
@@ -3120,11 +3264,27 @@ fn fn_imageaffine(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 fn fn_imageaffinematrixget(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "imageaffinematrixget";
     let kind = lng(host, args, 0, f, "type")?;
+    // PHP_GD_Z_PARAM_ARRAY_HT_OR_DOUBLE
     let options = arg(args, 1);
+    let mut angle = 0.0;
+    let options = match options {
+        Value::Array(o) => Some(o),
+        // The VM's zpp has reported it as deprecated.
+        Value::Null if !host.caller_strict_types() => None,
+        v => {
+            angle = zpp::double_value(host, &v, 2, f, "options").map_err(|_| {
+                Thrown::type_error(format!(
+                    "{f}(): Argument #2 ($options) must be of type array|float, {} given",
+                    zpp::zval_value_name(host, &v)
+                ))
+            })?;
+            None
+        }
+    };
     let mut affine = [0f64; 6];
     let res = match kind {
         0 | 1 => {
-            let Value::Array(o) = &options else {
+            let Some(o) = &options else {
                 return Err(Thrown::type_error(format!(
                     "{f}(): Argument #2 ($options) must be of type array when using translate or scale"
                 )));
@@ -3146,7 +3306,12 @@ fn fn_imageaffinematrixget(host: &mut dyn Host, args: &[Value]) -> Result<Value,
             }
         }
         2..=4 => {
-            let a = elem_double(host, &options)?;
+            if options.is_some() {
+                return Err(Thrown::type_error(format!(
+                    "{f}(): Argument #2 ($options) must be of type float when using rotate or shear"
+                )));
+            }
+            let a = angle;
             unsafe {
                 match kind {
                     3 => sys::gdAffineShearHorizontal(affine.as_mut_ptr(), a),

@@ -17,7 +17,7 @@ assert(false && new class {
         final &get {
             return $this->v;
         }
-        set => $x;
+        set(int $x) => $x;
     }
 })
 

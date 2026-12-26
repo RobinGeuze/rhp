@@ -1,0 +1,1094 @@
+# Tests of this suite that pass under php and rhp (tests/suites/README.md).
+# One `Class::test` per line, sorted; regenerate with `suites.py compare --write-known`.
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #0
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #1
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #10
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #11
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #12
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #13
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #14
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #15
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #16
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #17
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #18
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #19
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #2
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #20
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #21
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #22
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #23
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #24
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #25
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #26
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #27
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #28
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #29
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #3
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #30
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #31
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #32
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #33
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #34
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #35
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #36
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #37
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #38
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #39
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #4
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #40
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #41
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #42
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #43
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #44
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #5
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #6
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #7
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #8
+Dompdf\Tests\Canvas\CPDFTest::testFontSupportsChar with data set #9
+Dompdf\Tests\Canvas\CPDFTest::testGetXmpMetadata
+Dompdf\Tests\Canvas\CPDFTest::testImage
+Dompdf\Tests\Canvas\CPDFTest::testPageLine
+Dompdf\Tests\Canvas\CPDFTest::testPageScript
+Dompdf\Tests\Canvas\CPDFTest::testPageText
+Dompdf\Tests\Canvas\CPDFTest::testSetAdditionalXmpRdf
+Dompdf\Tests\Css\AttributeTranslatorTest::testAttributeToStyleTranslation with data set "list type li"
+Dompdf\Tests\Css\AttributeTranslatorTest::testAttributeToStyleTranslation with data set "list type ol"
+Dompdf\Tests\Css\AttributeTranslatorTest::testAttributeToStyleTranslation with data set "list type ul"
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #0
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #1
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #10
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #11
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #12
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #13
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #14
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #15
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #16
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #17
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #18
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #19
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #2
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #3
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #4
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #5
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #6
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #7
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #8
+Dompdf\Tests\Css\ColorTest::testParseColor with data set #9
+Dompdf\Tests\Css\SelectorTest::testSelectorInvalid with data set #0
+Dompdf\Tests\Css\SelectorTest::testSelectorInvalid with data set #1
+Dompdf\Tests\Css\SelectorTest::testSelectorInvalid with data set #2
+Dompdf\Tests\Css\SelectorTest::testSelectorInvalid with data set #3
+Dompdf\Tests\Css\SelectorTest::testSelectorInvalid with data set #4
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "any-link"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute $= 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute $= 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute $= 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute $= 4"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute $= 5"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute $= 6"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute *= 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute *= 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute *= 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute *= 4"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute *= 5"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute *= 6"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ^= 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ^= 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ^= 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ^= 4"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ^= 5"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ^= 6"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ~= 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ~= 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ~= 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "attribute ~= 4"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "class 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "class 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "class 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "escaped classname characters"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "first-child 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "first-child 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "first-of-type 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "first-of-type 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "following sibling 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "following sibling 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "following sibling 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "id 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "id 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "id 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "id 4"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "last-child 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "last-child 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "last-of-type 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "last-of-type 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "link"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "next sibling 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "next sibling 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "next sibling 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-child 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-child 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-child 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-child 4"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-child 5"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-child 6"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-child even"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-child odd"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-last-child 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-last-child 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-last-of-type 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-last-of-type 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-of-type 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-of-type 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-of-type 3"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-of-type 4"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-of-type even"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "nth-of-type odd"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "only-child"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "only-of-type"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "root 1"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "root 2"
+Dompdf\Tests\Css\SelectorTest::testSelectorMatches with data set "visited"
+Dompdf\Tests\Css\ShorthandTest::testBackgroundShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testBackgroundShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testBackgroundShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testBackgroundShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testBackgroundShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testBackgroundShorthand with data set #5
+Dompdf\Tests\Css\ShorthandTest::testBackgroundShorthand with data set #6
+Dompdf\Tests\Css\ShorthandTest::testBackgroundShorthand with data set #7
+Dompdf\Tests\Css\ShorthandTest::testBorderColorShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testBorderColorShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testBorderColorShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testBorderColorShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testBorderRadiusShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testBorderRadiusShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testBorderRadiusShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testBorderRadiusShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testBorderRadiusShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #5
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #6
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #7
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #8
+Dompdf\Tests\Css\ShorthandTest::testBorderShorthand with data set #9
+Dompdf\Tests\Css\ShorthandTest::testBorderStyleShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testBorderStyleShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testBorderStyleShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testBorderStyleShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testBorderWidthShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testBorderWidthShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testBorderWidthShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testBorderWidthShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testBorderWidthShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testFontShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testFontShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testFontShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testFontShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testFontShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testFontShorthand with data set #5
+Dompdf\Tests\Css\ShorthandTest::testFontShorthand with data set #6
+Dompdf\Tests\Css\ShorthandTest::testInsetShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testInsetShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testInsetShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testInsetShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testInsetShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testInsetShorthand with data set #5
+Dompdf\Tests\Css\ShorthandTest::testInsetShorthand with data set #6
+Dompdf\Tests\Css\ShorthandTest::testListStyleShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testListStyleShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testListStyleShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testListStyleShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testListStyleShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testListStyleShorthand with data set #5
+Dompdf\Tests\Css\ShorthandTest::testListStyleShorthand with data set #6
+Dompdf\Tests\Css\ShorthandTest::testListStyleShorthand with data set #7
+Dompdf\Tests\Css\ShorthandTest::testListStyleShorthand with data set #8
+Dompdf\Tests\Css\ShorthandTest::testMarginShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testMarginShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testMarginShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testMarginShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testMarginShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testMarginShorthand with data set #5
+Dompdf\Tests\Css\ShorthandTest::testMarginShorthand with data set #6
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #10
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #5
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #6
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #7
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #8
+Dompdf\Tests\Css\ShorthandTest::testOutlineShorthand with data set #9
+Dompdf\Tests\Css\ShorthandTest::testPaddingShorthand with data set #0
+Dompdf\Tests\Css\ShorthandTest::testPaddingShorthand with data set #1
+Dompdf\Tests\Css\ShorthandTest::testPaddingShorthand with data set #2
+Dompdf\Tests\Css\ShorthandTest::testPaddingShorthand with data set #3
+Dompdf\Tests\Css\ShorthandTest::testPaddingShorthand with data set #4
+Dompdf\Tests\Css\ShorthandTest::testPaddingShorthand with data set #5
+Dompdf\Tests\Css\ShorthandTest::testPaddingShorthand with data set #6
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #0
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #1
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #10
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #11
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #12
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #13
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #14
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #15
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #16
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #17
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #18
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #19
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #2
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #20
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #21
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #22
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #23
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #24
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #25
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #26
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #27
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #28
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #29
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #3
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #30
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #31
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #32
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #33
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #34
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #35
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #36
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #37
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #38
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #39
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #4
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #40
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #41
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #42
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #43
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #44
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #45
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #46
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #47
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #48
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #49
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #5
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #50
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #6
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #7
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #8
+Dompdf\Tests\Css\StyleTest::testBackgroundPosition with data set #9
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #0
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #1
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #10
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #11
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #12
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #13
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #14
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #15
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #16
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #17
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #2
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #3
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #4
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #5
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #6
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #7
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #8
+Dompdf\Tests\Css\StyleTest::testBackgroundSize with data set #9
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #0
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #1
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #10
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #11
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #12
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #13
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #14
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #15
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #16
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #17
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #2
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #3
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #4
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #5
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #6
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #7
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #8
+Dompdf\Tests\Css\StyleTest::testBorderOutlineWidth with data set #9
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #0
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #1
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #10
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #11
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #12
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #13
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #2
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #3
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #4
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #5
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #6
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #7
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #8
+Dompdf\Tests\Css\StyleTest::testBorderRadius with data set #9
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #0
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #1
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #10
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #2
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #3
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #4
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #5
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #6
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #7
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #8
+Dompdf\Tests\Css\StyleTest::testBorderSpacing with data set #9
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #0
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #1
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #10
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #11
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #12
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #13
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #14
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #15
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #16
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #17
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #2
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #3
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #4
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #5
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #6
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #7
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #8
+Dompdf\Tests\Css\StyleTest::testBoxInset with data set #9
+Dompdf\Tests\Css\StyleTest::testContent with data set #0
+Dompdf\Tests\Css\StyleTest::testContent with data set #1
+Dompdf\Tests\Css\StyleTest::testContent with data set #10
+Dompdf\Tests\Css\StyleTest::testContent with data set #11
+Dompdf\Tests\Css\StyleTest::testContent with data set #12
+Dompdf\Tests\Css\StyleTest::testContent with data set #13
+Dompdf\Tests\Css\StyleTest::testContent with data set #14
+Dompdf\Tests\Css\StyleTest::testContent with data set #15
+Dompdf\Tests\Css\StyleTest::testContent with data set #16
+Dompdf\Tests\Css\StyleTest::testContent with data set #17
+Dompdf\Tests\Css\StyleTest::testContent with data set #18
+Dompdf\Tests\Css\StyleTest::testContent with data set #19
+Dompdf\Tests\Css\StyleTest::testContent with data set #2
+Dompdf\Tests\Css\StyleTest::testContent with data set #20
+Dompdf\Tests\Css\StyleTest::testContent with data set #21
+Dompdf\Tests\Css\StyleTest::testContent with data set #22
+Dompdf\Tests\Css\StyleTest::testContent with data set #23
+Dompdf\Tests\Css\StyleTest::testContent with data set #24
+Dompdf\Tests\Css\StyleTest::testContent with data set #25
+Dompdf\Tests\Css\StyleTest::testContent with data set #26
+Dompdf\Tests\Css\StyleTest::testContent with data set #27
+Dompdf\Tests\Css\StyleTest::testContent with data set #28
+Dompdf\Tests\Css\StyleTest::testContent with data set #29
+Dompdf\Tests\Css\StyleTest::testContent with data set #3
+Dompdf\Tests\Css\StyleTest::testContent with data set #30
+Dompdf\Tests\Css\StyleTest::testContent with data set #31
+Dompdf\Tests\Css\StyleTest::testContent with data set #32
+Dompdf\Tests\Css\StyleTest::testContent with data set #33
+Dompdf\Tests\Css\StyleTest::testContent with data set #34
+Dompdf\Tests\Css\StyleTest::testContent with data set #35
+Dompdf\Tests\Css\StyleTest::testContent with data set #36
+Dompdf\Tests\Css\StyleTest::testContent with data set #37
+Dompdf\Tests\Css\StyleTest::testContent with data set #38
+Dompdf\Tests\Css\StyleTest::testContent with data set #39
+Dompdf\Tests\Css\StyleTest::testContent with data set #4
+Dompdf\Tests\Css\StyleTest::testContent with data set #40
+Dompdf\Tests\Css\StyleTest::testContent with data set #41
+Dompdf\Tests\Css\StyleTest::testContent with data set #42
+Dompdf\Tests\Css\StyleTest::testContent with data set #43
+Dompdf\Tests\Css\StyleTest::testContent with data set #44
+Dompdf\Tests\Css\StyleTest::testContent with data set #45
+Dompdf\Tests\Css\StyleTest::testContent with data set #46
+Dompdf\Tests\Css\StyleTest::testContent with data set #47
+Dompdf\Tests\Css\StyleTest::testContent with data set #48
+Dompdf\Tests\Css\StyleTest::testContent with data set #49
+Dompdf\Tests\Css\StyleTest::testContent with data set #5
+Dompdf\Tests\Css\StyleTest::testContent with data set #50
+Dompdf\Tests\Css\StyleTest::testContent with data set #51
+Dompdf\Tests\Css\StyleTest::testContent with data set #52
+Dompdf\Tests\Css\StyleTest::testContent with data set #53
+Dompdf\Tests\Css\StyleTest::testContent with data set #54
+Dompdf\Tests\Css\StyleTest::testContent with data set #55
+Dompdf\Tests\Css\StyleTest::testContent with data set #56
+Dompdf\Tests\Css\StyleTest::testContent with data set #57
+Dompdf\Tests\Css\StyleTest::testContent with data set #58
+Dompdf\Tests\Css\StyleTest::testContent with data set #59
+Dompdf\Tests\Css\StyleTest::testContent with data set #6
+Dompdf\Tests\Css\StyleTest::testContent with data set #60
+Dompdf\Tests\Css\StyleTest::testContent with data set #61
+Dompdf\Tests\Css\StyleTest::testContent with data set #62
+Dompdf\Tests\Css\StyleTest::testContent with data set #63
+Dompdf\Tests\Css\StyleTest::testContent with data set #64
+Dompdf\Tests\Css\StyleTest::testContent with data set #65
+Dompdf\Tests\Css\StyleTest::testContent with data set #66
+Dompdf\Tests\Css\StyleTest::testContent with data set #67
+Dompdf\Tests\Css\StyleTest::testContent with data set #68
+Dompdf\Tests\Css\StyleTest::testContent with data set #7
+Dompdf\Tests\Css\StyleTest::testContent with data set #8
+Dompdf\Tests\Css\StyleTest::testContent with data set #9
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #0
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #1
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #10
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #11
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #12
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #13
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #14
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #15
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #16
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #17
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #18
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #19
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #2
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #20
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #3
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #4
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #5
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #6
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #7
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #8
+Dompdf\Tests\Css\StyleTest::testCounterIncrement with data set #9
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #0
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #1
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #10
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #11
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #12
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #13
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #14
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #15
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #16
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #17
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #18
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #19
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #2
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #20
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #3
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #4
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #5
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #6
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #7
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #8
+Dompdf\Tests\Css\StyleTest::testCounterReset with data set #9
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "bare url"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "case"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "escaped parens"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "escaped quotes"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "http"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "keyword none"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "local absolute"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "local relative"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "no value"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "quoted parens"
+Dompdf\Tests\Css\StyleTest::testCssImageNoBaseHref with data set "quotes"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "bare url"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "case"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "escaped parens"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "escaped quotes"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "http"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "keyword none"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "local absolute"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "local relative"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "no value"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "quoted parens"
+Dompdf\Tests\Css\StyleTest::testCssImageWithBaseHref with data set "quotes"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "bare url"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "case"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "escaped parens"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "escaped quotes"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "http"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "keyword none"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "local absolute"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "local relative"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "no value"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "quoted parens"
+Dompdf\Tests\Css\StyleTest::testCssImageWithStylesheetBaseHref with data set "quotes"
+Dompdf\Tests\Css\StyleTest::testFont with data set #0
+Dompdf\Tests\Css\StyleTest::testFont with data set #1
+Dompdf\Tests\Css\StyleTest::testFont with data set #2
+Dompdf\Tests\Css\StyleTest::testFont with data set #3
+Dompdf\Tests\Css\StyleTest::testFont with data set #4
+Dompdf\Tests\Css\StyleTest::testFont with data set #5
+Dompdf\Tests\Css\StyleTest::testFont with data set #6
+Dompdf\Tests\Css\StyleTest::testFont with data set #7
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #0
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #1
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #10
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #11
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #12
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #13
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #14
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #15
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #16
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #17
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #18
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #19
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #2
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #20
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #21
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #22
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #23
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #24
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #25
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #26
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #27
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #28
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #29
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #3
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #30
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #31
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #32
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #33
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #34
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #35
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #4
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #5
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #6
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #7
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #8
+Dompdf\Tests\Css\StyleTest::testFontWeight with data set #9
+Dompdf\Tests\Css\StyleTest::testHeight with data set #0
+Dompdf\Tests\Css\StyleTest::testHeight with data set #1
+Dompdf\Tests\Css\StyleTest::testHeight with data set #10
+Dompdf\Tests\Css\StyleTest::testHeight with data set #11
+Dompdf\Tests\Css\StyleTest::testHeight with data set #12
+Dompdf\Tests\Css\StyleTest::testHeight with data set #13
+Dompdf\Tests\Css\StyleTest::testHeight with data set #14
+Dompdf\Tests\Css\StyleTest::testHeight with data set #15
+Dompdf\Tests\Css\StyleTest::testHeight with data set #2
+Dompdf\Tests\Css\StyleTest::testHeight with data set #3
+Dompdf\Tests\Css\StyleTest::testHeight with data set #4
+Dompdf\Tests\Css\StyleTest::testHeight with data set #5
+Dompdf\Tests\Css\StyleTest::testHeight with data set #6
+Dompdf\Tests\Css\StyleTest::testHeight with data set #7
+Dompdf\Tests\Css\StyleTest::testHeight with data set #8
+Dompdf\Tests\Css\StyleTest::testHeight with data set #9
+Dompdf\Tests\Css\StyleTest::testInheritedVar with data set "fallback"
+Dompdf\Tests\Css\StyleTest::testInheritedVar with data set "inherit"
+Dompdf\Tests\Css\StyleTest::testInheritedVar with data set "inner"
+Dompdf\Tests\Css\StyleTest::testInheritedVar with data set "invalid-inherit"
+Dompdf\Tests\Css\StyleTest::testInheritedVar with data set "middle1"
+Dompdf\Tests\Css\StyleTest::testInheritedVar with data set "middle2"
+Dompdf\Tests\Css\StyleTest::testInheritedVar with data set "outer"
+Dompdf\Tests\Css\StyleTest::testInheritedVar with data set "undefined"
+Dompdf\Tests\Css\StyleTest::testInheritedVar with data set "undefined-inherit"
+Dompdf\Tests\Css\StyleTest::testInitial
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #0
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #1
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #10
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #11
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #12
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #13
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #14
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #15
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #16
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #17
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #18
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #19
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #2
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #20
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #21
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #22
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #23
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #24
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #25
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #26
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #27
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #28
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #29
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #3
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #30
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #31
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #32
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #33
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #34
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #35
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #36
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #37
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #38
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #39
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #4
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #40
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #41
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #42
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #43
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #44
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #45
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #46
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #47
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #48
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #49
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #5
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #50
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #51
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #52
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #53
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #54
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #55
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #56
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #57
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #58
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #59
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #6
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #60
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #61
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #62
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #63
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #64
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #65
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #66
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #67
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #68
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #69
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #7
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #70
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #71
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #72
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #73
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #74
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #75
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #76
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #77
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #78
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #79
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #8
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #80
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #81
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #82
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #83
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #84
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #85
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #86
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #87
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #88
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #89
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #9
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #90
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #91
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #92
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #93
+Dompdf\Tests\Css\StyleTest::testLengthInPt with data set #94
+Dompdf\Tests\Css\StyleTest::testMargin with data set #0
+Dompdf\Tests\Css\StyleTest::testMargin with data set #1
+Dompdf\Tests\Css\StyleTest::testMargin with data set #10
+Dompdf\Tests\Css\StyleTest::testMargin with data set #11
+Dompdf\Tests\Css\StyleTest::testMargin with data set #12
+Dompdf\Tests\Css\StyleTest::testMargin with data set #13
+Dompdf\Tests\Css\StyleTest::testMargin with data set #14
+Dompdf\Tests\Css\StyleTest::testMargin with data set #15
+Dompdf\Tests\Css\StyleTest::testMargin with data set #16
+Dompdf\Tests\Css\StyleTest::testMargin with data set #17
+Dompdf\Tests\Css\StyleTest::testMargin with data set #18
+Dompdf\Tests\Css\StyleTest::testMargin with data set #2
+Dompdf\Tests\Css\StyleTest::testMargin with data set #3
+Dompdf\Tests\Css\StyleTest::testMargin with data set #4
+Dompdf\Tests\Css\StyleTest::testMargin with data set #5
+Dompdf\Tests\Css\StyleTest::testMargin with data set #6
+Dompdf\Tests\Css\StyleTest::testMargin with data set #7
+Dompdf\Tests\Css\StyleTest::testMargin with data set #8
+Dompdf\Tests\Css\StyleTest::testMargin with data set #9
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #0
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #1
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #10
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #11
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #12
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #13
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #14
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #15
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #16
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #2
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #3
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #4
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #5
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #6
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #7
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #8
+Dompdf\Tests\Css\StyleTest::testMaxHeight with data set #9
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #0
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #1
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #10
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #11
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #12
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #13
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #14
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #15
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #16
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #2
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #3
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #4
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #5
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #6
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #7
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #8
+Dompdf\Tests\Css\StyleTest::testMaxWidth with data set #9
+Dompdf\Tests\Css\StyleTest::testMergeVar with data set "important_ref"
+Dompdf\Tests\Css\StyleTest::testMergeVar with data set "important_var"
+Dompdf\Tests\Css\StyleTest::testMergeVar with data set "simple"
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #0
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #1
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #10
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #11
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #12
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #13
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #14
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #15
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #16
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #2
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #3
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #4
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #5
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #6
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #7
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #8
+Dompdf\Tests\Css\StyleTest::testMinHeight with data set #9
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #0
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #1
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #10
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #11
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #12
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #13
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #14
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #15
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #16
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #2
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #3
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #4
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #5
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #6
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #7
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #8
+Dompdf\Tests\Css\StyleTest::testMinWidth with data set #9
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #0
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #1
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #10
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #11
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #12
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #13
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #14
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #15
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #2
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #3
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #4
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #5
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #6
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #7
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #8
+Dompdf\Tests\Css\StyleTest::testOpacity with data set #9
+Dompdf\Tests\Css\StyleTest::testPadding with data set #0
+Dompdf\Tests\Css\StyleTest::testPadding with data set #1
+Dompdf\Tests\Css\StyleTest::testPadding with data set #10
+Dompdf\Tests\Css\StyleTest::testPadding with data set #11
+Dompdf\Tests\Css\StyleTest::testPadding with data set #12
+Dompdf\Tests\Css\StyleTest::testPadding with data set #13
+Dompdf\Tests\Css\StyleTest::testPadding with data set #2
+Dompdf\Tests\Css\StyleTest::testPadding with data set #3
+Dompdf\Tests\Css\StyleTest::testPadding with data set #4
+Dompdf\Tests\Css\StyleTest::testPadding with data set #5
+Dompdf\Tests\Css\StyleTest::testPadding with data set #6
+Dompdf\Tests\Css\StyleTest::testPadding with data set #7
+Dompdf\Tests\Css\StyleTest::testPadding with data set #8
+Dompdf\Tests\Css\StyleTest::testPadding with data set #9
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #0
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #1
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #10
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #11
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #2
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #3
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #4
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #5
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #6
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #7
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #8
+Dompdf\Tests\Css\StyleTest::testQuotes with data set #9
+Dompdf\Tests\Css\StyleTest::testSetWidth with data set #0
+Dompdf\Tests\Css\StyleTest::testSetWidth with data set #1
+Dompdf\Tests\Css\StyleTest::testSetWidth with data set #2
+Dompdf\Tests\Css\StyleTest::testSetWidth with data set #3
+Dompdf\Tests\Css\StyleTest::testSize with data set #0
+Dompdf\Tests\Css\StyleTest::testSize with data set #1
+Dompdf\Tests\Css\StyleTest::testSize with data set #10
+Dompdf\Tests\Css\StyleTest::testSize with data set #11
+Dompdf\Tests\Css\StyleTest::testSize with data set #12
+Dompdf\Tests\Css\StyleTest::testSize with data set #13
+Dompdf\Tests\Css\StyleTest::testSize with data set #14
+Dompdf\Tests\Css\StyleTest::testSize with data set #15
+Dompdf\Tests\Css\StyleTest::testSize with data set #16
+Dompdf\Tests\Css\StyleTest::testSize with data set #17
+Dompdf\Tests\Css\StyleTest::testSize with data set #18
+Dompdf\Tests\Css\StyleTest::testSize with data set #19
+Dompdf\Tests\Css\StyleTest::testSize with data set #2
+Dompdf\Tests\Css\StyleTest::testSize with data set #3
+Dompdf\Tests\Css\StyleTest::testSize with data set #4
+Dompdf\Tests\Css\StyleTest::testSize with data set #5
+Dompdf\Tests\Css\StyleTest::testSize with data set #6
+Dompdf\Tests\Css\StyleTest::testSize with data set #7
+Dompdf\Tests\Css\StyleTest::testSize with data set #8
+Dompdf\Tests\Css\StyleTest::testSize with data set #9
+Dompdf\Tests\Css\StyleTest::testTransform with data set #0
+Dompdf\Tests\Css\StyleTest::testTransform with data set #1
+Dompdf\Tests\Css\StyleTest::testTransform with data set #10
+Dompdf\Tests\Css\StyleTest::testTransform with data set #11
+Dompdf\Tests\Css\StyleTest::testTransform with data set #12
+Dompdf\Tests\Css\StyleTest::testTransform with data set #13
+Dompdf\Tests\Css\StyleTest::testTransform with data set #14
+Dompdf\Tests\Css\StyleTest::testTransform with data set #15
+Dompdf\Tests\Css\StyleTest::testTransform with data set #16
+Dompdf\Tests\Css\StyleTest::testTransform with data set #17
+Dompdf\Tests\Css\StyleTest::testTransform with data set #18
+Dompdf\Tests\Css\StyleTest::testTransform with data set #19
+Dompdf\Tests\Css\StyleTest::testTransform with data set #2
+Dompdf\Tests\Css\StyleTest::testTransform with data set #20
+Dompdf\Tests\Css\StyleTest::testTransform with data set #21
+Dompdf\Tests\Css\StyleTest::testTransform with data set #22
+Dompdf\Tests\Css\StyleTest::testTransform with data set #23
+Dompdf\Tests\Css\StyleTest::testTransform with data set #24
+Dompdf\Tests\Css\StyleTest::testTransform with data set #25
+Dompdf\Tests\Css\StyleTest::testTransform with data set #26
+Dompdf\Tests\Css\StyleTest::testTransform with data set #27
+Dompdf\Tests\Css\StyleTest::testTransform with data set #28
+Dompdf\Tests\Css\StyleTest::testTransform with data set #29
+Dompdf\Tests\Css\StyleTest::testTransform with data set #3
+Dompdf\Tests\Css\StyleTest::testTransform with data set #30
+Dompdf\Tests\Css\StyleTest::testTransform with data set #4
+Dompdf\Tests\Css\StyleTest::testTransform with data set #5
+Dompdf\Tests\Css\StyleTest::testTransform with data set #6
+Dompdf\Tests\Css\StyleTest::testTransform with data set #7
+Dompdf\Tests\Css\StyleTest::testTransform with data set #8
+Dompdf\Tests\Css\StyleTest::testTransform with data set #9
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #0
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #1
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #10
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #11
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #12
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #13
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #14
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #15
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #16
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #17
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #18
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #19
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #2
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #20
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #21
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #22
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #23
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #24
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #25
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #26
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #27
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #28
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #29
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #3
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #30
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #31
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #32
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #33
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #34
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #35
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #36
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #37
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #38
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #39
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #4
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #40
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #41
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #42
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #43
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #44
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #45
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #46
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #47
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #48
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #49
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #5
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #50
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #51
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #52
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #53
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #54
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #55
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #6
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #7
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #8
+Dompdf\Tests\Css\StyleTest::testTransformOrigin with data set #9
+Dompdf\Tests\Css\StyleTest::testUnsetInherited
+Dompdf\Tests\Css\StyleTest::testUnsetNonInherited
+Dompdf\Tests\Css\StyleTest::testVar with data set "fallback_var_double_undefined_property"
+Dompdf\Tests\Css\StyleTest::testVar with data set "fallback_var_undefined_property"
+Dompdf\Tests\Css\StyleTest::testVar with data set "fallback_var_valid_property"
+Dompdf\Tests\Css\StyleTest::testVar with data set "multi_var_value_color"
+Dompdf\Tests\Css\StyleTest::testVar with data set "multi_var_value_style"
+Dompdf\Tests\Css\StyleTest::testVar with data set "recursion"
+Dompdf\Tests\Css\StyleTest::testVar with data set "recursion_with_fallback"
+Dompdf\Tests\Css\StyleTest::testVar with data set "recursion_with_recursive fallback"
+Dompdf\Tests\Css\StyleTest::testVar with data set "referenced_var"
+Dompdf\Tests\Css\StyleTest::testVar with data set "shorthand_override"
+Dompdf\Tests\Css\StyleTest::testVar with data set "simple"
+Dompdf\Tests\Css\StyleTest::testVar with data set "simple_empty_value"
+Dompdf\Tests\Css\StyleTest::testVar with data set "simple_invalid_value"
+Dompdf\Tests\Css\StyleTest::testVar with data set "simple_valid_value"
+Dompdf\Tests\Css\StyleTest::testVar with data set "specific_override"
+Dompdf\Tests\Css\StyleTest::testVar with data set "var_value"
+Dompdf\Tests\Css\StyleTest::testVar with data set "var_value_twice"
+Dompdf\Tests\Css\StyleTest::testWidth with data set #0
+Dompdf\Tests\Css\StyleTest::testWidth with data set #1
+Dompdf\Tests\Css\StyleTest::testWidth with data set #10
+Dompdf\Tests\Css\StyleTest::testWidth with data set #11
+Dompdf\Tests\Css\StyleTest::testWidth with data set #12
+Dompdf\Tests\Css\StyleTest::testWidth with data set #13
+Dompdf\Tests\Css\StyleTest::testWidth with data set #14
+Dompdf\Tests\Css\StyleTest::testWidth with data set #15
+Dompdf\Tests\Css\StyleTest::testWidth with data set #2
+Dompdf\Tests\Css\StyleTest::testWidth with data set #3
+Dompdf\Tests\Css\StyleTest::testWidth with data set #4
+Dompdf\Tests\Css\StyleTest::testWidth with data set #5
+Dompdf\Tests\Css\StyleTest::testWidth with data set #6
+Dompdf\Tests\Css\StyleTest::testWidth with data set #7
+Dompdf\Tests\Css\StyleTest::testWidth with data set #8
+Dompdf\Tests\Css\StyleTest::testWidth with data set #9
+Dompdf\Tests\Css\StyleTest::testWordBreakBreakWord
+Dompdf\Tests\Css\StyleTest::testZIndex with data set #0
+Dompdf\Tests\Css\StyleTest::testZIndex with data set #1
+Dompdf\Tests\Css\StyleTest::testZIndex with data set #2
+Dompdf\Tests\Css\StyleTest::testZIndex with data set #3
+Dompdf\Tests\Css\StyleTest::testZIndex with data set #4
+Dompdf\Tests\Css\StyleTest::testZIndex with data set #5
+Dompdf\Tests\Css\StyleTest::testZIndex with data set #6
+Dompdf\Tests\Css\StyleTest::testZIndex with data set #7
+Dompdf\Tests\Css\StyleTest::testZIndex with data set #8
+Dompdf\Tests\Css\StylesheetTest::testDataUriHandling
+Dompdf\Tests\Css\StylesheetTest::testParseCss with data set "closing parenthesis in string"
+Dompdf\Tests\Css\StylesheetTest::testParseCss with data set "malformed data URI"
+Dompdf\Tests\Css\StylesheetTest::testParseCss with data set "semicolon in url"
+Dompdf\Tests\DompdfTest::testCallbacks with data set #0
+Dompdf\Tests\DompdfTest::testCallbacks with data set #1
+Dompdf\Tests\DompdfTest::testCallbacks with data set #2
+Dompdf\Tests\DompdfTest::testCallbacks with data set #3
+Dompdf\Tests\DompdfTest::testCallbacks with data set #4
+Dompdf\Tests\DompdfTest::testConstructor
+Dompdf\Tests\DompdfTest::testCustomCanvas with data set #0
+Dompdf\Tests\DompdfTest::testCustomCanvas with data set #1
+Dompdf\Tests\DompdfTest::testCustomCanvas with data set #2
+Dompdf\Tests\DompdfTest::testCustomCanvas with data set #3
+Dompdf\Tests\DompdfTest::testEndDocumentCallback
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "utf-16 meta with encoding"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "utf-16be bom"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "utf-16le bom with encoding mismatch"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "utf-16le bom"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "utf-8 bom with encoding mismatch"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "utf-8 bom"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "utf-8 meta no encoding"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "utf-8 no encoding"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "utf-8 with encoding"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "windows-1252 meta mismatch with encoding"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "windows-1252 meta no encoding 1"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "windows-1252 meta no encoding 2"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "windows-1252 meta no encoding 3"
+Dompdf\Tests\DompdfTest::testLoadHtml with data set "windows-1252 with encoding"
+Dompdf\Tests\DompdfTest::testRender
+Dompdf\Tests\DompdfTest::testSetters
+Dompdf\Tests\DompdfTest::testSpaceAtStartOfSecondInlineTag
+Dompdf\Tests\FrameReflower\ImageTest::testGetMinMaxContainerWidthAuto
+Dompdf\Tests\FrameReflower\ImageTest::testGetMinMaxContainerWidthBasic
+Dompdf\Tests\FrameReflower\ImageTest::testGetMinMaxWidthMinMaxCaps
+Dompdf\Tests\FrameReflower\ImageTest::testGetMinMaxWidthPercentageChain
+Dompdf\Tests\FrameReflower\ImageTest::testGetMinMaxWidthZeroWidthZeroHeight
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "auto reset nested"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "basic counter"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "counters-scope-000"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "counters-scope-001"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "counters-scope-002"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "counters-scope-003"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "counters-scope-004"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "counters-scope-implied-000"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "counters-scope-implied-001"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "counters-scope-implied-002"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "font mapping with page break"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "nested counters"
+Dompdf\Tests\GeneratedContentTest::testCounters with data set "sibling reset"
+Dompdf\Tests\HelpersTest::testCustomProtocolParsing
+Dompdf\Tests\HelpersTest::testDec2Roman with data set #0
+Dompdf\Tests\HelpersTest::testDec2Roman with data set #1
+Dompdf\Tests\HelpersTest::testDec2Roman with data set #2
+Dompdf\Tests\HelpersTest::testDec2Roman with data set #3
+Dompdf\Tests\HelpersTest::testDec2Roman with data set #4
+Dompdf\Tests\HelpersTest::testDec2Roman with data set #5
+Dompdf\Tests\HelpersTest::testDec2Roman with data set #6
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #0
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #1
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #10
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #11
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #12
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #13
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #14
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #15
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #16
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #17
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #18
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #19
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #2
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #20
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #21
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #22
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #23
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #24
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #25
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #26
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #27
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #3
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #4
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #5
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #6
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #7
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #8
+Dompdf\Tests\HelpersTest::testLengthEqual with data set #9
+Dompdf\Tests\HelpersTest::testParseDataUriBase64Image
+Dompdf\Tests\HelpersTest::testUriEncoding with data set #0
+Dompdf\Tests\HelpersTest::testUriEncoding with data set #1
+Dompdf\Tests\HelpersTest::testUrlResolution with data set #0
+Dompdf\Tests\HelpersTest::testUrlResolution with data set #2
+Dompdf\Tests\Image\CacheTest::testUrlResolution with data set #0
+Dompdf\Tests\Image\CacheTest::testUrlResolution with data set #1
+Dompdf\Tests\Image\CacheTest::testUrlResolution with data set #2
+Dompdf\Tests\Image\CacheTest::testUrlResolution with data set #3
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "auto"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "fixed pt"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "fixed px"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "in table max-width"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "in table"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "min-max 1"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "min-max 2"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "min-max 3"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "min-max 4"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "min-max 5"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "page size"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "percentage chain"
+Dompdf\Tests\LayoutTest\ImageTest::testImageDimensions with data set "zero"
+Dompdf\Tests\LayoutTest\PageTest::testPageBreak with data set "one page"
+Dompdf\Tests\LayoutTest\PageTest::testPageBreak with data set "two pages"
+Dompdf\Tests\OptionsTest::testAllowedProtocols
+Dompdf\Tests\OptionsTest::testAllowedRemoteHosts
+Dompdf\Tests\OptionsTest::testArtifactPathValidation
+Dompdf\Tests\OptionsTest::testConstructor
+Dompdf\Tests\OptionsTest::testGetForEnableMethods
+Dompdf\Tests\OptionsTest::testGetters
+Dompdf\Tests\OptionsTest::testGettersWithUnderscores
+Dompdf\Tests\OptionsTest::testImageSizeLimits
+Dompdf\Tests\OptionsTest::testSetForEnableMethods
+Dompdf\Tests\OptionsTest::testSetters
+Dompdf\Tests\OptionsTest::testSettersWithUnderscores
+Dompdf\Tests\OptionsTest::testValidateLocalUriRejectsSiblingPathWithMatchingPrefix
+Dompdf\Tests\OptionsTest::testValidateLocalUriReturnsFileNotFoundForMissingPath
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "auto auto image size passthrough"
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "auto width, pixel height"
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "contain scale down"
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "contain scale up"
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "cover scale down"
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "cover scale up"
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "percentage resize values"
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "percentage width, auto height"
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "percentage, px mixed"
+Dompdf\Tests\Renderer\RendererTest::testResizeBackgroundImage with data set "px or pt resize values (transformed before)"

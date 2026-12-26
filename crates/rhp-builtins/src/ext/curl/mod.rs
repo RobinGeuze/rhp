@@ -137,6 +137,7 @@ pub(crate) const CLASSES: &[ClassHandlers] = &[
             clone_obj: CloneObj::Custom(curl_clone_obj),
             compare: Some(object_handlers::not_comparable),
             cast_object: Some(curl_cast_object),
+            get_gc: Some(curl_get_gc),
             ..ObjectHandlers::STD
         },
         create_object: true,
@@ -147,6 +148,7 @@ pub(crate) const CLASSES: &[ClassHandlers] = &[
             clone_obj: CloneObj::None,
             compare: Some(object_handlers::not_comparable),
             cast_object: Some(curl_cast_object),
+            get_gc: Some(curl_multi_get_gc),
             ..ObjectHandlers::STD
         },
         create_object: true,
@@ -162,6 +164,51 @@ pub(crate) const CLASSES: &[ClassHandlers] = &[
         create_object: true,
     },
 ];
+
+/// curl_get_gc
+fn curl_get_gc(h: &ObjectHandle, out: &mut Vec<Value>) {
+    let id = h.borrow().id;
+    if let Some(e) = EASY.with(|m| m.borrow().get(&id).cloned()) {
+        if let Ok(e) = e.try_borrow() {
+            e.gc_values(out);
+        }
+    }
+}
+
+/// curl_multi_get_gc
+fn curl_multi_get_gc(h: &ObjectHandle, out: &mut Vec<Value>) {
+    let id = h.borrow().id;
+    if let Some(m) = MULTI.with(|m| m.borrow().get(&id).cloned()) {
+        if let Ok(m) = m.try_borrow() {
+            m.gc_values(out);
+        }
+    }
+}
+
+/// zend_get_gc_buffer_add_fcc: what a callback holds. The Closure that
+/// [`easy::bind_callable`] made around a method is rhp's own: its object
+/// is reported in its place, as php's fcc holds only that.
+fn gc_add_fcc(fcc: &Option<Value>, out: &mut Vec<Value>) {
+    match fcc {
+        Some(Value::Closure(c)) if c.id == 0 && Rc::strong_count(c) == 1 => {
+            if let Some(t) = &c.bound_this {
+                out.push(Value::Object(t.clone()));
+            }
+            match c.wrapped.as_deref() {
+                // (not when it is a root itself: the root needs its edge)
+                Some(v @ Value::Array(a))
+                    if a.ref_count() == 1 && rhp_values::gc::slot_of(v) == 0 =>
+                {
+                    out.extend(a.values().cloned())
+                }
+                Some(v) => out.push(v.clone()),
+                None => {}
+            }
+        }
+        Some(v) => out.push(v.clone()),
+        None => {}
+    }
+}
 
 /// curl_cast_object: `(int)` of a handle is its object id, as it was the
 /// resource id before handles were objects.

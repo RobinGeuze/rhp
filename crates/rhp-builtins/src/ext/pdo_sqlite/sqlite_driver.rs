@@ -2,6 +2,7 @@
 //! its user functions, aggregates, collations and authorizer.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::ptr;
 use std::rc::Rc;
@@ -54,6 +55,9 @@ pub(crate) struct Handle {
     pub(crate) collations: RefCell<Vec<Box<Collation>>>,
     pub(crate) authorizer: RefCell<Option<Value>>,
     transaction_mode: Cell<i64>,
+    /// The statements that are not finalized. Not sqlite3_next_stmt: it also
+    /// gives those that a virtual table (FTS) keeps for itself.
+    pub(crate) stmts: RefCell<HashSet<*mut sys::sqlite3_stmt>>,
 }
 
 impl Handle {
@@ -147,8 +151,13 @@ impl Handle {
         }
     }
 
-    /// sqlite_handle_closer
+    /// sqlite_handle_closer. Statements are only left when the request ends
+    /// with some in a cycle, which php frees too: with one, the connection
+    /// would stay open.
     fn closer(&self) {
+        for s in self.stmts.take() {
+            unsafe { sys::sqlite3_finalize(s) };
+        }
         self.cleanup_callbacks();
         let db = self.db.replace(ptr::null_mut());
         if !db.is_null() {
@@ -197,7 +206,7 @@ impl DbhDriver for Handle {
                 &mut tail,
             )
         });
-        let me = handle_rc(dbh);
+        let me = handle_of(dbh).expect("a sqlite connection");
         *stmt.driver.borrow_mut() = Some(Rc::new(SqliteStmt::new(me, s)));
         if rc == sys::SQLITE_OK {
             return true;
@@ -262,21 +271,6 @@ impl DbhDriver for Handle {
         self.simple(cx, dbh, "ROLLBACK")
     }
 
-    fn rollback_on_free(&self) {
-        let db = self.db.get();
-        if !db.is_null() {
-            unsafe {
-                sys::sqlite3_exec(
-                    db,
-                    c"ROLLBACK".as_ptr(),
-                    ptr::null(),
-                    ptr::null_mut(),
-                    ptr::null_mut(),
-                )
-            };
-        }
-    }
-
     /// pdo_sqlite_set_attr
     fn set_attribute(&self, cx: &mut Cx, _dbh: &Dbh, attr: i64, v: &Value) -> Result<bool, Thrown> {
         let db = self.db.get();
@@ -318,7 +312,7 @@ impl DbhDriver for Handle {
     }
 
     /// pdo_sqlite_get_attribute
-    fn get_attribute(&self, _dbh: &Dbh, attr: i64) -> (i32, Value) {
+    fn get_attribute(&self, _cx: &mut Cx, _dbh: &Dbh, attr: i64) -> (i32, Value) {
         match attr {
             ATTR_CLIENT_VERSION | ATTR_SERVER_VERSION => (1, Value::str(sys::libversion())),
             ATTR_TRANSACTION_MODE => (1, Value::Int(self.transaction_mode.get())),
@@ -332,7 +326,18 @@ impl DbhDriver for Handle {
         !db.is_null() && unsafe { sys::sqlite3_get_autocommit(db) } == 0
     }
 
-    fn close(&self) {
+    /// They finalize and close, which Drop does; that ends a transaction.
+    fn needs_host_to_free(&self) -> bool {
+        false
+    }
+
+    /// pdo_sqlite_request_shutdown: unregister functions, so that they
+    /// don't linger for the next request.
+    fn persistent_shutdown(&self, _cx: &mut Cx) {
+        self.cleanup_callbacks();
+    }
+
+    fn close(&self, _cx: &mut Cx) {
         self.closer();
     }
 
@@ -351,7 +356,7 @@ impl DbhDriver for Handle {
         }
     }
 
-    fn as_any(&self) -> &dyn std::any::Any {
+    fn into_any(self: Rc<Self>) -> Rc<dyn std::any::Any> {
         self
     }
 }
@@ -367,20 +372,9 @@ impl Handle {
     }
 }
 
-/// The connection of `dbh` as its driver type.
-pub(crate) fn handle_rc(dbh: &Dbh) -> Rc<Handle> {
-    let d = dbh.driver().expect("connected");
-    let raw = Rc::into_raw(d) as *const Handle;
-    // SAFETY: pdo_sqlite's DbhDriver is always a Handle (as_any below
-    // checks before any caller gets here).
-    unsafe { Rc::from_raw(raw) }
-}
-
 /// The connection of `dbh`, when its driver is pdo_sqlite.
 pub(crate) fn handle_of(dbh: &Dbh) -> Option<Rc<Handle>> {
-    let d = dbh.driver()?;
-    d.as_any().downcast_ref::<Handle>()?;
-    Some(handle_rc(dbh))
+    dbh.driver()?.into_any().downcast().ok()
 }
 
 /// make_filename_safe: the path sqlite opens, `None` when open_basedir
@@ -427,6 +421,7 @@ pub(crate) fn handle_factory(
         collations: RefCell::new(Vec::new()),
         authorizer: RefCell::new(None),
         transaction_mode: Cell::new(TRANSACTION_MODE_DEFERRED),
+        stmts: RefCell::new(HashSet::new()),
     });
     // skip all but this one param event
     dbh.skip_param_evt.set(0x7F ^ (1 << PARAM_EVT_EXEC_PRE));

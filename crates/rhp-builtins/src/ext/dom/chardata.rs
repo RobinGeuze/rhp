@@ -191,7 +191,7 @@ pub fn replace_data(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, 
 
 /// An optional string argument php leaves NULL when it is not passed.
 fn opt_c(args: &[Value], i: usize) -> Option<Vec<u8>> {
-    super::opt_bytes(args, i).map(|v| c(&v))
+    super::opt_bytes(args, i).map(|v| c(v.as_bytes()))
 }
 
 fn ptr_of(v: &Option<Vec<u8>>) -> *const u8 {
@@ -231,13 +231,14 @@ pub fn text_split(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Th
     unsafe {
         let first = sys::xmlUTF8Strndup(cur, offset as c_int);
         let second = substr(cur, offset, length - offset);
-        sys::xmlNodeSetContent(node, first);
-        nnode = sys::xmlNewDocText((*node).doc, second);
-        sys::xml_free(first);
-        sys::xml_free(second);
+        sys::xmlNodeSetContent(node, ptr::null());
+        (*node).content = first;
+        nnode = sys::xmlNewDocText((*node).doc, ptr::null());
         if nnode.is_null() {
+            sys::xml_free(second);
             throw(cx, INVALID_STATE_ERR, true)?;
         }
+        (*nnode).content = second;
         if !(*node).parent.is_null() {
             (*nnode).type_ = sys::XML_ELEMENT_NODE;
             sys::xmlAddNextSibling(node, nnode);
@@ -399,7 +400,7 @@ pub fn impl_create_document_type(cx: &mut Cx, _: &Value, args: &[Value]) -> Resu
         if !uri.is_null() {
             let opaque = sys::rhp_xml_uri_opaque(uri);
             if !opaque.is_null() {
-                localname = sys::cstr(opaque).to_vec();
+                localname = sys::cstr(opaque).into();
                 if localname.contains(&b':') {
                     sys::xmlFreeURI(uri);
                     throw(cx, NAMESPACE_ERR, true)?;

@@ -7,9 +7,10 @@ use rhp_values::{conv, fmt, ArrayKey, PhpArray, Value};
 use crate::main::ini::quantity_error;
 use crate::main::php_variables::post_form_vars;
 use crate::main::rfc1867::{
-    actual_length_exceeds, content_type_dup, cstr, media_type, parse, BodyOptions, Diag, Limits,
+    actual_length_exceeds, content_type_dup, cstr, media_type, parse, BodyOptions, Diag, Input,
+    Limits,
 };
-use crate::zend::zpp::{int_param, str_or_null_param, str_param, zval_value_name};
+use crate::zend::zpp::{str_or_null_param, zpp_long, zstr_param, zval_value_name};
 use crate::{Host, Thrown};
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -88,9 +89,17 @@ fn encode_hash(
         let nested = match &v {
             Value::Array(_) => true,
             Value::Object(_) => !enum_class(host, &v),
+            Value::Closure(_) => true,
             _ => false,
         };
         if nested {
+            if !matches!(v, Value::Array(_)) {
+                crate::deprecated(
+                    host,
+                    "http_build_query",
+                    "object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars()",
+                )?;
+            }
             let new_prefix = match &key {
                 ArrayKey::Str(k) => {
                     let ek = url_encode(k.as_bytes(), e.raw);
@@ -161,7 +170,7 @@ fn encode_hash(
             Value::Int(i) => part.extend_from_slice(i.to_string().as_bytes()),
             Value::Float(f) => url_encode_into(&mut part, &fmt::float_echo(*f), e.raw),
             Value::Bool(b) => part.push(if *b { b'1' } else { b'0' }),
-            other => url_encode_into(&mut part, &conv::to_string_bytes(other), e.raw),
+            other => url_encode_into(&mut part, &conv::to_str(other), e.raw),
         }
         if !e.out.is_empty() {
             e.out.extend_from_slice(e.sep);
@@ -193,7 +202,7 @@ fn fn_http_build_query(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
                 zval_value_name(host, &data)
             )));
         }
-        Value::Object(_) => {}
+        Value::Object(_) | Value::Closure(_) => {}
         other => {
             return Err(Thrown::type_error(format!(
                 "http_build_query(): Argument #1 ($data) must be of type array, {} given",
@@ -201,9 +210,31 @@ fn fn_http_build_query(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
             )));
         }
     }
+    // The engine leaves the parameters after `array|object` to the body.
+    if host.arg_uses_strict_types() {
+        let (string, null) = (
+            |v: &Value| matches!(v, Value::Str(_)),
+            |v: &Value| matches!(v, Value::Null),
+        );
+        for (i, arg) in args.iter().enumerate().skip(1) {
+            let v = deref(arg);
+            let (ok, pname, ty) = match i {
+                1 => (string(&v), "numeric_prefix", "string"),
+                2 => (string(&v) || null(&v), "arg_separator", "?string"),
+                _ => (matches!(v, Value::Int(_)), "encoding_type", "int"),
+            };
+            if !ok {
+                return Err(Thrown::type_error(format!(
+                    "http_build_query(): Argument #{} (${pname}) must be of type {ty}, {} given",
+                    i + 1,
+                    zval_value_name(host, &v)
+                )));
+            }
+        }
+    }
     let prefix = match args.get(1) {
-        Some(_) => str_param(host, args, 1, "http_build_query", "numeric_prefix")?,
-        None => Vec::new(),
+        Some(_) => zstr_param(host, args, 1, "http_build_query", "numeric_prefix")?,
+        None => Default::default(),
     };
     // A null separator falls back to `arg_separator.output` (never empty).
     let sep = str_or_null_param(host, args, 2, "http_build_query", "arg_separator")?
@@ -213,7 +244,42 @@ fn fn_http_build_query(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| b"&".to_vec())
         });
-    let enc = int_param(host, args, 3, "http_build_query", "encoding_type", 1)?;
+    let enc = match args.get(3) {
+        None => PHP_QUERY_RFC1738,
+        Some(v) => {
+            let n = zpp_long(host, args, 3, "http_build_query", "encoding_type")?;
+            let lossy = |f: f64| n as f64 != f;
+            let shown = match deref(v) {
+                Value::Float(f) if lossy(f) => {
+                    Some([b"float ", &fmt::float_serialize(f)[..]].concat())
+                }
+                Value::Str(s) => match conv::numeric_string(s.as_bytes()) {
+                    Some(conv::Num::Float(f)) if lossy(f) => {
+                        Some([b"float-string \"", s.as_bytes(), b"\""].concat())
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(shown) = shown {
+                let msg = [
+                    b"Implicit conversion from ",
+                    &shown[..],
+                    b" to int loses precision",
+                ]
+                .concat();
+                host.emit_diagnostic(crate::E_DEPRECATED, &msg)?;
+            }
+            n
+        }
+    };
+    if !matches!(data, Value::Array(_)) {
+        crate::deprecated(
+            host,
+            "http_build_query",
+            "Passing an object for argument #1 $data to http_build_query() is deprecated, call get_object_vars() first instead",
+        )?;
+    }
     let mut e = Enc {
         out: Vec::new(),
         sep: &sep,
@@ -295,7 +361,7 @@ fn parse_options(host: &mut dyn Host, opts: &PhpArray) -> Result<BodyOptions, Th
                     "ValueError",
                     format!(
                         "Invalid key \"{}\" in $options argument",
-                        String::from_utf8_lossy(cstr(k))
+                        rhp_values::text::lossless(k)
                     ),
                 ))
             }
@@ -305,7 +371,7 @@ fn parse_options(host: &mut dyn Host, opts: &PhpArray) -> Result<BodyOptions, Th
             Value::Int(i) => *i,
             Value::Str(s) => {
                 if let Some(err) = quantity_error(s.as_bytes()) {
-                    host.emit_diagnostic(crate::E_WARNING, err.as_bytes())?;
+                    host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&err))?;
                 }
                 crate::ini_parse_quantity(s.as_bytes())
             }
@@ -423,10 +489,14 @@ fn fn_request_parse_body(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
                 Some(s) => {
                     let read_before = s.read_bytes();
                     let mut out = parse(
-                        &mut s.reader(&body),
-                        read_before,
-                        &content_type_dup(&ct),
-                        content_length,
+                        Input {
+                            src: &mut s.reader(&body),
+                            read_before,
+                            content_type_dup: &content_type_dup(&ct),
+                            content_length,
+                            // (session upload progress would corrupt the session)
+                            callback: None,
+                        },
                         &lim,
                         &mut post,
                         &mut files,
@@ -435,10 +505,13 @@ fn fn_request_parse_body(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
                     out
                 }
                 None => parse(
-                    &mut |_: &mut [u8]| 0,
-                    0,
-                    &content_type_dup(&ct),
-                    content_length,
+                    Input {
+                        src: &mut |_: &mut [u8]| 0,
+                        read_before: 0,
+                        content_type_dup: &content_type_dup(&ct),
+                        content_length,
+                        callback: None,
+                    },
                     &lim,
                     &mut post,
                     &mut files,
@@ -454,7 +527,9 @@ fn fn_request_parse_body(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
                     }
                     Diag::Notice(m) => crate::notice(host, "request_parse_body", &m)?,
                     Diag::Warning(m) => crate::warn(host, "request_parse_body", &m)?,
-                    Diag::Sapi(m) => host.emit_diagnostic(crate::E_WARNING, m.as_bytes())?,
+                    Diag::Sapi(m) => {
+                        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&m))?
+                    }
                 }
             }
             if let Some(t) = thrown {
@@ -469,7 +544,7 @@ fn fn_request_parse_body(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
                 host,
                 format!(
                     "Content-Type \"{}\" is not supported",
-                    String::from_utf8_lossy(cstr(&ct))
+                    rhp_values::text::lossless(cstr(&ct))
                 ),
             ));
         }

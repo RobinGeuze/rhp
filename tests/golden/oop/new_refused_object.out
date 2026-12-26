@@ -1,0 +1,5 @@
+12 Call to private P::__construct() from global scope 1 23
+13 Instantiation of class Closure is not allowed 1 32
+12 Cannot directly construct Directory, use dir() instead 1 23
+13 Undefined constant "NOPE" 3 12
+unset 2 31

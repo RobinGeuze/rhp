@@ -1,0 +1,66 @@
+/** prop
+     * two */
+Property [ public $a = 1 ]
+/** st */
+Property [ public static $s = NULL ]
+/** pd */
+Property [ public int $p ]
+/** hk */
+Property [ public virtual $h { get; } ]
+/** const */
+Constant [ public int C ] { 1 }
+Class [ <user> <iterateable> class X ] {
+  @@
+
+  - Constants [1] {
+    /** const */
+    Constant [ public int C ] { 1 }
+  }
+
+  - Static properties [1] {
+    /** st */
+    Property [ public static $s = NULL ]
+  }
+
+  - Static methods [0] {
+  }
+
+  - Properties [3] {
+    /** prop
+     * two */
+    Property [ public $a = 1 ]
+    /** pd */
+    Property [ public int $p ]
+    /** hk */
+    Property [ public virtual $h { get; } ]
+  }
+
+  - Methods [1] {
+    Method [ <user, ctor> public method __construct ] {
+      @@
+
+      - Parameters [2] {
+        Parameter #0 [ <optional> int $p = 5 ]
+        Parameter #1 [ <optional> int $q = 1 ]
+      }
+    }
+  }
+}
+Cannot modify private(set) property DOMNode::$nodeName from scope DOMDocument
+Cannot modify readonly property DOMDocument::$xmlEncoding
+Cannot modify private(set) property DOMElement::$tagName from scope E
+Cannot modify private(set) property DOMNode::$nodeType from scope DOMElement
+Cannot modify private(set) property Dom\Node::$nodeName from scope Dom\HTMLDocument
+Cannot modify readonly property XMLReader::$depth
+ok
+Cannot modify private(set) property P::$a from scope Q
+Cannot modify private(set) property P::$a from scope Q
+ok
+Cannot modify private(set) property P::$a from scope Q
+ok
+Cannot modify readonly property El::$nodeName
+Cannot modify private(set) property DOMNode::$nodeName from scope DOMElement
+Cannot modify private(set) property DOMNode::$nodeName from scope El
+Cannot modify private(set) property DOMNode::$nodeName from scope El
+Cannot modify private(set) property DOMElement::$tagName from scope El
+Cannot modify private(set) property DOMNode::$nodeName from scope DOMElement

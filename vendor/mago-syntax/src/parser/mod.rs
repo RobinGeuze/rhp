@@ -20,7 +20,40 @@ pub mod stream;
 
 /// Maximum recursion depth for expression parsing.
 /// This prevents stack overflow on deeply nested expressions and statements.
+// rhp: 512 levels, unless the user of the parser moves deep code to a fresh
+// stack ([`set_deep`]): then as deep as php's parser goes.
 const MAX_RECURSION_DEPTH: u16 = 512;
+const MAX_DEEP_RECURSION: u16 = 20_000;
+
+/// rhp: runs its argument, on another stack when little of this one is left.
+pub type Deep = fn(&mut dyn FnMut());
+
+static DEEP: std::sync::OnceLock<Deep> = std::sync::OnceLock::new();
+
+/// rhp: how the parser runs its deep recursion.
+pub fn set_deep(deep: Deep) {
+    let _ = DEEP.set(deep);
+}
+
+/// rhp: how deep `recursion_depth` may go.
+fn max_recursion_depth() -> u16 {
+    if DEEP.get().is_some() { MAX_DEEP_RECURSION } else { MAX_RECURSION_DEPTH }
+}
+
+/// rhp: `f` at `depth`, looking at the stack every few levels.
+fn deep<R>(depth: u16, f: impl FnOnce() -> R) -> R {
+    if depth % 8 == 0
+        && let Some(deep) = DEEP.get()
+    {
+        let (mut f, mut result) = (Some(f), None);
+        deep(&mut || result = f.take().map(|f| f()));
+        if let Some(result) = result {
+            return result;
+        }
+        unreachable!("the deep hook did not run its argument");
+    }
+    f()
+}
 
 #[derive(Debug, Default)]
 pub struct State {

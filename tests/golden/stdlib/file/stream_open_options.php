@@ -1,0 +1,38 @@
+<?php
+// The $options that a wrapper's stream_open gets from each opener.
+class W{function stream_open($p,$m,$o,&$x){echo "$p $m $o\n";return false;}} stream_wrapper_register("uok","W"); 
+$T=[
+    fn()=>fopen("uok://a","r"),
+    fn()=>fopen("uok://a","r",true),
+    fn()=>fopen("compress.zlib://uok://a","r"),
+    fn()=>fopen("compress.zlib://uok://a","r",true),
+    fn()=>fopen("compress.bzip2://uok://a","r"),
+    fn()=>fopen("compress.bzip2://uok://a","r",true),
+    fn()=>gzopen("uok://a","r"),
+    fn()=>gzopen("uok://a","r",true),
+    fn()=>readgzfile("uok://a"),
+    fn()=>gzfile("uok://a",true),
+    fn()=>bzopen("uok://a","r"),
+    fn()=>file_get_contents("uok://a",true),
+    fn()=>file("uok://a",FILE_USE_INCLUDE_PATH),
+    fn()=>readfile("uok://a",true),
+    fn()=>file_put_contents("uok://a","x"),
+    fn()=>file_put_contents("uok://a","x",FILE_USE_INCLUDE_PATH),
+    fn()=>include "uok://a",
+    fn()=>include "php://filter/resource=uok://a",
+    fn()=>include "compress.zlib://uok://a",
+    fn()=>include "compress.bzip2://uok://a",
+    fn()=>fopen("php://filter/resource=uok://a","r",true),
+    fn()=>copy("uok://a","uok://b"),
+    fn()=>highlight_file("uok://a"),
+    fn()=>highlight_file("compress.zlib://uok://a"),
+    fn()=>new SplFileObject("uok://a","r",true),
+    fn()=>(new DOMDocument)->load("compress.zlib://uok://a"),
+    fn()=>md5_file("uok://a"),
+    fn()=>parse_ini_file("uok://a"),
+    fn()=>getimagesize("uok://a"),
+    fn()=>imagecreatefrompng("uok://a"),
+    fn()=>file_get_contents("compress.zlib://uok://a"),
+    fn()=>copy("compress.zlib://uok://a","b"),
+    fn()=>fopen("uok://a","r")];
+foreach($T as $i=>$t){echo "$i: ";try{@$t();}catch(Exception $e){echo "\n";}}

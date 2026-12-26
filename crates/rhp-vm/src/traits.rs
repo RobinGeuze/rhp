@@ -39,7 +39,7 @@ fn lc(b: &[u8]) -> Vec<u8> {
 
 fn lossy(b: &[u8]) -> String {
     let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).into_owned()
+    rhp_values::text::lossless(&b[..end]).into_owned()
 }
 
 /// A copy of `m` under another name (php's copy with a new

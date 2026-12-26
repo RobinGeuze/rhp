@@ -1,0 +1,1398 @@
+# Tests of this suite that pass under php and rhp (tests/suites/README.md).
+# One `Class::test` per line, sorted; regenerate with `suites.py compare --write-known`.
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testCanDetermineSizeFromMultipleStreams
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testCanReadFromMultipleStreams
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testClosesEachStream
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testDetachWithoutStreams
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testDetachesEachStream
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testDoesNotNeedStreams
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testIsNotWritable
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testReadAfterCloseReturnsEmptyString
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testReadAfterDetachReturnsEmptyString
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testReadWithoutStreamsReturnsEmptyString
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testReturnsEmptyMetadata
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testSeeksToPositionByReading
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testTriesToRewindOnSeek
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testValidatesSeekOffset
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testValidatesSeekType
+GuzzleHttp\Tests\Psr7\AppendStreamTest::testValidatesStreamsAreReadable
+GuzzleHttp\Tests\Psr7\BufferStreamTest::testCanCastToStringOrGetContents
+GuzzleHttp\Tests\Psr7\BufferStreamTest::testDetachClearsBuffer
+GuzzleHttp\Tests\Psr7\BufferStreamTest::testExceedingHighwaterMarkReturnsFalseButStillBuffers
+GuzzleHttp\Tests\Psr7\BufferStreamTest::testHasMetadata
+GuzzleHttp\Tests\Psr7\BufferStreamTest::testRemovesReadDataFromBuffer
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testCanSeekNearEndWithSeekEnd
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testCanSeekToEndWithSeekEnd
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testCanSeekToReadBytes
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testCanSeekToReadBytesWithPartialBodyReturned
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testCanUseSeekEndWithUnknownSize
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testClosesBothStreams
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testDetachPreservesCachedWritesAndUnreadRemoteBytes
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testDetachReturnsCompleteResourceAfterPartialRead
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testDetachReturnsCompleteResourceWithoutPriorRead
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testDetachReturnsNullAfterClose
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testDetachReturnsNullAfterDetach
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testEnsuresSeekCurTargetIsNonNegative
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testEnsuresSeekEndTargetIsNonNegative
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testEnsuresValidWhence
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testReadContinuesWhenRemoteReadOnlySatisfiesSkippedBytes
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testReadThrowsWhenCacheTargetDoesNotPersistEntireWrite
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testReadsUntilCachedToByte
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testRepeatedWritesSkipOnlyOverwrittenBytes
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testRewind
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testRewritingPendingBytesDoesNotSkipMore
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testSeekStopsWhenRemoteReadMakesNoProgress
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testSeekStopsWhenRemoteStallsAfterSkippedBytes
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testSkipsOverwrittenBytes
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testUsesRemoteSizeIfAvailable
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testUsesRemoteSizeIfNotAvailable
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testWritePastEndOfRemoteStreamSkipsAllRemoteBytes
+GuzzleHttp\Tests\Psr7\CachingStreamTest::testWritesToBufferStream
+GuzzleHttp\Tests\Psr7\DroppingStreamTest::testBeginsDroppingWhenSizeExceeded
+GuzzleHttp\Tests\Psr7\FnStreamTest::testCanCloseOnDestruct
+GuzzleHttp\Tests\Psr7\FnStreamTest::testDecoratesStream
+GuzzleHttp\Tests\Psr7\FnStreamTest::testDecoratesWithCustomizations
+GuzzleHttp\Tests\Psr7\FnStreamTest::testDoNotAllowUnserialization
+GuzzleHttp\Tests\Psr7\FnStreamTest::testDoesNotRequireClose
+GuzzleHttp\Tests\Psr7\FnStreamTest::testProxiesToFunction
+GuzzleHttp\Tests\Psr7\FnStreamTest::testThrowsWhenNotImplemented
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #0
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #1
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #10
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #11
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #12
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #13
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #14
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #2
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #3
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #4
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #5
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #6
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #7
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #8
+GuzzleHttp\Tests\Psr7\HeaderTest::testNormalize with data set #9
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseManyQuotedSemicolonParameters
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #0
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #1
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #10
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #11
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #12
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #13
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #14
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #2
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #3
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #4
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #5
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #6
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #7
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #8
+GuzzleHttp\Tests\Psr7\HeaderTest::testParseParams with data set #9
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #0
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #1
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #10
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #11
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #12
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #13
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #14
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #2
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #3
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #4
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #5
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #6
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #7
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #8
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #9
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitListArrayContainingNonStrings
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitListRejectsNestedArrays
+GuzzleHttp\Tests\Psr7\HeaderTest::testSplitListRejectsNonStrings
+GuzzleHttp\Tests\Psr7\InflateStreamTest::testInflatesRfc1950Streams
+GuzzleHttp\Tests\Psr7\InflateStreamTest::testInflatesRfc1952Streams
+GuzzleHttp\Tests\Psr7\InflateStreamTest::testInflatesRfc1952StreamsWithExtraFlags
+GuzzleHttp\Tests\Psr7\InflateStreamTest::testInflatesStreamsPreserveSeekable
+GuzzleHttp\Tests\Psr7\InflateStreamTest::testInflatesStreamsRfc1952WithFilename
+GuzzleHttp\Tests\Psr7\InflateStreamTest::testRewindRestartsInflation
+GuzzleHttp\Tests\Psr7\LazyOpenStreamTest::testDetachesUnderlyingStream
+GuzzleHttp\Tests\Psr7\LazyOpenStreamTest::testOpensLazily
+GuzzleHttp\Tests\Psr7\LazyOpenStreamTest::testProxiesToFile
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testAllowsBoundedSeek
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testCanGetContentsWithoutSeeking
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testClaimsConsumedWhenReadLimitIsReached
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testContentLengthIsBounded
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testGetContentsIsBasedOnSubset
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testLengthLessOffsetWhenNoLimitSize
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testReadsOnlySubsetOfData
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testReturnsNullIfSizeCannotBeDetermined
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testReturnsSpecificSubsetOBodyWhenCastToString
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testReturnsSubset
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testReturnsSubsetOfEmptyBodyWhenCastToString
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testReturnsSubsetWhenCastToString
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testSeeksWhenConstructed
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testSizeIsZeroWhenOffsetExceedsUnderlyingSizeWithLimit
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testSizeIsZeroWhenOffsetExceedsUnderlyingSizeWithoutLimit
+GuzzleHttp\Tests\Psr7\LimitStreamTest::testThrowsWhenCurrentGreaterThanOffsetSeek
+GuzzleHttp\Tests\Psr7\MessageTest::testConvertsRequestsToStrings
+GuzzleHttp\Tests\Psr7\MessageTest::testConvertsResponsesToStrings
+GuzzleHttp\Tests\Psr7\MessageTest::testCorrectlyRendersSetCookieHeadersToString
+GuzzleHttp\Tests\Psr7\MessageTest::testGetResponseBodySummaryOfNonReadableStream
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryNotInitiallyRewound
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryRejectsBinaryBody
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryRejectsInvalidUTF8Body
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryTrimsIncompleteUTF8Character
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryTrimsIncompleteUTF8CharacterForIssue588Payload
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryWithEmptyBody
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryWithLargeBody
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryWithLargeBodyOfUnknownSize
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryWithSmallBody
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryWithSmallBodyOfUnknownSize
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryWithSpecialUTF8Characters
+GuzzleHttp\Tests\Psr7\MessageTest::testMessageBodySummaryWithSpecialUTF8CharactersAndLargeBody
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestAcceptsMissingHostHeader
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestAcceptsValidHostHeader with data set "host"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestAcceptsValidHostHeader with data set "https default port"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestAcceptsValidHostHeader with data set "ipv6 port"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestAcceptsValidHostHeader with data set "ipv6"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestAcceptsValidHostHeader with data set "non-default port"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestCollapsesMultiSlashTargetWithHostHeader
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestKeepsAbsoluteFormTargetWithMultiSlashPath
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsAbsoluteFormTargetWithUnbalancedBracketHost
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "backslash delimiter"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "control character"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "delete"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "fragment delimiter"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "invalid ip literal"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "missing closing bracket"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "multiple ports"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "path delimiter"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "query delimiter"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "space"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "tab"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "unexpected bracket suffix"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "unexpected closing bracket"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "unexpected opening bracket"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsInvalidHostHeader with data set "userinfo delimiter"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestRejectsStartLineWithBareCarriageReturn
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestTreatsHostlessMultiSlashTargetAsPath with data set "authority-like target with query"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestTreatsHostlessMultiSlashTargetAsPath with data set "authority-like target"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestTreatsHostlessMultiSlashTargetAsPath with data set "double slash only"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestTreatsHostlessMultiSlashTargetAsPath with data set "internal double slash preserved"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseRequestTreatsHostlessMultiSlashTargetAsPath with data set "triple slash"
+GuzzleHttp\Tests\Psr7\MessageTest::testParseResponseRejectsStartLineWithBareCarriageReturn
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesRequestMessages
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesRequestMessagesWhenHeaderDelimiterIsOnlyALineFeed
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesRequestMessagesWithCustomMethod
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesRequestMessagesWithFoldedHeadersOnHttp10
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesRequestMessagesWithFullUri
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesRequestMessagesWithHttpsScheme
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesRequestMessagesWithNumericHeader
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesRequestMessagesWithUriWhenHostIsNotFirst
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesResponseMessages
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesResponseWhenHeaderDelimiterIsOnlyALineFeed
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesResponseWithFoldedHeadersOnHttp10
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesResponseWithLeadingDelimiter
+GuzzleHttp\Tests\Psr7\MessageTest::testParsesResponseWithoutReason
+GuzzleHttp\Tests\Psr7\MessageTest::testRequestParsingFailsWithFoldedHeadersOnHttp11
+GuzzleHttp\Tests\Psr7\MessageTest::testResponseParsingFailsWithFoldedHeadersOnHttp11
+GuzzleHttp\Tests\Psr7\MessageTest::testResponseParsingFailsWithoutHeaderDelimiter
+GuzzleHttp\Tests\Psr7\MessageTest::testRewindsBody
+GuzzleHttp\Tests\Psr7\MessageTest::testThrowsWhenBodyCannotBeRewound
+GuzzleHttp\Tests\Psr7\MessageTest::testValidatesRequestMessages
+GuzzleHttp\Tests\Psr7\MessageTest::testValidatesResponseMessages
+GuzzleHttp\Tests\Psr7\MimeTypeTest::testDetermineFromExtension
+GuzzleHttp\Tests\Psr7\MimeTypeTest::testDetermineFromFilename
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testCanCreateEmptyStream
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testCanCreateWithNoneMetadataStreamField
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testCanProvideBoundary
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testCreatesDefaultBoundary
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testEnsuresFileHasName
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsArrayContentsWithEmptyStringName
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsArrayContentsWithIntegerName
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsArrayContentsWithMixedScalarTypes
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsArrayContentsWithNestedEmptyBranches
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsArrayContentsWithNumericStringKeys
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsArrayContentsWithStreamLeaves
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsArrayContentsWithZeroName
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsAssociativeArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsDeeplyNestedArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsEmptyArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsFlatArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testExpandsNestedArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testIsNotWritable
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testRejectsResourceCustomHeaderValue
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testRejectsUnstringableCustomHeaderValues with data set "array"
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testRejectsUnstringableCustomHeaderValues with data set "object"
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testSerializesFields
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testSerializesFiles
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testSerializesFilesWithCustomHeaders
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testSerializesFilesWithCustomHeadersAndMultipleValues
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testSerializesFilesWithMixedNewlines
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testSerializesNonStringFields
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testThrowsWhenEmptyHeadersKeyExistsWithArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testThrowsWhenFilenameUsedWithArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testThrowsWhenHeadersUsedWithArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testThrowsWhenNameIsNotStringOrInt
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testThrowsWhenNullFilenameKeyExistsWithArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testThrowsWhenZeroFilenameUsedWithArrayContents
+GuzzleHttp\Tests\Psr7\MultipartStreamTest::testValidatesFilesArrayElement
+GuzzleHttp\Tests\Psr7\NoSeekStreamTest::testCannotSeek
+GuzzleHttp\Tests\Psr7\NoSeekStreamTest::testToStringDoesNotSeek
+GuzzleHttp\Tests\Psr7\PumpStreamTest::testCanReadFromCallable
+GuzzleHttp\Tests\Psr7\PumpStreamTest::testDescribesCapabilities
+GuzzleHttp\Tests\Psr7\PumpStreamTest::testHasMetadataAndSize
+GuzzleHttp\Tests\Psr7\PumpStreamTest::testInifiniteStreamWrappedInLimitStream
+GuzzleHttp\Tests\Psr7\PumpStreamTest::testStoresExcessDataInBuffer
+GuzzleHttp\Tests\Psr7\QueryTest::testBuildBooleans
+GuzzleHttp\Tests\Psr7\QueryTest::testCanControlDecodingType
+GuzzleHttp\Tests\Psr7\QueryTest::testDoesNotDecode
+GuzzleHttp\Tests\Psr7\QueryTest::testDoesNotEncode
+GuzzleHttp\Tests\Psr7\QueryTest::testEncodesWithRfc1738
+GuzzleHttp\Tests\Psr7\QueryTest::testEncodesWithRfc3986
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #0
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #1
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #10
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #11
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #12
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #13
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #14
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #15
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #16
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #17
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #2
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #3
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #4
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #5
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #6
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #7
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #8
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesAndBuildsQueries with data set #9
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #0
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #1
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #10
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #11
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #12
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #13
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #14
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #15
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #16
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #17
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #2
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #3
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #4
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #5
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #6
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #7
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #8
+GuzzleHttp\Tests\Psr7\QueryTest::testParsesQueries with data set #9
+GuzzleHttp\Tests\Psr7\RequestTest::testAddsPortToHeader
+GuzzleHttp\Tests\Psr7\RequestTest::testAddsPortToHeaderAndReplacePreviousPort
+GuzzleHttp\Tests\Psr7\RequestTest::testAggregatesHeaders
+GuzzleHttp\Tests\Psr7\RequestTest::testBuildsRequestTarget
+GuzzleHttp\Tests\Psr7\RequestTest::testBuildsRequestTargetWithFalseyQuery
+GuzzleHttp\Tests\Psr7\RequestTest::testCanConstructWithBody
+GuzzleHttp\Tests\Psr7\RequestTest::testCanGetHeaderAsCsv
+GuzzleHttp\Tests\Psr7\RequestTest::testCapitalizesMethod
+GuzzleHttp\Tests\Psr7\RequestTest::testCapitalizesWithMethod
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithInvalidMethods with data set #0
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithInvalidMethods with data set #1
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithInvalidMethods with data set #2
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithInvalidMethods with data set #3
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithLineSeparatorsInMethod with data set "CRLF"
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithLineSeparatorsInMethod with data set "carriage return"
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithLineSeparatorsInMethod with data set "line feed"
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithLineSeparatorsInProtocolVersion with data set "CRLF"
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithLineSeparatorsInProtocolVersion with data set "carriage return"
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructWithLineSeparatorsInProtocolVersion with data set "line feed"
+GuzzleHttp\Tests\Psr7\RequestTest::testConstructorDoesNotReadStreamBody
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #0
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #1
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #10
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #11
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #12
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #13
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #14
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #15
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #2
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #3
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #4
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #5
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #6
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #7
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #8
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsAllowedCharsOnHeaderField with data set #9
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderField with data set #0
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderField with data set #1
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderField with data set #2
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderField with data set #3
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderField with data set #4
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderField with data set #5
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderField with data set #6
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #0
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #1
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #10
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #11
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #12
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #13
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #14
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #15
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #16
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #17
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #18
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #19
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #2
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #20
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #21
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #22
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #23
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #24
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #25
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #26
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #27
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #28
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #29
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #3
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #30
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #31
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #32
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #33
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #34
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #35
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #36
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #37
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #38
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #39
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #4
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #40
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #41
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #42
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #43
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #44
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #45
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #46
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #47
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #48
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #49
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #5
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #50
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #51
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #52
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #53
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #54
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #55
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #56
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #57
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #58
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #59
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #6
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #60
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #61
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #62
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #63
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #64
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #65
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #66
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #67
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #68
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #69
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #7
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #70
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #71
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #8
+GuzzleHttp\Tests\Psr7\RequestTest::testContainsNotAllowedCharsOnHeaderValue with data set #9
+GuzzleHttp\Tests\Psr7\RequestTest::testFalseyBody
+GuzzleHttp\Tests\Psr7\RequestTest::testGeneratedHostHeaderRejectsInvalidUriHostFromCustomUri
+GuzzleHttp\Tests\Psr7\RequestTest::testGeneratedHostHeaderRejectsNewlyInvalidUriHost with data set #0
+GuzzleHttp\Tests\Psr7\RequestTest::testGeneratedHostHeaderRejectsNewlyInvalidUriHost with data set #1
+GuzzleHttp\Tests\Psr7\RequestTest::testGeneratedHostHeaderRejectsNewlyInvalidUriHost with data set #2
+GuzzleHttp\Tests\Psr7\RequestTest::testGeneratedHostHeaderRejectsNewlyInvalidUriHost with data set #3
+GuzzleHttp\Tests\Psr7\RequestTest::testGeneratedHostHeaderRejectsNewlyInvalidUriHost with data set #4
+GuzzleHttp\Tests\Psr7\RequestTest::testGeneratedHostHeaderRejectsNewlyInvalidUriHost with data set #5
+GuzzleHttp\Tests\Psr7\RequestTest::testGeneratedHostHeaderValidatesAssembledHostWithPort
+GuzzleHttp\Tests\Psr7\RequestTest::testHeaderValueWithWhitespace
+GuzzleHttp\Tests\Psr7\RequestTest::testHostIsAddedFirst
+GuzzleHttp\Tests\Psr7\RequestTest::testHostIsNotOverwrittenWhenPreservingHost
+GuzzleHttp\Tests\Psr7\RequestTest::testNullBody
+GuzzleHttp\Tests\Psr7\RequestTest::testOverridesHostWithUri
+GuzzleHttp\Tests\Psr7\RequestTest::testRequestTargetDefaultsToSlash
+GuzzleHttp\Tests\Psr7\RequestTest::testRequestTargetDoesNotAllowSpaces
+GuzzleHttp\Tests\Psr7\RequestTest::testRequestUriMayBeString
+GuzzleHttp\Tests\Psr7\RequestTest::testRequestUriMayBeUri
+GuzzleHttp\Tests\Psr7\RequestTest::testSameInstanceWhenSameUri
+GuzzleHttp\Tests\Psr7\RequestTest::testValidateRequestUri
+GuzzleHttp\Tests\Psr7\RequestTest::testWithInvalidMethods with data set #0
+GuzzleHttp\Tests\Psr7\RequestTest::testWithInvalidMethods with data set #1
+GuzzleHttp\Tests\Psr7\RequestTest::testWithInvalidMethods with data set #2
+GuzzleHttp\Tests\Psr7\RequestTest::testWithInvalidMethods with data set #3
+GuzzleHttp\Tests\Psr7\RequestTest::testWithMethodRejectsLineSeparators with data set "CRLF"
+GuzzleHttp\Tests\Psr7\RequestTest::testWithMethodRejectsLineSeparators with data set "carriage return"
+GuzzleHttp\Tests\Psr7\RequestTest::testWithMethodRejectsLineSeparators with data set "line feed"
+GuzzleHttp\Tests\Psr7\RequestTest::testWithProtocolVersionRejectsLineSeparators with data set "CRLF"
+GuzzleHttp\Tests\Psr7\RequestTest::testWithProtocolVersionRejectsLineSeparators with data set "carriage return"
+GuzzleHttp\Tests\Psr7\RequestTest::testWithProtocolVersionRejectsLineSeparators with data set "line feed"
+GuzzleHttp\Tests\Psr7\RequestTest::testWithRequestTarget
+GuzzleHttp\Tests\Psr7\RequestTest::testWithUri
+GuzzleHttp\Tests\Psr7\RequestTest::testWithUriSetsHostIfNotSet
+GuzzleHttp\Tests\Psr7\ResponseTest::testCanConstructWithBody
+GuzzleHttp\Tests\Psr7\ResponseTest::testCanConstructWithHeaders
+GuzzleHttp\Tests\Psr7\ResponseTest::testCanConstructWithHeadersAsArray
+GuzzleHttp\Tests\Psr7\ResponseTest::testCanConstructWithProtocolVersion
+GuzzleHttp\Tests\Psr7\ResponseTest::testCanConstructWithReason
+GuzzleHttp\Tests\Psr7\ResponseTest::testCanConstructWithStatusCode
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructResponseInvalidHeader with data set #0
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructResponseInvalidHeader with data set #1
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructResponseWithInvalidRangeStatusCode with data set #0
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructResponseWithInvalidRangeStatusCode with data set #1
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructResponseWithNonIntegerStatusCode with data set #0
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructResponseWithNonIntegerStatusCode with data set #1
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructResponseWithNonIntegerStatusCode with data set #2
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructResponseWithNonIntegerStatusCode with data set #3
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructWithLineSeparatorsInProtocolVersion with data set "CRLF"
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructWithLineSeparatorsInProtocolVersion with data set "carriage return"
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructWithLineSeparatorsInProtocolVersion with data set "line feed"
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructWithLineSeparatorsInReasonPhrase with data set "CRLF"
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructWithLineSeparatorsInReasonPhrase with data set "carriage return"
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructWithLineSeparatorsInReasonPhrase with data set "line feed"
+GuzzleHttp\Tests\Psr7\ResponseTest::testConstructorDoesNotReadStreamBody
+GuzzleHttp\Tests\Psr7\ResponseTest::testDefaultConstructor
+GuzzleHttp\Tests\Psr7\ResponseTest::testFalseyBody
+GuzzleHttp\Tests\Psr7\ResponseTest::testHeaderValuesAreTrimmed
+GuzzleHttp\Tests\Psr7\ResponseTest::testNullBody
+GuzzleHttp\Tests\Psr7\ResponseTest::testPassNumericHeaderNameInConstructor
+GuzzleHttp\Tests\Psr7\ResponseTest::testResponseChangeStatusCodeWithNonInteger with data set #0
+GuzzleHttp\Tests\Psr7\ResponseTest::testResponseChangeStatusCodeWithNonInteger with data set #1
+GuzzleHttp\Tests\Psr7\ResponseTest::testResponseChangeStatusCodeWithNonInteger with data set #2
+GuzzleHttp\Tests\Psr7\ResponseTest::testResponseChangeStatusCodeWithNonInteger with data set #3
+GuzzleHttp\Tests\Psr7\ResponseTest::testResponseChangeStatusCodeWithWithInvalidRange with data set #0
+GuzzleHttp\Tests\Psr7\ResponseTest::testResponseChangeStatusCodeWithWithInvalidRange with data set #1
+GuzzleHttp\Tests\Psr7\ResponseTest::testSameInstanceWhenRemovingMissingHeader
+GuzzleHttp\Tests\Psr7\ResponseTest::testSameInstanceWhenSameBody
+GuzzleHttp\Tests\Psr7\ResponseTest::testSameInstanceWhenSameProtocol
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithAddedHeader
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithAddedHeaderArrayValueAndKeys
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithAddedHeaderAsArray
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithAddedHeaderThatDoesNotExist
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithBody
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithHeader
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithHeaderAsArray
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithHeaderReplacesDifferentCase
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #0
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #1
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #10
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #11
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #12
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #13
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #2
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #3
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #4
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #5
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #6
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #7
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #8
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithInvalidHeader with data set #9
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithProtocolVersion
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithProtocolVersionRejectsLineSeparators with data set "CRLF"
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithProtocolVersionRejectsLineSeparators with data set "carriage return"
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithProtocolVersionRejectsLineSeparators with data set "line feed"
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithStatusCodeAndNoReason
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithStatusCodeAndReason
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithStatusRejectsLineSeparatorsInReasonPhrase with data set "CRLF"
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithStatusRejectsLineSeparatorsInReasonPhrase with data set "carriage return"
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithStatusRejectsLineSeparatorsInReasonPhrase with data set "line feed"
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithoutHeaderThatDoesNotExist
+GuzzleHttp\Tests\Psr7\ResponseTest::testWithoutHeaderThatExists
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testAttributes
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testCookieParams
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobals
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDefaultsNonStringMethodAndProtocol
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "backslash delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "fragment delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "invalid ip literal"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "multiple ports"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "path delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "query delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "space"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "unexpected closing bracket"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "unexpected opening bracket"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsDropsInvalidHostHeaderWhenUriFallsBack with data set "userinfo delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsNormalizesUnexpectedHeaderValueTypes
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testFromGlobalsRepresentsEmptyFileInputAsNoFileUpload
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Different port with SERVER_PORT"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Empty server variable"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "HTTP request"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "HTTPS request with different on value"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "HTTPS request"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "HTTP_HOST and SERVER_NAME missing -> fallback to SERVER_ADDR"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "HTTP_HOST missing -> fallback to SERVER_NAME"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with backslash delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with fragment delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with invalid ip literal"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with multiple ports"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with path delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with port"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with query delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with space"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with unexpected closing bracket"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with unexpected opening bracket"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Host header with userinfo delimiter"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "IPv6 local loopback address"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Invalid SERVER_PORT is ignored instead of coerced to zero"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Invalid host"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "No query String"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Non-string HTTP_HOST falls back to SERVER_NAME"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Non-string QUERY_STRING is treated as missing"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Non-string REQUEST_URI is treated as missing"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Non-string SERVER_NAME falls back to SERVER_ADDR"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Non-string SERVER_PORT is ignored"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "Query string with ?"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "REQUEST_URI missing query string"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobals with data set "SERVER_PORT with a trailing newline is ignored"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testGetUriFromGlobalsRejectsMalformedServerName
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testNormalizeFiles with data set "Already Converted array"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testNormalizeFiles with data set "Already Converted"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testNormalizeFiles with data set "Empty file"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testNormalizeFiles with data set "Multiple files"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testNormalizeFiles with data set "Nested files"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testNormalizeFiles with data set "No files"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testNormalizeFiles with data set "Single file"
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testNormalizeFilesRaisesException
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testNullAttribute
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testParsedBody
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testQueryParams
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testServerParams
+GuzzleHttp\Tests\Psr7\ServerRequestTest::testUploadedFiles
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testCheckMethods
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testCloses
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testDetaches
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testGetsContents
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testHasSize
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testReads
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testSeeksAndTells
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testThrowsWhenGetterNotImplemented
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testThrowsWithInvalidGetter
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testToString
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testWrapsMetadata
+GuzzleHttp\Tests\Psr7\StreamDecoratorTraitTest::testWrapsWrites
+GuzzleHttp\Tests\Psr7\StreamTest::testCannotReadUnreadableStream
+GuzzleHttp\Tests\Psr7\StreamTest::testChecksEof
+GuzzleHttp\Tests\Psr7\StreamTest::testCloseResourceAndClearProperties
+GuzzleHttp\Tests\Psr7\StreamTest::testConstructorInitializesProperties
+GuzzleHttp\Tests\Psr7\StreamTest::testConstructorInitializesPropertiesWithRbPlus
+GuzzleHttp\Tests\Psr7\StreamTest::testConstructorThrowsExceptionOnInvalidArgument
+GuzzleHttp\Tests\Psr7\StreamTest::testConvertsToString
+GuzzleHttp\Tests\Psr7\StreamTest::testConvertsToStringNonSeekablePartiallyReadStream
+GuzzleHttp\Tests\Psr7\StreamTest::testConvertsToStringNonSeekableStream
+GuzzleHttp\Tests\Psr7\StreamTest::testDetachNonSeekableStreamAndClearProperties
+GuzzleHttp\Tests\Psr7\StreamTest::testDetachStreamAndClearProperties
+GuzzleHttp\Tests\Psr7\StreamTest::testEnsuresSizeIsConsistent
+GuzzleHttp\Tests\Psr7\StreamTest::testGetSize
+GuzzleHttp\Tests\Psr7\StreamTest::testGetsContents
+GuzzleHttp\Tests\Psr7\StreamTest::testGzipStreamModes with data set #0
+GuzzleHttp\Tests\Psr7\StreamTest::testGzipStreamModes with data set #1
+GuzzleHttp\Tests\Psr7\StreamTest::testProvidesStreamPosition
+GuzzleHttp\Tests\Psr7\StreamTest::testReadOnlyStreamIsNotWritable
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #0
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #1
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #10
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #11
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #12
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #13
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #14
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #15
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #16
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #2
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #3
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #4
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #5
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #6
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #7
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #8
+GuzzleHttp\Tests\Psr7\StreamTest::testReadableStream with data set #9
+GuzzleHttp\Tests\Psr7\StreamTest::testStreamClosesHandleOnDestruct
+GuzzleHttp\Tests\Psr7\StreamTest::testStreamReadingFreadException
+GuzzleHttp\Tests\Psr7\StreamTest::testStreamReadingFreadFalse
+GuzzleHttp\Tests\Psr7\StreamTest::testStreamReadingWithNegativeLength
+GuzzleHttp\Tests\Psr7\StreamTest::testStreamReadingWithZeroLength
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #0
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #1
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #10
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #11
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #12
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #13
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #14
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #15
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #16
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #17
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #2
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #3
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #4
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #5
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #6
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #7
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #8
+GuzzleHttp\Tests\Psr7\StreamTest::testWritableStream with data set #9
+GuzzleHttp\Tests\Psr7\StreamTest::testWriteOnlyStreamIsNotReadable
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testCanOpenReadonlyStream
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testGetResourceThrowsWhenFopenFails
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testResource
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testReturnsFalseWhenStreamDoesNotExist
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testStreamCast
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testStreamContext
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testUrlStat
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testValidatesStream
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testWrappedNullSizedStreamStaysNullSized
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testXmlReaderWithStream
+GuzzleHttp\Tests\Psr7\StreamWrapperTest::testXmlWriterWithStream
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testCannotRetrieveStreamAfterMove
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testConstructorDoesNotRaiseExceptionForInvalidStreamWhenErrorStatusPresent with data set "UPLOAD_ERR_CANT_WRITE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testConstructorDoesNotRaiseExceptionForInvalidStreamWhenErrorStatusPresent with data set "UPLOAD_ERR_EXTENSION"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testConstructorDoesNotRaiseExceptionForInvalidStreamWhenErrorStatusPresent with data set "UPLOAD_ERR_FORM_SIZE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testConstructorDoesNotRaiseExceptionForInvalidStreamWhenErrorStatusPresent with data set "UPLOAD_ERR_INI_SIZE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testConstructorDoesNotRaiseExceptionForInvalidStreamWhenErrorStatusPresent with data set "UPLOAD_ERR_NO_FILE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testConstructorDoesNotRaiseExceptionForInvalidStreamWhenErrorStatusPresent with data set "UPLOAD_ERR_NO_TMP_DIR"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testConstructorDoesNotRaiseExceptionForInvalidStreamWhenErrorStatusPresent with data set "UPLOAD_ERR_PARTIAL"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_CANT_WRITE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_EXTENSION"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_FORM_SIZE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_INI_SIZE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_NO_FILE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_NO_TMP_DIR"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_PARTIAL"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamReturnsOriginalStreamObject
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamReturnsStreamForFile
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testGetStreamReturnsWrappedPhpStream
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveCannotBeCalledMoreThanOnce
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveRaisesExceptionForInvalidPath with data set "array"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveRaisesExceptionForInvalidPath with data set "empty"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveRaisesExceptionForInvalidPath with data set "false"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveRaisesExceptionForInvalidPath with data set "float"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveRaisesExceptionForInvalidPath with data set "int"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveRaisesExceptionForInvalidPath with data set "null"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveRaisesExceptionForInvalidPath with data set "object"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveRaisesExceptionForInvalidPath with data set "true"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveToCreatesStreamIfOnlyAFilenameWasProvided
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveToRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_CANT_WRITE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveToRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_EXTENSION"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveToRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_FORM_SIZE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveToRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_INI_SIZE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveToRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_NO_FILE"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveToRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_NO_TMP_DIR"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testMoveToRaisesExceptionWhenErrorStatusPresent with data set "UPLOAD_ERR_PARTIAL"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testRaisesExceptionOnInvalidStreamOrFile with data set "array"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testRaisesExceptionOnInvalidStreamOrFile with data set "false"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testRaisesExceptionOnInvalidStreamOrFile with data set "float"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testRaisesExceptionOnInvalidStreamOrFile with data set "int"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testRaisesExceptionOnInvalidStreamOrFile with data set "null"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testRaisesExceptionOnInvalidStreamOrFile with data set "object"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testRaisesExceptionOnInvalidStreamOrFile with data set "true"
+GuzzleHttp\Tests\Psr7\UploadedFileTest::testSuccessful
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #0
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #1
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #10
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #11
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #12
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #13
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #14
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #15
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #16
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #17
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #18
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #19
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #2
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #20
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #3
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #4
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #5
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #6
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #7
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #8
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testIsCrossOrigin with data set #9
+GuzzleHttp\Tests\Psr7\UriComparatorTest::testNonHttpSchemeMissingPortDoesNotUseSchemeDefault
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testCapitalizePercentEncoding
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testCapitalizePercentEncodingGuardsColonInFirstSegmentOfRelativePathReference
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testConvertEmptyPath with data set #0
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testConvertEmptyPath with data set #1
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testConvertEmptyPath with data set #2
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #0
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #1
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #10
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #11
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #12
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #13
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #14
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #15
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #16
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #17
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #18
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #19
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #2
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #20
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #21
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #22
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #23
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #24
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #25
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #26
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #27
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #28
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #29
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #3
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #30
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #31
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #32
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #33
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #34
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #35
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #36
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #37
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #38
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #39
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #4
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #40
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #41
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #42
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #43
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #44
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #45
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #46
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #47
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #48
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #49
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #5
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #50
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #51
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #52
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #53
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #54
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #55
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #56
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #57
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #58
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #59
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #6
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #60
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #61
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #62
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #63
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #64
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #65
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #7
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #8
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharacters with data set #9
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testDecodeUnreservedCharactersGuardsColonInFirstSegmentOfRelativePathReference
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #0
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #1
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #10
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #11
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #12
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #2
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #3
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #4
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #5
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #6
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #7
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #8
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalent with data set #9
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testIsEquivalentWithRemoveDuplicateSlashes
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testPreservingNormalizationsRetainDuplicateSlashes
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testRemoveDefaultHost
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testRemoveDefaultPort
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testRemoveDotSegments
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testRemoveDotSegmentsOfAbsolutePathReference
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testRemoveDotSegmentsOfRelativePathReference
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testRemoveDotSegmentsRetainsDuplicateSlashes
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testRemoveDuplicateSlashes
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testRemoveDuplicateSlashesGuardsColonInFirstSegmentOfRelativePathReference
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testSortQueryParameters
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testSortQueryParametersWithSameKeys
+GuzzleHttp\Tests\Psr7\UriNormalizerTest::testUnchangedPathOfRelativePathReferenceIsNotGuarded
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeAndResolveWithMultiSlashBasePathRoundTrips
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #0
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #1
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #10
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #11
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #12
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #13
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #14
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #15
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #16
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #17
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #18
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #19
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #2
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #20
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #21
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #22
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #23
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #24
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #25
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #26
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #27
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #28
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #29
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #3
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #30
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #31
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #32
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #33
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #34
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #35
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #36
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #37
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #38
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #39
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #4
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #40
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #41
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #42
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #43
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #44
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #45
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #46
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #47
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #48
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #49
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #5
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #50
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #51
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #52
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #53
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #54
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #55
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #56
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #57
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #58
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #59
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #6
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #60
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #61
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #62
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #63
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #64
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #65
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #66
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #67
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #68
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #69
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #7
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #70
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #71
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #72
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #73
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #74
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #75
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #76
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #77
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #78
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #79
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #8
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #80
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #81
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #82
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #83
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #84
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #85
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #86
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #87
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #88
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #89
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #9
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #90
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #91
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #92
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUri with data set #93
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #0
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #1
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #10
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #11
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #12
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #13
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #14
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #15
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #16
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #17
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #18
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #19
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #2
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #3
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #4
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #5
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #6
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #7
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #8
+GuzzleHttp\Tests\Psr7\UriResolverTest::testRelativizeUriWithUniqueTests with data set #9
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolvePreservesBaseUriImplementationWhenBaseHasAuthorityAndEmptyPath
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolvePreservesBaseUriImplementationWhenBasePathHasNoSlash
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolvePreservesBaseUriImplementationWhenReferenceHasAbsolutePath
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolvePreservesBaseUriImplementationWhenReferenceHasNoPath
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolvePreservesBaseUriImplementationWhenReferenceInheritsAuthority
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolvePreservesReferenceUriImplementationWhenReferenceHasAuthority
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolvePreservesReferenceUriImplementationWhenReferenceHasAuthorityAndBaseHasNoScheme
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolvePreservesReferenceUriImplementationWhenReferenceIsAbsolute
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveReturnsBaseUriWhenReferenceIsEmpty
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #0
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #1
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #10
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #11
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #12
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #13
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #14
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #15
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #16
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #17
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #18
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #19
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #2
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #20
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #21
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #22
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #23
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #24
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #25
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #26
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #27
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #28
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #29
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #3
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #30
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #31
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #32
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #33
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #34
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #35
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #36
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #37
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #38
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #39
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #4
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #40
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #41
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #42
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #43
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #44
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #45
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #46
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #47
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #48
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #49
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #5
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #50
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #51
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #52
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #53
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #54
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #55
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #56
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #57
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #58
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #59
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #6
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #60
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #61
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #62
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #63
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #64
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #65
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #66
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #67
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #68
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #69
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #7
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #70
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #71
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #72
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #73
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #74
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #75
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #76
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #77
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #78
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #79
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #8
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #80
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #81
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #82
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #83
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #84
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #85
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #86
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #87
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #88
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #89
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #9
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #90
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #91
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #92
+GuzzleHttp\Tests\Psr7\UriResolverTest::testResolveUri with data set #93
+GuzzleHttp\Tests\Psr7\UriTest::testAddAndRemoveQueryValues
+GuzzleHttp\Tests\Psr7\UriTest::testAllowsForRelativeUri
+GuzzleHttp\Tests\Psr7\UriTest::testAuthorityWithUserInfoOrPortButWithoutHost
+GuzzleHttp\Tests\Psr7\UriTest::testCanConstructFalseyUriPartsExceptScheme
+GuzzleHttp\Tests\Psr7\UriTest::testCanParseFalseyUriPartsExceptScheme
+GuzzleHttp\Tests\Psr7\UriTest::testCanParseIpv6LiteralsWithEmbeddedIpv4 with data set "default http port is removed"
+GuzzleHttp\Tests\Psr7\UriTest::testCanParseIpv6LiteralsWithEmbeddedIpv4 with data set "default https port is removed"
+GuzzleHttp\Tests\Psr7\UriTest::testCanParseIpv6LiteralsWithEmbeddedIpv4 with data set "embedded ipv4 after hextets"
+GuzzleHttp\Tests\Psr7\UriTest::testCanParseIpv6LiteralsWithEmbeddedIpv4 with data set "ipv4 compatible"
+GuzzleHttp\Tests\Psr7\UriTest::testCanParseIpv6LiteralsWithEmbeddedIpv4 with data set "ipv4 mapped"
+GuzzleHttp\Tests\Psr7\UriTest::testCanParseIpv6LiteralsWithEmbeddedIpv4 with data set "non-default port"
+GuzzleHttp\Tests\Psr7\UriTest::testCanParseIpv6LiteralsWithEmbeddedIpv4 with data set "uppercase hex is normalized"
+GuzzleHttp\Tests\Psr7\UriTest::testCanTransformAndRetrievePartsIndividually
+GuzzleHttp\Tests\Psr7\UriTest::testDefaultReturnValuesOfGetters
+GuzzleHttp\Tests\Psr7\UriTest::testEncodesNewlineAfterIpv6LiteralPathSeparator
+GuzzleHttp\Tests\Psr7\UriTest::testExtendingClassesInstantiates
+GuzzleHttp\Tests\Psr7\UriTest::testFileSchemeWithEmptyHostReconstruction
+GuzzleHttp\Tests\Psr7\UriTest::testFragmentMustHaveCorrectType
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #10
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #11
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #12
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #13
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #14
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #15
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #4
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #5
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #6
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #7
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #8
+GuzzleHttp\Tests\Psr7\UriTest::testFromParts with data set #9
+GuzzleHttp\Tests\Psr7\UriTest::testFromPartsRejectsHostWithControlCharacter
+GuzzleHttp\Tests\Psr7\UriTest::testHostInHttpUriDefaultsToLocalhost
+GuzzleHttp\Tests\Psr7\UriTest::testHostInHttpsUriDefaultsToLocalhost
+GuzzleHttp\Tests\Psr7\UriTest::testHostIsNormalizedToLowercase
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustHaveCorrectType
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x0"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x1"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x10"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x11"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x12"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x13"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x14"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x15"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x16"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x17"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x18"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x19"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x1A"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x1B"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x1C"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x1D"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x1E"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x1F"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x2"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x20"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x3"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x4"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x5"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x6"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x7"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x7F"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x8"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0x9"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0xA"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0xB"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0xC"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0xD"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0xE"
+GuzzleHttp\Tests\Psr7\UriTest::testHostMustRejectControlCharacters with data set "ascii 0xF"
+GuzzleHttp\Tests\Psr7\UriTest::testIPv6Host
+GuzzleHttp\Tests\Psr7\UriTest::testImmutability
+GuzzleHttp\Tests\Psr7\UriTest::testInternationalizedDomainName
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #10
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #11
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #4
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #5
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #6
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #7
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #8
+GuzzleHttp\Tests\Psr7\UriTest::testInvalidUrisThrowException with data set #9
+GuzzleHttp\Tests\Psr7\UriTest::testIpv4HostSpellingIsPreserved with data set "decimal"
+GuzzleHttp\Tests\Psr7\UriTest::testIpv4HostSpellingIsPreserved with data set "dotted quad"
+GuzzleHttp\Tests\Psr7\UriTest::testIpv4HostSpellingIsPreserved with data set "hexadecimal"
+GuzzleHttp\Tests\Psr7\UriTest::testIpv4HostSpellingIsPreserved with data set "octal"
+GuzzleHttp\Tests\Psr7\UriTest::testIpv4HostSpellingIsPreserved with data set "two part"
+GuzzleHttp\Tests\Psr7\UriTest::testIpv4HostSpellingIsPreserved with data set "zero padded final octet"
+GuzzleHttp\Tests\Psr7\UriTest::testIpv4HostSpellingIsPreserved with data set "zero padded octets"
+GuzzleHttp\Tests\Psr7\UriTest::testIsAbsolute
+GuzzleHttp\Tests\Psr7\UriTest::testIsAbsolutePathReference
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #10
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #11
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #12
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #13
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #14
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #4
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #5
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #6
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #7
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #8
+GuzzleHttp\Tests\Psr7\UriTest::testIsDefaultPort with data set #9
+GuzzleHttp\Tests\Psr7\UriTest::testIsNetworkPathReference
+GuzzleHttp\Tests\Psr7\UriTest::testIsRelativePathReference
+GuzzleHttp\Tests\Psr7\UriTest::testIsSameDocumentReference
+GuzzleHttp\Tests\Psr7\UriTest::testJsonSerializable
+GuzzleHttp\Tests\Psr7\UriTest::testParseAndWithHostAgreeOnBracketHost with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testParseAndWithHostAgreeOnBracketHost with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testParseAndWithHostAgreeOnBracketHost with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testParsePreservesFramedBracketHostAndAgreesWithAuthority
+GuzzleHttp\Tests\Psr7\UriTest::testParsePreservesValidBracketedIpLiteral with data set "empty port"
+GuzzleHttp\Tests\Psr7\UriTest::testParsePreservesValidBracketedIpLiteral with data set "ipvfuture"
+GuzzleHttp\Tests\Psr7\UriTest::testParsePreservesValidBracketedIpLiteral with data set "plain"
+GuzzleHttp\Tests\Psr7\UriTest::testParsePreservesValidBracketedIpLiteral with data set "port + path + query + fragment"
+GuzzleHttp\Tests\Psr7\UriTest::testParsePreservesValidBracketedIpLiteral with data set "userinfo"
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsAmbiguousBracketedIpLiteralSuffix with data set "closing bracket after port in network-path reference"
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsAmbiguousBracketedIpLiteralSuffix with data set "closing bracket after port with userinfo"
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsAmbiguousBracketedIpLiteralSuffix with data set "encoded closing bracket before port"
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsAmbiguousBracketedIpLiteralSuffix with data set "non-numeric port"
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsAmbiguousBracketedIpLiteralSuffix with data set "trailing bytes"
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsAmbiguousBracketedIpLiteralSuffix with data set "userinfo after empty port"
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsAmbiguousBracketedIpLiteralSuffix with data set "userinfo after port"
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsDelInBracketedIpLiteralHost
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsInvalidHost with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsInvalidHost with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsInvalidHost with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testParseRejectsInvalidHost with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testParseUriPortCannotBeNegative
+GuzzleHttp\Tests\Psr7\UriTest::testParseUriRejectsHostWithControlCharacter
+GuzzleHttp\Tests\Psr7\UriTest::testParseZoneIdResidualIsCharacterized
+GuzzleHttp\Tests\Psr7\UriTest::testParsedIpv4HostSpellingIsPreserved with data set "decimal"
+GuzzleHttp\Tests\Psr7\UriTest::testParsedIpv4HostSpellingIsPreserved with data set "dotted quad"
+GuzzleHttp\Tests\Psr7\UriTest::testParsedIpv4HostSpellingIsPreserved with data set "hexadecimal"
+GuzzleHttp\Tests\Psr7\UriTest::testParsedIpv4HostSpellingIsPreserved with data set "octal"
+GuzzleHttp\Tests\Psr7\UriTest::testParsedIpv4HostSpellingIsPreserved with data set "two part"
+GuzzleHttp\Tests\Psr7\UriTest::testParsedIpv4HostSpellingIsPreserved with data set "zero padded final octet"
+GuzzleHttp\Tests\Psr7\UriTest::testParsedIpv4HostSpellingIsPreserved with data set "zero padded octets"
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #4
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #5
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #6
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #7
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #8
+GuzzleHttp\Tests\Psr7\UriTest::testParsesNonPathNoSchemeReferencesWithColon with data set #9
+GuzzleHttp\Tests\Psr7\UriTest::testParsesPathNoSchemeReferenceWithColonInLaterSegment with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testParsesPathNoSchemeReferenceWithColonInLaterSegment with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testParsesPathNoSchemeReferenceWithColonInLaterSegment with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testParsesPathNoSchemeReferenceWithColonInLaterSegment with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testParsesPathNoSchemeReferenceWithColonInLaterSegment with data set #4
+GuzzleHttp\Tests\Psr7\UriTest::testParsesPathNoSchemeReferenceWithColonInLaterSegment with data set #5
+GuzzleHttp\Tests\Psr7\UriTest::testParsesPathNoSchemeReferenceWithColonInLaterSegment with data set #6
+GuzzleHttp\Tests\Psr7\UriTest::testParsesPathNoSchemeReferenceWithColonInLaterSegment with data set #7
+GuzzleHttp\Tests\Psr7\UriTest::testParsesProvidedUri
+GuzzleHttp\Tests\Psr7\UriTest::testPathMustHaveCorrectType
+GuzzleHttp\Tests\Psr7\UriTest::testPathNoSchemeReferenceWithMalformedUtf8ByteIsPercentEncoded
+GuzzleHttp\Tests\Psr7\UriTest::testPathStartingWithTwoSlashes
+GuzzleHttp\Tests\Psr7\UriTest::testPathStartingWithTwoSlashesAndNoAuthorityIsInvalid
+GuzzleHttp\Tests\Psr7\UriTest::testPortCanBeRemoved
+GuzzleHttp\Tests\Psr7\UriTest::testPortIsNullIfStandardPortForScheme
+GuzzleHttp\Tests\Psr7\UriTest::testPortIsReturnedIfSchemeUnknown
+GuzzleHttp\Tests\Psr7\UriTest::testPortMustBeValid
+GuzzleHttp\Tests\Psr7\UriTest::testQueryMustHaveCorrectType
+GuzzleHttp\Tests\Psr7\UriTest::testRejectsIpv6UriWithInvalidSuffix
+GuzzleHttp\Tests\Psr7\UriTest::testRejectsIpv6UriWithTrailingNewline
+GuzzleHttp\Tests\Psr7\UriTest::testRelativePathAndAuthority
+GuzzleHttp\Tests\Psr7\UriTest::testRelativeUriWithPathBeginngWithColonSegmentIsInvalid
+GuzzleHttp\Tests\Psr7\UriTest::testRelativeUriWithPathHavingColonSegment
+GuzzleHttp\Tests\Psr7\UriTest::testRemoveNonExistingQueryValue
+GuzzleHttp\Tests\Psr7\UriTest::testScalarQueryValues
+GuzzleHttp\Tests\Psr7\UriTest::testSchemeIsNormalizedToLowercase
+GuzzleHttp\Tests\Psr7\UriTest::testSchemeMustHaveCorrectType
+GuzzleHttp\Tests\Psr7\UriTest::testSpecialCharsOfUserInfo
+GuzzleHttp\Tests\Psr7\UriTest::testStandardPortIsNullIfSchemeChanges
+GuzzleHttp\Tests\Psr7\UriTest::testToStringDoesNotAffectLooseComparison
+GuzzleHttp\Tests\Psr7\UriTest::testUnparseableIpv6AuthorityFormFailsClosed with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testUnparseableIpv6AuthorityFormFailsClosed with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testUnparseableIpv6AuthorityFormFailsClosed with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testUnparseableIpv6AuthorityFormFailsClosed with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testUnparseableIpv6AuthorityFormFailsClosed with data set #4
+GuzzleHttp\Tests\Psr7\UriTest::testUriComponentsGetEncodedProperly with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testUriComponentsGetEncodedProperly with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testUriComponentsGetEncodedProperly with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testUriComponentsGetEncodedProperly with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testUriComponentsGetEncodedProperly with data set #4
+GuzzleHttp\Tests\Psr7\UriTest::testUriComponentsGetEncodedProperly with data set #5
+GuzzleHttp\Tests\Psr7\UriTest::testUriComponentsGetEncodedProperly with data set #6
+GuzzleHttp\Tests\Psr7\UriTest::testValidHostsStillAccepted
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #10
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #11
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #12
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #13
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #14
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #15
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #4
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #5
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #6
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #7
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #8
+GuzzleHttp\Tests\Psr7\UriTest::testValidUrisStayValid with data set #9
+GuzzleHttp\Tests\Psr7\UriTest::testWithFragmentEncodesProperly
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #0
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #1
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #10
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #11
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #2
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #3
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #4
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #5
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #6
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #7
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #8
+GuzzleHttp\Tests\Psr7\UriTest::testWithHostRejectsInvalidHost with data set #9
+GuzzleHttp\Tests\Psr7\UriTest::testWithPathEncodesProperly
+GuzzleHttp\Tests\Psr7\UriTest::testWithPortCannotBeNegative
+GuzzleHttp\Tests\Psr7\UriTest::testWithQueryEncodesProperly
+GuzzleHttp\Tests\Psr7\UriTest::testWithQueryValueEncodesPlusSign
+GuzzleHttp\Tests\Psr7\UriTest::testWithQueryValueHandlesEncoding
+GuzzleHttp\Tests\Psr7\UriTest::testWithQueryValueReplacesSameKeys
+GuzzleHttp\Tests\Psr7\UriTest::testWithQueryValues
+GuzzleHttp\Tests\Psr7\UriTest::testWithQueryValuesReplacesSameKeys
+GuzzleHttp\Tests\Psr7\UriTest::testWithoutQueryValueHandlesEncoding
+GuzzleHttp\Tests\Psr7\UriTest::testWithoutQueryValueRemovesAllSameKeys
+GuzzleHttp\Tests\Psr7\UtilsTest::testAddsQueryToUri
+GuzzleHttp\Tests\Psr7\UtilsTest::testAsciiToLower
+GuzzleHttp\Tests\Psr7\UtilsTest::testAsciiToUpper
+GuzzleHttp\Tests\Psr7\UtilsTest::testAsciiUcFirst
+GuzzleHttp\Tests\Psr7\UtilsTest::testCalculatesHash
+GuzzleHttp\Tests\Psr7\UtilsTest::testCalculatesHashSeeksToOriginalPosition
+GuzzleHttp\Tests\Psr7\UtilsTest::testCalculatesHashThrowsWhenSeekFails
+GuzzleHttp\Tests\Psr7\UtilsTest::testCanCreateIteratorBasedStream
+GuzzleHttp\Tests\Psr7\UtilsTest::testCanModifyRequestWithCaseInsensitiveHeader
+GuzzleHttp\Tests\Psr7\UtilsTest::testCanModifyRequestWithFalseyUriHost
+GuzzleHttp\Tests\Psr7\UtilsTest::testCanModifyRequestWithUri
+GuzzleHttp\Tests\Psr7\UtilsTest::testCanModifyRequestWithUriAndPort
+GuzzleHttp\Tests\Psr7\UtilsTest::testCanSetSize
+GuzzleHttp\Tests\Psr7\UtilsTest::testCaselessContains
+GuzzleHttp\Tests\Psr7\UtilsTest::testCaselessEquals
+GuzzleHttp\Tests\Psr7\UtilsTest::testCaselessRemove with data set #0
+GuzzleHttp\Tests\Psr7\UtilsTest::testCaselessRemove with data set #1
+GuzzleHttp\Tests\Psr7\UtilsTest::testCaselessRemove with data set #2
+GuzzleHttp\Tests\Psr7\UtilsTest::testCaselessRemove with data set #3
+GuzzleHttp\Tests\Psr7\UtilsTest::testCaselessRemove with data set #4
+GuzzleHttp\Tests\Psr7\UtilsTest::testConvertsRequestsToStrings
+GuzzleHttp\Tests\Psr7\UtilsTest::testConvertsResponsesToStrings
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopiesToStream
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopiesToString
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopiesToStringStopsWhenReadFails
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopyToStreamReadsInChunksInsteadOfAllInMemory
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopyToStreamRetriesShortWrites
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopyToStreamRetriesShortWritesWithMaxLen
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopyToStreamStopsWhenDestinationMakesNoProgress
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopyToStreamStopsWhenDestinationMakesNoProgressWithMaxLen
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopyToStreamStopsWithoutThrowingWhenDestinationBufferStreamReachesHighWaterMark
+GuzzleHttp\Tests\Psr7\UtilsTest::testCopyToStreamStopsWithoutThrowingWhenDestinationDroppingStreamIsFull
+GuzzleHttp\Tests\Psr7\UtilsTest::testCorrectlyRendersSetCookieHeadersToString
+GuzzleHttp\Tests\Psr7\UtilsTest::testCreatePassesThrough
+GuzzleHttp\Tests\Psr7\UtilsTest::testCreatesUriForValue
+GuzzleHttp\Tests\Psr7\UtilsTest::testCreatesWithFactory
+GuzzleHttp\Tests\Psr7\UtilsTest::testCustomUriMetadataDoesNotAffectStreamSize
+GuzzleHttp\Tests\Psr7\UtilsTest::testFactoryCreatesFromEmptyString
+GuzzleHttp\Tests\Psr7\UtilsTest::testFactoryCreatesFromNull
+GuzzleHttp\Tests\Psr7\UtilsTest::testFactoryCreatesFromObjectWithToString
+GuzzleHttp\Tests\Psr7\UtilsTest::testFactoryCreatesFromResource
+GuzzleHttp\Tests\Psr7\UtilsTest::testGetsContentsThrowExceptionWhenCLosed
+GuzzleHttp\Tests\Psr7\UtilsTest::testGetsContentsThrowExceptionWhenNotReadable
+GuzzleHttp\Tests\Psr7\UtilsTest::testKeepsPositionOfResource
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestCanSetExplicitHostHeaderWithRelativeUriChange
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestCanSetExplicitHostHeaderWithoutUriChange
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestConvertsBodyWithStreamFor
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestKeepInstanceOfRequest
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestPreservesConcreteRequestSubclass
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestPreservesConcreteServerRequestSubclass
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestPreservesExistingUriImplementationWhenChangingQuery
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestPreservesNumericHeaderNames
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestPreservesProvidedStreamImplementationForBody
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestPreservesProvidedUriImplementation
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestPreservesProvidedUriImplementationWhenChangingQuery
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestPreservesRequestUriAndBodyImplementationsTogether
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestReaddsHostHeaderWhenFinalHeadersDoNotContainHost
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestRejectsFalseyUriHostAndExplicitHostHeader
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestRejectsUriAndExplicitHostHeader with data set "canonical"
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestRejectsUriAndExplicitHostHeader with data set "lowercase"
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestRejectsUriAndExplicitHostHeader with data set "mixed case"
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestRejectsUriAndExplicitHostHeader with data set "uppercase"
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestRemovesNumericHeaderNames
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyRequestReplacesNumericHeaderNames
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyServerRequestParsedBody
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyServerRequestQueryParams
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyServerRequestRetainsAttributes
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyServerRequestWithCookies
+GuzzleHttp\Tests\Psr7\UtilsTest::testModifyServerRequestWithUploadedFiles
+GuzzleHttp\Tests\Psr7\UtilsTest::testOpensFilesSuccessfully
+GuzzleHttp\Tests\Psr7\UtilsTest::testReadLinesEof
+GuzzleHttp\Tests\Psr7\UtilsTest::testReadsLineUntilEmptyStringReturnedFromRead
+GuzzleHttp\Tests\Psr7\UtilsTest::testReadsLines
+GuzzleHttp\Tests\Psr7\UtilsTest::testReadsLinesUpToMaxLength
+GuzzleHttp\Tests\Psr7\UtilsTest::testRedactUserInfo
+GuzzleHttp\Tests\Psr7\UtilsTest::testRemovesHeadersFromMessage
+GuzzleHttp\Tests\Psr7\UtilsTest::testReturnsAsIsWhenNoChanges
+GuzzleHttp\Tests\Psr7\UtilsTest::testReturnsCustomMetadata
+GuzzleHttp\Tests\Psr7\UtilsTest::testReturnsUriAsIsWhenNoChanges
+GuzzleHttp\Tests\Psr7\UtilsTest::testStopsCopyToSteamWhenReadFailsWithMaxLen
+GuzzleHttp\Tests\Psr7\UtilsTest::testThrowsExceptionForUnknown
+GuzzleHttp\Tests\Psr7\UtilsTest::testThrowsExceptionNotValueError
+GuzzleHttp\Tests\Psr7\UtilsTest::testThrowsExceptionNotWarning
+GuzzleHttp\Tests\Psr7\UtilsTest::testValidatesUri
+Interop\Http\Factory\RequestFactoryTest::testCreateRequest with data set #0
+Interop\Http\Factory\RequestFactoryTest::testCreateRequest with data set #1
+Interop\Http\Factory\RequestFactoryTest::testCreateRequest with data set #2
+Interop\Http\Factory\RequestFactoryTest::testCreateRequest with data set #3
+Interop\Http\Factory\RequestFactoryTest::testCreateRequest with data set #4
+Interop\Http\Factory\RequestFactoryTest::testCreateRequest with data set #5
+Interop\Http\Factory\RequestFactoryTest::testCreateRequestWithUri
+Interop\Http\Factory\ResponseFactoryTest::testCreateResponse with data set #0
+Interop\Http\Factory\ResponseFactoryTest::testCreateResponse with data set #1
+Interop\Http\Factory\ResponseFactoryTest::testCreateResponse with data set #2
+Interop\Http\Factory\ResponseFactoryTest::testCreateResponse with data set #3
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequest with data set #0
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequest with data set #1
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequest with data set #2
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequest with data set #3
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequest with data set #4
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequest with data set #5
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestDoesNotReadCookieSuperglobal
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestDoesNotReadFilesSuperglobal
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestDoesNotReadGetSuperglobal
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestDoesNotReadPostSuperglobal
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestDoesNotReadServerSuperglobal
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestFromArray with data set #0
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestFromArray with data set #1
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestFromArray with data set #2
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestFromArray with data set #3
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestFromArray with data set #4
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestFromArray with data set #5
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestWithUriObject with data set #0
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestWithUriObject with data set #1
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestWithUriObject with data set #2
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestWithUriObject with data set #3
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestWithUriObject with data set #4
+Interop\Http\Factory\ServerRequestFactoryTest::testCreateServerRequestWithUriObject with data set #5
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromFile
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromFileCursorPosition
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromFileIsReadOnlyByDefault
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromFileWithInvalidMode
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromFileWithNoMode
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromFileWithWriteOnlyMode
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromInvalidFileName
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromNonExistingFile
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromResource
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamFromResourceCursorPosition
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamWithASCIIString
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamWithEmptyString
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamWithMultiByteMultiLineString
+Interop\Http\Factory\StreamFactoryTest::testCreateStreamWithoutArgument
+Interop\Http\Factory\UploadedFileFactoryTest::testCreateUploadedFileWithClientFilenameAndMediaType
+Interop\Http\Factory\UploadedFileFactoryTest::testCreateUploadedFileWithError
+Interop\Http\Factory\UriFactoryTest::testCreateUri
+Interop\Http\Factory\UriFactoryTest::testExceptionWhenUriIsInvalid

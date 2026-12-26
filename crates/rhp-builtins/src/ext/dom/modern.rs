@@ -35,7 +35,6 @@ const XML_PARSE_NOERROR: i64 = 1 << 5;
 const XML_PARSE_NOWARNING: i64 = 1 << 6;
 const XML_PARSE_PEDANTIC: i64 = 1 << 7;
 const XML_PARSE_NOBLANKS: i64 = 1 << 8;
-const XML_PARSE_XINCLUDE: i64 = 1 << 10;
 const XML_PARSE_NONET: i64 = 1 << 11;
 const XML_PARSE_NSCLEAN: i64 = 1 << 13;
 const XML_PARSE_NOCDATA: i64 = 1 << 14;
@@ -141,16 +140,15 @@ pub fn xml_create_empty(cx: &mut Cx, _: &Value, args: &[Value]) -> Result<Value,
     }
 }
 
+/// XML_PARSE_NO_XXE is one more with a libxml2 that has it.
 const XML_VALID_OPTIONS: i64 = XML_PARSE_RECOVER
     | XML_PARSE_NOENT
-    | XML_PARSE_NO_XXE
     | XML_PARSE_DTDLOAD
     | XML_PARSE_DTDATTR
     | XML_PARSE_DTDVALID
     | XML_PARSE_NOERROR
     | XML_PARSE_NOWARNING
     | XML_PARSE_NOBLANKS
-    | XML_PARSE_XINCLUDE
     | XML_PARSE_NSCLEAN
     | XML_PARSE_NOCDATA
     | XML_PARSE_NONET
@@ -182,12 +180,18 @@ fn xml_load(cx: &mut Cx, args: &[Value], file: bool) -> Result<Value, Thrown> {
             "must not contain percent-encoded NUL bytes",
         ));
     }
-    if options & !XML_VALID_OPTIONS != 0 {
+    let has_no_xxe = crate::ext::libxml::header_version() >= 21300;
+    let (valid, no_xxe) = if has_no_xxe {
+        (XML_VALID_OPTIONS | XML_PARSE_NO_XXE, "LIBXML_NO_XXE, ")
+    } else {
+        (XML_VALID_OPTIONS, "")
+    };
+    if options & !valid != 0 {
         return Err(value_error(
             cx,
             2,
             "options",
-            "contains invalid flags (allowed flags: LIBXML_RECOVER, LIBXML_NOENT, LIBXML_NO_XXE, LIBXML_DTDLOAD, LIBXML_DTDATTR, LIBXML_DTDVALID, LIBXML_NOERROR, LIBXML_NOWARNING, LIBXML_NOBLANKS, LIBXML_XINCLUDE, LIBXML_NSCLEAN, LIBXML_NOCDATA, LIBXML_NONET, LIBXML_PEDANTIC, LIBXML_COMPACT, LIBXML_PARSEHUGE, LIBXML_BIGLINES)",
+            &format!("contains invalid flags (allowed flags: LIBXML_RECOVER, LIBXML_NOENT, {no_xxe}LIBXML_DTDLOAD, LIBXML_DTDATTR, LIBXML_DTDVALID, LIBXML_NOERROR, LIBXML_NOWARNING, LIBXML_NOBLANKS, LIBXML_NSCLEAN, LIBXML_NOCDATA, LIBXML_NONET, LIBXML_PEDANTIC, LIBXML_COMPACT, LIBXML_PARSEHUGE, LIBXML_BIGLINES)"),
         ));
     }
     let mut encoding: *mut sys::xmlCharEncodingHandler = ptr::null_mut();
@@ -238,7 +242,7 @@ fn xml_load(cx: &mut Cx, args: &[Value], file: bool) -> Result<Value, Thrown> {
             if file {
                 return Err(Thrown::error(
                     "Exception",
-                    format!("Cannot open file '{}'", String::from_utf8_lossy(source)),
+                    format!("Cannot open file '{}'", rhp_values::text::lossless(source)),
                 ));
             }
             return Err(dom_err(cx, INVALID_STATE_ERR));
@@ -246,7 +250,7 @@ fn xml_load(cx: &mut Cx, args: &[Value], file: bool) -> Result<Value, Thrown> {
     };
     unsafe {
         if (*doc).encoding.is_null() {
-            let e = override_encoding.unwrap_or_else(|| b"UTF-8".to_vec());
+            let e = override_encoding.unwrap_or_else(|| (&b"UTF-8"[..]).into());
             let ce = c(&e);
             (*doc).encoding = sys::xmlStrdup(ce.as_ptr());
         }
@@ -383,11 +387,8 @@ fn read_file(cx: &mut Cx, path: &[u8]) -> Result<Option<FileData>, Thrown> {
     }
     let fname = cx.fname();
     let ctx = crate::ext::libxml::stream_context().unwrap_or(Value::Null);
-    let opened = if crate::ext::standard::file::builtin_http(cx.host, path) {
-        crate::ext::standard::http_fopen_wrapper::open(cx.host, &fname, path, b"rb", &ctx, false)?
-    } else {
-        crate::ext::standard::file::open_stream(cx.host, &fname, path, b"rb", &ctx, false)?
-    };
+    let opened =
+        crate::ext::standard::file::open_stream(cx.host, &fname, path, b"rb", &ctx, false)?;
     let Some(h) = opened else {
         return Ok(None);
     };
@@ -521,7 +522,7 @@ fn report_errors(cx: &mut Cx, options: i64) -> bool {
         return false;
     }
     crate::ext::libxml::use_internal()
-        || (crate::zend::builtin_functions::error_reporting_level(cx.host)
+        || (crate::zend::builtin_functions::error_reporting_level()
             | cx.host.user_error_handler_mask())
             & crate::E_WARNING
             != 0
@@ -659,7 +660,7 @@ pub fn html_create_from_file(cx: &mut Cx, _: &Value, args: &[Value]) -> Result<V
     let Some((data, opened, charset)) = read_file(cx, &path)? else {
         return Err(Thrown::error(
             "Exception",
-            format!("Cannot open file '{}'", String::from_utf8_lossy(&path)),
+            format!("Cannot open file '{}'", rhp_values::text::lossless(&path)),
         ));
     };
     // A charset from the transport (an http Content-Type) when no
@@ -905,32 +906,7 @@ pub fn impl_create_html_document(cx: &mut Cx, _: &Value, args: &[Value]) -> Resu
 
 /// php_dom_adopt_node
 pub fn adopt(intern: &DomObject, nodep: *mut XmlNode, new_document: *mut XmlDoc) -> bool {
-    unsafe {
-        let old_doc = (*nodep).doc;
-        lxn::invalidate_node_list_cache_from_doc(old_doc);
-        if old_doc != new_document {
-            lxn::invalidate_node_list_cache(intern.document());
-            if is_modern(intern) {
-                sys::xmlUnlinkNode(nodep);
-                sys::xmlSetTreeDoc(nodep, new_document);
-                nscompat::reconcile_modern(mapper(intern), nodep);
-            } else if sys::xmlDOMWrapAdoptNode(
-                ptr::null_mut(),
-                old_doc,
-                nodep,
-                new_document,
-                ptr::null_mut(),
-                0,
-            ) != 0
-            {
-                return false;
-            }
-            super::document::transfer_document_ref(nodep, intern.document());
-        } else {
-            sys::xmlUnlinkNode(nodep);
-        }
-    }
-    true
+    super::document::adopt_node_impl(nodep, intern, new_document)
 }
 
 pub fn doc_create_element(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
@@ -996,7 +972,7 @@ pub fn doc_create_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
     let n = if unsafe { (*docp).type_ } == sys::XML_HTML_DOCUMENT_NODE {
         name.to_ascii_lowercase()
     } else {
-        name
+        name.to_vec()
     };
     let cn = c(&n);
     let node = unsafe { sys::xmlNewDocProp(docp, cn.as_ptr(), ptr::null()) };
@@ -1596,7 +1572,11 @@ pub fn replace_child(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
             let replacedoctype = int_subset.cast::<XmlNode>() == oldchild;
             sys::xmlReplaceNode(oldchild, newchild);
             if replacedoctype {
-                (*(*nodep).doc).intSubset = newchild.cast();
+                (*(*nodep).doc).intSubset = if (*newchild).type_ == sys::XML_DTD_NODE {
+                    newchild.cast()
+                } else {
+                    ptr::null_mut()
+                };
             }
         }
     }
@@ -1732,7 +1712,9 @@ pub fn lookup_namespace_uri(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
 pub fn is_default_namespace(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let uri = opt_bytes(args, 0).filter(|u| !u.is_empty());
     let (_, nodep) = get_obj(cx, this)?;
-    Ok(Value::Bool(locate_namespace(nodep, None) == uri))
+    Ok(Value::Bool(
+        locate_namespace(nodep, None).as_deref() == uri.as_deref(),
+    ))
 }
 
 pub fn get_node_path(cx: &mut Cx, this: &Value, _: &[Value]) -> Result<Value, Thrown> {
@@ -1839,7 +1821,7 @@ pub fn el_set_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Val
     let processed = if nscompat::ns_is_html_and_document_is_html(nodep) {
         name.to_ascii_lowercase()
     } else {
-        name.clone()
+        name.to_vec()
     };
     let attr = get_attribute_node(nodep, &name);
     let cv = c(&value);
@@ -1863,7 +1845,7 @@ pub fn el_set_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Val
 /// dom_remove_attribute for an attribute node.
 fn remove_attribute(attrp: *mut XmlAttr, document: *mut lxn::RefObj) {
     unsafe {
-        if lxn::object_of_node(attrp.cast()).is_none() {
+        if (*attrp)._private.is_null() {
             node_list_unlink((*attrp).children);
             sys::xmlUnlinkNode(attrp.cast());
             sys::xmlFreeProp(attrp);
@@ -2066,7 +2048,7 @@ pub fn el_toggle_attribute(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<
         {
             name.to_ascii_lowercase()
         } else {
-            name.clone()
+            name.to_vec()
         };
         let attr = get_attribute_node(thisp, &qname);
         if attr.is_null() {
@@ -2267,10 +2249,10 @@ pub fn insert_adjacent_text(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
     Ok(Value::Null)
 }
 
-fn enum_value(cx: &mut Cx, v: &Value) -> Vec<u8> {
+fn enum_value(cx: &mut Cx, v: &Value) -> rhp_values::PhpStr {
     cx.host
         .object_prop(v, b"value")
-        .map(|v| conv::to_string_bytes(&v))
+        .map(|v| conv::to_str(&v))
         .unwrap_or_default()
 }
 
@@ -2453,7 +2435,7 @@ pub fn insert_adjacent_html(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
     let string = bytes(args, 1);
     let (intern, thisp) = get_obj(cx, this)?;
     unsafe {
-        let before_or_after = matches!(where_.as_slice(), b"beforebegin" | b"afterend");
+        let before_or_after = matches!(where_.as_bytes(), b"beforebegin" | b"afterend");
         let mut context = if before_or_after {
             let c = (*thisp).parent;
             if c.is_null()
@@ -2487,7 +2469,7 @@ pub fn insert_adjacent_html(cx: &mut Cx, this: &Value, args: &[Value]) -> Result
             }
             lxn::invalidate_node_list_cache(intern.document());
             let doc = intern.document();
-            match where_.as_slice() {
+            match where_.as_bytes() {
                 b"beforebegin" => {
                     super::element::pre_insert(cx, doc, fragment, (*thisp).parent, thisp)?
                 }

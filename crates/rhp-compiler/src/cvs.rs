@@ -161,6 +161,10 @@ impl ProtoBuilder<'_> {
     }
 
     pub(crate) fn scan_expr_vars(&mut self, expr: &Expression) {
+        rhp_values::stack::deep(|| self.scan_expr_vars_deep(expr))
+    }
+
+    fn scan_expr_vars_deep(&mut self, expr: &Expression) {
         match expr {
             Expression::Variable(v) => self.scan_variable(v),
             Expression::Parenthesized(p) => self.scan_expr_vars(p.expression),
@@ -470,7 +474,10 @@ impl ProtoBuilder<'_> {
 
     /// End the CV pre-pass: CVs occupy `[0, num_cvs)`, temporaries follow.
     pub(crate) fn freeze_cvs(&mut self) {
-        self.num_cvs = self.cv_map.len() as u16;
+        self.num_cvs = u16::try_from(self.cv_map.len()).unwrap_or_else(|_| {
+            self.out_of_registers();
+            0
+        });
         self.next_temp = self.num_cvs;
         self.high_water = self.num_cvs;
         self.temp_floor = self.num_cvs;
@@ -573,5 +580,5 @@ fn visit_vars(node: Node, arrows: bool, src: &[u8], f: &mut impl FnMut(&[u8])) {
         | Node::AttributeList(_) => return,
         _ => {}
     }
-    node.visit_children(|ch| visit_vars(ch, arrows, src, f));
+    node.visit_children(|ch| crate::deep_node(ch, || visit_vars(ch, arrows, src, f)));
 }

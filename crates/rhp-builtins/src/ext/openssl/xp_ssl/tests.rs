@@ -24,6 +24,9 @@ fn alpn_parse() {
 
 #[test]
 fn url_names() {
+    let mut host = crate::test_support::TestHost::default();
+    let parser = uri::get_parser(None).unwrap();
+    let mut url_name = |resource: &[u8]| url_name(&mut host, parser, resource);
     assert_eq!(
         url_name(b"127.0.0.1:443").as_deref(),
         Some(&b"127.0.0.1"[..])
@@ -57,8 +60,9 @@ fn cn_match(cns: &[&[u8]], subject: &[u8]) -> (bool, Vec<String>) {
         super::super::backend::x509_free(cert);
         ok
     };
-    let diags = crate::main::streams::plain_wrapper::take_diags();
-    (ok, diags.into_iter().map(|d| d.msg).collect())
+    let errors = crate::main::streams::stream_errors::abort();
+    let text = |m: Vec<u8>| String::from_utf8(m).unwrap();
+    (ok, errors.into_iter().map(|e| text(e.message)).collect())
 }
 
 #[test]

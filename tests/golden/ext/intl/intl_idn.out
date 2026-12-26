@@ -70,7 +70,7 @@ U "a.b." => 'a.b.' {"result":"a.b.","isTransitionalDifferent":false,"errors":0}
 U "-x" => false {"result":"-x","isTransitionalDifferent":false,"errors":8}
 U "xn--ab--c" => false {"result":"xn--ab--c�","isTransitionalDifferent":false,"errors":256}
 idn_to_ascii(): Argument #1 ($domain) must not be empty
-idn_to_ascii(): Argument #2 ($flags) must be INTL_IDNA_VARIANT_UTS46
+idn_to_ascii(): Argument #3 ($variant) must be INTL_IDNA_VARIANT_UTS46
 string(1) "a"
 array(3) {
   ["result"]=>

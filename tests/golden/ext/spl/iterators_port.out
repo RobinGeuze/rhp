@@ -1,0 +1,206 @@
+-- maxdepth
+int(2147483647)
+bool(false)
+int(1)
+int(2)
+ValueError: RecursiveIteratorIterator::setMaxDepth(): Argument #1 ($maxDepth) must be greater than or equal to -1
+-- rii args
+InvalidArgumentException: An instance of RecursiveIterator or IteratorAggregate creating it is required
+-- rii args2
+TypeError: RecursiveIteratorIterator::__construct(): Argument #1 ($iterator) must be of type object, int given
+-- rii args3
+InvalidArgumentException: An instance of RecursiveIterator or IteratorAggregate creating it is required
+-- caching
+int(65792)
+int(1)
+int(65792)
+int(2)
+int(65792)
+int(3)
+2: Undefined array key "z" @12
+int(256)
+bool(true)
+bool(false)
+NULL
+NULL
+array(3) {
+  ["b"]=>
+  NULL
+  ["c"]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+  ["q"]=>
+  int(4)
+}
+BadMethodCallException: CachingIterator does not fetch string value (see CachingIterator::__construct)
+-- caching2
+2: Array to string conversion @13
+Array
+2
+InvalidArgumentException: Unsetting flag CALL_TO_STRING is not possible
+-- caching3
+ValueError: CachingIterator::__construct(): Argument #2 ($flags) must contain only one of CachingIterator::CALL_TOSTRING, CachingIterator::TOSTRING_USE_KEY, CachingIterator::TOSTRING_USE_CURRENT, or CachingIterator::TOSTRING_USE_INNER
+-- caching4
+int(256)
+bool(false)
+ValueError: CachingIterator::setFlags(): Argument #1 ($flags) must contain only one of CachingIterator::CALL_TOSTRING, CachingIterator::TOSTRING_USE_KEY, CachingIterator::TOSTRING_USE_CURRENT, or CachingIterator::TOSTRING_USE_INNER
+-- caching5
+Error: Object of class ArrayIterator could not be converted to string
+-- caching6
+BadMethodCallException: CachingIterator does not use a full cache (see CachingIterator::__construct)
+-- caching7
+TypeError: CachingIterator::offsetGet(): Argument #1 ($key) must be of type string, array given
+-- caching8
+TypeError: RecursiveCachingIterator::__construct(): Argument #1 ($iterator) must be of type RecursiveIterator, ArrayIterator given
+-- caching9
+ValueError: RecursiveCachingIterator::__construct(): Argument #2 ($flags) must contain only one of CachingIterator::CALL_TOSTRING, CachingIterator::TOSTRING_USE_KEY, CachingIterator::TOSTRING_USE_CURRENT, or CachingIterator::TOSTRING_USE_INNER
+-- append
+[A r][A v][A c][A k]
+[A v][A v]
+[A v][A v]
+[A r][A v][A c][A k][A v][A c][A k] 0=>1 0
+[A v][A n][A v][A c][A k][A v][A c][A k] 1=>2 0
+[A v][A n][A v][B r][B v][C r][C v][C c][C k][C v][C c][C k] 0=>3 2
+[C v][C n][C v]NULL
+NULL
+NULL
+NULL
+int(3)
+[D r][D v][D c][D k]
+[D v][D c][D k]int(9)
+-- append2
+bool(false)
+NULL
+NULL
+NULL
+NULL
+-- append foo
+Error: Call to undefined method AppendIterator::foo()
+-- append ai
+int(1)
+int(2)
+TypeError: AppendIterator::append(): Argument #1 ($iterator) must be of type Iterator, stdClass given
+-- multi
+InvalidArgumentExceptionKey duplication error
+array(2) {
+  ["x"]=>
+  int(0)
+  [4]=>
+  int(0)
+}
+array(2) {
+  ["x"]=>
+  int(1)
+  [4]=>
+  int(3)
+}
+array(2) {
+  ["x"]=>
+  int(1)
+  [4]=>
+  NULL
+}
+array(2) {
+  ["x"]=>
+  int(2)
+  [4]=>
+  NULL
+}
+TypeError: count(): Argument #1 ($value) must be of type Countable|array, MultipleIterator given
+-- multi2
+InvalidArgumentException: Sub-Iterator is associated with NULL
+-- multi3
+TypeError: MultipleIterator::attachIterator(): Argument #2 ($info) must be of type string|int|null, array given
+-- multi4
+[A r][B r][A v][A v][A c][B v][B c][A v][A k][B v][B k][[0,0],[1,1]]
+[A n][B n][A v][A v][A c][B v][A v][A k][B v][[1,null],[2,null]]
+[A n][B n][A v][B v][A r][B r][A n][B n][A n][B n][A v]RuntimeExceptionCalled key() with non valid sub iterator
+[A v]RuntimeException: Called current() with non valid sub iterator
+-- limit
+[L r][L v][L n][L v][L v][L c][L k]1=>2 1
+[L n][L v][L c][L k]2=>3 2
+[L n][L r][L v][L n][L v][L v][L c][L k]
+int(2)
+OutOfBoundsException: Cannot seek to 3 which is behind offset 1 plus count 2
+-- limit2
+int(4)
+Cannot seek to 0 which is below the offset 1
+OutOfBoundsException: Seek position 9 is out of range
+-- limit3
+ValueError: LimitIterator::__construct(): Argument #2 ($offset) must be greater than or equal to 0
+-- norewind
+[L v][L c][L k]0=>1
+[L n][L v][L c][L k]1=>2
+[L n][L v]-- infinite
+[L r][L v][L c][L k]0=>1
+[L n][L v][L c][L k]1=>2
+[L n][L v][L r][L v][L c][L k]0=>1
+[L n][L v][L c][L k]1=>2
+-- regex
+[0,["1","1"]]
+[2,["22","2"]]
+[0,"a#"]
+[2,"c#"]
+int(0)
+int(0)
+int(4)
+string(7) "/(\d)+/"
+ValueError: RegexIterator::setMode(): Argument #1 ($mode) must be RegexIterator::MATCH, RegexIterator::GET_MATCH, RegexIterator::ALL_MATCHES, RegexIterator::SPLIT, or RegexIterator::REPLACE
+-- regex2
+InvalidArgumentException: RegexIterator::__construct(): Delimiter must not be alphanumeric, backslash, or NUL byte
+-- regex3
+ValueError: RegexIterator::__construct(): Argument #3 ($mode) must be RegexIterator::MATCH, RegexIterator::GET_MATCH, RegexIterator::ALL_MATCHES, RegexIterator::SPLIT, or RegexIterator::REPLACE
+-- regex4
+string(1) "a"
+string(2) "xa"
+-- rii hooks 0
+<BI><HC><NE>1@0
+<HC><GC><BC><HC><NE>2@1
+<HC><GC><BC><EC><HC><GC><BC><HC><NE>3@2
+<EC><EC><HC><NE>4@0
+<EI>
+<BI><HC><NE>1
+<HC><HC><NE>4
+<EI>-- rii hooks 1
+<BI><HC><NE>1@0
+<HC><NE>A@0
+<GC><BC><HC><NE>2@1
+<HC><NE>A@1
+<GC><BC><EC><HC><NE>A@1
+<GC><BC><HC><NE>3@2
+<EC><EC><HC><NE>4@0
+<EI>
+<BI><HC><NE>1
+<HC><NE>A
+<HC><NE>4
+<EI>-- rii hooks 2
+<BI><HC><NE>1@0
+<HC><GC><BC><HC><NE>2@1
+<HC><GC><BC><EC><NE>A@1
+<HC><GC><BC><HC><NE>3@2
+<EC><NE>A@1
+<EC><NE>A@0
+<HC><NE>4@0
+<EI>
+<BI><HC><NE>1
+<HC><NE>A
+<HC><NE>4
+<EI>-- catch
+int(1)
+int(3)
+int(1)
+Exception: gc
+-- tree
+[|-a$] |-1$
+[|-b$] |-Array$
+[| |-c$] | |-2$
+[| \-d$] | \-Array$
+[|   \-e$] |   \-$
+[\-f$] \-1$
+ValueError: RecursiveTreeIterator::setPrefixPart(): Argument #1 ($part) must be a RecursiveTreeIterator::PREFIX_* constant
+-- tree2
+[|-a] 1 1 |-
+[\-b] {"c":2} Array \-
+[  \-c] 2 2   \-

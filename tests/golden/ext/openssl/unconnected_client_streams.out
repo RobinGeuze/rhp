@@ -1,0 +1,39 @@
+tcp feof: true
+tcp fread: false
+tcp fgets: false
+tcp stream_get_contents: ""
+tcp stream_copy_to_stream: false
+tcp stream_socket_recvfrom: false
+tcp stream_socket_get_name: false
+tcp stream_set_blocking: false
+tcp stream_socket_shutdown: false
+tcp stream_socket_enable_crypto: [stream_socket_enable_crypto(): SSL: Bad file descriptor]
+false
+tcp stream_select: "ValueError: No stream arrays were passed"
+tcp timed_out: false
+udp feof: true
+udp fread: false
+udp fgets: false
+udp stream_get_contents: ""
+udp stream_copy_to_stream: false
+udp stream_socket_recvfrom: false
+udp stream_socket_get_name: false
+udp stream_set_blocking: false
+udp stream_socket_shutdown: false
+udp stream_socket_enable_crypto: [stream_socket_enable_crypto(): This stream does not support SSL/crypto]
+false
+udp stream_select: "ValueError: No stream arrays were passed"
+udp timed_out: false
+tls feof: true
+tls fread: false
+tls fgets: false
+tls stream_get_contents: ""
+tls stream_copy_to_stream: false
+tls stream_socket_recvfrom: false
+tls stream_socket_get_name: false
+tls stream_set_blocking: false
+tls stream_socket_shutdown: false
+tls stream_socket_enable_crypto: [stream_socket_enable_crypto(): SSL: Bad file descriptor]
+false
+tls stream_select: "ValueError: No stream arrays were passed"
+tls timed_out: false

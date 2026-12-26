@@ -6,29 +6,22 @@
 
 use std::cell::Cell;
 
+use rhp_values::stack::{self, position, Bounds};
+
 use crate::Thrown;
 
 thread_local! {
-    /// `EG(stack_base)` and `EG(stack_limit)` (0: unchecked).
-    static BASE: Cell<usize> = const { Cell::new(0) };
-    static LIMIT: Cell<usize> = const { Cell::new(0) };
     /// EG(reserved_stack_size).
     static RESERVED: Cell<usize> = const { Cell::new(RESERVED_MIN) };
 }
 
-/// zend.reserved_stack_size's floor (php's without alloca).
-const RESERVED_MIN: usize = 32 * 1024;
+/// zend.reserved_stack_size's floor (php's without alloca). Without
+/// optimization one level of the VM takes more than that.
+const RESERVED_MIN: usize = if cfg!(debug_assertions) { 512 } else { 32 } * 1024;
 
 /// zend_call_stack_default_size: the stack size php assumes for a thread
 /// it can't inspect.
 const DEFAULT_SIZE: usize = 8 * 1024 * 1024;
-
-/// The current stack position (an address in this frame).
-#[inline(always)]
-fn position() -> usize {
-    let marker = 0u8;
-    std::hint::black_box(&marker) as *const u8 as usize
-}
 
 /// zend_call_stack_get: this thread's stack (base = highest address, size).
 fn thread_stack() -> Option<(usize, usize)> {
@@ -81,57 +74,55 @@ pub fn init() {
         0 => RESERVED_MIN,
         r => r as usize,
     };
-    let (base, lim) = match max {
-        -1 => (0, 0),
-        0 => {
-            let (base, size) =
-                thread_stack().unwrap_or_else(|| (position(), DEFAULT_SIZE - 32 * 1024));
-            (base, limit(base, size, reserved))
-        }
-        m => {
-            let base = thread_stack().map_or_else(position, |s| s.0);
-            (base, limit(base, m as usize, reserved))
-        }
+    let (base, size) = thread_stack().unwrap_or_else(|| (position(), DEFAULT_SIZE - 32 * 1024));
+    let lim = match max {
+        -1 => 0,
+        0 => limit(base, size, reserved),
+        m => limit(base, m as usize, reserved),
     };
-    BASE.with(|b| b.set(base));
-    LIMIT.with(|l| l.set(lim));
+    stack::set_bounds(Bounds {
+        base,
+        limit: lim,
+        low: stack::low_mark(base, size),
+        spent: 0,
+    });
     rhp_values::ops::set_stack_overflow_check(overflowed);
     RESERVED.with(|r| r.set(reserved));
 }
 
-/// The running stack's (base, limit), saved when a fiber switches.
-pub fn bounds() -> (usize, usize) {
-    (BASE.with(Cell::get), LIMIT.with(Cell::get))
-}
-
-/// Make (base, limit) the running stack's (a fiber switch).
-pub fn set_bounds((base, lim): (usize, usize)) {
-    BASE.with(|b| b.set(base));
-    LIMIT.with(|l| l.set(lim));
-}
+/// The running stack's bounds, saved when a fiber switches.
+pub use rhp_values::stack::{bounds, set_bounds};
 
 /// zend_fiber_stack_base / zend_fiber_stack_limit: the bounds for a fiber
-/// stack of `size` bytes below `base`, checked only when the main stack is.
-pub fn fiber_bounds(base: usize, size: usize) -> (usize, usize) {
-    if LIMIT.with(Cell::get) == 0 {
-        return (0, 0);
+/// stack of `size` bytes below `base` (`real` are allocated), checked only
+/// when the main stack is.
+pub fn fiber_bounds(base: usize, size: usize, real: usize) -> Bounds {
+    let low = stack::low_mark(base, real);
+    if bounds().limit == 0 {
+        return Bounds {
+            base: 0,
+            limit: 0,
+            low,
+            spent: 0,
+        };
     }
     // php doubles the reserve on Apple (its stack probes reach twice as
     // far on an alternative stack).
     let reserved = RESERVED.with(Cell::get) * if cfg!(target_vendor = "apple") { 2 } else { 1 };
-    (base, limit(base, size, reserved))
+    Bounds {
+        base,
+        limit: limit(base, size, reserved),
+        low,
+        spent: 0,
+    }
 }
 
-/// zend_call_stack_overflowed: the stack has grown past the limit.
-#[inline]
-pub fn overflowed() -> bool {
-    let lim = LIMIT.with(Cell::get);
-    lim != 0 && position() < lim
-}
+pub use rhp_values::stack::overflowed;
 
 /// zend_call_stack_size_error's Error.
 pub fn size_error() -> Thrown {
-    let max = BASE.with(Cell::get).saturating_sub(LIMIT.with(Cell::get));
+    let b = bounds();
+    let max = b.base.saturating_sub(b.limit);
     Thrown::error(
         "Error",
         format!(

@@ -1,0 +1,17 @@
+~l
+Exception from l
+~handler
+
+Fatal error: Uncaught Exception: from handler in exception_handler_destructor_throws.php:4
+Stack trace:
+#0 [internal function]: T->__destruct()
+#1 {main}
+  thrown in exception_handler_destructor_throws.php on line 4
+~b
+~a
+
+Fatal error: Uncaught Exception: from a in exception_handler_destructor_throws.php:4
+Stack trace:
+#0 [internal function]: T->__destruct()
+#1 {main}
+  thrown in exception_handler_destructor_throws.php on line 4

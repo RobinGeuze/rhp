@@ -376,13 +376,18 @@ fn cached_programs_are_outside_the_request_memory() {
     });
 }
 
-/// A native phar (no signature) holding `files`.
+const SIGN: &str = r#"<?php
+$f = __DIR__ . '/lib.phar';
+file_put_contents($f, hash_file('sha256', $f, true) . pack('V', 3) . 'GBMB', FILE_APPEND);"#;
+
+/// A native phar holding `files`, up to its SHA-256 signature (php refuses an
+/// archive without one), which `SIGN` appends.
 fn phar_bytes(files: &[(&str, &str)]) -> Vec<u8> {
     let le = |n: usize| (n as u32).to_le_bytes();
     let mut manifest: Vec<u8> = Vec::new();
     manifest.extend(le(files.len()));
     manifest.extend([0x11, 0x10]); // API version
-    manifest.extend(le(0)); // global flags
+    manifest.extend(le(0x10000)); // global flags: signed
     manifest.extend(le(0)); // alias
     manifest.extend(le(0)); // metadata
     let mut data: Vec<u8> = Vec::new();
@@ -416,6 +421,8 @@ fn phar_scripts_are_cached_like_files() {
             .collect();
         let lib = format!("<?php\nfunction f() {{\n{body}}}\nreturn basename(__FILE__);\n");
         std::fs::write(d.0.join("lib.phar"), phar_bytes(&[("lib.php", &lib)])).unwrap();
+        let sign = d.file("sign.php", SIGN, 500);
+        assert_eq!(request(&sign, &[("opcache.enable", "0")], 999), "");
         let main = d.file(
             "main.php",
             &format!(

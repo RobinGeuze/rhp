@@ -1,0 +1,113 @@
+== a throwing callback aborts
+-- WRITEFUNCTION
+Exception: no 1
+int(23)
+int(1)
+-- HEADERFUNCTION
+Exception: no 1
+int(23)
+int(1)
+-- PROGRESSFUNCTION
+Exception: no 1
+int(42)
+int(1)
+-- XFERINFOFUNCTION
+Exception: no 1
+int(42)
+int(1)
+== an error handler that throws after the callback
+[curl_exec(): CURLOPT_INFILE resource has gone away, resetting to default]
+ErrorException: curl_exec(): CURLOPT_INFILE resource has gone away, resetting to default
+int(42)
+hello worldbool(true)
+int(0)
+[curl_exec(): CURLOPT_INFILE resource has gone away, resetting to default]
+ErrorException: curl_exec(): CURLOPT_INFILE resource has gone away, resetting to default
+int(42)
+hello worldbool(true)
+int(0)
+== read callback results
+-- ""
+bool(true)
+int(0)
+string(0) ""
+-- "abc"
+bool(true)
+int(0)
+string(3) "abc"
+-- 0
+bool(true)
+int(0)
+string(0) ""
+-- 5
+ValueError: The CURLOPT_READFUNCTION callback must return a string or CURL_READFUNC_ABORT or CURL_READFUNC_PAUSE
+int(42)
+string(0) ""
+-- -1
+ValueError: The CURLOPT_READFUNCTION callback must return a string or CURL_READFUNC_ABORT or CURL_READFUNC_PAUSE
+int(42)
+string(0) ""
+-- 268435456
+bool(false)
+int(42)
+string(0) ""
+-- 268435456
+bool(true)
+int(0)
+string(0) ""
+-- null
+bool(true)
+int(0)
+string(0) ""
+-- false
+bool(true)
+int(0)
+string(0) ""
+-- []
+bool(true)
+int(0)
+string(0) ""
+-- "throw"
+Exception: read
+int(42)
+string(0) ""
+== option names in errors
+ValueError: curl_setopt(): cURL option CURLOPT_ACCEPT_ENCODING must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_ACCEPT_ENCODING must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_ACCEPT_ENCODING must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_ACCEPT_ENCODING must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_KEYPASSWD must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_KEYPASSWD must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_KEYPASSWD must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_KEYPASSWD must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_USERPWD must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_USERPWD must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_COOKIEFILE must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_COOKIEFILE must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_CAINFO must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_CAINFO must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_KRBLEVEL must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_KRBLEVEL must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_XOAUTH2_BEARER must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_XOAUTH2_BEARER must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_URL must not contain any null bytes
+ValueError: curl_setopt_array(): cURL option CURLOPT_URL must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_HTTPHEADER must not contain any null bytes
+ValueError: curl_setopt(): cURL option CURLOPT_QUOTE must not contain any null bytes
+converted
+ValueError: curl_setopt(): cURL option CURLOPT_HTTPHEADER must not contain any null bytes
+converted
+ValueError: curl_setopt(): cURL option CURLOPT_QUOTE must not contain any null bytes
+TypeError: curl_setopt(): The CURLOPT_HTTPHEADER option must have an array value
+TypeError: curl_setopt(): The CURLOPT_QUOTE option must have an array value
+TypeError: curl_setopt(): The CURLOPT_HTTPHEADER option must have an array value
+TypeError: curl_setopt(): The CURLOPT_QUOTE option must have an array value
+ValueError: curl_init(): cURL option CURLOPT_URL must not contain any null bytes
+== open_basedir
+bool(false)
+int(1)
+[curl_setopt(): open_basedir restriction in effect. File(/etc/hosts) is not within the allowed path(s): (/nowhere)]
+bool(false)
+[curl_setopt(): open_basedir restriction in effect. File(/etc/hosts) is not within the allowed path(s): (/nowhere)]
+bool(false)
+bool(true)

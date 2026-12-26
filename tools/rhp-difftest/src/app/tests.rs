@@ -68,6 +68,7 @@ fn a_broken_reference_is_a_harness_error() {
         status,
         pass_status: BTreeMap::from([("debug".to_string(), 500)]),
         in_warmup: true,
+        grab: Vec::new(),
     };
     let ok = |status| {
         Ok(Response {
@@ -123,8 +124,11 @@ fn cookie_jar_sets_and_expires() {
         "a=deleted; expires=Thu, 01 Jan 1970 00:00:01 GMT; Max-Age=0",
     ));
     assert_eq!(jar.header(), "b=x%3D");
-    assert_eq!(expand("t={cookie:b}", &jar, None).unwrap(), b"t=x=");
-    assert!(expand("{cookie:zz}", &jar, None).is_err());
+    assert_eq!(
+        expand("t={cookie:b}", &jar, &Grabs::new(), None).unwrap(),
+        b"t=x="
+    );
+    assert!(expand("{cookie:zz}", &jar, &Grabs::new(), None).is_err());
 }
 
 #[test]
@@ -134,6 +138,8 @@ fn tokens_rename_consistently_and_rules_are_named() {
         warmup_clear: vec![],
         warmup_drop: vec![],
         ini: vec![],
+        clock: false,
+        body_length: false,
         tokens: vec![regex(r"sid=([A-Za-z0-9]+)").unwrap()],
         masks: vec![],
         passes: vec![],
@@ -231,6 +237,13 @@ fn snapshot_restore_round_trips() {
         "var/missing".to_string(),
         "config/ref.php".to_string(),
     ];
+    // Drupal names a compiled template after its directory's time.
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let time = |p: &str| fs::metadata(dir.join(p)).unwrap().modified().unwrap();
+    for d in ["var/cache/x", "var/cache"] {
+        let d = fs::File::open(dir.join(d)).unwrap();
+        d.set_modified(old).unwrap();
+    }
     let snap = take_snapshot(&dir, &state);
     fs::write(dir.join("var/cache/x/a.php"), "changed").unwrap();
     fs::write(dir.join("var/cache/new.php"), "N").unwrap();
@@ -247,6 +260,41 @@ fn snapshot_restore_round_trips() {
     );
     assert!(!dir.join("var/cache/new.php").exists());
     assert!(!dir.join("var/missing").exists());
+    assert_eq!((time("var/cache/x"), time("var/cache")), (old, old));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_database_is_state() {
+    let dir = std::env::temp_dir().join(format!("rhp-app-db-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("var")).unwrap();
+    // The "server" is a file outside the state dirs.
+    let script = dir.join("db.sh");
+    fs::write(
+        &script,
+        "case $1 in dump) cat \"$0.sql\";; load) cat > \"$0.sql\";; esac\n",
+    )
+    .unwrap();
+    let sql = dir.join("db.sh.sql");
+    let db = Database(vec!["sh".into(), script.to_string_lossy().into_owned()]);
+    let state = vec!["var".to_string()];
+    // (More than a pipe holds.)
+    let before = "INSERT 1;\n".repeat(20_000);
+    fs::write(&sql, &before).unwrap();
+    let snap = snapshot(&dir, &state, Some(&db)).unwrap();
+    fs::write(&sql, "INSERT 2;\n").unwrap();
+    let after = snapshot(&dir, &state, Some(&db)).unwrap();
+    let w = written_files(&snap, &after);
+    assert_eq!(
+        w.into_iter().collect::<Vec<_>>(),
+        [(PathBuf::from("@database"), Some(b"INSERT 2;\n".to_vec()))]
+    );
+    restore(&dir, &state, Some(&db), &snap).unwrap();
+    assert_eq!(fs::read_to_string(&sql).unwrap(), before);
+    assert!(!dir.join("@database").exists());
+    let broken = Database(vec!["false".into()]);
+    assert!(snapshot(&dir, &state, Some(&broken)).is_err());
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -265,16 +313,44 @@ fn a_php_path_runs_that_script() {
         front: dir.join("web/index.php"),
         script_name: "/index.php".into(),
     };
-    let front = (dir.join("web/index.php"), "/index.php".to_string());
+    let front = (dir.join("web/index.php"), "/index.php".to_string(), None);
     assert_eq!(
         script_for(&app, "/login.php?x=1"),
-        (dir.join("web/login.php"), "/login.php".to_string())
+        (dir.join("web/login.php"), "/login.php".to_string(), None)
     );
+    assert_eq!(
+        script_for(&app, "/login.php/v1/x?y=/z.php/"),
+        (
+            dir.join("web/login.php"),
+            "/login.php".to_string(),
+            Some("/v1/x")
+        )
+    );
+    assert_eq!(script_for(&app, "/missing.php/v1"), front);
     assert_eq!(script_for(&app, "/hello/"), front);
     assert_eq!(script_for(&app, "/missing.php"), front);
     assert_eq!(script_for(&app, "/../secret.php"), front);
     assert_eq!(script_for(&app, "/x?next=/login.php"), front);
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// `body_length` hides the length of a page with random ids, not a wrong one.
+#[test]
+fn a_content_length_is_compared_with_the_body() {
+    let shown = |corpus: &Corpus, length: &str| {
+        let r = Normalizer::new(corpus, "default", None).response(&Response {
+            headers: vec![("Content-Length".into(), length.into())],
+            body: b"twelve bytes".to_vec(),
+            ..Response::default()
+        });
+        r.headers[0].1.clone()
+    };
+    let request = "[[request]]\nid = \"a\"\npath = \"/\"\n";
+    let on = corpus_from(&format!("body_length = true\n{request}")).unwrap();
+    assert_eq!(shown(&on, "12"), "<BODY>");
+    assert_eq!(shown(&on, "5"), "5");
+    let off = corpus_from(request).unwrap();
+    assert_eq!(shown(&off, "12"), "12");
 }
 
 fn corpus_from(toml: &str) -> Result<Corpus, String> {
@@ -414,4 +490,121 @@ fn sqlite_files_are_compared_as_dumps() {
     );
     assert!(n.fired.contains("sqlite-dump"));
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_database_in_wal_mode_is_dumped() {
+    let db = std::env::temp_dir().join(format!("rhp-app-wal-{}.sqlite", std::process::id()));
+    let made = Command::new("sqlite3")
+        .arg(&db)
+        .arg("PRAGMA journal_mode=WAL; CREATE TABLE t(k TEXT); INSERT INTO t VALUES('row');")
+        .stdout(Stdio::null())
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        eprintln!("skipped: no sqlite3");
+        return;
+    }
+    let dump = String::from_utf8(sqlite_dump(&fs::read(&db).unwrap()).unwrap()).unwrap();
+    assert!(dump.contains("INSERT INTO t VALUES('row');"), "{dump}");
+    let _ = fs::remove_file(&db);
+}
+
+#[test]
+fn blobs_of_text_are_readable_in_a_dump() {
+    let m = |s: &str| String::from_utf8(readable_blobs(s.as_bytes())).unwrap();
+    assert_eq!(
+        m("VALUES(1,X'733a323a2241220a00',X'ff00',X'');"),
+        "VALUES(1,X's:2:\"A\"\\n\\u{0}',X'ff00',X'');"
+    );
+    // sqlite3 3.54 writes a small x.
+    assert_eq!(m("(x'4869',x'ff00',x'')"), "(X'Hi',X'ff00',X'')");
+}
+
+#[test]
+fn values_are_grabbed_for_later_requests() {
+    let grab = |name: &str, pattern: &str, html| Grab {
+        name: name.into(),
+        re: regex(pattern).unwrap(),
+        html,
+    };
+    let mut grabs = Grabs::new();
+    grabs.insert("gone".into(), "stale".into());
+    let r = Response {
+        headers: vec![("Nonce".into(), "0123456789".into())],
+        body: b"<div snapshot=\"{&quot;a&quot;:&quot;x\\/&amp;&#039;&quot;}\">".to_vec(),
+        ..Response::default()
+    };
+    let wanted = [
+        grab("n", "(?m)^Nonce: (\\w+)", false),
+        grab("s", "snapshot=\"([^\"]+)\"", true),
+        grab("gone", "nothing (here)", false),
+    ];
+    take_grabs(&mut grabs, &wanted, &r);
+    let jar = Jar::default();
+    let e = |s: &str| expand(s, &jar, &grabs, None).map(|v| String::from_utf8(v).unwrap());
+    // Braces that are no placeholder are text, also right before one.
+    assert_eq!(
+        e(r#"{"a":[{"s":{grab-json:s}}],"n":"{grab:n}"}"#).unwrap(),
+        r#"{"a":[{"s":"{\"a\":\"x\\/&'\"}"}],"n":"0123456789"}"#
+    );
+    assert!(e("{grab:gone}").is_err());
+}
+
+#[test]
+fn server_passes_parse() {
+    let c =
+        corpus_from("[[pass]]\nname = \"server\"\nserver = true\nini = [\"opcache.enable=1\"]\n")
+            .unwrap();
+    assert!(!c.passes[0].server);
+    assert!(c.passes[1].server);
+    assert_eq!(c.passes[1].ini, ["opcache.enable=1"]);
+}
+
+#[test]
+fn times_in_a_database_must_fit_the_run() {
+    // The candidate ran 100 s after the reference; both took 10 s.
+    let (a0, b0) = (1_798_250_400.0, 1_798_250_500.0); // 2026-12-26 02:00:00
+    let align = |a: &str, b: &str| {
+        let (a, b) = align_times(a.as_bytes(), b.as_bytes(), [a0, b0], 12.0);
+        (String::from_utf8(a).unwrap(), String::from_utf8(b).unwrap())
+    };
+    let same = |a: &str, b: &str| {
+        let (x, y) = align(a, b);
+        x == y
+    };
+    let (a, b) = align(
+        "(1,'2026-12-26 02:00:03','2026-01-01 12:00:00',1798254003)\n",
+        "(1,'2026-12-26 02:01:42','2026-01-01 12:00:00',1798254104)\n",
+    );
+    assert_eq!(a, "(1,'<TIME>','2026-01-01 12:00:00',<TIME>)\n");
+    assert_eq!(a, b);
+    assert!(same("2026-12-26T02:00:00.123", "2026-12-26T02:01:41.456"));
+    // Midnight, a month and a leap day apart.
+    assert!(same("2027-12-31 23:59:00", "2028-01-01 00:00:40"));
+    assert!(same("2028-02-28 23:59:00", "2028-02-29 00:00:40"));
+    assert!(same("2028-02-29 23:59:00", "2028-03-01 00:00:40"));
+    // An expiry with another term, another zone, year or precision; data.
+    assert!(!same("1798254000", "1798257700"));
+    assert!(!same("2026-12-26 02:00:00", "2026-12-26 03:01:40"));
+    assert!(!same("2026-12-26 02:00:00", "2027-12-26 02:01:40"));
+    assert!(!same("2026-12-26 02:00:00.000", "2026-12-26 02:01:40"));
+    assert!(!same("2026-01-01 10:00:00", "1999-12-31 23:59:59"));
+    // (A longer number is no time, and a line too many hides nothing.)
+    assert!(!same("17982504001", "17982505001"));
+    assert!(!same("1798250400\n", "1798250500\nx\n"));
+}
+
+#[test]
+fn a_database_dump_keeps_its_times() {
+    let corpus = corpus_from(
+        "[[mask]]\nname = \"n\"\npattern = '1'\nreplace = \"F\"\nin = [\"files\"]\n\
+         [[mask]]\nname = \"u\"\npattern = 'x'\nreplace = \"U\"\nin = [\"database\"]\n",
+    )
+    .unwrap();
+    let mut n = Normalizer::new(&corpus, "default", None);
+    let text = Some(b"x 2026-01-01 12:00:00".to_vec());
+    let (_, out) = n.file(Path::new(DATABASE_FILE), &text);
+    assert_eq!(out.unwrap(), b"U 2026-01-01 12:00:00");
+    let (_, out) = n.file(Path::new("var/log"), &text);
+    assert_eq!(out.unwrap(), b"x <TIMESTAMP>");
 }

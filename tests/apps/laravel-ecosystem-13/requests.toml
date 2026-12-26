@@ -1,0 +1,636 @@
+# Request corpus for `rhp-difftest app laravel-ecosystem-13` (see
+# tests/apps/README.md): Livewire updates, Filament's login, tables and forms,
+# Fortify, Sanctum, permissions, PDF and Excel files, Telescope, Horizon.
+# `{grab:NAME}` is a value an earlier response of the same engine gave.
+
+# No warm-up: each engine compiles the views itself (compared as @files).
+state = [
+    "database/database.sqlite",
+    "storage/framework/views",
+    "storage/framework/cache",
+    "storage/framework/sessions",
+    "storage/logs",
+    "storage/app/private",
+    "bootstrap/cache",
+]
+warmup = "none"
+ini = ["memory_limit=512M", "max_execution_time=300"]
+encrypted_cookies = "laravel"
+clock = true
+
+tokens = [
+    'name="csrf-token" content="([^"]+)"',
+    'name="_token" value="([^"]+)"',
+    'data-csrf="([^"]+)"',
+    '"_token":"([A-Za-z0-9]+)"',
+    # Livewire component ids, API tokens, and the UUIDs of jobs and of
+    # Telescope's entries and batches.
+    'id(?:&quot;|\\?"):(?:&quot;|\\?")([A-Za-z0-9]{20})(?:&quot;|\\?")',
+    '\d+\|([A-Za-z0-9]{48})\b',
+    # Filament's notification mailbox: the session id or a hash of it.
+    'mailbox\W+([A-Za-z0-9]{40,64})\b',
+    # The owner of a cache lock, the batch of a notification, and the random
+    # wire:key of a table's "select page" box.
+    ':lock\W+([A-Za-z0-9]{16})\b',
+    '\\"owner\\" = \W+([A-Za-z0-9]{16})\b',
+    's:5:"batch";s:40:"([0-9a-f]{40})"',
+    'filamentNotificationBatch\W+([0-9a-f]{40})',
+    'bulk-select-page\.checkbox\.([A-Za-z0-9]{16})\b',
+    'filament:notifications:([A-Za-z0-9]{40,64})\b',
+    '\b([0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\b',
+]
+
+[[mask]]
+name = "rendered-in"
+pattern = 'Response rendered in \d+ms'
+replace = "Response rendered in <N>ms"
+
+# A Livewire snapshot's HMAC covers the random component id.
+[[mask]]
+name = "livewire-checksum"
+pattern = '(checksum(?:&quot;|\\*"):(?:&quot;|\\*"))[0-9a-f]{64}'
+replace = "$1<HMAC>"
+in = ["body", "files"]
+
+# Encrypted with a random IV: the cookies of a request that Telescope stored.
+[[mask]]
+name = "encrypted"
+pattern = 'eyJpdiI6[A-Za-z0-9+/=%_-]+'
+replace = "<ENCRYPTED>"
+in = ["body", "files"]
+
+# In the response headers it stored: a second less when the clock ticks
+# between the expiry's calculation and the header.
+[[mask]]
+name = "max-age"
+pattern = 'Max-Age=\d+'
+replace = "Max-Age=<SECS>"
+in = ["files"]
+
+[[mask]]
+name = "filament-signature"
+pattern = '^[0-9a-f]{40}$'
+replace = "<HMAC>"
+in = ["headers"]
+
+# An HMAC of the bcrypt hash.
+[[mask]]
+name = "password-hash"
+pattern = '(password_hash_\w+\W+(?:s:64:\W+)?)[0-9a-f]{64}'
+replace = "$1<HMAC>"
+in = ["files"]
+
+[[mask]]
+name = "bcrypt"
+pattern = '(?:\$2)?y(?:\$12)?\$(?:[.A-Za-z0-9]|\\*/){53}'
+replace = "<BCRYPT>"
+in = ["files"]
+
+# The hash as Telescope logs it: put into the query's text by a preg_replace,
+# which takes the hash's "$2", "$12" and a salt's leading digits for groups.
+[[mask]]
+name = "bcrypt-binding"
+pattern = "(new@example\\.com'', '')[^']+"
+replace = "$1<BCRYPT>"
+in = ["files"]
+
+# The first use of a token touches updated_at when its second is over.
+[[mask]]
+name = "token-touched"
+pattern = '("last_used_at":"[^"]+"),"updated_at":"[^"]+"'
+replace = "$1"
+in = ["files"]
+
+# Personal access tokens are stored hashed.
+[[mask]]
+name = "token-hash"
+pattern = "('+fixture'+, ?'+)[0-9a-f]{64}"
+replace = "$1<SHA256>"
+in = ["files"]
+
+# The PDF's dates and the id made from them.
+[[mask]]
+name = "pdf-date"
+pattern = '(/(?:CreationDate|ModDate) \(D:)\d{14}'
+replace = "$1<NOW>"
+
+[[mask]]
+name = "pdf-id"
+pattern = '/ID\[<[0-9a-f]{32}><[0-9a-f]{32}>\]'
+replace = "/ID[<ID>]"
+
+# What Telescope measures: durations and memory.
+[[mask]]
+name = "telescope-measures"
+pattern = '("(?:time|duration|memory)":)(?:"[\d.,]+"|\d+(?:\.\d+)?)'
+replace = "$1<N>"
+in = ["body", "files"]
+
+[[pass]]
+name = "server"
+server = true
+ini = ["opcache.enable=1"]
+
+# --- requests ---
+
+[[request]]
+id = "home"
+path = "/"
+status = 200
+
+[[request]]
+id = "up"
+path = "/up"
+status = 200
+
+[[request]]
+id = "not-found"
+path = "/nope"
+status = 404
+
+# A Livewire component: the page, then its updates, each from the snapshot the
+# one before gave.
+[[request]]
+id = "posts"
+path = "/posts?q=user"
+flow = "lw"
+grab = [
+    { name = "csrf", pattern = 'data-csrf="([^"]+)"' },
+    { name = "uri", pattern = 'data-update-uri="(?:http://localhost)?([^"]+)"' },
+    { name = "s", pattern = 'wire:snapshot="([^"]*&quot;name&quot;:&quot;posts[^"]*)"', html = true },
+]
+status = 200
+
+[[request]]
+id = "lw-add"
+method = "POST"
+path = "{grab:uri}"
+flow = "lw"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:s},"updates":{},"calls":[{"path": "", "method": "add", "params": [5], "metadata": {}}]}]}'
+grab = [
+    { name = "s2", pattern = '"snapshot":("(?:[^"\\]|\\.)*")' },
+]
+status = 200
+
+[[request]]
+id = "lw-search"
+method = "POST"
+path = "{grab:uri}"
+flow = "lw"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab:s2},"updates":{"q": "of user 7", "title": "ab"},"calls":[]}]}'
+grab = [
+    { name = "s3", pattern = '"snapshot":("(?:[^"\\]|\\.)*")' },
+]
+status = 200
+
+[[request]]
+id = "lw-invalid"
+method = "POST"
+path = "{grab:uri}"
+flow = "lw"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab:s3},"updates":{},"calls":[{"path": "", "method": "save", "params": [], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "lw-page"
+method = "POST"
+path = "{grab:uri}"
+flow = "lw"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:s},"updates":{},"calls":[{"path": "", "method": "nextPage", "params": [], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "lw-save"
+method = "POST"
+path = "{grab:uri}"
+flow = "lw"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:s},"updates":{"title": "From Livewire"},"calls":[{"path": "", "method": "save", "params": [], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "lw-event"
+method = "POST"
+path = "{grab:uri}"
+flow = "lw"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:s},"updates":{},"calls":[{"path": "", "method": "__dispatch", "params": ["refresh", {}], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "lw-locked"
+method = "POST"
+path = "{grab:uri}"
+flow = "lw"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:s},"updates":{"clicks": 9},"calls":[]}]}'
+status = 419
+
+[[request]]
+id = "lw-forbidden"
+method = "POST"
+path = "{grab:uri}"
+flow = "lw"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:s},"updates":{},"calls":[{"path": "", "method": "destroyAll", "params": [], "metadata": {}}]}]}'
+status = 419
+
+[[request]]
+id = "lw-no-token"
+method = "POST"
+path = "{grab:uri}"
+flow = "none"
+headers = ["X-Livewire: 1"]
+content_type = "application/json"
+body = '{"components": []}'
+status = 419
+
+# Fortify.
+[[request]]
+id = "login-page"
+path = "/login"
+flow = "f"
+grab = [
+    { name = "ft", pattern = 'name="_token" value="([^"]+)"' },
+]
+status = 200
+
+[[request]]
+id = "login-bad"
+method = "POST"
+path = "/login"
+flow = "f"
+content_type = "application/x-www-form-urlencoded"
+body = '_token={grab:ft}&email=u2@example.com&password=nope'
+status = 302
+
+[[request]]
+id = "login-errors"
+path = "/login"
+flow = "f"
+status = 200
+
+[[request]]
+id = "login-ok"
+method = "POST"
+path = "/login"
+flow = "f"
+content_type = "application/x-www-form-urlencoded"
+body = '_token={grab:ft}&email=u2@example.com&password=secret123'
+status = 302
+
+[[request]]
+id = "after-login"
+path = "/home"
+flow = "f"
+grab = [
+    { name = "ft2", pattern = 'name="csrf-token" content="([^"]+)"' },
+]
+status = 200
+
+# spatie/permission's middleware, for an editor and a guest.
+[[request]]
+id = "may-edit"
+path = "/edit"
+flow = "f"
+status = 200
+
+[[request]]
+id = "guest-edit"
+path = "/edit"
+status = 302
+
+[[request]]
+id = "logout"
+method = "POST"
+path = "/logout"
+flow = "f"
+content_type = "application/x-www-form-urlencoded"
+body = '_token={grab:ft2}'
+status = 302
+
+[[request]]
+id = "register-page"
+path = "/register"
+flow = "r"
+grab = [
+    { name = "rt", pattern = 'name="_token" value="([^"]+)"' },
+]
+status = 200
+
+[[request]]
+id = "register-bad"
+method = "POST"
+path = "/register"
+flow = "r"
+content_type = "application/x-www-form-urlencoded"
+body = '_token={grab:rt}&name=&email=u1@example.com&password=short&password_confirmation=other'
+status = 302
+
+[[request]]
+id = "register-errors"
+path = "/register"
+flow = "r"
+status = 200
+
+[[request]]
+id = "forgot"
+method = "POST"
+path = "/forgot-password"
+flow = "r"
+headers = ["Accept: application/json", "X-CSRF-TOKEN: {grab:rt}"]
+content_type = "application/x-www-form-urlencoded"
+body = 'email=nobody@example.com'
+status = 422
+
+[[request]]
+id = "register-json"
+method = "POST"
+path = "/register"
+flow = "r"
+headers = ["Accept: application/json", "X-CSRF-TOKEN: {grab:rt}"]
+content_type = "application/x-www-form-urlencoded"
+body = 'name=New&email=new@example.com&password=secret1234&password_confirmation=secret1234'
+status = 201
+
+[[request]]
+id = "roles"
+path = "/roles"
+status = 200
+
+# Sanctum.
+[[request]]
+id = "token"
+path = "/token"
+grab = [
+    { name = "api", pattern = '(?m)^(\d+\|\w+)$' },
+]
+status = 200
+
+[[request]]
+id = "me"
+path = "/api/me"
+headers = ["Accept: application/json", "Authorization: Bearer {grab:api}"]
+status = 200
+
+[[request]]
+id = "me-none"
+path = "/api/me"
+headers = ["Accept: application/json"]
+status = 401
+
+[[request]]
+id = "me-bad"
+path = "/api/me"
+headers = ["Accept: application/json", "Authorization: Bearer 1|nope"]
+status = 401
+
+[[request]]
+id = "csrf-cookie"
+path = "/sanctum/csrf-cookie"
+status = 204
+
+# Files.
+[[request]]
+id = "pdf"
+path = "/pdf"
+status = 200
+
+[[request]]
+id = "csv"
+path = "/csv"
+status = 200
+
+[[request]]
+id = "xlsx"
+path = "/xlsx"
+status = 200
+
+[[request]]
+id = "dispatch"
+path = "/dispatch"
+status = 200
+
+# Filament.
+[[request]]
+id = "admin-guest"
+path = "/admin"
+status = 302
+
+[[request]]
+id = "admin-login"
+path = "/admin/login"
+flow = "a"
+grab = [
+    { name = "csrf", pattern = 'data-csrf="([^"]+)"' },
+    { name = "uri", pattern = 'data-update-uri="(?:http://localhost)?([^"]+)"' },
+    { name = "fl", pattern = 'wire:snapshot="([^"]*&quot;name&quot;:&quot;Filament.{1,2}Auth[^"]*)"', html = true },
+]
+status = 200
+
+[[request]]
+id = "admin-login-bad"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:fl},"updates":{"data.email": "u1@example.com", "data.password": "nope"},"calls":[{"path": "", "method": "authenticate", "params": [], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "admin-login-ok"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:fl},"updates":{"data.email": "u1@example.com", "data.password": "secret123"},"calls":[{"path": "", "method": "authenticate", "params": [], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "admin-dashboard"
+path = "/admin"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-posts"
+path = "/admin/posts"
+flow = "a"
+grab = [
+    { name = "csrf", pattern = 'data-csrf="([^"]+)"' },
+    { name = "t", pattern = 'wire:snapshot="([^"]*&quot;name&quot;:&quot;App.{1,2}Filament[^"]*)"', html = true },
+]
+status = 200
+
+[[request]]
+id = "table-search"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:t},"updates":{"tableSearch": "user 7"},"calls":[]}]}'
+status = 200
+
+[[request]]
+id = "table-sort"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:t},"updates":{},"calls":[{"path": "", "method": "sortTable", "params": ["price"], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "table-filter"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:t},"updates":{"tableFilters.status.value": "review"},"calls":[]}]}'
+status = 200
+
+[[request]]
+id = "table-page"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:t},"updates":{"tableRecordsPerPage": 25},"calls":[{"path": "", "method": "gotoPage", "params": [2], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "table-delete"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:t},"updates":{},"calls":[{"path": "", "method": "mountAction", "params": ["delete", {}, {"table": true, "bulk": true}], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "admin-posts-query"
+path = "/admin/posts?search=user%203&sort=price:desc"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-post-new"
+path = "/admin/posts/create"
+flow = "a"
+grab = [
+    { name = "csrf", pattern = 'data-csrf="([^"]+)"' },
+    { name = "c", pattern = 'wire:snapshot="([^"]*&quot;name&quot;:&quot;App.{1,2}Filament[^"]*)"', html = true },
+]
+status = 200
+
+[[request]]
+id = "create-invalid"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:c},"updates":{"data.title": ""},"calls":[{"path": "", "method": "create", "params": [], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "create-live"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:c},"updates":{"data.status": "published"},"calls":[]}]}'
+status = 200
+
+[[request]]
+id = "create-ok"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:c},"updates":{"data.title": "New post", "data.user_id": 3, "data.price": "12.5"},"calls":[{"path": "", "method": "create", "params": [], "metadata": {}}]}]}'
+status = 200
+
+[[request]]
+id = "admin-post-edit"
+path = "/admin/posts/1/edit"
+flow = "a"
+grab = [
+    { name = "csrf", pattern = 'data-csrf="([^"]+)"' },
+    { name = "e", pattern = 'wire:snapshot="([^"]*&quot;name&quot;:&quot;App.{1,2}Filament[^"]*)"', html = true },
+]
+status = 200
+
+[[request]]
+id = "edit-save"
+method = "POST"
+path = "{grab:uri}"
+flow = "a"
+headers = ["X-Livewire: 1", "X-CSRF-TOKEN: {grab:csrf}"]
+content_type = "application/json"
+body = '{"_token":"{grab:csrf}","components":[{"snapshot":{grab-json:e},"updates":{"data.title": "Changed"},"calls":[{"path": "", "method": "save", "params": [], "metadata": {}}]}]}'
+status = 200
+
+# Telescope's page and the entries of the requests above; Horizon's page (its
+# API needs Redis).
+[[request]]
+id = "telescope"
+path = "/telescope"
+flow = "t"
+grab = [
+    { name = "tt", pattern = 'name="csrf-token" content="([^"]+)"' },
+]
+status = 200
+
+[[request]]
+id = "telescope-requests"
+method = "POST"
+path = "/telescope/telescope-api/requests?tag=&before=&take=5"
+flow = "t"
+content_type = "application/x-www-form-urlencoded"
+body = '_token={grab:tt}'
+status = 200
+
+[[request]]
+id = "telescope-queries"
+method = "POST"
+path = "/telescope/telescope-api/queries?tag=&before=&take=5"
+flow = "t"
+content_type = "application/x-www-form-urlencoded"
+body = '_token={grab:tt}'
+status = 200
+
+[[request]]
+id = "telescope-exceptions"
+method = "POST"
+path = "/telescope/telescope-api/exceptions?tag=&before=&take=5"
+flow = "t"
+content_type = "application/x-www-form-urlencoded"
+body = '_token={grab:tt}'
+status = 200
+
+[[request]]
+id = "horizon"
+path = "/horizon"
+status = 200

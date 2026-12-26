@@ -1,0 +1,8 @@
+# Tests php runs and rhp does not run (tests/suites/README.md): each group with its reason.
+# Take a line off when its test runs.
+
+# rhp has no ftp extension.
+Illuminate\Tests\Filesystem\FilesystemAdapterTest::testCreateFtpDriver
+
+# rhp has no odbc extension.
+Illuminate\Tests\Database\DatabaseConnectorTest::testSqlServerConnectCallsCreateConnectionWithPreferredODBC

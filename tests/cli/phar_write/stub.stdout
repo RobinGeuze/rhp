@@ -1,0 +1,10 @@
+== a.phar
+phar://DIR/a.phar/lib/f.php:1 a.phar 4
+== b.phar.tar
+phar://DIR/b.phar.tar/lib/f.php:1 b.phar.tar 7
+== c.phar.zip
+phar://DIR/c.phar.zip/lib/f.php:1 c.phar.zip 10
+== d.phar
+phar://DIR/d.phar.gz/lib/f.php:1 d.phar.gz 13
+Phar privateKey SensitiveParameter
+PharData privateKey SensitiveParameter

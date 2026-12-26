@@ -47,16 +47,67 @@ pub mod illegal_mode {
 /// `enum mbfl_no_encoding` values mbstring.c compares against.
 pub mod no {
     pub const INVALID: i32 = -1;
+    pub const BASE64: i32 = 2;
     pub const QPRINT: i32 = 5;
+    pub const SEVENBIT: i32 = 6;
+    pub const EIGHTBIT: i32 = 7;
     pub const CHARSET_MIN: i32 = 8;
     pub const UTF8: i32 = 21;
     pub const UTF8_SB: i32 = 25;
     pub const UTF7: i32 = 26;
     pub const UTF7IMAP: i32 = 27;
+    pub const ASCII: i32 = 28;
+    pub const EUC_JP: i32 = 29;
+    pub const SJIS: i32 = 31;
     pub const JIS: i32 = 41;
     pub const ISO2022JPMS: i32 = 45;
+    pub const GB18030_2022: i32 = 47;
+    pub const CP1254: i32 = 49;
+    pub const ISO8859_9: i32 = 58;
+    pub const EUC_CN: i32 = 63;
+    pub const CP936: i32 = 64;
+    pub const EUC_TW: i32 = 65;
+    pub const BIG5: i32 = 66;
+    pub const EUC_KR: i32 = 68;
+    pub const UHC: i32 = 70;
+    pub const CP1251: i32 = 72;
+    pub const CP866: i32 = 73;
+    pub const KOI8R: i32 = 74;
+    pub const KOI8U: i32 = 75;
+    pub const ARMSCII8: i32 = 77;
     pub const CP50220: i32 = 79;
     pub const CP50222: i32 = 81;
+}
+
+/// `enum mbfl_no_language` values mbstring.c compares against.
+pub mod lang {
+    pub const NEUTRAL: i32 = 0;
+    pub const JAPANESE: i32 = 12;
+    pub const KOREAN: i32 = 13;
+    pub const SIMPLIFIED_CHINESE: i32 = 18;
+    pub const TRADITIONAL_CHINESE: i32 = 19;
+    pub const RUSSIAN: i32 = 20;
+    pub const UKRAINIAN: i32 = 21;
+    pub const ARMENIAN: i32 = 22;
+    pub const TURKISH: i32 = 23;
+}
+
+/// The mode bits of [`convert_kana_codepoint`]
+/// (translit_kana_jisx0201_jisx0208.h).
+pub mod kana {
+    pub const HAN2ZEN_ALL: u32 = 0x00001;
+    pub const HAN2ZEN_ALPHA: u32 = 0x00002;
+    pub const HAN2ZEN_NUMERIC: u32 = 0x00004;
+    pub const HAN2ZEN_KATAKANA: u32 = 0x00010;
+    pub const HAN2ZEN_HIRAGANA: u32 = 0x00020;
+    pub const ZENKAKU_HIRA2KATA: u32 = 0x00080;
+    pub const ZEN2HAN_ALL: u32 = 0x00100;
+    pub const ZEN2HAN_ALPHA: u32 = 0x00200;
+    pub const ZEN2HAN_NUMERIC: u32 = 0x00400;
+    pub const ZEN2HAN_KATAKANA: u32 = 0x01000;
+    pub const ZEN2HAN_HIRAGANA: u32 = 0x02000;
+    pub const ZENKAKU_KATA2HIRA: u32 = 0x08000;
+    pub const HAN2ZEN_GLUE: u32 = 0x10000;
 }
 
 /// `php_case_mode` (php_unicode.h), the `MB_CASE_*` constants.
@@ -107,6 +158,22 @@ pub struct Encoding {
 // SAFETY: every mbfl_encoding is a `const` C object; nothing writes to it.
 unsafe impl Sync for Encoding {}
 
+/// `mbfl_language`: a language and the encodings its mails use (immutable
+/// C data).
+#[repr(C)]
+pub struct Language {
+    no_language: c_int,
+    name: *const c_char,
+    short_name: *const c_char,
+    aliases: *const *const c_char,
+    mail_charset: c_int,
+    mail_header_encoding: c_int,
+    mail_body_encoding: c_int,
+}
+
+// SAFETY: every mbfl_language is a `const` C object; nothing writes to it.
+unsafe impl Sync for Language {}
+
 #[repr(C)]
 struct RawBuf {
     out: *mut u8,
@@ -134,6 +201,18 @@ extern "C" {
     fn mbfl_get_supported_encodings() -> *const *const Encoding;
     #[link_name = "rhp_mbfl_encoding_preferred_mime_name"]
     fn mbfl_encoding_preferred_mime_name(encoding: *const Encoding) -> *const c_char;
+    #[link_name = "rhp_mbfl_name2no_language"]
+    fn mbfl_name2no_language(name: *const c_char) -> c_int;
+    #[link_name = "rhp_mbfl_no2language"]
+    fn mbfl_no2language(no_language: c_int) -> *const Language;
+    #[link_name = "rhp_mb_convert_kana_codepoint"]
+    fn mb_convert_kana_codepoint(
+        c: u32,
+        next: u32,
+        consumed: *mut bool,
+        second: *mut u32,
+        mode: c_uint,
+    ) -> u32;
     #[link_name = "rhp_mb_fast_convert"]
     fn mb_fast_convert(
         input: *mut u8,
@@ -169,6 +248,7 @@ extern "C" {
     fn rhp_mb_convert_buf_append(buf: *mut RawBuf, s: *const u8, len: usize) -> bool;
     fn rhp_mbfl_eaw_table(len: *mut usize) -> *const [i32; 2];
     fn rhp_mbfl_rare_cp_bitvec(len: *mut usize) -> *const u32;
+    fn rhp_mbfl_mime_char_needs_qencode(c: u8) -> bool;
     fn rhp_mbfl_version() -> *const c_char;
 
     static rhp_zend_empty_string: *mut ZendString;
@@ -405,6 +485,71 @@ impl Encoding {
     }
 }
 
+impl Language {
+    /// `mbfl_name2no_language`: the number of the language with this name,
+    /// short name or alias, ignoring case. Reads `name` up to its first NUL.
+    pub fn no_by_name(name: &[u8]) -> Option<i32> {
+        let end = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+        let c = std::ffi::CString::new(&name[..end]).ok()?;
+        // SAFETY: the C reads the NUL-terminated string.
+        let no = unsafe { mbfl_name2no_language(c.as_ptr()) };
+        (no != -1).then_some(no)
+    }
+
+    /// `mbfl_no2language`.
+    pub fn by_no(no: i32) -> Option<&'static Language> {
+        // SAFETY: the result is a static language or NULL.
+        unsafe { mbfl_no2language(no).as_ref() }
+    }
+
+    pub fn name(&self) -> &'static [u8] {
+        cstr(self.name)
+    }
+
+    /// `mail_charset`, as an encoding.
+    pub fn mail_charset(&self) -> &'static Encoding {
+        Encoding::by_no(self.mail_charset).expect("a language's charset is an encoding")
+    }
+
+    /// `mail_header_encoding`, as an encoding.
+    pub fn mail_header_encoding(&self) -> &'static Encoding {
+        Encoding::by_no(self.mail_header_encoding).expect("a transfer encoding")
+    }
+
+    /// `mail_body_encoding`, as an encoding.
+    pub fn mail_body_encoding(&self) -> &'static Encoding {
+        Encoding::by_no(self.mail_body_encoding).expect("a transfer encoding")
+    }
+}
+
+/// What `mb_convert_kana_codepoint` gives for one codepoint.
+pub struct Kana {
+    pub converted: u32,
+    /// A second codepoint to put after it (0: none).
+    pub second: u32,
+    /// Whether the following codepoint went into it.
+    pub consumed: bool,
+}
+
+/// `mb_convert_kana_codepoint`: `c`, followed by `next` (0 at the end),
+/// converted as the [`kana`] bits of `mode` say.
+pub fn convert_kana_codepoint(c: u32, next: u32, mode: u32) -> Kana {
+    let (mut second, mut consumed) = (0, false);
+    // SAFETY: the C writes through the two pointers only.
+    let converted = unsafe { mb_convert_kana_codepoint(c, next, &mut consumed, &mut second, mode) };
+    Kana {
+        converted,
+        second,
+        consumed,
+    }
+}
+
+/// `mime_char_needs_qencode[c]` (unicode_prop.h), for an ASCII `c`.
+pub fn mime_char_needs_qencode(c: u8) -> bool {
+    // SAFETY: the C checks the table's bounds.
+    unsafe { rhp_mbfl_mime_char_needs_qencode(c) }
+}
+
 /// `mb_convert_buf`: an output buffer that `from_wchar` appends to.
 pub struct ConvertBuf {
     raw: RawBuf,
@@ -441,6 +586,29 @@ impl ConvertBuf {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// The encoder's state (`buf.state`).
+    pub fn state(&self) -> u32 {
+        self.raw.state
+    }
+
+    /// Puts back a state [`ConvertBuf::state`] gave.
+    pub fn set_state(&mut self, state: u32) {
+        self.raw.state = state;
+    }
+
+    /// `mb_convert_buf_reset`: drops what comes after the first `len` bytes.
+    pub fn reset(&mut self, len: usize) {
+        assert!(len <= self.len());
+        // SAFETY: `len` is within the bytes written so far.
+        self.raw.out = unsafe { zstr_val(self.raw.str).add(len) };
+    }
+
+    /// The bytes written so far.
+    pub fn written(&self) -> &[u8] {
+        // SAFETY: the buffer is live and `out` marks the end of its data.
+        unsafe { std::slice::from_raw_parts(zstr_val(self.raw.str), self.len()) }
     }
 
     /// Appends raw bytes (`MB_CONVERT_BUF_ENSURE_EX` + copy). False when the
@@ -525,7 +693,10 @@ pub fn convert_case(
 }
 
 /// `mbfl_strcut`: the bytes from byte `from` for `len` bytes, moved to
-/// character boundaries. None when its buffer could not grow (memory_limit).
+/// character boundaries, for the encodings mb_strcut leaves to libmbfl's
+/// filters (no [`Encoding::cut`], fixed width or [`Encoding::mblen_table`]:
+/// those have none any more). None without filters, or when its buffer could
+/// not grow (memory_limit).
 pub fn strcut(input: &[u8], enc: &Encoding, from: usize, len: usize) -> Option<Vec<u8>> {
     let mut string = MbflString {
         encoding: enc,

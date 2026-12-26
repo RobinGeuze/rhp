@@ -1,0 +1,17 @@
+unset: 0
+reference: Error: Cannot access uninitialized non-nullable property mysqli::$errno by reference
+increment: Error: Typed property mysqli::$errno must not be accessed before initialization
+compound: Error: Typed property mysqli::$error must not be accessed before initialization
+dimension: Error: Property access is not allowed yet
+driver |=: 3
+driver reference: 3
+driver =: 1
+driver null: TypeError: Cannot assign null to property mysqli_driver::$report_mode of type int
+quiet errno: [true,true,0,"none"]
+read errno: 0
+quiet affected_rows: [false,true,"none","none"]
+read affected_rows: Error: Property access is not allowed yet
+quiet info: [false,true,"none","none"]
+read info: Error: Property access is not allowed yet
+poll: TypeError: mysqli_poll(): Argument #1 ($read) must be an instance of mysqli, mysqli given
+poll: Error: mysqli object is not fully initialized

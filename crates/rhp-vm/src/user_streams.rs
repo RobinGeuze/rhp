@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use rhp_builtins::main::streams::userspace::{self, UserStream, UserWrapper};
 use rhp_builtins::{self as builtins, Host};
+use rhp_values::text::lossless;
 use rhp_values::Value;
 
 use crate::streams::{res_id, StreamState};
@@ -65,7 +66,9 @@ impl Vm {
         let mut us = slot.take()?;
         let was = rec.no_fclose;
         rec.no_fclose |= guard;
+        let source = self.work_on_stream(id);
         let r = f(&mut us, self);
+        self.done_with_stream(source);
         self.user_put(id, us, was);
         Some(r)
     }
@@ -117,15 +120,19 @@ impl Vm {
         if dir {
             self.last_dir = Some(v.clone());
         }
-        // php leaves a user stream's `ctx` unset (the wrapper object's
-        // `context` property holds the context): stream_context_get_options
-        // on the stream gets a fresh context
-        let _ = ctx;
+        // (_php_stream_opendir attaches none)
+        if let Some(c) = ctx.filter(|_| !dir) {
+            self.attach_context(&v, &c);
+        }
         v
     }
 
     pub(crate) fn host_user_stream_take(&mut self, res: &Value) -> Option<Box<UserStream>> {
         let id = res_id(res)?;
+        if matches!(self.streams.get(&id), Some(StreamState::User(_))) {
+            // (until the builtin is done with it, which tells nobody)
+            self.work_on_stream(id);
+        }
         match &mut self.streams.record_mut(id)?.state {
             StreamState::User(slot) => slot.take(),
             _ => None,
@@ -151,18 +158,22 @@ impl Vm {
         ctx: &Value,
     ) -> Option<Value> {
         if w.is_url && !self.user_url_allowed(path)? {
-            builtins::main::streams::note_wrapper_error("no suitable wrapper could be found");
+            builtins::main::streams::note_wrapper_error(builtins::NO_SUITABLE_WRAPPER);
             return None;
         }
         // php_stream_context_from_zval(zcontext, 0): the default context
         let ctx = match ctx {
             Value::Resource(_) => Some(ctx.clone()),
+            Value::Bool(_) => None, // `NO_CONTEXT`
             _ => Some(builtins::Host::default_stream_context(self)),
         };
         let opened = userspace::open(self, w, open_path, mode, options, ctx.as_ref())?;
         let mut s = opened.stream;
         s.orig_path = path.to_vec();
-        s.opened_for_append(self);
+        // (a stream made seekable is returned at once)
+        if options & userspace::MUST_SEEK == 0 {
+            s.opened_for_append(self);
+        }
         Some(self.host_user_stream_insert(s, ctx))
     }
 
@@ -181,9 +192,10 @@ impl Vm {
         let n = path.iter().position(|&b| b == b':').unwrap_or(0);
         let msg = format!(
             "{}:// wrapper is disabled in the server configuration by {off}=0",
-            String::from_utf8_lossy(&path[..n])
+            lossless(&path[..n])
         );
-        if let Err(t) = self.docref_diagnostic(builtins::E_WARNING, msg.as_bytes()) {
+        if let Err(t) = self.docref_diagnostic(builtins::E_WARNING, &rhp_values::text::bytes(&msg))
+        {
             self.pending_throw.get_or_insert(t);
         }
         Some(false)
@@ -201,10 +213,8 @@ impl Vm {
     }
 
     /// Close a user stream whose record was removed from the table.
-    pub(crate) fn close_user_state(&mut self, s: Option<Box<UserStream>>) {
-        if let Some(mut s) = s {
-            s.close(self);
-        }
+    pub(crate) fn close_user_state(&mut self, s: Option<Box<UserStream>>) -> bool {
+        s.is_none_or(|mut s| s.close(self))
     }
 
     /// The `stream_get_meta_data` fields of a user stream.
@@ -239,15 +249,17 @@ pub(crate) enum UserInclude {
         stream: Box<UserStream>,
     },
     /// The open failed: the reason for "Failed to open stream" (none:
-    /// no such warning) and the path it names (the include_path match
-    /// when the name resolved).
-    Failed(Option<String>, Vec<u8>),
+    /// no such warning).
+    Failed(Option<String>),
     /// An `_once` include of a file already included.
     AlreadyIncluded,
 }
 
 // php_streams.h open options
 const STREAM_OPEN_FOR_ZEND_STREAM: i64 = 0x10000;
+/// The options of an include's open.
+pub(crate) const INCLUDE_OPTIONS: i64 =
+    userspace::USE_PATH | userspace::STREAM_OPEN_FOR_INCLUDE | STREAM_OPEN_FOR_ZEND_STREAM;
 const STREAM_ASSUME_REALPATH: i64 = 0x4000;
 
 impl Vm {
@@ -256,6 +268,7 @@ impl Vm {
     pub(crate) fn user_include(
         &mut self,
         raw: &[u8],
+        resolved: Option<&[u8]>,
         kind: rhp_bytecode::IncludeKind,
     ) -> Result<Option<UserInclude>, rhp_values::Thrown> {
         // zend_resolve_path first: a URL is not resolved; a plain name is,
@@ -266,17 +279,13 @@ impl Vm {
                 None => return Ok(None),
             }
         } else {
-            let r = userspace::resolve_path(self, raw);
-            if let Some(t) = self.pending_throw.take() {
-                return Err(t);
-            }
-            match r {
-                Some(r) => match userspace::locate(self, &r) {
+            match resolved {
+                Some(r) => match userspace::locate(self, r) {
                     Some((w, p)) => {
-                        if kind.is_once() && self.included_files.contains(&r) {
+                        if kind.is_once() && self.included_files.contains(r) {
                             return Ok(Some(UserInclude::AlreadyIncluded));
                         }
-                        (w, p, Some(r))
+                        (w, p, Some(r.to_vec()))
                     }
                     None => return Ok(None),
                 },
@@ -301,13 +310,12 @@ impl Vm {
                 let n = raw.iter().position(|&b| b == b':').unwrap_or(0);
                 let msg = format!(
                     "{fname}(): {}:// wrapper is disabled in the server configuration by {off}=0",
-                    String::from_utf8_lossy(&raw[..n])
+                    lossless(&raw[..n])
                 );
-                self.diag(builtins::E_WARNING, &msg)?;
-                return Ok(Some(UserInclude::Failed(
-                    Some("no suitable wrapper could be found".into()),
-                    raw.to_vec(),
-                )));
+                self.include_warning(&rhp_values::text::bytes(&msg))?;
+                return Ok(Some(UserInclude::Failed(Some(
+                    "no suitable wrapper could be found".into(),
+                ))));
             }
         }
         let options = userspace::STREAM_OPEN_FOR_INCLUDE
@@ -335,9 +343,7 @@ impl Vm {
             self.include_docref = None;
             let reason = builtins::main::streams::take_wrapper_error()
                 .unwrap_or_else(|| "operation failed".to_string());
-            // zend_stream_open names the resolved path
-            let shown = resolved.unwrap_or_else(|| raw.to_vec());
-            return Ok(Some(UserInclude::Failed(Some(reason), shown)));
+            return Ok(Some(UserInclude::Failed(Some(reason))));
         };
         let mut s = opened.stream;
         s.orig_path = raw.to_vec();
@@ -405,7 +411,7 @@ impl Vm {
             if let Some(t) = self.pending_throw.take() {
                 return Err(t);
             }
-            return Ok(Some(UserInclude::Failed(None, raw.to_vec())));
+            return Ok(Some(UserInclude::Failed(None)));
         }
         Ok(Some(UserInclude::Opened {
             key,

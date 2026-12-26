@@ -17,8 +17,12 @@ use crate::util::{compile_error, dirname, strip_dollar};
 
 impl ProtoBuilder<'_> {
     pub(crate) fn compile_expr(&mut self, expr: &Expression) -> Result<Reg, Thrown> {
+        rhp_values::stack::deep(|| self.compile_expr_deep(expr))
+    }
+
+    fn compile_expr_deep(&mut self, expr: &Expression) -> Result<Reg, Thrown> {
         use mago_span::HasSpan;
-        if self.scope_kind == ScopeKind::Init {
+        if self.scope_kind == ScopeKind::Init || self.in_param_default {
             // A constant expression reports at the line of the node being
             // evaluated (zend_ast_evaluate_ex's EG(lineno_override)).
             let line = self.cx.line_of(expr.span().start.offset);
@@ -27,6 +31,8 @@ impl ProtoBuilder<'_> {
             self.cur_line = saved;
             return r;
         }
+        // zend_compile_expr sets CG(zend_lineno), and leaves it so.
+        self.cur_line = self.cx.line_of(crate::stmt::ast_offset(expr));
         self.compile_expr_at(expr)
     }
 
@@ -200,11 +206,23 @@ impl ProtoBuilder<'_> {
                     dst,
                     obj: cur,
                     name,
+                    site: 0,
                 },
             });
             cur = dst;
         }
         Ok(Some(cur))
+    }
+
+    /// The value of a branch goes to the expression's register; a temporary
+    /// that held it does not hold it any longer (php's QM_ASSIGN).
+    pub(crate) fn mov_branch(&mut self, dst: Reg, src: Reg) {
+        let used_again = self.expr_regs.iter().any(|&(_, r)| r == src);
+        self.emit(if src < self.num_cvs || used_again {
+            Instr::Mov { dst, src }
+        } else {
+            Instr::MovTake { dst, src }
+        });
     }
 
     /// A nullsafe guard on `src` for the open chain.
@@ -256,7 +274,11 @@ impl ProtoBuilder<'_> {
             Expression::ArrayAccess(aa) if is_globals_var(aa.array) => {
                 let name = self.compile_expr(aa.index)?;
                 let dst = self.alloc_temp();
-                self.emit(Instr::FetchGlobal { dst, name });
+                self.emit(Instr::FetchGlobal {
+                    dst,
+                    name,
+                    write: false,
+                });
                 Ok(dst)
             }
             Expression::ArrayAccess(aa) => {
@@ -283,6 +305,11 @@ impl ProtoBuilder<'_> {
                 // ZEND_AST_NEW takes its class name's line.
                 self.call_lines
                     .push(self.cx.line_of(inst.class.span().start.offset));
+                if let Some(at) = inst.argument_list.as_ref().and_then(refused_placeholder) {
+                    let line = self.call_lines[self.call_lines.len() - 1];
+                    let msg = "Cannot create Closure for new expression".into();
+                    self.cx.fatal_line(at, line, msg);
+                }
                 let r = self.compile_new(inst);
                 self.call_lines.pop();
                 r
@@ -300,6 +327,7 @@ impl ProtoBuilder<'_> {
                 let src = self.compile_expr(cl.object)?;
                 let dst = self.alloc_temp();
                 self.emit(Instr::CloneObj { dst, src });
+                self.free_operand(cl.object, src);
                 Ok(dst)
             }
             Expression::Throw(t) => {
@@ -331,6 +359,24 @@ impl ProtoBuilder<'_> {
                     Call::StaticMethod(smc) => &smc.argument_list,
                 };
                 self.check_arg_order(args);
+                if let Some(at) = refused_placeholder(args) {
+                    // The line of what was compiled last: a bound argument,
+                    // or the method's name.
+                    let bound = args.arguments.iter().rev().find_map(|a| match a {
+                        Argument::Positional(p) if p.ellipsis.is_some() => None,
+                        _ if matches!(a.value(), Expression::Error(_)) => None,
+                        _ => Some(crate::stmt::ast_offset(a.value())),
+                    });
+                    let last = bound.unwrap_or_else(|| match call {
+                        Call::NullSafeMethod(mc) => mc.method.span().start.offset,
+                        _ => at,
+                    });
+                    self.cx.fatal_line(
+                        at,
+                        self.cx.line_of(last),
+                        "Cannot combine nullsafe operator with Closure creation".into(),
+                    );
+                }
                 self.call_lines.push(self.cx.line_of(at.start.offset));
                 let r = self.compile_call(call);
                 self.call_lines.pop();
@@ -354,7 +400,11 @@ impl ProtoBuilder<'_> {
             Expression::PartialApplication(pa) => self.compile_fcc(pa),
             Expression::Yield(y) => self.compile_yield(y),
             Expression::MagicConstant(mc) => self.compile_magic_const(mc),
-            Expression::ArrayAppend(_) if self.func_arg_read => {
+            Expression::ArrayAppend(ap) if self.func_arg_read => {
+                // (The fetch of a variable is the refused one itself.)
+                if !matches!(ap.array, Expression::Variable(_)) {
+                    self.compile_expr(ap.array)?;
+                }
                 let k = self.intern_const(Value::str("Cannot use [] for reading"));
                 self.emit(Instr::ThrowError { k });
                 Ok(self.alloc_temp())
@@ -394,6 +444,7 @@ impl ProtoBuilder<'_> {
                 dst,
                 class: ClassRef::SelfClass,
                 name,
+                site: 0,
             });
             return Ok(dst);
         }
@@ -431,9 +482,13 @@ impl ProtoBuilder<'_> {
 
     /// `__FUNCTION__`: "" at top level, the function/method name, or a closure's
     /// generated `{closure:…}` name.
-    fn magic_function_name(&self) -> Vec<u8> {
+    pub(crate) fn magic_function_name(&self) -> Vec<u8> {
         match self.scope_kind {
-            ScopeKind::Main | ScopeKind::Init => Vec::new(),
+            ScopeKind::Main => Vec::new(),
+            ScopeKind::Init => {
+                let names = self.init_names.as_ref();
+                names.map(|n| n.0.clone()).unwrap_or_default()
+            }
             ScopeKind::Function | ScopeKind::Method => self.name.as_bytes().to_vec(),
             ScopeKind::Closure => self
                 .magic_fn_name
@@ -445,7 +500,7 @@ impl ProtoBuilder<'_> {
 
     /// `__METHOD__`: "Class::method" in a method, the function name in a free
     /// function, the closure name in a closure, "" at top level.
-    fn magic_method_name(&self) -> Vec<u8> {
+    pub(crate) fn magic_method_name(&self) -> Vec<u8> {
         match self.scope_kind {
             ScopeKind::Method => {
                 let mut v = self
@@ -458,7 +513,11 @@ impl ProtoBuilder<'_> {
                 v
             }
             ScopeKind::Function | ScopeKind::Closure => self.magic_function_name(),
-            ScopeKind::Main | ScopeKind::Init => Vec::new(),
+            ScopeKind::Main => Vec::new(),
+            ScopeKind::Init => {
+                let names = self.init_names.as_ref();
+                names.map(|n| n.1.clone()).unwrap_or_default()
+            }
         }
     }
 
@@ -495,6 +554,36 @@ impl ProtoBuilder<'_> {
         r
     }
 
+    /// Emit the instruction that takes `e`, compiled last: php's opline has
+    /// the line CG(zend_lineno) was left at, that of the last node compiled.
+    pub(crate) fn emit_after(&mut self, e: &Expression, instr: Instr) {
+        use mago_span::HasSpan;
+        let mut last = e;
+        loop {
+            last = match last {
+                Expression::Parenthesized(p) => p.expression,
+                Expression::Binary(b) => b.rhs,
+                Expression::UnaryPrefix(u) => u.operand,
+                Expression::CompositeString(cs) => match cs.parts().last() {
+                    Some(StringPart::Expression(e)) => e,
+                    Some(StringPart::BracedExpression(b)) => b.expression,
+                    _ => break,
+                },
+                _ => break,
+            };
+        }
+        let line = self.cx.line_of(last.span().start.offset);
+        // (A constant expression reports at the node's own line.)
+        let line = match self.scope_kind {
+            ScopeKind::Init => self.cur_line,
+            _ if self.in_param_default => self.cur_line,
+            _ => line.max(self.cur_line),
+        };
+        let saved = std::mem::replace(&mut self.cur_line, line);
+        self.emit(instr);
+        self.cur_line = saved;
+    }
+
     fn compile_binary(&mut self, b: &crate::parse::cst::Binary) -> Result<Reg, Thrown> {
         use BinaryOperator as Op;
         // Short-circuit operators lower to branches.
@@ -503,15 +592,28 @@ impl ProtoBuilder<'_> {
             Op::Or(_) | Op::LowOr(_) => return self.compile_logical(b, false),
             Op::NullCoalesce(_) => return self.compile_coalesce(b),
             Op::Instanceof(_) => {
+                // zend_compile_instanceof: a constant is no instance, and
+                // the class is not looked at.
+                if crate::fold::fold_const(self.cx, b.lhs).is_ok() {
+                    return Ok(self.load_const(Value::Bool(false)));
+                }
                 let val = self.compile_expr(b.lhs)?;
                 let class = self.class_ref(b.rhs)?;
+                self.class_of_temp(b.rhs, class);
                 let dst = self.alloc_temp();
-                self.emit(Instr::InstanceOf { dst, val, class });
+                // (The instruction frees `val`.)
+                self.emit(Instr::InstanceOf {
+                    dst,
+                    val,
+                    class,
+                    site: 0,
+                });
                 return Ok(dst);
             }
             _ => {}
         }
 
+        let mark = self.next_temp;
         let (mut a, mut r) = (self.compile_expr(b.lhs)?, self.compile_expr(b.rhs)?);
         if let Op::StringConcat(_) = &b.operator {
             a = self.concat_const_array_cast(b.lhs, a);
@@ -543,6 +645,7 @@ impl ProtoBuilder<'_> {
             a,
             b: r,
             kind: k,
+            free: a >= self.num_cvs || r >= self.num_cvs,
         };
         let instr = match &b.operator {
             Op::Addition(_) => Instr::Add { dst, a, b: r },
@@ -576,6 +679,7 @@ impl ProtoBuilder<'_> {
                     a: ta,
                     b: tb,
                     kind: CmpKind::NotIdentical,
+                    free: false,
                 }
             }
             Op::And(_)
@@ -587,8 +691,8 @@ impl ProtoBuilder<'_> {
                 unreachable!("handled above")
             }
         };
-        self.emit(instr);
-        Ok(dst)
+        self.emit_after(b.rhs, instr);
+        Ok(self.reclaim_temps_but(mark, dst))
     }
 
     /// `&&`/`and` (is_and=true) or `||`/`or` lowered to short-circuit branches,
@@ -639,11 +743,15 @@ impl ProtoBuilder<'_> {
     fn compile_coalesce(&mut self, b: &crate::parse::cst::Binary) -> Result<Reg, Thrown> {
         let dst = self.alloc_temp();
         let a = self.compile_quiet(b.lhs)?;
-        self.emit(Instr::MovIs { dst, src: a });
+        if a < self.num_cvs {
+            self.emit(Instr::MovIs { dst, src: a });
+        } else {
+            self.mov_branch(dst, a);
+        }
         let jnn = self.code.len();
         self.emit(Instr::Nop); // JmpNotNull dst -> end
         let r = self.compile_expr(b.rhs)?;
-        self.emit(Instr::Mov { dst, src: r });
+        self.mov_branch(dst, r);
         let end = self.code.len() as u32;
         self.code[jnn] = Instr::JmpNotNull {
             src: dst,
@@ -680,7 +788,7 @@ impl ProtoBuilder<'_> {
                 self.emit(Instr::BeginSilence);
                 let a = self.compile_expr(u.operand)?;
                 let dst = self.alloc_temp();
-                self.emit(Instr::Mov { dst, src: a });
+                self.mov_branch(dst, a);
                 self.emit(Instr::EndSilence);
                 return Ok(dst);
             }
@@ -789,15 +897,21 @@ impl ProtoBuilder<'_> {
         }
         let dst = self.alloc_temp();
         let cond = self.compile_expr(c.condition)?;
+        // Elvis: the condition is the value when truthy. The jump frees a
+        // temporary.
+        let early = c.then.is_none() && cond >= self.num_cvs;
+        if early {
+            self.emit(Instr::Mov { dst, src: cond });
+        }
         let jf = self.code.len();
         self.emit(Instr::Nop); // JmpFalse cond -> else
         match &c.then {
             Some(then) => {
                 let t = self.compile_expr(then)?;
-                self.emit(Instr::Mov { dst, src: t });
+                self.mov_branch(dst, t);
             }
+            None if early => {}
             None => {
-                // Elvis: reuse the condition value when truthy.
                 self.emit(Instr::Mov { dst, src: cond });
             }
         }
@@ -805,7 +919,7 @@ impl ProtoBuilder<'_> {
         self.emit(Instr::Nop); // Jmp end
         let else_label = self.code.len() as u32;
         let e = self.compile_expr(c.r#else)?;
-        self.emit(Instr::Mov { dst, src: e });
+        self.mov_branch(dst, e);
         let end = self.code.len() as u32;
         self.code[jf] = Instr::JmpFalse {
             cond,
@@ -892,11 +1006,14 @@ impl ProtoBuilder<'_> {
         // ZEND_INIT_ARRAY's size: the number of elements.
         let cap = els.clone().count() as u32;
         self.emit(Instr::NewArray { dst, cap });
+        let mark = self.next_temp;
         for el in els {
+            self.reclaim_temps(mark);
             match el {
                 ArrayElement::KeyValue(kv) => {
                     let key = self.compile_expr(kv.key)?;
                     if let Some(inner) = as_reference(kv.value).filter(|i| !is_this_var(i)) {
+                        self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrSetRef { arr: dst, key, val });
                     } else {
@@ -907,6 +1024,7 @@ impl ProtoBuilder<'_> {
                 }
                 ArrayElement::Value(v) => {
                     if let Some(inner) = as_reference(v.value).filter(|i| !is_this_var(i)) {
+                        self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrPushRef { arr: dst, val });
                     } else {
@@ -943,6 +1061,7 @@ impl ProtoBuilder<'_> {
             argc: 1,
             fallback,
             flags: rhp_bytecode::CallFlags::default(),
+            site: 0,
         });
         let jpos = self.code.len();
         self.emit(Instr::Nop);
@@ -983,6 +1102,7 @@ impl ProtoBuilder<'_> {
             argc: 1,
             fallback,
             flags: rhp_bytecode::CallFlags::default(),
+            site: 0,
         });
         Ok(dst)
     }
@@ -1007,9 +1127,11 @@ impl ProtoBuilder<'_> {
         let dst = self.alloc_temp();
         let empty = self.intern_const(Value::str(""));
         self.emit(Instr::LoadConst { dst, k: empty });
+        let mark = self.next_temp;
         use crate::parse::cst::DocumentKind;
         let escapes = !matches!(cs, CompositeString::Document(d) if d.kind == DocumentKind::Nowdoc);
         for part in parts.iter() {
+            self.reclaim_temps(mark);
             let pr = match part {
                 StringPart::Literal(l) => {
                     if escapes {
@@ -1034,7 +1156,11 @@ impl ProtoBuilder<'_> {
                     self.emit(Instr::LoadConst { dst: key, k });
                     let r = self.alloc_temp();
                     if is_globals_var(aa.array) {
-                        self.emit(Instr::FetchGlobal { dst: r, name: key });
+                        self.emit(Instr::FetchGlobal {
+                            dst: r,
+                            name: key,
+                            write: false,
+                        });
                     } else {
                         let arr = self.compile_expr(aa.array)?;
                         self.emit(Instr::DimFetch { dst: r, arr, key });
@@ -1052,7 +1178,12 @@ impl ProtoBuilder<'_> {
                 StringPart::Expression(e) => self.compile_expr(e)?,
                 StringPart::BracedExpression(b) => self.compile_expr(b.expression)?,
             };
-            self.emit(Instr::Concat { dst, a: dst, b: pr });
+            let instr = Instr::Concat { dst, a: dst, b: pr };
+            match part {
+                StringPart::Expression(e) => self.emit_after(e, instr),
+                StringPart::BracedExpression(b) => self.emit_after(b.expression, instr),
+                StringPart::Literal(_) => self.emit(instr),
+            }
         }
         Ok(dst)
     }
@@ -1071,11 +1202,12 @@ impl ProtoBuilder<'_> {
         let Some(name) = name else {
             // zend_compile_encaps_list, at the list's line; the fetch runs
             // at the variable's own line.
-            self.cx.compile_diags.borrow_mut().push((
+            self.cx.diag_line(
                 rhp_values::E_DEPRECATED,
-                "Using ${expr} (variable variables) in strings is deprecated, use {${expr}} instead".into(),
+                at,
                 list_line,
-            ));
+                "Using ${expr} (variable variables) in strings is deprecated, use {${expr}} instead".into(),
+            );
             let saved = std::mem::replace(&mut self.cur_line, self.cx.line_of(at));
             let r = self.compile_variable(&Variable::Indirect(iv.clone()));
             self.cur_line = saved;
@@ -1602,7 +1734,7 @@ fn node_has_yield(node: Node) -> bool {
         _ => {}
     }
     let mut found = false;
-    node.visit_children(|ch| found = found || node_has_yield(ch));
+    node.visit_children(|ch| found = found || crate::deep_node(ch, || node_has_yield(ch)));
     found
 }
 
@@ -1657,7 +1789,7 @@ fn literal_bool(e: &Expression) -> Option<bool> {
                 BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => false,
                 _ => return None,
             };
-            match literal_bool(b.lhs)? {
+            match rhp_values::stack::deep(|| literal_bool(b.lhs))? {
                 v if v != is_and => Some(v),
                 _ => literal_bool(b.rhs),
             }
@@ -1676,4 +1808,13 @@ fn literal_bool(e: &Expression) -> Option<bool> {
         }
         _ => None,
     }
+}
+
+/// The offset of the first placeholder in the argument list of a call that
+/// can't be partially applied.
+pub(crate) fn refused_placeholder(args: &crate::parse::cst::ArgumentList) -> Option<u32> {
+    args.arguments.iter().find_map(|a| match a.value() {
+        Expression::Error(span) => Some(span.start.offset),
+        _ => None,
+    })
 }

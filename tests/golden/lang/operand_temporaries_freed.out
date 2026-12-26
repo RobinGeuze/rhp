@@ -1,0 +1,83 @@
+[~a]5|a
+[~b][~bc]bc|b
+[~c]in
+[~d]7|d
+[~e]3|e
+[~f]4|f
+[~g]1|g
+[~h]8|h
+[~i]in i
+[~j]D|j
+[~l]1|l
+[~m]1|m
+[~n]after n
+[~nc][~o]1|o
+[~q]q|q
+[~r]1|r
+[~s]s|s
+[~t]5|t
+[~u]u|u
+[~v]v|v
+w
+[~w]
+[~y]6|y
+[~z][~z2]zz2|z
+[~A]five|A
+[~B]y|B
+[~C]y|C
+[~E][~F]n|E
+[~G]object|G
+anon
+[~ar]arg 5|ar
+[~if]body
+[~not]else
+[~and]right body
+[~or]body
+[~w0]loop
+[~w1]after while
+do
+[~dw][~for]for body
+[~for]
+[~x]inst
+[~q]eq
+[~io]io
+[~em][~is]is
+sw
+[~sw][~c1]case
+[~m]arm
+[~t]a
+el
+[~el]nc
+[~nc]
+[~cast]cast
+[~n1]n
+[~and2]1and
+[~xor]xor
+[~dim]dimdim
+[~cat]sxcat
+[~int]i1sint
+[~arg]1arg
+[~chain][~chainm]chainmchain
+fe
+[~fe]
+[~a1][~a2]a12
+[~l1][~l2]l12
+[~m1][~m1m]Tm1
+[~nm][~nmm]nm
+[~si]si
+as
+[~as]
+[~th]caught
+[~pl]3pl
+li
+[~li]end
+it
+in g
+[~y1]it
+[~gt]object
+[~pr]s
+[~cl]s[~clc]cl
+o
+[~o][~rt]rt
+[~st]st
+[~st2][~st2mm][~st2m]st2

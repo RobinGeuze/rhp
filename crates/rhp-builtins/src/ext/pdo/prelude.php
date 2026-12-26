@@ -80,13 +80,30 @@ class PDO
     public const int FETCH_ORI_REL = 5;
     public const int CURSOR_FWDONLY = 0;
     public const int CURSOR_SCROLL = 1;
-    public const int SQLITE_DETERMINISTIC = 2048;
-    public const int SQLITE_ATTR_OPEN_FLAGS = 1000;
-    public const int SQLITE_OPEN_READONLY = 1;
-    public const int SQLITE_OPEN_READWRITE = 2;
-    public const int SQLITE_OPEN_CREATE = 4;
-    public const int SQLITE_ATTR_READONLY_STATEMENT = 1001;
-    public const int SQLITE_ATTR_EXTENDED_RESULT_CODES = 1002;
+    // What pdo_mysql and pdo_sqlite declare, in the order they start.
+    public const MYSQL_ATTR_USE_BUFFERED_QUERY = 1000;
+    public const MYSQL_ATTR_LOCAL_INFILE = 1001;
+    public const MYSQL_ATTR_INIT_COMMAND = 1002;
+    public const MYSQL_ATTR_COMPRESS = 1003;
+    public const MYSQL_ATTR_DIRECT_QUERY = 20;
+    public const MYSQL_ATTR_FOUND_ROWS = 1004;
+    public const MYSQL_ATTR_IGNORE_SPACE = 1005;
+    public const MYSQL_ATTR_SSL_KEY = 1006;
+    public const MYSQL_ATTR_SSL_CERT = 1007;
+    public const MYSQL_ATTR_SSL_CA = 1008;
+    public const MYSQL_ATTR_SSL_CAPATH = 1009;
+    public const MYSQL_ATTR_SSL_CIPHER = 1010;
+    public const MYSQL_ATTR_SERVER_PUBLIC_KEY = 1011;
+    public const MYSQL_ATTR_MULTI_STATEMENTS = 1012;
+    public const MYSQL_ATTR_SSL_VERIFY_SERVER_CERT = 1013;
+    public const MYSQL_ATTR_LOCAL_INFILE_DIRECTORY = 1014;
+    public const SQLITE_DETERMINISTIC = 2048;
+    public const SQLITE_ATTR_OPEN_FLAGS = 1000;
+    public const SQLITE_OPEN_READONLY = 1;
+    public const SQLITE_OPEN_READWRITE = 2;
+    public const SQLITE_OPEN_CREATE = 4;
+    public const SQLITE_ATTR_READONLY_STATEMENT = 1001;
+    public const SQLITE_ATTR_EXTENDED_RESULT_CODES = 1002;
     public function __construct(string $dsn, ?string $username = null, #[\SensitiveParameter] ?string $password = null, ?array $options = null) { __pdo('__construct', $this, $dsn, $username, $password, $options); }
     public static function connect(string $dsn, ?string $username = null, #[\SensitiveParameter] ?string $password = null, ?array $options = null): static { return __pdo('connect', static::class, $dsn, $username, $password, $options); }
     public function beginTransaction() { return __pdo('beginTransaction', $this); }
@@ -125,7 +142,7 @@ class PDOStatement implements IteratorAggregate
     public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0) { return __pdo_stmt('fetch', $this, $mode, $cursorOrientation, $cursorOffset); }
     public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args) { return __pdo_stmt('fetchAll', $this, func_num_args(), $mode, ...$args); }
     public function fetchColumn(int $column = 0) { return __pdo_stmt('fetchColumn', $this, $column); }
-    public function fetchObject(?string $class = "stdClass", array $constructorArgs = []) { return __pdo_stmt('fetchObject', $this, $class, $constructorArgs); }
+    public function fetchObject($class = "stdClass", $constructorArgs = []) { if ($class !== null) { $class = __spl_class_arg('PDOStatement::fetchObject', 1, 'class', '', true, $class); } $constructorArgs = __zpp_arg('PDOStatement::fetchObject', 2, 'constructorArgs', 'array', $constructorArgs); return __pdo_stmt('fetchObject', $this, $class, $constructorArgs); }
     public function getAttribute(int $name) { return __pdo_stmt('getAttribute', $this, $name); }
     public function getColumnMeta(int $column) { return __pdo_stmt('getColumnMeta', $this, $column); }
     public function nextRowset() { return __pdo_stmt('nextRowset', $this); }
@@ -137,6 +154,7 @@ class PDOStatement implements IteratorAggregate
 
 final class PDORow
 {
+    public string $queryString { get { return __pdo_row(0, $this, 'queryString'); return $this->queryString; } set(mixed $value) { __pdo_row(1, $this, 'queryString'); $this->queryString = $value; } }
     public function __construct() { __pdo_row(4, $this, null); }
     public function __get($name) { return __pdo_row(0, $this, $name); }
     public function __set($name, $value) { __pdo_row(1, $this, $name); }

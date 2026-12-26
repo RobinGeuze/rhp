@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 bstr.workspace = true
+corosensei = "=0.3.4"
 indexmap.workspace = true
 libc = "0.2"
 rustc-hash.workspace = true

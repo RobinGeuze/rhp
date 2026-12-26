@@ -3,21 +3,26 @@
 //!
 //! php puts call frames on 256 KiB pages from zend_mm: a frame takes
 //! `(ZEND_CALL_FRAME_SLOT + args + variables + temporaries)` zvals, a frame
-//! that does not fit takes a new page, and the page goes when that frame
-//! returns. So runaway recursion ends in "Allowed memory size of N bytes
+//! that does not fit takes a new page, and gives it back when it returns:
+//! to a cache of up to 32 pages, which stays allocated. So runaway recursion ends in "Allowed memory size of N bytes
 //! exhausted (tried to allocate 2097152 bytes)" when a page needs a new
-//! chunk. rhp's frames live in a `Vec<Frame>` and their registers in a
-//! `Vec<Value>` each; neither allocation is counted. [`FrameStack`]
-//! charges php's pages instead, sized from the frames' register counts.
+//! chunk. rhp's frames live in a `Vec<Frame>` and their registers in the
+//! stack's [`Arena`] or in an allocation of their own ([`crate::regs`]);
+//! none of it is counted. [`FrameStack`] charges php's pages instead, sized
+//! from the frames' register counts.
 //!
-//! Register files are recycled through [`RegPool`]: a call takes the
-//! last one given back (no malloc or free per call).
+//! Register files of their own are recycled through [`RegPool`]: such a
+//! call takes the last one given back (no malloc or free per call).
 
+use std::cell::Cell;
 use std::ops::{Deref, DerefMut};
+use std::ptr::NonNull;
+use std::rc::Rc;
 
 use rhp_values::mem::MemState;
 use rhp_values::Value;
 
+use crate::regs::Arena;
 use crate::Frame;
 
 /// ZEND_VM_STACK_PAGE_SIZE: 16 Ki zvals.
@@ -29,11 +34,55 @@ const HEADER: usize = 2 * 16;
 /// ZEND_CALL_FRAME_SLOT: zend_execute_data, in zvals.
 const FRAME_SLOTS: usize = 5;
 
+/// The free pages each cache keeps.
+const CACHE_MAX: u32 = 32;
+
+/// EG(vm_stack_page_cache) and EG(fiber_vm_stack_page_cache): the pages
+/// returned frames left, by count. They stay charged; every stack of the
+/// request shares them.
+#[derive(Default)]
+struct PageCaches {
+    main: Cell<u32>,
+    fiber: Cell<u32>,
+}
+
+impl PageCaches {
+    /// The cache for pages of `size`.
+    fn of(&self, size: usize) -> Option<&Cell<u32>> {
+        match size {
+            PAGE_SIZE => Some(&self.main),
+            FIBER_PAGE_SIZE => Some(&self.fiber),
+            _ => None,
+        }
+    }
+
+    /// zend_vm_stack_new_page: a cached page, or a new one.
+    fn take(&self, size: usize, mem: &MemState) {
+        match self.of(size) {
+            Some(c) if c.get() > 0 => c.set(c.get() - 1),
+            _ => mem.charge(size),
+        }
+    }
+
+    /// zend_vm_stack_free_call_frame_ex: into the cache while it has room.
+    fn give(&self, size: usize, page_size: usize, mem: &MemState) {
+        match self.of(size) {
+            // (a fiber caches a page of the request's size only as its own)
+            Some(c) if c.get() < CACHE_MAX && (size == FIBER_PAGE_SIZE || size == page_size) => {
+                c.set(c.get() + 1)
+            }
+            _ => mem.discharge(size),
+        }
+    }
+}
+
 /// The frames of one stack (the request's, or a fiber's), with php's VM
 /// stack pages counted for them. It dereferences to the frames as a
 /// slice: frames come and go only through `push`, `pop` and `truncate`.
 pub(crate) struct FrameStack {
     frames: Vec<Frame>,
+    /// The registers of the frames [`crate::direct`] pushes.
+    arena: Arena,
     /// Bytes left on the current page.
     room: usize,
     /// Pages taken after the first: (size, room left on the page below).
@@ -42,6 +91,7 @@ pub(crate) struct FrameStack {
     page_size: usize,
     /// The first page is charged here (a fiber's): given back on drop.
     first_page: usize,
+    caches: Rc<PageCaches>,
     mem: &'static MemState,
 }
 
@@ -50,23 +100,29 @@ impl FrameStack {
     pub(crate) fn new(mem: &'static MemState) -> Self {
         FrameStack {
             frames: Vec::new(),
+            arena: Arena::new(mem, false),
             room: PAGE_SIZE - HEADER,
             pages: Vec::new(),
             page_size: PAGE_SIZE,
             first_page: 0,
+            caches: mem.uncounted(Rc::default),
             mem,
         }
     }
 
-    /// A fiber's stack (zend_fiber_execute's own first page).
-    pub(crate) fn new_fiber(mem: &'static MemState) -> Self {
-        mem.charge(FIBER_PAGE_SIZE);
+    /// A fiber's stack (zend_fiber_execute's own first page), started from
+    /// `self`.
+    pub(crate) fn new_fiber(&self) -> Self {
+        let mem = self.mem;
+        self.caches.take(FIBER_PAGE_SIZE, mem);
         FrameStack {
             frames: Vec::new(),
+            arena: Arena::new(mem, true),
             room: FIBER_PAGE_SIZE - HEADER,
             pages: Vec::new(),
             page_size: FIBER_PAGE_SIZE,
             first_page: FIBER_PAGE_SIZE,
+            caches: Rc::clone(&self.caches),
             mem,
         }
     }
@@ -75,18 +131,74 @@ impl FrameStack {
     /// (zend_vm_stack_push_call_frame_ex).
     #[inline]
     pub(crate) fn push(&mut self, mut frame: Frame) {
-        let size = (FRAME_SLOTS + frame.regs.len() + frame.extra_args.len()) * 16;
+        let size =
+            (FRAME_SLOTS + frame.regs.len() + frame.extra_args().len() + frame.variadic_len()) * 16;
         frame.vm_size = size as u32;
-        frame.vm_page = size > self.room;
-        if frame.vm_page {
-            self.new_page(size);
-        } else {
-            self.room -= size;
-        }
+        frame.vm_page = self.take_room(size);
         if self.frames.len() == self.frames.capacity() {
             self.grow();
         }
         self.frames.push(frame);
+    }
+
+    /// Count `size` bytes of php's VM stack; true: they took a new page.
+    #[inline(always)]
+    fn take_room(&mut self, size: usize) -> bool {
+        let page = size > self.room;
+        if page {
+            self.new_page(size);
+        } else {
+            self.room -= size;
+        }
+        page
+    }
+
+    /// Room for a frame with `n` registers of the arena: its registers and
+    /// itself, both uninitialized, its size in php's stack and whether that
+    /// took a new page. [`FrameStack::push_reserved`] pushes it.
+    #[inline(always)]
+    pub(crate) fn reserve(&mut self, n: usize) -> (NonNull<Value>, *mut Frame, u32, bool) {
+        let size = (FRAME_SLOTS + n) * 16;
+        let page = self.take_room(size);
+        if self.frames.len() == self.frames.capacity() {
+            self.grow();
+        }
+        let regs = self.arena.alloc(n.max(1));
+        // SAFETY: there is room for one more frame.
+        let at = unsafe { self.frames.as_mut_ptr().add(self.frames.len()) };
+        (regs, at, size as u32, page)
+    }
+
+    /// Push the frame that [`FrameStack::reserve`] made room for;
+    /// [`FrameStack::pop_direct`] pops it.
+    ///
+    /// # Safety
+    /// The caller has written the frame and all its registers.
+    #[inline(always)]
+    pub(crate) unsafe fn push_reserved(&mut self) {
+        self.frames.set_len(self.frames.len() + 1);
+    }
+
+    /// Pop the top frame, which [`FrameStack::push_reserved`] pushed and whose
+    /// caller has emptied it: its registers' values, closure and rare fields
+    /// are gone.
+    #[inline(always)]
+    pub(crate) fn pop_direct(&mut self) {
+        let at = self.frames.len() - 1;
+        // SAFETY: the frame is the last one; of its fields only the proto
+        // still needs a drop.
+        unsafe {
+            self.frames.set_len(at);
+            let f = &mut *self.frames.as_mut_ptr().add(at);
+            let (regs, size, page) = (f.regs.base(), f.vm_size, f.vm_page);
+            debug_assert!(f.regs.borrowed() || f.proto.num_registers == 0);
+            debug_assert!(
+                f.closure.is_none() && f.rare.get().is_none() && f.variadic_args.is_none()
+            );
+            std::ptr::drop_in_place(&mut f.proto);
+            self.release_raw(size, page);
+            self.arena.release(regs);
+        }
     }
 
     #[cold]
@@ -103,7 +215,7 @@ impl FrameStack {
         }
         self.pages.push((page, self.room));
         self.room = page - HEADER - size;
-        self.mem.charge(page);
+        self.caches.take(page, self.mem);
     }
 
     #[cold]
@@ -113,10 +225,16 @@ impl FrameStack {
         self.mem.uncounted(|| self.frames.reserve(n));
     }
 
-    /// Pop the top frame, giving its page back when it took one.
+    /// Pop the top frame, giving its page back when it took one. It keeps
+    /// its values, so registers in the arena are exchanged for its own.
     #[inline]
     pub(crate) fn pop(&mut self) -> Option<Frame> {
-        let f = self.frames.pop()?;
+        let mut f = self.frames.pop()?;
+        if f.target.take().is_some() {
+            let regs = f.regs.base();
+            f.regs.detach(self.mem);
+            self.arena.release(regs);
+        }
         self.release(&f);
         Some(f)
     }
@@ -131,7 +249,7 @@ impl FrameStack {
         if page {
             if let Some((page, room)) = self.pages.pop() {
                 self.room = room;
-                self.mem.discharge(page);
+                self.caches.give(page, self.page_size, self.mem);
             }
         } else {
             self.room += size as usize;
@@ -152,7 +270,13 @@ impl FrameStack {
             let (size, page) = (self.frames[i].vm_size, self.frames[i].vm_page);
             self.release_raw(size, page);
         }
+        // The registers go after the values in them.
+        let direct = self.frames[len..].iter().find(|f| f.target.is_some());
+        let regs = direct.map(|f| f.regs.base());
         self.frames.truncate(len);
+        if let Some(p) = regs {
+            self.arena.release_to(p);
+        }
     }
 }
 
@@ -180,6 +304,13 @@ impl Drop for FrameStack {
         let p = std::mem::take(&mut self.pages);
         self.mem.uncounted(|| drop((v, p)));
         self.mem.discharge(self.first_page);
+        if Rc::strong_count(&self.caches) == 1 {
+            // zend_vm_stack_destroy_caches
+            let c = std::mem::take(&mut self.caches);
+            self.mem.discharge(c.main.get() as usize * PAGE_SIZE);
+            self.mem.discharge(c.fiber.get() as usize * FIBER_PAGE_SIZE);
+            self.mem.uncounted(|| drop(c));
+        }
     }
 }
 

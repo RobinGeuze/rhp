@@ -1,0 +1,18 @@
+known known own Known
+[load Mid]
+known known own Known
+mid known own Mid
+[load Ret]
+known known own Known
+ret known own Ret
+late known own Late
+mid known own Mid
+known known own Known
+ret known own Ret
+[load Bad]
+filler - takes(): Argument #1 ($k) must be of type Known|Stringable, Filler given
+Class "Bad" not found
+after2 known own After2
+known known own Known
+late known own Late
+after - takes(): Argument #1 ($k) must be of type Known|Stringable, After given

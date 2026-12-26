@@ -1,5 +1,4 @@
 HTTP/1.1 200 OK
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -9,7 +8,6 @@ routed /hello?x=1 /hello
 
 -----
 HTTP/1.1 200 OK
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -40,7 +38,6 @@ body{}
 
 -----
 HTTP/1.1 404 Not Found
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -56,7 +53,6 @@ code.url { background-color: #eeeeee; font-family:monospace; padding:0 2px;}
 </head><body><h1>Not Found</h1><p>The requested resource <code class="url">/gone.txt</code> was not found on this server.</p></body></html>
 -----
 HTTP/1.1 304 Not Modified
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -64,7 +60,6 @@ X-Powered-By: PHP/{PHP_VERSION}
 
 -----
 HTTP/1.1 200 OK
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -75,7 +70,6 @@ Content-type: text/html; charset=UTF-8
 
 -----
 HTTP/1.1 200 OK
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -89,7 +83,6 @@ Stack trace:
 
 -----
 HTTP/1.1 200 OK
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -101,7 +94,6 @@ w ran
 
 -----
 HTTP/1.1 400 Bad Request
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -117,7 +109,6 @@ code.url { background-color: #eeeeee; font-family:monospace; padding:0 2px;}
 </head><body><h1>Bad Request</h1><p>Your browser sent a request that this server could not understand.</p></body></html>
 -----
 HTTP/1.1 200 OK
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -143,7 +134,6 @@ string(1) "1"
 
 -----
 HTTP/1.1 501 Not Implemented
-Host: 127.0.0.1
 Date: X
 Connection: close
 X-Powered-By: PHP/{PHP_VERSION}
@@ -157,6 +147,119 @@ h1, p { padding-left: 10px; }
 code.url { background-color: #eeeeee; font-family:monospace; padding:0 2px;}
 </style>
 </head><body><h1>Not Implemented</h1><p>Request method not supported.</p></body></html>
+-----
+
+-----
+HTTP/1.1 200 OK
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-type: text/html; charset=UTF-8
+
+string Host=127.0.0.1
+string 123=4
+string Content-Length=3
+QUERY abc
+-----
+HTTP/1.1 100 Continue
+
+HTTP/1.1 200 OK
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-type: text/html; charset=UTF-8
+
+string Host=127.0.0.1
+string Expect=100-continue
+string Content-Length=5
+POST later
+-----
+HTTP/1.1 413 Request Entity Too Large
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-Type: text/html; charset=UTF-8
+Content-Length: 632
+
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>413 Request Entity Too Large</title><style>
+body { background-color: #fcfcfc; color: #333333; margin: 0; padding:0; }
+h1 { font-size: 1.5em; font-weight: normal; background-color: #9999cc; min-height:2em; line-height:2em; border-bottom: 1px inset black; margin: 0; }
+h1, p { padding-left: 10px; }
+code.url { background-color: #eeeeee; font-family:monospace; padding:0 2px;}
+</style>
+</head><body><h1>Request Entity Too Large</h1><p>The request body exceeds the configured <code>post_max_size</code> of 100 bytes.</p></body></html>
+-----
+HTTP/1.1 413 Request Entity Too Large
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-Type: text/html; charset=UTF-8
+Content-Length: 632
+
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>413 Request Entity Too Large</title><style>
+body { background-color: #fcfcfc; color: #333333; margin: 0; padding:0; }
+h1 { font-size: 1.5em; font-weight: normal; background-color: #9999cc; min-height:2em; line-height:2em; border-bottom: 1px inset black; margin: 0; }
+h1, p { padding-left: 10px; }
+code.url { background-color: #eeeeee; font-family:monospace; padding:0 2px;}
+</style>
+</head><body><h1>Request Entity Too Large</h1><p>The request body exceeds the configured <code>post_max_size</code> of 100 bytes.</p></body></html>
+-----
+HTTP/1.1 200 OK
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-type: text/html; charset=UTF-8
+
+string Host=127.0.0.1
+string Content-Length=3, 5
+POST hello
+-----
+HTTP/1.1 200 OK
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-type: text/html; charset=UTF-8
+
+string Host=127.0.0.1
+string Content-Length=3
+string Transfer-Encoding=chunked
+POST hello
+-----
+HTTP/1.1 200 OK
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-type: text/html; charset=UTF-8
+
+string Host=127.0.0.1
+string Transfer-Encoding=chunked
+string Content-Length=3
+POST hello
+-----
+HTTP/1.1 200 OK
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-type: text/html; charset=UTF-8
+
+string Host=127.0.0.1
+string Transfer-Encoding=xchunked
+string Content-Length=5
+POST hello
+-----
+
+-----
+
+-----
+HTTP/1.1 200 OK
+Date: X
+Connection: close
+X-Powered-By: PHP/{PHP_VERSION}
+Content-type: text/html; charset=UTF-8
+
+string Host=h
+string X=1
+GET 
 -----
 
 -----
@@ -215,6 +318,49 @@ Stack trace:
 [T] 127.0.0.1:P Closing
 [T] 127.0.0.1:P Accepted
 [T] 127.0.0.1:P [501]: NOTIMPLEMENTED / - E
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P Invalid request (Malformed HTTP request)
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P [200]: QUERY /sub/body.php
+[T] shutdown ran
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P [200]: POST /sub/body.php
+[T] shutdown ran
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P [413]: POST /sub/body.php - E
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P [413]: POST /sub/body.php - E
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P [200]: POST /sub/body.php
+[T] shutdown ran
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P [200]: POST /sub/body.php
+[T] shutdown ran
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P [200]: POST /sub/body.php
+[T] shutdown ran
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P [200]: POST /sub/body.php
+[T] shutdown ran
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P Invalid request (Malformed HTTP request)
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P Invalid request (Malformed HTTP request)
+[T] 127.0.0.1:P Closing
+[T] 127.0.0.1:P Accepted
+[T] 127.0.0.1:P [200]: GET /sub/body.php
+[T] shutdown ran
 [T] 127.0.0.1:P Closing
 [T] 127.0.0.1:P Accepted
 [T] 127.0.0.1:P Invalid request (Malformed HTTP request)

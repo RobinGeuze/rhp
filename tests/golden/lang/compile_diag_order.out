@@ -1,0 +1,7 @@
+1 Returning a value from a constructor is deprecated
+1 Returning null from Foo::__debugInfo() is deprecated, make the return type non-nullable and return an empty array instead
+2 Returning a value from a constructor is deprecated
+3 Returning null from Foo2::__debugInfo() is deprecated, make the return type non-nullable and return an empty array instead
+1 Using "is" as a class name is deprecated since 8.6
+1 Declaring class constant called 'namespace' is deprecated
+1 Returning from a finally block is deprecated

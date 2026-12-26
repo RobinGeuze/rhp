@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Check that a long process grows no more under rhp than under php.
+
+    python3 tests/apps/memory.py [ROW...] [--candidate BIN] [--rounds N]
+    python3 tests/apps/memory.py --worker [--candidate BIN]
+
+Without --worker: each row of memory/grow.php (one kind of work: streams,
+cycles, fibers, DOM, PDO, curl, ...) is done ROUNDS times after a warm-up,
+under `php -n` and `rhp -n`, and the growth of the process is compared.
+
+--worker: a Laravel queue worker runs 1000 jobs in one process
+(laravel-ecosystem-13/console/worker.php; `apps.py setup` first), and its
+growth between the 200th and the last job is compared.
+
+The limit is relative to php's own growth: twice as much, and at least
+FLOOR KB more, which allocators need to settle (a leak of 64 bytes a round is
+over it). The rows in COLLECTED leave garbage for the cycle collector, which
+starts at 10,000 objects: they run 20 times as many rounds, so that the
+warm-up is past that, and may grow COLLECTED_FLOOR KB more, as rhp's heap
+settles in steps of 4 MB. A row over the limit is measured again under both, twice at most.
+Exit code 1 when a row stays over it. php is $RHP_PHP or `php`, rhp $RHP or
+target/release/rhp.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+GROW = HERE / "memory/grow.php"
+WORKER = HERE / "laravel-ecosystem-13"
+FLOOR = 1200
+COLLECTED = {"cycle", "closure-cycle"}
+COLLECTED_FLOOR = 10000
+TRIES = 3
+ROUNDS = 20000
+
+
+def limit(name, php):
+    """The growth in KB that is allowed when php grew by `php` KB."""
+    php = max(php, 0)  # one that gave memory back
+    return max(2 * php, php + (COLLECTED_FLOOR if name in COLLECTED else FLOOR))
+
+
+def rounds_of(row, rounds):
+    return rounds * 20 if row in COLLECTED else rounds
+
+
+def run(cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, **kw)
+    if r.returncode != 0:
+        sys.exit(f"{' '.join(map(str, cmd))}: exit {r.returncode}\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
+    return r.stdout
+
+
+def grow(engine, row, rounds):
+    out = run([engine, "-n", str(GROW), row, str(rounds)]).strip()
+    try:
+        return int(out)
+    except ValueError:
+        sys.exit(f"{engine} grow.php {row}: printed {out[-2000:]!r} instead of a number")
+
+
+def worker(engine):
+    """The growth from the 200th job to the last of 1000."""
+    with tempfile.TemporaryDirectory(prefix="rhp-memory-") as tmp:
+        db, log = Path(tmp) / "database.sqlite", Path(tmp) / "log"
+        shutil.copy(WORKER / "database/database.sqlite", db)
+        env = os.environ | {"DB_DATABASE": str(db), "RHP_MEMORY_LOG": str(log)}
+        out = run([engine, "-n", "console/worker.php", "1000"], cwd=WORKER, env=env)
+        sizes = dict(line.split() for line in log.read_text().splitlines())
+        if "1000" not in sizes:
+            sys.exit(f"{engine}: the worker did not finish its 1000 jobs:\n{out[-2000:]}")
+        return int(sizes["1000"]) - int(sizes["200"])
+
+
+def check(name, measure, php, rhp):
+    """Print a row; True when rhp's growth is within the limit."""
+    for n in range(1, TRIES + 1):
+        a, b = measure(php), measure(rhp)
+        allowed = limit(name, a)
+        ok = b <= allowed
+        print(
+            f"{'ok  ' if ok else 'OVER'}  {name:<18} php {a:>7} KB  rhp {b:>7} KB  limit {allowed:>7} KB",
+            flush=True,
+        )
+        if ok:
+            return True
+        # A page that the system gives or takes in one of the two.
+    return False
+
+
+def main(argv):
+    php = os.environ.get("RHP_PHP", "php")
+    rhp = os.environ.get("RHP") or str(REPO / "target/release/rhp")
+    rounds, rows, laravel = ROUNDS, [], False
+    args = iter(argv)
+    for a in args:
+        if a in ("-h", "--help"):
+            print(__doc__)
+            return
+        if a == "--candidate":
+            rhp = next(args)
+        elif a == "--rounds":
+            rounds = int(next(args))
+        elif a == "--worker":
+            laravel = True
+        elif a.startswith("-"):
+            sys.exit(f"unknown option {a}; see --help")
+        else:
+            rows.append(a)
+    if laravel:
+        if not (WORKER / "database/database.sqlite").is_file():
+            sys.exit("run `python3 tests/apps/apps.py setup laravel-ecosystem-13` first")
+        over = [] if check("queue-worker", worker, php, rhp) else ["queue-worker"]
+    else:
+        known = run([php, "-n", str(GROW), "list"]).split()
+        if bad := [r for r in rows if r not in known]:
+            sys.exit(f"unknown row(s): {', '.join(bad)} (known: {', '.join(known)})")
+        over = [
+            r
+            for r in rows or known
+            if not check(r, lambda engine: grow(engine, r, rounds_of(r, rounds)), php, rhp)
+        ]
+    if over:
+        sys.exit(f"rhp grows more than php: {', '.join(over)}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -22,13 +22,12 @@ fn opt<'a>(p: *const xmlChar) -> Option<&'a [u8]> {
     (!p.is_null()).then(|| unsafe { cstr(p) })
 }
 
-/// qualify_namespace: `URI<sep>name`, or `name` without a URI. The
-/// separator is the first byte of php's separator string, none if empty.
+/// qualify_namespace: `URI<sep>name`, or `name` without a URI.
 fn qualify(p: &Parser, name: &[u8], uri: Option<&[u8]>) -> Vec<u8> {
     match uri {
         Some(u) => {
             let mut q = u.to_vec();
-            q.extend(p.ns_separator.first());
+            q.extend_from_slice(&p.ns_separator);
             q.extend_from_slice(name);
             q
         }

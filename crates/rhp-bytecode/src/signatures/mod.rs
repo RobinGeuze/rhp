@@ -41,6 +41,9 @@ pub const ST: u16 = 64;
 pub const NUL: u16 = 128;
 /// `#[\SensitiveParameter]`: a trace shows a SensitiveParameterValue.
 pub const SENS: u16 = 256;
+/// php's C body parses it as a path (`Z_PARAM_PATH`, `p`): a string that
+/// holds no NUL byte.
+pub const PATH: u16 = 512;
 
 impl Param {
     pub fn by_ref(&self) -> bool {
@@ -62,6 +65,16 @@ impl Param {
     /// Does the type accept null?
     pub fn nullable(&self) -> bool {
         type_nullable(self.ty)
+    }
+    /// The one class it takes objects of, or `object` (and maybe null).
+    pub fn class(&self) -> Option<&'static str> {
+        let ty = self.ty.strip_prefix('?').unwrap_or(self.ty);
+        let ty = ty.strip_suffix("|null").unwrap_or(ty);
+        let other = [
+            "", "array", "bool", "callable", "false", "float", "int", "iterable", "mixed", "null",
+            "string", "true",
+        ];
+        (!ty.contains('|') && !other.contains(&ty)).then_some(ty)
     }
 }
 
@@ -314,6 +327,19 @@ pub fn class(name: &[u8]) -> Option<&'static Class> {
         .map(|i| &t[i])
 }
 
+/// The declared type of built-in class constant `class::name`, as
+/// Reflection prints it (`None`: untyped, or not in the stubs).
+pub fn class_const_type(class: &[u8], name: &[u8]) -> Option<&'static str> {
+    let class = strip_ns(class);
+    let t = table::CLASS_CONSTS;
+    let lo = t.partition_point(|r| cmp_ci(r.0.as_bytes(), class) == Ordering::Less);
+    t[lo..]
+        .iter()
+        .take_while(|r| cmp_ci(r.0.as_bytes(), class) == Ordering::Equal)
+        .find(|r| r.2.binary_search_by(|n| n.as_bytes().cmp(name)).is_ok())
+        .map(|r| r.1)
+}
+
 /// The stub signature of method `class::name` as declared on `class`
 /// (inherited methods are not repeated).
 pub fn method(class: &[u8], name: &[u8]) -> Option<&'static Method> {
@@ -402,6 +428,8 @@ pub enum Zpp {
     ArrayOrStr,
     /// `array|int`: `Z_PARAM_ARRAY_HT_OR_LONG`.
     ArrayOrLong,
+    /// `array|object` by reference: `Z_PARAM_ARRAY_OR_OBJECT_EX2`.
+    ArrayOrObject,
     /// A class name (zpp's `C`, zend_parse_arg_class): converted to a
     /// string in either mode, then a class that must exist and derive from
     /// [`class_param_base`] when it names one.
@@ -414,6 +442,13 @@ pub enum Zpp {
     /// `callable` / `?callable`: `Z_PARAM_FUNC(_OR_NULL)`, a callable check
     /// (zend_is_callable_ex) the engine makes.
     Callable,
+    /// A class, or `object`: `Z_PARAM_OBJECT_OF_CLASS(_OR_NULL)`,
+    /// `Z_PARAM_OBJ`.
+    Object,
+    /// A class or a string: `Z_PARAM_OBJ_OF_CLASS_OR_STR`.
+    ObjectOrStr,
+    /// A class or an int: `Z_PARAM_OBJ_OF_CLASS_OR_LONG`.
+    ObjectOrLong,
     /// Another mix of scalar types: only the object, array and null checks.
     Other,
 }
@@ -438,15 +473,15 @@ impl Zpp {
             (StrOrLong, true) => "string|int|null",
             (NumberOrStr, false) => "string|int|float",
             (NumberOrStr, true) => "string|int|float|null",
-            (Array, false) => "array",
-            (Array, true) => "?array",
+            (Array | ArrayOrObject, false) => "array",
+            (Array | ArrayOrObject, true) => "?array",
             (ArrayOrStr, false) => "array|string",
             (ArrayOrStr, true) => "array|string|null",
             (ArrayOrLong, false) => "array|int",
             (ArrayOrLong, true) => "array|int|null",
             (Resource | Stream, false) => "resource",
             (Resource | Stream, true) => "resource or null",
-            (Class | Callable | Other, _) => return None,
+            (Class | Callable | Object | ObjectOrStr | ObjectOrLong | Other, _) => return None,
         })
     }
 
@@ -480,6 +515,8 @@ impl Zpp {
 const ZPP_OWN: &[(&str, &str)] = &[
     ("fputcsv", "eol"),
     ("pcntl_signal", "restart_syscalls"),
+    // The body counts the arguments before it parses this one.
+    ("mysqli_stmt_bind_result", "statement"),
     // zpp "ffffff|f!f!f!" after a deprecation: the body checks them in order.
     ("session_set_save_handler", "read"),
     ("session_set_save_handler", "write"),
@@ -488,6 +525,17 @@ const ZPP_OWN: &[(&str, &str)] = &[
     ("session_set_save_handler", "create_sid"),
     ("session_set_save_handler", "validate_sid"),
     ("session_set_save_handler", "update_timestamp"),
+    // zpp "+f" / "+ff": the callbacks come before the arrays' types.
+    ("array_diff_uassoc", "array"),
+    ("array_diff_ukey", "array"),
+    ("array_intersect_uassoc", "array"),
+    ("array_intersect_ukey", "array"),
+    ("array_udiff", "array"),
+    ("array_udiff_assoc", "array"),
+    ("array_udiff_uassoc", "array"),
+    ("array_uintersect", "array"),
+    ("array_uintersect_assoc", "array"),
+    ("array_uintersect_uassoc", "array"),
 ];
 
 /// Parameters whose zpp differs from what their stub type maps to:
@@ -495,11 +543,32 @@ const ZPP_OWN: &[(&str, &str)] = &[
 /// parameters php parses as a class name (`C`).
 const ZPP_KIND: &[(&str, &str, Zpp)] = &[
     ("get_class_vars", "class", Zpp::Class),
+    ("mysqli_fetch_object", "class", Zpp::Class),
     ("number_format", "num", Zpp::Number),
     ("simplexml_import_dom", "class_name", Zpp::Class),
     ("simplexml_load_file", "class_name", Zpp::Class),
     ("simplexml_load_string", "class_name", Zpp::Class),
+    ("stream_filter_register", "class", Zpp::Class),
+    ("stream_register_wrapper", "class", Zpp::Class),
+    ("stream_wrapper_register", "class", Zpp::Class),
 ];
+
+/// Parameters whose stub type accepts null but php parses as this type:
+/// null is passed over before the parse, or deprecated by it.
+const ZPP_TYPE: &[(&str, &str, &str)] = &[
+    ("IntlBreakIterator::next", "offset", "int"),
+    ("mb_encode_mimeheader", "charset", "string"),
+    ("mb_encode_mimeheader", "transfer_encoding", "string"),
+];
+
+/// The type php's TypeError names for the parameter `param` of `func` (a
+/// function or `Class::method`), where that is not the stub's.
+pub fn zpp_type_of(func: &str, param: &str) -> Option<&'static str> {
+    ZPP_TYPE
+        .iter()
+        .find(|(f, p, _)| *f == func && *p == param)
+        .map(|t| t.2)
+}
 
 /// The class a [`Zpp::Class`] parameter's class must derive from, if any.
 pub fn class_param_base(func: &str, param: &str) -> Option<&'static str> {
@@ -553,6 +622,32 @@ fn scalar_param(f: &Func, pos: usize, p: &'static Param) -> Option<ScalarParam> 
             by_ref: false,
         });
     }
+    if p.ty == "object|array" && p.by_ref() {
+        return Some(ScalarParam {
+            pos,
+            name: p.name,
+            ty: p.ty,
+            kind: Zpp::ArrayOrObject,
+            variadic: p.variadic(),
+            nullable: false,
+            has_str: false,
+            has_arr: true,
+            by_ref: true,
+        });
+    }
+    if let (Some(_), false) = (p.class(), p.by_ref()) {
+        return Some(ScalarParam {
+            pos,
+            name: p.name,
+            ty: p.ty,
+            kind: Zpp::Object,
+            variadic: p.variadic(),
+            nullable: p.nullable(),
+            has_str: false,
+            has_arr: false,
+            by_ref: false,
+        });
+    }
     let parts = || p.ty.trim_start_matches('?').split('|');
     let scalar = parts().all(|t| {
         matches!(
@@ -560,9 +655,34 @@ fn scalar_param(f: &Func, pos: usize, p: &'static Param) -> Option<ScalarParam> 
             "int" | "float" | "string" | "bool" | "false" | "true" | "array" | "null"
         )
     });
-    let nullable = p.nullable();
-    // A by-ref `?array` (stream_select) may hold null.
-    if !scalar || (p.by_ref() && nullable) {
+    let nullable = p.nullable() && zpp_type_of(f.name, p.name).is_none();
+    // `X|string`, `X|int`: Z_PARAM_OBJ_OF_CLASS_OR_STR / _OR_LONG.
+    let class = || {
+        let (class, other) = p.ty.split_once('|')?;
+        let kind = match other {
+            "string" => Zpp::ObjectOrStr,
+            "int" => Zpp::ObjectOrLong,
+            _ => return None,
+        };
+        let own = [
+            "array", "bool", "callable", "false", "float", "int", "object", "string",
+        ];
+        (!own.contains(&class) && !p.by_ref()).then_some(kind)
+    };
+    if let Some(kind) = class() {
+        return Some(ScalarParam {
+            pos,
+            name: p.name,
+            ty: p.ty,
+            kind,
+            variadic: p.variadic(),
+            nullable: false,
+            has_str: kind == Zpp::ObjectOrStr,
+            has_arr: false,
+            by_ref: false,
+        });
+    }
+    if !scalar {
         return None;
     }
     Some(ScalarParam {
@@ -579,6 +699,14 @@ fn scalar_param(f: &Func, pos: usize, p: &'static Param) -> Option<ScalarParam> 
         has_arr: parts().any(|t| t == "array"),
         by_ref: p.by_ref(),
     })
+}
+
+impl ScalarParam {
+    /// The class a [`Zpp::Object`] parameter's type names.
+    pub fn class(&self) -> &'static str {
+        let ty = self.ty.strip_prefix('?').unwrap_or(self.ty);
+        ty.split_once('|').map_or(ty, |(class, _)| class)
+    }
 }
 
 /// A function row's [`ScalarParam`]s, and how many of its parameters come
@@ -629,8 +757,15 @@ pub fn scalar_params(f: &'static Func) -> Option<&'static ScalarParams> {
                     .into_vec()
                     .into_iter()
                     .filter(|sp| {
-                        !matches!(sp.kind, Zpp::Class | Zpp::Resource | Zpp::Stream)
-                            || sp.pos < prefix
+                        !matches!(
+                            sp.kind,
+                            Zpp::Class
+                                | Zpp::Resource
+                                | Zpp::Stream
+                                | Zpp::Object
+                                | Zpp::ObjectOrStr
+                                | Zpp::ObjectOrLong
+                        ) || sp.pos < prefix
                     })
                     .collect();
                 ScalarParams {

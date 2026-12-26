@@ -40,7 +40,8 @@ string(7) "[[1],2]"
 7: 2 -2 1.95 1200
 8: 3 -3 1.96 1300
 round(): Argument #3 ($mode) must be a valid rounding mode (RoundingMode::*)
-[2] define(): Argument #3 ($case_insensitive) is ignored since declaration of case-insensitive constants is no longer supported @builtin_params.php:26
+[8192] define(): Argument #3 ($case_insensitive) is ignored and treated as false since declaration of case-insensitive constants is no longer supported, passing the argument explicitly is unnecessary @builtin_params.php:26
+[2] define(): Argument #3 ($case_insensitive) is ignored since declaration of case-insensitive constants is no longer supported, this will be an error in PHP 9.0 @builtin_params.php:26
 NULL
 string(3) "255"
 bool(false)

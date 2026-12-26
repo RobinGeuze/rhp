@@ -2,19 +2,21 @@
 //! dispatched by `__zip($method, $this, ...$args)`. The prelude declares the
 //! parameter types, so the arguments arrive coerced.
 
+use std::cell::RefCell;
 use std::ffi::{c_int, c_void, CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
 use std::ptr;
 use std::rc::Rc;
 
-use rhp_values::{conv, ArrayKey, PhpArray, Value};
+use rhp_values::{conv, ArrayKey, PhpArray, PhpStr, Value};
 
+use super::source::create_string_source;
 use super::sys::zip_t;
 use super::{
-    c_string, check_path, deref, expand_filepath, file_error, must_not_be_empty, release,
-    stat_array, sys, zip_object, Archive, ZipObject, MAXPATHLEN,
+    c_string, check_path, class_of, deref, docref, expand_filepath, file_error, must_not_be_empty,
+    stat_array, sys, zip_object, zipobj_close, Archive, ZipObject, MAXPATHLEN,
 };
-use crate::ext::libxml::ffi;
+use crate::main::fopen_wrappers;
 use crate::{Host, Thrown};
 
 struct Cx<'a> {
@@ -29,8 +31,8 @@ impl Cx<'_> {
     fn arg(&self, i: usize) -> Value {
         self.args.get(i).map(deref).unwrap_or(Value::Null)
     }
-    fn bytes(&self, i: usize) -> Vec<u8> {
-        conv::to_string_bytes(&self.arg(i))
+    fn bytes(&self, i: usize) -> PhpStr {
+        conv::to_str(&self.arg(i))
     }
     fn int(&self, i: usize) -> i64 {
         conv::to_int(&self.arg(i))
@@ -40,7 +42,7 @@ impl Cx<'_> {
         zip_object(&*self.host, &self.this).expect("checked ZipArchive")
     }
     /// ZIP_FROM_OBJECT
-    fn za(&self) -> Result<*mut zip_t, Thrown> {
+    fn zip_from_object(&self) -> Result<*mut zip_t, Thrown> {
         let za = self.obj().za();
         if za.is_null() {
             return Err(Thrown::error(
@@ -48,6 +50,11 @@ impl Cx<'_> {
                 "Invalid or uninitialized Zip object",
             ));
         }
+        Ok(za)
+    }
+    /// ZIP_FROM_OBJECT and the php_zipobj_closing check after it.
+    fn za(&self) -> Result<*mut zip_t, Thrown> {
+        let za = self.zip_from_object()?;
         self.closing()?;
         Ok(za)
     }
@@ -80,23 +87,39 @@ impl Cx<'_> {
     fn warn(&mut self, msg: &str) -> Result<(), Thrown> {
         crate::warn(self.host, &self.fname, msg)
     }
-    /// A warning raised while a callback's exception is pending, as php's
-    /// `EG(exception)`: a user error handler is not called then
-    /// (zend_call_function returns at once), so nothing shows; without one
-    /// the warning is displayed.
-    fn warn_pending(&mut self, msg: &str, pending: bool) -> Result<(), Thrown> {
-        self.docref_pending(crate::E_WARNING, msg, pending)
+    /// ZIP_OPENBASEDIR_CHECKPATH, the other way round: whether `path` may
+    /// be used.
+    fn allowed(&mut self, path: &[u8]) -> Result<bool, Thrown> {
+        fopen_wrappers::check(self.host, &self.fname, path, true)
     }
-    fn docref_pending(&mut self, level: i64, msg: &str, pending: bool) -> Result<(), Thrown> {
-        if pending {
-            let handler = self.host.set_error_handler(Value::Null, 0);
-            self.host.restore_error_handler();
-            if !matches!(handler, Value::Null) {
-                return Ok(());
-            }
+    /// php_stream_stat_path_ex(path, PHP_STREAM_URL_STAT_QUIET) finds it.
+    fn exists(&mut self, path: &[u8]) -> Result<bool, Thrown> {
+        Ok(fopen_wrappers::check(self.host, &self.fname, path, false)?
+            && crate::main::streams::sys_stat(path, false).is_some())
+    }
+    /// The range checks of `$method` and `$compflags`, arguments 2 and 3.
+    fn compression(&self) -> Result<(i32, u32), Thrown> {
+        let (method, flags) = (self.int(1), self.int(2));
+        if method < -1 || method > i32::MAX as i64 {
+            let msg = format!("must be between -1 and {}", i32::MAX);
+            return Err(self.value_error(2, "method", &msg));
         }
-        let m = format!("{}(): {msg}", self.fname);
-        self.host.emit_diagnostic(level, m.as_bytes())
+        if flags < 0 || flags > u16::MAX as i64 {
+            let msg = format!("must be between 0 and {}", u16::MAX);
+            return Err(self.value_error(3, "compflags", &msg));
+        }
+        Ok((method as i32, flags as u32))
+    }
+    /// __serialize() and __unserialize(): a subclass has to override them.
+    fn not_allowed(&self, what: &str) -> Thrown {
+        Thrown::error(
+            "Exception",
+            format!(
+                "{what} of '{}' is not allowed, override __serialize() and __unserialize() to \
+                 implement it",
+                class_of(self.host, &self.this)
+            ),
+        )
     }
     fn value_error(&self, n: usize, pname: &str, msg: &str) -> Thrown {
         crate::zend::zpp::value_error(&self.fname, n, pname, msg)
@@ -107,12 +130,12 @@ impl Cx<'_> {
     fn path(&self, i: usize, pname: &str) -> Result<Vec<u8>, Thrown> {
         let b = self.bytes(i);
         check_path(&self.fname, i + 1, pname, &b)?;
-        Ok(b)
+        Ok(b.to_vec())
     }
 }
 
 pub(super) fn fn_zip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let method = conv::to_string_bytes(&deref(&args[0]));
+    let method = conv::to_str(&args[0]);
     let method = String::from_utf8_lossy(&method).into_owned();
     let this = deref(&args[1]);
     let is_static = matches!(
@@ -133,8 +156,12 @@ pub(super) fn fn_zip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     let b = Value::Bool;
     Ok(match method.as_str() {
         "open" => open(&mut cx)?,
+        "openString" => open_string(&mut cx)?,
         "setPassword" => set_password(&mut cx)?,
         "close" => close(&mut cx)?,
+        "closeString" => close_string(&mut cx)?,
+        "__serialize" => return Err(cx.not_allowed("Serialization")),
+        "__unserialize" => return Err(cx.not_allowed("Unserialization")),
         "count" => {
             let za = cx.za()?;
             Value::Int(unsafe { sys::zip_get_num_entries(za, 0) })
@@ -162,11 +189,11 @@ pub(super) fn fn_zip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
             if index < 0 {
                 return Ok(b(false));
             }
-            let za = cx.za()?;
             let name = cx.bytes(1);
             if name.is_empty() {
                 return Err(cx.empty(2, "new_name"));
             }
+            let za = cx.za()?;
             let n = c_string(&name);
             b(unsafe { sys::zip_file_rename(za, index as u64, n.as_ptr(), 0) } == 0)
         }
@@ -321,35 +348,33 @@ pub(super) fn fn_zip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
             file_comment(za, index as u64, cx.int(1))
         }
         "setCompressionName" => {
-            let za = cx.za()?;
             let name = cx.bytes(0);
             if name.is_empty() {
                 return Err(cx.empty(1, "name"));
             }
+            let (method, flags) = cx.compression()?;
+            let za = cx.za()?;
             let idx = locate(za, &name, 0);
             if idx < 0 {
                 return Ok(b(false));
             }
-            let (method, flags) = (cx.int(1), cx.int(2));
-            b(
-                unsafe {
-                    sys::zip_set_file_compression(za, idx as u64, method as i32, flags as u32)
-                } == 0,
-            )
+            b(unsafe { sys::zip_set_file_compression(za, idx as u64, method, flags) } == 0)
         }
         "setCompressionIndex" => {
+            let index = cx.int(0);
+            if index < 0 {
+                return Ok(b(false));
+            }
+            let (method, flags) = cx.compression()?;
             let za = cx.za()?;
-            let (index, method, flags) = (cx.int(0), cx.int(1), cx.int(2));
-            b(unsafe {
-                sys::zip_set_file_compression(za, index as u64, method as i32, flags as u32)
-            } == 0)
+            b(unsafe { sys::zip_set_file_compression(za, index as u64, method, flags) } == 0)
         }
         "setMtimeName" => {
-            let za = cx.za()?;
             let name = cx.bytes(0);
             if name.is_empty() {
                 return Err(cx.empty(1, "name"));
             }
+            let za = cx.za()?;
             let idx = locate(za, &name, 0);
             if idx < 0 {
                 return Ok(b(false));
@@ -375,18 +400,18 @@ pub(super) fn fn_zip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
             b(unsafe { sys::zip_delete(za, index as u64) } >= 0)
         }
         "deleteName" => {
-            let za = cx.za()?;
             if cx.bytes(0).is_empty() {
                 return Ok(b(false));
             }
+            let za = cx.za()?;
             let Some(sb) = stat_path(&cx, za, 0, 0)? else {
                 return Ok(b(false));
             };
             b(unsafe { sys::zip_delete(za, sb.index) } == 0)
         }
         "statName" => {
+            cx.path(0, "name")?;
             let za = cx.za()?;
-            let _ = cx.path(0, "name")?;
             let flags = cx.int(1);
             match stat_path(&cx, za, 0, flags)? {
                 Some(sb) => stat_array(&sb),
@@ -431,18 +456,18 @@ pub(super) fn fn_zip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
             b(unsafe { sys::zip_unchange_all(za) } == 0)
         }
         "unchangeIndex" => {
-            let za = cx.za()?;
             let index = cx.int(0);
             if index < 0 {
                 return Ok(b(false));
             }
+            let za = cx.za()?;
             b(unsafe { sys::zip_unchange(za, index as u64) } == 0)
         }
         "unchangeName" => {
-            let za = cx.za()?;
             if cx.bytes(0).is_empty() {
                 return Ok(b(false));
             }
+            let za = cx.za()?;
             let Some(sb) = stat_path(&cx, za, 0, 0)? else {
                 return Ok(b(false));
             };
@@ -458,10 +483,18 @@ pub(super) fn fn_zip(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         "registerCancelCallback" => register_cancel(&mut cx)?,
         "isCompressionMethodSupported" => {
             let (m, enc) = (cx.int(0), conv::to_bool(&cx.arg(1)));
+            if m < -1 || m > i32::MAX as i64 {
+                let msg = format!("must be between -1 and {}", i32::MAX);
+                return Err(cx.value_error(1, "method", &msg));
+            }
             b(unsafe { sys::zip_compression_method_supported(m as i32, enc as c_int) } != 0)
         }
         "isEncryptionMethodSupported" => {
             let (m, enc) = (cx.int(0), conv::to_bool(&cx.arg(1)));
+            if m < 0 || m > u16::MAX as i64 {
+                let msg = format!("must be between 0 and {}", u16::MAX);
+                return Err(cx.value_error(1, "method", &msg));
+            }
             b(unsafe { sys::zip_encryption_method_supported(m as u16, enc as c_int) } != 0)
         }
         _ => Value::Null,
@@ -542,15 +575,6 @@ fn external_attributes(za: *mut zip_t, index: u64, flags: i64) -> Value {
     Value::Array(a)
 }
 
-/// The libzip call in `f`, with the object's host reachable from the
-/// archive's callbacks. Returns the call's result and what a callback
-/// threw, which php leaves pending while the method finishes.
-fn with_callbacks<R>(cx: &mut Cx<'_>, f: impl FnOnce() -> R) -> (R, Option<Thrown>) {
-    let mut out = None;
-    let r = ffi::with_host(cx.host, &cx.fname, || out = Some(f()));
-    (out.expect("ran"), r.err())
-}
-
 fn open(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     let filename = cx.path(0, "filename")?;
     let mut flags = cx.int(1) as c_int;
@@ -558,41 +582,23 @@ fn open(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     if filename.is_empty() {
         return Err(cx.empty(1, "filename"));
     }
-    if !crate::main::fopen_wrappers::check(cx.host, &cx.fname, &filename, true)? {
+    if !cx.allowed(&filename)? {
         return Ok(Value::Bool(false));
     }
     let Some(resolved) = expand_filepath(&filename) else {
         cx.warn("No such file or directory")?;
         return Ok(Value::Bool(false));
     };
-    // What a callback threw while the old archive closed: php's
-    // EG(exception), which the rest of the method runs under.
-    let mut pending = None;
-    if let Some(a) = o.archive() {
-        cx.closing()?;
-        let za = a.za();
-        a.close.set(true);
-        let (err, thrown) = with_callbacks(cx, || a.zip_close(za));
-        a.close.set(false);
-        if err != 0 {
-            cx.warn_pending("Empty string as source", thrown.is_some())?;
-            return match thrown {
-                Some(t) => Err(t),
-                None => Ok(Value::Bool(false)),
-            };
-        }
-        // php_zip_object_detach_archive
-        a.za.set(ptr::null_mut());
-        o.archive.borrow_mut().take();
-        release(cx.host, Some(&cx.fname), a)?;
-        pending = thrown;
-    }
-    *o.filename.borrow_mut() = None;
+    cx.closing()?;
+    // If we already have an opened zip, free it.
+    let mut pending = zipobj_close(cx.host, &cx.fname, &o).thrown;
     if flags & (sys::ZIP_TRUNCATE | sys::ZIP_RDONLY) == 0 {
         if let Ok(m) = std::fs::metadata(OsStr::from_bytes(&resolved)) {
             if m.len() == 0 {
-                let msg = "Using empty file as ZipArchive is deprecated";
-                cx.docref_pending(crate::E_DEPRECATED, msg, pending.is_some())?;
+                let msg = b"Using empty file as ZipArchive is deprecated";
+                let level = crate::E_DEPRECATED;
+                let warned = docref(cx.host, Some(&cx.fname), level, msg, pending.is_some());
+                pending = pending.or(warned.err());
                 // libzip 1.6.0 stopped accepting empty files.
                 flags |= sys::ZIP_TRUNCATE;
             }
@@ -601,18 +607,56 @@ fn open(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     let path = CString::new(resolved.clone()).expect("no NUL");
     let mut err: c_int = 0;
     let za = unsafe { sys::zip_open(path.as_ptr(), flags, &mut err) };
-    if za.is_null() || err != 0 {
-        return match pending {
-            Some(t) => Err(t),
-            None => Ok(Value::Int(err as i64)),
-        };
-    }
-    *o.archive.borrow_mut() = Some(Archive::new(za, resolved.clone()));
-    *o.filename.borrow_mut() = Some(resolved);
-    match pending {
-        Some(t) => Err(t),
-        None => Ok(Value::Bool(true)),
-    }
+    let opened = if za.is_null() || err != 0 {
+        Value::Int(err as i64)
+    } else {
+        *o.archive.borrow_mut() = Some(Archive::new(za, resolved.clone(), None));
+        *o.filename.borrow_mut() = Some(resolved);
+        Value::Bool(true)
+    };
+    pending.map_or(Ok(opened), Err)
+}
+
+fn open_string(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
+    let buffer = match cx.arg(0) {
+        Value::Str(s) => s,
+        _ => PhpStr::default(),
+    };
+    let flags = cx.int(1) as c_int;
+    let o = cx.obj();
+    cx.closing()?;
+    let pending = zipobj_close(cx.host, &cx.fname, &o).thrown;
+    let mut err = sys::zip_error_t {
+        zip_err: 0,
+        sys_err: 0,
+        str_: ptr::null_mut(),
+    };
+    let out_str = Rc::new(RefCell::new(None));
+    let za = unsafe {
+        sys::zip_error_init(&mut err);
+        let zs = create_string_source(buffer, Some(out_str.clone()), &mut err);
+        if zs.is_null() {
+            ptr::null_mut()
+        } else {
+            let za = sys::zip_open_from_source(zs, flags, &mut err);
+            if za.is_null() {
+                sys::zip_source_free(zs);
+            }
+            za
+        }
+    };
+    let opened = if za.is_null() {
+        unsafe {
+            o.err_zip.set(sys::zip_error_code_zip(&err));
+            o.err_sys.set(sys::zip_error_code_system(&err));
+        }
+        Value::Int(o.err_zip.get() as i64)
+    } else {
+        *o.archive.borrow_mut() = Some(Archive::new(za, Vec::new(), Some(out_str)));
+        Value::Bool(true)
+    };
+    unsafe { sys::zip_error_fini(&mut err) };
+    pending.map_or(Ok(opened), Err)
 }
 
 fn set_password(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
@@ -628,43 +672,32 @@ fn set_password(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
 }
 
 fn close(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
-    let za = cx.za()?;
+    cx.za()?;
     let o = cx.obj();
-    let a = o.archive().expect("open archive");
-    a.close.set(true);
-    let (err, thrown) = with_callbacks(cx, || a.zip_close(za));
-    if err != 0 {
-        let msg = String::from_utf8_lossy(unsafe { sys::cstr(sys::zip_strerror(za)) }).into_owned();
-        let warned = cx.warn_pending(&msg, thrown.is_some());
-        unsafe {
-            let e = sys::zip_get_error(za);
-            o.err_zip.set(sys::zip_error_code_zip(e));
-            o.err_sys.set(sys::zip_error_code_system(e));
-            sys::zip_error_fini(e);
-            sys::zip_discard(za);
-        }
-        if let Err(t) = warned {
-            detach(cx, &o, a)?;
-            return Err(t);
-        }
-    } else {
-        o.err_zip.set(0);
-        o.err_sys.set(0);
+    let closed = zipobj_close(cx.host, &cx.fname, &o);
+    match closed.thrown {
+        Some(t) => Err(t),
+        None => Ok(Value::Bool(closed.success)),
     }
-    *o.filename.borrow_mut() = None;
-    detach(cx, &o, a)?;
-    if let Some(t) = thrown {
-        return Err(t);
-    }
-    Ok(Value::Bool(err == 0))
 }
 
-/// php_zip_object_detach_archive after the archive was closed or discarded.
-fn detach(cx: &mut Cx<'_>, o: &ZipObject, a: Rc<Archive>) -> Result<(), Thrown> {
-    a.za.set(ptr::null_mut());
-    a.close.set(false);
-    o.archive.borrow_mut().take();
-    release(cx.host, Some(&cx.fname), a)
+fn close_string(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
+    cx.zip_from_object()?;
+    let o = cx.obj();
+    if o.archive().is_some_and(|a| a.out_str.is_none()) {
+        return Err(Thrown::error(
+            "Error",
+            "ZipArchive::closeString can only be called on an archive opened with \
+             ZipArchive::openString",
+        ));
+    }
+    cx.closing()?;
+    let closed = zipobj_close(cx.host, &cx.fname, &o);
+    match (closed.thrown, closed.out_str) {
+        (Some(t), _) => Err(t),
+        (None, Some(s)) if closed.success => Ok(Value::Str(s)),
+        _ => Ok(Value::Bool(false)),
+    }
 }
 
 fn get_status_string(cx: &mut Cx<'_>) -> Value {
@@ -694,7 +727,7 @@ fn get_status_string(cx: &mut Cx<'_>) -> Value {
 
 fn add_empty_dir(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     let za = cx.za()?;
-    let mut dir = cx.bytes(0);
+    let mut dir = cx.bytes(0).to_vec();
     let flags = cx.int(1);
     if dir.is_empty() {
         return Ok(Value::Bool(false));
@@ -719,15 +752,13 @@ fn add_empty_dir(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
 fn add_from_string(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     let za = cx.za()?;
     let name = cx.bytes(0);
-    let content = cx.bytes(1);
+    let content = match cx.arg(1) {
+        Value::Str(s) => s,
+        v => PhpStr::from(&conv::to_str(&v)[..]),
+    };
     let flags = cx.int(2);
     let o = cx.obj();
-    let a = o.archive().expect("open archive");
-    // libzip reads the buffer until the archive closes.
-    let buf: Box<[u8]> = content.into_boxed_slice();
-    let (data, len) = (buf.as_ptr(), buf.len());
-    a.buffers.borrow_mut().push(buf);
-    let zs = unsafe { sys::zip_source_buffer(za, data.cast::<c_void>(), len as u64, 0) };
+    let zs = create_string_source(content, None, ptr::null_mut());
     if zs.is_null() {
         return Ok(Value::Bool(false));
     }
@@ -765,6 +796,9 @@ fn add_file(cx: &mut Cx<'_>, o: &ZipObject, src: FileSource<'_>) -> Result<i32, 
         flags,
     } = src;
     let za = o.za();
+    if !cx.allowed(filename)? {
+        return Ok(-1);
+    }
     let Some(resolved) = expand_filepath(filename) else {
         cx.warn("No such file or directory")?;
         return Ok(-1);
@@ -819,7 +853,7 @@ fn add_file_method(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
     if filename.is_empty() {
         return Err(cx.empty(1, "filepath"));
     }
-    let mut entry = cx.bytes(1);
+    let mut entry = cx.bytes(1).to_vec();
     if entry.is_empty() {
         entry = filename.clone();
     }
@@ -873,51 +907,72 @@ fn replace_file(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
 }
 
 /// zip_options
-#[derive(Default)]
 struct Options {
-    remove_all_path: i64,
+    remove_all_path: bool,
     remove_path: Option<Vec<u8>>,
     add_path: Option<Vec<u8>>,
     flags: u32,
-    comp_method: i64,
-    comp_flags: i64,
-    enc_method: i64,
+    comp_method: i32,
+    comp_flags: u32,
+    enc_method: i16,
     enc_password: Option<Vec<u8>>,
 }
+
+/// PHP_ZIP_DEFAULT_OPTIONS (ZIP_FL_OVERWRITE)
+const DEFAULT_OPTIONS: Options = Options {
+    remove_all_path: false,
+    remove_path: None,
+    add_path: None,
+    flags: 8192,
+    comp_method: -1,
+    comp_flags: 0,
+    enc_method: -1,
+    enc_password: None,
+};
 
 /// php_zip_parse_options; `Err` for php's exceptions.
 fn parse_options(cx: &mut Cx<'_>, options: &PhpArray, o: &mut Options) -> Result<(), Thrown> {
     let get = |k: &str| options.get(&ArrayKey::from_bytes(k.as_bytes())).map(deref);
     let tname = |cx: &Cx<'_>, v: &Value| crate::zend::zpp::zval_value_name(cx.host, v);
-    let warn_type = |cx: &mut Cx<'_>, opt: &str, want: &str, v: &Value| {
-        let t = tname(cx, v);
-        cx.warn(&format!(
-            "Option \"{opt}\" must be of type {want}, {t} given"
-        ))
+    let long = |cx: &mut Cx<'_>, opt: &str, v: &Value| {
+        crate::zend::zpp::try_get_long(cx.host, v)?.ok_or_else(|| {
+            Thrown::type_error(format!(
+                "Option \"{opt}\" must be of type int, {} given",
+                tname(cx, v)
+            ))
+        })
     };
     if let Some(v) = get("remove_all_path") {
-        if !matches!(v, Value::Bool(_)) {
-            warn_type(cx, "remove_all_path", "bool", &v)?;
-        }
-        o.remove_all_path = conv::to_int(&v);
+        let Value::Bool(on) = v else {
+            return Err(Thrown::type_error(format!(
+                "Option \"remove_all_path\" must be of type bool, {} given",
+                tname(cx, &v)
+            )));
+        };
+        o.remove_all_path = on;
     }
     if let Some(v) = get("comp_method") {
-        if !matches!(v, Value::Int(_)) {
-            warn_type(cx, "comp_method", "int", &v)?;
+        let n = long(cx, "comp_method", &v)?;
+        if n < 0 || n > i32::MAX as i64 {
+            cx.warn(&format!(
+                "Option \"comp_method\" must be between 0 and {}",
+                i32::MAX
+            ))?;
         }
-        o.comp_method = conv::to_int(&v);
+        o.comp_method = n as i32;
         if let Some(v) = get("comp_flags") {
-            if !matches!(v, Value::Int(_)) {
-                warn_type(cx, "comp_flags", "int", &v)?;
+            let n = long(cx, "comp_flags", &v)?;
+            if n < 0 || n > u16::MAX as i64 {
+                cx.warn(&format!(
+                    "Option \"comp_flags\" must be between 0 and {}",
+                    u16::MAX
+                ))?;
             }
-            o.comp_flags = conv::to_int(&v);
+            o.comp_flags = n as u32;
         }
     }
     if let Some(v) = get("enc_method") {
-        if !matches!(v, Value::Int(_)) {
-            warn_type(cx, "enc_method", "int", &v)?;
-        }
-        o.enc_method = conv::to_int(&v);
+        o.enc_method = long(cx, "enc_method", &v)? as i16;
         if let Some(v) = get("enc_password") {
             let Value::Str(s) = &v else {
                 return Err(Thrown::type_error(format!(
@@ -960,13 +1015,7 @@ fn parse_options(cx: &mut Cx<'_>, options: &PhpArray, o: &mut Options) -> Result
         }
     }
     if let Some(v) = get("flags") {
-        let Value::Int(n) = v else {
-            return Err(Thrown::type_error(format!(
-                "Option \"flags\" must be of type int, {} given",
-                tname(cx, &v)
-            )));
-        };
-        o.flags = n as u32;
+        o.flags = long(cx, "flags", &v)? as u32;
     }
     Ok(())
 }
@@ -990,6 +1039,10 @@ fn zip_glob(cx: &mut Cx<'_>, pattern: &[u8], flags: i64) -> Result<Found, Thrown
     if ret != 0 || paths.is_empty() {
         return Ok(Ok(None));
     }
+    // A pattern is assumed to match in one directory only.
+    if !cx.allowed(&paths[0])? {
+        return Ok(Err(()));
+    }
     let mut out = Vec::new();
     for p in paths {
         if flags & crate::main::php_glob::GLOB_ONLYDIR != 0 {
@@ -1003,16 +1056,61 @@ fn zip_glob(cx: &mut Cx<'_>, pattern: &[u8], flags: i64) -> Result<Found, Thrown
     Ok(Ok(Some(out)))
 }
 
+/// php_stream_scandir: the entries of directory `path`, which may be a
+/// stream wrapper's; `None` after the warning of a failed open.
+fn scandir(cx: &mut Cx<'_>, path: &[u8]) -> Result<Option<Vec<Vec<u8>>>, Thrown> {
+    use crate::main::streams::{self, stream_errors, userspace, Located};
+    let host = &mut *cx.host;
+    let user = userspace::locate(host, path);
+    let (names, wrapper, reason) = if let Some((w, p)) = user {
+        streams::take_wrapper_error();
+        let names = userspace::opendir(host, &w, &p, 0, None).map(|mut s| {
+            let mut names = Vec::new();
+            while let Some(n) = s.readdir(host) {
+                names.push(n);
+            }
+            s.close(host);
+            names
+        });
+        if names.is_none() && host.has_pending_throw() {
+            return Ok(None);
+        }
+        let reason = names.is_none().then(streams::take_wrapper_error).flatten();
+        (names, "user-space", reason)
+    } else if let Located::Wrapper(url) = crate::locate_url(host, &cx.fname, path)? {
+        streams::take_wrapper_error();
+        let names = host.stream_opendir(&url);
+        let reason = names.is_none().then(streams::take_wrapper_error).flatten();
+        (names, stream_errors::wrapper_label(host, &url), reason)
+    } else {
+        let names = streams::sys_readdir(streams::file_path(path));
+        let reason = names.is_none().then(streams::last_strerror);
+        (names, "plainfile", reason)
+    };
+    if names.is_some() {
+        host.consume_resource_ids(1);
+        return Ok(names);
+    }
+    let reason = reason.unwrap_or_else(|| "operation failed".into());
+    let msg = format!("Failed to open directory: {reason}");
+    let e = stream_errors::StreamError::warning(stream_errors::Code::OpenFailed, wrapper, msg);
+    stream_errors::add(host, &cx.fname, e)?;
+    Ok(None)
+}
+
 /// php_zip_pcre: the regular files in `path` whose name matches.
 fn zip_pcre(cx: &mut Cx<'_>, regexp: &[u8], path: &[u8]) -> Result<Found, Thrown> {
-    let Some(mut names) = crate::main::streams::sys_readdir(path) else {
-        let reason = crate::main::streams::last_strerror();
-        crate::warn_arg(
-            cx.host,
-            &cx.fname,
-            path,
-            &format!("Failed to open directory: {reason}"),
-        )?;
+    // A C string, but the length check below counts what follows a NUL.
+    let path_len = path.len();
+    let path = &path[..path.iter().position(|&c| c == 0).unwrap_or(path_len)];
+    if !cx.allowed(path)? {
+        return Ok(Err(()));
+    }
+    // php_stream_opendir fails on an empty path without a message.
+    if path.is_empty() {
+        return Ok(Err(()));
+    }
+    let Some(mut names) = scandir(cx, path)? else {
         return Ok(Err(()));
     };
     if names.is_empty() {
@@ -1028,15 +1126,15 @@ fn zip_pcre(cx: &mut Cx<'_>, regexp: &[u8], path: &[u8]) -> Result<Found, Thrown
         if name == b"." || name == b".." {
             continue;
         }
-        if path.len() + name.len() + 1 >= MAXPATHLEN {
+        if path_len + name.len() + 1 >= MAXPATHLEN {
             cx.warn(&format!(
                 "add_path string too long (max: {}, {} given)",
                 MAXPATHLEN - 1,
-                path.len() + name.len() + 1
+                path_len + name.len() + 1
             ))?;
             break;
         }
-        if !matches!(re.find_at(name, 0), Ok(Some(_))) {
+        if !matches!(re.find_at(&name[..], 0), Ok(Some(_))) {
             continue;
         }
         let mut full = path.to_vec();
@@ -1044,7 +1142,8 @@ fn zip_pcre(cx: &mut Cx<'_>, regexp: &[u8], path: &[u8]) -> Result<Found, Thrown
         full.extend_from_slice(name);
         match crate::main::streams::sys_stat(&full, false) {
             None => {
-                cx.warn(&format!("Cannot read <{}>", String::from_utf8_lossy(&full)))?;
+                let msg = [b"Cannot read <", &full[..], b">"].concat();
+                crate::warn(cx.host, &cx.fname, &msg)?;
                 continue;
             }
             Some(s) if s.is_dir => continue,
@@ -1061,7 +1160,7 @@ fn add_from_pattern(cx: &mut Cx<'_>, glob: bool) -> Result<Value, Thrown> {
     let (glob_flags, path) = if glob {
         (cx.int(1), b".".to_vec())
     } else {
-        (0, cx.bytes(1))
+        (0, cx.bytes(1).to_vec())
     };
     let options = match cx.arg(2) {
         Value::Array(a) => a,
@@ -1070,12 +1169,7 @@ fn add_from_pattern(cx: &mut Cx<'_>, glob: bool) -> Result<Value, Thrown> {
     if pattern.is_empty() {
         return Err(cx.empty(1, "pattern"));
     }
-    let mut opts = Options {
-        comp_method: -1,
-        enc_method: -1,
-        flags: 8192,
-        ..Default::default()
-    };
+    let mut opts = DEFAULT_OPTIONS;
     if !options.is_empty() {
         parse_options(cx, &options, &mut opts)?;
     }
@@ -1097,7 +1191,7 @@ fn add_from_pattern(cx: &mut Cx<'_>, glob: bool) -> Result<Value, Thrown> {
         result.push(Value::str(f.clone()));
     }
     for file in &files {
-        let stripped: Vec<u8> = if opts.remove_all_path != 0 {
+        let stripped: Vec<u8> = if opts.remove_all_path {
             basename(file)
         } else if let Some(rp) = opts
             .remove_path
@@ -1125,11 +1219,6 @@ fn add_from_pattern(cx: &mut Cx<'_>, glob: bool) -> Result<Value, Thrown> {
             entry.extend_from_slice(ap);
         }
         entry.extend_from_slice(&stripped);
-        // snprintf into MAXPATHLEN bytes, as a C string.
-        entry.truncate(MAXPATHLEN - 1);
-        if let Some(n) = entry.iter().position(|&c| c == 0) {
-            entry.truncate(n);
-        }
         let src = FileSource {
             filename: file,
             entry: &entry,
@@ -1143,14 +1232,8 @@ fn add_from_pattern(cx: &mut Cx<'_>, glob: bool) -> Result<Value, Thrown> {
         }
         let last = o.last_id.get() as u64;
         if opts.comp_method >= 0
-            && unsafe {
-                sys::zip_set_file_compression(
-                    za,
-                    last,
-                    opts.comp_method as i32,
-                    opts.comp_flags as u32,
-                )
-            } != 0
+            && unsafe { sys::zip_set_file_compression(za, last, opts.comp_method, opts.comp_flags) }
+                != 0
         {
             return Ok(Value::Bool(false));
         }
@@ -1188,7 +1271,7 @@ fn set_encryption(cx: &mut Cx<'_>, method: &str) -> Result<Value, Thrown> {
     let enc = cx.int(1);
     let pw = match cx.arg(2) {
         Value::Null => None,
-        v => Some(c_string(&conv::to_string_bytes(&v))),
+        v => Some(c_string(&conv::to_str(&v))),
     };
     if unsafe { sys::zip_file_set_encryption(za, idx as u64, sys::ZIP_EM_NONE, ptr::null()) } < 0 {
         cx.warn("password reset failed")?;
@@ -1225,7 +1308,9 @@ fn extract_file(
     if file_c.is_empty() {
         return Ok(false);
     }
-    let expanded = cwd_expand(file_c);
+    let Some(expanded) = cwd_expand(file_c) else {
+        return Ok(false);
+    };
     let Some(cleaned) = make_relative_path(&expanded) else {
         return Ok(false);
     };
@@ -1240,15 +1325,17 @@ fn extract_file(
         [dest, b"/", &cleaned].concat()
     } else {
         let dir = crate::ext::standard::string::php_dirname(&cleaned);
-        if dir.is_empty() || dir == b"." {
+        let dir = if dir.is_empty() || dir == b"." {
             dest.to_vec()
         } else {
             [dest, b"/", &dir].concat()
+        };
+        if !cx.allowed(&dir)? {
+            return Ok(false);
         }
+        dir
     };
-    if crate::main::streams::sys_stat(&dirname_full, false).is_none()
-        && !mkdir_recursive(cx, &dirname_full, true)?
-    {
+    if !cx.exists(&dirname_full)? && !mkdir_recursive(cx, &dirname_full, true)? {
         return Ok(false);
     }
     if is_dir_only {
@@ -1260,6 +1347,9 @@ fn extract_file(
         cx.warn(&format!(
             "Full extraction path exceed MAXPATHLEN ({MAXPATHLEN})"
         ))?;
+        return Ok(false);
+    }
+    if !cx.allowed(&full)? {
         return Ok(false);
     }
     let zf = unsafe { sys::zip_fopen_index(za, idx as u64, 0) };
@@ -1288,7 +1378,7 @@ fn extract_file(
         if code != sys::ZIP_ER_OK {
             cx.warn(&format!(
                 "Cannot extract \"{}\": \"{msg}\"",
-                String::from_utf8_lossy(file_c)
+                rhp_values::text::lossless(file_c)
             ))?;
         }
         cx.host.stream_close(&stream);
@@ -1321,46 +1411,120 @@ fn basename(path: &[u8]) -> Vec<u8> {
 /// plain-files wrapper: each missing directory, warning with the error
 /// when `report`.
 fn mkdir_recursive(cx: &mut Cx<'_>, path: &[u8], report: bool) -> Result<bool, Thrown> {
-    let Some(full) = expand_filepath(path) else {
-        cx.warn("Invalid path")?;
+    use crate::zend::virtual_cwd;
+    // (expanded lexically: symlinks stay)
+    let full = virtual_cwd::expand_path(path);
+    if path.is_empty() || full.len() >= MAXPATHLEN - 1 {
+        if report {
+            cx.warn("Invalid path")?;
+        }
         return Ok(false);
+    }
+    // (php's expansion keeps a trailing slash, which the warning shows)
+    let shown = match path.ends_with(b"/") && full != b"/" {
+        true => [&full[..], b"/"].concat(),
+        false => full.clone(),
     };
-    let mut prefixes: Vec<&[u8]> = Vec::new();
-    for (i, &b) in full.iter().enumerate() {
-        if b == b'/' && i > 0 && full[i - 1] != b'/' {
-            prefixes.push(&full[..i]);
-        }
+    if !cx.allowed(&shown)? {
+        return Ok(false);
     }
-    prefixes.push(&full);
-    let first_missing = prefixes
-        .iter()
-        .rposition(|p| crate::main::streams::sys_stat(p, false).is_some())
-        .map_or(0, |i| i + 1);
-    for p in &prefixes[first_missing..] {
-        if p.contains(&0) {
-            return Ok(false);
-        }
-        if let Err(e) = crate::zend::virtual_cwd::mkdir(p, 0o777) {
-            let e = e.raw_os_error().unwrap_or(0);
-            if e != libc::EEXIST {
-                if report {
-                    cx.warn(&crate::main::streams::strerror(e))?;
-                }
-                return Ok(false);
-            }
-        }
+    let Err(e) = virtual_cwd::mkdir_all(&full, 0o777) else {
+        return Ok(true);
+    };
+    if let (true, Some(e)) = (report, e.raw_os_error()) {
+        cx.warn(&crate::main::streams::strerror(e))?;
     }
-    Ok(true)
+    Ok(false)
 }
 
-/// virtual_file_ex(CWD_EXPAND) from an empty cwd: [`crate::zend::virtual_cwd::normalize`],
-/// keeping a trailing slash.
-fn cwd_expand(path: &[u8]) -> Vec<u8> {
-    let mut out = crate::zend::virtual_cwd::normalize(path);
-    if path.ends_with(b"/") && out != b"/" {
-        out.push(b'/');
+/// virtual_file_ex(CWD_EXPAND) from an empty cwd; `None` where it fails.
+/// A relative path stays relative, with its leading `..`.
+fn cwd_expand(path: &[u8]) -> Option<Vec<u8>> {
+    if path.is_empty() || path.len() >= MAXPATHLEN - 1 {
+        return None;
     }
-    out
+    // (longer than C's MAXPATHLEN: a `..` is put back past the end)
+    let mut buf = vec![0u8; MAXPATHLEN + 8];
+    buf[..path.len()].copy_from_slice(path);
+    let start = (path[0] == b'/') as usize;
+    let mut len = realpath_expand(&mut buf, start, path.len())?;
+    if start == 0 && len == 0 {
+        buf[0] = b'.';
+        len = 1;
+    }
+    if path.ends_with(b"/") && len > 0 && buf[len - 1] != b'/' {
+        if len >= MAXPATHLEN - 1 {
+            return None;
+        }
+        buf[len] = b'/';
+        len += 1;
+    }
+    buf.truncate(len);
+    Some(buf)
+}
+
+/// tsrm_realpath_r with CWD_EXPAND: folds `path[..len]` in place and
+/// returns its new length.
+fn realpath_expand(path: &mut [u8], start: usize, mut len: usize) -> Option<usize> {
+    let i = loop {
+        if len <= start {
+            return Some(start);
+        }
+        let i = path[start..len]
+            .iter()
+            .rposition(|&b| b == b'/')
+            .map_or(start, |p| start + p + 1);
+        if i == len || &path[i..len] == b"." {
+            // remove double slashes and '.'
+            len = i.saturating_sub(1);
+            continue;
+        }
+        break i;
+    };
+    if &path[i..len] == b".." {
+        // remove '..' and previous directory
+        if i <= start + 1 {
+            return Some(if start != 0 { start } else { len });
+        }
+        let mut j = realpath_expand(path, start, i - 1)?;
+        if j > start {
+            j -= 1;
+            while j > start && path[j] != b'/' {
+                j -= 1;
+            }
+            if start == 0 {
+                // leading '..' must not be removed in case of relative path
+                if j == 0 && path.starts_with(b"../") {
+                    path[3..6].copy_from_slice(b"../");
+                    j = 5;
+                } else if j > 0 && &path[j + 1..j + 4] == b"../" {
+                    j += 4;
+                    path[j..j + 3].copy_from_slice(b"../");
+                    j += 2;
+                }
+            }
+        } else if start == 0 && j == 0 {
+            path[..3].copy_from_slice(b"../");
+            j = 2;
+        }
+        return Some(j);
+    }
+    path[len] = 0;
+    let name = path[i..len].to_vec();
+    let mut j = start;
+    if i > start + 1 {
+        j = realpath_expand(path, start, i - 1)?;
+        if j > start {
+            path[j] = b'/';
+            j += 1;
+        }
+    }
+    if j + len >= MAXPATHLEN - 1 + i {
+        return None;
+    }
+    path[j..j + name.len()].copy_from_slice(&name);
+    path[j + name.len()] = 0;
+    Some(j + name.len())
 }
 
 /// php_zip_make_relative_path
@@ -1399,15 +1563,13 @@ fn extract_to(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
             )))
         }
     }
-    let za = cx.za()?;
     if pathto.is_empty() {
         return Ok(Value::Bool(false));
     }
-    if crate::main::streams::sys_stat(&pathto, false).is_none()
-        && !mkdir_recursive(cx, &pathto, false)?
-    {
+    if !cx.exists(&pathto)? && !mkdir_recursive(cx, &pathto, false)? {
         return Ok(Value::Bool(false));
     }
+    let za = cx.za()?;
     match files {
         Value::Str(s) => {
             if !extract_file(cx, za, &pathto, s.as_bytes(), -1)? {
@@ -1419,10 +1581,17 @@ fn extract_to(cx: &mut Cx<'_>) -> Result<Value, Thrown> {
                 return Ok(Value::Bool(false));
             }
             for v in a.values() {
-                if let Value::Str(s) = deref(v) {
-                    if !extract_file(cx, za, &pathto, s.as_bytes(), -1)? {
-                        return Ok(Value::Bool(false));
-                    }
+                let v = deref(v);
+                let Value::Str(s) = &v else {
+                    return Err(Thrown::type_error(format!(
+                        "{}(): Argument #2 ($files) must only have elements of type string, {} \
+                         given",
+                        cx.fname,
+                        crate::zend::zpp::zval_value_name(cx.host, &v)
+                    )));
+                };
+                if !extract_file(cx, za, &pathto, s.as_bytes(), -1)? {
+                    return Ok(Value::Bool(false));
                 }
             }
         }
@@ -1478,16 +1647,26 @@ fn get_from(cx: &mut Cx<'_>, by_name: bool) -> Result<Value, Thrown> {
     if zf.is_null() {
         return Ok(Value::Bool(false));
     }
-    let mut buf = vec![0u8; len.max(0) as usize];
+    // zend_string_safe_alloc(1, len, 0): the size is the archive's claim.
+    // Past php's hard limit, or what a request may allocate, it stops here.
+    let len = len.max(0) as usize;
+    let mut buf: Vec<u8> = Vec::new();
+    if !rhp_values::mem::alloc_check(rhp_values::mem::zstr_size(len))
+        || buf.try_reserve_exact(len).is_err()
+    {
+        unsafe { sys::zip_fclose(zf) };
+        return Ok(Value::Bool(false));
+    }
     // zip_fread() may return short reads; a truncated entry must not pass
     // for a complete one.
     let mut n: i64 = 0;
-    while (n as usize) < buf.len() {
+    while (n as usize) < len {
+        // SAFETY: `len` bytes are reserved.
         let rd = unsafe {
             sys::zip_fread(
                 zf,
                 buf.as_mut_ptr().add(n as usize).cast(),
-                (buf.len() - n as usize) as u64,
+                (len - n as usize) as u64,
             )
         };
         if rd < 0 {
@@ -1513,7 +1692,8 @@ fn get_from(cx: &mut Cx<'_>, by_name: bool) -> Result<Value, Thrown> {
         return Ok(Value::Bool(false));
     }
     unsafe { sys::zip_fclose(zf) };
-    buf.truncate(n as usize);
+    // SAFETY: libzip wrote the first `n` of the reserved bytes.
+    unsafe { buf.set_len(n as usize) };
     Ok(Value::str(buf))
 }
 

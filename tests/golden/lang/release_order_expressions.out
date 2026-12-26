@@ -1,0 +1,107 @@
+-- 1
+~it
+it1
+it2
+~it1
+~it2
+-- 2
+~c
+2~js
+~j
+[[1]]
+-- 3
+~arg
+~i
+~inv
+-- 4
+~ch
+~e
+e
+-- 5
+~b
+f
+~a
+~c
+-- 6
+~c
+~a
+~b
+done
+-- 7
+~1
+~n
+~3
+-- 8
+~r
+~st
+~r
+~st
+-- 9
+~par
+~ch1
+~ch2
+-- 10
+~B
+~A
+-- 11
+~A
+~A2
+-- 12
+b
+fin
+~loc
+~y1
+-- 13
+~l
+c
+~p
+-- 14
+~orig
+~clone
+-- 15
+~x
+~y
+xy
+z~z
+
+-- 16
+~m
+~arg
+-- 17
+~q
+~q
+~w
+-- 18
+~ex
+-- 19
+~v
+~v2
+~sp
+-- 21
+~q1
+~q2
+~h
+~hd
+~f1
+~f2
+~hp
+-- 22
+~ita
+~ita1
+~ita2
+-- 23
+~m1
+~m2
+~res
+-- 24
+~if
+in
+~wh
+loop
+~wh
+-- 25
+~t1
+~t2
+~n1
+-- 26
+~last

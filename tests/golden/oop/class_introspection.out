@@ -129,7 +129,7 @@ array(2) {
   string(6) "inside"
 }
 autoload(Nope)
-get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, string given
+get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, "Nope" given
 array(2) {
   [0]=>
   string(8) "internal"

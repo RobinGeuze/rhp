@@ -12,6 +12,15 @@ use crate::fold::const_eq;
 use crate::names::NameKind;
 use crate::util::{compile_error, is_superglobal};
 
+/// The sends into an argument window, for the call that takes it.
+pub(crate) struct PendingSends {
+    pub(crate) base: Reg,
+    /// `(argument index, SEND_*)`: see [`FunctionProto::send_kinds`].
+    pub(crate) kinds: Vec<(u16, u8)>,
+    /// See [`FunctionProto::sent_vars`]; `call` is not known yet.
+    pub(crate) vars: Vec<rhp_bytecode::SentVar>,
+}
+
 /// What kind of scope a proto is, for the `__FUNCTION__`/`__METHOD__` magic
 /// constants (which read differently at top level vs in a function/method/closure).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -62,11 +71,14 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) discard_calls: Vec<rhp_bytecode::Pc>,
     /// See [`FunctionProto::new_ranges`].
     pub(crate) new_ranges: Vec<(rhp_bytecode::Pc, rhp_bytecode::Pc, Reg)>,
+    /// See [`FunctionProto::arg_ranges`].
+    pub(crate) arg_ranges: Vec<rhp_bytecode::ArgRange>,
     /// See [`FunctionProto::send_kinds`].
     pub(crate) send_kinds: Vec<(rhp_bytecode::Pc, u16, u8)>,
-    /// Send kinds of an argument window not yet followed by its call:
-    /// `(window base, [(argument index, SEND_*)])`.
-    pub(crate) pending_sends: Option<(Reg, Vec<(u16, u8)>)>,
+    /// See [`FunctionProto::sent_vars`].
+    pub(crate) sent_vars: Vec<rhp_bytecode::SentVar>,
+    /// The sends of an argument window not yet followed by its call.
+    pub(crate) pending_sends: Option<PendingSends>,
     /// The function call about to be compiled is an expression statement.
     pub(crate) call_result_unused: bool,
     /// Temporaries below this are protected from `reset_temps` (e.g. a `switch`
@@ -118,10 +130,25 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) sc_jumps: Vec<(usize, Reg)>,
     /// Compiling a `const` declaration's value (a constant expression).
     pub(crate) in_const_decl: bool,
+    /// Compiling a parameter's default value: each node reports at its own
+    /// line, as in a constant-expression thunk.
+    pub(crate) in_param_default: bool,
+    /// The keys [`ProtoBuilder::note_owned_key`] noted.
+    pub(crate) owned_keys: Vec<Reg>,
+    pub(crate) param_defaults: Vec<rhp_bytecode::ParamDefaultCode>,
     /// CV 0 is `$this`, always set (instance methods and hooks).
     pub(crate) this_bound: bool,
     /// The body contains `yield`.
     pub(crate) is_generator: bool,
+    /// The call whose arguments are compiled next is to a method php's
+    /// compiler knows ([`crate::known`]).
+    pub(crate) known_callee: bool,
+    /// php's CG(context).in_jmp_frameless_branch: the arguments of a call
+    /// that may be frameless at run time are compiled.
+    pub(crate) in_frameless: bool,
+    /// `__FUNCTION__` and `__METHOD__` in a constant expression that belongs
+    /// to a function (a parameter's default value).
+    pub(crate) init_names: Option<(Vec<u8>, Vec<u8>)>,
     /// Synthetic nodes standing for values already in a register (the
     /// pipe operator's operand and callee), by node address.
     pub(crate) expr_regs: Vec<(usize, Reg)>,
@@ -161,6 +188,9 @@ pub(crate) struct LoopCtx {
     pub(crate) free_sites: Vec<usize>,
 }
 
+/// See [`ProtoBuilder::reclaim_temps`].
+const MANY_TEMPS: Reg = 20_000;
+
 impl<'c> ProtoBuilder<'c> {
     pub(crate) fn new(cx: &'c FileCtx<'c>, name: PhpStr) -> Self {
         ProtoBuilder {
@@ -185,7 +215,9 @@ impl<'c> ProtoBuilder<'c> {
             const_attrs: Vec::new(),
             discard_calls: Vec::new(),
             new_ranges: Vec::new(),
+            arg_ranges: Vec::new(),
             send_kinds: Vec::new(),
+            sent_vars: Vec::new(),
             pending_sends: None,
             call_result_unused: false,
             temp_floor: 0,
@@ -204,11 +236,17 @@ impl<'c> ProtoBuilder<'c> {
             ret_type: None,
             this_bound: false,
             in_const_decl: false,
+            in_param_default: false,
+            owned_keys: Vec::new(),
+            param_defaults: Vec::new(),
             sc_inner: 0,
             sc_jumps: Vec::new(),
             func_arg_read: false,
             static_vars: Vec::new(),
             is_generator: false,
+            known_callee: false,
+            in_frameless: false,
+            init_names: None,
             expr_regs: Vec::new(),
         }
     }
@@ -293,7 +331,22 @@ impl<'c> ProtoBuilder<'c> {
         let mut proto = FunctionProto::new(self.name);
         proto.num_cvs = self.num_cvs;
         proto.num_registers = self.high_water.max(self.num_cvs);
+        // The VM doesn't look for the end of the code.
+        if !matches!(self.code.last(), Some(Instr::RetNull)) {
+            self.code.push(Instr::RetNull);
+        }
+        if self.is_generator
+            && self
+                .code
+                .iter()
+                .any(|i| matches!(i, Instr::CreateGenerator))
+        {
+            proto
+                .flags
+                .insert(rhp_bytecode::ProtoFlags::CREATES_GENERATOR);
+        }
         proto.code = self.code;
+        proto.number_sites();
         proto.consts = self.consts;
         proto.names = self.names;
         proto.exception_table = self.exception_table;
@@ -301,14 +354,20 @@ impl<'c> ProtoBuilder<'c> {
         proto.discard_calls = self.discard_calls;
         proto.discard_calls.shrink_to_fit();
         proto.new_ranges = self.new_ranges;
+        proto.arg_ranges = self.arg_ranges;
+        proto.arg_ranges.shrink_to_fit();
         proto.send_kinds = self.send_kinds;
         proto.send_kinds.shrink_to_fit();
+        proto.sent_vars = self.sent_vars;
+        proto.sent_vars.shrink_to_fit();
         proto.cv_var_names = self
             .cv_map
             .iter()
             .map(|n| PhpStr::from_bytes(n.clone()))
             .collect();
         proto.debug.lines = self.lines;
+        proto.debug.param_defaults = self.param_defaults;
+        proto.debug.param_defaults.shrink_to_fit();
         proto.debug.file = self.cx.file.clone();
         proto.superglobals = self
             .cv_map
@@ -349,6 +408,10 @@ impl<'c> ProtoBuilder<'c> {
                 | Instr::CallDyn { .. }
                 | Instr::CallDynV { .. }
                 | Instr::InitDynCall { .. }
+                | Instr::InitMethod { .. }
+                | Instr::InitMethodDyn { .. }
+                | Instr::InitStatic { .. }
+                | Instr::InitStaticDyn { .. }
                 | Instr::New { .. }
                 | Instr::NewObj { .. }
                 | Instr::NewCall { .. }
@@ -377,8 +440,7 @@ impl<'c> ProtoBuilder<'c> {
         self.code.push(instr);
     }
 
-    /// The call that consumes the pending argument window gets its send
-    /// kinds.
+    /// The call that consumes the pending argument window gets its sends.
     fn attach_sends(&mut self, instr: &Instr) {
         let base = match *instr {
             Instr::Call { base, .. }
@@ -392,27 +454,58 @@ impl<'c> ProtoBuilder<'c> {
             | Instr::NewCall { base, .. } => base,
             _ => return,
         };
-        if self.pending_sends.as_ref().is_some_and(|(b, _)| *b == base) {
-            let (_, kinds) = self.pending_sends.take().expect("checked");
-            let pc = self.code.len() as rhp_bytecode::Pc;
+        if let Some(s) = self.pending_sends.take_if(|s| s.base == base) {
+            let call = self.code.len() as rhp_bytecode::Pc;
             self.send_kinds
-                .extend(kinds.into_iter().map(|(i, k)| (pc, i, k)));
+                .extend(s.kinds.into_iter().map(|(i, k)| (call, i, k)));
+            let vars = s.vars.into_iter();
+            self.sent_vars
+                .extend(vars.map(|v| rhp_bytecode::SentVar { call, ..v }));
         }
     }
 
     pub(crate) fn alloc_temp(&mut self) -> Reg {
-        let r = self.next_temp;
-        self.next_temp += 1;
-        self.high_water = self.high_water.max(self.next_temp);
-        r
+        self.alloc_temps(1)
+    }
+
+    /// The temporaries from `mark` up are dead: use them again. Only once
+    /// many are taken, by an expression of tens of thousands of operands.
+    pub(crate) fn reclaim_temps(&mut self, mark: Reg) {
+        if self.next_temp > MANY_TEMPS {
+            self.next_temp = mark;
+        }
+    }
+
+    /// [`Self::reclaim_temps`], keeping the value in temporary `r`.
+    pub(crate) fn reclaim_temps_but(&mut self, mark: Reg, r: Reg) -> Reg {
+        if self.next_temp <= MANY_TEMPS || r <= mark {
+            return r;
+        }
+        self.next_temp = mark;
+        let dst = self.alloc_temp();
+        self.emit(Instr::MovTake { dst, src: r });
+        dst
     }
 
     /// Allocate `n` contiguous temporaries (for a call arg window).
     pub(crate) fn alloc_temps(&mut self, n: u16) -> Reg {
         let base = self.next_temp;
-        self.next_temp += n;
+        let Some(next) = base.checked_add(n) else {
+            self.out_of_registers();
+            self.next_temp = self.temp_floor;
+            return 0;
+        };
+        self.next_temp = next;
         self.high_water = self.high_water.max(self.next_temp);
         base
+    }
+
+    /// A register index has 16 bits. (The compile goes on, and fails with
+    /// this.)
+    pub(crate) fn out_of_registers(&self) {
+        let e = "Expression too complex, try splitting it";
+        let at = (0, self.cur_line.max(1), e.to_string());
+        self.cx.fatal.borrow_mut().get_or_insert(at);
     }
 
     /// Free temporaries back to the current floor (end of a statement).
@@ -494,12 +587,14 @@ impl<'c> ProtoBuilder<'c> {
             return r;
         }
         let dst = self.alloc_temp();
+        let shown = self.intern_name(name);
         let name = self.intern_name(&name.to_ascii_lowercase());
         let fallback = self.intern_fallback(&fallback.as_ref().map(|f| f.to_ascii_lowercase()));
         self.emit(Instr::ResolveFunc {
             dst,
             name,
             fallback,
+            shown,
         });
         *callee = Some(dst);
         dst
@@ -523,6 +618,15 @@ impl<'c> ProtoBuilder<'c> {
         }
     }
 
+    /// After the code of the parameters, if there is any (`needed`).
+    pub(crate) fn emit_create_generator(&mut self, line: u32, needed: bool) {
+        if self.is_generator && needed {
+            let was = std::mem::replace(&mut self.cur_line, line);
+            self.emit(Instr::CreateGenerator);
+            self.cur_line = was;
+        }
+    }
+
     /// Emit prologue code for non-constant parameter defaults (e.g.
     /// `$v = self::CONST`): for each, `JmpIfArg index -> after` skips the init when
     /// the argument was passed, else the default expression is evaluated into the
@@ -531,9 +635,9 @@ impl<'c> ProtoBuilder<'c> {
     /// (php's RECV_INIT), at the parameter's line.
     pub(crate) fn emit_param_defaults(
         &mut self,
-        defs: &[(u16, Reg, &Expression, Option<u32>)],
+        defs: &[crate::functions::ComputedDefault],
     ) -> Result<(), Thrown> {
-        for &(index, cv, expr, check_line) in defs {
+        for &(index, cv, expr, param_line, typed) in defs {
             let jpos = self.code.len();
             self.emit(Instr::Nop); // JmpIfArg index -> after (patched)
             let cache = crate::constexpr::recv_init_cacheable(expr);
@@ -542,15 +646,21 @@ impl<'c> ProtoBuilder<'c> {
                 self.emit(Instr::Nop); // RecvInitCached index -> check (patched)
             }
             let saved_line = self.cur_line;
-            {
-                // RECV_INIT runs on the parameter's line
-                use mago_span::HasSpan;
-                self.cur_line = self.cx.line_of(expr.span().start.offset);
-            }
+            let start = self.here();
             self.in_const_decl = true;
+            self.in_param_default = true;
             let t = self.compile_expr(expr);
+            self.in_param_default = false;
             self.in_const_decl = false;
             self.cur_line = saved_line;
+            if !self.cx.is_prelude {
+                self.param_defaults.push(rhp_bytecode::ParamDefaultCode {
+                    start,
+                    end: self.here(),
+                    line: param_line,
+                    plain: matches!(expr, Expression::ConstantAccess(_)),
+                });
+            }
             let t = t?;
             self.emit(Instr::Mov { dst: cv, src: t });
             if let Some(strings) = cache {
@@ -560,8 +670,8 @@ impl<'c> ProtoBuilder<'c> {
                     target: self.here(),
                 };
             }
-            if let Some(line) = check_line {
-                let saved = std::mem::replace(&mut self.cur_line, line);
+            if typed {
+                let saved = std::mem::replace(&mut self.cur_line, param_line);
                 self.emit(Instr::RecvInitCheck { index });
                 self.cur_line = saved;
             }

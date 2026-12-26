@@ -1,0 +1,35 @@
+isset x
+
+Deprecated: Creation of dynamic property A::$x is deprecated in array_column_objects.php on line 4
+isset k
+
+Deprecated: Creation of dynamic property A::$k is deprecated in array_column_objects.php on line 4
+isset x
+get x
+isset k
+get k
+array(2) {
+  ["made"]=>
+  string(4) "made"
+  ["kk"]=>
+  int(1)
+}
+isset x
+get x
+isset x
+get x
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(1)
+}
+hook
+array(0) {
+}
+array(1) {
+  [0]=>
+  int(4)
+}
+array(0) {
+}

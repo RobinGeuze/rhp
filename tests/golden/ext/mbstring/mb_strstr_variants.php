@@ -1,4 +1,5 @@
 <?php
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out)); // no checkout path in the output
 function d($l, $v) { echo $l, ": ", var_export($v, true), "\n"; }
 $h = "Hello Wörld ÄÖÜ äöü hello";
 d("stristr", [mb_stristr($h, "WÖR"), mb_stristr($h, "wör", true), mb_stristr($h, "äöü"), mb_stristr($h, "ÄÖÜ", false), mb_stristr($h, "x"), mb_stristr($h, ""), mb_stristr("", ""), mb_stristr("", "a"), mb_stristr("ǅa", "ǆ"), mb_stristr("STRASSE", "ß"), mb_stristr("abc\xffdef", "D"), mb_stristr("ÀÉ", "é", false, "UTF-8"), mb_stristr("ABC", "b", false, "ASCII")]);

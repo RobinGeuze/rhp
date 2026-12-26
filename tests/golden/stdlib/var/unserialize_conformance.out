@@ -164,6 +164,7 @@ SplStack Object
 
 )
 UnexpectedValueException: Error at offset 2 of 3 bytes
+[8192] Method ArrayIterator::unserialize() is deprecated since 8.6
 UnexpectedValueException: Error at offset 0 of 6 bytes
 UnexpectedValueException: Error at offset 0 of 3 bytes
 UnexpectedValueException: Error at offset 19 of 19 bytes

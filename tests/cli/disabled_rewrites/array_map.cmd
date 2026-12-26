@@ -1,0 +1,1 @@
+ini disable_functions=array_map

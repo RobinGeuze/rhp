@@ -1,0 +1,2 @@
+getIterator
+Exception: Objects returned by A::getIterator() must be traversable or implement interface Iterator

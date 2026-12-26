@@ -1,0 +1,1 @@
+ini session.use_strict_mode=0

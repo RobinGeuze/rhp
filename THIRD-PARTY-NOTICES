@@ -17,17 +17,21 @@ section 6. Whoever bundles libgmp (section 18) must keep it a replaceable
 shared library and include the GPL-3.0 and LGPL-3.0 texts; the same goes
 for libintl (section 39) and the LGPL-2.1 text.
 
-The WordPress fixture app (tests/apps/wordpress-7.1) commits no WordPress
+The WordPress fixture app (tests/apps/wordpress-7.2) commits no WordPress
 code: `tests/apps/apps.py setup` downloads WordPress (GPL-2.0-or-later), the
 SQLite Database Integration plugin (GPL-2.0-or-later) and wp-cli (MIT) at
 pinned versions and checksums into git-ignored paths. Its committed files
 (wp-config.php, setup.php, the request corpus) are rhp's own. None of that
-software is linked into rhp or distributed with it.
+software is linked into rhp or distributed with it. The same goes for
+tests/apps/woocommerce-11.4 (WooCommerce, Advanced Custom Fields, Yoast SEO
+and Storefront: GPL), tests/apps/drupal-11 (Drupal: GPL-2.0-or-later, by
+composer) and tests/apps/mediawiki-1.47 (MediaWiki: GPL-2.0-or-later).
 
 1. PCRE2           BSD-3-Clause WITH PCRE2-exception; JIT: BSD-2-Clause
 2. zlib            Zlib
 3. bzip2           bzip2-1.0.6
-4. PHP             PHP-3.01; Zend Engine: Zend-2.0
+4. PHP             since 8.6: BSD-3-Clause; code taken before: PHP-3.01,
+                   Zend Engine: Zend-2.0
 5. FreeSec         BSD-3-Clause
 6. crypt_blowfish  public domain; fallback: a permissive licence
 7. SHA-crypt       public domain
@@ -60,12 +64,13 @@ software is linked into rhp or distributed with it.
 32. Apache printf   Apache Group licence 1.0-style (php's main/snprintf.c)
 33. libgd           GD licence (permissive, credit required)
 34. libedit         BSD-3-Clause
-35. http_parser     MIT (Ryan Dahl), with php's changes (PHP-3.01)
+35. http_parser     MIT (Ryan Dahl), with php's changes (BSD-3-Clause)
 36. lexbor          Apache-2.0
 37. SDN calendar    keep-the-notice permission (Scott E. Lee)
 38. libsodium       ISC
 39. libintl         macOS: LGPL-2.1-or-later; Linux: glibc (LGPL-2.1-or-later)
 40. Oniguruma       BSD-2-Clause
+41. uriparser       BSD-3-Clause
 
 
 ------------------------------------------------------------------------------
@@ -302,10 +307,21 @@ ext/pcre/php_pcre.c, main/output.c (rhp-vm, rhp-builtins), sapi/cgi/cgi_main.c
 and main/getopt.c (rhp-sapi), Zend/zend_language_scanner.l (the tokenizer),
 zend_compare() of Zend/zend_operators.c (rhp_values::ops) and run-tests.php's
 $ini_overwrites (tools/rhp-difftest). Each ported file names its source.
-php-src's Zend/ directory is mostly under the Zend Engine License 2.00; the
-rest of php-src, and some Zend/ files such as zend_virtual_cwd.c and
-zend_smart_str.c, are under the PHP License 3.01, as each file's header
-states. Both licences follow, and the translated code stays under them.
+ext/mysqlnd, ext/mysqli and ext/pdo_mysql (crates/rhp-builtins/src/ext/) are
+ported file by file from php 8.6.1, under its Modified BSD License. The
+authors those files name: Andrey Hristov, Ulf Wendel, Georg Richter, Johannes
+Schlueter, George Schlossnagle, Wez Furlong, Matteo Beccati, Dmitry Stogov and
+Keyur Govande.
+ext/phar (crates/rhp-builtins/src/ext/phar/) is a port of php 8.6.1's, under the
+same licence, by Gregory Beaver, Marcus Boerger and Dmitry Stogov.
+
+From php 8.6 on, all of php-src is under the Modified BSD License
+(BSD-3-Clause). Code taken from php 8.6 or later is under that licence. Up to
+php 8.5, Zend/ was mostly under the Zend Engine License 2.00; the rest of
+php-src, and some Zend/ files such as zend_virtual_cwd.c and zend_smart_str.c,
+were under the PHP License 3.01, as each file's header stated. Most of rhp's
+translated code was written from those releases and stays under these two
+licences. All three licences follow.
 
 Some php-src code that rhp ports carries its own licence, which applies to
 the port too: php_md5_crypt_r (section 8), main/php_glob.c (section 21),
@@ -315,7 +331,7 @@ engine (section 24) and the email regexes of ext/filter/logical_filters.c
 
 crates/rhp-csrc also compiles some php-src C files unmodified (its
 vendor/php-src). Their original authors' terms are in sections 5 to 7, 19
-and 35; php-src's changes to them come under the PHP License.
+and 35; php-src's changes to them come under its Modified BSD License.
 
 crates/rhp-mbfl-sys compiles php-src's ext/mbstring/php_unicode.c with its
 generated tables (unicode_data.h, rare_cp_bitvec.h) unmodified, next to
@@ -340,6 +356,10 @@ crates/rhp-bytecode/src/signatures/table.rs is generated from php-src's
 adapted from php-src's ext/opcache/tests, without the opcode dumps; each
 names its .phpt.
 
+crates/rhp-builtins/src/ext/phar/default_stub.txt is the stub that php 8.6's
+Phar::createDefaultStub() gives (ext/phar/stub.h), under the Modified BSD
+License.
+
 Commits before the licence files were added (65f0b332, #19, 2026-11-03) contain
 the same php-src-derived code, including a verbatim excerpt of
 ext/standard/string.c (bin2hex) in the since-removed
@@ -351,6 +371,38 @@ This product includes PHP software, freely available from
 
 This product includes the Zend Engine, freely available at
 http://www.zend.com
+
+--------------------------------------------------------------------
+          php-src's LICENSE since php 8.6 (Modified BSD License)
+--------------------------------------------------------------------
+
+Copyright © 1999–2026, The PHP Group and Contributors.
+Copyright © 1999–2026, Zend Technologies Ltd., a subsidiary company of Perforce Software, Inc.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------------------------------------
                   The PHP License, version 3.01
@@ -523,7 +575,7 @@ compiled unmodified by crates/rhp-csrc. It states:
   SUCH DAMAGE.
 
 Its header, crypt_freesec.h, states no licence of its own; it comes with
-php-src under the PHP License (section 4).
+php-src under its Modified BSD License (section 4).
 
 
 ------------------------------------------------------------------------------
@@ -572,7 +624,7 @@ same, for SHA512):
   Released into the Public Domain by Ulrich Drepper <drepper@redhat.com>.
   Windows VC++ port by Pierre Joye <pierre@php.net>
 
-The port is php-src's change, under the PHP License (section 4).
+The port is php-src's change, under its Modified BSD License (section 4).
 
 
 ------------------------------------------------------------------------------
@@ -645,8 +697,8 @@ License 2.0 is also LICENSE-APACHE.
 
 crates/rhp-builtins/src/zend/*_parser_tables.rs are tables Bison 3.8.2
 generated from php's grammars (Zend/zend_language_parser.y and
-Zend/zend_ini_parser.y, Zend Engine License 2.00), copied from the php
-release tarball. crates/rhp-builtins/src/zend/bison.rs ports the parts of
+Zend/zend_ini_parser.y, php-src's Modified BSD License, section 4), copied
+from the php release tarball. crates/rhp-builtins/src/zend/bison.rs ports the parts of
 Bison's yacc.c skeleton a generated parser runs (the LR driver and
 yysyntax_error). The skeleton is under the GPL version 3 or later with this
 exception, which covers both (rhp is not a parser generator):
@@ -767,7 +819,8 @@ The Unicode License V3 that opens ICU's LICENSE also covers the tables
 crates/rhp-mbfl-sys compiles from the Unicode Character Database (php-src's
 ext/mbstring/unicode_data.h and libmbfl's mbfl/eaw_table.h, both generated
 by ext/mbstring/ucgendat/ucgendat.php) and, as far as they derive from
-Unicode data, libmbfl's conversion tables (filters/unicode_table_*.h).
+Unicode data, libmbfl's conversion tables (filters/unicode_table_*.h), and
+the tables of lexbor's unicode module (section 36).
 
 UNICODE LICENSE V3
 
@@ -1691,8 +1744,8 @@ contains libmbfl.
 
 The file headers say "GNU Lesser General Public License (version 2)" or
 "Version 2.1, February 1999", with no "or later" clause. Two files,
-filters/mbfilter_singlebyte.c and .h, are php-src's own under the PHP
-License 3.01 (section 4).
+filters/mbfilter_singlebyte.c and .h, are php-src's own under its Modified
+BSD License (section 4).
 
                   GNU LESSER GENERAL PUBLIC LICENSE
                        Version 2.1, February 1999
@@ -2258,7 +2311,7 @@ replace.
 19. timelib
 ------------------------------------------------------------------------------
 
-timelib 2022.17, php-src's ext/date/lib, compiled by crates/rhp-csrc from its
+timelib 2026.03, php-src's ext/date/lib, compiled by crates/rhp-csrc from its
 vendor/php-src/ext/date/lib (timezonedb.h reduced to the branch php compiles).
 Each file states the MIT licence with its own years: Copyright (c) 2015-2026
 Derick Rethans; Copyright (c) 2017-2021 MongoDB, Inc. astro.c's algorithms are
@@ -2740,11 +2793,11 @@ on Debian/Ubuntu. Its source carries this dedication instead of a licence:
 31. libmagic
 ------------------------------------------------------------------------------
 
-libmagic 5.46 (https://www.darwinsys.com/file/), the copy php-src bundles
+libmagic 5.48 (https://www.darwinsys.com/file/), the copy php-src bundles
 in ext/fileinfo/libmagic with php's patches, and the magic database php
 compiles from it (ext/fileinfo/data_file.c). Compiled unmodified by
 crates/rhp-csrc from vendor/php-src/ext/fileinfo for the fileinfo extension.
-php's changes to it come under the PHP License (section 4). LICENSE:
+php's changes to it come under its Modified BSD License (section 4). LICENSE:
 
   Copyright (c) Ian F. Darwin 1986, 1987, 1989, 1990, 1991, 1992, 1994, 1995.
   Software written by Ian F. Darwin and others;
@@ -2971,8 +3024,8 @@ php-src's sapi/cli/php_http_parser.c and php_http_parser.h, the HTTP request
 parser of php's built-in web server: Ryan Dahl's http_parser (from nginx's
 parser), modified by Moriyoshi Koizumi for php-src. Compiled unmodified by
 crates/rhp-csrc from vendor/php-src/sapi/cli for `rhp -S`, with
-sapi/cli/mime_type_map.h (php's own, PHP License 3.01, section 4). php's
-changes come under the PHP License 3.01. The parser's licence:
+sapi/cli/mime_type_map.h (php's own). Both that file and php's changes are
+under php-src's Modified BSD License (section 4). The parser's licence:
 
   Copyright 2009,2010 Ryan Dahl <ry@tinyclouds.org>
 
@@ -3001,9 +3054,11 @@ changes come under the PHP License 3.01. The parser's licence:
 
 Lexbor (https://github.com/lexbor/lexbor), the copy php-src bundles in
 ext/lexbor with php's patches: ext/dom's HTML5 parser, character encodings
-and CSS selector parser. Compiled by crates/rhp-csrc from
-vendor/php-src/ext/lexbor (the core, css, dom, encoding, html, ns, tag and
-selectors modules), linked statically.
+and CSS selector parser, ext/uri's WHATWG URL parser. Compiled by
+crates/rhp-csrc from vendor/php-src/ext/lexbor (the core, css, dom, encoding,
+html, ns, punycode, selectors, tag, unicode and url modules), linked
+statically. The tables in unicode/res.h are generated from the Unicode
+Character Database (Unicode License V3, section 13).
 
    Lexbor.
 
@@ -3119,3 +3174,52 @@ from it; ext/mbstring calls it through a shim compiled against oniguruma.h.
   LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
   OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
   SUCH DAMAGE.
+
+
+------------------------------------------------------------------------------
+41. uriparser
+------------------------------------------------------------------------------
+
+uriparser 1.0.3 (https://github.com/uriparser/uriparser), the copy php-src
+bundles in ext/uri/uriparser: ext/uri's RFC 3986 parser. Compiled unmodified
+by crates/rhp-csrc from vendor/php-src/ext/uri/uriparser, linked statically.
+Some files are also Copyright (C) 2018 and 2025, Sebastian Pipping
+<sebastian@pipping.org>, (C) 2018, Weijia Song <songweijia@gmail.com>, and
+(C) 2025, Máté Kocsis <kocsismate@php.net>.
+
+  uriparser - RFC 3986 URI parsing library
+
+  Copyright (C) 2007, Weijia Song <songweijia@gmail.com>
+  Copyright (C) 2007, Sebastian Pipping <sebastian@pipping.org>
+  All rights reserved.
+
+  Redistribution and use in source  and binary forms, with or without
+  modification, are permitted provided  that the following conditions
+  are met:
+
+      1. Redistributions  of  source  code   must  retain  the  above
+         copyright notice, this list  of conditions and the following
+         disclaimer.
+
+      2. Redistributions  in binary  form  must  reproduce the  above
+         copyright notice, this list  of conditions and the following
+         disclaimer  in  the  documentation  and/or  other  materials
+         provided with the distribution.
+
+      3. Neither the  name of the  copyright holder nor the  names of
+         its contributors may be used  to endorse or promote products
+         derived from  this software  without specific  prior written
+         permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+  "AS IS" AND  ANY EXPRESS OR IMPLIED WARRANTIES,  INCLUDING, BUT NOT
+  LIMITED TO,  THE IMPLIED WARRANTIES OF  MERCHANTABILITY AND FITNESS
+  FOR  A  PARTICULAR  PURPOSE  ARE  DISCLAIMED.  IN  NO  EVENT  SHALL
+  THE  COPYRIGHT HOLDER  OR CONTRIBUTORS  BE LIABLE  FOR ANY  DIRECT,
+  INDIRECT, INCIDENTAL, SPECIAL,  EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+  (INCLUDING, BUT NOT LIMITED TO,  PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA,  OR PROFITS; OR BUSINESS INTERRUPTION)
+  HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+  STRICT  LIABILITY,  OR  TORT (INCLUDING  NEGLIGENCE  OR  OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+  OF THE POSSIBILITY OF SUCH DAMAGE.

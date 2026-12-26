@@ -14,7 +14,11 @@ The frameworks' own PHPUnit suites run nightly from `tests/suites/`
 | `symfony-7.4` | `symfony/skeleton` 7.4 + `symfony/twig-bundle` and `symfony/mime`, all `symfony/*` at `7.4.*` | `APP_ENV=prod`, attribute routes in `src/Controller/{Hello,Wide}Controller.php` |
 | `symfony-8.1` | `symfony/skeleton` 8.1 + `symfony/twig-bundle` and `symfony/mime`, all `symfony/*` at `8.1.*` | the `symfony-7.4` fixture (same `.env`, controller, templates and corpus) on Symfony 8 |
 | `laravel-13`  | `laravel/laravel` 13, every `symfony/*` component pinned to `7.4.*` | `APP_ENV=production`, `APP_DEBUG=false`, file session/cache, sync queue, no database |
-| `wordpress-7.1` | WordPress 7.1.4 (downloaded, not committed) + SQLite Database Integration 3.1.3 | SQLite database seeded by `setup.php`, pretty permalinks, cron and updates off; console: wp-cli 2.12.0 |
+| `wordpress-7.2` | WordPress 7.2 (downloaded, not committed) + SQLite Database Integration 3.2.1 | SQLite database seeded by `setup.php`, pretty permalinks, cron and updates off; console: wp-cli 3.0.1 |
+| `woocommerce-11.4` | WordPress + WooCommerce, ACF and Yoast SEO, the themes Storefront (classic) and Twenty Twenty-Five (block) | SQLite; products, cart, checkout to a placed order (Store API), order admin, reports |
+| `laravel-ecosystem-13` | Laravel 13 + Livewire, Filament, Sanctum, Fortify, Telescope, Horizon, `spatie/laravel-permission`, Laravel Excel, dompdf | SQLite; sessions, cache and queue in the database |
+| `drupal-11` | Drupal 11, drush 13 | SQLite; two languages, media, views, search; the console battery also installs the site under each engine |
+| `mediawiki-1.47` | MediaWiki 1.47 (downloaded) with 24 of its bundled extensions and 4 skins | SQLite; its own wikitext parser, Parsoid, ResourceLoader (Less, JavaScript minifier) |
 
 `apps.toml` is the manifest: one `[[app]]` entry per app with its docroot,
 front controller, console entry, pinned downloads, install/setup commands,
@@ -45,11 +49,20 @@ line differs):
   `composer.json` says `"MIT"` like upstream's (Flex's create-project had set
   `"proprietary"`). `symfony-8.1` leaves out the skeleton's `AGENTS.md` and
   `.env.dev`, as `symfony-7.4` has no `.env.dev`.
-- `wordpress-7.1`: no WordPress code is committed. WordPress itself and the
+- `mysql/symfony-8.1`: also the files of the recipes of Doctrine and
+  Messenger (`config/packages/`, `config/bundles.php`), MIT.
+- `wordpress-7.2`: no WordPress code is committed. WordPress itself and the
   SQLite Database Integration plugin are GPL-2.0-or-later, wp-cli is MIT;
   `apps.py setup` downloads all three (see "WordPress" below) into
   git-ignored paths. `wp-config.php` and `setup.php` are rhp's own, as
   THIRD-PARTY-NOTICES says.
+- `woocommerce-11.4` and `mediawiki-1.47`: the same; the plugins, themes and
+  MediaWiki are GPL, downloaded by `apps.py setup` and never committed.
+- `laravel-ecosystem-13`: files of the `laravel/laravel` skeleton (MIT) and
+  the ones `artisan` publishes for its packages (MIT).
+- `drupal-11`: no Drupal code (GPL-2.0-or-later) is committed: composer
+  installs it into git-ignored `web/` and `vendor/`. `composer.json` lists
+  packages, and `setup.php`, `seed.php` and `settings.php` are rhp's own.
 
 The fixture routes, controllers and templates, the request corpora and the
 dev-tool fixture project (`tools/project`) are rhp's own.
@@ -71,19 +84,19 @@ run `cache:clear`. Whatever an app actually needs (`package:discover`,
 
 ## WordPress
 
-`wordpress-7.1` has no `composer.json`. Its manifest entry pins three
+`wordpress-7.2` has no `composer.json`. Its manifest entry pins three
 downloads (`[[app.download]]`: URL, sha256, destination), which `apps.py
 setup` fetches into `$RHP_APPS_CACHE` (default `~/.cache/rhp-apps`), checks
 and unpacks:
 
-- WordPress 7.1.4 from wordpress.org into `wordpress/` (the docroot). The
+- WordPress 7.2 from wordpress.org into `wordpress/` (the docroot). The
   sha256 was taken from the tarball whose sha1 matched wordpress.org's
   published one; the manifest records both.
 - [SQLite Database Integration](https://wordpress.org/plugins/sqlite-database-integration/)
-  3.1.3 into `wordpress/wp-content/plugins/`. wordpress.org publishes no
+  3.2.1 into `wordpress/wp-content/plugins/`. wordpress.org publishes no
   checksum for plugin zips, so its sha256 is the one taken when it was
   pinned.
-- wp-cli 2.12.0 (`wp-cli.phar`, the console; `wp-cli.yml` points it at
+- wp-cli 3.0.1 (`wp-cli.phar`, the console; `wp-cli.yml` points it at
   `wordpress/`), checked against the sha256 published with the release.
 
 Then `php setup.php` copies the plugin's `db.copy` to
@@ -138,6 +151,26 @@ The plugin needs `pdo_sqlite`. CI's setup-php installs `pdo` and
 php-cgi runs with `-n` in the request diff (Homebrew's php has both built
 in); rhp has both built in.
 
+## The larger applications
+
+`woocommerce-11.4`, `laravel-ecosystem-13`, `drupal-11` and `mediawiki-1.47`
+are whole applications rather than a framework's skeleton. Each `setup.php`
+(Laravel: migrations and a seeder) installs and fills the application with
+php, from scratch each time. The dates of the content are fixed; what the
+application takes from the clock during a run is masked by `clock = true`
+(below), and random numbers are fixed in the configuration where it allows
+that (MediaWiki's `mt_srand()`, Laravel's lotteries).
+
+- Their corpora walk through forms as a browser does: a request takes the
+  nonce, token or id it needs from an earlier response with `{grab:NAME}`.
+- Pull requests run only their `server` pass (`pr_passes`) and not their
+  console battery (`pr_console = false`); the nightly runs everything.
+- Drupal's `site-install` and MediaWiki's `install` commands install the
+  application under each engine; the whole databases are compared.
+- MediaWiki is the "another widely used application" next to the three:
+  unlike phpMyAdmin it runs on SQLite, and its parser, diff engine, Less
+  compiler and minifier are code that no other fixture has.
+
 ## The lint ratchet
 
 `rhp-difftest lint <dir>...` parses and compiles every `.php` file the way
@@ -174,6 +207,9 @@ make every request `DIFF`, or `SAME` when both engines print the same error
 page. Header values and bodies
 can use `{cookie:NAME}`, which is the jar's URL-decoded value, and
 `{cookie-plain:NAME}`, which is the decrypted Laravel cookie value.
+`{grab:NAME}` is what a request's `grab` pattern captured from its response
+(`html = true` unescapes it; `{grab-json:NAME}` gives a JSON string, quotes
+included), taken by each engine from its own response.
 
 ### How a run works
 
@@ -204,14 +240,19 @@ can use `{cookie:NAME}`, which is the jar's URL-decoded value, and
    | `laravel-cookie` | Decrypts encrypted cookies with the `APP_KEY` from `.env` (AES-256-CBC, with the MAC checked) and shows them as `decrypted(<prefix>\|<value>)` |
    | `token-rename` | Renames each capture of the corpus `tokens` patterns, and each decrypted cookie value, to `<TOKn>`. Numbering follows the order of first appearance in the run, so equal tokens stay equal across headers, bodies, steps and written files |
    | `log-timestamp` | Masks ISO 8601 and `Y-m-d H:i:s` timestamps in stderr and in written files |
-   | `sqlite-dump` | Shows a written SQLite database (any file starting with `SQLite format 3`) as `sqlite3 -readonly <file> .dump` prints it, then applies the other file rules to that text. The bytes differ between any two runs (page layout, free list, change counter) |
-   | `mask:<name>` | Applies a corpus `[[mask]]` (`name`, `pattern`, `replace`, `in = ["body", "headers", "stderr", "files"]`, and `pass = [...]` to limit it to some passes) |
+   | `database-time` | Only for `@database`, the dump of a database on a server (`--database`), whose times are not masked: a time that differs is hidden only when it lies as far from the start of its engine's run as the other one does, give or take the length of a run. So "now" and "now plus an hour" pass, while a wrong date, zone or expiry, and a change to seeded data, are differences |
+   | `sqlite-dump` | Shows a written SQLite database (any file starting with `SQLite format 3`) as `sqlite3 <copy> .dump` prints it (with its write-ahead log; blobs that are text are shown as text), then applies the other file rules to that text. The bytes differ between any two runs (page layout, free list, change counter) |
+   | `clock` | With `clock = true` in the corpus: masks the times an engine took from the clock during its run (`<TSNOW>`, `<DTNOW>`, `<MINUTENOW>`, ...) and a whole number of minutes, hours or days after (`<TSNOW+86400>`). Any other time stays, so another date in the data is a difference |
+   | `body-length` | With `body_length = true` in the corpus: a `Content-Length` that is the size of the received body becomes `<BODY>` (pages with random ids vary in length). Any other value stays, so a wrong length is a difference |
+   | `mask:<name>` | Applies a corpus `[[mask]]` (`name`, `pattern`, `replace`, `in = ["body", "headers", "stderr", "files", "paths", "database"]` where `paths` renames written files, and `pass = [...]` to limit it to some passes) |
 
 4. The files each engine created, changed or deleted under the state dirs,
    such as compiled Blade views, the Twig cache and session files, are
    normalized the same way and compared as the pseudo-request `@files`.
 
-When the run ends, the state dirs are put back as they were found.
+When the run ends, the state dirs are put back as they were found, with the
+times of files and directories (Drupal names a compiled template after its
+directory's time).
 `--check-known known-passing-requests.txt` fails only when a listed id is not
 `SAME`. Ids that are newly `SAME` are printed as hints. `--write-known`
 regenerates a list. Run it twice to check determinism.
@@ -245,13 +286,15 @@ env = { APP_DEBUG = "1" }      # added to every request's environment, warm-up i
 # warmup = "none"              # overrides the corpus `warmup`
 # clear = ["var/cache"]        # state dirs emptied right before the pristine snapshot
 # only = ["boom"]              # just these requests (and the rest of their flows)
+# server = true                # one `php -S` / `rhp -S` process answers all requests
+# ini = ["opcache.enable=1"]   # -d settings of this pass
 ```
 
 Outside the default pass, report and known-list ids are `<pass>/<id>`
 (`debug/w-error`, `cold/@files`), and `--out` writes to `<out>/<app>/<pass>/`.
 `--pass <name>` (repeatable) runs only the named passes; `--check-known`
 then skips the other passes' ids, and `--write-known` refuses it (the list
-would lose them). PR CI runs `--pass default`; every pass runs nightly
+would lose them). PR CI runs the manifest's `pr_passes` (`default` without it); every pass runs nightly
 (`apps-nightly.yml`). Comparing a written SQLite database needs the `sqlite3`
 command (`sqlite3 .dump`); CI installs it when the runner lacks it.
 
@@ -259,6 +302,10 @@ command (`sqlite3 .dump`); CI installs it when the runner lacks it.
   `.env` as both frameworks let the real environment win): the exception
   pages. Symfony's needs masks for the var-dumper ids (`sf-dump-<mt_rand>`),
   the log panel's times and object handles (`#58`); the masks name the pass.
+- `server` (every app): one server process per
+  engine answers the corpus, with opcache on, so state that leaks from one
+  request into the next shows. It is also much faster than a process for
+  each request.
 - `cold` (Symfony): `warmup = "none"` and `clear = ["var/cache"]`, so each
   engine compiles the container, routes and Twig cache itself from an empty
   cache, and `@files` compares everything it wrote (with
@@ -271,7 +318,7 @@ command (`sqlite3 .dump`); CI installs it when the runner lacks it.
 cargo build --release -p rhp-cli
 python3 tests/apps/apps.py console                    # every app, --check-known
 python3 tests/apps/apps.py console laravel-13 -- --only inspire,w-queue
-python3 tests/apps/apps.py console wordpress-7.1 -- --candidate "$(command -v php)"  # self-check
+python3 tests/apps/apps.py console wordpress-7.2 -- --candidate "$(command -v php)"  # self-check
 python3 tests/apps/apps.py console symfony-7.4 --write-known
 ```
 
@@ -284,7 +331,7 @@ support, view, security, validation, mail, HTTP, queue, database and
 storage results) and wp-cli for WordPress (73: post, user, option, term,
 comment, menu, widget, rewrite, cron, role, export, search-replace, media,
 i18n, db, `eval` one-liners and the `eval-file` probes in
-`wordpress-7.1/console/`). `console.py` runs them; its docstring has the
+`wordpress-7.2/console/`). `console.py` runs them; its docstring has the
 file format.
 
 How a run works:
@@ -322,7 +369,7 @@ engines' paths:
 | all | the engine binary's path (`<PHP_BINARY>`) |
 | Symfony | the container's build time and build id (`cache:clear`), the time `about` prints |
 | Laravel | migration file times, `generated::` route names, durations and their dot padding, datetimes and Unix times of the run, session file names and CSRF tokens, `Inspiring` quotes (`inspire`, `make:component`, `make:view`), the key `key:generate --show` prints |
-| WordPress | datetimes and Unix times of the run, the export's channel date, Site Health's server time, password hashes, wpdb's random `%` placeholder |
+| WordPress | the extensions only php has in the update check's URL, datetimes and Unix times of the run, the export's channel date, Site Health's server time, password hashes, wpdb's random `%` placeholder |
 
 A datetime or Unix time "of the run" (the `now-epoch` and `now-datetime`
 builtins) is one taken between the command's start and end (2 seconds of
@@ -344,6 +391,61 @@ under rhp; CI's `apps-lint` job fails only when a listed one is not.
 Commands that newly match are printed as hints; regenerate the list with
 `--write-known` (run it twice). Outputs and diffs of the last run are in
 `target/apps-console/<app>/out/`.
+
+## Memory of long processes (`memory.py`)
+
+```sh
+python3 tests/apps/memory.py               # memory/grow.php, 29 kinds of work
+python3 tests/apps/memory.py --worker      # a queue worker of laravel-ecosystem-13, 1000 jobs
+```
+
+Compares how much a process grows under rhp with how much it grows under
+php; the limit (twice php's growth, and at least 1200 KB more than it) and
+the retries are in the docstring. The rows whose garbage waits for the cycle
+collector run 20 times as many rounds, with a limit of their own. `stream_context_create` is not in the list
+yet: rhp keeps about 2 KB for each context (a note in `grow.php` says so).
+The nightly's `memory` job runs both.
+
+## Apps on MySQL (`mysql_apps.py`)
+
+```sh
+docker run -d --name rhp-mysql -e MYSQL_ROOT_PASSWORD=root -p 33306:3306 mysql:8.4
+export RHP_MYSQL_PORT=33306 RHP_MYSQL_CLIENT="docker exec -i rhp-mysql"
+python3 tests/apps/mysql_apps.py setup
+python3 tests/apps/mysql_apps.py console [APP] [--write-known] [-- OPTIONS]
+python3 tests/apps/mysql_apps.py requests [APP] [--write-known] [-- OPTIONS]
+```
+
+`mysql/apps.toml` lists three of the apps above with a MySQL database:
+WordPress without the SQLite drop-in (mysqli), Laravel with sessions, cache
+and queue in the database (pdo_mysql, native and emulated prepares), and
+Symfony with Doctrine and Messenger (pdo_mysql, and mysqli through DBAL).
+`mysql/<app>/` holds only the files that differ. `setup` puts base and
+difference together in `target/apps-mysql/<app>/`; edit the sources, not
+those copies. `mysql/<app>/console.toml` is appended to the base's list, so
+the base's commands run on MySQL too; `requests.toml` likewise.
+
+It is the console battery with a server: every command starts from the same
+dump, and two more things are compared like written files. `@db` is what
+changed in `mysqldump`'s text of the database. `@wire` is what the command
+sent: the apps connect to a fixed port where the harness listens, records
+each login, query, prepare, execute and close in order, and passes it on. So
+a statement closed at another moment, or a flag missing in the login, is a
+difference even when the page is the same. Scrambles and times are masked.
+
+Not listed as passing: WordPress's `e-fmt` and `dbquery`, which print object
+ids that depend on when the cycle collector ran. The commands that start
+`mysql` or `mysqldump` do not run on MySQL.
+
+`requests` sends the request corpora through php-cgi and `rhp --cgi`. Both
+start from the same database, and what the requests left there is compared
+under `@files` as `@database` (`rhp-difftest app --database`). Laravel and
+Symfony have routes of their own for it (`routes/shop.php`,
+`src/Controller/ShopController.php`): Eloquent and Doctrine entities,
+validation against a table, pagination, transactions that fail, sessions,
+cache and queue in tables. WordPress runs its base corpus, without the page
+of the SQLite plugin (`without` in `mysql/apps.toml`). PR CI runs the default
+pass, `apps-nightly.yml` all of them.
 
 ## Adding a framework version
 
@@ -392,6 +494,8 @@ python3 tests/apps/tools.py diff phpunit --candidate "$(command -v php)"   # sel
   `.php-cs-fixer.dist.php`, `rector.php`, plus `phpstan-parallel.neon`,
   `.php-cs-fixer.parallel.php` and `rector-parallel.php` for runs with 2
   parallel workers). All caches are configured into `var/`.
+  PHP-CS-Fixer 3.95 stops on php 8.6 ("supports PHP syntax only up to PHP
+  8.5"), so its configurations call `setUnsupportedPhpVersionAllowed(true)`.
 - `tools/project/big/MockTest.php` (with `phpunit-big.xml`) is a synthetic
   PHPUnit suite of 331 tests: mocks and stubs (generated code, `eval`),
   `#[RunInSeparateProcess]`, `#[Depends]`, a 300-case data provider,

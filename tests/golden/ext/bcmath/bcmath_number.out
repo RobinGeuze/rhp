@@ -1,0 +1,161 @@
+array(2) {
+  ["value"]=>
+  string(4) "1.50"
+  ["scale"]=>
+  int(2)
+}
+\BcMath\Number::__set_state(array(
+   'value' => '1.50',
+   'scale' => 2,
+)){"value":"1.50","scale":2}
+BcMath\Number Object
+(
+    [value] => 1.50
+    [scale] => 2
+)
+bool(false)
+bool(false)
+bool(true)
+Error: Cannot modify readonly property BcMath\Number::$value
+Error: Cannot modify readonly property BcMath\Number::$scale
+object(BcMath\Number)#2 (2) {
+  ["value"]=>
+  string(4) "1.50"
+  ["scale"]=>
+  int(2)
+}
+NULL
+Error: Cannot modify readonly property BcMath\Number::$value
+E8192: BcMath\Number::__construct(): Passing null to parameter #1 ($num) of type string|int is deprecated
+object(BcMath\Number)#3 (2) {
+  ["value"]=>
+  string(1) "0"
+  ["scale"]=>
+  int(0)
+}
+object(BcMath\Number)#3 (2) {
+  ["value"]=>
+  string(1) "1"
+  ["scale"]=>
+  int(0)
+}
+TypeError: BcMath\Number::__construct(): Argument #1 ($num) must be of type string|int, array given
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+E2: unexpected NAN value was coerced to string
+ValueError: BcMath\Number::__construct(): Argument #1 ($num) is not well-formed
+object(BcMath\Number)#3 (2) {
+  ["value"]=>
+  string(4) "2.50"
+  ["scale"]=>
+  int(2)
+}
+object(BcMath\Number)#3 (2) {
+  ["value"]=>
+  string(4) "2.50"
+  ["scale"]=>
+  int(2)
+}
+TypeError: Unsupported operand types: BcMath\Number + float
+ValueError: Right string operand cannot be converted to BcMath\Number
+ValueError: Right string operand cannot be converted to BcMath\Number
+TypeError: Unsupported operand types: BcMath\Number & int
+string(5) "1.50a"
+TypeError: Cannot perform bitwise not on BcMath\Number
+object(BcMath\Number)#5 (2) {
+  ["value"]=>
+  string(5) "-1.50"
+  ["scale"]=>
+  int(2)
+}
+object(BcMath\Number)#5 (2) {
+  ["value"]=>
+  string(4) "1.50"
+  ["scale"]=>
+  int(2)
+}
+E8192: Implicit conversion from float 1.5 to int loses precision
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+string(3) "1.6"
+E2: array_sum(): Addition is not supported on type BcMath\Number
+float(3.25)
+bool(true)
+E2: array_product(): Multiplication is not supported on type BcMath\Number
+E2: array_product(): Multiplication is not supported on type BcMath\Number
+int(1)
+TypeError: BcMath\Number::round(): Argument #2 ($mode) must be of type RoundingMode, null given
+object(BcMath\Number)#4 (2) {
+  ["value"]=>
+  string(1) "1"
+  ["scale"]=>
+  int(0)
+}
+ValueError: BcMath\Number::add(): Argument #2 ($scale) must be between 0 and 2147483647
+ValueError: BcMath\Number::add(): Argument #1 ($num) is not well-formed
+TypeError: BcMath\Number::add(): Argument #1 ($num) must be of type int, string, or BcMath\Number, array given
+ValueError: BcMath\Number::divmod(): Argument #2 ($scale) must be between 0 and 2147483647
+ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+TypeError: bcround(): Argument #3 ($mode) must be of type RoundingMode, int given
+ValueError: bcround(): Argument #2 ($precision) must be between -9223372036854775808 and 2147483647
+ReflectionException: Class BcMath\Number is an internal class marked as final that cannot be instantiated without invoking its constructor
+array(2) {
+  [0]=>
+  object(BcMath\Number)#4 (2) {
+    ["value"]=>
+    string(7) "20.2500"
+    ["scale"]=>
+    int(4)
+  }
+  [1]=>
+  object(BcMath\Number)#2 (2) {
+    ["value"]=>
+    string(4) "1.50"
+    ["scale"]=>
+    int(2)
+  }
+}
+object(BcMath\Number)#4 (2) {
+  ["value"]=>
+  string(3) "1.0"
+  ["scale"]=>
+  int(1)
+}
+E2: Object of class BcMath\Number could not be converted to int
+int(1)
+E2: Object of class BcMath\Number could not be converted to float
+float(1)
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, BcMath\Number given
+TypeError: abs(): Argument #1 ($num) must be of type int|float, BcMath\Number given
+array(2) {
+  ["value"]=>
+  string(4) "1.50"
+  ["scale"]=>
+  int(2)
+}
+bool(true)
+string(1) "3"
+TypeError: number_format(): Argument #1 ($num) must be of type int|float, BcMath\Number given
+bool(true)
+bool(true)
+string(5) "0.000"
+string(50) "O:13:"BcMath\Number":1:{s:5:"value";s:6:"-0.010";}"
+array(2) {
+  [0]=>
+  float(1.5)
+  [1]=>
+  float(2.5)
+}
+object(BcMath\Number)#6 (2) {
+  ["value"]=>
+  string(4) "0.50"
+  ["scale"]=>
+  int(2)
+}
+int(0)
+ValueError: BcMath\Number::pow(): Argument #1 ($exponent) exponent cannot have a fractional part
+DivisionByZeroError: Negative power of zero
+ValueError: exponent is too large
+ValueError: scale of the result is too large

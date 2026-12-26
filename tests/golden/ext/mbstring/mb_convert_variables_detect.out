@@ -24,11 +24,17 @@ string(10) "ISO-8859-1"
 string(2) "e9"
 string(4) "c3a9"
 string(4) "c3a9"
+
+Deprecated: mb_convert_variables(): Passing an object for argument #3 $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead in mb_convert_variables_detect.php on line 19
+
+Deprecated: mb_convert_variables(): Passing an object for argument #3 $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead in mb_convert_variables_detect.php on line 19
 string(8) "c383c2a9"
 string(8) "c383c2a9"
 string(4) "c3a9"
 string(4) "c3a9"
 string(2) "e9"
+
+Deprecated: mb_convert_variables(): Passing an object for argument #3 $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead in mb_convert_variables_detect.php on line 23
 string(2) "e9"
 string(4) "c3a9"
 string(4) "613f"

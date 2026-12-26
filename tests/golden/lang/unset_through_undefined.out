@@ -1,0 +1,20 @@
+
+Warning: Undefined variable $q in unset_through_undefined.php on line 4
+
+Warning: Undefined variable $q in unset_through_undefined.php on line 4
+
+Warning: Undefined variable $q in unset_through_undefined.php on line 4
+
+Warning: Undefined variable $q in unset_through_undefined.php on line 4
+
+Warning: Undefined variable $q in unset_through_undefined.php on line 4
+
+Warning: Undefined variable $z in unset_through_undefined.php on line 4
+
+Warning: Undefined variable $z in unset_through_undefined.php on line 4
+object(stdClass)#2 (1) {
+  ["x"]=>
+  NULL
+}
+array(0) {
+}

@@ -1,0 +1,14 @@
+string(1) "x"
+D1 | n
+after bool(false)
+bool(false)
+bool(true)
+int(5)
+D2 | __f,n
+end
+D3 x
+D4 x
+NULL
+bool(false)
+bool(false)
+int(5)

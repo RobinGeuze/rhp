@@ -1,0 +1,5 @@
+# Composer's: vendor and what it installs and scaffolds into web/.
+/vendor/
+/web/
+# Made by setup.php: the database, private files, the synced config.
+/var/

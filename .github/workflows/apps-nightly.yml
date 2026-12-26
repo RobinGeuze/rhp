@@ -1,9 +1,12 @@
 name: apps nightly
 
 # What PR CI leaves out of the fixture apps (tests/apps): the request
-# corpus's other passes (debug, cold) and the console commands that need the
-# internet (`network = true` in console.toml). Fails like PR CI: when a
-# request or command on the app's known list stops matching php.
+# corpus's other passes (debug, cold, server), the console commands that need
+# the internet (`network = true` in console.toml), and the apps too slow for
+# it (`nightly`, `pr_passes` and `pr_console` in apps.toml). Fails like PR CI:
+# when a request or command on the app's known list stops matching php. The
+# mysql job runs every pass of the request corpora on MySQL (mysql_apps.py); the
+# memory job runs long processes, whose growth is compared with php's.
 
 on:
   schedule:
@@ -24,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: m
-        run: echo "apps=$(python3 tests/apps/apps.py matrix)" >> "$GITHUB_OUTPUT"
+        run: echo "apps=$(python3 tests/apps/apps.py matrix --nightly)" >> "$GITHUB_OUTPUT"
 
   app:
     name: app ${{ matrix.app }}
@@ -39,7 +42,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extra-extensions: ${{ matrix.php-extensions }}
       - uses: ./.github/actions/native-deps
       - uses: dtolnay/rust-toolchain@stable
@@ -58,6 +61,73 @@ jobs:
           key: apps-downloads-${{ matrix.app }}-${{ hashFiles('tests/apps/apps.toml') }}
       - run: python3 tests/apps/apps.py setup ${{ matrix.app }}
       - name: Every pass of the request corpus
-        run: python3 tests/apps/apps.py diff ${{ matrix.app }}
+        run: python3 tests/apps/apps.py diff ${{ matrix.app }} -- --out target/apps-diff
+      # (a tarball: the names of masked files hold < and >)
+      - name: Pack what both engines answered
+        if: failure() && hashFiles('target/apps-diff/**') != ''
+        run: tar -czf apps-diff.tar.gz -C target apps-diff
+      - name: Keep what both engines answered
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: diff-${{ matrix.app }}
+          path: apps-diff.tar.gz
+          if-no-files-found: ignore
+          retention-days: 7
       - name: The console battery with the network commands
         run: python3 tests/apps/apps.py console ${{ matrix.app }} -- --network
+
+  memory:
+    name: long processes grow like php's
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RHP_PHP: php
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-php
+        with:
+          php-version: '8.6'
+      - uses: ./.github/actions/native-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p rhp-cli
+      - run: python3 tests/apps/memory.py
+      - run: python3 tests/apps/apps.py setup laravel-ecosystem-13
+      - name: A queue worker of 1000 jobs
+        run: python3 tests/apps/memory.py --worker
+
+  # Every pass of the request corpora with the apps' data in MySQL.
+  mysql:
+    name: app ${{ matrix.app }} on MySQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [wordpress-7.2, laravel-13, symfony-8.1]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -proot"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "RHP_MYSQL_CLIENT=docker exec -i $SERVER" >> "$GITHUB_ENV"
+        env:
+          SERVER: ${{ job.services.mysql.id }}
+      - uses: ./.github/actions/setup-php
+        with:
+          php-version: '8.6'
+      - uses: ./.github/actions/native-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p rhp-cli -p rhp-difftest
+      - run: python3 tests/apps/mysql_apps.py setup ${{ matrix.app }}
+      - name: Every pass of the request corpus
+        run: python3 tests/apps/mysql_apps.py requests ${{ matrix.app }}

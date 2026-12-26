@@ -312,7 +312,7 @@ fn vis_word(v: Visibility) -> &'static str {
 }
 
 fn lossy(b: &[u8]) -> std::borrow::Cow<'_, str> {
-    String::from_utf8_lossy(b)
+    rhp_values::text::lossless(b)
 }
 
 /// A class name as messages print it (an anonymous class's name stops at
@@ -1088,7 +1088,7 @@ impl Vm {
     fn declaration(&self, f: &Sig, scope: ClassId) -> String {
         let mut s = String::new();
         if f.returns_ref {
-            s.push_str("& ");
+            s.push('&');
         }
         s.push_str(&lossy(cut_nul(self.class(f.class).name.as_bytes())));
         s.push_str("::");
@@ -1127,7 +1127,7 @@ impl Vm {
     /// recorded so far (shown without the user error handler).
     fn lsp_fatal(&mut self, msg: &str, file: &[u8], line: u32) -> Thrown {
         self.flush_recorded(false);
-        self.fatal_compile_error_at(msg.as_bytes(), file.to_vec(), line as i64)
+        self.fatal_compile_error_at(&rhp_values::text::bytes(msg), file.to_vec(), line as i64)
     }
 
     /// Emit the recorded diagnostics; `handler`: whether the user error
@@ -1176,7 +1176,7 @@ impl Vm {
                         "Return type of {cp} should either be compatible with {pp}, or the #[\\ReturnTypeWillChange] attribute should be used to temporarily suppress the notice"
                     );
                     self.inherit.recorded.push((
-                        msg.into_bytes(),
+                        rhp_values::text::bytes(&msg).into_owned(),
                         child.file.clone(),
                         child.line as i64,
                     ));
@@ -1206,8 +1206,8 @@ impl Vm {
         if parent.vis == Visibility::Private && !parent.is_abstract && !parent.is_ctor {
             return Ok((Status::Success, None));
         }
-        let child_class = lossy(cut_nul(self.class(child.class).name.as_bytes())).into_owned();
-        let parent_class = lossy(cut_nul(self.class(parent.class).name.as_bytes())).into_owned();
+        let child_class = lossy(self.class(child.class).name.as_bytes()).into_owned();
+        let parent_class = lossy(self.class(parent.class).name.as_bytes()).into_owned();
         let fname = lossy(&child.name).into_owned();
         if flags & CHECK_PROTO != 0 {
             let msg = if parent.is_final {
@@ -1269,7 +1269,7 @@ impl Vm {
             let msg = format!(
                 "Access level to {child_class}::{fname}() must be {} (as in class {}){}",
                 vis_word(parent.vis),
-                lossy(cut_nul(self.class(parent.class).name.as_bytes())),
+                lossy(self.class(parent.class).name.as_bytes()),
                 if parent.vis == Visibility::Public {
                     ""
                 } else {
@@ -1345,9 +1345,9 @@ impl Vm {
         };
         let msg = format!(
             "Type of {}::${} must be {rel}{ty} (as in class {})",
-            lossy(cut_nul(self.class(child.class).name.as_bytes())),
+            lossy(self.class(child.class).name.as_bytes()),
             lossy(child.name.as_bytes()),
-            lossy(cut_nul(self.class(parent.class).name.as_bytes())),
+            lossy(self.class(parent.class).name.as_bytes()),
         );
         let (file, line) = (self.class(ce).decl_file.clone(), self.class(ce).decl_line);
         self.lsp_fatal(&msg, file.as_bytes(), line)
@@ -1379,9 +1379,9 @@ impl Vm {
         } else if child.ty.is_some() && !silent {
             let msg = format!(
                 "Type of {}::${} must be omitted to match the parent definition in class {}",
-                lossy(cut_nul(self.class(ce).name.as_bytes())),
+                lossy(self.class(ce).name.as_bytes()),
                 lossy(child.name.as_bytes()),
-                lossy(cut_nul(self.class(parent.class).name.as_bytes())),
+                lossy(self.class(parent.class).name.as_bytes()),
             );
             let (file, line) = (self.class(ce).decl_file.clone(), self.class(ce).decl_line);
             return Err(self.lsp_fatal(&msg, file.as_bytes(), line));
@@ -1538,6 +1538,9 @@ impl Vm {
         early: bool,
         trait_abstracts: &[(Vec<u8>, ResolvedMethod)],
     ) -> Result<bool, Thrown> {
+        // (An exception pending from before the link, thrown on a compile
+        // diagnostic, does not stop it.)
+        let pending = self.pending_throw.is_some();
         let outer = std::mem::take(&mut self.inherit.recorded);
         let r = self.inheritance_checks_inner(ce, early, trait_abstracts);
         let rec = std::mem::replace(&mut self.inherit.recorded, outer);
@@ -1546,8 +1549,10 @@ impl Vm {
                 let outer = std::mem::replace(&mut self.inherit.recorded, rec);
                 self.flush_recorded(true);
                 self.inherit.recorded = outer;
-                if let Some(t) = self.pending_throw.take() {
-                    return Err(t);
+                if !pending {
+                    if let Some(t) = self.pending_throw.take() {
+                        return Err(t);
+                    }
                 }
                 Ok(true)
             }
@@ -1651,7 +1656,7 @@ impl Vm {
             return Ok(());
         }
         let (file, line) = (e.decl_file.as_bytes().to_vec(), e.decl_line);
-        let name = lossy(cut_nul(e.name.as_bytes())).into_owned();
+        let name = lossy(e.name.as_bytes()).into_owned();
         let is_enum = e.kind == ClassKind::Enum;
         if !e.flags.is_abstract
             && !(e.methods.contains_key(&b"__serialize"[..])
@@ -1660,9 +1665,11 @@ impl Vm {
             let msg = format!(
                 "{name} implements the Serializable interface, which is deprecated. Implement __serialize() and __unserialize() instead (or in addition, if support for old PHP versions is necessary)"
             );
-            self.inherit
-                .recorded
-                .push((msg.into_bytes(), file.clone(), line as i64));
+            self.inherit.recorded.push((
+                rhp_values::text::bytes(&msg).into_owned(),
+                file.clone(),
+                line as i64,
+            ));
         }
         if is_enum {
             let msg = format!("Enum {name} cannot implement the Serializable interface");
@@ -1679,7 +1686,7 @@ impl Vm {
             if let Err(t) = self.try_autoload(name.as_bytes()) {
                 let prefix = format!(
                     "During inheritance of {}, while autoloading {}",
-                    lossy(cut_nul(self.class(ce).name.as_bytes())),
+                    lossy(self.class(ce).name.as_bytes()),
                     lossy(name.as_bytes())
                 );
                 return Err(self.uncaught_fatal(&prefix, t));

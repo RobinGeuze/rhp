@@ -28,6 +28,7 @@ pub(crate) enum LvalMode {
 }
 
 /// Where an lvalue cursor roots.
+#[derive(Clone, Copy)]
 pub(crate) enum LvalRoot {
     /// A register: a CV, or a temporary holding a call result.
     Cv(Reg),
@@ -116,31 +117,71 @@ impl ProtoBuilder<'_> {
     /// context (zend_try_compile_special_func with BP_VAR_W): no container
     /// to write to. Each builtin has its own shape; any other call returns
     /// a VAR that php separates.
+    /// So are `clone`, `f(...)` and a pipe into such a function.
     pub(crate) fn is_builtin_call(&self, e: &Expression) -> bool {
-        use crate::parse::cst::{Argument, Call, Identifier, Literal};
-        let Expression::Call(Call::Function(fc)) = e else {
-            return false;
-        };
-        let name: &[u8] = match fc.function {
+        use crate::parse::cst::{Argument, Call, PartialApplication as Pa};
+        match e {
+            Expression::Clone(_) | Expression::PartialApplication(_) => true,
+            Expression::Call(Call::Function(fc)) => {
+                let mut args = Vec::new();
+                for a in fc.argument_list.arguments.iter() {
+                    match a {
+                        Argument::Positional(p) if p.ellipsis.is_none() => args.push(p.value),
+                        _ => return false,
+                    }
+                }
+                self.is_builtin_shape(fc.function, &args)
+            }
+            Expression::Pipe(p) => match crate::util::unparen(p.callable) {
+                callable @ Expression::PartialApplication(Pa::Function(f)) => {
+                    // The operand is a value already computed.
+                    let kw = crate::parse::cst::Keyword {
+                        span: mago_span::HasSpan::span(p.input),
+                        value: b"static",
+                    };
+                    let operand = Expression::Static(&kw);
+                    let Some(list) = crate::calls::partial_apply(callable, &operand) else {
+                        return false;
+                    };
+                    let mut args = Vec::new();
+                    for a in &list {
+                        match a {
+                            Argument::Positional(p) if p.ellipsis.is_none() => args.push(p.value),
+                            _ => return false,
+                        }
+                    }
+                    self.is_builtin_shape(f.function, &args)
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// [`Self::is_builtin_call`] for `function` called with `args`.
+    fn is_builtin_shape(&self, function: &Expression, args: &[&Expression]) -> bool {
+        use crate::parse::cst::{Call, Identifier, Literal};
+        let name: &[u8] = match function {
             Expression::Identifier(Identifier::FullyQualified(f)) => &f.value[1..],
             Expression::Identifier(Identifier::Local(l)) if self.cx.cur_ns().is_empty() => l.value,
             _ => return false,
         };
-        let mut args = Vec::new();
-        for a in fc.argument_list.arguments.iter() {
-            match a {
-                Argument::Positional(p) if p.ellipsis.is_none() => args.push(p.value),
-                _ => return false,
-            }
+        let name = name.to_ascii_lowercase();
+        // Removed by disable_functions: undefined, or the script's own.
+        if crate::calls::builtin_sig(self.cx, &name).is_none() {
+            return false;
         }
         let n = args.len();
         let in_function = self.scope_kind != crate::builder::ScopeKind::Main;
         let lit = |e: &Expression| matches!(e, Expression::Literal(_));
-        match name.to_ascii_lowercase().as_slice() {
-            b"strlen" | b"is_null" | b"is_bool" | b"is_long" | b"is_int" | b"is_integer"
-            | b"is_float" | b"is_double" | b"is_string" | b"is_array" | b"is_object"
-            | b"is_resource" | b"is_scalar" | b"boolval" | b"intval" | b"floatval"
-            | b"doubleval" | b"strval" | b"count" | b"sizeof" | b"gettype" => n == 1,
+        // zend_compile_frameless_icall
+        if crate::calls::frameless_icall(&name, n) {
+            return true;
+        }
+        match name.as_slice() {
+            b"strlen" | b"is_null" | b"is_bool" | b"is_int" | b"is_float" | b"is_string"
+            | b"is_array" | b"is_object" | b"is_resource" | b"is_scalar" | b"boolval"
+            | b"intval" | b"floatval" | b"strval" | b"count" | b"sizeof" | b"gettype" => n == 1,
             b"defined" => {
                 n == 1
                     && match args[0] {
@@ -185,6 +226,13 @@ impl ProtoBuilder<'_> {
                 self.in_array_haystack_ok(args[1], strict)
             }
             b"sprintf" => n >= 1 && sprintf_is_rope(self.cx, args[0], n - 1),
+            b"printf" => {
+                n >= 1 && sprintf_is_rope(self.cx, args[0], n - 1)
+                    || n == 1
+                        && matches!(crate::fold::fold_const(self.cx, args[0]),
+                            Ok(rhp_values::Value::Str(f)) if !f.as_bytes().contains(&b'%'))
+            }
+            b"array_map" => n == 2 && crate::calls::array_map_is_loop(self.cx, args[0], args[1]),
             _ => false,
         }
     }
@@ -230,9 +278,24 @@ pub(crate) fn is_variable(e: &Expression) -> bool {
     )
 }
 
-/// zend_is_call.
+/// `exit` / `die`, with or without arguments: a call of exit().
+pub(crate) fn is_exit(e: &Expression) -> bool {
+    use crate::parse::cst::Construct;
+    matches!(
+        e,
+        Expression::Construct(Construct::Exit(_) | Construct::Die(_))
+    )
+}
+
+/// zend_is_call: `clone $x`, `f(...)` and `exit` are ZEND_AST_CALLs too.
 pub(crate) fn is_call(e: &Expression) -> bool {
-    matches!(e, Expression::Call(_) | Expression::Pipe(_))
+    matches!(
+        e,
+        Expression::Call(_)
+            | Expression::Pipe(_)
+            | Expression::Clone(_)
+            | Expression::PartialApplication(_)
+    ) || is_exit(e)
 }
 
 /// zend_ast_is_short_circuited: a nullsafe operator in the chain.
@@ -253,15 +316,40 @@ pub(crate) fn is_short_circuited(e: &Expression) -> bool {
 
 /// zend_can_write_to_variable.
 pub(crate) fn can_write_to_variable(mut e: &Expression) -> bool {
+    let mut via_prop = false;
     loop {
         match e {
             Expression::ArrayAccess(aa) => e = aa.array,
             Expression::ArrayAppend(ap) => e = ap.array,
-            Expression::Access(Access::Property(pa)) => e = pa.object,
+            Expression::Access(Access::Property(pa)) => {
+                via_prop = true;
+                e = pa.object;
+            }
+            Expression::Parenthesized(p) => e = p.expression,
             _ => break,
         }
     }
+    if via_prop && is_constant(e) {
+        return true;
+    }
     (is_variable(e) || is_call(e)) && !is_short_circuited(e)
+}
+
+/// A constant or class constant (ZEND_AST_CONST, ZEND_AST_CLASS_CONST; not
+/// `C::class`): the object one holds may be written through a property
+/// (zend_mark_const_object_fetch).
+pub(crate) fn is_constant(e: &Expression) -> bool {
+    use crate::parse::cst::{ClassLikeConstantSelector, Literal};
+    match e {
+        Expression::ConstantAccess(_)
+        | Expression::Identifier(_)
+        | Expression::Literal(Literal::True(_) | Literal::False(_) | Literal::Null(_)) => true,
+        Expression::Access(Access::ClassConstant(cc)) => !matches!(
+            &cc.constant,
+            ClassLikeConstantSelector::Identifier(l) if l.value.eq_ignore_ascii_case(b"class")
+        ),
+        _ => false,
+    }
 }
 
 /// If `e` is a `&$lvalue` reference-prefix expression, return the referenced
@@ -282,6 +370,10 @@ impl ProtoBuilder<'_> {
         use crate::parse::cst::Call;
         match e {
             Expression::Call(Call::Function(_)) | Expression::Pipe(_) => Err(compile_error(
+                "Can't use function return value in write context",
+                line,
+            )),
+            e if is_exit(e) => Err(compile_error(
                 "Can't use function return value in write context",
                 line,
             )),
@@ -310,9 +402,21 @@ impl ProtoBuilder<'_> {
         unset: bool,
         line: u32,
     ) -> Result<(), Thrown> {
+        self.check_write_chain_via(e, unset, false, line)
+    }
+
+    /// `via_prop`: a property is written through `e`, so its root may be
+    /// a constant holding the object.
+    fn check_write_chain_via(
+        &self,
+        e: &Expression,
+        unset: bool,
+        mut via_prop: bool,
+        line: u32,
+    ) -> Result<(), Thrown> {
         let base = match e {
             Expression::Parenthesized(p) => {
-                return self.check_write_chain(p.expression, unset, line)
+                return self.check_write_chain_via(p.expression, unset, via_prop, line)
             }
             Expression::ArrayAccess(aa) => aa.array,
             Expression::ArrayAppend(ap) => {
@@ -321,19 +425,33 @@ impl ProtoBuilder<'_> {
                 }
                 ap.array
             }
-            Expression::Access(Access::Property(pa)) => pa.object,
+            Expression::Access(Access::Property(pa)) => {
+                via_prop = true;
+                pa.object
+            }
             _ => return Ok(()),
         };
-        self.check_write_base(base, unset, line)
+        self.check_write_base(base, unset, via_prop, line)
     }
 
-    fn check_write_base(&self, b: &Expression, unset: bool, line: u32) -> Result<(), Thrown> {
+    fn check_write_base(
+        &self,
+        b: &Expression,
+        unset: bool,
+        via_prop: bool,
+        line: u32,
+    ) -> Result<(), Thrown> {
         match b {
-            Expression::Parenthesized(p) => self.check_write_base(p.expression, unset, line),
+            Expression::Parenthesized(p) => {
+                self.check_write_base(p.expression, unset, via_prop, line)
+            }
             Expression::Variable(_) | Expression::Access(Access::StaticProperty(_)) => Ok(()),
             Expression::ArrayAccess(_)
             | Expression::ArrayAppend(_)
-            | Expression::Access(Access::Property(_)) => self.check_write_chain(b, unset, line),
+            | Expression::Access(Access::Property(_)) => {
+                self.check_write_chain_via(b, unset, via_prop, line)
+            }
+            b if via_prop && is_constant(b) => Ok(()),
             // Reported by ensure_writable on the whole target.
             Expression::Access(Access::NullSafeProperty(_)) => Ok(()),
             e if self.is_builtin_call(e) => Err(compile_error(
@@ -341,6 +459,7 @@ impl ProtoBuilder<'_> {
                 line,
             )),
             Expression::Call(_) | Expression::Pipe(_) => Ok(()),
+            e if is_exit(e) => Ok(()),
             _ => Err(compile_error(
                 "Cannot use temporary expression in write context",
                 line,
@@ -380,7 +499,9 @@ impl ProtoBuilder<'_> {
         }
         let mut has_elems = false;
         let mut idx: i64 = 0;
+        let mark = self.next_temp;
         for el in elements {
+            self.reclaim_temps(mark);
             match el {
                 ArrayElement::Missing(_) if is_keyed => {
                     return Err(compile_error(
@@ -497,12 +618,7 @@ impl ProtoBuilder<'_> {
                 self.cur_line,
             ));
         }
-        if is_short_circuited(bare) {
-            return Err(compile_error(
-                "Cannot take reference of a nullsafe chain",
-                self.cur_line,
-            ));
-        }
+        self.check_no_short_circuit(bare)?;
         if is_call(bare) {
             return self.compile_expr(bare);
         }
@@ -543,7 +659,12 @@ impl ProtoBuilder<'_> {
             Expression::Access(Access::Property(pa)) => {
                 let obj = self.compile_write_object(pa.object)?;
                 match self.compile_prop_selector(&pa.property)? {
-                    Sel::Static(name) => self.emit(Instr::StoreProp { obj, name, src }),
+                    Sel::Static(name) => self.emit(Instr::StoreProp {
+                        obj,
+                        name,
+                        src,
+                        site: 0,
+                    }),
                     Sel::Dyn(name) => self.emit(Instr::StorePropDyn { obj, name, src }),
                 }
             }
@@ -569,6 +690,18 @@ impl ProtoBuilder<'_> {
         target: &Expression,
         steps: &mut Vec<CursorStep>,
     ) -> Result<LvalRoot, Thrown> {
+        self.lvalue_steps(target, steps, false, false)
+    }
+
+    /// `via_prop`: see [`Self::check_write_chain_via`]. `memoized`: `??=`
+    /// keeps the operand of a static property's class to its end.
+    fn lvalue_steps(
+        &mut self,
+        target: &Expression,
+        steps: &mut Vec<CursorStep>,
+        via_prop: bool,
+        memoized: bool,
+    ) -> Result<LvalRoot, Thrown> {
         match target {
             Expression::Variable(Variable::Direct(d)) => {
                 Ok(LvalRoot::Cv(self.cv(strip_dollar(d.name))))
@@ -578,18 +711,19 @@ impl ProtoBuilder<'_> {
                 Ok(LvalRoot::Global(name))
             }
             Expression::ArrayAccess(aa) => {
-                let root = self.collect_lvalue_steps(aa.array, steps)?;
+                let root = self.lvalue_steps(aa.array, steps, via_prop, memoized)?;
                 let key = self.compile_expr(aa.index)?;
+                self.note_owned_key(aa.index, key);
                 steps.push(CursorStep::Key(key));
                 Ok(root)
             }
             Expression::ArrayAppend(ap) => {
-                let root = self.collect_lvalue_steps(ap.array, steps)?;
+                let root = self.lvalue_steps(ap.array, steps, via_prop, memoized)?;
                 steps.push(CursorStep::Append);
                 Ok(root)
             }
             Expression::Access(Access::Property(pa)) => {
-                let root = self.collect_lvalue_steps(pa.object, steps)?;
+                let root = self.lvalue_steps(pa.object, steps, true, memoized)?;
                 match self.compile_prop_selector(&pa.property)? {
                     Sel::Static(name) => steps.push(CursorStep::Prop(name)),
                     Sel::Dyn(r) => steps.push(CursorStep::PropDyn(r)),
@@ -598,14 +732,20 @@ impl ProtoBuilder<'_> {
             }
             Expression::Access(Access::StaticProperty(spa)) => {
                 // Static property is the cursor root, not a step.
-                let class = self.class_ref(spa.class)?;
+                let class = if memoized {
+                    self.class_ref(spa.class)?
+                } else {
+                    self.fetch_class_ref(spa.class)?
+                };
                 Ok(match self.static_prop_sel(&spa.property)? {
                     Sel::Static(name) => LvalRoot::StaticProp(class, name),
                     Sel::Dyn(name) => LvalRoot::StaticPropDyn(class, name),
                 })
             }
             Expression::Variable(v) => Ok(LvalRoot::VarVar(self.var_name_reg(v)?)),
-            Expression::Parenthesized(p) => self.collect_lvalue_steps(p.expression, steps),
+            Expression::Parenthesized(p) => {
+                self.lvalue_steps(p.expression, steps, via_prop, memoized)
+            }
             Expression::Access(Access::NullSafeProperty(_))
             | Expression::Call(crate::parse::cst::Call::NullSafeMethod(_)) => Err(Thrown::error(
                 "Error",
@@ -615,12 +755,84 @@ impl ProtoBuilder<'_> {
             // container (zend_delayed_compile_var on a call). The cursor roots
             // at the temporary; objects are handles, so writes through one land
             // in the shared object (an `ArrayAccess` root goes to `offsetSet`).
-            Expression::Call(_) => Ok(LvalRoot::Cv(self.compile_expr(target)?)),
+            Expression::Call(_) | Expression::Pipe(_) => {
+                Ok(LvalRoot::Cv(self.compile_expr(target)?))
+            }
+            e if is_exit(e) => Ok(LvalRoot::Cv(self.compile_expr(e)?)),
+            // The object a constant holds, likewise.
+            e if via_prop && is_constant(e) => Ok(LvalRoot::Cv(self.compile_expr(e)?)),
             _ => Err(compile_error(
                 "Cannot use temporary expression in write context",
                 self.cur_line,
             )),
         }
+    }
+
+    /// Remember the key in `r` of a write path that may be the last hold on
+    /// an object, for [`Self::free_write_path`]. A read element or property
+    /// is held by its container, and a builtin's result is no object that
+    /// goes unseen.
+    fn note_owned_key(&mut self, e: &Expression, r: Reg) {
+        let e = crate::util::unparen(e);
+        if r >= self.num_cvs
+            && crate::control::may_own(e)
+            && !matches!(e, Expression::ArrayAccess(_) | Expression::Access(_))
+            && !matches!(e, Expression::Call(_) if self.is_builtin_call(e))
+        {
+            self.owned_keys.push(r);
+        }
+    }
+
+    /// The operands of a write are freed as its opcodes free them: a path of
+    /// several steps drops its container and all keys but the last as it is
+    /// fetched, and the write itself frees the assigned `value`, the last
+    /// key, then what is still the container. Nothing is emitted when no
+    /// object can go with them.
+    pub(crate) fn free_write_path(
+        &mut self,
+        container: &Expression,
+        root: &LvalRoot,
+        steps: &[CursorStep],
+        value: Option<(&Expression, Reg)>,
+    ) {
+        let mut keys = Vec::new();
+        if !self.owned_keys.is_empty() {
+            let owned = std::mem::take(&mut self.owned_keys);
+            keys.extend(steps.iter().filter_map(|s| match s {
+                CursorStep::Key(r) if owned.contains(r) => Some(*r),
+                _ => None,
+            }));
+            self.owned_keys = owned;
+            self.owned_keys.retain(|r| !keys.contains(r));
+        }
+        let root = match root {
+            LvalRoot::Cv(r) if *r >= self.num_cvs => Some(*r),
+            _ => None,
+        };
+        if keys.is_empty() && root.is_none() {
+            return;
+        }
+        let last = match steps.last() {
+            Some(CursorStep::Key(r)) if keys.last() == Some(r) => keys.pop(),
+            _ => None,
+        };
+        if steps.len() > 1 {
+            root.into_iter()
+                .for_each(|r| self.free_receiver(container, r));
+            keys.into_iter().for_each(|r| self.clear_temp(r));
+        }
+        if let Some((e, r)) = value {
+            self.free_operand(e, r);
+        }
+        last.into_iter().for_each(|r| self.clear_temp(r));
+        if steps.len() <= 1 {
+            root.into_iter()
+                .for_each(|r| self.free_receiver(container, r));
+        }
+    }
+
+    fn clear_temp(&mut self, r: Reg) {
+        self.emit(Instr::ClearTemps { from: r, to: r + 1 });
     }
 
     pub(crate) fn emit_cursor(&mut self, root: LvalRoot, steps: &[CursorStep]) {
@@ -642,10 +854,16 @@ impl ProtoBuilder<'_> {
                 LvalMode::Unset => Instr::LvalCvUnset { cv },
             }),
             LvalRoot::Cv(cv) => self.emit(Instr::LvalCv { cv }),
-            LvalRoot::StaticProp(class, name) => self.emit(Instr::LvalStaticProp { class, name }),
-            LvalRoot::StaticPropDyn(class, name) => {
-                self.emit(Instr::LvalStaticPropDyn { class, name })
-            }
+            LvalRoot::StaticProp(class, name) => self.emit(Instr::LvalStaticProp {
+                class,
+                name,
+                rw: matches!(mode, LvalMode::Rw),
+            }),
+            LvalRoot::StaticPropDyn(class, name) => self.emit(Instr::LvalStaticPropDyn {
+                class,
+                name,
+                rw: matches!(mode, LvalMode::Rw),
+            }),
             LvalRoot::VarVar(name) => self.emit(match mode {
                 LvalMode::Rw => Instr::LvalVarVarRw { name },
                 _ => Instr::LvalVarVar { name },
@@ -677,6 +895,45 @@ impl ProtoBuilder<'_> {
         Ok(r)
     }
 
+    /// zend_assert_not_short_circuited, for a variable or call.
+    pub(crate) fn check_no_short_circuit(&self, e: &Expression) -> Result<(), Thrown> {
+        if (is_variable(e) || is_call(e)) && is_short_circuited(e) {
+            return Err(compile_error(
+                "Cannot take reference of a nullsafe chain",
+                self.cur_line,
+            ));
+        }
+        Ok(())
+    }
+
+    /// zend_separate_if_call_and_write for a call that is no VAR.
+    pub(crate) fn check_no_builtin_result(&self, e: &Expression) -> Result<(), Thrown> {
+        if self.is_builtin_call(e) {
+            return Err(compile_error(
+                "Cannot use result of built-in function in write context",
+                self.cur_line,
+            ));
+        }
+        Ok(())
+    }
+
+    /// zend_ensure_writable_variable, for `&$v` as an array element.
+    pub(crate) fn check_ref_element(&self, e: &Expression) -> Result<(), Thrown> {
+        use crate::parse::cst::{Call, PartialApplication as Pa};
+        let msg = match crate::util::unparen(e) {
+            Expression::Call(Call::Function(_))
+            | Expression::PartialApplication(Pa::Function(_))
+            | Expression::Clone(_)
+            | Expression::Pipe(_) => "Can't use function return value in write context",
+            Expression::Call(_) | Expression::PartialApplication(_) => {
+                "Can't use method return value in write context"
+            }
+            e if is_short_circuited(e) => "Can't use nullsafe operator in write context",
+            _ => return Ok(()),
+        };
+        Err(compile_error(msg, self.cur_line))
+    }
+
     pub(crate) fn compile_ref_source(&mut self, src: &Expression) -> Result<Reg, Thrown> {
         if is_globals_var(src) {
             return Err(compile_error(
@@ -685,19 +942,11 @@ impl ProtoBuilder<'_> {
             ));
         }
         check_globals_write(src, self.cur_line)?;
+        self.check_no_short_circuit(src)?;
         if is_variable(src) {
-            if is_short_circuited(src) {
-                return Err(compile_error(
-                    "Cannot take reference of a nullsafe chain",
-                    self.cur_line,
-                ));
-            }
             self.check_write_chain(src, false, self.cur_line)?;
-        } else if self.is_builtin_call(src) {
-            return Err(compile_error(
-                "Cannot use result of built-in function in write context",
-                self.cur_line,
-            ));
+        } else {
+            self.check_no_builtin_result(src)?;
         }
         match src {
             Expression::Variable(Variable::Direct(v)) => {
@@ -855,8 +1104,11 @@ impl ProtoBuilder<'_> {
             (&a.operator, a.lhs)
         {
             if let ClassLikeMemberSelector::Identifier(li) = &pa.property {
-                let obj = self.compile_write_object(pa.object)?;
+                let mut steps = Vec::new();
+                let root = self.write_object_steps(pa.object, &mut steps, false)?;
+                let fetched_at = self.cur_line;
                 let name = self.intern_name(li.value);
+                let at = self.cx.line_of(li.span.start.offset);
                 let mut rhs = self.compile_expr(a.rhs)?;
                 // The assignment's value is a copy taken before the write
                 // (which may run code that changes the variable).
@@ -865,11 +1117,22 @@ impl ProtoBuilder<'_> {
                     self.emit(Instr::Mov { dst: t, src: rhs });
                     rhs = t;
                 }
+                // The oplines were made before the value was compiled, and
+                // run after it.
+                let after = std::mem::replace(&mut self.cur_line, fetched_at);
+                let obj = self.emit_write_fetches(root, &steps);
+                self.cur_line = at;
                 self.emit(Instr::StoreProp {
                     obj,
                     name,
                     src: rhs,
+                    site: 0,
                 });
+                if steps.is_empty() {
+                    let value = result_unused.then_some((a.rhs, rhs));
+                    self.free_write_path(pa.object, &LvalRoot::Cv(obj), &[], value);
+                }
+                self.cur_line = after;
                 return Ok(rhs);
             }
             // Dynamic `$o->$x = v` / `$o->{expr} = v`.
@@ -877,9 +1140,18 @@ impl ProtoBuilder<'_> {
                 &pa.property,
                 ClassLikeMemberSelector::Variable(_) | ClassLikeMemberSelector::Expression(_)
             ) {
-                let obj = self.compile_write_object(pa.object)?;
+                let mut steps = Vec::new();
+                let root = self.write_object_steps(pa.object, &mut steps, false)?;
                 let sel = self.compile_prop_selector(&pa.property)?;
-                let rhs = self.compile_expr(a.rhs)?;
+                let at = self.cur_line;
+                let mut rhs = self.compile_expr(a.rhs)?;
+                if !result_unused && rhs < self.num_cvs {
+                    let t = self.alloc_temp();
+                    self.emit(Instr::Mov { dst: t, src: rhs });
+                    rhs = t;
+                }
+                let after = std::mem::replace(&mut self.cur_line, at);
+                let obj = self.emit_write_fetches(root, &steps);
                 match sel {
                     Sel::Dyn(name) => self.emit(Instr::StorePropDyn {
                         obj,
@@ -890,8 +1162,14 @@ impl ProtoBuilder<'_> {
                         obj,
                         name,
                         src: rhs,
+                        site: 0,
                     }),
                 }
+                if steps.is_empty() {
+                    let value = result_unused.then_some((a.rhs, rhs));
+                    self.free_write_path(pa.object, &LvalRoot::Cv(obj), &[], value);
+                }
+                self.cur_line = after;
                 return Ok(rhs);
             }
         }
@@ -908,8 +1186,10 @@ impl ProtoBuilder<'_> {
         ) {
             let mut steps = Vec::new();
             let root = self.collect_lvalue_steps(a.lhs, &mut steps)?;
+            let at = self.cur_line;
             let rhs = self.compile_expr(a.rhs)?;
-            return match &a.operator {
+            let after = std::mem::replace(&mut self.cur_line, at);
+            let r = match &a.operator {
                 AssignmentOperator::Assign(_) => {
                     self.emit_cursor(root, &steps);
                     let dst = if result_unused {
@@ -918,6 +1198,8 @@ impl ProtoBuilder<'_> {
                         self.alloc_temp()
                     };
                     self.emit(Instr::AssignLval { src: rhs, dst });
+                    let value = Some((a.rhs, rhs));
+                    self.free_write_path(path_root(a.lhs), &root, &steps, value);
                     Ok(dst)
                 }
                 op => {
@@ -927,9 +1209,12 @@ impl ProtoBuilder<'_> {
                     let res = self.alloc_temp();
                     self.emit(compound_op(op, res, cur, rhs, lvalue_desc(a.lhs))?);
                     self.emit(Instr::AssignLval { src: res, dst: res });
+                    self.free_write_path(path_root(a.lhs), &root, &steps, None);
                     Ok(res)
                 }
             };
+            self.cur_line = after;
+            return r;
         }
 
         let Expression::Variable(Variable::Direct(d)) = a.lhs else {
@@ -939,9 +1224,6 @@ impl ProtoBuilder<'_> {
             ));
         };
         let cv = self.cv(strip_dollar(d.name));
-        // A compound assignment's result register comes before its operand's
-        // temporaries: that tells the VM it is not `$x = $x <op> ...`
-        // (`Vm::free_bin_operands`).
         let dst = match a.operator {
             AssignmentOperator::Assign(_) => 0,
             _ => self.alloc_temp(),
@@ -982,10 +1264,19 @@ impl ProtoBuilder<'_> {
                     AssignmentOperator::Assign(_) => unreachable!(),
                 };
                 self.emit(instr);
-                dst
+                self.emit(Instr::AssignOp { cv, src: dst });
+                return Ok(dst);
             }
         };
+        self.cur_line = self.cx.line_of(d.span.start.offset);
         self.emit(Instr::Assign { cv, src: value_reg });
+        // The value of the expression is a copy: a variable is read (and
+        // warns) once.
+        if !result_unused && value_reg < self.num_cvs {
+            let dst = self.alloc_temp();
+            self.emit(Instr::MovIs { dst, src: cv });
+            return Ok(dst);
+        }
         Ok(value_reg)
     }
 
@@ -1004,6 +1295,84 @@ impl ProtoBuilder<'_> {
         let t = self.alloc_temp();
         self.emit(Instr::Mov { dst: t, src: r });
         t
+    }
+
+    /// The value at `steps` below `root`, read quietly; both stay as they are
+    /// for the write.
+    fn quiet_read(&mut self, root: &LvalRoot, steps: &[CursorStep]) -> Result<Reg, Thrown> {
+        let mut cur = match root {
+            LvalRoot::Cv(r) => *r,
+            LvalRoot::StaticProp(class, name) => {
+                let t = self.alloc_temp();
+                self.emit(Instr::FetchStaticPropIs {
+                    dst: t,
+                    class: *class,
+                    name: *name,
+                });
+                t
+            }
+            LvalRoot::StaticPropDyn(class, name) => {
+                let t = self.alloc_temp();
+                self.emit(Instr::FetchStaticPropDynIs {
+                    dst: t,
+                    class: *class,
+                    name: *name,
+                });
+                t
+            }
+            LvalRoot::VarVar(name) => {
+                let t = self.alloc_temp();
+                self.emit(Instr::FetchVarVarIs {
+                    dst: t,
+                    name: *name,
+                });
+                t
+            }
+            // `$GLOBALS[$k] ??= v`: a quiet read of the global.
+            LvalRoot::Global(name) => {
+                let all = self.alloc_temp();
+                self.emit(Instr::FetchGlobals { dst: all });
+                let t = self.alloc_temp();
+                let key = self.keep_temp(*name);
+                self.emit(Instr::DimFetchIs {
+                    dst: t,
+                    arr: all,
+                    key,
+                });
+                t
+            }
+        };
+        // (The write goes through the root again: see above.)
+        cur = self.keep_temp(cur);
+        for step in steps {
+            let t = self.alloc_temp();
+            match step {
+                CursorStep::Key(key) => {
+                    let key = self.keep_temp(*key);
+                    self.emit(Instr::DimFetchIs {
+                        dst: t,
+                        arr: cur,
+                        key,
+                    });
+                }
+                CursorStep::Prop(name) => self.emit(Instr::FetchPropIs {
+                    dst: t,
+                    obj: cur,
+                    name: *name,
+                    site: 0,
+                }),
+                CursorStep::PropDyn(name) => self.emit(Instr::FetchPropDynIs {
+                    dst: t,
+                    obj: cur,
+                    name: *name,
+                }),
+                CursorStep::Append => {
+                    return Err(compile_error("Cannot use [] for reading", self.cur_line))
+                }
+            }
+            cur = t;
+        }
+        Ok(cur)
     }
 
     fn compile_coalesce_assign(
@@ -1033,16 +1402,18 @@ impl ProtoBuilder<'_> {
             // The container is fetched quietly too (php compiles the whole
             // left side in BP_VAR_IS mode for the check).
             Expression::Access(Access::Property(pa)) => {
-                let obj = self.compile_quiet(pa.object)?;
+                let mut steps = Vec::new();
+                let root = self.write_object_steps(pa.object, &mut steps, true)?;
                 let sel = self.compile_prop_selector(&pa.property)?;
                 // The read frees a temporary container (FREE_OP): read a
                 // copy, the write below needs it.
-                let read = self.keep_temp(obj);
+                let read = self.quiet_read(&root, &steps)?;
                 match sel {
                     Sel::Static(name) => self.emit(Instr::FetchPropIs {
                         dst,
                         obj: read,
                         name,
+                        site: 0,
                     }),
                     Sel::Dyn(name) => self.emit(Instr::FetchPropDynIs {
                         dst,
@@ -1053,8 +1424,14 @@ impl ProtoBuilder<'_> {
                 let jnn = self.code.len();
                 self.emit(Instr::Nop);
                 let r = self.compile_expr(rhs)?;
+                let obj = self.emit_write_fetches(root, &steps);
                 match sel {
-                    Sel::Static(name) => self.emit(Instr::StoreProp { obj, name, src: r }),
+                    Sel::Static(name) => self.emit(Instr::StoreProp {
+                        obj,
+                        name,
+                        src: r,
+                        site: 0,
+                    }),
                     Sel::Dyn(name) => self.emit(Instr::StorePropDyn { obj, name, src: r }),
                 }
                 self.emit(Instr::Mov { dst, src: r });
@@ -1066,82 +1443,14 @@ impl ProtoBuilder<'_> {
             }
             _ => {
                 let mut steps = Vec::new();
-                let root = self.collect_lvalue_steps(lhs, &mut steps)?;
-                // Quiet read along the same (pre-evaluated) path.
-                let mut cur = match &root {
-                    LvalRoot::Cv(r) => *r,
-                    LvalRoot::StaticProp(class, name) => {
-                        let t = self.alloc_temp();
-                        self.emit(Instr::FetchStaticPropIs {
-                            dst: t,
-                            class: *class,
-                            name: *name,
-                        });
-                        t
-                    }
-                    LvalRoot::StaticPropDyn(class, name) => {
-                        let t = self.alloc_temp();
-                        self.emit(Instr::FetchStaticPropDynIs {
-                            dst: t,
-                            class: *class,
-                            name: *name,
-                        });
-                        t
-                    }
-                    LvalRoot::VarVar(name) => {
-                        let t = self.alloc_temp();
-                        self.emit(Instr::FetchVarVarIs {
-                            dst: t,
-                            name: *name,
-                        });
-                        t
-                    }
-                    // `$GLOBALS[$k] ??= v`: a quiet read of the global.
-                    LvalRoot::Global(name) => {
-                        let all = self.alloc_temp();
-                        self.emit(Instr::FetchGlobals { dst: all });
-                        let t = self.alloc_temp();
-                        self.emit(Instr::DimFetchIs {
-                            dst: t,
-                            arr: all,
-                            key: *name,
-                        });
-                        t
-                    }
-                };
-                // (The write goes through the root again: see above.)
-                cur = self.keep_temp(cur);
-                for step in &steps {
-                    let t = self.alloc_temp();
-                    match step {
-                        CursorStep::Key(key) => self.emit(Instr::DimFetchIs {
-                            dst: t,
-                            arr: cur,
-                            key: *key,
-                        }),
-                        CursorStep::Prop(name) => self.emit(Instr::FetchPropIs {
-                            dst: t,
-                            obj: cur,
-                            name: *name,
-                        }),
-                        CursorStep::PropDyn(name) => self.emit(Instr::FetchPropDynIs {
-                            dst: t,
-                            obj: cur,
-                            name: *name,
-                        }),
-                        CursorStep::Append => {
-                            return Err(compile_error("Cannot use [] for reading", self.cur_line))
-                        }
-                    }
-                    cur = t;
-                }
+                let root = self.lvalue_steps(lhs, &mut steps, false, true)?;
+                let cur = self.quiet_read(&root, &steps)?;
                 self.emit(Instr::Mov { dst, src: cur });
                 let jnn = self.code.len();
                 self.emit(Instr::Nop);
                 let r = self.compile_expr(rhs)?;
                 self.emit_cursor(root, &steps);
-                self.emit(Instr::AssignLval { src: r, dst: r });
-                self.emit(Instr::Mov { dst, src: r });
+                self.emit(Instr::AssignLval { src: r, dst });
                 let end = self.here();
                 self.code[jnn] = Instr::JmpNotNull {
                     src: dst,
@@ -1150,6 +1459,17 @@ impl ProtoBuilder<'_> {
             }
         }
         Ok(dst)
+    }
+}
+
+/// The innermost container of the write path `e`.
+pub(crate) fn path_root<'a>(e: &'a Expression<'a>) -> &'a Expression<'a> {
+    match e {
+        Expression::ArrayAccess(aa) => path_root(aa.array),
+        Expression::ArrayAppend(ap) => path_root(ap.array),
+        Expression::Access(Access::Property(pa)) => path_root(pa.object),
+        Expression::Parenthesized(p) => path_root(p.expression),
+        e => e,
     }
 }
 

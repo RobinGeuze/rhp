@@ -14,7 +14,7 @@ array(0) {
 }
 array(0) {
 }
-array(5) {
+array(6) {
   [0]=>
   string(4) "bind"
   [1]=>
@@ -25,8 +25,10 @@ array(5) {
   string(12) "fromCallable"
   [4]=>
   string(10) "getCurrent"
+  [5]=>
+  string(8) "__invoke"
 }
-array(5) {
+array(6) {
   [0]=>
   string(4) "bind"
   [1]=>
@@ -37,6 +39,8 @@ array(5) {
   string(12) "fromCallable"
   [4]=>
   string(10) "getCurrent"
+  [5]=>
+  string(8) "__invoke"
 }
 bool(true)
 string(13) "Closure::call"

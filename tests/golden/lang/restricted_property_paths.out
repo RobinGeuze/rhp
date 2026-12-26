@@ -1,0 +1,56 @@
+prop R: Error Typed property R::$p must not be accessed before initialization
+prop U: Error Cannot indirectly modify readonly property U::$p
+inc R: Error Typed property R::$p must not be accessed before initialization
+inc U: Error Cannot indirectly modify readonly property U::$p
+pre R: Error Typed property R::$q must not be accessed before initialization
+pre U: get q
+done
+cat R: [v]Error Typed property R::$q must not be accessed before initialization
+cat U: [v]get q
+TypeError Cannot assign string to property I::$n of type int
+dim R: Error Typed property R::$s must not be accessed before initialization
+dim U: get s
+Error Cannot use object of type I as array
+dim2 R: [w]Error Typed property R::$s must not be accessed before initialization
+dim2 U: [w]get s
+Error Cannot use object of type I as array
+dim++ R: Error Typed property R::$t must not be accessed before initialization
+dim++ U: get t
+Error Cannot use object of type I as array
+deep R: Error Typed property R::$p must not be accessed before initialization
+deep U: Error Cannot indirectly modify readonly property U::$p
+deep2 R: [x][y][2]Error Typed property R::$p must not be accessed before initialization
+deep2 U: [x][y][2]Error Cannot indirectly modify readonly property U::$p
+undef R: Error Typed property R::$p must not be accessed before initialization
+undef U: Error Cannot indirectly modify readonly property U::$p
+coalesce R: Error Cannot indirectly modify readonly property R::$p
+coalesce U: get p
+done
+coalesce2 R: Error Cannot indirectly modify private(set) property R::$s from global scope
+coalesce2 U: get s
+Error Cannot use object of type I as array
+w R: Error Cannot indirectly modify readonly property R::$p
+w U: Error Cannot indirectly modify readonly property U::$p
+w2 R: [w]Error Cannot indirectly modify private(set) property R::$s from global scope
+w2 U: [w]get s
+Error Cannot use object of type I as array
+ref R: Error Cannot indirectly modify readonly property R::$p
+ref U: Error Cannot indirectly modify readonly property U::$p
+plain R: Error Typed property R::$plain must not be accessed before initialization
+plain U: get plain
+done
+plain2 R: [1]Error Typed property R::$plain must not be accessed before initialization
+plain2 U: [1]get plain
+
+Warning: Undefined array key 1 in restricted_property_paths.php on line 13
+
+Warning: Undefined variable $u in restricted_property_paths.php on line 13
+
+Deprecated: Using null as an array offset is deprecated, use an empty string instead in restricted_property_paths.php on line 13
+
+Warning: Undefined array key "" in restricted_property_paths.php on line 13
+done
+unset
+unset
+Typed property R::$t must not be accessed before initialization
+Cannot indirectly modify readonly property R::$t

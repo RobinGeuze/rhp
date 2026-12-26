@@ -1,0 +1,106 @@
+A: A private | A private -> w00
+B: A private | A private -> w01
+A: A private | A private -> w02
+C: A private | A private -> w03
+D: D public | D public -> w04
+stdClass: dynamic | dynamic -> w05
+M: M::__get(p) | [isset p]M::__get(p)[set p] -> M::__get(p)
+H: H hooked | H hooked[hook set] -> w07 hooked
+B: A private | A private -> w08
+R: Cannot access private property R::$p Cannot access private property R::$p
+A: A private | A private -> w010
+A: w00 | w00 -> w10
+B: w01 | w01 -> w11
+A: w02 | w02 -> w12
+C: w03 | w03 -> w13
+D: w04 | w04 -> w14
+stdClass: w05 | w05 -> w15
+M: M::__get(p) | [isset p]M::__get(p)[set p] -> M::__get(p)
+H: w07 hooked | w07 hooked[hook set] -> w17 hooked
+B: w08 | w08 -> w18
+R: Cannot access private property R::$p Cannot access private property R::$p
+A: w010 | w010 -> w110
+A: w10 | w10 -> w20
+B: w11 | w11 -> w21
+A: w12 | w12 -> w22
+C: w13 | w13 -> w23
+D: w14 | w14 -> w24
+stdClass: w15 | w15 -> w25
+M: M::__get(p) | [isset p]M::__get(p)[set p] -> M::__get(p)
+H: w17 hooked | w17 hooked[hook set] -> w27 hooked
+B: w18 | w18 -> w28
+R: Cannot access private property R::$p Cannot access private property R::$p
+A: w110 | w110 -> w210
+object(B)#13 (2) {
+  ["p":"A":private]=>
+  string(11) "private one"
+  ["p"]=>
+  string(10) "public one"
+}
+string(11) "private one"
+string(10) "public one"
+T1 wrote 0
+Cannot access protected property T2::$s
+T1 wrote 0
+Cannot access private property T1::$s
+T2 wrote 0
+T2 wrote 0
+Cannot access private property T1::$s
+T3 wrote 0
+T3 wrote 0
+T1 wrote 1
+Cannot access protected property T2::$s
+T1 wrote 1
+Cannot access private property T1::$s
+T2 wrote 1
+T2 wrote 1
+Cannot access private property T1::$s
+T3 wrote 1
+T3 wrote 1
+T1 reads T1 wrote 1
+T1 writes v!
+T1 reads Cannot access protected property T2::$s
+T1 writes Cannot access protected property T2::$s
+T1 reads T3 wrote 1
+T1 writes v!
+T2 reads Cannot access private property T1::$s
+T2 writes Cannot access private property T1::$s
+T2 reads T3 wrote 1
+T2 writes v!
+T2 reads v!
+T2 writes v!
+none reads Cannot access private property T1::$s
+none writes Cannot access private property T1::$s
+none reads Cannot access protected property T2::$s
+none writes Cannot access protected property T2::$s
+none reads v!
+none writes v!
+T3 reads Cannot access private property T1::$s
+T3 writes Cannot access private property T1::$s
+T3 reads v!
+T3 writes v!
+T3 reads v!
+T3 writes v!
+T1 reads v!
+T1 writes v!
+T1 reads Cannot access protected property T2::$s
+T1 writes Cannot access protected property T2::$s
+T1 reads v!
+T1 writes v!
+string(8) "D public"
+
+Warning: Attempt to read property "p" on null in prop_site_scopes.php on line 61
+NULL
+
+Warning: Attempt to read property "p" on int in prop_site_scopes.php on line 61
+NULL
+
+Warning: Attempt to read property "p" on string in prop_site_scopes.php on line 61
+NULL
+
+Warning: Attempt to read property "p" on array in prop_site_scopes.php on line 61
+NULL
+string(8) "D public"
+
+Warning: Undefined property: Closure::$p in prop_site_scopes.php on line 61
+NULL

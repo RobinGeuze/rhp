@@ -390,15 +390,50 @@ fn encoding_cases() {
 
 #[test]
 fn internal_encoding_roundtrip() {
-    assert_eq!(calls(fn_mb_internal_encoding, &[]), "UTF-8");
+    assert_eq!(
+        calls(super::settings::fn_mb_internal_encoding, &[]),
+        "UTF-8"
+    );
     assert!(matches!(
-        call(fn_mb_internal_encoding, &[s("ISO-8859-1")]),
+        call(super::settings::fn_mb_internal_encoding, &[s("ISO-8859-1")]),
         Value::Bool(true)
     ));
-    assert_eq!(calls(fn_mb_internal_encoding, &[]), "ISO-8859-1");
+    assert_eq!(
+        calls(super::settings::fn_mb_internal_encoding, &[]),
+        "ISO-8859-1"
+    );
     // restore so other tests on this thread see the default
-    let _ = call(fn_mb_internal_encoding, &[s("UTF-8")]);
-    assert!(fn_mb_internal_encoding(&mut TestHost::new(), &[s("bogus")]).is_err());
+    let _ = call(super::settings::fn_mb_internal_encoding, &[s("UTF-8")]);
+    assert!(super::settings::fn_mb_internal_encoding(&mut TestHost::new(), &[s("bogus")]).is_err());
+}
+
+/// rfc1867.c detects a part's encoding without telling mb_http_input().
+#[test]
+fn multipart_detection_is_not_the_http_input() {
+    st(|s| s.http_input_list = vec![Encoding::by_name(b"SJIS").unwrap()]);
+    assert!(super::gpc_detect(b"Content-Disposition: form-data").is_some());
+    for args in [vec![], vec![s("P")]] {
+        let r = call(super::settings::fn_mb_http_input, &args);
+        assert!(matches!(r, Value::Bool(false)));
+    }
+}
+
+/// The request's input is parsed before RINIT clears the illegal character
+/// count; parse_str() counts anew.
+#[test]
+fn request_input_does_not_count_illegal_characters() {
+    crate::main::ini::ini_store(b"mbstring.encoding_translation", b"1".to_vec());
+    st(|s| s.http_input_list = vec![Encoding::by_name(b"SJIS").unwrap()]);
+    let parse = |kind| {
+        let (vars, _) = super::treat_data(kind, b"a=%ff&b=%82%a0", b"&", 1000).unwrap();
+        assert_eq!(
+            rhp_values::conv::to_string_bytes(vars.nth(1).unwrap().1),
+            "\u{3042}".as_bytes()
+        );
+        st(|s| (s.illegalchars, s.identify_get.is_some()))
+    };
+    assert_eq!(parse(super::Input::Get), (0, true));
+    assert_eq!(parse(super::Input::Str), (1, true));
 }
 
 #[test]

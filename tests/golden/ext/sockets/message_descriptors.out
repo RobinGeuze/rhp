@@ -1,0 +1,46 @@
+== php://temp
+int(1)
+string(0) ""
+string(5) "hello"
+string(11) "hello again"
+== a file with read-ahead
+int(1)
+string(10) "two
+three
+"
+string(14) "one
+two
+three
+"
+== a user stream
+int(1)
+string(10) "two
+three
+"
+string(14) "one
+two
+three
+"
+== a user stream without one
+Warning: socket_sendmsg(): Cannot represent a stream of type user-space as a File Descriptor
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0 > data > element #1): cast stream to file descriptor failed
+bool(false)
+== a user stream on a memory stream
+Warning: socket_sendmsg(): Cannot represent a stream of type MEMORY as a File Descriptor
+Warning: socket_sendmsg(): Cannot represent a stream of type user-space as a File Descriptor
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0 > data > element #1): cast stream to file descriptor failed
+bool(false)
+== a filtered stream
+Warning: socket_sendmsg(): Cannot cast a filtered stream on this system
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0 > data > element #1): cast stream to file descriptor failed
+bool(false)
+== a reference to a socket
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0 > data > element #1): expected a Socket object or a stream resource
+bool(false)
+== the interface by reference
+Warning: socket_set_option(): No interface with name "4000000000" could be found
+bool(false)
+== a name of another family
+int(1)
+bool(true)
+bool(true)

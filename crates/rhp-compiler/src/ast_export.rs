@@ -153,11 +153,6 @@ fn valid_var_name(s: &[u8]) -> bool {
     ok(c, false) && rest.iter().all(|&c| ok(c, true))
 }
 
-/// zend_ast_var_needs_braces.
-fn var_needs_braces(c: u8) -> bool {
-    c == b'[' || c == b'_' || c >= 127 || c.is_ascii_alphanumeric()
-}
-
 impl<'s> Ex<'s> {
     fn s(&mut self, s: &str) {
         self.out.extend_from_slice(s.as_bytes());
@@ -236,8 +231,8 @@ impl<'s> Ex<'s> {
             Value::Bool(true) => self.s("true"),
             Value::Int(i) => self.s(&i.to_string()),
             Value::Float(f) => {
-                // smart_str_append_double(precision, zero_fraction)
-                let t = rhp_values::fmt::float_echo(*f);
+                // smart_str_append_double(-1, zero_fraction)
+                let t = rhp_values::fmt::zend_gcvt(*f, -1, b'E');
                 let dot = t.contains(&b'.');
                 self.b(&t);
                 if f.is_finite() && !dot {
@@ -306,6 +301,30 @@ impl<'s> Ex<'s> {
         }
     }
 
+    /// zend_ast_export_ns_name_or_expression: anything but a name or a
+    /// variable is parenthesized.
+    fn ns_name_or_expr(&mut self, e: &Expression, indent: usize) {
+        // `(NAME)` is a constant, not a class name.
+        let constant = matches!(e, Expression::Parenthesized(_));
+        let e = unparen(e);
+        let name = matches!(
+            e,
+            Expression::Identifier(_)
+                | Expression::Self_(_)
+                | Expression::Static(_)
+                | Expression::Parent(_)
+                | Expression::Variable(_)
+        ) || matches!(e, Expression::ConstantAccess(_)) && !constant
+            || self.zval_of(e).is_some();
+        if name {
+            self.ns_name(e, indent);
+        } else {
+            self.c(b'(');
+            self.ex(e, 0, indent);
+            self.c(b')');
+        }
+    }
+
     /// zend_ast_export_name: a string literal prints raw.
     fn name_expr(&mut self, e: &Expression, indent: usize) {
         match self.zval_str(e) {
@@ -357,11 +376,7 @@ impl<'s> Ex<'s> {
     fn export_var(&mut self, sv: Sv, indent: usize) {
         match sv {
             Sv::Name(n) if valid_var_name(n) => self.b(n),
-            Sv::Name(n) => {
-                self.c(b'{');
-                self.b(n);
-                self.c(b'}');
-            }
+            Sv::Name(n) => self.quoted_var(n),
             Sv::Var(v) => self.var(v, indent),
             Sv::Expr(e) => {
                 let e = unparen(e);
@@ -369,15 +384,24 @@ impl<'s> Ex<'s> {
                     return self.var(v, indent);
                 }
                 if let Some(s) = self.zval_str(e) {
-                    if valid_var_name(&s) {
-                        return self.b(&s);
-                    }
+                    return if valid_var_name(&s) {
+                        self.b(&s)
+                    } else {
+                        self.quoted_var(&s)
+                    };
                 }
                 self.c(b'{');
                 self.name_expr(e, indent);
                 self.c(b'}');
             }
         }
+    }
+
+    /// `{'name'}`: a name that is no identifier.
+    fn quoted_var(&mut self, n: &[u8]) {
+        self.s("{'");
+        self.str_body(n);
+        self.s("'}");
     }
 
     /// zend_ast_export_class_const_name for `C::{expr}`: a bare "class"
@@ -423,7 +447,19 @@ impl<'s> Ex<'s> {
     }
 
     fn arg(&mut self, a: &Argument, priority: u32, indent: usize) {
+        // (a placeholder that `new` or `?->` refuses)
+        let placeholder = match a.value() {
+            Expression::Error(at) => Some(at.end.offset - at.start.offset),
+            _ => None,
+        };
         match a {
+            Argument::Positional(_) if placeholder.is_some() => {
+                self.s(if placeholder == Some(1) { "?" } else { "..." })
+            }
+            Argument::Named(n) if placeholder.is_some() => {
+                self.b(n.name.value);
+                self.s(": ?");
+            }
             Argument::Positional(p) => {
                 if p.ellipsis.is_some() {
                     self.s("...");
@@ -556,57 +592,18 @@ impl<'s> Ex<'s> {
 
     /// zend_ast_export_encaps_list.
     fn encaps(&mut self, cs: &CompositeString, quote: u8, indent: usize) {
-        let parts: Vec<&StringPart> = Self::parts(cs)
-            .iter()
-            .filter(
-                |p| !matches!(p, StringPart::Literal(l) if Self::literal_part(cs, l).is_empty()),
-            )
-            .collect();
-        for (i, p) in parts.iter().enumerate() {
-            match p {
+        for p in Self::parts(cs).iter() {
+            let e = match p {
                 StringPart::Literal(l) => {
                     let v = Self::literal_part(cs, l);
                     self.qstr(quote, &v);
+                    continue;
                 }
-                StringPart::Expression(e) => {
-                    self.encaps_expr(e, parts.get(i + 1).copied(), cs, indent)
-                }
-                StringPart::BracedExpression(b) => {
-                    self.encaps_expr(b.expression, parts.get(i + 1).copied(), cs, indent)
-                }
-            }
-        }
-    }
-
-    fn encaps_expr(
-        &mut self,
-        e: &Expression,
-        next: Option<&StringPart>,
-        cs: &CompositeString,
-        indent: usize,
-    ) {
-        let e = unparen(e);
-        // A variable whose child is a name (`$a`, `${a}`, `${'x'}`) may
-        // print without braces.
-        let simple = match e {
-            Expression::Variable(Variable::Direct(_)) => true,
-            Expression::Variable(Variable::Indirect(iv)) => {
-                self.dollar_brace(iv).is_some_and(|(_, idx)| idx.is_none())
-                    || self.zval_str(iv.expression).is_some()
-            }
-            _ => false,
-        };
-        let next_needs = match next {
-            Some(StringPart::Literal(l)) => Self::literal_part(cs, l)
-                .first()
-                .is_some_and(|&c| var_needs_braces(c)),
-            _ => false,
-        };
-        if simple && !next_needs {
-            self.encaps_node(e, indent);
-        } else {
+                StringPart::Expression(e) => e,
+                StringPart::BracedExpression(b) => b.expression,
+            };
             self.c(b'{');
-            self.encaps_node(e, indent);
+            self.encaps_node(unparen(e), indent);
             self.c(b'}');
         }
     }
@@ -928,7 +925,7 @@ impl<'s> Ex<'s> {
                 }
                 PartialApplication::StaticMethod(s) => {
                     if !self.ce_class(s.class, indent, false) {
-                        self.ns_name(s.class, indent);
+                        self.ns_name_or_expr(s.class, indent);
                     }
                     self.s("::");
                     self.member(&s.method, indent);
@@ -949,13 +946,13 @@ impl<'s> Ex<'s> {
                     self.member(&p.property, indent);
                 }
                 Access::StaticProperty(p) => {
-                    self.ns_name(p.class, indent);
+                    self.ns_name_or_expr(p.class, indent);
                     self.s("::$");
                     self.export_var(sv_of(&p.property), indent);
                 }
                 Access::ClassConstant(c) => {
                     if !self.ce_class(c.class, indent, true) {
-                        self.ns_name(c.class, indent);
+                        self.ns_name_or_expr(c.class, indent);
                     }
                     self.s("::");
                     match &c.constant {
@@ -975,7 +972,7 @@ impl<'s> Ex<'s> {
             Expression::Instantiation(n) => {
                 self.s("new ");
                 if !self.ce_class(n.class, indent, false) {
-                    self.ns_name(n.class, indent);
+                    self.ns_name_or_expr(n.class, indent);
                 }
                 self.c(b'(');
                 if let Some(args) = &n.argument_list {
@@ -1043,7 +1040,7 @@ impl<'s> Ex<'s> {
             B::Instanceof(_) => {
                 self.ex(b.lhs, 0, indent);
                 self.s(" instanceof ");
-                self.ns_name(b.rhs, indent);
+                self.ns_name_or_expr(b.rhs, indent);
                 return;
             }
         };
@@ -1146,8 +1143,7 @@ impl<'s> Ex<'s> {
         self.c(b')');
     }
 
-    /// The callee of ZEND_AST_CALL: a closure or arrow function is
-    /// parenthesized (callable_expr's parentheses set no flag).
+    /// The callee of ZEND_AST_CALL.
     fn callee(&mut self, f: &Expression, indent: usize) {
         let f = match f {
             Expression::Parenthesized(p) => p.expression,
@@ -1166,13 +1162,7 @@ impl<'s> Ex<'s> {
                 return;
             }
         }
-        if matches!(f, Expression::Closure(_) | Expression::ArrowFunction(_)) {
-            self.c(b'(');
-            self.ex(f, 0, indent);
-            self.c(b')');
-        } else {
-            self.ns_name(f, indent);
-        }
+        self.ns_name_or_expr(f, indent);
     }
 
     fn call(&mut self, call: &Call, indent: usize) {
@@ -1200,7 +1190,11 @@ impl<'s> Ex<'s> {
                 self.c(b')');
             }
             Call::StaticMethod(s) => {
-                self.ns_name(s.class, indent);
+                if crate::calls::is_parent_hook_call(s.class, &s.method) {
+                    self.ns_name(s.class, indent);
+                } else {
+                    self.ns_name_or_expr(s.class, indent);
+                }
                 self.s("::");
                 self.member(&s.method, indent);
                 self.c(b'(');
@@ -1541,6 +1535,7 @@ impl<'s> Ex<'s> {
         self.indent(indent);
         let n = list.hooks.len();
         for (i, h) in list.hooks.iter().enumerate() {
+            self.attributes(&h.attribute_lists, indent, true);
             if modifier_flags(&h.modifiers) & FINAL != 0 {
                 self.s("final ");
             }
@@ -1548,6 +1543,9 @@ impl<'s> Ex<'s> {
                 self.c(b'&');
             }
             self.b(h.name.value);
+            if let Some(params) = &h.parameter_list {
+                self.params(params, indent);
+            }
             match &h.body {
                 PropertyHookBody::Abstract(_) => self.c(b';'),
                 PropertyHookBody::Concrete(PropertyHookConcreteBody::Expression(e)) => {

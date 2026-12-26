@@ -1,0 +1,141 @@
+== R
+in the constructor: Error: The R instance wasn't initialized properly
+own: Error: The R instance wasn't initialized properly
+dynamic: Error: The R instance wasn't initialized properly
+spread: Error: The R instance wasn't initialized properly
+unknown: Error: The R instance wasn't initialized properly
+call_user_func: "own"
+reflection: "own"
+is_callable: true
+valid: Error: The R instance wasn't initialized properly
+count: TypeError: count(): Argument #1 ($value) must be of type Countable|array, R given
+== T
+own: Error: The T instance wasn't initialized properly
+dynamic: Error: The T instance wasn't initialized properly
+spread: Error: The T instance wasn't initialized properly
+unknown: Error: The T instance wasn't initialized properly
+call_user_func: "own"
+reflection: "own"
+is_callable: true
+valid: Error: The T instance wasn't initialized properly
+count: TypeError: count(): Argument #1 ($value) must be of type Countable|array, T given
+== F
+own: Error: The parent constructor was not called: the object is in an invalid state
+dynamic: Error: The parent constructor was not called: the object is in an invalid state
+spread: Error: The parent constructor was not called: the object is in an invalid state
+unknown: Error: The parent constructor was not called: the object is in an invalid state
+call_user_func: "own"
+reflection: "own"
+is_callable: true
+valid: Error: The parent constructor was not called: the object is in an invalid state
+count: TypeError: count(): Argument #1 ($value) must be of type Countable|array, F given
+== G
+own: Error: The parent constructor was not called: the object is in an invalid state
+dynamic: Error: The parent constructor was not called: the object is in an invalid state
+spread: Error: The parent constructor was not called: the object is in an invalid state
+unknown: Error: The parent constructor was not called: the object is in an invalid state
+call_user_func: "own"
+reflection: "own"
+is_callable: true
+valid: Error: The parent constructor was not called: the object is in an invalid state
+count: Error: GlobIterator is not initialized
+in the constructor: Error: The R instance wasn't initialized properly
+static: Error: The R instance wasn't initialized properly
+F::up: Error: Object not initialized
+F::up2: 0
+F getFlags: 0
+in the constructor: Error: The R instance wasn't initialized properly
+initialized: ["own",0,0]
+initialized: ["own",0,0]
+== forwarded
+hi: [1,2]
+named: [4,5]
+none: Error: Call to undefined method IteratorIterator::none()
+deep: [7,2]
+deep none: Error: Call to undefined method LimitIterator::none()
+caching: true
+magic: ["foo",[1,2]]
+rii: [1]
+rii none: Error: Call to undefined method RecursiveIteratorIterator::none()
+== MultipleIterator
+-- flags 0
+write: null
+count: [2,true]
+read: ["a",null]
+read none: UnexpectedValueException: Object not found
+coalesce: ["no","null","a"]
+isset: [true,true,false,false,true]
+write again: null
+[[0,0],[1,3]]
+[[1,1],[2,4]]
+unset: 1
+not an iterator: TypeError: Can only attach objects that implement the Iterator interface
+aggregate: TypeError: Can only attach objects that implement the Iterator interface
+append: Error: Cannot use object of type MultipleIterator as array
+string: Error: Cannot use object of type MultipleIterator as array
+string read: Error: Cannot use object of type MultipleIterator as array
+string isset: Error: Cannot use object of type MultipleIterator as array
+string unset: Error: Cannot use object of type MultipleIterator as array
+closure: TypeError: Can only attach objects that implement the Iterator interface
+nested: [1]
+compound: "xy"
+-- flags 1
+write: null
+count: [2,true]
+read: Error: Cannot use object of type MultipleIterator as array
+read none: Error: Cannot use object of type MultipleIterator as array
+coalesce: Error: Cannot use object of type MultipleIterator as array
+isset: Error: Cannot use object of type MultipleIterator as array
+write again: null
+[[0,0],[1,3]]
+[[1,1],[2,4]]
+unset: 1
+not an iterator: TypeError: Can only attach objects that implement the Iterator interface
+aggregate: TypeError: Can only attach objects that implement the Iterator interface
+append: Error: Cannot use object of type MultipleIterator as array
+string: Error: Cannot use object of type MultipleIterator as array
+string read: Error: Cannot use object of type MultipleIterator as array
+string isset: Error: Cannot use object of type MultipleIterator as array
+string unset: Error: Cannot use object of type MultipleIterator as array
+closure: TypeError: Can only attach objects that implement the Iterator interface
+nested: Error: Cannot use object of type MultipleIterator as array
+compound: Error: Cannot use object of type MultipleIterator as array
+-- flags 2
+write: Error: Cannot use object of type MultipleIterator as array
+count: [0,false]
+read: UnexpectedValueException: Object not found
+read none: UnexpectedValueException: Object not found
+coalesce: ["no","null","no"]
+isset: [false,false,false,true,true]
+write again: Error: Cannot use object of type MultipleIterator as array
+unset: 0
+not an iterator: Error: Cannot use object of type MultipleIterator as array
+aggregate: Error: Cannot use object of type MultipleIterator as array
+append: Error: Cannot use object of type MultipleIterator as array
+string: Error: Cannot use object of type MultipleIterator as array
+string read: Error: Cannot use object of type MultipleIterator as array
+string isset: Error: Cannot use object of type MultipleIterator as array
+string unset: Error: Cannot use object of type MultipleIterator as array
+closure: Error: Cannot use object of type MultipleIterator as array
+nested: Error: Cannot use object of type MultipleIterator as array
+compound: Error: Cannot use object of type MultipleIterator as array
+set
+set
+get
+exists
+get
+exists
+exists
+get
+sub: ["got","got",true,false,"i",true]
+unset
+sub count: 0
+clone: [0,1]
+== closed generators
+IteratorIterator: Exception: Cannot traverse an already closed generator
+NoRewindIterator: Exception: Cannot traverse an already closed generator
+LimitIterator: Exception: Cannot traverse an already closed generator
+CachingIterator: Exception: Cannot traverse an already closed generator
+append: [1]
+append again: Exception: Cannot traverse an already closed generator
+append closed: Exception: Cannot traverse an already closed generator

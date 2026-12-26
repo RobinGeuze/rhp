@@ -12,6 +12,7 @@
 //! Ported from php-src ext/libxml/libxml.c (PHP License 3.01).
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ptr;
 use std::rc::Weak;
 
@@ -101,6 +102,55 @@ pub struct NodePtr {
     pub refcount: u32,
     /// The object php's DOM registered for the node (NULL for SimpleXML).
     pub _private: *const NodeObject,
+    /// Every object that holds the node, a list through
+    /// [`NodeObject::holder_next`]. php knows only `_private`, and leaves
+    /// the others (SimpleXML's) with a freed node or document.
+    holders: *const NodeObject,
+}
+
+impl NodePtr {
+    /// # Safety
+    /// `object` stays where it is until it is unlinked.
+    unsafe fn link(&mut self, object: *const NodeObject) {
+        unsafe {
+            (*object).holder_prev.set(ptr::null());
+            (*object).holder_next.set(self.holders);
+            if let Some(next) = self.holders.as_ref() {
+                next.holder_prev.set(object);
+            }
+        }
+        self.holders = object;
+    }
+
+    unsafe fn unlink(&mut self, object: &NodeObject) {
+        let prev = object.holder_prev.replace(ptr::null());
+        let next = object.holder_next.replace(ptr::null());
+        unsafe {
+            match prev.as_ref() {
+                Some(p) => p.holder_next.set(next),
+                None => self.holders = next,
+            }
+            if let Some(n) = next.as_ref() {
+                n.holder_prev.set(prev);
+            }
+        }
+        if ptr::eq(self._private, object) {
+            self._private = ptr::null();
+        }
+        object.node.set(ptr::null_mut());
+    }
+}
+
+/// Every object that holds `node`.
+///
+/// # Safety
+/// `node` is a live node whose holders do not change meanwhile.
+pub unsafe fn holders<'a>(node: *const XmlNode) -> impl Iterator<Item = &'a NodeObject> {
+    let first =
+        unsafe { ((*node)._private as *const NodePtr).as_ref() }.map_or(ptr::null(), |p| p.holders);
+    std::iter::successors(unsafe { first.as_ref() }, |o| unsafe {
+        o.holder_next.get().as_ref()
+    })
 }
 
 /// `php_libxml_node_object`: what every libxml-backed object carries.
@@ -109,6 +159,8 @@ pub struct NodeObject {
     pub document: Cell<*mut RefObj>,
     /// The object this state belongs to, to hand it out again.
     pub this: RefCell<Weak<RefCell<ObjectData>>>,
+    holder_prev: Cell<*const NodeObject>,
+    holder_next: Cell<*const NodeObject>,
 }
 
 impl Default for NodeObject {
@@ -117,6 +169,8 @@ impl Default for NodeObject {
             node: Cell::new(ptr::null_mut()),
             document: Cell::new(ptr::null_mut()),
             this: RefCell::new(Weak::new()),
+            holder_prev: Cell::new(ptr::null()),
+            holder_next: Cell::new(ptr::null()),
         }
     }
 }
@@ -201,6 +255,123 @@ unsafe extern "C" fn unlink_entity(
     }
 }
 
+thread_local! {
+    /// The namespaces [`own_namespaces`] gave to nodes without a document.
+    static LOOSE_NS: RefCell<LooseNs> = RefCell::default();
+}
+
+#[derive(Default)]
+struct LooseNs(HashMap<(Option<Vec<u8>>, Vec<u8>), *mut XmlNs>);
+
+impl Drop for LooseNs {
+    fn drop(&mut self) {
+        for (_, ns) in self.0.drain() {
+            unsafe { sys::xmlFreeNs(ns) };
+        }
+    }
+}
+
+/// The request is over: no node is left.
+pub fn reset_state() {
+    LOOSE_NS.with(|t| drop(t.take()));
+}
+
+/// The namespace equal to `ns` that lives until the request ends.
+unsafe fn loose_ns(ns: *mut XmlNs) -> *mut XmlNs {
+    unsafe {
+        if ns.is_null() || (*ns).href.is_null() {
+            return ns;
+        }
+        let prefix = (!(*ns).prefix.is_null()).then(|| sys::cstr((*ns).prefix).to_vec());
+        let key = (prefix, sys::cstr((*ns).href).to_vec());
+        LOOSE_NS.with(|t| {
+            *t.borrow_mut().0.entry(key).or_insert_with(|| {
+                // (xmlNewNs() refuses the xml namespace.)
+                let own = sys::rhp_xml_malloc(std::mem::size_of::<XmlNs>()) as *mut XmlNs;
+                ptr::write_bytes(own, 0, 1);
+                (*own).type_ = sys::XML_LOCAL_NAMESPACE;
+                (*own).href = sys::xmlStrdup((*ns).href);
+                (*own).prefix = sys::xmlStrdup((*ns).prefix);
+                own
+            })
+        })
+    }
+}
+
+/// `node` was cut from a tree. In a document the declarations of a freed
+/// element live on ([`set_old_ns_list`]); without one they go with their
+/// element (php leaves the pointers to them dangling), so the cut tree
+/// stops using those outside of it.
+unsafe fn own_namespaces(node: *mut XmlNode) {
+    unsafe {
+        if !(*node).doc.is_null() {
+            return;
+        }
+        // Whether an element from `cur` up to `node` declares `ns`.
+        let inside = |mut cur: *const XmlNode, ns: *const XmlNs| loop {
+            let mut def = (*cur).nsDef;
+            while !def.is_null() {
+                if ptr::eq(def, ns) {
+                    return true;
+                }
+                def = (*def).next;
+            }
+            if ptr::eq(cur, node) {
+                return false;
+            }
+            cur = (*cur).parent;
+        };
+        match (*node).type_ {
+            sys::XML_ATTRIBUTE_NODE => (*node).ns = loose_ns((*node).ns),
+            sys::XML_ELEMENT_NODE => {
+                let mut cur = node;
+                loop {
+                    if (*cur).type_ == sys::XML_ELEMENT_NODE {
+                        if !inside(cur, (*cur).ns) {
+                            (*cur).ns = loose_ns((*cur).ns);
+                        }
+                        let mut attr = (*cur).properties;
+                        while !attr.is_null() {
+                            if !inside(cur, (*attr).ns) {
+                                (*attr).ns = loose_ns((*attr).ns);
+                            }
+                            attr = (*attr).next;
+                        }
+                        if !(*cur).children.is_null() {
+                            cur = (*cur).children;
+                            continue;
+                        }
+                    }
+                    while cur != node && (*cur).next.is_null() {
+                        cur = (*cur).parent;
+                    }
+                    if cur == node {
+                        break;
+                    }
+                    cur = (*cur).next;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `xmlUnlinkNode` for a node that may come from a tree without a document.
+/// (insertBefore() and its kind refuse to change such a tree, so they need
+/// no more than libxml2's function.)
+///
+/// # Safety
+/// `node` is a live node.
+pub unsafe fn unlink_node(node: *mut XmlNode) {
+    unsafe {
+        let linked = !(*node).parent.is_null();
+        sys::xmlUnlinkNode(node);
+        if linked {
+            own_namespaces(node);
+        }
+    }
+}
+
 /// php_libxml_unregister_node
 unsafe fn unregister_node(nodep: *mut XmlNode) {
     let nodeptr = unsafe { (*nodep)._private } as *mut NodePtr;
@@ -208,25 +379,25 @@ unsafe fn unregister_node(nodep: *mut XmlNode) {
         return;
     }
     unsafe {
-        let wrapper = (*nodeptr)._private;
-        if let Some(w) = wrapper.as_ref() {
-            decrement_node_ptr(w);
+        if (*nodep).type_ != sys::XML_DOCUMENT_NODE {
+            (*nodep)._private = ptr::null_mut();
+        }
+        (*nodeptr).node = ptr::null_mut();
+        while let Some(w) = (*nodeptr).holders.as_ref() {
             decrement_doc_ref(w);
-        } else {
-            if (*nodep).type_ != sys::XML_DOCUMENT_NODE {
-                (*nodep)._private = ptr::null_mut();
+            if decrement_node_ptr(w) == 0 {
+                break;
             }
-            (*nodeptr).node = ptr::null_mut();
         }
     }
 }
 
 /// php_libxml_unlink_entity_decl: libxml2 unlinks an entity from its DTD
 /// only when the DTD is in a document.
-unsafe fn unlink_entity_decl(entity: *mut XmlEntity) {
+pub(super) unsafe fn unlink_entity_decl(entity: *mut XmlEntity) {
     unsafe {
         let dtd = (*entity).parent;
-        if dtd.is_null() {
+        if dtd.is_null() || (*dtd).type_ != sys::XML_DTD_NODE {
             return;
         }
         let name = (*entity).name;
@@ -328,16 +499,26 @@ pub unsafe fn node_free_list(node: *mut XmlNode) {
                         }
                     }
                 }
+                own_namespaces(curnode);
                 curnode = next;
                 continue;
             }
             let node = curnode;
+            if matches!((*node).type_, sys::XML_DTD_NODE | sys::XML_ENTITY_DECL) {
+                curnode = (*node).next;
+                sys::xmlUnlinkNode(node);
+                if !park(node) {
+                    if (*node).type_ == sys::XML_DTD_NODE {
+                        node_free_list((*node).children);
+                    }
+                    node_free(node);
+                }
+                continue;
+            }
             match (*node).type_ {
                 sys::XML_ENTITY_REF_NODE | sys::XML_NOTATION_NODE => {}
-                sys::XML_ENTITY_DECL => unlink_entity_decl(node.cast()),
                 t @ (sys::XML_ATTRIBUTE_NODE
                 | sys::XML_ATTRIBUTE_DECL
-                | sys::XML_DTD_NODE
                 | sys::XML_DOCUMENT_TYPE_NODE
                 | sys::XML_NAMESPACE_DECL
                 | sys::XML_TEXT_NODE) => {
@@ -403,53 +584,48 @@ pub fn increment_node_ptr(
         }
         if !(*node)._private.is_null() {
             let p = (*node)._private as *mut NodePtr;
+            unpark(node);
             object.node.set(p);
+            (*p).link(object);
             (*p).refcount += 1;
             if (*p)._private.is_null() {
                 (*p)._private = private_data;
             }
             (*p).refcount
         } else {
+            unpark(node);
             let p = Box::into_raw(Box::new(NodePtr {
                 node,
                 refcount: 1,
                 _private: private_data,
+                holders: ptr::null(),
             }));
             object.node.set(p);
+            (*p).link(object);
             (*node)._private = p.cast();
             1
         }
     }
 }
 
-/// php_libxml_decrement_node_ptr_ref
-///
-/// # Safety
-/// `p` is a live node pointer.
-pub unsafe fn decrement_node_ptr_ref(p: *mut NodePtr) -> u32 {
+/// php_libxml_decrement_node_ptr: `object` lets go of its node.
+pub fn decrement_node_ptr(object: &NodeObject) -> u32 {
+    let p = object.node.get();
+    if p.is_null() {
+        return 0;
+    }
     unsafe {
+        (*p).unlink(object);
         (*p).refcount -= 1;
         let rc = (*p).refcount;
         if rc == 0 {
             if !(*p).node.is_null() {
                 (*(*p).node)._private = ptr::null_mut();
             }
-            if let Some(obj) = (*p)._private.as_ref() {
-                obj.node.set(ptr::null_mut());
-            }
             drop(Box::from_raw(p));
         }
         rc
     }
-}
-
-/// php_libxml_decrement_node_ptr
-pub fn decrement_node_ptr(object: &NodeObject) -> u32 {
-    let p = object.node.get();
-    if p.is_null() {
-        return 0;
-    }
-    unsafe { decrement_node_ptr_ref(p) }
 }
 
 /// php_libxml_increment_doc_ref
@@ -493,6 +669,12 @@ pub unsafe fn decrement_doc_ref_directly(document: *mut RefObj) -> u32 {
                 ((*d.private_data).dtor)(d.private_data);
             }
             if !d.ptr.is_null() {
+                // Before the document, whose dictionary holds their names.
+                if let Some(parked) = take_parked(d.ptr) {
+                    for &node in parked.iter() {
+                        node_free(node);
+                    }
+                }
                 sys::xmlFreeDoc(d.ptr);
             }
         }
@@ -550,6 +732,77 @@ pub unsafe fn node_free_resource(node: *mut XmlNode) {
     }
 }
 
+/// Keep a DTD or an entity declaration that left its document until the
+/// document goes: entity references anywhere in the document (or in
+/// detached trees of it) point to the declarations, and libxml2 follows
+/// them. php frees both and leaves the references dangling. False when
+/// `node` is no such node.
+///
+/// # Safety
+/// `node` is NULL or a live node no object holds.
+unsafe fn park(node: *mut XmlNode) -> bool {
+    unsafe {
+        if node.is_null() || !(*node).parent.is_null() || (*node).doc.is_null() {
+            return false;
+        }
+        match (*node).type_ {
+            sys::XML_ENTITY_DECL => {
+                if (*(node as *mut XmlEntity)).etype == sys::XML_INTERNAL_PREDEFINED_ENTITY {
+                    return false;
+                }
+            }
+            sys::XML_DTD_NODE => {
+                // The declarations objects hold leave the DTD, as they do
+                // when php frees it.
+                let dtd = node as *mut sys::XmlDtd;
+                if (*dtd).entities.is_null() || sys::xmlHashSize((*dtd).entities) <= 0 {
+                    return false;
+                }
+                let mut cur = (*node).children;
+                while !cur.is_null() {
+                    let next = (*cur).next;
+                    if !(*cur)._private.is_null() {
+                        sys::xmlUnlinkNode(cur);
+                    }
+                    cur = next;
+                }
+                sys::xmlHashScan((*dtd).entities, unlink_entity, (*dtd).entities.cast());
+                sys::xmlHashScan((*dtd).pentities, unlink_entity, (*dtd).pentities.cast());
+            }
+            _ => return false,
+        }
+        let doc = (*node).doc;
+        if (*doc).psvi.is_null() {
+            (*doc).psvi = Box::into_raw(Box::<Parked>::default()).cast();
+        }
+        (*((*doc).psvi as *mut Parked)).insert(node);
+        true
+    }
+}
+
+/// The nodes [`park`] keeps for a document, in its `psvi`, a field
+/// libxml2 has and never uses.
+type Parked = std::collections::HashSet<*mut XmlNode>;
+
+/// An object holds `node` again, so it is no longer the document's.
+unsafe fn unpark(node: *mut XmlNode) {
+    unsafe {
+        if matches!((*node).type_, sys::XML_ENTITY_DECL | sys::XML_DTD_NODE) {
+            let doc = (*node).doc;
+            if !doc.is_null() && !(*doc).psvi.is_null() {
+                (*((*doc).psvi as *mut Parked)).remove(&node);
+            }
+        }
+    }
+}
+
+unsafe fn take_parked(doc: *mut XmlDoc) -> Option<Box<Parked>> {
+    unsafe {
+        let p = std::mem::replace(&mut (*doc).psvi, ptr::null_mut()) as *mut Parked;
+        (!p.is_null()).then(|| Box::from_raw(p))
+    }
+}
+
 /// php_libxml_node_decrement_resource: an object lets go of its node and
 /// document.
 pub fn node_decrement_resource(object: &NodeObject) {
@@ -557,14 +810,10 @@ pub fn node_decrement_resource(object: &NodeObject) {
     if !obj_node.is_null() {
         unsafe {
             let nodep = (*obj_node).node;
-            let rc = decrement_node_ptr(object);
-            if rc == 0 {
+            if decrement_node_ptr(object) == 0 && !park(nodep) {
                 node_free_resource(nodep);
-            } else if ptr::eq((*obj_node)._private, object) {
-                (*obj_node)._private = ptr::null();
             }
         }
-        object.node.set(ptr::null_mut());
     }
     if !object.document.get().is_null() {
         decrement_doc_ref(object);

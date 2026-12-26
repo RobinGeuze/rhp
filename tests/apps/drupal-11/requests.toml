@@ -1,0 +1,462 @@
+# Request corpus for `rhp-difftest app drupal-11` (see tests/apps/README.md):
+# pages for visitors (cached and not), the JSON:API, search, and what an
+# administrator does: log in, write an article, comment, settings, cron.
+
+state = ["var", "web/sites/default/files"]
+warmup = "none"
+ini = ["memory_limit=512M", "max_execution_time=300"]
+clock = true
+# Pages with random ids are a digit longer or shorter.
+body_length = true
+
+tokens = [
+    # Form ids, form and URL tokens, the session, ids of views in a page.
+    'name="form_build_id" value="form-([A-Za-z0-9_-]{43})"',
+    'name="form_token" value="([A-Za-z0-9_-]{43})"',
+    '[?&;]token=([A-Za-z0-9_-]{43})\b',
+    'data-contextual-token="([A-Za-z0-9_-]{43})"',
+    '^([A-Za-z0-9_-]{43})$',
+    'form_(?:build_id|token)\\u0022 value=\\u0022(?:form-)?([A-Za-z0-9_-]{43})\\u0022',
+    '"s";s:43:"([A-Za-z0-9_-]{43})"',
+    '"theme_token":"([A-Za-z0-9_-]{43})"',
+    'SESS[0-9a-f]{32}=([0-9A-Za-z,-]{26,})',
+    'js-view-dom-id-([0-9a-f]{64})',
+    '\b([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\b',
+]
+
+# The form's build id again, as a CSS selector.
+[[mask]]
+name = "build-id-selector"
+pattern = '(data-drupal-selector=(?:"|\\u0022)form-)[a-z0-9-]{40,}'
+replace = "$1<ID>"
+
+# Ids made with random_int() in the navigation's templates; one can look
+# like a time of the run.
+[[mask]]
+name = "navigation-ids"
+pattern = '((?:navigation-link--navigation\w+|admin-toolbar__\w[\w-]*?|navigation-[a-z-]+)-)(?:\d{1,10}\b|<(?:NOW|LATER)[^>]*>)'
+replace = "$1<RANDOM>"
+
+# How long ago something happened, and the time in the form of a new node.
+[[mask]]
+name = "age"
+pattern = '\b\d+ min(?:utes?)? \d+ sec(?:onds?)?|\b\d+ hours? \d+ min(?:utes?)?|\b\d+ (?:sec(?:onds?)?\b|(?:min(?:ute)?|hour)s?(?=(?:</em>)? ago))'
+replace = "<AGE>"
+
+[[mask]]
+name = "created-now"
+pattern = '(name="created\[0\]\[value\]\[time\]" value=")[\d:]+'
+replace = "$1<TIME>"
+
+# The log's measure of each cron hook, and the hashed id of the session.
+[[mask]]
+name = "cron-time"
+pattern = '("@time";s:)\d+:"[\d.]+ms"'
+replace = '$1<N>:"<DURATION>"'
+in = ["files"]
+
+[[mask]]
+name = "session-id"
+pattern = "(INSERT INTO sessions VALUES\\(\\d+,')[A-Za-z0-9_-]{43}"
+replace = "$1<SESSION>"
+in = ["files"]
+
+# A compiled template's file name is an HMAC of its directory's time.
+[[mask]]
+name = "twig-file"
+pattern = '/[A-Za-z0-9_-]{43}\.php$'
+replace = "/<HMAC>.php"
+in = ["paths"]
+
+[[pass]]
+name = "server"
+server = true
+ini = ["opcache.enable=1"]
+
+# --- requests ---
+
+[[request]]
+id = "home"
+path = "/"
+status = 200
+
+# The second time from the page cache.
+[[request]]
+id = "home-cached"
+path = "/"
+status = 200
+
+[[request]]
+id = "home-page-2"
+path = "/?page=1"
+status = 200
+
+[[request]]
+id = "node"
+path = "/node/1"
+status = 200
+
+[[request]]
+id = "node-image"
+path = "/node/13"
+status = 200
+
+[[request]]
+id = "node-comments"
+path = "/node/2"
+status = 200
+
+[[request]]
+id = "node-dutch"
+path = "/nl/node/1"
+status = 200
+
+[[request]]
+id = "node-unpublished"
+path = "/node/5"
+status = 403
+
+[[request]]
+id = "term"
+path = "/taxonomy/term/3"
+status = 200
+
+[[request]]
+id = "archive"
+path = "/archive"
+status = 200
+
+[[request]]
+id = "glossary"
+path = "/glossary/p"
+status = 200
+
+[[request]]
+id = "rss"
+path = "/rss.xml"
+status = 200
+
+[[request]]
+id = "search"
+path = "/search/node?keys=paragraph"
+status = 200
+
+[[request]]
+id = "search-none"
+path = "/search/node?keys=zebra"
+status = 200
+
+[[request]]
+id = "not-found"
+path = "/nope"
+status = 404
+
+[[request]]
+id = "admin-denied"
+path = "/admin"
+status = 403
+
+[[request]]
+id = "image-style-denied"
+path = "/sites/default/files/styles/thumbnail/public/pictures/ellipse.png"
+status = 404
+
+# JSON:API.
+[[request]]
+id = "jsonapi"
+path = "/jsonapi/node/article?page[limit]=3&sort=-created&include=uid,field_tags"
+status = 200
+
+[[request]]
+id = "jsonapi-filter"
+path = "/jsonapi/node/article?filter[title][operator]=CONTAINS&filter[title][value]=number%201&fields[node--article]=title,created"
+status = 200
+
+[[request]]
+id = "jsonapi-bad"
+path = "/jsonapi/node/article?filter[nope]=1"
+status = 400
+
+[[request]]
+id = "jsonapi-post-denied"
+method = "POST"
+path = "/jsonapi/node/article"
+headers = ["Accept: application/vnd.api+json"]
+content_type = "application/json"
+body = '{"data": {"type": "node--article", "attributes": {"title": "x"}}}'
+status = 405
+
+# The administrator.
+[[request]]
+id = "login-page"
+path = "/user/login"
+flow = "a"
+grab = [
+    { name = "build", pattern = 'name="form_build_id" value="([^"]+)"' },
+]
+status = 200
+
+[[request]]
+id = "login-wrong"
+method = "POST"
+path = "/user/login"
+flow = "a"
+content_type = "application/x-www-form-urlencoded"
+body = 'name=admin&pass=wrong&form_id=user_login_form&form_build_id={grab:build}&op=Log+in'
+status = 200
+
+[[request]]
+id = "login"
+method = "POST"
+path = "/user/login"
+flow = "a"
+content_type = "application/x-www-form-urlencoded"
+body = 'name=admin&pass=admin&form_id=user_login_form&form_build_id={grab:build}&op=Log+in'
+status = 303
+
+[[request]]
+id = "account"
+path = "/user/1"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin"
+path = "/admin"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-content"
+path = "/admin/content"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-modules"
+path = "/admin/modules"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-status"
+path = "/admin/reports/status"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-performance"
+path = "/admin/config/development/performance"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-blocks"
+path = "/admin/structure/block"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-people"
+path = "/admin/people"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-types"
+path = "/admin/structure/types"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-fields"
+path = "/admin/structure/types/manage/article/fields"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-views"
+path = "/admin/structure/views"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-view-edit"
+path = "/admin/structure/views/view/content"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-languages"
+path = "/admin/config/regional/language"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-workflow"
+path = "/admin/config/workflow/workflows"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-log"
+path = "/admin/reports/dblog"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-config-export"
+path = "/admin/config/development/configuration/single/export/system.simple/system.site"
+flow = "a"
+status = 200
+
+[[request]]
+id = "admin-permissions"
+path = "/admin/people/permissions/editor"
+flow = "a"
+status = 200
+
+[[request]]
+id = "article-form"
+path = "/node/add/article"
+flow = "a"
+grab = [
+    { name = "build", pattern = 'name="form_build_id" value="([^"]+)"' },
+    { name = "token", pattern = 'name="form_token" value="([^"]+)"' },
+]
+status = 200
+
+[[request]]
+id = "article-invalid"
+method = "POST"
+path = "/node/add/article"
+flow = "a"
+content_type = "application/x-www-form-urlencoded"
+body = 'title[0][value]=&form_id=node_article_form&form_build_id={grab:build}&form_token={grab:token}&langcode[0][value]=en&op=Save'
+status = 200
+
+[[request]]
+id = "article-preview"
+method = "POST"
+path = "/node/add/article"
+flow = "a"
+content_type = "application/x-www-form-urlencoded"
+body = 'title[0][value]=Seen&body[0][value]=%3Cp%3Ehi%3C/p%3E&body[0][format]=basic_html&form_id=node_article_form&form_build_id={grab:build}&form_token={grab:token}&langcode[0][value]=en&op=Preview'
+status = 303
+
+[[request]]
+id = "article-save"
+method = "POST"
+path = "/node/add/article"
+flow = "a"
+content_type = "application/x-www-form-urlencoded"
+body = 'title[0][value]=Hello&body[0][value]=%3Cp%3Ehi+%3Cscript%3Ex%3C/script%3E%3C/p%3E&body[0][format]=basic_html&field_tags[target_id]=php,+new+tag&status[value]=1&promote[value]=1&created[0][value][date]=2026-02-01&created[0][value][time]=10:00:00&form_id=node_article_form&form_build_id={grab:build}&form_token={grab:token}&langcode[0][value]=en&op=Save'
+status = 303
+
+# Cron indexes the article for the search, before a comment dates it.
+[[request]]
+id = "cron-form"
+path = "/admin/config/system/cron"
+flow = "a"
+grab = [
+    { name = "build", pattern = 'name="form_build_id" value="([^"]+)"' },
+    { name = "token", pattern = 'name="form_token" value="([^"]+)"' },
+]
+status = 200
+
+[[request]]
+id = "cron-run"
+method = "POST"
+path = "/admin/config/system/cron"
+flow = "a"
+content_type = "application/x-www-form-urlencoded"
+body = 'form_id=system_cron_settings&form_build_id={grab:build}&form_token={grab:token}&op=Run+cron'
+status = 303
+
+[[request]]
+id = "article-saved"
+path = "/node/25"
+flow = "a"
+grab = [
+    { name = "cbuild", pattern = 'id=.{1,8}comment-form.*?form_build_id\\u0022 value=\\u0022([^\\]+)' },
+    { name = "ctoken", pattern = 'id=.{1,8}comment-form.*?form_token\\u0022 value=\\u0022([^\\]+)' },
+]
+status = 200
+
+[[request]]
+id = "comment-save"
+method = "POST"
+path = "/comment/reply/node/25/comment"
+flow = "a"
+content_type = "application/x-www-form-urlencoded"
+body = 'subject[0][value]=Mine&comment_body[0][value]=%3Cp%3Eword%3C/p%3E&comment_body[0][format]=basic_html&form_id=comment_comment_form&form_build_id={grab:cbuild}&form_token={grab:ctoken}&op=Save'
+status = 303
+
+[[request]]
+id = "article-commented"
+path = "/node/25"
+flow = "a"
+status = 200
+
+[[request]]
+id = "node-edit"
+path = "/node/1/edit"
+flow = "a"
+grab = [
+    { name = "build", pattern = 'name="form_build_id" value="([^"]+)"' },
+    { name = "token", pattern = 'name="form_token" value="([^"]+)"' },
+]
+status = 200
+
+[[request]]
+id = "node-translations"
+path = "/node/1/translations"
+flow = "a"
+status = 200
+
+[[request]]
+id = "node-revisions"
+path = "/node/1/revisions"
+flow = "a"
+status = 200
+
+[[request]]
+id = "site-form"
+path = "/admin/config/system/site-information"
+flow = "a"
+grab = [
+    { name = "build", pattern = 'name="form_build_id" value="([^"]+)"' },
+    { name = "token", pattern = 'name="form_token" value="([^"]+)"' },
+]
+status = 200
+
+[[request]]
+id = "site-save"
+method = "POST"
+path = "/admin/config/system/site-information"
+flow = "a"
+content_type = "application/x-www-form-urlencoded"
+body = 'site_name=Renamed&site_slogan=A+slogan&site_mail=site@example.com&site_frontpage=/node&site_403=&site_404=&form_id=system_site_information_settings&form_build_id={grab:build}&form_token={grab:token}&op=Save+configuration'
+status = 303
+
+# The visitor sees the new article and name.
+[[request]]
+id = "home-after"
+path = "/"
+status = 200
+
+[[request]]
+id = "search-after"
+path = "/search/node?keys=hello"
+status = 200
+
+[[request]]
+id = "logout"
+path = "/user/logout"
+flow = "a"
+status = 302
+
+[[request]]
+id = "session-token"
+path = "/session/token"
+status = 200

@@ -10,6 +10,8 @@
 //! trailer; these quirks are reproduced exactly so the output is byte-identical
 //! to `php`'s `hash()`.
 
+use super::context::Core;
+
 // ---------------------------------------------------------------------------
 // constants (digits of the fractional part of pi; identical to PHP's tables)
 // ---------------------------------------------------------------------------
@@ -325,60 +327,83 @@ fn tailor_224(s: &mut [u32; 8]) {
 // public entry point
 // ---------------------------------------------------------------------------
 
-/// Compute the HAVAL digest of `data`.
-///
-/// `bits` is the output size in bits (128/160/192/224/256) and `passes` is the
-/// number of rounds (3/4/5). Returns `bits / 8` raw digest bytes in PHP's byte
-/// order.
+/// A HAVAL computation of `bits` output bits (128/160/192/224/256) in
+/// `passes` rounds (3/4/5).
+pub(super) struct Haval {
+    state: [u32; 8],
+    bits: usize,
+    passes: usize,
+}
+
+impl Haval {
+    pub(super) fn new(bits: usize, passes: usize) -> Self {
+        Haval {
+            state: D0,
+            bits,
+            passes,
+        }
+    }
+}
+
+impl Core for Haval {
+    fn blocks(&mut self, data: &[u8]) {
+        for block in data.as_chunks::<128>().0 {
+            transform(&mut self.state, block, self.passes);
+        }
+    }
+
+    fn finish(&mut self, rest: &[u8], total: u64) -> Vec<u8> {
+        let (bits, passes) = (self.bits, self.passes);
+        // The final block(s): remaining bytes + padding + trailer, of 118 mod
+        // 128 bytes before the trailer.
+        let index = rest.len();
+        let pad_len = if index < 118 {
+            118 - index
+        } else {
+            246 - index
+        };
+        let mut tail: Vec<u8> = rest.to_vec();
+        // Padding: a single 0x01 byte followed by zeros.
+        tail.push(0x01);
+        tail.extend(std::iter::repeat_n(0u8, pad_len - 1));
+        // Trailer: version|passes|output byte, high output bits, then 64-bit LE length.
+        let output = bits as u32;
+        tail.push(
+            ((0x01u32 & 0x07) | ((passes as u32 & 0x07) << 3) | ((output & 0x03) << 6)) as u8,
+        );
+        tail.push((output >> 2) as u8);
+        tail.extend_from_slice(&total.wrapping_mul(8).to_le_bytes());
+        debug_assert_eq!(tail.len() % 128, 0);
+        self.blocks(&tail);
+
+        // Fold the state down to the requested width.
+        let state = &mut self.state;
+        match bits {
+            128 => tailor_128(state),
+            160 => tailor_160(state),
+            192 => tailor_192(state),
+            224 => tailor_224(state),
+            _ => {} // 256: no tailoring
+        }
+        // `bits / 8` bytes as little-endian words.
+        self.state().into_iter().take(bits / 8).collect()
+    }
+
+    fn state(&self) -> Vec<u8> {
+        self.state.iter().flat_map(|w| w.to_le_bytes()).collect()
+    }
+
+    fn set_state(&mut self, state: &[u8], _: u64) {
+        for (w, b) in self.state.iter_mut().zip(state.as_chunks::<4>().0) {
+            *w = u32::from_le_bytes(*b);
+        }
+    }
+}
+
+/// The HAVAL digest of `data`: `bits / 8` raw bytes in PHP's byte order.
 pub fn haval(data: &[u8], bits: usize, passes: usize) -> Vec<u8> {
-    let mut state = D0;
-
-    // Full blocks of the real message.
-    let mut i = 0;
-    while i + 128 <= data.len() {
-        let block: &[u8; 128] = data[i..i + 128].try_into().unwrap();
-        transform(&mut state, block, passes);
-        i += 128;
-    }
-
-    // Build the final (tail) block(s): remaining bytes + padding + trailer.
-    let bitlen: u64 = (data.len() as u64).wrapping_shl(3);
-    let index = data.len() & 0x7f; // bytes already in the partial block
-    let pad_len = if index < 118 {
-        118 - index
-    } else {
-        246 - index
-    };
-
-    let mut tail: Vec<u8> = data[i..].to_vec();
-    // Padding: a single 0x01 byte followed by zeros.
-    tail.push(0x01);
-    tail.extend(std::iter::repeat_n(0u8, pad_len - 1));
-    // Trailer: version|passes|output byte, high output bits, then 64-bit LE length.
-    let output = bits as u32;
-    tail.push(((0x01u32 & 0x07) | ((passes as u32 & 0x07) << 3) | ((output & 0x03) << 6)) as u8);
-    tail.push((output >> 2) as u8);
-    tail.extend_from_slice(&bitlen.to_le_bytes());
-
-    debug_assert_eq!(tail.len() % 128, 0);
-    for block in tail.as_chunks::<128>().0 {
-        transform(&mut state, block, passes);
-    }
-
-    // Fold the state down to the requested width.
-    match bits {
-        128 => tailor_128(&mut state),
-        160 => tailor_160(&mut state),
-        192 => tailor_192(&mut state),
-        224 => tailor_224(&mut state),
-        _ => {} // 256: no tailoring
-    }
-
-    // Emit `bits / 8` bytes as little-endian words.
-    let words = bits / 32;
-    let mut out = Vec::with_capacity(bits / 8);
-    for &w in &state[..words] {
-        out.extend_from_slice(&w.to_le_bytes());
-    }
-    out
+    let mut h = Haval::new(bits, passes);
+    let (whole, rest) = data.split_at(data.len() & !127);
+    h.blocks(whole);
+    h.finish(rest, data.len() as u64)
 }

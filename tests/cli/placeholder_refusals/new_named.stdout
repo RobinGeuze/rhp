@@ -1,0 +1,5 @@
+
+Fatal error: Cannot create Closure for new expression in new_named.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing new_named.inc

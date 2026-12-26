@@ -1,0 +1,287 @@
+bool(true)
+bool(true)
+bool(true)
+NULL
+bool(true)
+bool(true)
+string(11) "DOMNotation"
+int(2)
+NULL
+ValueError: DOMNamedNodeMap::item(): Argument #1 ($index) must be between 0 and 2147483647
+ValueError: DOMNamedNodeMap::item(): Argument #1 ($index) must be between 0 and 2147483647
+ValueError: must be between 0 and 2147483647
+ValueError: DOMNamedNodeMap::item(): Argument #1 ($index) must be between 0 and 2147483647
+ValueError: must be between 0 and 2147483647
+NULL
+bool(true)
+array(2) {
+  [0]=>
+  string(13) "GIF GIF v.exe"
+  [1]=>
+  string(13) "PNG PNG p.exe"
+}
+int(0)
+bool(false)
+DOMException: No Modification Allowed Error
+DOMException: No Modification Allowed Error
+bool(false)
+string(11) "DOMNotation"
+TypeError: get_class(): Argument #1 ($object) must be of type object, false given
+string(11) "DOMNotation"
+DOMException: Not Supported Error
+Error: Call to undefined method DOMNotation::remove()
+string(1) "x"
+string(1) "x"
+NULL
+NULL
+bool(true)
+bool(false)
+NULL
+string(0) ""
+bool(true)
+NULL
+bool(true)
+array(4) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(false)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(true)
+}
+bool(true)
+bool(true)
+bool(true)
+NULL
+bool(true)
+bool(true)
+string(12) "Dom\Notation"
+int(2)
+NULL
+ValueError: Dom\DtdNamedNodeMap::item(): Argument #1 ($index) must be between 0 and 2147483647
+ValueError: Dom\DtdNamedNodeMap::item(): Argument #1 ($index) must be between 0 and 2147483647
+ValueError: must be between 0 and 2147483647
+ValueError: Dom\DtdNamedNodeMap::item(): Argument #1 ($index) must be between 0 and 2147483647
+NULL
+NULL
+bool(true)
+array(2) {
+  [0]=>
+  string(13) "GIF GIF v.exe"
+  [1]=>
+  string(13) "PNG PNG p.exe"
+}
+int(0)
+bool(false)
+DOMException: Hierarchy Request Error
+DOMException: No Modification Allowed Error
+DOMException: Hierarchy Request Error
+string(12) "Dom\Notation"
+DOMException: Invalid State Error
+string(12) "Dom\Notation"
+DOMException: Not Supported Error
+Error: Call to undefined method Dom\Notation::remove()
+Error: Cannot modify readonly property Dom\Notation::$nodeValue
+Error: Cannot modify readonly property Dom\Notation::$textContent
+NULL
+DOMException: Invalid State Error
+bool(true)
+bool(false)
+NULL
+string(0) ""
+bool(true)
+NULL
+bool(true)
+array(4) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(false)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(true)
+}
+array(10) {
+  [0]=>
+  string(9) "xmlns:xml"
+  [1]=>
+  string(36) "http://www.w3.org/XML/1998/namespace"
+  [2]=>
+  bool(true)
+  [3]=>
+  string(1) "r"
+  [4]=>
+  string(1) "r"
+  [5]=>
+  string(3) "xml"
+  [6]=>
+  string(3) "xml"
+  [7]=>
+  string(36) "http://www.w3.org/XML/1998/namespace"
+  [8]=>
+  bool(true)
+  [9]=>
+  bool(true)
+}
+array(10) {
+  [0]=>
+  string(5) "xmlns"
+  [1]=>
+  string(5) "urn:d"
+  [2]=>
+  bool(true)
+  [3]=>
+  string(1) "r"
+  [4]=>
+  string(1) "r"
+  [5]=>
+  string(0) ""
+  [6]=>
+  string(5) "xmlns"
+  [7]=>
+  string(5) "urn:d"
+  [8]=>
+  bool(true)
+  [9]=>
+  bool(true)
+}
+array(10) {
+  [0]=>
+  string(7) "xmlns:a"
+  [1]=>
+  string(5) "urn:a"
+  [2]=>
+  bool(true)
+  [3]=>
+  string(1) "r"
+  [4]=>
+  string(1) "r"
+  [5]=>
+  string(1) "a"
+  [6]=>
+  string(1) "a"
+  [7]=>
+  string(5) "urn:a"
+  [8]=>
+  bool(true)
+  [9]=>
+  bool(true)
+}
+array(10) {
+  [0]=>
+  string(9) "xmlns:xml"
+  [1]=>
+  string(36) "http://www.w3.org/XML/1998/namespace"
+  [2]=>
+  bool(true)
+  [3]=>
+  string(3) "a:b"
+  [4]=>
+  string(3) "a:b"
+  [5]=>
+  string(3) "xml"
+  [6]=>
+  string(3) "xml"
+  [7]=>
+  string(36) "http://www.w3.org/XML/1998/namespace"
+  [8]=>
+  bool(true)
+  [9]=>
+  bool(true)
+}
+array(10) {
+  [0]=>
+  string(5) "xmlns"
+  [1]=>
+  string(5) "urn:d"
+  [2]=>
+  bool(true)
+  [3]=>
+  string(3) "a:b"
+  [4]=>
+  string(3) "a:b"
+  [5]=>
+  string(0) ""
+  [6]=>
+  string(5) "xmlns"
+  [7]=>
+  string(5) "urn:d"
+  [8]=>
+  bool(true)
+  [9]=>
+  bool(true)
+}
+array(10) {
+  [0]=>
+  string(7) "xmlns:a"
+  [1]=>
+  string(5) "urn:a"
+  [2]=>
+  bool(true)
+  [3]=>
+  string(3) "a:b"
+  [4]=>
+  string(3) "a:b"
+  [5]=>
+  string(1) "a"
+  [6]=>
+  string(1) "a"
+  [7]=>
+  string(5) "urn:a"
+  [8]=>
+  bool(true)
+  [9]=>
+  bool(true)
+}
+array(10) {
+  [0]=>
+  string(7) "xmlns:c"
+  [1]=>
+  string(5) "urn:c"
+  [2]=>
+  bool(true)
+  [3]=>
+  string(3) "a:b"
+  [4]=>
+  string(3) "a:b"
+  [5]=>
+  string(1) "c"
+  [6]=>
+  string(1) "c"
+  [7]=>
+  string(5) "urn:c"
+  [8]=>
+  bool(true)
+  [9]=>
+  bool(true)
+}
+array(3) {
+  [0]=>
+  string(7) "xmlns:c"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+}
+bool(true)
+array(2) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(true)
+}
+array(2) {
+  [0]=>
+  bool(false)
+  [1]=>
+  string(3) "a:b"
+}
+array(2) {
+  [0]=>
+  string(7) "xmlns:c"
+  [1]=>
+  string(5) "urn:c"
+}

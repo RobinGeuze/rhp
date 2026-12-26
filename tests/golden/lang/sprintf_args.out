@@ -1,0 +1,38 @@
+1
+1
+111
+ts1 d1 ts2 d2 S1-S2
+0 ret 6
+ts1 d1 1 ret "S1 5"
+ts1 d1 2 ret "S1 0"
+d3 3 ErrorException: Object of class S2 could not be converted to int
+{closure},{closure}
+4 ErrorException: Array to string conversion
+{closure},{closure}
+5 ArgumentCountError: 2 arguments are required, 1 given
+sprintf,{closure}
+6 ret "%1%"
+7 ret ""
+8 ret "10.3"
+abc9 ret 3
+%10 ret 1
+11 ErrorException: Undefined variable $undef
+{closure},{closure}
+12 ret "11000"
+13 ErrorException: The float NAN is not representable as an int, cast occurred
+{closure},{closure}
+14 ErrorException: The float 1.0E+30 is not representable as an int, cast occurred
+{closure},{closure}
+0
+15 ret 2
+16 ArgumentCountError: 3 arguments are required, 2 given
+sprintf,{closure}
+d9 17 ret "1"
+18 ret "0"
+19 ret "1"
+20 ret true
+21 ret true
+22 ErrorException: Object of class stdClass could not be converted to int
+{closure},{closure}
+23 Error: Object of class stdClass could not be converted to string
+{closure}

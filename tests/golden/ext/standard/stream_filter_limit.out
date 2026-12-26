@@ -1,0 +1,90 @@
+15
+string(3) "nop"
+16
+string(3) "abc"
+17
+
+Deprecated: Using more than 16 filters in a php://filter URL is deprecated, set this limit using the stream context option max_filter_count, or use stream_filter_append in F on line 6
+string(3) "nop"
+18
+
+Deprecated: Using more than 16 filters in a php://filter URL is deprecated, set this limit using the stream context option max_filter_count, or use stream_filter_append in F on line 6
+string(3) "abc"
+lim 0
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+lim 2
+string(3) "nop"
+string(3) "abc"
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+lim '3'
+string(3) "nop"
+string(3) "abc"
+string(3) "nop"
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+lim 20
+string(3) "nop"
+string(3) "abc"
+string(3) "nop"
+string(3) "abc"
+lim -1
+string(3) "nop"
+string(3) "abc"
+string(3) "nop"
+string(3) "abc"
+lim 'x'
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 7
+bool(false)
+
+Warning: fopen(): Failed to open stream: too many filters in F on line 9
+bool(false)
+resource(69) of type (stream)
+
+Warning: fopen(): Failed to open stream: too many filters in F on line 11
+bool(false)
+
+Warning: fopen(): Unable to locate filter "nope" in F on line 12
+
+Warning: fopen(): Unable to locate filter "nope2" in F on line 12
+
+Warning: fopen(): Unable to create filter (nope) in F on line 12
+
+Warning: fopen(): Unable to create filter (nope2) in F on line 12
+
+Warning: fopen(): Failed to open stream: too many filters in F on line 12
+bool(false)
+
+Warning: file_get_contents(): Failed to open stream: too many filters in F on line 14
+bool(false)
+
+Warning: include(): Failed to open stream: operation failed in F on line 15
+
+Warning: include(): Failed opening 'php://filter/read=string.rot13|string.rot13/resource=data:,abc' for inclusion (include_path='.') in F on line 15
+bool(false)

@@ -217,8 +217,8 @@ explosion, CPython inline-interleaved mutable caches.)
 
 ### 2.2 Register model (exactly three addressing modes)
 
-One frame = one flat `Vec<Value>` of length `num_registers`, all `Value::Null`
-on entry. CVs occupy `[0, num_cvs)` — every named `$var`, params first, gets one
+One frame = one flat run of `num_registers` `Value`s (`Regs`, §3.2), all
+`Value::Undef` on entry. CVs occupy `[0, num_cvs)` — every named `$var`, params first, gets one
 permanent register chosen at compile time; **reading/writing a direct variable
 needs no load/store opcode, the register *is* the variable.** Temporaries occupy
 `[num_cvs, num_registers)`, allocated by a high-water bump allocator and freed at
@@ -370,7 +370,7 @@ UnsetDim   { arr, key }               remove via make_mut; next free key not low
 `$$x` / `${expr}` / `global $$x` see a scope by name, as php's symbol table
 (zend_rebuild_symbol_table) does: a function's compiled variables in CV order
 (`scope::named_cv`; `$this` and the auto-globals are not among them), then
-the variables created by name in `Frame::dyn_vars` (insertion-ordered); the
+the variables created by name in `Rare::dyn_vars` (insertion-ordered); the
 global scope's is the global symbol table. An include/eval frame uses its
 includer's. A builtin reaches the innermost user-code frame through the
 `Host::scope_*` methods (crates/rhp-vm/src/scope.rs). Nothing is built
@@ -407,16 +407,33 @@ as in php, each instruction decides how it fetches its operands.
   the variable is null; `LvalGlobalRw` / `LvalVarVarRw` do the same for
   `$GLOBALS['x']` ("Undefined global variable") and `$$n`.
 - UNSET (`unset($a[$k])`): `LvalCvUnset` warns and unsets nothing.
-- A method's argument window passes variables as `MakeArgRef` (the callee
-  is only known when the call runs): an undefined one stays undefined in a
-  shared cell, and binding decides (`bind_undef_args`): a by-reference
-  parameter creates it as null, a by-value one (or `__call`) warns. A
-  dynamic call (`$f($x)`) to a function, builtin or method by name does the
-  same once it has resolved the callee (`settle_dyn_undef_args`).
+- `SendVar` asks the callee whether an undefined variable goes to a
+  by-reference parameter, which creates it as null, or to a by-value one,
+  which warns (see "Sending variables" below).
 - A user error handler run in the middle of an lvalue write keeps the open
-  cursor (`with_saved_cursor`); when the handler replaces the variable under
-  an undefined key, the write goes to the container php had fetched
-  (`lval_undef_key`).
+  cursor (`with_saved_cursor`). When the handler gives the variable another
+  value, php goes on writing to the container it had fetched, so the write
+  is lost for the variable: under an undefined key (`lval_undef_key`), a null
+  or float key (`w_key_diags`, `cursor_rw_checks`), an undefined assigned value
+  (`undef_src_held`), and between a compound assignment's or `++`'s fetch and
+  its write (`hold_target` / `follow_target`: the cursor moves to the element's
+  own reference, the object, or a null nothing sees).
+- php runs one fetch per step of a path. rhp collects the steps first, so an
+  undefined variable as a key first settles the steps before it
+  (`settle_path_so_far`): `__get` and offsetGet run and the cursor moves to
+  what they return, keys give their diagnostics, containers are made (or
+  refused, and then the key is not read).
+  A compound assignment and `++` settle the path before the operator runs, so
+  a container that refuses the write refuses it first. What the finished
+  fetches made or turned into an array stays when a later one fails
+  (`settle_path`, `path_put`), and a `false` reached through a PHP reference
+  becomes an array without the deprecation (`path_is_ref`).
+- The object of `$o->a->b = v` is fetched for writing after `v` is evaluated,
+  as php's zend_delayed_compile_var orders it: `write_object_steps` compiles
+  the offsets, names and calls of the target before the value,
+  `emit_write_fetches` the `FetchPropW`, `DimFetchW`, … after it. `??=` reads
+  the same parts quietly first (`quiet_read`), and fetches for writing only
+  when it assigns.
 - `CheckCv` warns once where php reads once but rhp fetches several times
   (a `list()` source, a `match` subject php puts in a jump table, the
   operand of a `?->` guard).
@@ -446,7 +463,7 @@ reference over an array, the reference FE_RESET_RW keeps: the loop goes on
 over it when the variable is rebound (`foreach ($v as &$v)`).
 `keycv` = `Reg::MAX` means "no key target".
 ```
-FeReset    { arr_reg, pos_reg, src, end }            start; empty/non-iterable (warns) -> Jmp end
+FeReset    { arr_reg, pos_reg, src, end }            start, with an Iterator's rewind() and first valid(); empty/non-iterable (warns) -> Jmp end
 FeFetch    { arr_reg, pos_reg, keycv, valcv, end }    bind next key?/value, or Jmp end
 FeResetRef { arr_cv, pos_reg, end }                   by-ref: make arr_cv a Ref (held in pos_reg+1), separate, add an iterator
 FeFetchRef { arr_cv, pos_reg, keycv, valcv, end }     promote the next element of the held array to Ref, bind valcv to it
@@ -462,7 +479,7 @@ statement that runs their FeFree and jumps on (php interleaves FAST_CALL and
 FE_FREE the same way). A temporary is not freed on exception unwinding until a
 catch frees the try's temporaries or the exception leaves the frame (php's
 live ranges are not modelled). Its HashTable iterator does go:
-the frame records each running loop's iterator (`Frame::fe_live`), and a catch
+the frame records each running loop's iterator (`Rare::fe_live`), and a catch
 that frees the try's temporaries, the frame going, or the same loop starting
 again drops one its loop left without `FeFree`.
 
@@ -562,22 +579,28 @@ CallUser    { dst, fnidx, base, argc, cache }     push frame for functions[fnidx
 CallByName  { dst, name: NIdx, base, argc, cache} resolve name at runtime (Err if undefined), then as CallUser/Builtin
 CallDyn     { dst, callee, base, argc }           callee is a runtime callable (Closure/"fn" string/[obj,method]); resolve+dispatch
 InitDynCall { callee }                            INIT_DYNAMIC_CALL's checks before the arguments run (throws what the call would)
--- InitDynCall is emitted only when an argument is more than a literal or
-   a plain variable (otherwise running the arguments first can't be seen);
-   a call by name to an undefined function still runs its arguments first
-   (php's INIT_FCALL_BY_NAME throws before them)
+InitCall    { name, fallback }                    INIT_FCALL_BY_NAME's check: throws "Call to undefined function" before the arguments run
+-- InitDynCall and InitCall are emitted only when an argument is more than a
+   literal or a plain variable (otherwise running the arguments first can't
+   be seen)
 Ret         { src }                               return deref(src); run pending finallys (§3.5); pop frame
 RetNull     {}                                    return Null
 -- argument temporaries move into the callee as they are bound (and a builtin
    takes them), so an object passed as a temporary is freed when the call
    returns and its handle comes back as in php (oop-model.md, "Fresh id")
--- php's FREE_OP, approximated: an instruction that consumes a temporary
-   holding an object or array (binary operators and concatenation past
-   their scalar fast paths, `(string)`, property and dimension reads)
+-- php's FREE_OP: an instruction that consumes a temporary holding an object
+   or array (operators, unary ones too, and concatenation past their scalar
+   fast paths, casts, `??`, `?->`, array literals and unpacking, property and
+   dimension reads)
    clears it (`Vm::free_tmp`), so its destructor runs before the next
    instruction, reported at this one; a compound assignment's operands go
    after its store, as php frees OP_DATA last (`AssignLval` frees them; a
    variable's `Assign` runs inside the operator)
+   A dimension read frees the key, then the container; a write through a
+   temporary (`f()[$k] = v`) the value, the last key, then the container, by
+   `ClearTemps` after it (`free_write_path`, only where one may own an
+   object). An object that zpp makes a string goes while the arguments are
+   parsed (`Vm::zpp_freed`)
 -- php's live ranges, approximated: an exception caught by a try frees the
    try body's temporaries (`ExRegion::temps` up), and one leaving a frame
    frees the frame's, their destructors running (chained) before the
@@ -588,7 +611,9 @@ ArgName    { slot, name: NIdx }       tag a window slot named (CallUser rebinds 
 SpreadArgs { src }                    dynamic argc: switch to the *_V path (CallUserV{dst,fnidx,argsvec}) materializing Vec<Value>
 ```
 Param binding in `CallUser` is driven by `ParamInfo` (by-value clone / by-ref
-bind to the passed `Ref` / variadic collects window tail into a `PhpArray` /
+bind to the passed `Ref` / variadic collects window tail into a `PhpArray`,
+which the frame also keeps (`Frame::variadic_args`) for `func_get_args()`,
+traces and the arguments' lifetime /
 default `Const` copy or `Init` block; missing+no-default ⇒ `ArgumentCountError`).
 An `Init` block is guarded by `JmpIfArg { index, target }`; for a typed
 parameter it ends in `RecvInitCheck { index }`, php's RECV_INIT check of the
@@ -626,7 +651,8 @@ of the main script (a global), and one the file may alias
 knows (`$o->m(...$a)`, `new $c(...$a)`) asks it the same way
 (`ArgSpreadRefDyn`), so its by-reference parameters write back into the
 array. An anonymous class's constructor arguments are sent like a named
-class's.
+class's. More than 10,000 written-out arguments (`MANY_ARGS`) travel in
+an array, as unpacked ones do: a frame has 65535 registers.
 
 **Exceptions (phase 3+/5)** — see §3.4–3.5. `try` *entry* needs no opcode (the
 `exception_table` describes protected ranges); only these are explicit:
@@ -652,7 +678,9 @@ FetchConst { dst, name: NIdx }        read a user/engine constant (Err "Undefine
 DeclareFn  { fnidx }                  install functions[fnidx] into the live table (conditional/non-hoisted declarations)
 MagicConst { dst, which: u8 }         __LINE__/__FILE__/__FUNCTION__/… from frame/proto
 Halt       {}                         __halt_compiler(): stop this proto as top-level return
-                                      (__COMPILER_HALT_OFFSET__ is folded to the file's offset at compile time)
+                                      (__COMPILER_HALT_OFFSET__ is folded to the file's offset at compile time;
+                                      for a script that zend.multibyte converted, `compile_converted` maps it back
+                                      to the bytes of the file)
 Refuse     { feature: NIdx, reason: NIdx }  emitted ONLY for a structurally-refused node reachable at runtime (§4); raises Thrown::Unsupported
 ```
 OOP opcodes (`New`, `FetchProp`/`AssignProp`, `CallMethod`, `CallStatic`,
@@ -661,9 +689,69 @@ calling convention; omitted here.
 
 ### 2.5 Inline caches, constants, names
 
-(Not built as planned: there are no per-opline cache operands; see the
-note at the top. Calls by name have a per-VM resolution cache, §2.6, and
-lookups by name have the caches below.)
+(Not built as planned: no instruction holds a cache. Calls, property and
+class instructions have numbered sites in the VM, and lookups by name have the
+caches below.)
+
+**Sites** (`rhp-vm/src/sites.rs`) are php's run-time cache
+(`EX(run_time_cache)`). The instructions `Call`, `CallV`, `CallMethod`,
+`CallStatic`, `FetchProp`, `FetchPropIs`, `StoreProp`, `FetchStaticProp`,
+`FetchClassConst`, `InstanceOf`, `New` and `NewObj` carry the number of their
+site, which
+`FunctionProto::number_sites` gives out when a body is compiled. The VM
+allocates an array of `num_sites` sites for a body that runs, found by
+`FunctionProto::cache_id`: a number that is unique in the process, and that a
+copy of a proto (a renamed trait method) does not share. A frame points to
+its body's array, so an instruction reaches its site without a lookup.
+
+- A call's site holds a key, the calling scope and a pointer to a `Target` (the
+  function, the class it runs as, and how it can be called directly, §3.3) or
+  to a builtin with its signature and how it runs on the argument window
+  (§3.3). The key is the object's class for a method
+  call and the class named for a static call, or the called class where
+  `$this` is passed on or the call is `static::m()`. The scope is part of it
+  because classes that use one trait share the trait's bodies.
+- Only what depends on the key and the scope alone is remembered: not a call
+  that `__call` answers, a generator's method, a class held in a variable, or
+  a trait's static method called on the trait (deprecated each time).
+- `InitMethod` and `InitStatic` (§2.6) use the site of their call.
+- A property read's site holds the object's class, the scope and the slot; a
+  store's the same with a `PropTarget`: the slot, what guards it (`readonly`, a
+  set visibility) and the type as a mask of value kinds with the classes last
+  found to fit, as for a parameter (§3.3). It is filled from the slot path
+  below and has the exclusions of that path: a class with hooks never gets
+  into a site, an empty slot or a reference is looked at each time. An object's
+  property table always has its class's layout, so the slot is read unchecked.
+- The class operand of the others is a name, `self` or `parent`, which the
+  scope decides, or `static`, where the key is the called class. An operand in
+  a register never uses the site. A site is filled only after the instruction
+  went through the full path with nothing to report (`static_prop_plain`,
+  `class_const_plain`, `new_alloc`): the class is declared and its constants
+  are evaluated, so no autoload, visibility error, deprecation or first
+  evaluation is skipped. `InstanceOf` remembers the class named and the answer
+  for the last object's class, and nothing while the class is not declared.
+- `New` remembers a `NewTarget` for its class: the constructor's `Target`,
+  whether objects of the class are destructed, and whether they are
+  Throwables. `NewCall` finds it by the object's class (`Vm::new_target`). A
+  constructor the scope may not call never gets into a site. A class without a
+  constructor drops its arguments from the window at once, as php does.
+- A store site that already remembers another class learns the new one only on
+  every eighth miss (`Vm::store_site_learns`): a site that meets many classes
+  would otherwise pay for remembering each time.
+- A closure's `Target` hangs on the closure's body and the class it is bound
+  to (`Vm::closure_target`), not on a site, so every call of it has one:
+  `$f()`, a callback and `call_user_func`.
+- `flush_lookup_caches` empties every site, as a class id is about to name
+  another class. The arrays and the `Target`s stay allocated until the VM
+  goes, so a running frame's pointers stay good. The `PropTarget`s and
+  `NewTarget`s are freed with it: whoever has one copies what it needs before
+  PHP code may run (an argument's `__toString()` can declare the class that
+  fails to link).
+- The `{main}` of an include or eval runs once. Its array belongs to its
+  frame and is freed with it, so an eval in a loop does not grow.
+- None of it counts in `memory_get_usage()`: php allocates an op_array's
+  run-time cache in one piece, so reaching a new call does not move the
+  number there either.
 
 **Lookup caches** (`rhp-vm/src/lookup_cache.rs`) stand in for php's
 run-time cache slots (CACHE_ADDR / CACHE_PTR) without writing the shared
@@ -687,8 +775,9 @@ Property and class-name entries name other classes, so they are flushed
 when a class whose linking failed is removed and its id is reused. `resolve_prop_at` and
 `lookup_method_str` go through them, so every caller does.
 
-On a hit the property instructions take a direct slot path
-(`props.rs`, `with_cached_slot`): FETCH_OBJ_R/IS, ISSET_ISEMPTY_PROP_OBJ
+Where a site does not answer, the property instructions take a direct slot
+path on a hit in the class's table (`props.rs`, `with_cached_slot`):
+FETCH_OBJ_R/IS, ISSET_ISEMPTY_PROP_OBJ
 and ASSIGN_OBJ, and an lvalue cursor of one property step on a variable
 (`$o->p++`, `$o->p op= v`: `IncDecLval`, `FetchLvalRw`, `AssignLval`).
 It applies to a set declared slot holding no reference, of a class
@@ -712,6 +801,18 @@ an enum case is read directly too (`class_const_plain`), and so is a
 static property of an initialized class other than a trait that the
 scope may access (`static_prop_plain`: FETCH_STATIC_PROP_R/IS and the
 cursor root of `self::$a[...] = v`).
+
+`lval .= v` with a string that only its place holds, and a string, number,
+bool or null as `v`, extends the string there: `FetchLvalRw` does the work of
+the `Concat` and the `AssignLval` too and skips them (`append_to_lval`). A
+copy per append would make a loop of them quadratic. On a variable, `Concat`
+does the same with the `AssignOp` after it (`concat_in_place`).
+The shapes most loops use are found directly; any other path of set elements
+and plain properties, references and objects on the way included, by
+`append_at_cursor` (`append.rs`), which looks first and changes nothing when a
+hook, a handler, a set visibility or another holder has a say. `.= $object`
+runs `__toString()` first and extends the string when it is still the one read
+before (`concat_or_append`).
 
 `tests/bench/bench.py` measures CPU time and (on macOS) instructions
 retired on the micro benchmarks there; compare engines with it before and
@@ -757,20 +858,10 @@ compiled, not guessed from debug info:
   is a whole expression statement; a builtin asks `Host::result_unused()`
   (php's `!USED_RET()`, which `array_splice` checks).
 
-A call by name is resolved once per call site and request, like php's
-run-time cache slots: `Vm::call_sites` maps (proto address, pc) to the user
-function or the builtin with its stub signature, so a repeated call does
-no lowercasing, lookups or `is_refused` check. The cache is per VM, never
-in the proto, so a program opcache shares between requests stays as
-compiled, and it is not counted in `memory_get_usage()` (php allocates an
-op_array's run-time cache in one piece, so reaching a new call site does
-not move the number). Each entry holds a `Weak` to its proto, which keeps
-the address from being reused while the entry exists. An include's or eval's `{main}`
-is not cached: it is usually freed when it returns. An entry that a later
-function declaration could change (a namespaced call that fell back to the
-global name, or a builtin, since rhp still lets a declaration take a
-builtin's name) records `Vm::fn_gen` and is resolved again after a
-declaration; php would keep the first result.
+A call by name is resolved once per call site and request (§2.5), so a
+repeated call does no lowercasing, lookups or `is_refused` check. As in php,
+a site keeps its first result, also when a function is declared later that a
+namespaced call would have found before the global one.
 
 The engine's helpers behind the prelude classes are builtins named `__…`
 (`calls::is_helper_function`). php has no such functions, so a direct call
@@ -791,6 +882,95 @@ else the namespaced one. In a constant expression (`const_expr`) a
 syntax: `C::m(...)` or a `'C::m'` literal) `self`/`parent`/`static` name
 the scope's classes and an instance method of `$this`'s class binds
 `$this`; an array callable such as `['C', 'm']` gets neither.
+
+Partial function application (`f(?, 2)`, Zend/zend_partial.c):
+```
+InitPartial    { dst, callee, ns_name, .. }  the call's INIT_*: resolve the callee, raise its errors; dst = a handle-less Closure around it
+InitMethodPair { obj, name }                 the checks of INIT_METHOD_CALL (also for `$o->m(...)`)
+SendPartial    { func, args, desc, idx }     argument idx is refused now, because a later one runs code
+ValueArgIsRef  { dst, callee, idx }          is that parameter by reference (NAMED_ARG and an ArgName after it: by name)
+MakePartial    { dst, func, args, desc }     ZEND_CALLABLE_CONVERT_PARTIAL: args holds the bound values, desc says what each argument is
+PartialDefault { dst, idx }                  in the body: a user function's default value that is a constant expression
+```
+`Vm::make_partial` (`partial.rs`) writes the closure php would build as an
+AST, as source, and compiles it with the SAPI's includer. The bound values
+are its captures and are checked against the parameters' types first. The
+compiled body is kept per instruction and function called in `Vm::partials`,
+so it is shared by the Closures of one place and never touches bytecode that
+opcache shares. Classes that use one trait share a body too, so
+`PartialDefault` runs in the class of the closure in the frame. php finds a
+method behind `__call` by the address of its trampoline, which the next one
+reuses, and so may call the first name again (`$o->$name(?)` in a loop); rhp
+does not copy that. Neither does it copy that php checks a bound argument
+against the caller's `self` where the type kept the name (a trait's or
+anonymous class's method, a closure). The body is marked `ProtoFlags::PARTIAL` (a fake closure for
+`Closure::bind`). php's optimizer turns constant arguments into constants
+of the body; rhp does so when opcache would optimize the script
+(`Vm::opcache_optimizes`), as reflection shows the difference. The pipe
+and `array_map` call a partial application directly, with its placeholder
+replaced (`partial_apply`), and make no Closure.
+
+`InitUserCall { callee, name }` is INIT_USER_CALL: `call_user_func` refuses
+its callback before the other arguments run. `InitMethod` / `InitMethodDyn`
+and `InitStatic` / `InitStaticDyn` are INIT_METHOD_CALL and
+INIT_STATIC_METHOD_CALL: the method is looked up, and a missing or hidden one
+refused, before the arguments run. They only check: the call looks the method
+up again, normally on their shared site. The compiler leaves them out when
+the arguments only read (`only_reads`), where no program can tell.
+
+`FunctionProto::arg_ranges` has, for each call, the instructions that compute
+its arguments and the registers that those sent so far and the callee are in
+(for a function, whose arguments stay in their temporaries, a range each). An exception
+there frees the operands of what failed, then the arguments of the calls not
+made yet, innermost call first and each followed by its callee
+(cleanup_unfinished_calls), then the other temporaries
+(`Vm::free_try_temps`).
+
+The line of an instruction is php's CG(zend_lineno): compiling an
+expression sets `ProtoBuilder::cur_line` to its AST node's line and leaves
+it there, so an instruction has the line of what was compiled last. An
+assignment to an element or property has its target's, made first. A plain
+variable as an argument is read on its own line if php's compiler knows the
+function (`known.rs` for methods), else on that of the first argument. A
+frameless call and `array_key_exists` read theirs last, on their own line.
+
+**Sending variables.** php's SEND_VAR_EX asks the callee when a plain
+variable is an argument of a call whose callee the compiler does not know
+(a method, a static method, a constructor, `$f()`): a by-reference
+parameter makes the variable a reference, a by-value one gets a copy. rhp
+has not looked the callee up by then, and by-reference parameters are rare,
+so `SendVar { dst, cv }` copies the value and leaves the variable alone:
+
+- `FunctionProto::sent_vars` lists each `SendVar` with its call, position
+  and variable, ascending by call. A call that finds a by-reference
+  parameter looks the argument up there (`sent_to`), makes the variable a
+  reference then and puts that in the window (`Vm::refer_sent_vars`, from
+  `bind_frame` and `Closure::__invoke`; `Vm::refer_args` for `$f()`, whose
+  arguments have left the window). Every other reader of a window sees plain
+  values.
+- An undefined variable asks at the send (`Vm::send_undef_var`, which finds
+  the call through the table and resolves its callee): by reference it
+  becomes null, by value it warns, once and at its own line, and a callee
+  that cannot be called fails first, as does an earlier argument that a
+  by-reference parameter refuses (`send_kinds`). So no window holds `Undef`.
+- Each argument moves into the window before the next one runs. The window
+  is therefore allocated before the arguments' temporaries.
+- Making the reference at the call instead of the send shows only if a later
+  argument gives the variable's slot another cell or drops its value. The
+  compiler asks the callee at the send then (`*ArgIsRef`, `MakeRef` or
+  `Mov`): `later_arg_may_rebind` lists when, and golden
+  `lang/arg_send_rebound` has a case of each.
+
+A function called by name that is not known yet has `SendVarEx`, which asks
+the function `ResolveFunc` found. Arguments that travel in an array (named
+ones, unpacking) have no window: a variable that has a value goes in as a
+reference there.
+
+An expression of more than `MANY_TEMPS` temporaries uses those of finished
+operands again, and more than `MANY_ARGS` arguments travel in an array. A
+function with more variables than registers (65,535) is a fatal error. The parser (`vendor/mago-syntax`) and the compiler's tree
+walks go on with a fresh native stack when little is left
+(`rhp_values::stack::deep`).
 
 ---
 
@@ -841,27 +1021,50 @@ Constant/function/class tables live **in the `Vm`**, never in a `Value`.
 ### 3.2 Frame
 
 ```rust
-pub struct Frame {
-    pub proto: Rc<FunctionProto>,   // Rc so recursion/closures share one copy
-    pub regs: Vec<Value>,           // CVs [0,num_cvs), temps above, len = num_registers; a slot may be Value::Ref
-    pub pc: usize,
-    pub ret_dst: Reg,               // caller register the return value lands in
-    pub pending: Option<FinallyCont>, // finally bookkeeping (§3.5)
+struct Frame {
+    proto: Rc<FunctionProto>,  // Rc so recursion/closures share one copy
+    regs: Regs,                // CVs [0,num_cvs), temps above; a slot may be Value::Ref
+    sites: *const Cell<Site>,  // the body's sites (§2.5)
+    target: Option<&'static Target>, // set when the direct path pushed it (§3.3)
+    ip: *const Instr,          // the next instruction, in proto.code (§3.3)
+    ret_dst: Reg,              // caller register the return value lands in
+    // ... classes, argc, closure, flags
+    rare: RareBox,             // what few frames have
 }
 ```
+
+`Rare` is a box, allocated with the first of its fields: the continuations of
+running `finally` blocks (§3.5), surplus arguments, skipped parameters, the
+include kind and caller, variables created by name and live foreach
+iterators. An ordinary frame has none, and its return tests one pointer.
+
+**Registers** (`regs.rs`). `Regs` is a pointer, a length and a capacity. With
+a capacity it is an allocation of the frame's own. Without one, the registers
+lie in the `Arena` of the frame's `FrameStack`: chunks of 16 K values that
+never move, used in stack order as php's VM stack is. Each fiber has a stack
+and so an arena of its own, whose first chunk is small. Only frames that the
+direct path pushes use the arena, callbacks among them. `{main}`, includes,
+generators and every frame that is built before it is pushed own their registers,
+because they may outlive their place on the stack.
+
+The rule: **registers of the arena are given back only after every value in
+them is gone.** The direct return empties them in place,
+`FrameStack::truncate` drops the frames first, and `FrameStack::pop`, whose
+caller goes on using the frame, moves the values to an allocation. A debug
+build overwrites registers that were given back.
 
 ### 3.3 Explicit call stack + dispatch skeleton
 
 Explicit frame stack (not native recursion): deep PHP recursion takes no
 machine stack. Frames count toward `memory_limit` as php's VM stack pages
 do (`frame_stack.rs`, zend_vm_stack_extend): a frame takes
-`(5 + registers + extra args)` zvals of a 256 KiB page, a frame that does
+`(5 + registers + extra or variadic args)` zvals of a 256 KiB page, a frame that does
 not fit charges a new page, and its return gives the page back. So
 runaway recursion ends in php's "Allowed memory size ... exhausted (tried
 to allocate 2097152 bytes)", and there is no depth limit. The `Vec<Frame>`
-and the register files are not counted themselves; a returning frame's
-register file goes to a pool (`RegPool`) the next call takes it from, so
-a call does no malloc or free. Re-entrant calls (callbacks, magic methods)
+and the registers are not counted themselves; a register file that is an
+allocation of its own goes to a pool (`RegPool`) when its frame returns, and
+the next such call takes it from there, so a call does no malloc or free. Re-entrant calls (callbacks, magic methods)
 do take machine stack: php 8.5's stack guard (`zend.max_allowed_stack_size`,
 `call_stack::check`) raises its Error before it runs out. A suspended generator (phase, reserved) is just a detached `Frame`; and
 it is the natural interop boundary for JIT-ted frames. A `CallUser` **pushes** a
@@ -915,32 +1118,133 @@ operands by cloning out of the register file (an `Rc` bump, not a deep copy)
 *before* calling `ops::`/builtins, side-stepping the borrow conflict between a
 register borrow and `&mut self`.
 
-> **Today** `run_frames` is two nested loops. The inner one runs the
-> instructions that only move scalars (or handles) with raw pointers to the
-> running frame and its registers; every other instruction ends its turn of the
-> outer loop, which takes the pointers again. An arm may use the pointers
-> (`reg!`, `set!`, `jump!`) only before it calls a `&mut self` method, and may
-> `continue 'next` only when it called none: THE RULE at the top of
-> `run_frames`. A debug build compares the pointers with the frame before
-> every instruction. An arm that is not a fast path needs none of this: it
-> works on `self` and `top`, and leaves by the end of the match or
-> `continue 'frame`.
+> **Today** `run_frames` is two nested loops. The inner one runs a frame with
+> raw pointers to it and its registers; the outer one is entered again when
+> another frame is on top. An arm may use the pointers (`reg!`, `set!`,
+> `jump!`) only before it calls a `&mut self` method that can run PHP code or
+> push a frame: THE RULE at the top of `run_frames`. An arm that only moved
+> values goes on with `continue 'next`, or with `stay!` when it released one.
+> An arm that is not a fast path needs none of this: it works on `self` and
+> `top`, and leaves by the end of the match, which takes the pointers again
+> when the depth of the stack is the same, or by `continue 'frame`. (So an arm
+> that pops one frame and pushes another must leave by `continue 'frame`.) A
+> debug build compares the pointers with the frame before every instruction.
+>
+> A frame holds a pointer to its next instruction (`Frame::ip`), moved on
+> before the instruction runs, so whatever throws, warns or builds a trace
+> finds it; `Frame::pc` gives the index. The loop does not look for the end of
+> the code: `ProtoBuilder::finish` ends every body with a return. A {main} has
+> two, as a finished one stands behind the first (`Frame::finished`).
 >
 > The inner loop polls one flag before each instruction: the interrupt flag,
 > or, while a memory limit crossing, a cycle collection or a release waits, a
 > flag that is always set. `run_checks` then makes the checks in a fixed
-> order. Only an instruction of the outer loop can make one of those due.
+> order. Each way on from an instruction that may have made one of those due
+> (`stay!`, the end of the match, the outer loop) looks at them again.
 >
-> **Destructors.** `Vm::destructibles` holds a reference to every object with a
+> **Direct calls** (`direct.rs`). A call whose site knows its target skips the
+> general path (`push_user_frame`, `push_method_frame`, `do_return`):
+>
+> - `enter_direct` checks the whole argument window first: the count, and each
+>   type by a mask of value kinds, then by the classes last found to fit, then
+>   by `check_one`. Only when everything fits as it is does it move the
+>   arguments into new registers of the arena and write the frame in place.
+>   Otherwise nothing has changed and the general path makes the call, with
+>   its conversions, errors and notices. One conversion is made here, in the
+>   arguments' order as php does it: an int for a float parameter, or, called
+>   from coercive code, for a string one. A returned int is treated the same.
+> - Functions with by-reference or variadic parameters or superglobals,
+>   generators and those with `#[Deprecated]` or `#[NoDiscard]` have no direct
+>   form (`Shape::of`).
+> - Functions and methods of the prelude have one, unless they check something
+>   before zpp (`BEFORE_ZPP`) or have parameters only the prelude may pass.
+>   The number of arguments is then checked against php's own signature. Their
+>   variables are not offered to the cycle collector, as php has none there.
+> - `new` enters the constructor this way (`Vm::new_construct`). The object is
+>   in its register before, so the order of errors stays php's; the pair in
+>   `ctor_frames` is made after the frame is pushed, and an object whose
+>   constructor can't be entered is taken off `destructibles`.
+> - A closure's frame (`Vm::enter_closure`) has the captures as its first
+>   variables, before the parameters; one by reference shares its cell. Scope,
+>   called class and `$this` are the closure's. `$f()` in PHP code pushes a
+>   frame on the general path too and never nests a run of the interpreter, so
+>   recursion through closures is bounded by memory, as in php.
+> - A callback, a magic method or another call from Rust code goes through
+>   `Vm::enter_captured`. That frame is the first of a nested run and has the
+>   `CAPTURED` bit: the stack limit is checked on entry, and `return_captured`
+>   gives its value to the Rust caller. Where the stream layer has something
+>   to put aside for the PHP code (`Vm::enter_php`), the general path calls it.
+> - `return_direct` checks the return type the same way, moves the value to
+>   the caller's register and releases the frame in place in php's order: the
+>   variables, each as a possible root of a cycle, the temporaries, then
+>   `$this`. While objects with destructors live it goes through
+>   `release_frame_held` or `release_frame_noted` first, like `do_return`. A
+>   frame with anything in `Rare`, or a by-reference return, goes to
+>   `do_return`.
+> - The caller of a direct frame without `CAPTURED` is the frame below it.
+>
+> **Builtins on the window** (`builtin_calls.rs`). The site of a `Call` of a
+> builtin has, for its number of arguments and its flags, the set of value
+> kinds that zpp keeps as they are for each argument, in either typing mode
+> (`OnWindow::takes`, from the same `scalar_params_for` that
+> `coerce_builtin_args` uses). When every argument is in its set
+> (`Vm::call_on_window`), the builtin gets the caller's argument window
+> itself as its `&[Value]`: no list, arity check or conversion. Otherwise
+> `call_builtin` makes the call as before.
+>
+> - While the builtin runs, the window is its argument list
+>   (`NativeCall::args`), also for traces. It lies above the caller's
+>   variables, so no PHP code can reach it, and registers do not move while
+>   their frame is on the stack. The arguments are freed in place, in order,
+>   after the call has left the trace.
+> - A suspended fiber's registers are walked by the cycle collector, but php
+>   does not look at an internal function's arguments there. So
+>   `fiber_gc_values` leaves the windows of running builtins out.
+> - Never on the window (`OnWindow::of`): deprecated functions, by-reference
+>   arguments, `USER_CALL`, `CT_BOUND`, `CHECKED` and `RESULT_UNUSED` calls,
+>   parameters that want an open stream or a class name,
+>   and `implode`, `strtr` and `array_key_exists`.
+> - A call by the prelude runs on the window too, without a frame in traces;
+>   the engine's helpers, which have no signature, take every kind of value.
+> - What can be due when the builtin returns (an exception, a memory limit
+>   crossing, a timeout, a signal) is one test; `builtin_returns` then does it
+>   in php's order, for both paths.
+> - `strlen`, `count`, `ord` and the `is_*` checks answer the plain case (a
+>   string, an array, ...) before any of this, in the inner loop
+>   (`Vm::plain_answer`), unless something is due or freeing the argument may
+>   run a destructor.
+>
+> **Destructors and handles.** `Vm::destructibles` holds a reference to every object with a
 > destructor, so such an object is released when only that one is left. Code
 > that drops a value the program held calls `Vm::note_drop` first
-> (`release.rs`): it follows what the drop frees and queues the objects left to
-> the list, and their destructors run before the next instruction. A write or
+> (`release.rs`): it follows what the drop frees, in php's order (what an
+> object holds, depth first, then its handle), and queues the objects left to
+> the list; their destructors run before the next instruction, each followed by
+> what its object held. The handles freed around them wait in the same queue
+> (`rhp_values::handles::Due`), so the next `new` takes the one php would give.
+> The order in which a call lets go of things is php's as well: an unused result
+> of a user function goes first, then the variables, extra named arguments,
+> `$this` or the closure, extra arguments; after an internal function (a prelude
+> method too) the arguments, the unused result, then `$this`
+> (`Vm::release_unused_internal`). A write or
 > unset by path keeps what it replaced until its borrows are over, then notes
-> it (`Vm::note_replaced`). A returning frame whose every value has more
+> it (`Vm::note_replaced`). The path is walked part by part, a new part at each
+> object or reference below its start, with no borrow held across parts: a path
+> may come back to where it started (`$n->child->parent->list[] = 1`). A returning frame whose every value has more
 > handles than the frame could hold frees nothing and is not followed
 > (`Vm::release_frame_held`). Code that can't see what it drops sets
-> `Vm::dtor_check`, which scans the whole list.
+> `Vm::dtor_check`, which scans the whole list. What the walk
+> follows is freed next, which takes as long. Shared values count as freed once
+> it has met every handle to them (it counts up to 2048 of them); a value that is
+> borrowed, native state without `get_gc` and more shared values ask for a scan.
+> An object that something else still holds, itself due, is noted as
+> `Due::Later`: the last thing to let go of it is what frees it. `ObjectHandlers::free_order` is for
+> classes whose `free_obj` does not go through the elements as rhp stores them.
+> What the engine calls between instructions (an exception handler, a shutdown
+> function, an autoloader) is called through `Vm::call_and_release`, so that an
+> exception of a destructor there is one of the call. An object that the
+> shutdown sequence destructs stays until the end of the request, even when its
+> destructor let go of it (zend_objects_store_call_destructors).
 > A builtin that lets go of a value it kept from an earlier call (a replaced
 > callback or option) does so with `Host::values_released`; one given an object
 > with native handlers always counts as such, since an extension may keep the
@@ -954,6 +1258,12 @@ register borrow and `&mut self`.
 > too early for what the builtin around it still holds, so `run_builtin_sig`
 > asks for another. A debug build checks before every instruction that no
 > release was missed.
+> A method of the prelude is one C function in php, so interrupts (async
+> signals, a memory limit crossing) wait inside it and are taken as it returns
+> to the program, with the method still on the trace (`Vm::leaves_prelude`,
+> `Vm::called_by_program`). Signals queued while a builtin threw run with its
+> exception set aside, and it becomes the previous one of what a handler
+> throws (`Vm::signals_after_throw`).
 
 ### 3.4 Exception-table unwinding
 
@@ -961,6 +1271,11 @@ register borrow and `&mut self`.
 pub struct ExRegion { pub start: PC, pub end: PC, pub catches: Vec<CatchArm>, pub finally: Option<PC> } // protects [start,end)
 pub struct CatchArm { pub classes: Vec<PhpStr>, pub var_reg: Option<Reg>, pub target: PC }              // catch(A|B $e)
 ```
+
+Error texts are Rust `String`s, but quote names and values of any bytes:
+`rhp_values::text::lossless` writes a byte that is not UTF-8 as a private-use
+character, and `text::bytes` turns it back where the message leaves the
+engine. A message must not go through `from_utf8_lossy`.
 
 Both real throws and refusals ride `Err(Thrown)`, so Rust `?` does per-opcode
 unwinding for free; cross-frame unwinding is driven by the table, not by scanning
@@ -1010,7 +1325,7 @@ impl Vm {
 ### 3.5 `finally` (one model)
 
 A `finally` block is compiled **once**; every way of leaving the protected region
-routes through it carrying what to do after, via `Frame::pending`:
+routes through it carrying what to do after, via `Rare::pending`:
 
 ```rust
 pub enum FinallyCont {
@@ -1030,7 +1345,7 @@ a finally **overrides** a pending continuation (PHP semantics: the finally's own
 control flow wins) — the finally body replaces the top `pending` before
 `FinallyEnd`. `flags.has_finally` lets the common finally-free function skip this
 path entirely. (This unifies isa.md's FAST_CALL/FAST_RET and vm.md's
-`Frame::pending`: `FinallyEnd` *is* FAST_RET; the entry jump *is* FAST_CALL.)
+`Rare::pending`: `FinallyEnd` *is* FAST_RET; the entry jump *is* FAST_CALL.)
 
 The walks follow zend_dispatch_try_catch_finally_helper and
 zend_handle_loops_and_finally: regions are visited innermost first (the
@@ -1042,7 +1357,13 @@ when it is already in the chain). A `return` or jump discards the pending
 work of each finally block it leaves only after the inner finally blocks
 it must run first have run (`Vm::leave_finallies`).
 
-Generators (generators.rs) follow zend_generators.c. A suspended
+Generators (generators.rs) follow zend_generators.c. `CreateGenerator`
+(ZEND_GENERATOR_CREATE) stands after the code of the parameters when that has
+any (defaults that are no constants, promoted properties): the call runs up to
+it, and what throws there throws from the call. Without such code the call
+makes the generator at once (`FunctionProto::starts_as_generator`). A call
+whose result is not used makes none. The state is the object's payload
+(`GenOwner`): it goes with the object, its last yielded value too. A suspended
 generator's `Frame` lives in its `GenState`; resuming pushes it and runs
 it until `Yield`/`YieldValues` (a yielded value) or `YieldFrom` (attached
 to another generator) hands `yield_out` to the driver. `yield from` over
@@ -1085,8 +1406,19 @@ starts them fresh on every load; so a unit shared by two loads never mixes
 their statics, and the protos keyed in `Vm::statics` (functions, closures,
 methods) all stay alive until the request ends.
 
-`run_frames` takes the running frame's proto (an `Rc` clone) only when a
-call or a return changes the top frame, not per instruction.
+Two kinds of Closure are made once and kept in `Vm::closure_cache` until the
+request ends, as in php 8.6: a static closure without captures or static
+variables, declared inside a function (one per run-time cache of the declaring
+function, for the first called scope), and `f(...)` for a function named in
+the source. A closure rebound to another scope has a run-time cache of its
+own, and so keeps its own inner closures (`ClosureStatics::own_cache`); the
+shared one is for the scope the proto's first Closure was made in.
+
+`run_frames` borrows the running frame's proto, and takes it again only when
+a call or a return changes the top frame. `Frame::ip` points into its code,
+which nothing changes once it runs. The frame keeps the proto alive;
+an arm that pops the frame does not use the proto afterwards, and none both
+pops a frame and pushes another.
 
 ### 3.7 Sharing compiled code across threads (design notes)
 
@@ -1103,7 +1435,9 @@ sharing one `Program` between threads is in the data types:
   tables, `ClassEntry::proto`), which stays cheap. `Frame::proto` would make
   every call and return an atomic increment and decrement; a frame could
   borrow the proto instead, kept alive by an `Arc<Program>` held by its
-  unit.
+  unit (for a direct call the site's `Target` already keeps it alive).
+- **Call sites** need nothing: they are per VM, found by the proto's
+  `cache_id` (§2.5), and the bytecode holds only their numbers.
 - **Constants and names.** `FunctionProto::consts` is a `Vec<Value>`, and
   `names`, `cv_var_names`, `superglobals`, `debug.file`, the class protos'
   names, `TypeHint`, `DeclMeta` and attribute arguments hold `PhpStr`
@@ -1324,7 +1658,8 @@ unaffected); 5–10 build the VM path and wire the runner.
 ## 8. Do-not-regret list (VM-specific)
 
 1. **Register allocation correctness.** CVs are fixed `[0,num_cvs)` with params
-   first; temporaries are a high-water bump freed at statement boundaries. A temp
+   first; temporaries are a high-water bump freed at statement boundaries (the
+   receiver or callee of a call right after it, `free_receiver`). A temp
    freed while still live (e.g. reused across a short-circuit join) silently
    corrupts a value — free only at true expression-statement ends, and assert
    `num_registers` is the real peak. This is the highest-frequency lowering bug.

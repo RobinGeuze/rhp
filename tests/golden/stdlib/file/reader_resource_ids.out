@@ -1,0 +1,17 @@
+h.txt highlight_file 2 php_strip_whitespace 2 parse_ini_file 2 file 2 readfile 2 file_get_contents 2 md5_file 2 hash_file 2 getimagesize 2 fopen 2 copy 3
+hd highlight_file 2 php_strip_whitespace 2 parse_ini_file 2 file 2 readfile 2 file_get_contents 2 md5_file 2 hash_file 2 getimagesize 2 fopen 2 copy 1
+nofile highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 1 readfile 1 file_get_contents 1 md5_file 1 hash_file 1 getimagesize 1 fopen 1 copy 1
+http://localhost:1/x highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 2 readfile 2 file_get_contents 2 md5_file 2 hash_file 2 getimagesize 2 fopen 2 copy 2
+data:,<?php echo 2; highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 3 readfile 3 file_get_contents 3 md5_file 3 hash_file 3 getimagesize 3 fopen 3 copy 4
+data:text/plain;base64,PD9waHAgZWNobyAyOw highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 3 readfile 3 file_get_contents 3 md5_file 3 hash_file 3 getimagesize 3 fopen 3 copy 4
+php://filter/resource=h.txt highlight_file 2 php_strip_whitespace 2 parse_ini_file 2 file 2 readfile 2 file_get_contents 2 md5_file 2 hash_file 2 getimagesize 2 fopen 2 copy 3
+php://filter/resource=nofile highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 1 readfile 1 file_get_contents 1 md5_file 1 hash_file 1 getimagesize 1 fopen 1 copy 1
+php://filter/resource=data:,x highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 3 readfile 3 file_get_contents 3 md5_file 3 hash_file 3 getimagesize 3 fopen 3 copy 4
+php://input highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 4 readfile 2 file_get_contents 2 md5_file 2 hash_file 2 getimagesize 2 fopen 2 copy 3
+php://output highlight_file 2 php_strip_whitespace 2 parse_ini_file 2 file 2 readfile 2 file_get_contents 2 md5_file 2 hash_file 2 getimagesize 4 fopen 2 copy 3
+php://memory highlight_file 2 php_strip_whitespace 2 parse_ini_file 2 file 2 readfile 2 file_get_contents 2 md5_file 2 hash_file 2 getimagesize 2 fopen 2 copy 3
+php://temp highlight_file 3 php_strip_whitespace 3 parse_ini_file 3 file 3 readfile 3 file_get_contents 3 md5_file 3 hash_file 3 getimagesize 3 fopen 3 copy 4
+compress.zlib://h.txt highlight_file 3 php_strip_whitespace 3 parse_ini_file 3 file 3 readfile 3 file_get_contents 3 md5_file 3 hash_file 3 getimagesize 3 fopen 3 copy 4
+compress.zlib://nofile highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 1 readfile 1 file_get_contents 1 md5_file 1 hash_file 1 getimagesize 1 fopen 1 copy 1
+glob://* highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 1 readfile 1 file_get_contents 1 md5_file 1 hash_file 1 getimagesize 1 fopen 1 copy 1
+foo://x highlight_file 1 php_strip_whitespace 1 parse_ini_file 1 file 1 readfile 1 file_get_contents 1 md5_file 1 hash_file 1 getimagesize 1 fopen 1 copy 1

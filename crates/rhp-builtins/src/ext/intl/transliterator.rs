@@ -310,7 +310,7 @@ fn method(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
             }
             Ok(obj)
         }
-        other => unreachable!("Transliterator::{other}"),
+        other => Err(super::common::not_implemented("Transliterator", other)),
     }
 }
 

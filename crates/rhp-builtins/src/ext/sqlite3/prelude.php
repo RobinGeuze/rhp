@@ -42,8 +42,8 @@ class SQLite3
     public const int COPY = 0;
     public const int RECURSIVE = 33;
 
-    public function __construct(string $filename, int $flags = SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE, string $encryptionKey = "") { __sqlite3('__construct', $this, $filename, $flags, $encryptionKey); }
-    public function open(string $filename, int $flags = SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE, string $encryptionKey = ""): void { __sqlite3('open', $this, $filename, $flags, $encryptionKey); }
+    public function __construct(string $filename, int $flags = SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE, #[\SensitiveParameter] string $encryptionKey = "") { __sqlite3('__construct', $this, $filename, $flags, $encryptionKey); }
+    public function open(string $filename, int $flags = SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE, #[\SensitiveParameter] string $encryptionKey = ""): void { __sqlite3('open', $this, $filename, $flags, $encryptionKey); }
     public function close(): bool { return __sqlite3('close', $this); }
     public static function version(): array { return __sqlite3('version', null); }
     public function lastInsertRowID(): int { return __sqlite3('lastInsertRowID', $this); }

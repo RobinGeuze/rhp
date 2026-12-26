@@ -8,7 +8,7 @@
 //!   rhp-difftest hash --strict              # unsupported algos count as failures
 //!   rhp-difftest phpt --php-src ../php-src  # php-src .phpt corpus (see `phpt --help`)
 //!   rhp-difftest phpt --php-src ../php-src --filter Zend/tests --mutate 20
-//!   rhp-difftest gen parser --php-dist php-8.5.14 --check  # generated tables (see gen/)
+//!   rhp-difftest gen parser --php-dist php-8.6.1 --check  # generated tables (see gen/)
 //!   rhp-difftest lint vendor --check-known known-refused.txt  # compile-only scan
 //!   rhp-difftest app symfony-7.4 --check-known tests/apps/symfony-7.4/known-passing-requests.txt
 //!   rhp-difftest gen signatures --php-src ../php-src [--check]  # generated tables
@@ -77,7 +77,7 @@ fn main() -> ExitCode {
 
     if !php_available() {
         eprintln!("rhp-difftest: no `php` binary on PATH — cannot run a differential sweep.");
-        eprintln!("(set RHP_PHP to point at one, or install php 8.5.x)");
+        eprintln!("(set RHP_PHP to point at one, or install php 8.6.x)");
         return ExitCode::from(2);
     }
 

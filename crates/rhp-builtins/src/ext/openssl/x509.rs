@@ -8,9 +8,10 @@ use rhp_values::{ArrayKey, PhpArray, Value};
 use super::backend::{
     self, add_assoc_name_entry, asn1_string_bytes, asn1_time_to_time_t, key, x509_from_param, WRITE,
 };
+use super::pkey::path_arg;
 use super::{
     arg, bio_bytes, bool_arg, check_path, cstr_bytes, int_arg, mem_bio, obj_or_str, openssl_free,
-    opt_str_arg, set_ref, store_errors, str_arg, sys, type_error, ObjOrStr, CERT_CLASS,
+    opt_str_arg, store_errors, str_arg, sys, try_assign_ref, type_error, ObjOrStr, CERT_CLASS,
 };
 use crate::{warn, Host, Thrown};
 
@@ -47,7 +48,7 @@ fn cert_arg(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<ObjOrStr
 fn fn_export_to_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "openssl_x509_export_to_file";
     let c = cert_arg(host, args, f)?;
-    let filename = str_arg(host, args, 1, f)?;
+    let filename = path_arg(host, args, 1, f)?;
     let notext = bool_arg(host, args, 2, f, true)?;
     let cert = x509_from_param(host, f, &c, 1)?;
     if cert.is_null() {
@@ -101,7 +102,7 @@ fn fn_export(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         if !notext && sys::X509_print(bio.p, cert.p) == 0 {
             store_errors();
         } else if sys::PEM_write_bio_X509(bio.p, cert.p) != 0 {
-            set_ref(args, 1, Value::str(bio_bytes(bio.p)));
+            try_assign_ref(host, args, 1, Value::str(bio_bytes(bio.p)))?;
             return Ok(Value::Bool(true));
         } else {
             store_errors();
@@ -268,6 +269,7 @@ fn fn_parse(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         out.insert(key("purposes"), Value::Array(purposes));
 
         let mut exts = PhpArray::new();
+        let mut critical = PhpArray::new();
         for i in 0..sys::X509_get_ext_count(x) {
             let ext = sys::X509_get_ext(x, i);
             let obj = sys::X509_EXTENSION_get_object(ext);
@@ -279,6 +281,9 @@ fn fn_parse(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 sys::OBJ_obj2txt(buf.as_mut_ptr(), 255, obj, 1);
                 cstr_bytes(buf.as_ptr()).to_vec()
             };
+            if sys::X509_EXTENSION_get_critical(ext) != 0 {
+                critical.push(Value::str(&extname));
+            }
             let bio = mem_bio();
             if bio.is_null() {
                 store_errors();
@@ -303,6 +308,9 @@ fn fn_parse(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
         }
         out.insert(key("extensions"), Value::Array(exts));
+        if !critical.is_empty() {
+            out.insert(key("criticalExtensions"), Value::Array(critical));
+        }
     }
     Ok(Value::Array(out))
 }

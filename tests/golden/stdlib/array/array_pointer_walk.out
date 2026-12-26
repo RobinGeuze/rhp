@@ -37,6 +37,8 @@ array(3) {
   int(30)
 }
 2 2 2 3 3 3 
+
+Deprecated: array_walk(): Passing an object for argument #1 $array to array_walk() is deprecated, call get_object_vars() first instead in array_pointer_walk.php on line 73
 1 4 4 
 object(P)#2 (3) {
   ["a"]=>

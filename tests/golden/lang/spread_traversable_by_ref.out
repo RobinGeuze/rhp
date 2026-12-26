@@ -1,0 +1,24 @@
+
+Warning: Cannot pass by-reference argument 1 of A::byRef() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 6
+
+Warning: Cannot pass by-reference argument 1 of A::s() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 6
+
+Warning: Cannot pass by-reference argument 1 of g() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 6
+
+Warning: Cannot pass by-reference argument 1 of g() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 6
+
+Warning: Cannot pass by-reference argument 2 of A::v() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 7
+
+Warning: Cannot pass by-reference argument 1 of A::byRef() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 7
+
+Warning: Cannot pass by-reference argument 2 of A::byRef() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 7
+
+Warning: Cannot pass by-reference argument 1 of B::__construct() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 8
+
+Warning: Cannot pass by-reference argument 1 of {closure:spread_traversable_by_ref.php:9}() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 9
+
+Warning: Cannot pass by-reference argument 1 of A::byRef() by unpacking a Traversable, passing by-value instead in spread_traversable_by_ref.php on line 10
+array(1) {
+  [0]=>
+  int(5)
+}

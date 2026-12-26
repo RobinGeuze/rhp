@@ -1,0 +1,103 @@
+
+# --- on MySQL (appended to ../../laravel-13/console.toml by mysql_apps.py) ---
+
+[[mask]]
+name = "uuid"
+pattern = '[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
+replace = "<UUID>"
+
+# Cache::forever() keeps an entry for ten years from now.
+[[mask]]
+name = "forever"
+pattern = '\b2[01]\d{8}\b'
+replace = "<FOREVER>"
+in = ["files"]
+
+[[mask]]
+name = "ms"
+pattern = '\d+\.\d+ ?ms|\d+(\.\d+)?s\b'
+replace = "<DUR>"
+in = ["stdout"]
+
+# Any time of the run, also those that lie before it (the fixture's own are of
+# January and February 2026).
+[[mask]]
+name = "datetime"
+pattern = '(?!2026-0[12]-)20[2-9]\d-\d\d-\d\d[ T]\d\d:\d\d:\d\d'
+replace = "<DT>"
+
+# The server counts its pages when it likes.
+[[mask]]
+name = "table-size"
+pattern = '(Size \.+ )[\d.]+ KB|("size": ?)\d+'
+replace = '\1\2<SIZE>'
+in = ["stdout"]
+
+[[command]]
+id = "my-w"
+script = "console/mysql.php"
+
+[[command]]
+id = "my-fresh-seed"
+args = "migrate:fresh --seed --force"
+
+[[command]]
+id = "my-rollback"
+args = "migrate:rollback --force"
+
+[[command]]
+id = "my-reset"
+args = "migrate:reset --force"
+
+[[command]]
+id = "my-refresh"
+args = "migrate:refresh --force --step=1"
+
+[[command]]
+id = "my-migrate"
+args = "migrate --force"
+
+[[command]]
+id = "my-wipe"
+args = "db:wipe --force"
+
+[[command]]
+id = "my-table"
+args = "db:table posts"
+
+[[command]]
+id = "my-table-json"
+args = "db:table comments --json"
+
+[[command]]
+id = "my-monitor"
+args = "db:monitor"
+
+[[command]]
+id = "my-model-show"
+args = "model:show Post"
+
+[[command]]
+id = "my-queue"
+argv = ["tinker", "--execute=App\\Jobs\\RecordVisit::dispatch('t'); App\\Jobs\\RecordVisit::dispatch('u'); Artisan::call('queue:work', ['--stop-when-empty' => true]); echo Artisan::output(); echo json_encode(Cache::get('rhp-job'));"]
+
+[[command]]
+id = "my-queue-failed"
+argv = ["tinker", "--execute=DB::table('jobs')->insert(['queue'=>'default','payload'=>json_encode(['uuid'=>'u-1','displayName'=>'X','job'=>'Nope@handle','data'=>[],'maxTries'=>1]),'attempts'=>0,'available_at'=>0,'created_at'=>0]); Artisan::call('queue:work', ['--once' => true]); echo Artisan::output(); Artisan::call('queue:failed'); echo Artisan::output();"]
+
+[[command]]
+id = "my-queue-monitor"
+args = "queue:monitor default"
+
+[[command]]
+id = "my-cache-prune"
+args = "cache:prune-stale-tags"
+
+[[command]]
+id = "my-schedule-run"
+args = "schedule:run"
+
+[[command]]
+id = "my-setup"
+args = "migrate --seed --force"
+fresh = true

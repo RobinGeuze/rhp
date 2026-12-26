@@ -1,0 +1,299 @@
+string(5) "E_ALL"
+string(4) "Core"
+bool(false)
+object(ReflectionExtension)#2 (1) {
+  ["name"]=>
+  string(4) "Core"
+}
+string(8) "E_STRICT"
+string(4) "Core"
+bool(false)
+object(ReflectionExtension)#1 (1) {
+  ["name"]=>
+  string(4) "Core"
+}
+string(13) "MB_CASE_UPPER"
+string(8) "mbstring"
+bool(false)
+object(ReflectionExtension)#2 (1) {
+  ["name"]=>
+  string(8) "mbstring"
+}
+string(8) "SORT_ASC"
+string(8) "standard"
+bool(false)
+object(ReflectionExtension)#1 (1) {
+  ["name"]=>
+  string(8) "standard"
+}
+string(7) "PHP_EOL"
+string(4) "Core"
+bool(false)
+object(ReflectionExtension)#2 (1) {
+  ["name"]=>
+  string(4) "Core"
+}
+string(5) "STDIN"
+string(4) "Core"
+bool(false)
+object(ReflectionExtension)#1 (1) {
+  ["name"]=>
+  string(4) "Core"
+}
+string(4) "M_PI"
+string(8) "standard"
+bool(false)
+object(ReflectionExtension)#2 (1) {
+  ["name"]=>
+  string(8) "standard"
+}
+string(11) "CURLOPT_URL"
+string(4) "curl"
+bool(false)
+object(ReflectionExtension)#1 (1) {
+  ["name"]=>
+  string(4) "curl"
+}
+string(7) "LOCK_SH"
+string(8) "standard"
+bool(false)
+object(ReflectionExtension)#2 (1) {
+  ["name"]=>
+  string(8) "standard"
+}
+string(8) "SEEK_SET"
+string(8) "standard"
+bool(false)
+object(ReflectionExtension)#1 (1) {
+  ["name"]=>
+  string(8) "standard"
+}
+string(7) "INI_ALL"
+string(8) "standard"
+bool(false)
+object(ReflectionExtension)#2 (1) {
+  ["name"]=>
+  string(8) "standard"
+}
+date_sunset
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.1"
+  ["message"]=>
+  string(27) "use date_sun_info() instead"
+}
+object(Deprecated)#3 (2) {
+  ["message"]=>
+  string(27) "use date_sun_info() instead"
+  ["since"]=>
+  string(3) "8.1"
+}
+Attribute [ Deprecated ] {
+  - Arguments [2] {
+    Argument #0 [ since = '8.1' ]
+    Argument #1 [ message = 'use date_sun_info() instead' ]
+  }
+}
+spl_classes
+string(10) "Deprecated"
+array(2) {
+  ["message"]=>
+  string(48) "use ReflectionExtension::getClassNames() instead"
+  ["since"]=>
+  string(3) "8.6"
+}
+object(Deprecated)#1 (2) {
+  ["message"]=>
+  string(48) "use ReflectionExtension::getClassNames() instead"
+  ["since"]=>
+  string(3) "8.6"
+}
+Attribute [ Deprecated ] {
+  - Arguments [2] {
+    Argument #0 [ message = 'use ReflectionExtension::getClassNames() instead' ]
+    Argument #1 [ since = '8.6' ]
+  }
+}
+strftime
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.1"
+  ["message"]=>
+  string(39) "use IntlDateFormatter::format() instead"
+}
+object(Deprecated)#2 (2) {
+  ["message"]=>
+  string(39) "use IntlDateFormatter::format() instead"
+  ["since"]=>
+  string(3) "8.1"
+}
+Attribute [ Deprecated ] {
+  - Arguments [2] {
+    Argument #0 [ since = '8.1' ]
+    Argument #1 [ message = 'use IntlDateFormatter::format() instead' ]
+  }
+}
+spl_object_hash
+string(10) "Deprecated"
+array(2) {
+  ["message"]=>
+  string(38) "consider using spl_object_id() instead"
+  ["since"]=>
+  string(3) "8.6"
+}
+object(Deprecated)#3 (2) {
+  ["message"]=>
+  string(38) "consider using spl_object_id() instead"
+  ["since"]=>
+  string(3) "8.6"
+}
+Attribute [ Deprecated ] {
+  - Arguments [2] {
+    Argument #0 [ message = 'consider using spl_object_id() instead' ]
+    Argument #1 [ since = '8.6' ]
+  }
+}
+curl_close
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.5"
+  ["message"]=>
+  string(33) "as it has no effect since PHP 8.0"
+}
+object(Deprecated)#1 (2) {
+  ["message"]=>
+  string(33) "as it has no effect since PHP 8.0"
+  ["since"]=>
+  string(3) "8.5"
+}
+Attribute [ Deprecated ] {
+  - Arguments [2] {
+    Argument #0 [ since = '8.5' ]
+    Argument #1 [ message = 'as it has no effect since PHP 8.0' ]
+  }
+}
+lcg_value
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.4"
+  ["message"]=>
+  string(42) "use \Random\Randomizer::getFloat() instead"
+}
+object(Deprecated)#2 (2) {
+  ["message"]=>
+  string(42) "use \Random\Randomizer::getFloat() instead"
+  ["since"]=>
+  string(3) "8.4"
+}
+Attribute [ Deprecated ] {
+  - Arguments [2] {
+    Argument #0 [ since = '8.4' ]
+    Argument #1 [ message = 'use \\Random\\Randomizer::getFloat() instead' ]
+  }
+}
+ReflectionMethod::setAccessible bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.5"
+  ["message"]=>
+  string(33) "as it has no effect since PHP 8.1"
+}
+ReflectionProperty::setAccessible bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.5"
+  ["message"]=>
+  string(33) "as it has no effect since PHP 8.1"
+}
+ReflectionParameter::getClass bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.0"
+  ["message"]=>
+  string(42) "use ReflectionParameter::getType() instead"
+}
+ReflectionParameter::isArray bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.0"
+  ["message"]=>
+  string(42) "use ReflectionParameter::getType() instead"
+}
+ReflectionParameter::isCallable bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.0"
+  ["message"]=>
+  string(42) "use ReflectionParameter::getType() instead"
+}
+ReflectionFunction::isDisabled bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.0"
+  ["message"]=>
+  string(73) "as ReflectionFunction can no longer be constructed for disabled functions"
+}
+SplFixedArray::__wakeup bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.4"
+  ["message"]=>
+  string(97) "this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()"
+}
+ArrayObject::__serialize bool(false)
+SplObjectStorage::attach bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.5"
+  ["message"]=>
+  string(48) "use method SplObjectStorage::offsetSet() instead"
+}
+no SplFileObject::fgetss
+SplFileInfo::_bad_state_ex bool(true)
+string(10) "Deprecated"
+array(1) {
+  ["since"]=>
+  string(3) "8.2"
+}
+DateTime::__wakeup bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.5"
+  ["message"]=>
+  string(97) "this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()"
+}
+ReflectionClass::getName bool(false)
+SplFileObject::getCurrentLine bool(false)
+ArrayIterator::asort bool(true)
+string(10) "Deprecated"
+array(1) {
+  ["since"]=>
+  string(3) "8.6"
+}
+bool(true)
+string(10) "Deprecated"
+array(2) {
+  ["since"]=>
+  string(3) "8.5"
+  ["message"]=>
+  string(66) "as this format ignores the associated timezone and always uses GMT"
+}
+object(Override)#3 (0) {
+}
+bool(true)
+bool(true)
+bool(true)
+bool(false)

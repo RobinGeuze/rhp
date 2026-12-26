@@ -1,0 +1,8 @@
+
+Warning: Uncaught Error in exception handling during call to Error::__toString() in {DIR}/dump_in_debug_info.inc on line 3
+
+Warning: Uncaught
+  thrown in {DIR}/dump_in_debug_info.inc on line 3
+
+Fatal error: __debugInfo() must return an array in {DIR}/dump_in_debug_info.inc on line 3
+status 255

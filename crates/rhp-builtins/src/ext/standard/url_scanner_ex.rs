@@ -529,8 +529,8 @@ fn escape_html(host: &mut dyn Host, s: &[u8]) -> Vec<u8> {
 
 /// php_url_scanner_add_var.
 fn fn_output_add_rewrite_var(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = conv::to_string_bytes(&deref(&args[0]));
-    let value = conv::to_string_bytes(&deref(&args[1]));
+    let name = conv::to_str(&args[0]);
+    let value = conv::to_str(&args[1]);
     // What the encoded copies and the grown buffers take (php allocates
     // them all, and runs out of memory as they grow).
     let (url_len, form_len) = with_state(false, |s| (s.url_app.len(), s.form_app.len()));

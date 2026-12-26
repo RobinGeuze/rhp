@@ -43,6 +43,12 @@ extern "C" {
         gcontext: *mut pcre2_general_context_8,
     ) -> *mut pcre2_compile_context_8;
     pub fn pcre2_compile_context_free_8(ccontext: *mut pcre2_compile_context_8);
+    pub fn pcre2_maketables_8(gcontext: *mut pcre2_general_context_8) -> *const u8;
+    pub fn pcre2_maketables_free_8(gcontext: *mut pcre2_general_context_8, tables: *const u8);
+    pub fn pcre2_set_character_tables_8(
+        ccontext: *mut pcre2_compile_context_8,
+        tables: *const u8,
+    ) -> c_int;
     pub fn pcre2_set_compile_extra_options_8(
         ccontext: *mut pcre2_compile_context_8,
         extra_options: u32,
@@ -85,6 +91,10 @@ extern "C" {
     pub fn pcre2_set_match_limit_8(mcontext: *mut pcre2_match_context_8, value: u32) -> c_int;
     pub fn pcre2_set_depth_limit_8(mcontext: *mut pcre2_match_context_8, value: u32) -> c_int;
 
+    pub fn pcre2_match_data_create_8(
+        ovecsize: u32,
+        gcontext: *mut pcre2_general_context_8,
+    ) -> *mut pcre2_match_data_8;
     pub fn pcre2_match_data_create_from_pattern_8(
         code: *const pcre2_code_8,
         gcontext: *mut pcre2_general_context_8,

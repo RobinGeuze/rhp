@@ -1,0 +1,38 @@
+  [2 fopen(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 fopen(): Failed to open stream: no suitable wrapper could be found]
+  [2 file_get_contents(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 file_get_contents(): Failed to open stream: no suitable wrapper could be found]
+  [2 file(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 file(): Failed to open stream: no suitable wrapper could be found]
+  [2 copy(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 copy(): Failed to open stream: no suitable wrapper could be found]
+  [2 fopen(): Failed to open stream: operation failed]
+  [2 fopen(): Failed to open stream: operation failed]
+  [2 readfile(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 readfile(): Failed to open stream: no suitable wrapper could be found]
+  [2 md5_file(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 md5_file(): Failed to open stream: no suitable wrapper could be found]
+  [2 getimagesize(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 getimagesize(): Failed to open stream: no suitable wrapper could be found]
+  [2 parse_ini_file(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 parse_ini_file(): Failed to open stream: no suitable wrapper could be found]
+  [2 simplexml_load_file(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 simplexml_load_file(): Failed to open stream: no suitable wrapper could be found]
+  [2 simplexml_load_file(): I/O warning : failed to load "data:,abc": No such file or directory]
+  [2 fopen(): Failed to open stream: No such file or directory]
+  [2 fopen(): http:// wrapper is disabled in the server configuration by allow_url_fopen=0]
+  [2 fopen(): Failed to open stream: no suitable wrapper could be found]
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)

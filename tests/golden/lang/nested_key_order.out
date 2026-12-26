@@ -1,0 +1,478 @@
+== 1
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $w
+array(1) {
+  [""]=>
+  array(1) {
+    [""]=>
+    NULL
+  }
+}
+== 2
+  E: Implicit conversion from float 1.5 to int loses precision
+  E: Implicit conversion from float 2.5 to int loses precision
+  E: Undefined variable $w
+array(1) {
+  [1]=>
+  array(1) {
+    [2]=>
+    NULL
+  }
+}
+== 3
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Implicit conversion from float 1.5 to int loses precision
+  E: Undefined array key 1
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $w
+array(1) {
+  [""]=>
+  array(1) {
+    [1]=>
+    array(1) {
+      [""]=>
+      string(0) ""
+    }
+  }
+}
+== 4
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $v
+  E: Trying to access array offset on null
+  E: Trying to access array offset on null
+== 5
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+array(1) {
+  [""]=>
+  array(1) {
+    [""]=>
+    int(1)
+  }
+}
+== 6
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+== 7
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $w
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+array(1) {
+  [""]=>
+  array(1) {
+    [0]=>
+    &NULL
+  }
+}
+array(1) {
+  [""]=>
+  array(1) {
+    [""]=>
+    &NULL
+  }
+}
+== 8
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+bool(false)
+int(1)
+== 9
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Implicit conversion from float 1.5 to int loses precision
+object(stdClass)#3 (1) {
+  ["x"]=>
+  array(1) {
+    [""]=>
+    array(2) {
+      [""]=>
+      int(1)
+      [1]=>
+      int(1)
+    }
+  }
+}
+== 10
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Implicit conversion from float 1.5 to int loses precision
+  E: Undefined variable $w
+  E: Using null as an array offset is deprecated, use an empty string instead
+array(2) {
+  [""]=>
+  array(1) {
+    [""]=>
+    int(1)
+  }
+  [1]=>
+  array(1) {
+    [""]=>
+    int(2)
+  }
+}
+== 11
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Implicit conversion from float 1.5 to int loses precision
+array(1) {
+  [""]=>
+  array(1) {
+    [1]=>
+    array(1) {
+      [1]=>
+      int(1)
+    }
+  }
+}
+== 12
+  E: Undefined variable $u
+  E: String offset cast occurred
+  E: String offset cast occurred
+  E: Uninitialized string offset 1
+== 13
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $w
+array(1) {
+  [""]=>
+  array(1) {
+    [""]=>
+    NULL
+  }
+}
+== 14
+TypeError: Cannot access offset of type array on array
+== 15
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+TypeError: Cannot access offset of type array on array
+== 16
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+TypeError: Cannot access offset of type stdClass on array
+== 17
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+array(1) {
+  [""]=>
+  array(1) {
+    [""]=>
+    int(1)
+  }
+}
+== 18
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+array(1) {
+  [""]=>
+  array(1) {
+    [""]=>
+    &NULL
+  }
+}
+== 19
+  E: Undefined variable $i
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $j
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $k
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $i2
+== 20
+Error: Cannot use a scalar value as an array
+== 21
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $w
+Error: Attempt to assign property "p" on null
+== 22
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+Error: Attempt to modify property "p" on null
+== 23
+  E: Undefined variable $u
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $w
+object(stdClass)#4 (1) {
+  [""]=>
+  array(1) {
+    [""]=>
+    NULL
+  }
+}
+== 24
+  E: Undefined variable $u
+  E: Undefined variable $w
+  E: Undefined variable $v
+Error: Attempt to assign property "" on null
+== 100
+get x
+  E: Undefined array key "a"
+get x
+object(M)#2 (1) {
+  ["d":"M":private]=>
+  array(1) {
+    ["x"]=>
+    array(2) {
+      ["a"]=>
+      string(1) "q"
+      ["b"]=>
+      array(1) {
+        ["c"]=>
+        int(1)
+      }
+    }
+  }
+}
+== 101
+get x
+  E: Undefined array key "a"
+get x
+TypeError: Cannot access offset of type string on string
+== 102
+get x
+  E: Undefined array key "a"
+get x
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+get x
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+Error: Cannot use a scalar value as an array
+== 103
+get x
+  E: Indirect modification of overloaded property N::$x has no effect
+get x
+  E: Indirect modification of overloaded property N::$x has no effect
+get x
+  E: Indirect modification of overloaded property N::$x has no effect
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+get x
+  E: Indirect modification of overloaded property N::$x has no effect
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+get x
+  E: Indirect modification of overloaded property N::$x has no effect
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $w
+object(N)#4 (1) {
+  ["d":"N":private]=>
+  array(0) {
+  }
+}
+== 104
+  E: Undefined variable $u
+get x
+  E: Creation of dynamic property M::$x is deprecated
+get y
+  E: Creation of dynamic property M::$y is deprecated
+get z
+Error: Cannot assign by reference to overloaded object
+== 105
+  E: Undefined variable $u
+osetNULL
+int(1)
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Indirect modification of overloaded element of AA has no effect
+Error: Cannot use a scalar value as an array
+== 106
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Indirect modification of overloaded element of AA has no effect
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Indirect modification of overloaded element of AA has no effect
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Indirect modification of overloaded element of AA has no effect
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $w
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Indirect modification of overloaded element of AA has no effect
+  E: Undefined variable $v
+object(AA)#3 (1) {
+  ["d"]=>
+  array(0) {
+  }
+}
+== 107
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Indirect modification of overloaded element of AA has no effect
+  E: Undefined variable $u
+  E: Undefined variable $w
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+osetNULL
+string(0) ""
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Indirect modification of overloaded element of AA has no effect
+  E: Undefined variable $v
+  E: String offset cast occurred
+Error: Cannot create references to/from string offsets
+== 108
+  E: Undefined variable $u
+osetNULL
+object(AA)#3 (1) {
+  ["d"]=>
+  array(0) {
+  }
+}
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Indirect modification of overloaded element of AA has no effect
+  E: Undefined variable $w
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Undefined variable $w
+osetNULL
+NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Undefined variable $w
+oget NULL
+  E: Using null as an array offset is deprecated, use an empty string instead
+osetNULL
+string(0) ""
+  E: Using null as an array offset is deprecated, use an empty string instead
+object(AA)#4 (1) {
+  ["d"]=>
+  array(1) {
+    [""]=>
+    object(AA)#3 (1) {
+      ["d"]=>
+      array(1) {
+        [""]=>
+        string(0) ""
+      }
+    }
+  }
+}
+== 109
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Implicit conversion from float 1.5 to int loses precision
+  E: Undefined array key 1
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $w
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Indirect modification of overloaded element of ArrayObject has no effect
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+object(ArrayObject)#4 (1) {
+  ["storage":"ArrayObject":private]=>
+  array(2) {
+    [""]=>
+    array(0) {
+    }
+    [1]=>
+    array(1) {
+      [""]=>
+      array(1) {
+        [""]=>
+        string(1) "x"
+      }
+    }
+  }
+}

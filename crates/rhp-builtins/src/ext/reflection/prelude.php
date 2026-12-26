@@ -21,7 +21,7 @@ final class ReturnTypeWillChange { public function __construct() {} }
 final class AllowDynamicProperties { public function __construct() {} }
 #[Attribute(Attribute::TARGET_PARAMETER)]
 final class SensitiveParameter { public function __construct() {} }
-#[Attribute(Attribute::TARGET_METHOD|Attribute::TARGET_PROPERTY)]
+#[Attribute(Attribute::TARGET_METHOD|Attribute::TARGET_PROPERTY|Attribute::TARGET_CLASS_CONSTANT)]
 final class Override { public function __construct() {} }
 #[Attribute(Attribute::TARGET_METHOD|Attribute::TARGET_FUNCTION|Attribute::TARGET_CLASS_CONSTANT|Attribute::TARGET_CONSTANT|Attribute::TARGET_CLASS)]
 final class Deprecated {
@@ -61,6 +61,11 @@ class Reflection {
     public static function __deprecated($descs) {
         foreach ($descs as $d) { if (strcasecmp($d[0], 'Deprecated') === 0) { return true; } }
         return false;
+    }
+    // The #[\Deprecated] of an internal function or constant, whose
+    // arguments are in the engine's tables instead of an attribute's AST.
+    public static function __internal($args, $target) {
+        return $args ? [['Deprecated', $target, false, ['internal', $args], null]] : [];
     }
     public static function __attrs($descs, $name, $flags, $who) {
         if ($flags & ~2) {
@@ -129,7 +134,10 @@ class Reflection {
         return (string) self::__type($t);
     }
     public static function __fn($loc) {
-        return is_array($loc) ? new ReflectionMethod($loc[0], $loc[1]) : new ReflectionFunction($loc);
+        if (!is_array($loc)) { return new ReflectionFunction($loc); }
+        // (a property hook, `$prop::get`, is in no function table)
+        if ($loc[1][0] === '$') { return ReflectionMethod::__hook($loc[0], substr($loc[1], 1, -5), substr($loc[1], -3)); }
+        return new ReflectionMethod($loc[0], $loc[1]);
     }
 }
 
@@ -181,9 +189,12 @@ class ReflectionAttribute implements Reflector {
     private function __construct() { throw new ReflectionException('Cannot directly instantiate ReflectionAttribute'); }
     public static function __of($d, $all) { $o = __reflect_new_instance_noctor(static::class); $o->__d = $d; $o->__all = $all; $o->name = $d[0]; return $o; }
     public function getName(): string { return $this->__d[0]; }
+    public function inNamespace(): bool { return str_contains($this->__d[0], '\\'); }
+    public function getNamespaceName(): string { $n = $this->__d[0]; $p = strrpos($n, '\\'); return $p === false ? '' : substr($n, 0, $p); }
+    public function getShortName(): string { $n = $this->__d[0]; $p = strrpos($n, '\\'); return $p === false ? $n : substr($n, $p + 1); }
     public function getTarget(): int { return $this->__d[1]; }
     public function isRepeated(): bool { return $this->__d[2]; }
-    public function getArguments(): array { return __reflect('attr_args', $this->__d[3]); }
+    public function getArguments(): array { return $this->__d[3][0] === 'internal' ? $this->__d[3][1] : __reflect('attr_args', $this->__d[3]); }
     public function newInstance(): object {
         $cls = $this->__d[0];
         $c = __reflect('class', $cls, true);
@@ -213,6 +224,7 @@ class ReflectionAttribute implements Reflector {
         if (!$c['internal'] && !($flags & 128) && $this->__d[2]) {
             throw new Error('Attribute "' . $cls . '" must not be repeated');
         }
+        if ($this->__d[3][0] === 'internal') { return new $cls(...$this->__d[3][1]); }
         return __reflect('attr_new', $this->__d[3], $cls);
     }
     public static function __targets($f) {
@@ -223,7 +235,12 @@ class ReflectionAttribute implements Reflector {
     }
     public function __toString(): string {
         $s = 'Attribute [ ' . $this->__d[0] . ' ]';
-        $a = __reflect('attr_show', $this->__d[3]);
+        if ($this->__d[3][0] === 'internal') {
+            $a = [];
+            foreach ($this->__d[3][1] as $n => $v) { $a[] = [$n, false, $v]; }
+        } else {
+            $a = __reflect('attr_show', $this->__d[3]);
+        }
         if (!$a) { return $s . "\n"; }
         $s .= " {\n  - Arguments [" . count($a) . "] {\n";
         foreach ($a as $i => [$n, $ast, $v]) {
@@ -261,9 +278,7 @@ abstract class ReflectionFunctionAbstract implements Reflector {
     public function getNumberOfParameters(): int { return count($this->__i['params']); }
     public function getNumberOfRequiredParameters(): int { return $this->__i['nreq']; }
     public function getParameters(): array {
-        $o = [];
-        foreach ($this->__i['params'] as $p) { $o[] = ReflectionParameter::__make($this->__l, $this->__i, $p); }
-        return $o;
+        return __reflect('param_objects', $this->__l, $this->__i);
     }
     public function getShortName(): string { return $this->__i['short']; }
     public function getStaticVariables(): array { return $this->__i['internal'] ? [] : __reflect('statics', $this->__l); }
@@ -272,7 +287,11 @@ abstract class ReflectionFunctionAbstract implements Reflector {
     public function getReturnType(): ?ReflectionType { return Reflection::__type($this->__i['ret']); }
     public function hasTentativeReturnType(): bool { return ($this->__i['tentative'] ?? null) !== null; }
     public function getTentativeReturnType(): ?ReflectionType { return Reflection::__type($this->__i['tentative'] ?? null); }
-    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs($this->__i['attrs'], $name, $flags, 'ReflectionFunctionAbstract'); }
+    public function getAttributes(?string $name = null, int $flags = 0): array {
+        $d = $this->__i['attrs'];
+        if (!$d && $this->__i['internal'] && !isset($this->__i['class'])) { $d = Reflection::__internal(__reflect_ext('deprecated_function', $this->name), 2); }
+        return Reflection::__attrs($d, $name, $flags, 'ReflectionFunctionAbstract');
+    }
     /** php_reflection.c _function_string; $scope: the class it was looked up in. */
     public function __str($scope = null, $indent = '') {
         $i = $this->__i;
@@ -292,7 +311,7 @@ abstract class ReflectionFunctionAbstract implements Reflector {
                 if (strcasecmp($pm->class, $fscope) !== 0 && !$pm->isPrivate()) { $s .= ', overwrites ' . $pm->class; }
             }
         }
-        if ($m && ($i['prototype'] ?? null) !== null) { $s .= ', prototype ' . $i['prototype']; }
+        if ($m && ($p = array_key_exists('prototype', $i) ? $i['prototype'] : __reflect('method_prototype', $scope ?? $fscope, $i['name'])) !== null) { $s .= ', prototype ' . $p; }
         if ($m && strcasecmp($i['name'], '__construct') === 0) { $s .= ', ctor'; }
         $s .= '> ';
         if ($i['abstract'] ?? false) { $s .= 'abstract '; }
@@ -308,7 +327,8 @@ abstract class ReflectionFunctionAbstract implements Reflector {
         $s .= $i['name'] . " ] {\n";
         if (!$i['internal']) { $s .= $indent . '  @@ ' . $i['file'] . ' ' . $i['start'] . ' - ' . $i['end'] . "\n"; }
         $pi = $indent . '  ';
-        $used = $i['used'] ?? [];
+        // The closure's static variables, bound and `static` ones.
+        $used = $closure && !$i['internal'] ? __reflect('statics', $this->__l) : [];
         if ($closure && !$i['internal'] && $used !== []) {
             $s .= "\n" . $pi . '- Bound Variables [' . count($used) . "] {\n";
             $n = 0;
@@ -343,6 +363,7 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     }
     public function __toString(): string { return $this->__str(); }
     public function isAnonymous(): bool { return isset($this->__i['closure']) && str_starts_with($this->__i['name'], '{closure'); }
+    #[\Deprecated(since: '8.0', message: "as ReflectionFunction can no longer be constructed for disabled functions")]
     public function isDisabled(): bool { return false; }
     public function invoke(mixed ...$args): mixed { return call_user_func_array($this->__l, $args); }
     public function invokeArgs(array $args = []): mixed { return call_user_func_array($this->__l, $args); }
@@ -357,6 +378,8 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     const IS_ABSTRACT = 64;
     const IS_FINAL = 32;
     public string $class;
+    // The reflected class (intern->ce): $class or one that inherits from it.
+    private $__r;
     public function __construct(object|string $objectOrMethod, ?string $method = null) {
         if (self::$__hookOf !== null) {
             $i = __reflect('fn', self::$__hookOf);
@@ -367,12 +390,16 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             $this->class = $i['class'];
             return;
         }
-        if (func_num_args() === 1 && !self::$__fromName) {
-            __reflect('deprecated', 'Calling ReflectionMethod::__construct() with 1 argument is deprecated, use ReflectionMethod::createFromMethodName() instead');
+        if ($method === null && !is_string($objectOrMethod)) {
+            throw new ValueError('ReflectionMethod::__construct(): Argument #2 ($method) cannot be null when argument #1 ($objectOrMethod) is an object');
         }
+        $this->__init($objectOrMethod, $method, '__construct(): Argument #1 ($objectOrMethod)');
+    }
+    // instantiate_reflection_method, once the arguments are parsed.
+    private function __init($objectOrMethod, $method, $arg) {
         if ($method === null) {
-            if (!is_string($objectOrMethod) || !str_contains($objectOrMethod, '::')) {
-                throw new ReflectionException('ReflectionMethod::__construct(): Argument #1 ($objectOrMethod) must be a valid method name');
+            if (!str_contains($objectOrMethod, '::')) {
+                throw new ReflectionException('ReflectionMethod::' . $arg . ' must be a valid method name');
             }
             $p = explode('::', $objectOrMethod, 2);
             $objectOrMethod = $p[0];
@@ -409,16 +436,23 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             if ($c === null) { throw new ReflectionException('Class "' . $objectOrMethod . '" does not exist'); }
             $cn = $c['name'];
         }
-        $i = __reflect('fn', [$cn, $method]);
+        $i = str_starts_with($method, '$') ? null : __reflect('fn', [$cn, $method]);
         if ($i === null) {
             throw new ReflectionException('Method ' . $cn . '::' . $method . '() does not exist');
         }
         $this->__i = $i;
         $this->__l = [$i['class'], $i['name']];
+        $this->__r = $cn;
         $this->name = $i['name'];
         $this->class = $i['class'];
     }
-    private static $__fromName = false;
+    // common.prototype's class.
+    private function __proto() {
+        $i = $this->__i;
+        return array_key_exists('prototype', $i) ? $i['prototype'] : __reflect('method_prototype', $this->__r ?? $this->class, $this->name);
+    }
+    // The __invoke() getMethod() and getMethods() give (its intern->obj is not set): invoke() takes any closure.
+    public function __anyClosure(): void { $this->__i['anyClosure'] = true; }
     private static $__hookOf = null;
     /** A property hook's ReflectionMethod (ReflectionProperty::getHook). */
     public static function __hook($class, $prop, $kind) {
@@ -426,10 +460,11 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         try { return new ReflectionMethod($class, $prop); } finally { self::$__hookOf = null; }
     }
     public static function createFromMethodName(string $method): static {
-        self::$__fromName = true;
-        try { return new static($method); } finally { self::$__fromName = false; }
+        $o = __reflect_new_instance_noctor(static::class);
+        $o->__init($method, null, 'createFromMethodName(): Argument #1 ($method)');
+        return $o;
     }
-    public function __toString(): string { return $this->__str($this->__i['reflClass'] ?? $this->class); }
+    public function __toString(): string { return $this->__str($this->__r ?? $this->class); }
     public function isPublic(): bool { return $this->__i['vis'] === 1; }
     public function isPrivate(): bool { return $this->__i['vis'] === 4; }
     public function isProtected(): bool { return $this->__i['vis'] === 2; }
@@ -455,11 +490,15 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function invoke($object = null, mixed ...$args): mixed {
         if ($this->__i['abstract']) { throw new ReflectionException('Trying to invoke abstract method ' . $this->class . '::' . $this->name . '()'); }
         $object = __zpp_arg('ReflectionMethod::invoke', 1, 'object', '?object', $object);
-        if ($this->__i['static']) { return __reflect_invoke($this->__i['reflClass'] ?? null, $this->class, $this->name, $args); }
+        if ($this->__i['static']) {
+            if ($object !== null) { __reflect('deprecated', 'Calling ReflectionMethod::invoke() for static method ' . $this->class . '::' . $this->name . '() does not need an object parameter'); }
+            return __reflect_invoke($this->__r, $this->class, $this->name, $args);
+        }
         if ($object === null) { throw new ReflectionException('Trying to invoke non static method ' . $this->class . '::' . $this->name . '() without an object'); }
         if ($this->__l instanceof Closure) {
             if (!($object instanceof Closure)) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
-            return call_user_func_array($object, $args);
+            if (!isset($this->__i['anyClosure']) && !__reflect('same_closure', $this->__l, $object)) { throw new ReflectionException('Given Closure is not the same as the reflected Closure'); }
+            return call_user_func_array([$object, '__invoke'], $args);
         }
         return __reflect_invoke($object, $this->class, $this->name, $args);
     }
@@ -467,21 +506,26 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($this->__i['abstract']) { throw new ReflectionException('Trying to invoke abstract method ' . $this->class . '::' . $this->name . '()'); }
         $object = __zpp_arg('ReflectionMethod::invokeArgs', 1, 'object', '?object', $object);
         $args = __zpp_arg('ReflectionMethod::invokeArgs', 2, 'args', 'array', $args);
-        if ($this->__i['static']) { return __reflect_invoke($this->__i['reflClass'] ?? null, $this->class, $this->name, $args); }
+        if ($this->__i['static']) {
+            if ($object !== null) { __reflect('deprecated', 'Calling ReflectionMethod::invokeArgs() for static method ' . $this->class . '::' . $this->name . '() does not need an object parameter'); }
+            return __reflect_invoke($this->__r, $this->class, $this->name, $args);
+        }
         if ($object === null) { throw new ReflectionException('Trying to invoke non static method ' . $this->class . '::' . $this->name . '() without an object'); }
         if ($this->__l instanceof Closure) {
             if (!($object instanceof Closure)) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
-            return call_user_func_array($object, $args);
+            if (!isset($this->__i['anyClosure']) && !__reflect('same_closure', $this->__l, $object)) { throw new ReflectionException('Given Closure is not the same as the reflected Closure'); }
+            return call_user_func_array([$object, '__invoke'], $args);
         }
         return __reflect_invoke($object, $this->class, $this->name, $args);
     }
     public function getDeclaringClass(): ReflectionClass { return Reflection::__class($this->class); }
     public function getPrototype(): ReflectionMethod {
-        $p = $this->__i['prototype'];
-        if ($p === null) { throw new ReflectionException('Method ' . ($this->__i['reflClass'] ?? $this->class) . '::' . $this->name . ' does not have a prototype'); }
-        return new ReflectionMethod($p, $this->name);
+        $p = $this->__proto();
+        if ($p === null) { throw new ReflectionException('Method ' . ($this->__r ?? $this->class) . '::' . $this->name . '() does not have a prototype'); }
+        return Reflection::__fn([$p, $this->name]);
     }
-    public function hasPrototype(): bool { return $this->__i['prototype'] !== null; }
+    public function hasPrototype(): bool { return $this->__proto() !== null; }
+    #[\Deprecated(since: '8.5', message: "as it has no effect since PHP 8.1")]
     public function setAccessible(bool $accessible): void {}
 }
 
@@ -489,55 +533,46 @@ class ReflectionParameter implements Reflector {
     private function __clone(): void { throw new ReflectionException('Cannot clone object using __clone()'); }
     public string $name;
     private $__l; private $__f; private $__p;
-    private static $__mk = null;
-    public static function __make($l, $f, $p) {
-        self::$__mk = [$l, $f, $p];
-        try { return new ReflectionParameter(null, 0); } finally { self::$__mk = null; }
-    }
     public function __construct($function, int|string $param) {
-        if (self::$__mk !== null) {
-            [$this->__l, $this->__f, $this->__p] = self::$__mk;
-            self::$__mk = null;
-        } else {
-            if (is_string($function)) {
-                $f = new ReflectionFunction($function);
-            } elseif (is_array($function)) {
-                if (!array_key_exists(0, $function) || !array_key_exists(1, $function)) {
-                    throw new ReflectionException('Expected array($object, $method) or array($classname, $method)');
-                }
-                $c = $function[0];
-                if (is_object($c)) {
-                    $cn = __reflect('class_of', $c);
-                } else {
-                    $c = (string)$c;
-                    $cr = __reflect('class', $c, true);
-                    if ($cr === null) { throw new ReflectionException('Class "' . $c . '" does not exist'); }
-                    $cn = $cr['name'];
-                }
-                $m = (string)$function[1];
-                if ($c instanceof Closure && strcasecmp($m, '__invoke') === 0) {
-                    $f = new ReflectionMethod($c, '__invoke');
-                } else {
-                    if (__reflect('fn', [$cn, $m]) === null) { throw new ReflectionException('Method ' . $cn . '::' . $m . '() does not exist'); }
-                    $f = new ReflectionMethod($cn, $m);
-                }
-            } elseif ($function instanceof Closure) {
-                $f = new ReflectionFunction($function);
-            } elseif (is_object($function)) {
-                $cn = __reflect('class_of', $function);
-                if (__reflect('fn', [$cn, '__invoke']) === null) { throw new ReflectionException('Method ' . $cn . '::__invoke() does not exist'); }
-                $f = new ReflectionMethod($cn, '__invoke');
+        if (is_string($function)) {
+            $f = new ReflectionFunction($function);
+        } elseif (is_array($function)) {
+            if (!array_key_exists(0, $function) || !array_key_exists(1, $function)) {
+                throw new ReflectionException('Expected array($object, $method) or array($classname, $method)');
+            }
+            $c = $function[0];
+            if (is_object($c)) {
+                $cn = __reflect('class_of', $c);
             } else {
-                $t = match (true) { $function === null => 'null', is_bool($function) => var_export($function, true), default => get_debug_type($function) };
-                throw new ReflectionException('ReflectionParameter::__construct(): Argument #1 ($function) must be a string, an array(class, method), or a callable object, ' . $t . ' given');
+                $c = (string)$c;
+                $cr = __reflect('class', $c, true);
+                if ($cr === null) { throw new ReflectionException('Class "' . $c . '" does not exist'); }
+                $cn = $cr['name'];
             }
-            $found = null;
-            foreach ($f->getParameters() as $rp) {
-                if (is_int($param) ? $rp->getPosition() === $param : $rp->name === $param) { $found = $rp; break; }
+            $m = (string)$function[1];
+            if ($c instanceof Closure && strcasecmp($m, '__invoke') === 0) {
+                $f = new ReflectionMethod($c, '__invoke');
+            } else {
+                if (str_starts_with($m, '$') || __reflect('fn', [$cn, $m]) === null) { throw new ReflectionException('Method ' . $cn . '::' . $m . '() does not exist'); }
+                $f = new ReflectionMethod($cn, $m);
             }
-            if ($found === null) { throw new ReflectionException('The parameter specified by its ' . (is_int($param) ? 'offset' : 'name') . ' could not be found'); }
-            [$this->__l, $this->__f, $this->__p] = [$found->__l, $found->__f, $found->__p];
+        } elseif ($function instanceof Closure) {
+            $f = new ReflectionFunction($function);
+        } elseif (is_object($function)) {
+            $cn = __reflect('class_of', $function);
+            if (__reflect('fn', [$cn, '__invoke']) === null) { throw new ReflectionException('Method ' . $cn . '::__invoke() does not exist'); }
+            $f = new ReflectionMethod($cn, '__invoke');
+        } else {
+            $t = match (true) { $function === null => 'null', is_bool($function) => var_export($function, true), default => get_debug_type($function) };
+            throw new ReflectionException('ReflectionParameter::__construct(): Argument #1 ($function) must be a string, an array(class, method), or a callable object, ' . $t . ' given');
         }
+        if (is_int($param) && $param < 0) { throw new ValueError('ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0'); }
+        $found = null;
+        foreach ($f->getParameters() as $rp) {
+            if (is_int($param) ? $rp->getPosition() === $param : $rp->name === $param) { $found = $rp; break; }
+        }
+        if ($found === null) { throw new ReflectionException('The parameter specified by its ' . (is_int($param) ? 'offset' : 'name') . ' could not be found'); }
+        [$this->__l, $this->__f, $this->__p] = [$found->__l, $found->__f, $found->__p];
         $this->name = $this->__p['name'];
     }
     public function getName(): string { return $this->__p['name']; }
@@ -553,8 +588,8 @@ class ReflectionParameter implements Reflector {
         $s = $this->__f['scope'] ?? null;
         return $s === null ? null : Reflection::__class($s);
     }
+    #[\Deprecated(since: '8.0', message: "use ReflectionParameter::getType() instead")]
     public function getClass(): ?ReflectionClass {
-        __reflect('deprecated', 'Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead');
         $t = $this->__p['type'];
         // ZEND_TYPE_HAS_NAME: one class name, maybe beside builtin types.
         if ($t !== null && $t['kind'] === 'union') {
@@ -573,10 +608,13 @@ class ReflectionParameter implements Reflector {
     }
     public function hasType(): bool { return $this->__p['type'] !== null; }
     public function getType(): ?ReflectionType { return Reflection::__type($this->__p['type']); }
-    public function isArray(): bool { __reflect('deprecated', 'Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead'); $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'array'; }
-    public function isCallable(): bool { __reflect('deprecated', 'Method ReflectionParameter::isCallable() is deprecated since 8.0, use ReflectionParameter::getType() instead'); $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'callable'; }
+    #[\Deprecated(since: '8.0', message: "use ReflectionParameter::getType() instead")]
+    public function isArray(): bool { $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'array'; }
+    #[\Deprecated(since: '8.0', message: "use ReflectionParameter::getType() instead")]
+    public function isCallable(): bool { $t = $this->__p['type']; return $t !== null && $t['kind'] === 'named' && $t['name'] === 'callable'; }
     public function allowsNull(): bool { return $this->__p['type'] === null || $this->__p['type']['nullable']; }
     public function getPosition(): int { return $this->__p['pos']; }
+    public function getDocComment(): string|false { return $this->__p['doc'] ?? false; }
     public function isOptional(): bool { return $this->__p['optional']; }
     public function isDefaultValueAvailable(): bool { return $this->__p['hasDefault']; }
     public function getDefaultValue(): mixed {
@@ -632,7 +670,7 @@ class ReflectionClass implements Reflector {
             $objectOrClass = __reflect('class_of', $objectOrClass);
         }
         $c = __reflect('class', $objectOrClass, true);
-        if ($c === null) { throw new ReflectionException('Class "' . $objectOrClass . '" does not exist'); }
+        if ($c === null) { throw new ReflectionException('Class "' . $objectOrClass . '" does not exist', -1); }
         $this->__c = $c;
         $this->name = $c['name'];
     }
@@ -685,7 +723,7 @@ class ReflectionClass implements Reflector {
         $nip = 0;
         foreach ($this->getProperties() as $rp) {
             if ($rp->__dynamic()) { continue; }
-            if ($rp->isStatic()) { $sp .= $sub . $rp; $nsp++; } else { $ip .= $sub . $rp; $nip++; }
+            if ($rp->isStatic()) { $sp .= $rp->__str($sub); $nsp++; } else { $ip .= $rp->__str($sub); $nip++; }
         }
         $s .= "\n" . $indent . '  - Static properties [' . $nsp . "] {\n" . $sp . $indent . "  }\n";
         $sm = '';
@@ -721,30 +759,31 @@ class ReflectionClass implements Reflector {
     public function getStartLine(): int|false { return $this->__c['start']; }
     public function getEndLine(): int|false { return $this->__c['end']; }
     public function getDocComment(): string|false { return $this->__c['doc']; }
-    public function getConstructor(): ?ReflectionMethod { return $this->hasMethod('__construct') ? new ReflectionMethod($this->name, '__construct') : null; }
+    public function getConstructor(): ?ReflectionMethod { return __reflect('method_object', $this->name, '__construct'); }
     public function hasMethod(string $name): bool {
         if ($this->name === 'Closure' && strcasecmp($name, '__invoke') === 0) { return true; }
-        return __reflect('fn', [$this->name, $name]) !== null;
+        return __reflect('has_method', $this->name, $name);
+    }
+    private function __closureInvoke(): ReflectionMethod {
+        $m = new ReflectionMethod($this->__o ?? static function () {}, '__invoke');
+        $m->__anyClosure();
+        return $m;
     }
     public function getMethod(string $name): ReflectionMethod {
-        if ($this->__o instanceof Closure && strcasecmp($name, '__invoke') === 0) { return new ReflectionMethod($this->__o, '__invoke'); }
-        if (__reflect('fn', [$this->name, $name]) !== null) { return new ReflectionMethod($this->__o ?? $this->name, $name); }
-        throw new ReflectionException('Method ' . $this->name . '::' . $name . '() does not exist');
+        if ($this->name === 'Closure' && strcasecmp($name, '__invoke') === 0) { return $this->__closureInvoke(); }
+        return __reflect('method_object', $this->name, $name)
+            ?? throw new ReflectionException('Method ' . $this->name . '::' . $name . '() does not exist');
     }
     public function getMethods(?int $filter = null): array {
-        $o = [];
-        foreach (__reflect('methods', $this->name) as $m) {
-            $rm = new ReflectionMethod($this->name, $m[0]);
-            if ($filter === null || ($rm->getModifiers() & $filter)) { $o[] = $rm; }
-        }
+        $o = __reflect('method_objects', $this->name, $filter);
         // The closure invoke handler (an empty one without an object).
         if ($this->name === 'Closure' && ($filter === null || ($filter & ReflectionMethod::IS_PUBLIC))) {
-            $o[] = new ReflectionMethod($this->__o ?? static function () {}, '__invoke');
+            $o[] = $this->__closureInvoke();
         }
         return $o;
     }
     public function hasProperty(string $name): bool {
-        foreach (__reflect('props', $this->name) as $p) { if ($p[0] === $name) { return true; } }
+        if (__reflect('has_prop', $this->name, $name)) { return true; }
         if ($this->__o !== null) { return in_array($name, __reflect('obj_props', $this->__o), true); }
         return false;
     }
@@ -768,13 +807,9 @@ class ReflectionClass implements Reflector {
         throw new ReflectionException('Property ' . $cls . '::$' . $name . ' does not exist');
     }
     public function getProperties(?int $filter = null): array {
-        $o = [];
-        foreach (__reflect('props', $this->name) as $p) {
-            $rp = new ReflectionProperty($this->name, $p[0]);
-            if ($filter === null || ($rp->getModifiers() & $filter)) { $o[] = $rp; }
-        }
+        $o = __reflect('prop_objects', $this->name, $filter);
         if ($this->__o !== null && ($filter === null || ($filter & 1))) {
-            foreach (__reflect('obj_props', $this->__o) as $n) { $o[] = new ReflectionProperty($this->__o, $n); }
+            foreach (__reflect('obj_props', $this->__o) as $n) { $o[] = ReflectionProperty::__ofTable($this->__o, $n); }
         }
         return $o;
     }
@@ -785,8 +820,8 @@ class ReflectionClass implements Reflector {
     public function getConstants(?int $filter = null): array {
         $o = [];
         foreach (__reflect('consts', $this->name) as $c) {
-            $i = __reflect('const', $this->name, $c[0]);
-            if ($filter === null || ($i['modifiers'] & $filter)) { $o[$c[0]] = $i['value']; }
+            $v = __reflect('const_value', $this->name, $c[0]);
+            if ($filter === null || (__reflect('const', $this->name, $c[0])['modifiers'] & $filter)) { $o[$c[0]] = $v; }
         }
         return $o;
     }
@@ -799,12 +834,12 @@ class ReflectionClass implements Reflector {
         return $o;
     }
     public function getConstant(string $name): mixed {
-        $i = __reflect('const', $this->name, $name);
-        if ($i === null) {
+        $o = $this->getConstants();
+        if (!array_key_exists($name, $o)) {
             __reflect('deprecated', 'ReflectionClass::getConstant() for a non-existent constant is deprecated, use ReflectionClass::hasConstant() to check if the constant exists');
             return false;
         }
-        return $i['value'];
+        return $o[$name];
     }
     public function getReflectionConstant(string $name): ReflectionClassConstant|false {
         return $this->hasConstant($name) ? new ReflectionClassConstant($this->name, $name) : false;
@@ -888,32 +923,34 @@ class ReflectionClass implements Reflector {
         if ($options & 16) { throw new ReflectionException('ReflectionClass::newLazyProxy(): Argument #2 ($options) does not accept ReflectionClass::SKIP_DESTRUCTOR'); }
         return __reflect('lazy_make', $this->name, null, $factory, 1 | $options);
     }
-    public function resetAsLazyGhost(object $object, callable $initializer, int $options = 0): void {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::resetAsLazyGhost(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function resetAsLazyGhost($object, $initializer, int $options = 0): void {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::resetAsLazyGhost', 1, 'object', $this->name, $object); }
+        __reflect('lazy_callable', 'ReflectionClass::resetAsLazyGhost(): Argument #2 ($initializer)', $initializer);
         if ($options & ~24) { throw new ReflectionException('ReflectionClass::resetAsLazyGhost(): Argument #3 ($options) contains invalid flags'); }
         if (__reflect('lazy_state', $object) === 1) { throw new ReflectionException('Object is already lazy'); }
         __reflect('lazy_make', $this->name, $object, $initializer, 2 | $options);
     }
-    public function resetAsLazyProxy(object $object, callable $factory, int $options = 0): void {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::resetAsLazyProxy(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function resetAsLazyProxy($object, $factory, int $options = 0): void {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::resetAsLazyProxy', 1, 'object', $this->name, $object); }
+        __reflect('lazy_callable', 'ReflectionClass::resetAsLazyProxy(): Argument #2 ($factory)', $factory);
         if ($options & ~24) { throw new ReflectionException('ReflectionClass::resetAsLazyProxy(): Argument #3 ($options) contains invalid flags'); }
         if (__reflect('lazy_state', $object) === 1) { throw new ReflectionException('Object is already lazy'); }
         __reflect('lazy_make', $this->name, $object, $factory, 1 | $options);
     }
-    public function isUninitializedLazyObject(object $object): bool {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::isUninitializedLazyObject(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function isUninitializedLazyObject($object): bool {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::isUninitializedLazyObject', 1, 'object', $this->name, $object); }
         return __reflect('lazy_state', $object) === 1;
     }
-    public function initializeLazyObject(object $object): object {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::initializeLazyObject(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function initializeLazyObject($object): object {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::initializeLazyObject', 1, 'object', $this->name, $object); }
         return __reflect('lazy_init', $object);
     }
-    public function markLazyObjectAsInitialized(object $object): object {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::markLazyObjectAsInitialized(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function markLazyObjectAsInitialized($object): object {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::markLazyObjectAsInitialized', 1, 'object', $this->name, $object); }
         return __reflect('lazy_mark', $object);
     }
-    public function getLazyInitializer(object $object): ?callable {
-        if (!($object instanceof $this->name)) { throw new TypeError('ReflectionClass::getLazyInitializer(): Argument #1 ($object) must be of type ' . $this->name . ', ' . get_debug_type($object) . ' given'); }
+    public function getLazyInitializer($object): ?callable {
+        if (!($object instanceof $this->name)) { __zpp_arg('ReflectionClass::getLazyInitializer', 1, 'object', $this->name, $object); }
         return __reflect('lazy_initializer', $object);
     }
     public function getParentClass(): ReflectionClass|false { return $this->__c['parent'] === false ? false : Reflection::__class($this->__c['parent']); }
@@ -936,7 +973,7 @@ class ReflectionClass implements Reflector {
     }
     public function setStaticPropertyValue(string $name, mixed $value): void {
         if (!__reflect('set_static', $this->name, $name, $value)) {
-            throw new ReflectionException('Class ' . $this->name . ' does not have a property named ' . $name);
+            throw new ReflectionException('Property ' . $this->name . '::$' . $name . ' does not exist');
         }
     }
     public function getDefaultProperties(): array { return __reflect('default_props', $this->name, false); }
@@ -997,6 +1034,14 @@ class ReflectionProperty implements Reflector {
     public string $name;
     public string $class;
     private $__i;
+    // The reflected class (intern->ce): $class or one that inherits from it.
+    private $__c;
+    private static $__dyn = false;
+    // One that get_properties() has beside the class's own.
+    public static function __ofTable($object, $property) {
+        self::$__dyn = true;
+        try { return new ReflectionProperty($object, $property); } finally { self::$__dyn = false; }
+    }
     public function __construct(object|string $class, string $property) {
         if (is_object($class)) {
             $obj = $class;
@@ -1007,7 +1052,7 @@ class ReflectionProperty implements Reflector {
             if ($c === null) { throw new ReflectionException('Class "' . $class . '" does not exist'); }
             $cn = $c['name'];
         }
-        $i = __reflect('prop', $cn, $property);
+        $i = self::$__dyn ? null : __reflect('prop', $cn, $property);
         if ($i === null) {
             if ($obj !== null && in_array($property, __reflect('obj_props', $obj), true)) {
                 $i = ['name' => $property, 'class' => $cn, 'static' => false, 'vis' => 1, 'modifiers' => 1, 'readonly' => false,
@@ -1017,13 +1062,15 @@ class ReflectionProperty implements Reflector {
             }
         }
         $this->__i = $i;
+        $this->__c = $cn;
         $this->name = $i['name'];
         $this->class = $i['class'];
     }
-    public function __toString(): string {
-        if (isset($this->__i['dynamic'])) { return 'Property [ <dynamic> public $' . $this->name . " ]\n"; }
+    public function __toString(): string { return $this->__str(''); }
+    public function __str($indent): string {
+        if (isset($this->__i['dynamic'])) { return $indent . 'Property [ <dynamic> public $' . $this->name . " ]\n"; }
         $m = $this->__i['modifiers'];
-        $s = 'Property [ ';
+        $s = ($this->__i['doc'] !== false ? $indent . $this->__i['doc'] . "\n" : '') . $indent . 'Property [ ';
         if ($m & 64) { $s .= 'abstract '; }
         if ($m & 32) { $s .= 'final '; }
         $s .= ($m & 4) ? 'private ' : (($m & 2) ? 'protected ' : 'public ');
@@ -1033,7 +1080,7 @@ class ReflectionProperty implements Reflector {
         if ($m & 512) { $s .= 'virtual '; }
         if ($this->__i['type'] !== null) { $s .= Reflection::__tstr($this->__i['type']) . ' '; }
         $s .= '$' . $this->name;
-        if ($this->__i['hasDefault'] && !($m & 512)) { $s .= ' = ' . ($this->__i['defaultAst'] ?? Reflection::__fmt($this->__i['pending'] ? $this->getDefaultValue() : $this->__i['default'])); }
+        if ($this->__i['hasDefault']) { $s .= ' = ' . ($this->__i['defaultAst'] ?? Reflection::__fmt($this->__i['pending'] ? $this->getDefaultValue() : $this->__i['default'])); }
         $hooks = $this->__i['hooks'] ?? [];
         if ($hooks !== []) {
             $s .= ' {';
@@ -1077,28 +1124,37 @@ class ReflectionProperty implements Reflector {
             return;
         }
         if (func_num_args() < 2) { throw new ArgumentCountError('ReflectionProperty::setValue() expects exactly 2 arguments, ' . func_num_args() . ' given'); }
-        if (!is_object($objectOrValue)) { throw new TypeError('ReflectionProperty::setValue(): Argument #1 ($objectOrValue) must be of type object, ' . get_debug_type($objectOrValue) . ' given'); }
+        if (!is_object($objectOrValue)) { __zpp_arg('ReflectionProperty::setValue', 1, 'objectOrValue', 'object', $objectOrValue); }
+        if (!($objectOrValue instanceof $this->__c)) { __reflect('deprecated', 'Calling ReflectionProperty::setValue() with a given object that is not an instance of the class this property was declared in is deprecated'); }
+        // zend_update_property_ex writes from the reflected class, which may
+        // be a child of the one that may set the property.
+        if (($this->__i['modifiers'] & (4096 | 128)) === 4096 && $this->__c !== $this->class) {
+            throw new Error('Cannot modify private(set) property ' . $this->class . '::$' . $this->name . ' from scope ' . $this->__c);
+        }
         __reflect_set_prop($objectOrValue, $this->name, $value, $this->class);
     }
     public function getRawValue(object $object): mixed {
-        if (!($object instanceof $this->class)) { throw new ReflectionException('Given object is not an instance of the class this property was declared in'); }
+        if (!($object instanceof $this->__c)) { throw new ReflectionException('Given object is not an instance of the class this property was declared in'); }
         if ($this->__i['static']) { throw new ReflectionException('May not use getRawValue on static properties'); }
         return __reflect('raw_get', $object, $this->class, $this->name);
     }
     public function setRawValue(object $object, mixed $value): void {
-        if ($this->__i['static']) { throw new ReflectionException('May not use setRawValue on static properties'); }
+        if (!($object instanceof $this->__c)) { __reflect('deprecated', 'Calling ReflectionProperty::setRawValue() with a given object that is not an instance of the class this property was declared in is deprecated'); }
+        if ($this->__i['static'] && __reflect('static_in', $this->__c, $this->name, $object)) { throw new ReflectionException('May not use setRawValue on static properties'); }
         __reflect('raw_set', $object, $this->class, $this->name, $value);
     }
-    public function setRawValueWithoutLazyInitialization(object $object, mixed $value): void {
-        if (!($object instanceof $this->class)) { throw new TypeError('ReflectionProperty::setRawValueWithoutLazyInitialization(): Argument #1 ($object) must be of type ' . $this->class . ', ' . get_debug_type($object) . ' given'); }
+    public function setRawValueWithoutLazyInitialization($object, mixed $value): void {
+        if (!($object instanceof $this->__c)) { __zpp_arg('ReflectionProperty::setRawValueWithoutLazyInitialization', 1, 'object', $this->__c, $object); }
+        __reflect('eager_check', $this->__c, $this->name, $object, 'setRawValueWithoutLazyInitialization');
         __reflect('lazy_prop', 'set', $object, $this->class, $this->name, $value);
     }
-    public function skipLazyInitialization(object $object): void {
-        if (!($object instanceof $this->class)) { throw new TypeError('ReflectionProperty::skipLazyInitialization(): Argument #1 ($object) must be of type ' . $this->class . ', ' . get_debug_type($object) . ' given'); }
+    public function skipLazyInitialization($object): void {
+        if (!($object instanceof $this->__c)) { __zpp_arg('ReflectionProperty::skipLazyInitialization', 1, 'object', $this->__c, $object); }
+        __reflect('eager_check', $this->__c, $this->name, $object, 'skipLazyInitialization');
         __reflect('lazy_prop', 'skip', $object, $this->class, $this->name);
     }
-    public function isLazy(object $object): bool {
-        if (!($object instanceof $this->class)) { throw new TypeError('ReflectionProperty::isLazy(): Argument #1 ($object) must be of type ' . $this->class . ', ' . get_debug_type($object) . ' given'); }
+    public function isLazy($object): bool {
+        if (!($object instanceof $this->__c)) { __zpp_arg('ReflectionProperty::isLazy', 1, 'object', $this->__c, $object); }
         return __reflect('lazy_prop', 'is', $object, $this->class, $this->name);
     }
     public function isInitialized(?object $object = null): bool {
@@ -1107,6 +1163,8 @@ class ReflectionProperty implements Reflector {
         if (!($object instanceof $this->class)) { throw new ReflectionException('Given object is not an instance of the class this property was declared in'); }
         return __reflect('is_init', $object, $this->class, $this->name);
     }
+    public function isReadable(?string $scope, ?object $object = null): bool { return __reflect('readable', $this->__c, $this->name, $object, $scope); }
+    public function isWritable(?string $scope, ?object $object = null): bool { return __reflect('writable', $this->__c, $this->name, $object, $scope); }
     public function isPublic(): bool { return $this->__i['vis'] === 1; }
     public function isPrivate(): bool { return $this->__i['vis'] === 4; }
     public function isProtected(): bool { return $this->__i['vis'] === 2; }
@@ -1122,9 +1180,10 @@ class ReflectionProperty implements Reflector {
     public function getModifiers(): int { return $this->__i['modifiers']; }
     public function getDeclaringClass(): ReflectionClass { return Reflection::__class($this->class); }
     public function getDocComment(): string|false { return $this->__i['doc']; }
+    #[\Deprecated(since: '8.5', message: "as it has no effect since PHP 8.1")]
     public function setAccessible(bool $accessible): void {}
     public function getType(): ?ReflectionType { return Reflection::__type($this->__i['type']); }
-    public function getSettableType(): ?ReflectionType { return Reflection::__type($this->__i['type']); }
+    public function getSettableType(): ?ReflectionType { return Reflection::__type(array_key_exists('settable', $this->__i) ? $this->__i['settable'] : $this->__i['type']); }
     public function hasType(): bool { return $this->__i['type'] !== null; }
     public function hasDefaultValue(): bool { return $this->__i['hasDefault']; }
     public function getDefaultValue(): mixed {
@@ -1178,14 +1237,14 @@ class ReflectionClassConstant implements Reflector {
     /** php_reflection.c _class_const_string. */
     public function __str($indent) {
         $i = $this->__i;
-        $v = $i['value'];
+        $v = $this->__value();
         $m = $i['modifiers'];
         $s = $i['doc'] !== false ? $indent . $i['doc'] . "\n" : '';
         $type = ($i['type'] ?? null) !== null ? Reflection::__tstr($i['type']) : match (true) {
             is_null($v) => 'null', is_bool($v) => 'bool', is_int($v) => 'int', is_float($v) => 'float',
             is_string($v) => 'string', is_array($v) => 'array', default => get_class($v) };
         $s .= $indent . 'Constant [ ' . (($m & 32) ? 'final ' : '') . (($m & 4) ? 'private' : (($m & 2) ? 'protected' : 'public')) . ' ' . $type . ' ' . $this->name . ' ] { ';
-        $s .= is_array($v) ? 'Array' : (is_object($v) ? 'Object' : (string) $v);
+        $s .= is_array($v) ? 'Array' : (is_object($v) ? 'Object' : (is_bool($v) ? ($v ? 'true' : 'false') : (string) $v));
         return $s . " }\n";
     }
     /** php_reflection.c _enum_case_string. */
@@ -1193,12 +1252,14 @@ class ReflectionClassConstant implements Reflector {
         $i = $this->__i;
         $s = $i['doc'] !== false ? $indent . $i['doc'] . "\n" : '';
         $s .= $indent . 'Case ' . $this->name;
-        $v = $i['value'];
+        $v = $this->__value();
         if ($v instanceof BackedEnum) { $s .= ' = ' . $v->value; }
         return $s . "\n";
     }
     public function getName(): string { return $this->name; }
-    public function getValue(): mixed { return $this->__i['value']; }
+    public function getValue(): mixed { return $this->__value(); }
+    /** zend_update_class_constant: evaluated on first use. */
+    protected function __value(): mixed { return __reflect('const_value', $this->__i['of'], $this->name); }
     public function isPublic(): bool { return $this->__i['vis'] === 1; }
     public function isPrivate(): bool { return $this->__i['vis'] === 4; }
     public function isProtected(): bool { return $this->__i['vis'] === 2; }
@@ -1206,9 +1267,10 @@ class ReflectionClassConstant implements Reflector {
     public function getModifiers(): int { return $this->__i['modifiers']; }
     public function getDeclaringClass(): ReflectionClass { return Reflection::__class($this->class); }
     public function getDocComment(): string|false { return $this->__i['doc']; }
-    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs($this->__i['attrs'], $name, $flags, 'ReflectionClassConstant'); }
+    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs($this->__deprecation(), $name, $flags, 'ReflectionClassConstant'); }
+    private function __deprecation(): array { return $this->__i['attrs'] ?: Reflection::__internal(__reflect_ext('deprecated_class_constant', $this->class . '::' . $this->name), 16); }
     public function isEnumCase(): bool { return $this->__i['case']; }
-    public function isDeprecated(): bool { return Reflection::__deprecated($this->__i['attrs']); }
+    public function isDeprecated(): bool { return Reflection::__deprecated($this->__deprecation()); }
     public function hasType(): bool { return $this->__i['type'] !== null; }
     public function getType(): ?ReflectionType { return Reflection::__type($this->__i['type']); }
 }
@@ -1219,44 +1281,55 @@ class ReflectionEnumUnitCase extends ReflectionClassConstant {
         if (!$this->__i['case']) { throw new ReflectionException('Constant ' . $this->class . '::' . $constant . ' is not a case'); }
     }
     public function getEnum(): ReflectionEnum { return new ReflectionEnum($this->class); }
-    public function getValue(): UnitEnum { return $this->__i['value']; }
+    public function getValue(): UnitEnum { return $this->__value(); }
 }
 
 class ReflectionEnumBackedCase extends ReflectionEnumUnitCase {
     public function __construct(object|string $class, string $constant) {
         parent::__construct($class, $constant);
-        if (!($this->__i['value'] instanceof BackedEnum)) { throw new ReflectionException('Enum case ' . $this->class . '::' . $this->name . ' is not a backed case'); }
+        if (!__reflect('is_a', $this->class, 'BackedEnum')) { throw new ReflectionException('Enum case ' . $this->class . '::' . $this->name . ' is not a backed case'); }
     }
-    public function getBackingValue(): int|string { return $this->__i['value']->value; }
+    public function getBackingValue(): int|string { return $this->__value()->value; }
 }
 
 class ReflectionConstant implements Reflector {
     public string $name;
     public function __construct(string $name) {
-        $n = ltrim($name, '\\');
-        if (!defined($n)) { throw new ReflectionException('Constant "' . $name . '" does not exist'); }
-        $this->name = $n;
+        // zend_get_constant_ptr: no class constant.
+        $n = ($name[0] ?? '') === '\\' ? substr($name, 1) : $name;
+        if (($n[0] ?? '') === '\\' || str_contains($n, '::') || !defined($n)) { throw new ReflectionException('Constant "' . $name . '" does not exist'); }
+        $this->name = $name;
+        $this->__n = __reflect('gconst', $n)[2];
     }
-    public function getName(): string { return $this->name; }
-    public function getNamespaceName(): string { $p = strrpos($this->name, '\\'); return $p === false ? '' : substr($this->name, 0, $p); }
-    public function getShortName(): string { $p = strrpos($this->name, '\\'); return $p === false ? $this->name : substr($this->name, $p + 1); }
-    public function getValue(): mixed { return constant($this->name); }
-    public function isDeprecated(): bool { return Reflection::__deprecated(__reflect('gconst_attrs', $this->name)); }
-    public function getFileName(): string|false { return false; }
-    public function getExtension(): ?ReflectionExtension { return null; }
-    public function getExtensionName(): string|false { return false; }
-    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs(__reflect('gconst_attrs', $this->name), $name, $flags, static::class); }
-    public function __toString(): string { return 'Constant [ ' . get_debug_type($this->getValue()) . ' ' . $this->name . ' ] { ' . (is_scalar($this->getValue()) ? $this->getValue() : '') . " }\n"; }
+    private $__n;
+    public function getName(): string { return $this->__n; }
+    public function inNamespace(): bool { return str_contains($this->__n, '\\'); }
+    public function getNamespaceName(): string { $p = strrpos($this->__n, '\\'); return $p === false ? '' : substr($this->__n, 0, $p); }
+    public function getShortName(): string { $p = strrpos($this->__n, '\\'); return $p === false ? $this->__n : substr($this->__n, $p + 1); }
+    public function getValue(): mixed { return __reflect('gconst', $this->__n)[0]; }
+    public function isDeprecated(): bool { return in_array('deprecated', __reflect('gconst', $this->__n)[1], true); }
+    public function getFileName(): string|false { return __reflect('gconst', $this->__n)[3]; }
+    public function getExtension(): ?ReflectionExtension { $e = $this->getExtensionName(); return $e === false ? null : new ReflectionExtension($e); }
+    public function getExtensionName(): string|false { return __reflect_ext('constant_module', $this->__n)[0] ?? false; }
+    public function getAttributes(?string $name = null, int $flags = 0): array { return Reflection::__attrs(__reflect('gconst_attrs', $this->__n) ?: Reflection::__internal(__reflect_ext('deprecated_constant', $this->__n), 64), $name, $flags, static::class); }
+    /** php_reflection.c _const_string. */
+    public function __toString(): string {
+        [$v, $fl] = __reflect('gconst', $this->__n);
+        return 'Constant [ ' . ($fl ? '<' . implode(', ', $fl) . '> ' : '') . (is_object($v) ? 'object' : (is_resource($v) || gettype($v) === 'resource (closed)' ? 'resource' : get_debug_type($v))) . ' ' . $this->__n . ' ] { '
+            . (is_array($v) ? 'Array' : (is_bool($v) ? ($v ? 'true' : 'false') : (is_float($v) && is_nan($v) ? 'NAN' : (string) $v))) . " }\n";
+    }
 }
 
 final class ReflectionReference {
     private function __clone(): void { throw new ReflectionException('Cannot clone object using __clone()'); }
     private $__id;
-    private function __construct($id) { $this->__id = $id; }
+    private function __construct() { throw new ReflectionException('Cannot directly instantiate ReflectionReference. Use ReflectionReference::fromArrayElement() instead'); }
     public static function fromArrayElement(array $array, int|string $key): ?ReflectionReference {
         if (!array_key_exists($key, $array)) { throw new ReflectionException('Array key not found'); }
         $id = __reflect('ref_id', $array, $key);
-        return $id === null ? null : new ReflectionReference($id);
+        if ($id === null) { return null; }
+        $r = __reflect_new_instance_noctor('ReflectionReference'); $r->__id = $id;
+        return $r;
     }
     public function getId(): string { return $this->__id; }
 }
@@ -1304,9 +1377,11 @@ class ReflectionExtension implements Reflector {
     public function getVersion(): ?string { $v = phpversion($this->name); return $v === false ? null : $v; }
     // The zend_module_dep lists of php-src's modules (rhp's reported ones).
     private static function __deps(): array { return [
-        'mbstring' => ['pcre' => 'Required'], 'SPL' => ['json' => 'Required'], 'session' => ['spl' => 'Optional'],
-        'standard' => ['uri' => 'Required', 'session' => 'Optional'], 'libxml' => ['standard' => 'Required'],
+        'mbstring' => ['pcre' => 'Required'], 'SPL' => ['json' => 'Required'], 'uri' => ['lexbor' => 'Required'], 'sodium' => ['standard' => 'Required'],
+        'standard' => ['random' => 'Required', 'uri' => 'Required', 'session' => 'Optional'], 'libxml' => ['standard' => 'Required'],
         'PDO' => ['spl' => 'Required'], 'pdo_sqlite' => ['pdo' => 'Required'],
+        'mysqlnd' => ['standard' => 'Required'], 'mysqli' => ['spl' => 'Required', 'mysqlnd' => 'Required'],
+        'pdo_mysql' => ['pdo' => 'Required', 'mysqlnd' => 'Required'],
         'Phar' => ['apc' => 'Optional', 'bz2' => 'Optional', 'openssl' => 'Optional', 'zlib' => 'Optional', 'standard' => 'Optional', 'hash' => 'Required', 'spl' => 'Required'],
         'SimpleXML' => ['libxml' => 'Required', 'spl' => 'Required'],
         'dom' => ['libxml' => 'Required', 'lexbor' => 'Required', 'domxml' => 'Conflicts'],
@@ -1321,17 +1396,60 @@ class ReflectionExtension implements Reflector {
         return $o;
     }
     public function getClassNames(): array { return __reflect('ext_classes', $this->name); }
-    public function getConstants(): array { return __reflect_ext('constants', $this->name); }
+    public function getConstants(): array {
+        $c = __reflect_ext('constants', $this->name);
+        // php-cli registers these per request, for a script or -r code.
+        foreach (['STDIN', 'STDOUT', 'STDERR', 'PHP_CLI_PROCESS_TITLE'] as $n) {
+            if (!defined($n)) { unset($c[$n]); }
+        }
+        return $c;
+    }
     public function getFunctions(): array {
         $o = [];
-        foreach (__reflect('ext_functions', $this->name) as $f) { $r = new ReflectionFunction($f); $o[$r->name] = $r; }
+        foreach (get_extension_funcs($this->name) ?: [] as $f) { $r = new ReflectionFunction($f); $o[$r->name] = $r; }
         return $o;
     }
     public function getINIEntries(): array { return __reflect_ext('ini', $this->name); }
     public function getDependencies(): array { return self::__deps()[$this->name] ?? []; }
     public function isPersistent(): bool { return true; }
     public function isTemporary(): bool { return false; }
-    public function __toString(): string { return 'Extension [ <persistent> extension #0 ' . $this->name . " ] {\n}\n"; }
+    /** php_reflection.c _extension_string; the number is the module's place in the list (php's module_number). */
+    public function __toString(): string {
+        $n = $this->name;
+        $s = 'Extension [ <persistent> extension #' . array_search($n, get_loaded_extensions(), true) . ' ' . $n . ' version ' . ($this->getVersion() ?? '<no_version>') . " ] {\n";
+        if ($deps = $this->getDependencies()) {
+            $s .= "\n  - Dependencies {\n";
+            foreach ($deps as $d => $kind) { $s .= '    Dependency [ ' . $d . ' (' . $kind . ") ]\n"; }
+            $s .= "  }\n";
+        }
+        if ($ini = __reflect_ext('ini_rows', $n)) {
+            $s .= "\n  - INI {\n";
+            foreach ($ini as $k => $row) {
+                $access = $row[0];
+                $may = $access === INI_ALL ? 'ALL' : implode(',', array_filter([$access & INI_USER ? 'USER' : '', $access & INI_PERDIR ? 'PERDIR' : '', $access & INI_SYSTEM ? 'SYSTEM' : '']));
+                $s .= '    Entry [ ' . $k . ' <' . $may . "> ]\n      Current = '" . $row[1] . "'\n";
+                if (isset($row[2])) { $s .= "      Default = '" . $row[2] . "'\n"; }
+                $s .= "    }\n";
+            }
+            $s .= "  }\n";
+        }
+        if ($names = array_keys($this->getConstants())) {
+            $s .= "\n  - Constants [" . count($names) . "] {\n";
+            foreach ($names as $k) { $s .= '    ' . new ReflectionConstant($k); }
+            $s .= "  }\n";
+        }
+        if ($functions = $this->getFunctions()) {
+            $s .= "\n  - Functions {\n";
+            foreach ($functions as $f) { $s .= $f->__str(null, '    '); }
+            $s .= "  }\n";
+        }
+        if ($classes = $this->getClasses()) {
+            $s .= "\n  - Classes [" . count($classes) . '] {';
+            foreach ($classes as $c) { $s .= "\n" . $c->__str('    '); }
+            $s .= "  }\n";
+        }
+        return $s . "}\n";
+    }
 }
 
 /** php's zend_extension list: rhp reports Zend OPcache only. */
@@ -1341,7 +1459,7 @@ class ReflectionZendExtension implements Reflector {
     private $__e;
     public function __construct(string $name) {
         if ($name !== 'Zend OPcache') { throw new ReflectionException('Zend Extension "' . $name . '" does not exist'); }
-        $this->__e = ['Zend OPcache', PHP_VERSION, 'Zend Technologies', 'http://www.zend.com/', 'Copyright (c)'];
+        $this->__e = ['Zend OPcache', PHP_VERSION, 'Zend by Perforce', 'https://www.zend.com/', 'Copyright ©'];
         $this->name = $name;
     }
     /** php_reflection.c _zend_extension_string. */

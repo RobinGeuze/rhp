@@ -76,7 +76,7 @@ pub(crate) struct ExecCtx {
     /// EG(error_reporting).
     error_reporting: i64,
     /// EG(stack_base), EG(stack_limit).
-    stack_bounds: (usize, usize),
+    stack_bounds: rhp_values::stack::Bounds,
 }
 
 /// A Fiber object's state: its payload.
@@ -91,9 +91,8 @@ pub(crate) struct FiberData {
     args: Vec<Value>,
     named: Vec<(PhpStr, Value)>,
     result: Value,
-    /// fiber_execute holds the callable and the arguments on the fiber's
-    /// stack (until the callable returns): the cycle collector counts
-    /// them once more.
+    /// fiber_execute holds the callable on the fiber's stack (until it
+    /// returns): the cycle collector counts it once more.
     executing: bool,
     /// The cycle collector's destructor fiber (gc_destructor_fiber is
     /// its function).
@@ -216,9 +215,10 @@ impl Vm {
             FiberOp::Construct => {
                 // Z_PARAM_FUNC.
                 if let Some(err) = builtins::Host::check_callable(self, &arg(0))? {
-                    return Err(Thrown::type_error(format!(
-                        "Fiber::__construct(): Argument #1 ($callback) must be a valid callback, {err}"
-                    )));
+                    return Err(err.type_error(
+                        self,
+                        "Fiber::__construct(): Argument #1 ($callback) must be a valid callback, ",
+                    ));
                 }
                 let constructed = {
                     let d = cell.borrow();
@@ -243,7 +243,7 @@ impl Vm {
                     ));
                 }
                 let size = builtins::zend::fibers::stack_size()?;
-                let (pos, named) = self.split_call_args(&arg(0))?;
+                let (pos, named) = self.split_call_args(arg(0))?;
                 self.fiber_init(&cell, size, pos, named)?;
                 self.fiber_switch(h, &cell, Ok(Value::Null))
             }
@@ -288,8 +288,11 @@ impl Vm {
                     d.destroyed = true;
                     d.unlinked = true;
                 }
-                self.fiber_switch(h, &cell, Err(graceful_exit()))
-                    .map(|_| Value::Null)
+                // (php's graceful exit is an object.)
+                let exit = self.alloc_object_id();
+                let r = self.fiber_switch(h, &cell, Err(graceful_exit()));
+                rhp_values::release_object_id(exit);
+                r.map(|_| Value::Null)
             }
             FiberOp::ReflectCallable => {
                 let d = cell.borrow();
@@ -378,14 +381,11 @@ impl Vm {
                 }
             });
         // zend_fiber_execute: error_reporting starts from the ini value
-        // (not one an active `@` lowered).
-        let error_reporting = match self.silence_stack.first() {
-            Some(&(_, _, saved)) => saved,
-            None => builtins::zend::builtin_functions::error_reporting_level(self),
-        };
+        // (not one an active `@` lowered), which is 0 while it is null.
+        let error_reporting = builtins::main::ini::error_reporting_ini_long();
         let ctx = ExecCtx {
             stack: {
-                let mut s = crate::frame_stack::FrameStack::new_fiber(self.mem);
+                let mut s = self.stack.new_fiber();
                 s.push(entry_frame());
                 s
             },
@@ -403,7 +403,7 @@ impl Vm {
             unused_call_depth: usize::MAX,
             autoload_depths: Vec::new(),
             error_reporting,
-            stack_bounds: builtins::zend::call_stack::fiber_bounds(base, size),
+            stack_bounds: builtins::zend::call_stack::fiber_bounds(base, size, real),
         };
         let mut d = cell.borrow_mut();
         d.co = Some(co);
@@ -431,7 +431,7 @@ impl Vm {
         swap(&mut self.timeout_wait, &mut c.timeout_wait);
         swap(&mut self.unused_call_depth, &mut c.unused_call_depth);
         swap(&mut self.autoload_depths, &mut c.autoload_depths);
-        let cur = builtins::zend::builtin_functions::error_reporting_level(self);
+        let cur = builtins::zend::builtin_functions::error_reporting_level();
         if cur != c.error_reporting {
             self.set_error_reporting(c.error_reporting);
         }
@@ -516,20 +516,23 @@ impl Vm {
             )
         };
         let r = match &callable {
+            // zend_call_function's own check, before the callee's frame is
+            // pushed: a fiber stack below the reserve ends here.
+            _ if builtins::zend::call_stack::overflowed() => {
+                Err(builtins::zend::call_stack::size_error())
+            }
             // A closure runs straight from here, so what this frame holds
             // is all the fiber's stack holds besides its frames.
             Value::Closure(cd) if cd.wrapped.is_none() && named.is_empty() => {
                 cell.borrow_mut().executing = true;
                 let callee = crate::calls::Callee::Closure(cd.clone());
-                let r = self.callee_by_ref_args(&callee, args.clone());
+                // (start() lets go of its arguments when it returns, as the
+                // fiber first suspends: only the frame holds them.)
+                cell.borrow_mut().args.clear();
+                let r = self.callee_by_ref_args(&callee, args);
                 drop(callee);
                 match r {
-                    Ok(bound) => {
-                        let old = std::mem::replace(&mut cell.borrow_mut().args, bound.clone());
-                        drop(old);
-                        drop(args);
-                        self.run_closure_sync(cd, crate::calls::Args::Slice(&bound), None)
-                    }
+                    Ok(bound) => self.run_closure(cd, bound, None),
                     Err(e) => Err(e),
                 }
             }
@@ -580,6 +583,7 @@ impl Vm {
             frameless_icall: false,
             named: NO_NAMED as *const [(PhpStr, Value)],
             method_of: None,
+            hook: None,
         });
         let r = self.gc_destructor_fiber(me);
         self.native_calls.pop();
@@ -715,7 +719,13 @@ impl Vm {
             FiberOp::ReflectTrace => {
                 let provide_object = opts & 1 != 0;
                 let ignore_args = opts & 2 != 0;
-                Value::Array(self.build_trace_part(provide_object, ignore_args, active, active))
+                Value::Array(self.build_trace_part(
+                    provide_object,
+                    ignore_args,
+                    active,
+                    active,
+                    &mut Vec::new(),
+                ))
             }
             _ => {
                 use rhp_bytecode::ProtoFlags as F;
@@ -762,7 +772,8 @@ impl Vm {
             std::mem::swap(&mut self.stack, &mut ctx.stack);
             std::mem::swap(&mut self.native_calls, &mut ctx.native_calls);
             std::mem::swap(&mut self.gen_resumes, &mut ctx.gen_resumes);
-            let part = self.build_trace_part(provide_object, ignore_args, false, false);
+            let part =
+                self.build_trace_part(provide_object, ignore_args, false, false, &mut Vec::new());
             std::mem::swap(&mut self.stack, &mut ctx.stack);
             std::mem::swap(&mut self.native_calls, &mut ctx.native_calls);
             std::mem::swap(&mut self.gen_resumes, &mut ctx.gen_resumes);
@@ -781,6 +792,19 @@ impl Vm {
 /// every frame on its stack holds (variables, temporaries, extra
 /// arguments, variables created by name, the running closure). False when
 /// `h` is no Fiber.
+/// What a fiber that ended holds. None: it did not, or is no fiber.
+pub(crate) fn dead_fiber_result(o: &rhp_values::ObjectData) -> Option<Rc<FiberCell>> {
+    let cell = o.payload::<FiberCell>()?;
+    let dead = cell.try_borrow().is_ok_and(|d| d.status == Status::Dead);
+    dead.then_some(cell)
+}
+
+pub(crate) fn walk_dead_fiber(cell: &FiberCell, w: &mut crate::release::Walk<'_>) {
+    if let Ok(d) = cell.try_borrow() {
+        w.values(d.args.iter().chain([&d.result]));
+    }
+}
+
 pub(crate) fn fiber_gc_values(h: &ObjectHandle, out: &mut Vec<Value>) -> bool {
     let Ok(o) = h.try_borrow() else {
         return false;
@@ -813,7 +837,12 @@ pub(crate) fn fiber_gc_values(h: &ObjectHandle, out: &mut Vec<Value>) -> bool {
     if d.status == Status::Suspended {
         if let Some(ctx) = &d.ctx {
             for f in ctx.stack.iter() {
-                f.gc_children(out);
+                // An internal function's arguments are no children
+                // (zend_unfinished_execution_gc_ex looks at user code only).
+                f.gc_children(out, |r| {
+                    let mut calls = ctx.native_calls.iter();
+                    calls.any(|n| n.args.cast::<Value>() <= r && r < n.args_end())
+                });
             }
             // A suspended Generator method holds its object (php's
             // internal frame with ZEND_CALL_RELEASE_THIS).

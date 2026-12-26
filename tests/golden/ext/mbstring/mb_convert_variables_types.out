@@ -1,0 +1,19 @@
+8192: mb_convert_variables(): Passing an object for argument #3 $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead
+2: mb_convert_variables(): Argument #3 must be of type string|array|object or only contain entries of type string|array|object, int given
+2: mb_convert_variables(): Argument #3 must be of type string|array|object or only contain entries of type string|array|object, float given
+2: mb_convert_variables(): Argument #3 must be of type string|array|object or only contain entries of type string|array|object, null given
+2: mb_convert_variables(): Argument #3 must be of type string|array|object or only contain entries of type string|array|object, bool given
+8192: mb_convert_variables(): Passing an object for argument #4 $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead
+8192: mb_convert_variables(): Passing an object for argument #4 $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead
+string(5) "UTF-8"
+string(2) "e9"
+string(2) "e9"
+8192: mb_convert_variables(): Passing an object for argument #3 $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead
+string(5) "UTF-8"
+string(4) "c3a9"
+string(2) "e9"
+8192: mb_convert_variables(): Passing an object for argument #3 $vars to mb_convert_variables() is deprecated, call get_object_vars() first instead
+string(5) "UTF-8"
+mb_convert_variables(): Argument #3 must be of type string|array|object or only contain entries of type string|array|object, int given
+string(2) "e9"
+string(4) "c3a9"

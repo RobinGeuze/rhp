@@ -32,6 +32,7 @@
 #   nightly           true: too slow for pull requests; only the nightly
 #                     matrix has it (`apps.py matrix --nightly`)
 #   pr_passes         the corpus passes PR CI runs (default ["default"])
+#   pr_console        false: PR CI leaves the console battery to the nightly
 #   [[app.download]]  pinned files fetched by `apps.py setup` before install:
 #                     `url`, `sha256` (checked), `to` (an archive is unpacked
 #                     there without its top directory, anything else copied)
@@ -162,7 +163,8 @@ version = "13"
 docroot = "public"
 front_controller = "public/index.php"
 console = "artisan"
-nightly = true
+pr_passes = ["server"]
+pr_console = false
 install = "composer install --no-scripts --no-plugins --no-interaction"
 setup = [
     "php artisan package:discover",
@@ -192,6 +194,7 @@ smoke = [
 [[app]]
 name = "woocommerce-11.4"
 pr_passes = ["server"]
+pr_console = false
 framework = "wordpress"
 version = "11.4"
 docroot = "wordpress"

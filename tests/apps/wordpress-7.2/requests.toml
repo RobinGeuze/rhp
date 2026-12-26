@@ -69,6 +69,13 @@ name = "site-health-time"
 pattern = '((?m)^(?:current|utc-time|server-time): |<th scope="row">Current (?:UTC |Server )?time</th><td>)[^<\n]+'
 replace = "$1<NOW>"
 
+# What opcache measured (the server pass has it on).
+[[mask]]
+name = "site-health-opcache"
+pattern = '((?m)^opcode_cache_(?:memory_usage|interned_strings_usage|hit_rate): |<th scope="row">Opcode cache (?:memory usage|interned strings usage|hit rate)</th><td>)[^<\n]+'
+replace = "$1<MEASURED>"
+pass = ["server"]
+
 [[mask]]
 name = "pagegen-timestamp"
 pattern = '(name="pagegen_timestamp" value=")[^"]+'

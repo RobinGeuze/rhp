@@ -1,8 +1,9 @@
 name: apps nightly
 
 # What PR CI leaves out of the fixture apps (tests/apps): the request
-# corpus's other passes (debug, cold) and the console commands that need the
-# internet (`network = true` in console.toml). Fails like PR CI: when a
+# corpus's other passes (debug, cold, server), the console commands that need
+# the internet (`network = true` in console.toml), and the apps too slow for
+# it (`nightly`, `pr_passes` and `pr_console` in apps.toml). Fails like PR CI: when a
 # request or command on the app's known list stops matching php.
 
 on:
@@ -24,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: m
-        run: echo "apps=$(python3 tests/apps/apps.py matrix)" >> "$GITHUB_OUTPUT"
+        run: echo "apps=$(python3 tests/apps/apps.py matrix --nightly)" >> "$GITHUB_OUTPUT"
 
   app:
     name: app ${{ matrix.app }}

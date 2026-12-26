@@ -2,7 +2,7 @@
 """Drive the pinned fixture apps listed in tests/apps/apps.toml.
 
     python3 tests/apps/apps.py list                 # app names
-    python3 tests/apps/apps.py matrix               # CI matrix (JSON: app, php-extensions)
+    python3 tests/apps/apps.py matrix [--nightly]   # CI matrix (JSON), see cmd_matrix
     python3 tests/apps/apps.py setup [APP...]       # downloads + composer install + setup
     python3 tests/apps/apps.py smoke [APP...]       # console --version + routes under php -S
     python3 tests/apps/apps.py lint [APP...] [--write-known] [-- LINT ARGS]
@@ -66,6 +66,25 @@ def select(apps, names):
     if bad:
         sys.exit(f"unknown app(s): {', '.join(bad)} (known: {', '.join(by)})")
     return [by[n] for n in names]
+
+
+def matrix(apps, nightly):
+    """One entry per app: `app`, `php-extensions` and `passes` (the arguments
+    of `rhp-difftest app` that name the corpus's passes; none is every pass).
+    Pull requests leave out the apps marked `nightly`, and `console` says
+    whether they run the app's console battery (`pr_console`)."""
+    return [
+        {
+            "app": a["name"],
+            "php-extensions": ", ".join(a.get("php_extensions", [])),
+            "passes": ""
+            if nightly
+            else " ".join(f"--pass {p}" for p in a.get("pr_passes", ["default"])),
+            "console": nightly or a.get("pr_console", True),
+        }
+        for a in apps
+        if nightly or not a.get("nightly")
+    ]
 
 
 def run(cmd, cwd):
@@ -258,14 +277,7 @@ def main(argv):
     if sub == "list":
         print("\n".join(a["name"] for a in apps))
     elif sub == "matrix":
-        print(
-            json.dumps(
-                [
-                    {"app": a["name"], "php-extensions": ", ".join(a.get("php_extensions", []))}
-                    for a in apps
-                ]
-            )
-        )
+        print(json.dumps(matrix(apps, rest == ["--nightly"])))
     elif sub == "setup":
         cmd_setup(select(apps, names))
     elif sub == "smoke":

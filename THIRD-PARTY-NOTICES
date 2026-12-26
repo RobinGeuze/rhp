@@ -22,7 +22,10 @@ code: `tests/apps/apps.py setup` downloads WordPress (GPL-2.0-or-later), the
 SQLite Database Integration plugin (GPL-2.0-or-later) and wp-cli (MIT) at
 pinned versions and checksums into git-ignored paths. Its committed files
 (wp-config.php, setup.php, the request corpus) are rhp's own. None of that
-software is linked into rhp or distributed with it.
+software is linked into rhp or distributed with it. The same goes for
+tests/apps/woocommerce-11.4 (WooCommerce, Advanced Custom Fields, Yoast SEO
+and Storefront: GPL), tests/apps/drupal-11 (Drupal: GPL-2.0-or-later, by
+composer) and tests/apps/mediawiki-1.47 (MediaWiki: GPL-2.0-or-later).
 
 1. PCRE2           BSD-3-Clause WITH PCRE2-exception; JIT: BSD-2-Clause
 2. zlib            Zlib

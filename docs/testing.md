@@ -28,7 +28,7 @@ tests/                         data only
   phpt/                        known-passing.txt, known-passing-mysql.txt,
                                ignored.txt, php-src.ref, mysql.cnf
   api/                         known-differences.txt (internal-class surface)
-  apps/                        pinned Symfony / Laravel apps
+  apps/                        pinned applications (Symfony, Laravel, WordPress, Drupal, MediaWiki, ...)
   suites/                      frameworks' own PHPUnit suites, per-suite lists
   asan/                        ASan stress scripts, phpts.txt
 crates/rhp-cli/tests/          diff.rs (the goldens, in-process), and runs
@@ -202,9 +202,11 @@ code that frees libxml2 trees. Bump the nightly on purpose. Add a
 script or a test there when you change how DOM, SimpleXML or XMLReader
 own nodes.
 
-**Apps** (`tests/apps/README.md`) are pinned Symfony and Laravel projects:
-a compile-only lint ratchet and a request diff of `rhp --cgi` against
-php-cgi. `tests/apps/mysql_apps.py` runs the console batteries of WordPress,
+**Apps** (`tests/apps/README.md`) are pinned Symfony and Laravel projects
+and whole applications (WordPress with WooCommerce, a Laravel app with
+Filament and Livewire, Drupal, MediaWiki): a compile-only lint ratchet, a
+request diff of `rhp --cgi` and `rhp -S` against php's, and a console
+battery. `tests/apps/memory.py` compares how much long processes grow. `tests/apps/mysql_apps.py` runs the console batteries of WordPress,
 Laravel and Symfony with Doctrine on a MySQL server, and compares the
 database and the commands on the wire as well.
 

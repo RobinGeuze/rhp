@@ -2,7 +2,8 @@ name: apps nightly
 
 # What PR CI leaves out of the fixture apps (tests/apps): the request
 # corpus's other passes (debug, cold) and the console commands that need the
-# internet (`network = true` in console.toml). Fails like PR CI: when a
+# internet (`network = true` in console.toml), and every pass of the request
+# corpora on MySQL (mysql_apps.py). Fails like PR CI: when a
 # request or command on the app's known list stops matching php.
 
 on:
@@ -61,3 +62,38 @@ jobs:
         run: python3 tests/apps/apps.py diff ${{ matrix.app }}
       - name: The console battery with the network commands
         run: python3 tests/apps/apps.py console ${{ matrix.app }} -- --network
+
+  # Every pass of the request corpora with the apps' data in MySQL.
+  mysql:
+    name: app ${{ matrix.app }} on MySQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [wordpress-7.2, laravel-13, symfony-8.1]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -proot"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "RHP_MYSQL_CLIENT=docker exec -i $SERVER" >> "$GITHUB_ENV"
+        env:
+          SERVER: ${{ job.services.mysql.id }}
+      - uses: ./.github/actions/setup-php
+        with:
+          php-version: '8.6'
+      - uses: ./.github/actions/native-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p rhp-cli -p rhp-difftest
+      - run: python3 tests/apps/mysql_apps.py setup ${{ matrix.app }}
+      - name: Every pass of the request corpus
+        run: python3 tests/apps/mysql_apps.py requests ${{ matrix.app }}

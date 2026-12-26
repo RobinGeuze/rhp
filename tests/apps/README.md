@@ -354,6 +354,7 @@ docker run -d --name rhp-mysql -e MYSQL_ROOT_PASSWORD=root -p 33306:3306 mysql:8
 export RHP_MYSQL_PORT=33306 RHP_MYSQL_CLIENT="docker exec -i rhp-mysql"
 python3 tests/apps/mysql_apps.py setup
 python3 tests/apps/mysql_apps.py console [APP] [--write-known] [-- OPTIONS]
+python3 tests/apps/mysql_apps.py requests [APP] [--write-known] [-- OPTIONS]
 ```
 
 `mysql/apps.toml` lists three of the apps above with a MySQL database:
@@ -363,7 +364,7 @@ Symfony with Doctrine and Messenger (pdo_mysql, and mysqli through DBAL).
 `mysql/<app>/` holds only the files that differ. `setup` puts base and
 difference together in `target/apps-mysql/<app>/`; edit the sources, not
 those copies. `mysql/<app>/console.toml` is appended to the base's list, so
-the base's commands run on MySQL too.
+the base's commands run on MySQL too; `requests.toml` likewise.
 
 It is the console battery with a server: every command starts from the same
 dump, and two more things are compared like written files. `@db` is what
@@ -374,8 +375,18 @@ a statement closed at another moment, or a flag missing in the login, is a
 difference even when the page is the same. Scrambles and times are masked.
 
 Not listed as passing: WordPress's `e-fmt` and `dbquery`, which print object
-ids that depend on when the cycle collector ran. The request corpora do not
-run on MySQL, and neither do the commands that start `mysql` or `mysqldump`.
+ids that depend on when the cycle collector ran. The commands that start
+`mysql` or `mysqldump` do not run on MySQL.
+
+`requests` sends the request corpora through php-cgi and `rhp --cgi`. Both
+start from the same database, and what the requests left there is compared
+under `@files` as `@database` (`rhp-difftest app --database`). Laravel and
+Symfony have routes of their own for it (`routes/shop.php`,
+`src/Controller/ShopController.php`): Eloquent and Doctrine entities,
+validation against a table, pagination, transactions that fail, sessions,
+cache and queue in tables. WordPress runs its base corpus, without the page
+of the SQLite plugin (`without` in `mysql/apps.toml`). PR CI runs the default
+pass, `apps-nightly.yml` all of them.
 
 ## Adding a framework version
 

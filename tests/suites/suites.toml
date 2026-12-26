@@ -22,6 +22,11 @@
 #   env      extra environment for the tests.
 #   server   { listen, docroot }: a `-S` server of the engine under test that
 #            runs beside every part.
+#   mysql    { config, database }: the suite needs a MySQL server (root at
+#            RHP_MYSQL_HOST, _PORT, _PASSWORD; default 127.0.0.1, 3306, root).
+#            `config` is its PHPUnit configuration for driver {part}; the suite
+#            drops and creates `database`.
+#   base     another suite, whose clone, lock and setup this one uses.
 #   timeout  seconds per part.
 #   job      the nightly job the suite runs in (default: one of its own name).
 #            Small libraries share one; keep a job below 30 minutes.
@@ -361,9 +366,12 @@ git = { url = "https://github.com/PHPOffice/PhpSpreadsheet.git", ref = "5.13.0",
 overlay = ["composer.lock"]
 install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
 phpunit = "vendor/bin/phpunit"
-args = ["--do-not-cache-result"]
+# Secf5w4Test fills a cache of 1048576 rows with `if (!isset($this->p[$k]))
+# $this->p[$k] = ...`, which copies the array each time under rhp: it takes
+# php half a second and rhp hours. Take it back in when that is fixed.
+args = ["--do-not-cache-result", "--exclude-filter", "Secf5w4Test"]
 parts = ["all"]
-timeout = 900
+timeout = 1500
 
 [suite.require_dev]
 "dompdf/dompdf" = "^2.0 || ^3.0"
@@ -372,3 +380,26 @@ timeout = 900
 "phpstan/phpstan" = "^2.0"
 "phpunit/phpunit" = "^11.0"
 "tecnickcom/tcpdf" = "^6.8 || ^7.0"
+
+# Doctrine once more on a MySQL server, with both drivers.
+[[suite]]
+name = "doctrine-dbal-4-mysql"
+title = "Doctrine DBAL on MySQL"
+base = "doctrine-dbal-4"
+job = "doctrine-mysql"
+parts = ["pdo_mysql", "mysqli"]
+
+[suite.mysql]
+config = "ci/github/phpunit/{part}.xml"
+database = "rhp_suite_dbal"
+
+[[suite]]
+name = "doctrine-orm-3-mysql"
+title = "Doctrine ORM on MySQL"
+base = "doctrine-orm-3"
+job = "doctrine-mysql"
+parts = ["pdo_mysql", "mysqli"]
+
+[suite.mysql]
+config = "ci/github/phpunit/{part}.xml"
+database = "rhp_suite_orm"

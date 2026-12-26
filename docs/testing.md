@@ -206,12 +206,14 @@ own nodes.
 a compile-only lint ratchet and a request diff of `rhp --cgi` against
 php-cgi. `tests/apps/mysql_apps.py` runs the console batteries of WordPress,
 Laravel and Symfony with Doctrine on a MySQL server, and compares the
-database and the commands on the wire as well.
+database and the commands on the wire as well; it runs their request corpora
+there too, and compares the database they leave.
 
-**Suites** (`tests/suites/README.md`) run laravel/framework's, the
-Symfony components' and wordpress-develop's own PHPUnit suites under php
-and rhp, per test, in the nightly `suites` workflow: a test on a suite's
-`known-passing.txt` that php passes and rhp doesn't fails it.
+**Suites** (`tests/suites/README.md`) run the PHPUnit suites of Laravel,
+Symfony, WordPress, Doctrine and a dozen libraries under php and rhp, per
+test, in the nightly `suites` workflow: a test on a suite's
+`known-passing.txt` that php passes and rhp doesn't fails it, and so does a
+test that php runs and rhp leaves out.
 
 The dev tools (`tests/apps/tools.py`: PHPUnit, PHPStan, Psalm,
 PHP-CS-Fixer, Rector; a nightly big tier) and Composer

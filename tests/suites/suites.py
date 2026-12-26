@@ -75,7 +75,10 @@ FLAKY_HEADER = (
 
 def load():
     with open(HERE / "suites.toml", "rb") as f:
-        return tomllib.load(f)["suite"]
+        suites = tomllib.load(f)["suite"]
+    by = {s["name"]: s for s in suites}
+    # A suite with a `base` runs the base's work dir under other conditions.
+    return [{**{k: v for k, v in by[s["base"]].items() if k != "job"}, **s} if "base" in s else s for s in suites]
 
 
 def select(suites, names):
@@ -120,7 +123,7 @@ def targets(suites, name):
 
 def work_dir(s):
     base = os.environ.get("RHP_SUITES_DIR")
-    return (Path(base) if base else HERE / "work") / s["name"]
+    return (Path(base) if base else HERE / "work") / s.get("base", s["name"])
 
 
 def sh(cmd, cwd, env=None):
@@ -160,7 +163,7 @@ def cmd_lock(suites):
         d = clone(s)
         for f in s.get("overlay", []):
             if f != "composer.lock":
-                shutil.copyfile(HERE / s["name"] / f, d / f)
+                shutil.copyfile(HERE / s.get("base", s["name"]) / f, d / f)
         # A lock the clone brings is its own, for other dev dependencies.
         (d / "composer.lock").unlink(missing_ok=True)
         ignore = [a for a in shlex.split(s["install"]) if a.startswith("--ignore-platform")]
@@ -176,7 +179,7 @@ def cmd_setup(suites):
     for s in suites:
         d = clone(s)
         for f in s.get("overlay", []):
-            shutil.copyfile(HERE / s["name"] / f, d / f)
+            shutil.copyfile(HERE / s.get("base", s["name"]) / f, d / f)
         for dl in s.get("download", []):
             src = apps.fetch(dl["url"], dl["sha256"])
             dest = d / dl["to"]
@@ -312,6 +315,28 @@ def start_server(s, d, eng, env, log):
     sys.exit(f"{s['name']}: no server on {host}:{port}: {log.read_text(errors='replace')}")
 
 
+def mysql_config(s, d, part):
+    """The suite's own PHPUnit configuration for this driver, on our server
+    and with a database of its own (which the suite drops and creates)."""
+    host = os.environ.get("RHP_MYSQL_HOST", "127.0.0.1")
+    port = os.environ.get("RHP_MYSQL_PORT", "3306")
+    with socket.socket() as probe:
+        if probe.connect_ex((host, int(port))):
+            sys.exit(f"{s['name']}: no MySQL server on {host}:{port} (RHP_MYSQL_HOST, RHP_MYSQL_PORT)")
+    values = {
+        "db_host": host, "db_port": port, "db_user": "root", "db_password": os.environ.get("RHP_MYSQL_PASSWORD", "root"),
+        "db_dbname": s["mysql"]["database"],
+    }  # fmt: skip
+    src = d / s["mysql"]["config"].format(part=part)
+    xml = re.sub(rf'\n *<var name="({"|".join(values)})" value="[^"]*" */>', "", src.read_text())
+    lines = "".join(f'\n        <var name="{k}" value="{v}"/>' for k, v in values.items())
+    if xml.count("<php>") != 1:
+        sys.exit(f"{s['name']}: {src} has no <php> section")
+    dest = src.with_name(f"rhp-{src.name}")
+    dest.write_text(xml.replace("<php>", "<php>" + lines))
+    return dest
+
+
 def run_part(s, d, eng, part, out):
     name = re.sub(r"[^A-Za-z0-9_.-]+", "_", part)
     tc, junit, log = out / f"{name}.teamcity", out / f"{name}.junit.xml", out / f"{name}.log"
@@ -339,7 +364,8 @@ def run_part(s, d, eng, part, out):
         "WP_PHP_BINARY": shlex.join(eng),
         **s.get("env", {}),
     }
-    argv = [*eng, s["phpunit"], *s.get("args", []), *shlex.split(s.get("part_args", "").format(part=part)),
+    config = ["-c", str(mysql_config(s, d, part).relative_to(d))] if "mysql" in s else []
+    argv = [*eng, s["phpunit"], *s.get("args", []), *config, *shlex.split(s.get("part_args", "").format(part=part)),
             "--log-teamcity", str(tc), "--log-junit", str(junit)]
     server = start_server(s, d, eng, env, out / f"{name}.server.log") if "server" in s else None
     start = time.monotonic()
@@ -603,7 +629,7 @@ def main(argv):
             rc |= cmd_compare(s, a.ref, a.cand, a.out, a.check_known, known, a.write_flaky, a.summary, a.top)
         return rc
     elif a.cmd == "matrix":
-        print(json.dumps([{"job": j} for j in jobs(suites)]))
+        print(json.dumps([{"job": j, "mysql": any("mysql" in s for s, _ in ts)} for j, ts in jobs(suites).items()]))
     return 0
 
 

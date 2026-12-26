@@ -183,12 +183,14 @@ class Manifest(unittest.TestCase):
         for s in suites.load():
             for k in ("name", "title", "version", "phpunit", "parts"):
                 self.assertIn(k, s, s["name"])
-            if s["parts"] != ["all"]:
+            if "mysql" in s:
+                self.assertIn("{part}", s["mysql"]["config"])
+            elif s["parts"] != ["all"]:
                 self.assertIn("{part}", s["part_args"])
             for part in (p for ps in s.get("jobs", {}).values() for p in ps):
                 self.assertIn(part, s["parts"], s["name"])
             self.assertTrue((suites.HERE / s["name"] / "known-passing.txt").is_file() or "off" in s, s["name"])
-            d = suites.HERE / s["name"]
+            d = suites.HERE / s.get("base", s["name"])
             for f in s.get("overlay", []):
                 self.assertTrue((d / f).is_file(), f"{s['name']}: overlay {f} missing")
             self.assertTrue((d / "composer.lock").is_file(), s["name"])

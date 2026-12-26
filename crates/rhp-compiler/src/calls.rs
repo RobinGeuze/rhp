@@ -379,6 +379,7 @@ impl ProtoBuilder<'_> {
                     .cx
                     .line_of(fc.argument_list.right_parenthesis.start.offset)
                     != self.cur_line);
+        let from = self.args_start(fc.argument_list.arguments.iter());
         for (i, arg) in fc.argument_list.arguments.iter().enumerate() {
             if i > 0 {
                 lines.push(self.cur_line);
@@ -547,9 +548,17 @@ impl ProtoBuilder<'_> {
                 }
                 if user_call && i == 0 {
                     let callee = self.alloc_temp();
-                    self.emit(Instr::Mov {
-                        dst: callee,
-                        src: r,
+                    // (The callback goes with the call.)
+                    self.emit(if r as usize >= self.cv_map.len() {
+                        Instr::MovTake {
+                            dst: callee,
+                            src: r,
+                        }
+                    } else {
+                        Instr::Mov {
+                            dst: callee,
+                            src: r,
+                        }
                     });
                     let name = self.intern_name(&name_lc);
                     self.emit(Instr::InitUserCall { callee, name });
@@ -581,6 +590,7 @@ impl ProtoBuilder<'_> {
                 vars: Vec::new(),
             });
         }
+        self.args_end(from, None);
         let last_line = self.cur_line;
         if key_exists {
             lines.clear();
@@ -1674,6 +1684,7 @@ impl ProtoBuilder<'_> {
         let line = self.arg_list_line(list.first());
         let known_method = std::mem::take(&mut self.known_callee);
         let unknown = !known_method && known.is_none_or(|k| k.by_name);
+        let from = self.args_start(list.iter());
         let dst = self.alloc_temp();
         self.emit(Instr::NewArray { dst, cap: 0 });
         {
@@ -1867,6 +1878,7 @@ impl ProtoBuilder<'_> {
                 }
             }
         }
+        self.args_end(from, target);
         Ok(dst)
     }
 
@@ -2080,6 +2092,7 @@ impl ProtoBuilder<'_> {
         // Each argument moves into the window before the next one runs: the
         // window lies below their temporaries.
         let argc = list.len() as u16;
+        let from = self.args_start(list.iter());
         let base = self.alloc_temps(argc);
         // Where php reads each argument: a variable it sends to a callee it
         // does not know has the line of the list.
@@ -2143,7 +2156,36 @@ impl ProtoBuilder<'_> {
         if !kinds.is_empty() || !vars.is_empty() {
             self.pending_sends = Some(PendingSends { base, kinds, vars });
         }
+        self.args_end(from, target);
         Ok((base, argc))
+    }
+
+    /// The arguments of a call begin here; `None` when none runs code.
+    fn args_start<'a>(
+        &self,
+        args: impl Iterator<Item = &'a Argument<'a>>,
+    ) -> Option<(rhp_bytecode::Pc, Reg)> {
+        args_run_code(args).then(|| (self.here(), self.next_temp))
+    }
+
+    /// The arguments that began at `from` ([`Self::args_start`]) are done:
+    /// see [`FunctionProto::arg_ranges`].
+    fn args_end(&mut self, from: Option<(rhp_bytecode::Pc, Reg)>, target: Option<ArgRefTarget>) {
+        let Some((start, from)) = from else {
+            return;
+        };
+        let callee = match target {
+            Some(
+                ArgRefTarget::Method(r, _) | ArgRefTarget::MethodDyn(r, _) | ArgRefTarget::Value(r),
+            ) if r >= self.num_cvs => r,
+            _ => Reg::MAX,
+        };
+        self.arg_ranges.push(rhp_bytecode::ArgRange {
+            start,
+            end: self.here(),
+            from,
+            callee,
+        });
     }
 
     /// The line of an argument list, given its first argument
@@ -2583,8 +2625,13 @@ impl ProtoBuilder<'_> {
         {
             match self.compile_selector(selector)? {
                 Sel::Static(name) => {
-                    self.known_callee =
-                        self.spans_lines(args) && self.knows_method(object, selector);
+                    let runs = self.checks_method(args);
+                    let known =
+                        (runs || self.spans_lines(args)) && self.knows_method(object, selector);
+                    self.known_callee = known && self.spans_lines(args);
+                    if runs && !known {
+                        self.emit(Instr::InitMethod { obj, name, site: 0 });
+                    }
                     if has_spread(args) || has_named(args) {
                         let args = self
                             .build_args_array(Some(args), Some(ArgRefTarget::Method(obj, name)))?;
@@ -2625,6 +2672,9 @@ impl ProtoBuilder<'_> {
                     } else {
                         name
                     };
+                    if self.checks_method(args) {
+                        self.emit(Instr::InitMethodDyn { obj, name });
+                    }
                     if has_spread(args) || has_named(args) {
                         let args = self.build_args_array(
                             Some(args),
@@ -2657,6 +2707,12 @@ impl ProtoBuilder<'_> {
                 }
             }
         }
+    }
+
+    /// Whether a method call with these arguments checks its method first:
+    /// where they can show it, but not in the engine's own code.
+    fn checks_method(&self, args: &crate::parse::cst::ArgumentList) -> bool {
+        !self.cx.is_prelude && args_run_code(args.arguments.iter())
     }
 
     /// The object a method was called on, or the closure called, goes with
@@ -2709,6 +2765,16 @@ impl ProtoBuilder<'_> {
         // ZEND_INIT_STATIC_METHOD_CALL frees its class operand before the
         // arguments run.
         self.class_of_temp(smc.class, class);
+        if self.checks_method(&smc.argument_list) {
+            self.emit(match sel {
+                Sel::Static(name) => Instr::InitStatic {
+                    class,
+                    name,
+                    site: 0,
+                },
+                Sel::Dyn(name) => Instr::InitStaticDyn { class, name },
+            });
+        }
         match sel {
             Sel::Static(name) => {
                 self.known_callee = self.spans_lines(&smc.argument_list)

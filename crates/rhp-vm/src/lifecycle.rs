@@ -876,7 +876,7 @@ impl Vm {
             let (cb, args) = self.shutdown_functions[i].clone();
             i += 1;
             self.enter_shutdown_scope();
-            let r = self.call_callable_value(&cb, args);
+            let r = self.call_from_shutdown(&cb, args);
             // zend_call_function's interrupt check after the call.
             if let Err(t) = r.and_then(|_| self.oom_interrupt()) {
                 self.enter_shutdown_scope();

@@ -1097,7 +1097,7 @@ impl Vm {
             return Some(self.stack_limit_fatal());
         }
         let before = self.exception_handlers.len();
-        let r = self.call_callable_value(&handler, vec![arg]);
+        let r = self.call_from_shutdown(&handler, vec![arg]);
         self.stack.truncate(1);
         match r {
             Ok(_) => None,
@@ -1110,6 +1110,27 @@ impl Vm {
                 self.exception_handlers.push(Value::Null);
                 Some(t)
             }
+        }
+    }
+
+    /// Call `f` with no code running. What its frame let go of is destructed
+    /// before the call is over, so an exception from such a destructor is one
+    /// of the call.
+    pub(crate) fn call_from_shutdown(
+        &mut self,
+        f: &Value,
+        args: Vec<Value>,
+    ) -> Result<Value, Thrown> {
+        let r = self.call_callable_value(f, args);
+        if r.as_ref().is_err_and(|t| !t.is_catchable()) || !(self.releases.any || self.dtor_check) {
+            return r;
+        }
+        match self.collect_due() {
+            Ok(()) => r,
+            Err(t) => Err(match r {
+                Err(first) if t.is_catchable() => rhp_builtins::Host::chain_thrown(self, t, first),
+                _ => t,
+            }),
         }
     }
 
@@ -1590,7 +1611,9 @@ impl Vm {
             }
             // cleanup_live_vars: the frame's temporaries go before it is
             // left, their destructors running at the throwing line.
-            if self.free_try_temps(top, proto.num_cvs) && !self.destructibles.is_empty() {
+            // (And what a call that failed on its arguments let go of.)
+            let freed = self.free_try_temps(top, proto.num_cvs) | self.releases.any;
+            if freed && !self.destructibles.is_empty() {
                 match self.collect_released() {
                     Ok(()) => {}
                     Err(e) if !e.is_catchable() => return Err(e),
@@ -1801,15 +1824,51 @@ impl Vm {
                 crate::dispatch::release_fe_iter(&mut f.regs, pos, arr, by_ref, id);
             }
         }
-        let n = self.stack[top].regs.len();
+        let n = self.stack[top].regs.len() as rhp_bytecode::Reg;
         let mut freed = false;
-        for r in from as usize..n {
-            if matches!(self.stack[top].regs[r], Value::Object(_) | Value::Array(_)) {
-                freed = true;
+        let mut free = |vm: &mut Vm, r: rhp_bytecode::Reg| {
+            if r < from || r >= n {
+                return;
             }
-            if !matches!(self.stack[top].regs[r], Value::Undef | Value::Null) {
-                self.reg_set(top, r as rhp_bytecode::Reg, Value::Null);
+            let v = &vm.stack[top].regs[r as usize];
+            freed |= matches!(v, Value::Object(_) | Value::Array(_));
+            if !matches!(v, Value::Undef | Value::Null) {
+                vm.reg_set(top, r, Value::Null);
             }
+        };
+        // The operands of what failed, then the arguments of the calls that
+        // were not made yet (cleanup_unfinished_calls), then the rest
+        // (cleanup_live_vars).
+        if self.release_pending() {
+            let proto = self.stack[top].proto.clone();
+            let at = (self.stack[top].pc() as rhp_bytecode::Pc).saturating_sub(1);
+            if let Some(
+                Instr::Concat { a, b, .. }
+                | Instr::Add { a, b, .. }
+                | Instr::Sub { a, b, .. }
+                | Instr::Mul { a, b, .. }
+                | Instr::Div { a, b, .. }
+                | Instr::Mod { a, b, .. }
+                | Instr::Pow { a, b, .. }
+                | Instr::Cmp { a, b, .. },
+            ) = proto.code.get(at as usize)
+            {
+                free(self, *a);
+                free(self, *b);
+            }
+            for c in proto
+                .arg_ranges
+                .iter()
+                .filter(|c| c.start <= at && at < c.end)
+            {
+                for r in c.from..n {
+                    free(self, r);
+                }
+                free(self, c.callee);
+            }
+        }
+        for r in from..n {
+            free(self, r);
         }
         freed
     }

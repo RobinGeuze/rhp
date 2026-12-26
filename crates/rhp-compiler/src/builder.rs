@@ -71,6 +71,8 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) discard_calls: Vec<rhp_bytecode::Pc>,
     /// See [`FunctionProto::new_ranges`].
     pub(crate) new_ranges: Vec<(rhp_bytecode::Pc, rhp_bytecode::Pc, Reg)>,
+    /// See [`FunctionProto::arg_ranges`].
+    pub(crate) arg_ranges: Vec<rhp_bytecode::ArgRange>,
     /// See [`FunctionProto::send_kinds`].
     pub(crate) send_kinds: Vec<(rhp_bytecode::Pc, u16, u8)>,
     /// See [`FunctionProto::sent_vars`].
@@ -213,6 +215,7 @@ impl<'c> ProtoBuilder<'c> {
             const_attrs: Vec::new(),
             discard_calls: Vec::new(),
             new_ranges: Vec::new(),
+            arg_ranges: Vec::new(),
             send_kinds: Vec::new(),
             sent_vars: Vec::new(),
             pending_sends: None,
@@ -351,6 +354,8 @@ impl<'c> ProtoBuilder<'c> {
         proto.discard_calls = self.discard_calls;
         proto.discard_calls.shrink_to_fit();
         proto.new_ranges = self.new_ranges;
+        proto.arg_ranges = self.arg_ranges;
+        proto.arg_ranges.shrink_to_fit();
         proto.send_kinds = self.send_kinds;
         proto.send_kinds.shrink_to_fit();
         proto.sent_vars = self.sent_vars;
@@ -403,6 +408,10 @@ impl<'c> ProtoBuilder<'c> {
                 | Instr::CallDyn { .. }
                 | Instr::CallDynV { .. }
                 | Instr::InitDynCall { .. }
+                | Instr::InitMethod { .. }
+                | Instr::InitMethodDyn { .. }
+                | Instr::InitStatic { .. }
+                | Instr::InitStaticDyn { .. }
                 | Instr::New { .. }
                 | Instr::NewObj { .. }
                 | Instr::NewCall { .. }

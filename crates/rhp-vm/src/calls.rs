@@ -639,6 +639,125 @@ impl Vm {
         }
     }
 
+    /// `InitMethod`: what [`Vm::invoke_method`] would throw for the method
+    /// `name` of the value in `obj`, before the arguments run.
+    #[inline(never)]
+    pub(crate) fn init_method(
+        &mut self,
+        top: usize,
+        obj: Reg,
+        name: &PhpStr,
+        site: &Cell<Site>,
+    ) -> Result<(), Thrown> {
+        let o = self.reg_r(top, obj)?;
+        if let Some(cls) = self.method_callable(top, &o, name.as_bytes(), Some(name))? {
+            site.set(Site::checked_in(cls, self.stack[top].defining_class));
+        }
+        Ok(())
+    }
+
+    /// `InitMethodDyn`.
+    #[inline(never)]
+    pub(crate) fn init_method_dyn(
+        &mut self,
+        top: usize,
+        obj: Reg,
+        name: Reg,
+    ) -> Result<(), Thrown> {
+        let o = self.reg_r(top, obj)?;
+        let mname = dyn_method_name(&self.reg_r(top, name)?)?;
+        self.method_callable(top, &o, &mname, None).map(|_| ())
+    }
+
+    /// Whether `o->mname()` can be called from frame `top`; the class whose
+    /// objects all have that method.
+    fn method_callable(
+        &mut self,
+        top: usize,
+        o: &Value,
+        mname: &[u8],
+        key: Option<&PhpStr>,
+    ) -> Result<Option<ClassId>, Thrown> {
+        let h = match o {
+            Value::Object(h) => h,
+            // (`__construct` reports the frame it is called from.)
+            Value::Closure(_) => {
+                let known: [&[u8]; 7] = [
+                    b"__invoke",
+                    b"bindTo",
+                    b"call",
+                    b"bind",
+                    b"fromCallable",
+                    b"getCurrent",
+                    b"__construct",
+                ];
+                if known.iter().any(|n| n.eq_ignore_ascii_case(mname)) {
+                    return Ok(None);
+                }
+                return Err(Thrown::error(
+                    "Error",
+                    format!("Call to undefined method Closure::{}()", lossless(mname)),
+                ));
+            }
+            o => {
+                return Err(Thrown::error(
+                    "Error",
+                    format!(
+                        "Call to a member function {}() on {}",
+                        lossless(mname),
+                        rhp_builtins::zval_value_name(self, o)
+                    ),
+                ))
+            }
+        };
+        let (cls, id) = {
+            let o = h.borrow();
+            (o.class, o.id)
+        };
+        if self.generators.contains_key(&id)
+            && crate::generators::generator_method_name(&mname.to_ascii_lowercase()).is_some()
+        {
+            return Ok(None);
+        }
+        let scope = self.stack[top].defining_class;
+        if self.get_method_by(cls, mname, key, scope)?.is_none() {
+            if Some(cls) == self.incomplete_class {
+                return Err(self.incomplete_error(h, "call a method"));
+            }
+            if self.enum_static(cls, mname).is_none() {
+                return Err(self.undefined_method(cls, mname));
+            }
+        }
+        Ok(Some(cls))
+    }
+
+    /// `InitStatic`: what [`Vm::do_call_static`] would throw for the method
+    /// `name` of `class`, before the arguments run.
+    #[inline(never)]
+    pub(crate) fn init_static(
+        &mut self,
+        top: usize,
+        class: ClassRef,
+        name: &PhpStr,
+        site: Option<&Cell<Site>>,
+    ) -> Result<(), Thrown> {
+        let mname = name.as_bytes();
+        let ctor = site.is_some() && mname.eq_ignore_ascii_case(b"__construct");
+        let cls = self.resolve_class_autoload(top, class)?;
+        let is_static = match self.static_call_fast(top, class, cls, mname, Some(name), ctor) {
+            Some((m, ..)) => m.is_static,
+            None => match self.static_call_target(top, class, cls, mname, ctor)? {
+                StaticTarget::Method(m, ..) => m.is_static,
+                _ => false,
+            },
+        };
+        // (Whether another needs `$this` is the frame's question.)
+        if let (Some(site), true) = (site, is_static) {
+            self.remember_checked(top, site, class);
+        }
+        Ok(())
+    }
+
     /// `$o->m(...)` with the arguments in an array (spread / named arguments):
     /// register `args` holds positional entries then named (string-keyed)
     /// ones. An undefined or inaccessible method goes to `__call` with the
@@ -878,8 +997,9 @@ impl Vm {
         std::mem::swap(&mut pushed, frame);
         self.stack.push(pushed);
         let t = self.materialize(err, at);
-        let mut popped = self.stack.pop().expect("pushed frame");
-        std::mem::swap(&mut popped, frame);
+        // (`frame` is the empty one made for the swap.)
+        let popped = self.stack.pop().expect("pushed frame");
+        self.release_left_frame(popped);
         Err(t)
     }
 
@@ -3530,6 +3650,15 @@ impl Vm {
         // positions kept as the `Value::Ref` the call site built, so they can
         // write back to the caller's variable. Other args deref to plain values.
         let mut args = self.builtin_window(top, sig, base, argc);
+        // ZEND_INIT_USER_CALL: the callback is what is called, not an
+        // argument, and goes after them.
+        let callback = if self.cuf_caller.is_some() && self.release_pending() {
+            args.first()
+                .filter(|v| !crate::dispatch::is_scalar(v))
+                .cloned()
+        } else {
+            None
+        };
         if self.cuf_caller.is_some() && (self.cuf_checked || self.cuf_direct) {
             self.take_cuf_args(builtin.name, &mut args);
         }
@@ -3540,7 +3669,11 @@ impl Vm {
         }
         let strict = self.stack[top].proto.strict_types;
         self.call_direct = true;
-        self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict)
+        let r = self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict);
+        if let Some(c) = callback {
+            self.note_drop(&c);
+        }
+        r
     }
 
     /// The arguments of a builtin call, from the registers they are sent in.

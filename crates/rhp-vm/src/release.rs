@@ -783,10 +783,10 @@ impl Vm {
         each: bool,
     ) -> Result<(), Thrown> {
         let base = self.releases.steps.len();
-        let steps = &mut self.releases.steps;
-        rhp_values::mem::uncounted(|| {
-            steps.extend(released.into_iter().rev().map(Step::Object));
-        });
+        // (`released` itself is request memory, the steps are not.)
+        for h in released.into_iter().rev() {
+            self.push_step(Step::Object(h));
+        }
         self.run_steps(base, each)
     }
 

@@ -585,6 +585,30 @@ pub enum Instr {
         fallback: NIdx,
         site: SiteIdx,
     },
+    /// INIT_METHOD_CALL before arguments that run code: throw the Error a
+    /// call of the method `name` of `obj` would.
+    InitMethod {
+        obj: Reg,
+        name: NIdx,
+        site: SiteIdx,
+    },
+    /// [`Instr::InitMethod`] for `$obj->$name()`.
+    InitMethodDyn {
+        obj: Reg,
+        name: Reg,
+    },
+    /// INIT_STATIC_METHOD_CALL before arguments that run code: load the
+    /// class, and throw the Error a call of its method `name` would.
+    InitStatic {
+        class: ClassRef,
+        name: NIdx,
+        site: SiteIdx,
+    },
+    /// [`Instr::InitStatic`] for `C::$name()`.
+    InitStaticDyn {
+        class: ClassRef,
+        name: Reg,
+    },
     /// Build a closure value: read `ncaptures` capture values from
     /// `regs[base..base+ncaptures]` and pair them with closure proto `fnidx`.
     MakeClosure {
@@ -1543,6 +1567,21 @@ pub enum ParamDefault {
     Init,
 }
 
+/// Where the arguments of a call are evaluated: an exception thrown there
+/// frees them before what else the frame holds, the innermost call's first
+/// (zend_cleanup_unfinished_calls).
+#[derive(Clone, Copy, Debug)]
+pub struct ArgRange {
+    pub start: Pc,
+    /// The call itself, or before it.
+    pub end: Pc,
+    /// Temporaries from here up hold the arguments.
+    pub from: Reg,
+    /// The temporary of the object or closure called, freed after them;
+    /// `Reg::MAX` if there is none.
+    pub callee: Reg,
+}
+
 /// A protected region in the exception table. Protects the
 /// half-open instruction range `[start, end)`.
 #[derive(Clone)]
@@ -1738,6 +1777,9 @@ pub struct FunctionProto {
     /// exception thrown in between releases the object without its
     /// destructor (php's live range of a NEW result).
     pub new_ranges: Vec<(Pc, Pc, Reg)>,
+    /// The calls whose arguments run code, a call among them before the
+    /// one it is an argument of.
+    pub arg_ranges: Vec<ArgRange>,
     /// Arguments that are no variable, sent to a callee only known at run
     /// time, as `(call pc, argument index, SEND_*)`, ascending by pc: php's
     /// SEND_VAL_EX / SEND_VAR_NO_REF_EX checks, made when such an argument
@@ -1859,6 +1901,7 @@ impl FunctionProto {
             const_attrs: Vec::new(),
             discard_calls: Vec::new(),
             new_ranges: Vec::new(),
+            arg_ranges: Vec::new(),
             send_kinds: Vec::new(),
             sent_vars: Vec::new(),
             cache_id: CacheId::next(),
@@ -1873,6 +1916,8 @@ impl FunctionProto {
             if let Instr::Call { site, .. }
             | Instr::CallV { site, .. }
             | Instr::InitCall { site, .. }
+            | Instr::InitMethod { site, .. }
+            | Instr::InitStatic { site, .. }
             | Instr::CallMethod { site, .. }
             | Instr::CallStatic { site, .. }
             | Instr::FetchProp { site, .. }

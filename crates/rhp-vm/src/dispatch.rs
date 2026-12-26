@@ -2293,6 +2293,36 @@ impl Vm {
                             site!(site).set(Site::checked());
                         }
                     }
+                    Instr::InitMethod { obj, name, site } => {
+                        let site = site!(site);
+                        let known = match reg!(obj) {
+                            Value::Object(h) => {
+                                let cls = h.borrow().class;
+                                site.get().checked_for(cls, unsafe { (*fp).defining_class })
+                            }
+                            _ => false,
+                        };
+                        if known {
+                            stay!();
+                        }
+                        self.init_method(top, obj, &proto.names[name as usize], site)?;
+                    }
+                    Instr::InitMethodDyn { obj, name } => {
+                        self.init_method_dyn(top, obj, name)?;
+                    }
+                    Instr::InitStatic { class, name, site } => {
+                        let site = site!(site);
+                        if Self::class_checked(site, unsafe { &*fp }, class) {
+                            stay!();
+                        }
+                        let key = &proto.names[name as usize];
+                        self.init_static(top, class, key, Some(site))?;
+                    }
+                    Instr::InitStaticDyn { class, name } => {
+                        self.check_class_operand(top, class)?;
+                        let mname = PhpStr::from_bytes(dyn_method_name(&self.reg_r(top, name)?)?);
+                        self.init_static(top, class, &mname, None)?;
+                    }
                     Instr::InitDynCall { callee } => {
                         let closure = match &self.stack[top].regs[callee as usize] {
                             Value::Closure(_) => true,

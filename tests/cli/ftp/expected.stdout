@@ -318,3 +318,13 @@ array(2) {
   [1]=>
   string(3) "big"
 }
+-- freed while TLS is on, and the server says no goodbye
+leaving
+  [2] main(): SSL_read on shutdown: TEXT
+  [2] main(): SSL_read on shutdown: TEXT
+  [2] ftp_nb_get(): Failed to open stream: No such file or directory
+  [2] ftp_nb_get(): Error opening /nonexistent/dir
+bool(false)
+ValueError: Path must not be empty
+  [2] main(): SSL_read on shutdown: TEXT
+freed

@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_values::ops::deref;
-use rhp_values::{conv, PhpArray, Value};
+use rhp_values::{conv, ObjectHandle, PhpArray, Value};
 
 use self::ftp::{Ftp, Op, FTPTYPE_ASCII, FTPTYPE_IMAGE};
 use self::ftp::{PHP_FTP_FAILED, PHP_FTP_FINISHED, PHP_FTP_MOREDATA};
@@ -41,12 +41,24 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[ClassHandlers {
     class: "FTP\\Connection",
     handlers: &ObjectHandlers {
         clone_obj: CloneObj::None,
+        free_obj_host: Some(free_obj),
         ..ObjectHandlers::STD
     },
     create_object: true,
 }];
 
 pub const PRELUDE_PHP: &str = include_str!("prelude.php");
+
+/// ftp_object_destroy, for a connection still open: what closing it says.
+fn free_obj(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
+    let ftp = object_handlers::payload_of::<Slot>(h).and_then(|s| s.ftp.take());
+    let Some(ftp) = ftp else {
+        return Ok(());
+    };
+    let mut op = Op::new(host, "", ftp);
+    op.close();
+    op.finish(())
+}
 
 fn arg(args: &[Value], i: usize) -> Value {
     args.get(i).map(deref).unwrap_or(Value::Null)
@@ -386,7 +398,8 @@ fn open_wrapper(op: &mut Op, path: &[u8], mode: &[u8]) -> Result<Option<Value>, 
 /// ftp_get and ftp_nb_get
 fn get(host: &mut dyn Host, fname: &str, args: &[Value], nb: bool) -> Result<Value, Thrown> {
     let (local, remote) = if nb {
-        (string(args, 1), string(args, 2))
+        // ("s": C reads the local name up to a NUL)
+        (c_text(&string(args, 1)).to_vec(), string(args, 2))
     } else {
         (
             file::path_param(args, 1, fname, "local_filename")?,

@@ -2,7 +2,7 @@
 // ext/ftp against a server this test plays: what php-src's own server.inc
 // does not do (active mode, IPv6, TLS data connections, broken answers,
 // callbacks that throw, connections freed in the middle).
-set_error_handler(function ($no, $msg) { echo "  [$no] ", preg_replace(['/(?<=invalid failed: ).*/', '/^(\w+\(\): )(Connection|Operation) timed out/'], ['TEXT', '$1timed out'], $msg), "\n"; return true; });
+set_error_handler(function ($no, $msg) { echo "  [$no] ", preg_replace(['/(?<=invalid failed: ).*|(?<=SSL_read on shutdown: ).*/', '/^(\w+\(\): )(Connection|Operation) timed out/'], ['TEXT', '$1timed out'], $msg), "\n"; return true; });
 
 $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
 $csr = openssl_csr_new(['commonName' => 'localhost'], $key);
@@ -68,7 +68,7 @@ function serve(string $addr, array $script, ?string $cert = null): int {
             default: fwrite($c, "500 what is $cmd?\r\n");
         }
     }
-    @fclose($c);
+    if (!isset($script['cut'])) { @fclose($c); }
     posix_kill(getmypid(), SIGKILL);
 }
 function attempt(callable $f): void {
@@ -209,6 +209,18 @@ $f = ftp_ssl_connect('127.0.0.1', $port, 5);
 attempt(fn() => ftp_login($f, 'me', 'secret'));
 attempt(fn() => ftp_nlist($f, '.'));
 ftp_close($f);
+
+echo "-- freed while TLS is on, and the server says no goodbye\n";
+function connected() { global $cert; $f = ftp_ssl_connect('127.0.0.1', serve('127.0.0.1', ['cut' => 1], $cert), 5); ftp_login($f, 'me', 'secret'); return $f; }
+function release() { $f = connected(); echo "leaving\n"; }
+release();
+$f = connected();
+$f = null;
+$f = connected();
+attempt(fn() => ftp_nb_get($f, "/nonexistent/dir\0b", 'a')); // (the name ends at the NUL)
+attempt(fn() => ftp_nb_get($f, "\0b", 'a'));
+unset($f);
+echo "freed\n";
 
 foreach ($pids as $pid) { posix_kill($pid, SIGKILL); pcntl_waitpid($pid, $status); }
 unlink($cert);

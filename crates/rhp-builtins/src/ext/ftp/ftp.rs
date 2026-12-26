@@ -430,7 +430,12 @@ impl<'a> Op<'a> {
     }
 
     pub(super) fn warn(&mut self, msg: impl AsRef<[u8]>) {
-        let r = crate::warn(self.host, self.fname, msg.as_ref());
+        let r = if self.fname.is_empty() {
+            // (the connection is freed: named after what runs)
+            self.host.docref_diagnostic(crate::E_WARNING, msg.as_ref())
+        } else {
+            crate::warn(self.host, self.fname, msg.as_ref())
+        };
         self.keep(r)
     }
 
@@ -1311,8 +1316,10 @@ impl<'a> Op<'a> {
                 let timeout = (self.ftp.timeout_sec.get(), 0);
                 connect_socket(fd, &Addr { storage, len }, false, Some(timeout))
             });
-            if let Err(e) = r {
-                self.failed("php_connect_nonb()", e);
+            if r.is_err() {
+                // (errno, which a connection refused later leaves at
+                // EINPROGRESS)
+                self.sys_warning("php_connect_nonb()");
                 closesocket(fd);
                 return None;
             }

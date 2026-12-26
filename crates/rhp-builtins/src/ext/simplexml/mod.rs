@@ -1830,6 +1830,23 @@ pub(crate) fn export_node(
     Ok((!node.is_null()).then(|| (node, sxe.base.document.get())))
 }
 
+/// A new object of the SimpleXML class `class` that owns `doc`, and stands
+/// for the document itself (what XSLTProcessor::transformToDoc() makes).
+pub(crate) fn wrap_new_document(
+    host: &mut dyn Host,
+    class: &[u8],
+    doc: *mut XmlDoc,
+) -> Result<Value, Thrown> {
+    let made = new_object(host, class);
+    let Ok((v, sxe)) = made else {
+        unsafe { sys::xmlFreeDoc(doc) };
+        return made.map(|(v, _)| v);
+    };
+    lxn::increment_doc_ref(&sxe.base, doc);
+    lxn::increment_node_ptr(&sxe.base, doc.cast(), ptr::null());
+    Ok(v)
+}
+
 /// The document reference of a SimpleXML object (NULL for any other value).
 pub(crate) fn document_of(v: &Value) -> *mut lxn::RefObj {
     sxe_payload(v).map_or(ptr::null_mut(), |s| s.base.document.get())

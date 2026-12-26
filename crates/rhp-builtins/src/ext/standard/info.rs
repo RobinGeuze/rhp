@@ -787,6 +787,7 @@ fn static_minfo(e: &str) -> Option<Vec<(&'static str, String)>> {
         "tokenizer" => vec![("Tokenizer Support", s("enabled"))],
         "xmlreader" => vec![("XMLReader", s("enabled"))],
         "xmlwriter" => vec![("XMLWriter", s("enabled"))],
+        "xsl" => crate::ext::xsl::info(),
         "SimpleXML" => vec![
             ("SimpleXML support", s("enabled")),
             ("Schema support", s("enabled")),

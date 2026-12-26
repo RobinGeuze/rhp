@@ -79,6 +79,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/xml", "xml"),
     ("ext/xmlreader", "xmlreader"),
     ("ext/xmlwriter", "xmlwriter"),
+    ("ext/xsl", "xsl"),
     ("ext/zip", "zip"),
     ("ext/zlib", "zlib"),
     // userspace.stub.php there has constants only.

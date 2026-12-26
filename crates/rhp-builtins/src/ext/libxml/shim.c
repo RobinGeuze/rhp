@@ -172,8 +172,14 @@ static void rhp_xml_generic_error(void *ctx, const char *msg, ...)
 	va_end(ap);
 }
 
+/* php_libxml_error_handler_va(PHP_LIBXML_ERROR), for ext/xsl's handler */
+void rhp_xml_error_handler_va(void *ctx, const char *msg, va_list ap)
+{
+	rhp_deliver(RHP_LIBXML_ERROR, ctx, msg, ap);
+}
+
 /* php_libxml_ctx_error */
-static void rhp_xml_ctx_error(void *ctx, const char *msg, ...)
+void rhp_xml_ctx_error(void *ctx, const char *msg, ...)
 {
 	va_list ap;
 	va_start(ap, msg);

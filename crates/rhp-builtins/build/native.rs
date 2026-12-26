@@ -79,6 +79,9 @@ pub struct Lib {
 // dynamically. A dependency with a row of its own, or one openssl-sys links
 // (libssl, libcrypto), is left to that link: one copy of each library.
 
+const XSLT_INSTALL: &str = "macOS: the Command Line Tools SDK (xcode-select --install); \
+                            Debian/Ubuntu: apt install pkg-config libxslt1-dev libgcrypt20-dev";
+
 /// Every library rhp-builtins links.
 pub const LIBS: &[Lib] = &[
     Lib {
@@ -94,6 +97,38 @@ pub const LIBS: &[Lib] = &[
         macos: Mode::Static,
         linux: Mode::Static,
         install: "macOS: brew install pcre2; Debian/Ubuntu: apt install pkg-config libpcre2-dev",
+    },
+    // ext/xsl: libexslt and libxslt before the libxml2 they call, which is
+    // the one ext/libxml links. php takes both from the OS on macOS.
+    // libexslt.a's crypto functions need libgcrypt (Libs.private), which is
+    // LGPL and stays dynamic. MIT.
+    Lib {
+        name: "LIBEXSLT",
+        pkg: "libexslt",
+        brew: None,
+        macos_sdk: true,
+        link: "exslt",
+        incdir: "",
+        header: "libexslt/exsltconfig.h",
+        macros: &["LIBEXSLT_DOTTED_VERSION", "LIBEXSLT_VERSION"],
+        version: &["LIBEXSLT_DOTTED_VERSION"],
+        macos: Mode::Dynamic("an OS library with no static archive (/usr/lib)"),
+        linux: Mode::Static,
+        install: XSLT_INSTALL,
+    },
+    Lib {
+        name: "LIBXSLT",
+        pkg: "libxslt",
+        brew: None,
+        macos_sdk: true,
+        link: "xslt",
+        incdir: "",
+        header: "libxslt/xsltconfig.h",
+        macros: &["LIBXSLT_DOTTED_VERSION", "LIBXSLT_VERSION"],
+        version: &["LIBXSLT_DOTTED_VERSION"],
+        macos: Mode::Dynamic("an OS library with no static archive (/usr/lib)"),
+        linux: Mode::Static,
+        install: XSLT_INSTALL,
     },
     // php takes libxml2 from the OS on macOS (/usr/lib/libxml2.2.dylib);
     // the version constants come from src/ext/libxml/shim.c.

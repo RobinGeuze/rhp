@@ -769,6 +769,7 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "xml",
     "xmlreader",
     "xmlwriter",
+    "xsl",
     "zip",
 ];
 

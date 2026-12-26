@@ -50,6 +50,7 @@ pub mod uri;
 pub mod xml;
 pub mod xmlreader;
 pub mod xmlwriter;
+pub mod xsl;
 pub mod zip;
 pub mod zlib;
 
@@ -72,6 +73,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         zlib::context::CLASSES,
         xmlreader::CLASSES,
         xmlwriter::CLASSES,
+        xsl::CLASSES,
         zip::CLASSES,
         intl::CLASSES,
         pdo::CLASSES,
@@ -489,6 +491,16 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             functions: xmlwriter::register,
             constants: no_constants,
             prelude_php: xmlwriter::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "xsl",
+            cli_only: false,
+            functions: xsl::register,
+            constants: xsl::constants,
+            prelude_php: xsl::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
             object_freed: None,

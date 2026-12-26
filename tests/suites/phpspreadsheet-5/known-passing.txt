@@ -16382,7 +16382,10 @@ PhpOffice\PhpSpreadsheetTests\Calculation\Functions\Web\WebServiceTest::testOldC
 PhpOffice\PhpSpreadsheetTests\Calculation\Functions\Web\WebServiceTest::testWEBSERVICE with data set "reply too long"
 PhpOffice\PhpSpreadsheetTests\Calculation\Functions\Web\WebServiceTest::testWEBSERVICE with data set #0
 PhpOffice\PhpSpreadsheetTests\Calculation\Functions\Web\WebServiceTest::testWEBSERVICE with data set #1
+PhpOffice\PhpSpreadsheetTests\Calculation\Functions\Web\WebServiceTest::testWEBSERVICE with data set #2
 PhpOffice\PhpSpreadsheetTests\Calculation\Functions\Web\WebServiceTest::testWEBSERVICE with data set #3
+PhpOffice\PhpSpreadsheetTests\Calculation\Functions\Web\WebServiceTest::testWEBSERVICE with data set #4
+PhpOffice\PhpSpreadsheetTests\Calculation\Functions\Web\WebServiceTest::testWEBSERVICE with data set #5
 PhpOffice\PhpSpreadsheetTests\Calculation\Functions\Web\WebServiceTest::testWEBSERVICE with data set #6
 PhpOffice\PhpSpreadsheetTests\Calculation\InternalFunctionsTest::testAnchorArrayFormula with data set #0
 PhpOffice\PhpSpreadsheetTests\Calculation\InternalFunctionsTest::testAnchorArrayFormula with data set #1
@@ -18549,6 +18552,8 @@ PhpOffice\PhpSpreadsheetTests\Reader\Html\HtmlCharsetTest::testCharset with data
 PhpOffice\PhpSpreadsheetTests\Reader\Html\HtmlCharsetTest::testCharset with data set #7
 PhpOffice\PhpSpreadsheetTests\Reader\Html\HtmlCharsetTest::testCharset with data set #8
 PhpOffice\PhpSpreadsheetTests\Reader\Html\HtmlCharsetTest::testCharset with data set #9
+PhpOffice\PhpSpreadsheetTests\Reader\Html\HtmlImage2Test::testCanInsertImageGoodProtocolAllowedNoWhitelist
+PhpOffice\PhpSpreadsheetTests\Reader\Html\HtmlImage2Test::testCanInsertImageGoodProtocolAllowedWhitelist
 PhpOffice\PhpSpreadsheetTests\Reader\Html\HtmlImage2Test::testCanInsertImageGoodProtocolNotAllowed
 PhpOffice\PhpSpreadsheetTests\Reader\Html\HtmlImage2Test::testCannotInsertImageBadProtocol with data set "control character"
 PhpOffice\PhpSpreadsheetTests\Reader\Html\HtmlImage2Test::testCannotInsertImageBadProtocol with data set "embedded whitespace"
@@ -19424,6 +19429,11 @@ PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\SplitsTest::testSplits
 PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\TableTest::testLoadTable
 PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\TableTest::testLoadTableNoFilter
 PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\URLImageTest::testDefault
+PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\URLImageTest::testExternalImagesNoWhitelist
+PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\URLImageTest::testExternalImagesWhitelist with data set "oneCellAnchor"
+PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\URLImageTest::testExternalImagesWhitelist with data set "twoCellAnchor"
+PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\URLImageTest::testURLImageSourceAllowed
+PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\URLImageTest::testURLImageSourceAllowedFlag
 PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\URLImageTest::testURLImageSourceBadProtocol
 PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\URLImageTest::testURLImageSourceNotAllowed
 PhpOffice\PhpSpreadsheetTests\Reader\Xlsx\URLImageTest::testURLImageSourceNotFoundAllowed

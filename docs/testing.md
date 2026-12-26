@@ -66,7 +66,7 @@ own). A fixture's `.inc` files sit next to it.
 | curl fixture | `tests/curl_http/NAME.php` + `NAME.out` | committed output of `php -n` against the test's local server | yes |
 | phpt ratchet | `tests/phpt/known-passing.txt`, `known-passing-mysql.txt` (needs a MySQL server) | php on the machine, per php-src `.phpt` | no (CI job) |
 | API surface | `tests/api/known-differences.txt` | php's internal classes, methods, properties and constants (Reflection) | skips |
-| apps | `tests/apps/` | lint list; php-cgi for the request diff | no (CI job; the debug/cold passes and network commands nightly) |
+| apps | `tests/apps/` | lint list; php-cgi for the request diff | no (CI job; the debug, cold and most server passes and network commands nightly) |
 | suites | `tests/suites/` | php runs the frameworks' PHPUnit suites; per-test known-passing lists | no (nightly job) |
 | ASan | `tests/asan/` | stress scripts print `ok`; `phpts.txt`, a subset of the ratchet, still matches | no (CI job) |
 

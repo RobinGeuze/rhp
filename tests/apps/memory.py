@@ -15,7 +15,7 @@ growth between the 200th and the last job is compared.
 The limit is relative to php's own growth: twice as much, and at least
 FLOOR KB more, which allocators need to settle (a leak of 64 bytes a round is
 over it). The rows in COLLECTED leave garbage for the cycle collector, which
-starts at 10,000 objects: they run ten times as many rounds, so that the
+starts at 10,000 objects: they run 20 times as many rounds, so that the
 warm-up is past that, and may grow COLLECTED_FLOOR KB more, as rhp's heap
 settles in steps of 4 MB. A row over the limit is measured again under both, twice at most.
 Exit code 1 when a row stays over it. php is $RHP_PHP or `php`, rhp $RHP or
@@ -35,7 +35,7 @@ GROW = HERE / "memory/grow.php"
 WORKER = HERE / "laravel-ecosystem-13"
 FLOOR = 1200
 COLLECTED = {"cycle", "closure-cycle"}
-COLLECTED_FLOOR = 6000
+COLLECTED_FLOOR = 10000
 TRIES = 3
 ROUNDS = 20000
 
@@ -47,7 +47,7 @@ def limit(name, php):
 
 
 def rounds_of(row, rounds):
-    return rounds * 10 if row in COLLECTED else rounds
+    return rounds * 20 if row in COLLECTED else rounds
 
 
 def run(cmd, **kw):

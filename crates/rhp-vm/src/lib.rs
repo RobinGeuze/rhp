@@ -57,6 +57,7 @@ mod streams;
 mod stub_default;
 mod traits;
 mod types;
+mod user_calls;
 mod user_streams;
 mod zpp;
 
@@ -301,11 +302,9 @@ pub struct Vm {
     /// either: php's reason, which is null when the check stopped at the
     /// exception (see `Vm::check_callable_ex`).
     callable_refused: Option<Option<rhp_builtins::NotCallable>>,
-    /// The callable argument the running builtin's zpp resolved, by its
-    /// address in the builtin's argument vector (alive and unmodified for
-    /// the call), so calling it needs no second lookup. Cleared before
-    /// each builtin's zpp and after it returns.
-    zpp_fcc: Option<(*const Value, calls::Callee)>,
+    /// What zpp resolved the callable arguments of the running builtins to,
+    /// so calling them needs no second lookup.
+    zpp_fcc: user_calls::CheckedCallables,
     // Stream wrappers by scheme (`file`, `phar`, …), installed at startup from
     // the module list; runtime-mutable later via `stream_wrapper_register`.
     wrappers: HashMap<Vec<u8>, Rc<dyn builtins::StreamWrapper>>,

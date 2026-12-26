@@ -21,7 +21,8 @@ use std::cell::{Cell, RefCell};
 
 use rhp_builtins as builtins;
 use rhp_bytecode::{
-    signatures, ClassRef, FunctionProto, Instr, NIdx, ProtoFlags, SiteIdx, TypeHint, NO_NAME,
+    signatures, CallFlags, ClassRef, FunctionProto, Instr, NIdx, ProtoFlags, SiteIdx, TypeHint,
+    NO_NAME,
 };
 use rhp_values::{ClassId, ClosureData, ObjectHandle, PhpStr, Thrown, Value};
 
@@ -349,6 +350,9 @@ pub(crate) struct Sites {
     /// The method calls found last ([`Vm::find_method`]), for the sites that
     /// meet one class after another: [`KNOWN`] entries, or none yet.
     known: Vec<Option<KnownMethod>>,
+    /// The callable strings met last ([`Vm::known_name`]): [`KNOWN_NAMES`]
+    /// entries, or none yet.
+    names: Vec<Option<KnownName>>,
     /// Stores that met another class than their site remembers.
     misses: u8,
     /// By class.
@@ -371,6 +375,40 @@ impl KnownMethod {
     #[inline(always)]
     fn at(name: &PhpStr, class: ClassId) -> usize {
         (name.hash_value() as usize ^ (class as usize).wrapping_mul(0x9e5)) % KNOWN
+    }
+}
+
+/// How many callables [`Sites::names`] holds.
+const KNOWN_NAMES: usize = 256;
+
+/// What a callable string runs.
+#[derive(Clone, Copy)]
+pub(crate) enum NameTarget {
+    /// A user function, or a static method with its called class.
+    User(&'static Target, Option<ClassId>),
+    Builtin(&'static builtins::Builtin),
+}
+
+/// A callable string, and what it runs in the class `scope`. (The string is
+/// held, so its address stays its own.)
+pub(crate) struct KnownName {
+    name: PhpStr,
+    scope: u32,
+    what: NameTarget,
+}
+
+impl KnownName {
+    pub(crate) fn new(name: PhpStr, scope: Option<ClassId>, what: NameTarget) -> KnownName {
+        KnownName {
+            name,
+            scope: scope_key(scope),
+            what,
+        }
+    }
+
+    #[inline(always)]
+    fn at(name: &PhpStr) -> usize {
+        name.hash_value() as usize % KNOWN_NAMES
     }
 }
 
@@ -469,6 +507,7 @@ impl Vm {
         }
         s.targets.values().for_each(|t| t.forget_classes());
         self.sites.known.iter_mut().for_each(|k| *k = None);
+        self.sites.names.iter_mut().for_each(|k| *k = None);
         let props = std::mem::take(&mut self.sites.props);
         let news = std::mem::take(&mut self.sites.news);
         // SAFETY: only the sites pointed to them: whoever has one copies what
@@ -720,9 +759,9 @@ impl Vm {
         // rules of their own.)
         let engine = internal && proto.flags.contains(ProtoFlags::SHUTDOWN_SCOPE);
         let call = match proto.code.get(self.stack[top].pc().wrapping_sub(1)) {
-            Some(i @ &Instr::Call { argc, flags, .. }) if !engine => {
+            Some(&Instr::Call { argc, flags, .. }) if !engine => {
                 let key = (u32::from(argc) + 1) << 8 | u32::from(flags.bits());
-                Some((i, key | u32::from(internal) << 31))
+                Some(((argc, flags), key | u32::from(internal) << 31))
             }
             _ => None,
         };
@@ -731,10 +770,96 @@ impl Vm {
         self.mem.uncounted(|| {
             *known.entry(key).or_insert_with(|| {
                 let sig = signatures::function(name);
-                let on_window = call.and_then(|(i, _)| OnWindow::of(b, sig, i, internal));
+                let on_window = call.and_then(|(c, _)| OnWindow::of(b, sig, c, internal));
                 Box::leak(Box::new(BuiltinTarget { b, sig, on_window }))
             })
         })
+    }
+
+    /// How the callback `b` runs with `argc` arguments (see
+    /// [`OnWindow::of_callback`]).
+    pub(crate) fn callback_builtin(
+        &mut self,
+        b: &'static builtins::Builtin,
+        argc: usize,
+        direct: bool,
+        unused: bool,
+    ) -> &'static BuiltinTarget {
+        let argc = argc.min(u16::MAX as usize) as u16;
+        let flags = if unused {
+            CallFlags::RESULT_UNUSED
+        } else {
+            CallFlags::default()
+        };
+        let bits = 1 << 30 | u32::from(direct) << 29 | u32::from(unused);
+        let key = (
+            std::ptr::from_ref(b) as usize,
+            (u32::from(argc) + 1) << 8 | bits,
+        );
+        let known = &mut self.sites.builtins;
+        if let Some(t) = known.get(&key) {
+            return t;
+        }
+        self.mem.uncounted(|| {
+            let sig = signatures::function(b.name.as_bytes());
+            let on_window = OnWindow::of_callback(b, sig, (argc, flags), direct);
+            let t: &'static BuiltinTarget =
+                Box::leak(Box::new(BuiltinTarget { b, sig, on_window }));
+            known.insert(key, t);
+            t
+        })
+    }
+
+    /// What `name` as a callable runs in the class `scope`, if it was asked
+    /// before.
+    #[inline]
+    pub(crate) fn known_name(&self, name: &PhpStr, scope: Option<ClassId>) -> Option<NameTarget> {
+        let k = self.sites.names.get(KnownName::at(name))?.as_ref()?;
+        (k.name.ptr_eq(name) && k.scope == scope_key(scope)).then_some(k.what)
+    }
+
+    pub(crate) fn know_name(&mut self, k: KnownName) {
+        let list = &mut self.sites.names;
+        if list.is_empty() {
+            self.mem
+                .uncounted(|| list.resize_with(KNOWN_NAMES, || None));
+        }
+        let at = KnownName::at(&k.name);
+        list[at] = Some(k);
+    }
+
+    /// What a call of `name` from `scope` runs on an object of `cls`, if a
+    /// call met it before.
+    #[inline]
+    pub(crate) fn known_method(
+        &self,
+        cls: ClassId,
+        name: &PhpStr,
+        scope: Option<ClassId>,
+    ) -> Option<&'static Target> {
+        let k = self.sites.known.get(KnownMethod::at(name, cls))?.as_ref()?;
+        (k.name.ptr_eq(name) && k.class == cls && k.scope == scope_key(scope)).then_some(k.target)
+    }
+
+    /// Remember for [`Vm::known_method`] that it runs `target`, which has a
+    /// `$this`.
+    pub(crate) fn know_method(
+        &mut self,
+        class: ClassId,
+        name: &PhpStr,
+        scope: Option<ClassId>,
+        target: &'static Target,
+    ) {
+        let list = &mut self.sites.known;
+        if list.is_empty() {
+            self.mem.uncounted(|| list.resize_with(KNOWN, || None));
+        }
+        list[KnownMethod::at(name, class)] = Some(KnownMethod {
+            name: name.clone(),
+            class,
+            scope: scope_key(scope),
+            target,
+        });
     }
 
     /// The method that `$o->m()` run by the frame `f` calls on an object of
@@ -766,13 +891,10 @@ impl Vm {
     ) -> Option<(&'static Target, bool)> {
         let f = &self.stack[top];
         let key = &f.proto.names[name as usize];
-        let at = KnownMethod::at(key, cls);
-        if let Some(Some(k)) = self.sites.known.get(at) {
-            if k.name.ptr_eq(key) && k.class == cls && k.scope == scope_key(f.defining_class) {
-                self.remember(top, site, cls + 1, k.target, 0);
-                // SAFETY: just set.
-                return Some(unsafe { site.get().target() });
-            }
+        if let Some(t) = self.known_method(cls, key, f.defining_class) {
+            self.remember(top, site, cls + 1, t, 0);
+            // SAFETY: just set.
+            return Some(unsafe { site.get().target() });
         }
         let mut checked = false;
         // The check asks the object each time, unless the class has php's
@@ -796,23 +918,13 @@ impl Vm {
         if m.is_static || self.class(cls).name.as_bytes() == b"Generator" {
             return None;
         }
-        let known = (!checked && !m.proto.is_internal())
-            .then(|| (key.clone(), scope_key(f.defining_class)));
+        let known = (!checked && !m.proto.is_internal()).then(|| (key.clone(), f.defining_class));
         let t = self.target(&m.unit_fn(), Some(m.defining_class));
         if !t.has_this() {
             return None;
         }
         if let Some((name, scope)) = known {
-            let list = &mut self.sites.known;
-            if list.is_empty() {
-                self.mem.uncounted(|| list.resize_with(KNOWN, || None));
-            }
-            list[at] = Some(KnownMethod {
-                name,
-                class: cls,
-                scope,
-                target: t,
-            });
+            self.know_method(cls, &name, scope, t);
         }
         self.remember(top, site, cls + 1, t, 0);
         // SAFETY: just set.

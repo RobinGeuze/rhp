@@ -1747,7 +1747,7 @@ impl Vm {
     /// it to its end. The arguments come back when the general path has to
     /// make the call.
     #[inline(always)]
-    fn run_direct(
+    pub(crate) fn run_direct(
         &mut self,
         t: &'static Target,
         this: Option<&ObjectHandle>,
@@ -2352,15 +2352,19 @@ impl Vm {
             if cd.wrapped.is_none() {
                 // (It may change the variable it is called through.)
                 let cd = cd.clone();
-                if !matches!(&self.zpp_fcc, Some((p, _)) if std::ptr::eq(*p, callable)) {
-                    self.fcc_scope.set(None);
-                }
+                self.fcc_scope.set(None);
                 let t = self.closure_target(&cd);
                 args = match self.run_direct(t, None, cd.bound_static, Some(&cd), args) {
                     Ok(r) => return r,
                     Err(args) => args,
                 };
             }
+        }
+        if !dynamic && caller.is_none() {
+            args = match self.call_checked(callable, args) {
+                Ok(r) => return r,
+                Err(args) => args,
+            };
         }
         let c = deref(callable);
         // `[$closure, '__invoke']`: Closure::__invoke is internal, so the
@@ -2411,10 +2415,7 @@ impl Vm {
                 return r;
             }
         }
-        let zpp = match &self.zpp_fcc {
-            Some((p, callee)) if std::ptr::eq(*p, callable) => Some(callee.clone()),
-            _ => None,
-        };
+        let zpp = self.zpp_fcc.find(callable).map(|c| c.callee.clone());
         let callee = if let Some(callee) = zpp {
             // The running builtin's zpp resolved this very argument.
             callee
@@ -3969,7 +3970,7 @@ impl Vm {
         }
         // php's zpp runs in the builtin's frame: a count or parse error is
         // raised as the call's, with the arguments as converted so far.
-        self.zpp_fcc = None;
+        let checked = self.zpp_fcc.len();
         if std::mem::take(&mut self.dyn_raw_args) {
             use rhp_bytecode::signatures::Signature;
             for (i, a) in args.iter_mut().enumerate() {
@@ -4021,7 +4022,7 @@ impl Vm {
                 Some(e) => Err(e),
                 None => self.run_builtin_fn(builtin, &args, dynamic, icall),
             };
-            self.zpp_fcc = None;
+            self.zpp_fcc.truncate(checked);
             // ZEND_ARRAY_KEY_EXISTS: zend_illegal_array_offset_access.
             let r = match r {
                 Err(Thrown::Error {
@@ -4071,7 +4072,7 @@ impl Vm {
             Some(e) => Err(e),
             None => self.run_builtin_fn(builtin, &args, dynamic, icall),
         };
-        self.zpp_fcc = None;
+        self.zpp_fcc.truncate(checked);
         // What a stream operation queued without reaching a host.
         self.flush_stream_diags(builtin.name, &args);
         let r = self.builtin_returns(r);

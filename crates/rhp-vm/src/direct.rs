@@ -254,6 +254,23 @@ impl Target {
         (s.ncaptures as usize == cd.captures.len()).then_some(s)
     }
 
+    /// How the closure `cd`, whose body it is, or else it with its `$this`
+    /// can be called directly.
+    #[inline(always)]
+    fn callable_shape(
+        &self,
+        this: Option<&ObjectHandle>,
+        cd: Option<&Rc<ClosureData>>,
+    ) -> Option<&Shape> {
+        match cd {
+            Some(cd) => self.closure_shape(cd),
+            None => self
+                .shape
+                .as_ref()
+                .filter(|s| s.ncaptures == 0 && (this.is_none() || s.this != Reg::MAX)),
+        }
+    }
+
     /// A class id is about to name another class.
     pub(crate) fn forget_classes(&self) {
         if let Some(s) = &self.shape {
@@ -626,14 +643,7 @@ impl Vm {
         cd: Option<&Rc<ClosureData>>,
         args: &mut Vec<Value>,
     ) -> bool {
-        let s = match cd {
-            Some(cd) => t.closure_shape(cd),
-            None => t
-                .shape
-                .as_ref()
-                .filter(|s| s.ncaptures == 0 && (this.is_none() || s.this != Reg::MAX)),
-        };
-        let Some(s) = s else {
+        let Some(s) = t.callable_shape(this, cd) else {
             return false;
         };
         let argc = args.len().min(u16::MAX as usize) as u16;
@@ -657,6 +667,48 @@ impl Vm {
             };
             self.push_direct(t, s, this, called, (window, argc), how);
         }
+        true
+    }
+
+    /// Push the frame of a call that frame `top` makes of a callback: of the
+    /// closure `cd`, or else of `t` with its `$this`. The `argc` arguments
+    /// move from `window`. False, with nothing done but references read: the
+    /// general path has to make the call.
+    ///
+    /// # Safety
+    /// `top` is the top frame. There are `argc` values at `window`, no
+    /// variables among them.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) unsafe fn enter_callback(
+        &mut self,
+        top: usize,
+        t: &'static Target,
+        this: Option<&ObjectHandle>,
+        called: Option<ClassId>,
+        cd: Option<&Rc<ClosureData>>,
+        (window, argc): (*mut Value, u16),
+        dst: Reg,
+    ) -> bool {
+        let Some(s) = t.callable_shape(this, cd) else {
+            return false;
+        };
+        let weak = !self.stack[top].proto.strict_types;
+        if !self.args_fit(t, s, window, argc, called, weak) {
+            return false;
+        }
+        let how = Entry {
+            dst,
+            // (A closure's is looked up when it returns something to free.)
+            discard: cd.is_none() && self.frame_at_discarded_call(top),
+            capture: false,
+            internal_caller: false,
+            closure: cd,
+        };
+        let this = match cd {
+            Some(cd) => s.bound_this(cd),
+            None => this.map(|o| Value::Object(o.clone())),
+        };
+        self.push_direct(t, s, this, called, (window, argc), how);
         true
     }
 

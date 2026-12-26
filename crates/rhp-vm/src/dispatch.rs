@@ -2281,6 +2281,17 @@ impl Vm {
                             let &BuiltinTarget {
                                 b: builtin, sig, ..
                             } = t;
+                            if flags.contains(CallFlags::USER_CALL)
+                                && flags.contains(CallFlags::INLINE)
+                                && self.enter_user_call(
+                                    top,
+                                    argc == 2 && builtin.name == "call_user_func_array",
+                                    CallRegs { dst, base, argc },
+                                    flags,
+                                )?
+                            {
+                                continue 'frame;
+                            }
                             let inline = flags.contains(CallFlags::INLINE);
                             let icall = flags.contains(CallFlags::ICALL);
                             self.cuf_caller = flags

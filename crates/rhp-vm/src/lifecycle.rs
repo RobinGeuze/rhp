@@ -194,7 +194,7 @@ impl Vm {
             builtin_dynamic: false,
             builtin_frameless: false,
             callable_refused: None,
-            zpp_fcc: None,
+            zpp_fcc: Default::default(),
             wrappers,
             wrappers_off: HashMap::new(),
             user_wrappers: Vec::new(),

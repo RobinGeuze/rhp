@@ -95,9 +95,9 @@ pub(super) fn call(
             let name = conv::to_str(&args[0]);
             let Some(id) = host.resolve_class_autoload(name.as_bytes())? else {
                 let msg = [
-                    b"SoapServer::setClass(): Argument #1 ($class) must be a valid class name, ",
+                    b"SoapServer::setClass(): Argument #1 ($class) must be a valid class name, \"",
                     name.as_bytes(),
-                    b" given",
+                    b"\" given",
                 ]
                 .concat();
                 return Err(Thrown::type_error(
@@ -151,7 +151,7 @@ pub(super) fn call(
                 &given(5).unwrap_or_default(),
             )?;
             soap_server_fault_ex(host, None, &fault, None)?;
-            Err(bailout())
+            Err(bailout(host))
         }
         "addSoapHeader" => {
             let mut headers = service.headers.borrow_mut();
@@ -185,9 +185,9 @@ fn set_handler(service: &Service, h: Handler) {
     drop(old);
 }
 
-/// zend_bailout()
-fn bailout() -> Thrown {
-    Thrown::Exit(255)
+/// zend_bailout(): the script ends, its exit status stays.
+fn bailout(host: &dyn Host) -> Thrown {
+    Thrown::Exit(host.exit_status())
 }
 
 fn construct(host: &mut dyn Host, this: &ObjectHandle, args: &[Value]) -> R<Value> {
@@ -516,7 +516,7 @@ pub(super) fn soap_server_fault(host: &mut dyn Host, code: &str, string: &str) -
         Err(t) => return t,
     };
     match soap_server_fault_ex(host, None, &fault, None) {
-        Ok(()) => bailout(),
+        Ok(()) => bailout(host),
         Err(t) => t,
     }
 }

@@ -35,6 +35,14 @@ pub(crate) unsafe fn cs(p: *const xmlChar) -> Vec<u8> {
     cstr(p).to_vec()
 }
 
+/// The node's name as printf's `%s` shows it: a CDATA section has none.
+pub(crate) unsafe fn shown_name(node: Node) -> Vec<u8> {
+    if (*node).name.is_null() {
+        return b"(null)".to_vec();
+    }
+    cs((*node).name)
+}
+
 pub(crate) fn zp(s: &CStr) -> *const xmlChar {
     s.as_ptr().cast()
 }

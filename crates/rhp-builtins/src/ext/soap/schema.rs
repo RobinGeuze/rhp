@@ -35,7 +35,7 @@ fn error(host: &mut dyn Host, parts: &[&[u8]]) -> Thrown {
 }
 
 unsafe fn unexpected(host: &mut dyn Host, node: Node, place: &str) -> Thrown {
-    let name = cs((*node).name);
+    let name = shown_name(node);
     error(host, &[b"unexpected <", &name, b"> in ", place.as_bytes()])
 }
 

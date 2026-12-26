@@ -878,6 +878,7 @@ const BOOLEAN_INI: &[&str] = &[
     "session.use_strict_mode",
     "session.use_trans_sid",
     "short_open_tag",
+    "soap.wsdl_cache_enabled",
     "sqlite3.defensive",
     "xmlrpc_errors",
     "zend.detect_unicode",

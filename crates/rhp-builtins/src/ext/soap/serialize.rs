@@ -1306,20 +1306,11 @@ fn array_to_string(t: &SdlType, name: &[u8], buf: &mut Vec<u8>) {
         }
         return;
     }
-    if let Some(ext) = extra(SOAP_1_2_ENC_NAMESPACE, "itemType", "itemType") {
-        buf.extend_from_slice(ext.val.to_bytes());
-    } else {
-        let only = t.only_element().and_then(|e| encode_name(&e.encode.get()));
-        buf.extend(only.unwrap_or_else(|| b"anyType".to_vec()));
-    }
+    // (php looks for SOAP 1.2's itemType and arraySize under a key that is a
+    // byte too long: it never finds them)
+    let only = t.only_element().and_then(|e| encode_name(&e.encode.get()));
+    buf.extend(only.unwrap_or_else(|| b"anyType".to_vec()));
     buf.push(b' ');
     buf.extend_from_slice(name);
-    match extra(SOAP_1_2_ENC_NAMESPACE, "arraySize", "itemType") {
-        Some(ext) => {
-            buf.push(b'[');
-            buf.extend_from_slice(ext.val.to_bytes());
-            buf.push(b']');
-        }
-        None => buf.extend_from_slice(b"[]"),
-    }
+    buf.extend_from_slice(b"[]");
 }

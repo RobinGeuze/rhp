@@ -1387,6 +1387,8 @@ class ReflectionExtension implements Reflector {
         'dom' => ['libxml' => 'Required', 'lexbor' => 'Required', 'domxml' => 'Conflicts'],
         'xml' => ['libxml' => 'Required'], 'xmlreader' => ['dom' => 'Required', 'libxml' => 'Required'],
         'xmlwriter' => ['libxml' => 'Required'], 'zip' => ['pcre' => 'Required'],
+        'soap' => ['date' => 'Required', 'libxml' => 'Required', 'session' => 'Optional'],
+        'xsl' => ['libxml' => 'Required', 'dom' => 'Required'],
         'exif' => ['standard' => 'Required', 'mbstring' => 'Optional'],
     ]; }
     public function info(): void { __reflect_ext('info', $this->name); }

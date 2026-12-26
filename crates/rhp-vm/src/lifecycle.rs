@@ -1105,6 +1105,10 @@ impl Vm {
                 drop(h);
                 self.globals.shift_remove(&name[..]);
                 let v = std::mem::replace(&mut *cell.borrow_mut(), Value::Null);
+                if idx.is_none() {
+                    // (What it holds goes in its class's order.)
+                    self.note_drop(&v);
+                }
                 drop(v);
                 if let Some(h) = idx.and_then(|i| self.destructibles.remove(i)) {
                     let base = self.steps_base();

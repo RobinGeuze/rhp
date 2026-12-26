@@ -317,7 +317,7 @@ fn step(h: &ObjectHandle) {
     slots::set(h, INDEX, Value::Int(index.wrapping_add(1)));
 }
 
-fn rewind(h: &ObjectHandle) {
+pub(super) fn rewind(h: &ObjectHandle) {
     let first = slots::array(h, OBJECTS, |a| {
         a.pos() == a.fetch_from(0).map_or(0, |(p, _, _)| p)
     });

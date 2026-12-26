@@ -25,12 +25,13 @@ use crate::zend::zpp::{bool_param, zval_value_name};
 use crate::{Host, Thrown};
 
 /// spl_object_storage_new_ex's clone attaches the elements one by one, which
-/// a running getHash() prohibits.
+/// a running getHash() prohibits, and stands on the first.
 fn spl_object_storage_clone(
     host: &mut dyn Host,
     src: &ObjectHandle,
-    _dst: &ObjectHandle,
+    dst: &ObjectHandle,
 ) -> Result<(), Thrown> {
+    observer::rewind(dst);
     if storage_is_empty(src, "\0SplObjectStorage\0__o") {
         return Ok(());
     }

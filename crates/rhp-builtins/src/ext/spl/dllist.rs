@@ -17,10 +17,11 @@ use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 use super::plain::{method, PlainMethod};
 use super::slots;
 use crate::zend::internal_iterator::{self, IteratorFuncs};
-use crate::zend::object_handlers::{FreeOrder, ObjectHandlers};
+use crate::zend::object_handlers::{CloneObj, FreeOrder, ObjectHandlers};
 use crate::{Host, Thrown};
 
 pub(super) static HANDLERS: ObjectHandlers = ObjectHandlers {
+    clone_obj: CloneObj::Custom(clone),
     get_iterator: Some(get_iterator),
     free_order: FreeOrder::Linked(from_tail),
     ..ObjectHandlers::STD
@@ -107,25 +108,33 @@ fn from_tail(h: &ObjectHandle) -> Option<Vec<i64>> {
     Some(ids)
 }
 
-/// Make `a` and `b` neighbours; `None`: beyond that end of the list.
+/// Make `a` and `b` neighbours; `None`: beyond that end of the list. The
+/// element at an end has no link there: an element put behind it later may be
+/// the one next to its id.
 fn join(h: &ObjectHandle, a: Option<i64>, b: Option<i64>) {
+    let put = |links: usize, id: i64, to: i64, plain: bool| {
+        slots::array_mut(h, links, |l| match plain {
+            true if l.is_empty() => {}
+            true => drop(l.remove(&ArrayKey::Int(id))),
+            false => l.insert(ArrayKey::Int(id), Value::Int(to)),
+        });
+    };
     if let (Some(a), Some(b)) = (a, b) {
-        let put = |links: usize, id: i64, to: i64, plain: bool| {
-            slots::array_mut(h, links, |l| match plain {
-                true if l.is_empty() => {}
-                true => drop(l.remove(&ArrayKey::Int(id))),
-                false => l.insert(ArrayKey::Int(id), Value::Int(to)),
-            });
-        };
         put(NEXT, a, b, b == a + 1);
         put(PREV, b, a, b == a + 1);
         return;
     }
     if a.is_none() {
         slots::set_int(h, HEAD, b);
+        if let Some(b) = b {
+            put(PREV, b, 0, true);
+        }
     }
     if b.is_none() {
         slots::set_int(h, TAIL, a);
+        if let Some(a) = a {
+            put(NEXT, a, 0, true);
+        }
     }
 }
 
@@ -266,6 +275,12 @@ fn get_iterator(
         walk: Cell::new(own_walk(h)),
     };
     internal_iterator::create(host, Box::new(it))
+}
+
+/// spl_dllist_object_new_ex's clone stands on its head, at position 0.
+fn clone(_: &mut dyn Host, _: &ObjectHandle, new: &ObjectHandle) -> Result<(), Thrown> {
+    set_walk(new, (slots::int(new, HEAD), 0));
+    Ok(())
 }
 
 // --- the methods -------------------------------------------------------------

@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_bytecode::{AttributeProto, ConstInitProto, DeclMeta, FunctionProto, TypeHint, TypeKind};
+use rhp_values::text::lossless;
 use rhp_values::{
     ArrayKey, ClassId, ClassKind, ObjectHandle, PhpArray, PhpStr, Thrown, Value, Visibility,
 };
@@ -341,6 +342,13 @@ impl Vm {
                 let cid = self.refl_class(args)?;
                 let name = arg_bytes(args, 1);
                 self.const_info(cid, &name)
+            }
+            b"const_value" => {
+                let cid = self.refl_class(args)?;
+                let name = arg_bytes(args, 1);
+                let display = self.classes[cid as usize].name.clone();
+                let v = self.class_const_value(cid, &name, display.as_bytes(), false)?;
+                Ok(v.unwrap_or(Value::Null))
             }
             b"prop" => {
                 let cid = self.refl_class(args)?;
@@ -872,7 +880,7 @@ impl Vm {
             }
             _ => Err(Thrown::error(
                 "Error",
-                format!("unknown reflection op {}", String::from_utf8_lossy(op)),
+                format!("unknown reflection op {}", lossless(op)),
             )),
         }
     }
@@ -1391,9 +1399,8 @@ impl Vm {
         if ocls != rcls && !prop.as_ref().is_some_and(|p| p.vis == Visibility::Private) {
             prop = self.access_prop(ocls, &name);
         }
-        let cname =
-            |c: ClassId| String::from_utf8_lossy(self.class(c).name.as_bytes()).into_owned();
-        let shown = String::from_utf8_lossy(name.as_bytes());
+        let cname = |c: ClassId| lossless(self.class(c).name.as_bytes()).into_owned();
+        let shown = lossless(name.as_bytes());
         let what = match &prop {
             None => format!("dynamic property {}::${shown}", cname(rcls)),
             Some(p) if p.is_static() => format!("static property {}::${shown}", cname(p.decl)),
@@ -1403,10 +1410,7 @@ impl Vm {
         };
         Err(Thrown::error(
             "ReflectionException",
-            format!(
-                "Cannot use {}() on {what}",
-                String::from_utf8_lossy(&arg_bytes(args, 3))
-            ),
+            format!("Cannot use {}() on {what}", lossless(&arg_bytes(args, 3))),
         ))
     }
 
@@ -1449,10 +1453,7 @@ impl Vm {
         if let Ok(Some(c)) = found {
             return Ok(Some(c));
         }
-        let e = Thrown::error(
-            "Error",
-            format!("Class \"{}\" not found", String::from_utf8_lossy(&name)),
-        );
+        let e = Thrown::error("Error", format!("Class \"{}\" not found", lossless(&name)));
         // What the autoloader threw becomes the previous exception.
         Err(match found {
             Err(t) => rhp_builtins::Host::chain_thrown(self, e, t),
@@ -1883,17 +1884,6 @@ impl Vm {
         {
             return Ok(Value::Null);
         }
-        let display = self.classes[cid as usize].name.as_bytes().to_vec();
-        if c.init.is_some() {
-            // Evaluate a pending constant expression (php's
-            // zend_update_class_constant).
-            self.class_const_value(cid, name, &display, false)?;
-        }
-        let value = self.classes[cid as usize]
-            .constants
-            .get(name)
-            .map(|c| c.value.clone())
-            .unwrap_or(Value::Null);
         let (meta, is_final, _) = self.find_const_meta(decl, name).unwrap_or_default();
         let is_case = self.classes[decl as usize]
             .proto
@@ -1908,7 +1898,8 @@ impl Vm {
             "class",
             s(self.classes[decl as usize].name.as_bytes()),
         );
-        put(&mut a, "value", value);
+        let of = self.classes[cid as usize].name.clone();
+        put(&mut a, "of", Value::Str(of));
         put(&mut a, "vis", Value::Int(vis_flag(c.visibility)));
         let mut mods = vis_flag(c.visibility);
         // A case is public only (ZEND_CLASS_CONST_IS_CASE is not final).
@@ -2157,17 +2148,22 @@ impl Vm {
                 "Error",
                 format!(
                     "Cannot instantiate {what} {}",
-                    String::from_utf8_lossy(entry.name.as_bytes())
+                    lossless(entry.name.as_bytes())
                 ),
             ));
         }
         self.update_class_constants(cid)?;
         let obj = self.new_object(cid);
         self.check_ctor_access(top, cid)?;
-        let (argv, named) = self.split_call_args(&argv)?;
+        let (argv, named) = self.split_call_args(argv)?;
         match self.lookup_method(cid, b"__construct") {
             Some(m) => {
-                let argv = self.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
+                let argv = self.place_named_args(
+                    &m.proto,
+                    (Some(m.defining_class), Some(&obj)),
+                    argv,
+                    named,
+                )?;
                 let strict = self.caller_strict();
                 self.call_sync_mode(&m, Some(obj.clone()), cid, argv, Some(strict))?;
             }
@@ -2175,10 +2171,7 @@ impl Vm {
                 if let Some((name, _)) = named.first() {
                     return Err(Thrown::error(
                         "Error",
-                        format!(
-                            "Unknown named parameter ${}",
-                            String::from_utf8_lossy(name.as_bytes())
-                        ),
+                        format!("Unknown named parameter ${}", lossless(name.as_bytes())),
                     ));
                 }
             }
@@ -2281,7 +2274,7 @@ impl Vm {
                 if let Some(&i) = self.fn_names.get(&lc(name)) {
                     Some(FnSubject::Func(self.functions[i].clone()))
                 } else if crate::calls::user_visible_builtin(name) {
-                    rhp_builtins::lookup_lc(String::from_utf8_lossy(&lc(name)).as_ref())
+                    rhp_builtins::lookup_lc(lossless(&lc(name)).as_ref())
                         .map(|b| FnSubject::Builtin(b.name))
                 } else {
                     None

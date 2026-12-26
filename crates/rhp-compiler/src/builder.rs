@@ -71,6 +71,8 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) discard_calls: Vec<rhp_bytecode::Pc>,
     /// See [`FunctionProto::new_ranges`].
     pub(crate) new_ranges: Vec<(rhp_bytecode::Pc, rhp_bytecode::Pc, Reg)>,
+    /// See [`FunctionProto::arg_ranges`].
+    pub(crate) arg_ranges: Vec<rhp_bytecode::ArgRange>,
     /// See [`FunctionProto::send_kinds`].
     pub(crate) send_kinds: Vec<(rhp_bytecode::Pc, u16, u8)>,
     /// See [`FunctionProto::sent_vars`].
@@ -128,6 +130,12 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) sc_jumps: Vec<(usize, Reg)>,
     /// Compiling a `const` declaration's value (a constant expression).
     pub(crate) in_const_decl: bool,
+    /// Compiling a parameter's default value: each node reports at its own
+    /// line, as in a constant-expression thunk.
+    pub(crate) in_param_default: bool,
+    /// The keys [`ProtoBuilder::note_owned_key`] noted.
+    pub(crate) owned_keys: Vec<Reg>,
+    pub(crate) param_defaults: Vec<rhp_bytecode::ParamDefaultCode>,
     /// CV 0 is `$this`, always set (instance methods and hooks).
     pub(crate) this_bound: bool,
     /// The body contains `yield`.
@@ -207,6 +215,7 @@ impl<'c> ProtoBuilder<'c> {
             const_attrs: Vec::new(),
             discard_calls: Vec::new(),
             new_ranges: Vec::new(),
+            arg_ranges: Vec::new(),
             send_kinds: Vec::new(),
             sent_vars: Vec::new(),
             pending_sends: None,
@@ -227,6 +236,9 @@ impl<'c> ProtoBuilder<'c> {
             ret_type: None,
             this_bound: false,
             in_const_decl: false,
+            in_param_default: false,
+            owned_keys: Vec::new(),
+            param_defaults: Vec::new(),
             sc_inner: 0,
             sc_jumps: Vec::new(),
             func_arg_read: false,
@@ -323,6 +335,16 @@ impl<'c> ProtoBuilder<'c> {
         if !matches!(self.code.last(), Some(Instr::RetNull)) {
             self.code.push(Instr::RetNull);
         }
+        if self.is_generator
+            && self
+                .code
+                .iter()
+                .any(|i| matches!(i, Instr::CreateGenerator))
+        {
+            proto
+                .flags
+                .insert(rhp_bytecode::ProtoFlags::CREATES_GENERATOR);
+        }
         proto.code = self.code;
         proto.number_sites();
         proto.consts = self.consts;
@@ -332,6 +354,8 @@ impl<'c> ProtoBuilder<'c> {
         proto.discard_calls = self.discard_calls;
         proto.discard_calls.shrink_to_fit();
         proto.new_ranges = self.new_ranges;
+        proto.arg_ranges = self.arg_ranges;
+        proto.arg_ranges.shrink_to_fit();
         proto.send_kinds = self.send_kinds;
         proto.send_kinds.shrink_to_fit();
         proto.sent_vars = self.sent_vars;
@@ -342,6 +366,8 @@ impl<'c> ProtoBuilder<'c> {
             .map(|n| PhpStr::from_bytes(n.clone()))
             .collect();
         proto.debug.lines = self.lines;
+        proto.debug.param_defaults = self.param_defaults;
+        proto.debug.param_defaults.shrink_to_fit();
         proto.debug.file = self.cx.file.clone();
         proto.superglobals = self
             .cv_map
@@ -382,6 +408,10 @@ impl<'c> ProtoBuilder<'c> {
                 | Instr::CallDyn { .. }
                 | Instr::CallDynV { .. }
                 | Instr::InitDynCall { .. }
+                | Instr::InitMethod { .. }
+                | Instr::InitMethodDyn { .. }
+                | Instr::InitStatic { .. }
+                | Instr::InitStaticDyn { .. }
                 | Instr::New { .. }
                 | Instr::NewObj { .. }
                 | Instr::NewCall { .. }
@@ -557,12 +587,14 @@ impl<'c> ProtoBuilder<'c> {
             return r;
         }
         let dst = self.alloc_temp();
+        let shown = self.intern_name(name);
         let name = self.intern_name(&name.to_ascii_lowercase());
         let fallback = self.intern_fallback(&fallback.as_ref().map(|f| f.to_ascii_lowercase()));
         self.emit(Instr::ResolveFunc {
             dst,
             name,
             fallback,
+            shown,
         });
         *callee = Some(dst);
         dst
@@ -586,6 +618,15 @@ impl<'c> ProtoBuilder<'c> {
         }
     }
 
+    /// After the code of the parameters, if there is any (`needed`).
+    pub(crate) fn emit_create_generator(&mut self, line: u32, needed: bool) {
+        if self.is_generator && needed {
+            let was = std::mem::replace(&mut self.cur_line, line);
+            self.emit(Instr::CreateGenerator);
+            self.cur_line = was;
+        }
+    }
+
     /// Emit prologue code for non-constant parameter defaults (e.g.
     /// `$v = self::CONST`): for each, `JmpIfArg index -> after` skips the init when
     /// the argument was passed, else the default expression is evaluated into the
@@ -594,9 +635,9 @@ impl<'c> ProtoBuilder<'c> {
     /// (php's RECV_INIT), at the parameter's line.
     pub(crate) fn emit_param_defaults(
         &mut self,
-        defs: &[(u16, Reg, &Expression, Option<u32>)],
+        defs: &[crate::functions::ComputedDefault],
     ) -> Result<(), Thrown> {
-        for &(index, cv, expr, check_line) in defs {
+        for &(index, cv, expr, param_line, typed) in defs {
             let jpos = self.code.len();
             self.emit(Instr::Nop); // JmpIfArg index -> after (patched)
             let cache = crate::constexpr::recv_init_cacheable(expr);
@@ -605,15 +646,21 @@ impl<'c> ProtoBuilder<'c> {
                 self.emit(Instr::Nop); // RecvInitCached index -> check (patched)
             }
             let saved_line = self.cur_line;
-            {
-                // RECV_INIT runs on the parameter's line
-                use mago_span::HasSpan;
-                self.cur_line = self.cx.line_of(expr.span().start.offset);
-            }
+            let start = self.here();
             self.in_const_decl = true;
+            self.in_param_default = true;
             let t = self.compile_expr(expr);
+            self.in_param_default = false;
             self.in_const_decl = false;
             self.cur_line = saved_line;
+            if !self.cx.is_prelude {
+                self.param_defaults.push(rhp_bytecode::ParamDefaultCode {
+                    start,
+                    end: self.here(),
+                    line: param_line,
+                    plain: matches!(expr, Expression::ConstantAccess(_)),
+                });
+            }
             let t = t?;
             self.emit(Instr::Mov { dst: cv, src: t });
             if let Some(strings) = cache {
@@ -623,8 +670,8 @@ impl<'c> ProtoBuilder<'c> {
                     target: self.here(),
                 };
             }
-            if let Some(line) = check_line {
-                let saved = std::mem::replace(&mut self.cur_line, line);
+            if typed {
+                let saved = std::mem::replace(&mut self.cur_line, param_line);
                 self.emit(Instr::RecvInitCheck { index });
                 self.cur_line = saved;
             }

@@ -246,9 +246,8 @@ pub type ObjectHandle = Rc<RefCell<ObjectData>>;    // Value::Object(ObjectHandl
    is id 1 again). No reuse once shutdown destructors start. Closures and
    generators take handles too. Ids match php where objects die when php frees
    them: argument temporaries move into the call (`MovTake`), a method call's
-   temporary object is released by the call. Objects that only php's cycle
-   collector frees, and objects whose destructor rhp runs later than php, still
-   give their handle back later than php does.
+   temporary object is released by the call, and a handle freed around a
+   destructor waits its turn (bytecode.md, "Destructors and handles").
 3. **Property initialization**, in `classes[cid].props` order (parent-first,
    verified below): slot `i` of `PropEntry` `i` gets `v`, where `v` is
    `default.clone()` (`PropDefault::Value`), the result of running the `Init`
@@ -567,6 +566,13 @@ point when that differs. A thunk that is just a global constant name, or
 has no class scope (a function's attribute argument or parameter default),
 is `CONST_EXPR_PLAIN` and sets no override, and an autoloader runs without one
 (`zend_lookup_class`).
+
+A parameter's default is compiled into its function instead of a thunk;
+`DebugInfo::param_defaults` lists that code. To php it is one ZEND_RECV_INIT:
+the frame's own line is the parameter's (or that of the default's last constant
+name, where the compiler leaves its line), and with a class scope the nodes'
+lines are the override. The override's file is always that of the scope's
+class, also for code from a trait in another file.
 
 ---
 

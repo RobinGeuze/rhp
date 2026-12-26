@@ -256,7 +256,7 @@ fn date_period_write_property(
             "Error",
             format!(
                 "Cannot modify readonly property DatePeriod::${}",
-                String::from_utf8_lossy(name)
+                rhp_values::text::lossless(name)
             ),
         ));
     }
@@ -289,8 +289,8 @@ fn date_period_unset_property(
             "Error",
             format!(
                 "Cannot unset {}::${}",
-                String::from_utf8_lossy(&class),
-                String::from_utf8_lossy(name)
+                rhp_values::text::lossless(&class),
+                rhp_values::text::lossless(name)
             ),
         ));
     }
@@ -464,7 +464,7 @@ pub(crate) fn uninitialized_named(host: &dyn Host, name: &[u8]) -> Thrown {
                     "DateObjectError",
                     format!(
                         "Object of type {n} (inheriting {}) has not been correctly initialized by calling parent::__construct() in its constructor",
-                        String::from_utf8_lossy(super::c_str(&p))
+                        rhp_values::text::lossless(super::c_str(&p))
                     ),
                 );
             }
@@ -920,7 +920,9 @@ pub(crate) fn dval_to_lval(host: &mut dyn Host, d: f64) -> Result<i64, Thrown> {
         let shown = String::from_utf8_lossy(&rhp_values::fmt::float_serialize(d)).into_owned();
         host.emit_diagnostic(
             crate::E_WARNING,
-            format!("The float {shown} is not representable as an int, cast occurred").as_bytes(),
+            &rhp_values::text::bytes(&format!(
+                "The float {shown} is not representable as an int, cast occurred"
+            )),
         )?;
     }
     Ok(rhp_values::float_to_int(d))

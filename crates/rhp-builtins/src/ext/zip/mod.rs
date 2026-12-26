@@ -41,15 +41,19 @@ static HANDLERS: ObjectHandlers = ObjectHandlers {
     foreach_properties: true,
     unset_leaves_hooks: true,
     clone_obj: CloneObj::None,
-    free_obj_host: Some(object_free),
+    dtor_obj_after: Some(object_dtor),
+    free_obj_host: Some(|host, obj| object_dtor(host, obj, false)),
     ..ObjectHandlers::STD
 };
 
 /// php_zip_object_dtor after the class's `__destruct`: the object gives up
 /// its archive, whose close can run callbacks: here, where there is a host.
-/// The payload's `Drop` closes an archive the destructor pass did not
-/// reach, without them.
-fn object_free(host: &mut dyn Host, obj: &ObjectHandle) -> Result<(), Thrown> {
+/// php_zip_object_free_storage does it for an object that was not
+/// destructed. The payload's `Drop` closes an archive neither reached,
+/// without callbacks.
+/// `threw`: `__destruct` did, so no callback runs (zend_call_known_fcc does
+/// nothing while an exception is pending), which cancels the close.
+fn object_dtor(host: &mut dyn Host, obj: &ObjectHandle, threw: bool) -> Result<(), Thrown> {
     let Some(o) = crate::zend::object_handlers::payload_of::<ZipObject>(obj) else {
         return Ok(());
     };
@@ -61,6 +65,7 @@ fn object_free(host: &mut dyn Host, obj: &ObjectHandle) -> Result<(), Thrown> {
     let r = if Rc::strong_count(&a) > 2 {
         Ok(())
     } else {
+        a.threw.set(threw);
         close_last(host, None, &a)
     };
     o.archive.borrow_mut().take();
@@ -82,6 +87,8 @@ pub(crate) struct Archive {
     close: Cell<bool>,
     /// A callback bailed out: no other one runs, and nothing warns.
     bailout_callback: Cell<bool>,
+    /// The archive's object is destructed while an exception is pending.
+    threw: Cell<bool>,
     progress: RefCell<Option<Value>>,
     cancel: RefCell<Option<Value>>,
 }
@@ -95,6 +102,7 @@ impl Archive {
             out_str,
             close: Cell::new(false),
             bailout_callback: Cell::new(false),
+            threw: Cell::new(false),
             progress: RefCell::new(None),
             cancel: RefCell::new(None),
         })
@@ -176,7 +184,8 @@ fn close_last(host: &mut dyn Host, fname: Option<&str>, a: &Archive) -> Result<(
         if !a.bailout_callback.get() {
             let mut msg = b"Cannot destroy the zip context: ".to_vec();
             msg.extend_from_slice(unsafe { sys::cstr(sys::zip_strerror(za)) });
-            let warned = docref(host, fname, crate::E_WARNING, &msg, thrown.is_some());
+            let pending = thrown.is_some() || a.threw.get();
+            let warned = docref(host, fname, crate::E_WARNING, &msg, pending);
             thrown = thrown.or(warned.err());
         }
         unsafe { sys::zip_discard(za) };
@@ -494,7 +503,7 @@ unsafe extern "C" fn progress_callback(_za: *mut sys::zip_t, state: c_double, ud
     ffi::guard((), || {
         let a = unsafe { &*(ud as *const Archive) };
         // zend_call_known_fcc does nothing while an exception is pending.
-        if a.bailout_callback.get() || ffi::aborted() {
+        if a.bailout_callback.get() || a.threw.get() || ffi::aborted() {
             return;
         }
         let Some(cb) = a.progress.borrow().clone() else {
@@ -520,7 +529,7 @@ unsafe extern "C" fn cancel_callback(_za: *mut sys::zip_t, ud: *mut c_void) -> c
         if !ffi::has_host() || a.bailout_callback.get() {
             return 0;
         }
-        if ffi::aborted() {
+        if a.threw.get() || ffi::aborted() {
             return -1;
         }
         let Some(cb) = a.cancel.borrow().clone() else {

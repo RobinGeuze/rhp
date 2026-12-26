@@ -139,7 +139,7 @@ fn options_arg(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Optio
                 "{fname}(): Passing an object for argument #2 $option to {fname}() is deprecated, \
                  call get_object_vars() first instead"
             );
-            host.emit_diagnostic(crate::E_DEPRECATED, msg.as_bytes())?;
+            host.emit_diagnostic(crate::E_DEPRECATED, &rhp_values::text::bytes(&msg))?;
             Ok(Some(v))
         }
         v => Err(Thrown::type_error(format!(

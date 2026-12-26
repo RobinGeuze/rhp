@@ -1,6 +1,6 @@
 <?php
 // Every read without a limit of its own stops at memory_limit. How much is
-// asked for then depends on php's file system reads; not for str_split().
+// asked for then depends on php's file system reads and the page size.
 foreach ([
     'file_get_contents("/dev/zero");',
     'stream_get_contents(fopen("/dev/zero", "r"));',
@@ -12,8 +12,6 @@ foreach ([
 ] as $code) {
     $p = proc_open([PHP_BINARY, '-n', '-d', 'memory_limit=32M', '-d', 'log_errors=0', '-r', $code], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
     $out = stream_get_contents($pipes[1]);
-    if (!str_contains($code, 'str_split')) {
-        $out = preg_replace('/allocate \d+/', 'allocate N', $out);
-    }
+    $out = preg_replace('/allocate \d+/', 'allocate N', $out);
     echo "== $code\n", $out, proc_close($p), "\n";
 }

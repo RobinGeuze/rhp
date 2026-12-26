@@ -582,7 +582,7 @@ fn prop_dim_read(
                     if let Some(l) = long.filter(|&l| l < 0 || cnt < l) {
                         cx.warn(&format!(
                             "Cannot add element {} number {l} when only {cnt} such elements exist",
-                            String::from_utf8_lossy(sys::cstr((*mynode).name))
+                            rhp_values::text::lossless(sys::cstr((*mynode).name))
                         ))?;
                     }
                     if appendable && long.is_none_or(|l| l >= 0) {
@@ -798,7 +798,7 @@ fn prop_dim_write(
                 if let Some(l) = long.filter(|&l| l != 0) {
                     cx.warn(&format!(
                         "Cannot add element {} number {l} when only 0 such elements exist",
-                        String::from_utf8_lossy(sys::cstr((*mynode).name))
+                        rhp_values::text::lossless(sys::cstr((*mynode).name))
                     ))?;
                     return Ok(newnode);
                 }
@@ -853,7 +853,7 @@ fn prop_dim_write(
                 if let Some(l) = long.filter(|&l| l < 0 || cnt < l) {
                     cx.warn(&format!(
                         "Cannot add element {} number {l} when only {cnt} such elements exist",
-                        String::from_utf8_lossy(sys::cstr((*mynode).name))
+                        rhp_values::text::lossless(sys::cstr((*mynode).name))
                     ))?;
                 }
                 if !long.is_some_and(|l| l < 0) {
@@ -2617,7 +2617,7 @@ fn fn_sxe(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "Error",
             format!(
                 "Call to undefined method {}()",
-                String::from_utf8_lossy(&name)
+                rhp_values::text::lossless(&name)
             ),
         ));
     };
@@ -2731,7 +2731,7 @@ fn sxe_dimension_read(
             "Indirect modification of overloaded element of {} has no effect",
             String::from_utf8_lossy(&class.unwrap_or_default())
         );
-        host.emit_diagnostic(crate::E_NOTICE, msg.as_bytes())?;
+        host.emit_diagnostic(crate::E_NOTICE, &rhp_values::text::bytes(&msg))?;
         if let Some(t) = host.take_pending_throw() {
             return Err(t);
         }

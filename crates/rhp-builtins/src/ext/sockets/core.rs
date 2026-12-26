@@ -785,7 +785,7 @@ pub(super) fn fn_socket_bind(host: &mut dyn Host, args: &[Value]) -> Result<Valu
                 return Err(Thrown::error("ValueError", "invalid AF_PACKET socket"));
             }
             let sll = unsafe { &mut *(&mut st as *mut _ as *mut libc::sockaddr_ll) };
-            let c = CString::new(addr.clone()).unwrap_or_default();
+            let c = CString::new(addr.to_vec()).unwrap_or_default();
             sll.sll_ifindex = unsafe { libc::if_nametoindex(c.as_ptr()) } as i32;
             let l = std::mem::size_of::<libc::sockaddr_ll>() as libc::socklen_t;
             unsafe { libc::bind(fd, &st as *const _ as *const libc::sockaddr, l) }

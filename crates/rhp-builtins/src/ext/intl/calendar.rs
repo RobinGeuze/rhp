@@ -714,12 +714,6 @@ fn dispatch(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
         "isLeapYear" => check_i32(call, 0, call.long(0, 0))?,
         "set" => {
             let n = call.argc;
-            if call.is_method() && n > 2 {
-                host.emit_diagnostic(
-                    crate::E_DEPRECATED,
-                    b"Calling IntlCalendar::set() with more than 2 arguments is deprecated, use either IntlCalendar::setDate() or IntlCalendar::setDateTime() instead",
-                )?;
-            }
             if n > 6 {
                 return Err(Thrown::error(
                     "ArgumentCountError",
@@ -904,8 +898,9 @@ fn dispatch(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
                 Some(Value::Bool(b)) => {
                     host.emit_diagnostic(
                         crate::E_DEPRECATED,
-                        format!("{f}(): Passing bool is deprecated, use 1 or -1 instead")
-                            .as_bytes(),
+                        &rhp_values::text::bytes(&format!(
+                            "{f}(): Passing bool is deprecated, use 1 or -1 instead"
+                        )),
                     )?;
                     if b {
                         1

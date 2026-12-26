@@ -3,7 +3,7 @@ final class HashContext {
     // algorithm whose state php does not serialize (xxh3, xxh128), $__k HMAC's
     // key block over the inner pad.
     private $__algo = ''; private $__c = null; private $__d = null; private $__k = null; private $__o = 0; private $__init = null;
-    private function __construct() {}
+    private function __construct() { throw new Error('Illegal call to private/final constructor'); }
     public function __serialize(): array {
         if ($this->__o & HASH_HMAC) { throw new Exception('HashContext with HASH_HMAC option cannot be serialized'); }
         $s = __hash_context_serialize($this->__algo, $this->__c, $this);
@@ -28,7 +28,7 @@ final class HashContext {
     }
     public function __debugInfo(): array { return ['algo' => $this->__algo]; }
     public static function __make(string $algo, int $flags, ?string $key, $init = null): HashContext {
-        $c = new HashContext(); $c->__algo = $algo === 'snefru256' ? 'snefru' : $algo; $c->__o = $flags;
+        $c = __reflect_new_instance_noctor('HashContext'); $c->__algo = $algo === 'snefru256' ? 'snefru' : $algo; $c->__o = $flags;
         if ($algo === 'xxh3' || $algo === 'xxh128') { $c->__d = ''; $c->__init = $init; return $c; }
         $c->__c = __hash_context_new($algo, $init);
         if ($key !== null) {

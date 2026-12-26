@@ -108,10 +108,10 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 .find(|md| md.name.eq_ignore_ascii_case(&name))
             {
                 // In the order the module registers them.
-                let order: &str = crate::const_modules::CONST_MODULES
+                let order = crate::zend::builtin_functions::module_constants()
                     .iter()
                     .find(|(m, _)| *m == md.name)
-                    .map_or("", |(_, names)| names);
+                    .map_or(&[][..], |(_, names)| names);
                 let mut rows = (md.constants)();
                 for (k, _) in &mut rows {
                     use crate::zend::builtin_functions::declared_const_name;
@@ -120,10 +120,7 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     }
                 }
                 rows.sort_by_cached_key(|(k, _)| {
-                    order
-                        .split(' ')
-                        .position(|n| n == &**k)
-                        .unwrap_or(usize::MAX)
+                    order.iter().position(|n| n == &**k).unwrap_or(usize::MAX)
                 });
                 for (k, v) in rows {
                     // (STDIN and its like hold what the request opened)

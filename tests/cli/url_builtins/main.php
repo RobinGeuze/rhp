@@ -3,6 +3,9 @@
 // a child process that serves an image, and 404 for anything else.
 set_error_handler(function ($no, $msg) {
     global $address;
+    if (str_starts_with($msg, 'simplexml_load_file(): ') && !preg_match('/Failed to open|find the wrapper/', $msg)) {
+        return true; // libxml's own texts, which differ between its versions
+    }
     echo "[$no] ", str_replace((string) $address, 'ADDR', $msg), "\n";
     return true;
 });

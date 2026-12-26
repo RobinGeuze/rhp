@@ -1,0 +1,144 @@
+local $b[]->a++: [Automatic conversion of false to array is deprecated]Error: Attempt to increment/decrement property "a" on null[null]
+ref $b[]->a++: Error: Attempt to increment/decrement property "a" on null[null]
+prop $b[]->a++: [Automatic conversion of false to array is deprecated]Error: Attempt to increment/decrement property "a" on null{"b":[null]}
+elem $b[]->a++: [Automatic conversion of false to array is deprecated]Error: Attempt to increment/decrement property "a" on null[[null]]
+local $b[]->a=1: [Automatic conversion of false to array is deprecated]Error: Attempt to assign property "a" on null[null]
+ref $b[]->a=1: Error: Attempt to assign property "a" on null[null]
+prop $b[]->a=1: [Automatic conversion of false to array is deprecated]Error: Attempt to assign property "a" on null{"b":[null]}
+elem $b[]->a=1: [Automatic conversion of false to array is deprecated]Error: Attempt to assign property "a" on null[[null]]
+local $b[1]->a=1: [Automatic conversion of false to array is deprecated]Error: Attempt to assign property "a" on null{"1":null}
+ref $b[1]->a=1: Error: Attempt to assign property "a" on null{"1":null}
+prop $b[1]->a=1: [Automatic conversion of false to array is deprecated]Error: Attempt to assign property "a" on null{"b":{"1":null}}
+elem $b[1]->a=1: [Automatic conversion of false to array is deprecated]Error: Attempt to assign property "a" on null[{"1":null}]
+local $b[1]->a.=1: [Automatic conversion of false to array is deprecated][Undefined array key 1]Error: Attempt to assign property "a" on null{"1":null}
+ref $b[1]->a.=1: [Undefined array key 1]Error: Attempt to assign property "a" on null{"1":null}
+prop $b[1]->a.=1: [Automatic conversion of false to array is deprecated][Undefined array key 1]Error: Attempt to assign property "a" on null{"b":{"1":null}}
+elem $b[1]->a.=1: [Automatic conversion of false to array is deprecated][Undefined array key 1]Error: Attempt to assign property "a" on null[{"1":null}]
+local $b[1][2].=1: [Automatic conversion of false to array is deprecated][Undefined array key 1][Undefined array key 2]{"1":{"2":"1"}}
+ref $b[1][2].=1: [Undefined array key 1][Undefined array key 2]{"1":{"2":"1"}}
+prop $b[1][2].=1: [Automatic conversion of false to array is deprecated][Undefined array key 1][Undefined array key 2]{"b":{"1":{"2":"1"}}}
+elem $b[1][2].=1: [Automatic conversion of false to array is deprecated][Undefined array key 1][Undefined array key 2][{"1":{"2":"1"}}]
+local $b[1][2]=1: [Automatic conversion of false to array is deprecated]{"1":{"2":1}}
+ref $b[1][2]=1: {"1":{"2":1}}
+prop $b[1][2]=1: [Automatic conversion of false to array is deprecated]{"b":{"1":{"2":1}}}
+elem $b[1][2]=1: [Automatic conversion of false to array is deprecated][{"1":{"2":1}}]
+local $b[][2]=1: [Automatic conversion of false to array is deprecated][{"2":1}]
+ref $b[][2]=1: [{"2":1}]
+prop $b[][2]=1: [Automatic conversion of false to array is deprecated]{"b":[{"2":1}]}
+elem $b[][2]=1: [Automatic conversion of false to array is deprecated][[{"2":1}]]
+local $b[1]=1: [Automatic conversion of false to array is deprecated]{"1":1}
+ref $b[1]=1: [Automatic conversion of false to array is deprecated]{"1":1}
+prop $b[1]=1: [Automatic conversion of false to array is deprecated]{"b":{"1":1}}
+elem $b[1]=1: [Automatic conversion of false to array is deprecated][{"1":1}]
+local $b[1].=1: [Automatic conversion of false to array is deprecated][Undefined array key 1]{"1":"1"}
+ref $b[1].=1: [Automatic conversion of false to array is deprecated][Undefined array key 1]{"1":"1"}
+prop $b[1].=1: [Automatic conversion of false to array is deprecated][Undefined array key 1]{"b":{"1":"1"}}
+elem $b[1].=1: [Automatic conversion of false to array is deprecated][Undefined array key 1][{"1":"1"}]
+local $x=&$b[1]: [Automatic conversion of false to array is deprecated]{"1":null}
+ref $x=&$b[1]: {"1":null}
+prop $x=&$b[1]: [Automatic conversion of false to array is deprecated]{"b":{"1":null}}
+elem $x=&$b[1]: [Automatic conversion of false to array is deprecated][{"1":null}]
+local unset($b[1][2]): [Automatic conversion of false to array is deprecated]false
+ref unset($b[1][2]): false
+prop unset($b[1][2]): [Automatic conversion of false to array is deprecated]{"b":false}
+elem unset($b[1][2]): [Automatic conversion of false to array is deprecated][false]
+local unset($b[1]): [Automatic conversion of false to array is deprecated]false
+ref unset($b[1]): [Automatic conversion of false to array is deprecated]false
+prop unset($b[1]): [Automatic conversion of false to array is deprecated]{"b":false}
+elem unset($b[1]): [Automatic conversion of false to array is deprecated][false]
+local unset($b[$u][1]): [Automatic conversion of false to array is deprecated][Undefined variable $u]false
+ref unset($b[$u][1]): [Undefined variable $u]false
+prop unset($b[$u][1]): [Automatic conversion of false to array is deprecated][Undefined variable $u]{"b":false}
+elem unset($b[$u][1]): [Automatic conversion of false to array is deprecated][Undefined variable $u][false]
+local $b[1][2][3]=1: [Automatic conversion of false to array is deprecated]{"1":{"2":{"3":1}}}
+ref $b[1][2][3]=1: {"1":{"2":{"3":1}}}
+prop $b[1][2][3]=1: [Automatic conversion of false to array is deprecated]{"b":{"1":{"2":{"3":1}}}}
+elem $b[1][2][3]=1: [Automatic conversion of false to array is deprecated][{"1":{"2":{"3":1}}}]
+local $b[1]??=1: [Automatic conversion of false to array is deprecated]{"1":1}
+ref $b[1]??=1: [Automatic conversion of false to array is deprecated]{"1":1}
+prop $b[1]??=1: [Automatic conversion of false to array is deprecated]{"b":{"1":1}}
+elem $b[1]??=1: [Automatic conversion of false to array is deprecated][{"1":1}]
+local $b[1][2]??=1: [Automatic conversion of false to array is deprecated]{"1":{"2":1}}
+ref $b[1][2]??=1: {"1":{"2":1}}
+prop $b[1][2]??=1: [Automatic conversion of false to array is deprecated]{"b":{"1":{"2":1}}}
+elem $b[1][2]??=1: [Automatic conversion of false to array is deprecated][{"1":{"2":1}}]
+local $b[1]++: [Automatic conversion of false to array is deprecated][Undefined array key 1]{"1":1}
+ref $b[1]++: [Undefined array key 1]{"1":1}
+prop $b[1]++: [Automatic conversion of false to array is deprecated][Undefined array key 1]{"b":{"1":1}}
+elem $b[1]++: [Automatic conversion of false to array is deprecated][Undefined array key 1][{"1":1}]
+local $b[1][2]++: [Automatic conversion of false to array is deprecated][Undefined array key 1][Undefined array key 2]{"1":{"2":1}}
+ref $b[1][2]++: [Undefined array key 1][Undefined array key 2]{"1":{"2":1}}
+prop $b[1][2]++: [Automatic conversion of false to array is deprecated][Undefined array key 1][Undefined array key 2]{"b":{"1":{"2":1}}}
+elem $b[1][2]++: [Automatic conversion of false to array is deprecated][Undefined array key 1][Undefined array key 2][{"1":{"2":1}}]
+local $b[]->a++: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[null]
+ref $b[]->a++: Error: Attempt to increment/decrement property "a" on null[null]
+prop $b[]->a++: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":[null]}
+elem $b[]->a++: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[[null]]
+local $b[]->a=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[null]
+ref $b[]->a=1: Error: Attempt to assign property "a" on null[null]
+prop $b[]->a=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":[null]}
+elem $b[]->a=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[[null]]
+local $b[1]->a=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"1":null}
+ref $b[1]->a=1: Error: Attempt to assign property "a" on null{"1":null}
+prop $b[1]->a=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":{"1":null}}
+elem $b[1]->a=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[{"1":null}]
+local $b[1]->a.=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[]
+ref $b[1]->a.=1: [Undefined array key 1]Exception: Undefined array key 1[]
+prop $b[1]->a.=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":[]}
+elem $b[1]->a.=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[[]]
+local $b[1][2].=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[]
+ref $b[1][2].=1: [Undefined array key 1]Exception: Undefined array key 1[]
+prop $b[1][2].=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":[]}
+elem $b[1][2].=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[[]]
+local $b[1][2]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"1":null}
+ref $b[1][2]=1: {"1":{"2":1}}
+prop $b[1][2]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":{"1":null}}
+elem $b[1][2]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[{"1":null}]
+local $b[][2]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[null]
+ref $b[][2]=1: [{"2":1}]
+prop $b[][2]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":[null]}
+elem $b[][2]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[[null]]
+local $b[1]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"1":1}
+ref $b[1]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"1":1}
+prop $b[1]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":{"1":1}}
+elem $b[1]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[{"1":1}]
+local $b[1].=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[]
+ref $b[1].=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[]
+prop $b[1].=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":[]}
+elem $b[1].=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[[]]
+local $x=&$b[1]: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"1":null}
+ref $x=&$b[1]: {"1":null}
+prop $x=&$b[1]: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":{"1":null}}
+elem $x=&$b[1]: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[{"1":null}]
+local unset($b[1][2]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecatedfalse
+ref unset($b[1][2]): false
+prop unset($b[1][2]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":false}
+elem unset($b[1][2]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[false]
+local unset($b[1]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecatedfalse
+ref unset($b[1]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecatedfalse
+prop unset($b[1]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":false}
+elem unset($b[1]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[false]
+local unset($b[$u][1]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecatedfalse
+ref unset($b[$u][1]): [Undefined variable $u]Exception: Undefined variable $ufalse
+prop unset($b[$u][1]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":false}
+elem unset($b[$u][1]): [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[false]
+local $b[1][2][3]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"1":null}
+ref $b[1][2][3]=1: {"1":{"2":{"3":1}}}
+prop $b[1][2][3]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":{"1":null}}
+elem $b[1][2][3]=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[{"1":null}]
+local $b[1]??=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"1":1}
+ref $b[1]??=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"1":1}
+prop $b[1]??=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":{"1":1}}
+elem $b[1]??=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[{"1":1}]
+local $b[1][2]??=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"1":null}
+ref $b[1][2]??=1: {"1":{"2":1}}
+prop $b[1][2]??=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":{"1":null}}
+elem $b[1][2]??=1: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[{"1":null}]
+local $b[1]++: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[]
+ref $b[1]++: [Undefined array key 1]Exception: Undefined array key 1[]
+prop $b[1]++: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":[]}
+elem $b[1]++: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[[]]
+local $b[1][2]++: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[]
+ref $b[1][2]++: [Undefined array key 1]Exception: Undefined array key 1[]
+prop $b[1][2]++: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated{"b":[]}
+elem $b[1][2]++: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated[[]]

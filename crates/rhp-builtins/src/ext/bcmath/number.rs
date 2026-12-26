@@ -143,7 +143,7 @@ fn unset_property(_: &mut dyn Host, _: &ObjectHandle, name: &[u8]) -> Result<(),
             "Error",
             format!(
                 "Cannot unset readonly property {CLASS}::${}",
-                String::from_utf8_lossy(name)
+                rhp_values::text::lossless(name)
             ),
         ));
     }
@@ -390,10 +390,9 @@ fn str_or_long(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{f}(): Passing null to parameter #{n} (${name}) of type {ty} is deprecated"
-                )
-                .as_bytes(),
+                )),
             )?;
             return Ok(Some(Input::Long(0)));
         }
@@ -482,7 +481,7 @@ pub(super) fn fn_bcmath_number(host: &mut dyn Host, args: &[Value]) -> Result<Va
         // bcmath_number_write_property
         "set" => {
             let name = args.first().map(conv::to_str).unwrap_or_default();
-            return Err(readonly_error(&String::from_utf8_lossy(&name)));
+            return Err(readonly_error(&rhp_values::text::lossless(&name)));
         }
         // zend_std_read_property and zend_std_write_property of a name the
         // class does not have
@@ -498,7 +497,7 @@ pub(super) fn fn_bcmath_number(host: &mut dyn Host, args: &[Value]) -> Result<Va
                 "Error",
                 format!(
                     "Cannot create dynamic property {CLASS}::${}",
-                    String::from_utf8_lossy(&name)
+                    rhp_values::text::lossless(&name)
                 ),
             ));
         }

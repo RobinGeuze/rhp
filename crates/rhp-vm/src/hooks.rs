@@ -9,6 +9,7 @@
 use std::rc::Rc;
 
 use rhp_bytecode::{HookKind, Reg};
+use rhp_values::text::lossless;
 use rhp_values::{ArrayKey, ClassId, ObjectHandle, PhpArray, PhpStr, Thrown, Value, Visibility};
 
 use crate::classes::{self, PropEntry, PropRes, ResolvedMethod};
@@ -96,8 +97,8 @@ impl Vm {
         let name = || {
             format!(
                 "{}::${}",
-                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                String::from_utf8_lossy(pe.name.as_bytes())
+                lossless(self.class(cls).name.as_bytes()),
+                lossless(pe.name.as_bytes())
             )
         };
         match &hooks[HookKind::Get as usize] {
@@ -129,8 +130,8 @@ impl Vm {
         let name = || {
             format!(
                 "{}::${}",
-                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                String::from_utf8_lossy(pe.name.as_bytes())
+                lossless(self.class(cls).name.as_bytes()),
+                lossless(pe.name.as_bytes())
             )
         };
         match &hooks[HookKind::Set as usize] {
@@ -214,8 +215,8 @@ impl Vm {
     pub(crate) fn hooked_unset_err(&self, cls: ClassId, pe: &PropEntry) -> Thrown {
         err(format!(
             "Cannot unset hooked property {}::${}",
-            String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-            String::from_utf8_lossy(pe.name.as_bytes())
+            lossless(self.class(cls).name.as_bytes()),
+            lossless(pe.name.as_bytes())
         ))
     }
 
@@ -243,8 +244,8 @@ impl Vm {
                 let cls = h.borrow().class;
                 Err(err(format!(
                     "Indirect modification of {}::${} is not allowed",
-                    String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                    String::from_utf8_lossy(name.as_bytes())
+                    lossless(self.class(cls).name.as_bytes()),
+                    lossless(name.as_bytes())
                 )))
             }
         }
@@ -397,8 +398,8 @@ impl Vm {
             .get(&pname)
             .and_then(|k| self.class(parent).props.get(k))
             .cloned();
-        let pc = String::from_utf8_lossy(self.class(parent).name.as_bytes()).into_owned();
-        let pn = String::from_utf8_lossy(pname.as_bytes()).into_owned();
+        let pc = lossless(self.class(parent).name.as_bytes()).into_owned();
+        let pn = lossless(pname.as_bytes()).into_owned();
         let Some(pe) = pe else {
             return Err(err(format!("Undefined property {pc}::${pn}")));
         };
@@ -416,9 +417,13 @@ impl Vm {
                 }
                 HookArgs::Array(r) => {
                     let arr = self.take_args(top, r);
-                    let (argv, named) = self.split_call_args(&arr)?;
-                    let argv =
-                        self.place_named_args(&hook.proto, Some(hook.defining_class), argv, named)?;
+                    let (argv, named) = self.split_call_args(arr)?;
+                    let argv = self.place_named_args(
+                        &hook.proto,
+                        (Some(hook.defining_class), Some(&obj)),
+                        argv,
+                        named,
+                    )?;
                     self.push_method_frame(
                         &hook,
                         Some(obj),
@@ -436,9 +441,9 @@ impl Vm {
             }
             HookArgs::Array(r) => {
                 let arr = self.take_args(top, r);
-                let (mut argv, named) = self.split_call_args(&arr)?;
+                let (mut argv, named) = self.split_call_args(arr)?;
                 for (n, v) in named {
-                    let shown = String::from_utf8_lossy(n.as_bytes()).into_owned();
+                    let shown = lossless(n.as_bytes()).into_owned();
                     if kind != HookKind::Set || n.as_bytes() != b"value" {
                         return Err(err(format!("Unknown named parameter ${shown}")));
                     }
@@ -487,7 +492,7 @@ impl Vm {
         kind: HookKind,
         argv: &[Value],
     ) -> Result<Value, Thrown> {
-        let pn = String::from_utf8_lossy(pname.as_bytes()).into_owned();
+        let pn = lossless(pname.as_bytes()).into_owned();
         let argc = argv.len();
         let decl = self.class_name_lossy(decl);
         let want = match kind {
@@ -793,10 +798,8 @@ impl Vm {
                             if pe.readonly {
                                 return Err(err(format!(
                                     "Cannot acquire reference to readonly property {}::${}",
-                                    String::from_utf8_lossy(
-                                        self.class(pe.declaring_class).name.as_bytes()
-                                    ),
-                                    String::from_utf8_lossy(pe.name.as_bytes())
+                                    lossless(self.class(pe.declaring_class).name.as_bytes()),
+                                    lossless(pe.name.as_bytes())
                                 )));
                             }
                         }
@@ -829,8 +832,8 @@ impl Vm {
                     if by_ref && !get.as_ref().is_some_and(|g| g.proto.returns_ref) {
                         return Err(err(format!(
                             "Cannot create reference to property {}::${}",
-                            String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                            String::from_utf8_lossy(name.as_bytes())
+                            lossless(self.class(cls).name.as_bytes()),
+                            lossless(name.as_bytes())
                         )));
                     }
                     match (by_ref, get) {
@@ -1097,9 +1100,9 @@ impl Vm {
     /// (verify_property_type_compatibility).
     pub(crate) fn verify_hook_types(&mut self, id: ClassId) -> Result<(), Thrown> {
         let entries: Vec<PropEntry> = self.class(id).props.values().cloned().collect();
-        let cn = String::from_utf8_lossy(self.class(id).name.as_bytes()).into_owned();
+        let cn = lossless(self.class(id).name.as_bytes()).into_owned();
         for pe in entries {
-            let pn = String::from_utf8_lossy(pe.name.as_bytes()).into_owned();
+            let pn = lossless(pe.name.as_bytes()).into_owned();
             let set = pe
                 .hooks
                 .as_ref()
@@ -1115,7 +1118,7 @@ impl Vm {
                                 .unwrap_or_default();
                             let msg = format!(
                                 "Type of parameter ${} of hook {cn}::${pn}::set must be compatible with property type",
-                                String::from_utf8_lossy(vname.as_bytes())
+                                lossless(vname.as_bytes())
                             );
                             let proto = self.class(id).proto.clone();
                             return Err(self.link_fatal(&proto, 64, &msg));
@@ -1143,7 +1146,7 @@ impl Vm {
                     };
                     let msg = format!(
                         "Set type of {cn}::${pn} must be supertype of {shown} (as in {kind} {})",
-                        String::from_utf8_lossy(self.class(owner).name.as_bytes())
+                        lossless(self.class(owner).name.as_bytes())
                     );
                     let proto = self.class(id).proto.clone();
                     return Err(self.link_fatal(&proto, 64, &msg));

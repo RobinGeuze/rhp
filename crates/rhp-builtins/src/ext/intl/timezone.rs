@@ -362,7 +362,7 @@ pub(super) fn process_argument(
                     return Err(Thrown::type_error(format!(
                         "{fname}(): Argument #{arg_num} (${pname}) Object of class {} could not \
                          be converted to string",
-                        String::from_utf8_lossy(&class)
+                        rhp_values::text::lossless(&class)
                     )));
                 }
             }

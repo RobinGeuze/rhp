@@ -984,6 +984,10 @@ impl ArrayIter {
 }
 
 impl IteratorFuncs for ArrayIter {
+    fn object(&self) -> Option<&ObjectHandle> {
+        Some(&self.object)
+    }
+
     fn valid(&self, host: &mut dyn Host) -> Result<bool, Thrown> {
         let t = self.table(host)?;
         Ok(valid(host, &self.st, &t))
@@ -1069,6 +1073,10 @@ fn readonly_owner(
 struct UserIter(ObjectHandle);
 
 impl IteratorFuncs for UserIter {
+    fn object(&self) -> Option<&ObjectHandle> {
+        Some(&self.0)
+    }
+
     fn valid(&self, host: &mut dyn Host) -> Result<bool, Thrown> {
         let r = host.call_method(&self.0, b"valid", Vec::new())?;
         object_handlers::is_true(host, &r)

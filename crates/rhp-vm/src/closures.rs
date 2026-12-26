@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use rhp_bytecode::{FunctionProto, Instr};
 use rhp_values::ops::{copy_elem, deref};
+use rhp_values::text::lossless;
 use rhp_values::{ClassId, ClosureData, PhpArray, PhpStr, Thrown, Value};
 
 use crate::Vm;
@@ -309,7 +310,8 @@ impl Vm {
             return Some((name, params, this.map(Value::Object)));
         }
         let method = |cid: u32, m: &[u8], this: Option<Value>| {
-            let rm = self.lookup_method(cid, m)?;
+            let hook = || self.hook_method(cd.bound_class?, m).map(|(m, _)| m);
+            let rm = self.lookup_method(cid, m).or_else(hook)?;
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();
             let mname = self.public_method_name(rm.defining_class, rm.proto.name.as_bytes());
             let name = [cname, b"::", mname].concat();
@@ -493,7 +495,8 @@ impl Vm {
                     Value::Closure(_) => return None,
                     other => self.scoped_class(&rhp_values::conv::to_string_bytes(other), cd)?,
                 };
-                self.lookup_method(cid, &m)
+                let hook = || self.hook_method(cd.bound_class?, &m).map(|(m, _)| m);
+                self.lookup_method(cid, &m).or_else(hook)
             }
             Value::Object(h) => {
                 let cid = h.borrow().class;
@@ -520,7 +523,7 @@ impl Vm {
         let type_err = |vm: &Self, n: usize, name: &str, ty: &str, v: &Value| {
             Thrown::type_error(format!(
                 "{func}(): Argument #{n} (${name}) must be of type {ty}, {} given",
-                rhp_builtins::zval_type_name(vm, v)
+                rhp_builtins::zval_value_name(vm, v)
             ))
         };
         let cd = match deref(closure) {
@@ -559,6 +562,17 @@ impl Vm {
                 Some(Value::Null) => None,
                 Some(Value::Object(h)) => Some(h.borrow().class),
                 Some(Value::Closure(_)) => closure_cls,
+                Some(v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_)))
+                    if rhp_builtins::Host::caller_strict_types(self) =>
+                {
+                    return Err(type_err(
+                        self,
+                        first + 1,
+                        "newScope",
+                        "object|string|null",
+                        &v,
+                    ))
+                }
                 Some(v @ (Value::Str(_) | Value::Int(_) | Value::Float(_) | Value::Bool(_))) => {
                     let name = rhp_values::conv::to_string_bytes(&v);
                     if name == b"static" {
@@ -569,11 +583,7 @@ impl Vm {
                             None => {
                                 self.diag(
                                     rhp_builtins::E_WARNING,
-                                    format!(
-                                        "Class \"{}\" not found",
-                                        String::from_utf8_lossy(&name)
-                                    )
-                                    .as_bytes(),
+                                    &format!("Class \"{}\" not found", lossless(&name)),
                                 )?;
                                 return Ok(Value::Null);
                             }
@@ -615,7 +625,7 @@ impl Vm {
                     format!(
                         "Cannot bind method {}::{}() to object of class {}",
                         self.class_name_str(s),
-                        String::from_utf8_lossy(
+                        lossless(
                             fake.as_ref()
                                 .and_then(|m| m.as_ref())
                                 .map(|m| &m.proto)
@@ -743,7 +753,7 @@ impl Vm {
     }
 
     fn class_name_str(&self, c: u32) -> String {
-        String::from_utf8_lossy(self.classes[c as usize].name.as_bytes()).into_owned()
+        lossless(self.classes[c as usize].name.as_bytes()).into_owned()
     }
 }
 

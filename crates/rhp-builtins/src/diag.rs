@@ -399,7 +399,7 @@ pub fn deprecated_function(host: &mut dyn Host, fname: &str) -> Result<(), Throw
         msg.push_str(", ");
         msg.push_str(message);
     }
-    host.emit_diagnostic(E_DEPRECATED, msg.as_bytes())
+    host.emit_diagnostic(E_DEPRECATED, &rhp_values::text::bytes(&msg))
 }
 
 /// `php_error_docref(NULL, E_DEPRECATED, msg)` from builtin `fname`.
@@ -462,7 +462,7 @@ pub(crate) fn eh_throw<H: Host + ?Sized>(
             EH_THROW.with(|c| c.set(2));
             Some(Err(Thrown::error(
                 EH_CLASS.with(|c| c.get()),
-                String::from_utf8_lossy(&host.docref_text(message)).into_owned(),
+                rhp_values::text::lossless(&host.docref_text(message)).into_owned(),
             )))
         }
         _ => Some(Ok(())),

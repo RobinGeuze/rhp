@@ -4,6 +4,7 @@
 //! class declaration's line.
 
 use rhp_bytecode::{AttributeProto, ClassProto, HookKind};
+use rhp_values::text::lossless;
 use rhp_values::{ClassId, ClassKind, PhpStr, Thrown, Visibility};
 
 use crate::classes::PropEntry;
@@ -18,7 +19,7 @@ fn has_override(attrs: &[AttributeProto]) -> bool {
 
 /// A class name for a message (`%pS`: an anonymous one is printed whole).
 fn shown(name: &PhpStr) -> String {
-    String::from_utf8_lossy(name.as_bytes()).into_owned()
+    lossless(name.as_bytes()).into_owned()
 }
 
 /// zend_get_object_type_uc.
@@ -89,11 +90,11 @@ impl Vm {
         if proto.decl_file.is_empty() {
             return Ok(()); // built-in classes are known good
         }
-        let name = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
+        let name = lossless(proto.name.as_bytes()).into_owned();
         let fail = |vm: &mut Vm, ty: i64, msg: String| -> Result<(), Thrown> {
             Err(vm.fatal_error_at(
                 ty,
-                msg.as_bytes(),
+                &rhp_values::text::bytes(&msg),
                 proto.decl_file.as_bytes().to_vec(),
                 proto.decl_line as i64,
             ))
@@ -138,7 +139,7 @@ impl Vm {
             let Some(tid) = class_of(self, t) else {
                 continue;
             };
-            let tname = String::from_utf8_lossy(self.classes[tid].name.as_bytes()).into_owned();
+            let tname = lossless(self.classes[tid].name.as_bytes()).into_owned();
             if is_enum {
                 for k in self.classes[tid].constants.keys() {
                     if proto
@@ -146,7 +147,7 @@ impl Vm {
                         .iter()
                         .any(|c| c.name.as_bytes() == k.as_slice())
                     {
-                        let k = String::from_utf8_lossy(k);
+                        let k = lossless(k);
                         let msg = format!(
                             "Cannot use trait {tname}, because {tname}::{k} conflicts with enum case {name}::{k}"
                         );
@@ -159,7 +160,7 @@ impl Vm {
                     .props
                     .values()
                     .find(|p| !p.readonly && !proto.props.iter().any(|pp| pp.name == p.name))
-                    .map(|p| String::from_utf8_lossy(p.name.as_bytes()).into_owned())
+                    .map(|p| lossless(p.name.as_bytes()).into_owned())
                     .or_else(|| {
                         // A static property is never readonly.
                         self.classes[tid]
@@ -171,7 +172,7 @@ impl Vm {
                                     .iter()
                                     .any(|sp| sp.name.as_bytes() == k.as_slice())
                             })
-                            .map(|k| String::from_utf8_lossy(k).into_owned())
+                            .map(|k| lossless(k).into_owned())
                     });
                 if let Some(p) = bad {
                     let msg = format!(
@@ -184,7 +185,7 @@ impl Vm {
         // zend_do_inheritance_ex
         if let Some(pid) = proto.parent.as_ref().and_then(|p| class_of(self, p)) {
             let parent = &self.classes[pid];
-            let pname = String::from_utf8_lossy(parent.name.as_bytes()).into_owned();
+            let pname = lossless(parent.name.as_bytes()).into_owned();
             let (pkind, pflags) = (parent.kind, parent.flags);
             if proto.kind == ClassKind::Interface {
                 if pkind != ClassKind::Interface {
@@ -276,7 +277,7 @@ impl Vm {
                 if !(unit || backed) {
                     continue;
                 }
-                let iname = String::from_utf8_lossy(iname).into_owned();
+                let iname = lossless(iname).into_owned();
                 if !is_enum {
                     let msg = format!("Non-enum class {name} cannot implement interface {iname}");
                     return fail(self, 1, msg);
@@ -375,11 +376,11 @@ impl Vm {
             let msg = format!(
                 "{}::{}() has #[\\Override] attribute, but no matching parent method exists",
                 shown(&e.name),
-                String::from_utf8_lossy(m.proto.name.as_bytes())
+                lossless(m.proto.name.as_bytes())
             );
             let file = m.proto.debug.file.as_bytes().to_vec();
             let line = m.proto.meta.start_line as i64;
-            return Err(self.fatal_compile_error_at(msg.as_bytes(), file, line));
+            return Err(self.fatal_compile_error_at(&rhp_values::text::bytes(&msg), file, line));
         }
         // Class constants: do_inherit_constant_check resets the flag unless
         // the parent's is private.
@@ -401,7 +402,7 @@ impl Vm {
             let msg = format!(
                 "{}::{} has #[\\Override] attribute, but no matching parent constant exists",
                 shown(&e.name),
-                String::from_utf8_lossy(k)
+                lossless(k)
             );
             let proto = e.proto.clone();
             return Err(self.link_fatal(&proto, 64, &msg));
@@ -460,11 +461,15 @@ impl Vm {
                 let msg = format!(
                     "{}::{}() has #[\\Override] attribute, but no matching parent method exists",
                     shown(&e.name),
-                    String::from_utf8_lossy(h.proto.name.as_bytes())
+                    lossless(h.proto.name.as_bytes())
                 );
                 let file = h.proto.debug.file.as_bytes().to_vec();
                 let line = h.proto.meta.start_line as i64;
-                return Err(self.fatal_compile_error_at(msg.as_bytes(), file, line));
+                return Err(self.fatal_compile_error_at(
+                    &rhp_values::text::bytes(&msg),
+                    file,
+                    line,
+                ));
             }
         }
         for (k, sp) in &e.static_props {
@@ -507,7 +512,7 @@ impl Vm {
         let msg = format!(
             "{}::${} has #[\\Override] attribute, but no matching parent property exists",
             shown(&self.classes[ce as usize].name),
-            String::from_utf8_lossy(name.as_bytes())
+            lossless(name.as_bytes())
         );
         let proto = self.classes[ce as usize].proto.clone();
         self.link_fatal(&proto, 64, &msg)
@@ -652,7 +657,12 @@ impl Vm {
         };
         if level == 16 {
             // E_CORE_ERROR: no file or line.
-            return Err(self.fatal_error_at(16, msg.as_bytes(), b"Unknown".to_vec(), 0));
+            return Err(self.fatal_error_at(
+                16,
+                &rhp_values::text::bytes(&msg),
+                b"Unknown".to_vec(),
+                0,
+            ));
         }
         Err(self.link_fatal(&proto, level, &msg))
     }

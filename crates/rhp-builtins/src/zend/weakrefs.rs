@@ -434,7 +434,7 @@ fn weakmap_read(
             "Error",
             format!(
                 "Object {}#{} not contained in WeakMap",
-                String::from_utf8_lossy(&class),
+                rhp_values::text::lossless(&class),
                 id
             ),
         ));

@@ -81,7 +81,7 @@ fn clone_obj(_host: &mut dyn Host, src: &ObjectHandle, dst: &ObjectHandle) -> Re
 fn warn_status(host: &mut dyn Host, f: &str, code: sys::UErrorCode) -> Result<(), Thrown> {
     host.emit_diagnostic(
         crate::E_WARNING,
-        format!("{f}(): ({code}) {}", u_error_name(code)).as_bytes(),
+        &rhp_values::text::bytes(&format!("{f}(): ({code}) {}", u_error_name(code))),
     )
 }
 
@@ -207,12 +207,11 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
                 if errmask != ret {
                     host.emit_diagnostic(
                         crate::E_WARNING,
-                        format!(
+                        &rhp_values::text::bytes(&format!(
                             "{}(): unexpected error ({ret}), does not relate to the flags passed to setChecks ({errmask})",
                             call.fname
                         )
-                        .as_bytes(),
-                    )?;
+                        ))?;
                 }
                 return Ok(Value::Bool(true));
             }

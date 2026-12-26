@@ -373,6 +373,16 @@ impl Encoder {
                 self.objects.pop();
                 res
             };
+            // (zval_ptr_dtor(&retval): what only it held goes here.)
+            let holds = |v: &Value| matches!(v, Value::Object(_) | Value::Closure(_));
+            let frees = match &r {
+                Value::Array(a) => a.values().any(holds),
+                r => !same && holds(r),
+            };
+            drop(r);
+            if frees {
+                host.run_released_destructors()?;
+            }
             return res;
         }
         if host.is_enum_class(class_id) {

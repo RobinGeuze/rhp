@@ -6,6 +6,7 @@
 //! Class lookups do not autoload, so an unresolved check is an error.
 
 use rhp_bytecode::{ClassProto, TypeHint, TypeKind as K};
+use rhp_values::text::lossless;
 use rhp_values::{ClassId, Thrown};
 
 use crate::Vm;
@@ -101,10 +102,10 @@ impl Vm {
                     let tdecl = self.classes[tid as usize].name.clone();
                     let msg = format!(
                         "{} and {} define the same constant ({}) in the composition of {}. However, the definition differs and is considered incompatible. Class was composed",
-                        String::from_utf8_lossy(first.as_bytes()),
-                        String::from_utf8_lossy(tdecl.as_bytes()),
-                        String::from_utf8_lossy(&k),
-                        String::from_utf8_lossy(cname.as_bytes()),
+                        lossless(first.as_bytes()),
+                        lossless(tdecl.as_bytes()),
+                        lossless(&k),
+                        lossless(cname.as_bytes()),
                     );
                     return Err(self.fatal_link_error(proto, &msg));
                 }
@@ -125,10 +126,10 @@ impl Vm {
             if !ok {
                 let msg = format!(
                     "Type of {}::{} must be compatible with {}::{} of type {}",
-                    String::from_utf8_lossy(cname.as_bytes()),
-                    String::from_utf8_lossy(&k),
-                    String::from_utf8_lossy(self.classes[pdecl as usize].name.as_bytes()),
-                    String::from_utf8_lossy(&k),
+                    lossless(cname.as_bytes()),
+                    lossless(&k),
+                    lossless(self.classes[pdecl as usize].name.as_bytes()),
+                    lossless(&k),
                     self.type_string_resolved(&pty, Some(pdecl), None),
                 );
                 return Err(self.fatal_link_error(proto, &msg));
@@ -140,7 +141,7 @@ impl Vm {
     /// A compile error raised while linking `proto`: at its declaration.
     fn fatal_link_error(&mut self, proto: &ClassProto, msg: &str) -> Thrown {
         self.fatal_compile_error_at(
-            msg.as_bytes(),
+            &rhp_values::text::bytes(msg),
             proto.decl_file.as_bytes().to_vec(),
             proto.decl_line as i64,
         )
@@ -500,13 +501,13 @@ impl Vm {
             V::Protected => 1,
             V::Private => 2,
         };
-        let cname = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
+        let cname = lossless(proto.name.as_bytes()).into_owned();
         let shown = |vm: &Vm, c: Option<ClassId>| match c {
             None => cname.clone(),
             Some(id) => vm.class_name_lossy(id),
         };
         let check = |vm: &Vm, k: &[u8], child: Entry, p: Entry| -> Option<String> {
-            let kn = String::from_utf8_lossy(k);
+            let kn = lossless(k);
             if p.0 != child.0 && p.2 {
                 return Some(format!(
                     "{}::{kn} cannot override final constant {}::{kn}",

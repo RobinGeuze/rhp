@@ -1,5 +1,6 @@
 //! Object expressions: class references, member names, property access and `new`.
 
+use crate::assign::{CursorStep, LvalRoot};
 use crate::parse::cst::{Access, ClassLikeMemberSelector, Expression, Variable};
 use mago_span::HasSpan;
 use rhp_bytecode::{ClassRef, Instr, NIdx, Reg};
@@ -456,7 +457,7 @@ impl ProtoBuilder<'_> {
                         name,
                     }),
                 }
-                self.emit(Instr::Mov { dst, src: t });
+                self.emit(Instr::MovTake { dst, src: t });
                 let end = self.here();
                 self.code[jn] = Instr::JmpNull {
                     src: dst,
@@ -487,48 +488,116 @@ impl ProtoBuilder<'_> {
     /// element there is php's BP_VAR_W fetch (`$o->a->b = v` fetches
     /// `$o->a` for writing).
     pub(crate) fn compile_write_object(&mut self, e: &Expression) -> Result<Reg, Thrown> {
-        // `$a[]->p = v`: FETCH_DIM_W with no dimension. An array gets a
-        // null element, so the property write then fails ("Attempt to
-        // assign property on null"); an ArrayAccess object gives
-        // offsetGet(null)'s object.
-        if let Expression::ArrayAppend(ap) = e {
-            if !is_globals_var(ap.array) {
-                let arr = self.compile_write_object(ap.array)?;
-                let dst = self.alloc_temp();
-                self.emit(Instr::DimAppendW { dst, arr });
-                return Ok(dst);
+        let mut steps = Vec::new();
+        let root = self.write_object_steps(e, &mut steps, false)?;
+        Ok(self.emit_write_fetches(root, &steps))
+    }
+
+    /// The parts of [`Self::compile_write_object`] php evaluates before the
+    /// assigned value (zend_delayed_compile_var): offsets, names, and an
+    /// object that is no fetch. The fetches themselves run after the value
+    /// ([`Self::emit_write_fetches`]). `memoized`: the target of `??=`, whose
+    /// parts are read twice.
+    pub(crate) fn write_object_steps(
+        &mut self,
+        e: &Expression,
+        steps: &mut Vec<CursorStep>,
+        memoized: bool,
+    ) -> Result<LvalRoot, Thrown> {
+        match e {
+            // `$a[]->p = v`: FETCH_DIM_W with no dimension. An array gets a
+            // null element, so the property write then fails ("Attempt to
+            // assign property on null"); an ArrayAccess object gives
+            // offsetGet(null)'s object.
+            Expression::ArrayAppend(ap) if !is_globals_var(ap.array) => {
+                let root = self.write_object_steps(ap.array, steps, memoized)?;
+                steps.push(CursorStep::Append);
+                Ok(root)
             }
-        }
-        if let Expression::ArrayAccess(aa) = e {
-            if !is_globals_var(aa.array) {
-                let arr = self.compile_write_object(aa.array)?;
+            Expression::ArrayAccess(aa) if is_globals_var(aa.array) => {
+                Ok(LvalRoot::Global(self.compile_expr(aa.index)?))
+            }
+            Expression::ArrayAccess(aa) => {
+                let root = self.write_object_steps(aa.array, steps, memoized)?;
                 let key = self.compile_expr(aa.index)?;
-                let dst = self.alloc_temp();
-                self.emit(Instr::DimFetchW { dst, arr, key });
-                return Ok(dst);
+                steps.push(CursorStep::Key(key));
+                Ok(root)
             }
-            let name = self.compile_expr(aa.index)?;
-            let dst = self.alloc_temp();
-            self.emit(Instr::FetchGlobal {
-                dst,
-                name,
-                write: true,
-            });
-            return Ok(dst);
+            Expression::Access(Access::StaticProperty(spa)) => {
+                let class = if memoized {
+                    self.class_ref(spa.class)?
+                } else {
+                    self.fetch_class_ref(spa.class)?
+                };
+                Ok(match self.static_prop_sel(&spa.property)? {
+                    Sel::Static(name) => LvalRoot::StaticProp(class, name),
+                    Sel::Dyn(name) => LvalRoot::StaticPropDyn(class, name),
+                })
+            }
+            Expression::Access(Access::Property(pa)) => {
+                let root = self.write_object_steps(pa.object, steps, memoized)?;
+                steps.push(match self.compile_prop_selector(&pa.property)? {
+                    Sel::Static(name) => CursorStep::Prop(name),
+                    Sel::Dyn(name) => CursorStep::PropDyn(name),
+                });
+                Ok(root)
+            }
+            _ if memoized => Ok(LvalRoot::Cv(self.compile_quiet(e)?)),
+            _ => Ok(LvalRoot::Cv(self.compile_expr(e)?)),
         }
-        if let Expression::Access(Access::StaticProperty(spa)) = e {
-            return self.static_prop_object(spa);
-        }
-        let Expression::Access(Access::Property(pa)) = e else {
-            return self.compile_expr(e);
+    }
+
+    /// The BP_VAR_W fetches of `steps` below `root`: the register of the
+    /// object they lead to.
+    pub(crate) fn emit_write_fetches(&mut self, root: LvalRoot, steps: &[CursorStep]) -> Reg {
+        let mut cur = match root {
+            LvalRoot::Cv(r) => r,
+            root => {
+                let dst = self.alloc_temp();
+                self.emit(match root {
+                    LvalRoot::StaticProp(class, name) => Instr::FetchStaticProp {
+                        dst,
+                        class,
+                        name,
+                        write: true,
+                        site: 0,
+                    },
+                    LvalRoot::StaticPropDyn(class, name) => Instr::FetchStaticPropDyn {
+                        dst,
+                        class,
+                        name,
+                        write: true,
+                    },
+                    LvalRoot::VarVar(name) => Instr::FetchVarVar { dst, name },
+                    LvalRoot::Global(name) => Instr::FetchGlobal {
+                        dst,
+                        name,
+                        write: true,
+                    },
+                    LvalRoot::Cv(_) => unreachable!("handled above"),
+                });
+                dst
+            }
         };
-        let obj = self.compile_write_object(pa.object)?;
-        let dst = self.alloc_temp();
-        match self.compile_prop_selector(&pa.property)? {
-            Sel::Static(name) => self.emit(Instr::FetchPropW { dst, obj, name }),
-            Sel::Dyn(name) => self.emit(Instr::FetchPropDynW { dst, obj, name }),
+        for step in steps {
+            let dst = self.alloc_temp();
+            self.emit(match *step {
+                CursorStep::Key(key) => Instr::DimFetchW { dst, arr: cur, key },
+                CursorStep::Append => Instr::DimAppendW { dst, arr: cur },
+                CursorStep::Prop(name) => Instr::FetchPropW {
+                    dst,
+                    obj: cur,
+                    name,
+                },
+                CursorStep::PropDyn(name) => Instr::FetchPropDynW {
+                    dst,
+                    obj: cur,
+                    name,
+                },
+            });
+            cur = dst;
         }
-        Ok(dst)
+        cur
     }
 
     /// `C::$s` as the object of a property write or unset.

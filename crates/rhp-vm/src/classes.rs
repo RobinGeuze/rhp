@@ -14,6 +14,7 @@ use rustc_hash::{FxBuildHasher, FxHashMap};
 use rhp_bytecode::{
     ClassProto, ClassRef, ConstInitProto, FunctionProto, PropDefaultProto, Reg, TypeHint,
 };
+use rhp_values::text::lossless;
 use rhp_values::{
     ClassFlags, ClassId, ClassKind, ObjectData, ObjectHandle, PhpStr, Thrown, Value, Visibility,
 };
@@ -516,7 +517,7 @@ fn dynamic_or_bad(name: &PhpStr) -> PropRes {
 
 /// A class name for a message (`%pS`: an anonymous one is printed whole).
 fn cname(classes: &[ClassEntry], id: ClassId) -> String {
-    String::from_utf8_lossy(classes[id as usize].name.as_bytes()).into_owned()
+    lossless(classes[id as usize].name.as_bytes()).into_owned()
 }
 
 /// php's do_inherit_property for a property the class redeclares: the
@@ -540,7 +541,7 @@ fn inherit_prop(
         return Err(format!(
             "Cannot override final property {}::${}",
             cname(classes, inh.declaring_class),
-            String::from_utf8_lossy(pe.name.as_bytes())
+            lossless(pe.name.as_bytes())
         ));
     }
     if inh.visibility == Visibility::Private {
@@ -549,8 +550,8 @@ fn inherit_prop(
     if !from_interface {
         pe.prototype = inh.prototype;
     }
-    let pname = String::from_utf8_lossy(pe.name.as_bytes());
-    let cn = String::from_utf8_lossy(class_name.as_bytes());
+    let pname = lossless(pe.name.as_bytes());
+    let cn = lossless(class_name.as_bytes());
     let cn = &*cn;
     if pe.readonly != inh.readonly && !inh.is_abstract {
         let word = |r: bool| if r { "readonly" } else { "non-readonly" };
@@ -584,8 +585,8 @@ fn inherit_prop(
             };
             return Err(format!(
                 "Set access level of {}::${} must be {shown} (as in class {}){}",
-                String::from_utf8_lossy(class_name.as_bytes()),
-                String::from_utf8_lossy(pe.name.as_bytes()),
+                lossless(class_name.as_bytes()),
+                lossless(pe.name.as_bytes()),
                 cname(classes, inh.declaring_class),
                 if parent_set.is_some() {
                     " or weaker"
@@ -635,7 +636,7 @@ fn inherit_prop(
                 return Err(format!(
                     "Cannot override final property hook {}::{}()",
                     cname(classes, parent.defining_class),
-                    String::from_utf8_lossy(parent.proto.name.as_bytes())
+                    lossless(parent.proto.name.as_bytes())
                 ));
             }
             Some(_) => {}
@@ -668,7 +669,7 @@ fn static_prop_errors(
     proto: &ClassProto,
     parent: &ClassEntry,
 ) -> Option<String> {
-    let cn = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
+    let cn = lossless(proto.name.as_bytes()).into_owned();
     let rank = |v: Visibility| match v {
         Visibility::Public => 0,
         Visibility::Protected => 1,
@@ -676,7 +677,7 @@ fn static_prop_errors(
     };
     let redeclare = |pstatic: bool, pcls: ClassId, name: &[u8]| {
         let word = |s: bool| if s { "static " } else { "non static " };
-        let n = String::from_utf8_lossy(name);
+        let n = lossless(name);
         format!(
             "Cannot redeclare {}{}::${n} as {}{cn}::${n}",
             word(pstatic),
@@ -710,7 +711,7 @@ fn static_prop_errors(
             if rank(sp.visibility) > rank(ps.visibility) {
                 return Some(access_level_error(
                     &cn,
-                    &String::from_utf8_lossy(sp.name.as_bytes()),
+                    &lossless(sp.name.as_bytes()),
                     ps.visibility,
                     &cname(classes, ps.declaring_class),
                 ));
@@ -729,7 +730,7 @@ fn verify_hooked_props(
     props: &mut IndexMap<PhpStr, PropEntry, FxBuildHasher>,
 ) -> Result<(), String> {
     let _ = classes;
-    let cn = String::from_utf8_lossy(class_name.as_bytes()).into_owned();
+    let cn = lossless(class_name.as_bytes()).into_owned();
     for pe in props.values_mut() {
         if pe.declaring_class != id {
             continue;
@@ -737,7 +738,7 @@ fn verify_hooked_props(
         let Some(hooks) = pe.hooks.clone() else {
             continue;
         };
-        let pn = String::from_utf8_lossy(pe.name.as_bytes()).into_owned();
+        let pn = lossless(pe.name.as_bytes()).into_owned();
         if pe.virt && (!pe.no_default || pe.init.is_some()) {
             return Err(format!(
                 "Cannot specify default value for virtual hooked property {cn}::${pn}"
@@ -834,18 +835,15 @@ pub(crate) fn set_access_err(
         _ => "protected(set)",
     };
     let from = match called {
-        Some(c) => format!(
-            "scope {}",
-            String::from_utf8_lossy(classes[c as usize].name.as_bytes())
-        ),
+        Some(c) => format!("scope {}", lossless(classes[c as usize].name.as_bytes())),
         None => "global scope".to_string(),
     };
     Thrown::error(
         "Error",
         format!(
             "Cannot {op} {v} property {}::${} from {from}",
-            String::from_utf8_lossy(classes[decl as usize].name.as_bytes()),
-            String::from_utf8_lossy(name.as_bytes()),
+            lossless(classes[decl as usize].name.as_bytes()),
+            lossless(name.as_bytes()),
         ),
     )
 }
@@ -879,8 +877,8 @@ pub(crate) fn prop_access_err(
         "Error",
         format!(
             "Cannot access {v} property {}::${}",
-            String::from_utf8_lossy(classes[cls as usize].name.as_bytes()),
-            String::from_utf8_lossy(name),
+            lossless(classes[cls as usize].name.as_bytes()),
+            lossless(name),
         ),
     )
 }
@@ -1245,9 +1243,7 @@ impl Vm {
                     "Error",
                     format!(
                         "Class \"{}\" not found",
-                        String::from_utf8_lossy(
-                            &missing.unwrap_or_else(|| p.name.as_bytes().to_vec())
-                        )
+                        lossless(&missing.unwrap_or_else(|| p.name.as_bytes().to_vec()))
                     ),
                 ));
             }
@@ -1367,18 +1363,18 @@ impl Vm {
         if let Some(&old) = self.class_ids.get(&lc(proto.name.as_bytes())) {
             // zend_class_redeclaration_error: a fatal compile error.
             let old = &self.classes[old as usize];
-            let name = String::from_utf8_lossy(old.name.as_bytes());
+            let name = lossless(old.name.as_bytes());
             let msg = if old.decl_file.is_empty() {
                 format!("Cannot redeclare {} {name}", kind_word(old.kind))
             } else {
                 format!(
                     "Cannot redeclare {} {name} (previously declared in {}:{})",
                     kind_word(old.kind),
-                    String::from_utf8_lossy(old.decl_file.as_bytes()),
+                    lossless(old.decl_file.as_bytes()),
                     old.decl_line
                 )
             };
-            return Err(self.fatal_compile_error(msg.as_bytes()));
+            return Err(self.fatal_compile_error(&rhp_values::text::bytes(&msg)));
         }
         let deps = proto
             .parent
@@ -1405,10 +1401,7 @@ impl Vm {
             if !loaded {
                 failed = Some(Thrown::error(
                     "Error",
-                    format!(
-                        "{what} \"{}\" not found",
-                        String::from_utf8_lossy(n.as_bytes())
-                    ),
+                    format!("{what} \"{}\" not found", lossless(n.as_bytes())),
                 ));
                 break;
             }
@@ -1423,7 +1416,7 @@ impl Vm {
             if used {
                 let prefix = format!(
                     "During inheritance of {} with variance dependencies",
-                    String::from_utf8_lossy(proto.name.as_bytes())
+                    lossless(proto.name.as_bytes())
                 );
                 return Err(self.uncaught_fatal(&prefix, e));
             }
@@ -2297,8 +2290,20 @@ impl Vm {
         let trace = self.fatal_trace();
         let file = proto.decl_file.as_bytes().to_vec();
         let line = proto.decl_line as i64;
-        self.last_error = Some((level, msg.as_bytes().to_vec(), file.clone(), line));
-        self.display_error_trace(level, "Fatal error", msg.as_bytes(), &file, line, &trace);
+        self.last_error = Some((
+            level,
+            rhp_values::text::bytes(msg).into_owned(),
+            file.clone(),
+            line,
+        ));
+        self.display_error_trace(
+            level,
+            "Fatal error",
+            &rhp_values::text::bytes(msg),
+            &file,
+            line,
+            &trace,
+        );
         self.destructibles.clear();
         Thrown::Exit(255)
     }
@@ -2314,7 +2319,7 @@ impl Vm {
                 names.push(format!(
                     "{}::{}",
                     cname(&self.classes, m.defining_class),
-                    String::from_utf8_lossy(m.proto.name.as_bytes())
+                    lossless(m.proto.name.as_bytes())
                 ));
             }
         }
@@ -2325,7 +2330,7 @@ impl Vm {
                         names.push(format!(
                             "{}::{}",
                             cname(&self.classes, h.defining_class),
-                            String::from_utf8_lossy(h.proto.name.as_bytes())
+                            lossless(h.proto.name.as_bytes())
                         ));
                     }
                 }
@@ -2540,7 +2545,7 @@ impl Vm {
             }
             None => Err(Thrown::error(
                 "Error",
-                format!("Class \"{}\" not found", String::from_utf8_lossy(n)),
+                format!("Class \"{}\" not found", lossless(n)),
             )),
         }
     }
@@ -2627,9 +2632,9 @@ impl Vm {
             "Error",
             format!(
                 "Cannot access {v} {what} {}::{}{}",
-                String::from_utf8_lossy(self.classes[class as usize].name.as_bytes()),
+                lossless(self.classes[class as usize].name.as_bytes()),
                 if what == "property" { "$" } else { "" },
-                String::from_utf8_lossy(member),
+                lossless(member),
             ),
         )
     }
@@ -2681,10 +2686,10 @@ impl Vm {
             if self.classes[class_id as usize].kind == ClassKind::Trait {
                 let msg = format!(
                     "Accessing static trait property {}::${} is deprecated, it should only be accessed on a class using the trait",
-                    String::from_utf8_lossy(self.classes[class_id as usize].name.as_bytes()),
-                    String::from_utf8_lossy(name)
+                    lossless(self.classes[class_id as usize].name.as_bytes()),
+                    lossless(name)
                 );
-                self.diag(rhp_builtins::E_DEPRECATED, msg.as_bytes())?;
+                self.diag(rhp_builtins::E_DEPRECATED, &rhp_values::text::bytes(&msg))?;
             }
         }
         self.classes[class_id as usize]
@@ -2696,8 +2701,8 @@ impl Vm {
                     "Error",
                     format!(
                         "Access to undeclared static property {}::${}",
-                        String::from_utf8_lossy(self.classes[class_id as usize].name.as_bytes()),
-                        String::from_utf8_lossy(name)
+                        lossless(self.classes[class_id as usize].name.as_bytes()),
+                        lossless(name)
                     ),
                 )
             })
@@ -2885,15 +2890,8 @@ impl Vm {
         frame.internal_caller = self.stack.last().is_some_and(|f| f.proto.is_internal());
         self.bind_frame(&mut frame, args, Some(self.caller_strict()))?;
         self.bind_superglobals(&mut frame);
-        if callee.is_generator {
-            let gen = self.make_generator(frame);
-            let caller = self.stack.len() - 1;
-            if dst != Reg::MAX {
-                self.reg_set(caller, dst, gen);
-            } else {
-                // (`new C` drops what its constructor returns.)
-                self.note_drop(&gen);
-            }
+        if callee.starts_as_generator() {
+            self.deliver_generator(frame);
             return Ok(());
         }
         self.stack.push(frame);
@@ -2931,8 +2929,8 @@ impl Vm {
             Err(()) => Err(Thrown::type_error(format!(
                 "Cannot assign {} to property {}::${} of type {}",
                 rhp_builtins::zval_value_name(self, &v),
-                String::from_utf8_lossy(self.classes[decl as usize].name.as_bytes()),
-                String::from_utf8_lossy(name),
+                lossless(self.classes[decl as usize].name.as_bytes()),
+                lossless(name),
                 self.prop_type_string(ty, decl, None),
             ))),
         }
@@ -2954,8 +2952,8 @@ impl Vm {
                 Err(Thrown::type_error(format!(
                     "Cannot assign {} to class constant {}::{} of type {}",
                     tn,
-                    String::from_utf8_lossy(self.classes[decl as usize].name.as_bytes()),
-                    String::from_utf8_lossy(name),
+                    lossless(self.classes[decl as usize].name.as_bytes()),
+                    lossless(name),
                     self.type_string_resolved(ty, Some(decl), None),
                 )))
             }
@@ -3036,8 +3034,8 @@ impl Vm {
                     "Error",
                     format!(
                         "Cannot declare self-referencing constant {}::{}",
-                        String::from_utf8_lossy(display),
-                        String::from_utf8_lossy(name)
+                        lossless(display),
+                        lossless(name)
                     ),
                 ));
             }
@@ -3240,9 +3238,9 @@ impl Vm {
                     "Error",
                     format!(
                         "Duplicate value in enum {} for cases {} and {}",
-                        String::from_utf8_lossy(entry.name.as_bytes()),
-                        String::from_utf8_lossy(first.as_bytes()),
-                        String::from_utf8_lossy(name.as_bytes()),
+                        lossless(entry.name.as_bytes()),
+                        lossless(first.as_bytes()),
+                        lossless(name.as_bytes()),
                     ),
                 ));
             }

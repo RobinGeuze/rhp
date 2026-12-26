@@ -129,7 +129,12 @@ function fixed(string $file): string {
     $end = strlen($data) - 8 - strlen(hash($algo, '', true));
     $signed = substr($data, 0, $end);
     $valid = hash($algo, $signed, true) === substr($data, $end, -8);
-    for ($t = $start; $t <= time(); $t++) { $signed = str_replace(pack('V', $t), 'time', $signed); }
+    // Debian's php writes 0 instead (reproducible archives).
+    foreach (['a.php', 'empty', 'sub/b.txt', 'sub/deep/c.bin'] as $f) {
+        $at = strpos($signed, pack('V', strlen($f)) . $f) + 4 + strlen($f) + 4;
+        [1 => $t] = unpack('V', substr($signed, $at, 4));
+        if ($t === 0 || $t >= $start && $t <= time()) { $signed = substr_replace($signed, 'time', $at, 4); }
+    }
     return "$algo " . ($valid ? 'valid ' : 'INVALID ') . md5($signed);
 }
 $files = [];

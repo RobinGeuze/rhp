@@ -76,10 +76,10 @@ struct Watcher {
 }
 
 /// A watcher of a context: its object (the reference php's table holds)
-/// and that object's state.
+/// and that object's state. (In this order: with the object goes the state.)
 struct Watching {
-    object: Value,
     watcher: Rc<Watcher>,
+    object: Value,
 }
 
 /// `php_io_poll_context_object`, once constructed.
@@ -158,6 +158,8 @@ fn watch(stream: u32, watcher: &Rc<Watcher>) {
 impl Drop for Watcher {
     fn drop(&mut self) {
         self.unwatch();
+        // (The handle goes after the data.)
+        drop(self.data.replace(Value::Null));
     }
 }
 

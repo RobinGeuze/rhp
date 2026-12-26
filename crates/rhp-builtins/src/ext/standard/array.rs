@@ -606,7 +606,9 @@ fn set_zval_key(host: &mut dyn Host, v: &Value) -> Result<ArrayKey, Thrown> {
             let id = r.id as i64;
             host.emit_diagnostic(
                 E_WARNING,
-                format!("Resource ID#{id} used as offset, casting to integer ({id})").as_bytes(),
+                &rhp_values::text::bytes(&format!(
+                    "Resource ID#{id} used as offset, casting to integer ({id})"
+                )),
             )?;
             ArrayKey::Int(id)
         }
@@ -707,7 +709,7 @@ fn count_recursive(
     if seen.contains(&a.data_ptr()) {
         host.emit_diagnostic(
             E_WARNING,
-            format!("{fname}(): Recursion detected").as_bytes(),
+            &rhp_values::text::bytes(&format!("{fname}(): Recursion detected")),
         )?;
         return Ok(0);
     }
@@ -1121,7 +1123,9 @@ fn fn_array_filter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
                     _ => vec![v.clone()],
                 };
                 let r = host.call_callable(cb, &call_args)?;
-                zend::object_handlers::is_true(host, &r)?
+                let keep = zend::object_handlers::is_true(host, &r)?;
+                host.release_value(r)?;
+                keep
             }
         };
         if keep {
@@ -1214,7 +1218,10 @@ fn range_input(
     };
     if s.is_empty() {
         let msg = format!("Argument #{n} (${name}) must not be empty, casted to 0");
-        host.emit_diagnostic(E_WARNING, format!("range(): {msg}").as_bytes())?;
+        host.emit_diagnostic(
+            E_WARNING,
+            &rhp_values::text::bytes(&format!("range(): {msg}")),
+        )?;
         return Ok((RangeIn::Long, 0, 0.0));
     }
     match conv::numeric_string(s) {
@@ -1226,7 +1233,10 @@ fn range_input(
                 let msg = format!(
                     "Argument #{n} (${name}) must be a single byte, subsequent bytes are ignored"
                 );
-                host.emit_diagnostic(E_WARNING, format!("range(): {msg}").as_bytes())?;
+                host.emit_diagnostic(
+                    E_WARNING,
+                    &rhp_values::text::bytes(&format!("range(): {msg}")),
+                )?;
             }
             Ok((RangeIn::Char, 0, 0.0))
         }
@@ -1497,13 +1507,19 @@ fn fn_in_array(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_array_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    key_exists(host, args, "array_key_exists")
+}
+
+fn key_exists(host: &mut dyn Host, args: &[Value], func: &str) -> Result<Value, Thrown> {
     let Value::Array(a) = deref(&args[1]) else {
-        return Err(Thrown::type_error(
-            "array_key_exists(): Argument #2 ($array) must be of type array",
-        ));
+        return Err(Thrown::type_error(format!(
+            "{func}(): Argument #2 ($array) must be of type array",
+        )));
     };
     let k = deref(&args[0]);
     match &k {
+        // (zend_array_key_exists_fast: IS_UNDEF was reported as such.)
+        Value::Null if host.undefined_operand(b"array_key_exists", 0) => {}
         Value::Null => host.emit_diagnostic(
             crate::E_DEPRECATED,
             b"Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead",
@@ -1521,18 +1537,17 @@ fn fn_array_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
         }
         Value::Resource(r) => host.emit_diagnostic(
             E_WARNING,
-            format!(
+            &rhp_values::text::bytes(&format!(
                 "Resource ID#{} used as offset, casting to integer ({})",
                 r.id, r.id
             )
-            .as_bytes(),
-        )?,
+            ))?,
         _ => {}
     }
     let Some(key) = rhp_values::ArrayKey::from_value(&k) else {
-        return Err(Thrown::type_error(
-            "array_key_exists(): Argument #1 ($key) must be a valid array offset type",
-        ));
+        return Err(Thrown::type_error(format!(
+            "{func}(): Argument #1 ($key) must be a valid array offset type",
+        )));
     };
     Ok(Value::Bool(a.get(&key).is_some()))
 }
@@ -1765,6 +1780,19 @@ struct Ctx<'h> {
     data_cb: Option<Value>,
     key_cb: Option<Value>,
     err: Option<Thrown>,
+    func: &'h str,
+    /// The deprecation of a bool result was reported.
+    warned: bool,
+}
+
+/// What php says once per call when a comparison callback returns a bool.
+fn bool_result_deprecated(host: &mut dyn Host, func: &str) -> Result<(), Thrown> {
+    host.emit_diagnostic(
+        crate::E_DEPRECATED,
+        &rhp_values::text::bytes(&format!(
+            "{func}(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero"
+        )),
+    )
 }
 
 impl Ctx<'_> {
@@ -1782,10 +1810,16 @@ impl Ctx<'_> {
     }
 
     /// `php_array_user_compare_unstable` / `php_array_user_key_compare_unstable`:
-    /// a `false` result is retried with the operands swapped (php also emits a
-    /// one-time "Returning bool from comparison function is deprecated").
+    /// a bool result is deprecated, and `false` is retried with the operands
+    /// swapped.
     fn user_sort_cmp(&mut self, cb: &Value, a: Value, b: Value) -> i32 {
-        match self.call(cb, a.clone(), b.clone()) {
+        let r = self.call(cb, a.clone(), b.clone());
+        if matches!(r, Some(Value::Bool(_))) && !std::mem::replace(&mut self.warned, true) {
+            if let Err(e) = bool_result_deprecated(self.host, self.func) {
+                self.err.get_or_insert(e);
+            }
+        }
+        match r {
             None => 0,
             Some(Value::Bool(false)) => match self.call(cb, b, a) {
                 None => 0,
@@ -1938,6 +1972,8 @@ fn php_array_intersect(
         },
         key_cb: if key_user { cbs.last().cloned() } else { None },
         err: None,
+        func,
+        warned: false,
     };
     let lists = sorted_lists(&mut ctx, &arrays, behavior);
     let n = lists.len();
@@ -2042,6 +2078,8 @@ fn php_array_diff(
         },
         key_cb: if key_user { cbs.last().cloned() } else { None },
         err: None,
+        func,
+        warned: false,
     };
     let lists = sorted_lists(&mut ctx, &arrays, behavior);
     let n = lists.len();
@@ -2440,16 +2478,8 @@ fn fn_array_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // key_exists  (alias of array_key_exists)
 // ---------------------------------------------------------------------------
 
-fn fn_key_exists(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Value::Array(a) = deref(&args[1]) else {
-        return Err(Thrown::type_error(
-            "key_exists(): Argument #2 ($array) must be of type array",
-        ));
-    };
-    let Some(key) = ArrayKey::from_value(&args[0]) else {
-        return Ok(Value::Bool(false));
-    };
-    Ok(Value::Bool(a.get(&key).is_some()))
+fn fn_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    key_exists(host, args, "key_exists")
 }
 
 // By-reference array builtins: the sort family and the stack/queue operations.
@@ -2809,13 +2839,7 @@ fn usort_impl(
             Some(Value::Bool(v)) => {
                 if !warned {
                     warned = true;
-                    if let Err(e) = host.emit_diagnostic(
-                        crate::E_DEPRECATED,
-                        format!(
-                            "{fname}(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero"
-                        )
-                        .as_bytes(),
-                    ) {
+                    if let Err(e) = bool_result_deprecated(host, fname) {
                         err.get_or_insert(e);
                     }
                 }
@@ -3445,7 +3469,12 @@ fn fn_array_splice(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
             };
             a.values().cloned().collect()
         }
-        Some(v) => vec![v],
+        Some(v) => {
+            if matches!(v, Value::Float(f) if f.is_nan()) {
+                crate::zend::operators::nan_coerced(host, "array")?;
+            }
+            vec![v]
+        }
     };
     // php_splice's clamping (its unsigned check is 32-bit).
     if offset > num_in {

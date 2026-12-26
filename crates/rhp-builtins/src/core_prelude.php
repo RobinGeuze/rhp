@@ -73,7 +73,7 @@ class stdClass {}
 #[AllowDynamicProperties]
 final class __PHP_Incomplete_Class {}
 final class InternalIterator implements Iterator {
-    private function __construct() {}
+    private function __construct() { throw new Error('Cannot manually construct InternalIterator'); }
     public function current(): mixed { return __internal_iterator($this, 'current'); }
     public function key(): mixed { return __internal_iterator($this, 'key'); }
     public function next(): void { __internal_iterator($this, 'next'); }
@@ -112,11 +112,10 @@ class Exception implements Throwable {
     private array $trace = [];
     private ?Throwable $previous = null;
     private function __clone(): void { throw new Exception('Cannot clone object using __clone()'); }
-    public function __construct($message = "", $code = 0, $previous = null) {
-        $n = func_num_args();
-        if ($n >= 1) { $this->message = __zpp_arg("Exception::__construct", 1, "message", "string", $message); }
-        if ($n >= 2) { $c = __zpp_arg("Exception::__construct", 2, "code", "int", $code); if ($c) { $this->code = $c; } }
-        if ($n >= 3) { $p = __zpp_arg("Exception::__construct", 3, "previous", "?Throwable", $previous); if ($p !== null) { $this->previous = $p; } }
+    public function __construct(string $message = "", int $code = 0, ?Throwable $previous = null) {
+        if (func_num_args() >= 1) { $this->message = $message; }
+        if ($code) { $this->code = $code; }
+        if ($previous !== null) { $this->previous = $previous; }
     }
     // CHECK_EXC_TYPE: a message or code of another type is unset.
     public function __wakeup(): void {
@@ -144,11 +143,10 @@ class Error implements Throwable {
     private array $trace = [];
     private ?Throwable $previous = null;
     private function __clone(): void { throw new Exception('Cannot clone object using __clone()'); }
-    public function __construct($message = "", $code = 0, $previous = null) {
-        $n = func_num_args();
-        if ($n >= 1) { $this->message = __zpp_arg("Error::__construct", 1, "message", "string", $message); }
-        if ($n >= 2) { $c = __zpp_arg("Error::__construct", 2, "code", "int", $code); if ($c) { $this->code = $c; } }
-        if ($n >= 3) { $p = __zpp_arg("Error::__construct", 3, "previous", "?Throwable", $previous); if ($p !== null) { $this->previous = $p; } }
+    public function __construct(string $message = "", int $code = 0, ?Throwable $previous = null) {
+        if (func_num_args() >= 1) { $this->message = $message; }
+        if ($code) { $this->code = $code; }
+        if ($previous !== null) { $this->previous = $previous; }
     }
     // CHECK_EXC_TYPE: a message or code of another type is unset.
     public function __wakeup(): void {
@@ -166,15 +164,10 @@ class Error implements Throwable {
 }
 class ErrorException extends Exception {
     protected int $severity = 1; // E_ERROR
-    public function __construct($message = "", $code = 0, $severity = 1, $filename = null, $line = null, $previous = null) {
-        $n = func_num_args();
-        $f = "ErrorException::__construct";
-        if ($n >= 1) { $this->message = __zpp_arg($f, 1, "message", "string", $message); }
-        if ($n >= 2) { $c = __zpp_arg($f, 2, "code", "int", $code); if ($c) { $this->code = $c; } }
-        if ($n >= 3) { $severity = __zpp_arg($f, 3, "severity", "int", $severity); }
-        if ($n >= 4) { $filename = __zpp_arg($f, 4, "filename", "?string", $filename); }
-        if ($n >= 5) { $line = __zpp_arg($f, 5, "line", "?int", $line); }
-        if ($n >= 6) { $p = __zpp_arg($f, 6, "previous", "?Throwable", $previous); if ($p !== null) { $this->__setPrevious($p); } }
+    public function __construct(string $message = "", int $code = 0, int $severity = 1, ?string $filename = null, ?int $line = null, ?Throwable $previous = null) {
+        if (func_num_args() >= 1) { $this->message = $message; }
+        if ($code) { $this->code = $code; }
+        if ($previous !== null) { $this->__setPrevious($previous); }
         $this->severity = $severity;
         if ($filename !== null) { $this->file = $filename; }
         if ($line !== null) { $this->line = $line; } elseif ($filename !== null) { $this->line = 0; }

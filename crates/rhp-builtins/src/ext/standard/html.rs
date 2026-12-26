@@ -172,7 +172,7 @@ fn determine_charset(
             fname,
             &format!(
                 "Charset \"{}\" is not supported, assuming UTF-8",
-                String::from_utf8_lossy(&hint)
+                rhp_values::text::lossless(&hint)
             ),
         )?;
     }

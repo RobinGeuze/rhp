@@ -19,6 +19,7 @@ pub mod ops;
 mod phpstr;
 pub mod props;
 pub mod stack;
+pub mod text;
 pub mod thrown;
 
 pub use array::{ArrayData, PhpArray};
@@ -268,9 +269,9 @@ impl Drop for ClosureData {
             gc::possible_root(v);
         }
         self.captures.clear();
+        self.statics.vars.get_mut().clear();
         self.bound_this = None;
         self.wrapped = None;
-        self.statics.vars.get_mut().clear();
         gc::object_freed(self.id);
         release_object_id(self.id);
     }

@@ -44,14 +44,14 @@ pub struct NotCallable(pub Vec<u8>);
 impl NotCallable {
     /// The TypeError with `head` before the reason.
     pub fn type_error(self, host: &mut dyn Host, head: &str) -> Thrown {
-        let msg = [head.as_bytes(), &self.0].concat();
-        crate::zend::zpp::error_bytes(host, "TypeError", &msg)
+        let _ = host;
+        Thrown::type_error(format!("{head}{self}"))
     }
 }
 
 impl std::fmt::Display for NotCallable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&String::from_utf8_lossy(&self.0))
+        f.write_str(&rhp_values::text::lossless(&self.0))
     }
 }
 
@@ -228,8 +228,10 @@ pub trait Host {
     fn class_parent_name(&self, class_id: u32) -> Option<Vec<u8>>;
 
     /// php's `zend_fetch_debug_backtrace` for `debug_backtrace()` (innermost
-    /// first, the calling builtin's own frame skipped).
-    fn backtrace(&mut self, provide_object: bool, ignore_args: bool) -> Option<Value>;
+    /// first, the calling builtin's own frame skipped); `limit` as its
+    /// `$limit`.
+    fn backtrace(&mut self, provide_object: bool, ignore_args: bool, limit: usize)
+        -> Option<Value>;
 
     /// Push a user exception handler (`set_exception_handler`; null clears),
     /// returning the previous one (or null).
@@ -246,6 +248,11 @@ pub trait Host {
     /// callback or option): the destructors of what that released run when
     /// it returns.
     fn values_released(&mut self) {}
+    /// zval_ptr_dtor in the middle of a builtin: let go of `v`, and run the
+    /// destructors that makes due.
+    fn release_value(&mut self, _v: Value) -> Result<(), Thrown> {
+        Ok(())
+    }
     /// `EG(user_error_handler_error_reporting)`: the error types the
     /// current `set_error_handler` callback handles (0 without one).
     fn user_error_handler_mask(&self) -> i64 {
@@ -459,6 +466,12 @@ pub trait Host {
 
     /// Invoke a PHP callable (for `array_map`/`array_filter`/…).
     fn call_callable(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown>;
+
+    /// [`Host::call_callable`] giving the arguments away
+    /// (`zend_fci_consumed_arg`): the callee holds the only reference.
+    fn call_callable_owned(&mut self, callable: &Value, args: Vec<Value>) -> Result<Value, Thrown> {
+        self.call_callable(callable, &args)
+    }
 
     /// Invoke a PHP callable with named arguments too (`call_user_func_array`
     /// with string keys).
@@ -1174,6 +1187,11 @@ pub trait Host {
     fn docref_text(&mut self, msg: &[u8]) -> Vec<u8> {
         msg.to_vec()
     }
+    /// Whether the running code calls the builtin `name` as an opcode of its
+    /// own, with a variable that is not set as argument `idx`.
+    fn undefined_operand(&self, _name: &[u8], _idx: usize) -> bool {
+        false
+    }
     /// `zend_set_local_var_str`: assign a variable of the running user
     /// code's scope (a compiled variable, or the symbol table where there
     /// is one). False when the scope has no such variable.
@@ -1366,7 +1384,7 @@ pub trait Host {
     /// innermost user frame with the backtrace, then the request bails out
     /// with the returned value.
     fn fatal_error(&mut self, msg: &[u8]) -> Thrown {
-        Thrown::error("Error", String::from_utf8_lossy(msg).into_owned())
+        Thrown::error("Error", rhp_values::text::lossless(msg).into_owned())
     }
     /// [`Host::fatal_error`] raised while the exception `pending` is thrown:
     /// php reports that one first, as a warning.

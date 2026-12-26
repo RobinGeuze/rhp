@@ -249,20 +249,11 @@ fn str_not_null(
     f: &str,
 ) -> Result<Option<Vec<u8>>, Thrown> {
     match args.get(i).map(deref) {
-        None => return Ok(None),
-        Some(Value::Null) => {}
-        // zpp's type is string, whatever the stub says.
-        Some(_) => return zpp::str_arg(host, args, i, f, pname(f, i)).map(Some),
+        None => Ok(None),
+        // (zpp's type is string, whatever the stub says: null has been
+        // coerced before the call.)
+        Some(_) => zpp::str_arg(host, args, i, f, pname(f, i)).map(Some),
     }
-    let (n, name) = (i + 1, pname(f, i));
-    if host.caller_strict_types() {
-        return Err(Thrown::type_error(format!(
-            "{f}(): Argument #{n} (${name}) must be of type string, null given"
-        )));
-    }
-    let msg = format!("Passing null to parameter #{n} (${name}) of type ?string is deprecated");
-    deprecated(host, f, &msg)?;
-    Ok(Some(Vec::new()))
 }
 
 /// `mb_encode_mimeheader(string $string, ?string $charset = null, ?string $transfer_encoding = null, string $newline = "\r\n", int $indent = 0)`.

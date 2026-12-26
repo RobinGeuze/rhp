@@ -1886,6 +1886,32 @@ impl Vm {
                 }
                 free(self, c.callee);
             }
+            // What it had made already (ZEND_HANDLE_EXCEPTION). The object of
+            // a method's call goes in an instruction of its own.
+            let made = match proto.code.get(at as usize) {
+                Some(Instr::ClearTemps { .. }) => at.checked_sub(1),
+                _ => Some(at),
+            };
+            if let Some(
+                Instr::Call { dst, .. }
+                | Instr::CallV { dst, .. }
+                | Instr::CallDyn { dst, .. }
+                | Instr::CallDynV { dst, .. }
+                | Instr::CallMethod { dst, .. }
+                | Instr::CallMethodV { dst, .. }
+                | Instr::CallMethodDyn { dst, .. }
+                | Instr::CallMethodDynV { dst, .. }
+                | Instr::CallStatic { dst, .. }
+                | Instr::CallStaticV { dst, .. }
+                | Instr::CallStaticDyn { dst, .. }
+                | Instr::CallStaticDynV { dst, .. }
+                | Instr::CloneObj { dst, .. }
+                | Instr::Add { dst, .. }
+                | Instr::DimFetch { dst, .. },
+            ) = made.and_then(|at| proto.code.get(at as usize))
+            {
+                free(self, *dst);
+            }
         }
         for r in from..n {
             free(self, r);

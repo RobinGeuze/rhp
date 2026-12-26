@@ -365,9 +365,9 @@ impl Vm {
     ) -> Result<(), Thrown> {
         let gid = h.borrow().id;
         if !self.generators.is_empty() && self.generators.contains_key(&gid) {
-            let args: Vec<Value> = (0..argc).map(|i| self.reg_get(top, base + i)).collect();
             let lc = mname.to_ascii_lowercase();
             if crate::generators::generator_method_name(&lc).is_some() {
+                let args = self.builtin_window(top, None, base, argc);
                 // A generator in a temporary is released by the call.
                 let r = self.generator_method_call(top, h, &lc, &args);
                 if self.release_pending() {
@@ -3721,7 +3721,7 @@ impl Vm {
     /// The arguments of a builtin call, from the registers they are sent in.
     /// (Out of line: the call itself keeps no stack for it.)
     #[inline(never)]
-    fn builtin_window(
+    pub(crate) fn builtin_window(
         &mut self,
         top: usize,
         sig: Option<&'static rhp_bytecode::signatures::Func>,

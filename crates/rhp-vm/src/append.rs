@@ -112,9 +112,38 @@ impl Vm {
     ) -> Result<Value, Thrown> {
         match self.append_object(top, regs, x, y)? {
             Some(v) => Ok(v),
+            // concat_function() with one zval as both operands and the
+            // result makes it a string once.
+            None if self.appends_itself(top, x) => {
+                let s = self.to_string_vm(x)?;
+                let s = Value::Str(PhpStr::from(&s[..]));
+                Ok(rhp_values::ops::concat(&s, &s))
+            }
             // (`$a[k] .= $o`: __toString may write too.)
             None => self.with_saved_cursor(|vm| vm.concat_object(x, y)),
         }
+    }
+
+    /// The frame is at `$v .= $v`, with a value whose class has no operator
+    /// of its own. (A reference is not its own value.)
+    fn appends_itself(&self, top: usize, v: &Value) -> bool {
+        let f = &self.stack[top];
+        let pc = f.pc();
+        let (Some(&Instr::Concat { dst, a, b }), Some(&Instr::AssignOp { cv, src })) =
+            (f.proto.code.get(pc.wrapping_sub(1)), f.proto.code.get(pc))
+        else {
+            return false;
+        };
+        a == b
+            && (cv, src) == (a, dst)
+            // (A global's cell, which only the table shares, is no reference.)
+            && match &f.regs[a as usize] {
+                Value::Ref(rc) => f.global_scope && std::rc::Rc::strong_count(rc) <= 2,
+                _ => true,
+            }
+            && !matches!(v, Value::Object(h) if self
+                .handlers_of(h)
+                .is_some_and(|t| t.do_operation.is_some()))
     }
 
     /// `x .= $y` with an object `y` whose class has no operator of its own:

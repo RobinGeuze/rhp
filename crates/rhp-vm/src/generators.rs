@@ -882,15 +882,25 @@ impl Vm {
             .generator_method(id, name_lc, args)
             .expect("a Generator method");
         // An engine error is created with the call still on the trace.
-        let r = match r {
+        let mut r = match r {
             Err(e @ Thrown::Error { .. }) => Err(self.materialize(e, None)),
             r => r,
         };
-        if let Some((_, h)) = self.native_calls.pop().and_then(|c| c.method_of) {
-            rhp_values::gc::possible_root(&h);
+        // The call lets go of the arguments, a result nobody uses and the
+        // generator.
+        let h = self.native_calls.pop().and_then(|c| c.method_of);
+        if self.release_pending() {
+            self.note_drops(args.iter());
+            if let (true, Ok(v)) = (self.frame_at_discarded_call(top), &mut r) {
+                let v = std::mem::replace(v, Value::Null);
+                self.note_drop(&v);
+            }
+            self.dtor_check = true;
         }
-        // The call lets go of the generator and the arguments.
-        self.dtor_check |= self.release_pending();
+        if let Some((_, h)) = h {
+            rhp_values::gc::possible_root(&h);
+            self.note_drop(&h);
+        }
         r
     }
 

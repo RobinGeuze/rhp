@@ -6488,7 +6488,7 @@ impl Vm {
         // cycle collector does not see when a fiber suspends in it.
         if let Some((h, lc)) = self.generator_callable(&c) {
             drop(c);
-            let args: Vec<Value> = (0..argc).map(|i| self.reg_get(top, base + i)).collect();
+            let args = self.builtin_window(top, None, base, argc);
             let r = self.generator_method_call(top, h, lc.as_bytes(), &args)?;
             self.reg_set(top, dst, r);
             return Ok(());
@@ -6507,7 +6507,13 @@ impl Vm {
         self.dyn_call = true;
         let out = self.call_callable_value_mode(&c, args, Some(strict));
         self.dyn_call = false;
-        let out = out?;
+        let mut out = out?;
+        // (A result nobody uses goes as the callee returns, before the
+        // closure.)
+        if self.release_pending() && self.frame_at_discarded_call(top) {
+            self.note_drop(&out);
+            out = Value::Null;
+        }
         self.reg_set(top, dst, out);
         Ok(())
     }

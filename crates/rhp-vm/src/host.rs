@@ -3437,12 +3437,12 @@ impl Vm {
             return (n >= 0).then_some(n as usize);
         }
         let id = res_id(res)?;
-        if self
-            .streams
-            .record(id)
-            .is_some_and(|s| s.data_url.is_some() || matches!(s.state, StreamState::Dir { .. }))
-        {
-            // php_stream_rfc2397_ops and the directory ops have no write
+        // php_stream_rfc2397_ops and the directory ops have no write
+        // (phar's has one, which fails)
+        if self.streams.record(id).is_some_and(|s| {
+            s.data_url.is_some()
+                || matches!(&s.state, StreamState::Dir { url, .. } if !url.starts_with(b"phar:"))
+        }) {
             if data.is_empty() {
                 return Some(0);
             }

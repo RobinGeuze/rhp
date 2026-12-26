@@ -58,7 +58,7 @@ enum StaticTarget {
 
 /// What a call that is still sending its arguments will run, as far as the
 /// sends need it (see `Vm::send_undef_var`).
-enum SendTo {
+pub(crate) enum SendTo {
     /// A user function or method, with its scope.
     Proto(Rc<FunctionProto>, Option<ClassId>),
     /// A callable value (`$f()`, `Closure::__invoke`).
@@ -68,7 +68,7 @@ enum SendTo {
 }
 
 impl SendTo {
-    fn method(m: classes::ResolvedMethod) -> SendTo {
+    pub(crate) fn method(m: classes::ResolvedMethod) -> SendTo {
         SendTo::Proto(m.proto.clone(), Some(m.defining_class))
     }
 }
@@ -277,9 +277,7 @@ impl Vm {
         if pos.is_some_and(|i| sent.get(&ArrayKey::Int(i as i64)).is_some())
             || sent.get(&ArrayKey::Str(name.clone())).is_some()
         {
-            let name = lossless(name.as_bytes());
-            let msg = format!("Named parameter ${name} overwrites previous argument");
-            return Err(Thrown::error("Error", msg));
+            return Err(overwrites_param(name));
         }
         Ok(())
     }
@@ -1308,7 +1306,7 @@ impl Vm {
     }
 
     /// [`Vm::sent_to`] for `$o->m()`, `$o` in register `obj`.
-    fn method_sent_to(&self, top: usize, obj: Reg, name: &[u8]) -> Option<SendTo> {
+    pub(crate) fn method_sent_to(&self, top: usize, obj: Reg, name: &[u8]) -> Option<SendTo> {
         match self.reg_get(top, obj) {
             Value::Object(h) => {
                 let scope = self.stack[top].defining_class;
@@ -1340,7 +1338,18 @@ impl Vm {
         name: &[u8],
         ctor: bool,
     ) -> Result<Option<SendTo>, Thrown> {
-        let cls = self.at_call(top, call, |vm| vm.resolve_class_autoload(top, class))?;
+        self.at_call(top, call, |vm| vm.static_sent_now(top, class, name, ctor))
+    }
+
+    /// [`Vm::sent_to`] for a `C::m()`, asked by the running instruction.
+    pub(crate) fn static_sent_now(
+        &mut self,
+        top: usize,
+        class: ClassRef,
+        name: &[u8],
+        ctor: bool,
+    ) -> Result<Option<SendTo>, Thrown> {
+        let cls = self.resolve_class_autoload(top, class)?;
         Ok(match self.static_call_target(top, class, cls, name, ctor) {
             Ok(StaticTarget::Method(m, ..)) => Some(SendTo::method(m)),
             Ok(_) => Some(SendTo::Values),
@@ -4825,9 +4834,15 @@ fn required_params(proto: &FunctionProto) -> usize {
 
 /// zend_handle_named_arg: a callee without such a parameter.
 #[cold]
-fn unknown_named_param(name: &PhpStr) -> Thrown {
+pub(crate) fn unknown_named_param(name: &PhpStr) -> Thrown {
     let name = lossless(name.as_bytes());
     Thrown::error("Error", format!("Unknown named parameter ${name}"))
+}
+
+pub(crate) fn overwrites_param(name: &PhpStr) -> Thrown {
+    let name = lossless(name.as_bytes());
+    let msg = format!("Named parameter ${name} overwrites previous argument");
+    Thrown::error("Error", msg)
 }
 
 /// Whether argument `idx` binds to a by-reference parameter of `p` (a

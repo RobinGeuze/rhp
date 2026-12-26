@@ -1073,6 +1073,13 @@ pub enum Instr {
     ClassOfTemp {
         reg: Reg,
     },
+    /// php's SEND_VAL_EX / SEND_VAR_NO_REF_EX of the arguments that
+    /// `send_checks[at]` lists, before a later one runs code. `site`: that of
+    /// the call, or [`NO_SITE`].
+    CheckSends {
+        at: u16,
+        site: SiteIdx,
+    },
     /// The parameter's name for the `*ArgIsRef` before it, whose `idx` is
     /// [`NAMED_ARG`] (php's op2 of ZEND_CHECK_FUNC_ARG). Does nothing itself.
     /// For a variable (ZEND_SEND_VAR_EX), `args` holds the arguments sent so
@@ -1844,6 +1851,8 @@ pub struct FunctionProto {
     /// SEND_VAL_EX / SEND_VAR_NO_REF_EX checks, made when such an argument
     /// meets a by-reference parameter.
     pub send_kinds: Vec<(Pc, u16, u8)>,
+    /// What each [`Instr::CheckSends`] checks.
+    pub send_checks: Vec<SendCheck>,
     /// The arguments sent by [`Instr::SendVar`], ascending by call and index.
     pub sent_vars: Vec<SentVar>,
     /// Names this body's run-time cache in a VM.
@@ -1888,6 +1897,46 @@ pub struct SentVar {
     pub idx: u16,
     pub cv: Reg,
 }
+
+/// The callee a call resolved at run time will run.
+#[derive(Clone, Copy, Debug)]
+pub enum SendTarget {
+    /// Method `.1` of the object in register `.0`.
+    Method(Reg, NIdx),
+    /// The method register `.1` names.
+    MethodDyn(Reg, Reg),
+    Static(ClassRef, NIdx),
+    StaticDyn(ClassRef, Reg),
+    /// The function [`Instr::ResolveFunc`] put in the register.
+    Func(Reg),
+    /// A callable value.
+    Value(Reg),
+}
+
+/// An argument that is no variable, sent already.
+#[derive(Clone, Copy, Debug)]
+pub struct SentTemp {
+    /// Its position, or [`NAMED_ARG`].
+    pub idx: u16,
+    /// Its name, if it has one.
+    pub name: NIdx,
+    /// [`SEND_VAL`] or [`SEND_VAR`].
+    pub kind: u8,
+    /// Where it is, unless in the array of arguments.
+    pub reg: Reg,
+}
+
+/// The arguments an [`Instr::CheckSends`] checks.
+#[derive(Clone, Debug)]
+pub struct SendCheck {
+    pub target: SendTarget,
+    /// The array the arguments travel in, or [`NO_ARGS`].
+    pub args: Reg,
+    pub sent: Vec<SentTemp>,
+}
+
+/// No site.
+pub const NO_SITE: SiteIdx = SiteIdx::MAX;
 
 /// `FunctionProto::send_kinds`: a temporary value; a by-reference parameter
 /// throws "could not be passed by reference".
@@ -1962,6 +2011,7 @@ impl FunctionProto {
             new_ranges: Vec::new(),
             arg_ranges: Vec::new(),
             send_kinds: Vec::new(),
+            send_checks: Vec::new(),
             sent_vars: Vec::new(),
             cache_id: CacheId::next(),
             num_sites: 0,
@@ -1973,18 +2023,39 @@ impl FunctionProto {
         let mut n = 0;
         // An `InitMethod` or `InitStatic` asks the site of its call.
         let mut methods: Vec<(Reg, NIdx, SiteIdx)> = Vec::new();
-        let mut statics: Vec<(NIdx, SiteIdx)> = Vec::new();
+        let mut statics: Vec<(ClassRef, NIdx, SiteIdx)> = Vec::new();
         for i in &mut self.code {
             match i {
+                // (Without an `Init*`, it is the first to ask.)
+                Instr::CheckSends { at, site } => match self.send_checks[*at as usize].target {
+                    // (A constructor is its class's: `Vm::check_sent`.)
+                    SendTarget::Method(_, name)
+                        if self.names[name as usize].as_bytes() == b"__construct" => {}
+                    SendTarget::Method(obj, name) => {
+                        if methods.last().is_none_or(|m| (m.0, m.1) != (obj, name)) {
+                            methods.push((obj, name, n));
+                            n += 1;
+                        }
+                        *site = methods[methods.len() - 1].2;
+                    }
+                    SendTarget::Static(class, name) => {
+                        if statics.last().is_none_or(|m| (m.0, m.1) != (class, name)) {
+                            statics.push((class, name, n));
+                            n += 1;
+                        }
+                        *site = statics[statics.len() - 1].2;
+                    }
+                    _ => {}
+                },
                 Instr::InitMethod { obj, name, site } => {
                     *site = n;
                     methods.push((*obj, *name, n));
                     n += 1;
                     continue;
                 }
-                Instr::InitStatic { name, site, .. } => {
+                Instr::InitStatic { class, name, site } => {
                     *site = n;
-                    statics.push((*name, n));
+                    statics.push((*class, *name, n));
                     n += 1;
                     continue;
                 }
@@ -1996,9 +2067,11 @@ impl FunctionProto {
                         continue;
                     }
                 }
-                Instr::CallStatic { name, site, .. } => {
-                    if let Some(m) = statics.pop_if(|m| m.0 == *name) {
-                        *site = m.1;
+                Instr::CallStatic {
+                    class, name, site, ..
+                } => {
+                    if let Some(m) = statics.pop_if(|m| (m.0, m.1) == (*class, *name)) {
+                        *site = m.2;
                         continue;
                     }
                 }
@@ -2006,8 +2079,8 @@ impl FunctionProto {
                 Instr::CallMethodV { obj, name, .. } => {
                     methods.pop_if(|m| (m.0, m.1) == (*obj, *name));
                 }
-                Instr::CallStaticV { name, .. } => {
-                    statics.pop_if(|m| m.0 == *name);
+                Instr::CallStaticV { class, name, .. } => {
+                    statics.pop_if(|m| (m.0, m.1) == (*class, *name));
                 }
                 _ => {}
             }
@@ -2082,7 +2155,7 @@ pub struct Program {
 
 /// How a `New`/`CallStatic`/`FetchStaticProp`/`FetchClassConst`/`InstanceOf`
 /// names its class. `Copy`, owns no heap.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClassRef {
     /// `Foo` — interned name; resolved to a `ClassId` at run time.
     Name(NIdx),

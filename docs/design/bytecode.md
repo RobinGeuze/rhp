@@ -971,6 +971,13 @@ so `SendVar { dst, cv }` copies the value and leaves the variable alone:
   compiler asks the callee at the send then (`*ArgIsRef`, `MakeRef` or
   `Mov`): `later_arg_may_rebind` lists when, and golden
   `lang/arg_send_rebound` has a case of each.
+- An argument that is no variable (`send_kinds`: a value throws, a call's
+  result notices) is checked by the call. Where a later argument runs code,
+  which would show that the check comes late, `CheckSends` checks those sent
+  so far; it asks the call's site first, so a callee without by-reference
+  parameters costs one look. Arguments that travel in an array (named ones,
+  unpacking) have no other check: a last `CheckSends` stands before their
+  call. Goldens `lang/arg_sends_dynamic{,_more}`.
 
 A function called by name that is not known yet has `SendVarEx`, which asks
 the function `ResolveFunc` found. Arguments that travel in an array (named

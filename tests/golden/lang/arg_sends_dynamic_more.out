@@ -1,0 +1,233 @@
+ctor
+#0
+Error: C::__construct(): Argument #1 ($a) could not be passed by reference
+#1
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 13
+g2
+ctor
+#2
+g2
+Error: C::__construct(): Argument #1 ($a) could not be passed by reference
+#3
+g2
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 13
+ctor
+#4
+rg
+g2
+ctor
+#5
+Error: C::__construct(): Argument #1 ($a) could not be passed by reference
+#6
+Error: C::__construct(): Argument #1 ($a) could not be passed by reference
+#7
+g2
+priv [1,2]
+#8
+g2
+nope [1,2]
+#9
+g2
+nope {"a":1,"b":2}
+#10
+g2
+nope [1,2]
+#11
+g2
+nope {"a":1,"b":2}
+#12
+Error: C::v(): Argument #2 could not be passed by reference
+#13
+g3
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 15
+g4
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 15
+v
+#14
+Error: C::v(): Argument #2 could not be passed by reference
+#15
+g2
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 15
+g3
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 15
+v
+#16
+Error: C::v(): Argument #2 could not be passed by reference
+#17
+g3
+v
+#18
+Error: C::__construct(): Argument #1 ($a) could not be passed by reference
+#19
+Error: lt(): Argument #1 ($a) could not be passed by reference
+#20
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 16
+g2
+lt
+#21
+g1
+Error: lt(): Argument #1 ($a) could not be passed by reference
+#22
+rg
+g2
+lt
+#23
+g1
+rg
+lt
+#24
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 16
+g2
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 16
+ArgumentCountError: Too few arguments to function lt(), 0 passed in arg_sends_dynamic_more.php on line 16 and at least 1 expected
+#25
+g2
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 16
+lt
+#26
+Error: lt(): Argument #3 could not be passed by reference
+#27
+Error: lt(): Argument #1 ($a) could not be passed by reference
+#28
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#29
+g2
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#30
+Error: Closure::__invoke(): Argument #1 ($a) could not be passed by reference
+#31
+g2
+Error: Closure::__invoke(): Argument #1 ($a) could not be passed by reference
+#32
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#33
+Error: lt(): Argument #1 ($a) could not be passed by reference
+#34
+g2
+Error: lt(): Argument #1 ($a) could not be passed by reference
+#35
+Error: lt(): Argument #1 ($a) could not be passed by reference
+#36
+g2
+Error: lt(): Argument #1 ($a) could not be passed by reference
+#37
+g2
+nope [1,2]
+#38
+g2
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 18
+g3
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 18
+v
+#39
+ctor
+g2
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 18
+g3
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic_more.php on line 18
+v
+#40
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#41
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#42
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#43
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#44
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#45
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#46
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#47
+
+Warning: Undefined property: C::$x in arg_sends_dynamic_more.php on line 18
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#48
+
+Warning: Undefined variable $undef in arg_sends_dynamic_more.php on line 19
+Error: Value of type null is not callable
+#49
+Error: Call to undefined function nofn()
+#50
+Error: Call to undefined function nofn()
+#51
+Error: Non-static method C::v() cannot be called statically
+#52
+Error: C::v(): Argument #2 could not be passed by reference
+#53
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#54
+Error: {closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+#55
+Error: array_push(): Argument #1 ($array) could not be passed by reference
+#56
+g3
+#57
+Error: exec(): Argument #2 ($output) could not be passed by reference
+#58
+Error: end(): Argument #1 ($array) could not be passed by reference
+#59
+Error: Unknown named parameter $foo
+#60
+Error: end(): Argument #1 ($array) could not be passed by reference
+#61
+Error: end(): Argument #1 ($array) could not be passed by reference
+#62
+#63
+g2
+
+Warning: lt(): Argument #1 ($a) must be passed by reference, value given in arg_sends_dynamic_more.php on line 21
+lt
+#64
+Error: Class "PDOStatementX" not found
+g1
+H Only variables should be passed by reference
+fromh
+#0 /arg_sends_dynamic_more.php(24): {closure:/arg_sends_dynamic_more.php:23}()
+#1 {main}
+g1
+g2
+H Only variables should be passed by reference
+fromh
+#0 /arg_sends_dynamic_more.php(25): {closure:/arg_sends_dynamic_more.php:23}()
+#1 {main}
+27{closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+27{closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+27{closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+27{closure:arg_sends_dynamic_more.php:11}(): Argument #1 ($a) could not be passed by reference
+g0
+ok
+g1
+ok
+g2
+ok
+g3
+ok
+g2
+M1
+g2
+M1
+M2::m(): Argument #1 ($a) could not be passed by reference
+g2
+M1
+M2::m(): Argument #1 ($a) could not be passed by reference

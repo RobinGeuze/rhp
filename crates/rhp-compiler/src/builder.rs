@@ -108,6 +108,10 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) arg_ranges: Vec<rhp_bytecode::ArgRange>,
     /// See [`FunctionProto::send_kinds`].
     pub(crate) send_kinds: Vec<(rhp_bytecode::Pc, u16, u8)>,
+    /// The object whose constructor takes the argument window compiled next.
+    pub(crate) new_object: Option<rhp_bytecode::Reg>,
+    /// See [`FunctionProto::send_checks`].
+    pub(crate) send_checks: Vec<rhp_bytecode::SendCheck>,
     /// See [`FunctionProto::sent_vars`].
     pub(crate) sent_vars: Vec<rhp_bytecode::SentVar>,
     /// The sends of an argument window not yet followed by its call.
@@ -260,6 +264,8 @@ impl<'c> ProtoBuilder<'c> {
             new_ranges: Vec::new(),
             arg_ranges: Vec::new(),
             send_kinds: Vec::new(),
+            send_checks: Vec::new(),
+            new_object: None,
             sent_vars: Vec::new(),
             pending_sends: None,
             call_result_unused: false,
@@ -391,10 +397,12 @@ impl<'c> ProtoBuilder<'c> {
                 .flags
                 .insert(rhp_bytecode::ProtoFlags::CREATES_GENERATOR);
         }
+        proto.send_checks = self.send_checks;
+        proto.send_checks.shrink_to_fit();
         proto.code = self.code;
+        proto.names = self.names;
         proto.number_sites();
         proto.consts = self.consts;
-        proto.names = self.names;
         proto.exception_table = self.exception_table;
         proto.const_attrs = self.const_attrs;
         proto.discard_calls = self.discard_calls;

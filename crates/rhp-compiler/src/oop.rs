@@ -340,6 +340,7 @@ impl ProtoBuilder<'_> {
         // By-reference constructor parameters (SEND_VAR_EX / SEND_FUNC_ARG),
         // as for a named class.
         let ctor = self.intern_name(b"__construct");
+        self.new_object = obj.map(|(r, _)| r);
         let (base, argc) =
             self.compile_arg_window_of(&v, Some(ArgRefTarget::Static(class, ctor)))?;
         if let Some((dst, start)) = obj {
@@ -404,6 +405,7 @@ impl ProtoBuilder<'_> {
             return Ok(dst);
         }
         let ctor = self.intern_name(b"__construct");
+        self.new_object = Some(dst);
         let (base, argc) =
             self.compile_arg_window_t(Some(list), Some(ArgRefTarget::Static(class, ctor)))?;
         self.new_ranges

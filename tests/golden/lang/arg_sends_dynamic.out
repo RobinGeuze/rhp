@@ -1,0 +1,134 @@
+#0
+g2
+Error: u(): Argument #1 ($a) could not be passed by reference
+#1
+g2
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 10
+u
+#2
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 10
+g2
+u
+#3
+Error: u(): Argument #1 ($a) could not be passed by reference
+#4
+Error: u(): Argument #1 ($a) could not be passed by reference
+#5
+g2
+Error: M::m(): Argument #1 ($a) could not be passed by reference
+#6
+g2
+Error: M::m(): Argument #1 ($a) could not be passed by reference
+#7
+Error: M::m(): Argument #1 ($a) could not be passed by reference
+#8
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 11
+g2
+m
+#9
+g2
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 11
+m
+#10
+g2
+Error: M::s(): Argument #1 ($a) could not be passed by reference
+#11
+Error: Non-static method M::m() cannot be called statically
+#12
+g2
+Error: M::__invoke(): Argument #1 ($a) could not be passed by reference
+#13
+g2
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 12
+inv
+#14
+g2
+Error: M::m(): Argument #1 ($a) could not be passed by reference
+#15
+Error: M::m(): Argument #1 ($a) could not be passed by reference
+#16
+Error: M::s(): Argument #1 ($a) could not be passed by reference
+#17
+g2
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 13
+s
+#18
+g2
+Error: u(): Argument #1 ($a) could not be passed by reference
+#19
+g2
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 13
+u
+#20
+g2
+g5
+u
+#21
+g2
+Error: Unknown named parameter $c
+#22
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 14
+g2
+Error: Named parameter $a overwrites previous argument
+#23
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 15
+TypeError: sort(): Argument #1 ($array) must be of type array, int given
+#24
+Error: sort(): Argument #1 ($array) could not be passed by reference
+#25
+g1
+Error: sort(): Argument #1 ($array) could not be passed by reference
+#26
+g1
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 15
+#27
+Error: preg_match(): Argument #3 ($matches) could not be passed by reference
+#28
+g2
+
+Deprecated: Creation of dynamic property M::$x is deprecated in arg_sends_dynamic.php on line 16
+u
+#29
+u
+#30
+g3
+u
+#31
+g3
+Error: u(): Argument #1 ($a) could not be passed by reference
+#32
+g3
+Error: u(): Argument #1 ($a) could not be passed by reference
+#33
+g3
+Error: u(): Argument #1 ($a) could not be passed by reference
+#34
+g3
+Error: u(): Argument #1 ($a) could not be passed by reference
+#35
+g3
+
+Notice: Only variables should be passed by reference in arg_sends_dynamic.php on line 17
+u
+#36
+g3
+Error: u(): Argument #1 ($a) could not be passed by reference

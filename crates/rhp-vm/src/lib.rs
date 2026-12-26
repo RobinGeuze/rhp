@@ -53,6 +53,7 @@ mod regs;
 mod release;
 mod request;
 mod scope;
+mod sends;
 mod sites;
 mod stream_filters;
 mod streams;

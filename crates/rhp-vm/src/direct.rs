@@ -238,6 +238,8 @@ pub(crate) struct Target {
     pub(crate) class: Option<ClassId>,
     /// The body's call sites (`Frame::sites`).
     pub(crate) sites: *const Cell<Site>,
+    /// It takes an argument by reference.
+    pub(crate) by_ref: bool,
     shape: Option<Shape>,
     /// What a method of the prelude mostly does, without a frame.
     plain: Option<&'static PlainMethod>,
@@ -253,6 +255,7 @@ impl Target {
     ) -> Target {
         let shape = Shape::of(&f.proto, range);
         Target {
+            by_ref: f.proto.params.iter().any(|p| p.by_ref),
             f,
             class,
             sites,

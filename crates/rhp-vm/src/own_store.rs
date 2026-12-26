@@ -22,7 +22,10 @@ use crate::Vm;
 #[inline(always)]
 pub(crate) fn array_cell(v: &Value) -> Option<*const RefCell<Value>> {
     let Value::Ref(rc) = v else { return None };
-    let array = matches!(rc.try_borrow().as_deref(), Ok(Value::Array(_) | Value::Null));
+    let array = matches!(
+        rc.try_borrow().as_deref(),
+        Ok(Value::Array(_) | Value::Null)
+    );
     array.then(|| Rc::as_ptr(rc))
 }
 

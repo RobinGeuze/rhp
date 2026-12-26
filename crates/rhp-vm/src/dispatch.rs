@@ -3784,6 +3784,15 @@ impl Vm {
                         self.reg_set(top, dst, Value::Bool(r));
                     }
                     Instr::ArgName { .. } => {}
+                    Instr::CheckSends { at, site } => {
+                        // SAFETY: the running frame's.
+                        if site != rhp_bytecode::NO_SITE
+                            && Self::sends_values(site!(site), unsafe { &*fp }, at)
+                        {
+                            stay!();
+                        }
+                        self.check_sent(top, at)?;
+                    }
                     Instr::ClassOfTemp { reg } => {
                         if let Value::Object(h) = self.reg_get(top, reg) {
                             let name = self.class(h.borrow().class).name.clone();

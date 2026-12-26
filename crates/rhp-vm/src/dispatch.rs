@@ -2414,7 +2414,10 @@ impl Vm {
                         let (argvec, named) = self.split_call_args(arr)?;
                         let strict = self.caller_strict();
                         self.dyn_call = true;
-                        let out = self.call_named(&c, argvec, named, Some(strict));
+                        let out =
+                            rhp_values::stack::deep_ahead(crate::calls::USER_CALL_SHARE, || {
+                                self.call_named(&c, argvec, named, Some(strict))
+                            });
                         self.dyn_call = false;
                         let out = out?;
                         self.reg_set(top, dst, out);
@@ -6622,7 +6625,10 @@ impl Vm {
         }
         let strict = self.caller_strict();
         self.dyn_call = true;
-        let out = self.call_callable_value_mode(&c, args, Some(strict));
+        // (No native stack in php.)
+        let out = rhp_values::stack::deep_ahead(crate::calls::USER_CALL_SHARE, || {
+            self.call_callable_value_mode(&c, args, Some(strict))
+        });
         self.dyn_call = false;
         let mut out = out?;
         // (A result nobody uses goes as the callee returns, before the

@@ -341,6 +341,12 @@ impl Vm {
     /// bucket of a variable a frame has a slot for), so the order of
     /// `$GLOBALS` does not change when it is assigned again.
     pub(crate) fn unset_global(&mut self, name: &[u8]) {
+        if is_auto_global(name) {
+            if self.globals.contains_key(name) {
+                self.unset_superglobal(name);
+            }
+            return;
+        }
         if self.globals.contains_key(name) {
             self.rebind_global(name, Rc::new(RefCell::new(Value::Undef)));
             self.ref_globals.remove(name);

@@ -1401,7 +1401,7 @@ impl ProtoBuilder<'_> {
                     let r = if crate::util::is_this(v) {
                         self.cv(b"this")
                     } else {
-                        self.compile_quiet(v)? // null if absent (DimFetch returns null)
+                        self.compile_isset_value(v)? // null if absent (DimFetch returns null)
                     };
                     let pos = self.code.len();
                     self.emit(Instr::Nop); // JmpNull r -> false
@@ -1462,7 +1462,7 @@ impl ProtoBuilder<'_> {
                 let r = if crate::util::is_this(e.value) {
                     self.cv(b"this")
                 } else {
-                    self.compile_quiet(e.value)?
+                    self.compile_isset_value(e.value)?
                 };
                 // A variable is read quietly (ZEND_ISSET_ISEMPTY_CV / _THIS).
                 let r = if r < self.num_cvs {

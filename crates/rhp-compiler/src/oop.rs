@@ -408,6 +408,31 @@ impl ProtoBuilder<'_> {
         Ok(dst)
     }
 
+    /// The operand itself of isset() or empty(): [`Self::compile_quiet`], but
+    /// the variable that names a variable is read without a warning
+    /// (ZEND_ISSET_ISEMPTY_VAR's BP_VAR_IS).
+    pub(crate) fn compile_isset_value(&mut self, e: &Expression) -> Result<Reg, Thrown> {
+        let mut inner = e;
+        while let Expression::Parenthesized(p) = inner {
+            inner = p.expression;
+        }
+        if let Expression::Variable(v @ (Variable::Indirect(_) | Variable::Nested(_))) = inner {
+            let mut name = self.var_name_reg(v)?;
+            if name < self.num_cvs {
+                let quiet = self.alloc_temp();
+                self.emit(Instr::MovIs {
+                    dst: quiet,
+                    src: name,
+                });
+                name = quiet;
+            }
+            let dst = self.alloc_temp();
+            self.emit(Instr::FetchVarVarIs { dst, name });
+            return Ok(dst);
+        }
+        self.compile_quiet(e)
+    }
+
     /// Compile `e` in php's BP_VAR_IS mode (an isset / empty / `??` operand):
     /// the property, static-property and dim fetches along its container chain
     /// are quiet (an inaccessible or missing property is null, no access

@@ -1,0 +1,91 @@
+bool(true)
+array(9) {
+  [0]=>
+  string(7) "_COOKIE"
+  [1]=>
+  string(6) "_FILES"
+  [2]=>
+  string(4) "_GET"
+  [3]=>
+  string(5) "_POST"
+  [4]=>
+  string(8) "_REQUEST"
+  [5]=>
+  string(7) "_SERVER"
+  [6]=>
+  string(8) "_SESSION"
+  [7]=>
+  string(4) "argc"
+  [8]=>
+  string(4) "argv"
+}
+1
+bool(true)
+array(9) {
+  [0]=>
+  string(7) "_COOKIE"
+  [1]=>
+  string(6) "_FILES"
+  [2]=>
+  string(4) "_GET"
+  [3]=>
+  string(5) "_POST"
+  [4]=>
+  string(8) "_REQUEST"
+  [5]=>
+  string(7) "_SERVER"
+  [6]=>
+  string(8) "_SESSION"
+  [7]=>
+  string(4) "argc"
+  [8]=>
+  string(4) "argv"
+}
+1
+array(1) {
+  ["a"]=>
+  int(1)
+}
+array(1) {
+  ["a"]=>
+  int(1)
+}
+array(1) {
+  ["b"]=>
+  int(1)
+}
+bool(true)
+
+Warning: Undefined global variable $_POST in superglobal_unset_by_globals.php on line 12
+NULL
+bool(false)
+array(1) {
+  [0]=>
+  int(2)
+}
+array(1) {
+  ["x"]=>
+  int(3)
+}
+
+Warning: Undefined global variable $_COOKIE in superglobal_unset_by_globals.php on line 15
+NULL
+array(1) {
+  ["x"]=>
+  int(3)
+}
+array(1) {
+  [0]=>
+  int(9)
+}
+bool(false)
+int(5)
+array(1) {
+  [0]=>
+  int(7)
+}
+array(1) {
+  [0]=>
+  int(8)
+}
+int(2)

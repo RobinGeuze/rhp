@@ -172,9 +172,9 @@ const UNCOUNTED_CTORS: &[&str] = &[
 /// php's does.
 pub(crate) const NESTED_SHARE: usize = 12;
 
-/// [`NESTED_SHARE`] of call_user_func() and call_user_func_array(), which
-/// php nests up to its memory limit.
-const USER_CALL_SHARE: usize = 64;
+/// [`NESTED_SHARE`] of call_user_func(), call_user_func_array() and `$f()`,
+/// which php nests up to its memory limit.
+pub(crate) const USER_CALL_SHARE: usize = 64;
 
 impl Vm {
     /// Whether parameter `idx` of the function `Instr::ResolveFunc` left in

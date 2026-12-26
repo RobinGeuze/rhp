@@ -1904,6 +1904,10 @@ impl Vm {
                     }
                     Instr::Concat { dst, a, b } => {
                         // SAFETY: the running frame's.
+                        if unsafe { self.append_direct(regs, ip, [dst, a, b]) } {
+                            unsafe { (*fp).ip = ip.add(2) };
+                            stay!();
+                        }
                         if let Some(n) =
                             unsafe { self.concat_direct(top, proto, regs, ip, [dst, a, b]) }
                         {

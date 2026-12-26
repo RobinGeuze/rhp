@@ -68,6 +68,20 @@ fn swap_elem(a: &mut PhpArray, key: Option<ArrayKey>, val: &mut Value) -> Option
     Some(())
 }
 
+/// `s .= tail`; false, with nothing done: the general path has to.
+#[inline(always)]
+fn append_to(s: &mut PhpStr, tail: &[u8]) -> bool {
+    if append_in(s, Some(tail)) {
+        return true;
+    }
+    // (php has strings of one byte once.)
+    if !(2..=SHORT).contains(&(s.len() + tail.len())) {
+        return false;
+    }
+    *s = PhpStr::concat(s.as_bytes(), tail);
+    true
+}
+
 /// The operator of a compound assignment and its right operand.
 #[derive(Clone, Copy)]
 enum Compound {
@@ -245,15 +259,7 @@ impl Vm {
                 Some(())
             }
             (Compound::Concat(_), Value::Str(s)) => {
-                let tail = tail.as_ref()?.bytes();
-                if !append_in(s, Some(tail)) {
-                    // (php has strings of one byte once.)
-                    if !(2..=SHORT).contains(&(s.len() + tail.len())) {
-                        return None;
-                    }
-                    *s = PhpStr::concat(s.as_bytes(), tail);
-                }
-                Some(())
+                append_to(s, tail.as_ref()?.bytes()).then_some(())
             }
             _ => None,
         };
@@ -270,5 +276,37 @@ impl Vm {
             (None, None) => None,
         }?;
         Some(n + 3)
+    }
+
+    /// `$a .= $b`, whose result is unused: the `Concat` at `ip` and the
+    /// assignment after it. False: nothing was done.
+    ///
+    /// # Safety
+    /// As [`Vm::assign_direct`]; `regs` holds `a` and `b`.
+    #[inline(always)]
+    pub(crate) unsafe fn append_direct(
+        &mut self,
+        regs: *mut Value,
+        ip: *const Instr,
+        [dst, a, b]: [Reg; 3],
+    ) -> bool {
+        let Instr::AssignOp { cv, src } = *ip.add(1) else {
+            return false;
+        };
+        if cv != a || src != dst || a == b || !dead(*ip.add(2), dst) {
+            return false;
+        }
+        let mut digits = [0; 20];
+        let Some(tail) = concat_operand(&*regs.add(b as usize), &mut digits) else {
+            return false;
+        };
+        match &mut *regs.add(a as usize) {
+            Value::Str(s) => append_to(s, tail.bytes()),
+            Value::Ref(rc) => match rc.try_borrow_mut().as_deref_mut() {
+                Ok(Value::Str(s)) => append_to(s, tail.bytes()),
+                _ => false,
+            },
+            _ => false,
+        }
     }
 }

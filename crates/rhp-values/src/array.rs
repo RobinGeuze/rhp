@@ -1382,6 +1382,54 @@ impl ArrayData {
         out
     }
 
+    /// Append the values of `from`, leaving nulls there.
+    pub fn append_moved(&mut self, from: &mut [Value]) {
+        // (The first one may allocate the table.)
+        let mut at = 0;
+        while at < from.len() {
+            let room = !self.is_hash()
+                && self.allocated()
+                && self.next_append_key() == Some(self.used as i64)
+                && self.used as usize + (from.len() - at) <= self.size() as usize;
+            if room {
+                break;
+            }
+            self.try_push(std::mem::replace(&mut from[at], Value::Null));
+            at += 1;
+        }
+        let from = &mut from[at..];
+        let n = from.len();
+        if n == 0 {
+            return;
+        }
+        debug_assert!(!from.iter().any(|v| matches!(v, Value::Undef)));
+        // SAFETY: the table is packed and has room for `n` more after its
+        // `used` first slots; each value moves, and is overwritten where it
+        // was without being dropped.
+        unsafe {
+            let to = (self.data.as_ptr() as *mut Value).add(self.used as usize);
+            ptr::copy_nonoverlapping(from.as_ptr(), to, n);
+            for v in from {
+                ptr::write(v, Value::Null);
+            }
+        }
+        self.used += n as u32;
+        self.count += n as u32;
+        self.next_free += n as i64;
+    }
+
+    /// The elements of a list without holes that no iterator walks, for a
+    /// caller that moves them to another table and puts nulls in their place.
+    pub fn list_mut(&mut self) -> Option<&mut [Value]> {
+        if self.has_iters() || self.used != self.count {
+            return None;
+        }
+        match self.view_mut() {
+            ViewMut::Packed(v) => Some(v),
+            _ => None,
+        }
+    }
+
     /// Take the contents of `from` (table, size, count, next free key),
     /// keeping this array's iterators; the pointer is reset (array_unshift
     /// replacing its HashTable data).

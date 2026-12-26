@@ -22,7 +22,7 @@ use std::time::Instant;
 
 use rhp_bytecode::Instr;
 use rhp_values::gc::{self, Node, Slot, FIRST_ROOT};
-use rhp_values::{ArrayData, ClosureData, ObjectData, PhpArray, Thrown, Value};
+use rhp_values::{mem, ArrayData, ClosureData, ObjectData, PhpArray, Thrown, Value};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::Vm;
@@ -169,6 +169,53 @@ impl Graph {
     /// Whether node at `addr` is live: black, or not reached at all.
     fn live_addr(&self, addr: usize) -> bool {
         self.find(addr).is_none_or(|i| self.nodes[i as usize].black)
+    }
+}
+
+/// What a run allocates for itself: made with [`mem::uncounted`], and freed
+/// so. php colours the values in place and keeps its buffer in persistent
+/// memory, so a run adds nothing to a script's memory use.
+struct Scratch<T: Clearable>(T);
+
+/// A collection that can let go of its elements and keep its memory.
+trait Clearable: Default {
+    fn clear(&mut self);
+}
+
+impl<T> Clearable for Vec<T> {
+    fn clear(&mut self) {
+        Vec::clear(self);
+    }
+}
+
+impl Clearable for FxHashSet<usize> {
+    fn clear(&mut self) {}
+}
+
+impl Clearable for Graph {
+    fn clear(&mut self) {
+        self.nodes.clear();
+    }
+}
+
+impl<T: Clearable> std::ops::Deref for Scratch<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Clearable> std::ops::DerefMut for Scratch<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
+}
+
+impl<T: Clearable> Drop for Scratch<T> {
+    fn drop(&mut self) {
+        // (The last `Weak` of a value frees its block, which is counted.)
+        self.0.clear();
+        mem::uncounted(|| drop(std::mem::take(&mut self.0)));
     }
 }
 
@@ -443,26 +490,19 @@ impl Vm {
         self.is_generator_class(cls) && self.gen_has_frame(id)
     }
 
-    /// One pass of zend_gc_collect_cycles (up to `rerun_gc`).
-    fn gc_run(&mut self, dtor_ns: &mut u64, free_ns: &mut u64) -> Result<Run, Thrown> {
-        gc::count_run();
-        gc::set_active(true);
-
-        // gc_mark_roots: the graph reachable from the roots, with every
-        // count minus the edges inside it.
-        gc::compact();
+    /// gc_mark_roots and gc_scan_roots: the graph reachable from the roots in
+    /// `slots`, coloured, and the addresses of the destructor list's objects.
+    /// (It allocates for the run only, and frees nothing of the script's.)
+    fn gc_graph(&self, slots: &[Slot]) -> (Scratch<Graph>, Scratch<FxHashSet<usize>>) {
+        // The graph, with every count minus the edges inside it.
         let mut g = Graph::default();
         let mut todo = Vec::new();
-        let mut roots = Vec::new();
-        for (k, s) in gc::slots().into_iter().enumerate() {
-            let idx = FIRST_ROOT + k as u32;
-            if let Slot::Root(n) = &s {
-                if n.upgrade().is_none() {
-                    drop(gc::remove_slot(idx));
-                    continue;
-                }
+        for s in slots.iter() {
+            if let Slot::Root(n) = s {
                 let gn = GNode::of_node(n);
-                roots.push(g.intern(gn.addr(), gn, &mut todo));
+                if gn.strong() != 0 {
+                    g.intern(gn.addr(), gn, &mut todo);
+                }
             }
         }
         let mut kids = Vec::new();
@@ -558,19 +598,39 @@ impl Vm {
                 g.nodes[i as usize].black = true;
             }
         }
-        let _ = roots;
+        (Scratch(g), Scratch(tracked))
+    }
+
+    /// One pass of zend_gc_collect_cycles (up to `rerun_gc`).
+    fn gc_run(&mut self, dtor_ns: &mut u64, free_ns: &mut u64) -> Result<Run, Thrown> {
+        gc::count_run();
+        gc::set_active(true);
+
+        gc::compact();
+        let slots = Scratch(mem::uncounted(gc::slots));
+        for (k, s) in slots.iter().enumerate() {
+            if let Slot::Root(n) = s {
+                if n.upgrade().is_none() {
+                    drop(gc::remove_slot(FIRST_ROOT + k as u32));
+                }
+            }
+        }
+        let (mut g, tracked) = mem::uncounted(|| self.gc_graph(&slots));
+        drop(slots);
 
         // gc_collect_roots: drop the live roots, then collect the white
         // nodes from the remaining ones in buffer order.
-        for (k, s) in gc::slots().into_iter().enumerate() {
+        let slots = Scratch(mem::uncounted(gc::slots));
+        for (k, s) in slots.iter().enumerate() {
             let idx = FIRST_ROOT + k as u32;
-            if let Slot::Root(n) = &s {
+            if let Slot::Root(n) = s {
                 let live = g.find(n.addr()).is_none_or(|i| g.nodes[i as usize].black);
                 if live {
                     drop(gc::remove_slot(idx));
                 }
             }
         }
+        drop(slots);
         gc::compact();
         let mut count: i64 = 0;
         let mut has_dtor = false;

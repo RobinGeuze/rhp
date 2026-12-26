@@ -438,7 +438,7 @@ fn apply_stylesheet(
     lxn::increment_doc_ref(&source, doc);
     let outer = intern.doc.replace(Some(source.clone()));
 
-    let (newdocp, thrown) = match warned {
+    let (newdocp, mut thrown) = match warned {
         Some(t) => (ptr::null_mut(), Some(t)),
         None => run(cx, this, intern, style, doc, f),
     };
@@ -452,7 +452,16 @@ fn apply_stylesheet(
     let depth = intern.transform_depth.get() - 1;
     // The outer transformation's nodes stay alive until it ends.
     if depth == 0 {
-        intern.xpath_callbacks.clean_node_list();
+        let mut list = PhpArray::new();
+        for v in intern.xpath_callbacks.node_list.take() {
+            list.push(v);
+        }
+        if let Err(t) = cx.host.release_value(Value::Array(list)) {
+            thrown = Some(match thrown.take() {
+                Some(previous) => cx.host.chain_thrown(t, previous),
+                None => t,
+            });
+        }
     }
     lxn::decrement_doc_ref(&source);
     intern.transform_depth.set(depth);

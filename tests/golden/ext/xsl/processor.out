@@ -1,0 +1,195 @@
+-- one processor, many sheets and documents
+v199-199
+-- a transformation inside a callback of the same processor
+string(13) "outer+inner+r"
+-- nodes a callback keeps outlive everything
+<?xml version="1.0"?>
+<o xmlns:php="http://php.net/xsl"><i>one</i></o>
+<i>one</i> in r
+<i>two</i> in r
+-- a callback changes the document it was given
+dropped,1
+<?xml version="1.0"?>
+<r><i>two</i></r>
+-- exceptions
+LogicException: boom
+LogicException: boom
+
+Warning: Array to string conversion in /Users/robing/gits/rhp/.claude/worktrees/rest/w9-exts/tests/golden/ext/xsl/processor.php on line 58
+string(7) "[Array]"
+
+Warning: Array to string conversion in /Users/robing/gits/rhp/.claude/worktrees/rest/w9-exts/tests/golden/ext/xsl/processor.php on line 59
+string(7) "[Array]"
+TypeError: Only objects that are instances of DOM nodes can be converted to an XPath expression
+TypeError: Only objects that are instances of DOM nodes can be converted to an XPath expression
+string(2) "[]"
+string(2) "[]"
+string(5) "[1.5]"
+string(5) "[1.5]"
+Error: No callback handler "missing" registered
+Error: No callback handler "missing" registered
+Error: XSLTProcessor::transformToXml() can only be called after a stylesheet has been imported
+Error: Trying to clone an uncloneable object of class XSLTProcessor
+bool(true)
+TypeError: XSLTProcessor::importStylesheet(): Argument #1 ($stylesheet) must be a valid XML node
+Error: No callback handler "missing" registered
+TypeError: XSLTProcessor::transformToDoc(): Argument #2 ($returnClass) must be a valid class name or null, "NoSuchClass" given
+Error: No callback handler "missing" registered
+TypeError: Cannot assign string to property XSLTProcessor::$maxTemplateDepth of type int
+TypeError: Cannot assign null to property XSLTProcessor::$maxTemplateDepth of type int
+int(12)
+int(13)
+Error: Indirect modification of XSLTProcessor::$maxTemplateVars is not allowed
+ValueError: XSLTProcessor::setParameter(): Argument #2 ($name) must not use clark notation when argument #1 ($namespace) is not empty
+TypeError: XSLTProcessor::setParameter(): Argument #2 ($name) must contain only string keys
+string(1) "b"
+-- parameters are strings, whatever they hold
+string(8) "'"//r|ns"
+bool(true)
+bool(false)
+string(6) "'"//r|"
+-- the sheet it was given stays as it was
+bool(true)
+<?xml version="1.0"?>
+ a <b xmlns:php="http://php.net/xsl"/>
+-- simplexml and the modern DOM
+<?xml version="1.0"?>
+<o xmlns:php="http://php.net/xsl">sx</o>
+string(11) "DOMDocument"
+DOMDocument <?xml version="1.0"?>
+<o xmlns:php="http://php.net/xsl">m</o>
+Dom\XMLDocument <?xml version="1.0"?>
+<o xmlns:php="http://php.net/xsl">m</o>
+
+-- limits
+bool(false)
+runtime error: file /Users/robing/gits/rhp/.claude/worktrees/rest/w9-exts/ line 1 element call-template
+-- reflection
+Property [ public bool $doXInclude = false ]
+Property [ public bool $cloneDocument = false ]
+Property [ public int $maxTemplateDepth ]
+Property [ public int $maxTemplateVars ]
+Method [ <internal:xsl> public method importStylesheet ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> object $stylesheet ]
+  }
+  - Tentative return [ bool ]
+}
+Method [ <internal:xsl> public method transformToDoc ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> object $document ]
+    Parameter #1 [ <optional> ?string $returnClass = null ]
+  }
+  - Tentative return [ object|false ]
+}
+Method [ <internal:xsl> public method transformToUri ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> object $document ]
+    Parameter #1 [ <required> string $uri ]
+  }
+  - Tentative return [ int ]
+}
+Method [ <internal:xsl> public method transformToXml ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> object $document ]
+  }
+  - Tentative return [ string|false|null ]
+}
+Method [ <internal:xsl> public method setParameter ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> string $namespace ]
+    Parameter #1 [ <required> array|string $name ]
+    Parameter #2 [ <optional> ?string $value = null ]
+  }
+  - Tentative return [ bool ]
+}
+Method [ <internal:xsl> public method getParameter ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> string $namespace ]
+    Parameter #1 [ <required> string $name ]
+  }
+  - Tentative return [ string|false ]
+}
+Method [ <internal:xsl> public method removeParameter ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> string $namespace ]
+    Parameter #1 [ <required> string $name ]
+  }
+  - Tentative return [ bool ]
+}
+Method [ <internal:xsl> public method hasExsltSupport ] {
+
+  - Parameters [0] {
+  }
+  - Tentative return [ bool ]
+}
+Method [ <internal:xsl> public method registerPHPFunctions ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <optional> array|string|null $functions = null ]
+  }
+  - Tentative return [ void ]
+}
+Method [ <internal:xsl> public method registerPHPFunctionNS ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> string $namespaceURI ]
+    Parameter #1 [ <required> string $name ]
+    Parameter #2 [ <required> callable $callable ]
+  }
+  - Return [ void ]
+}
+Method [ <internal:xsl> public method setProfiling ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> ?string $filename ]
+  }
+  - Tentative return [ true ]
+}
+Method [ <internal:xsl> public method setSecurityPrefs ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> int $preferences ]
+  }
+  - Tentative return [ int ]
+}
+Method [ <internal:xsl> public method getSecurityPrefs ] {
+
+  - Parameters [0] {
+  }
+  - Tentative return [ int ]
+}
+array(1) {
+  [0]=>
+  string(13) "XSLTProcessor"
+}
+bool(true)
+array(10) {
+  ["XSL_CLONE_AUTO"]=>
+  int(0)
+  ["XSL_CLONE_NEVER"]=>
+  int(-1)
+  ["XSL_CLONE_ALWAYS"]=>
+  int(1)
+  ["XSL_SECPREF_NONE"]=>
+  int(0)
+  ["XSL_SECPREF_READ_FILE"]=>
+  int(2)
+  ["XSL_SECPREF_WRITE_FILE"]=>
+  int(4)
+  ["XSL_SECPREF_CREATE_DIRECTORY"]=>
+  int(8)
+  ["XSL_SECPREF_READ_NETWORK"]=>
+  int(16)
+  ["XSL_SECPREF_WRITE_NETWORK"]=>
+  int(32)
+  ["XSL_SECPREF_DEFAULT"]=>
+  int(44)
+}

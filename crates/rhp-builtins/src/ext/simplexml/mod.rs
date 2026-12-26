@@ -1837,14 +1837,14 @@ pub(crate) fn wrap_new_document(
     class: &[u8],
     doc: *mut XmlDoc,
 ) -> Result<Value, Thrown> {
-    let made = new_object(host, class);
-    let Ok((v, sxe)) = made else {
+    let made = host.reflect_new_instance(class, Vec::new(), false);
+    let Some((v, sxe)) = made.as_ref().ok().and_then(|v| Some((v, sxe_of(host, v)?))) else {
         unsafe { sys::xmlFreeDoc(doc) };
-        return made.map(|(v, _)| v);
+        return made;
     };
     lxn::increment_doc_ref(&sxe.base, doc);
     lxn::increment_node_ptr(&sxe.base, doc.cast(), ptr::null());
-    Ok(v)
+    Ok(v.clone())
 }
 
 /// The document reference of a SimpleXML object (NULL for any other value).

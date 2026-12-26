@@ -1840,7 +1840,11 @@ impl Vm {
         // property_get_default: an untyped property always has a (null)
         // default, a promoted one too; a typed one only when declared with
         // an initializer. A virtual one has no slot.
-        let has_default = mods & 512 == 0 && (ty.is_none() || has_default_decl && !promoted);
+        let created = self
+            .decl_prop_key(cid, &pname)
+            .is_some_and(|k| self.set_by_create_object(&e.props[&k]));
+        let has_default =
+            mods & 512 == 0 && !created && (ty.is_none() || has_default_decl && !promoted);
         put(&mut a, "hasDefault", Value::Bool(has_default));
         let pending = if is_static {
             e.static_props.get(name).is_some_and(|sp| sp.init.is_some())
@@ -1952,6 +1956,16 @@ impl Vm {
         Ok(Value::Array(a))
     }
 
+    /// Whether the value a prelude class declares for `pe` is one that php's
+    /// `create_object` sets, so that php's class has no default for it.
+    fn set_by_create_object(&self, pe: &crate::classes::PropEntry) -> bool {
+        pe.has_handlers()
+            && self
+                .class(pe.declaring_class)
+                .handlers
+                .is_some_and(|t| t.write_fetch.is_some())
+    }
+
     /// `getDefaultProperties()` (statics first) / `get_class_vars()`
     /// (`vars` = true: instance first, visibility-filtered by the caller).
     fn default_props(&self, cid: ClassId, vars: bool) -> Value {
@@ -2003,7 +2017,7 @@ impl Vm {
                 if pe.virt {
                     continue; // no default table slot
                 }
-                let v = if pe.starts_uninit() {
+                let v = if pe.starts_uninit() || self.set_by_create_object(pe) {
                     if !vars {
                         continue;
                     }

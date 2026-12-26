@@ -71,6 +71,8 @@ composer) and tests/apps/mediawiki-1.47 (MediaWiki: GPL-2.0-or-later).
 39. libintl         macOS: LGPL-2.1-or-later; Linux: glibc (LGPL-2.1-or-later)
 40. Oniguruma       BSD-2-Clause
 41. uriparser       BSD-3-Clause
+42. libxslt         MIT
+43. libexslt        MIT
 
 
 ------------------------------------------------------------------------------
@@ -3223,3 +3225,70 @@ Some files are also Copyright (C) 2018 and 2025, Sebastian Pipping
   STRICT  LIABILITY,  OR  TORT (INCLUDING  NEGLIGENCE  OR  OTHERWISE)
   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
   OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+------------------------------------------------------------------------------
+42. libxslt
+------------------------------------------------------------------------------
+
+The libxslt php's xsl extension links: the macOS SDK's
+/usr/lib/libxslt.1.dylib, linked dynamically; libxslt1-dev's libxslt.a on
+Debian/Ubuntu, linked statically. ext/xsl calls it; rhp contains no code from
+it.
+
+ Copyright (C) 2001-2002 Daniel Veillard.  All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is fur-
+nished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FIT-
+NESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+DANIEL VEILLARD BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CON-
+NECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Except as contained in this notice, the name of Daniel Veillard shall not be used in
+advertising or otherwise to promote the sale, use or other dealings in this
+Software without prior written authorization from him.
+
+
+------------------------------------------------------------------------------
+43. libexslt
+------------------------------------------------------------------------------
+
+Part of libxslt: the macOS SDK's /usr/lib/libexslt.0.dylib, linked
+dynamically; libxslt1-dev's libexslt.a on Debian/Ubuntu, linked statically.
+Its crypto functions there call libgcrypt (LGPL-2.1-or-later), which is
+linked dynamically: the distro's libgcrypt.so.
+
+ Copyright (C) 2001-2002 Thomas Broyer, Charlie Bozeman and Daniel Veillard.
+ All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is fur-
+nished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FIT-
+NESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CON-
+NECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Except as contained in this notice, the name of the authors shall not be used in
+advertising or otherwise to promote the sale, use or other dealings in this
+Software without prior written authorization from them.

@@ -24,7 +24,7 @@ RUN apt-get install -y --no-install-recommends \
 
 # native-deps: the libraries rhp links (keep in sync with that action).
 RUN apt-get install -y --no-install-recommends \
-      libpcre2-dev libxml2-dev libicu-dev libssl-dev libjitterentropy3-dev \
+      libpcre2-dev libxml2-dev libxslt1-dev libgcrypt20-dev libicu-dev libssl-dev libjitterentropy3-dev \
       zlib1g-dev libzstd-dev libcurl4-openssl-dev \
       libbrotli-dev libidn2-dev libkrb5-dev libldap-dev libnghttp2-dev \
       libpsl-dev librtmp-dev libssh-dev libssh2-1-dev libzip-dev libgd-dev libgmp-dev \

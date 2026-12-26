@@ -167,25 +167,40 @@ fn fn_write_property(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     Ok(Value::Int(n))
 }
 
-/// xsl_objects_unset_property
-fn unset_property(host: &mut dyn Host, h: &ObjectHandle, name: &[u8]) -> Result<(), Thrown> {
+fn refuse(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    name: &[u8],
+    message: impl FnOnce(String) -> String,
+) -> Result<(), Thrown> {
     if !is_validated_property(name) {
         return Ok(());
     }
     let class = host.object_class_name(&Value::Object(h.clone()));
-    Err(Thrown::error(
-        "Error",
-        format!(
-            "Cannot unset {}::${}",
-            rhp_values::text::lossless(&class.unwrap_or_default()),
-            rhp_values::text::lossless(name)
-        ),
-    ))
+    let prop = format!(
+        "{}::${}",
+        rhp_values::text::lossless(&class.unwrap_or_default()),
+        rhp_values::text::lossless(name)
+    );
+    Err(Thrown::error("Error", message(prop)))
+}
+
+/// xsl_objects_get_property_ptr_ptr and xsl_objects_read_property
+fn write_fetch(host: &mut dyn Host, h: &ObjectHandle, name: &[u8]) -> Result<(), Thrown> {
+    refuse(host, h, name, |p| {
+        format!("Indirect modification of {p} is not allowed")
+    })
+}
+
+/// xsl_objects_unset_property
+fn unset_property(host: &mut dyn Host, h: &ObjectHandle, name: &[u8]) -> Result<(), Thrown> {
+    refuse(host, h, name, |p| format!("Cannot unset {p}"))
 }
 
 static XSL_HANDLERS: ObjectHandlers = ObjectHandlers {
     clone_obj: CloneObj::None,
     get_gc: Some(get_gc),
+    write_fetch: Some(write_fetch),
     unset_property: Some(unset_property),
     ..ObjectHandlers::STD
 };

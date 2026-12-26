@@ -34,11 +34,14 @@ runs:
         # libzip and libgmp (LGPL) are linked dynamically: libzip-dev ships no
         # static archive. libgd too: its codecs have no complete static set.
         # libedit (readline) is linked dynamically, as php does.
+        # libxslt and libexslt (libxslt.a, libexslt.a) are linked statically;
+        # libexslt.a's libgcrypt (LGPL) dynamically.
         sudo apt-get update -q
         sudo apt-get install -y --no-install-recommends \
           pkg-config \
           libpcre2-dev \
           libxml2-dev \
+          libxslt1-dev libgcrypt20-dev \
           libicu-dev \
           libssl-dev \
           libjitterentropy3-dev \
@@ -114,6 +117,15 @@ runs:
           echo "oniguruma: the distro has $onig_have; $php links ${onig_want:-no mbregex}"
           if [ -n "$onig_want" ] && [ "$onig_want" != "$onig_have" ]; then
             echo "::error::$php links oniguruma $onig_want, but the distro's libonig-dev is $onig_have; rhp links the distro's"
+            exit 1
+          fi
+          # libxslt has no source build here either.
+          # shellcheck disable=SC2016
+          xslt_want="$("$php" -n -r 'echo defined("LIBXSLT_DOTTED_VERSION") ? LIBXSLT_DOTTED_VERSION : "";')"
+          xslt_have="$(pkg-config --modversion libxslt)"
+          echo "libxslt: the distro has $xslt_have; $php links ${xslt_want:-no xsl}"
+          if [ -n "$xslt_want" ] && [ "$xslt_want" != "$xslt_have" ]; then
+            echo "::error::$php links libxslt $xslt_want, but the distro's libxslt1-dev is $xslt_have; rhp links the distro's"
             exit 1
           fi
           # libzip has no source build here either.

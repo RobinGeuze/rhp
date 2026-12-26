@@ -43,6 +43,9 @@ pub(crate) struct OnWindow {
     classes: Box<[(usize, &'static str)]>,
     /// Answers without a call, or `None` for whatever is not plain.
     plain: Option<Plain>,
+    /// `array_key_exists()` with both its arguments, which has such an answer
+    /// too.
+    key_exists: bool,
     /// `CallFlags::INLINE`: no frame, and no interrupt check after it.
     inline: bool,
     /// The prelude calls it: no frame either, but what php has there
@@ -57,8 +60,8 @@ pub(crate) struct OnWindow {
 }
 
 /// zpp of these depends on more than the kinds of the arguments: `implode`
-/// converts the elements, `strtr` and `array_key_exists` have forms.
-const BY_ARGUMENTS: &[&str] = &["implode", "join", "strtr", "array_key_exists"];
+/// converts the elements, `strtr` has forms.
+const BY_ARGUMENTS: &[&str] = &["implode", "join", "strtr"];
 
 impl OnWindow {
     /// For a call with `argc` arguments, in prelude code when `internal`. `None`: always
@@ -87,9 +90,12 @@ impl OnWindow {
             return None;
         }
         let icall = flags.contains(CallFlags::ICALL);
+        let key_exists = b.name == "array_key_exists" && argc == 2;
         Some(OnWindow {
             b,
             takes: match sig {
+                // (It warns of other keys, and converts them.)
+                _ if key_exists => Box::new([STR | INT, ARRAY]),
                 Some(sig) => takes(sig, argc, icall)?,
                 None => vec![ANY; argc].into(),
             },
@@ -98,6 +104,7 @@ impl OnWindow {
                 None => Box::default(),
             },
             plain: plain(b.name).filter(|_| argc == 1),
+            key_exists,
             inline: flags.contains(CallFlags::INLINE),
             internal,
             icall,
@@ -220,6 +227,13 @@ fn plain(name: &str) -> Option<Plain> {
     })
 }
 
+impl OnWindow {
+    #[inline(always)]
+    pub(crate) fn is_key_exists(&self) -> bool {
+        self.key_exists
+    }
+}
+
 impl Vm {
     /// Something is due that a builtin call takes care of: a throw that
     /// waits, a memory limit crossing, a timeout or signal.
@@ -253,6 +267,28 @@ impl Vm {
             clear(w);
         }
         Some(r)
+    }
+
+    /// The same for `array_key_exists()`, whose window has two registers.
+    ///
+    /// # Safety
+    /// The same.
+    #[inline(never)]
+    pub(crate) unsafe fn key_exists_answer(&mut self, w: *mut Value) -> Option<Value> {
+        let (key, array) = (&*w, &*w.add(1));
+        let found = crate::dispatch::elem_ref(array, key)?.is_some();
+        if self.dropped_streams.get() || self.call_owes() {
+            return None;
+        }
+        if self.release_pending() {
+            if self.releases.owed || self.release_matters(key) || self.release_matters(array) {
+                return None;
+            }
+            self.pay_scan();
+        }
+        clear(w);
+        clear(w.add(1));
+        Some(Value::Bool(found))
     }
 
     /// Call `d`'s builtin from frame `top` on the argument window at `w`.

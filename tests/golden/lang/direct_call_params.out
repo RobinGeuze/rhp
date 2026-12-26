@@ -151,4 +151,56 @@ lastonly2
 212
 30[1]
 end
+superglobals
+~extra
+[2: Attempt to read property "n" on string]
+[2: Attempt to read property "n" on string]
+bool(false)
+bool(false)
+int(2)
+string(1) "1"
+string(1) "5"
+string(6) "env x0"
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(1)
+}
+~extra
+[2: Attempt to read property "n" on string]
+[2: Attempt to read property "n" on string]
+bool(false)
+bool(false)
+int(2)
+string(1) "6"
+string(2) "10"
+string(6) "env x1"
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(1)
+}
+~extra
+[2: Attempt to read property "n" on string]
+[2: Attempt to read property "n" on string]
+bool(false)
+bool(false)
+int(2)
+string(2) "11"
+string(2) "15"
+string(6) "env x2"
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(1)
+}
+~env x1
+[2: Attempt to read property "n" on string]
+string(1) "1"
+end
 ~q
+~env x0
+~env x2

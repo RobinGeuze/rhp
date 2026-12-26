@@ -159,7 +159,9 @@ struct Shape {
     nparams: u16,
     /// One more parameter collects the arguments after those.
     variadic: bool,
-    /// That, or `refs`.
+    /// The body uses superglobals.
+    globals: bool,
+    /// One of those, or `refs`.
     mixed: bool,
     /// The parameters by reference, a bit each.
     refs: u64,
@@ -197,7 +199,7 @@ impl Shape {
             refs |= 1 << i;
         }
         if p.is_generator
-            || !p.superglobals.is_empty()
+            || p.is_internal() && !p.superglobals.is_empty()
             || p.flags.intersects(unusual)
             || variadic && p.is_internal()
             || p.params
@@ -233,7 +235,8 @@ impl Shape {
             first,
             nparams: nparams as u16,
             variadic,
-            mixed: variadic || refs != 0,
+            globals: !p.superglobals.is_empty(),
+            mixed: variadic || refs != 0 || !p.superglobals.is_empty(),
             refs,
             required: last.map_or(0, |i| i + 1).max(min) as u16,
             this: p.this_cv.unwrap_or(Reg::MAX),
@@ -539,10 +542,17 @@ impl Vm {
     ) -> bool {
         for i in 0..argc as usize {
             let v = &mut *window.add(i);
-            // The parameter. (Beyond them all, one that is not variadic
-            // takes anything.)
-            let p = i.min(s.params.len() - 1);
-            let typed = s.typed && (i == p || s.variadic);
+            // The parameter. Beyond them all, one that is not variadic takes
+            // anything.
+            let p = if i < s.nparams as usize || s.variadic {
+                i.min(s.nparams as usize)
+            } else {
+                if matches!(v, Value::Ref(_) | Value::Undef) && !settle(v) {
+                    return false;
+                }
+                continue;
+            };
+            let typed = s.typed;
             let ty = t.f.proto.params.get_unchecked(p).type_hint.as_ref();
             let mask = s.params.get_unchecked(p);
             if i < s.nparams as usize && s.refs >> i & 1 != 0 {
@@ -629,6 +639,15 @@ impl Vm {
                 clear(p);
             }
             p.write(o);
+        }
+        if MORE && s.globals {
+            for (cv, name) in proto.superglobals.iter() {
+                // (`$GLOBALS` compiles to its own opcodes.)
+                if name.as_bytes() != b"GLOBALS" {
+                    let cell = self.global_cell(name.as_bytes());
+                    regs.add(*cv as usize).write(Value::Ref(cell));
+                }
+            }
         }
         frame.write(Frame {
             proto: proto.clone(),

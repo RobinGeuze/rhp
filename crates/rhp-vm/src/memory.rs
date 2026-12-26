@@ -93,7 +93,7 @@ impl Vm {
         let (d0, p0) = d.at;
         let interrupt = match self.leaves_prelude(top, pc) {
             Some(leaves) => leaves,
-            None => depth != d0 || pc != p0 + 1 || self.jump_checks(top, p0),
+            None => depth != d0 || !self.follows(top, p0, pc) || self.jump_checks(top, p0),
         };
         if interrupt {
             return Err(self.raise_oom());
@@ -124,6 +124,34 @@ impl Vm {
         top > 0
             && !self.stack[top - 1].proto.is_internal()
             && self.native_calls.last().is_none_or(|n| n.caller != top - 1)
+    }
+
+    /// Whether `pc` comes right after the instruction at `p0`: that one ran
+    /// alone, or did the work of those between with its own (`write_direct`,
+    /// `dims_in_place`). One of them may be a jump that was not taken.
+    fn follows(&self, top: usize, p0: usize, pc: usize) -> bool {
+        let opens = |i: &Instr| {
+            matches!(
+                i,
+                Instr::Assign { .. }
+                    | Instr::AssignOp { .. }
+                    | Instr::Concat { .. }
+                    | Instr::FetchProp { .. }
+                    | Instr::FetchPropIs { .. }
+                    | Instr::DimFetch { .. }
+                    | Instr::DimFetchK { .. }
+                    | Instr::DimFetchIs { .. }
+                    | Instr::DimFetchIsK { .. }
+                    | Instr::LvalCv { .. }
+                    | Instr::LvalCvRw { .. }
+                    | Instr::LvalCvUnset { .. }
+                    | Instr::LvalStaticProp { .. }
+            )
+        };
+        let jumps = |i: &Instr| matches!(i, Instr::JmpTrue { .. } | Instr::JmpFalse { .. });
+        let code = &self.stack[top].proto.code;
+        pc == p0 + 1
+            || pc > p0 && code.get(p0).is_some_and(opens) && !code[p0..pc - 1].iter().any(jumps)
     }
 
     /// Did the instruction at `pc` in frame `top`, which went on to the next

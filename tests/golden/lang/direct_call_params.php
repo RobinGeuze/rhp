@@ -257,3 +257,35 @@ echo $r, "\n";
 many(a: 1, r: $r);
 echo $r, "\n";
 echo "end\n";
+
+echo "superglobals\n";
+function none()
+{
+    return isset($_GET['none']);
+}
+function counts($a = 1, ...$more)
+{
+    $_GET['n'] = ($_GET['n'] ?? 0) + $a + count($more);
+    return $_GET['n'] . $GLOBALS['q']->n;
+}
+function noparams()
+{
+    return func_num_args();
+}
+class G
+{
+    public function read(string $name): ?string
+    {
+        $_ENV[$name] ??= new D("env $name");
+        return isset($_ENV[$name]) ? $_ENV[$name]->n : null;
+    }
+}
+$g = new G;
+for ($i = 0; $i < 3; $i++) {
+    var_dump(none(), none(1, 2), noparams(1, new D('extra')), counts(), counts(2, 3, 4), $g->read("x$i"));
+    var_dump(array_map(fn($k) => count($_GET), [1, 2]));
+}
+unset($_ENV['x1']);
+$_GET = [];
+var_dump(counts());
+echo "end\n";

@@ -1,0 +1,362 @@
+["k","x",[1,true,true,false,false,1,"yes",true,"one"]]
+int(1)
+["k","null",["default",false,true,true,false,1,"no",true]]
+NULL
+["k",5,["five",true,true,false,true,1,"yes",true]]
+string(4) "five"
+["k","5",["five",true,true,false,true,1,"yes",true]]
+string(4) "five"
+["k","",["empty",true,true,false,true,1,"yes",true]]
+string(5) "empty"
+["k",0,["default",false,true,true,false,1,"no",true]]
+[2: Undefined array key 0]
+NULL
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+["k",null,["empty",true,true,false,true,1,"yes",true]]
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+string(5) "empty"
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[8192: Implicit conversion from float 1.5 to int loses precision]
+["k",1.5,["default",false,true,true,false,1,"no",true]]
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[2: Undefined array key 1]
+NULL
+["k",true,["default",false,true,true,false,1,"no",true]]
+[2: Undefined array key 1]
+NULL
+["k",-1,["default",false,true,true,false,1,"no",true]]
+[2: Undefined array key -1]
+NULL
+["s","x",["default",false,true,true,false,"none","yes",true]]
+TypeError: Cannot access offset of type string on string
+["s","null",["default",false,true,true,false,"none","no",true]]
+TypeError: Cannot access offset of type string on string
+["s",5,["g",true,true,false,true,"none","yes",true]]
+string(1) "g"
+["s","5",["g",true,true,false,true,"none","yes",true]]
+string(1) "g"
+["s","",["default",false,true,true,false,"none","yes",true]]
+TypeError: Cannot access offset of type string on string
+["s",0,["s",true,true,false,true,"none","no",true]]
+string(1) "s"
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[2: String offset cast occurred]
+["s",null,["s",true,true,false,true,"none","yes",true]]
+[2: String offset cast occurred]
+string(1) "s"
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[2: String offset cast occurred]
+["s",1.5,["t",true,true,false,true,"none","no",true]]
+[2: String offset cast occurred]
+string(1) "t"
+[2: String offset cast occurred]
+["s",true,["t",true,true,false,true,"none","no",true]]
+[2: String offset cast occurred]
+string(1) "t"
+["s",-1,["g",true,true,false,true,"none","no",true]]
+string(1) "g"
+["i","x",["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on int]
+NULL
+["i","null",["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on int]
+NULL
+["i",5,["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on int]
+NULL
+["i","5",["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on int]
+NULL
+["i","",["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on int]
+NULL
+["i",0,["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on int]
+NULL
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+["i",null,["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on int]
+NULL
+[8192: Implicit conversion from float 1.5 to int loses precision]
+["i",1.5,["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on int]
+NULL
+["i",true,["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on int]
+NULL
+["i",-1,["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on int]
+NULL
+["n","x",["default",false,false,true,false,"none","yes",true]]
+[2: Trying to access array offset on null]
+NULL
+["n","null",["default",false,false,true,false,"none","no",true]]
+[2: Trying to access array offset on null]
+NULL
+["n",5,["default",false,false,true,false,"none","yes",true]]
+[2: Trying to access array offset on null]
+NULL
+["n","5",["default",false,false,true,false,"none","yes",true]]
+[2: Trying to access array offset on null]
+NULL
+["n","",["default",false,false,true,false,"none","yes",true]]
+[2: Trying to access array offset on null]
+NULL
+["n",0,["default",false,false,true,false,"none","no",true]]
+[2: Trying to access array offset on null]
+NULL
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+["n",null,["default",false,false,true,false,"none","yes",true]]
+[2: Trying to access array offset on null]
+NULL
+[8192: Implicit conversion from float 1.5 to int loses precision]
+["n",1.5,["default",false,false,true,false,"none","no",true]]
+[2: Trying to access array offset on null]
+NULL
+["n",true,["default",false,false,true,false,"none","no",true]]
+[2: Trying to access array offset on null]
+NULL
+["n",-1,["default",false,false,true,false,"none","no",true]]
+[2: Trying to access array offset on null]
+NULL
+["b","x",["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on true]
+NULL
+["b","null",["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on true]
+NULL
+["b",5,["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on true]
+NULL
+["b","5",["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on true]
+NULL
+["b","",["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on true]
+NULL
+["b",0,["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on true]
+NULL
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+["b",null,["default",false,true,true,false,"none","yes",true]]
+[2: Trying to access array offset on true]
+NULL
+[8192: Implicit conversion from float 1.5 to int loses precision]
+["b",1.5,["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on true]
+NULL
+["b",true,["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on true]
+NULL
+["b",-1,["default",false,true,true,false,"none","no",true]]
+[2: Trying to access array offset on true]
+NULL
+["gone","x",["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+["gone","null",["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+["gone",5,["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+["gone","5",["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+["gone","",["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+["gone",0,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+["gone",null,["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+[8192: Implicit conversion from float 1.5 to int loses precision]
+["gone",1.5,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+["gone",true,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+["gone",-1,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key "gone"]
+[2: Trying to access array offset on null]
+NULL
+[5,"x",["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[5,"null",["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[5,5,["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[5,"5",["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[5,"",["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[5,0,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[5,null,["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[8192: Implicit conversion from float 1.5 to int loses precision]
+[5,1.5,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[5,true,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[5,-1,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+["5","x",["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+["5","null",["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+["5",5,["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+["5","5",["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+["5","",["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+["5",0,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+["5",null,["default",false,false,true,false,"none","yes",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+[8192: Implicit conversion from float 1.5 to int loses precision]
+["5",1.5,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+["5",true,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+["5",-1,["default",false,false,true,false,"none","no",true]]
+[2: Undefined array key 5]
+[2: Trying to access array offset on null]
+NULL
+Cannot access offset of type array on array
+__get(magic) got __isset(magic) __get(magic) not set __get(none) got
+variables
+by ref get(arr) from get t b kept
+exists(no) exists(arr) get(arr) bool(false)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+get(q) string(5) "got q"
+[2: Undefined array key "none"]
+[2: Trying to access array offset on null]
+|[2: Undefined array key "none"]
+|[2: Undefined variable $undefined]
+[2: Trying to access array offset on null]
+[2: Trying to access array offset on null]
+
+by ref get(arr) from get t b kept
+exists(no) exists(arr) get(arr) bool(false)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+get(q) string(5) "got q"
+[2: Undefined array key "none"]
+[2: Trying to access array offset on null]
+|[2: Undefined array key "none"]
+|[2: Undefined variable $undefined]
+[2: Trying to access array offset on null]
+[2: Trying to access array offset on null]
+
+~temporary
+e
+~temporary
+set
+~temporary
+temporary
+~temporary
+after
+unset
+40
+40
+{"k":{"x":1,"null":null,"5":"five","":"empty"},"s":"string","i":7,"n":null,"b":true}
+~first
+one gone
+{"b":{"n":"second"},"r":[],"arr":{"1":2}}[]
+b
+arr
+3
+unset(gone)
+[2: Undefined variable $undef]
+Cannot unset string offsets
+Cannot indirectly modify readonly property R::$a
+Cannot indirectly modify private(set) property R::$p from global scope
+Cannot indirectly modify readonly property R::$a
+Cannot indirectly modify private(set) property R::$p from global scope
+not setnot set[[],[1,"none"]]
+~lit 0
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[8192: Implicit conversion from float 1.7 to int loses precision]
+[2: Undefined variable $nope]
+{"a":"again","k":"k","2":"two","":"null","1":"float","n":null}
+~lit 1
+[8192: Using null as an array offset is deprecated, use an empty string instead]
+[8192: Implicit conversion from float 1.7 to int loses precision]
+[2: Undefined variable $nope]
+{"a":"again","k":"k","2":"two","":"null","1":"float","n":null}
+end
+~kept
+~second

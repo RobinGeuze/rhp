@@ -1485,6 +1485,17 @@ impl Vm {
         // (Kept in memory: in a register, every instruction would spill it.)
         let poll = std::cell::Cell::new(self.interrupt);
         std::hint::black_box(&poll);
+        // (Also what an instruction before a new turn asked for is worked out
+        // again: the memory limit answers once.)
+        macro_rules! load_poll {
+            () => {
+                poll.set(if self.mem.tick() | self.dtor_check | self.releases.any {
+                    &CHECKS_DUE
+                } else {
+                    self.interrupt
+                })
+            };
+        }
         macro_rules! poll_again {
             () => {
                 #[cfg(debug_assertions)]
@@ -1528,7 +1539,9 @@ impl Vm {
                     unsafe { &*sites.add($n as usize) }
                 }};
             }
-            poll_again!();
+            load_poll!();
+            #[cfg(debug_assertions)]
+            self.debug_check_released();
             'next: loop {
                 debug_assert!(
                     std::ptr::eq(fp, &self.stack[self.stack.len() - 1])
@@ -1538,12 +1551,11 @@ impl Vm {
                 let ip = unsafe { (*fp).ip };
                 if poll.get().load(Ordering::Relaxed) {
                     let pc = unsafe { (*fp).pc() };
-                    poll.set(self.interrupt);
                     if self.run_checks(top, pc, proto)? {
                         continue 'frame;
                     }
                     load_frame!();
-                    poll_again!();
+                    load_poll!();
                 }
                 debug_assert!(proto.code.as_ptr_range().contains(&ip));
                 unsafe { (*fp).ip = ip.add(1) };
@@ -1655,7 +1667,7 @@ impl Vm {
                         let scope = unsafe { (*fp).defining_class };
                         if let Some(v) = Self::fetch_at_site(reg!($obj), site, scope) {
                             if $obj < proto.num_cvs {
-                                set!($dst, v.clone());
+                                set_read!($dst, v);
                             }
                             let v = v.clone();
                             // (The object goes before the old value.)
@@ -1674,6 +1686,30 @@ impl Vm {
                             stay!();
                         }
                     };
+                }
+                // Write `$v`, read in place, to `$dst`. When it is an array
+                // that the next instructions only read an element of, that
+                // one, and no copy of the array.
+                macro_rules! set_read {
+                    ($dst:expr, $v:expr) => {{
+                        let (v, dst): (&Value, Reg) = ($v, $dst);
+                        if let Value::Array(_) = v {
+                            // SAFETY: the running frame's.
+                            let read = unsafe { dims_in_place(v, dst, ip, regs, proto) };
+                            if let Some((v, dst, at)) = read {
+                                if let Some(set) =
+                                    unsafe { isset_in_place(v, dst, at, regs, proto) }
+                                {
+                                    let test = unsafe { at.add(1) };
+                                    unsafe { (*fp).ip = test.add(1) };
+                                    test_at!(test, set.0, set.1);
+                                }
+                                unsafe { (*fp).ip = at.add(1) };
+                                set!(dst, v.clone());
+                            }
+                        }
+                        set!(dst, v.clone());
+                    }};
                 }
                 // Two ints (behind references too) for which `$f` gives a result.
                 macro_rules! ints {
@@ -2225,6 +2261,15 @@ impl Vm {
                         self.reg_set(top, dst, Value::Array(a));
                     }
                     Instr::ArrPush { arr, val } => {
+                        if let v @ (Value::Int(_) | Value::Str(_)) = &*reg!(val) {
+                            let v = v.clone();
+                            if let Value::Array(a) = reg!(arr) {
+                                if !a.try_push(v) {
+                                    return Err(crate::lvalue::cannot_add_element());
+                                }
+                            }
+                            continue 'next;
+                        }
                         let v = self.elem_operand(top, proto, val)?;
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                             if !a.try_push(v) {
@@ -2235,6 +2280,29 @@ impl Vm {
                     // ZEND_ADD_ARRAY_ELEMENT reads the value, then the key (an
                     // undefined variable is "" without the null deprecation).
                     Instr::ArrSet { arr, key, val } => {
+                        let k = match &*reg!(key) {
+                            Value::Int(n) => Some(ArrayKey::Int(*n)),
+                            Value::Str(s) => Some(ArrayKey::from_php_str(s)),
+                            _ => None,
+                        };
+                        let v = match reg!(val) {
+                            Value::Undef | Value::Ref(_) => None,
+                            v @ (Value::Object(_) | Value::Array(_) | Value::Closure(_))
+                                if val >= proto.num_cvs =>
+                            {
+                                // (As `elem_operand`.)
+                                k.is_some().then(|| std::mem::replace(v, Value::Null))
+                            }
+                            v => Some(v.clone()),
+                        };
+                        if let (Some(k), Some(v), Value::Array(a)) = (k, v, reg!(arr)) {
+                            // (A key the literal repeats.)
+                            let old = std::mem::replace(a.make_mut().get_or_insert_mut(k), v);
+                            if !is_scalar(&old) {
+                                self.note_drop(&old);
+                            }
+                            stay!();
+                        }
                         let v = self.elem_operand(top, proto, val)?;
                         let key = if self.stack[top].regs[key as usize].is_undef() {
                             self.reg_r(top, key)?;
@@ -2386,6 +2454,11 @@ impl Vm {
                                     // (Nor did that.)
                                     set!(dst, v);
                                 }
+                                if d.is_key_exists() {
+                                    if let Some(v) = unsafe { self.key_exists_answer(w) } {
+                                        set!(dst, v);
+                                    }
+                                }
                                 if let Some(r) = unsafe { self.call_on_window(top, d, w) } {
                                     self.reg_set(top, dst, r?);
                                     continue 'frame;
@@ -2439,7 +2512,9 @@ impl Vm {
                         let gname = proto.names[name as usize].clone();
                         let cell = self.global_cell(gname.as_bytes());
                         cell_define(&cell);
-                        self.ref_globals.insert(gname.as_bytes().to_vec());
+                        if !self.ref_globals.contains(gname.as_bytes()) {
+                            self.ref_globals.insert(gname.as_bytes().to_vec());
+                        }
                         self.rebind_cv(top, cv, Value::Ref(cell));
                     }
                     Instr::BindGlobalDyn { name } => self.bind_global_dyn(top, name)?,
@@ -2671,7 +2746,7 @@ impl Vm {
                     Instr::DimFetch { dst, arr, key } => {
                         if arr < proto.num_cvs {
                             if let Some(Some(v)) = elem_ref(reg!(arr), reg!(key)) {
-                                set!(dst, v.clone());
+                                set_read!(dst, v);
                             }
                         }
                         self.dim_fetch(top, dst, arr, key)?;
@@ -2680,7 +2755,7 @@ impl Vm {
                         let k = &proto.consts[k as usize];
                         if arr < proto.num_cvs && !holds(reg!(key)) {
                             if let Some(Some(v)) = elem_ref(reg!(arr), k) {
-                                set!(dst, v.clone());
+                                set_read!(dst, v);
                             }
                         }
                         self.dim_fetch_const(top, (dst, arr, key), k)?;
@@ -2689,7 +2764,7 @@ impl Vm {
                         let k = &proto.consts[k as usize];
                         if arr < proto.num_cvs && !holds(reg!(key)) {
                             if let Some(v) = elem_ref(reg!(arr), k) {
-                                set!(dst, v.map_or(Value::Null, Value::clone));
+                                set_read!(dst, v.unwrap_or(&Value::Null));
                             }
                         }
                         self.reg_set(top, key, k.clone());
@@ -2746,7 +2821,7 @@ impl Vm {
                     Instr::DimFetchIs { dst, arr, key } => {
                         if arr < proto.num_cvs {
                             if let Some(v) = elem_ref(reg!(arr), reg!(key)) {
-                                set!(dst, v.map_or(Value::Null, Value::clone));
+                                set_read!(dst, v.unwrap_or(&Value::Null));
                             }
                         }
                         self.dim_fetch_is(top, dst, arr, key)?;
@@ -2779,6 +2854,12 @@ impl Vm {
                         self.cursor_ref_null = 0;
                     }
                     Instr::LvalCvUnset { cv } => {
+                        // SAFETY: the running frame's.
+                        let n = unsafe { self.unset_direct(top, proto, regs, ip, cv) };
+                        if let Some(n) = n {
+                            unsafe { (*fp).ip = ip.add(n) };
+                            stay!();
+                        }
                         // Unsetting below an undefined variable leaves it so.
                         // (Of a superglobal, without a warning.)
                         let global = proto.superglobals.iter().any(|(r, _)| *r == cv);
@@ -6449,7 +6530,7 @@ fn elem_plain(arr: &Value, key: &Value) -> Option<Option<Value>> {
 ///
 /// Good until the next write to anything: for the instruction that reads it.
 #[inline(never)]
-fn elem_ref<'a>(arr: &'a Value, key: &Value) -> Option<Option<&'a Value>> {
+pub(crate) fn elem_ref<'a>(arr: &'a Value, key: &Value) -> Option<Option<&'a Value>> {
     let a = match arr {
         Value::Array(a) => a,
         // SAFETY (both): the caller writes nothing while it has the element.
@@ -6468,6 +6549,83 @@ fn elem_ref<'a>(arr: &'a Value, key: &Value) -> Option<Option<&'a Value>> {
         Some(Value::Ref(rc)) => Some(Some(unsafe { &*rc.as_ptr() })),
         v => Some(v),
     }
+}
+
+/// The element that the instructions after `ip` read of the array `v`, which
+/// the one at `ip` would write to the temporary `r`: in place, with the
+/// register it goes to and the last of those instructions. `None`: they do
+/// something else first, or have a diagnostic to give, or `r` has something
+/// to release. (No temporary is read twice, so nothing misses the array.)
+///
+/// # Safety
+/// `ip` is an instruction of `proto`, whose running frame has the registers
+/// `regs`. The element is good until the next write to anything.
+#[inline(never)]
+unsafe fn dims_in_place<'a>(
+    v: &'a Value,
+    r: Reg,
+    ip: *const Instr,
+    regs: *const Value,
+    proto: &FunctionProto,
+) -> Option<(&'a Value, Reg, *const Instr)> {
+    let (mut v, mut r, mut at) = (v, r, ip);
+    while matches!(v, Value::Array(_)) && r >= proto.num_cvs && !holds(&*regs.add(r as usize)) {
+        let next = at.add(1);
+        let (dst, arr, key, quiet) = match &*next {
+            Instr::DimFetch { dst, arr, key } => (dst, arr, &*regs.add(*key as usize), false),
+            Instr::DimFetchIs { dst, arr, key } => (dst, arr, &*regs.add(*key as usize), true),
+            Instr::DimFetchK { dst, arr, key, k } if !holds(&*regs.add(*key as usize)) => {
+                (dst, arr, &proto.consts[*k as usize], false)
+            }
+            Instr::DimFetchIsK { dst, arr, key, k } if !holds(&*regs.add(*key as usize)) => {
+                (dst, arr, &proto.consts[*k as usize], true)
+            }
+            Instr::IssetDim { arr, .. } | Instr::IssetDimK { arr, .. } if *arr == r => {
+                return Some((v, r, at));
+            }
+            _ => break,
+        };
+        if *arr != r {
+            break;
+        }
+        v = match elem_ref(v, key) {
+            Some(Some(v)) => v,
+            Some(None) if quiet => &Value::Null,
+            _ => break,
+        };
+        (r, at) = (*dst, next);
+    }
+    (at != ip).then_some((v, r, at))
+}
+
+/// What the `isset()` after `at` says of an element of the array `v`, which
+/// [`dims_in_place`] found for the register `r`, and the register it writes.
+///
+/// # Safety
+/// The same.
+#[inline(always)]
+unsafe fn isset_in_place(
+    v: &Value,
+    r: Reg,
+    at: *const Instr,
+    regs: *const Value,
+    proto: &FunctionProto,
+) -> Option<(Reg, bool)> {
+    let (dst, key) = match &*at.add(1) {
+        Instr::IssetDim { dst, arr, key } if *arr == r => (*dst, &*regs.add(*key as usize)),
+        Instr::IssetDimK { dst, arr, key, k } if *arr == r && !holds(&*regs.add(*key as usize)) => {
+            (*dst, &proto.consts[*k as usize])
+        }
+        _ => return None,
+    };
+    if r < proto.num_cvs || holds(&*regs.add(r as usize)) {
+        return None;
+    }
+    let found = elem_ref(v, key)?;
+    Some((
+        dst,
+        !matches!(found, None | Some(Value::Null | Value::Undef)),
+    ))
 }
 
 #[inline(always)]

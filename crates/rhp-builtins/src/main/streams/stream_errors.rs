@@ -727,10 +727,12 @@ fn enum_option(host: &mut dyn Host, opts: &PhpArray, name: &str, class: &str) ->
 /// The part of `_end()` after the operation was popped: report by the
 /// context's mode, call its handler, store.
 fn report(host: &mut dyn Host, fname: &str, errors: Vec<StreamError>, exiting: Option<i64>) {
-    // (a builtin that serves a method of a prelude class; an include in a
-    // closure, `{closure:A::f():3}`, goes by its own name)
+    // (a builtin that serves a method of a prelude class, unless it named the
+    // method itself; an include in a closure, `{closure:A::f():3}`, goes by
+    // its own name)
     let active = host.active_function_name();
-    let fname = if active.contains("::") && !active.contains("{closure") {
+    let named = fname.contains("::");
+    let fname = if !named && active.contains("::") && !active.contains("{closure") {
         &active
     } else {
         fname

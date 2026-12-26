@@ -1535,13 +1535,19 @@ const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
 
 /// A dump with the blobs that hold text (`X'48692c'`) as that text (`X'Hi,'`,
 /// control characters and backslashes escaped), so that the masks for tokens
-/// and times reach serialized values.
+/// and times reach serialized values. (sqlite3 3.54 writes `x'..'`, older
+/// ones `X'..'`: always `X` here.)
 fn readable_blobs(dump: &[u8]) -> Vec<u8> {
-    let re = regex("X'((?:[0-9a-fA-F]{2})+)'").expect("builtin regex");
+    let re = regex("([xX])'((?:[0-9a-fA-F]{2})*)'").expect("builtin regex");
     let mut out = Vec::with_capacity(dump.len());
     let mut last = 0;
     for caps in re.captures_all(dump) {
-        let Some((s, e)) = caps[1] else { continue };
+        let (Some((x, _)), Some((s, e))) = (caps[1], caps[2]) else {
+            continue;
+        };
+        out.extend_from_slice(&dump[last..x]);
+        out.extend_from_slice(b"X'");
+        last = s;
         let nibble = |c: u8| (c as char).to_digit(16).unwrap_or(0) as u8;
         let bytes: Vec<u8> = dump[s..e]
             .chunks(2)
@@ -1550,7 +1556,6 @@ fn readable_blobs(dump: &[u8]) -> Vec<u8> {
         let Ok(text) = String::from_utf8(bytes) else {
             continue;
         };
-        out.extend_from_slice(&dump[last..s]);
         for c in text.chars() {
             if c.is_control() || c == '\\' {
                 out.extend(c.escape_default().map(|c| c as u8));

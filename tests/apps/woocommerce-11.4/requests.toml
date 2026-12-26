@@ -82,6 +82,27 @@ pattern = "(action_scheduler_lock_async-request-runner',')[0-9a-f]{14}\\.\\d{8}"
 replace = "$1<UNIQID>"
 in = ["files"]
 
+# The single events that requests schedule for the current second: whether two
+# of them share one, and which comes first, depends on when the second passes.
+# They are shown without their grouping, do_pings first.
+[[mask]]
+name = "cron-count"
+pattern = '(,\x27cron\x27,\x27a:)\d+'
+replace = "$1<COUNT>"
+in = ["files"]
+
+[[mask]]
+name = "cron-now"
+pattern = 'i:<NOW>;a:\d+:\{((?:s:\d+:"[^"]+";a:1:\{s:32:"[0-9a-f]{32}";a:2:\{s:8:"schedule";b:0;s:4:"args";a:0:\{\}\}\})+)\}'
+replace = "$1"
+in = ["files"]
+
+[[mask]]
+name = "cron-order"
+pattern = '((?:s:\d+:"(?!do_pings")[^"]+";a:1:\{s:32:"[0-9a-f]{32}";a:2:\{s:8:"schedule";b:0;s:4:"args";a:0:\{\}\}\})+)(s:\d+:"do_pings";a:1:\{s:32:"[0-9a-f]{32}";a:2:\{s:8:"schedule";b:0;s:4:"args";a:0:\{\}\}\})'
+replace = "$2$1"
+in = ["files"]
+
 # The cart token: a JWT of the session id and the time.
 [[mask]]
 name = "cart-token"

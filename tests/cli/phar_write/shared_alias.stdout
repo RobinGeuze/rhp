@@ -1,0 +1,10 @@
+zip ' 0.phar.zip
+zip " 1.phar.zip
+zip /* PharException: phar error: Unable to add zip-based phar "DIR/2.phar.zip" with explicit alias, alias is already in use
+zip ` PharException: phar error: Unable to add zip-based phar "DIR/3.phar.zip" with explicit alias, alias is already in use
+zip # PharException: phar error: Unable to add zip-based phar "DIR/4.phar.zip" with explicit alias, alias is already in use
+tar ' PharException: phar error: Unable to add tar-based phar "DIR/0.phar.tar" to phar registry
+tar " PharException: phar error: Unable to add tar-based phar "DIR/1.phar.tar" to phar registry
+tar /* PharException: phar error: Unable to add tar-based phar "DIR/2.phar.tar" to phar registry
+tar ` PharException: phar error: Unable to add tar-based phar "DIR/3.phar.tar" to phar registry
+tar # PharException: phar error: Unable to add tar-based phar "DIR/4.phar.tar" to phar registry

@@ -76,7 +76,7 @@ in = ["files"]
 # The parser's cache and the sessions: deflated, with the ids above inside.
 [[mask]]
 name = "objectcache"
-pattern = '(INSERT INTO objectcache VALUES\(\x27[^\x27]*\x27),x\x27[0-9a-f]*\x27'
+pattern = '(INSERT INTO objectcache VALUES\(\x27[^\x27]*\x27),X\x27[0-9a-f]*\x27'
 replace = "$1,<DEFLATED>"
 in = ["files"]
 

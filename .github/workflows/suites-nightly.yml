@@ -107,10 +107,23 @@ jobs:
         with:
           path: tests/suites/work
           key: ${{ steps.work.outputs.cache-primary-key }}
+      # Debian enables every installed extension. A test that needs one rhp
+      # does not have (imagick, redis, ...) would only run under php.
+      - name: Leave php the extensions rhp has
+        run: |
+          from="$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')"
+          mkdir "$RUNNER_TEMP/conf.d"
+          target/release/rhp -m | tr 'A-Z' 'a-z' > "$RUNNER_TEMP/rhp-modules"
+          for f in "$from"/*.ini; do
+            e="$(basename "$f" .ini)"; e="${e#[0-9][0-9]-}"
+            if grep -qx "$e" "$RUNNER_TEMP/rhp-modules"; then cp "$f" "$RUNNER_TEMP/conf.d/"; else echo "without $e"; fi
+          done
       - name: Run under php
         env:
           RUNS: ${{ inputs.php_runs || '1' }}
+          PHP_INI_SCAN_DIR: ${{ runner.temp }}/conf.d
         run: |
+          php -m | tr '\n' ' '
           for ((i = 1; i <= RUNS; i++)); do
             label=php; [ "$i" -gt 1 ] && label="php$i"
             python3 tests/suites/suites.py run "$JOB" --engine php --label "$label" --out out

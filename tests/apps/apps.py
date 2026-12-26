@@ -104,7 +104,9 @@ def fetch(url, sha256):
         path.parent.mkdir(parents=True, exist_ok=True)
         print(f"downloading {url}", flush=True)
         tmp = path.with_suffix(path.suffix + ".part")
-        with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:
+        # (releases.wikimedia.org refuses urllib's own name from CI)
+        req = urllib.request.Request(url, headers={"User-Agent": "fixture-download/1.0"})
+        with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
             shutil.copyfileobj(r, f)
         tmp.replace(path)
     got = hashlib.sha256(path.read_bytes()).hexdigest()

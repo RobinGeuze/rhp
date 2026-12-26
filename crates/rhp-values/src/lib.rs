@@ -83,6 +83,15 @@ pub enum Value {
     Resource(ResourceHandle),
 }
 
+impl Value {
+    /// Which variant it is, counted from `Undef`.
+    #[inline(always)]
+    pub fn tag(&self) -> u64 {
+        // SAFETY: `repr(u64)` puts the discriminant first.
+        unsafe { *std::ptr::from_ref(self).cast::<u64>() }
+    }
+}
+
 impl Clone for Value {
     #[inline(always)]
     fn clone(&self) -> Value {

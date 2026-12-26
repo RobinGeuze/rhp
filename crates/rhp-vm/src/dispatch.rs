@@ -942,13 +942,11 @@ impl Vm {
     #[inline(never)]
     fn dim_fetch(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
         let n = self.stack[top].proto.num_cvs;
-        if arr >= n {
-            let regs = &self.stack[top].regs;
-            if let Some(Some(v)) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
-                self.free_tmp_slot(top, arr);
-                self.reg_set(top, dst, v);
-                return Ok(());
-            }
+        let regs = &self.stack[top].regs;
+        if let Some(Some(v)) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
+            self.free_tmp(top, n, arr);
+            self.reg_set(top, dst, v);
+            return Ok(());
         }
         let a = self.reg_r(top, arr)?;
         let k = match self.reg_r(top, key) {
@@ -974,10 +972,11 @@ impl Vm {
         (dst, arr, key): (Reg, Reg, Reg),
         k: &Value,
     ) -> Result<(), Thrown> {
+        let n = self.stack[top].proto.num_cvs;
         let regs = &self.stack[top].regs;
-        if arr >= self.stack[top].proto.num_cvs && !holds(&regs[key as usize]) {
+        if !holds(&regs[key as usize]) {
             if let Some(Some(v)) = elem_plain(&regs[arr as usize], k) {
-                self.free_tmp_slot(top, arr);
+                self.free_tmp(top, n, arr);
                 self.reg_set(top, dst, v);
                 return Ok(());
             }
@@ -990,13 +989,11 @@ impl Vm {
     #[inline(never)]
     fn dim_fetch_is(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
         let n = self.stack[top].proto.num_cvs;
-        if arr >= n {
-            let regs = &self.stack[top].regs;
-            if let Some(v) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
-                self.free_tmp_slot(top, arr);
-                self.reg_set(top, dst, v.unwrap_or(Value::Null));
-                return Ok(());
-            }
+        let regs = &self.stack[top].regs;
+        if let Some(v) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
+            self.free_tmp(top, n, arr);
+            self.reg_set(top, dst, v.unwrap_or(Value::Null));
+            return Ok(());
         }
         let a = self.reg_get(top, arr);
         let k = self.reg_r(top, key)?;
@@ -1051,7 +1048,11 @@ impl Vm {
     /// `isset($c[$k])` on what is no array, or with an unusual key.
     #[inline(never)]
     fn isset_dim(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
-        let r = self.isset_dim_value(top, arr, key)?;
+        let regs = &self.stack[top].regs;
+        let r = match elem_plain(&regs[arr as usize], &regs[key as usize]) {
+            Some(v) => !matches!(v, None | Some(Value::Null)),
+            None => self.isset_dim_value(top, arr, key)?,
+        };
         let n = self.stack[top].proto.num_cvs;
         self.free_dim_temps(top, n, key, arr);
         self.reg_set(top, dst, Value::Bool(r));
@@ -1484,15 +1485,6 @@ impl Vm {
         // (Kept in memory: in a register, every instruction would spill it.)
         let poll = std::cell::Cell::new(self.interrupt);
         std::hint::black_box(&poll);
-        macro_rules! load_poll {
-            () => {
-                poll.set(if self.mem.tick() | self.dtor_check | self.releases.any {
-                    &CHECKS_DUE
-                } else {
-                    self.interrupt
-                })
-            };
-        }
         macro_rules! poll_again {
             () => {
                 #[cfg(debug_assertions)]
@@ -1536,9 +1528,7 @@ impl Vm {
                     unsafe { &*sites.add($n as usize) }
                 }};
             }
-            load_poll!();
-            #[cfg(debug_assertions)]
-            self.debug_check_released();
+            poll_again!();
             'next: loop {
                 debug_assert!(
                     std::ptr::eq(fp, &self.stack[self.stack.len() - 1])
@@ -1548,11 +1538,12 @@ impl Vm {
                 let ip = unsafe { (*fp).ip };
                 if poll.get().load(Ordering::Relaxed) {
                     let pc = unsafe { (*fp).pc() };
+                    poll.set(self.interrupt);
                     if self.run_checks(top, pc, proto)? {
                         continue 'frame;
                     }
                     load_frame!();
-                    load_poll!();
+                    poll_again!();
                 }
                 debug_assert!(proto.code.as_ptr_range().contains(&ip));
                 unsafe { (*fp).ip = ip.add(1) };
@@ -1771,6 +1762,18 @@ impl Vm {
                                 {
                                     // SAFETY: the value moves.
                                     let v = unsafe { std::ptr::replace(s, Value::Null) };
+                                    let slot = reg!(cv);
+                                    if to - from == 1 && !holds(slot) {
+                                        // (Nothing is left to clear.)
+                                        unsafe { (*fp).ip = ip.add(2) };
+                                        if let Value::Str(_) = slot {
+                                            *slot = v;
+                                        } else {
+                                            // SAFETY: a scalar needs no drop.
+                                            unsafe { std::ptr::write(slot, v) };
+                                        }
+                                        continue 'next;
+                                    }
                                     set!(cv, v);
                                 }
                             }
@@ -1860,20 +1863,17 @@ impl Vm {
                         if self.pending_throw.is_none() {
                             let (x, y) = (&*reg!(a), &*reg!(b));
                             if let (Some(x), Some(y)) = (int_of(x), int_of(y)) {
-                                match cmp_result(kind, x.cmp(&y)) {
-                                    Value::Bool(b) => test!(dst, b),
-                                    v => set!(dst, v),
+                                if let CmpKind::Spaceship = kind {
+                                    set!(dst, Value::Int(x.cmp(&y) as i64));
                                 }
+                                test!(dst, cmp_holds(kind, x.cmp(&y)));
                             }
                             if let CmpKind::Identical | CmpKind::NotIdentical = kind {
                                 if let Some(same) = identical_plain(free, x, y) {
                                     test!(dst, same == matches!(kind, CmpKind::Identical));
                                 }
-                            } else if let Some(r) = cmp_plain(kind, x, y) {
-                                if let Value::Bool(b) = r {
-                                    test!(dst, b);
-                                }
-                                set!(dst, r);
+                            } else if let Some(b) = cmp_plain(kind, x, y) {
+                                test!(dst, b);
                             }
                         }
                         let greater = matches!(kind, CmpKind::Gt | CmpKind::Ge);
@@ -2656,8 +2656,8 @@ impl Vm {
                     // -- array element read --
                     Instr::DimFetch { dst, arr, key } => {
                         if arr < proto.num_cvs {
-                            if let Some(Some(v)) = elem_plain(reg!(arr), reg!(key)) {
-                                set!(dst, v);
+                            if let Some(Some(v)) = elem_ref(reg!(arr), reg!(key)) {
+                                set!(dst, v.clone());
                             }
                         }
                         self.dim_fetch(top, dst, arr, key)?;
@@ -2665,8 +2665,8 @@ impl Vm {
                     Instr::DimFetchK { dst, arr, key, k } => {
                         let k = &proto.consts[k as usize];
                         if arr < proto.num_cvs && !holds(reg!(key)) {
-                            if let Some(Some(v)) = elem_plain(reg!(arr), k) {
-                                set!(dst, v);
+                            if let Some(Some(v)) = elem_ref(reg!(arr), k) {
+                                set!(dst, v.clone());
                             }
                         }
                         self.dim_fetch_const(top, (dst, arr, key), k)?;
@@ -2674,8 +2674,8 @@ impl Vm {
                     Instr::DimFetchIsK { dst, arr, key, k } => {
                         let k = &proto.consts[k as usize];
                         if arr < proto.num_cvs && !holds(reg!(key)) {
-                            if let Some(v) = elem_plain(reg!(arr), k) {
-                                set!(dst, v.unwrap_or(Value::Null));
+                            if let Some(v) = elem_ref(reg!(arr), k) {
+                                set!(dst, v.map_or(Value::Null, Value::clone));
                             }
                         }
                         self.reg_set(top, key, k.clone());
@@ -2731,8 +2731,8 @@ impl Vm {
                     }
                     Instr::DimFetchIs { dst, arr, key } => {
                         if arr < proto.num_cvs {
-                            if let Some(v) = elem_plain(reg!(arr), reg!(key)) {
-                                set!(dst, v.unwrap_or(Value::Null));
+                            if let Some(v) = elem_ref(reg!(arr), reg!(key)) {
+                                set!(dst, v.map_or(Value::Null, Value::clone));
                             }
                         }
                         self.dim_fetch_is(top, dst, arr, key)?;
@@ -3533,9 +3533,8 @@ impl Vm {
                         self.store_prop(top, proto, obj, name, src, site)?;
                     }
                     Instr::IssetDim { dst, arr, key } => {
-                        if let Some(v) = elem_plain(reg!(arr), reg!(key)) {
-                            let set = !matches!(v, None | Some(Value::Null));
-                            drop(v);
+                        if let Some(v) = elem_ref(reg!(arr), reg!(key)) {
+                            let set = !matches!(v, None | Some(Value::Null | Value::Undef));
                             if arr >= proto.num_cvs {
                                 self.free_tmp(top, proto.num_cvs, arr);
                                 self.reg_set(top, dst, Value::Bool(set));
@@ -3548,9 +3547,8 @@ impl Vm {
                     Instr::IssetDimK { dst, arr, key, k } => {
                         let k = &proto.consts[k as usize];
                         if arr < proto.num_cvs && !holds(reg!(key)) {
-                            if let Some(v) = elem_plain(reg!(arr), k) {
-                                let set = !matches!(v, None | Some(Value::Null));
-                                drop(v);
+                            if let Some(v) = elem_ref(reg!(arr), k) {
+                                let set = !matches!(v, None | Some(Value::Null | Value::Undef));
                                 test!(dst, set);
                             }
                         }
@@ -6417,16 +6415,44 @@ fn plain_copy(v: &Value) -> Option<Value> {
 /// of the container. `None`: not such an operation.
 #[inline(never)]
 fn elem_plain(arr: &Value, key: &Value) -> Option<Option<Value>> {
+    if let Some(v) = elem_ref(arr, key) {
+        return Some(v.cloned());
+    }
     match arr {
-        Value::Array(a) => elem_of(a, key),
         Value::Str(s) => byte_of(s, key),
         // (A global variable.)
         Value::Ref(rc) => match &*rc.borrow() {
-            Value::Array(a) => elem_of(a, key),
             Value::Str(s) => byte_of(s, key),
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// The element that an array, `arr` or the one behind it, has at an int or
+/// string key, itself or what is behind it, in place. `Some(None)`: it has
+/// none. `None`: not such an operation.
+///
+/// Good until the next write to anything: for the instruction that reads it.
+#[inline(never)]
+fn elem_ref<'a>(arr: &'a Value, key: &Value) -> Option<Option<&'a Value>> {
+    let a = match arr {
+        Value::Array(a) => a,
+        // SAFETY (both): the caller writes nothing while it has the element.
+        Value::Ref(rc) => match unsafe { &*rc.as_ptr() } {
+            Value::Array(a) => a,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let v = match key {
+        Value::Int(n) => a.data().get(&ArrayKey::Int(*n)),
+        Value::Str(s) => a.data().get_sym(s),
+        _ => return None,
+    };
+    match v {
+        Some(Value::Ref(rc)) => Some(Some(unsafe { &*rc.as_ptr() })),
+        v => Some(v),
     }
 }
 
@@ -6437,16 +6463,6 @@ fn byte_of(s: &PhpStr, key: &Value) -> Option<Option<Value>> {
     };
     let b = s.as_bytes().get(usize::try_from(*n).ok()?)?;
     Some(Some(Value::str(&[*b][..])))
-}
-
-#[inline(always)]
-fn elem_of(a: &PhpArray, key: &Value) -> Option<Option<Value>> {
-    let v = match key {
-        Value::Int(n) => a.get(&ArrayKey::Int(*n)),
-        Value::Str(s) => a.get_sym(s),
-        _ => return None,
-    };
-    Some(v.map(deref))
 }
 
 /// Whether a register's old value has to go now, where a literal key would
@@ -6486,12 +6502,11 @@ fn plain_truth(v: &Value) -> Option<bool> {
     }
 }
 
-/// The result of comparison `kind` for operands that compare as `ord`.
+/// Whether the comparison `kind` (not `<=>`) holds for operands that compare
+/// as `ord`.
 #[inline(always)]
-fn cmp_result(kind: CmpKind, ord: std::cmp::Ordering) -> Value {
-    if let CmpKind::Spaceship = kind {
-        return Value::Int(ord as i64);
-    }
+fn cmp_holds(kind: CmpKind, ord: std::cmp::Ordering) -> bool {
+    debug_assert!(!matches!(kind, CmpKind::Spaceship));
     // The orderings that make a kind true, three bits for each: less, equal,
     // greater.
     const HOLDS: u32 = {
@@ -6507,24 +6522,27 @@ fn cmp_result(kind: CmpKind, ord: std::cmp::Ordering) -> Value {
             | 0b100 << at(CmpKind::Gt)
             | 0b110 << at(CmpKind::Ge)
     };
-    Value::Bool(HOLDS >> (3 * kind as i32 + ord as i32 + 1) & 1 != 0)
+    HOLDS >> (3 * kind as i32 + ord as i32 + 1) & 1 != 0
 }
 
 /// The comparisons beside two ints and `===` that need no conversion and
 /// raise nothing: floats, bools and `==` of words. `None`: ask eval_cmp.
 #[inline(never)]
-fn cmp_plain(kind: CmpKind, x: &Value, y: &Value) -> Option<Value> {
+fn cmp_plain(kind: CmpKind, x: &Value, y: &Value) -> Option<bool> {
     use Value::*;
+    if let CmpKind::Spaceship = kind {
+        return None;
+    }
     match (x, y) {
-        (Float(x), Float(y)) => x.partial_cmp(y).map(|o| cmp_result(kind, o)),
-        (Bool(x), Bool(y)) => Some(cmp_result(kind, x.cmp(y))),
-        (Null, Null) => Some(cmp_result(kind, std::cmp::Ordering::Equal)),
+        (Float(x), Float(y)) => x.partial_cmp(y).map(|o| cmp_holds(kind, o)),
+        (Bool(x), Bool(y)) => Some(cmp_holds(kind, x.cmp(y))),
+        (Null, Null) => Some(cmp_holds(kind, std::cmp::Ordering::Equal)),
         // Neither is a number: `==` looks at the bytes.
         (Str(x), Str(y))
             if matches!(kind, CmpKind::Eq | CmpKind::Ne)
                 && (ops::plainly_text(x) || ops::plainly_text(y)) =>
         {
-            Some(Bool((x == y) == matches!(kind, CmpKind::Eq)))
+            Some((x == y) == matches!(kind, CmpKind::Eq))
         }
         _ => None,
     }

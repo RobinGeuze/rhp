@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 use rhp_builtins::PlainMethod;
 use rhp_bytecode::{FunctionProto, ParamDefault, ProtoFlags, Reg, TypeHint, TypeKind};
-use rhp_values::{gc, ClassId, ClosureData, ObjectHandle, Value};
+use rhp_values::{gc, ClassId, ClosureData, ObjectHandle, PhpArray, Value};
 
 use crate::calls::ArgRange;
 use crate::dispatch::is_scalar;
@@ -27,38 +27,28 @@ use crate::regs::Regs;
 use crate::sites::Site;
 use crate::{Frame, RareBox, UnitFn, Vm};
 
-/// A set of value kinds (bits).
+/// A set of value kinds: bit n for `Value::tag` n.
 pub(crate) type Kinds = u16;
 
-pub(crate) const NULL: Kinds = 1;
-pub(crate) const BOOL: Kinds = 1 << 1;
-pub(crate) const INT: Kinds = 1 << 2;
-pub(crate) const FLOAT: Kinds = 1 << 3;
-pub(crate) const STR: Kinds = 1 << 4;
-pub(crate) const ARRAY: Kinds = 1 << 5;
-pub(crate) const OBJECT: Kinds = 1 << 6;
-pub(crate) const CLOSURE: Kinds = 1 << 7;
-pub(crate) const RESOURCE: Kinds = 1 << 8;
+pub(crate) const NULL: Kinds = 1 << 1;
+pub(crate) const BOOL: Kinds = 1 << 2;
+pub(crate) const INT: Kinds = 1 << 3;
+pub(crate) const FLOAT: Kinds = 1 << 4;
+pub(crate) const STR: Kinds = 1 << 5;
+pub(crate) const ARRAY: Kinds = 1 << 6;
+pub(crate) const OBJECT: Kinds = 1 << 7;
+pub(crate) const CLOSURE: Kinds = 1 << 9;
+pub(crate) const RESOURCE: Kinds = 1 << 10;
 /// `true` or `false` alone, looked at when `BOOL` is not in the set.
-const TRUE: Kinds = 1 << 9;
-const FALSE: Kinds = 1 << 10;
+const TRUE: Kinds = 1 << 11;
+const FALSE: Kinds = 1 << 12;
 pub(crate) const ANY: Kinds = NULL | BOOL | INT | FLOAT | STR | ARRAY | OBJECT | CLOSURE | RESOURCE;
 
-/// The kind of `v`; none for a reference and an undefined value.
+/// The kind of `v`; one that no set has for a reference and an undefined
+/// value.
 #[inline(always)]
 pub(crate) fn kind_of(v: &Value) -> Kinds {
-    match v {
-        Value::Undef | Value::Ref(_) => 0,
-        Value::Null => NULL,
-        Value::Bool(_) => BOOL,
-        Value::Int(_) => INT,
-        Value::Float(_) => FLOAT,
-        Value::Str(_) => STR,
-        Value::Array(_) => ARRAY,
-        Value::Object(_) => OBJECT,
-        Value::Closure(_) => CLOSURE,
-        Value::Resource(_) => RESOURCE,
-    }
+    1 << v.tag()
 }
 
 /// The classes a [`TypeMask`] remembers. (A program that passes the nodes of
@@ -146,6 +136,19 @@ unsafe fn more_args(at: *mut Value, n: usize) -> RareBox {
     rare
 }
 
+/// Take the `n` arguments at `at`, which a variadic parameter collects.
+///
+/// # Safety
+/// They are there.
+#[inline(never)]
+unsafe fn collect_args(at: *mut Value, n: usize) -> PhpArray {
+    let mut a = PhpArray::new();
+    for i in 0..n {
+        a.push(std::ptr::replace(at.add(i), Value::Null));
+    }
+    a
+}
+
 /// How a function can be called and returned from directly.
 struct Shape {
     nregs: u16,
@@ -154,6 +157,12 @@ struct Shape {
     /// The parameters are the variables `[first, first + nparams)`.
     first: u16,
     nparams: u16,
+    /// One more parameter collects the arguments after those.
+    variadic: bool,
+    /// That, or `refs`.
+    mixed: bool,
+    /// The parameters by reference, a bit each.
+    refs: u64,
     /// Arguments up to the last parameter without a default.
     required: u16,
     /// `Reg::MAX`: the body has no `$this`.
@@ -177,13 +186,24 @@ impl Shape {
             .union(ProtoFlags::NODISCARD)
             .union(ProtoFlags::BEFORE_ZPP);
         let first = p.params.first().map_or(0, |a| a.cv);
+        let variadic = p.params.last().is_some_and(|a| a.variadic);
+        let nparams = p.params.len() - usize::from(variadic);
+        let mut refs = 0;
+        for (i, _) in p.params.iter().enumerate().filter(|(_, a)| a.by_ref) {
+            // (A prelude function's arguments are zpp's business.)
+            if i >= nparams.min(u64::BITS as usize) || p.is_internal() {
+                return None;
+            }
+            refs |= 1 << i;
+        }
         if p.is_generator
             || !p.superglobals.is_empty()
             || p.flags.intersects(unusual)
+            || variadic && p.is_internal()
             || p.params
                 .iter()
                 .enumerate()
-                .any(|(i, a)| a.by_ref || a.variadic || a.cv as usize != first as usize + i)
+                .any(|(i, a)| a.cv as usize != first as usize + i)
         {
             return None;
         }
@@ -199,7 +219,9 @@ impl Shape {
             // (`Vm::check_return_type` looks at no value then.)
             ret.kinds = ANY;
         }
-        let last = p.params.iter().rposition(|a| a.default.is_none());
+        let last = p.params[..nparams]
+            .iter()
+            .rposition(|a| a.default.is_none());
         let (min, max) = range.unwrap_or((0, None));
         // (Parameters that only the prelude may pass.)
         if max.is_some_and(|m| m < params.len()) {
@@ -209,7 +231,10 @@ impl Shape {
             nregs: p.num_registers,
             ncaptures: p.num_captures,
             first,
-            nparams: params.len() as u16,
+            nparams: nparams as u16,
+            variadic,
+            mixed: variadic || refs != 0,
+            refs,
             required: last.map_or(0, |i| i + 1).max(min) as u16,
             this: p.this_cv.unwrap_or(Reg::MAX),
             typed: params.iter().any(|t| !t.takes_all()),
@@ -462,7 +487,14 @@ impl Vm {
         called: Option<ClassId>,
         weak: bool,
     ) -> bool {
-        if argc < s.required || (argc > s.nparams && (!MORE || s.internal)) {
+        if argc < s.required {
+            return false;
+        }
+        debug_assert!(MORE || !s.mixed);
+        if MORE && s.mixed {
+            return self.args_fit_mixed(t, s, window, argc, called, weak);
+        }
+        if argc > s.nparams && (!MORE || s.internal) {
             return false;
         }
         for i in s.nparams..argc {
@@ -484,6 +516,57 @@ impl Vm {
                 {
                     return false;
                 }
+            }
+        }
+        true
+    }
+
+    /// [`Vm::args_fit`] for a function with a variadic parameter or one by
+    /// reference, and enough arguments. A reference to a parameter by
+    /// reference stays.
+    ///
+    /// # Safety
+    /// The same.
+    #[inline(never)]
+    unsafe fn args_fit_mixed(
+        &self,
+        t: &Target,
+        s: &Shape,
+        window: *mut Value,
+        argc: u16,
+        called: Option<ClassId>,
+        weak: bool,
+    ) -> bool {
+        for i in 0..argc as usize {
+            let v = &mut *window.add(i);
+            // The parameter. (Beyond them all, one that is not variadic
+            // takes anything.)
+            let p = i.min(s.params.len() - 1);
+            let typed = s.typed && (i == p || s.variadic);
+            let ty = t.f.proto.params.get_unchecked(p).type_hint.as_ref();
+            let mask = s.params.get_unchecked(p);
+            if i < s.nparams as usize && s.refs >> i & 1 != 0 {
+                // (Sent as a copy or a temporary: the general path makes it a
+                // reference or complains.)
+                let Value::Ref(rc) = v else {
+                    return false;
+                };
+                let Ok(v) = rc.try_borrow() else {
+                    return false;
+                };
+                if typed && !self.fits(mask, ty, &v, t.class, called) {
+                    return false;
+                }
+                continue;
+            }
+            if matches!(v, Value::Ref(_) | Value::Undef) && !settle(v) {
+                return false;
+            }
+            if typed
+                && !self.fits(mask, ty, v, t.class, called)
+                && !self.convert_int(mask, ty, v, weak, t.class)
+            {
+                return false;
             }
         }
         true
@@ -533,6 +616,12 @@ impl Vm {
                     .write(proto.consts[*k as usize].clone());
             }
         }
+        let mut variadic_args = None;
+        if MORE && s.variadic {
+            let rest = collect_args(window.add(given as usize), more);
+            variadic_args = (more > 0).then(|| rest.clone());
+            params.add(s.nparams as usize).write(Value::Array(rest));
+        }
         if let Some(o) = this {
             let p = regs.add(s.this as usize);
             if how.closure.is_some() {
@@ -555,8 +644,8 @@ impl Vm {
             argc: argc as u32,
             global_scope: false,
             closure: how.closure.cloned(),
-            variadic_args: None,
-            rare: if more > 0 {
+            variadic_args,
+            rare: if MORE && more > 0 && !s.variadic {
                 more_args(window.add(given as usize), more)
             } else {
                 RareBox::default()
@@ -689,6 +778,48 @@ impl Vm {
         let Some(s) = &t.shape else {
             return false;
         };
+        if s.mixed || call.argc > s.nparams {
+            return self.enter_mixed(fp, t, s, this, called, call, discard);
+        }
+        self.enter_shape::<false>(fp, t, s, this, called, call, discard)
+    }
+
+    /// [`Vm::enter_direct`] of a function with a variadic parameter or one by
+    /// reference, or with more arguments than it has parameters.
+    ///
+    /// # Safety
+    /// The same.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    unsafe fn enter_mixed(
+        &mut self,
+        fp: *mut Frame,
+        t: &'static Target,
+        s: &Shape,
+        this: This,
+        called: Option<ClassId>,
+        call: CallRegs,
+        discard: bool,
+    ) -> bool {
+        self.enter_shape::<true>(fp, t, s, this, called, call, discard)
+    }
+
+    /// [`Vm::enter_direct`] of `t`, which has the shape `s`.
+    ///
+    /// # Safety
+    /// The same.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    unsafe fn enter_shape<const MORE: bool>(
+        &mut self,
+        fp: *mut Frame,
+        t: &'static Target,
+        s: &Shape,
+        this: This,
+        called: Option<ClassId>,
+        call: CallRegs,
+        discard: bool,
+    ) -> bool {
         debug_assert!(s.ncaptures == 0);
         let CallRegs { dst, base, argc } = call;
         let caller = &*fp;
@@ -698,7 +829,7 @@ impl Vm {
         }
         let window = caller.regs.base().add(base as usize);
         debug_assert!(s.this != Reg::MAX || matches!(this, This::None));
-        if !self.args_fit::<false>(t, s, window, argc, called, !caller.proto.strict_types) {
+        if !self.args_fit::<MORE>(t, s, window, argc, called, !caller.proto.strict_types) {
             return false;
         }
         if t.plain.is_some() && self.enter_plain(fp, t, s, this, call, discard) {
@@ -716,7 +847,7 @@ impl Vm {
             internal_caller: t.class.is_some() && caller.proto.is_internal(),
             closure: None,
         };
-        self.push_direct::<false>(t, s, this, called, (window, argc), how);
+        self.push_direct::<MORE>(t, s, this, called, (window, argc), how);
         true
     }
 
@@ -739,7 +870,7 @@ impl Vm {
             return false;
         }
         let window = caller.regs.base().add(base as usize);
-        if !self.args_fit::<false>(
+        if !self.args_fit::<true>(
             t,
             s,
             window,
@@ -758,7 +889,7 @@ impl Vm {
             closure: Some(cd),
         };
         let this = s.bound_this(cd);
-        self.push_direct::<false>(t, s, this, cd.bound_static, (window, argc), how);
+        self.push_direct::<true>(t, s, this, cd.bound_static, (window, argc), how);
         true
     }
 
@@ -858,7 +989,7 @@ impl Vm {
         let Some(s) = &t.shape else {
             return false;
         };
-        if s.ncaptures != 0 || (this.is_some() && s.this == Reg::MAX) {
+        if s.ncaptures != 0 || s.mixed || (this.is_some() && s.this == Reg::MAX) {
             return false;
         }
         let caller = self.stack.len() - 1;
@@ -919,6 +1050,35 @@ impl Vm {
         true
     }
 
+    /// Put what the frame `f` returns from `src` in the caller's register
+    /// `d`, which holds a scalar. False, with nothing done: more than a move
+    /// is needed ([`Vm::result`], or the release of an unused result).
+    #[inline(always)]
+    unsafe fn return_plain(&self, f: &Frame, s: &Shape, src: Reg, d: &mut Value) -> bool {
+        if src == Reg::MAX {
+            if s.falls {
+                std::ptr::write(d, Value::Null);
+            }
+            return s.falls;
+        }
+        let slot = &mut *f.regs.base().add(src as usize);
+        let kind = kind_of(slot);
+        if s.ret.kinds & kind == 0
+            || f.direct & DISCARDED != 0 && kind & (ARRAY | OBJECT | CLOSURE) != 0
+        {
+            return false;
+        }
+        std::ptr::write(
+            d,
+            if src >= f.proto.num_cvs {
+                std::ptr::replace(slot, Value::Null)
+            } else {
+                slot.clone()
+            },
+        );
+        true
+    }
+
     /// Whether the frame `f` holds something that only the general return
     /// takes care of.
     #[inline(always)]
@@ -945,6 +1105,11 @@ impl Vm {
             let p = regs.add(i as usize);
             if !is_scalar(&*p) && i != s.this {
                 self.release_held(p, i < ncvs && !s.internal, pending);
+            }
+        }
+        if let Some(a) = f.variadic_args.take() {
+            if pending {
+                self.note_variadic(&a);
             }
         }
         if s.this != Reg::MAX {
@@ -1022,6 +1187,16 @@ impl Vm {
         };
         if self.leaves_more(f) {
             return false;
+        }
+        if !CLOSURE && !s.internal && f.ret_dst != Reg::MAX {
+            let caller = &*fp.sub(1);
+            let d = &mut *caller.regs.base().add(f.ret_dst as usize);
+            if is_scalar(d) && self.return_plain(f, s, src, d) {
+                let pending = self.release_pending();
+                self.release_direct::<false>(f, s, pending);
+                self.stack.pop_direct();
+                return true;
+            }
         }
         let mut v = Value::Null;
         if !self.result(f, t, s, src, &mut v) {

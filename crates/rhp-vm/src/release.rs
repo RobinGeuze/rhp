@@ -669,6 +669,11 @@ impl Vm {
         self.collect_due()
     }
 
+    /// A frame lets go of the arguments its variadic parameter collected.
+    pub(crate) fn note_variadic(&mut self, a: &rhp_values::PhpArray) {
+        self.walk_drops(|w| w.variadic(a));
+    }
+
     fn walk_drops(&mut self, f: impl FnOnce(&mut Walk<'_>)) {
         if self.destructibles.is_empty() {
             return;

@@ -284,7 +284,8 @@ git = { url = "https://github.com/phpmyadmin/phpmyadmin.git", ref = "RELEASE_5_2
 overlay = ["composer.lock"]
 install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
 phpunit = "vendor/bin/phpunit"
-args = ["--do-not-cache-result"]
+# (Its phpunit.xml.dist asks for a random order.)
+args = ["--do-not-cache-result", "--order-by=default"]
 parts = ["all"]
 timeout = 900
 

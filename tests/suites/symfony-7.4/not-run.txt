@@ -1,0 +1,34 @@
+# Tests php runs and rhp does not run (tests/suites/README.md): each group with its reason.
+# Take a line off when its test runs.
+
+# rhp has no FFI.
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastAnonymousEnum
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastAnonymousStruct
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastAnonymousUnion
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastCuttedPointerToChar
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastNamedEnum
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastNamedStruct
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastNamedUnion
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastNonCuttedPointerToChar
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastNonTrailingCharPointer
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastPointerToEmptyScalars
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastPointerToNonEmptyScalars
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastPointerToStruct
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "bool"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "char"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "double"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "float"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "int16_t"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "int32_t"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "int64_t"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "int8_t"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "uint16_t"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "uint32_t"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "uint64_t"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastScalar with data set "uint8_t"
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastUnionWithDirectReferencedFields
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastUnionWithMixedFields
+Symfony\Component\VarDumper\Tests\Caster\FFICasterTest::testCastUnionWithPointerReferencedFields
+
+# rhp has no dba extension.
+Symfony\Component\VarDumper\Tests\Caster\ResourceCasterTest::testCastDba

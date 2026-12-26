@@ -230,6 +230,14 @@ def phpt_name(name, root):
     return None
 
 
+def relative(name, root):
+    """A data set named after a file, without the path of the work dir (some
+    suites strip its first slash)."""
+    for r in {str(root), os.path.realpath(root)} if root else ():
+        name = name.replace(r + "/", "").replace(r.lstrip("/") + "/", "")
+    return name
+
+
 def parse_teamcity(text, root=None):
     """Map `Class::name` -> (status, message) from PHPUnit's TeamCity log.
 
@@ -252,7 +260,7 @@ def parse_teamcity(text, root=None):
         if phpt:
             return f"phpt::{phpt}"
         cls = _class_of(attrs.get("locationHint", "")) or (suite_class[-1] if suite_class and suite_class[-1] else "?")
-        return f"{cls}::{attrs.get('name', '')}"
+        return f"{cls}::{relative(attrs.get('name', ''), root)}"
 
     for line in text.splitlines():
         m = _TC_LINE.match(line)
@@ -511,7 +519,7 @@ def compare(suite_name, refs, cand, known, flaky, not_run=()):
     return {
         "suite": suite_name, "ref_pass": len(ref_pass), "cand_pass": len(cand_pass), "passing": sorted(passing),
         "regressions": regressions, "not_run": sorted(absent - excused), "excused": sorted(absent & excused),
-        "stale": sorted(excused & ct.keys() - absent), "env": env, "new": new, "unstable": unstable, "incomplete": incomplete,
+        "stale": sorted(k for k in excused & ct.keys() - absent if ct[k][0] != "skip"), "env": env, "new": new, "unstable": unstable, "incomplete": incomplete,
         "reasons": reasons.most_common(), "example": example, "counts": counts,
         # A part in which php ran no test at all (a bad install, say) checks nothing.
         "dead": sorted({p for r in refs for p, v in r["parts"].items() if not v["tests"]}),
@@ -537,6 +545,10 @@ def cmd_compare(s, refs, cand, out, check_known, write_known, write_flaky, summa
     refs = [load_results(s, r, out) for r in refs]
     c = compare(s["name"], refs, load_results(s, cand, out), read_list(known_p), read_list(flaky_p),
                 read_list(sd / "not-run.txt"))
+    if not set().union(*(r["parts"] for r in refs)).issuperset(s["parts"]):
+        # A run of some parts says nothing about the other parts' tests.
+        seen = set().union(*(flat(r) for r in refs))
+        c["env"] = [k for k in c["env"] if k in seen]
     rc, cc = c["counts"]["ref"], c["counts"]["cand"]
     lines = [
         f"{s['name']} ({s['title']} {s['version']}): php passes {c['ref_pass']}, rhp passes {len(c['passing'])} of them",

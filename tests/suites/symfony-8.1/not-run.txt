@@ -1,0 +1,22 @@
+# Tests php runs and rhp does not run (tests/suites/README.md): each group with its reason.
+# Take a line off when its test runs.
+
+# rhp has no sysvsem extension (testCreateStore has two data sets fewer, so
+# its last numbers are missing).
+Symfony\Component\Lock\Tests\Store\SemaphoreStoreTest::testDeleteIsolated
+Symfony\Component\Lock\Tests\Store\SemaphoreStoreTest::testProjectIdSeparatesLocks
+Symfony\Component\Lock\Tests\Store\SemaphoreStoreTest::testResourceRemoval
+Symfony\Component\Lock\Tests\Store\SemaphoreStoreTest::testSameProjectIdCollidesOnSameKey
+Symfony\Component\Lock\Tests\Store\SemaphoreStoreTest::testSave
+Symfony\Component\Lock\Tests\Store\SemaphoreStoreTest::testSaveTwice
+Symfony\Component\Lock\Tests\Store\SemaphoreStoreTest::testSaveWithDifferentKeysOnSameResources
+Symfony\Component\Lock\Tests\Store\SemaphoreStoreTest::testSaveWithDifferentResources
+Symfony\Component\Lock\Tests\Store\SemaphoreStoreTest::testUnserializableKey
+Symfony\Component\Lock\Tests\Store\StoreFactoryTest::testCreateSemaphoreStoreDecodesProjectId
+Symfony\Component\Lock\Tests\Store\StoreFactoryTest::testCreateStore with data set #24
+Symfony\Component\Lock\Tests\Store\StoreFactoryTest::testCreateStore with data set #25
+
+# rhp has no pdo_pgsql extension.
+Symfony\Component\Lock\Tests\Store\DoctrineDbalPostgreSqlStoreTest::testInvalidDriver with data set #0
+Symfony\Component\Lock\Tests\Store\DoctrineDbalPostgreSqlStoreTest::testInvalidDriver with data set #1
+Symfony\Component\Lock\Tests\Store\PostgreSqlStoreTest::testInvalidDriver

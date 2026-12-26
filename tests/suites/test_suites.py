@@ -44,6 +44,12 @@ LOG = f"""PHPUnit 13.4.6 by Sebastian Bergmann and contributors.
 
 
 class TeamCity(unittest.TestCase):
+    def test_data_sets_named_after_files_are_relative(self):
+        name = 'testParse with data set "%s/test/a.test#0"'
+        for n in (name % "/w/lib", name % "w/lib", name % "/w/lib" + " (/w/lib/b)"):
+            self.assertEqual(suites.relative(n, "/w/lib").split(" (")[0], 'testParse with data set "test/a.test#0"')
+        self.assertEqual(suites.relative("testOne", None), "testOne")
+
     def test_outcomes(self):
         t = suites.parse_teamcity(LOG)
         self.assertEqual(

@@ -1446,6 +1446,38 @@ impl Vm {
                         stay!();
                     }};
                 }
+                // The instruction after this one. (A body ends with a return.)
+                macro_rules! next_instr {
+                    () => {{
+                        debug_assert!(unsafe { ip.add(1) } < proto.code.as_ptr_range().end);
+                        unsafe { *ip.add(1) }
+                    }};
+                }
+                // Write the bool `$b` to a temporary and go on: through the
+                // jump on it when that is next.
+                macro_rules! test {
+                    ($r:expr, $b:expr) => {{
+                        let b: bool = $b;
+                        let slot = reg!($r);
+                        if !is_scalar(slot) {
+                            set!($r, Value::Bool(b));
+                        }
+                        // SAFETY: a scalar needs no drop.
+                        unsafe { std::ptr::write(slot, Value::Bool(b)) };
+                        let (on, target) = match next_instr!() {
+                            Instr::JmpFalse { cond, target } if cond == $r => (false, target),
+                            Instr::JmpTrue { cond, target } if cond == $r => (true, target),
+                            _ => continue 'next,
+                        };
+                        if b == on {
+                            jump!(target);
+                        } else {
+                            // SAFETY: a jump is not the last instruction.
+                            unsafe { (*fp).ip = ip.add(2) };
+                        }
+                        continue 'next;
+                    }};
+                }
                 // A set declared property without hooks.
                 macro_rules! fetch_prop {
                     ($dst:expr, $obj:expr, $name:expr, $site:expr) => {
@@ -1542,6 +1574,17 @@ impl Vm {
                     }
                     Instr::Assign { cv, src } | Instr::AssignOp { cv, src } => {
                         if !matches!(reg!(cv), Value::Ref(_)) {
+                            if let Instr::ClearTemps { from, to } = next_instr!() {
+                                // The end of a statement: the temporary moves.
+                                let s = reg!(src);
+                                if (from..to).contains(&src)
+                                    && !matches!(s, Value::Ref(_) | Value::Undef)
+                                {
+                                    // SAFETY: the value moves.
+                                    let v = unsafe { std::ptr::replace(s, Value::Null) };
+                                    set!(cv, v);
+                                }
+                            }
                             if let Some(v) = plain_copy(reg!(src)) {
                                 set!(cv, v);
                             }
@@ -1628,9 +1671,15 @@ impl Vm {
                         if self.pending_throw.is_none() {
                             let (x, y) = (&*reg!(a), &*reg!(b));
                             if let (Some(x), Some(y)) = (int_of(x), int_of(y)) {
-                                set!(dst, cmp_result(kind, x.cmp(&y)));
+                                match cmp_result(kind, x.cmp(&y)) {
+                                    Value::Bool(b) => test!(dst, b),
+                                    v => set!(dst, v),
+                                }
                             }
                             if let Some(r) = cmp_plain(kind, free, x, y) {
+                                if let Value::Bool(b) = r {
+                                    test!(dst, b);
+                                }
                                 set!(dst, r);
                             }
                         }
@@ -1795,7 +1844,7 @@ impl Vm {
                     }
                     Instr::Not { dst, a } => {
                         if let Some(b) = plain_truth(reg!(a)) {
-                            set!(dst, Value::Bool(!b));
+                            test!(dst, !b);
                         }
                         let v = self.reg_r(top, a)?;
                         let b = self.truthy(&v)?;
@@ -3174,7 +3223,7 @@ impl Vm {
                                 self.reg_set(top, dst, Value::Bool(set));
                                 stay!();
                             }
-                            set!(dst, Value::Bool(set));
+                            test!(dst, set);
                         }
                         self.isset_dim(top, dst, arr, key)?;
                     }
@@ -3186,7 +3235,7 @@ impl Vm {
                             self.prop_isset_cached(top, obj, &proto.names[name as usize])
                         {
                             if obj < proto.num_cvs {
-                                set!(dst, Value::Bool(r));
+                                test!(dst, r);
                             }
                             self.free_tmp(top, proto.num_cvs, obj);
                             self.reg_set(top, dst, Value::Bool(r));
@@ -3562,7 +3611,7 @@ impl Vm {
                                 self.reg_set(top, dst, Value::Bool(is));
                                 stay!();
                             }
-                            set!(dst, Value::Bool(is));
+                            test!(dst, is);
                         }
                         self.exec_instance_of(top, proto, dst, val, class, site)?;
                     }

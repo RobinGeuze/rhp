@@ -1357,7 +1357,8 @@ impl Vm {
         }
     }
 
-    /// Free the streams that still have filters at the end of the request
+    /// Free the streams that still have filters at the end of the request,
+    /// or whose closing does something
     /// (zend_close_rsrc_list, last first): their filters see a null stream.
     pub(crate) fn close_filtered_streams(&mut self) -> Result<(), Thrown> {
         self.closing_resources = true;
@@ -1371,7 +1372,13 @@ impl Vm {
                 .into_iter()
                 .filter(|id| {
                     self.layer(*id).is_some()
-                        || matches!(self.streams.get(id), Some(StreamState::User(_)))
+                        || match self.streams.get(id) {
+                            Some(StreamState::User(_)) => true,
+                            // an entry that was written to goes into its
+                            // archive
+                            Some(StreamState::Ops(s)) => s.wrapper_label == Some("phar"),
+                            _ => false,
+                        }
                         // a leaked tmpfile() is removed too
                         || self.streams.record(*id).is_some_and(|s| s.temp_name.is_some())
                 })
